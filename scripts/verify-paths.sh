@@ -96,8 +96,10 @@ json_val() {  # 提取 JSON 字段
 echo "==================== 1. 依赖健康检查 ===================="
 curl -s -u elastic:123456 "$(echo $BASE | sed 's/:8080/:9202/')" >/dev/null 2>&1 \
   && echo -e "${GREEN}ok${NC}  Elasticsearch" || echo -e "${RED}fail${NC} Elasticsearch"
+docker exec corekg-postgres pg_isready -U corekg >/dev/null 2>&1 \
+  && echo -e "${GREEN}ok${NC}  PostgreSQL" || echo -e "${RED}fail${NC} PostgreSQL"
 docker exec corekg-mysql-tenant mysqladmin -ucorekg -p123456 ping >/dev/null 2>&1 \
-  && echo -e "${GREEN}ok${NC}  MySQL" || echo -e "${RED}fail${NC} MySQL"
+  && echo -e "${GREEN}ok${NC}  MySQL(tenant)" || echo -e "${RED}fail${NC} MySQL(tenant)"
 redis-cli -p 6381 ping >/dev/null 2>&1 \
   && echo -e "${GREEN}ok${NC}  Redis" || echo -e "${RED}fail${NC} Redis"
 curl -s -o /dev/null "$BASE$PREFIX/account.GetGlobalInfo" 2>/dev/null \

@@ -45,6 +45,14 @@ func TestSeedSQLIsPostgres(t *testing.T) {
 	if !strings.Contains(string(all), "{{input1}}") {
 		t.Error("prompt template {{input1}} was lost")
 	}
+	acct, err := os.ReadFile(filepath.Join(root, files[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(acct), "split_part(@yg_BASE_HOST, '://', 2)") &&
+		!strings.Contains(string(acct), "position('://' in @yg_BASE_HOST)") {
+		t.Error("admin_login_setting domain must tolerate a scheme-less BASE_HOST")
+	}
 }
 
 // stripSQLStrings returns the SQL with quoted literals removed, so identifiers can be checked

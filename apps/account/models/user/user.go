@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/mozillazg/go-pinyin"
 	"github.com/insmtx/corekg/apps/account/models/accounttype"
 	"github.com/insmtx/corekg/pkgs/utils/dbutil"
+	"github.com/mozillazg/go-pinyin"
 	"github.com/silenceper/wechat/v2/officialaccount/oauth"
 	"github.com/ygpkg/yg-go/logs"
 	"github.com/ygpkg/yg-go/random"

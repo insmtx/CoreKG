@@ -8,6 +8,7 @@ import (
 	"github.com/ygpkg/yg-go/logs"
 	"gorm.io/gorm"
 )
+
 type KeCrawlTask struct {
 	ID           uint            `gorm:"column:id;type:bigint;primaryKey;autoIncrement" json:"id"`
 	AppID        uint            `gorm:"column:app_id;type:bigint;not null;default:0;index:idx_crawl_task_app" json:"app_id"`

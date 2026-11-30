@@ -38,7 +38,7 @@ func (dao *CozeModelInstanceDao) WithTx(db *gorm.DB) *CozeModelInstanceDao {
 	}
 }
 
-// DB returns Coze DB by default to avoid writing model_instance into the chat database.
+// DB defaults to the chat DB; model_instance is folded into it after workflow removal.
 func (dao *CozeModelInstanceDao) DB(ctx context.Context) *gorm.DB {
 	if dao.DBClient != nil {
 		return dao.DBClient.WithContext(ctx)

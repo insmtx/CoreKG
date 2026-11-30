@@ -405,4 +405,3 @@ type KnownowForestPublicScope struct {
 func (KnownowForestPublicScope) TableName() string {
 	return TableNameKnownowForestPublicScope
 }
-

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"time"
 	"strings"
+	"time"
 
 	"github.com/insmtx/corekg/apps/kecore/models/foresttype"
 	"github.com/insmtx/corekg/pkgs/utils"

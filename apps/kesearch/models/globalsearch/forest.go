@@ -96,7 +96,6 @@ func (wrapper GlobalSearchWrapper) FindForestWithKeywords() ([]*SearchForestType
 		")",
 		wrapper.Uin, int64(wrapper.Uin),
 		int64(wrapper.Uin),
-		wrapper.Uin,
 		foresttype.PublicScopeCompany, wrapper.CompanyID,
 		foresttype.PublicScopeCustom, customScopeSubQuery,
 		foresttype.PublicScopePrivate, wrapper.Uin,
