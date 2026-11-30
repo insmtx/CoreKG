@@ -1,4 +1,4 @@
-package mysql
+package dbinit
 
 import (
 	"bufio"
@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -13,8 +14,29 @@ import (
 	"gorm.io/gorm"
 )
 
+const defaultAdminPasswordHash = "$2a$10$844pm5yT0GcnDzsh9YYi4e2sqTLgZWuDtJAogYzwR2pHSA5rnVlm."
+
+func quoteSQL(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+func buildVarReplacer(envs map[string]string) *strings.Replacer {
+	keys := make([]string, 0, len(envs))
+	for k := range envs {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return len(keys[i]) > len(keys[j]) })
+	pairs := make([]string, 0, len(keys)*2)
+	for _, k := range keys {
+		v := envs[k]
+		if k == "ADMIN_PASSWORD_HASH" && v == "" {
+			v = defaultAdminPasswordHash
+		}
+		pairs = append(pairs, "@yg_"+k, quoteSQL(v))
+	}
+	return strings.NewReplacer(pairs...)
+}
+
 // ExecuteSQLFile 执行sql文件
-func ExecuteSQLFile(gCtx context.Context, db *gorm.DB, fpath string) error {
+func ExecuteSQLFile(gCtx context.Context, db *gorm.DB, fpath string, envs map[string]string) error {
 	filename := filepath.Base(fpath)
 	ctx := logs.WithContextFields(gCtx, "filename", filename)
 
@@ -32,12 +54,11 @@ func ExecuteSQLFile(gCtx context.Context, db *gorm.DB, fpath string) error {
 	}()
 
 	logs.InfoContextf(ctx, "start execute sql file: %s", fpath)
-	file, err := os.Open(fpath)
+	content, err := os.ReadFile(fpath)
 	if err != nil {
 		logs.ErrorContextf(ctx, "open file %s failed, %s", fpath, err)
 		return err
 	}
-	defer file.Close()
 
 	runStartAt := 0
 	{
@@ -51,7 +72,7 @@ func ExecuteSQLFile(gCtx context.Context, db *gorm.DB, fpath string) error {
 		}
 	}
 
-	lineNumber, err := ExecuteSQLReader(ctx, db, file, runStartAt)
+	lineNumber, err := ExecuteSQLReader(ctx, db, strings.NewReader(buildVarReplacer(envs).Replace(string(content))), runStartAt)
 	if err != nil {
 		rcd.FailLineAt = lineNumber
 		rcd.ErrorMessage = err.Error()

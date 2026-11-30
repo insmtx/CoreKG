@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 
-	"github.com/insmtx/corekg/apps/keinit/models/mysql"
+	"github.com/insmtx/corekg/apps/keinit/models/dbinit"
 	"github.com/spf13/cobra"
 	"github.com/ygpkg/yg-go/config"
 	dbtools "github.com/ygpkg/yg-go/dbtools/v2"
@@ -40,7 +40,7 @@ func updateSetting(ctx context.Context) error {
 	}
 	logs.InfoContextf(ctx, "connect mysql success")
 
-	err = mysql.UpsertCoreSettings(ctx, dbtools.Core(), settingFile)
+	err = dbinit.UpsertCoreSettings(ctx, dbtools.Core(), settingFile)
 	if err != nil {
 		logs.ErrorContextf(ctx, "init mysql data failed: %s", err)
 		return err

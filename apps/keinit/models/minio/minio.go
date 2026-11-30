@@ -103,4 +103,3 @@ func CreateKeepFile(ctx context.Context, client *s3.Client, bucket string) error
 	}
 	return nil
 }
-

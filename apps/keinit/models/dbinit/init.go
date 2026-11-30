@@ -1,16 +1,15 @@
-package mysql
+package dbinit
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/insmtx/corekg/apps/keinit/models/helper"
 	"github.com/ygpkg/yg-go/logs"
 	"gorm.io/gorm"
 )
 
-// InitMysqlData 初始化数据
-func InitMysqlData(ctx context.Context, db *gorm.DB, scriptDir string, envs map[string]string) error {
+// InitDBData 初始化数据
+func InitDBData(ctx context.Context, db *gorm.DB, scriptDir string, envs map[string]string) error {
 	if db == nil {
 		logs.ErrorContextf(ctx, "db is nil, script dir: %s", scriptDir)
 		return fmt.Errorf("db is nil, script dir: %s", scriptDir)
@@ -21,23 +20,7 @@ func InitMysqlData(ctx context.Context, db *gorm.DB, scriptDir string, envs map[
 	}
 
 	{
-		tplFiles, err := helper.ListFileWithExt(ctx, scriptDir, ".sqltpl")
-		if err != nil {
-			logs.ErrorContextf(ctx, "list tpl files error: %v", err)
-			return err
-		}
-		for _, tplFile := range tplFiles {
-			err := ExecuteVariableTpl(ctx, db, tplFile, envs)
-			if err != nil {
-				logs.ErrorContextf(ctx, "execute tpl file (%s) error: %v", tplFile, err)
-				return err
-			}
-			logs.InfoContextf(ctx, "execute tpl file (%s) success", tplFile)
-		}
-	}
-
-	{
-		err := ExecuteScripts(ctx, db, scriptDir)
+		err := ExecuteScripts(ctx, db, scriptDir, envs)
 		if err != nil {
 			logs.ErrorContextf(ctx, "execute sql files error: %v", err)
 			return err

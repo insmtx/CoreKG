@@ -63,9 +63,9 @@ func main() {
 	rootCmd.PersistentFlags().StringVar(&settingFile, "setting-file", "./config/core_setting.yaml", "core setting file path.")
 	rootCmd.PersistentFlags().StringVar(&esDSLDir, "es-dsl-file", "./scripts/es", "es dsl dir path.")
 
-	rootCmd.Flags().StringVarP(&sqlDir, "sql-dir", "s", "./scripts/mysql", "sql dir path.")
+	rootCmd.Flags().StringVarP(&sqlDir, "sql-dir", "s", "./scripts/postgres", "sql dir path.")
 	rootCmd.Run = mainRun()
-	rootCmd.AddCommand(initMysqlEnvCmd())
+	rootCmd.AddCommand(initDBCmd())
 	rootCmd.AddCommand(updateSettingCmd())
 	rootCmd.AddCommand(initESCmd())
 	rootCmd.AddCommand(updateChatModelCmd())
@@ -84,7 +84,7 @@ func mainRun() func(cmd *cobra.Command, args []string) {
 			minioRedo = 10
 		)
 
-		if err := initMysqlEnv(ctx); err != nil {
+		if err := initDBEnv(ctx); err != nil {
 			logs.ErrorContextf(ctx, "[main] init database failed, %s", err)
 			return
 		}

@@ -1,4 +1,4 @@
-package mysql
+package dbinit
 
 import (
 	"context"
@@ -25,7 +25,7 @@ type sqlMigration struct {
 }
 
 // ExecuteScripts 执行脚本
-func ExecuteScripts(ctx context.Context, db *gorm.DB, scriptDir string) error {
+func ExecuteScripts(ctx context.Context, db *gorm.DB, scriptDir string, envs map[string]string) error {
 	succExists, err := ListAllSuccessExecRecourdMap(db)
 	if err != nil {
 		logs.ErrorContextf(ctx, "list all success exec record map error: %v", err)
@@ -79,7 +79,7 @@ func ExecuteScripts(ctx context.Context, db *gorm.DB, scriptDir string) error {
 			continue
 		}
 
-		err := ExecuteSQLFile(ctx, db, m.path)
+		err := ExecuteSQLFile(ctx, db, m.path, envs)
 		if err != nil {
 			logs.ErrorContextf(ctx, "execute sql file (%s) error: %v", m.path, err)
 			return err
