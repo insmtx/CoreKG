@@ -1,6 +1,7 @@
 package dbutil
 
 import (
+	_ "github.com/insmtx/corekg/pkgs/utils/dbutil/postgresdrv"
 	dbtools "github.com/ygpkg/yg-go/dbtools/v2"
 	_ "github.com/ygpkg/yg-go/dbtools/v2/mysqldrv"
 	"gorm.io/gorm"
