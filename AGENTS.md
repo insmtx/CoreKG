@@ -7,6 +7,7 @@ CoreKG（又名 `roc`）— Go 单体仓库，知识库 / RAG 对话服务。知
 - **Go module 路径为 `github.com/insmtx/corekg`**（module 后缀与目录名 `corekg` 一致）。所有内部 import 使用 `github.com/insmtx/corekg/...` 前缀。
 - **单 Go module**（一个 `go.mod`，无 workspace）。多应用单体仓库，非多 module。
 - **依赖已 vendor**（`vendor/` 已提交）。构建使用 vendor 模式。不要随意执行 `go get`/`go mod tidy`；若修改依赖，需执行 `go mod tidy && go mod vendor` 并提交 `vendor/`。
+- vendor 已提交；`go mod vendor` 会覆盖 `yg-go/storage/fileinfo.go`（timestamptz/jsonb）与 `yg-go/pool/svrpool/pool.go`（`RegistryServicePool` 返回 bool + nil 保护）的本地补丁，重跑后需重打。
 - 克隆仓库后执行 `git config pull.rebase true`（README 要求）。
 
 ## 仓库结构
