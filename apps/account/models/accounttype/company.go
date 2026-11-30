@@ -55,7 +55,7 @@ type Company struct {
 	// Version 团队版本
 	Version CompanyVersion `gorm:"type:varchar(63);column:version;default:'free_trail'" json:"version"`
 	// quota 资源配额
-	Quota *ResourceQuota `gorm:"type:json;column:quota" json:"quota"`
+	Quota *ResourceQuota `gorm:"type:jsonb;column:quota" json:"quota"`
 	// UserID 创建者ID
 	UserID uint `gorm:"column:user_id;type:bigint;default:0;comment:创建者ID"`
 }
@@ -118,7 +118,7 @@ type CompanyInvitation struct {
 	// Count 邀请次数
 	Count uint `gorm:"type:uint;column:count;default:1" json:"count"`
 	// Expired 过期时间
-	Expired time.Time `gorm:"type:datetime;column:expired;not null" json:"expired"`
+	Expired time.Time `gorm:"type:timestamptz;column:expired;not null" json:"expired"`
 	// CompanyID 公司ID
 	CompanyID uint `gorm:"type:uint;column:company_id;not null;index" json:"company_id"`
 	// Key 邀请码
