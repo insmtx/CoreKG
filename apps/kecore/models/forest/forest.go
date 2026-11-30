@@ -345,8 +345,8 @@ func QueryListForestFile(ctx context.Context, uin, forestID uint) ([]string, err
 
 	// 构建查询语句
 	query := db.Table(foresttype.TableNameKnownowForestFile).WithContext(ctx).
-		Where(foresttype.TableNameKnownowForestFile+".`uin` = ?", uin).
-		Where(foresttype.TableNameKnownowForestFile+".`forest_id` = ?", forestID).
+		Where(foresttype.TableNameKnownowForestFile+".\"uin\" = ?", uin).
+		Where(foresttype.TableNameKnownowForestFile+".\"forest_id\" = ?", forestID).
 		Where("deleted_at is null")
 
 	// 执行查询
@@ -560,7 +560,7 @@ func QueryForestFile(ctx context.Context, opt apiobj.PageQuery) (*QueryForestFil
 		case "parent_id":
 			sql = sql.Where("ff.parent_id = ?", filter.Value[0])
 		case "name":
-			sql = sql.Where("ff.name LIKE ?", "%"+filter.Value[0]+"%")
+			sql = sql.Where("ff.name ILIKE ?", "%"+filter.Value[0]+"%")
 		case "parse_status":
 			sql = sql.Where("ff.parse_status = ?", filter.Value[0])
 		case "is_dir":
@@ -943,12 +943,12 @@ func CanUseForest(ctx context.Context, frsID, uin, companyID uint) bool {
 		Where("f.id = ?", frsID).
 		Joins("LEFT JOIN "+foresttype.TableNameKnownowForestPublicScope+" ps ON f.id = ps.forest_id AND ps.deleted_at IS NULL").
 		Where("("+
-			"(FIND_IN_SET(?,f.manager_ids) > 0) OR"+
+			"(COALESCE(NULLIF(f.manager_ids, ''), '[]')::jsonb @> to_jsonb(?::bigint)) OR"+
 			"(f.public_scope = ? AND f.company_id = ?) OR"+
 			"(f.public_scope = ? AND f.uin = ?) OR"+
 			"(f.public_scope = ? AND ps.scope_type = ? AND ps.scope_id = ?) OR"+
 			"(f.public_scope = ? AND ps.scope_type = ? AND ps.scope_id = ?)"+
-			")", uin, foresttype.PublicScopeCompany, companyID, foresttype.PublicScopePrivate, uin, foresttype.PublicScopeCustom, foresttype.ScopeTypeUser, uin, foresttype.PublicScopePublic, foresttype.ScopeTypeCompany, companyID).
+			")", int64(uin), foresttype.PublicScopeCompany, companyID, foresttype.PublicScopePrivate, uin, foresttype.PublicScopeCustom, foresttype.ScopeTypeUser, uin, foresttype.PublicScopePublic, foresttype.ScopeTypeCompany, companyID).
 		Count(&c).Error; err != nil {
 		logs.ErrorContextf(ctx, "check forest use perm faild: %v", err)
 		return false

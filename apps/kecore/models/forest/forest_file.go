@@ -201,7 +201,7 @@ func (dao *ForestFileDao) BuildCondition(db *gorm.DB, cond *ForestFileCond) {
 		db.Where(query, cond.ParseStatus)
 	}
 	if cond.NameLike != "" {
-		query := fmt.Sprintf("%s.name LIKE ?", dao.TableName())
+		query := fmt.Sprintf("%s.name ILIKE ?", dao.TableName())
 		db.Where(query, fmt.Sprintf("%%%s%%", cond.NameLike))
 	}
 	if cond.IsDir != 0 {

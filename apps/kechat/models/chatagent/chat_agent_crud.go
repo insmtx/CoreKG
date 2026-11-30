@@ -201,13 +201,13 @@ func QueryChatAgentList(ctx context.Context, opt apiobj.PageQuery, chatAgentList
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "show_name":
-			query = query.Where(chattype.TableNameAgent+".`show_name` = ?", filter.Value[0])
+			query = query.Where(chattype.TableNameAgent+".\"show_name\" = ?", filter.Value[0])
 		case "agent_type":
-			query = query.Where(chattype.TableNameAgent+".`agent_type` in (?)", filter.Value)
+			query = query.Where(chattype.TableNameAgent+".\"agent_type\" in (?)", filter.Value)
 		case "uin":
-			query = query.Where(chattype.TableNameAgent+".`uin` = ?", opt.Uin)
+			query = query.Where(chattype.TableNameAgent+".\"uin\" = ?", opt.Uin)
 		case "created_type":
-			query = query.Where(chattype.TableNameAgent+".`created_type` = ?", filter.Value[0])
+			query = query.Where(chattype.TableNameAgent+".\"created_type\" = ?", filter.Value[0])
 		default:
 			logs.WarnContextf(ctx, "[chat][QueryChatAgentList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)
@@ -827,7 +827,7 @@ func GetLatestAgent(ctx context.Context, opt apiobj.PageQuery) (res []dtoagent.A
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "show_name":
-			mainQuery = mainQuery.Where("a.`show_name` like ?", "%"+filter.Value[0]+"%")
+			mainQuery = mainQuery.Where("a.\"show_name\" ILIKE ?", "%"+filter.Value[0]+"%")
 		default:
 			logs.WarnContextf(ctx, "[chat][GetLatestAgent] invalid filter field: %s", filter.Field)
 			return res, apiRes, fmt.Errorf("invalid filter field: %s", filter.Field)

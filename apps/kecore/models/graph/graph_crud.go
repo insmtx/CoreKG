@@ -331,7 +331,7 @@ func ListForestGraph(ctx context.Context, opt apiobj.PageQuery) (*ForestInfoItem
 		case "uin":
 			sql = sql.Where("g.uin = ?", filter.Value[0])
 		case "name":
-			sql = sql.Where("g.name LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			sql = sql.Where("g.name ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		default:
 			logs.ErrorContextf(ctx, "ListForestGraph invalid filtering field: %s", filter.Field)
 			return nil, fmt.Errorf("invalid filtering field: %s", filter.Field)

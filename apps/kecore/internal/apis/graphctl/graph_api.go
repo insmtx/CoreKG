@@ -772,7 +772,7 @@ func ListGraphNode(ctx *gin.Context, req *ListGraphNodeRequest, resp *ListGraphN
 		query = query.Where("n.tag_id = ?", req.Request.GraphTagID)
 	}
 	if req.Request.GraphNodeName != "" {
-		query = query.Where("n.name LIKE ?", "%"+req.Request.GraphNodeName+"%")
+		query = query.Where("n.name ILIKE ?", "%"+req.Request.GraphNodeName+"%")
 	}
 
 	if err := query.Find(&nodeEntityList).Error; err != nil {

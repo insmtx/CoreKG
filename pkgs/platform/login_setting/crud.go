@@ -28,13 +28,13 @@ func QueryLoginSettingList(ctx context.Context, opt apiobj.PageQuery, resp *Quer
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "domain_name":
-			query = query.Where("domain_name LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			query = query.Where("domain_name ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		case "env":
 			query = query.Where("env = ?", "%"+filter.Value[0]+"%")
 		case "methods":
 			query = query.Where("methods = ?", "%"+filter.Value[0]+"%")
 		case "title":
-			query = query.Where("title LIKE ?", "%"+filter.Value[0]+"%")
+			query = query.Where("title ILIKE ?", "%"+filter.Value[0]+"%")
 		default:
 			logs.WarnContextf(ctx, "[opaccount][QueryEmployeeList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

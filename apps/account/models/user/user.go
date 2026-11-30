@@ -22,8 +22,8 @@ func ExistsUserByPhone(ctx context.Context, phone string) (bool, error) {
 	err := dbutil.Account().
 		Table(accounttype.TableNameUser).
 		WithContext(ctx).
-		Joins("JOIN user_identification uin ON uin.user_id = user.id").
-		Where("user.phone = ?", phone).
+		Joins(`JOIN user_identification uin ON uin.user_id = "user".id`).
+		Where(`"user".phone = ?`, phone).
 		Where("uin.uin_status = ?", accounttype.UinStatusNormal).
 		Count(&count).Error
 	if err != nil {

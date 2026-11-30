@@ -36,7 +36,7 @@ func QueryQASessionList(ctx context.Context, opt *apiobj.PageQuery, resp *QueryQ
 		case "type":
 			query = query.Where("qs.type in (?) ", filter.Value)
 		case "name":
-			query = query.Where("qs.name like ?", "%"+filter.Value[0]+"%")
+			query = query.Where("qs.name ILIKE ?", "%"+filter.Value[0]+"%")
 		default:
 			logs.WarnContextf(ctx, "[hscustomer][QueryCustomerList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

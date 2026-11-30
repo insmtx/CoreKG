@@ -141,7 +141,7 @@ func (dao *AnnouncementDao) GetPageListByCond(ctx context.Context, cond *Announc
 	for _, v := range cond.Filters {
 		switch v.Field {
 		case "tag":
-			query := fmt.Sprintf("%s.tag LIKE ?", dao.TableName())
+			query := fmt.Sprintf("%s.tag ILIKE ?", dao.TableName())
 			db.Where(query, fmt.Sprintf("%%"+v.Value[0]+"%%"))
 		default:
 			logs.ErrorContextf(ctx, "unknown field %v for filter", v.Field)

@@ -163,7 +163,7 @@ func (dao *ForestDao) BuildCondition(db *gorm.DB, cond *ForestCond) {
 		db.Where(query, cond.IDs)
 	}
 	if cond.NameLike != "" {
-		query := fmt.Sprintf("%s.name LIKE ?", dao.TableName())
+		query := fmt.Sprintf("%s.name ILIKE ?", dao.TableName())
 		db.Where(query, fmt.Sprintf("%%%s%%", cond.NameLike))
 	}
 	if len(cond.ForestTypeList) > 0 {

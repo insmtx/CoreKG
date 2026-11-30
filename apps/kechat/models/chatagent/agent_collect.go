@@ -36,7 +36,7 @@ func QueryAgentCollectList(ctx context.Context, opt apiobj.PageQuery, collectLis
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "name":
-			query = query.Where("agent.name LIKE ?", "%"+filter.Value[0]+"%")
+			query = query.Where("agent.name ILIKE ?", "%"+filter.Value[0]+"%")
 		default:
 			logs.WarnContextf(ctx, "[chat][QueryAgentCollectList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

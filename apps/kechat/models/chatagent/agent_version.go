@@ -25,9 +25,9 @@ func QueryAgentVersionList(ctx context.Context, opt apiobj.PageQuery, agent_id u
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "agent_id":
-			query = query.Where(chattype.TableNameAgentVersion+".`agent_id` = ?", filter.Value[0])
+			query = query.Where(chattype.TableNameAgentVersion+".\"agent_id\" = ?", filter.Value[0])
 		case "version":
-			query = query.Where(chattype.TableNameAgentVersion+".`id` = ?", filter.Value[0])
+			query = query.Where(chattype.TableNameAgentVersion+".\"id\" = ?", filter.Value[0])
 		default:
 			logs.ErrorContextf(ctx, "[chat][QueryAgentVersionHistoryList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

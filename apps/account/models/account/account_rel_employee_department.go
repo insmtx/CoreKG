@@ -176,7 +176,7 @@ func (dao *RelEmployeeDepartmentDao) GetCompanyEmployInfo(ctx context.Context, c
 		Select("e.uin as uin, e.id as employee_id,us.name as user_name, u.name AS name,us.phone as phone,us.email as email, e.created_at as created_at,e.sys_role as sys_role").
 		Joins("LEFT JOIN user_identification u ON e.user_id = u.user_id "+
 			"AND (u.subject_type = ? AND u.subject_id = ?) AND u.deleted_at IS NULL AND e.uin = u.id", accounttype.SubjectTypeCompany, companyID).
-		Joins("INNER JOIN user us ON us.id = u.user_id AND us.deleted_at IS NULL").
+		Joins(`INNER JOIN "user" us ON us.id = u.user_id AND us.deleted_at IS NULL`).
 		Where("e.company_id = ?", companyID).
 		Where("e.deleted_at IS NULL").
 		Find(&res).

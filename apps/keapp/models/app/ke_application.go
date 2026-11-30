@@ -119,7 +119,7 @@ func (dao *ApplicationDao) GetPageListByCond(ctx context.Context, cond *Applicat
 func (dao *ApplicationDao) BuildCondition(db *gorm.DB, cond *ApplicationCond) {
 	db = dao.BaseModel.BuildBaseCondition(db, dao.TableName(), cond.BaseCond)
 	if cond.NameLike != "" {
-		query := fmt.Sprintf("%s.name LIKE ?", dao.TableName())
+		query := fmt.Sprintf("%s.name ILIKE ?", dao.TableName())
 		db.Where(query, fmt.Sprintf("%%%s%%", cond.NameLike))
 	}
 	if len(cond.TypeList) > 0 {

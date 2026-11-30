@@ -38,7 +38,7 @@ func QueryResourceScopeList(ctx context.Context, opt apiobj.PageQuery, forestID 
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "scope_type":
-			query = query.Where(foresttype.TableNameKeResourceScope+".`scope_type` = ?", filter.Value[0])
+			query = query.Where(foresttype.TableNameKeResourceScope+".\"scope_type\" = ?", filter.Value[0])
 		default:
 			logs.WarnContextf(ctx, "[knownow-forest][QueryResourceScopeList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

@@ -126,15 +126,15 @@ func QueryUserList(ctx context.Context, opt *apiobj.PageQuery, ret *QueryUserLis
 	query := dbutil.Account().Table(accounttype.TableNameUser).
 		WithContext(ctx).
 		Where("deleted_at is null").
-		Joins("LEFT JOIN (select count(*) as c,user_id from account_employee where deleted_at is null group by user_id) as emp " +
-			" on emp.user_id=user.id ")
+		Joins(`LEFT JOIN (select count(*) as c,user_id from account_employee where deleted_at is null group by user_id) as emp ` +
+			` on emp.user_id="user".id `)
 
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "name":
-			query = query.Where("name like (?)", "%"+filter.Value[0]+"%")
+			query = query.Where("name ILIKE (?)", "%"+filter.Value[0]+"%")
 		case "phone":
-			query = query.Where("phone like (?)", "%"+filter.Value[0]+"%")
+			query = query.Where("phone ILIKE (?)", "%"+filter.Value[0]+"%")
 		default:
 			logs.WarnContextf(ctx, "[user][QueryUserList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)
@@ -161,7 +161,7 @@ func QueryUserList(ctx context.Context, opt *apiobj.PageQuery, ret *QueryUserLis
 		query = query.Limit(10)
 	}
 
-	err := query.Select("user.*,emp.c as employee_count").Find(&ret.Data).Error
+	err := query.Select(`"user".*,emp.c as employee_count`).Find(&ret.Data).Error
 	if err != nil {
 		return err
 	}

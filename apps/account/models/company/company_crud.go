@@ -83,9 +83,9 @@ func QueryCompanyList(ctx context.Context, opt apiobj.PageQuery) (*QueryCompanyL
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "name":
-			query = query.Where("name LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			query = query.Where("name ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		case "alias":
-			query = query.Where("alias LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			query = query.Where("alias ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		case "company_status":
 			query = query.Where("company_status = ?", filter.Value[0])
 		default:

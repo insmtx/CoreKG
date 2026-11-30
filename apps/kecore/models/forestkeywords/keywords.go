@@ -193,7 +193,7 @@ func (dao *KeywordsDao) BuildCondition(db *gorm.DB, cond *KeywordsCond) {
 		db.Where(query, cond.Words)
 	}
 	if cond.LikeWord != "" {
-		query := fmt.Sprintf("%s.word LIKE ?", dao.TableName())
+		query := fmt.Sprintf("%s.word ILIKE ?", dao.TableName())
 		db.Where(query, fmt.Sprintf("%%%s%%", cond.LikeWord))
 	}
 	if cond.SubjectIDNot0 {

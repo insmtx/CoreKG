@@ -111,9 +111,9 @@ func QueryCompanyList(ctx context.Context, opt *apiobj.PageQuery, ret *QueryComp
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "name":
-			query = query.Where("company.name like (?)", "%"+filter.Value[0]+"%")
+			query = query.Where("company.name ILIKE (?)", "%"+filter.Value[0]+"%")
 		case "id":
-			query = query.Where("company.id like (?)", "%"+filter.Value[0]+"%")
+			query = query.Where("company.id::text LIKE (?)", "%"+filter.Value[0]+"%")
 		default:
 			logs.WarnContextf(ctx, "[user][QueryCompanyList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

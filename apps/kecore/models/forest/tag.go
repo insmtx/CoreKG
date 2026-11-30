@@ -182,7 +182,7 @@ func (dao *TagDao) BuildCondition(db *gorm.DB, cond *TagCond) {
 		db.Where(query, cond.Name)
 	}
 	if cond.NameLike != "" {
-		query := fmt.Sprintf("%s.name LIKE ?", dao.TableName())
+		query := fmt.Sprintf("%s.name ILIKE ?", dao.TableName())
 		db.Where(query, fmt.Sprintf("%%%s%%", cond.NameLike))
 	}
 }

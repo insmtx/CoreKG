@@ -159,7 +159,7 @@ func (dao *KeProjectDao) BuildCondition(db *gorm.DB, cond *KeProjectCond) {
 		db.Where(query, cond.ID)
 	}
 	if cond.NameLike != "" {
-		query := fmt.Sprintf("%s.name LIKE ?", dao.TableName())
+		query := fmt.Sprintf("%s.name ILIKE ?", dao.TableName())
 		db.Where(query, fmt.Sprintf("%%%s%%", cond.NameLike))
 	}
 	if cond.CompanyID > 0 {

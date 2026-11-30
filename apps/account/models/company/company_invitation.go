@@ -36,7 +36,7 @@ func GetInvitationByKey(key string) (*accounttype.CompanyInvitation, error) {
 	var invitation accounttype.CompanyInvitation
 	result := dbutil.Account().
 		Table(accounttype.TableNameCompanyInvitation).
-		Where("`key` = ?", key).
+		Where("\"key\" = ?", key).
 		First(&invitation)
 	if result.Error != nil {
 		return nil, result.Error
@@ -89,7 +89,7 @@ func CreateInvitationWithPermSet(ctx context.Context,
 func GetInviteByKey(key string) (*accounttype.CompanyInvitation, error) {
 	var inv *accounttype.CompanyInvitation
 	if err := dbutil.Account().
-		Where("`key` = ?", key).
+		Where("\"key\" = ?", key).
 		Find(&inv).Error; err != nil {
 		return nil, err
 	}
