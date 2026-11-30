@@ -9,7 +9,7 @@
 #
 # 容器内连接地址（compose 服务名 + 内部端口）：
 #   Redis redis:6379；ES elastic/123456@elasticsearch:9200；MinIO minioadmin/123456@minio:9000；
-#   Nebula root/123456@graphd:9669；MySQL root/123456@mysql:3306。
+#   Nebula root/nebula@graphd:9669；PostgreSQL corekg/123456@postgres:5432；租户 MySQL root/123456@mysql-tenant:3306。
 # 密钥类占位值均为本地开发默认值，与 docker-compose.yml 保持一致，请勿用于生产。
 
 # ==================== core ====================
@@ -106,7 +106,7 @@
   name: Excel 问答 MySQL 实例
   describe: Excel 问答连接的外部 MySQL 实例信息
   value_type: yaml
-  value: "host: mysql\r\nport: 3306\r\nusername: root\r\npassword: 123456\r\ncharset: utf8mb4\r\n"
+  value: "host: mysql-tenant\r\nport: 3306\r\nusername: root\r\npassword: 123456\r\ncharset: utf8mb4\r\n"
 
 # --- 模型配置（共用同一网关与 api_key）---
 # 所有 LLM 类模型共用同一接入点与 api_key（model_name 可按用途各保留一个）；
@@ -243,22 +243,22 @@
 # ==================== corekg ====================
 
 # --- 内网互访地址 ---
-# 缺失会导致 workflow 的 requestyygu 客户端做 space_sync / 公司信息解析时报
+# 缺失会导致 CoreKG 内部客户端做 space_sync / 公司信息解析时报
 # "failed to get core kg url"（record not found）。corekg_url 指向 CoreKG 聚合服务，
-# coze_url 指向 workflow 应用自身。本地默认值见 apps/corekg/conf/test/config.yaml。
+# coze_url 指向外部 Coze 服务。
 - group: corekg
   key: corekg_url
   name: CoreKG 服务地址
-  describe: workflow 内部调用 CoreKG 聚合服务的 BaseURL
+  describe: CoreKG 内部调用聚合服务的 BaseURL
   value_type: text
   value: "http://corekg:8080"
 
 - group: corekg
   key: coze_url
-  name: Workflow 服务地址
-  describe: CoreKG 反向调用 workflow 服务的 BaseURL
+  name: Coze 服务地址
+  describe: 外部 Coze 服务地址
   value_type: text
-  value: "http://workflow:8899"
+  value: "https://change-me"
 
 # --- Agent / 运营服务 ---
 - group: corekg

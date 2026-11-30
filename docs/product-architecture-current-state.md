@@ -267,7 +267,7 @@ ke_forest（知识库）
 
 ### 3.8 L8 平台运维
 
-- `keinit`：建库建表、执行 `scripts/mysql` 版本化脚本、ES DSL、MinIO bucket、默认模型/API Key、CoreSetting、返回 K8s namespace UID。
+- `keinit`：建库建表、执行 `scripts/postgres` 版本化脚本、ES DSL、MinIO bucket、默认模型/API Key、CoreSetting、返回 K8s namespace UID。
 - License：`corekg.CheckLicense/GetLicenseInfo/RegisterLicense` + 每日后台校验 + 72h 宽限。
 - Cron：`SyncMysqlTable`、`GenerateUsersHotWords`、`PackageQuotaExpireNotify` 等。
 
@@ -298,7 +298,7 @@ ke_forest（知识库）
 
 ### 4.3 数据所有权问题（重要）
 
-- `ke_application` / `ke_web_*`（keapp）**没有 SQL 迁移脚本**，依赖 GORM AutoMigrate；与 `scripts/mysql` 版本化约定不一致。
+- `ke_application` / `ke_web_*`（keapp）**没有 SQL 迁移脚本**，依赖 GORM AutoMigrate；与 `scripts/postgres` 版本化约定不一致。
 - `chat_question` 的正文在 **ES**，MySQL 只有会话/模型/Agent；跨存储一致性无事务保障。
 - 任务状态在 MySQL，产物在 S3，索引在 ES —— **三处状态没有统一事务边界**。
 

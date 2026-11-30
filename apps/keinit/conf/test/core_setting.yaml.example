@@ -1,5 +1,5 @@
 # core_setting.yaml 样例：CoreKG 系统设置项（core_settings 表）。
-# 由 keinit 的 update-setting / init-mysql 通过 --setting-file 读取并 upsert 到 core_settings 表。
+# 由 keinit 的 init-db / update-setting 通过 --setting-file 读取并 upsert 到 core_settings 表。
 # 用法：cp core_setting.yaml.example core_setting.yaml；按需修改占位值（change-me）。
 #
 # 本文件按 group（分类）就近放置：core / knowledge / ketask / account / corekg。
@@ -8,7 +8,7 @@
 #
 # 默认连接信息与 docker-compose.yml 的本地默认值一致：
 #   Redis localhost:6381；ES elastic/123456@localhost:9202；MinIO minioadmin/123456@localhost:9002；
-#   Nebula root/123456@localhost:9669；MySQL root/123456@localhost:3308。
+#   Nebula root/nebula@localhost:9669；PostgreSQL corekg/123456@localhost:5434；租户 MySQL root/123456@localhost:3308。
 # 密钥类占位值均为本地开发默认值，与 docker-compose.yml 保持一致，请勿用于生产。
 
 # ==================== core ====================
@@ -242,22 +242,22 @@
 # ==================== corekg ====================
 
 # --- 内网互访地址 ---
-# 缺失会导致 workflow 的 requestyygu 客户端做 space_sync / 公司信息解析时报
+# 缺失会导致 CoreKG 内部客户端做 space_sync / 公司信息解析时报
 # "failed to get core kg url"（record not found）。corekg_url 指向 CoreKG 聚合服务，
-# coze_url 指向 workflow 应用自身。本地默认值见 apps/corekg/conf/test/config.yaml。
+# coze_url 指向外部 Coze 服务。
 - group: corekg
   key: corekg_url
   name: CoreKG 服务地址
-  describe: workflow 内部调用 CoreKG 聚合服务的 BaseURL
+  describe: CoreKG 内部调用聚合服务的 BaseURL
   value_type: text
   value: "http://localhost:8080"
 
 - group: corekg
   key: coze_url
-  name: Workflow 服务地址
-  describe: CoreKG 反向调用 workflow 服务的 BaseURL
+  name: Coze 服务地址
+  describe: 外部 Coze 服务地址
   value_type: text
-  value: "http://localhost:8899"
+  value: "https://change-me"
 
 # --- Agent / 运营服务 ---
 - group: corekg

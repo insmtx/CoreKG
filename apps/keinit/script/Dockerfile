@@ -26,7 +26,7 @@ COPY --from=building /go/src/roc/bundles/keinit /usr/local/bin/keinit
 EXPOSE 8080
 VOLUME [ "/app/config" ]
 
-COPY ./scripts/mysql /app/scripts/mysql
+COPY ./scripts/postgres /app/scripts/postgres
 COPY ./scripts/es /app/scripts/es
 # 原私有镜像 minio-init 初始化脚本改为由 docker-compose 中的 minio/mc init 容器完成。
 # 见仓库根 docker-compose.yml 的 minio-init 服务。

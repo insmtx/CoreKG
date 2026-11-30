@@ -60,10 +60,10 @@ COMPOSE_FILE="$ROOT_DIR/docker-compose.yml"
 # docker-compose.yml 顶层服务里作为「应用容器（宿主替代）」需跳过的服务
 APP_SERVICES=(corekg chunker analyser doc2pdf description keask)
 # 需拉起的中间件服务
-MIDWARE_SERVICES=(mysql elasticsearch es-init redis minio minio-init nats metad0 storaged0 graphd nebula-activator)
+MIDWARE_SERVICES=(postgres mysql-tenant elasticsearch redis minio minio-init nats metad0 storaged0 graphd nebula-activator)
 
 # 就绪探活端口（宿主机映射）
-PORTS_READY=(8080 3308 9202 6381 9002 4225 9669)
+PORTS_READY=(8080 5434 3308 9202 6381 9002 4225 9669)
 
 # ---------- 颜色 ----------
 GREEN='\033[0;32m'; YELLOW='\033[0;33m'; CYAN='\033[0;36m'; RED='\033[0;31m'; NC='\033[0m'

@@ -1,6 +1,6 @@
 # 数据库迁移脚本规范
 
-> 面向 CoreKG 贡献者的 MySQL 迁移脚本编写约定。归档路径：`scripts/mysql/`（另见 `scripts/mysql_saas/` 等按部署形态划分的迁移目录）。
+> 面向 CoreKG 贡献者的 PostgreSQL 迁移脚本编写约定。控制面脚本路径：`scripts/postgres/`；租户数据面（Excel Forest / DB Knowledge）的 MySQL 脚本仍放在 `scripts/mysql_saas/`。
 
 ## 基本规则
 
@@ -20,13 +20,13 @@ ${version}_${seq}__${action}.sql
 | `${seq}` | 序号，可重复值 | `1`, `2`, `3` |
 | `${action}` | 动作 | `create_table`, `insert_data`, `alter_table` 等 |
 
-文件位置：`scripts/mysql/${version}_${seq}__${action}.sql`
+文件位置：`scripts/postgres/${version}_${seq}__${action}.sql`
 
 示例：
 
-- `scripts/mysql/v1.6_1__create_table.sql`
-- `scripts/mysql/v1.6_2__insert_data.sql`
-- `scripts/mysql/v1.7_1__alter_table.sql`
+- `scripts/postgres/v1.6_1__create_table.sql`
+- `scripts/postgres/v1.6_2__insert_data.sql`
+- `scripts/postgres/v1.7_1__alter_table.sql`
 
 ## 索引命名
 
@@ -42,15 +42,23 @@ ${version}_${seq}__${action}.sql
 ### 多条有外键关联的数据插入
 
 ```sql
-INSERT INTO `t1` (`id`, `name`) VALUES (1, 'a');
-SET @t1_id = LAST_INSERT_ID();
-INSERT INTO `t2` (`id`, `name`, `t1_id`) VALUES (1, 'b', @t1_id);
+WITH a AS (
+  INSERT INTO "t1" ("id", "name") VALUES (1, 'a') RETURNING "id"
+)
+INSERT INTO "t2" ("id", "name", "t1_id") SELECT 1, 'b', "id" FROM a;
 ```
 
 ### 用占位符 + 变量替换字段中的部分内容
 
+种子 SQL 中的 `@yg_XXX` 由 keinit 在执行前按环境变量值替换（`scripts/postgres/var_env` 列出可用键名）：
+
 ```sql
-INSERT INTO `t1` (`id`, `name`) VALUES (1, 'a-xxxxyyyyzzzz-b');
-SET @t1_id = LAST_INSERT_ID();
-UPDATE `t1` SET `name` = REPLACE(`name`, 'xxxxyyyyzzzz', @yg_VAR_NAME) WHERE `id` = @t1_id;
+INSERT INTO "t1" ("id", "name") VALUES (1, CONCAT('a-', @yg_VAR_NAME, '-b'));
 ```
+
+## PostgreSQL 注意事项
+
+- 标识符统一用双引号，不要使用 MySQL 反引号；保留字（`"user"`、`"group"`、`"key"`）必须加引号。
+- 字符串中含反斜杠时使用 `E'...'` 语法。
+- 显式写入 `id` 后需校准序列：`SELECT setval(pg_get_serial_sequence('"t1"', 'id'), COALESCE((SELECT MAX(id) FROM "t1"), 1), true);`
+- 布尔列使用 `TRUE` / `FALSE`，不要写 `0` / `1`。
