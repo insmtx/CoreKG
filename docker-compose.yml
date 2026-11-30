@@ -13,13 +13,11 @@
 #       corekg 8080(:8080)  frontend 3001(:80)
 #   - 所有中间件明文密码统一为 123456（本地开发默认值）。
 #   - 容器之间通过服务名+容器内端口互连；宿主机进程经映射端口访问。
-#   - 首次启动时会通过 scripts/mysql-docker-init.sh 额外创建 opencoze 库。
 #   - 所有中间件镜像统一使用 yygu 自建镜像（registry.cn-beijing.aliyuncs.com/yygu/corekg 与
 #     registry.yygu.cn/library），与私有化 Helm 部署（corekg-chart）同一套镜像；corekg/pipeline/
 #     ketask 等业务镜像仍本地构建。ES 镜像已内置 IK 分词插件，无需额外 es-init 容器。
-#   - keinit 为一次性基础设施初始化服务（建表/ES 索引/MinIO bucket+coze 静态资源/系统设置/模型）。
-#     coze-static-loader 先把 minio-init 镜像内的 coze 静态资源（default_icon 等）落到 coze_static 卷，
-#     供 keinit 上传到 MinIO opencoze bucket（workflow 即 coze）。两者均不会随 up 自动重复执行：
+#   - keinit 为一次性基础设施初始化服务（建表/ES 索引/MinIO bucket/系统设置/模型）。
+#     不会随 up 自动重复执行：
 #       docker compose up keinit   # 依赖就绪后手动触发初始化（跑完退出）
 #
 # 服务名（容器内端口）：
@@ -27,7 +25,7 @@
 #   nebula：metad0:9559  storaged0:9779  graphd:9669（单节点 Nebula，3 容器）
 #   corekg:8080  frontend:80  chunker（chunk worker）  analyser（doc worker）
 #   doc2pdf（PDF 预览）  description（file_description 摘要 worker）
-#   coze-static-loader  keinit（一次性初始化）
+#   keinit（一次性初始化）
 #
 # ---------- Nebula Graph（图数据库）----------
 #   - 单节点 Nebula 由三个容器组成（vesoft 官方镜像一律一个进程一个镜像，无内置 all-in-one）：
@@ -53,11 +51,9 @@ services:
       MYSQL_DATABASE: corekg
       MYSQL_USER: corekg
       MYSQL_PASSWORD: 123456
-      MYSQL_EXTRA_DATABASES: opencoze
     ports:
       - "3308:3306"
     volumes:
-      - ./scripts/mysql-docker-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
       - mysql_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ucorekg", "-p123456"]
@@ -120,7 +116,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # MinIO 初始化：创建 corekg-bucket（docker 模式 workflow 关闭，bucket 需显式创建）。
+  # MinIO 初始化：创建 corekg-bucket（bucket 需显式创建）。
   # 复用 minio 内置的 mc 客户端，避免额外拉取 minio/mc 镜像。
   minio-init:
     image: registry.cn-beijing.aliyuncs.com/yygu/corekg:minio_RELEASE.2025-04-22T22-12-26Z
@@ -136,18 +132,7 @@ services:
       "
     restart: "no"
 
-  # coze 静态资源装载：把 minio-init 镜像内的 /app/scripts/minio（workflow 即 coze 的默认图标等资源）
-  # 落到 coze_static 命名卷，供 keinit 初始化时上传到 MinIO opencoze bucket。
-  # 一次性执行（restart: no），仅在 coze_static 卷为空时真正拷贝。
-  coze-static-loader:
-    image: registry.yygu.cn/library/minio-init:v0.1.2
-    container_name: corekg-coze-static-loader
-    command: ["sh", "-c", "if [ -z \"$(ls -A /scripts)\" ]; then cp -rf /app/scripts/minio/. /scripts/ && echo 'coze static resources loaded'; else echo 'coze static resources already present, skip'; fi"]
-    volumes:
-      - coze_static:/scripts
-    restart: "no"
-
-  # keinit：一次性基础设施初始化（MySQL 建表 / ES 索引 / MinIO bucket+coze 静态资源 / 系统设置 / 聊天模型 / API Key）。
+  # keinit：一次性基础设施初始化（MySQL 建表 / ES 索引 / MinIO bucket / 系统设置 / 聊天模型 / API Key）。
   # 依赖就绪后手动触发一次，跑完退出；不会随 docker compose up 自动重复执行。
   #   docker compose up -d             # 先起依赖（mysql/es/redis/minio/nats/nebula/corekg 等）
   #   docker compose up keinit         # 初始化并退出
@@ -163,7 +148,6 @@ services:
     volumes:
       - ./apps/keinit/conf/docker/config.yaml:/app/config/config.yaml:ro
       - ./apps/keinit/conf/docker/core_setting.yaml:/app/config/core_setting.yaml:ro
-      - coze_static:/app/scripts/minio:ro
       - keinit_logs:/app/logs
     depends_on:
       mysql:
@@ -174,15 +158,13 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-      coze-static-loader:
-        condition: service_completed_successfully
     restart: "no"
 
   nats:
     image: registry.yygu.cn/library/nats:2.12.7
     container_name: corekg-nats
     restart: unless-stopped
-    command: ["-js"]   # 用默认入口 + 显式启用 JetStream（workflow 依赖）；避免用镜像 config 触发的 cluster 模式
+    command: ["-js"]   # 用默认入口 + 显式启用 JetStream（任务队列依赖）；避免用镜像 config 触发的 cluster 模式
     ports:
       - "4225:4222"
 
@@ -456,6 +438,5 @@ volumes:
   minio_data:
   nebula_data:
   corekg_data:
-  coze_static:
   keinit_logs:
   pipeline_logs:

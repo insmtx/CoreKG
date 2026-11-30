@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/insmtx/corekg/apps/keinit/models/mysql"
-	"github.com/insmtx/corekg/pkgs/utils/dbutil"
 	"github.com/spf13/cobra"
 	"github.com/ygpkg/yg-go/config"
 	dbtools "github.com/ygpkg/yg-go/dbtools/v2"
@@ -27,7 +26,6 @@ func initMysqlEnvCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&sqlDir, "sql-dir", "s", "./scripts/mysql", "sql dir path.")
-	cmd.Flags().StringVarP(&cozeSqlDir, "coze-sql-dir", "o", "./scripts/mysqlcoze", "coze sql dir path.")
 	return cmd
 }
 
@@ -52,11 +50,6 @@ func initMysqlEnv(ctx context.Context) error {
 			time.Sleep(time.Second * 10)
 			continue
 		}
-		if err := mysql.CheckConnect(dbutil.Coze()); err != nil {
-			logs.ErrorContextf(ctx, "ping coze mysql failed: %s", err)
-			time.Sleep(time.Second * 10)
-			continue
-		}
 
 		logs.InfoContextf(ctx, "connect mysql success")
 		break
@@ -78,12 +71,6 @@ func initMysqlEnv(ctx context.Context) error {
 		return err
 	}
 	logs.InfoContextf(ctx, "init mysql data success")
-
-	if err := mysql.InitMysqlData(ctx, dbutil.Coze(), cozeSqlDir, envs); err != nil {
-		logs.ErrorContextf(ctx, "init coze mysql data failed: %s", err)
-		return err
-	}
-	logs.InfoContextf(ctx, "init coze mysql data success")
 
 	err = mysql.UpsertCoreSettings(ctx, dbtools.Core(), settingFile)
 	if err != nil {

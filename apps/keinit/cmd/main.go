@@ -18,7 +18,6 @@ import (
 var (
 	configFile  string
 	sqlDir      string
-	cozeSqlDir  string
 	envFile     string
 	settingFile string
 	esDSLDir    string
@@ -115,15 +114,6 @@ func mainRun() func(cmd *cobra.Command, args []string) {
 			err = minio.CreateBucket(ctx)
 			if err != nil {
 				logs.ErrorContextf(ctx, "[main] InitESMapping CreateBucket failed, %s", err)
-				time.Sleep(time.Second * 15)
-				continue
-			}
-			break
-		}
-		for i := 0; i < minioRedo; i++ {
-			err = minio.CreateCozeBucket(ctx)
-			if err != nil {
-				logs.ErrorContextf(ctx, "[main] InitESMapping CreateCozeBucket failed, %s", err)
 				time.Sleep(time.Second * 15)
 				continue
 			}

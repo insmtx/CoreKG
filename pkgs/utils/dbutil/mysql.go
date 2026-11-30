@@ -64,8 +64,9 @@ func APIGateway() *gorm.DB {
 	return dbtools.DB("apigateway")
 }
 
+// Coze 兼容旧调用；workflow 移除后 model_instance 与 chat 同库。
 func Coze() *gorm.DB {
-	return dbtools.DB("coze")
+	return Chat()
 }
 
 func Sale() *gorm.DB {
