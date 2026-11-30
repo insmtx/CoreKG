@@ -41,6 +41,7 @@ func TestNoMySQLOnlyGormTypes(t *testing.T) {
 		regexp.MustCompile(`type:(longtext|mediumtext|tinytext|blob)(;|$)`),
 		regexp.MustCompile(`type:datetime`),
 		regexp.MustCompile(`type:json(;|$)`),
+		regexp.MustCompile(`unsigned`),
 	}
 	dirs := []string{
 		filepath.Join(repoRoot(t), "apps"),
