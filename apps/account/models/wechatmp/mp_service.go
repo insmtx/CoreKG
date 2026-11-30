@@ -57,7 +57,7 @@ func UpsertWechatOfficialSubscription(ctx context.Context, appid string, userInf
 		SubscribeTime: userInfo.SubscribeTime,
 		Subscribe:     userInfo.Subscribe,
 	}
-	err := dbtools.InsertOrUpdate(dbutil.Account(), u,
+	err := dbtools.InsertOrUpdate(dbutil.Account(), u, []string{"open_id"},
 		"subscribe", "nickname", "sex", "city", "country", "province", "headimgurl", "subscribe_time")
 	if err != nil {
 		logs.ErrorContextf(ctx, "UpsertWechatOfficialSubscription: %s", err)

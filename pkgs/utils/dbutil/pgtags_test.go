@@ -34,14 +34,14 @@ func gormTag(line string) (string, bool) {
 
 func TestNoMySQLOnlyGormTypes(t *testing.T) {
 	bad := []*regexp.Regexp{
-		regexp.MustCompile(`type:bigint unsigned(;|$)`),
-		regexp.MustCompile(`type:int unsigned(;|$)`),
-		regexp.MustCompile(`type:tinyint`),
-		regexp.MustCompile(`type:int\(`),
-		regexp.MustCompile(`type:(longtext|mediumtext|tinytext|blob)(;|$)`),
-		regexp.MustCompile(`type:datetime`),
-		regexp.MustCompile(`type:json(;|$)`),
-		regexp.MustCompile(`unsigned`),
+		regexp.MustCompile(`(?i)type:bigint unsigned(;|$)`),
+		regexp.MustCompile(`(?i)type:int unsigned(;|$)`),
+		regexp.MustCompile(`(?i)type:tinyint`),
+		regexp.MustCompile(`(?i)type:int\(`),
+		regexp.MustCompile(`(?i)type:(longtext|mediumtext|tinytext|blob)(;|$)`),
+		regexp.MustCompile(`(?i)type:datetime`),
+		regexp.MustCompile(`(?i)type:json(;|$)`),
+		regexp.MustCompile(`(?i)unsigned`),
 	}
 	dirs := []string{
 		filepath.Join(repoRoot(t), "apps"),

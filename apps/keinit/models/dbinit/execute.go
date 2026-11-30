@@ -19,18 +19,21 @@ const defaultAdminPasswordHash = "$2a$10$844pm5yT0GcnDzsh9YYi4e2sqTLgZWuDtJAogYz
 func quoteSQL(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 func buildVarReplacer(envs map[string]string) *strings.Replacer {
-	keys := make([]string, 0, len(envs))
-	for k := range envs {
+	vals := make(map[string]string, len(envs)+1)
+	for k, v := range envs {
+		vals[k] = v
+	}
+	if vals["ADMIN_PASSWORD_HASH"] == "" {
+		vals["ADMIN_PASSWORD_HASH"] = defaultAdminPasswordHash
+	}
+	keys := make([]string, 0, len(vals))
+	for k := range vals {
 		keys = append(keys, k)
 	}
 	sort.Slice(keys, func(i, j int) bool { return len(keys[i]) > len(keys[j]) })
 	pairs := make([]string, 0, len(keys)*2)
 	for _, k := range keys {
-		v := envs[k]
-		if k == "ADMIN_PASSWORD_HASH" && v == "" {
-			v = defaultAdminPasswordHash
-		}
-		pairs = append(pairs, "@yg_"+k, quoteSQL(v))
+		pairs = append(pairs, "@yg_"+k, quoteSQL(vals[k]))
 	}
 	return strings.NewReplacer(pairs...)
 }

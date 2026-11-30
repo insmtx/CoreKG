@@ -19,6 +19,14 @@ func TestBuildVarReplacer(t *testing.T) {
 	}
 }
 
+func TestBuildVarReplacerMissingAdminHash(t *testing.T) {
+	got := buildVarReplacer(map[string]string{"BASE_HOST": "x"}).Replace("@yg_ADMIN_PASSWORD_HASH")
+	want := "'" + defaultAdminPasswordHash + "'"
+	if got != want {
+		t.Fatalf("want %q\ngot  %q", want, got)
+	}
+}
+
 func TestQuoteSQL(t *testing.T) {
 	if got := quoteSQL("a'b"); got != "'a''b'" {
 		t.Fatalf("got %q", got)
