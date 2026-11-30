@@ -213,7 +213,7 @@ func CheckUinsValid(ctx context.Context, uins []uint, companyID uint) bool {
 	if err := dbutil.Account().Table(accounttype.TableNameEmployee+" e").
 		Joins("LEFT JOIN user_identification u ON e.user_id = u.user_id "+
 			"AND (u.subject_type = ? AND u.subject_id = ?) AND u.deleted_at IS NULL AND e.uin = u.id", accounttype.SubjectTypeCompany, companyID).
-		Joins("INNER JOIN user us ON us.id = u.user_id AND us.deleted_at IS NULL").
+		Joins(`INNER JOIN "user" us ON us.id = u.user_id AND us.deleted_at IS NULL`).
 		Where("e.company_id = ?", companyID).
 		Where("e.deleted_at IS NULL").
 		Where("e.uin IN (?)", uins).
@@ -236,7 +236,7 @@ func GetAdminEmployeeByCompanyUD(cmpID uint) (res []*AdminEmpItem, err error) {
 		Select("us.id as user_id ,e.uin as uin, e.id as employee_id, u.name AS user_name").
 		Joins("LEFT JOIN user_identification u ON e.user_id = u.user_id "+
 			"AND (u.subject_type = ? AND u.subject_id = ?) AND u.deleted_at IS NULL AND e.uin = u.id", accounttype.SubjectTypeCompany, cmpID).
-		Joins("INNER JOIN user us ON us.id = u.user_id AND us.deleted_at IS NULL").
+		Joins(`INNER JOIN "user" us ON us.id = u.user_id AND us.deleted_at IS NULL`).
 		Where("e.company_id = ?", cmpID).
 		Where("e.sys_role = ?", accounttype.SysRoleSysAdmin).
 		Where("e.deleted_at IS NULL").

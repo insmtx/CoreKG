@@ -4,14 +4,13 @@ main:
   app: knownow-forest
   http_addr: :8080
   open_docs_api: true
-  mysql: corekg:123456@tcp(localhost:3308)/corekg?charset=utf8mb4&parseTime=true&loc=Local
   env: dev
   database_conns:
-    core: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    account: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    knownow: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    chat: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    sale: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
+    core: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    account: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    knownow: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    chat: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    sale: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
 
 logger:
   default:

@@ -299,7 +299,7 @@ func ListTag(ctx context.Context, graphID, graphVersion uint, opt apiobj.PageQue
 		case "tag_type":
 			sql = sql.Where("tag.tag_type = ?", filter.Value[0])
 		case "name":
-			sql = sql.Where("tag.tag_name LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			sql = sql.Where("tag.tag_name ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		default:
 			logs.ErrorContextf(ctx, "ListTag invalid filtering field: %s", filter.Field)
 			return nil, fmt.Errorf("invalid filtering field: %s", filter.Field)

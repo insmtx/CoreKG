@@ -170,8 +170,8 @@ release-windows: check-app
 
 # 本地开发依赖：优先使用 docker compose（见根目录 docker-compose.yml）。
 # 以下 target 仅作兼容保留，密码等默认值与 docker-compose.yml 保持一致。
-dev-mysql:
-	docker compose up -d mysql
+dev-postgres:
+	docker compose up -d postgres
 
 dev-es:
 	docker compose up -d elasticsearch
@@ -208,16 +208,3 @@ dev-status:
 dev-up-fe:
 	$(MAKE) -C frontend/corekg dev
 
-# 两个前端一键并行启动（后台长驻，Ctrl-C 一并停止）：
-#   - frontend/corekg  Vite dev server :3001
-#   - frontend/workflow (Coze Studio)   Rsbuild dev server :8080
-dev-up-fe-corekg:
-	$(MAKE) -C frontend/corekg dev
-
-dev-up-fe-workflow:
-	cd frontend/workflow/apps/coze-studio && npm run dev
-
-dev-up-fe-all:
-	$(MAKE) dev-up-fe-corekg & \
-	$(MAKE) dev-up-fe-workflow & \
-	wait

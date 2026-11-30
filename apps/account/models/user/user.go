@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/mozillazg/go-pinyin"
 	"github.com/insmtx/corekg/apps/account/models/accounttype"
 	"github.com/insmtx/corekg/pkgs/utils/dbutil"
+	"github.com/mozillazg/go-pinyin"
 	"github.com/silenceper/wechat/v2/officialaccount/oauth"
 	"github.com/ygpkg/yg-go/logs"
 	"github.com/ygpkg/yg-go/random"
@@ -22,8 +22,8 @@ func ExistsUserByPhone(ctx context.Context, phone string) (bool, error) {
 	err := dbutil.Account().
 		Table(accounttype.TableNameUser).
 		WithContext(ctx).
-		Joins("JOIN user_identification uin ON uin.user_id = user.id").
-		Where("user.phone = ?", phone).
+		Joins(`JOIN user_identification uin ON uin.user_id = "user".id`).
+		Where(`"user".phone = ?`, phone).
 		Where("uin.uin_status = ?", accounttype.UinStatusNormal).
 		Count(&count).Error
 	if err != nil {

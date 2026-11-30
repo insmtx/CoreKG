@@ -132,8 +132,8 @@ type QueryCompanyEmployeeListItem struct {
 // QueryCompanyEmployeeList 查询成员列表
 func QueryCompanyEmployeeList(ctx context.Context, opt *apiobj.PageQuery, ret *QueryCompanyEmployeeListResponse) error {
 	query := dbutil.Account().WithContext(ctx).Table(accounttype.TableNameEmployee).
-		Joins("LEFT JOIN user on account_employee.user_id = user.id" +
-			" and user.deleted_at is null").
+		Joins(`LEFT JOIN "user" on account_employee.user_id = "user".id` +
+			` and "user".deleted_at is null`).
 		Joins("LEFT JOIN company on account_employee.company_id = company.id" +
 			" and company.deleted_at is null").
 		Where("account_employee.deleted_at is null")
@@ -144,9 +144,9 @@ func QueryCompanyEmployeeList(ctx context.Context, opt *apiobj.PageQuery, ret *Q
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "user_name", "name":
-			query = query.Where("user.name like (?)", "%"+filter.Value[0]+"%")
+			query = query.Where(`"user".name ILIKE (?)`, "%"+filter.Value[0]+"%")
 		case "user_phone", "phone":
-			query = query.Where("user.phone like (?)", "%"+filter.Value[0]+"%")
+			query = query.Where(`"user".phone ILIKE (?)`, "%"+filter.Value[0]+"%")
 		case "user_id":
 			query = query.Where("account_employee.user_id =?", filter.Value[0])
 		case "company_id":
@@ -177,8 +177,8 @@ func QueryCompanyEmployeeList(ctx context.Context, opt *apiobj.PageQuery, ret *Q
 	}
 
 	err := query.Select("account_employee.*," +
-		"user.name as user_name," +
-		"user.phone as user_phone," +
+		`"user".name as user_name,` +
+		`"user".phone as user_phone,` +
 		"company.name as company_name").
 		Find(&ret.Data).Error
 	for i, datum := range ret.Data {

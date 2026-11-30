@@ -8,7 +8,7 @@
 
 `settings` 是一个**运行时配置读写组件**：
 
-- 落库：`dbtools.Core()` 指向的**核心 MySQL**，表名 `core_settings`
+- 落库：`dbtools.Core()` 指向的**核心 PostgreSQL**，表名 `core_settings`
   （`settings/setting.go` `TableNameSettings`）。
 - 缓存：**Redis**（`cache.Std()`，Key 形如 `core_setting::<group>::<key>`）。
 - 读取顺序：先 Redis，miss 再 DB，命中后写回并设置 5 分钟 TTL。
@@ -46,10 +46,10 @@ apis/runtime, storage}`，而这些包全部 import settings。因此下面这�
 
 部署任何核心服务前，确认：
 
-1. **核心 MySQL** 可达，且存在 `core_settings` 表；
+1. **核心 PostgreSQL** 可达，且存在 `core_settings` 表；
 2. **Redis** 可达；
 3. 使用 keinit 初始化系统设置（见 `docs/local-config-checklist.md` 第 3 节，
-   会执行 `update-setting` / `init-mysql` 把 `core_setting.yaml` upsert 进 `core_settings`）。
+   会执行 `update-setting` / `init-db` 把 `core_setting.yaml` upsert 进 `core_settings`）。
 
 可单独只更新系统设置：
 
@@ -137,7 +137,7 @@ mcp:
 ## 6. keinit 种子完整性与缺口
 
 keinit 的种子来源有两处：`core_setting.yaml(.example)` 与
-`scripts/mysql/v1.0_3__insert_setting.sql`（历史 SQL）。两者并集后，仍有以下
+`scripts/postgres/v1.0_3__insert_setting.sql`（历史 SQL）。两者并集后，仍有以下
 代码会读取但**种子中曾有缺失**的 Key（按部署影响分两类）。**以下 §6.1 / §6.2
 的 Key 已全部补进 `apps/keinit/conf/test/core_setting.yaml(.example)`。**
 
@@ -166,7 +166,7 @@ keinit 的种子来源有两处：`core_setting.yaml(.example)` 与
 ### 6.3 ⚠️ 勿用「TRUNCATE + 仅 update-setting」重置（会丢非 yaml 设置）
 
 `core_settings` 表有两个种子来源（上文 §6 开头）：`core_setting.yaml(.example)`
-与 `scripts/mysql/v1.0_3__insert_setting.sql`。**`core_setting.yaml` 并不包含全部
+与 `scripts/postgres/v1.0_3__insert_setting.sql`。**`core_setting.yaml` 并不包含全部
 框架/agent 设置**，以下 Key 只由 SQL 迁移种子化，不在 yaml 里：
 
 | group/key | 说明 | 缺失影响 |
@@ -180,7 +180,7 @@ keinit 的种子来源有两处：`core_setting.yaml(.example)` 与
 **正确做法**：不要只 `TRUNCATE` 后重跑 `update-setting`。需要重置时：
 1. 重跑 keinit **完整初始化**，或
 2. `TRUNCATE core_settings` 后，除 `update-setting` 外，**额外补回上述 key**
-   （参考 `scripts/mysql/v1.0_3__insert_setting.sql` 里的 INSERT 值），否则
+   （参考 `scripts/postgres/v1.0_3__insert_setting.sql` 里的 INSERT 值），否则
    登录等依赖框架 JWT 的链路会失效。
 
 > 更新状态：`core_setting.yaml(.example)` 按 group 分组整理，模型类设置共用同一

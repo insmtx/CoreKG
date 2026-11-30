@@ -1,6 +1,7 @@
 package dbutil
 
 import (
+	_ "github.com/insmtx/corekg/pkgs/utils/dbutil/postgresdrv"
 	dbtools "github.com/ygpkg/yg-go/dbtools/v2"
 	_ "github.com/ygpkg/yg-go/dbtools/v2/mysqldrv"
 	"gorm.io/gorm"
@@ -64,8 +65,9 @@ func APIGateway() *gorm.DB {
 	return dbtools.DB("apigateway")
 }
 
+// Coze 兼容旧调用；workflow 移除后 model_instance 与 chat 同库。
 func Coze() *gorm.DB {
-	return dbtools.DB("coze")
+	return Chat()
 }
 
 func Sale() *gorm.DB {

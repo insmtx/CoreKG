@@ -124,6 +124,7 @@ func UpsertSetting(v *SettingItem) error {
 	cache.Std().Delete(rdsKey)
 	return dbtools.Core().Table(TableNameSettings).
 		Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "group"}, {Name: "key"}},
 			DoUpdates: clause.AssignmentColumns([]string{"name", "describe", "value", "value_type", "default"}),
 		}).Create(v).Error
 }

@@ -25,7 +25,8 @@ docker compose up -d
 
 | 服务 | 宿主机地址 | 账号 / 密码 |
 |---|---|---|
-| MySQL | localhost:3308 | `corekg` / `123456`（root 同为 `123456`） |
+| PostgreSQL（控制面） | localhost:5434 | `corekg` / `123456`；库名 `corekg` |
+| MySQL（租户数据面） | localhost:3308 | `corekg` / `123456`（root 同为 `123456`） |
 | Elasticsearch | localhost:9202 | `elastic` / `123456` |
 | Redis | localhost:6381 | 无密码 |
 | MinIO | localhost:9002 / 9003 | `minioadmin` / `minio123456` |
@@ -135,14 +136,14 @@ set -a; . apps/keinit/conf/test/kinit.env; . apps/keinit/conf/test/kinit.env.loc
 > ⚠️ **重置 core_settings 时勿用 `TRUNCATE` + 仅 `update-setting`**：`core_setting.yaml`
 > 不包含全部框架/agent 设置（如 `core/jwt-yygu` 登录 JWT 密钥、`chat/llm`、
 > `knowledge/forest_prompt`、`agent_*`、`nebulacount`、`preset_forest`、`system_config`，
-> 它们由 `scripts/mysql/v1.0_3__insert_setting.sql` 种子化）。截断后需按该 SQL 补回，
+> 它们由 `scripts/postgres/v1.0_3__insert_setting.sql` 种子化）。截断后需按该 SQL 补回，
 > 否则登录等依赖框架 JWT 的链路会报 `获取登录设置失败`/code 500。
 > 完整重置请重跑§三完整初始化。详见 `docs/settings-deployment-dependency.md` §6.3。
 
 ---
 
 ## 四、初始管理员账号
-由 `scripts/mysql/v1.0_2__insert_account.sql` 写入：
+由 `scripts/postgres/v1.0_2__insert_account.sql` 写入：
 | 字段 | 值 |
 |---|---|
 | 登录账号 | `admin@admin.com` |

@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 
-	wfconf "github.com/insmtx/corekg/apps/workflow/conf"
 	"github.com/insmtx/corekg/apps/account/models/accounttype"
 	apptype "github.com/insmtx/corekg/apps/keapp/models/apptype"
 	webmodels "github.com/insmtx/corekg/apps/keapp/models/web"
@@ -17,9 +16,9 @@ import (
 	"github.com/ygpkg/yg-go/cache"
 	"github.com/ygpkg/yg-go/cache/redis"
 	ygconfig "github.com/ygpkg/yg-go/config"
+	"github.com/ygpkg/yg-go/dbtools/redispool"
 	dbtools "github.com/ygpkg/yg-go/dbtools/v2"
 	_ "github.com/ygpkg/yg-go/dbtools/v2/mysqldrv"
-	"github.com/ygpkg/yg-go/dbtools/redispool"
 	"github.com/ygpkg/yg-go/logs"
 	"github.com/ygpkg/yg-go/settings"
 	"gorm.io/gorm"
@@ -94,23 +93,4 @@ func initNATS(ctx context.Context) (*nats.Conn, error) {
 	}
 	logs.Infof("[main] NATS task bridge connected: %s", natsURL)
 	return nc, nil
-}
-
-// loadWorkflowConfig 从同一 configFile 独立解析 workflow 配置段。
-//
-// yg-go 的 CoreConfig loader 可能丢弃未知的 workflow 段，因此这里用
-// workflow 自己的 AppConfig 结构对同一文件做二次解析，仅消费 workflow
-// 需要的字段，不覆盖 corekg 的 main / database_conns。
-// 返回值：(workflow 配置, 是否启用 workflow, 解析是否成功)。
-func loadWorkflowConfig(configFile string) (*wfconf.AppConfig, bool, bool) {
-	appCfg := &wfconf.AppConfig{}
-	if configFile == "" {
-		return nil, false, false
-	}
-	err := ygconfig.LoadYamlLocalFile(configFile, appCfg)
-	if err != nil {
-		logs.Errorf("[main] load workflow config failed: %v", err)
-		return nil, false, false
-	}
-	return appCfg, appCfg.Workflow.Enabled, true
 }

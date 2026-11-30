@@ -121,7 +121,7 @@ func GetUserByUin(ctx context.Context, uin uint) (*accounttype.User, error) {
 	err := dbutil.Account().
 		Table(accounttype.TableNameUser).
 		WithContext(ctx).
-		Joins("JOIN user_identification uin ON uin.user_id = user.id").
+		Joins(`JOIN user_identification uin ON uin.user_id = "user".id`).
 		Where("uin.id = ?", uin).
 		Where("uin.uin_status = ?", accounttype.UinStatusNormal).
 		First(&user).Error
@@ -398,10 +398,10 @@ func GetUserInfo(ctx context.Context, uin uint) (userinfo *UserInfo, err error) 
 			i.real_name,
 			i.id_card,
 			u.*,
-			IF(u.password IS NOT NULL AND u.password != '',1,0)as has_password
+			CASE WHEN u.password IS NOT NULL AND u.password != '' THEN 1 ELSE 0 END AS has_password
 		`).
 		Joins("LEFT JOIN individual i ON ui.user_id = i.user_id").
-		Joins("LEFT JOIN user u ON ui.user_id = u.id").
+		Joins(`LEFT JOIN "user" u ON ui.user_id = u.id`).
 		Where("ui.id = ?", uin).Take(&userinfo).Error
 	if err != nil {
 		logs.ErrorContextf(ctx, "GetUserInfo: get user info failed, %+v", err)

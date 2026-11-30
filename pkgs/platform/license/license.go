@@ -109,11 +109,11 @@ func QueryLicenseList(ctx context.Context, opt apiobj.PageQuery, resp *ListLicen
 		case "serial", "env", "uid":
 			query = query.Where(fmt.Sprintf("%s = ?", f), filter.Value[0])
 		case "subject", "issuer":
-			query = query.Where(fmt.Sprintf("%s like ?", f), fmt.Sprintf("%%%s%%", filter.Value[0]))
+			query = query.Where(fmt.Sprintf("%s ILIKE ?", f), fmt.Sprintf("%%%s%%", filter.Value[0]))
 		case "expired_at":
 			query = query.Where("expired_at > ?", filter.Value[0])
 		case "version_key":
-			query = query.Where("version_key like ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			query = query.Where("version_key ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		default:
 			logs.ErrorContextf(ctx, "[admin][QueryLicenseList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

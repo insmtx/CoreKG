@@ -14,82 +14,16 @@ main:
   env: test
   web_dir: ./web/dist/
   database_conns:
-    core: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    account: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    knownow: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    chat: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    llm: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
+    core: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    account: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    knownow: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    chat: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    llm: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
 
 redis:
   addr: localhost:6381
   password: ""
   db: 1
-
-# workflow 聚合开关：默认 disabled，不启动。开启后 corekg 进程内额外在独立
-# 端口拉起 workflow（Hertz）server，经网关转发对外。
-workflow:
-  enabled: false            # 是否在 corekg 进程内拉启 workflow
-  required: false           # true=启动失败则 corekg 整体退出；false=仅告警继续
-  http_addr: ":8899"        # workflow Hertz server 独立监听地址
-  max_request_body_size: 1073741824
-  log_level: info
-  server_host: "http://localhost:8899"
-  admin_uins: ""
-  ssl:
-    enabled: false
-    cert_file: ""
-    key_file: ""
-  redis:
-    addr: localhost:6381
-    password: ""
-    db: 0
-  elasticsearch:
-    addr: http://localhost:9202
-    username: elastic
-    password: "123456"
-    version: v8
-    number_of_shards: "1"
-    number_of_replicas: "1"
-  storage:
-    type: minio
-    upload_http_scheme: http
-    bucket: opencoze-test
-    minio:
-      ak: minioadmin
-      sk: minio123456
-      endpoint: localhost:9002
-      region: us-east-1
-      api_host: localhost:9002
-    tos:
-      access_key: ""
-      secret_key: ""
-      endpoint: ""
-      region: ""
-    s3:
-      access_key: ""
-      secret_key: ""
-      endpoint: ""
-      region: ""
-      bucket_endpoint: ""
-  mq:
-    type: nats
-    name_server: nats://localhost:4225
-    nats:
-      jwt_token: ""
-      nkey_seed: ""
-      username: ""
-      password: ""
-      token: ""
-      use_jetstream: true
-  upload:
-    component_type: storage
-    imagex:
-      ak: ""
-      sk: ""
-      server_id: ""
-      domain: ""
-      template: ""
-      upload_host: "https://imagex.volcengineapi.com"
 
 account:
   jwt_secret: change-me

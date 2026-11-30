@@ -30,7 +30,7 @@ func ListArticles(ctx context.Context, opt apiobj.PageQuery, articleList *ListAr
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "title":
-			query = query.Where("title LIKE ?", "%"+filter.Value[0]+"%")
+			query = query.Where("title ILIKE ?", "%"+filter.Value[0]+"%")
 		default:
 			logs.WarnContextf(ctx, "[ListArticles] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

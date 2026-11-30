@@ -6,7 +6,7 @@ import (
 )
 
 // Bool gorm bool
-// gorm:"column:xxxx;type:TINYINT;default:-1"
+// gorm:"column:xxxx;type:smallint;default:-1"
 type Bool int32
 
 const (

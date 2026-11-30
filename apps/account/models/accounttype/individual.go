@@ -27,7 +27,7 @@ type Individual struct {
 	// IDCard 身份证号
 	IDCard string `gorm:"column:id_card;type:varchar(18);comment:身份证号" json:"id_card"`
 	// RealNameStatus 实名状态
-	RealNameStatus IndividualStatus `gorm:"column:real_name_status;type:varchar(32);default:pending;comment:实名状态" json:"real_name_status"`
+	RealNameStatus IndividualStatus `gorm:"column:real_name_status;type:varchar(32);default:'pending';comment:实名状态" json:"real_name_status"`
 }
 
 // TableName 表名

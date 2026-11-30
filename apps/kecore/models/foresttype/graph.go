@@ -54,7 +54,7 @@ type ForestGraphVersion struct {
 	CompanyID   uint            `gorm:"column:company_id;type:bigint;not null;default:0;comment:'公司ID';index" json:"company_id"`
 	GraphID     uint            `gorm:"column:graph_id;type:bigint;not null;default:0;comment:'图谱ID';index" json:"graph_id"`
 	Name        string          `gorm:"type:varchar(255);column:name;not null;comment:图谱名称" json:"name"`
-	Status      GraphStatus     `gorm:"type:varchar(64);column:status;not null;default:draft;comment:知识图谱状态" json:"status"`
+	Status      GraphStatus     `gorm:"type:varchar(64);column:status;not null;default:'draft';comment:知识图谱状态" json:"status"`
 	Description string          `gorm:"type:varchar(255);column:description;not null;default:'';comment:知识森林描述" json:"description"`
 	FileIDList  types.UintArray `gorm:"column:file_id_list;type:text;comment:'文件ID列表'" json:"file_id_list"`
 	SpaceName   string          `gorm:"type:varchar(255);column:space_name;not null;default:'';comment:知识图谱空间名称;unique" json:"space_name"`
@@ -83,7 +83,7 @@ type ForestGraphInfo struct {
 	PublicScope      PublicScope     `gorm:"column:public_scope;type:varchar(32);not null;default:'company';comment:公开范围" json:"public_scope"`
 	ForestID         uint            `gorm:"column:forest_id;type:bigint;not null;default:0;comment:'知识森林ID';index" json:"forest_id"`
 	VersionID        uint            `gorm:"column:version_id;type:bigint;not null;default:0;comment:'知识图谱版本ID';index" json:"version_id"`
-	Status           GraphStatus     `gorm:"type:varchar(64);column:status;not null;default:draft;comment:知识图谱状态" json:"status"`
+	Status           GraphStatus     `gorm:"type:varchar(64);column:status;not null;default:'draft';comment:知识图谱状态" json:"status"`
 	SpaceName        string          `gorm:"type:varchar(255);column:space_name;not null;default:'';comment:知识图谱空间名称;unique" json:"space_name"`
 	FileIDList       types.UintArray `gorm:"column:file_id_list;type:text;comment:'文件ID列表'" json:"file_id_list"`
 	AvatarUrl        string          `gorm:"type:varchar(255);column:avatar_url;not null;default:'';comment:知识图谱头像" json:"avatar_url"`

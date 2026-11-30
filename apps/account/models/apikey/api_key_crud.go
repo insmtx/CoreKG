@@ -188,7 +188,7 @@ func QueryAgentApiKeyList(ctx context.Context, opt apiobj.PageQuery, resp *ListA
 		case "agent_id":
 			query = query.Where("resource_id = ?", filter.Value[0])
 		case "name":
-			query = query.Where("account_api_key.name like ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			query = query.Where("account_api_key.name ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		default:
 			logs.WarnContextf(ctx, "[acount][QueryListApiKey] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

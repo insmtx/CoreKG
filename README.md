@@ -112,19 +112,19 @@ CoreKG 是一个面向企业与团队的知识平台。它是 [智慧矩阵（in
 浏览器 / Agent / MCP Client
         │  /v2、/v3（反向代理）
         ▼
-前端 CoreKG Web :3001（内嵌 Workflow Web 编辑器）
+前端 CoreKG Web :3001
         ▼
 Go 服务层 —— corekg 聚合单体（All-in-One），或按需拆分为独立服务
    · account   身份 / 组织 / 鉴权          · kecore  知识库 / 文档核心域
    · kechat    AI 对话 / 多模式 RAG        · kesearch ES 混合检索
-   · keapi     对外 REST API + MCP Server  · ketask / workflow 异步任务与工作流
+   · keapi     对外 REST API + MCP Server  · ketask     异步任务 / 文档转换
         │
         ├─▶ 摄入管线（异步任务 · NATS JetStream）
         │       Python pipeline：analyser → chunker → 向量化 → 检索引擎
         │       ketask doc2pdf：Office → PDF 预览
         │
         └─▶ 存储层
-                MySQL · Elasticsearch(IK) · Redis · MinIO · Nebula Graph
+                PostgreSQL（控制面）· MySQL（租户数据面）· Elasticsearch(IK) · Redis · MinIO · Nebula Graph
 ```
 
 架构图占位：`docs/images/architecture.png`。
@@ -210,8 +210,8 @@ CoreKG/
 ├── apps/            # Go 应用（每个应用含 cmd/ 入口，可独立构建部署）
 ├── pkgs/            # 共享库：global 常量/错误码、task/queue/jobs 任务体系、einotools 等
 ├── clients/         # 独立客户端（如 corekg-cli）
-├── frontend/        # Web 前端：corekg（主界面）/ workflow（工作流编辑器）
-├── scripts/         # 开发/部署脚本、mysql 迁移、初始化镜像等
+├── frontend/        # Web 前端
+├── scripts/         # 开发/部署脚本、postgres 初始化 SQL、初始化镜像等
 ├── docs/            # 业务 / 架构 / 部署文档
 ├── resource/        # 静态资源与 i18n locales
 ├── version/         # 构建信息（ldflags 注入）
@@ -230,7 +230,6 @@ CoreKG/
 | `keapi` | 对外 API | `/v3` 知识库 REST API（API Key 鉴权）+ OpenAI 兼容对话 + MCP Server（默认 `:8086`） |
 | `keinit` | 初始化 CLI | 部署时一次性执行：建表、ES 索引、MinIO bucket、系统设置、API Key |
 | `ketask` | 异步任务 worker | 消费 JetStream 任务（如 Office → PDF 的 doc2pdf） |
-| `workflow` | 工作流 | 智能体工作流引擎，基于 NATS 事件总线，供前端编排 |
 | `apps/pipeline` | 文档摄入（Python） | analyser / chunker / 向量化，独立构建体系，经 `make pipeline-<target>` 委派 |
 | `apps/*` | 其余子服务 | keapp / websearch / webfetch 等，按需启用 |
 
@@ -263,7 +262,7 @@ go test ./apps/keapi/...            # 定向测试
 - **模块路径**：所有内部 import 使用 `github.com/insmtx/corekg/...` 前缀；
 - **vendor**：依赖已 vendor 并入库，构建使用 vendor 模式；改依赖需 `go mod tidy && go mod vendor`；
 - **生成文件勿手改**：`apps/*/internal/docs`（swag 生成 swagger）等生成文件不要手动编辑；
-- **测试非隔离**：多数测试加载真实配置并连接 MySQL / ES / Redis，请先 `make dev-up` 再运行相关包级测试；
+- **测试非隔离**：多数测试加载真实配置并连接 PostgreSQL / MySQL / ES / Redis，请先 `make dev-up` 再运行相关包级测试；
 - **数据库迁移脚本规范**：见 [docs/contributing/migration-spec.md](docs/contributing/migration-spec.md)；
 - 代码与工程约定（应用分层、路由风格、lint 配置）详见根目录 [AGENTS.md](AGENTS.md)。
 

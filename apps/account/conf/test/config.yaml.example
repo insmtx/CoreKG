@@ -5,14 +5,13 @@ main:
   http_addr: :8081
   open_docs_api: true
   base_url: http://localhost:8081
-  mysql: corekg:123456@tcp(localhost:3308)/corekg?charset=utf8mb4&parseTime=true&loc=Local
   web_dir: ./web/dist/
   env: dev
   database_conns:
-    core: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    account: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    knownow: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
-    chat: mysql://corekg:123456@localhost:3308/corekg?charset=utf8mb4&parseTime=true&loc=Local
+    core: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    account: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    knownow: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
+    chat: postgres://corekg:123456@localhost:5434/corekg?sslmode=disable&TimeZone=Asia/Shanghai
 
 logger:
   default:

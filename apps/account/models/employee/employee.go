@@ -157,7 +157,7 @@ func QueryEmployeeList(ctx context.Context, opt apiobj.PageQuery, userlist *Empl
             i.id_card AS id_card,
             i.real_name_status AS real_name_status
         `).
-		Joins("LEFT JOIN user u ON e.user_id = u.id").
+		Joins(`LEFT JOIN "user" u ON e.user_id = u.id`).
 		Joins("LEFT JOIN user_identification ui ON e.uin = ui.id").
 		Joins("LEFT JOIN individual i ON e.user_id = i.user_id").
 		Where("e.company_id = ?", opt.CompanyID).
@@ -166,7 +166,7 @@ func QueryEmployeeList(ctx context.Context, opt apiobj.PageQuery, userlist *Empl
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "auto":
-			sql = sql.Where("search_filter LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			sql = sql.Where("search_filter ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		case "name":
 			sql = sql.Where("u.name = ?", filter.Value[0])
 		case "sys_role":
@@ -207,14 +207,14 @@ func QueryEmployeeSimpleList(ctx context.Context, opt apiobj.PageQuery, userlist
 		Select("e.uin, e.id, u.name AS user_name,us.phone as phone,us.email as email, e.created_at,e.sys_role as sys_role").
 		Joins("LEFT JOIN user_identification u ON e.user_id = u.user_id "+
 			"AND (u.subject_type = ? AND u.subject_id = ?) AND u.deleted_at IS NULL AND e.uin = u.id", accounttype.SubjectTypeCompany, opt.CompanyID).
-		Joins("INNER JOIN user us ON us.id = u.user_id AND us.deleted_at IS NULL").
+		Joins(`INNER JOIN "user" us ON us.id = u.user_id AND us.deleted_at IS NULL`).
 		Where("e.company_id = ?", opt.CompanyID).
 		Where("e.deleted_at IS NULL")
 
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "auto":
-			sql = sql.Where("u.name LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			sql = sql.Where("u.name ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		case "user_name":
 			sql = sql.Where("u.name = ?", filter.Value[0])
 		default:
@@ -263,7 +263,7 @@ func QueryEmployee(ctx context.Context, id uint, user *EmployeeDetail) error {
 			u.phone AS phone,
 			i.real_name AS real_name
 		`).
-		Joins("LEFT JOIN user u ON e.user_id = u.id").
+		Joins(`LEFT JOIN "user" u ON e.user_id = u.id`).
 		Joins("LEFT JOIN user_identification ui ON e.uin = ui.id").
 		Joins("LEFT JOIN individual i ON e.user_id = i.user_id").
 		Where("e.id = ?", id).

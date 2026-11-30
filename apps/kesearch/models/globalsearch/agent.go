@@ -116,7 +116,7 @@ func (wrapper GlobalSearchWrapper) FindAgentsWithKeywords() ([]*SearchAgentType,
 			"v.agent_type").
 		Joins("LEFT JOIN chat_agent_version v ON a.version = v.id").
 		Where("a.deleted_at IS NULL").
-		Where("a.show_name REGEXP ? or v.description REGEXP ?", token_str, token_str)
+		Where("a.show_name ~* ? or v.description ~* ?", token_str, token_str)
 
 	// ======== 核心权限控制逻辑 ========
 	// 构建有权限查看的 agent_id 子查询

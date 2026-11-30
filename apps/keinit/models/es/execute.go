@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/elastic/go-elasticsearch/v8"
+	"github.com/insmtx/corekg/apps/keinit/models/dbinit"
 	"github.com/insmtx/corekg/apps/keinit/models/helper"
-	"github.com/insmtx/corekg/apps/keinit/models/mysql"
 	dbtools "github.com/ygpkg/yg-go/dbtools/v2"
 	_ "github.com/ygpkg/yg-go/dbtools/v2/mysqldrv"
 	"github.com/ygpkg/yg-go/logs"
@@ -35,12 +35,12 @@ func ExecuteDSLWithFile(ctx context.Context, esCli *elasticsearch.Client, dslDir
 	}
 	// sort.StringSlice(dslFiles).Sort()
 	for _, dslFile := range dslFiles {
-		rcd, err := mysql.LastExecRecourd(dbtools.Core(), filepath.Base(dslFile))
+		rcd, err := dbinit.LastExecRecourd(dbtools.Core(), filepath.Base(dslFile))
 		if err != nil {
 			logs.ErrorContextf(ctx, "get last exec record error: %v", err)
 			return err
 		}
-		if rcd != nil && rcd.ExecStatus == mysql.ExecStatusSuccess {
+		if rcd != nil && rcd.ExecStatus == dbinit.ExecStatusSuccess {
 			continue
 		}
 		err = doExecuteDSL(ctx, esCli, dslFile)
@@ -94,10 +94,10 @@ func ExecuteDSL(ctx context.Context, esCli *elasticsearch.Client, path string, b
 }
 
 func doExecuteDSL(ctx context.Context, esCli *elasticsearch.Client, dslFile string) error {
-	rcd := &mysql.InitExecRecourd{
+	rcd := &dbinit.InitExecRecourd{
 		FileName:   filepath.Base(dslFile),
 		StartTime:  time.Now(),
-		ExecStatus: mysql.ExecStatusFailed,
+		ExecStatus: dbinit.ExecStatusFailed,
 	}
 	defer func() {
 		rcd.EndTime = time.Now()
@@ -118,7 +118,7 @@ func doExecuteDSL(ctx context.Context, esCli *elasticsearch.Client, dslFile stri
 			return err
 		}
 	}
-	rcd.ExecStatus = mysql.ExecStatusSuccess
+	rcd.ExecStatus = dbinit.ExecStatusSuccess
 	rcd.EndTime = time.Now()
 	rcd.ExecTime = rcd.EndTime.Sub(rcd.StartTime).Seconds()
 	logs.InfoContextf(ctx, "execute dsl file success: %s", dslFile)

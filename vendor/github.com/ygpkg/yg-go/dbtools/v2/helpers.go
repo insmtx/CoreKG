@@ -39,8 +39,13 @@ func DoInitModelsWithDB(db *gorm.DB, imfs ...InitModelWithDBFunc) error {
 	return nil
 }
 
-func InsertOrUpdate(db *gorm.DB, v interface{}, columns ...string) error {
+func InsertOrUpdate(db *gorm.DB, v interface{}, conflictColumns []string, columns ...string) error {
+	targets := make([]clause.Column, 0, len(conflictColumns))
+	for _, c := range conflictColumns {
+		targets = append(targets, clause.Column{Name: c})
+	}
 	return db.Clauses(clause.OnConflict{
+		Columns:   targets,
 		DoUpdates: clause.AssignmentColumns(columns),
 	}).Create(v).Error
 }

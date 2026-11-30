@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/insmtx/corekg/apps/kecore/models/foresttype"
 	"github.com/insmtx/corekg/pkgs/utils"
@@ -101,7 +102,7 @@ func IsExistForestFile(forestID, parentID uint, name string) (bool, error) {
 func ListAllForestFile(forestID uint) ([]*foresttype.KnownowForestFile, error) {
 	out := make([]*foresttype.KnownowForestFile, 0)
 	err := dbutil.Knownow().Table(foresttype.TableNameKnownowForestFile).
-		Where(foresttype.TableNameKnownowForestFile+".`forest_id` = ?", forestID).
+		Where(foresttype.TableNameKnownowForestFile+".\"forest_id\" = ?", forestID).
 		Where("deleted_at is null").
 		Find(&out).Error
 	if err != nil {
@@ -153,7 +154,7 @@ func GetForestFilesByMDStatus(forestID uint) ([]foresttype.KnownowForestFile, er
 func GetFileCount(company_id uint) (int64, error) {
 	var count int64
 	err := dbutil.Knownow().Table(foresttype.TableNameKnownowForestFile).
-		Where(foresttype.TableNameKnownowForestFile+".`company_id` = ?", company_id).
+		Where(foresttype.TableNameKnownowForestFile+".\"company_id\" = ?", company_id).
 		Where("deleted_at is null").
 		Count(&count).Error
 	if err != nil {
@@ -166,7 +167,7 @@ func GetFileCount(company_id uint) (int64, error) {
 func GetForestCount(company_id uint) (int64, error) {
 	var count int64
 	err := dbutil.Knownow().Table(foresttype.TableNameKnownowForest).
-		Where(foresttype.TableNameKnownowForest+".`company_id` = ?", company_id).
+		Where(foresttype.TableNameKnownowForest+".\"company_id\" = ?", company_id).
 		Count(&count).Error
 	if err != nil {
 		return 0, err
@@ -178,7 +179,7 @@ func GetForestCount(company_id uint) (int64, error) {
 func GetRecentlyForest(uin uint) ([]*foresttype.KnownowForest, error) {
 	var forests []*foresttype.KnownowForest
 	err := dbutil.Knownow().Table(foresttype.TableNameKnownowForest).
-		Where(foresttype.TableNameKnownowForest+".`uin` = ?", uin).
+		Where(foresttype.TableNameKnownowForest+".\"uin\" = ?", uin).
 		Order("updated_at DESC").
 		Limit(4).
 		Find(&forests).Error
@@ -443,7 +444,11 @@ func QueryParseHistory(ctx context.Context, opt apiobj.PageQuery, resp *ListPars
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "recent_days":
-			query = query.Where(fmt.Sprintf("f.created_at >= DATE_SUB(NOW(), INTERVAL %v DAY)", filter.Value[0]))
+			days, err := strconv.Atoi(filter.Value[0])
+			if err != nil {
+				return fmt.Errorf("invalid recent_days %q: %w", filter.Value[0], err)
+			}
+			query = query.Where("f.created_at >= ?", time.Now().AddDate(0, 0, -days))
 		default:
 			logs.ErrorContextf(ctx, "QueryParseHistory invalid filtering field: %s", filter.Field)
 			return fmt.Errorf("invalid filtering field: %s", filter.Field)

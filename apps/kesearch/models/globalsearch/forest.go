@@ -74,7 +74,7 @@ func (wrapper GlobalSearchWrapper) FindForestWithKeywords() ([]*SearchForestType
 			"forest.data_source_subtype, "+
 			"forest.avatar_url AS image_url ").
 		Where("forest.deleted_at IS NULL").
-		Where("forest.name REGEXP ? or forest.description REGEXP ?", token_str, token_str)
+		Where("forest.name ~* ? or forest.description ~* ?", token_str, token_str)
 	// Where("f.is_dir = ?", -1).
 	// Where("f.deleted_at IS NULL")
 
@@ -84,9 +84,9 @@ func (wrapper GlobalSearchWrapper) FindForestWithKeywords() ([]*SearchForestType
 
 	query = query.Where("("+
 		// 创建者或管理员
-		"(forest.uin = ? AND FIND_IN_SET(?, forest.manager_ids) > 0) OR "+
+		"(forest.uin = ? AND COALESCE(NULLIF(forest.manager_ids, ''), '[]')::jsonb @> to_jsonb(?::bigint)) OR "+
 		// 管理员身份
-		"FIND_IN_SET(?, forest.manager_ids) > 0 OR "+
+		"COALESCE(NULLIF(forest.manager_ids, ''), '[]')::jsonb @> to_jsonb(?::bigint) OR "+
 		// 公司公开
 		"(forest.public_scope = ? AND forest.company_id = ?) OR "+
 		// 自定义公开
@@ -94,8 +94,8 @@ func (wrapper GlobalSearchWrapper) FindForestWithKeywords() ([]*SearchForestType
 		// 私有自己创建
 		"(forest.public_scope = ? AND forest.uin = ?)"+
 		")",
-		wrapper.Uin, wrapper.Uin,
-		wrapper.Uin,
+		wrapper.Uin, int64(wrapper.Uin),
+		int64(wrapper.Uin),
 		foresttype.PublicScopeCompany, wrapper.CompanyID,
 		foresttype.PublicScopeCustom, customScopeSubQuery,
 		foresttype.PublicScopePrivate, wrapper.Uin,

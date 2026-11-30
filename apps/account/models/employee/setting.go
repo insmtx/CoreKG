@@ -28,11 +28,11 @@ func QuerySettingList(ctx context.Context, opt apiobj.PageQuery, resp *QuerySett
 	for _, filter := range opt.Filters {
 		switch filter.Field {
 		case "name":
-			query = query.Where("name LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			query = query.Where("name ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		case "group":
-			query = query.Where("group = ?", "%"+filter.Value[0]+"%")
+			query = query.Where(`"group" = ?`, "%"+filter.Value[0]+"%")
 		case "key":
-			query = query.Where("key = ?", "%"+filter.Value[0]+"%")
+			query = query.Where(`"key" = ?`, "%"+filter.Value[0]+"%")
 		default:
 			logs.WarnContextf(ctx, "[opaccount][QueryEmployeeList] invalid filter field: %s", filter.Field)
 			return fmt.Errorf("invalid filter field: %s", filter.Field)

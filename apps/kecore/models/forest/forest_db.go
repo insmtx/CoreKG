@@ -192,7 +192,7 @@ func (dao *ForestDBDao) BuildCondition(db *gorm.DB, cond *ForestDBCond) {
 		db.Where(query, cond.ForestDBName)
 	}
 	if cond.ForestDBNameLike != "" {
-		query := fmt.Sprintf("%s.db_name LIKE ?", dao.TableName())
+		query := fmt.Sprintf("%s.db_name ILIKE ?", dao.TableName())
 		db.Where(query, fmt.Sprintf("%%%s%%", cond.ForestDBNameLike))
 	}
 	if cond.Enable != 0 {

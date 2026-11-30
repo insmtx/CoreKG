@@ -97,7 +97,7 @@ func ListProject(ctx context.Context, opt apiobj.PageQuery) (*ProjectInfoList, e
 		// case "uin":
 		// 	sql = sql.Where("p.uin = ?", filter.Value[0])
 		case "name":
-			sql = sql.Where("p.name LIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
+			sql = sql.Where("p.name ILIKE ?", fmt.Sprintf("%%%s%%", filter.Value[0]))
 		default:
 			logs.ErrorContextf(ctx, "ListProject invalid filtering field: %s", filter.Field)
 			return nil, fmt.Errorf("invalid filtering field: %s", filter.Field)

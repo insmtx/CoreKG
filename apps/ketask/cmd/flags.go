@@ -10,12 +10,13 @@ import (
 
 	"github.com/elastic/go-elasticsearch/v8"
 	"github.com/insmtx/corekg/apps/kecore/models/nbgraph"
+	_ "github.com/insmtx/corekg/pkgs/utils/dbutil/postgresdrv"
 	"github.com/spf13/cobra"
 	nebula "github.com/vesoft-inc/nebula-go/v3"
 	"github.com/ygpkg/yg-go/config"
+	"github.com/ygpkg/yg-go/dbtools/estool"
 	dbtools "github.com/ygpkg/yg-go/dbtools/v2"
 	_ "github.com/ygpkg/yg-go/dbtools/v2/mysqldrv"
-	"github.com/ygpkg/yg-go/dbtools/estool"
 	"github.com/ygpkg/yg-go/logs"
 	"github.com/ygpkg/yg-go/storage"
 )

@@ -196,7 +196,7 @@ func (dao *ForestExcelSheetDao) BuildCondition(db *gorm.DB, cond *ForestExcelShe
 		db.Where(query, cond.ForestFileIDs)
 	}
 	if cond.SheetNameLike != "" {
-		query := fmt.Sprintf("%s.sheet_name LIKE ?", dao.TableName())
+		query := fmt.Sprintf("%s.sheet_name ILIKE ?", dao.TableName())
 		db.Where(query, fmt.Sprintf("%%%s%%", cond.SheetNameLike))
 	}
 	if cond.SheetType != "" {
