@@ -6,7 +6,7 @@
 #
 # 需要验证「登录 → 建库 → 上传 → 解析完成 → 问答」完整链路，请改用：
 #   ./scripts/verify/verify-kb.sh --mode local|compose [--cleanup]
-# （见 README / docs/local-development.md 5.5 节）
+# （见 README / docs/V2_本地开发.md 5.5 节）
 # =============================================================================
 # CoreKG 聚合单体接口通路验证脚本
 #
@@ -18,7 +18,7 @@
 # 用法：
 #   ./scripts/verify-paths.sh
 #
-# 前提（已由 docs/local-development.md 完成）：
+# 前提（已由 docs/V2_本地开发.md 完成）：
 #   - docker compose up -d                # 依赖：MySQL/ES/Redis/MinIO/NATS
 #   - keinit 初始化数据库                  # admin@admin.com / admin123456
 #   - corekg 服务运行在 :8080

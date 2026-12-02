@@ -199,4 +199,4 @@ curl -s -X POST "http://127.0.0.1:8086/v3/keapi/mcp" \
 
 - [项目 README](../README.md) — CoreKG 概述与快速开始
 - [`keapi` 服务说明](../apps/keapi/README.md) — 对外 API 服务定位与路由
-- [核心业务流程](./core-business-flow.md) — RAG / 对话深层架构
+- [核心业务流程](./V2_核心业务流程.md) — RAG / 对话深层架构

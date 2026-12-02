@@ -374,8 +374,8 @@ f.manager_ids::jsonb @> to_jsonb(?::bigint)
 
 - `Makefile`：`dev-mysql` → `dev-postgres`（`docker compose up -d postgres`）。
 - `scripts/dev-up.sh`：`mysql` → `postgres`，端口 `3308` → `5434`。
-- `docs/local-development.md`、`docs/local-config-checklist.md`、`README.md`、`AGENTS.md` 中的 MySQL 描述与 DSN 改为 PG。
-- `docs/corekg-code-service-dependency-analysis.md`、`docs/corekg-service-dependency-decommission-analysis.md` 是历史分析快照，保持原样，不追改。
+- `docs/V2_本地开发.md`、`docs/V2_本地配置检查清单.md`、`README.md`、`AGENTS.md` 中的 MySQL 描述与 DSN 改为 PG。
+- `docs/V2_CoreKG代码与服务依赖分析.md`、`docs/V2_CoreKG服务依赖下线分析.md` 是历史分析快照，保持原样，不追改。
 
 ## 10. 测试
 

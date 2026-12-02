@@ -27,7 +27,7 @@ flowchart LR
 后端及中间件的完整说明见：
 
 - [项目 README](../README.md)
-- [本地开发指南](../docs/local-development.md)
+- [本地开发指南](../docs/V2_本地开发.md)
 - [Docker Compose](../docker-compose.yml)
 
 ## 1. 启动依赖和后端
