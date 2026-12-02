@@ -94,6 +94,9 @@ results/
 /apis/docs/swagger.json
 /apis/docs/swagger.yaml
 cmd/
+# V2 的 Go 源码目录名恰好叫 cmd，必须放行（上面的 cmd/ 规则会连带忽略整个目录）
+!V2/apps/*/cmd/
+!V2/apps/*/cmd/**
 
 # ============================================================================
 # 敏感配置文件（含密钥 / 连接串）：一律不入库，仅提交 *.example。

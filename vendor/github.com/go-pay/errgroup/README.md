@@ -1,2 +1,0 @@
-# errgroup
-do with goroutine
