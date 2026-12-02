@@ -223,7 +223,7 @@ Space B1
 
 所有系统必须采用统一的资源标识规范。
 
-建议使用 UUIDv7，避免不同产品产生 ID 冲突，并且具有一定时间排序能力。
+主键保留自增 `bigint`（与现有 GORM `gorm.Model` 一致），内部外键、事件、服务间调用一律用它；每个对外资源额外带 `public_id`，由统一生成器产出（`yg-go/random.String(12)`，12 位 base62，约 62^12 空间，冲突由唯一索引 + 重试兜底）。只在对外 API 与 URL 出现 `public_id`。
 
 ```text
 org_id
@@ -247,9 +247,12 @@ context_id
 job_id
 ```
 
+上表是资源命名空间：库里存 `xxx_id`（自增，供外键），对外返回 `xxx_public_id`（12 位 base62）。
+
 每个业务资源都需要明确：
 
-- `id`
+- `id`（自增主键，内部）
+- `public_id`（对外 ID）
 - `org_id`
 - `workspace_id`
 - `space_id`（适用时）
@@ -1686,7 +1689,7 @@ P0 必须实现。
 
 ```go
 type EntityRepository interface {
-    Get(ctx context.Context, id uuid.UUID) (*Entity, error)
+    Get(ctx context.Context, publicID string) (*Entity, error)
     Save(ctx context.Context, entity *Entity) error
 }
 ```
