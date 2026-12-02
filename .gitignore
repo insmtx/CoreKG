@@ -34,6 +34,7 @@ logs/
 .cache
 .gocache
 /bundles
+/V2/bundles
 /dist
 /output
 /logs
@@ -100,21 +101,21 @@ cmd/
 # ============================================================================
 
 # Go 服务运行配置 + codegen DSN
-apps/*/conf/*/config.yaml
-apps/*/conf/*/code_gen.yaml
+V2/apps/*/conf/*/config.yaml
+V2/apps/*/conf/*/code_gen.yaml
 
 # keinit 系统设置项（core_settings 表）：真实值不入库，仅提交 *.example
-apps/*/conf/*/core_setting.yaml
+V2/apps/*/conf/*/core_setting.yaml
 config/core_setting.yaml
 
 # 客户端运行配置（如 clients/task_worker/config/*.yaml）
-clients/**/config/*.yaml
-clients/**/config/*.yml
-!clients/**/config/*.example
+V2/clients/**/config/*.yaml
+V2/clients/**/config/*.yml
+!V2/clients/**/config/*.example
 
 # 白名单：以下为不含密钥的公开配置，保持追踪
-!apps/workflow/conf/workflow/config.yaml
-!apps/workflow/conf/test/config.yaml
+!V2/apps/workflow/conf/workflow/config.yaml
+!V2/apps/workflow/conf/test/config.yaml
 
 # 环境变量文件（前端 / TypeScript / Python 通用）
 .env
@@ -123,8 +124,8 @@ clients/**/config/*.yml
 !.env.default
 
 # Python pipeline 运行配置（忽略真实配置，仅提交 *.example）
-apps/pipeline/config/*
-!apps/pipeline/config/*.example
+V2/apps/pipeline/config/*
+!V2/apps/pipeline/config/*.example
 
 # 本地编排文件：docker-compose.yml 为固定默认值，直接入库；
 # 其余 compose 文件名变体（非本仓库约定）保持忽略，避免误提交。
@@ -146,3 +147,12 @@ compose.*.yaml
 *.keystore
 # dev-up.sh 本地运行状态（PID 文件）
 .dev-up/
+
+# ------------------------- V3（backend/） -------------------------
+/backend/bundles
+backend/cmds/*/conf/*/config.yaml
+backend/cmds/*/conf/*/code_gen.yaml
+backend/cmds/*/conf/*/core_setting.yaml
+backend/clients/**/config/*.yaml
+backend/clients/**/config/*.yml
+!backend/clients/**/config/*.example
