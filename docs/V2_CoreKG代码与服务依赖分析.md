@@ -1,4 +1,5 @@
 # CoreKG 代码与服务依赖分析
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 V3_技术栈.md。
 
 > 文档范围：前端仅覆盖 `roc-web/ai`；后端覆盖 `roc/apps/corekg` 聚合进程及其直接聚合的 `kecore`、`kechat`、`account`、`keapi`、`keparser`、`kesearch` 和相关公共包。运行态结论以当前测试环境事实为准。
 >

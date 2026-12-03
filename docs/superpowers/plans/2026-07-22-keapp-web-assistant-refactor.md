@@ -1,4 +1,5 @@
 # keapp Web Assistant 重构实施计划
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../../V3_技术栈.md。
 
 > **智能体工作者须知：** 必须使用子技能：推荐使用 superpowers:subagent-driven-development 或 superpowers:executing-plans 逐任务执行本计划。步骤使用复选框（`- [ ]`）语法进行跟踪。
 

@@ -159,3 +159,13 @@ backend/cmds/*/conf/*/core_setting.yaml
 backend/clients/**/config/*.yaml
 backend/clients/**/config/*.yml
 !backend/clients/**/config/*.example
+
+# ------------------------- V3（deployment/） -------------------------
+# build/ 与 env/ 命中上面的通用忽略规则，这里按路径放行
+!deployment/build/
+!deployment/build/**
+!deployment/env/
+!deployment/env/**
+# 真实环境变量仍不入库
+deployment/env/.env
+deployment/env/.env.*

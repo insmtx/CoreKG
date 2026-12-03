@@ -1,4 +1,5 @@
 # Troubleshooting Index
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../V3_技术栈.md。
 
 这里放 kechat/ForestChat/RAG 链路的排查材料。当前排查时优先看：
 

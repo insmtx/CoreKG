@@ -1,4 +1,5 @@
 # CoreKG MCP Server 接入文档
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 V3_技术栈.md。
 
 > 本页为 `keapi` 服务内置 **MCP (Model Context Protocol) Server** 的完整接入指南：接入信息、三种客户端接入方式、全部可用 Tool 及快速验证。
 > 概述与快速入口见[项目 README](../README.md#mcp-server)。

@@ -1,4 +1,5 @@
 # pkgs/task 双队列重构实施计划
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../../V3_技术栈.md。
 
 > **给 agentic workers 的说明：** 必须使用子技能：使用 superpowers:subagent-driven-development（推荐）或 superpowers:executing-plans 来逐任务实施此计划。步骤使用 checkbox（`- [ ]`）语法进行跟踪。
 

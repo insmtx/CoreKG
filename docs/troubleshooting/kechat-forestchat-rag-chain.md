@@ -1,4 +1,5 @@
 # Kechat ForestChat RAG 调用链与 Rerank 排查手册
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../V3_技术栈.md。
 
 本文是当前 MR 分支的 source of truth，用于定位 `/chat.NewChatQuestionStream`、`/chat.ChatQuestionStream`、ForestChat、ReAct function call、ES 召回、rerank、fallback、引用返回之间的关系。
 

@@ -1,4 +1,5 @@
 # Task Worker NATS RPC 迁移实施计划
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../../V3_技术栈.md。
 
 > **供 agentic worker 使用：** 必需的子技能：使用 superpowers:subagent-driven-development（推荐）或 superpowers:executing-plans 逐任务执行此计划。步骤使用复选框（`- [ ]`）语法进行跟踪。
 

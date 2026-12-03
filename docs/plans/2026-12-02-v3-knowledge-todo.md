@@ -1,8 +1,15 @@
 # V3 知识库待办清单（不含知识图谱）
 
+> **⚠️ 已废弃**
+>
+> **已废弃：本文按 Go 栈编写，V3 已转 TypeScript + Singer，仅保留工作项拆分与验收思路；路径、代码、命令按 `docs/V3_技术栈.md` 重写后再用。**
+>
+> 下文出现的 `go.mod`、`go build/test`、`cmds/`、GORM 与 `vendor/` 补丁都只代表 2026-12-02 当时的方案，**不要照抄**。现行技术栈与代码落点见 `docs/V3_技术栈.md`，目录与依赖见 `docs/V3_仓库目录划分.md` 与根 `AGENTS.md`；批次划分与验收判据仍可复用。
+
 > 日期：2026-12-02
 > 依据：`docs/plans/2026-12-02-v3-refactor.md`（17 条主计划）、`docs/design/V3_0_模块索引.md`
 > 范围：只列**知识库主链路**（上传 → 解析 → 语段 → 索引 → 检索 → 证据 → 问答）。知识图谱（`insgraph`）另立项，见文末。
+> 技术栈基线：TypeScript + Singer Framework（`pnpm lint / typecheck / test / build`），文档已废弃，见文首横幅。
 
 ## 一、谁归谁
 
@@ -26,12 +33,12 @@
 ### 批次 A：骨架与契约
 
 - [ ] **A1｜第 1 条 仓库骨架**（仓库目录划分）
-  产出：`V2/` 归档冻结、`backend/` 空骨架（`go.mod` + `core`/`corekg`/`insgraph`/`cmds`）、根 `.gitignore` 调整。
-  门：`cd backend && go build ./...` 通过；`git status` 里没有 V2 的真实配置文件；`V2/` 无 `vendor/`。
+  产出：`V2/` 归档冻结、`backend/` 服务骨架（`corekg`/`insgraph`/`cli`）+ `packages/` workspace、根 `package.json`/`pnpm-workspace.yaml` 与 `.gitignore` 调整。
+  门：`pnpm build` 通过；`git status` 里没有 V2 的真实配置文件；`V2/` 无 `vendor/`。
 
 - [ ] **A2｜第 2 条 领域契约冻结**（1.1、1.2、1.4）
   产出：`idgen`（`public_id` 生成/校验/插入重试）、`organization`/`knowledge_space`/`space_membership` 契约、`Evidence` 模型、`company→organization`、`forest→knowledge_space` 映射。
-  门：`go test ./core/idgen/...` 通过；所有新表 `public_id` + `uk_*_public_id`；`space` 与 `forest` 的 1:1 唯一索引生效。
+  门：`pnpm test`（idgen 契约用例）通过；所有新表 `public_id` + `uk_*_public_id`；`space` 与 `forest` 的 1:1 唯一索引生效。
 
 ### 批次 B：地基（3 条可并行）
 
@@ -60,7 +67,7 @@
   门：读路径全部过滤 `status='active'`；新版本索引完成才切 current；`Purge` 同事务写审计、按外键顺序删。
 
 - [ ] **D2｜第 8 条 解析与 Document IR**（2.3）
-  产出：保留 Python `pipeline`（PDF/MinerU + 纯文本），Go 侧校验 IR；Office/图片返回 `ErrParserUnavailable`；部分成功 `parsed + partial=true`。
+  产出：保留 Python `pipeline`（PDF/MinerU + 纯文本），TS 侧校验 IR；Office/图片返回 `ErrParserUnavailable`；部分成功 `parsed + partial=true`。
   门：IR 结构校验失败不落库；`partial` 的版本能看出缺哪些块。
 
 - [ ] **D3｜第 9 条 Passage 与索引 Profile**（2.4）
@@ -111,8 +118,8 @@
 
 ## 五、跨条目固定检查（每次提交前过一遍）
 
-- [ ] 跑过 `go mod vendor` 就立刻重打 4 处 `yg-go` 补丁：`storage/fileinfo.go`、`pool/svrpool/pool.go`、`settings/setting.go`、`dbtools/v2/helpers.go`
-- [ ] `backend/` 内**没有** `cmd/` 目录（根 `.gitignore` 会静默吞掉），入口一律 `cmds/<app>`
+- [ ] 依赖锁定文件（`pnpm-lock.yaml`）随提交；`node_modules/`、`dist/`、生成文件不入库，生成文件不手改
+- [ ] 入口只有 `backend/<service>/src/main.ts` 与 `backend/cli/<name>/src/index.ts`；业务逻辑不进 `backend/`
 - [ ] 新脚本编号 `v3.0_{seq}__*.sql`，已发布的只增不改；两棵树共用 `yg_init_exec_recourd`
 - [ ] 新表都带 `org_id`、`space_id` 与 `(space_id, status)` 索引；对外表都有 `public_id`
 - [ ] `public_id` 只出现在 HTTP/MCP/SDK 边界，域服务签名只收 `bigint`

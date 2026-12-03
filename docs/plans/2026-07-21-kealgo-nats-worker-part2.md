@@ -1,4 +1,5 @@
 # Node.js Worker + NATS JetStream 实施计划（Part 2）
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../V3_技术栈.md。
 
 > 本文档是 Part 1 的延续，包含 Task 4-28 的详细 TDD 步骤。
 

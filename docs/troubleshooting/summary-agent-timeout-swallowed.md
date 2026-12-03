@@ -1,5 +1,6 @@
 
 # 问题概述
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../V3_技术栈.md。
 
 `/chat.ChatQuestionStream` 接口 `base_type=standard` 分支，当 SummaryAgent 阶段 LLM 调用超时时，前端流式接收一部分内容后停止、接口不返回错误，刷新页面后流式结果未入库（DB 为 `status=answered`/`answer=""`）。
 

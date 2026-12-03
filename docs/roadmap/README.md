@@ -2,17 +2,20 @@
 
 **项目定位：企业级知识基础设施（Enterprise Knowledge Infrastructure）**
 
+> 技术栈：TypeScript + Singer Framework。文中 `apps/`、`.go`、`go test` 等仅指 V2 旧实现，作为行为参考。
+
 本文是总览与索引，能力树与实施顺序已拆分为独立文件：
 
 - [能力总树](能力总树.md)：Knowledge Core、CoreKG、InsGraph、Retrieval Harness、Context Engine、Agent Integration、知识应用、数据基础设施、管理平台、工程体系
 - [实施阶段](实施阶段.md)：Phase 0–9 的实施顺序、目标与验收
-- [核心接口](核心接口.md)：Go 领域服务接口与 TypeScript 执行层接口
+- [核心接口](核心接口.md)：后端模块公开 Port 与执行层接口
 
 ## 技术架构原则
 
-- Go：知识领域模型、业务逻辑、数据管理、权限控制、确定性检索能力。
-- Node.js / TypeScript：Retrieval Harness、Agent Loop、动态检索规划、MCP、SDK、生态适配。
-- Python：文档解析、OCR、多模态处理及专业算法 Worker。
+- TypeScript + Singer Framework：后端服务（`backend/corekg`、`backend/insgraph`、`backend/cli/*`）、业务模块、执行层与前端使用同一语言与框架。
+- 业务模块：`packages/modules/<domain>/`，按 `domain / application / infrastructure / interfaces` 分层；Retrieval Harness、Context Engine、MCP 与 SDK 都在 TS 侧实现，通过模块公开 Port 调用知识能力。
+- 公共机制 `packages/framework/`、外部适配 `packages/integrations/`、契约 `packages/contracts/`、前端 `frontend/web/`。
+- Python：文档解析、OCR、多模态处理及专业算法 Worker（保留为独立计算服务，不迁 TS）。
 - PostgreSQL：业务数据、实体、关系、事实的权威存储。
 - Elasticsearch：全文检索、BM25、向量检索及混合检索。
 - Graph DB：图谱查询投影，不作为实体和事实的权威存储。
@@ -55,15 +58,15 @@
 
 ## 核心接口
 
-为了避免 Go 和 Node.js 两套技术栈产生重复业务逻辑，建议优先稳定[核心接口](核心接口.md)。
+同一套 TS 栈内部仍要避免重复业务逻辑，因此优先稳定[核心接口](核心接口.md)：知识能力只通过模块公开 Port / application service 暴露，执行层与消费方不复制领域模型。
 
 ## 边界约束
 
-1. Node.js 不直接操作 PostgreSQL、Elasticsearch 和 Graph DB。
-2. Node.js 不实现第二套 Entity、Fact、Document 等领域业务模型。
-3. Node.js 只通过 Go 提供的稳定 API 使用知识能力。
-4. Go 不负责模型驱动的动态 Agent Loop。
-5. Python Worker 通过标准任务和数据协议接入，不直接改变 Go 领域数据。
+1. 任何服务、前端与 Agent 都不直接操作 PostgreSQL、Elasticsearch 和 Graph DB，一律经 `packages/integrations` 与模块 Port 访问。
+2. 不实现第二套 Entity、Fact、Document 等领域模型；执行层只做规划、编排与结果组装。
+3. 执行层（Retrieval Harness / Agent Loop）与后端同为 TypeScript，通过模块 Port 或 API 使用知识能力，不深层导入模块内部文件。
+4. 模型驱动的动态 Agent Loop 只存在于执行层，领域模块不承担。
+5. Python Worker 通过标准任务和数据协议接入，不直接改变领域数据。
 6. 所有正式实体、关系和事实都必须具备来源与版本信息。
 7. PostgreSQL 是实体和事实的权威数据源，Graph DB 只能通过投影更新。
 8. 所有检索工具必须执行权限检查，不能因为调用方是 Agent 就默认拥有权限。

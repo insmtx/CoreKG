@@ -1,8 +1,10 @@
 # CoreKG + InsGraph V2：企业知识基础设施重构架构设计与技术实施 PRD
 
 - 架构方案 V1.0
-- Go 技术栈
+- 技术栈：TypeScript + Singer Framework
 - 2026-12
+
+> 技术栈：TypeScript + Singer Framework。文中 `apps/`、`.go`、`go test` 等仅指 V2 旧实现，作为行为参考。
 
 这份方案以已经确定的七项架构决策为基础，目标不是分别做一个 CoreKG V2 和 InsGraph V2，而是建设一套可以长期支撑企业 AI 产品、行业解决方案和 Agent 应用的统一知识基础设施。
 
@@ -19,7 +21,7 @@
 - 不让 Agent 直接依赖 ES、向量数据库或者图数据库。
 - 不因为重构而一次性推翻原有代码和业务功能。
 
-另外，已选择直接在原代码上重构。这一点作为重要约束：**采用原仓库渐进式模块化重构，不另起一套系统，但必须建立模块边界、兼容层和迁移保护机制。**
+另外，已选择渐进式模块化重构，而不是大爆炸重写。这一点作为重要约束：**V2（旧 Go 实现）冻结为行为参考与回滚点，V3 在 `backend/` 与 `packages/` 重建，不另起一套产品，但必须建立模块边界、兼容层和迁移保护机制。**
 
 # 第一部分：总体架构设计
 
@@ -108,7 +110,7 @@ Lework / Chat2DB / Industry Agents / External Applications
 | CoreKG Worker   | 独立 Deployment，可按任务类型扩容  |
 | InsGraph API    | 独立 Deployment                   |
 | InsGraph Worker | 独立 Deployment                   |
-| Knowledge Core  | 早期可作为共享 Go Module + 基础服务 |
+| Knowledge Core  | 早期可作为 `packages/modules/knowledge-core` 共享模块 + 基础服务 |
 | PostgreSQL      | 统一集群，逻辑隔离                 |
 | Elasticsearch   | 统一集群，索引按租户/空间策略隔离   |
 | Graph DB        | InsGraph 独占                     |
@@ -119,9 +121,9 @@ Lework / Chat2DB / Industry Agents / External Applications
 
 早期可以采用：
 
-- `knowledge-core`：共享 Go Module。
-- `knowledge-platform`：共享基础 API 服务。
-- CoreKG、InsGraph：独立业务应用。
+- `packages/modules/knowledge-core`：共享 TS 模块（领域规范、Port、协议）。
+- `packages/modules/knowledge-platform`：共享基础 API 服务。
+- `backend/corekg`、`backend/insgraph`：独立业务服务。
 
 这样既可以共享代码，也可以保持独立部署。
 
@@ -223,7 +225,7 @@ Space B1
 
 所有系统必须采用统一的资源标识规范。
 
-主键保留自增 `bigint`（与现有 GORM `gorm.Model` 一致），内部外键、事件、服务间调用一律用它；每个对外资源额外带 `public_id`，由统一生成器产出（`yg-go/random.String(12)`，12 位 base62，约 62^12 空间，冲突由唯一索引 + 重试兜底）。只在对外 API 与 URL 出现 `public_id`。
+主键保留自增 `bigint`（与 V2 旧 Go 实现的 `gorm.Model` 一致），内部外键、事件、服务间调用一律用它；每个对外资源额外带 `public_id`，由统一生成器产出（V2 为 `yg-go/random.String(12)`，V3 为 `packages/framework` 内同规格的 base62 生成器：12 位，约 62^12 空间，冲突由唯一索引 + 重试兜底）。只在对外 API 与 URL 出现 `public_id`。
 
 ```text
 org_id
@@ -1241,20 +1243,20 @@ Graph Projection Updated
 
 这是七项决策中，对工程实施影响最大的一项。
 
-这里支持保留原有仓库直接重构，但不建议采用传统意义上的“大爆炸式重写”。
+这里支持渐进替换，但不建议采用传统意义上的“大爆炸式重写”。
 
 这里的理解是：
 
-- 保留原有 CoreKG、InsGraph 仓库。
-- 保留现有业务入口和部署体系。
-- 在原仓库内部逐步建立新的 Domain、Service、Repository 边界。
+- V2（旧 Go 实现）保留为行为参考与回滚点，不再新增功能。
+- 保持现有业务入口、API 路径和数据表不变。
+- 在 `backend/`、`packages/modules/` 内建立新的 Domain / Application / Port 边界。
 - 逐模块替换旧实现。
 - 在迁移过程中保证旧 API 仍然可用。
 - 最终删除旧实现和兼容代码。
 
 也就是：
 
-**原仓库内的 Strangler Refactoring，而不是新建 V2 项目。**
+**Strangler Refactoring：按模块替换，旧系统继续服务直到切换完成，而不是大爆炸重写。**
 
 ## 8.1 代码重构策略
 
@@ -1262,7 +1264,7 @@ Graph Projection Updated
 
 **Legacy Layer**
 
-原有 Handler、Service、DAO、旧业务模型。
+V2（旧 Go 实现）的 Handler、Service、DAO、旧业务模型。
 
 逐步退出。
 
@@ -1308,142 +1310,83 @@ Legacy DAO
 
 否则只是换了目录，没有真正重构。
 
-## 8.2 原仓库的代码目录建议
+## 8.2 代码目录建议
+
+统一 pnpm workspace：`backend/` 只做组装，业务模块只进 `packages/modules/<domain>/`。
 
 CoreKG：
 
 ```text
-corekg/
-├── cmd/
-│   ├── api/
-│   ├── worker/
-│   └── migrate/
-│
-├── internal/
-│   ├── domain/
-│   │   ├── organization/
-│   │   ├── workspace/
-│   │   ├── space/
-│   │   ├── source/
-│   │   ├── document/
-│   │   ├── passage/
-│   │   ├── evidence/
-│   │   ├── retrieval/
-│   │   └── context/
-│   │
-│   ├── application/
-│   │   ├── source/
-│   │   ├── document/
-│   │   ├── ingestion/
-│   │   ├── extraction/
-│   │   ├── retrieval/
-│   │   └── context/
-│   │
-│   ├── infrastructure/
-│   │   ├── postgres/
-│   │   ├── elasticsearch/
-│   │   ├── vector/
-│   │   ├── objectstore/
-│   │   ├── nats/
-│   │   └── model/
-│   │
-│   ├── interfaces/
-│   │   ├── http/
-│   │   ├── mcp/
-│   │   └── legacy/
-│   │
-│   └── workers/
-│       ├── ingestion/
-│       ├── parsing/
-│       ├── extraction/
-│       ├── indexing/
-│       └── retrieval/
-│
-├── pkg/
-│   └── sdk/
-│
-├── migrations/
-├── api/
-│   └── openapi/
-└── tests/
-    ├── integration/
-    ├── e2e/
-    ├── evaluation/
-    └── fixtures/
+packages/modules/
+├── source/
+├── document/
+├── processing/
+├── extraction/
+├── retrieval/
+└── context/
+
+（每个模块内部固定 domain / application / infrastructure / interfaces）
+
+backend/corekg/
+├── src/
+│   ├── main.ts
+│   ├── modules.ts          # 模块注册
+│   └── workers/            # ingestion / parsing / extraction / indexing / retrieval
+└── package.json
+
+migrations/
+packages/contracts/openapi/
+tests/                      # integration / e2e / evaluation / fixtures
 ```
 
 InsGraph：
 
 ```text
-insgraph/
-├── cmd/
-│   ├── api/
-│   ├── worker/
-│   └── migrate/
-│
-├── internal/
-│   ├── domain/
-│   │   ├── entity/
-│   │   ├── relation/
-│   │   ├── fact/
-│   │   ├── event/
-│   │   ├── ontology/
-│   │   ├── evidence/
-│   │   └── graph/
-│   │
-│   ├── application/
-│   │   ├── entity/
-│   │   ├── resolution/
-│   │   ├── extraction/
-│   │   ├── publishing/
-│   │   ├── ontology/
-│   │   ├── query/
-│   │   └── projection/
-│   │
-│   ├── infrastructure/
-│   │   ├── postgres/
-│   │   ├── graphdb/
-│   │   ├── nats/
-│   │   └── model/
-│   │
-│   ├── interfaces/
-│   │   ├── http/
-│   │   └── legacy/
-│   │
-│   └── workers/
-│       ├── extraction/
-│       ├── resolution/
-│       ├── publishing/
-│       └── projection/
-│
-├── migrations/
-├── api/
-└── tests/
+packages/modules/
+├── entity/
+├── relation/
+├── fact/
+├── event/
+├── ontology/
+├── evidence/
+└── graph/
+
+backend/insgraph/
+├── src/
+│   ├── main.ts
+│   ├── modules.ts
+│   └── workers/            # extraction / resolution / publishing / projection
+└── package.json
+
+migrations/
+packages/contracts/
+tests/
 ```
 
 ### Shared Knowledge Core 仓库怎么处理？
 
 这里建议不要一开始就建立第三个独立部署的业务系统。
 
-可以先建立独立 Go Module：
+可以先建立独立 TS 模块（pnpm workspace 包，不是独立服务）：
 
 ```text
-knowledge-core/
-├── identity/
-├── tenant/
-├── workspace/
-├── space/
-├── permission/
-├── evidence/
-├── provenance/
-├── event/
-├── job/
-├── model/
-├── protocol/
-└── sdk/
+packages/modules/knowledge-core/
+├── src/
+│   ├── identity/
+│   ├── tenant/
+│   ├── workspace/
+│   ├── space/
+│   ├── permission/
+│   ├── evidence/
+│   ├── provenance/
+│   ├── event/
+│   ├── job/
+│   ├── model/
+│   ├── protocol/
+│   └── sdk/
 ```
 
-两个原有仓库通过 Go Module 引入。
+`backend/corekg`、`backend/insgraph` 通过包名引入。
 
 但要注意，`knowledge-core` 只存放稳定的共享领域规范和基础设施抽象。
 
@@ -1636,21 +1579,23 @@ P0 必须实现。
 | Fact API      | 事实查询      | P0     |
 | Context API   | 任务上下文    | P1     |
 | MCP Server    | Agent 工具接入 | P1    |
-| Go SDK        | Go 应用集成   | P0     |
+| TS SDK       | TS 应用集成   | P0     |
 
 # 第十部分：技术选型与工程规范
 
 ## 10.1 推荐技术栈
 
-基于现有 Go、PostgreSQL、Elasticsearch、NATS、SeaweedFS 的技术基础，建议尽量复用。
+基于现有 PostgreSQL、Elasticsearch、NATS、SeaweedFS 的技术基础，V3 后端统一用 TypeScript + Singer Framework，基础设施尽量复用。
 
 | 领域            | 推荐方案                     | 说明             |
 | --------------- | ---------------------------- | ---------------- |
-| Backend         | Go                           | 业务核心         |
-| API             | REST + OpenAPI               | 外部接口         |
-| Internal RPC    | gRPC 或内部接口              | 按需要使用       |
+| Backend         | TypeScript / Node.js LTS     | 业务核心         |
+| Framework       | Singer Framework（自研）     | 模块结构、显式 DI |
+| API             | Fastify + Zod + OpenAPI      | 外部接口与校验   |
+| Internal RPC    | 模块公开 Port / HTTP         | 不引入第二套 RPC |
 | Database        | PostgreSQL                   | 权威数据         |
-| ORM / SQL       | pgx + sqlc 或 GORM           | 复杂查询建议显式 SQL |
+| ORM / SQL       | Kysely + pg                  | 复杂查询写显式 SQL |
+| Test            | Vitest / Playwright          | 单测、集成、E2E  |
 | Full-text Search | Elasticsearch               | 全文、BM25       |
 | Vector Search   | Elasticsearch kNN / pgvector | 按现有规模选择   |
 | Graph DB        | Neo4j 或现有 Graph DB        | 查询投影         |
@@ -1681,16 +1626,16 @@ P0 必须实现。
 
 这套组合在一致性和检索性能之间比较均衡。
 
-## 10.2 Go 工程规范
+## 10.2 工程规范
 
 建议明确以下规则：
 
 **规则一：Domain 不依赖 Infrastructure。**
 
-```go
-type EntityRepository interface {
-    Get(ctx context.Context, publicID string) (*Entity, error)
-    Save(ctx context.Context, entity *Entity) error
+```ts
+export interface EntityRepository {
+  get(id: bigint): Promise<Entity | null>;
+  save(entity: Entity): Promise<void>;
 }
 ```
 
@@ -1787,7 +1732,7 @@ CoreKG 不应该直接操作 InsGraph 的数据库。
    - Evidence Evaluator。
    - Retrieval Controller。
    - Context API。
-   - MCP / Go SDK。
+   - MCP / TS SDK。
 
    验收：复杂查询可以联合使用文档、实体、关系和事实。
 
@@ -2039,4 +1984,4 @@ Knowledge Core
 
 以上是一份目标架构级 PRD，尚未对现有仓库代码、数据库表和 API 做实际审计，因此具体表结构迁移和旧接口映射还需要基于代码现状进一步细化。
 
-其中，Go 模块化架构、PostgreSQL 权威存储、ES 检索、NATS JetStream 和独立 Worker 的方案，沿用了现有技术基础，尽量避免没有必要的技术栈迁移。
+其中，TypeScript 模块化架构、PostgreSQL 权威存储、ES 检索、NATS JetStream 和独立 Worker 的方案，沿用了现有基础设施，只把语言与框架统一到 TypeScript + Singer Framework，避免维护两套领域模型。

@@ -1,4 +1,5 @@
 # Rerank Token Overflow 当前状态
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../V3_技术栈.md。
 
 这是一份历史问题页。完整当前链路、日志关键字和本次 MR 修复请先看 [kechat-forestchat-rag-chain.md](./kechat-forestchat-rag-chain.md)。
 
