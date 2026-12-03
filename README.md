@@ -129,8 +129,8 @@ Go 服务层 —— corekg 聚合单体（All-in-One），或按需拆分为独�
 
 架构图占位：`docs/images/architecture.png`。
 
-- 详细对话与 RAG 流程（API → Service → ChatWrapper 模式路由 → 8 步检索管线 → Eino Agent）见 [docs/V2_核心业务流程.md](docs/V2_核心业务流程.md)；
-- 平台分层与演进设计见 [docs/V2_平台架构设计.md](docs/V2_平台架构设计.md)。
+- 详细对话与 RAG 流程（API → Service → ChatWrapper 模式路由 → 8 步检索管线 → Eino Agent）见 [docs/V2/V2_核心业务流程.md](docs/V2/V2_核心业务流程.md)；
+- 平台分层与演进设计见 [docs/V2/V2_平台架构设计.md](docs/V2/V2_平台架构设计.md)。
 
 ## 快速开始
 
@@ -155,7 +155,7 @@ cp apps/corekg/conf/test/config.yaml.example apps/corekg/conf/test/config.yaml
 make run APP=corekg ENV=test
 ```
 
-> keinit 初始化所需补齐的模型地址 / 密钥占位清单见 [docs/V2_本地配置检查清单.md](docs/V2_本地配置检查清单.md)。
+> keinit 初始化所需补齐的模型地址 / 密钥占位清单见 [docs/V2/V2_本地配置检查清单.md](docs/V2/V2_本地配置检查清单.md)。
 
 ### 方式一：Docker Compose 一键启动（推荐）
 
@@ -173,7 +173,7 @@ docker compose up -d --build
 - corekg API 位于 **http://localhost:8080**（`/v2`、`/v3` 前缀）
 - 健康检查：`curl -fsS http://localhost:3001/healthz`
 
-中间件的端口 / 凭据 / 初始化细节见 [docs/V2_本地开发.md](docs/V2_本地开发.md)。
+中间件的端口 / 凭据 / 初始化细节见 [docs/V2/V2_本地开发.md](docs/V2/V2_本地开发.md)。
 
 ### 方式二：宿主开发模式
 
@@ -184,7 +184,7 @@ make dev-up            # 拉起中间件 + 宿主 corekg + pipeline / doc2pdf wo
 make dev-up-fe         # （可选）另起前端 Vite dev server :3001
 ```
 
-> 首次运行前需先完成一次 keinit 初始化（建表 / ES 索引 / 系统设置）。两种启动模式的初始化差异与配置准备见 [docs/V2_本地开发.md](docs/V2_本地开发.md) 与 [docs/V2_本地配置检查清单.md](docs/V2_本地配置检查清单.md)。
+> 首次运行前需先完成一次 keinit 初始化（建表 / ES 索引 / 系统设置）。两种启动模式的初始化差异与配置准备见 [docs/V2/V2_本地开发.md](docs/V2/V2_本地开发.md) 与 [docs/V2/V2_本地配置检查清单.md](docs/V2/V2_本地配置检查清单.md)。
 
 ### 验证安装（知识库闭环）
 
@@ -276,7 +276,7 @@ go test ./apps/keapi/...            # 定向测试
 | 传输 / 鉴权 | StreamableHTTP（MCP 2025-03-26）；`Authorization: Bearer <api_key>` |
 | Tools | 21 个，分 5 组：知识库管理 / 文档管理 / 目录操作 / 对话 / 搜索 |
 
-完整接入文档（三种客户端接入方式、Tool 列表、curl 验证）见 **[docs/V2_MCP服务接入.md](docs/V2_MCP服务接入.md)**。
+完整接入文档（三种客户端接入方式、Tool 列表、curl 验证）见 **[docs/V2/V2_MCP服务接入.md](docs/V2/V2_MCP服务接入.md)**。
 
 ## 生态与联动
 
@@ -298,12 +298,12 @@ CoreKG 是 [智慧矩阵（insmtx）](https://insmtx.com/)企业 AI 产品矩阵
 
 | 文档 | 内容 |
 |---|---|
-| [docs/V2_本地开发.md](docs/V2_本地开发.md) | 本地基础环境：中间件端口 / 凭据、两种启动模式、初始化 |
-| [docs/V2_本地配置检查清单.md](docs/V2_本地配置检查清单.md) | keinit 初始化所需真实值清单（模型 / 密钥 / 地址） |
-| [docs/V2_核心业务流程.md](docs/V2_核心业务流程.md) | 对话 / RAG 核心业务与深层架构 |
-| [docs/V2_平台架构设计.md](docs/V2_平台架构设计.md) | 平台分层与架构演进设计 |
-| [docs/V2_流水线集成.md](docs/V2_流水线集成.md) | 文档摄入（Python pipeline）集成说明 |
-| [docs/V2_MCP服务接入.md](docs/V2_MCP服务接入.md) | MCP Server 接入指南 |
+| [docs/V2/V2_本地开发.md](docs/V2/V2_本地开发.md) | 本地基础环境：中间件端口 / 凭据、两种启动模式、初始化 |
+| [docs/V2/V2_本地配置检查清单.md](docs/V2/V2_本地配置检查清单.md) | keinit 初始化所需真实值清单（模型 / 密钥 / 地址） |
+| [docs/V2/V2_核心业务流程.md](docs/V2/V2_核心业务流程.md) | 对话 / RAG 核心业务与深层架构 |
+| [docs/V2/V2_平台架构设计.md](docs/V2/V2_平台架构设计.md) | 平台分层与架构演进设计 |
+| [docs/V2/V2_流水线集成.md](docs/V2/V2_流水线集成.md) | 文档摄入（Python pipeline）集成说明 |
+| [docs/V2/V2_MCP服务接入.md](docs/V2/V2_MCP服务接入.md) | MCP Server 接入指南 |
 | [frontend/README.md](frontend/README.md) | 前端开发指南（CoreKG Web / Workflow Web） |
 | [corekg.com](https://corekg.com/) | CoreKG 官网（产品能力 / 技术架构 / 私有化方案） |
 | [insmtx.com/products](https://insmtx.com/products) | 智慧矩阵产品矩阵（CoreKG · Lework · CatAPI 等） |

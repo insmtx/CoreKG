@@ -1,8 +1,8 @@
 # CoreKG MCP Server 接入文档
-> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 V3_技术栈.md。
+> 历史文档（V2 / 旧 Go 栈）：仅作行为参考与决策记录，不代表 V3 当前实现。现行技术栈见 ../V3_技术栈.md。
 
 > 本页为 `keapi` 服务内置 **MCP (Model Context Protocol) Server** 的完整接入指南：接入信息、三种客户端接入方式、全部可用 Tool 及快速验证。
-> 概述与快速入口见[项目 README](../README.md#mcp-server)。
+> 概述与快速入口见[项目 README](../../README.md#mcp-server)。
 
 `keapi` 提供 MCP Server，将知识库 API 封装为 MCP Tool，供 AI 代理或客户服务端通过 MCP 协议调用。基于 [mark3labs/mcp-go](https://github.com/mark3labs/mcp-go)，使用 **StreamableHTTP** 传输协议（MCP 2025-03-26 规范），支持远程接入。
 
@@ -198,6 +198,6 @@ curl -s -X POST "http://127.0.0.1:8086/v3/keapi/mcp" \
 
 ## 相关文档
 
-- [项目 README](../README.md) — CoreKG 概述与快速开始
-- [`keapi` 服务说明](../apps/keapi/README.md) — 对外 API 服务定位与路由
+- [项目 README](../../README.md) — CoreKG 概述与快速开始
+- [`keapi` 服务说明](../../V2/apps/keapi/README.md) — 对外 API 服务定位与路由
 - [核心业务流程](./V2_核心业务流程.md) — RAG / 对话深层架构

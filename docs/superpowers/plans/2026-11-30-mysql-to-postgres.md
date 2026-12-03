@@ -871,7 +871,7 @@ git commit -m "chore: convert seed sql to postgres"
 - Modify: `scripts/dev-up.sh:63,66`
 - Modify: `apps/keinit/script/Dockerfile:29`
 - Modify: `apps/keinit/conf/docker/kinit.env:1-2`
-- Modify: `docs/V2_本地开发.md`、`docs/V2_本地配置检查清单.md`、`README.md`
+- Modify: `docs/V2/V2_本地开发.md`、`docs/V2/V2_本地配置检查清单.md`、`README.md`
 
 **Interfaces:**
 - Consumes: 前面的代码改动。
@@ -922,10 +922,10 @@ dev-postgres:
 
 - [ ] **Step 4: 文档**
 
-`docs/V2_本地开发.md`、`docs/V2_本地配置检查清单.md`、`README.md`、`AGENTS.md`：
+`docs/V2/V2_本地开发.md`、`docs/V2/V2_本地配置检查清单.md`、`README.md`、`AGENTS.md`：
 - DSN、端口 `3308→5434`、`dev-mysql→dev-postgres`。
 - 删除 coze-static-loader / opencoze 描述；说明 `mysql-tenant` 仅用于租户数据面。
-- `docs/V2_CoreKG代码与服务依赖分析.md`、`docs/V2_CoreKG服务依赖下线分析.md` 是历史快照，不追改。
+- `docs/V2/V2_CoreKG代码与服务依赖分析.md`、`docs/V2/V2_CoreKG服务依赖下线分析.md` 是历史快照，不追改。
 
 - [ ] **Step 5: 验证**
 

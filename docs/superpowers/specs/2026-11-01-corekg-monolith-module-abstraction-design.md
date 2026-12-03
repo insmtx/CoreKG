@@ -4,7 +4,7 @@
 > 状态：设计基线（2026-11-01 决策已确认）
 > 日期：2026-11-01
 > 参照实现：`/root/go/src/lework`（`github.com/insmtx/Lework`）
-> 关联现状文档：`docs/V2_产品架构现状.md`
+> 关联现状文档：`docs/V2/V2_产品架构现状.md`
 
 ---
 

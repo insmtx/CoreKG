@@ -14,7 +14,7 @@ CoreKG — 知识库 / RAG 对话服务。**V3 全面转为 TypeScript + Singer 
 
 1. 读本文件、`docs/V3_SingerFramework规范.md` 与 `docs/V3_技术栈.md`：目录、分层、依赖、事件、事务、权限、检查一律按规范。
 2. 用 `docs/design/V3_0_模块索引.md` 定位要改的域，再读对应的 `docs/design/V3_*.md`。
-3. 改对话 / 检索 / 事件前读 `docs/V2_核心业务流程.md`，并对照 `V2/` 旧实现（只作行为参考，不改 V2）。
+3. 改对话 / 检索 / 事件前读 `docs/V2/V2_核心业务流程.md`，并对照 `V2/` 旧实现（只作行为参考，不改 V2）。
 4. TS 执行层接口见 `docs/roadmap/核心接口.md`。
 5. 根布局以本文件为准，并与 `docs/V3_仓库目录划分.md` 保持一致；冲突时以本文件为准。
 
@@ -39,7 +39,7 @@ corekg/
 │   ├── build/          # Dockerfile.base 与服务镜像
 │   ├── env/            # 本地依赖栈（PG / Redis / NATS / MinIO，ES 可选）
 │   └── dev/            # 本地覆盖配置（不入库）
-├── docs/               # design/、plans/、roadmap/、V2_*.md（旧系统文档）
+├── docs/               # design/、plans/、roadmap/、V2/（旧系统文档）
 ├── V2/                 # 旧 Go 实现，冻结只读，待删除
 ├── package.json        # 根脚本：pnpm lint / typecheck / test / build
 ├── pnpm-workspace.yaml
@@ -132,5 +132,5 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 ## 领域参考
 
-- RAG / 对话流程：`docs/V2_核心业务流程.md`；MCP：`docs/V2_MCP服务接入.md`；V3 子方案：`docs/design/`。
+- RAG / 对话流程：`docs/V2/V2_核心业务流程.md`；MCP：`docs/V2/V2_MCP服务接入.md`；V3 子方案：`docs/design/`。
 - 修改对话 / 搜索内部逻辑前，先读对应文档和 `V2/` 中的旧实现（仅作行为参考，不要直接改 V2）。
