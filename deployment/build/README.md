@@ -7,7 +7,7 @@
 | `Dockerfile.base` | Node 24 + pnpm 的构建基础镜像 |
 | `corekg.Dockerfile` | 知识库 API |
 | `insgraph.Dockerfile` | 语义图谱 API |
-| `cli.Dockerfile` | CLI 合集（默认入口 `keinit`） |
+| `cli.Dockerfile` | CLI 合集（默认入口 `corekg`） |
 | `web.Dockerfile` | 前端 Web，构建后由 nginx 托管 |
 | `nginx.conf` | Web 容器的 nginx 配置 |
 

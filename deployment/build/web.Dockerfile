@@ -9,7 +9,6 @@ COPY backend/corekg/package.json backend/corekg/
 COPY backend/insgraph/package.json backend/insgraph/
 COPY backend/cli/corekg/package.json backend/cli/corekg/
 COPY backend/cli/insgraph/package.json backend/cli/insgraph/
-COPY backend/cli/keinit/package.json backend/cli/keinit/
 COPY frontend/web/package.json frontend/web/
 RUN pnpm install --frozen-lockfile
 

@@ -10,20 +10,17 @@ COPY backend/corekg/package.json backend/corekg/
 COPY backend/insgraph/package.json backend/insgraph/
 COPY backend/cli/corekg/package.json backend/cli/corekg/
 COPY backend/cli/insgraph/package.json backend/cli/insgraph/
-COPY backend/cli/keinit/package.json backend/cli/keinit/
 COPY frontend/web/package.json frontend/web/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
 RUN pnpm --filter @corekg/cli-corekg build \
  && pnpm --filter @corekg/cli-insgraph build \
- && pnpm --filter @corekg/cli-keinit build \
  && pnpm --filter @corekg/cli-corekg --prod --legacy deploy /out/corekg \
- && pnpm --filter @corekg/cli-insgraph --prod --legacy deploy /out/insgraph \
- && pnpm --filter @corekg/cli-keinit --prod --legacy deploy /out/keinit
+ && pnpm --filter @corekg/cli-insgraph --prod --legacy deploy /out/insgraph
 
 FROM ${RUNTIME_IMAGE} AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /out ./
-CMD ["node", "keinit/dist/index.js"]
+CMD ["node", "corekg/dist/index.js"]

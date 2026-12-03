@@ -51,7 +51,7 @@ INSERT INTO "t2" ("id", "name", "t1_id") SELECT 1, 'b', "id" FROM a;
 
 ### 用占位符 + 变量替换字段中的部分内容
 
-种子 SQL 中的 `@yg_XXX` 由 `backend/cli/keinit` 在执行前按环境变量值替换（`backend/scripts/postgres/var_env` 列出可用键名）：
+种子 SQL 中的 `@yg_XXX` 由 V3 启动迁移器（`packages/framework/src/db/migrate`）在执行前按环境变量值替换（`backend/scripts/postgres/var_env` 列出可用键名）：
 
 ```sql
 INSERT INTO "t1" ("id", "name") VALUES (1, CONCAT('a-', @yg_VAR_NAME, '-b'));

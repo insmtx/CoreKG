@@ -2,6 +2,8 @@
 
 > **⚠️ 已废弃**
 >
+> **已废弃：本文已被 `docs/plans/2026-12-04-v3-implementation.md`（TypeScript + Singer，知识库 v1，17 条）取代；批次与待办只作历史参考。**
+>
 > **已废弃：本文按 Go 栈编写，V3 已转 TypeScript + Singer，仅保留工作项拆分与验收思路；路径、代码、命令按 `docs/V3_技术栈.md` 重写后再用。**
 >
 > 下文出现的 `go.mod`、`go build/test`、`cmds/`、GORM 与 `vendor/` 补丁都只代表 2026-12-02 当时的方案，**不要照抄**。现行技术栈与代码落点见 `docs/V3_技术栈.md`，目录与依赖见 `docs/V3_仓库目录划分.md` 与根 `AGENTS.md`；批次划分与验收判据仍可复用。

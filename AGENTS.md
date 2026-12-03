@@ -25,7 +25,7 @@ corekg/
 ├── backend/            # 后端服务，只做组装（等价 Singer 的 apps/）
 │   ├── corekg/         # 知识库 API（HTTP）
 │   ├── insgraph/       # 语义图谱 API（HTTP）
-│   ├── cli/            # 命令行应用：corekg/ insgraph/ keinit/
+│   ├── cli/            # 命令行应用：corekg/ insgraph/
 │   └── workers/        # Python 解析 / 切块 Worker（pipeline）
 ├── frontend/           # V3 前端
 │   └── web/            # Web 服务
@@ -48,7 +48,7 @@ corekg/
 
 设计依据：`docs/design/V3_0_模块索引.md`、`docs/plans/2026-12-02-v3-refactor.md`、`docs/V3_仓库目录划分.md`、`docs/V3_技术栈.md`。根布局以本文件为准。
 
-服务清单：`backend/corekg`、`backend/insgraph`、`backend/cli/corekg`、`backend/cli/insgraph`、`backend/cli/keinit`、`backend/workers/pipeline`（Python）、`frontend/web`。新增服务先改本目录树与对应 `AGENTS.md`，再建代码。
+服务清单：`backend/corekg`、`backend/insgraph`、`backend/cli/corekg`、`backend/cli/insgraph`、`backend/workers/pipeline`（Python）、`frontend/web`。原 `backend/cli/keinit` 已移除，迁移与初始化改由服务启动时按需执行。新增服务先改本目录树与对应 `AGENTS.md`，再建代码。
 
 每个主要目录（`backend/`、`frontend/`、`packages/`、`deployment/`、`docs/`）有自己的 `AGENTS.md`，进入该目录先读它。
 
@@ -76,7 +76,6 @@ corekg/
 | `backend/corekg` | `modules`、`integrations`、`framework`、`contracts` | `backend/insgraph`、`frontend` |
 | `backend/insgraph` | 同上，装配图谱相关模块 | `backend/corekg`、`frontend` |
 | `backend/cli/corekg`、`backend/cli/insgraph` | `contracts` / 生成的 SDK | `backend/*` 内部实现 |
-| `backend/cli/keinit` | `framework`、`integrations` | 业务模块内部 |
 | `frontend/web` | `contracts` / 生成的客户端 | `backend/*`、`modules` |
 
 - `corekg` 与 `insgraph` 共用 `packages/modules` 里的公共模块，但各有入口和部署，互不 import。
@@ -112,7 +111,7 @@ make docker-build # 构建 base 与服务镜像（自动选 podman / docker）
 - **模块边界**：`packages/modules/<domain>/index.ts` 是公开边界，外部只能从包名导入，禁止深层导入。
 - **事务**：边界由一次业务用例决定，在 application 层；Repository 不自开事务；跨 PG 与 ES 用 Outbox + 异步投影，不做分布式事务。
 - **事件**：Domain Event 进程内消费，Integration Event 跨进程；集成事件必须带 Schema、版本、幂等键、追踪 ID 和重试策略。
-- **主键与对外 ID**：表主键用 `bigint` 自增，内部交互一律用它；对外只暴露 `public_id`（`varchar(12)`，base62），转换只在 `/v1` 接口层与 MCP/SDK 做。域服务签名不接受 `public_id`。
+- **主键与对外 ID**：表主键用 `bigint` 自增，内部交互一律用它；对外只暴露 `public_id`（`varchar(12)`，base62），转换只在 `/v3` 接口层与 MCP/SDK 做。域服务签名不接受 `public_id`。
 - **新表**必须带 `org_id`、`space_id`（或可推导父外键），并建 `(space_id, status)` 索引；对外表加 `uk_<table>_public_id`。
 - **权限**：任何返回知识的接口（含计数、聚合、联想词）都必须带权限过滤；过滤下推到 PostgreSQL、ES（`acl_read`）与图查询，禁止先取后滤。
 - **基础设施单一实现**：数据库连接与事务、事件、日志、配置、权限上下文、模型网关先复用 `packages/framework/` 与 `packages/integrations/`；禁止单功能另起连接池、日志器、事件通道或旁路写库。
