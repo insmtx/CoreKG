@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.github
+V2
+docs
+deployment/dev
+*.log
+.DS_Store

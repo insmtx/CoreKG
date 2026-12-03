@@ -1,0 +1,16 @@
+{
+  "name": "@corekg/cli-corekg",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "corekg": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

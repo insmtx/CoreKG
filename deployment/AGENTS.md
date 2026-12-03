@@ -28,6 +28,7 @@ deployment/
 
 ## 完成检查
 
+- 本地构建：`make check`，镜像：`make docker-build`（自动选 podman / docker）。
 - Compose：`docker compose -f deployment/env/docker-compose.yml config >/dev/null`。
 - 有 Helm：`helm lint` 与渲染校验；有 K8s 清单则跑 kubeconform。
 - 不手工修改已发布的 SQL 迁移脚本。

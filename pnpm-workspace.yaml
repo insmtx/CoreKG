@@ -1,0 +1,8 @@
+packages:
+  - packages/*
+  - backend/*
+  - backend/cli/*
+  - frontend/*
+
+onlyBuiltDependencies:
+  - esbuild

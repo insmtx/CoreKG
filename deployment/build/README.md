@@ -4,9 +4,21 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| `Dockerfile.base` | Node 22 + pnpm 的运行时基础镜像 |
-| `corekg.Dockerfile` | 知识库 API 镜像（待 workspace 落地后补） |
-| `insgraph.Dockerfile` | 语义图谱 API 镜像（待 workspace 落地后补） |
-| `web.Dockerfile` | 前端 Web 镜像（待前端落地后补） |
+| `Dockerfile.base` | Node 24 + pnpm 的构建基础镜像 |
+| `corekg.Dockerfile` | 知识库 API |
+| `insgraph.Dockerfile` | 语义图谱 API |
+| `cli.Dockerfile` | CLI 合集（默认入口 `keinit`） |
+| `web.Dockerfile` | 前端 Web，构建后由 nginx 托管 |
+| `nginx.conf` | Web 容器的 nginx 配置 |
 
-服务镜像统一多阶段构建：先装 workspace 依赖、构建对应包，再把产物拷进精简运行时镜像。构建命令由根 `Makefile` 转发，不在本目录写脚本。
+镜像：构建阶段 `registry.yygu.cn/base/node:24`；Node 运行时 `registry.yygu.cn/library/node:24-alpine`；Web 运行时 `registry.yygu.cn/library/nginx:1.25-alpine`。
+
+```bash
+make docker-base   # 构建 corekg-base:local
+make docker-build  # 构建 registry.yygu.cn/corekg/{corekg,insgraph,cli,web}:v3.0.0
+make docker-push   # 构建并推送上面四个镜像
+```
+
+推送前先 `podman login registry.yygu.cn`；版本用 `VERSION=v3.x.y` 覆盖。
+
+`CONTAINER` 未指定时自动选 `podman` 或 `docker`；可用 `BASE_IMAGE`、`RUNTIME_IMAGE`、`IMAGE_PREFIX`、`VERSION` 覆盖。后端镜像分阶段构建：构建阶段装 workspace 依赖并编译，再用 `pnpm deploy --prod --legacy` 产出只含运行依赖的目录，运行时镜像只复制该目录。

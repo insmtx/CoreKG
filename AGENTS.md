@@ -6,7 +6,7 @@ CoreKG — 知识库 / RAG 对话服务。**V3 全面转为 TypeScript + Singer 
 
 - 新代码只进 `backend/`、`frontend/`、`packages/`，一律 TypeScript，按 `docs/V3_SingerFramework规范.md` 执行。
 - `V2/` 是 2026-12-02 归档的旧 Go 实现，只读参考与回滚点，不加功能、不发版、不同步修复；V3 需要哪块行为就照它重写，不要复制后继续用 Go 维护。
-- 目标骨架尚未落地：根目录还没有 `package.json` / `pnpm-workspace.yaml`，当前只有 `V2/` 有可运行代码。脚手架落地后，命令统一在根目录用 pnpm 执行。
+- 根目录已是 pnpm workspace（`package.json`、`pnpm-workspace.yaml`、`turbo.json`），入口服务可构建运行；业务模块仍待填充。命令统一在根目录执行。
 - 旧的 `vendor/` 与 `yg-go` 本地补丁只属于 V2，不再维护。需要对照旧行为时用 `cd V2 && go build -mod=mod ./apps/<app>/cmd`，仅此用途。
 - Singer 规范里的 `apps/` 在本仓库对应 `backend/` 下的各服务；`packages/` 是公共依赖库与业务模块的唯一归属地。
 
@@ -85,11 +85,14 @@ corekg/
 
 ## 命令
 
-脚手架落地后，根目录统一执行：
+根目录统一执行：
 
 ```bash
 pnpm install
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
+
+make check        # 同上
+make docker-build # 构建 base 与服务镜像（自动选 podman / docker）
 ```
 
 - 根 `Makefile` 只做转发，不承载构建逻辑。

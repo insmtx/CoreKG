@@ -169,3 +169,6 @@ backend/clients/**/config/*.yml
 # 真实环境变量仍不入库
 deployment/env/.env
 deployment/env/.env.*
+
+# Turborepo 本地缓存
+.turbo/
