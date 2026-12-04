@@ -7,7 +7,7 @@ export interface RegisteredConsumer {
   handler: EventHandler;
 }
 
-/** In-process consumers keyed by event type. Positions live in event_consumers. */
+/** In-process consumers keyed by event type. Delivery markers live in event_consumer_inbox. */
 export class ConsumerRegistry {
   private readonly handlers = new Map<EventType, RegisteredConsumer[]>();
 

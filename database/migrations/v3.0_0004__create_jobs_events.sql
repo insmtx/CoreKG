@@ -57,16 +57,22 @@ CREATE TABLE outbox_events (
   published_at      timestamptz,
   created_at        timestamptz NOT NULL DEFAULT now(),
   trace_id          varchar(64) NOT NULL DEFAULT '',
+  -- One publisher claims a row at a time; an expired claim is recoverable.
+  locked_by         varchar(64) NOT NULL DEFAULT '',
+  locked_until      timestamptz,
   CONSTRAINT ck_outbox_events_status
     CHECK (status IN ('pending','published','dead_letter'))
 );
 CREATE UNIQUE INDEX uk_outbox_events_event_id ON outbox_events(event_id);
 CREATE INDEX idx_outbox_pending ON outbox_events(status, id);
+CREATE INDEX idx_outbox_aggregate
+  ON outbox_events(aggregate_type, aggregate_id, event_type, aggregate_version);
 
-CREATE TABLE event_consumers (
-  consumer      varchar(64) NOT NULL,
-  event_type    varchar(64) NOT NULL,
-  last_sequence bigint NOT NULL DEFAULT 0,
-  updated_at    timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (consumer, event_type)
+-- Per-consumer delivery marker. Keyed by event_id, so a failure on one event
+-- never skips a later one and a restart cannot re-run a completed handler.
+CREATE TABLE event_consumer_inbox (
+  consumer     varchar(64) NOT NULL,
+  event_id     varchar(64) NOT NULL,
+  processed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (consumer, event_id)
 );

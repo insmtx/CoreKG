@@ -210,7 +210,7 @@ describe.skipIf(!url)("model gateway", () => {
   });
 
   it("reports a missing secret without leaking it", async () => {
-    const providerId = await provider("MISSING_KEY");
+    const providerId = await provider("MODEL_MISSING_KEY");
     await profile({ providerId, isPrimary: true });
     const driver = new FakeDriver();
     const { usage, gateway } = services(driver, {});
@@ -224,6 +224,21 @@ describe.skipIf(!url)("model gateway", () => {
     expect(String(failure)).not.toContain("top-secret");
     expect(driver.chatCalls).toHaveLength(0);
     expect(await calls()).toHaveLength(1);
+  });
+
+  it("refuses to read an env secret outside the MODEL_ namespace", async () => {
+    const providerId = await provider("DATABASE_URL");
+    await profile({ providerId, isPrimary: true });
+    const driver = new FakeDriver();
+    const { gateway } = services(driver, { DATABASE_URL: "postgres://user:pass@db/corekg" });
+
+    const failure = await gateway
+      .chat({ orgId, scene: "qa", messages: [{ role: "user", content: "x" }] })
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ code: "model_secret_ref_invalid", status: 400 });
+    expect(String(failure)).not.toContain("postgres://");
+    expect(driver.chatCalls).toHaveLength(0);
   });
 
   it("rejects an embedding whose length differs from the profile", async () => {
@@ -259,10 +274,25 @@ describe.skipIf(!url)("model gateway", () => {
     await usage.flush();
 
     expect(result.failedIndices).toEqual([64]);
-    expect(result.vectors).toHaveLength(69);
+    expect(result.vectors).toHaveLength(70);
+    expect(result.vectors[64]).toBeNull();
+    expect(result.vectors[0]).toHaveLength(2);
     expect(driver.embedCalls[0]).toHaveLength(64);
     expect(driver.embedCalls[1]).toHaveLength(6);
     expect(Math.max(...driver.embedCalls.map((batch) => batch.length))).toBe(64);
+  });
+
+  it("returns empty vectors for an empty embedding request", async () => {
+    const providerId = await provider();
+    const profileId = await profile({ providerId, scene: "embedding", dimensions: 2 });
+    const driver = new FakeDriver();
+    const { gateway } = services(driver);
+
+    const result = await gateway.embed({ orgId, profileId, texts: [] });
+
+    expect(result).toEqual({ vectors: [], failedIndices: [] });
+    expect(driver.embedCalls).toHaveLength(0);
+    expect(await calls()).toHaveLength(0);
   });
 
   it("rejects a call once the monthly token quota is spent", async () => {

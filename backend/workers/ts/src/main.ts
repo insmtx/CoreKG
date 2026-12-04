@@ -37,7 +37,9 @@ const runtime = new JobRuntime({
   concurrency: Number(process.env.JOB_CONCURRENCY ?? 2),
   onError: (error) => console.error("job runtime error", error),
 });
-runtime.start();
+if (Object.keys(handlers).length > 0) {
+  runtime.start();
+}
 
 const registry = new ConsumerRegistry();
 const publisher = new OutboxPublisher({

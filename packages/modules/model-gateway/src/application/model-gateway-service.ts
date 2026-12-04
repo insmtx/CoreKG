@@ -3,6 +3,7 @@ import type { Id } from "@corekg/shared";
 import {
   assertProfileDimensions,
   checkQuota,
+  isAllowedSecretRef,
   type ModelProfile,
   type ModelScene,
 } from "../domain/model.js";
@@ -69,7 +70,14 @@ export class ModelGatewayService {
     return this.chatWith(profile, request, false);
   }
 
-  async embed(request: EmbedRequest): Promise<{ vectors: number[][]; failedIndices: number[] }> {
+  async embed(request: EmbedRequest): Promise<{
+    /** Aligned with request.texts; null marks a row that failed. */
+    vectors: Array<number[] | null>;
+    failedIndices: number[];
+  }> {
+    if (request.texts.length === 0) {
+      return { vectors: [], failedIndices: [] };
+    }
     const profile = await this.profileOf(request.orgId, request.profileId, "embedding");
     assertProfileDimensions(profile);
     await this.assertWithinQuota(request.orgId, "embedding");
@@ -126,7 +134,7 @@ export class ModelGatewayService {
     });
 
     return {
-      vectors: vectors.filter((vector): vector is number[] => vector !== undefined),
+      vectors: Array.from(vectors, (vector) => vector ?? null),
       failedIndices: [...failed].sort((a, b) => a - b),
     };
   }
@@ -282,6 +290,11 @@ export class ModelGatewayService {
   private secretOf(secretRef: string): string {
     if (secretRef === "") {
       return "";
+    }
+    if (!isAllowedSecretRef(secretRef)) {
+      throw new AppError("model_secret_ref_invalid", 400, "model_secret_ref_must_start_with_MODEL_", {
+        secret_ref: secretRef,
+      });
     }
     const secrets = this.options.secrets ?? process.env;
     const value = secrets[secretRef];

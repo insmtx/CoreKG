@@ -4,6 +4,8 @@ import {
   MODEL_SCENES,
   PROVIDER_TYPES,
   assertProfileDimensions,
+  isAllowedSecretRef,
+  isHttpUrl,
   periodStart,
   type ModelProfile,
   type ModelProvider,
@@ -139,7 +141,7 @@ export class AdminService {
         status: "active",
       },
     );
-    return this.options.repository.createProfile(principal.orgId, values);
+    return this.writeProfile(() => this.options.repository.createProfile(principal.orgId, values));
   }
 
   async updateProfile(
@@ -163,7 +165,9 @@ export class AdminService {
       isPrimary: existing.isPrimary,
       status: existing.status,
     });
-    return this.options.repository.updateProfile(principal.orgId, publicId, values);
+    return this.writeProfile(() =>
+      this.options.repository.updateProfile(principal.orgId, publicId, values),
+    );
   }
 
   async deleteProfile(principal: ModelPrincipal, publicId: string): Promise<void> {
@@ -261,6 +265,27 @@ export class AdminService {
     return values;
   }
 
+  /** Maps the partial unique index on active primaries to an API conflict. */
+  private async writeProfile<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        (error as { code?: string }).code === "23505" &&
+        (error as { constraint?: string }).constraint === "uk_model_profiles_primary"
+      ) {
+        throw new AppError(
+          "primary_profile_conflict",
+          409,
+          "another_active_primary_profile_exists_for_this_scene",
+        );
+      }
+      throw error;
+    }
+  }
+
   private async providerOrThrow(orgId: Id, publicId: string): Promise<ModelProvider> {
     const provider = await this.options.repository.getProvider(orgId, publicId);
     if (provider === undefined) {
@@ -297,6 +322,12 @@ function validateProvider(values: ProviderValues): void {
   }
   if (values.status !== "active" && values.status !== "disabled") {
     throw new AppError("invalid_argument", 400, "invalid_status");
+  }
+  if (!isHttpUrl(values.baseUrl)) {
+    throw new AppError("invalid_argument", 400, "invalid_base_url");
+  }
+  if (!isAllowedSecretRef(values.secretRef)) {
+    throw new AppError("invalid_argument", 400, "secret_ref_must_start_with_MODEL_");
   }
 }
 

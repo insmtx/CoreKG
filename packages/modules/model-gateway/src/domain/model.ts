@@ -132,3 +132,22 @@ export function checkQuota(limits: QuotaLimits, usage: UsageTotals): QuotaCheck 
   }
   return { exceeded: false };
 }
+
+/**
+ * Only names under MODEL_ may be resolved from the process environment, so an
+ * admin cannot turn `secret_ref` into an arbitrary secret exfiltration.
+ */
+export const SECRET_REF_PATTERN = /^MODEL_[A-Z0-9_]+$/;
+
+export function isAllowedSecretRef(value: string): boolean {
+  return value === "" || SECRET_REF_PATTERN.test(value);
+}
+
+export function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}

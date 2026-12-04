@@ -60,7 +60,7 @@ describe.skipIf(!url)("outbox publisher", () => {
   });
 
   beforeEach(async () => {
-    await sql`truncate outbox_events, event_consumers`.execute(db);
+    await sql`truncate outbox_events, event_consumer_inbox`.execute(db);
   });
 
   async function append(ev: EventEnvelope): Promise<void> {
@@ -131,6 +131,85 @@ describe.skipIf(!url)("outbox publisher", () => {
 
     expect(await publisher.drain()).toBe(2);
     expect(versions).toEqual([2]);
+  });
+
+  it("delivers an earlier failed event after a later event of the same type succeeds", async () => {
+    const handled: string[] = [];
+    let failures = 0;
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async (ev) => {
+      if (ev.event_id === "first" && failures === 0) {
+        failures += 1;
+        throw new Error("transient");
+      }
+      handled.push(ev.event_id);
+    });
+    const publisher = new OutboxPublisher({ db, registry });
+    await append(event({ event_id: "first" }));
+    await append(event({ event_id: "second" }));
+
+    expect(await publisher.drain()).toBe(1);
+    expect(handled).toEqual(["second"]);
+    expect(await rowOf("first")).toEqual({ status: "pending", attempts: 1 });
+
+    expect(await publisher.drain()).toBe(1);
+    expect(handled).toEqual(["second", "first"]);
+    expect((await rowOf("first")).status).toBe("published");
+  });
+
+  it("delivers distinct event types at the same aggregate version", async () => {
+    const handled: string[] = [];
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async (ev) => {
+      handled.push(ev.event_type);
+    });
+    registry.register("document.parsed", "indexer", async (ev) => {
+      handled.push(ev.event_type);
+    });
+    const publisher = new OutboxPublisher({ db, registry });
+    await append(event({ event_id: "uploaded" }));
+    await append(
+      event({
+        event_id: "parsed",
+        event_type: "document.parsed",
+        payload: { document_id: "42", version_id: "99", ir_version: "1.0", block_count: 3 },
+      }),
+    );
+
+    expect(await publisher.drain()).toBe(2);
+    expect(handled).toEqual(["document.uploaded", "document.parsed"]);
+  });
+
+  it("runs one handler when two publishers drain concurrently", async () => {
+    let calls = 0;
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    const first = new OutboxPublisher({ db, registry, workerId: "p1" });
+    const second = new OutboxPublisher({ db, registry, workerId: "p2" });
+    await append(event());
+
+    await Promise.all([first.drain(), second.drain()]);
+
+    expect(calls).toBe(1);
+  });
+
+  it("recovers a row whose publisher claim expired", async () => {
+    const handled: string[] = [];
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async (ev) => {
+      handled.push(ev.event_id);
+    });
+    const ev = event();
+    await append(ev);
+    await sql`
+      update outbox_events set locked_by = 'dead', locked_until = now() - interval '1 second'
+    `.execute(db);
+
+    expect(await new OutboxPublisher({ db, registry }).drain()).toBe(1);
+    expect(handled).toEqual([ev.event_id]);
   });
 
   it("keeps a failing event pending and dead-letters it after max attempts", async () => {

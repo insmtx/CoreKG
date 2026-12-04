@@ -86,11 +86,20 @@ export class PostgresJobQueue implements JobQueue {
   }
 
   async claim(input: ClaimJobsInput): Promise<Job[]> {
-    // A worker that died left status='running'; take its lease back.
+    // A worker that died left status='running'; take its lease back. A canceled
+    // job must finish here or it can never be claimed again.
     await sql`
       update jobs set
-        status = case when attempts >= max_attempts then 'dead_letter' else 'pending' end,
-        dead_letter_at = case when attempts >= max_attempts then now() else dead_letter_at end,
+        status = case
+          when cancel_requested then 'canceled'
+          when attempts >= max_attempts then 'dead_letter'
+          else 'pending'
+        end,
+        finished_at = case when cancel_requested then now() else finished_at end,
+        dead_letter_at = case
+          when not cancel_requested and attempts >= max_attempts then now()
+          else dead_letter_at
+        end,
         locked_at = null, locked_by = '', lease_expires_at = null, updated_at = now()
       where status = 'running' and lease_expires_at is not null and lease_expires_at < now()
     `.execute(this.db);
@@ -125,16 +134,16 @@ export class PostgresJobQueue implements JobQueue {
     `.execute(this.db);
   }
 
-  async succeed(jobId: number): Promise<void> {
+  async succeed(jobId: number, workerId: string): Promise<void> {
     await sql`
       update jobs set
         status = 'succeeded', progress = 100, finished_at = now(), updated_at = now(),
         locked_at = null, locked_by = '', lease_expires_at = null
-      where id = ${jobId}
+      where id = ${jobId} and locked_by = ${workerId} and status = 'running'
     `.execute(this.db);
   }
 
-  async retry(jobId: number, error: string, backoffMs: number): Promise<void> {
+  async retry(jobId: number, error: string, backoffMs: number, workerId: string): Promise<void> {
     await sql`
       update jobs set
         status = case when attempts >= max_attempts then 'dead_letter' else 'retrying' end,
@@ -145,27 +154,30 @@ export class PostgresJobQueue implements JobQueue {
         end,
         last_error = ${error}, locked_at = null, locked_by = '', lease_expires_at = null,
         updated_at = now()
-      where id = ${jobId}
+      where id = ${jobId} and locked_by = ${workerId} and status = 'running'
     `.execute(this.db);
   }
 
-  async fail(jobId: number, error: string): Promise<void> {
+  async fail(jobId: number, error: string, workerId: string): Promise<void> {
     await sql`
       update jobs set
         status = 'failed', last_error = ${error}, finished_at = now(), updated_at = now(),
         locked_at = null, locked_by = '', lease_expires_at = null
-      where id = ${jobId}
+      where id = ${jobId} and locked_by = ${workerId} and status = 'running'
     `.execute(this.db);
   }
 
   async cancel(jobId: number): Promise<void> {
+    // Cancel immediately, including a running job: its settlement update is
+    // fenced by locked_by/status and can no longer change the outcome.
     await sql`
       update jobs set
         cancel_requested = true,
-        status = case when status in ('pending', 'retrying') then 'canceled' else status end,
-        finished_at = case when status in ('pending', 'retrying') then now() else finished_at end,
+        status = 'canceled',
+        finished_at = now(),
+        locked_at = null, locked_by = '', lease_expires_at = null,
         updated_at = now()
-      where id = ${jobId} and status not in ('succeeded', 'failed', 'dead_letter', 'canceled')
+      where id = ${jobId} and status in ('pending', 'retrying', 'running')
     `.execute(this.db);
   }
 

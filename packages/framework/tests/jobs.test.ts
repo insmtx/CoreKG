@@ -109,14 +109,14 @@ describe.skipIf(!url)("postgres job runtime", () => {
   it("backs off retries and dead-letters above max attempts", async () => {
     const backoff = await queue.submit({ queue: "parse", jobType: "parse.document", maxAttempts: 3 });
     await queue.claim({ queues: ["parse"], workerId: "w1", limit: 1 });
-    await queue.retry(backoff.job.id, "transient", 5_000);
+    await queue.retry(backoff.job.id, "transient", 5_000, "w1");
 
     expect(await statusOf(backoff.job.id)).toBe("retrying");
     expect(await queue.claim({ queues: ["parse"], workerId: "w1", limit: 1 })).toHaveLength(0);
 
     const doomed = await queue.submit({ queue: "parse", jobType: "parse.document", maxAttempts: 1 });
     await queue.claim({ queues: ["parse"], workerId: "w1", limit: 1 });
-    await queue.retry(doomed.job.id, "boom", 0);
+    await queue.retry(doomed.job.id, "boom", 0, "w1");
 
     expect(await statusOf(doomed.job.id)).toBe("dead_letter");
     const dead = await queue.deadLetters({ queue: "parse", limit: 10 });
@@ -131,10 +131,48 @@ describe.skipIf(!url)("postgres job runtime", () => {
     expect(await statusOf(submitted.job.id)).toBe("canceled");
   });
 
+  it("cancels a running job and ignores the worker's late settlement", async () => {
+    const submitted = await queue.submit({ queue: "parse", jobType: "parse.document" });
+    await queue.claim({ queues: ["parse"], workerId: "w1", limit: 1 });
+
+    await queue.cancel(submitted.job.id);
+    await queue.succeed(submitted.job.id, "w1");
+    await queue.retry(submitted.job.id, "late", 0, "w1");
+
+    expect(await statusOf(submitted.job.id)).toBe("canceled");
+  });
+
+  it("finishes a canceled job whose worker lease expired", async () => {
+    const submitted = await queue.submit({ queue: "parse", jobType: "parse.document" });
+    await queue.claim({ queues: ["parse"], workerId: "w1", limit: 1 });
+    await sql`
+      update jobs set cancel_requested = true, lease_expires_at = now() - interval '1 second'
+      where id = ${submitted.job.id}
+    `.execute(db);
+
+    expect(await queue.claim({ queues: ["parse"], workerId: "w2", limit: 1 })).toHaveLength(0);
+    expect(await statusOf(submitted.job.id)).toBe("canceled");
+  });
+
+  it("does not let a worker that lost its lease settle the job", async () => {
+    const submitted = await queue.submit({ queue: "parse", jobType: "parse.document" });
+    await queue.claim({ queues: ["parse"], workerId: "w1", limit: 1 });
+    await sql`
+      update jobs set lease_expires_at = now() - interval '1 second' where id = ${submitted.job.id}
+    `.execute(db);
+    await queue.claim({ queues: ["parse"], workerId: "w2", limit: 1 });
+
+    await queue.succeed(submitted.job.id, "w1");
+    expect(await statusOf(submitted.job.id)).toBe("running");
+
+    await queue.succeed(submitted.job.id, "w2");
+    expect(await statusOf(submitted.job.id)).toBe("succeeded");
+  });
+
   it("marks a succeeded job finished", async () => {
     const submitted = await queue.submit({ queue: "parse", jobType: "parse.document" });
     await queue.claim({ queues: ["parse"], workerId: "w1", limit: 1 });
-    await queue.succeed(submitted.job.id);
+    await queue.succeed(submitted.job.id, "w1");
 
     expect(await statusOf(submitted.job.id)).toBe("succeeded");
     const finished = await sql<{ finished_at: Date | null }>`

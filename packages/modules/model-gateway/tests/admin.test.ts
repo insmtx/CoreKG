@@ -155,6 +155,36 @@ describe.skipIf(!url)("model admin API", () => {
     expect(response.statusCode).toBe(400);
   });
 
+  it("rejects a secret_ref outside the MODEL_ namespace", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "main", base_url: "https://models.test", secret_ref: "DATABASE_URL" },
+    });
+    expect(response.statusCode).toBe(400);
+    expect((response.json() as { code: string }).code).toBe("invalid_argument");
+  });
+
+  it("rejects a non-http provider URL", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "main", base_url: "file:///etc/passwd" },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("returns 409 for a second active primary profile in one scene", async () => {
+    const providerId = await createProvider();
+    await createProfile(providerId);
+    const second = await app.inject({
+      method: "POST",
+      url: "/v3/models/profiles",
+      payload: { provider_id: providerId, scene: "qa", model: "other", is_primary: true },
+    });
+    expect(second.statusCode).toBe(409);
+  });
+
   it("upserts quotas and lists them", async () => {
     const put = await app.inject({
       method: "PUT",

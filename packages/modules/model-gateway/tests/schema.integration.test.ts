@@ -57,13 +57,16 @@ describe.skipIf(!url)("model gateway schema", () => {
     dimensions?: number | null;
     isPrimary?: boolean;
     version?: number;
+    fallbackProfileId?: number | null;
   }): Promise<number> {
     const result = await sql<{ id: string }>`
       insert into model_profiles (
-        public_id, org_id, provider_id, scene, model, dimensions, version, is_primary
+        public_id, org_id, provider_id, scene, model, dimensions, version, is_primary,
+        fallback_profile_id
       ) values (
         ${pid()}, ${orgId}, ${providerId}, ${input.scene ?? "qa"}, 'gpt-test',
-        ${input.dimensions ?? null}, ${input.version ?? 1}, ${input.isPrimary ?? false}
+        ${input.dimensions ?? null}, ${input.version ?? 1}, ${input.isPrimary ?? false},
+        ${input.fallbackProfileId ?? null}
       ) returning id
     `.execute(db);
     return Number(result.rows[0]!.id);
@@ -76,8 +79,15 @@ describe.skipIf(!url)("model gateway schema", () => {
   });
 
   it("allows a fallback profile in the same scene", async () => {
-    await addProfile({ isPrimary: true });
-    await expect(addProfile({ version: 2 })).resolves.toEqual(expect.any(Number));
+    const primary = await addProfile({ isPrimary: true });
+    await expect(
+      addProfile({ version: 2, fallbackProfileId: primary }),
+    ).resolves.toEqual(expect.any(Number));
+
+    const linked = await sql<{ fallback_profile_id: string }>`
+      select fallback_profile_id from model_profiles where fallback_profile_id = ${primary}
+    `.execute(db);
+    expect(linked.rows[0]!.fallback_profile_id).toBe(String(primary));
   });
 
   it("rejects an embedding profile without dimensions", async () => {

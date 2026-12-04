@@ -36,9 +36,12 @@ export type { ModelAuthenticator } from "./interfaces/authentication.js";
 export {
   MODEL_SCENES,
   PROVIDER_TYPES,
+  SECRET_REF_PATTERN,
   assertProfileDimensions,
   checkQuota,
   costOf,
+  isAllowedSecretRef,
+  isHttpUrl,
   periodStart,
 } from "./domain/model.js";
 export type {

@@ -81,6 +81,7 @@ export class JobRuntime {
         job.id,
         `no handler for job type ${job.jobType}`,
         this.backoff(job.attempts),
+        this.options.workerId,
       );
       return;
     }
@@ -94,9 +95,14 @@ export class JobRuntime {
 
     try {
       await handler(job);
-      await this.options.queue.succeed(job.id);
+      await this.options.queue.succeed(job.id, this.options.workerId);
     } catch (error) {
-      await this.options.queue.retry(job.id, asError(error).message, this.backoff(job.attempts));
+      await this.options.queue.retry(
+        job.id,
+        asError(error).message,
+        this.backoff(job.attempts),
+        this.options.workerId,
+      );
     } finally {
       clearInterval(lease);
     }

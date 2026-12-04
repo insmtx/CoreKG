@@ -1,6 +1,7 @@
 import { parseEvent, type EventEnvelope } from "@corekg/contracts";
 import { sql, type Transaction } from "kysely";
 import type { Database, Db } from "../db/client.js";
+import { createId } from "../id/public-id.js";
 import type { ConsumerRegistry } from "./consumer-registry.js";
 
 export interface OutboxWriter {
@@ -32,6 +33,9 @@ export interface OutboxPublisherOptions {
   pollIntervalMs?: number;
   batchSize?: number;
   maxAttempts?: number;
+  /** Claim lease; a crashed publisher's rows are retaken after this. */
+  lockMs?: number;
+  workerId?: string;
   onError?: (error: Error) => void;
 }
 
@@ -52,14 +56,16 @@ interface OutboxRow {
 
 /**
  * Polls pending outbox rows and hands them to in-process consumers.
- * A failing row stays pending and dead-letters after maxAttempts; a consumer
- * position only advances after its handler succeeds.
+ * A row is claimed by one publisher at a time; each consumer marks an event
+ * in `event_consumer_inbox` after its handler succeeds, so a retried row only
+ * re-runs the consumers that have not finished.
  */
 export class OutboxPublisher {
   private readonly pollIntervalMs: number;
   private readonly batchSize: number;
   private readonly maxAttempts: number;
-  private readonly lastVersions = new Map<string, number>();
+  private readonly lockMs: number;
+  private readonly workerId: string;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private stopped = true;
@@ -68,19 +74,31 @@ export class OutboxPublisher {
     this.pollIntervalMs = options.pollIntervalMs ?? 200;
     this.batchSize = options.batchSize ?? 100;
     this.maxAttempts = options.maxAttempts ?? 5;
+    this.lockMs = options.lockMs ?? 30_000;
+    this.workerId = options.workerId ?? `publisher-${createId()}`;
   }
 
   /** Processes one batch; returns how many rows were marked published. */
   async drain(): Promise<number> {
     const rows = await sql<OutboxRow>`
-      select * from outbox_events
-      where status = 'pending'
-      order by id asc
-      limit ${this.batchSize}
+      update outbox_events set
+        locked_by = ${this.workerId},
+        locked_until = now() + (${this.lockMs} * interval '1 millisecond')
+      where id in (
+        select id from outbox_events
+        where status = 'pending'
+          and (locked_until is null or locked_until < now())
+        order by id asc
+        limit ${this.batchSize}
+        for update skip locked
+      )
+      returning *
     `.execute(this.options.db);
 
     let published = 0;
-    for (const row of rows.rows) {
+    // UPDATE ... RETURNING does not preserve the claim order.
+    const claimed = rows.rows.toSorted((left, right) => Number(left.id) - Number(right.id));
+    for (const row of claimed) {
       if (await this.deliver(row)) {
         published += 1;
       }
@@ -137,55 +155,66 @@ export class OutboxPublisher {
       return true;
     }
 
-    const id = Number(row.id);
+    // A newer version of the same aggregate already landed: drop the stale one.
+    if (await this.hasNewerPublished(event)) {
+      await this.markPublished(row.id);
+      return true;
+    }
+
     for (const { consumer, handler } of consumers) {
-      if (id <= (await this.position(consumer, event.event_type))) {
+      if (await this.processed(consumer, event.event_id)) {
         continue;
       }
-
-      const versionKey = `${consumer}:${event.aggregate_type}:${event.aggregate_id}`;
-      const lastVersion = this.lastVersions.get(versionKey);
-      if (lastVersion !== undefined && event.aggregate_version <= lastVersion) {
-        await this.advance(consumer, event.event_type, id);
-        continue;
-      }
-
       try {
         await handler(event);
       } catch (error) {
         await this.recordFailure(row.id, asError(error).message);
         return false;
       }
-      this.lastVersions.set(versionKey, event.aggregate_version);
-      await this.advance(consumer, event.event_type, id);
+      await this.markProcessed(consumer, event.event_id);
     }
 
     await this.markPublished(row.id);
     return true;
   }
 
-  private async position(consumer: string, eventType: string): Promise<number> {
-    const result = await sql<{ last_sequence: string }>`
-      select last_sequence from event_consumers
-      where consumer = ${consumer} and event_type = ${eventType}
+  private async processed(consumer: string, eventId: string): Promise<boolean> {
+    const result = await sql<{ exists: boolean }>`
+      select exists (
+        select 1 from event_consumer_inbox
+        where consumer = ${consumer} and event_id = ${eventId}
+      ) as exists
     `.execute(this.options.db);
-    return result.rows[0] === undefined ? 0 : Number(result.rows[0].last_sequence);
+    return result.rows[0]?.exists ?? false;
   }
 
-  private async advance(consumer: string, eventType: string, sequence: number): Promise<void> {
+  private async markProcessed(consumer: string, eventId: string): Promise<void> {
     await sql`
-      insert into event_consumers (consumer, event_type, last_sequence, updated_at)
-      values (${consumer}, ${eventType}, ${sequence}, now())
-      on conflict (consumer, event_type) do update set
-        last_sequence = greatest(event_consumers.last_sequence, excluded.last_sequence),
-        updated_at = now()
+      insert into event_consumer_inbox (consumer, event_id)
+      values (${consumer}, ${eventId})
+      on conflict (consumer, event_id) do nothing
     `.execute(this.options.db);
+  }
+
+  private async hasNewerPublished(event: EventEnvelope): Promise<boolean> {
+    const result = await sql<{ exists: boolean }>`
+      select exists (
+        select 1 from outbox_events
+        where event_type = ${event.event_type}
+          and aggregate_type = ${event.aggregate_type}
+          and aggregate_id = ${event.aggregate_id}
+          and aggregate_version > ${event.aggregate_version}
+          and status = 'published'
+      ) as exists
+    `.execute(this.options.db);
+    return result.rows[0]?.exists ?? false;
   }
 
   private async markPublished(id: string): Promise<void> {
     await sql`
       update outbox_events
-      set status = 'published', published_at = now(), error = ''
+      set status = 'published', published_at = now(), error = '',
+        locked_by = '', locked_until = null
       where id = ${id}
     `.execute(this.options.db);
   }
@@ -195,14 +224,16 @@ export class OutboxPublisher {
       update outbox_events set
         attempts = attempts + 1,
         status = case when attempts + 1 >= ${this.maxAttempts} then 'dead_letter' else 'pending' end,
-        error = ${message}
+        error = ${message},
+        locked_by = '', locked_until = null
       where id = ${id}
     `.execute(this.options.db);
   }
 
   private async deadLetter(id: string, message: string): Promise<void> {
     await sql`
-      update outbox_events set status = 'dead_letter', attempts = attempts + 1, error = ${message}
+      update outbox_events set status = 'dead_letter', attempts = attempts + 1, error = ${message},
+        locked_by = '', locked_until = null
       where id = ${id}
     `.execute(this.options.db);
   }

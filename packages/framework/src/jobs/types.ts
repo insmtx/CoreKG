@@ -70,9 +70,9 @@ export interface JobQueue {
   submit(input: SubmitJobInput): Promise<SubmitJobResult>;
   claim(input: ClaimJobsInput): Promise<Job[]>;
   heartbeat(jobId: number, workerId: string): Promise<void>;
-  succeed(jobId: number): Promise<void>;
-  retry(jobId: number, error: string, backoffMs: number): Promise<void>;
-  fail(jobId: number, error: string): Promise<void>;
+  succeed(jobId: number, workerId: string): Promise<void>;
+  retry(jobId: number, error: string, backoffMs: number, workerId: string): Promise<void>;
+  fail(jobId: number, error: string, workerId: string): Promise<void>;
   cancel(jobId: number): Promise<void>;
   deadLetters(input: DeadLettersInput): Promise<Job[]>;
 }
