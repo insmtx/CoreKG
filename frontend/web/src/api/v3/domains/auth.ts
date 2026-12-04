@@ -1,5 +1,6 @@
 import { rest } from '../client'
 import { numericId, publicIdOf } from '../legacy-ids'
+import { decryptPassword } from '@/utils/crypto'
 
 interface UinSummary {
   id: string
@@ -176,13 +177,22 @@ export const authCommands = {
     website_info: { website_logo: '', website_name: '' },
   }),
   'account.ForgotPassword': (data: any) =>
-    rest('POST', '/v3/auth/password/reset/request', data),
+    rest('POST', '/v3/auth/password/reset/confirm', {
+      channel: 'phone',
+      identifier: data?.phone,
+      code: data?.code,
+      new_password: decryptPassword(String(data?.password ?? '')),
+    }),
   'account.RequestPasswordResetCode': (data: any) =>
-    rest('POST', '/v3/auth/password/reset/request', data),
-  'account.ResetPassword': (data: any) =>
-    rest('POST', '/v3/auth/password/reset/confirm', data),
+    rest('POST', '/v3/auth/password/reset/request', {
+      channel: 'phone',
+      identifier: data?.phone,
+    }),
   'account.UpdateAccountPassword': (data: any) =>
-    rest('POST', '/v3/auth/password/change', data),
+    rest('POST', '/v3/auth/password/change', {
+      old_password: decryptPassword(String(data?.old_password ?? '')),
+      new_password: decryptPassword(String(data?.new_password ?? '')),
+    }),
   'keapi.CLIAuthInfo': async (data: any) => ({ code: data?.code }),
   'account.CLIAuthApprove': (data: any) =>
     rest('POST', '/v3/auth/cli/approve', data),

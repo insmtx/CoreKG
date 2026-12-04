@@ -6,6 +6,7 @@ import { searchCommands } from './domains/search'
 import { chatCommands } from './domains/chat'
 import { dbCommands } from './domains/db'
 import { excelCommands } from './domains/excel'
+import { tenancyCommands } from './domains/tenancy'
 
 registerCommands({
   ...authCommands,
@@ -15,6 +16,7 @@ registerCommands({
   ...chatCommands,
   ...dbCommands,
   ...excelCommands,
+  ...tenancyCommands,
 })
 
 export * from './legacy'
