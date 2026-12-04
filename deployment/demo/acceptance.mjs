@@ -261,8 +261,9 @@ export async function runAcceptance(overrides = {}) {
       );
       const text = called.result?.content?.[0]?.text ?? "";
       if (!text.includes("items")) throw new Error(`unexpected search result ${text}`);
-      assertNoAutoIncrementId(listed);
-      assertNoAutoIncrementId(called);
+      // The JSON-RPC envelope carries a client-supplied request id; check only the payload.
+      assertNoAutoIncrementId(listed.result);
+      assertNoAutoIncrementId(JSON.parse(text));
       return `${tools.length} tools`;
     }],
     ["graph routing", async () => {

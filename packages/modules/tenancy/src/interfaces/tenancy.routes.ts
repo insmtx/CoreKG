@@ -1,38 +1,15 @@
 import { AppError, type AppServer } from "@corekg/framework";
-import type { FastifyRequest } from "fastify";
 import type { TenancyService } from "../application/tenancy-service.js";
-import {
-  hashApiKey,
-  type Principal,
-  type Space,
-  type SpaceType,
-  type Workspace,
-} from "../domain/tenancy.js";
+import { hashApiKey, type Space, type SpaceType, type Workspace } from "../domain/tenancy.js";
+import type { Authenticator } from "./authentication.js";
+import { createAuthenticator } from "./authentication.js";
 
-export function registerTenancyRoutes(app: AppServer, service: TenancyService): void {
-  // Request-scoped without module augmentation; the preHandler always runs first.
-  const principals = new WeakMap<FastifyRequest, Principal>();
-
-  const authenticate = async (request: FastifyRequest): Promise<void> => {
-    const header = request.headers.authorization;
-    const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
-    if (token === "") {
-      throw new AppError("unauthenticated", 401, "missing bearer token");
-    }
-    const principal = await service.authenticate(hashApiKey(token));
-    if (principal === undefined) {
-      throw new AppError("unauthenticated", 401, "invalid api key");
-    }
-    principals.set(request, principal);
-  };
-
-  const principalOf = (request: FastifyRequest): Principal => {
-    const principal = principals.get(request);
-    if (principal === undefined) {
-      throw new AppError("unauthenticated", 401, "not authenticated");
-    }
-    return principal;
-  };
+export function registerTenancyRoutes(
+  app: AppServer,
+  service: TenancyService,
+  authenticator: Authenticator = apiKeyAuthenticator(service),
+): void {
+  const { authenticate, principalOf } = authenticator;
 
   app.get("/internal/v3/identity/whoami", { preHandler: authenticate }, async (request) => {
     const result = await service.whoami(principalOf(request));
@@ -99,6 +76,18 @@ export function registerTenancyRoutes(app: AppServer, service: TenancyService): 
     const { id } = request.params as { id: string };
     await service.archiveSpace(principalOf(request).orgId, id);
     return reply.status(204).send();
+  });
+}
+
+function apiKeyAuthenticator(service: TenancyService): Authenticator {
+  return createAuthenticator({
+    async authenticate(token) {
+      const principal = await service.authenticate(hashApiKey(token));
+      if (principal === undefined) {
+        throw new AppError("unauthenticated", 401, "invalid api key");
+      }
+      return principal;
+    },
   });
 }
 

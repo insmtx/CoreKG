@@ -131,6 +131,8 @@ services:
       LEGACY_ENDPOINTS: ${LEGACY_ENDPOINTS:-Search,ListFile,UploadFile,CreateChat}
       LEGACY_SUNSET: ${LEGACY_SUNSET:-2027-06-30}
       PARSE_LEASE_MS: ${PARSE_LEASE_MS:-1800000}
+      # Pipeline downloads parsed sources from this URL, so it must resolve inside the network.
+      INTERNAL_API_BASE_URL: http://corekg:8080
     volumes:
       - app_storage:/data/storage
     healthcheck:
