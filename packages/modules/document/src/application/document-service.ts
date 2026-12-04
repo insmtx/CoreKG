@@ -230,6 +230,15 @@ export class DocumentService {
     return document;
   }
 
+  /** Legacy adapters keep internal ids in `id_mappings` and resolve them here. */
+  async getById(orgId: number, id: number): Promise<Document> {
+    const document = await this.deps.repository.findDocumentById(id);
+    if (document === undefined || document.orgId !== orgId || document.status !== "active") {
+      throw NOT_FOUND();
+    }
+    return document;
+  }
+
   /** Purge needs the row after soft delete; reads still use `getByPublicId`. */
   async getAnyStatusByPublicId(orgId: number, publicId: string): Promise<Document> {
     const document = await this.deps.repository.findDocumentByPublicId(orgId, publicId);

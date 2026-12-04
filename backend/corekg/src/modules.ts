@@ -5,8 +5,13 @@ import {
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
-import { createChatModule } from "@corekg/chat";
-import { createDocumentModule, createExcelQueryPort, createDocumentIngest } from "@corekg/document";
+import { createChatModule, type ChatService } from "@corekg/chat";
+import {
+  createDocumentModule,
+  createExcelQueryPort,
+  createDocumentIngest,
+  type DocumentService,
+} from "@corekg/document";
 import { createGatewayModule } from "@corekg/gateway";
 import {
   createEvidenceModule,
@@ -44,6 +49,7 @@ import {
 } from "@corekg/tenancy";
 import { createRuntimeModule } from "./runtime.js";
 import { createMcpModule } from "./mcp/module.js";
+import { createLegacyModule } from "./legacy/module.js";
 
 // 业务模块在 packages/modules 落地后登记到这里，由 bootstrap 装配。
 // 外部 provider 在 backend 注入，模块本身不依赖 integrations。
@@ -52,6 +58,7 @@ const storage = createObjectStorage();
 const modelGateway: { services?: ModelGatewayServices } = {};
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
+const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
 
 export const modules: readonly ModuleDefinition[] = [
   createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
@@ -107,6 +114,9 @@ export const modules: readonly ModuleDefinition[] = [
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     passages: (db) => createPassageList(db),
+    onService: (service) => {
+      accessServices.documents = service;
+    },
   }),
   createModelGatewayModule({
     driver: new OpenAiCompatibleDriver(),
@@ -199,6 +209,18 @@ export const modules: readonly ModuleDefinition[] = [
     },
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    onService: (service) => {
+      accessServices.chat = service;
+    },
+  }),
+  createLegacyModule({
+    services: () => ({
+      retrieval: retrieval.service,
+      documents: accessServices.documents,
+      chat: accessServices.chat,
+    }),
+    authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
   }),
   createRuntimeModule(),

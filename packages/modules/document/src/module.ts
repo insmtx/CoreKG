@@ -31,6 +31,8 @@ export interface DocumentModuleDeps {
   parseQueue?: ParseEnqueuer | ((db: Db) => ParseEnqueuer);
   /** Passage read port; without it the `/v3/documents/:id/passages` route stays off. */
   passages?: PassageListPort | ((db: Db) => PassageListPort);
+  /** Lets the backend hand the service to an adapter without a second assembly. */
+  onService?: (service: DocumentService) => void;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -75,6 +77,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
           passages: resolve(deps.passages, context.db),
         });
       }
+      deps.onService?.(service);
       registerExcelRoutes(app, {
         service,
         sheets: new PostgresExcelRepository(context.db),

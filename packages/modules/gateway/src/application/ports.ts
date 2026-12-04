@@ -45,3 +45,10 @@ export interface GatewayRepository {
   consumeQuota(input: ConsumeQuotaInput): Promise<QuotaDecision>;
   recordCall(input: NewApiCall): Promise<void>;
 }
+
+/** Maps a V2 numeric id to the V3 internal id, in either direction. */
+export interface LegacyMappingRepository {
+  findLegacyId(legacyType: string, legacyId: string, orgId?: Id): Promise<Id | undefined>;
+  findLegacyIdOf(legacyType: string, orgId: Id, newId: Id): Promise<string | undefined>;
+  saveLegacyId(legacyType: string, legacyId: string, newId: Id, orgId: Id): Promise<void>;
+}

@@ -21,6 +21,8 @@ export interface ChatModuleDeps {
   spaces: Resolvable<SpaceDirectoryLike>;
   authorizer: Resolvable<AuthorizerLike>;
   excel: Resolvable<{ tables: ExcelQueryPort; service: ExcelQaService }>;
+  /** Lets the backend hand the service to an adapter without a second assembly. */
+  onService?: (service: ChatService) => void;
 }
 
 export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
@@ -43,6 +45,7 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
         model,
         excel,
       });
+      deps.onService?.(service);
       const authenticator = resolve(deps.authenticator, db);
       const spaces = resolve(deps.spaces, db);
       const authorizer = resolve(deps.authorizer, db);

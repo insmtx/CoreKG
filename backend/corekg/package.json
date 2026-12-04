@@ -27,6 +27,11 @@
     "@corekg/sdk": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "kysely": "^0.29.9",
+    "fastify": "^5.12.8",
+    "@fastify/multipart": "^9.4.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }
