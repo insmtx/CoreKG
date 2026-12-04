@@ -1,3 +1,15 @@
-// Domain model and services land in Task 5/6. The package exists from Task 4 so
-// migration tests can live beside the schema they verify.
-export {};
+export type { KnowledgeStatus, Visibility } from "./domain/status.js";
+export { normalizeEntityName } from "./domain/entity.js";
+export type { Entity } from "./domain/entity.js";
+export type { Relation } from "./domain/relation.js";
+export type { Fact, FactValue } from "./domain/fact.js";
+export type { KnowledgeEvent } from "./domain/event.js";
+export type {
+  Ontology,
+  OntologyClass,
+  OntologyLayer,
+  OntologyProperty,
+  OntologyPropertyType,
+  OntologyRelation,
+} from "./domain/ontology.js";
+export { intervalsOverlap, isValidAt } from "./domain/validity.js";
