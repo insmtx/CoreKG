@@ -1,0 +1,80 @@
+export type JobStatus =
+  | "pending"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "retrying"
+  | "dead_letter"
+  | "canceled";
+
+export interface Job {
+  id: number;
+  publicId: string;
+  orgId: number;
+  spaceId: number;
+  queue: string;
+  jobType: string;
+  payload: unknown;
+  status: JobStatus;
+  priority: number;
+  idempotencyKey: string;
+  attempts: number;
+  maxAttempts: number;
+  availableAt: Date;
+  lockedAt: Date | null;
+  lockedBy: string;
+  leaseExpiresAt: Date | null;
+  lastError: string;
+  deadLetterAt: Date | null;
+  cancelRequested: boolean;
+  progress: number;
+  traceId: string;
+  createdBy: number;
+  createdAt: Date;
+  updatedAt: Date;
+  finishedAt: Date | null;
+}
+
+export interface SubmitJobInput {
+  queue: string;
+  jobType: string;
+  orgId?: number;
+  spaceId?: number;
+  payload?: unknown;
+  priority?: number;
+  idempotencyKey?: string;
+  maxAttempts?: number;
+  availableAt?: Date;
+  traceId?: string;
+  createdBy?: number;
+}
+
+export interface SubmitJobResult {
+  job: Job;
+  /** False when an idempotency key resolved to the job already stored. */
+  created: boolean;
+}
+
+export interface ClaimJobsInput {
+  queues: string[];
+  workerId: string;
+  limit: number;
+}
+
+export interface DeadLettersInput {
+  queue?: string;
+  limit: number;
+}
+
+export interface JobQueue {
+  submit(input: SubmitJobInput): Promise<SubmitJobResult>;
+  claim(input: ClaimJobsInput): Promise<Job[]>;
+  heartbeat(jobId: number, workerId: string): Promise<void>;
+  succeed(jobId: number): Promise<void>;
+  retry(jobId: number, error: string, backoffMs: number): Promise<void>;
+  fail(jobId: number, error: string): Promise<void>;
+  cancel(jobId: number): Promise<void>;
+  deadLetters(input: DeadLettersInput): Promise<Job[]>;
+}
+
+export type JobHandler = (job: Job) => Promise<void>;

@@ -49,3 +49,18 @@ export type { Database, Db, DbOptions } from "./db/client.js";
 export { withTransaction } from "./db/transaction.js";
 export { discoverMigrations, runMigrations, splitStatements } from "./db/migrate.js";
 export type { Migration } from "./db/migrate.js";
+
+export { JobRuntime } from "./jobs/job-runtime.js";
+export type { JobRuntimeOptions } from "./jobs/job-runtime.js";
+export { PostgresJobQueue } from "./jobs/postgres-job-queue.js";
+export type { PostgresJobQueueOptions } from "./jobs/postgres-job-queue.js";
+export type {
+  ClaimJobsInput,
+  DeadLettersInput,
+  Job,
+  JobHandler,
+  JobQueue,
+  JobStatus,
+  SubmitJobInput,
+  SubmitJobResult,
+} from "./jobs/types.js";
