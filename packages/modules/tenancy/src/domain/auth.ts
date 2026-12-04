@@ -1,0 +1,51 @@
+import { createHash } from "node:crypto";
+import type { Id } from "@corekg/shared";
+import type { SysRole } from "./organization.js";
+
+/** Numeric login ways kept identical to V2 so existing gateways decode them. */
+export type LoginWay = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 100;
+
+export const LOGIN_WAY = {
+  unknown: 0,
+  email: 1,
+  phone: 2,
+  wechatWeb: 3,
+  wechatMp: 4,
+  wechatMini: 5,
+  github: 6,
+  workWechat: 7,
+  password: 8,
+  opo: 100,
+} as const satisfies Record<string, LoginWay>;
+
+/** V2-compatible claims. `c` is the internal UIN id, not a public id. */
+export interface JwtClaims {
+  c: number;
+  t: number;
+  e: number;
+  i: string;
+  a: "user";
+  l: LoginWay;
+  iat: number;
+  exp: number;
+}
+
+/** Authenticated caller, resolved from a JWT or an API key. */
+export interface Principal {
+  kind: "user" | "api_key";
+  userId: Id;
+  orgId: Id;
+  uinId: Id;
+  employeeId: Id;
+  sysRole?: SysRole;
+  apiKeyId?: Id;
+}
+
+/** Plaintext tokens exist only at creation time; the database stores this hash. */
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export function apiKeyPrefix(plaintext: string): string {
+  return plaintext.slice(0, 8);
+}

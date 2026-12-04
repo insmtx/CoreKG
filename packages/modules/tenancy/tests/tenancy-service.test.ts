@@ -9,7 +9,13 @@ const user: User = {
   publicId: "usr000000001",
   orgId: 1,
   email: "admin@example.com",
+  phone: null,
   displayName: null,
+  avatarUrl: null,
+  bio: null,
+  passwordHash: null,
+  passwordChanged: false,
+  lastLoginAt: null,
   status: "active",
 };
 const workspace: Workspace = {
@@ -39,7 +45,7 @@ describe("TenancyService", () => {
       getUser: async () => user,
       getOrganization: async () => org,
       listSpaces: async () => [space],
-    }).whoami({ orgId: 1, userId: 2, apiKeyId: 9 });
+    }).whoami({ kind: "api_key", orgId: 1, userId: 2, uinId: 5, employeeId: 6, apiKeyId: 9 });
 
     expect(result.user).toBe(user);
     expect(result.org).toBe(org);
@@ -53,7 +59,7 @@ describe("TenancyService", () => {
         getUser: async () => undefined,
         getOrganization: async () => org,
         listSpaces: async () => [],
-      }).whoami({ orgId: 1, userId: 2, apiKeyId: 9 }),
+      }).whoami({ kind: "api_key", orgId: 1, userId: 2, uinId: 5, employeeId: 6, apiKeyId: 9 }),
     ).rejects.toMatchObject({ code: "unauthenticated", status: 401 });
   });
 

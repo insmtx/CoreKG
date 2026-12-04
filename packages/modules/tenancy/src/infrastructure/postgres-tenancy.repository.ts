@@ -9,6 +9,7 @@ import {
   type Principal,
   type Space,
   type SpaceType,
+  type SysRole,
   type User,
   type Workspace,
 } from "../domain/tenancy.js";
@@ -23,9 +24,15 @@ interface OrganizationRow {
 interface UserRow {
   id: string;
   public_id: string;
-  org_id: string;
-  email: string;
+  org_id: string | null;
+  email: string | null;
+  phone: string | null;
   display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  password_hash: string | null;
+  password_changed: boolean;
+  last_login_at: Date | null;
   status: string;
 }
 
@@ -51,6 +58,9 @@ interface PrincipalRow {
   api_key_id: string;
   org_id: string;
   user_id: string;
+  uin_id: string;
+  employee_id: string;
+  sys_role: string;
 }
 
 export class PostgresTenancyRepository implements TenancyRepository {
@@ -58,20 +68,30 @@ export class PostgresTenancyRepository implements TenancyRepository {
 
   async findPrincipalByKeyHash(keyHash: string): Promise<Principal | undefined> {
     const result = await sql<PrincipalRow>`
-      select id as api_key_id, org_id, created_by as user_id
-      from api_keys
-      where key_hash = ${keyHash}
-        and status = 'active'
-        and created_by is not null
-        and (expires_at is null or expires_at > now())
+      select k.id as api_key_id, k.org_id, k.created_by as user_id, k.uin_id,
+             e.id as employee_id, e.sys_role
+      from api_keys k
+      join user_identifications u on u.id = k.uin_id
+      join employees e on e.org_id = k.org_id and e.user_id = k.created_by
+      where k.key_hash = ${keyHash}
+        and k.status = 'active'
+        and k.created_by is not null
+        and k.uin_id is not null
+        and (k.expires_at is null or k.expires_at > now())
+        and u.status = 'normal'
+        and e.status = 'active'
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined
       ? undefined
       : {
+          kind: "api_key",
           apiKeyId: Number(row.api_key_id),
           orgId: Number(row.org_id),
           userId: Number(row.user_id),
+          uinId: Number(row.uin_id),
+          employeeId: Number(row.employee_id),
+          sysRole: row.sys_role as SysRole,
         };
   }
 
@@ -85,7 +105,8 @@ export class PostgresTenancyRepository implements TenancyRepository {
 
   async getUser(userId: Id): Promise<User | undefined> {
     const result = await sql<UserRow>`
-      select id, public_id, org_id, email, display_name, status
+      select id, public_id, org_id, email, phone, display_name, avatar_url, bio,
+             password_hash, password_changed, last_login_at, status
       from users where id = ${userId} and status = 'active'
     `.execute(this.db);
     const row = result.rows[0];
@@ -186,7 +207,8 @@ export class PostgresTenancyRepository implements TenancyRepository {
       const result = await sql<UserRow>`
         insert into users (public_id, org_id, email) values (${publicId}, ${orgId}, ${email})
         on conflict (public_id) do nothing
-        returning id, public_id, org_id, email, display_name, status
+        returning id, public_id, org_id, email, phone, display_name, avatar_url, bio,
+                  password_hash, password_changed, last_login_at, status
       `.execute(this.db);
       const row = result.rows[0];
       return row === undefined ? undefined : toUser(row);
@@ -231,9 +253,15 @@ function toUser(row: UserRow): User {
   return {
     id: Number(row.id),
     publicId: row.public_id,
-    orgId: Number(row.org_id),
+    orgId: row.org_id === null ? null : Number(row.org_id),
     email: row.email,
+    phone: row.phone,
     displayName: row.display_name,
+    avatarUrl: row.avatar_url,
+    bio: row.bio,
+    passwordHash: row.password_hash,
+    passwordChanged: row.password_changed,
+    lastLoginAt: row.last_login_at,
     status: row.status,
   };
 }
