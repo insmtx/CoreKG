@@ -57,6 +57,24 @@ interface StreamOptions {
   resolveRef?: (reference: ChatReferenceResponse) => Promise<RefInfo> | RefInfo
 }
 
+/** Wraps one already-finished answer in the V2 line protocol. */
+export function textToV2Stream(content: string): ReadableStream<Uint8Array> {
+  const lines = [
+    { flag: 'search', content: '' },
+    { flag: 'answering', content: '' },
+    { flag: '', content },
+    {},
+  ]
+    .map((line) => `${JSON.stringify(line)}\n`)
+    .join('')
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(lines))
+      controller.close()
+    },
+  })
+}
+
 function eventKind(data: Record<string, unknown>): string {
   if (Array.isArray(data.items)) return 'references'
   if (typeof data.content === 'string') return 'delta'
