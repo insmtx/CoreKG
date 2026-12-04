@@ -1,0 +1,171 @@
+import type { ChatMessage, ChatResult, ModelDriver, RankedDocument } from "./types.js";
+
+export interface OpenAiCompatibleOptions {
+  /** Applies to a single upstream call, including body download. */
+  timeoutMs?: number;
+}
+
+export class ModelDriverError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+    this.name = "ModelDriverError";
+  }
+}
+
+interface ChatResponse {
+  choices?: Array<{ message?: { content?: string } }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+interface EmbeddingsResponse {
+  data?: Array<{ index: number; embedding?: number[] }>;
+}
+
+interface RerankResponse {
+  results?: Array<{ index: number; score?: number; relevance_score?: number }>;
+}
+
+/**
+ * OpenAI-compatible chat/embeddings plus the Cohere/Jina style /rerank.
+ * Request bodies and keys are never logged.
+ */
+export class OpenAiCompatibleDriver implements ModelDriver {
+  private readonly timeoutMs: number;
+
+  constructor(options: OpenAiCompatibleOptions = {}) {
+    this.timeoutMs = options.timeoutMs ?? 30_000;
+  }
+
+  async chat(input: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    messages: ChatMessage[];
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): Promise<ChatResult> {
+    const data = await this.post<ChatResponse>(
+      input.baseUrl,
+      "/chat/completions",
+      input.apiKey,
+      {
+        model: input.model,
+        messages: input.messages,
+        ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
+        ...(input.maxTokens === undefined ? {} : { max_tokens: input.maxTokens }),
+      },
+      input.signal,
+    );
+    const choice = data.choices?.[0];
+    if (choice === undefined) {
+      throw new ModelDriverError("model returned no choices", true);
+    }
+    return {
+      content: choice.message?.content ?? "",
+      tokensIn: data.usage?.prompt_tokens ?? 0,
+      tokensOut: data.usage?.completion_tokens ?? 0,
+    };
+  }
+
+  async embed(input: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    texts: string[];
+    signal?: AbortSignal;
+  }): Promise<number[][]> {
+    const data = await this.post<EmbeddingsResponse>(
+      input.baseUrl,
+      "/embeddings",
+      input.apiKey,
+      { model: input.model, input: input.texts },
+      input.signal,
+    );
+    const vectors = new Array<number[] | undefined>(input.texts.length);
+    for (const item of data.data ?? []) {
+      if (item.embedding === undefined || item.embedding.length === 0) {
+        throw new ModelDriverError(`missing embedding at index ${item.index}`, true);
+      }
+      vectors[item.index] = item.embedding;
+    }
+    if (vectors.some((vector) => vector === undefined)) {
+      throw new ModelDriverError("missing embedding in response", true);
+    }
+    return vectors as number[][];
+  }
+
+  async rerank(input: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    query: string;
+    documents: string[];
+    topN: number;
+    signal?: AbortSignal;
+  }): Promise<RankedDocument[]> {
+    const data = await this.post<RerankResponse>(
+      input.baseUrl,
+      "/rerank",
+      input.apiKey,
+      {
+        model: input.model,
+        query: input.query,
+        documents: input.documents,
+        top_n: input.topN,
+      },
+      input.signal,
+    );
+    return (data.results ?? []).map((result) => ({
+      index: result.index,
+      score: result.score ?? result.relevance_score ?? 0,
+    }));
+  }
+
+  private async post<T>(
+    baseUrl: string,
+    path: string,
+    apiKey: string,
+    body: unknown,
+    signal: AbortSignal | undefined,
+  ): Promise<T> {
+    const url = `${baseUrl.replace(/\/+$/, "")}${path}`;
+    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
+        signal: combined,
+      });
+    } catch (error) {
+      throw new ModelDriverError(`model request failed: ${messageOf(error)}`, true);
+    }
+
+    if (!response.ok) {
+      throw new ModelDriverError(
+        `model upstream returned ${response.status}`,
+        response.status === 429 || response.status >= 500,
+      );
+    }
+
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new ModelDriverError("model upstream returned invalid JSON", true);
+    }
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
