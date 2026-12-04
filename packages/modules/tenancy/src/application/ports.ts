@@ -8,6 +8,17 @@ import type {
   Workspace,
 } from "../domain/tenancy.js";
 
+export type { CreateUserInput, IdentityRepository } from "./ports/identity-repository.js";
+export type { PasswordHasher, TokenService } from "./ports/credentials.js";
+export type { TransactionManager, TransactionScope } from "./ports/transaction.js";
+export type { OrganizationRepository } from "./ports/organization-repository.js";
+export type { AuthRepository } from "./ports/auth-repository.js";
+export type {
+  CreateLoginSettingInput,
+  LoginSettingRepository,
+  UpdateLoginSettingInput,
+} from "./ports/login-setting-repository.js";
+
 /** Persistence port. One implementation per store; PostgreSQL is authoritative. */
 export interface TenancyRepository {
   findPrincipalByKeyHash(keyHash: string): Promise<Principal | undefined>;

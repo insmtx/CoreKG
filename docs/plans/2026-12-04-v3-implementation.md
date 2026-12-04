@@ -12,7 +12,7 @@
 
 | 批次 | 条目 | 说明 |
 | --- | --- | --- |
-| A 地基 | 1 → 2 → 3 → 4 → 5 → 6 | 1、2 先落；3 落库后 4 才有主体与空间可判；5、6 只依赖 2 |
+| A 地基 | 1 → 2 → 3 → 3.1 → 4 → 5 → 6 | 1、2 先落；3 落库后 3.1 与 4 才有主体与空间可判；5、6 只依赖 2 |
 | B 入库 | 7 → 8 / 9（并行）→ 10 | 8 依赖 7 的 `documents`；9 只依赖 7；10 依赖 9 与 6 |
 | C 消费 | 11 → 12 → 13 | 12、13 依赖 11 |
 | D 接入 | 14、15 | 依赖 13 |
@@ -84,7 +84,7 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 ```
 
 - 对外只出 `public_id`；内部事件、外键、缓存 key 全用 `bigint`。
-- 错误码固定：`invalid_argument 400`、`unauthenticated 401`、`permission_denied 403`、`not_found 404`、`rate_limited 429`、`not_implemented 501`、`degraded 200`。
+- 错误码固定：`invalid_argument 400`、`unauthenticated 401`、`permission_denied 403`、`not_found 404`、`conflict 409`、`rate_limited 429`、`not_implemented 501`、`degraded 200`。
 - 时间 RFC3339；每个响应带 `trace_id` 并回写 `X-Trace-Id`。
 
 **验收**
@@ -135,6 +135,46 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 - [ ] 删除文档/切换版本能查到审计记录（接入点在第 7 条）。
 
 **不做**：不自建 OAuth Server；不做组织/空间迁移工具。
+
+---
+
+### 第 3.1 条 账号与登录
+
+**目标**：按 V2 行为重写登录与初始化，落地多组织身份（UIN）、成员、部门、员工档案、登录配置与 V2 兼容令牌。身份表是第 4 条权限判定与后续所有业务的主体来源。
+
+**依赖**：第 2 条（契约）、第 3 条（org/workspace/space）。
+
+**产出**
+
+- `database/migrations/v3.0_0002__create_auth.sql`：`users`/`api_keys` 调整 + `user_identifications`、`employees`、`departments`、`employee_departments`、`external_identities`、`jwt_settings`、`login_settings`、`integration_settings`、`refresh_tokens`、`verification_codes`、`auth_attempts`、`pending_registrations`、`oauth_states`、`cli_auth_sessions`。
+- `packages/modules/tenancy/`：登录、初始化、成员、部门、员工档案、登录配置、API Key、whoami/introspect。
+- `packages/integrations/`：阿里云短信、SMTP、微信 OAuth、GitHub OAuth 适配器；实现 `tenancy` 声明的 Port。
+- `backend/corekg/src/modules.ts`：注入 integrations 适配器。
+- `frontend/web/`：React + 路由的登录参数管理页。
+- 完整设计以 `docs/design/V3_1.1_身份与租户.md` 为准。
+
+**接口 / 契约**
+
+- 公开：`/v3/auth/settings`、`/v3/auth/login/{password,email-code,phone-code,oauth/:provider}`、`/v3/auth/register`、`/v3/auth/register/oauth`、`/v3/auth/choose-uin`、`/v3/auth/password/reset/{request,confirm}`、`/v3/auth/cli/{start,poll}`、`/v3/bootstrap/{status}`。
+- 登录后：`/v3/auth/{me,logout,password/change,uins,switch}`、`/v3/api-keys`、`/v3/members`、`/v3/departments`。
+- 管理：`/v3/admin/{login-settings,jwt-settings,integrations}`。
+- 服务间：`/internal/v3/identity/{whoami,introspect}`、`/internal/v3/auth/obo-token`（要求 HMAC）。
+- 令牌：HS256，claims `c/t/e/i/a/l` + 标准 `iat/exp`；refresh 16 位 / 5 分钟；无吊销。
+- 错误码沿用第 2 条，新增 `conflict 409`。
+
+详细任务拆解与测试步骤见 `docs/plans/2026-12-04-v3-account-login.md`。
+
+**验收**
+
+- [x] env 种子与空库 Web 向导均可初始化；重复调用不重复建 org。
+- [x] 密码、邮箱码、短信码、微信、GitHub、CLI 设备码、OBO 在配置齐全时可用；缺配置返回 501（真实 provider 需配置后联调，测试用 fake 端口）。
+- [x] 多组织登录返回 UIN 列表，`choose-uin` 与 `switch` 正确换 UIN。
+- [x] JWT 可被 V2 网关按 `c/t/e/i/l/a` 解析；标准网关按 `exp` 拒绝过期。
+- [x] 自助注册建 org + admin + 默认 workspace；成员/部门/档案可用；跨 org 404。
+- [x] 无默认密码；登录失败不泄露用户是否存在；限流与验证码冷却生效。
+- [x] 管理页可配置登录方式、标题/logo/app_id、JWT 过期与 provider 密钥。
+
+**不做**：客户/销售、配额、公众号/企微消息回调、外部 OAuth token 绑定、SSO/OIDC、V2 数据迁移、Redis、令牌吊销。
 
 ---
 
@@ -680,7 +720,7 @@ interface IndexBackend {
 - 模块开关：`modules.enabled: [content, retrieval, semantic]`；只允许预置组合。
 - Worker 队列：`parse / index / extract / source_sync`（ES / 图投影适配器启用后再加 `project`）。
 - 迁移由 API / Worker 启动自动执行，不是独立服务也不是 CLI 命令；多副本由 advisory lock 串行化，失败拒绝启动。
-- 空库首次启动按 `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_API_KEY` 做幂等 seed；未设置就跳过。
+- 空库首次启动按 `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` 做幂等 seed；`BOOTSTRAP_API_KEY` 可选；未配置管理员密码就跳过，另提供空库 Web 向导。
 - PG 必须预装 `vector` 与 `pg_trgm`；缺 `vector` 降级、缺 `pg_trgm` 直接失败。
 - 灰度按 space/租户切新检索；回滚切配置，保留旧镜像。
 

@@ -11,13 +11,22 @@ const schema = z.object({
   MODULES: z.string().optional(),
   BOOTSTRAP_ORG_NAME: z.string().optional(),
   BOOTSTRAP_ADMIN_EMAIL: z.string().email().optional(),
+  BOOTSTRAP_ADMIN_PASSWORD: z.string().optional(),
+  BOOTSTRAP_ADMIN_NAME: z.string().optional(),
+  BOOTSTRAP_DOMAIN_NAME: z.string().optional(),
+  BOOTSTRAP_JWT_SECRET: z.string().optional(),
   BOOTSTRAP_API_KEY: z.string().optional(),
+  SERVICE_IDENTITY_SECRET: z.string().optional(),
 });
 
 export interface BootstrapConfig {
   orgName: string;
   adminEmail: string;
-  apiKey: string;
+  adminPassword: string;
+  adminName?: string;
+  domainName?: string;
+  jwtSecret?: string;
+  apiKey?: string;
 }
 
 export interface ServerConfig {
@@ -33,6 +42,8 @@ export interface ServerConfig {
   modules?: string[];
   /** Set only when all three BOOTSTRAP_* values are present. */
   bootstrap?: BootstrapConfig;
+  /** Shared secret for the service-to-service `X-Knowledge-Identity` header. */
+  serviceIdentitySecret?: string;
 }
 
 export function loadServerConfig(service: string, env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -48,15 +59,30 @@ export function loadServerConfig(service: string, env: NodeJS.ProcessEnv = proce
     ...(parsed.MODULES === undefined
       ? {}
       : { modules: parsed.MODULES.split(",").map((name) => name.trim()).filter(Boolean) }),
+    ...(parsed.SERVICE_IDENTITY_SECRET === undefined
+      ? {}
+      : { serviceIdentitySecret: parsed.SERVICE_IDENTITY_SECRET }),
     ...(parsed.BOOTSTRAP_ORG_NAME === undefined ||
     parsed.BOOTSTRAP_ADMIN_EMAIL === undefined ||
-    parsed.BOOTSTRAP_API_KEY === undefined
+    parsed.BOOTSTRAP_ADMIN_PASSWORD === undefined
       ? {}
       : {
           bootstrap: {
             orgName: parsed.BOOTSTRAP_ORG_NAME,
             adminEmail: parsed.BOOTSTRAP_ADMIN_EMAIL,
-            apiKey: parsed.BOOTSTRAP_API_KEY,
+            adminPassword: parsed.BOOTSTRAP_ADMIN_PASSWORD,
+            ...(parsed.BOOTSTRAP_ADMIN_NAME === undefined
+              ? {}
+              : { adminName: parsed.BOOTSTRAP_ADMIN_NAME }),
+            ...(parsed.BOOTSTRAP_DOMAIN_NAME === undefined
+              ? {}
+              : { domainName: parsed.BOOTSTRAP_DOMAIN_NAME }),
+            ...(parsed.BOOTSTRAP_JWT_SECRET === undefined
+              ? {}
+              : { jwtSecret: parsed.BOOTSTRAP_JWT_SECRET }),
+            ...(parsed.BOOTSTRAP_API_KEY === undefined
+              ? {}
+              : { apiKey: parsed.BOOTSTRAP_API_KEY }),
           },
         }),
   };
