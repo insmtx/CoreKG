@@ -55,9 +55,14 @@ describeDb("gateway module hooks", () => {
     expect(third.headers["retry-after"]).toBeDefined();
     expect(third.json()).toMatchObject({ code: "rate_limited" });
 
-    const logs = await sql<{ count: string }>`
-      select count(*)::text as count from api_call_logs
-    `.execute(db());
-    expect(logs.rows[0]?.count).toBe("3");
+    // onResponse writes the call log after the response is sent, so inject()
+    // can resolve before the last row lands.
+    const countLogs = async () => {
+      const logs = await sql<{ count: string }>`
+        select count(*)::text as count from api_call_logs
+      `.execute(db());
+      return logs.rows[0]?.count;
+    };
+    await expect.poll(countLogs).toBe("3");
   });
 });
