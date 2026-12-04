@@ -6,6 +6,7 @@ import type {
 } from "@corekg/contracts";
 import type { CoreKgClient } from "./client.js";
 import { resolveContext } from "./context.js";
+import { getEvidence } from "./evidence.js";
 import { listFacts } from "./fact.js";
 import { queryGraph } from "./graph.js";
 import { retrieve } from "./retrieval.js";
@@ -572,11 +573,7 @@ export function createMcpTools(): McpToolDefinition[] {
       },
       readOnly: true,
       handler: (client, input) =>
-        client.request(
-          "corekg",
-          `/evidences/${encodeURIComponent(requiredString(objectOf(input), "public_id"))}`,
-          { method: "GET" },
-        ),
+        getEvidence(client, requiredString(objectOf(input), "public_id")),
     },
   ];
 }

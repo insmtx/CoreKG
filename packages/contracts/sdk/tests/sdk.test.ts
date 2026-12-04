@@ -4,7 +4,14 @@ import type {
   GraphQueryRequest,
   GraphQueryResponse,
 } from "@corekg/contracts";
-import { CoreKgClient, SdkError, createMcpTools, listFacts, queryGraph } from "../src/index.js";
+import {
+  CoreKgClient,
+  SdkError,
+  createMcpTools,
+  getEvidence,
+  listFacts,
+  queryGraph,
+} from "../src/index.js";
 
 const graphId = "grp000000100";
 
@@ -80,6 +87,23 @@ describe("sdk", () => {
     expect(calls[0]?.method).toBe("POST");
     expect(calls[0]?.body).toEqual(request);
     expect(calls[0]?.authorization).toBe("Bearer yg-key");
+  });
+
+  it("gets one evidence record from corekg", async () => {
+    const evidence = {
+      public_id: "ev000000001",
+      type: "document_passage",
+      page: 2,
+      block_id: "block-1",
+      content: "hello",
+      created_at: "2026-01-01T00:00:00.000Z",
+    };
+    const { client, calls } = clientWith(() => json(evidence));
+
+    expect(await getEvidence(client, "ev000000001")).toEqual(evidence);
+    expect(calls[0]?.url.origin).toBe("https://corekg.test");
+    expect(calls[0]?.url.pathname).toBe("/v3/evidences/ev000000001");
+    expect(calls[0]?.method).toBe("GET");
   });
 
   it("lists facts on insgraph as query parameters", async () => {
