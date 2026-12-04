@@ -22,6 +22,9 @@ class FakeDriver implements ModelDriver {
   async chat(): Promise<ChatResult> {
     return { content: "pong", tokensIn: 1, tokensOut: 1 };
   }
+  async *chatStream() {
+    yield { delta: "pong", tokensOut: 1 };
+  }
   async embed(input: { texts: string[] }): Promise<number[][]> {
     return input.texts.map(() => [0.1, 0.2]);
   }

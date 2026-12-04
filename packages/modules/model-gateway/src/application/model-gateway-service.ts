@@ -10,6 +10,7 @@ import {
 import type {
   ChatMessage,
   ChatResult,
+  ChatStreamChunk,
   ModelDriver,
   ModelRepository,
   RankedDocument,
@@ -68,6 +69,18 @@ export class ModelGatewayService {
     const profile = await this.primaryOf(request.orgId, request.scene);
     await this.assertWithinQuota(request.orgId, request.scene);
     return this.chatWith(profile, request, false);
+  }
+
+  /**
+   * Streams a chat completion. Fallback is allowed only before the first
+   * token, so a half answer never comes from two different profiles.
+   */
+  async *chatStream(
+    request: ChatRequest & { signal?: AbortSignal },
+  ): AsyncGenerator<ChatStreamChunk> {
+    const profile = await this.primaryOf(request.orgId, request.scene);
+    await this.assertWithinQuota(request.orgId, request.scene);
+    yield* this.streamWith(profile, request, false);
   }
 
   /** Public lookup for callers that own the surrounding workflow (indexing, retrieval). */
@@ -251,11 +264,81 @@ export class ModelGatewayService {
     }
   }
 
+  private async *streamWith(
+    profile: ModelProfile,
+    request: ChatRequest & { signal?: AbortSignal },
+    fallback: boolean,
+  ): AsyncGenerator<ChatStreamChunk> {
+    const started = Date.now();
+    let emitted = false;
+    let tokensOut = 0;
+    try {
+      for await (const chunk of this.streamOf(profile, request)) {
+        if (chunk.delta !== "") {
+          emitted = true;
+        }
+        if (chunk.tokensOut !== null) {
+          tokensOut = chunk.tokensOut;
+        }
+        yield chunk;
+      }
+      // shortcut: stream usage rarely reports prompt tokens, so tokensIn is 0
+      // and cost is understated until providers return usage in the stream.
+      await this.options.usage.recordCall(profile, {
+        tokensIn: 0,
+        tokensOut,
+        latencyMs: Date.now() - started,
+        status: "succeeded",
+        fallback,
+      });
+    } catch (error) {
+      await this.options.usage.recordCall(profile, {
+        tokensIn: 0,
+        tokensOut,
+        latencyMs: Date.now() - started,
+        status: "failed",
+        fallback,
+        error: messageOf(error),
+      });
+      if (!fallback && !emitted && profile.fallbackProfileId !== null) {
+        const next = await this.options.repository.getProfileById(
+          request.orgId,
+          profile.fallbackProfileId,
+        );
+        if (next !== undefined && next.status === "active") {
+          yield* this.streamWith(next, request, true);
+          return;
+        }
+      }
+      throw toModelError(error);
+    }
+  }
+
+  private async *streamOf(
+    profile: ModelProfile,
+    input: {
+      messages: ChatMessage[];
+      temperature?: number;
+      maxTokens?: number;
+      signal?: AbortSignal;
+    },
+  ): AsyncGenerator<ChatStreamChunk> {
+    const { baseUrl, apiKey } = await this.connectionOf(profile);
+    yield* this.options.driver.chatStream({
+      baseUrl,
+      apiKey,
+      model: profile.model,
+      messages: input.messages,
+      ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
+      ...(input.maxTokens === undefined ? {} : { maxTokens: input.maxTokens }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+  }
+
   private async callChat(
     profile: ModelProfile,
     input: { messages: ChatMessage[]; temperature?: number; maxTokens?: number },
-  ): Promise<ChatResult> {
-    const { baseUrl, apiKey } = await this.connectionOf(profile);
+  ): Promise<ChatResult> {    const { baseUrl, apiKey } = await this.connectionOf(profile);
     return this.options.driver.chat({
       baseUrl,
       apiKey,

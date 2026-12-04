@@ -47,6 +47,14 @@ beforeAll(async () => {
         setTimeout(() => reply(200, { choices: [{ message: { content: "late" } }] }), 500);
         return;
       }
+      if (path === "/v1/stream/chat/completions") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        response.write('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n');
+        response.write('data: {"choices":[{"delta":{"content":" there"}}]}\n\n');
+        response.write('data: {"usage":{"completion_tokens":5}}\n\n');
+        response.end("data: [DONE]\n\n");
+        return;
+      }
       switch (path) {
         case "/v1/chat/completions":
           reply(200, {
@@ -144,6 +152,27 @@ describe("openai compatible chat", () => {
       }),
     );
     expect(error.retryable).toBe(true);
+  });
+
+  it("streams chat deltas and stops at [DONE]", async () => {
+    const driver = new OpenAiCompatibleDriver({ timeoutMs: 1_000 });
+    const chunks: Array<{ delta: string; tokensOut: number | null }> = [];
+    for await (const chunk of driver.chatStream({
+      baseUrl: `${origin}/v1/stream`,
+      apiKey: "k",
+      model: "gpt-test",
+      messages: [{ role: "user", content: "hello" }],
+    })) {
+      chunks.push(chunk);
+    }
+
+    expect(chunks).toEqual([
+      { delta: "hi", tokensOut: null },
+      { delta: " there", tokensOut: null },
+      { delta: "", tokensOut: 5 },
+    ]);
+    expect(captured[0]!.path).toBe("/v1/stream/chat/completions");
+    expect(captured[0]!.body).toMatchObject({ stream: true, model: "gpt-test" });
   });
 });
 

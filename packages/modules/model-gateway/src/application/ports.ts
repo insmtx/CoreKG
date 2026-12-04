@@ -21,6 +21,11 @@ export interface ChatResult {
   tokensOut: number;
 }
 
+export interface ChatStreamChunk {
+  delta: string;
+  tokensOut: number | null;
+}
+
 export interface RankedDocument {
   index: number;
   score: number;
@@ -40,6 +45,16 @@ export interface ModelDriver {
     maxTokens?: number;
     signal?: AbortSignal;
   }): Promise<ChatResult>;
+
+  chatStream(input: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    messages: ChatMessage[];
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): AsyncGenerator<ChatStreamChunk>;
 
   embed(input: {
     baseUrl: string;

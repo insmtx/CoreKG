@@ -1,4 +1,10 @@
-import type { ChatMessage, ChatResult, ModelDriver, RankedDocument } from "./types.js";
+import type {
+  ChatMessage,
+  ChatResult,
+  ChatStreamChunk,
+  ModelDriver,
+  RankedDocument,
+} from "./types.js";
 
 export interface OpenAiCompatibleOptions {
   /** Applies to a single upstream call, including body download. */
@@ -18,6 +24,11 @@ export class ModelDriverError extends Error {
 interface ChatResponse {
   choices?: Array<{ message?: { content?: string } }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+interface ChatStreamResponse {
+  choices?: Array<{ delta?: { content?: string } }>;
+  usage?: { completion_tokens?: number };
 }
 
 interface EmbeddingsResponse {
@@ -69,6 +80,87 @@ export class OpenAiCompatibleDriver implements ModelDriver {
       tokensIn: data.usage?.prompt_tokens ?? 0,
       tokensOut: data.usage?.completion_tokens ?? 0,
     };
+  }
+
+  // shortcut: no idle timeout on streams; a hung upstream ends only when the
+  // caller aborts. Add a per-chunk timer if providers start stalling.
+  async *chatStream(input: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    messages: ChatMessage[];
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): AsyncGenerator<ChatStreamChunk> {
+    const url = `${input.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${input.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: input.model,
+          messages: input.messages,
+          stream: true,
+          ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
+          ...(input.maxTokens === undefined ? {} : { max_tokens: input.maxTokens }),
+        }),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+    } catch (error) {
+      throw new ModelDriverError(`model request failed: ${messageOf(error)}`, true);
+    }
+    if (!response.ok) {
+      throw new ModelDriverError(
+        `model upstream returned ${response.status}`,
+        response.status === 429 || response.status >= 500,
+      );
+    }
+    if (response.body === null) {
+      throw new ModelDriverError("model upstream returned no body", true);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary >= 0) {
+          const block = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          for (const line of block.split("\n")) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("data:")) continue;
+            const payload = trimmed.slice("data:".length).trim();
+            if (payload === "[DONE]") return;
+            let parsed: ChatStreamResponse;
+            try {
+              parsed = JSON.parse(payload) as ChatStreamResponse;
+            } catch {
+              throw new ModelDriverError("model upstream sent invalid stream data", true);
+            }
+            const delta = parsed.choices?.[0]?.delta?.content;
+            const usage = parsed.usage?.completion_tokens ?? null;
+            if (typeof delta === "string" && delta !== "") {
+              yield { delta, tokensOut: usage };
+            } else if (usage !== null) {
+              yield { delta: "", tokensOut: usage };
+            }
+          }
+          boundary = buffer.indexOf("\n\n");
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
   }
 
   async embed(input: {

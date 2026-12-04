@@ -24,6 +24,7 @@ class FakeDriver implements ModelDriver {
   embedCalls: string[][] = [];
   rerankCalls = 0;
   failModels = new Set<string>();
+  failAfterFirst = new Set<string>();
   failTexts = new Set<string>();
   dimensions = 2;
   tokensIn = 1_000;
@@ -40,8 +41,19 @@ class FakeDriver implements ModelDriver {
     return { content: `answer from ${input.model}`, tokensIn: this.tokensIn, tokensOut: this.tokensOut };
   }
 
-  async embed(input: { texts: string[] }): Promise<number[][]> {
-    this.embedCalls.push(input.texts);
+  async *chatStream(input: { model: string; messages: ChatMessage[] }) {
+    this.chatCalls.push({ model: input.model, messages: input.messages });
+    if (this.failModels.has(input.model)) {
+      throw new Error(`stream failed for ${input.model}`);
+    }
+    yield { delta: `answer from ${input.model}`, tokensOut: null };
+    if (this.failAfterFirst.has(input.model)) {
+      throw new Error(`stream broke for ${input.model}`);
+    }
+    yield { delta: "!", tokensOut: this.tokensOut };
+  }
+
+  async embed(input: { texts: string[] }): Promise<number[][]> {    this.embedCalls.push(input.texts);
     if (input.texts.some((text) => this.failTexts.has(text))) {
       throw new Error("embedding batch failed");
     }
@@ -182,6 +194,81 @@ describe.skipIf(!url)("model gateway", () => {
       cost: "0.002000",
       trace_id: "trace-model-1",
     });
+  });
+
+  it("streams chat chunks and records usage once", async () => {
+    const providerId = await provider();
+    const profileId = await profile({
+      providerId,
+      isPrimary: true,
+      model: "gpt-stream",
+      priceOut: 0.002,
+    });
+    const driver = new FakeDriver();
+    const { usage, gateway } = services(driver);
+
+    const chunks: string[] = [];
+    await runWithRequestContext({ traceId: "trace-stream-1" }, async () => {
+      for await (const chunk of gateway.chatStream({
+        orgId,
+        scene: "qa",
+        messages: [{ role: "user", content: "hello" }],
+      })) {
+        chunks.push(chunk.delta);
+      }
+    });
+    await usage.flush();
+
+    expect(chunks.join("")).toBe("answer from gpt-stream!");
+    const callsUsed = await sql<{ calls: string }>`
+      select calls from model_usage where org_id = ${orgId} and profile_id = ${profileId}
+    `.execute(db);
+    expect(callsUsed.rows[0]!.calls).toBe("1");
+    const rows = await calls();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      model: "gpt-stream",
+      status: "succeeded",
+      fallback: false,
+      tokens_in: 0,
+      trace_id: "trace-stream-1",
+    });
+  });
+
+  it("falls back only before the first streamed token", async () => {
+    const providerId = await provider();
+    const fallbackId = await profile({ providerId, model: "gpt-backup" });
+    await profile({
+      providerId,
+      isPrimary: true,
+      model: "gpt-primary",
+      fallbackProfileId: fallbackId,
+    });
+    const driver = new FakeDriver();
+    driver.failModels.add("gpt-primary");
+    const { gateway } = services(driver);
+
+    const chunks: string[] = [];
+    for await (const chunk of gateway.chatStream({
+      orgId,
+      scene: "qa",
+      messages: [{ role: "user", content: "hello" }],
+    })) {
+      chunks.push(chunk.delta);
+    }
+    expect(chunks.join("")).toBe("answer from gpt-backup!");
+
+    driver.failModels.clear();
+    driver.failAfterFirst.add("gpt-primary");
+    await expect(async () => {
+      for await (const _chunk of gateway.chatStream({
+        orgId,
+        scene: "qa",
+        messages: [{ role: "user", content: "hello" }],
+      })) {
+        // consume until the upstream breaks
+      }
+    }).rejects.toThrow("stream broke for gpt-primary");
   });
 
   it("switches to the fallback profile when the primary fails", async () => {

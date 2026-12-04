@@ -24,6 +24,7 @@ export { PostgresModelRepository } from "./infrastructure/postgres-model.reposit
 export type {
   ChatMessage,
   ChatResult,
+  ChatStreamChunk,
   ModelDriver,
   ModelPrincipal,
   ModelRepository,
