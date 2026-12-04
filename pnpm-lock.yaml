@@ -395,6 +395,12 @@ importers:
         specifier: ^0.29.9
         version: 0.29.9
     devDependencies:
+      '@corekg/document':
+        specifier: workspace:*
+        version: link:../document
+      '@corekg/evidence':
+        specifier: workspace:*
+        version: link:../evidence
       '@corekg/integrations':
         specifier: workspace:*
         version: link:../../integrations

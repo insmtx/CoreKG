@@ -26,6 +26,8 @@
     "kysely": "^0.29.9"
   },
   "devDependencies": {
+    "@corekg/document": "workspace:*",
+    "@corekg/evidence": "workspace:*",
     "@corekg/integrations": "workspace:*",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",

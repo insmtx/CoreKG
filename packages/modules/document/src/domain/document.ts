@@ -36,6 +36,7 @@ export interface DocumentVersion {
   contentKind: ContentKind;
   parseStatus: ParseStatus;
   indexStatus: IndexStatus;
+  indexError: string;
   status: VersionStatus;
   parseError: string;
   createdAt: Date;

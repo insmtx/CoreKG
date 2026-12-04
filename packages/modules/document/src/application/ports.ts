@@ -66,6 +66,12 @@ export interface DocumentRepository {
   listDocuments(spaceId: number, filter: ListDocumentsFilter): Promise<Document[]>;
   findVersionByHash(documentId: number, contentHash: string): Promise<DocumentVersion | undefined>;
   findVersionByNo(documentId: number, versionNo: number): Promise<DocumentVersion | undefined>;
+  findVersionById(id: number): Promise<DocumentVersion | undefined>;
+  setIndexStatus(
+    versionId: number,
+    status: DocumentVersion["indexStatus"],
+    error: string,
+  ): Promise<void>;
   listVersions(documentId: number): Promise<DocumentVersion[]>;
   setCurrentVersion(trx: Trx, documentId: number, versionId: number): Promise<{ previousVersionId: number | null }>;
   markDeleted(trx: Trx, documentId: number, now: Date): Promise<void>;

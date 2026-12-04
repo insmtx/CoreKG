@@ -38,6 +38,7 @@ interface VersionRow {
   content_kind: DocumentVersion["contentKind"];
   parse_status: DocumentVersion["parseStatus"];
   index_status: DocumentVersion["indexStatus"];
+  index_error: string;
   status: DocumentVersion["status"];
   parse_error: string;
   created_at: Date;
@@ -87,6 +88,7 @@ const versionOf = (row: VersionRow): DocumentVersion => ({
   contentKind: row.content_kind,
   parseStatus: row.parse_status,
   indexStatus: row.index_status,
+  indexError: row.index_error,
   status: row.status,
   parseError: row.parse_error,
   createdAt: row.created_at,
@@ -218,6 +220,25 @@ export class PostgresDocumentRepository implements DocumentRepository {
       where document_id = ${documentId} and version_no = ${versionNo}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : versionOf(result.rows[0]);
+  }
+
+  async findVersionById(id: number): Promise<DocumentVersion | undefined> {
+    const result = await sql<VersionRow>`
+      select * from document_versions where id = ${id}
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : versionOf(result.rows[0]);
+  }
+
+  async setIndexStatus(
+    versionId: number,
+    status: DocumentVersion["indexStatus"],
+    error: string,
+  ): Promise<void> {
+    await sql`
+      update document_versions
+      set index_status = ${status}, index_error = ${error}, updated_at = now()
+      where id = ${versionId}
+    `.execute(this.db);
   }
 
   async listVersions(documentId: number): Promise<DocumentVersion[]> {

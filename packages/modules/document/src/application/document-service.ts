@@ -310,6 +310,19 @@ export class DocumentService {
     return this.deps.repository.listVersions(document.id);
   }
 
+  /** Indexing progress is written by the passage module through this use case. */
+  async setIndexStatus(input: {
+    versionId: number;
+    status: "indexing" | "indexed" | "failed";
+    error?: string;
+  }): Promise<void> {
+    await this.deps.repository.setIndexStatus(
+      input.versionId,
+      input.status,
+      input.error ?? "",
+    );
+  }
+
   async switchCurrent(
     orgId: number,
     spaceId: number,
@@ -322,26 +335,70 @@ export class DocumentService {
     if (version === undefined) {
       throw NOT_FOUND();
     }
+    const { previousVersionId } = await this.switchCurrentVersion({
+      orgId,
+      spaceId,
+      actorId,
+      documentId: document.id,
+      versionId: version.id,
+      embeddingProfileId: null,
+    });
+    return { document, previousVersionId };
+  }
+
+  /**
+   * Points the document at an indexed version and emits `index.switched`.
+   * Internal callers (indexing) use this directly; HTTP callers go via `switchCurrent`.
+   */
+  async switchCurrentVersion(input: {
+    orgId: number;
+    spaceId: number;
+    actorId: number;
+    documentId: number;
+    versionId: number;
+    embeddingProfileId: number | null;
+  }): Promise<{ previousVersionId: number | null }> {
+    const document = await this.deps.repository.findDocumentById(input.documentId);
+    if (
+      document === undefined ||
+      document.orgId !== input.orgId ||
+      document.spaceId !== input.spaceId
+    ) {
+      throw NOT_FOUND();
+    }
+    const version = await this.deps.repository.findVersionById(input.versionId);
+    if (version === undefined || version.documentId !== document.id) {
+      throw NOT_FOUND();
+    }
     if (!canSwitchCurrent(version)) {
       throw CONFLICT("version_not_indexed");
     }
-    const previousVersionId = await withTransaction(this.deps.db, async (trx) => {
-      const previous = await this.deps.repository.setCurrentVersion(trx, document.id, version.id);
+    return withTransaction(this.deps.db, async (trx) => {
+      const previous = await this.deps.repository.setCurrentVersion(
+        trx,
+        document.id,
+        version.id,
+      );
       await writeAuditLog(trx, {
-        orgId,
-        spaceId,
-        actorId,
+        orgId: input.orgId,
+        spaceId: input.spaceId,
+        actorId: input.actorId,
         action: "version.switch",
         resourceType: "document",
         resourceId: document.id,
         before: { current_version_id: previous.previousVersionId },
         after: { current_version_id: version.id },
       });
-      // shortcut: index.switched needs embedding_profile_id, which only M3 knows.
-      // Emit it from the indexing flow once that profile exists.
-      return previous.previousVersionId;
+      await this.appendEvent(trx, "index.switched", document, version.versionNo, {
+        document_id: String(document.id),
+        from_version_id:
+          previous.previousVersionId === null ? null : String(previous.previousVersionId),
+        to_version_id: String(version.id),
+        embedding_profile_id:
+          input.embeddingProfileId === null ? null : String(input.embeddingProfileId),
+      });
+      return previous;
     });
-    return { document, previousVersionId };
   }
 
   async softDelete(

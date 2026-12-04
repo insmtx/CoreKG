@@ -2,13 +2,21 @@
 -- pg_trgm is a contrib standard part; a missing extension fails the migration.
 -- pgvector is optional: without it the schema has no chunk_vectors and the
 -- service degrades to lexical-only retrieval.
+--
+-- Extension objects live in public while migrations may run with a scoped
+-- search_path (integration tests), so make public visible for this transaction.
 
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+DO $$
+BEGIN
+  PERFORM set_config('search_path', current_setting('search_path') || ',public', true);
+END $$;
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector') THEN
-    CREATE EXTENSION IF NOT EXISTS vector;
+    CREATE EXTENSION IF NOT EXISTS vector SCHEMA public;
   END IF;
 END $$;
 

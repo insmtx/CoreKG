@@ -59,7 +59,8 @@ export const eventRegistry = {
     document_id: internalIdSchema,
     from_version_id: internalIdSchema.nullable(),
     to_version_id: internalIdSchema,
-    embedding_profile_id: internalIdSchema,
+    // Null for manually switched or Excel versions, which have no embedding profile.
+    embedding_profile_id: internalIdSchema.nullable(),
   }),
   "acl.changed": z.looseObject({
     resource_type: z.string().min(1),

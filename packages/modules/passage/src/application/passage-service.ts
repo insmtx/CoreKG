@@ -1,0 +1,300 @@
+import {
+  AppError,
+  createId,
+  getRequestContext,
+  withTransaction,
+  type OutboxWriter,
+} from "@corekg/framework";
+import { documentIrSchema } from "@corekg/contracts";
+import { buildPassages } from "./chunker.js";
+import {
+  EMBED_DIMENSIONS,
+  type PassageDraft,
+} from "../domain/passage.js";
+import type {
+  BuildResult,
+  PassageServiceDeps,
+  PassageVersionContext,
+  StoredChunk,
+} from "./ports.js";
+
+const NOT_FOUND = (): AppError => new AppError("version_not_found", 404, "version_not_found");
+const UNSUPPORTED = (reason: string): AppError =>
+  new AppError("index_failed", 409, reason);
+const VECTOR_MISSING = (): AppError =>
+  new AppError("vector_unavailable", 409, "pgvector_not_installed");
+
+const EMPTY: BuildResult = {
+  passageCount: 0,
+  chunkCount: 0,
+  embeddedCount: 0,
+  failedCount: 0,
+  profileId: null,
+};
+
+export class PassageService {
+  private readonly outbox: OutboxWriter;
+  private readonly now: () => Date;
+
+  constructor(private readonly deps: PassageServiceDeps) {
+    this.outbox = deps.outbox;
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  /**
+   * Builds passages/chunks for one parsed text version, writes vectors when an
+   * embedding profile and pgvector exist, then makes the version current.
+   */
+  async buildVersion(input: {
+    versionId: number;
+    actorId?: number;
+  }): Promise<BuildResult> {
+    const version = await this.deps.repository.findVersionContext(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    if (
+      version.contentKind !== "text" ||
+      version.parseStatus !== "parsed" ||
+      version.versionStatus !== "active"
+    ) {
+      return EMPTY;
+    }
+
+    const profile = await this.deps.gateway.primaryProfile(version.orgId, "embedding");
+    if (profile !== undefined && profile.dimensions !== EMBED_DIMENSIONS) {
+      await this.fail(version.versionId, "embedding_dimension_unsupported");
+      throw UNSUPPORTED("embedding_dimension_unsupported");
+    }
+
+    let indexed = false;
+    try {
+      const ir = await this.loadIr(version);
+      if (ir.document_version_id !== version.versionId) {
+        throw new AppError("ir_version_mismatch", 409, "ir_version_mismatch");
+      }
+      await this.deps.documents.setIndexStatus({
+        versionId: version.versionId,
+        status: "indexing",
+      });
+
+      const passages = buildPassages(ir);
+      const useVectors =
+        profile !== undefined && (await this.deps.repository.vectorsAvailable());
+      const profileId = useVectors ? (profile?.id ?? null) : null;
+      const saved = await withTransaction(this.deps.db, (trx) =>
+        this.deps.repository.saveVersion(trx, {
+          version,
+          passages,
+          profileId,
+          chunkStatus: useVectors ? "pending" : "lexical",
+        }),
+      );
+
+      const embedded = useVectors
+        ? await this.embedChunks(version, profileId as number, saved.chunks)
+        : { embeddedCount: 0, failedCount: 0 };
+
+      await this.deps.documents.setIndexStatus({
+        versionId: version.versionId,
+        status: "indexed",
+      });
+      const switched = await this.deps.documents.switchCurrentVersion({
+        orgId: version.orgId,
+        spaceId: version.spaceId,
+        actorId: input.actorId ?? 0,
+        documentId: version.documentId,
+        versionId: version.versionId,
+        embeddingProfileId: profileId,
+      });
+      if (switched.previousVersionId !== null) {
+        await this.invalidateVersion({ versionId: switched.previousVersionId });
+      }
+      await this.writeEvidence(version, saved.passageIds, passages);
+      await this.emit(version, "passage.created", {
+        document_version_id: String(version.versionId),
+        passage_count: passages.length,
+      });
+      indexed = true;
+      return {
+        passageCount: passages.length,
+        chunkCount: saved.chunks.length,
+        embeddedCount: embedded.embeddedCount,
+        failedCount: embedded.failedCount,
+        profileId,
+      };
+    } catch (error) {
+      if (!indexed) {
+        await this.fail(version.versionId, messageOf(error));
+      }
+      throw error;
+    }
+  }
+
+  /** Fills lexical/failed chunks for one profile; safe to run repeatedly. */
+  async reembed(input: {
+    orgId: number;
+    profileId: number;
+    batchSize?: number;
+  }): Promise<{ embedded: number; failed: number }> {
+    const profile = await this.deps.gateway.profile(input.orgId, input.profileId);
+    if (profile === undefined || profile.scene !== "embedding") {
+      throw NOT_FOUND();
+    }
+    if (profile.dimensions !== EMBED_DIMENSIONS) {
+      throw UNSUPPORTED("embedding_dimension_unsupported");
+    }
+    if (!(await this.deps.repository.vectorsAvailable())) {
+      throw VECTOR_MISSING();
+    }
+
+    const limit = input.batchSize ?? 200;
+    const candidates = await this.deps.repository.findReembedCandidates({
+      orgId: input.orgId,
+      profileId: input.profileId,
+      limit,
+    });
+    let embedded = 0;
+    let failed = 0;
+    for (let offset = 0; offset < candidates.length; offset += 64) {
+      const batch = candidates.slice(offset, offset + 64);
+      const result = await this.deps.gateway.embed({
+        orgId: input.orgId,
+        profileId: input.profileId,
+        texts: batch.map((candidate) => candidate.content),
+      });
+      for (const [index, vector] of result.vectors.entries()) {
+        const candidate = batch[index];
+        if (candidate === undefined) {
+          continue;
+        }
+        if (vector === null || vector.length !== EMBED_DIMENSIONS) {
+          await this.deps.repository.markChunkFailed(candidate.chunkId);
+          failed += 1;
+          continue;
+        }
+        await this.deps.repository.markReembedded({
+          chunkId: candidate.chunkId,
+          profileId: input.profileId,
+          embedding: vector,
+        });
+        embedded += 1;
+      }
+    }
+    return { embedded, failed };
+  }
+
+  /** Marks a version's passages/chunks invalid and drops its vectors. Idempotent. */
+  async invalidateVersion(input: { versionId: number }): Promise<number> {
+    const version = await this.deps.repository.findVersionContext(input.versionId);
+    if (version === undefined) {
+      return 0;
+    }
+    const invalidated = await withTransaction(this.deps.db, (trx) =>
+      this.deps.repository.invalidateVersion(trx, input.versionId),
+    );
+    await this.emit(version, "passage.invalidated", {
+      document_version_id: String(input.versionId),
+    });
+    return invalidated;
+  }
+
+  private async embedChunks(
+    version: PassageVersionContext,
+    profileId: number,
+    chunks: StoredChunk[],
+  ): Promise<{ embeddedCount: number; failedCount: number }> {
+    if (chunks.length === 0) {
+      return { embeddedCount: 0, failedCount: 0 };
+    }
+    const result = await this.deps.gateway.embed({
+      orgId: version.orgId,
+      profileId,
+      texts: chunks.map((chunk) => chunk.content),
+    });
+    const vectors: Array<{ chunkId: number; profileId: number; embedding: number[] }> = [];
+    const embeddedIds: number[] = [];
+    const failedIds: number[] = [];
+    result.vectors.forEach((vector, index) => {
+      const chunk = chunks[index];
+      if (chunk === undefined) {
+        return;
+      }
+      if (vector === null || vector.length !== EMBED_DIMENSIONS) {
+        failedIds.push(chunk.chunkId);
+        return;
+      }
+      vectors.push({ chunkId: chunk.chunkId, profileId, embedding: vector });
+      embeddedIds.push(chunk.chunkId);
+    });
+    await this.deps.repository.upsertVectors(vectors);
+    await withTransaction(this.deps.db, async (trx) => {
+      await this.deps.repository.setChunkStatuses(trx, embeddedIds, "embedded");
+      await this.deps.repository.setChunkStatuses(trx, failedIds, "failed");
+    });
+    return { embeddedCount: embeddedIds.length, failedCount: failedIds.length };
+  }
+
+  private async loadIr(version: PassageVersionContext) {
+    if (version.irUri === "") {
+      throw new AppError("ir_missing", 409, "ir_missing");
+    }
+    const bytes = await this.deps.storage.get(this.deps.storage.keyOf(version.irUri));
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(bytes.toString("utf8"));
+    } catch {
+      throw new AppError("ir_invalid", 409, "ir_invalid");
+    }
+    return documentIrSchema.parse(parsed);
+  }
+
+  private async writeEvidence(
+    version: PassageVersionContext,
+    passageIds: number[],
+    passages: PassageDraft[],
+  ): Promise<void> {
+    const items = passages.map((passage, index) => ({
+      orgId: version.orgId,
+      spaceId: version.spaceId,
+      documentId: version.documentId,
+      documentVersionId: version.versionId,
+      passageId: passageIds[index] as number,
+      blockId: passage.blockRefs[0] ?? "",
+      page: passage.pageStart,
+      bbox: passage.firstBbox,
+      content: passage.content,
+    }));
+    await this.deps.evidence.writePassages(items);
+  }
+
+  private async fail(versionId: number, error: string): Promise<void> {
+    await this.deps.documents.setIndexStatus({ versionId, status: "failed", error });
+  }
+
+  private async emit(
+    version: PassageVersionContext,
+    eventType: "passage.created" | "passage.invalidated",
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    await withTransaction(this.deps.db, (trx) =>
+      this.outbox.append(trx, {
+        event_id: createId(),
+        event_type: eventType,
+        event_version: 1,
+        aggregate_type: "document",
+        aggregate_id: String(version.documentId),
+        aggregate_version: version.versionNo,
+        org_id: String(version.orgId),
+        space_id: String(version.spaceId),
+        occurred_at: this.now().toISOString(),
+        trace_id: getRequestContext()?.traceId ?? createId(),
+        payload,
+      }),
+    );
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

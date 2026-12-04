@@ -70,6 +70,15 @@ export class ModelGatewayService {
     return this.chatWith(profile, request, false);
   }
 
+  /** Public lookup for callers that own the surrounding workflow (indexing, retrieval). */
+  async primaryProfile(orgId: Id, scene: ModelScene): Promise<ModelProfile | undefined> {
+    return this.options.repository.primaryProfile(orgId, scene);
+  }
+
+  async profile(orgId: Id, profileId: Id): Promise<ModelProfile | undefined> {
+    return this.options.repository.getProfileById(orgId, profileId);
+  }
+
   async embed(request: EmbedRequest): Promise<{
     /** Aligned with request.texts; null marks a row that failed. */
     vectors: Array<number[] | null>;
