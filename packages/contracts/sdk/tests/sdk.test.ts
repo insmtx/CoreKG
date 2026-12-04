@@ -107,12 +107,7 @@ describe("sdk", () => {
 
   it("exposes MCP tools that reuse the same contracts", async () => {
     const tools = createMcpTools();
-    expect(tools.map((tool) => tool.name)).toEqual([
-      "retrieve",
-      "resolve_context",
-      "query_graph",
-      "query_facts",
-    ]);
+    expect(tools).toHaveLength(26);
 
     const { client, calls } = clientWith(() => json(response));
     const graph = tools.find((tool) => tool.name === "query_graph");

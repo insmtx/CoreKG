@@ -17,7 +17,7 @@ export interface ClientOptions {
 export type Service = "corekg" | "insgraph";
 
 export interface RequestOptions {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined>;
 }
@@ -75,6 +75,28 @@ export class CoreKgClient {
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
     });
 
+    if (!response.ok) {
+      throw await toSdkError(response);
+    }
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return (await response.json()) as T;
+  }
+
+  /** Multipart upload; fetch sets the boundary, so no content-type here. */
+  async requestForm<T>(service: Service, path: string, form: FormData): Promise<T> {
+    const url = new URL(`/${this.apiVersion}${path}`, this.baseURLs[service]);
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (this.apiKey !== undefined) headers.authorization = `Bearer ${this.apiKey}`;
+    if (this.trace !== undefined) headers["x-trace-id"] = this.trace;
+
+    const response = await this.doFetch(url, {
+      method: "POST",
+      headers,
+      signal: AbortSignal.timeout(this.timeoutMs),
+      body: form,
+    });
     if (!response.ok) {
       throw await toSdkError(response);
     }
