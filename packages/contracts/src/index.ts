@@ -50,3 +50,10 @@ export {
   parseEvent,
 } from "./events/index.js";
 export type { EventEnvelope, EventType } from "./events/index.js";
+export {
+  IR_BLOCK_TYPES,
+  IR_VERSION,
+  documentIrSchema,
+  irBlockSchema,
+} from "./ir/document-ir.js";
+export type { DocumentIr, IrBlock, IrBlockType } from "./ir/document-ir.js";
