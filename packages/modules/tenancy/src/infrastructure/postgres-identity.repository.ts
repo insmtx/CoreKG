@@ -1,5 +1,5 @@
 import { sql } from "kysely";
-import { withPublicIdRetry, type Db } from "@corekg/framework";
+import { AppError, withPublicIdRetry, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { CreateUserInput, IdentityRepository } from "../application/ports/identity-repository.js";
 import type { ExternalIdentity, User, UserIdentification } from "../domain/identity.js";
@@ -79,7 +79,8 @@ export class PostgresIdentityRepository implements IdentityRepository {
   }
 
   async createUser(input: CreateUserInput): Promise<User> {
-    return withPublicIdRetry(async (publicId) => {
+    try {
+      return await withPublicIdRetry(async (publicId) => {
       const result = await sql<UserRow>`
         insert into users (public_id, email, phone, display_name, password_hash)
         values (
@@ -92,8 +93,11 @@ export class PostgresIdentityRepository implements IdentityRepository {
         on conflict (public_id) do nothing
         returning ${USER_COLUMNS}
       `.execute(this.db);
-      return toUser(result.rows[0]);
-    });
+        return toUser(result.rows[0]);
+      });
+    } catch (error) {
+      throw mapUniqueViolation(error);
+    }
   }
 
   async updateUserPassword(id: Id, passwordHash: string): Promise<void> {
@@ -115,15 +119,20 @@ export class PostgresIdentityRepository implements IdentityRepository {
     id: Id,
     input: Partial<Pick<User, "displayName" | "avatarUrl" | "bio" | "phone">>,
   ): Promise<User> {
-    const result = await sql<UserRow>`
-      update users set
-        display_name = case when ${input.displayName === undefined} then display_name else ${input.displayName ?? null} end,
-        avatar_url = case when ${input.avatarUrl === undefined} then avatar_url else ${input.avatarUrl ?? null} end,
-        bio = case when ${input.bio === undefined} then bio else ${input.bio ?? null} end,
-        phone = case when ${input.phone === undefined} then phone else ${input.phone ?? null} end
-      where id = ${id}
-      returning ${USER_COLUMNS}
-    `.execute(this.db);
+    let result;
+    try {
+      result = await sql<UserRow>`
+        update users set
+          display_name = case when ${input.displayName === undefined} then display_name else ${input.displayName ?? null} end,
+          avatar_url = case when ${input.avatarUrl === undefined} then avatar_url else ${input.avatarUrl ?? null} end,
+          bio = case when ${input.bio === undefined} then bio else ${input.bio ?? null} end,
+          phone = case when ${input.phone === undefined} then phone else ${input.phone ?? null} end
+        where id = ${id}
+        returning ${USER_COLUMNS}
+      `.execute(this.db);
+    } catch (error) {
+      throw mapUniqueViolation(error);
+    }
     const user = toUser(result.rows[0]);
     if (user === undefined) {
       throw new Error("user not found");
@@ -223,6 +232,24 @@ export class PostgresIdentityRepository implements IdentityRepository {
       on conflict (provider, external_id) do nothing
     `.execute(this.db);
   }
+}
+
+/** Maps identity unique violations to stable API errors; other errors pass through. */
+function mapUniqueViolation(error: unknown): unknown {
+  if (typeof error !== "object" || error === null) {
+    return error;
+  }
+  const { code, constraint } = error as { code?: string; constraint?: string };
+  if (code !== "23505") {
+    return error;
+  }
+  if (constraint?.includes("email") === true) {
+    return new AppError("conflict", 409, "email_exists");
+  }
+  if (constraint?.includes("phone") === true) {
+    return new AppError("conflict", 409, "phone_exists");
+  }
+  return error;
 }
 
 function toUser(row: UserRow | undefined): User | undefined {

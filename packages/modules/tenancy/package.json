@@ -23,8 +23,7 @@
     "@corekg/framework": "workspace:*",
     "@corekg/shared": "workspace:*",
     "fastify": "^5.12.8",
-    "kysely": "^0.29.9",
-    "@corekg/integrations": "workspace:*"
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

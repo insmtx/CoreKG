@@ -1,4 +1,4 @@
-import type { AppServer } from "@corekg/framework";
+import { AppError, type AppServer } from "@corekg/framework";
 import type { MemberService } from "../application/member-service.js";
 import type { SysRole } from "../domain/organization.js";
 import type { createAuthenticator } from "./authentication.js";
@@ -14,6 +14,19 @@ import {
 export interface MemberRouteDeps {
   members: MemberService;
   authenticator: ReturnType<typeof createAuthenticator>;
+}
+
+const SYS_ROLES: readonly SysRole[] = ["sys_admin", "sys_employee", "sys_teacher", "sys_student"];
+
+function readSysRole(body: Record<string, unknown>): SysRole | undefined {
+  const value = optionalString(body, "sys_role");
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!SYS_ROLES.includes(value as SysRole)) {
+    throw new AppError("invalid_argument", 400, "invalid_sys_role");
+  }
+  return value as SysRole;
 }
 
 export function registerMemberRoutes(app: AppServer, deps: MemberRouteDeps): void {
@@ -37,14 +50,14 @@ export function registerMemberRoutes(app: AppServer, deps: MemberRouteDeps): voi
     const body = requireObject(request.body);
     const email = optionalString(body, "email");
     const phone = optionalString(body, "phone");
-    const sysRole = optionalString(body, "sys_role");
+    const sysRole = readSysRole(body);
     const departmentIds = optionalStringArray(body, "department_ids");
     return deps.members.create(deps.authenticator.principalOf(request), {
       ...(email === undefined ? {} : { email }),
       ...(phone === undefined ? {} : { phone }),
       name: requireString(body, "name"),
       password: requireString(body, "password"),
-      ...(sysRole === undefined ? {} : { sysRole: sysRole as SysRole }),
+      ...(sysRole === undefined ? {} : { sysRole }),
       ...(departmentIds === undefined ? {} : { departmentIds }),
     });
   });
@@ -61,14 +74,14 @@ export function registerMemberRoutes(app: AppServer, deps: MemberRouteDeps): voi
     const avatarUrl = optionalString(body, "avatar_url");
     const bio = optionalString(body, "bio");
     const phone = optionalString(body, "phone");
-    const sysRole = optionalString(body, "sys_role");
+    const sysRole = readSysRole(body);
     const departmentIds = optionalStringArray(body, "department_ids");
     return deps.members.update(deps.authenticator.principalOf(request), id, {
       ...(name === undefined ? {} : { name }),
       ...(avatarUrl === undefined ? {} : { avatarUrl }),
       ...(bio === undefined ? {} : { bio }),
       ...(phone === undefined ? {} : { phone }),
-      ...(sysRole === undefined ? {} : { sysRole: sysRole as SysRole }),
+      ...(sysRole === undefined ? {} : { sysRole }),
       ...(departmentIds === undefined ? {} : { departmentIds }),
     });
   });

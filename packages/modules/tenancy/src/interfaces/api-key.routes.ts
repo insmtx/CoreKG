@@ -1,4 +1,4 @@
-import type { AppServer } from "@corekg/framework";
+import { AppError, type AppServer } from "@corekg/framework";
 import type { ApiKeyService } from "../application/api-key-service.js";
 import type { createAuthenticator } from "./authentication.js";
 import { optionalString, requireObject, requireString } from "./http-input.js";
@@ -6,6 +6,18 @@ import { optionalString, requireObject, requireString } from "./http-input.js";
 export interface ApiKeyRouteDeps {
   apiKeys: ApiKeyService;
   authenticator: ReturnType<typeof createAuthenticator>;
+}
+
+function readExpiresAt(body: Record<string, unknown>): Date | undefined {
+  const raw = optionalString(body, "expires_at");
+  if (raw === undefined) {
+    return undefined;
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new AppError("invalid_argument", 400, "invalid_expires_at");
+  }
+  return parsed;
 }
 
 export function registerApiKeyRoutes(app: AppServer, deps: ApiKeyRouteDeps): void {
@@ -17,12 +29,12 @@ export function registerApiKeyRoutes(app: AppServer, deps: ApiKeyRouteDeps): voi
 
   app.post("/v3/api-keys", { preHandler: authenticate }, async (request) => {
     const body = requireObject(request.body);
-    const expiresAt = optionalString(body, "expires_at");
+    const expiresAt = readExpiresAt(body);
     const { apiKey, dto } = await deps.apiKeys.create(
       deps.authenticator.principalOf(request),
       {
         name: requireString(body, "name"),
-        ...(expiresAt === undefined ? {} : { expiresAt: new Date(expiresAt) }),
+        ...(expiresAt === undefined ? {} : { expiresAt }),
       },
     );
     return {

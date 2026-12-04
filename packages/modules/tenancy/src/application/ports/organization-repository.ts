@@ -14,6 +14,8 @@ export interface OrganizationRepository {
   findEmployee(orgId: Id, userId: Id): Promise<Employee | undefined>;
   findEmployeeByPublicId(orgId: Id, publicId: string): Promise<Employee | undefined>;
   listEmployees(orgId: Id): Promise<Employee[]>;
+  /** Active memberships across every org; used to stop cross-org credential changes. */
+  countActiveMemberships(userId: Id): Promise<number>;
   listMembers(
     orgId: Id,
     filter: { status?: string; departmentId?: Id; cursorId?: Id; limit: number },

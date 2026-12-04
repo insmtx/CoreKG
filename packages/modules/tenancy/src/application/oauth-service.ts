@@ -114,13 +114,16 @@ export class OAuthService {
     if (typeof profile.externalId !== "string") {
       throw new AppError("invalid_argument", 400, "invalid_register_token");
     }
+    // Only the provider-vouched email may become the account email; `identify`
+    // is self-asserted and must not be able to pre-claim someone else's address.
     const email =
-      typeof profile.email === "string"
-        ? profile.email
-        : input.identify.includes("@")
-          ? input.identify
-          : undefined;
-    const name = input.name || profile.displayName || input.identify;
+      typeof profile.email === "string" && profile.email.trim() !== ""
+        ? profile.email.trim().toLowerCase()
+        : undefined;
+    if (email !== undefined && (await this.deps.identity.findUserByEmail(email)) !== undefined) {
+      throw new AppError("conflict", 409, "email_exists");
+    }
+    const name = input.name || profile.displayName || input.identify || email || "default";
 
     const account = await this.deps.accounts.provisionAccount({
       ...(email === undefined ? {} : { email: email.toLowerCase() }),

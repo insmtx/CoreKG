@@ -222,6 +222,16 @@ describe("AuthService account lifecycle", () => {
     expect(fakes.created.org?.name).toBe("opo@example.com");
   });
 
+  it("restricts api key listing and disabling to sys_admin", async () => {
+    const fakes = await baseFakes();
+    const account = await addAccount(fakes, "keys@example.com");
+    const service = new ApiKeyService(fakes.deps);
+    const employee = { ...principalFor(account), sysRole: "sys_employee" as const };
+
+    await expect(service.list(employee)).rejects.toMatchObject({ status: 403 });
+    await expect(service.disable(employee, "missing")).rejects.toMatchObject({ status: 403 });
+  });
+
   it("returns the api key plaintext once and stores only its hash", async () => {
     const fakes = await baseFakes();
     const account = await addAccount(fakes, "key@example.com");

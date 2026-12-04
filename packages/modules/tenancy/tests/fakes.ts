@@ -249,6 +249,11 @@ export function createFakes(): Fakes {
     async listEmployees(orgId) {
       return [...employees.values()].filter((row) => row.orgId === orgId);
     },
+    async countActiveMemberships(userId) {
+      return [...employees.values()].filter(
+        (row) => row.userId === userId && row.status === "active",
+      ).length;
+    },
     async listMembers(orgId, filter) {
       return [...employees.values()]
         .filter((row) => row.orgId === orgId)

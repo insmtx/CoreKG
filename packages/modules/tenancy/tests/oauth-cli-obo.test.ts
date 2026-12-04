@@ -100,6 +100,28 @@ describe("OAuthService", () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
+  it("refuses to register a provider email that already has an account", async () => {
+    const fakes = await baseFakes();
+    await fakes.identity.createUser({ email: "octo@example.com" });
+    const service = oauthService(fakes);
+    const { state } = await service.authorizeUrl("github", {
+      domainName: "localhost",
+      redirectUri: "https://x/cb",
+    });
+    const result = await service.login("github", { code: "c", state });
+    if (result.status !== "register") {
+      throw new Error("expected register");
+    }
+
+    await expect(
+      service.register({
+        registerToken: result.registerToken,
+        identify: "octo@example.com",
+        name: "Octo",
+      }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+  });
+
   it("returns register for an unbound provider identity when registration is allowed", async () => {
     const fakes = await baseFakes();
     const service = oauthService(fakes);

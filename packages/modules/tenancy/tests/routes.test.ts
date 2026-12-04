@@ -224,6 +224,31 @@ describe("tenancy routes", () => {
     expect(allowed.statusCode).toBe(200);
   });
 
+  it("rejects invalid enum and date inputs at the edge", async () => {
+    const { app } = await start();
+    await bootstrapAdmin(app);
+    const token = (await login(app, "admin@example.com", "adminpass")).json().jwt_token;
+    const headers = { authorization: `Bearer ${token}` };
+
+    const badRole = await app.inject({
+      method: "POST",
+      url: "/v3/members",
+      headers,
+      payload: { email: "r@example.com", name: "R", password: "longenough", sys_role: "root" },
+    });
+    expect(badRole.statusCode).toBe(400);
+    expect(badRole.json().message).toBe("invalid_sys_role");
+
+    const badDate = await app.inject({
+      method: "POST",
+      url: "/v3/api-keys",
+      headers,
+      payload: { name: "ci", expires_at: "not-a-date" },
+    });
+    expect(badDate.statusCode).toBe(400);
+    expect(badDate.json().message).toBe("invalid_expires_at");
+  });
+
   it("registers the whole module without duplicate routes", async () => {
     const app = createServer({
       service: "tenancy-test",

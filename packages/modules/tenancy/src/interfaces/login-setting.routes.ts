@@ -62,7 +62,7 @@ export function registerLoginSettingRoutes(app: AppServer, deps: LoginSettingRou
   app.post("/v3/admin/jwt-settings", admin, async (request) => {
     const body = requireObject(request.body);
     const secret = optionalString(body, "secret");
-    const status = optionalString(body, "status");
+    const status = readStatus(body);
     return deps.settings.upsertJwt(principalOf(request), {
       issuer: requireString(body, "issuer"),
       expireSeconds: optionalInteger(body, "expire_seconds") ?? 1728000,
@@ -80,7 +80,7 @@ export function registerLoginSettingRoutes(app: AppServer, deps: LoginSettingRou
     if (existing === undefined) {
       throw new AppError("not_found", 404, "jwt_setting_not_found");
     }
-    const status = optionalString(body, "status");
+    const status = readStatus(body);
     return deps.settings.upsertJwt(principalOf(request), {
       issuer,
       expireSeconds: optionalInteger(body, "expire_seconds") ?? existing.expireSeconds,
@@ -105,6 +105,17 @@ export function registerLoginSettingRoutes(app: AppServer, deps: LoginSettingRou
       requireObject(request.body),
     );
   });
+}
+
+function readStatus(body: Record<string, unknown>): string | undefined {
+  const value = optionalString(body, "status");
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value !== "active" && value !== "disabled") {
+    throw new AppError("invalid_argument", 400, "invalid_status");
+  }
+  return value;
 }
 
 function loginSettingInput(body: Record<string, unknown>): LoginSettingInput {

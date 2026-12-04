@@ -118,9 +118,7 @@ export function registerAuthRoutes(app: AppServer, deps: AuthRouteDeps): void {
         userId: requireString(body, "user_id"),
         refreshToken: requireString(body, "refresh_token"),
         uinPublicId: requireString(body, "uin_id"),
-        ...(optionalInteger(body, "login_way") === undefined
-          ? {}
-          : { loginWay: optionalInteger(body, "login_way") as LoginWay }),
+        ...(readLoginWay(body) === undefined ? {} : { loginWay: readLoginWay(body) as LoginWay }),
       }),
     );
   });
@@ -196,11 +194,10 @@ export function registerAuthRoutes(app: AppServer, deps: AuthRouteDeps): void {
 
   app.post("/v3/auth/switch", { preHandler: authenticate }, async (request) => {
     const body = requireObject(request.body);
-    const loginWay = optionalInteger(body, "login_way");
     const result = await deps.accounts.switchUin(
       principalOf(request),
       requireString(body, "uin_id"),
-      (loginWay ?? 0) as LoginWay,
+      readLoginWay(body) ?? 0,
     );
     return { jwt_token: result.token };
   });
@@ -273,6 +270,19 @@ function loginResponse(result: LoginResult): Record<string, unknown> {
 function domainName(body: Record<string, unknown>): { domainName?: string } {
   const value = optionalString(body, "domain_name");
   return value === undefined ? {} : { domainName: value };
+}
+
+const LOGIN_WAYS: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 100];
+
+function readLoginWay(body: Record<string, unknown>): LoginWay | undefined {
+  const value = optionalInteger(body, "login_way");
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!LOGIN_WAYS.includes(value)) {
+    throw new AppError("invalid_argument", 400, "invalid_login_way");
+  }
+  return value as LoginWay;
 }
 
 function readChannel(body: Record<string, unknown>): "email" | "phone" {

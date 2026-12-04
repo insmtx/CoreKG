@@ -109,6 +109,41 @@ describe("MemberService", () => {
     ).rejects.toMatchObject({ status: 403 });
   });
 
+  it("refuses to reset the shared password or phone of a multi-org user", async () => {
+    const fakes = createFakes();
+    const first = await seedAdmin(fakes);
+    const second = await seedAdmin(fakes, "other@example.com");
+    const linked = await services(fakes).members.create(first.principal, {
+      email: "other@example.com",
+      name: "Other",
+      password: "longenough",
+    });
+
+    await expect(
+      services(fakes).members.resetPassword(first.principal, linked.id, "hijackedpass"),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+    await expect(
+      services(fakes).members.update(first.principal, linked.id, { phone: "13800000000" }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+    expect((await fakes.identity.findUserById(second.principal.userId))?.passwordHash).toBeDefined();
+  });
+
+  it("rejects an email and phone that belong to different users", async () => {
+    const fakes = createFakes();
+    const { principal } = await seedAdmin(fakes);
+    await fakes.identity.createUser({ email: "email@example.com" });
+    await fakes.identity.createUser({ phone: "13900000000" });
+
+    await expect(
+      services(fakes).members.create(principal, {
+        email: "email@example.com",
+        phone: "13900000000",
+        name: "Mixed",
+        password: "longenough",
+      }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+  });
+
   it("lists members inside one department with a cursor", async () => {
     const fakes = createFakes();
     const { principal } = await seedAdmin(fakes);

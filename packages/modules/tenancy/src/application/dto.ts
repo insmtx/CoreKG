@@ -22,6 +22,7 @@ export interface UinDto {
   orgId: string | null;
   name: string;
   subjectType: SubjectType;
+  issuer: string;
   lastLoginAt: Date | null;
 }
 

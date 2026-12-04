@@ -193,7 +193,17 @@ export class LoginSettingService {
     if (kind !== "smtp" && kind !== "aliyun_sms") {
       throw new AppError("invalid_argument", 400, "invalid_integration_kind");
     }
-    return toIntegrationDto(await this.deps.loginSettings.upsertIntegrationSetting(kind, config));
+    const existing = await this.deps.loginSettings.findIntegrationSetting(kind);
+    // Preserve stored secrets when the caller omits them; "" explicitly clears.
+    const merged: Record<string, unknown> = { ...existing?.config };
+    for (const [key, value] of Object.entries(config)) {
+      if (value === "") {
+        delete merged[key];
+      } else {
+        merged[key] = value;
+      }
+    }
+    return toIntegrationDto(await this.deps.loginSettings.upsertIntegrationSetting(kind, merged));
   }
 
   private async requireLoginSetting(publicId: string): Promise<LoginSetting> {

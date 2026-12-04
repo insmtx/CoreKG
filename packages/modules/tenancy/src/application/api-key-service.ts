@@ -1,5 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Principal } from "../domain/auth.js";
+import { requireSysAdmin } from "./admin-policy.js";
 import type { ApiKeyDto } from "./dto.js";
 import type { AuthRepository } from "./ports/auth-repository.js";
 import type { TokenService } from "./ports/credentials.js";
@@ -13,6 +14,7 @@ export class ApiKeyService {
   constructor(private readonly deps: ApiKeyDeps) {}
 
   async list(principal: Principal): Promise<ApiKeyDto[]> {
+    requireSysAdmin(principal);
     const rows = await this.deps.auth.listApiKeys(principal.orgId);
     return rows.map(toDto);
   }
@@ -34,6 +36,7 @@ export class ApiKeyService {
   }
 
   async disable(principal: Principal, publicId: string): Promise<void> {
+    requireSysAdmin(principal);
     const disabled = await this.deps.auth.disableApiKey(principal.orgId, publicId);
     if (!disabled) {
       throw new AppError("not_found", 404, "api_key_not_found");

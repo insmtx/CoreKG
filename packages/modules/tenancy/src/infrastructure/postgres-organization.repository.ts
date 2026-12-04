@@ -90,6 +90,16 @@ export class PostgresOrganizationRepository implements OrganizationRepository {
     return result.rows.map(toEmployee).filter((row): row is Employee => row !== undefined);
   }
 
+  async countActiveMemberships(userId: Id): Promise<number> {
+    const result = await sql<{ count: number }>`
+      select count(*)::int as count
+      from employees e
+      join organizations o on o.id = e.org_id
+      where e.user_id = ${userId} and e.status = 'active' and o.status = 'active'
+    `.execute(this.db);
+    return result.rows[0]?.count ?? 0;
+  }
+
   async listMembers(
     orgId: Id,
     filter: { status?: string; departmentId?: Id; cursorId?: Id; limit: number },

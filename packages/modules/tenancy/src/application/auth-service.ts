@@ -57,6 +57,8 @@ interface Membership {
 type BooleanLoginField = "isEnablePassword" | "isEnableEmail" | "isEnablePhone";
 
 export class AuthService {
+  private dummyHash: Promise<string> | undefined;
+
   constructor(private readonly deps: AuthDeps) {}
 
   async loginWithPassword(input: PasswordLoginInput): Promise<LoginResult> {
@@ -79,6 +81,8 @@ export class AuthService {
       ? await this.deps.identity.findUserByEmail(username)
       : await this.deps.identity.findUserByPhone(username);
     if (user === undefined || user.passwordHash === null) {
+      // Same scrypt cost as a real check, so timing does not reveal existence.
+      await this.deps.passwords.verify(input.password, await this.timingHash());
       throw invalidCredentials();
     }
     if (!(await this.deps.passwords.verify(input.password, user.passwordHash))) {
@@ -249,16 +253,16 @@ export class AuthService {
     if (user === undefined) {
       throw invalidRefresh();
     }
+    const uin = await this.deps.identity.findUinByPublicId(input.uinPublicId);
+    const membership = uin === undefined ? undefined : await this.membershipFor(uin, user.id);
+    if (membership === undefined) {
+      throw invalidRefresh();
+    }
     const consumed = await this.deps.auth.consumeRefreshToken(
       user.id,
       this.deps.tokens.hashToken(input.refreshToken),
     );
     if (!consumed) {
-      throw invalidRefresh();
-    }
-    const uin = await this.deps.identity.findUinByPublicId(input.uinPublicId);
-    const membership = uin === undefined ? undefined : await this.membershipFor(uin, user.id);
-    if (membership === undefined) {
       throw invalidRefresh();
     }
     const tokens = await this.signFor(
@@ -418,7 +422,7 @@ export class AuthService {
     uin: UserIdentification,
     userId: Id,
   ): Promise<Membership | undefined> {
-    if (uin.subjectType !== "company" || uin.orgId === null) {
+    if (uin.subjectType !== "company" || uin.orgId === null || uin.status !== "normal") {
       return undefined;
     }
     const employee = await this.deps.organizations.findEmployee(uin.orgId, userId);
@@ -472,6 +476,11 @@ export class AuthService {
       });
       return { user, membership: { uin: company, org } };
     });
+  }
+
+  private timingHash(): Promise<string> {
+    this.dummyHash ??= this.deps.passwords.hash("timing-only-never-a-user");
+    return this.dummyHash;
   }
 
   private async signFor(
@@ -604,6 +613,7 @@ function toUinDto(uin: UserIdentification, org: Organization | undefined): UinDt
     orgId: org?.publicId ?? null,
     name: uin.name,
     subjectType: uin.subjectType,
+    issuer: uin.issuer,
     lastLoginAt: uin.lastLoginAt,
   };
 }

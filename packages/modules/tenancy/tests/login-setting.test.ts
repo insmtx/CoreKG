@@ -71,6 +71,23 @@ describe("LoginSettingService", () => {
     expect(JSON.stringify(list)).not.toContain(secret);
   });
 
+  it("keeps an existing integration secret when it is not resubmitted", async () => {
+    const { fakes, service } = serviceFor();
+    await service.upsertIntegration(admin, "smtp", {
+      addr: "smtp.example.com:587",
+      username: "mailer",
+      password: "super-secret",
+      from: "noreply@example.com",
+    });
+    await service.upsertIntegration(admin, "smtp", { addr: "smtp2.example.com:587" });
+
+    const stored = await fakes.loginSettings.findIntegrationSetting("smtp");
+    expect(stored?.config).toMatchObject({
+      addr: "smtp2.example.com:587",
+      password: "super-secret",
+    });
+  });
+
   it("masks integration secrets and rejects non-admin reads", async () => {
     const { service } = serviceFor();
     await service.upsertIntegration(admin, "smtp", {

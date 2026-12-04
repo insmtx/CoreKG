@@ -134,6 +134,25 @@ describe("AuthService", () => {
     await expect(
       seeded.service.loginWithPassword({ username: "none@example.com", password: "x" }),
     ).rejects.toMatchObject({ code: "unauthenticated", message: "invalid_credentials" });
+  });
+
+  it("runs the password hasher for unknown users too", async () => {
+    const calls: Array<{ password: string; hash: string }> = [];
+    const service = new AuthService({
+      ...seeded.fakes.deps,
+      passwords: {
+        hash: seeded.fakes.deps.passwords.hash,
+        verify: async (password, hash) => {
+          calls.push({ password, hash });
+          return false;
+        },
+      },
+    });
+
+    await expect(
+      service.loginWithPassword({ username: "ghost@example.com", password: "x" }),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(calls).toHaveLength(1);
 
     await expect(
       seeded.service.loginWithPassword({ username: "a@example.com", password: "wrong" }),

@@ -96,9 +96,14 @@ export class MemberService {
     }
 
     const employee = await this.deps.transactions.transaction(async (tx) => {
-      const user =
-        (email === undefined ? undefined : await tx.identity.findUserByEmail(email)) ??
-        (phone === undefined ? undefined : await tx.identity.findUserByPhone(phone));
+      const emailUser =
+        email === undefined ? undefined : await tx.identity.findUserByEmail(email);
+      const phoneUser =
+        phone === undefined ? undefined : await tx.identity.findUserByPhone(phone);
+      if (emailUser !== undefined && phoneUser !== undefined && emailUser.id !== phoneUser.id) {
+        throw new AppError("conflict", 409, "identifier_mismatch");
+      }
+      const user = emailUser ?? phoneUser;
       if (user !== undefined && (await tx.organizations.findEmployee(principal.orgId, user.id))) {
         throw new AppError("conflict", 409, "member_exists");
       }
@@ -157,6 +162,13 @@ export class MemberService {
         ...(input.bio === undefined ? {} : { bio: input.bio }),
         ...(input.phone === undefined ? {} : { phone: input.phone }),
       };
+      if (input.phone !== undefined) {
+        const owner = await tx.identity.findUserByPhone(input.phone);
+        if (owner !== undefined && owner.id !== employee.userId) {
+          throw new AppError("conflict", 409, "phone_exists");
+        }
+        await this.assertSingleOrgAccount(tx.organizations, employee.userId);
+      }
       if (Object.keys(profile).length > 0) {
         await tx.identity.updateUserProfile(employee.userId, profile);
       }
@@ -188,10 +200,24 @@ export class MemberService {
       throw new AppError("invalid_argument", 400, "invalid_password");
     }
     const employee = await this.requireEmployee(principal.orgId, publicId);
+    await this.assertSingleOrgAccount(this.deps.organizations, employee.userId);
     await this.deps.identity.updateUserPassword(
       employee.userId,
       await this.deps.passwords.hash(newPassword),
     );
+  }
+
+  /**
+   * A global user in more than one org must change credentials themselves;
+   * an org admin setting the shared password/phone would take over the others.
+   */
+  private async assertSingleOrgAccount(
+    organizations: OrganizationRepository,
+    userId: Id,
+  ): Promise<void> {
+    if ((await organizations.countActiveMemberships(userId)) > 1) {
+      throw new AppError("conflict", 409, "cross_org_account");
+    }
   }
 
   private async requireEmployee(orgId: Id, publicId: string): Promise<Employee> {
