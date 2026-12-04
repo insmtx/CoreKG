@@ -26,4 +26,12 @@ export type {
   UinSummary,
   UserSummary,
 } from "./api/auth.js";
-export type { IntegrationEvent } from "./events/index.js";
+export {
+  EVENT_TYPES,
+  eventEnvelopeSchema,
+  eventRegistry,
+  eventSamples,
+  internalIdSchema,
+  parseEvent,
+} from "./events/index.js";
+export type { EventEnvelope, EventType } from "./events/index.js";

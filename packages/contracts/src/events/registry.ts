@@ -1,0 +1,151 @@
+import { z } from "zod";
+import { eventEnvelopeSchema, internalIdSchema, type EventEnvelope } from "./envelope.js";
+
+const count = z.number().int().nonnegative();
+
+/**
+ * Payload schemas from docs/design/V3_1.6_事件.md. Objects are loose so adding a
+ * field is backward compatible; removing or changing one needs a new event_version.
+ * M1 events carry real fields; later-milestone events keep their id fields now and
+ * gain the rest when their producing module lands.
+ */
+export const eventRegistry = {
+  "source.synced": z.looseObject({
+    source_id: internalIdSchema,
+    document_count: count,
+    failed_count: count,
+  }),
+  "document.uploaded": z.looseObject({
+    document_id: internalIdSchema,
+    version_id: internalIdSchema,
+    content_hash: z.string().min(1),
+  }),
+  "document.parsed": z.looseObject({
+    document_id: internalIdSchema,
+    version_id: internalIdSchema,
+    ir_version: z.string().min(1),
+    block_count: count,
+  }),
+  "document.parsed_failed": z.looseObject({
+    document_id: internalIdSchema,
+    version_id: internalIdSchema,
+    error: z.string().min(1),
+  }),
+  "document.version_created": z.looseObject({
+    document_id: internalIdSchema,
+    version_id: internalIdSchema,
+    version_no: z.number().int().positive(),
+  }),
+  "document.deleted": z.looseObject({ document_id: internalIdSchema }),
+  "document.purged": z.looseObject({
+    document_id: internalIdSchema,
+    reason: z.string().min(1),
+  }),
+  "passage.created": z.looseObject({
+    document_version_id: internalIdSchema,
+    passage_count: count,
+  }),
+  "passage.invalidated": z.looseObject({ document_version_id: internalIdSchema }),
+  "index.switched": z.looseObject({
+    document_id: internalIdSchema,
+    from_version_id: internalIdSchema.nullable(),
+    to_version_id: internalIdSchema,
+    embedding_profile_id: internalIdSchema,
+  }),
+  "acl.changed": z.looseObject({
+    resource_type: z.string().min(1),
+    resource_id: internalIdSchema,
+    subject_type: z.string().min(1),
+    subject_id: internalIdSchema,
+    action: z.string().min(1),
+  }),
+  "entity.created": z.looseObject({ entity_id: internalIdSchema }),
+  "entity.updated": z.looseObject({ entity_id: internalIdSchema }),
+  "entity.merged": z.looseObject({
+    source_entity_id: internalIdSchema,
+    target_entity_id: internalIdSchema,
+  }),
+  "entity.deleted": z.looseObject({ entity_id: internalIdSchema }),
+  "relation.created": z.looseObject({ relation_id: internalIdSchema }),
+  "relation.updated": z.looseObject({ relation_id: internalIdSchema }),
+  "relation.deleted": z.looseObject({ relation_id: internalIdSchema }),
+  "fact.proposed": z.looseObject({ fact_id: internalIdSchema }),
+  "fact.published": z.looseObject({ fact_id: internalIdSchema }),
+  "fact.deprecated": z.looseObject({ fact_id: internalIdSchema }),
+  "event.published": z.looseObject({ event_id: internalIdSchema }),
+  "ontology.updated": z.looseObject({
+    ontology_id: internalIdSchema,
+    version: z.number().int().positive(),
+  }),
+  "review.decided": z.looseObject({
+    review_id: internalIdSchema,
+    decision: z.string().min(1),
+  }),
+  "evidence.created": z.looseObject({
+    evidence_id: internalIdSchema,
+    target_type: z.string().min(1),
+    target_id: internalIdSchema,
+  }),
+  "evidence.invalidated": z.looseObject({
+    evidence_ids: z.array(internalIdSchema).min(1),
+  }),
+} satisfies Record<string, z.ZodType>;
+
+export type EventType = keyof typeof eventRegistry;
+
+export const EVENT_TYPES = Object.keys(eventRegistry) as EventType[];
+
+export const eventSamples: Record<EventType, unknown> = {
+  "source.synced": { source_id: "1", document_count: 3, failed_count: 0 },
+  "document.uploaded": { document_id: "42", version_id: "99", content_hash: "abc" },
+  "document.parsed": {
+    document_id: "42",
+    version_id: "99",
+    ir_version: "1.0",
+    block_count: 12,
+  },
+  "document.parsed_failed": { document_id: "42", version_id: "99", error: "ocr timeout" },
+  "document.version_created": { document_id: "42", version_id: "99", version_no: 2 },
+  "document.deleted": { document_id: "42" },
+  "document.purged": { document_id: "42", reason: "gdpr request" },
+  "passage.created": { document_version_id: "99", passage_count: 5 },
+  "passage.invalidated": { document_version_id: "99" },
+  "index.switched": {
+    document_id: "42",
+    from_version_id: null,
+    to_version_id: "99",
+    embedding_profile_id: "7",
+  },
+  "acl.changed": {
+    resource_type: "document",
+    resource_id: "42",
+    subject_type: "user",
+    subject_id: "5",
+    action: "read",
+  },
+  "entity.created": { entity_id: "1" },
+  "entity.updated": { entity_id: "1" },
+  "entity.merged": { source_entity_id: "2", target_entity_id: "1" },
+  "entity.deleted": { entity_id: "1" },
+  "relation.created": { relation_id: "1" },
+  "relation.updated": { relation_id: "1" },
+  "relation.deleted": { relation_id: "1" },
+  "fact.proposed": { fact_id: "1" },
+  "fact.published": { fact_id: "1" },
+  "fact.deprecated": { fact_id: "1" },
+  "event.published": { event_id: "1" },
+  "ontology.updated": { ontology_id: "1", version: 2 },
+  "review.decided": { review_id: "1", decision: "approved" },
+  "evidence.created": { evidence_id: "1", target_type: "passage", target_id: "9" },
+  "evidence.invalidated": { evidence_ids: ["1"] },
+};
+
+/** Validates the envelope, then the payload against the type's schema. */
+export function parseEvent(input: unknown): EventEnvelope {
+  const envelope = eventEnvelopeSchema.parse(input);
+  const schema = eventRegistry[envelope.event_type as EventType];
+  if (schema === undefined) {
+    throw new Error(`unknown event type: ${envelope.event_type}`);
+  }
+  return { ...envelope, payload: schema.parse(envelope.payload) };
+}
