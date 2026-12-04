@@ -16,3 +16,12 @@ export type {
   RetrievalAclPort,
   RetrievalServiceDeps,
 } from "./application/ports.js";
+export { createRetrievalModule } from "./module.js";
+export type { RetrievalGateway, RetrievalModuleDeps } from "./module.js";
+export { registerRetrievalRoutes } from "./interfaces/retrieval.routes.js";
+export type {
+  RetrievalAuthenticator,
+  RetrievalPrincipal,
+  RetrievalRouteDeps,
+  SpaceDirectoryLike,
+} from "./interfaces/retrieval.routes.js";

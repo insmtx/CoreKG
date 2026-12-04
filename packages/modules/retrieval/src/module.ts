@@ -1,0 +1,121 @@
+import type { Db, ModuleDefinition } from "@corekg/framework";
+import { RetrievalService } from "./application/retrieval-service.js";
+import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
+import { PostgresPassageSearch } from "@corekg/passage";
+import {
+  registerRetrievalRoutes,
+  type RetrievalAuthenticator,
+  type SpaceDirectoryLike,
+} from "./interfaces/retrieval.routes.js";
+
+/** Structural slice of the model gateway that retrieval needs. */
+export interface RetrievalGateway {
+  primaryProfile(
+    orgId: number,
+    scene: "embedding" | "rerank",
+  ): Promise<{ id: number } | undefined>;
+  embed(input: {
+    orgId: number;
+    profileId: number;
+    texts: string[];
+  }): Promise<{ vectors: Array<number[] | null> }>;
+  rerank(input: {
+    orgId: number;
+    profileId: number;
+    query: string;
+    documents: string[];
+    topN: number;
+  }): Promise<Array<{ index: number; score: number }>>;
+}
+
+type Resolvable<T> = T | ((db: Db) => T);
+
+export interface RetrievalModuleDeps {
+  gateway: Resolvable<RetrievalGateway>;
+  acl: Resolvable<RetrievalAclPort>;
+  evidence: Resolvable<EvidenceLookupPort>;
+  authenticator: Resolvable<RetrievalAuthenticator>;
+  spaces: Resolvable<SpaceDirectoryLike>;
+  /** Defaults to `INTERNAL_API_TOKEN`; without it internal routes stay off. */
+  token?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefinition {
+  return {
+    name: "retrieval",
+    register(app, context) {
+      if (context.db === undefined) {
+        context.logger.warn("retrieval module skipped: DATABASE_URL is not set");
+        return;
+      }
+      const db = context.db;
+      const gateway = resolve(deps.gateway, db);
+      const search = new PostgresPassageSearch(db);
+      const service = new RetrievalService({
+        search,
+        acl: resolve(deps.acl, db),
+        evidence: resolve(deps.evidence, db),
+        embedder: {
+          async embed({ orgId, query }) {
+            const profile = await gateway.primaryProfile(orgId, "embedding");
+            if (profile === undefined) {
+              return null;
+            }
+            const result = await gateway.embed({
+              orgId,
+              profileId: profile.id,
+              texts: [query],
+            });
+            const vector = result.vectors[0];
+            return vector === null || vector === undefined
+              ? null
+              : { profileId: profile.id, vector };
+          },
+        },
+        reranker: {
+          async rerank({ orgId, query, documents }) {
+            const profile = await gateway.primaryProfile(orgId, "rerank");
+            if (profile === undefined) {
+              return null;
+            }
+            return gateway.rerank({
+              orgId,
+              profileId: profile.id,
+              query,
+              documents,
+              topN: documents.length,
+            });
+          },
+        },
+      });
+
+      registerRetrievalRoutes(app, {
+        service,
+        authenticator: resolve(deps.authenticator, db),
+        spaces: resolve(deps.spaces, db),
+        token: deps.token ?? (deps.env ?? process.env).INTERNAL_API_TOKEN ?? "",
+      });
+
+      app.healthChecks.push(async () => {
+        const status = await search.vectorAvailable();
+        return { retrieval: { vector: status.enabled, reason: status.reason } };
+      });
+      void search
+        .vectorAvailable()
+        .then((status) => {
+          if (!status.enabled) {
+            context.logger.warn(
+              { reason: status.reason },
+              `retrieval degraded to lexical-only: ${status.reason}`,
+            );
+          }
+        })
+        .catch(() => undefined);
+    },
+  };
+}
+
+function resolve<T>(value: Resolvable<T>, db: Db): T {
+  return typeof value === "function" ? (value as (db: Db) => T)(db) : value;
+}

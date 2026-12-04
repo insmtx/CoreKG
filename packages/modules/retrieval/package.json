@@ -20,11 +20,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@corekg/contracts": "workspace:*",
     "@corekg/framework": "workspace:*",
-    "@corekg/passage": "workspace:*"
+    "@corekg/passage": "workspace:*",
+    "fastify": "^5.12.8"
   },
   "devDependencies": {
-    "@corekg/contracts": "workspace:*",
     "kysely": "^0.29.9",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",

@@ -65,6 +65,21 @@ export type {
   UserSummary,
 } from "./api/auth.js";
 export {
+  retrievalQuerySchema,
+  internalRetrievalQuerySchema,
+} from "./api/retrieval.js";
+export type {
+  InternalRetrievalItemResponse,
+  InternalRetrievalQueryRequest,
+  InternalRetrievalQueryResponse,
+  RetrievalDegradationName,
+  RetrievalEvidenceResponse,
+  RetrievalItemResponse,
+  RetrievalQueryRequest,
+  RetrievalQueryResponse,
+  RetrievalScores,
+} from "./api/retrieval.js";
+export {
   EVENT_TYPES,
   eventEnvelopeSchema,
   eventRegistry,

@@ -71,6 +71,9 @@ importers:
       '@corekg/processing':
         specifier: workspace:*
         version: link:../../packages/modules/processing
+      '@corekg/retrieval':
+        specifier: workspace:*
+        version: link:../../packages/modules/retrieval
       '@corekg/source':
         specifier: workspace:*
         version: link:../../packages/modules/source
@@ -490,16 +493,19 @@ importers:
 
   packages/modules/retrieval:
     dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
       '@corekg/passage':
         specifier: workspace:*
         version: link:../passage
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
     devDependencies:
-      '@corekg/contracts':
-        specifier: workspace:*
-        version: link:../../contracts
       '@corekg/document':
         specifier: workspace:*
         version: link:../document

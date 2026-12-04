@@ -19,7 +19,8 @@
     "@corekg/processing": "workspace:*",
     "@corekg/permission": "workspace:*",
     "@corekg/source": "workspace:*",
-    "@corekg/tenancy": "workspace:*"
+    "@corekg/tenancy": "workspace:*",
+    "@corekg/retrieval": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3"
