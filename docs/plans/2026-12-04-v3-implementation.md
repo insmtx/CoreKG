@@ -1,7 +1,7 @@
 # V3 实施计划（TypeScript + Singer，知识库 v1）
 
 > 日期：2026-12-04
-> 范围：知识库主链路（M1 地基 + M2 文档/检索 + 4.1/4.3/4.4 + 5.2–5.4），**不含知识图谱（3.x）、MCP/SDK（4.2）、Agent 生态**。
+> 范围：知识库主链路（M1 地基 + M2 文档/检索 + 4.1/4.3/4.4 + 5.2–5.4），**不含知识图谱（3.x）、MCP/SDK（4.2）、Agent 生态**；图谱见 `docs/plans/2026-12-04-v3-knowledge-graph.md`。
 > 技术栈：TypeScript + Singer Framework，按根 `AGENTS.md` 与 `docs/V3_SingerFramework规范.md` 执行。
 > 取代：`docs/plans/2026-12-02-v3-refactor.md`（Go/GORM 版，已标历史）与 `docs/plans/2026-12-02-v3-knowledge-todo.md`（已废弃）中的步骤。**旧文档只作行为参考，不照抄。**
 > 范围决定：V3 按新项目起步，**不做存量迁移**（不迁 `companies/users/forest_file`、不迁 ES chunk、不回填旧表）。5.1 迁移方案删除。

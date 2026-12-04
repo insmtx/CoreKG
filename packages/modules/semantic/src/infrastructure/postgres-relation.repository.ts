@@ -1,0 +1,125 @@
+import { sql } from "kysely";
+import { withPublicIdRetry, type Db } from "@corekg/framework";
+import type { Id } from "@corekg/shared";
+import type { NewRelation, RelationRepository } from "../application/ports.js";
+import type { KnowledgeStatus, Visibility } from "../domain/status.js";
+import type { Relation } from "../domain/relation.js";
+
+interface RelationRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  space_id: string;
+  subject_id: string;
+  subject_public_id: string;
+  relation_type_id: string;
+  relation_type_name: string;
+  object_id: string;
+  object_public_id: string;
+  properties: Record<string, unknown>;
+  valid_from: Date;
+  valid_to: Date | null;
+  visibility: string;
+  version: number;
+  status: string;
+}
+
+const SELECT = sql`
+  r.id, r.public_id, r.org_id, r.space_id, r.subject_id,
+  s.public_id as subject_public_id,
+  r.relation_type_id, tr.name as relation_type_name,
+  r.object_id, o.public_id as object_public_id,
+  r.properties, r.valid_from, r.valid_to, r.visibility, r.version, r.status
+`;
+
+const FROM = sql`
+  from relations r
+  join entities s on s.id = r.subject_id
+  join entities o on o.id = r.object_id
+  join ontology_relations tr on tr.id = r.relation_type_id
+`;
+
+function toRelation(row: RelationRow): Relation {
+  return {
+    id: Number(row.id),
+    publicId: row.public_id,
+    orgId: Number(row.org_id),
+    spaceId: Number(row.space_id),
+    subjectId: Number(row.subject_id),
+    subjectPublicId: row.subject_public_id,
+    relationTypeId: Number(row.relation_type_id),
+    relationTypeName: row.relation_type_name,
+    objectId: Number(row.object_id),
+    objectPublicId: row.object_public_id,
+    properties: row.properties,
+    validFrom: row.valid_from,
+    validTo: row.valid_to,
+    visibility: row.visibility as Visibility,
+    version: row.version,
+    status: row.status as KnowledgeStatus,
+  };
+}
+
+export class PostgresRelationRepository implements RelationRepository {
+  constructor(private readonly db: Db) {}
+
+  insert(input: NewRelation): Promise<Relation> {
+    return withPublicIdRetry(async (publicId) => {
+      const result = await sql<RelationRow>`
+        with inserted as (
+          insert into relations (
+            public_id, org_id, space_id, subject_id, relation_type_id, object_id,
+            properties, valid_from, valid_to, visibility, confidence, created_by, status
+          )
+          values (
+            ${publicId}, ${input.orgId}, ${input.spaceId}, ${input.subjectId},
+            ${input.relationTypeId}, ${input.objectId}, ${input.properties},
+            ${input.validFrom}, ${input.validTo}, ${input.visibility},
+            ${input.confidence}, ${input.createdBy}, ${input.status}
+          )
+          on conflict (public_id) do nothing
+          returning *
+        )
+        select ${SELECT}
+        from inserted r
+        join entities s on s.id = r.subject_id
+        join entities o on o.id = r.object_id
+        join ontology_relations tr on tr.id = r.relation_type_id
+      `.execute(this.db);
+      const row = result.rows[0];
+      return row === undefined ? undefined : toRelation(row);
+    });
+  }
+
+  async list(input: {
+    orgId: Id;
+    spaceId: Id;
+    subjectId: Id | undefined;
+    asOf: Date | undefined;
+    cursor: string | undefined;
+    limit: number;
+  }): Promise<{ items: Relation[]; nextCursor: string | null }> {
+    const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
+    const result = await sql<RelationRow>`
+      select ${SELECT} ${FROM}
+      where r.org_id = ${input.orgId}
+        and r.space_id = ${input.spaceId}
+        and r.status = 'published'
+        ${input.subjectId === undefined ? sql`` : sql`and r.subject_id = ${input.subjectId}`}
+        ${
+          input.asOf === undefined
+            ? sql``
+            : sql`and r.valid_from <= ${input.asOf} and (r.valid_to is null or r.valid_to > ${input.asOf})`
+        }
+        ${cursorId === undefined ? sql`` : sql`and r.id < ${cursorId}`}
+      order by r.id desc
+      limit ${input.limit + 1}
+    `.execute(this.db);
+    const rows = result.rows.slice(0, input.limit).map(toRelation);
+    const nextCursor =
+      result.rows.length > input.limit && rows.length > 0
+        ? String(rows[rows.length - 1]!.id)
+        : null;
+    return { items: rows, nextCursor };
+  }
+}

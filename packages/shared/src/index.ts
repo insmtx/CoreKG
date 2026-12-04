@@ -22,6 +22,21 @@ export type ResourceType =
   | "space"
   | "source"
   | "document"
-  | "passage";
+  | "passage"
+  | "entity"
+  | "fact";
+
+/**
+ * Authenticated caller as seen by a service. Structurally compatible with the
+ * tenancy module's `Principal`, so no adapter is needed at the assembly layer.
+ */
+export interface AuthenticatedCaller {
+  orgId: number;
+  userId: number;
+  uinId: number;
+  employeeId: number;
+  sysRole?: string;
+  apiKeyId?: number;
+}
 
 export type SubjectType = "user" | "group" | "service_account" | "api_key";

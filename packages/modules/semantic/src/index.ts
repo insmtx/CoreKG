@@ -1,0 +1,64 @@
+export type { KnowledgeStatus, Visibility } from "./domain/status.js";
+export { normalizeEntityName } from "./domain/entity.js";
+export type { Entity } from "./domain/entity.js";
+export type { Relation } from "./domain/relation.js";
+export { formatFactValue } from "./domain/fact.js";
+export type { Fact, FactValue } from "./domain/fact.js";
+export type { KnowledgeEvent } from "./domain/event.js";
+export type {
+  Ontology,
+  OntologyClass,
+  OntologyLayer,
+  OntologyProperty,
+  OntologyPropertyType,
+  OntologyRelation,
+} from "./domain/ontology.js";
+export { intervalsOverlap, isValidAt } from "./domain/validity.js";
+
+export { EntityService } from "./application/entity-service.js";
+export type { CreateEntityInput } from "./application/entity-service.js";
+export { EventService } from "./application/event-service.js";
+export type { CreateEventInput } from "./application/event-service.js";
+export { FactService } from "./application/fact-service.js";
+export type { CreateFactInput } from "./application/fact-service.js";
+export { OntologyService } from "./application/ontology-service.js";
+export { RelationService } from "./application/relation-service.js";
+export type { CreateRelationInput } from "./application/relation-service.js";
+export { ResolutionService } from "./application/resolution-service.js";
+export type {
+  CandidateStatus,
+  ResolutionCandidateView,
+  ResolutionRepository,
+  ResolutionScope,
+  ResolutionTransactions,
+} from "./application/resolution-ports.js";
+export type {
+  EntityRepository,
+  EventRepository,
+  FactRepository,
+  NewEntity,
+  NewEvent,
+  NewFact,
+  NewRelation,
+  OntologyPort,
+  OntologyRepository,
+  OntologySummary,
+  Page,
+  RelationRepository,
+  ValidationError,
+  ValidationResult,
+} from "./application/ports.js";
+
+export { PostgresEntityRepository } from "./infrastructure/postgres-entity.repository.js";
+export { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
+export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
+export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
+export { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
+export {
+  PostgresResolutionRepository,
+  PostgresResolutionTransactions,
+} from "./infrastructure/postgres-resolution.repository.js";
+
+export { createSemanticModule } from "./module.js";
+export type { SemanticModuleDeps } from "./module.js";
+export type { Authenticator, SpaceDirectory } from "./interfaces/http.js";

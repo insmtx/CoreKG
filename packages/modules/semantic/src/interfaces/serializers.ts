@@ -1,0 +1,71 @@
+import type { Entity } from "../domain/entity.js";
+import type { Relation } from "../domain/relation.js";
+import type { Fact } from "../domain/fact.js";
+import type { KnowledgeEvent } from "../domain/event.js";
+
+// Object ids never cross the API boundary. These mappers are the only place
+// that decides what a knowledge object looks like on the wire.
+
+export function entityResponse(entity: Entity): Record<string, unknown> {
+  return {
+    public_id: entity.publicId,
+    class: entity.className,
+    name: entity.canonicalName,
+    properties: entity.properties,
+    visibility: entity.visibility,
+    status: entity.status,
+    confidence: entity.confidence,
+    merged_into: entity.mergedIntoPublicId,
+    version: entity.version,
+  };
+}
+
+export function relationResponse(relation: Relation): Record<string, unknown> {
+  return {
+    public_id: relation.publicId,
+    type: relation.relationTypeName,
+    subject: relation.subjectPublicId,
+    object: relation.objectPublicId,
+    properties: relation.properties,
+    valid_from: relation.validFrom.toISOString(),
+    valid_to: relation.validTo === null ? null : relation.validTo.toISOString(),
+    visibility: relation.visibility,
+    status: relation.status,
+    version: relation.version,
+  };
+}
+
+function factValueResponse(value: Fact["value"]): { type: string; value: unknown } {
+  return {
+    type: value.type,
+    value: value.type === "time" ? value.value.toISOString() : value.value,
+  };
+}
+
+export function factResponse(fact: Fact): Record<string, unknown> {
+  return {
+    public_id: fact.publicId,
+    subject: fact.subjectPublicId,
+    predicate: fact.predicate,
+    value: factValueResponse(fact.value),
+    valid_from: fact.validFrom.toISOString(),
+    valid_to: fact.validTo === null ? null : fact.validTo.toISOString(),
+    recorded_at: fact.recordedAt.toISOString(),
+    visibility: fact.visibility,
+    status: fact.status,
+  };
+}
+
+export function eventResponse(event: KnowledgeEvent): Record<string, unknown> {
+  return {
+    public_id: event.publicId,
+    event_type: event.eventType,
+    subject: event.subjectPublicId,
+    occurred_at: event.occurredAt.toISOString(),
+    recorded_at: event.recordedAt.toISOString(),
+    properties: event.properties,
+    confidence: event.confidence,
+    visibility: event.visibility,
+    status: event.status,
+  };
+}

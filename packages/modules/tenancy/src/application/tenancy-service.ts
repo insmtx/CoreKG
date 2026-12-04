@@ -49,6 +49,23 @@ export class TenancyService {
     return this.repo.listSpaces(orgId, workspace.id);
   }
 
+  /**
+   * Resolves space public ids to internal ids in input order. Unknown or
+   * cross-org ids fail as one not_found, so callers cannot probe existence.
+   */
+  async resolveSpaces(orgId: Id, publicIds: string[]): Promise<Id[]> {
+    if (publicIds.length === 0) {
+      return [];
+    }
+    const unique = [...new Set(publicIds)];
+    const spaces = await this.repo.findSpacesByPublicIds(orgId, unique);
+    if (spaces.length !== unique.length) {
+      throw new AppError("not_found", 404, "space not found");
+    }
+    const byPublicId = new Map(spaces.map((space) => [space.publicId, space.id]));
+    return unique.map((publicId) => byPublicId.get(publicId) as Id);
+  }
+
   async createSpace(
     orgId: Id,
     input: { workspacePublicId: string; name: string; type: SpaceType },

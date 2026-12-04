@@ -1,0 +1,132 @@
+import { sql } from "kysely";
+import { expect, it } from "vitest";
+import type { Db } from "@corekg/framework";
+import { EntityService } from "../../src/application/entity-service.js";
+import { FactService } from "../../src/application/fact-service.js";
+import { OntologyService } from "../../src/application/ontology-service.js";
+import { RelationService } from "../../src/application/relation-service.js";
+import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
+import { PostgresFactRepository } from "../../src/infrastructure/postgres-fact.repository.js";
+import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
+import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
+import { createSpace } from "../support/fixtures.js";
+import { describeDb, useTestDb } from "../support/db.js";
+
+function services(db: Db) {
+  const ontology = new OntologyService(new PostgresOntologyRepository(db));
+  const entityRepository = new PostgresEntityRepository(db);
+  return {
+    ontology,
+    entities: new EntityService(entityRepository, ontology),
+    relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology),
+    facts: new FactService(new PostgresFactRepository(db), entityRepository),
+  };
+}
+
+describeDb("semantic repositories", () => {
+  const getDb = useTestDb();
+
+  it("deduplicates concurrent creates with the same normalized name", async () => {
+    const db = getDb();
+    const f = await createSpace(db);
+    const { entities } = services(db);
+
+    const [first, second] = await Promise.all([
+      entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice", createdBy: f.userId }),
+      entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "  ＡLICE ", createdBy: f.userId }),
+    ]);
+
+    expect(second.publicId).toBe(first.publicId);
+    const count = await sql<{ count: number }>`
+      select count(*)::int as count from entities where space_id = ${f.spaceId}
+    `.execute(db);
+    expect(count.rows[0]!.count).toBe(1);
+  });
+
+  it("returns only published facts and respects the as_of boundary", async () => {
+    const db = getDb();
+    const f = await createSpace(db);
+    const { entities, facts } = services(db);
+    const alice = await entities.create({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      class: "Person",
+      name: "Alice",
+      createdBy: f.userId,
+    });
+    const options = { orgId: f.orgId, spaceId: f.spaceId, subjectId: alice.id, predicate: "description", createdBy: f.userId };
+
+    const oldFact = await facts.create({
+      ...options,
+      value: { type: "string", value: "old" },
+      validFrom: new Date("2026-01-01T00:00:00Z"),
+      validTo: new Date("2026-02-01T00:00:00Z"),
+    });
+    const newFact = await facts.create({
+      ...options,
+      value: { type: "string", value: "new" },
+      validFrom: new Date("2026-02-01T00:00:00Z"),
+    });
+    await publish(db, "facts", [oldFact.id]);
+
+    const beforeBoundary = await facts.list({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      subjectId: alice.id,
+      asOf: new Date("2026-01-15T00:00:00Z"),
+    });
+    expect(beforeBoundary.items.map((fact) => fact.publicId)).toEqual([oldFact.publicId]);
+
+    const atBoundary = await facts.list({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      subjectId: alice.id,
+      asOf: new Date("2026-02-01T00:00:00Z"),
+    });
+    expect(atBoundary.items).toHaveLength(0);
+
+    await publish(db, "facts", [newFact.id]);
+    const afterBoundary = await facts.list({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      subjectId: alice.id,
+      asOf: new Date("2026-02-01T00:00:00Z"),
+    });
+    expect(afterBoundary.items.map((fact) => fact.publicId)).toEqual([newFact.publicId]);
+  });
+
+  it("filters relations by as_of and never returns proposed rows", async () => {
+    const db = getDb();
+    const f = await createSpace(db);
+    const { entities, relations } = services(db);
+    const alice = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice", createdBy: f.userId });
+    const acme = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Organization", name: "Acme", createdBy: f.userId });
+
+    const relation = await relations.create({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      subjectId: alice.id,
+      relationType: "EMPLOYED_BY",
+      objectId: acme.id,
+      validFrom: new Date("2026-01-01T00:00:00Z"),
+      validTo: new Date("2026-02-01T00:00:00Z"),
+      createdBy: f.userId,
+    });
+    expect(relation.relationTypeName).toBe("EMPLOYED_BY");
+    expect(relation.subjectPublicId).toBe(alice.publicId);
+
+    const proposed = await relations.list({ orgId: f.orgId, spaceId: f.spaceId, asOf: new Date("2026-01-15T00:00:00Z") });
+    expect(proposed.items).toHaveLength(0);
+
+    await publish(db, "relations", [relation.id]);
+    const published = await relations.list({ orgId: f.orgId, spaceId: f.spaceId, asOf: new Date("2026-01-15T00:00:00Z") });
+    expect(published.items.map((row) => row.publicId)).toEqual([relation.publicId]);
+
+    const expired = await relations.list({ orgId: f.orgId, spaceId: f.spaceId, asOf: new Date("2026-02-01T00:00:00Z") });
+    expect(expired.items).toHaveLength(0);
+  });
+});
+
+async function publish(db: Db, table: "facts" | "relations", ids: number[]): Promise<void> {
+  await sql`update ${sql.table(table)} set status = 'published' where id = any(${ids}::bigint[])`.execute(db);
+}
