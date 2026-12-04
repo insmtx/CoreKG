@@ -1,0 +1,113 @@
+import useLocalStore from '@/stores/local'
+import { toLogin } from './session'
+
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'HttpError'
+  }
+}
+
+function headers(extra?: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = {
+    'Accept-Language': window.__LANG,
+    ...extra,
+  }
+  const token = useLocalStore.getState().token
+  if (token) {
+    result.Authorization = `Bearer ${token}`
+  }
+  return result
+}
+
+async function errorFrom(response: Response): Promise<HttpError> {
+  const body = (await response.json().catch(() => null)) as
+    | { code?: string; message?: string }
+    | null
+  return new HttpError(
+    response.status,
+    body?.code ?? `http_${response.status}`,
+    body?.message ?? response.statusText ?? '请求失败',
+  )
+}
+
+export async function rest<T>(
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    headers: headers(body === undefined ? undefined : { 'Content-Type': 'application/json' }),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+
+  if (response.status === 401) {
+    toLogin()
+    throw await errorFrom(response)
+  }
+  if (!response.ok) {
+    throw await errorFrom(response)
+  }
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return (await response.json()) as T
+}
+
+export interface UploadProgress {
+  loaded: number
+  total: number
+}
+
+export function uploadWithProgress<T>(
+  path: string,
+  form: FormData,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', path)
+    for (const [key, value] of Object.entries(headers())) {
+      xhr.setRequestHeader(key, value)
+    }
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress?.({ loaded: event.loaded, total: event.total })
+      }
+    }
+    xhr.onerror = () =>
+      reject(new HttpError(0, 'network_error', '网络未连接，请检查后重试'))
+    xhr.onload = () => {
+      let body: any
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : undefined
+      } catch {
+        body = undefined
+      }
+      if (xhr.status === 401) {
+        toLogin()
+        reject(
+          new HttpError(401, body?.code ?? 'unauthorized', body?.message ?? 'unauthorized'),
+        )
+        return
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(
+          new HttpError(
+            xhr.status,
+            body?.code ?? `http_${xhr.status}`,
+            body?.message ?? xhr.statusText ?? '请求失败',
+          ),
+        )
+        return
+      }
+      resolve((xhr.status === 204 ? undefined : body) as T)
+    }
+    xhr.send(form)
+  })
+}
