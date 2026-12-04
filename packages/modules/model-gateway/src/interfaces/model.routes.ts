@@ -29,8 +29,23 @@ export function registerModelRoutes(app: AppServer, deps: ModelRouteDeps): void 
       name: requiredString(body, "name"),
       baseUrl: requiredString(body, "base_url"),
       ...optionalField("secretRef", stringValue(body.secret_ref)),
+      ...optionalField("apiKey", stringValue(body.api_key)),
     });
     return providerDto(provider);
+  });
+
+  app.post("/v3/models/providers/test", { preHandler: authenticate }, async (request) => {
+    const body = objectOf(request.body);
+    const result = await deps.admin.testProvider(principalOf(request), {
+      ...optionalField("baseUrl", stringValue(body.base_url)),
+      ...optionalField("apiKey", stringValue(body.api_key)),
+      ...optionalField("model", stringValue(body.model)),
+    });
+    return {
+      ok: result.ok,
+      latency_ms: result.latencyMs,
+      ...(result.error === undefined ? {} : { error: result.error }),
+    };
   });
 
   app.patch("/v3/models/providers/:id", { preHandler: authenticate }, async (request) => {
@@ -40,6 +55,7 @@ export function registerModelRoutes(app: AppServer, deps: ModelRouteDeps): void 
     assignString(body, "name", (value) => (input.name = value));
     assignString(body, "base_url", (value) => (input.baseUrl = value));
     assignString(body, "secret_ref", (value) => (input.secretRef = value));
+    assignString(body, "api_key", (value) => (input.apiKey = value));
     assignString(body, "type", (value) => (input.type = value as ModelProviderType));
     assignString(body, "status", (value) => {
       input.status = value as NonNullable<ProviderInput["status"]>;

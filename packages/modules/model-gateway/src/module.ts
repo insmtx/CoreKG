@@ -2,8 +2,9 @@ import { AppError, type Db, type ModuleDefinition } from "@corekg/framework";
 import { AdminService } from "./application/admin-service.js";
 import { ModelGatewayService } from "./application/model-gateway-service.js";
 import { UsageService } from "./application/usage-service.js";
-import type { ModelDriver } from "./application/ports.js";
+import type { ModelDriver, SecretCipher } from "./application/ports.js";
 import { PostgresModelRepository } from "./infrastructure/postgres-model.repository.js";
+import { createSecretCipher } from "./infrastructure/secret-cipher.js";
 import type { ModelAuthenticator } from "./interfaces/authentication.js";
 import { registerModelRoutes } from "./interfaces/model.routes.js";
 
@@ -12,6 +13,8 @@ export interface ModelGatewayModuleDeps {
   /** Injected by the backend; a function lets it build the authenticator from the module db. */
   authenticator?: ModelAuthenticator | ((db: Db) => ModelAuthenticator);
   env?: NodeJS.ProcessEnv;
+  /** Defaults to a cipher built from `MODEL_ENCRYPTION_KEY`. */
+  cipher?: SecretCipher;
   flushIntervalMs?: number;
   onUsageError?: (error: Error) => void;
   /** Lets the backend share the same gateway and started usage buffer. */
@@ -46,6 +49,8 @@ export function createModelGatewayServices(
   deps: ModelGatewayModuleDeps = {},
 ): ModelGatewayServices {
   const repository = new PostgresModelRepository(db);
+  const env = deps.env ?? process.env;
+  const cipher = deps.cipher ?? createSecretCipher(env.MODEL_ENCRYPTION_KEY);
   const usage = new UsageService({
     repository,
     ...(deps.flushIntervalMs === undefined ? {} : { flushIntervalMs: deps.flushIntervalMs }),
@@ -55,9 +60,10 @@ export function createModelGatewayServices(
     repository,
     driver: deps.driver ?? unavailableDriver,
     usage,
-    secrets: deps.env ?? process.env,
+    secrets: env,
+    ...(cipher === undefined ? {} : { cipher }),
   });
-  const admin = new AdminService({ repository, gateway });
+  const admin = new AdminService({ repository, gateway, ...(cipher === undefined ? {} : { cipher }) });
   return { repository, usage, gateway, admin };
 }
 

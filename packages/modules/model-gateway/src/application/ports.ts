@@ -80,11 +80,19 @@ export interface ModelPrincipal {
   sysRole?: string;
 }
 
+/** Encrypts provider keys at rest; implemented in infrastructure. */
+export interface SecretCipher {
+  encrypt(plain: string): string;
+  decrypt(ciphertext: string): string;
+}
+
 export interface ProviderValues {
   type: ModelProviderType;
   name: string;
   baseUrl: string;
   secretRef: string;
+  /** Empty when the key comes from the env var named by secretRef. */
+  apiKeyCiphertext: string;
   status: ModelStatus;
 }
 

@@ -17,6 +17,8 @@ export interface ModelProvider {
   baseUrl: string;
   /** Environment variable name; the key itself never reaches the database. */
   secretRef: string;
+  /** AES-GCM ciphertext set from the admin API; empty when secretRef is used. */
+  apiKeyCiphertext: string;
   status: ModelStatus;
   createdAt: Date;
   updatedAt: Date;

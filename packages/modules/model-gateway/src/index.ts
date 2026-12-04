@@ -32,6 +32,7 @@ export type {
   ProfileValues,
   ProviderValues,
   RankedDocument,
+  SecretCipher,
 } from "./application/ports.js";
 export type { ModelAuthenticator } from "./interfaces/authentication.js";
 export {

@@ -5,6 +5,7 @@ import {
   checkQuota,
   isAllowedSecretRef,
   type ModelProfile,
+  type ModelProvider,
   type ModelScene,
 } from "../domain/model.js";
 import type {
@@ -14,6 +15,7 @@ import type {
   ModelDriver,
   ModelRepository,
   RankedDocument,
+  SecretCipher,
 } from "./ports.js";
 import type { UsageService } from "./usage-service.js";
 
@@ -22,6 +24,8 @@ export interface ModelGatewayOptions {
   driver: ModelDriver;
   usage: UsageService;
   secrets?: Record<string, string | undefined>;
+  /** Decrypts provider keys stored by the admin API. */
+  cipher?: SecretCipher;
   maxBatch?: number;
   now?: () => Date;
 }
@@ -222,6 +226,29 @@ export class ModelGatewayService {
     return { ok, latencyMs: Date.now() - started, ...(ok ? {} : { error }) };
   }
 
+  /** One-shot connectivity check for an unsaved provider draft. */
+  async probeDraft(input: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+  }): Promise<ProbeResult> {
+    const started = Date.now();
+    let error = "";
+    try {
+      await this.options.driver.chat({
+        baseUrl: input.baseUrl,
+        apiKey: input.apiKey,
+        model: input.model,
+        messages: [{ role: "user", content: "ping" }],
+        maxTokens: 8,
+      });
+    } catch (failure) {
+      error = messageOf(failure);
+    }
+    const ok = error === "";
+    return { ok, latencyMs: Date.now() - started, ...(ok ? {} : { error }) };
+  }
+
   private async chatWith(
     profile: ModelProfile,
     request: ChatRequest,
@@ -376,7 +403,30 @@ export class ModelGatewayService {
     if (provider === undefined) {
       throw new AppError("model_provider_missing", 503, "model_provider_not_found");
     }
-    return { baseUrl: provider.baseUrl, apiKey: this.secretOf(provider.secretRef) };
+    return { baseUrl: provider.baseUrl, apiKey: this.keyOf(provider) };
+  }
+
+  private keyOf(provider: ModelProvider): string {
+    if (provider.apiKeyCiphertext === "") {
+      return this.secretOf(provider.secretRef);
+    }
+    const cipher = this.options.cipher;
+    if (cipher === undefined) {
+      throw new AppError(
+        "model_encryption_key_missing",
+        400,
+        "model_encryption_key_not_configured",
+      );
+    }
+    try {
+      return cipher.decrypt(provider.apiKeyCiphertext);
+    } catch {
+      throw new AppError(
+        "model_secret_decrypt_failed",
+        500,
+        "model_secret_decrypt_failed",
+      );
+    }
   }
 
   private secretOf(secretRef: string): string {

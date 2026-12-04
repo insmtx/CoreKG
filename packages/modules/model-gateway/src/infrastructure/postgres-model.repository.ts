@@ -24,6 +24,7 @@ interface ProviderRow {
   name: string;
   base_url: string;
   secret_ref: string;
+  api_key_ciphertext: string;
   status: ModelProvider["status"];
   created_at: Date;
   updated_at: Date;
@@ -96,10 +97,11 @@ export class PostgresModelRepository implements ModelRepository {
 
   async createProvider(orgId: Id, values: ProviderValues): Promise<ModelProvider> {
     const result = await sql<ProviderRow>`
-      insert into model_providers (public_id, org_id, type, name, base_url, secret_ref, status)
-      values (
+      insert into model_providers (
+        public_id, org_id, type, name, base_url, secret_ref, api_key_ciphertext, status
+      ) values (
         ${createId()}, ${orgId}, ${values.type}, ${values.name}, ${values.baseUrl},
-        ${values.secretRef}, ${values.status}
+        ${values.secretRef}, ${values.apiKeyCiphertext}, ${values.status}
       )
       returning *
     `.execute(this.db);
@@ -117,6 +119,7 @@ export class PostgresModelRepository implements ModelRepository {
         name = ${values.name},
         base_url = ${values.baseUrl},
         secret_ref = ${values.secretRef},
+        api_key_ciphertext = ${values.apiKeyCiphertext},
         status = ${values.status},
         updated_at = now()
       where org_id = ${orgId} and public_id = ${publicId}
@@ -358,6 +361,7 @@ function toProvider(row: ProviderRow): ModelProvider {
     name: row.name,
     baseUrl: row.base_url,
     secretRef: row.secret_ref,
+    apiKeyCiphertext: row.api_key_ciphertext,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

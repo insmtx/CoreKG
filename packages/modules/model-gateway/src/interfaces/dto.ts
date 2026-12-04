@@ -12,6 +12,7 @@ export function providerDto(provider: ModelProvider) {
     name: provider.name,
     base_url: provider.baseUrl,
     secret_ref: provider.secretRef,
+    has_api_key: provider.apiKeyCiphertext !== "",
     status: provider.status,
     created_at: provider.createdAt.toISOString(),
     updated_at: provider.updatedAt.toISOString(),
