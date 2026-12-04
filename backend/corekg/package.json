@@ -9,6 +9,7 @@
     "start": "node --import ./dist/telemetry.js dist/main.js"
   },
   "dependencies": {
+    "@fastify/multipart": "^9.4.0",
     "@corekg/context": "workspace:*",
     "@corekg/document": "workspace:*",
     "@corekg/evidence": "workspace:*",
@@ -29,7 +30,6 @@
   "devDependencies": {
     "kysely": "^0.29.9",
     "fastify": "^5.12.8",
-    "@fastify/multipart": "^9.4.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

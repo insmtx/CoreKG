@@ -1,0 +1,158 @@
+/**
+ * Offline OpenAI-compatible model server for the demo stack.
+ * Zero dependencies: deterministic embeddings, lexical rerank, canned chat.
+ */
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+
+/** Deterministic unit vector; the same text and size always give the same vector. */
+export function embedText(text, dimensions = 1024) {
+  const values = new Array(dimensions);
+  let block = 0;
+  let offset = 0;
+  let bytes = Buffer.alloc(0);
+  let norm = 0;
+  for (let i = 0; i < dimensions; i += 1) {
+    if (offset + 4 > bytes.length) {
+      bytes = createHash("sha256").update(`${text}\u0000${block}`).digest();
+      block += 1;
+      offset = 0;
+    }
+    const value = bytes.readInt32BE(offset) / 0x80000000;
+    values[i] = value;
+    norm += value * value;
+    offset += 4;
+  }
+  const length = Math.sqrt(norm) || 1;
+  return values.map((value) => value / length);
+}
+
+const CHAT_REPLY = "根据提供的资料，答案是：这是离线演示环境的固定回答。";
+
+export function createFakeModelServer(options = {}) {
+  const dimensions = options.dimensions ?? 1024;
+
+  return createServer((request, response) => {
+    let raw = "";
+    request.on("data", (chunk) => {
+      raw += chunk;
+    });
+    request.on("end", () => {
+      const url = request.url ?? "/";
+      let body = {};
+      try {
+        body = raw === "" ? {} : JSON.parse(raw);
+      } catch {
+        sendJson(response, 400, { error: { message: "invalid JSON" } });
+        return;
+      }
+
+      if (request.method === "GET" && url === "/healthz") {
+        response.writeHead(200, { "content-type": "text/plain" });
+        response.end("ok");
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 404, { error: { message: "not found" } });
+        return;
+      }
+      if (url === "/v1/embeddings") {
+        const inputs = Array.isArray(body.input) ? body.input : [String(body.input ?? "")];
+        sendJson(response, 200, {
+          object: "list",
+          model: body.model ?? "demo",
+          data: inputs.map((text, index) => ({
+            object: "embedding",
+            index,
+            embedding: embedText(text, dimensions),
+          })),
+          usage: { prompt_tokens: inputs.length, total_tokens: inputs.length },
+        });
+        return;
+      }
+      if (url === "/v1/rerank") {
+        const query = String(body.query ?? "");
+        const documents = Array.isArray(body.documents) ? body.documents : [];
+        const topN = Number.isInteger(body.top_n) ? body.top_n : documents.length;
+        const results = documents
+          .map((document, index) => ({ index, relevance_score: overlap(query, String(document)) }))
+          .sort((a, b) => b.relevance_score - a.relevance_score || a.index - b.index)
+          .slice(0, Math.max(topN, 0));
+        sendJson(response, 200, { model: body.model ?? "demo", results });
+        return;
+      }
+      if (url === "/v1/chat/completions") {
+        const tokens = CHAT_REPLY.length;
+        if (body.stream === true) {
+          streamChat(response, tokens);
+          return;
+        }
+        sendJson(response, 200, {
+          id: "chatcmpl-fake",
+          object: "chat.completion",
+          model: body.model ?? "demo",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: CHAT_REPLY },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: tokens, total_tokens: tokens + 1 },
+        });
+        return;
+      }
+      sendJson(response, 404, { error: { message: "not found" } });
+    });
+  });
+}
+
+function streamChat(response, tokens) {
+  response.writeHead(200, {
+    "content-type": "text/event-stream; charset=utf-8",
+    "cache-control": "no-cache",
+    connection: "keep-alive",
+  });
+  const pieces = [...CHAT_REPLY];
+  let index = 0;
+  const timer = setInterval(() => {
+    if (index < pieces.length) {
+      const choice = { index: 0, delta: { content: pieces[index] }, finish_reason: null };
+      response.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
+      index += 1;
+      return;
+    }
+    clearInterval(timer);
+    response.write(
+      `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { completion_tokens: tokens } })}\n\n`,
+    );
+    response.write("data: [DONE]\n\n");
+    response.end();
+  }, 20);
+  response.on("close", () => clearInterval(timer));
+}
+
+function overlap(query, document) {
+  if (query === "" || document === "") return 0;
+  let hits = 0;
+  for (const char of new Set(query)) {
+    if (document.includes(char)) hits += 1;
+  }
+  return hits / new Set(query).size;
+}
+
+function sendJson(response, status, payload) {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(payload));
+}
+
+const isMain = process.argv[1]?.endsWith("fake-model.mjs") ?? false;
+if (isMain) {
+  const port = Number(process.env.PORT ?? 8080);
+  createFakeModelServer({ dimensions: Number(process.env.FAKE_MODEL_DIMENSIONS ?? 1024) }).listen(
+    port,
+    () => {
+      console.log(`fake model listening on ${port}`);
+    },
+  );
+}
