@@ -131,7 +131,7 @@ TEST_DATABASE_URL=postgres://corekg:123456@127.0.0.1:5434/corekg_v3 pnpm --filte
 **文件**
 
 - `packages/modules/passage/src/domain/passage.ts`：`CHUNKER_VERSION = "v1"`、`MAX_CHUNK_TOKENS = 512`、`EMBED_DIMENSIONS = 1024`、`PassageDraft`、`ChunkDraft`。
-- `packages/modules/passage/src/domain/chunker.ts`：`buildPassages(ir: DocumentIr): PassageDraft[]`。
+- `packages/modules/passage/src/application/chunker.ts`：`buildPassages(ir: DocumentIr): PassageDraft[]`（domain 不能 import contracts，所以纯函数放 application）。
 - `packages/modules/passage/src/domain/estimate.ts`：`estimateTokens(text)`（`ceil(chars / 2)`，注释 `shortcut:`）。
 - `packages/modules/passage/tests/chunker.test.ts`
 
