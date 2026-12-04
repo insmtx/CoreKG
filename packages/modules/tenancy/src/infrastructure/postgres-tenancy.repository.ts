@@ -270,6 +270,15 @@ export class PostgresTenancyRepository implements TenancyRepository {
     return Number(result.numAffectedRows ?? 0) > 0;
   }
 
+  async archiveSpaceById(orgId: Id, spaceId: Id): Promise<boolean> {
+    const result = await sql`
+      update knowledge_spaces
+      set status = 'archived', updated_at = now()
+      where org_id = ${orgId} and id = ${spaceId} and status <> 'archived'
+    `.execute(this.db);
+    return Number(result.numAffectedRows ?? 0) > 0;
+  }
+
   async hasOrganizations(): Promise<boolean> {
     const result = await sql<{ present: boolean }>`
       select exists(select 1 from organizations) as present

@@ -1,13 +1,17 @@
-import type { Db, ModuleDefinition } from "@corekg/framework";
+import { withTransaction, type Db, type ModuleDefinition } from "@corekg/framework";
 import { EntityService } from "./application/entity-service.js";
 import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
+import { GraphOntologyService } from "./application/graph-ontology-service.js";
+import type { GraphSpaceWriter, GraphTransactions } from "./application/graph-ports.js";
+import { GraphService } from "./application/graph-service.js";
 import { OntologyService } from "./application/ontology-service.js";
 import { ResolutionService } from "./application/resolution-service.js";
 import { RelationService } from "./application/relation-service.js";
 import { PostgresEntityRepository } from "./infrastructure/postgres-entity.repository.js";
 import { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
 import { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
+import { PostgresGraphRepository } from "./infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 import { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
 import {
@@ -17,13 +21,23 @@ import {
 import { registerEntityRoutes } from "./interfaces/entity.routes.js";
 import { registerEventRoutes } from "./interfaces/event.routes.js";
 import { registerFactRoutes } from "./interfaces/fact.routes.js";
+import { registerGraphRoutes } from "./interfaces/graph.routes.js";
 import { registerRelationRoutes } from "./interfaces/relation.routes.js";
 import { registerResolutionRoutes } from "./interfaces/resolution.routes.js";
-import type { Authenticator, SpaceDirectory } from "./interfaces/http.js";
+import type {
+  Authenticator,
+  Authorizer,
+  ReadableSpaces,
+  SpaceDirectory,
+} from "./interfaces/http.js";
 
 export interface SemanticModuleDeps {
   authenticator: (db: Db) => Authenticator;
   spaceDirectory: (db: Db) => SpaceDirectory;
+  /** Writes graph spaces through tenancy; only used inside a graph transaction. */
+  graphSpaces: (db: Db) => GraphSpaceWriter;
+  authorizer: (db: Db) => Authorizer;
+  readableSpaces: (db: Db) => ReadableSpaces;
 }
 
 /**
@@ -51,6 +65,25 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         spaces,
       };
+      const graphRepository = new PostgresGraphRepository(db);
+      const graphTransactions: GraphTransactions = {
+        run: (fn) =>
+          withTransaction(db, (trx) =>
+            fn({
+              graphs: new PostgresGraphRepository(trx),
+              spaces: deps.graphSpaces(trx),
+              ontologies: new PostgresOntologyRepository(trx),
+            }),
+          ),
+      };
+
+      registerGraphRoutes(app, {
+        graphs: new GraphService(graphRepository, graphTransactions),
+        ontology: new GraphOntologyService(graphTransactions),
+        authenticator,
+        authorizer: deps.authorizer(db),
+        readableSpaces: deps.readableSpaces(db),
+      });
       registerEntityRoutes(app, { entities, authenticator, spaces });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {

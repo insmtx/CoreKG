@@ -123,6 +123,13 @@ export class TenancyService {
     }
   }
 
+  async archiveSpaceById(orgId: Id, spaceId: Id): Promise<void> {
+    const archived = await this.repo.archiveSpaceById(orgId, spaceId);
+    if (!archived) {
+      throw new AppError("not_found", 404, "space not found");
+    }
+  }
+
   private async requireWorkspace(orgId: Id, publicId: string): Promise<Workspace> {
     const workspace = await this.repo.findWorkspaceByPublicId(orgId, publicId);
     if (workspace === undefined) {

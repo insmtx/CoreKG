@@ -184,8 +184,8 @@ function readSpaceType(value: unknown): SpaceType {
   if (value === undefined) {
     return "team";
   }
-  if (value === "team" || value === "personal" || value === "company") {
+  if (value === "team" || value === "personal" || value === "company" || value === "graph") {
     return value;
   }
-  throw new AppError("invalid_argument", 400, "type must be team, personal or company");
+  throw new AppError("invalid_argument", 400, "type must be team, personal, company or graph");
 }

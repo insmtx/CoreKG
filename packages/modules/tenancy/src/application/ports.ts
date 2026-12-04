@@ -46,6 +46,7 @@ export interface TenancyRepository {
     patch: { name?: string; description?: string },
   ): Promise<Space | undefined>;
   archiveSpace(orgId: Id, publicId: string): Promise<boolean>;
+  archiveSpaceById(orgId: Id, spaceId: Id): Promise<boolean>;
   hasOrganizations(): Promise<boolean>;
   createOrganization(name: string): Promise<Organization>;
   createUser(orgId: Id, email: string): Promise<User>;

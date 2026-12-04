@@ -5,7 +5,7 @@ export type { Department, Employee, Organization, SysRole } from "./organization
 export type { JwtClaims, LoginWay, Principal } from "./auth.js";
 export { apiKeyPrefix, hashToken as hashApiKey } from "./auth.js";
 
-export type SpaceType = "team" | "personal" | "company";
+export type SpaceType = "team" | "personal" | "company" | "graph";
 
 export interface Workspace {
   id: Id;

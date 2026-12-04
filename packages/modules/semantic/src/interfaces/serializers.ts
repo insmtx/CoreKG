@@ -2,9 +2,46 @@ import type { Entity } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
 import type { Fact } from "../domain/fact.js";
 import type { KnowledgeEvent } from "../domain/event.js";
+import type { KnowledgeGraph } from "../domain/graph.js";
+import type { OntologyClass, OntologyProperty, OntologyRelation } from "../domain/ontology.js";
 
 // Object ids never cross the API boundary. These mappers are the only place
 // that decides what a knowledge object looks like on the wire.
+
+export function graphResponse(graph: KnowledgeGraph): Record<string, unknown> {
+  return {
+    public_id: graph.publicId,
+    name: graph.name,
+    description: graph.description,
+    status: graph.status,
+    space_id: graph.spacePublicId,
+    ontology: { public_id: graph.ontologyPublicId, version: graph.ontologyVersion },
+    created_at: graph.createdAt.toISOString(),
+    updated_at: graph.updatedAt.toISOString(),
+  };
+}
+
+export function tagResponse(tag: OntologyClass, properties: OntologyProperty[]): Record<string, unknown> {
+  return {
+    tag_id: tag.id,
+    tag_name: tag.name,
+    description: tag.description,
+    properties: properties.map((property) => ({
+      name: property.name,
+      type: property.type,
+      required: property.required,
+    })),
+  };
+}
+
+export function edgeResponse(edge: OntologyRelation): Record<string, unknown> {
+  return {
+    edge_id: edge.id,
+    name: edge.name,
+    source_tag_id: edge.subjectClassId,
+    target_tag_id: edge.objectClassId,
+  };
+}
 
 export function entityResponse(entity: Entity): Record<string, unknown> {
   return {

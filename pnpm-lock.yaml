@@ -97,6 +97,15 @@ importers:
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../packages/framework
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../../packages/modules/permission
+      '@corekg/semantic':
+        specifier: workspace:*
+        version: link:../../packages/modules/semantic
+      '@corekg/tenancy':
+        specifier: workspace:*
+        version: link:../../packages/modules/tenancy
     devDependencies:
       typescript:
         specifier: ^5.9.3

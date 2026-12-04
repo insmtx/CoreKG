@@ -1,4 +1,5 @@
 export type { KnowledgeStatus, Visibility } from "./domain/status.js";
+export type { GraphStatus, KnowledgeGraph } from "./domain/graph.js";
 export { normalizeEntityName } from "./domain/entity.js";
 export type { Entity } from "./domain/entity.js";
 export type { Relation } from "./domain/relation.js";
@@ -22,6 +23,18 @@ export type { CreateEventInput } from "./application/event-service.js";
 export { FactService } from "./application/fact-service.js";
 export type { CreateFactInput } from "./application/fact-service.js";
 export { OntologyService } from "./application/ontology-service.js";
+export { GraphService } from "./application/graph-service.js";
+export type { CreateGraphInput } from "./application/graph-service.js";
+export { GraphOntologyService } from "./application/graph-ontology-service.js";
+export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
+export type {
+  GraphRepository,
+  GraphScope,
+  GraphSpaceWriter,
+  GraphTemplate,
+  GraphTransactions,
+  NewGraph,
+} from "./application/graph-ports.js";
 export { RelationService } from "./application/relation-service.js";
 export type { CreateRelationInput } from "./application/relation-service.js";
 export { ResolutionService } from "./application/resolution-service.js";

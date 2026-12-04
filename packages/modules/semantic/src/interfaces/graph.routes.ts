@@ -1,0 +1,256 @@
+import { AppError, type AppServer } from "@corekg/framework";
+import type { AclAction } from "@corekg/shared";
+import type { GraphOntologyService } from "../application/graph-ontology-service.js";
+import type { GraphService } from "../application/graph-service.js";
+import type { GraphTemplate } from "../application/graph-ports.js";
+import type { OntologyPropertyInput } from "../application/ports.js";
+import type { KnowledgeGraph } from "../domain/graph.js";
+import {
+  type Authenticator,
+  type Authorizer,
+  type ReadableSpaces,
+  parseBody,
+  queryLimit,
+  queryString,
+} from "./http.js";
+import {
+  createEdgeBody,
+  createGraphBody,
+  createTagBody,
+  graphTemplateBody,
+  updateEdgeBody,
+  updateGraphBody,
+  updateTagBody,
+} from "./schemas.js";
+import { edgeResponse, graphResponse, tagResponse } from "./serializers.js";
+
+export interface GraphRouteDeps {
+  graphs: GraphService;
+  ontology: GraphOntologyService;
+  authenticator: Authenticator;
+  authorizer: Authorizer;
+  readableSpaces: ReadableSpaces;
+}
+
+export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void {
+  const { authenticate, principalOf } = deps.authenticator;
+
+  const authorize = async (
+    request: Parameters<typeof principalOf>[0],
+    graph: KnowledgeGraph,
+    action: AclAction,
+  ): Promise<void> => {
+    await deps.authorizer.require({
+      principal: principalOf(request),
+      action,
+      resourceType: "space",
+      resourceId: graph.spaceId,
+      spaceId: graph.spaceId,
+    });
+  };
+
+  const loadGraph = async (
+    request: Parameters<typeof principalOf>[0],
+    action: AclAction,
+  ): Promise<KnowledgeGraph> => {
+    const { id } = request.params as { id: string };
+    const graph = await deps.graphs.get(principalOf(request).orgId, id);
+    await authorize(request, graph, action);
+    return graph;
+  };
+
+  app.post("/v3/graphs", { preHandler: authenticate }, async (request) => {
+    const body = parseBody(createGraphBody, request.body);
+    const caller = principalOf(request);
+    const graph = await deps.graphs.create({
+      orgId: caller.orgId,
+      workspacePublicId: body.workspace,
+      name: body.name,
+      description: body.description ?? "",
+      createdBy: caller.userId,
+      template: body.template === undefined ? undefined : normalizeTemplate(body.template),
+    });
+    return graphResponse(graph);
+  });
+
+  app.get("/v3/graphs", { preHandler: authenticate }, async (request) => {
+    const caller = principalOf(request);
+    const page = await deps.graphs.list({
+      orgId: caller.orgId,
+      spaceIds: await deps.readableSpaces.readSpaceIds(caller),
+      workspacePublicId: queryString(request, "workspace"),
+      cursor: queryString(request, "cursor"),
+      limit: queryLimit(request) ?? 50,
+    });
+    return { items: page.items.map(graphResponse), nextCursor: page.nextCursor };
+  });
+
+  app.get("/v3/graphs/:id", { preHandler: authenticate }, async (request) => {
+    return graphResponse(await loadGraph(request, "read"));
+  });
+
+  app.patch("/v3/graphs/:id", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(updateGraphBody, request.body);
+    const updated = await deps.graphs.update(graph.orgId, graph.publicId, {
+      ...(body.name === undefined ? {} : { name: body.name }),
+      ...(body.description === undefined ? {} : { description: body.description }),
+    });
+    return graphResponse(updated);
+  });
+
+  app.delete("/v3/graphs/:id", { preHandler: authenticate }, async (request, reply) => {
+    const graph = await loadGraph(request, "delete");
+    await deps.graphs.archive(graph.orgId, graph.publicId);
+    return reply.status(204).send();
+  });
+
+  // ---- tags (ontology classes) ----
+
+  app.get("/v3/graphs/:id/tags", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "read");
+    const view = await deps.ontology.view(graph.orgId, graph.publicId);
+    return {
+      version: view.version,
+      items: view.tags.map((item) => tagResponse(item.tag, item.properties)),
+    };
+  });
+
+  app.post("/v3/graphs/:id/tags", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(createTagBody, request.body);
+    const created = await deps.ontology.createTag({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      name: body.name,
+      description: body.description ?? "",
+      properties: normalizeProperties(body.properties),
+    });
+    return tagResponse(created.tag, created.properties);
+  });
+
+  app.patch("/v3/graphs/:id/tags/:tagId", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(updateTagBody, request.body);
+    const updated = await deps.ontology.updateTag({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      tagId: pathId(request, "tagId"),
+      name: body.name,
+      description: body.description,
+      properties: body.properties === undefined ? undefined : normalizeProperties(body.properties),
+    });
+    return tagResponse(updated.tag, updated.properties);
+  });
+
+  app.delete("/v3/graphs/:id/tags/:tagId", { preHandler: authenticate }, async (request, reply) => {
+    const graph = await loadGraph(request, "write");
+    await deps.ontology.deleteTag({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      tagId: pathId(request, "tagId"),
+    });
+    return reply.status(204).send();
+  });
+
+  // ---- edges (ontology relations) ----
+
+  app.get("/v3/graphs/:id/edges", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "read");
+    const view = await deps.ontology.view(graph.orgId, graph.publicId);
+    return { version: view.version, items: view.edges.map(edgeResponse) };
+  });
+
+  app.post("/v3/graphs/:id/edges", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(createEdgeBody, request.body);
+    const created = await deps.ontology.createEdge({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      name: body.name,
+      subjectTagId: body.source_tag_id ?? null,
+      objectTagId: body.target_tag_id ?? null,
+    });
+    return edgeResponse(created);
+  });
+
+  app.patch("/v3/graphs/:id/edges/:edgeId", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(updateEdgeBody, request.body);
+    const updated = await deps.ontology.updateEdge({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      edgeId: pathId(request, "edgeId"),
+      subjectTagId: body.source_tag_id ?? null,
+      objectTagId: body.target_tag_id ?? null,
+    });
+    return edgeResponse(updated);
+  });
+
+  app.delete("/v3/graphs/:id/edges/:edgeId", { preHandler: authenticate }, async (request, reply) => {
+    const graph = await loadGraph(request, "write");
+    await deps.ontology.deleteEdge({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      edgeId: pathId(request, "edgeId"),
+    });
+    return reply.status(204).send();
+  });
+
+  app.post("/v3/graphs/:id/template", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(graphTemplateBody, request.body);
+    await deps.ontology.applyTemplates({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      template: normalizeTemplate(body),
+    });
+    return { version: (await deps.graphs.get(graph.orgId, graph.publicId)).ontologyVersion };
+  });
+}
+
+function normalizeTemplate(template: {
+  tags: Array<{
+    name: string;
+    description?: string | undefined;
+    properties?: Array<{
+      name: string;
+      type: "string" | "number" | "time" | "bool";
+      required?: boolean | undefined;
+    }> | undefined;
+  }>;
+  edges: Array<{ name: string; source?: string | undefined; target?: string | undefined }>;
+}): GraphTemplate {
+  return {
+    tags: template.tags.map((tag) => ({
+      name: tag.name,
+      ...(tag.description === undefined ? {} : { description: tag.description }),
+      properties: normalizeProperties(tag.properties),
+    })),
+    edges: template.edges,
+  };
+}
+
+function normalizeProperties(
+  properties:
+    | Array<{
+        name: string;
+        type: "string" | "number" | "time" | "bool";
+        required?: boolean | undefined;
+      }>
+    | undefined,
+): OntologyPropertyInput[] {
+  return (properties ?? []).map((property) => ({
+    name: property.name,
+    type: property.type,
+    required: property.required ?? false,
+  }));
+}
+
+function pathId(request: { params: unknown }, field: string): number {
+  const value = Number((request.params as Record<string, string>)[field]);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new AppError("invalid_argument", 400, `${field} must be a positive integer`);
+  }
+  return value;
+}

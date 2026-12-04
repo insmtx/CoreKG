@@ -3,6 +3,13 @@ import type { Entity } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
 import type { Fact, FactValue } from "../domain/fact.js";
 import type { KnowledgeEvent } from "../domain/event.js";
+import type {
+  Ontology,
+  OntologyClass,
+  OntologyProperty,
+  OntologyPropertyType,
+  OntologyRelation,
+} from "../domain/ontology.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 
 export interface Page<T> {
@@ -65,7 +72,13 @@ export interface OntologyRelationRecord {
 export interface OntologyPropertyRecord {
   classId: Id;
   name: string;
-  type: "string" | "number" | "time" | "bool";
+  type: OntologyPropertyType;
+  required: boolean;
+}
+
+export interface OntologyPropertyInput {
+  name: string;
+  type: OntologyPropertyType;
   required: boolean;
 }
 
@@ -88,6 +101,43 @@ export interface OntologyRepository {
   classAncestry(classId: Id): Promise<Id[]>;
   propertiesForClasses(classIds: Id[]): Promise<OntologyPropertyRecord[]>;
   list(orgId: Id, layer: "platform" | "industry" | "customer" | undefined): Promise<OntologySummary[]>;
+
+  /** Customer ontologies are created with their graph and never leave its org. */
+  insertCustomerOntology(input: { orgId: Id; name: string }): Promise<Ontology>;
+  findOntologyById(id: Id): Promise<Ontology | undefined>;
+  bumpVersion(ontologyId: Id): Promise<number>;
+  listClasses(ontologyId: Id): Promise<OntologyClass[]>;
+  listProperties(ontologyId: Id): Promise<OntologyProperty[]>;
+  createClass(input: {
+    ontologyId: Id;
+    name: string;
+    description: string;
+    properties: OntologyPropertyInput[];
+  }): Promise<OntologyClass>;
+  updateClass(input: {
+    ontologyId: Id;
+    classId: Id;
+    name: string | undefined;
+    description: string | undefined;
+    properties: OntologyPropertyInput[] | undefined;
+  }): Promise<OntologyClass | undefined>;
+  deleteClass(ontologyId: Id, classId: Id): Promise<boolean>;
+  classInUse(classId: Id): Promise<boolean>;
+  listRelations(ontologyId: Id): Promise<OntologyRelation[]>;
+  createRelation(input: {
+    ontologyId: Id;
+    name: string;
+    subjectClassId: Id | null;
+    objectClassId: Id | null;
+  }): Promise<OntologyRelation>;
+  updateRelation(input: {
+    ontologyId: Id;
+    relationId: Id;
+    subjectClassId: Id | null;
+    objectClassId: Id | null;
+  }): Promise<OntologyRelation | undefined>;
+  deleteRelation(ontologyId: Id, relationId: Id): Promise<boolean>;
+  relationInUse(relationId: Id): Promise<boolean>;
 }
 
 export interface NewEntity {
