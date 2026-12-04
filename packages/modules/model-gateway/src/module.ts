@@ -7,6 +7,7 @@ import { PostgresModelRepository } from "./infrastructure/postgres-model.reposit
 import { createSecretCipher } from "./infrastructure/secret-cipher.js";
 import type { ModelAuthenticator } from "./interfaces/authentication.js";
 import { registerModelRoutes } from "./interfaces/model.routes.js";
+import { registerOpenAiRoutes } from "./interfaces/openai.routes.js";
 
 export interface ModelGatewayModuleDeps {
   driver?: ModelDriver;
@@ -89,6 +90,10 @@ export function createModelGatewayModule(deps: ModelGatewayModuleDeps = {}): Mod
           : deps.authenticator;
       registerModelRoutes(app, {
         admin: services.admin,
+        authenticator,
+      });
+      registerOpenAiRoutes(app, {
+        gateway: services.gateway,
         authenticator,
       });
     },

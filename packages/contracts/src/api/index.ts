@@ -27,7 +27,14 @@ export type {
   UinSummary,
   UserSummary,
 } from "./auth.js";
-export type { EvidenceResponse } from "./evidence.js";
+export type {
+  EmbeddingDatum,
+  EmbeddingRequest,
+  EmbeddingResponse,
+  RerankRequest,
+  RerankResponse,
+  RerankResult,
+} from "./embeddings.js";
 export type {
   ContentKind,
   DocumentDetailResponse,

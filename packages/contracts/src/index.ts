@@ -4,6 +4,14 @@ export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";
 export type { EvidenceResponse } from "./api/evidence.js";
 export type {
+  EmbeddingDatum,
+  EmbeddingRequest,
+  EmbeddingResponse,
+  RerankRequest,
+  RerankResponse,
+  RerankResult,
+} from "./api/embeddings.js";
+export type {
   ExcelAskRequest,
   ExcelAskResponse,
   ExcelColumnResponse,
