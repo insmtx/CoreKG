@@ -1,0 +1,80 @@
+import type { AuthenticatedCaller, Id, ResourceType } from "@corekg/shared";
+import { sql, type RawBuilder } from "kysely";
+import type { ReadAlias } from "../application/ports.js";
+
+const ALIASES: Readonly<Record<ReadAlias, string>> = { e: "e", r: "r", f: "f" };
+
+interface Subject {
+  type: "user" | "api_key";
+  id: Id;
+}
+
+/**
+ * Pushes the 1.3 read decision into SQL for graph queries: org boundary, API
+ * key scope, explicit deny, explicit allow and role allow, in that order.
+ * Space membership is the caller's CTE job; this only sees resource-level ACL.
+ */
+export function createPostgresReadFilter(): {
+  readableSql(
+    resourceType: ResourceType,
+    caller: AuthenticatedCaller,
+    alias: ReadAlias,
+  ): RawBuilder<boolean>;
+} {
+  return {
+    readableSql(resourceType, caller, alias) {
+      const ref = sql.ref(ALIASES[alias]);
+      const subject = subjectOf(caller);
+      const acl = (effect: "allow" | "deny") => sql`
+        exists (
+          select 1 from resource_acl a
+          where a.org_id = ${ref}.org_id
+            and a.space_id = ${ref}.space_id
+            and a.resource_type = ${resourceType}
+            and a.resource_id = ${ref}.id
+            and a.action = 'read'
+            and (a.expires_at is null or a.expires_at > now())
+            and a.subject_type = ${subject.type}
+            and a.subject_id = ${subject.id}
+            and a.effect = ${effect}
+        )
+      `;
+      const roleAllow = sql`
+        exists (
+          select 1 from role_bindings rb
+          join role_permissions rp on rp.role_id = rb.role_id
+          where rb.org_id = ${ref}.org_id
+            and rb.space_id in (0, ${ref}.space_id)
+            and rb.subject_type = ${subject.type}
+            and rb.subject_id = ${subject.id}
+            and (rp.action = 'read' or rp.action = '*')
+            and rp.resource_type in ('*', ${resourceType})
+        )
+      `;
+      // A key caller is authorised as the key itself, matching PermissionService.check.
+      const scope =
+        caller.apiKeyId === undefined
+          ? sql`true`
+          : sql`
+            exists (
+              select 1 from api_key_scopes s
+              where s.key_id = ${caller.apiKeyId}
+                and s.space_id = ${ref}.space_id
+                and s.action = 'read'
+            )
+          `;
+      return sql<boolean>`
+        ${ref}.org_id = ${caller.orgId}
+        and ${scope}
+        and not ${acl("deny")}
+        and (${ref}.visibility = 'space' or ${acl("allow")} or ${roleAllow})
+      `;
+    },
+  };
+}
+
+function subjectOf(caller: AuthenticatedCaller): Subject {
+  return caller.apiKeyId === undefined
+    ? { type: "user", id: caller.userId }
+    : { type: "api_key", id: caller.apiKeyId };
+}
