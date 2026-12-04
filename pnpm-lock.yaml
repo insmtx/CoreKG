@@ -50,6 +50,9 @@ importers:
       '@corekg/integrations':
         specifier: workspace:*
         version: link:../../packages/integrations
+      '@corekg/model-gateway':
+        specifier: workspace:*
+        version: link:../../packages/modules/model-gateway
       '@corekg/permission':
         specifier: workspace:*
         version: link:../../packages/modules/permission
@@ -66,6 +69,16 @@ importers:
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../packages/framework
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  backend/workers/ts:
+    dependencies:
+      '@corekg/framework':
+        specifier: workspace:*
+        version: link:../../../packages/framework
     devDependencies:
       typescript:
         specifier: ^5.9.3

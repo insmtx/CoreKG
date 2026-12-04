@@ -192,3 +192,100 @@ export function upsertIntegration(
     body: JSON.stringify(config),
   });
 }
+
+export interface ModelProviderRow {
+  id: string;
+  type: string;
+  name: string;
+  base_url: string;
+  secret_ref: string;
+  status: string;
+}
+
+export interface ModelProfileRow {
+  id: string;
+  provider_id: string;
+  scene: string;
+  model: string;
+  dimensions: number | null;
+  version: number;
+  price_in_per_1k: number;
+  price_out_per_1k: number;
+  fallback_profile_id: string | null;
+  is_primary: boolean;
+  status: string;
+}
+
+export interface ModelQuotaRow {
+  scene: string;
+  monthly_tokens: number | null;
+  monthly_cost: number | null;
+  requests_per_minute: number | null;
+  enabled: boolean;
+}
+
+export interface ModelUsageRow {
+  profile_id: string;
+  period_start: string;
+  calls: number;
+  tokens_in: number;
+  tokens_out: number;
+  cost: number;
+}
+
+export function listModelProviders(): Promise<{ items: ModelProviderRow[] }> {
+  return request("/v3/models/providers");
+}
+
+export function createModelProvider(input: {
+  name: string;
+  base_url: string;
+  secret_ref?: string;
+}): Promise<ModelProviderRow> {
+  return post("/v3/models/providers", input);
+}
+
+export function deleteModelProvider(id: string): Promise<void> {
+  return request(`/v3/models/providers/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function listModelProfiles(): Promise<{ items: ModelProfileRow[] }> {
+  return request("/v3/models/profiles");
+}
+
+export function createModelProfile(input: {
+  provider_id: string;
+  scene: string;
+  model: string;
+  dimensions?: number | null;
+  price_in_per_1k?: number;
+  price_out_per_1k?: number;
+  is_primary?: boolean;
+}): Promise<ModelProfileRow> {
+  return post("/v3/models/profiles", input);
+}
+
+export function deleteModelProfile(id: string): Promise<void> {
+  return request(`/v3/models/profiles/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function testModelProfile(id: string): Promise<{ ok: boolean; latency_ms: number; error?: string }> {
+  return post(`/v3/models/profiles/${encodeURIComponent(id)}/test`);
+}
+
+export function listModelQuotas(): Promise<{ items: ModelQuotaRow[] }> {
+  return request("/v3/models/quotas");
+}
+
+export function putModelQuota(input: {
+  scene: string;
+  monthly_tokens: number | null;
+  monthly_cost: number | null;
+  requests_per_minute: number | null;
+}): Promise<ModelQuotaRow> {
+  return request("/v3/models/quotas", { method: "PUT", body: JSON.stringify(input) });
+}
+
+export function listModelUsage(): Promise<{ items: ModelUsageRow[] }> {
+  return request("/v3/models/usage");
+}

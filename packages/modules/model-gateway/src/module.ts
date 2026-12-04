@@ -9,8 +9,8 @@ import { registerModelRoutes } from "./interfaces/model.routes.js";
 
 export interface ModelGatewayModuleDeps {
   driver?: ModelDriver;
-  /** Injected by the backend from tenancy; routes stay disabled without it. */
-  authenticator?: ModelAuthenticator;
+  /** Injected by the backend; a function lets it build the authenticator from the module db. */
+  authenticator?: ModelAuthenticator | ((db: Db) => ModelAuthenticator);
   env?: NodeJS.ProcessEnv;
   flushIntervalMs?: number;
   onUsageError?: (error: Error) => void;
@@ -70,9 +70,13 @@ export function createModelGatewayModule(deps: ModelGatewayModuleDeps = {}): Mod
         context.logger.warn("model-gateway routes skipped: authenticator is not provided");
         return;
       }
+      const authenticator =
+        typeof deps.authenticator === "function"
+          ? deps.authenticator(context.db)
+          : deps.authenticator;
       registerModelRoutes(app, {
         admin: services.admin,
-        authenticator: deps.authenticator,
+        authenticator,
       });
     },
     onInit() {

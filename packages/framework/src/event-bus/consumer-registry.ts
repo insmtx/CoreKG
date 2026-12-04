@@ -20,4 +20,12 @@ export class ConsumerRegistry {
   consumersFor(eventType: string): readonly RegisteredConsumer[] {
     return this.handlers.get(eventType as EventType) ?? [];
   }
+
+  get size(): number {
+    let total = 0;
+    for (const list of this.handlers.values()) {
+      total += list.length;
+    }
+    return total;
+  }
 }
