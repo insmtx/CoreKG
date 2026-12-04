@@ -13,7 +13,7 @@ import {
   createPassageEvidenceLookup,
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
-import { createPassageModule } from "@corekg/passage";
+import { createPassageList, createPassageModule } from "@corekg/passage";
 import { createRetrievalModule } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
 import { createParseEnqueuer, createProcessingModule } from "@corekg/processing";
@@ -104,6 +104,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    passages: (db) => createPassageList(db),
   }),
   createModelGatewayModule({
     driver: new OpenAiCompatibleDriver(),

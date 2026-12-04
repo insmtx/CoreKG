@@ -61,3 +61,9 @@ export type { ExcelImporter } from "./excel-import.js";
 export { createExcelQueryPort } from "./excel-query.js";
 export type { ExcelQueryPort } from "./excel-query.js";
 export type { ExcelRouteDeps } from "./interfaces/excel.routes.js";
+export {
+  registerPassagesRoutes,
+  type PassageListItem,
+  type PassageListPort,
+  type PassagesRouteDeps,
+} from "./interfaces/passages.routes.js";
