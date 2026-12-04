@@ -6,6 +6,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   NODE_ENV: z.string().default("development"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  SLOW_REQUEST_MS: z.coerce.number().int().positive().default(1000),
   DATABASE_URL: z.string().url().optional(),
   MIGRATIONS_DIR: z.string().optional(),
   MODULES: z.string().optional(),
@@ -35,6 +36,8 @@ export interface ServerConfig {
   port: number;
   env: string;
   logLevel: string;
+  /** Requests slower than this are logged at warn; defaults to 1000ms. */
+  slowRequestMs?: number;
   databaseUrl?: string;
   /** Defaults to <repo>/database/migrations. */
   migrationsDir?: string;
@@ -54,6 +57,7 @@ export function loadServerConfig(service: string, env: NodeJS.ProcessEnv = proce
     port: parsed.PORT,
     env: parsed.NODE_ENV,
     logLevel: parsed.LOG_LEVEL,
+    slowRequestMs: parsed.SLOW_REQUEST_MS,
     ...(parsed.DATABASE_URL === undefined ? {} : { databaseUrl: parsed.DATABASE_URL }),
     ...(parsed.MIGRATIONS_DIR === undefined ? {} : { migrationsDir: parsed.MIGRATIONS_DIR }),
     ...(parsed.MODULES === undefined
