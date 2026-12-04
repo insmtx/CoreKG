@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@corekg/document": "workspace:*",
+    "@corekg/evidence": "workspace:*",
     "@corekg/framework": "workspace:*",
     "@corekg/integrations": "workspace:*",
     "@corekg/model-gateway": "workspace:*",

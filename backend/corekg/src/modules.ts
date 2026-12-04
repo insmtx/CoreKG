@@ -1,5 +1,6 @@
 import type { ModuleDefinition } from "@corekg/framework";
 import { createDocumentModule } from "@corekg/document";
+import { createEvidenceModule } from "@corekg/evidence";
 import {
   createAliyunSmsSender,
   createGithubOAuthProvider,
@@ -35,6 +36,7 @@ export const modules: readonly ModuleDefinition[] = [
     },
   }),
   createPermissionModule(),
+  createEvidenceModule(),
   createDocumentModule({
     storage: createObjectStorage(),
     authenticator: (db) => createTenancyAuthenticator(db),
