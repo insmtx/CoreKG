@@ -8,6 +8,8 @@ import {
 import { DocumentService } from "./application/document-service.js";
 import type { ParseEnqueuer } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
+import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
+import { registerExcelRoutes } from "./interfaces/excel.routes.js";
 import {
   registerDocumentRoutes,
   type AuthorizerLike,
@@ -44,20 +46,27 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         Number.isSafeInteger(maxBytes) && maxBytes > 0 ? maxBytes : DEFAULT_UPLOAD_MAX_BYTES;
       app.register(multipart, { limits: { fileSize, files: 1, fields: 10 } });
 
-      registerDocumentRoutes(app, {
-        service: new DocumentService({
-          db: context.db,
-          repository: new PostgresDocumentRepository(context.db),
-          storage: deps.storage,
-          outbox: new PostgresOutboxWriter(),
-          parseQueue:
-            deps.parseQueue === undefined
-              ? { enqueue: async () => {} }
-              : resolve(deps.parseQueue, context.db),
-        }),
-        authenticator: resolve(deps.authenticator, context.db),
-        spaces: resolve(deps.spaces, context.db),
-        authorizer: resolve(deps.authorizer, context.db),
+      const service = new DocumentService({
+        db: context.db,
+        repository: new PostgresDocumentRepository(context.db),
+        storage: deps.storage,
+        outbox: new PostgresOutboxWriter(),
+        parseQueue:
+          deps.parseQueue === undefined
+            ? { enqueue: async () => {} }
+            : resolve(deps.parseQueue, context.db),
+        excel: new PostgresExcelRepository(context.db),
+      });
+      const authenticator = resolve(deps.authenticator, context.db);
+      const spaces = resolve(deps.spaces, context.db);
+      const authorizer = resolve(deps.authorizer, context.db);
+      registerDocumentRoutes(app, { service, authenticator, spaces, authorizer });
+      registerExcelRoutes(app, {
+        service,
+        sheets: new PostgresExcelRepository(context.db),
+        authenticator,
+        spaces,
+        authorizer,
       });
     },
   };

@@ -1,5 +1,6 @@
-import type { ModuleDefinition } from "@corekg/framework";
-import { createDocumentModule } from "@corekg/document";
+import { AppError, type ModuleDefinition } from "@corekg/framework";
+import { createContextModule, createModelChatPort } from "@corekg/context";
+import { createDocumentModule, createExcelQueryPort } from "@corekg/document";
 import { createEvidenceModule } from "@corekg/evidence";
 import { createParseEnqueuer, createProcessingModule } from "@corekg/processing";
 import {
@@ -11,7 +12,10 @@ import {
   createWechatOAuthProvider,
   OpenAiCompatibleDriver,
 } from "@corekg/integrations";
-import { createModelGatewayModule } from "@corekg/model-gateway";
+import {
+  createModelGatewayModule,
+  type ModelGatewayServices,
+} from "@corekg/model-gateway";
 import { createSourceModule } from "@corekg/source";
 import {
   createAuthorizer,
@@ -28,6 +32,8 @@ import { createRuntimeModule } from "./runtime.js";
 // 业务模块在 packages/modules 落地后登记到这里，由 bootstrap 装配。
 // 外部 provider 在 backend 注入，模块本身不依赖 integrations。
 const storage = createObjectStorage();
+// model-gateway registers before context, so the holder is filled by then.
+const modelGateway: { services?: ModelGatewayServices } = {};
 
 export const modules: readonly ModuleDefinition[] = [
   createTenancyModule({
@@ -60,6 +66,22 @@ export const modules: readonly ModuleDefinition[] = [
     driver: new OpenAiCompatibleDriver(),
     // Built from the same db the module registers with; token auth needs no providers.
     authenticator: (db) => createTenancyAuthenticator(db),
+    onServices: (services) => {
+      modelGateway.services = services;
+    },
+  }),
+  createContextModule({
+    gateway: () => {
+      const services = modelGateway.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "model_gateway_not_ready");
+      }
+      return createModelChatPort(services.gateway);
+    },
+    tables: (db) => createExcelQueryPort(db),
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
   }),
   createRuntimeModule(),
 ];

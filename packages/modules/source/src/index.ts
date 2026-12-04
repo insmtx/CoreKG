@@ -34,3 +34,5 @@ export type {
   SourceAuthenticator,
   SourceRouteDeps,
 } from "./interfaces/source.routes.js";
+export { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
+export type { DbBrowserRouteDeps } from "./interfaces/db-browser.routes.js";

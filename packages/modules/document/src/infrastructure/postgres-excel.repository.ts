@@ -73,6 +73,25 @@ export class PostgresExcelRepository implements ExcelTableRepository {
       delete from excel_sheets where document_version_id = ${version.documentVersionId}
     `.execute(trx);
 
+    // Only the newest import is readable; old tables are dropped to avoid drift.
+    // shortcut: switching back to an older Excel version is not supported until
+    // version-scoped re-import exists.
+    const previous = await sql<SheetRow>`
+      select * from excel_sheets
+      where document_id = ${version.documentId} and document_version_id <> ${version.documentVersionId}
+        and status = 'active'
+    `.execute(trx);
+    for (const row of previous.rows) {
+      if (isExcelDataTableName(row.data_table)) {
+        await sql.raw(`drop table if exists ${quoted(row.data_table)}`).execute(trx);
+      }
+    }
+    await sql`
+      update excel_sheets set status = 'invalid', updated_at = now()
+      where document_id = ${version.documentId} and document_version_id <> ${version.documentVersionId}
+        and status = 'active'
+    `.execute(trx);
+
     const created: ExcelSheet[] = [];
     for (const sheet of sheets) {
       const idRow = await sql<{ id: string }>`
@@ -116,9 +135,23 @@ export class PostgresExcelRepository implements ExcelTableRepository {
 
   async findSheet(orgId: number, publicId: string): Promise<ExcelSheet | undefined> {
     const result = await sql<SheetRow>`
-      select * from excel_sheets where org_id = ${orgId} and public_id = ${publicId}
+      select * from excel_sheets
+      where org_id = ${orgId} and public_id = ${publicId} and status = 'active'
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : sheetOf(result.rows[0]);
+  }
+
+  async findSheets(orgId: number, publicIds: string[]): Promise<ExcelSheet[]> {
+    if (publicIds.length === 0) {
+      return [];
+    }
+    const result = await sql<SheetRow>`
+      select * from excel_sheets
+      where org_id = ${orgId} and status = 'active'
+        and public_id in (${sql.join(publicIds.map((id) => sql`${id}`), sql`, `)})
+      order by sheet_index
+    `.execute(this.db);
+    return result.rows.map(sheetOf);
   }
 
   async readRows(
@@ -167,6 +200,18 @@ export class PostgresExcelRepository implements ExcelTableRepository {
         rows: rows.map((row) => columns.map((column) => textCell(row[column]))),
       };
     });
+  }
+
+  async purgeDocument(trx: Trx, documentId: number): Promise<void> {
+    const rows = await sql<SheetRow>`
+      select * from excel_sheets where document_id = ${documentId}
+    `.execute(trx);
+    for (const row of rows.rows) {
+      if (isExcelDataTableName(row.data_table)) {
+        await sql.raw(`drop table if exists ${quoted(row.data_table)}`).execute(trx);
+      }
+    }
+    await sql`delete from excel_sheets where document_id = ${documentId}`.execute(trx);
   }
 
   sheetDdl(sheets: ExcelSheet[]): string[] {

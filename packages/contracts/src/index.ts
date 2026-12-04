@@ -3,6 +3,17 @@ export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";
 export type {
+  DbRowsResponse,
+  DbTableListResponse,
+  DbTableResponse,
+  ExcelAskRequest,
+  ExcelAskResponse,
+  ExcelColumnResponse,
+  ExcelRowsResponse,
+  ExcelSheetListResponse,
+  ExcelSheetResponse,
+} from "./api/excel.js";
+export type {
   ContentKind,
   DocumentDetailResponse,
   DocumentListResponse,

@@ -120,6 +120,7 @@ export interface ExcelTableRepository {
   ): Promise<ExcelSheet[]>;
   listSheets(documentId: number): Promise<ExcelSheet[]>;
   findSheet(orgId: number, publicId: string): Promise<ExcelSheet | undefined>;
+  findSheets(orgId: number, publicIds: string[]): Promise<ExcelSheet[]>;
   readRows(
     sheet: ExcelSheet,
     offset: number,
@@ -130,6 +131,8 @@ export interface ExcelTableRepository {
     allowedTables: string[],
   ): Promise<{ columns: string[]; rows: string[][] }>;
   sheetDdl(sheets: ExcelSheet[]): string[];
+  /** Drops every generated data table and sheet row of the document. */
+  purgeDocument(trx: Trx, documentId: number): Promise<void>;
 }
 
 export interface DocumentServiceDeps {
@@ -138,5 +141,7 @@ export interface DocumentServiceDeps {
   storage: ObjectStoragePort;
   outbox: OutboxWriter;
   parseQueue: ParseEnqueuer;
+  /** Present on deployments that accept Excel uploads; purge needs it to drop data tables. */
+  excel?: ExcelTableRepository;
   now?: () => Date;
 }

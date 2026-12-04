@@ -42,3 +42,14 @@ export type {
   PreviewUrlResponse,
   VersionStatus,
 } from "./documents.js";
+export type {
+  DbRowsResponse,
+  DbTableListResponse,
+  DbTableResponse,
+  ExcelAskRequest,
+  ExcelAskResponse,
+  ExcelColumnResponse,
+  ExcelRowsResponse,
+  ExcelSheetListResponse,
+  ExcelSheetResponse,
+} from "./excel.js";

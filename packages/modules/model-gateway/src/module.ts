@@ -14,6 +14,8 @@ export interface ModelGatewayModuleDeps {
   env?: NodeJS.ProcessEnv;
   flushIntervalMs?: number;
   onUsageError?: (error: Error) => void;
+  /** Lets the backend share the same gateway and started usage buffer. */
+  onServices?: (services: ModelGatewayServices) => void;
 }
 
 export interface ModelGatewayServices {
@@ -66,6 +68,7 @@ export function createModelGatewayModule(deps: ModelGatewayModuleDeps = {}): Mod
         return;
       }
       services = createModelGatewayServices(context.db, deps);
+      deps.onServices?.(services);
       if (deps.authenticator === undefined) {
         context.logger.warn("model-gateway routes skipped: authenticator is not provided");
         return;

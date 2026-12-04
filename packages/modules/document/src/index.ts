@@ -58,3 +58,6 @@ export type {
 } from "./domain/excel.js";
 export { createExcelImporter } from "./excel-import.js";
 export type { ExcelImporter } from "./excel-import.js";
+export { createExcelQueryPort } from "./excel-query.js";
+export type { ExcelQueryPort } from "./excel-query.js";
+export type { ExcelRouteDeps } from "./interfaces/excel.routes.js";

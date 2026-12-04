@@ -8,6 +8,7 @@ import { SourceService } from "./application/source-service.js";
 import type { DocumentIngestPort, SourceConnector, SyncJobQueue } from "./application/ports.js";
 import { SyncService } from "./application/sync-service.js";
 import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
+import { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
 import {
   registerSourceRoutes,
   type AuthorizerLike,
@@ -37,19 +38,25 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
         return;
       }
       const connectors = resolve(deps.connectors, context.db);
-      registerSourceRoutes(app, {
-        service: new SourceService({
-          db: context.db,
-          repository: new PostgresSourceRepository(context.db),
-          connectors,
-          jobs:
-            deps.jobs === undefined
-              ? new PostgresJobQueue(context.db)
-              : resolve(deps.jobs, context.db),
-        }),
-        authenticator: resolve(deps.authenticator, context.db),
-        spaces: resolve(deps.spaces, context.db),
-        authorizer: resolve(deps.authorizer, context.db),
+      const service = new SourceService({
+        db: context.db,
+        repository: new PostgresSourceRepository(context.db),
+        connectors,
+        jobs:
+          deps.jobs === undefined
+            ? new PostgresJobQueue(context.db)
+            : resolve(deps.jobs, context.db),
+      });
+      const authenticator = resolve(deps.authenticator, context.db);
+      const spaces = resolve(deps.spaces, context.db);
+      const authorizer = resolve(deps.authorizer, context.db);
+      registerSourceRoutes(app, { service, authenticator, spaces, authorizer });
+      registerDbBrowserRoutes(app, {
+        service,
+        connectors,
+        authenticator,
+        spaces,
+        authorizer,
       });
     },
   };

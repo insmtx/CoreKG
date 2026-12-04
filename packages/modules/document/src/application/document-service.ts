@@ -405,6 +405,7 @@ export class DocumentService {
         before: { status: "deleted", storage_uris: storageUris, force: input.force === true },
         after: { status: "purged", reason },
       });
+      await this.deps.excel?.purgeDocument(trx, document.id);
       await this.deps.repository.purge(trx, document.id);
       await this.appendEvent(trx, "document.purged", document, 0, {
         document_id: String(document.id),
