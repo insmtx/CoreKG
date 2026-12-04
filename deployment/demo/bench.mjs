@@ -1,5 +1,6 @@
 /** Retrieval/SSE/rate-limit benchmark over the demo stack. Emits one JSON report. */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -13,7 +14,11 @@ const pgUser = process.env.POSTGRES_USER ?? "corekg";
 const pgDb = process.env.POSTGRES_DB ?? "corekg_v3";
 const thresholds = { retrievalP95Ms: 2_000 };
 
-async function api(path, { method = "GET", token, body } = {}) {
+// The seed gives each passage a unique hash; querying with it keeps keyword
+// matching selective instead of making every synthetic chunk a near-duplicate.
+const topic = (n) => `bench topic ${n} content ${createHash("md5").update(String(n)).digest("hex")}`;
+
+async function send(path, { method = "GET", token, body } = {}) {
   const response = await fetch(`${webUrl}${path}`, {
     method,
     headers: {
@@ -21,10 +26,21 @@ async function api(path, { method = "GET", token, body } = {}) {
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(120_000),
   });
   const payload = await response.json().catch(() => ({}));
   return { status: response.status, headers: response.headers, body: payload };
+}
+
+async function api(path, options) {
+  // Seeding can idle the pooled keep-alive socket past nginx's timeout; retry a fresh one.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await send(path, options);
+    } catch (error) {
+      if (attempt >= 2 || error?.cause?.code !== "UND_ERR_SOCKET") throw error;
+    }
+  }
 }
 
 function percentile(values, p) {
@@ -40,19 +56,48 @@ if (login.body.jwt_token === undefined) throw new Error(`login failed: ${JSON.st
 const token = login.body.jwt_token;
 
 const spaces = await api("/v3/spaces", { token });
-const space = spaces.body.items?.[0]?.public_id;
+const space = spaces.body.items?.[0]?.id;
 if (space === undefined) throw new Error("no space: run the acceptance script first");
 
+// Seed the corpus into the same space so retrieval exercises the full index.
+const sql = readFileSync(join(import.meta.dirname, "bench.sql"), "utf8");
+const seeded = spawnSync(
+  "podman",
+  [
+    "exec", "-i", pgContainer, "psql", "-U", pgUser, "-d", pgDb,
+    "-v", `chunks=${chunks}`, "-v", `space_public_id=${space}`, "-f", "-",
+  ],
+  { input: sql, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+);
+if (seeded.status !== 0) {
+  throw new Error(`bench.sql failed: ${seeded.stderr || seeded.stdout}`);
+}
+const out = seeded.stdout;
+const naturalPlan = out.slice(out.indexOf("NATURAL_PLAN"), out.indexOf("TUNED_PLAN"));
+const tunedPlan = out.slice(out.indexOf("TUNED_PLAN"));
+if (!tunedPlan.includes("QUERY PLAN")) throw new Error(`bench.sql produced no plan:\n${out}`);
+
+// One warm-up query proves the corpus is actually retrievable before timing it.
+const warmup = await api("/v3/retrieval/query", {
+  method: "POST",
+  token,
+  body: { space_public_ids: [space], query: topic(1), top_k: 5 },
+});
+if ((warmup.body.items ?? []).length === 0) {
+  throw new Error("bench corpus is not retrievable");
+}
+
 const retrieval = [];
+let retrievalFailures = 0;
 for (let i = 0; i < samples; i += 1) {
   const started = performance.now();
   const response = await api("/v3/retrieval/query", {
     method: "POST",
     token,
-    body: { space_public_ids: [space], query: `bench ${i}`, top_k: 5 },
+    body: { space_public_ids: [space], query: topic(i + 1), top_k: 5 },
   });
   retrieval.push(performance.now() - started);
-  if (response.status !== 200) throw new Error(`retrieval failed: ${response.status}`);
+  if (response.status !== 200) retrievalFailures += 1;
 }
 
 const sseLatencies = [];
@@ -92,35 +137,29 @@ const limited = await Promise.all(
   ),
 );
 const rejected = limited.filter((response) => response.status === 429);
-const rateLimited = rejected.length > 0 && rejected.every((response) => response.headers.get("retry-after") !== null);
+const rateLimited =
+  rejected.length > 0 && rejected.every((response) => response.headers.get("retry-after") !== null);
 await api("/v3/models/quotas", {
   method: "PUT",
   token,
   body: { scene: "embedding", requests_per_minute: null, monthly_tokens: null, monthly_cost: null },
 });
 
-const sql = readFileSync(join(import.meta.dirname, "bench.sql"), "utf8");
-const seeded = spawnSync(
-  "podman",
-  ["exec", "-i", pgContainer, "psql", "-U", pgUser, "-d", pgDb, "-v", `chunks=${chunks}`, "-f", "-"],
-  { input: sql, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-);
-if (seeded.status !== 0) {
-  throw new Error(`bench.sql failed: ${seeded.stderr || seeded.stdout}`);
-}
-const explain = seeded.stdout.slice(seeded.stdout.indexOf("QUERY PLAN"));
-
 const report = {
   chunks,
   retrievalP95Ms: Math.round(percentile(retrieval, 95)),
-  retrievalOk: percentile(retrieval, 95) <= thresholds.retrievalP95Ms,
+  retrievalFailures,
+  retrievalOk: retrievalFailures === 0 && percentile(retrieval, 95) <= thresholds.retrievalP95Ms,
   sseConcurrency: 8,
   sseSuccessRate: sseOk / 8,
   sseP95Ms: Math.round(percentile(sseLatencies, 95)),
   rateLimited,
   rateLimitStatuses: limited.map((response) => response.status),
-  explain,
-  indexOk: !/Seq Scan on chunk_vectors/.test(explain),
+  explain: tunedPlan,
+  naturalPlan,
+  indexOk:
+    !/Seq Scan on chunk_vectors/.test(tunedPlan) &&
+    /Index Scan using idx_chunk_vectors_hnsw/.test(tunedPlan),
 };
 
 console.log(JSON.stringify(report, null, 2));
