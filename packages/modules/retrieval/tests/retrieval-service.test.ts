@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
+import { RetrievalService } from "../src/application/retrieval-service.js";
+import type { RetrievalServiceDeps } from "../src/application/ports.js";
+
+const hit = (chunkId: number, passageId: number, overrides: Partial<PassageHit> = {}): PassageHit => ({
+  chunkId,
+  passageId,
+  passagePublicId: `P${passageId}`,
+  documentId: passageId,
+  documentPublicId: `D${passageId}`,
+  documentVersionId: passageId,
+  documentVersionPublicId: `V${passageId}`,
+  spaceId: 1,
+  content: `content ${passageId}`,
+  contentType: "text",
+  pageStart: null,
+  pageEnd: null,
+  blockRefs: [],
+  aclTruncated: false,
+  score: 1,
+  ...overrides,
+});
+
+function service(overrides: Partial<RetrievalServiceDeps> = {}): RetrievalService {
+  const deps: RetrievalServiceDeps = {
+    search: {
+      vectorAvailable: async () => ({ enabled: true, reason: "" }),
+      keyword: async () => [],
+      vector: async () => [],
+    },
+    acl: {
+      filterSpaces: async ({ spaceIds }) => ({
+        allowedSpaceIds: spaceIds,
+        skippedSpaceIds: [],
+        deniedDocumentIds: [],
+      }),
+      canReadDocuments: async () => new Set<number>(),
+    },
+    embedder: {
+      embed: async () => ({ profileId: 7, vector: [0.1, 0.2] }),
+    },
+    reranker: {
+      rerank: async ({ documents }) => documents.map((_, index) => ({ index, score: 1 - index })),
+    },
+    evidence: {
+      byPassages: async () => new Map(),
+    },
+    ...overrides,
+  };
+  return new RetrievalService(deps);
+}
+
+const input = {
+  orgId: 1,
+  spaceIds: [1],
+  query: "hello",
+  aclSubject: { type: "user" as const, id: 9 },
+};
+
+describe("RetrievalService", () => {
+  it("fuses keyword and vector, reranks and returns evidence", async () => {
+    let evidenceCalls = 0;
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [hit(1, 1), hit(2, 2)],
+        vector: async () => [hit(3, 3), hit(1, 1)],
+      },
+      evidence: {
+        byPassages: async ({ passageIds }) => {
+          evidenceCalls += 1;
+          expect(passageIds).toHaveLength(3);
+          return new Map([[1, [{ publicId: "E1", type: "document_passage", page: 1, blockId: "b1" }]]]);
+        },
+      },
+    }).query(input);
+
+    expect(result.degraded).toEqual([]);
+    expect(result.items).toHaveLength(3);
+    expect(result.items[0]!.scores.rerank).not.toBeNull();
+    expect(evidenceCalls).toBe(1);
+    expect(result.items.find((item) => item.passageId === 1)!.evidence).toHaveLength(1);
+  });
+
+  it("keeps RRF order and marks rerank_unavailable when rerank fails", async () => {
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [hit(1, 1), hit(2, 2)],
+        vector: async () => [],
+      },
+      reranker: {
+        rerank: async () => {
+          throw new Error("boom");
+        },
+      },
+    }).query(input);
+
+    expect(result.degraded).toContain("rerank_unavailable");
+    expect(result.items.map((item) => item.passageId)).toEqual([1, 2]);
+    expect(result.items.every((item) => item.scores.rerank === null)).toBe(true);
+  });
+
+  it("skips the vector retriever when pgvector is unavailable", async () => {
+    let vectorCalls = 0;
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "pgvector_not_installed" }),
+        keyword: async () => [hit(1, 1)],
+        vector: async () => {
+          vectorCalls += 1;
+          return [];
+        },
+      },
+    }).query(input);
+
+    expect(vectorCalls).toBe(0);
+    expect(result.degraded).toContain("vector_unavailable");
+    expect(result.items).toHaveLength(1);
+  });
+
+  it("returns 503 only when every retriever fails", async () => {
+    await expect(
+      service({
+        search: {
+          vectorAvailable: async () => ({ enabled: true, reason: "" }),
+          keyword: async () => {
+            throw new Error("keyword down");
+          },
+          vector: async () => {
+            throw new Error("vector down");
+          },
+        },
+      }).query(input),
+    ).rejects.toMatchObject({ status: 503, message: "all_retrievers_failed" });
+  });
+
+  it("marks timeout_partial when one retriever fails but the other works", async () => {
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [hit(1, 1)],
+        vector: async () => {
+          throw new Error("vector timeout");
+        },
+      },
+    }).query(input);
+
+    expect(result.degraded).toContain("timeout_partial");
+    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+  });
+
+  it("falls back to fast for adaptive and agentic modes", async () => {
+    const result = await service().query({ ...input, mode: "adaptive" });
+    expect(result.mode).toBe("fast");
+    expect(result.degraded).toContain("mode_fast_fallback");
+  });
+
+  it("marks skipped_spaces and returns empty when nothing is visible", async () => {
+    const result = await service({
+      acl: {
+        filterSpaces: async ({ spaceIds }) => ({
+          allowedSpaceIds: [],
+          skippedSpaceIds: spaceIds,
+          deniedDocumentIds: [],
+        }),
+        canReadDocuments: async () => new Set(),
+      },
+    }).query(input);
+
+    expect(result.degraded).toContain("skipped_spaces");
+    expect(result.items).toEqual([]);
+  });
+
+  it("drops truncated passages whose document the caller cannot read", async () => {
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [hit(1, 1, { aclTruncated: true }), hit(2, 2)],
+        vector: async () => [],
+      },
+      acl: {
+        filterSpaces: async ({ spaceIds }) => ({
+          allowedSpaceIds: spaceIds,
+          skippedSpaceIds: [],
+          deniedDocumentIds: [],
+        }),
+        canReadDocuments: async () => new Set([999]),
+      },
+    }).query(input);
+
+    expect(result.items.map((item) => item.passageId)).toEqual([2]);
+  });
+
+  it("skips evidence lookup when include_evidence is false", async () => {
+    let calls = 0;
+    await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [hit(1, 1)],
+        vector: async () => [],
+      },
+      evidence: {
+        byPassages: async () => {
+          calls += 1;
+          return new Map();
+        },
+      },
+    }).query({ ...input, includeEvidence: false });
+
+    expect(calls).toBe(0);
+  });
+
+  it("passes the ACL filter into search", async () => {
+    let seen: PassageSearchFilter | undefined;
+    await service({
+      acl: {
+        filterSpaces: async ({ spaceIds }) => ({
+          allowedSpaceIds: spaceIds,
+          skippedSpaceIds: [],
+          deniedDocumentIds: [4],
+        }),
+        canReadDocuments: async () => new Set(),
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async (filter) => {
+          seen = filter;
+          return [];
+        },
+        vector: async () => [],
+      },
+    }).query(input);
+
+    expect(seen).toMatchObject({
+      orgId: 1,
+      spaceIds: [1],
+      deniedDocumentIds: [4],
+      subjectIds: [9],
+      query: "hello",
+    });
+  });
+});

@@ -23,6 +23,12 @@ export { registerPassageConsumers } from "./application/consumers.js";
 export { createPassageModule, createPassageServices } from "./module.js";
 export type { PassageModuleDeps, PassageServices } from "./module.js";
 export { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
+export { PostgresPassageSearch } from "./infrastructure/postgres-passage-search.js";
+export type {
+  PassageHit,
+  PassageSearchFilter,
+  PassageSearchPort,
+} from "./application/search-port.js";
 export type {
   BuildResult,
   DocumentIndexPort,

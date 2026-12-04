@@ -115,6 +115,25 @@ export class PermissionService {
     };
   }
 
+  /**
+   * Explicit denies for a resource type in already-visible spaces. Retrieval
+   * pushes these ids into SQL because `visibleIds` keeps only the allow set.
+   */
+  async deniedResourceIds(input: VisibleIdsInput): Promise<Id[]> {
+    if (input.spaceIds.length === 0) {
+      return [];
+    }
+    const { deny } = await this.repo.listAclResourceIds({
+      orgId: input.subject.orgId,
+      subjectType: input.subject.type,
+      subjectId: input.subject.id,
+      spaceIds: input.spaceIds,
+      resourceType: input.resourceType,
+      action: input.action,
+    });
+    return deny;
+  }
+
   async seed(): Promise<void> {
     for (const orgId of await this.repo.listOrgIds()) {
       await this.repo.ensureSystemRoles(orgId);

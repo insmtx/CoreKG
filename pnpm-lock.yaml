@@ -488,6 +488,43 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(yaml@2.9.1))
 
+  packages/modules/retrieval:
+    dependencies:
+      '@corekg/framework':
+        specifier: workspace:*
+        version: link:../../framework
+      '@corekg/passage':
+        specifier: workspace:*
+        version: link:../passage
+    devDependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@corekg/document':
+        specifier: workspace:*
+        version: link:../document
+      '@corekg/evidence':
+        specifier: workspace:*
+        version: link:../evidence
+      '@corekg/integrations':
+        specifier: workspace:*
+        version: link:../../integrations
+      '@corekg/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
+      kysely:
+        specifier: ^0.29.9
+        version: 0.29.9
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@24.19.4)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(yaml@2.9.1))
+
   packages/modules/semantic:
     dependencies:
       '@corekg/framework':

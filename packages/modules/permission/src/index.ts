@@ -1,4 +1,6 @@
 export { createPermissionModule, createPermissionService } from "./module.js";
+export { createRetrievalAcl } from "./retrieval-acl.js";
+export type { RetrievalAclPort, RetrievalAclSubject } from "./retrieval-acl.js";
 export { createAuthorizer } from "./application/authorizer.js";
 export type {
   AuthorizeInput,

@@ -1,3 +1,4 @@
+import { sql } from "kysely";
 import type { Db } from "@corekg/framework";
 import { EvidenceService } from "./application/evidence-service.js";
 import { PostgresEvidenceRepository } from "./infrastructure/postgres-evidence.repository.js";
@@ -39,6 +40,56 @@ export function createPassageEvidenceWriter(db: Db): {
           content: item.content,
         })),
       );
+    },
+  };
+}
+
+export interface PassageEvidenceRef {
+  publicId: string;
+  type: string;
+  page: number | null;
+  blockId: string;
+}
+
+/** Batched evidence lookup for retrieval; one query for all passages. */
+export function createPassageEvidenceLookup(db: Db): {
+  byPassages(input: {
+    orgId: number;
+    passageIds: number[];
+  }): Promise<Map<number, PassageEvidenceRef[]>>;
+} {
+  return {
+    async byPassages({ orgId, passageIds }) {
+      const grouped = new Map<number, PassageEvidenceRef[]>();
+      if (passageIds.length === 0) {
+        return grouped;
+      }
+      const rows = await sql<{
+        passage_id: string;
+        public_id: string;
+        evidence_type: string;
+        page: number | null;
+        block_id: string;
+      }>`
+        select passage_id, public_id, evidence_type, page, block_id
+        from evidences
+        where org_id = ${orgId}
+          and passage_id = any(${passageIds}::bigint[])
+          and status = 'active'
+        order by id
+      `.execute(db);
+      for (const row of rows.rows) {
+        const passageId = Number(row.passage_id);
+        const list = grouped.get(passageId) ?? [];
+        list.push({
+          publicId: row.public_id,
+          type: row.evidence_type,
+          page: row.page,
+          blockId: row.block_id,
+        });
+        grouped.set(passageId, list);
+      }
+      return grouped;
     },
   };
 }
