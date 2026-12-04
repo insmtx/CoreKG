@@ -1,10 +1,20 @@
 import type { Logger } from "pino";
 import type { ServerConfig } from "../config/server-config.js";
+import type { Db } from "../db/client.js";
 import { createServer, type AppServer } from "../http/server.js";
+
+export interface ModuleContext {
+  config: ServerConfig;
+  logger: Logger;
+  /** Undefined when the service started without DATABASE_URL. */
+  db?: Db;
+}
 
 export interface ModuleDefinition {
   name: string;
-  register?(app: AppServer): void;
+  register?(app: AppServer, context: ModuleContext): void;
+  /** Runs before listen; use for idempotent seed and warm-up. */
+  onInit?(context: ModuleContext): void | Promise<void>;
   shutdown?(): void | Promise<void>;
 }
 
@@ -12,6 +22,7 @@ export interface CreateApplicationOptions {
   config: ServerConfig;
   modules: readonly ModuleDefinition[];
   logger?: Logger;
+  db?: Db;
 }
 
 export interface Application {
@@ -21,8 +32,13 @@ export interface Application {
 }
 
 export function createApplication(options: CreateApplicationOptions): Application {
-  const { config } = options;
+  const { config, db } = options;
   const app = createServer(config, options.logger === undefined ? {} : { logger: options.logger });
+  const context: ModuleContext = {
+    config,
+    logger: app.log,
+    ...(db === undefined ? {} : { db }),
+  };
   const enabled =
     config.modules === undefined || config.modules.length === 0
       ? undefined
@@ -30,13 +46,27 @@ export function createApplication(options: CreateApplicationOptions): Applicatio
   const modules = options.modules.filter((module) => enabled === undefined || enabled.has(module.name));
 
   for (const module of modules) {
-    module.register?.(app);
+    module.register?.(app, context);
   }
   app.log.info({ modules: modules.map((module) => module.name) }, "modules enabled");
 
+  let initialized = false;
+  const initialize = async (): Promise<void> => {
+    if (initialized) {
+      return;
+    }
+    initialized = true;
+    for (const module of modules) {
+      await module.onInit?.(context);
+    }
+  };
+
   return {
     app,
-    listen: () => app.listen({ host: config.host, port: config.port }),
+    listen: async () => {
+      await initialize();
+      return app.listen({ host: config.host, port: config.port });
+    },
     close: async () => {
       try {
         for (const module of [...modules].reverse()) {

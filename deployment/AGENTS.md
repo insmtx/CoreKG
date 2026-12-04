@@ -15,7 +15,7 @@ deployment/
 
 - 镜像 Dockerfile 在 `build/`；应用源码不在这里。
 - Compose、Helm、K8s 清单、Nginx、初始化 / 备份 / 升级脚本都在这里。
-- 当前产物：`corekg`、`insgraph`、`workers/ts`、`workers/pipeline`、`web`（CLI 不发布镜像）。迁移由 CI/CD 调一次性 `migrate`，没有独立 `keinit` 产物。
+- 当前产物：`corekg`、`insgraph`、`workers/ts`、`workers/pipeline`、`web`（CLI 不发布镜像）。迁移由服务启动自动执行，没有独立 `keinit` 或 `migrate` 产物。
 - 部署改动先读 `../docs/design/V3_5.4_部署.md`；拓扑与发布以它为准。
 - 默认值写 `env/env.example`；真实值写 `env/.env`（已忽略，不入库）。
 

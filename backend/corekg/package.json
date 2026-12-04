@@ -9,7 +9,8 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@corekg/framework": "workspace:*"
+    "@corekg/framework": "workspace:*",
+    "@corekg/tenancy": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

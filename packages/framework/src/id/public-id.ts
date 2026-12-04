@@ -16,3 +16,21 @@ export function createId(): string {
 export function isPublicId(value: string): boolean {
   return ID_PATTERN.test(value);
 }
+
+/**
+ * Runs an insert that returns undefined when its public_id collided
+ * (`on conflict (public_id) do nothing`). Retrying this way stays safe inside
+ * a transaction, unlike retrying a raised unique violation.
+ */
+export async function withPublicIdRetry<T>(
+  insert: (publicId: string) => Promise<T | undefined>,
+  attempts = 3,
+): Promise<T> {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const result = await insert(createId());
+    if (result !== undefined) {
+      return result;
+    }
+  }
+  throw new Error(`failed to allocate a unique public id after ${attempts} attempts`);
+}

@@ -22,7 +22,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /out ./
-COPY backend/scripts/postgres ./backend/scripts/postgres
-ENV MIGRATIONS_DIR=/app/backend/scripts/postgres
+COPY database/migrations ./database/migrations
+ENV MIGRATIONS_DIR=/app/database/migrations
 EXPOSE 8080
 CMD ["node", "dist/main.js"]

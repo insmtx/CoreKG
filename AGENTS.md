@@ -6,7 +6,7 @@ CoreKG — 知识库 / RAG 对话服务。**V3 全面转为 TypeScript + Singer 
 
 - 新代码只进 `backend/`、`frontend/`、`packages/`、`database/`、`tools/`，一律 TypeScript，按 `docs/V3_SingerFramework规范.md` 执行。
 - `V2/` 是 2026-12-02 归档的旧 Go 实现，只读参考与回滚点，不加功能、不发版、不同步修复；V3 需要哪块行为就照它重写。
-- 根目录已是 pnpm workspace（`package.json`、`pnpm-workspace.yaml`、`turbo.json`），CI 已阻断四项检查；业务模块仍待填充。
+- 根目录已是 pnpm workspace（`package.json`、`pnpm-workspace.yaml`、`turbo.json`），CI 已阻断四项检查；业务模块开始落地（`tenancy` 已建，其余按 `docs/design/V3_0_模块索引.md` 顺序补齐）。
 - 旧的 `vendor/` 与 `yg-go` 本地补丁只属于 V2，不再维护。需要对照旧行为时用 `cd V2 && go build -mod=mod ./apps/<app>/cmd`，仅此用途。
 - 跨文档冲突先看 `docs/decisions/2026-12-04-v3-baseline.md`；那里登记了每类断言的唯一出处。
 
@@ -24,7 +24,7 @@ corekg/
 ├── backend/            # 可部署服务与装配（等价 Singer 的 apps/）
 │   ├── corekg/         # 知识库 API（HTTP + MCP 接口层）
 │   ├── insgraph/       # 语义图谱 API（HTTP）
-│   ├── cli/            # 命令行：corekg/ insgraph/（含 migrate 一次性命令）
+│   ├── cli/            # 命令行：corekg/ insgraph/
 │   └── workers/        # ts/（异步任务）+ pipeline/（Python 解析/切块）
 ├── frontend/web/       # V3 前端
 ├── packages/           # framework、modules、integrations、contracts、shared
@@ -77,7 +77,7 @@ make docker-build # 构建 base 与服务镜像（自动选 podman / docker）
 
 - 根 `Makefile` 只做转发，不承载构建逻辑。
 - 单服务与 CLI 的启动命令以各自的 `package.json` 与 README 为准。
-- 生产迁移由 CI/CD 执行一次性 `migrate`；API 启动只校验 schema 版本，本地开发可自动执行。
+- 迁移：服务启动自动执行（advisory lock + checksum）；没有独立 `migrate` 命令。
 - V2 旧行为对照：`cd V2 && go build -mod=mod ./apps/<app>/cmd`。
 
 ## 完成检查

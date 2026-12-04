@@ -11,7 +11,8 @@
 - `design/V3_0_核对报告.md`：决策日志，保留历史结论。
 - `contributing/`：贡献规范；`migration-spec.md` 是迁移规则的唯一出处。
 - `plans/`：实施计划，按 `YYYY-MM-DD-<topic>.md` 命名；现行计划是 `2026-12-04-v3-implementation.md`。
-- `roadmap/`：能力与接口规划。
+- `roadmap/`：能力与接口规划（目标态）。
+- `workflow/`：V2 工作流引擎历史文档，只读参考。
 - `troubleshooting/`：可复现的问题分析与结论。
 - `V2/`、`superpowers/`、`plans/2026-07-*`、`plans/2026-08-18-*`、`plans/2026-12-02-*`：历史文档，只读参考，不改写结论。
 

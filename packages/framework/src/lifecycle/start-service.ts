@@ -3,7 +3,11 @@ import { dirname, join } from "node:path";
 import type { ServerConfig } from "../config/server-config.js";
 import { createDb, destroyDb, type Db } from "../db/client.js";
 import { runMigrations } from "../db/migrate.js";
-import { createApplication, type Application, type ModuleDefinition } from "./application.js";
+import {
+  createApplication,
+  type Application,
+  type ModuleDefinition,
+} from "./application.js";
 
 export interface StartServiceOptions {
   config: ServerConfig;
@@ -11,13 +15,14 @@ export interface StartServiceOptions {
 }
 
 /**
- * Boots a service: migrations (when DATABASE_URL is set), HTTP listen and
- * idempotent SIGTERM/SIGINT shutdown. Shared by every backend entry point.
+ * Boots a service: migrations (when DATABASE_URL is set), module init, HTTP
+ * listen and idempotent SIGTERM/SIGINT shutdown. Shared by every backend entry
+ * point.
  */
 export async function startService(options: StartServiceOptions): Promise<Application> {
   const { config } = options;
-  const application = createApplication(options);
   let db: Db | undefined;
+  let application: Application | undefined;
   let closed = false;
 
   const shutdown = async (): Promise<void> => {
@@ -26,7 +31,7 @@ export async function startService(options: StartServiceOptions): Promise<Applic
     }
     closed = true;
     try {
-      await application.close();
+      await application?.close();
     } finally {
       if (db !== undefined) {
         await destroyDb(db);
@@ -53,6 +58,11 @@ export async function startService(options: StartServiceOptions): Promise<Applic
       }
       await runMigrations(db, dir);
     }
+    application = createApplication({
+      config,
+      modules: options.modules,
+      ...(db === undefined ? {} : { db }),
+    });
     await application.listen();
     return application;
   } catch (error) {
@@ -62,7 +72,7 @@ export async function startService(options: StartServiceOptions): Promise<Applic
 }
 
 function defaultMigrationsDir(): string {
-  return join(findRepoRoot(process.cwd()), "backend/scripts/postgres");
+  return join(findRepoRoot(process.cwd()), "database/migrations");
 }
 
 function findRepoRoot(start: string): string {

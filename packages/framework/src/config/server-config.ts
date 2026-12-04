@@ -9,7 +9,16 @@ const schema = z.object({
   DATABASE_URL: z.string().url().optional(),
   MIGRATIONS_DIR: z.string().optional(),
   MODULES: z.string().optional(),
+  BOOTSTRAP_ORG_NAME: z.string().optional(),
+  BOOTSTRAP_ADMIN_EMAIL: z.string().email().optional(),
+  BOOTSTRAP_API_KEY: z.string().optional(),
 });
+
+export interface BootstrapConfig {
+  orgName: string;
+  adminEmail: string;
+  apiKey: string;
+}
 
 export interface ServerConfig {
   service: string;
@@ -18,10 +27,12 @@ export interface ServerConfig {
   env: string;
   logLevel: string;
   databaseUrl?: string;
-  /** Defaults to <repo>/backend/scripts/postgres. */
+  /** Defaults to <repo>/database/migrations. */
   migrationsDir?: string;
   /** modules.enabled switch; undefined means all registered modules. */
   modules?: string[];
+  /** Set only when all three BOOTSTRAP_* values are present. */
+  bootstrap?: BootstrapConfig;
 }
 
 export function loadServerConfig(service: string, env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -37,5 +48,16 @@ export function loadServerConfig(service: string, env: NodeJS.ProcessEnv = proce
     ...(parsed.MODULES === undefined
       ? {}
       : { modules: parsed.MODULES.split(",").map((name) => name.trim()).filter(Boolean) }),
+    ...(parsed.BOOTSTRAP_ORG_NAME === undefined ||
+    parsed.BOOTSTRAP_ADMIN_EMAIL === undefined ||
+    parsed.BOOTSTRAP_API_KEY === undefined
+      ? {}
+      : {
+          bootstrap: {
+            orgName: parsed.BOOTSTRAP_ORG_NAME,
+            adminEmail: parsed.BOOTSTRAP_ADMIN_EMAIL,
+            apiKey: parsed.BOOTSTRAP_API_KEY,
+          },
+        }),
   };
 }

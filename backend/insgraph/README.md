@@ -18,7 +18,7 @@ pnpm --filter @corekg/insgraph start   # 默认 0.0.0.0:8081（见 config.exampl
 | `HOST` / `PORT` | `0.0.0.0` / `8080` | 监听地址 |
 | `LOG_LEVEL` | `info` | Pino 日志级别 |
 | `NODE_ENV` | `development` | 写入日志 |
-| `DATABASE_URL` | 未设置 | 设置后连接 PG；服务启动只校验 schema 版本，迁移由 `corekg migrate` 执行（脚本在 `database/migrations/`） |
+| `DATABASE_URL` | 未设置 | 设置后连接 PG，并在启动时自动执行 `database/migrations` 缺失迁移（可用 `MIGRATIONS_DIR` 覆盖）；checksum 不一致或脚本失败则拒绝启动 |
 | `MODULES` | 全部 | 逗号分隔的模块开关（`modules.enabled`） |
 
 真实 `config.yaml` 已被 `.gitignore` 忽略。

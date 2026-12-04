@@ -22,12 +22,13 @@ export type { RequestContext } from "./context/request-context.js";
 export { AppError, toApiError } from "./errors/app-error.js";
 export type { ApiErrorBody } from "./errors/app-error.js";
 
-export { createId, isPublicId } from "./id/public-id.js";
+export { createId, isPublicId, withPublicIdRetry } from "./id/public-id.js";
 
 export { createApplication } from "./lifecycle/application.js";
 export type {
   Application,
   CreateApplicationOptions,
+  ModuleContext,
   ModuleDefinition,
 } from "./lifecycle/application.js";
 export { startService } from "./lifecycle/start-service.js";

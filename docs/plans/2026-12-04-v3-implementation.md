@@ -37,7 +37,7 @@
 
 **产出**
 
-- `packages/framework/src/`：`config`（Zod 校验）、`http`（Fastify 装配）、`logging`（Pino）、`context`（AsyncLocalStorage 的 trace/身份）、`db`（Kysely + 事务）、`db/migrate`（迁移执行与 schema 版本检查）、`id`（12 位 base62 生成/校验）。
+- `packages/framework/src/`：`config`（Zod 校验）、`http`（Fastify 装配）、`logging`（Pino）、`context`（AsyncLocalStorage 的 trace/身份）、`db`（Kysely + 事务）、`db/migrate`（启动自动迁移）、`id`（12 位 base62 生成/校验）。
 - `packages/contracts/src/`：`api/`、`events/`、`errors.ts`、`pagination.ts`。
 - `eslint.config.*`：`eslint-plugin-boundaries` 规则，禁止 `domain → infrastructure/interfaces`、跨模块深层导入。
 - `backend/corekg/src/modules.ts`、`backend/insgraph/src/modules.ts`：模块注册表与 `modules.enabled` 开关骨架。
@@ -47,7 +47,7 @@
 
 - `createId(): string`、`isPublicId(s: string): boolean`。
 - `withTransaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>`。
-- `migrate(): Promise<void>`：advisory lock + `v3_schema_migrations(version, checksum, applied_at)`，按文件名顺序执行缺失的 `v3.*.sql`；checksum 不一致失败。由 CLI 调用，服务启动只校验版本。
+- `migrate(): Promise<void>`：advisory lock + `v3_schema_migrations(version, checksum, applied_at)`，按文件名顺序执行缺失的 `v3.*.sql`；checksum 不一致失败。服务启动、监听前自动调用；没有独立 CLI 命令。
 - 模块模板：`packages/modules/<domain>/src/{domain,application,infrastructure,interfaces}/` + `src/index.ts` 公开边界。
 
 **验收**
@@ -106,9 +106,8 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 **产出**
 
 - `database/migrations/v3.0_0001__create_core.sql`：`organizations`、`users`、`api_keys`、`knowledge_workspaces`、`knowledge_spaces`、`space_grants`、`audit_logs`。
-- `packages/modules/identity/`：用户、org、API Key、`whoami` / `introspect`。
-- `packages/modules/organization/`、`workspace/`、`knowledge-space/`：三级归属与成员。
-- `packages/modules/audit/`：追加写、按资源/人/时间查询、脱敏。
+- `packages/modules/tenancy/`：用户、org、API Key、`whoami` / `introspect`，以及 org → workspace → space 三级归属与成员。
+- `audit_logs` 表本批建；`audit` 包与查询接口后置到第 7 条接入审计时（模块索引定 v1 可后置）。
 - `backend/corekg/src/modules.ts` 装配。
 
 **接口 / 契约**
@@ -124,7 +123,7 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 | POST | `/v3/spaces/{id}/grants` | 跨空间授权 |
 | GET | `/v3/audit-logs`、`/v3/audit-logs/{id}` | 审计查询 |
 
-- `api_key_scopes(key_id, space_id, action)` 唯一 `uk_key_scopes(key_id, space_id, action)`。
+- `api_key_scopes(key_id, space_id, action)` 唯一 `uk_api_key_scopes(key_id, space_id, action)`。
 - `knowledge_spaces` 不带 `forest_id`：新项目没有兼容列。
 - 空间归档 `status='archived'`，检索默认排除。
 - `audit_logs` 只追加；破坏性操作的审计与业务写同事务。
@@ -185,7 +184,7 @@ VisibleIDs(subject: Subject, spaceIds: number[], action: AclAction, resourceType
 **产出**
 
 - `database/migrations/v3.0_0003__create_jobs_events.sql`：`jobs`、`outbox_events`、`event_consumers`。
-- `packages/modules/job/`：提交、领取、心跳/租约、重试、取消、死信。
+- `packages/framework/src/jobs/`：提交、领取、心跳/租约、重试、取消、死信；DB 队列适配在 `packages/integrations`。
 - `packages/framework/src/event-bus/`：Outbox Publisher（200ms 轮询）、进程内消费者、位点重放。
 - `packages/contracts/src/events/`：事件信封与类型清单。
 
@@ -199,7 +198,7 @@ VisibleIDs(subject: Subject, spaceIds: number[], action: AclAction, resourceType
 | GET | `/internal/v3/jobs/dead-letters` | 死信列表 |
 
 - 状态机：`pending → running → succeeded | failed → retrying → dead_letter`，允许 `canceled`。
-- 队列：`parse / index / extract / project / source_sync`；各自并发上限与超时（解析 30min、索引 10min、同步 30min）。
+- 队列：`parse / index / extract / source_sync`；各自并发上限与超时（解析 30min、索引 10min、同步 30min）。ES / 图投影适配器启用后再加 `project`。
 - 领取：`SELECT ... FOR UPDATE SKIP LOCKED`；租约超时回收。
 - 事件信封：`event_id, event_type, event_version, aggregate_id, aggregate_version, org_id, space_id, occurred_at, trace_id, payload`。
 - 事件类型唯一权威清单见 `docs/design/V3_1.6_事件.md`；只允许新增可选字段，删改语义必须升 `event_version`。每个事件在 `packages/contracts/src/events/` 有 Zod schema + 样例，生产端写 outbox 前校验，消费端解析失败进死信。
@@ -261,8 +260,9 @@ Rerank(req: { profileId: number; query: string; documents: string[]; topN: numbe
 
 **产出**
 
-- `database/migrations/v3.0_0005__create_documents.sql`：`documents`、`document_versions`、`document_nodes`、`evidences` 外键。
+- `database/migrations/v3.0_0005__create_documents.sql`：`documents`、`document_versions`、`document_nodes`、`evidences`、`evidence_links`。
 - `packages/modules/document/`：创建、版本上传、`SwitchCurrent`、软删、`Purge`。
+- `packages/modules/evidence/`：写入、失效（`content_hash` 去重与每日校验在第 10 条补齐）。
 - 对象存储写入走 `packages/integrations/object-storage`。
 
 **接口 / 契约**
@@ -318,16 +318,19 @@ Rerank(req: { profileId: number; query: string; documents: string[]; topN: numbe
 ```ts
 interface SourceConnector {
   readonly type: SourceType
-  validate(config: unknown): void
-  list(cursor: string | null): Promise<{ items: ExternalItem[]; nextCursor: string | null }>
-  fetch(item: ExternalItem): Promise<{ bytes: Buffer; mime: string; hash: string }>
+  validateConfig(config: unknown): void
+  list(input: { config: unknown; cursor: unknown; limit: number }):
+    Promise<{ items: ExternalItem[]; nextCursor: unknown; exhausted: boolean }>
+  fetch(item: ExternalItem): Promise<{ bytes: Buffer; mime: string; revision?: string }>
 }
+
+type ExternalItem = { externalId: string; title: string; revision?: string; deleted?: boolean }
 ```
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST/GET | `/v3/sources` | 创建/列表 |
-| GET/DELETE | `/v3/sources/{id}` | 详情/删除 |
+| GET/PATCH/DELETE | `/v3/sources/{id}` | 详情/修改/删除 |
 | POST | `/v3/sources/{id}/sync` | 手动同步，返回 job |
 | GET | `/v3/sources/{id}/records` | 同步记录 |
 
@@ -369,7 +372,7 @@ interface SourceConnector {
 **产出**
 
 - `backend/workers/pipeline/`：保留 MinerU/PDF 与纯文本解析，输出 `ir_version=1.0` 的 IR。
-- `packages/modules/parser/`：Parser Router、Parser Registry、IR Schema 与校验、`parse.Enqueue`。
+- `packages/modules/processing/`：Parser Router、Parser Registry、IR Schema 与校验、`parse.Enqueue`。
 - `packages/contracts/src/ir/`：IR JSON Schema。
 - `database/migrations/`：不需要新表，使用 `document_versions.parser_version`。
 
@@ -393,7 +396,7 @@ interface SourceConnector {
 
 ---
 
-### 第 10 条 Passage、索引与证据
+### 第 10 条 Passage 与索引
 
 **目标**：Passage 作为检索基本单位；向量空间可版本化；证据随 Passage 写入。
 
@@ -401,9 +404,9 @@ interface SourceConnector {
 
 **产出**
 
-- `database/migrations/v3.0_0007__create_passages_chunks.sql`：`passages`、`chunks`、`chunk_vectors`（可选）、`evidences`、`evidence_links`。
-- `packages/modules/indexing/`：分节、确定性切块、`IndexBackend` Port、PG 实现、`Build`、`InvalidateVersion`。
-- `packages/modules/evidence/`：写入、`content_hash` 去重、失效、每日校验。
+- `database/migrations/v3.0_0007__create_passages_chunks.sql`：`passages`、`chunks`、`chunk_vectors`（可选），并补 `evidences.passage_id` 外键。
+- `packages/modules/passage/`：分节、确定性切块、`IndexBackend` Port、PG 实现、`Build`、`InvalidateVersion`。
+- `packages/modules/evidence/` 补齐 `content_hash` 去重与每日校验。
 - `reembed` 不是 CLI：提交 `job_type='reembed'` 的内部任务（第 5 条 `jobs`），Worker 按 profile 分批补齐。
 
 **接口 / 契约**
@@ -598,7 +601,7 @@ interface IndexBackend {
 **产出**
 
 - `packages/framework/src/http/plugins/`：鉴权、限流、配额、日志、trace。
-- `packages/integrations/redis/`：令牌桶。
+- `packages/framework` 的 PG `cache_entries`：令牌桶（Redis 后置适配器）。
 - `database/migrations/v3.0_0009__create_client_gateway.sql`：`api_call_logs`、`api_quotas`。
 - 路由：`/v3` → 新服务；旧路径 → 第 14 条。
 
@@ -667,16 +670,16 @@ interface IndexBackend {
 
 - `deployment/build/`：`corekg`、`insgraph`、`workers/ts`、`workers/pipeline`、`web` 镜像（无独立 migrate 镜像）。
 - `backend/workers/ts/src/main.ts`：按队列启动消费者。
-- `backend/cli/corekg`：`migrate` 命令，调用 `packages/framework/src/db/migrate`。
-- `packages/framework/src/db/migrate`：advisory lock + `v3_schema_migrations(version, checksum)` 检查并执行缺失脚本；由 CLI 调用，服务启动只校验版本。
+- `backend/cli/corekg`：运维与调试命令，不执行迁移。
+- `packages/framework/src/db/migrate`：advisory lock + `v3_schema_migrations(version, checksum)` 检查并执行缺失脚本；服务启动、监听前自动调用。
 - `packages/framework/src/config`：`modules.enabled`、`worker.queues`、`BOOTSTRAP_*`。
 - `deployment/env/`：PG + MinIO；Redis / ES / NATS 可选，不阻塞启动。
 
 **接口 / 契约**
 
 - 模块开关：`modules.enabled: [content, retrieval, semantic]`；只允许预置组合。
-- Worker 队列：`parse / index / extract / project / source_sync`。
-- 迁移由 CI/CD 调一次性 `migrate`，不是常驻服务，也没有 `keinit` CLI；API/Worker 启动只校验版本，不一致拒绝启动。
+- Worker 队列：`parse / index / extract / source_sync`（ES / 图投影适配器启用后再加 `project`）。
+- 迁移由 API / Worker 启动自动执行，不是独立服务也不是 CLI 命令；多副本由 advisory lock 串行化，失败拒绝启动。
 - 空库首次启动按 `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_API_KEY` 做幂等 seed；未设置就跳过。
 - PG 必须预装 `vector` 与 `pg_trgm`；缺 `vector` 降级、缺 `pg_trgm` 直接失败。
 - 灰度按 space/租户切新检索；回滚切配置，保留旧镜像。

@@ -2,15 +2,20 @@
 
 - 状态：现行，迁移规则的唯一出处
 - 适用范围：`database/migrations/`
-- 实现：`packages/framework/src/db/migrate.ts`（discover / run），由 CLI `migrate` 调用
+- 实现：`packages/framework/src/db/migrate.ts`（discover / run），由服务启动自动调用
+
+## 执行
+
+- 服务启动时、开始监听前自动执行缺失迁移（API / Worker，设置了 `DATABASE_URL` 时）；没有独立 `migrate` 命令。
+- 多副本同时启动由 `pg_advisory_lock(hashtext('v3_schema'))` 串行化：先到者执行，后到者等待并跳过已应用记录。
+- 已应用脚本只校验 checksum；不一致、脚本语法错误或 DDL 失败都让本次启动失败，不进入半可用状态。
+- 迁移脚本随镜像发布，运行时只读；运行账号需要目标 database 的 DDL 权限。
+- 回滚靠备份或前滚修复，不做 down migration。
 
 ## 基本规则
 
 - **forward-only**：已发布的脚本不修改、不回滚；变更一律新增脚本。
 - 每个脚本在**一个事务**内执行，DDL 与 `v3_schema_migrations` 记录同事务提交。
-- 已应用脚本只校验 checksum；不一致直接失败，并给出脚本名。
-- 并发由 `pg_advisory_lock(hashtext('v3_schema'))` 串行化。
-- 不做 down migration；回滚靠备份或前滚修复。
 
 ## 数据库与记录表
 
@@ -47,7 +52,7 @@ v3.<minor>_<seq>__<action>.sql
 | 枚举 | 只追加值，不复用、不删除；消费端必须容忍未知值 |
 | 主键 / 外键 | `bigint` 主键；`public_id`、`org_id`、`space_id` 创建后不可变 |
 | JSONB | 只放扩展属性，带 `schema_version`；核心查询/过滤字段必须是真实列 |
-| 版本化数据 | 文档、Passage、EmbeddingProfile、本体用版本行 + 别名切换，不原地覆盖 |
+| 版本化数据 | 文档、Passage、`model_profiles(scene='embedding')`、本体用版本行 + 别名切换，不原地覆盖 |
 | 索引 | 大表先 `CREATE INDEX CONCURRENTLY`，再 `ALTER TABLE ... VALIDATE`；单独事务，不能与其它语句混在一个脚本里 |
 
 ## 权限与命名

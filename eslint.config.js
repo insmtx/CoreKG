@@ -172,6 +172,7 @@ export default tseslint.config(
                     "module-application",
                     "module-infrastructure",
                     "module-interfaces",
+                    "backend",
                   ],
                 },
               },

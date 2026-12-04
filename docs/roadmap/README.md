@@ -3,6 +3,8 @@
 **项目定位：企业级知识基础设施（Enterprise Knowledge Infrastructure）**
 
 > 技术栈：TypeScript + Singer Framework。文中 `apps/`、`.go`、`go test` 等仅指 V2 旧实现，作为行为参考。
+>
+> 状态：**目标态能力清单**。v1 所有基础设施先用 PostgreSQL 实现（检索、图、消息、缓存），Elasticsearch / NATS / 独立图库按 `../V3_技术栈.md` 的适配器策略后置。
 
 本文是总览与索引，能力树与实施顺序已拆分为独立文件：
 
