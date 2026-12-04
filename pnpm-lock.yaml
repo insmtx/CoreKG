@@ -225,6 +225,9 @@ importers:
 
   packages/modules/document:
     dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework

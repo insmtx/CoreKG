@@ -42,7 +42,7 @@ describe("document domain", () => {
       storageKeyOf({
         orgId: 1,
         spaceId: 2,
-        documentId: 3,
+        documentKey: 3,
         versionNo: 4,
         fileName: "../../etc/passwd",
       }),
@@ -51,7 +51,7 @@ describe("document domain", () => {
       storageKeyOf({
         orgId: 1,
         spaceId: 2,
-        documentId: 3,
+        documentKey: 3,
         versionNo: 4,
         fileName: "C:\\temp\\report.pdf",
       }),
@@ -60,7 +60,7 @@ describe("document domain", () => {
       storageKeyOf({
         orgId: 1,
         spaceId: 2,
-        documentId: 3,
+        documentKey: 3,
         versionNo: 4,
         fileName: "..",
       }),

@@ -75,3 +75,6 @@ export type {
   PutObjectInput,
   PutObjectResult,
 } from "./storage/object-storage.js";
+
+export { writeAuditLog } from "./audit/audit-log.js";
+export type { AuditEntry } from "./audit/audit-log.js";

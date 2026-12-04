@@ -1,0 +1,103 @@
+import type { Transaction } from "kysely";
+import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
+import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
+
+export type Trx = Transaction<Database>;
+
+export interface VersionUpload {
+  actorId: number;
+  mimeType: string;
+  fileName: string;
+  body: Buffer;
+}
+
+export interface CreateDocumentInput extends VersionUpload {
+  orgId: number;
+  spaceId: number;
+  title: string;
+  parentId: number | null;
+}
+
+export interface CreateDocumentResult {
+  document: Document;
+  version: DocumentVersion;
+  created: boolean;
+}
+
+export interface ListDocumentsFilter {
+  parentId?: number | null;
+  q?: string;
+  cursor?: number;
+  limit: number;
+}
+
+export interface DocumentRepository {
+  createDocument(trx: Trx, input: {
+    publicId: string;
+    orgId: number;
+    spaceId: number;
+    sourceId: number | null;
+    title: string;
+    mimeType: string;
+    metadata?: unknown;
+  }): Promise<Document>;
+  createVersion(trx: Trx, input: {
+    publicId: string;
+    orgId: number;
+    spaceId: number;
+    documentId: number;
+    versionNo: number;
+    contentHash: string;
+    size: number;
+    mimeType: string;
+    storageUri: string;
+  }): Promise<DocumentVersion>;
+  findDocumentAnyStatus(orgId: number, spaceId: number, publicId: string): Promise<Document | undefined>;
+  findDocumentById(id: number): Promise<Document | undefined>;
+  listDocuments(spaceId: number, filter: ListDocumentsFilter): Promise<Document[]>;
+  findVersionByHash(documentId: number, contentHash: string): Promise<DocumentVersion | undefined>;
+  findVersionByNo(documentId: number, versionNo: number): Promise<DocumentVersion | undefined>;
+  listVersions(documentId: number): Promise<DocumentVersion[]>;
+  setCurrentVersion(trx: Trx, documentId: number, versionId: number): Promise<{ previousVersionId: number | null }>;
+  markDeleted(trx: Trx, documentId: number, now: Date): Promise<void>;
+  invalidateEvidences(trx: Trx, documentId: number): Promise<number>;
+  storageUris(documentId: number): Promise<string[]>;
+  purge(trx: Trx, documentId: number): Promise<void>;
+  findNodeByName(spaceId: number, parentId: number | null, name: string): Promise<DocumentNode | undefined>;
+  findNode(orgId: number, spaceId: number, publicId: string): Promise<DocumentNode | undefined>;
+  createNode(trx: Trx, input: {
+    publicId: string;
+    orgId: number;
+    spaceId: number;
+    documentId: number | null;
+    parentId: number | null;
+    name: string;
+    isDir: boolean;
+    sort?: number | undefined;
+  }): Promise<DocumentNode>;
+  tree(spaceId: number, parentId: number | null): Promise<DocumentNode[]>;
+  renameNode(trx: Trx, nodeId: number, name: string): Promise<DocumentNode>;
+  moveNode(trx: Trx, nodeId: number, parentId: number | null): Promise<DocumentNode>;
+  isDescendant(spaceId: number, nodeId: number, candidateParentId: number): Promise<boolean>;
+  deleteNode(trx: Trx, nodeId: number, now: Date): Promise<void>;
+}
+
+/** Implemented by the processing module; called after the business transaction commits. */
+export interface ParseEnqueuer {
+  enqueue(input: {
+    orgId: number;
+    spaceId: number;
+    versionId: number;
+    mimeType: string;
+    fileName: string;
+  }): Promise<void>;
+}
+
+export interface DocumentServiceDeps {
+  db: Db;
+  repository: DocumentRepository;
+  storage: ObjectStoragePort;
+  outbox: OutboxWriter;
+  parseQueue: ParseEnqueuer;
+  now?: () => Date;
+}

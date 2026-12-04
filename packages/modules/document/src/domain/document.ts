@@ -90,12 +90,12 @@ export function nextVersionNo(existing: readonly number[]): number {
 export function storageKeyOf(input: {
   orgId: number;
   spaceId: number;
-  documentId: number;
+  documentKey: number | string;
   versionNo: number;
   fileName: string;
 }): string {
   const name = safeFileName(input.fileName);
-  return `org/${input.orgId}/space/${input.spaceId}/documents/${input.documentId}/v${input.versionNo}/${name}`;
+  return `org/${input.orgId}/space/${input.spaceId}/documents/${input.documentKey}/v${input.versionNo}/${name}`;
 }
 
 function safeFileName(fileName: string): string {
