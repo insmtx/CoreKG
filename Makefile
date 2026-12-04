@@ -38,7 +38,7 @@ demo:
 	node --env-file=deployment/demo/.env deployment/demo/seed-model.mjs
 
 down:
-	$(COMPOSE) -f deployment/env/docker-compose.yml down
+	$(COMPOSE) -f deployment/env/docker-compose.yml down --remove-orphans
 
 docker-build:
 	$(CONTAINER) build -f deployment/build/corekg.Dockerfile --build-arg RUNTIME_IMAGE=$(RUNTIME_IMAGE) -t $(IMAGE_PREFIX)/corekg:$(VERSION) .
