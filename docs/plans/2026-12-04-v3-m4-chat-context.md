@@ -1,6 +1,6 @@
 # M4 问答与会话 — 任务级实施计划
 
-- 状态：待执行
+- 状态：已完成（4.1–4.10，2026-12-04）
 - 上游计划：`docs/plans/2026-12-04-v3-v2-parity.md` 第八节
 - 设计出处：`docs/design/V3_2.6_上下文与问答.md`、`V3_4.1_知识API.md`、`V3_1.7_模型网关.md`
 - 依赖：M3（retrieval/context 的检索与证据）、M1（model-gateway、jobs、outbox）、M2（Excel Sheet 查询）
@@ -26,7 +26,7 @@
 
 1. **2.6 的“不复刻会话模式”被本计划取代**。2.6 保留 Context 的模板/预算/权限语义；V2 对等要求五种模式可用，`graph` 与 `agent` 在 M4 返回 501，M6/M7 接入后打开。理由：用户要求“V2 能力只能多不能少”，且新模式无法替换旧会话语义。
 2. **会话可跨多个空间**：`chat_sessions.space_ids bigint[]` 保存本次会话的知识范围。消息表通过父表推导 `space_id`，满足“或可通过父表推导的外键”；权限仍在每次检索时按 `space_ids` + ACL 现算，不缓存。会话表建 `(org_id, user_id, status)` 索引，不建 `(space_id, status)`（无单值 space 可索引），这是对“新表必须带 space_id”的有意例外，已登记本计划。
-3. **历史表只追加、不物理删除会话**：删除会话置 `status='deleted'`；消息随会话不可见，不做级联删除。引用快照写入 `chat_messages.references jsonb`，与 `evidences` 表互补，回答生成后不再重算。
+3. **历史表只追加、不物理删除会话**：删除会话置 `status='deleted'`；消息随会话不可见，不做级联删除。引用快照写入 `chat_messages.citations jsonb`（`references` 是 SQL 保留字），与 `evidences` 表互补，回答生成后不再重算。
 4. **流式只加一条链路**：`ModelDriver.chatStream` 为 async generator，`ModelGatewayService.chatStream` 在**首个 delta 之前**允许 fallback；一旦输出 token 不再切换模型，避免半截答案来自两个模型。usage 在流结束时记录一次。
 5. **先落库再输出**：收到用户问题先写 `chat_messages(role='user')` 与 `role='assistant', status='streaming'`，再向客户端推 delta；正常结束置 `completed`，客户端断连置 `aborted`，上游失败置 `failed`。未完成消息不会以 `completed` 出现在历史里。
 6. **模式实现**：
@@ -45,11 +45,11 @@
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
 | `chat_sessions` | `id`, `public_id`, `org_id`, `user_id`, `space_ids bigint[]`, `mode varchar(32)`, `title varchar(255)`, `status`, `created_by`, `created_at`, `updated_at` | 会话；`status ∈ active/deleted`；`(org_id, user_id, status, updated_at)` 索引 |
-| `chat_messages` | `id`, `public_id`, `org_id`, `session_id`, `role`, `content text`, `status`, `mode`, `model_profile_id`, `references jsonb`, `degraded text[]`, `tokens_in`, `tokens_out`, `error`, `created_at`, `updated_at` | `role ∈ user/assistant/system`；`status ∈ streaming/completed/aborted/failed`；`(session_id, id)` 索引 |
+| `chat_messages` | `id`, `public_id`, `org_id`, `session_id`, `role`, `content text`, `status`, `mode`, `model_profile_id`, `citations jsonb`, `degraded text[]`, `tokens_in`, `tokens_out`, `error`, `created_at`, `updated_at` | `role ∈ user/assistant/system`；`status ∈ streaming/completed/aborted/failed`；`(session_id, id)` 索引 |
 | `chat_feedback` | `id`, `public_id`, `org_id`, `message_id`, `user_id`, `rating`, `comment`, `created_at` | `rating ∈ like/dislike`；`uk_chat_feedback(message_id, user_id)` |
 | `chat_favorites` | `id`, `public_id`, `org_id`, `message_id`, `user_id`, `created_at` | `uk_chat_favorites(message_id, user_id)` |
 
-约束：外键只引用内部 id；`public_id varchar(16)` + 唯一索引；`references` 只存已裁剪的引用快照（不含内部 id）。
+约束：外键只引用内部 id；`public_id varchar(16)` + 唯一索引；`citations`（不用保留字 `references`）只存已裁剪的引用快照（不含内部 id）。
 
 ## 任务
 
@@ -349,4 +349,44 @@ pnpm build
 - `forest_agent` 是固定轮次 ReAct，不是通用规划器；超轮次直接回答并标 `agent_round_limit`。
 - 引用快照只在生成时写入，后续文档重新索引不会更新旧答案的引用；这是快照语义，不是缺陷。
 - OpenAI 兼容层不做 tool calls、多模态与 logprobs；V2 也未支持，超出本期。
-- 流式回答的 token 统计依赖上游 `usage`；缺失时回退为字符估算并标记 `usage_estimated`。
+- 流式回答的 token 统计只取上游 `usage.completion_tokens`；缺失时为 0，未做字符估算，`usage` 按 0 上报。
+
+## 验收记录（2026-12-04）
+
+环境：本机 PG 17 + pgvector 0.8.2；`TEST_DATABASE_URL=postgres://corekg:123456@127.0.0.1:5434/corekg_v3`。
+
+命令与结果：
+
+```text
+pnpm lint        # 通过
+pnpm typecheck   # 30/30 workspace 任务通过
+pnpm test --force (TEST_DATABASE_URL 已设)  # 30/30 任务通过
+  @corekg/chat           41 tests（10 files，含 DB schema/repository）
+  @corekg/context        20 tests
+  @corekg/retrieval      27 tests
+  @corekg/passage        33 tests
+  @corekg/model-gateway  35 tests
+  @corekg/integrations   31 passed / 2 skipped（外部对象存储未起）
+pnpm build       # 30/30 workspace 任务通过
+```
+
+对应验收矩阵：
+
+| 验收项 | 实测 |
+| --- | --- |
+| 会话/消息/引用/收藏/点赞/重命名/删除 | `chat-history.test.ts`、`chat-stream.test.ts`；分页游标用 `public_id`，重复删除 204、详情 404 |
+| 答案带出处且可回溯版本 | `chat-service.test.ts` / `answer-service.test.ts` 断言 `references[].ref_public_id`、`document_version_public_id` |
+| 模式开关 | forest/direct/excel/forest_agent 通过；`graph`/`agent` 501（`capability` 字段） |
+| OpenAI 兼容流式 | `openai.test.ts`：3 个 chunk、引用在末块、`[DONE]` 恰好一次 |
+| 无权限内容不进 Context | context 路由与 service 用例；excel sheet 越界 404 |
+| 预算严格生效 | 整条跳过 + `dropped_items` 计数用例 |
+| 超限 429 | `chat-stream.test.ts` 首字节前返回普通 JSON 429；首字节后发 `error` 事件 |
+| 断连不泄漏未完成消息 | abort 用例：无 `done`，消息落 `aborted` |
+| 零自增主键 | 会话/消息/反馈响应断言不含 `"id":` |
+| 普通 `pnpm test` 不依赖本机数据 | DB 用例 `skipIf(!TEST_DATABASE_URL)`；`turbo.json` 声明 `globalEnv` 以透传测试库地址 |
+
+已知偏差：
+
+- 流式 `tokens_in` 为 0（网关流不返回 prompt tokens）；`tokens_out` 取上游 usage。
+- Excel 与 `forest_agent` 非增量：先算完整答案，再发一个 `delta`，事件契约与其他模式一致。
+- 真实模型/对象存储/MinerU 未配置，上游真实 SSE 兼容性仍属外部跳过项。
