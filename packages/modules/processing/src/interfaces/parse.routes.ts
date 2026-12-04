@@ -1,0 +1,108 @@
+import { timingSafeEqual } from "node:crypto";
+import { AppError, type AppServer } from "@corekg/framework";
+import type { FastifyRequest } from "fastify";
+import type { ParseService } from "../application/parse-service.js";
+
+export interface ParseRouteDeps {
+  service: ParseService;
+  token: string;
+}
+
+const IR_BODY_LIMIT = 64 * 1024 * 1024;
+
+export function registerParseRoutes(app: AppServer, deps: ParseRouteDeps): void {
+  const internal = async (request: FastifyRequest): Promise<void> => {
+    const header = request.headers["x-internal-token"];
+    const value = typeof header === "string" ? header : "";
+    if (!sameToken(value, deps.token)) {
+      throw new AppError("unauthenticated", 401, "unauthenticated");
+    }
+  };
+
+  app.post(
+    "/internal/v3/pipeline/tasks/claim",
+    { preHandler: internal },
+    async (request) => {
+      const body = objectOf(request.body);
+      const tasks = await deps.service.claim({
+        workerId: requiredString(body, "worker_id"),
+        limit: requiredInteger(body, "limit"),
+      });
+      return { items: tasks };
+    },
+  );
+
+  app.get(
+    "/internal/v3/pipeline/tasks/:id/source",
+    { preHandler: internal },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const query = objectOf(request.query);
+      const source = await deps.service.source(id, requiredString(query, "worker_id"));
+      return reply
+        .type(source.mimeType === "" ? "application/octet-stream" : source.mimeType)
+        .header("content-disposition", `attachment; filename="${safeFileName(source.fileName)}"`)
+        .send(source.bytes);
+    },
+  );
+
+  app.post(
+    "/internal/v3/pipeline/tasks/:id/complete",
+    { preHandler: internal, bodyLimit: IR_BODY_LIMIT },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = objectOf(request.body);
+      await deps.service.complete(id, requiredString(body, "worker_id"), body.ir);
+      return { ok: true };
+    },
+  );
+
+  app.post(
+    "/internal/v3/pipeline/tasks/:id/fail",
+    { preHandler: internal },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = objectOf(request.body);
+      await deps.service.fail(
+        id,
+        requiredString(body, "worker_id"),
+        requiredString(body, "error"),
+      );
+      return { ok: true };
+    },
+  );
+}
+
+function safeFileName(name: string): string {
+  return name.replaceAll(/["\r\n\\]/g, "_").slice(0, 200);
+}
+
+function sameToken(value: string, expected: string): boolean {
+  const a = Buffer.from(value);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function objectOf(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return value as Record<string, unknown>;
+}
+
+function requiredString(body: Record<string, unknown>, key: string): string {
+  const value = body[key];
+  if (typeof value !== "string" || value === "") {
+    throw new AppError("invalid_argument", 400, `${key}_required`);
+  }
+  return value;
+}
+
+function requiredInteger(body: Record<string, unknown>, key: string): number {
+  const value = body[key];
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new AppError("invalid_argument", 400, `${key}_required`);
+  }
+  return parsed;
+}

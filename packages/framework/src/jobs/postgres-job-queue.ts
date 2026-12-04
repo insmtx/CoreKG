@@ -108,7 +108,7 @@ export class PostgresJobQueue implements JobQueue {
       update jobs set
         status = 'running', attempts = attempts + 1, locked_at = now(),
         locked_by = ${input.workerId},
-        lease_expires_at = now() + (${this.leaseMs} * interval '1 millisecond'),
+        lease_expires_at = now() + (${Math.min(Math.max(input.leaseMs ?? this.leaseMs, 60_000), 7_200_000)} * interval '1 millisecond'),
         updated_at = now()
       where id in (
         select id from jobs

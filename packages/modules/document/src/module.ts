@@ -22,8 +22,7 @@ export interface DocumentModuleDeps {
   authenticator: DocumentAuthenticator | ((db: Db) => DocumentAuthenticator);
   spaces: SpaceDirectoryLike | ((db: Db) => SpaceDirectoryLike);
   authorizer: AuthorizerLike | ((db: Db) => AuthorizerLike);
-  /** Wired by the processing module in 2.7; uploads parse nothing until then. */
-  parseQueue?: ParseEnqueuer;
+  parseQueue?: ParseEnqueuer | ((db: Db) => ParseEnqueuer);
   env?: NodeJS.ProcessEnv;
 }
 
@@ -51,8 +50,10 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
           repository: new PostgresDocumentRepository(context.db),
           storage: deps.storage,
           outbox: new PostgresOutboxWriter(),
-          // shortcut: no parse queue before 2.7; tasks 2.7 wires the processing module.
-          parseQueue: deps.parseQueue ?? { enqueue: async () => {} },
+          parseQueue:
+            deps.parseQueue === undefined
+              ? { enqueue: async () => {} }
+              : resolve(deps.parseQueue, context.db),
         }),
         authenticator: resolve(deps.authenticator, context.db),
         spaces: resolve(deps.spaces, context.db),

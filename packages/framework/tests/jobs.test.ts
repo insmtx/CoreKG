@@ -106,6 +106,27 @@ describe.skipIf(!url)("postgres job runtime", () => {
     expect(recovered!.lockedBy).toBe("w2");
   });
 
+  it("honours a per-claim lease override and clamps it", async () => {
+    await queue.submit({ queue: "parse", jobType: "parse.document" });
+    const [claimed] = await queue.claim({
+      queues: ["parse"],
+      workerId: "w1",
+      limit: 1,
+      leaseMs: 30 * 60 * 1000,
+    });
+    const remaining = claimed!.leaseExpiresAt!.getTime() - Date.now();
+    expect(remaining).toBeGreaterThan(25 * 60 * 1000);
+
+    await sql`update jobs set status = 'pending', lease_expires_at = null where id = ${claimed!.id}`.execute(db);
+    const [clamped] = await queue.claim({
+      queues: ["parse"],
+      workerId: "w1",
+      limit: 1,
+      leaseMs: 10 * 60 * 60 * 1000,
+    });
+    expect(clamped!.leaseExpiresAt!.getTime() - Date.now()).toBeLessThan(2 * 60 * 60 * 1000);
+  });
+
   it("backs off retries and dead-letters above max attempts", async () => {
     const backoff = await queue.submit({ queue: "parse", jobType: "parse.document", maxAttempts: 3 });
     await queue.claim({ queues: ["parse"], workerId: "w1", limit: 1 });

@@ -59,6 +59,8 @@ export interface ClaimJobsInput {
   queues: string[];
   workerId: string;
   limit: number;
+  /** Lease override for long jobs; defaults to the queue option (30s). */
+  leaseMs?: number;
 }
 
 export interface DeadLettersInput {

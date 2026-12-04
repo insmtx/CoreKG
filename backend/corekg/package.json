@@ -14,6 +14,7 @@
     "@corekg/framework": "workspace:*",
     "@corekg/integrations": "workspace:*",
     "@corekg/model-gateway": "workspace:*",
+    "@corekg/processing": "workspace:*",
     "@corekg/permission": "workspace:*",
     "@corekg/tenancy": "workspace:*"
   },

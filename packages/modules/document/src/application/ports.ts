@@ -98,7 +98,7 @@ export interface ParseEnqueuer {
     versionId: number;
     mimeType: string;
     fileName: string;
-  }): Promise<void>;
+  }): Promise<unknown>;
 }
 
 export interface DocumentServiceDeps {
