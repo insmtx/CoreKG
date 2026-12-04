@@ -172,6 +172,10 @@ export class PostgresOrganizationRepository implements OrganizationRepository {
     }
   }
 
+  async lockBootstrap(): Promise<void> {
+    await sql`select pg_advisory_xact_lock(hashtext('v3_bootstrap'))`.execute(this.db);
+  }
+
   async hasOrganizations(): Promise<boolean> {
     const result = await sql<{ present: boolean }>`
       select exists(select 1 from organizations) as present

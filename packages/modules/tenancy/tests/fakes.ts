@@ -33,6 +33,7 @@ export interface Fakes {
   loginSettings: LoginSettingRepository;
   sentEmails: Array<{ email: string; code: string }>;
   sentSms: Array<{ phone: string; code: string }>;
+  countOrganizations(): number;
   created: {
     user?: User;
     org?: Organization;
@@ -308,6 +309,7 @@ export function createFakes(): Fakes {
     async hasOrganizations() {
       return organizations.size > 0;
     },
+    async lockBootstrap() {},
   };
 
   const auth: AuthRepository = {
@@ -592,6 +594,7 @@ export function createFakes(): Fakes {
             identity,
             organizations: organizationRepository,
             auth,
+            loginSettings: loginSettingRepository,
             workspaces,
           }),
       },
@@ -603,5 +606,6 @@ export function createFakes(): Fakes {
     sentEmails,
     sentSms,
     created,
+    countOrganizations: () => organizations.size,
   };
 }

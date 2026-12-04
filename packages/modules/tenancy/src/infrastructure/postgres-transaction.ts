@@ -2,6 +2,7 @@ import { withTransaction, type Db } from "@corekg/framework";
 import type { TransactionManager, TransactionScope } from "../application/ports/transaction.js";
 import { PostgresAuthRepository } from "./postgres-auth.repository.js";
 import { PostgresIdentityRepository } from "./postgres-identity.repository.js";
+import { PostgresLoginSettingRepository } from "./postgres-login-setting.repository.js";
 import { PostgresOrganizationRepository } from "./postgres-organization.repository.js";
 import { PostgresTenancyRepository } from "./postgres-tenancy.repository.js";
 
@@ -16,6 +17,7 @@ export class PostgresTransactionManager implements TransactionManager {
         identity: new PostgresIdentityRepository(trx),
         organizations: new PostgresOrganizationRepository(trx),
         auth: new PostgresAuthRepository(trx),
+        loginSettings: new PostgresLoginSettingRepository(trx),
         workspaces: { createWorkspace: (orgId, name) => tenancy.createWorkspace(orgId, name) },
       });
     });

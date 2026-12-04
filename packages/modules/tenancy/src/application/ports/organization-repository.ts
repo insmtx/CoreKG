@@ -33,4 +33,6 @@ export interface OrganizationRepository {
   ): Promise<Department>;
   setEmployeeDepartments(employeeId: Id, departmentIds: Id[]): Promise<void>;
   hasOrganizations(): Promise<boolean>;
+  /** Serializes concurrent first-run initialization inside the current transaction. */
+  lockBootstrap(): Promise<void>;
 }
