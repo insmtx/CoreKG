@@ -1,12 +1,27 @@
-import type { Db, JobHandler } from "@corekg/framework";
+import type { ConsumerRegistry, Db, JobHandler } from "@corekg/framework";
 import { createDocumentIngest } from "@corekg/document";
-import { createObjectStorage, createSourceConnectors } from "@corekg/integrations";
+import { createPassageEvidenceWriter } from "@corekg/evidence";
+import {
+  createObjectStorage,
+  createSourceConnectors,
+  OpenAiCompatibleDriver,
+} from "@corekg/integrations";
+import { createModelGatewayServices } from "@corekg/model-gateway";
 import { PARSE_EXCEL_JOB_TYPE, createParseEnqueuer } from "@corekg/processing";
+import { createPassageServices, INDEX_JOB_TYPE, REEMBED_JOB_TYPE, registerPassageConsumers } from "@corekg/passage";
 import { createSourceSyncService, SYNC_JOB_TYPE } from "@corekg/source";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
+export interface WorkerComponents {
+  handlers: Record<string, JobHandler>;
+  /** Registers outbox consumers; called before the publisher starts. */
+  registerConsumers(registry: ConsumerRegistry): void;
+  start(): void;
+  close(): Promise<void>;
+}
+
 /** Job handlers need the module db, so they are built after startup connects. */
-export function createHandlers(db: Db): Record<string, JobHandler> {
+export function createWorkerComponents(db: Db): WorkerComponents {
   const storage = createObjectStorage();
   const documents = createDocumentIngest({
     db,
@@ -14,8 +29,18 @@ export function createHandlers(db: Db): Record<string, JobHandler> {
     parseQueue: createParseEnqueuer(db, { storage }),
   });
   const sync = createSourceSyncService(db, documents, createSourceConnectors());
+  const gateway = createModelGatewayServices(db, {
+    driver: new OpenAiCompatibleDriver(),
+  });
+  const passage = createPassageServices({
+    db,
+    storage,
+    documents,
+    gateway: gateway.gateway,
+    evidence: createPassageEvidenceWriter(db),
+  });
 
-  return {
+  const handlers: Record<string, JobHandler> = {
     [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage),
     [SYNC_JOB_TYPE]: async (job) => {
       const payload = job.payload as { syncRecordId?: number };
@@ -23,6 +48,46 @@ export function createHandlers(db: Db): Record<string, JobHandler> {
         throw new Error("sync_record_id_required");
       }
       await sync.run(payload.syncRecordId as number);
+    },
+    [INDEX_JOB_TYPE]: async (job) => {
+      const payload = job.payload as { versionId?: number; actorId?: number };
+      if (!Number.isInteger(payload.versionId)) {
+        throw new Error("version_id_required");
+      }
+      await passage.service.buildVersion({
+        versionId: payload.versionId as number,
+        actorId: Number.isInteger(payload.actorId) ? (payload.actorId as number) : 0,
+      });
+    },
+    [REEMBED_JOB_TYPE]: async (job) => {
+      const payload = job.payload as { orgId?: number; profileId?: number };
+      if (!Number.isInteger(payload.orgId) || !Number.isInteger(payload.profileId)) {
+        throw new Error("org_id_and_profile_id_required");
+      }
+      // One batch may leave more candidates; stop when a pass embeds nothing
+      // so permanently failed rows cannot spin the job.
+      for (let pass = 0; pass < 20; pass += 1) {
+        const result = await passage.service.reembed({
+          orgId: payload.orgId as number,
+          profileId: payload.profileId as number,
+        });
+        if (result.embedded === 0) {
+          return;
+        }
+      }
+    },
+  };
+
+  return {
+    handlers,
+    registerConsumers(registry) {
+      registerPassageConsumers(registry, passage.enqueuer);
+    },
+    start() {
+      gateway.usage.start();
+    },
+    async close() {
+      await gateway.usage.stop();
     },
   };
 }

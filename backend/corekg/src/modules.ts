@@ -1,7 +1,8 @@
 import { AppError, type ModuleDefinition } from "@corekg/framework";
 import { createContextModule, createModelChatPort } from "@corekg/context";
-import { createDocumentModule, createExcelQueryPort } from "@corekg/document";
-import { createEvidenceModule } from "@corekg/evidence";
+import { createDocumentModule, createExcelQueryPort, createDocumentIngest } from "@corekg/document";
+import { createEvidenceModule, createPassageEvidenceWriter } from "@corekg/evidence";
+import { createPassageModule } from "@corekg/passage";
 import { createParseEnqueuer, createProcessingModule } from "@corekg/processing";
 import {
   createAliyunSmsSender,
@@ -69,6 +70,23 @@ export const modules: readonly ModuleDefinition[] = [
     onServices: (services) => {
       modelGateway.services = services;
     },
+  }),
+  createPassageModule({
+    storage,
+    documents: (db) =>
+      createDocumentIngest({
+        db,
+        storage,
+        parseQueue: createParseEnqueuer(db, { storage }),
+      }),
+    gateway: () => {
+      const services = modelGateway.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "model_gateway_not_ready");
+      }
+      return services.gateway;
+    },
+    evidence: (db) => createPassageEvidenceWriter(db),
   }),
   createContextModule({
     gateway: () => {

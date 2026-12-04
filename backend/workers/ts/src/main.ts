@@ -11,7 +11,7 @@ import {
   loadServerConfig,
   runMigrations,
 } from "@corekg/framework";
-import { createHandlers } from "./handlers.js";
+import { createWorkerComponents } from "./handlers.js";
 
 const config = loadServerConfig("workers");
 if (config.databaseUrl === undefined) {
@@ -25,7 +25,9 @@ if (existsSync(migrationsDir)) {
   await runMigrations(db, migrationsDir);
 }
 
-const handlers = createHandlers(db);
+const components = createWorkerComponents(db);
+components.start();
+const handlers = components.handlers;
 const queues = (process.env.JOB_QUEUES ?? "default")
   .split(",")
   .map((queue) => queue.trim())
@@ -43,6 +45,7 @@ if (Object.keys(handlers).length > 0) {
 }
 
 const registry = new ConsumerRegistry();
+components.registerConsumers(registry);
 const publisher = new OutboxPublisher({
   db,
   registry,
@@ -60,6 +63,7 @@ async function shutdown(): Promise<void> {
   closing = true;
   await runtime.stop();
   await publisher.stop();
+  await components.close();
   await destroyDb(db);
 }
 

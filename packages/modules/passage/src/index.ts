@@ -12,6 +12,16 @@ export type {
 export { estimateTokens } from "./domain/estimate.js";
 export { buildPassages } from "./application/chunker.js";
 export { PassageService } from "./application/passage-service.js";
+export {
+  INDEX_JOB_TYPE,
+  INDEX_QUEUE,
+  REEMBED_JOB_TYPE,
+  createPassageIndexEnqueuer,
+} from "./application/index-enqueuer.js";
+export type { PassageIndexEnqueuer } from "./application/index-enqueuer.js";
+export { registerPassageConsumers } from "./application/consumers.js";
+export { createPassageModule, createPassageServices } from "./module.js";
+export type { PassageModuleDeps, PassageServices } from "./module.js";
 export { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
 export type {
   BuildResult,

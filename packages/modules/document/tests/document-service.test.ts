@@ -162,6 +162,44 @@ describe.skipIf(!url)("document service", () => {
     expect(versions.rows.map((row) => row.status)).toEqual(["superseded", "active"]);
   });
 
+  it("sets index status and switches versions with the embedding profile", async () => {
+    const created = await service().create(upload("indexed.txt", "searchable"));
+    const before = await sql<{ index_status: string }>`
+      select index_status from document_versions where id = ${created.version.id}
+    `.execute(db);
+    expect(before.rows[0]!.index_status).toBe("pending");
+
+    await service().setIndexStatus({ versionId: created.version.id, status: "indexed" });
+    const switched = await service().switchCurrentVersion({
+      orgId,
+      spaceId,
+      actorId: 0,
+      documentId: created.document.id,
+      versionId: created.version.id,
+      embeddingProfileId: null,
+    });
+    expect(switched.previousVersionId).toBeNull();
+
+    const event = await sql<{ payload: { embedding_profile_id: unknown } }>`
+      select payload from outbox_events
+      where aggregate_id = ${String(created.document.id)} and event_type = 'index.switched'
+    `.execute(db);
+    expect(event.rows[0]!.payload.embedding_profile_id).toBeNull();
+
+    const other = await service().create(upload("other.txt", "other"));
+    await service().setIndexStatus({ versionId: other.version.id, status: "indexed" });
+    await expect(
+      service().switchCurrentVersion({
+        orgId,
+        spaceId,
+        actorId: 0,
+        documentId: created.document.id,
+        versionId: other.version.id,
+        embeddingProfileId: 1,
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
   it("soft deletes idempotently and invalidates evidences", async () => {
     const created = await service().create(upload("delete.txt", "bye"));
     await sql`

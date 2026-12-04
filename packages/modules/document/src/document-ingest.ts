@@ -34,6 +34,20 @@ export interface DocumentIngest {
     actorId: number;
   }): Promise<IngestResult>;
   delete(input: { orgId: number; spaceId: number; publicId: string }): Promise<void>;
+  /** Indexing progress; the passage module owns the caller side. */
+  setIndexStatus(input: {
+    versionId: number;
+    status: "indexing" | "indexed" | "failed";
+    error?: string;
+  }): Promise<void>;
+  switchCurrentVersion(input: {
+    orgId: number;
+    spaceId: number;
+    actorId: number;
+    documentId: number;
+    versionId: number;
+    embeddingProfileId: number | null;
+  }): Promise<{ previousVersionId: number | null }>;
 }
 
 /** Structural port used by source sync; keeps that module off document internals. */
@@ -90,6 +104,12 @@ export function createDocumentIngest(deps: {
     },
     async delete(input) {
       await service.softDelete(input.orgId, input.spaceId, 0, input.publicId);
+    },
+    async setIndexStatus(input) {
+      await service.setIndexStatus(input);
+    },
+    async switchCurrentVersion(input) {
+      return service.switchCurrentVersion(input);
     },
   };
 }

@@ -62,6 +62,9 @@ importers:
       '@corekg/model-gateway':
         specifier: workspace:*
         version: link:../../packages/modules/model-gateway
+      '@corekg/passage':
+        specifier: workspace:*
+        version: link:../../packages/modules/passage
       '@corekg/permission':
         specifier: workspace:*
         version: link:../../packages/modules/permission
@@ -94,12 +97,21 @@ importers:
       '@corekg/document':
         specifier: workspace:*
         version: link:../../../packages/modules/document
+      '@corekg/evidence':
+        specifier: workspace:*
+        version: link:../../../packages/modules/evidence
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../../packages/framework
       '@corekg/integrations':
         specifier: workspace:*
         version: link:../../../packages/integrations
+      '@corekg/model-gateway':
+        specifier: workspace:*
+        version: link:../../../packages/modules/model-gateway
+      '@corekg/passage':
+        specifier: workspace:*
+        version: link:../../../packages/modules/passage
       '@corekg/processing':
         specifier: workspace:*
         version: link:../../../packages/modules/processing
