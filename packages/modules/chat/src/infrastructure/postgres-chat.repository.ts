@@ -142,6 +142,16 @@ export class PostgresChatRepository implements ChatRepository {
     return result.rows[0] === undefined ? undefined : sessionOf(result.rows[0]);
   }
 
+  async findByPublicIdIncludingDeleted(
+    orgId: number,
+    publicId: string,
+  ): Promise<ChatSession | undefined> {
+    const result = await sql<SessionRow>`
+      select * from chat_sessions where public_id = ${publicId} and org_id = ${orgId}
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : sessionOf(result.rows[0]);
+  }
+
   async listSessions(input: {
     orgId: number;
     userId: number;

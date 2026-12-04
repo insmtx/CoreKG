@@ -89,6 +89,9 @@ describe.skipIf(!url)("chat repository", () => {
     expect(await repo.updateSession(orgId, userId, first.id, { status: "deleted" })).toBe(true);
     expect(await repo.findSession(orgId, first.id)).toBeUndefined();
     expect(await repo.findSessionByPublicId(orgId, first.publicId)).toBeUndefined();
+    expect(
+      (await repo.findByPublicIdIncludingDeleted(orgId, first.publicId))?.status,
+    ).toBe("deleted");
 
     const remaining = await repo.listSessions({ orgId, userId, limit: 1 });
     expect(remaining.map((item) => item.id)).toEqual([second.id]);

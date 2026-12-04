@@ -61,6 +61,15 @@ export class FakeChatRepository implements ChatRepository {
     );
   }
 
+  async findByPublicIdIncludingDeleted(
+    orgId: number,
+    publicIdValue: string,
+  ): Promise<ChatSession | undefined> {
+    return this.sessions.find(
+      (session) => session.publicId === publicIdValue && session.orgId === orgId,
+    );
+  }
+
   async listSessions(input: {
     orgId: number;
     userId: number;

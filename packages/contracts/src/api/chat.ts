@@ -101,3 +101,36 @@ export interface ChatCompletionResponse {
   usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
   trace_id: string;
 }
+
+export const chatSessionPatchSchema = z.object({
+  title: z.string().min(1).max(255),
+});
+
+export const chatFeedbackSchema = z.object({
+  rating: z.enum(["like", "dislike"]),
+  comment: z.string().max(2000).optional(),
+});
+
+export type ChatSessionPatchRequest = z.infer<typeof chatSessionPatchSchema>;
+export type ChatFeedbackRequest = z.infer<typeof chatFeedbackSchema>;
+
+export interface ChatSessionListResponse {
+  items: ChatSessionResponse[];
+  next_cursor: string | null;
+}
+
+export interface ChatMessageListResponse {
+  items: ChatMessageResponse[];
+  next_cursor: string | null;
+}
+
+export interface ChatFeedbackResponse {
+  public_id: string;
+  message_public_id: string;
+  rating: "like" | "dislike";
+  comment: string;
+}
+
+export interface ChatFavoriteListResponse {
+  items: ChatMessageResponse[];
+}

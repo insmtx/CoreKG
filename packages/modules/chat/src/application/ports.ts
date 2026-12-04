@@ -26,6 +26,11 @@ export interface ChatSessionRepository {
   createSession(input: NewSession): Promise<ChatSession>;
   findSession(orgId: Id, sessionId: Id): Promise<ChatSession | undefined>;
   findSessionByPublicId(orgId: Id, publicId: string): Promise<ChatSession | undefined>;
+  /** Includes soft-deleted rows so DELETE can stay idempotent and still 404 others. */
+  findByPublicIdIncludingDeleted(
+    orgId: Id,
+    publicId: string,
+  ): Promise<ChatSession | undefined>;
   listSessions(input: {
     orgId: Id;
     userId: Id;
