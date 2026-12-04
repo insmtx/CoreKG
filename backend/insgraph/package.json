@@ -9,6 +9,7 @@
     "start": "node --import ./dist/telemetry.js dist/main.js"
   },
   "dependencies": {
+    "@corekg/curation": "workspace:*",
     "@corekg/extraction": "workspace:*",
     "@corekg/framework": "workspace:*",
     "@corekg/permission": "workspace:*",

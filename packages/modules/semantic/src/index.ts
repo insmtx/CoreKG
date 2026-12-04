@@ -90,6 +90,11 @@ export type {
   VocabularyProperty,
   VocabularyRelation,
 } from "./infrastructure/graph-directory.js";
+export { createGraphPublicationWriter } from "./infrastructure/graph-publication.writer.js";
+export type {
+  PublishCandidateInput,
+  PublishOutcome,
+} from "./infrastructure/graph-publication.writer.js";
 export {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,

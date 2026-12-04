@@ -129,4 +129,12 @@ export interface ExtractionRepository {
   updateRun(id: Id, patch: RunPatch): Promise<void>;
   insertCandidates(run: ExtractionRun, candidates: NewCandidate[]): Promise<number>;
   listCandidates(runId: Id): Promise<Candidate[]>;
+  findCandidateByPublicId(orgId: Id, publicId: string): Promise<Candidate | undefined>;
+  listCandidatesForSpace(input: {
+    orgId: Id;
+    spaceId: Id;
+    status: Candidate["status"] | undefined;
+    limit: number;
+  }): Promise<Candidate[]>;
+  setCandidateStatus(id: Id, status: Candidate["status"]): Promise<void>;
 }

@@ -53,6 +53,8 @@ export {
 export type { CandidateDraft, ParsedOutput } from "./application/extraction-output.js";
 
 export { PostgresExtractionRepository } from "./infrastructure/postgres-extraction.repository.js";
+export { createReviewCandidateStore } from "./infrastructure/review-candidate-store.js";
+export type { ReviewCandidate } from "./infrastructure/review-candidate-store.js";
 
 export { createExtractionModule, createExtractionRunner } from "./module.js";
 export type { ExtractionModuleDeps, ExtractionRunnerFactoryDeps } from "./module.js";

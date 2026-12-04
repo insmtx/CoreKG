@@ -264,17 +264,54 @@ export class PostgresExtractionRepository implements ExtractionRepository {
       where run_id = ${runId}
       order by id
     `.execute(this.db);
-    return result.rows.map((row) => ({
-      id: Number(row.id),
-      publicId: row.public_id,
-      orgId: Number(row.org_id),
-      spaceId: Number(row.space_id),
-      runId: Number(row.run_id),
-      targetType: row.target_type as CandidateTarget,
-      payload: row.payload,
-      confidence: row.confidence === null ? null : Number(row.confidence),
-      evidenceIds: row.evidence_ids.map(Number),
-      status: row.status as Candidate["status"],
-    }));
+    return result.rows.map(toCandidate);
   }
+
+  async findCandidateByPublicId(orgId: Id, publicId: string): Promise<Candidate | undefined> {
+    const result = await sql<CandidateRow>`
+      select id, public_id, org_id, space_id, run_id, target_type, payload,
+             confidence, evidence_ids, status
+      from candidates
+      where org_id = ${orgId} and public_id = ${publicId}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toCandidate(row);
+  }
+
+  async listCandidatesForSpace(input: {
+    orgId: Id;
+    spaceId: Id;
+    status: Candidate["status"] | undefined;
+    limit: number;
+  }): Promise<Candidate[]> {
+    const result = await sql<CandidateRow>`
+      select id, public_id, org_id, space_id, run_id, target_type, payload,
+             confidence, evidence_ids, status
+      from candidates
+      where org_id = ${input.orgId} and space_id = ${input.spaceId}
+        ${input.status === undefined ? sql`` : sql`and status = ${input.status}`}
+      order by id
+      limit ${input.limit}
+    `.execute(this.db);
+    return result.rows.map(toCandidate);
+  }
+
+  async setCandidateStatus(id: Id, status: Candidate["status"]): Promise<void> {
+    await sql`update candidates set status = ${status} where id = ${id}`.execute(this.db);
+  }
+}
+
+function toCandidate(row: CandidateRow): Candidate {
+  return {
+    id: Number(row.id),
+    publicId: row.public_id,
+    orgId: Number(row.org_id),
+    spaceId: Number(row.space_id),
+    runId: Number(row.run_id),
+    targetType: row.target_type as CandidateTarget,
+    payload: row.payload,
+    confidence: row.confidence === null ? null : Number(row.confidence),
+    evidenceIds: row.evidence_ids.map(Number),
+    status: row.status as Candidate["status"],
+  };
 }

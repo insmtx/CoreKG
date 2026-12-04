@@ -1,11 +1,16 @@
 import type { ModuleDefinition } from "@corekg/framework";
-import { createExtractionModule } from "@corekg/extraction";
+import { createCurationModule } from "@corekg/curation";
+import { createExtractionModule, createReviewCandidateStore } from "@corekg/extraction";
 import {
   createAuthorizer,
   createPermissionModule,
   createPermissionService,
 } from "@corekg/permission";
-import { createGraphDirectory, createSemanticModule } from "@corekg/semantic";
+import {
+  createGraphDirectory,
+  createGraphPublicationWriter,
+  createSemanticModule,
+} from "@corekg/semantic";
 import {
   createSpaceDirectory,
   createSpaceWriter,
@@ -44,6 +49,13 @@ export const modules: readonly ModuleDefinition[] = [
   }),
   createExtractionModule({
     directory: (db) => createGraphDirectory(db),
+    authenticator: (db) => createTenancyAuthenticator(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+  }),
+  createCurationModule({
+    candidates: (db) => createReviewCandidateStore(db),
+    directory: (db) => createGraphDirectory(db),
+    writer: (db) => createGraphPublicationWriter(db),
     authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
   }),

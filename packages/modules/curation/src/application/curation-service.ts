@@ -1,0 +1,208 @@
+import { AppError } from "@corekg/framework";
+import type { Id } from "@corekg/shared";
+import type { PublishRecord, PublishTarget } from "../domain/curation.js";
+import type {
+  CandidateStore,
+  CurationRepository,
+  GraphDirectory,
+  GraphRef,
+  PublicationWriter,
+  ReviewCandidate,
+} from "./ports.js";
+
+export interface ApproveResult {
+  decision: "approved" | "conflicted" | "rejected" | "already";
+  targetType: PublishTarget | null;
+  targetPublicId: string | null;
+  reason: string;
+}
+
+export class CurationService {
+  constructor(
+    private readonly candidates: CandidateStore,
+    private readonly directory: GraphDirectory,
+    private readonly writer: PublicationWriter,
+    private readonly repository: CurationRepository,
+  ) {}
+
+  async listReviews(
+    orgId: Id,
+    graphPublicId: string,
+    limit: number,
+  ): Promise<ReviewCandidate[]> {
+    const graph = await this.graph(orgId, graphPublicId);
+    return this.candidates.list({
+      orgId,
+      spaceId: graph.spaceId,
+      status: "proposed",
+      limit,
+    });
+  }
+
+  async getCandidate(orgId: Id, publicId: string): Promise<ReviewCandidate> {
+    const candidate = await this.candidates.find(orgId, publicId);
+    if (candidate === undefined) {
+      throw new AppError("not_found", 404, "candidate not found");
+    }
+    return candidate;
+  }
+
+  async approve(
+    orgId: Id,
+    candidate: ReviewCandidate,
+    callerId: Id,
+    reason: string,
+  ): Promise<ApproveResult> {
+    if (candidate.status === "accepted") {
+      return { decision: "already", targetType: null, targetPublicId: null, reason: "" };
+    }
+    const outcome = await this.writer.publish({
+      orgId,
+      spaceId: candidate.spaceId,
+      createdBy: callerId,
+      targetType: candidate.targetType,
+      payload: asRecord(candidate.payload),
+      confidence: candidate.confidence,
+    });
+
+    if (outcome.status === "unsupported") {
+      throw new AppError("not_publishable", 409, outcome.reason);
+    }
+    if (outcome.status === "conflict") {
+      await this.candidates.setStatus(candidate.id, "conflicted");
+      await this.repository.decide({
+        orgId,
+        spaceId: candidate.spaceId,
+        candidateId: candidate.id,
+        decision: "conflicted",
+        reason: `conflicts with ${outcome.existingPublicId}`,
+        decidedBy: callerId,
+      });
+      return {
+        decision: "conflicted",
+        targetType: null,
+        targetPublicId: outcome.existingPublicId,
+        reason: `conflicts with ${outcome.existingPublicId}`,
+      };
+    }
+
+    await this.candidates.setStatus(candidate.id, "accepted");
+    await this.repository.decide({
+      orgId,
+      spaceId: candidate.spaceId,
+      candidateId: candidate.id,
+      decision: "approved",
+      reason,
+      decidedBy: callerId,
+    });
+    await this.repository.insertPublishRecord({
+      orgId,
+      spaceId: candidate.spaceId,
+      targetType: outcome.targetType,
+      targetId: outcome.targetId,
+      targetPublicId: outcome.publicId,
+      version: 1,
+      action: "publish",
+      publishedBy: callerId,
+      evidenceIds: candidate.evidenceIds,
+      reason,
+    });
+    return {
+      decision: "approved",
+      targetType: outcome.targetType,
+      targetPublicId: outcome.publicId,
+      reason,
+    };
+  }
+
+  async reject(
+    orgId: Id,
+    candidate: ReviewCandidate,
+    callerId: Id,
+    reason: string,
+  ): Promise<ApproveResult> {
+    await this.candidates.setStatus(candidate.id, "rejected");
+    await this.repository.decide({
+      orgId,
+      spaceId: candidate.spaceId,
+      candidateId: candidate.id,
+      decision: "rejected",
+      reason,
+      decidedBy: callerId,
+    });
+    return { decision: "rejected", targetType: null, targetPublicId: null, reason };
+  }
+
+  async batchPublish(
+    orgId: Id,
+    graphPublicId: string,
+    candidatePublicIds: string[],
+    callerId: Id,
+    reason: string,
+  ): Promise<ApproveResult[]> {
+    const graph = await this.graph(orgId, graphPublicId);
+    const results: ApproveResult[] = [];
+    for (const publicId of candidatePublicIds) {
+      const candidate = await this.getCandidate(orgId, publicId);
+      if (candidate.spaceId !== graph.spaceId) {
+        throw new AppError("not_found", 404, "candidate not found");
+      }
+      results.push(await this.approve(orgId, candidate, callerId, reason));
+    }
+    return results;
+  }
+
+  async deprecate(
+    orgId: Id,
+    graphPublicId: string,
+    input: { targetType: string; targetId: Id; reason: string },
+    callerId: Id,
+  ): Promise<void> {
+    if (input.targetType !== "entity" && input.targetType !== "relation") {
+      throw new AppError("invalid_argument", 400, "target_type must be entity or relation");
+    }
+    const graph = await this.graph(orgId, graphPublicId);
+    await this.writer.deprecate({
+      orgId,
+      spaceId: graph.spaceId,
+      targetType: input.targetType,
+      targetId: input.targetId,
+    });
+    await this.repository.insertPublishRecord({
+      orgId,
+      spaceId: graph.spaceId,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      targetPublicId: "",
+      version: 1,
+      action: "deprecate",
+      publishedBy: callerId,
+      evidenceIds: [],
+      reason: input.reason,
+    });
+  }
+
+  async history(
+    orgId: Id,
+    graphPublicId: string,
+    limit: number,
+  ): Promise<PublishRecord[]> {
+    const graph = await this.graph(orgId, graphPublicId);
+    return this.repository.listPublishRecords({ orgId, spaceId: graph.spaceId, limit });
+  }
+
+  private async graph(orgId: Id, publicId: string): Promise<GraphRef> {
+    const graph = await this.directory.find(orgId, publicId);
+    if (graph === undefined) {
+      throw new AppError("not_found", 404, "graph not found");
+    }
+    return graph;
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
