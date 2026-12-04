@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@corekg/framework": "workspace:*",
+    "@corekg/permission": "workspace:*",
     "@corekg/tenancy": "workspace:*",
     "@corekg/integrations": "workspace:*"
   },
