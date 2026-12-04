@@ -111,7 +111,14 @@ describe("web source connector", () => {
 describe("connector registry", () => {
   it("ships file, manual and web connectors", async () => {
     const connectors = createSourceConnectors();
-    expect([...connectors.keys()].sort()).toEqual(["file", "manual", "web"]);
+    expect([...connectors.keys()].sort()).toEqual([
+      "api",
+      "business_record",
+      "database",
+      "file",
+      "manual",
+      "web",
+    ]);
     await expect(
       manualSourceConnector.list({
         sourceId: 1,

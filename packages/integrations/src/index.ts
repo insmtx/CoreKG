@@ -26,10 +26,24 @@ export type {
   SmsSender,
   SmtpConfig,
 } from "./ports.js";
-export { createSourceConnectors, fetchPublicUrl } from "./source-connectors/index.js";
-export { fileSourceConnector } from "./source-connectors/file.js";
-export { manualSourceConnector } from "./source-connectors/manual.js";
-export { webSourceConnector } from "./source-connectors/web.js";
+export {
+  apiSourceConnector,
+  businessRecordSourceConnector,
+  closeDatabaseConnectionPools,
+  createDatabaseConnector,
+  createSourceConnectors,
+  databaseConfigOf,
+  databaseSourceConnector,
+  fetchPublicUrl,
+  fileSourceConnector,
+  manualSourceConnector,
+  webSourceConnector,
+} from "./source-connectors/index.js";
+export type {
+  DatabaseConfig,
+  DatabaseConnector,
+  DatabaseTableConfig,
+} from "./source-connectors/database.js";
 export type {
   SourceConnector,
   SourceConnectorType,

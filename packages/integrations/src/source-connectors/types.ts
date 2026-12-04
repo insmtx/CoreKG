@@ -15,6 +15,8 @@ export interface SourceItem {
   revision?: string;
   content?: string;
   url?: string;
+  /** Set by list-time connectors that resolve the body through a detail call. */
+  detail?: { url: string; contentField: string; authRef?: string };
 }
 
 /** Structural copy of the source module's connector port. */
