@@ -35,6 +35,8 @@ export type {
   SecretCipher,
 } from "./application/ports.js";
 export type { ModelAuthenticator } from "./interfaces/authentication.js";
+export { registerOpenAiRoutes } from "./interfaces/openai.routes.js";
+export type { OpenAiRouteDeps } from "./interfaces/openai.routes.js";
 export {
   MODEL_SCENES,
   PROVIDER_TYPES,
