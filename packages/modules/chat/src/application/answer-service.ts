@@ -1,5 +1,5 @@
 import type { ChatReference } from "../domain/message.js";
-import type { ChatModelPort, ContextPort } from "./ports.js";
+import type { ChatModelPort, ContextPort, PromptMessage } from "./ports.js";
 import { buildSystemPrompt } from "./prompt.js";
 
 export interface AnswerDeps {
@@ -12,6 +12,13 @@ export interface AnswerInput {
   spaceIds: number[];
   subject: { type: "user" | "api_key"; id: number };
   question: string;
+}
+
+/** Prompt and citations ready for either the streaming or the blocking call. */
+export interface PreparedAnswer {
+  messages: PromptMessage[];
+  references: ChatReference[];
+  degraded: string[];
 }
 
 export interface AnswerResult {
@@ -28,7 +35,7 @@ const MAX_CONTEXT_TOKENS = 8_000;
 export class AnswerService {
   constructor(private readonly deps: AnswerDeps) {}
 
-  async forest(input: AnswerInput): Promise<AnswerResult> {
+  async prepareForest(input: AnswerInput): Promise<PreparedAnswer> {
     const context = await this.deps.context.resolve({
       orgId: input.orgId,
       spaceIds: input.spaceIds,
@@ -53,23 +60,42 @@ export class AnswerService {
       return `[${index + 1}] ${item.content}`;
     });
 
-    const result = await this.deps.model.chat({
-      orgId: input.orgId,
-      scene: "qa",
+    return {
       messages: [
         { role: "system", content: buildSystemPrompt(lines.join("\n\n")) },
         { role: "user", content: input.question },
       ],
-    });
-    return { ...result, references, degraded: context.degraded };
+      references,
+      degraded: context.degraded,
+    };
+  }
+
+  async prepareDirect(input: AnswerInput): Promise<PreparedAnswer> {
+    return {
+      messages: [{ role: "user", content: input.question }],
+      references: [],
+      degraded: [],
+    };
+  }
+
+  async forest(input: AnswerInput): Promise<AnswerResult> {
+    return this.complete(input, await this.prepareForest(input));
   }
 
   async direct(input: AnswerInput): Promise<AnswerResult> {
+    return this.complete(input, await this.prepareDirect(input));
+  }
+
+  private async complete(input: AnswerInput, prepared: PreparedAnswer): Promise<AnswerResult> {
     const result = await this.deps.model.chat({
       orgId: input.orgId,
       scene: "qa",
-      messages: [{ role: "user", content: input.question }],
+      messages: prepared.messages,
     });
-    return { ...result, references: [], degraded: [] };
+    return {
+      ...result,
+      references: prepared.references,
+      degraded: prepared.degraded,
+    };
   }
 }

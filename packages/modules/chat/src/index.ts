@@ -29,7 +29,23 @@ export type {
   CreateSessionInput,
 } from "./application/chat-service.js";
 export { AnswerService } from "./application/answer-service.js";
-export type { AnswerDeps, AnswerInput, AnswerResult } from "./application/answer-service.js";
+export type {
+  AnswerDeps,
+  AnswerInput,
+  AnswerResult,
+  PreparedAnswer,
+} from "./application/answer-service.js";
 export { buildSystemPrompt } from "./application/prompt.js";
 export { isModeAvailable } from "./domain/mode.js";
 export type { ChatModelPort, ContextPort, PromptMessage } from "./application/ports.js";
+export { createChatModule } from "./module.js";
+export type { ChatModuleDeps } from "./module.js";
+export { registerChatRoutes } from "./interfaces/chat.routes.js";
+export type {
+  AuthorizerLike,
+  ChatAuthenticator,
+  ChatPrincipal,
+  ChatRouteDeps,
+  SpaceDirectoryLike,
+} from "./interfaces/chat.routes.js";
+export type { ChatStreamEvent } from "./application/chat-service.js";

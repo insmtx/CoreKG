@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { AnswerService } from "../src/application/answer-service.js";
 import { ChatService } from "../src/application/chat-service.js";
-import type { ChatModelPort, ContextPort } from "../src/application/ports.js";
+import type { ContextPort } from "../src/application/ports.js";
 import { FakeChatRepository } from "./support/fake-chat.repository.js";
+import { FakeChatModel } from "./support/fake-model.js";
 
-function modelOf(reply = "answer[1]"): ChatModelPort {
-  return {
-    async chat() {
-      return { content: reply, tokensIn: 5, tokensOut: 7 };
-    },
-  };
+function modelOf(reply = "answer[1]"): FakeChatModel {
+  return new FakeChatModel({ reply });
 }
 
 function contextOf(): ContextPort {
@@ -34,13 +31,15 @@ function contextOf(): ContextPort {
   };
 }
 
-function serviceOf(model: ChatModelPort = modelOf()) {
+function serviceOf(model: FakeChatModel = modelOf()) {
   const repository = new FakeChatRepository();
   return {
+    model,
     repository,
     service: new ChatService({
       repository,
       answers: new AnswerService({ context: contextOf(), model }),
+      model,
     }),
   };
 }
@@ -114,11 +113,9 @@ describe("chat service", () => {
   });
 
   it("records a failed message once and rethrows the model error", async () => {
-    const { repository, service } = serviceOf({
-      async chat() {
-        throw new Error("quota_exceeded");
-      },
-    });
+    const { repository, service } = serviceOf(
+      new FakeChatModel({ failChat: new Error("quota_exceeded") }),
+    );
     const session = await service.createSession({
       orgId: 1,
       userId: 2,

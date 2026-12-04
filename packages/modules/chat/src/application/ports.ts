@@ -115,6 +115,15 @@ export interface ChatModelPort {
     temperature?: number;
     maxTokens?: number;
   }): Promise<{ content: string; tokensIn: number; tokensOut: number }>;
+
+  chatStream(input: {
+    orgId: Id;
+    scene: "qa";
+    messages: PromptMessage[];
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): AsyncGenerator<{ delta: string; tokensOut: number | null }>;
 }
 
 /** Structural slice of `@corekg/context`; keeps chat off the Excel surface. */

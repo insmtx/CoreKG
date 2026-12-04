@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AnswerService } from "../src/application/answer-service.js";
-import type { ChatModelPort, ContextPort } from "../src/application/ports.js";
+import type { ContextPort } from "../src/application/ports.js";
+import { FakeChatModel } from "./support/fake-model.js";
 
 const input = {
   orgId: 1,
@@ -29,17 +30,12 @@ function contextOf(items: Array<{ id: string; content: string }> = [], degraded:
   };
 }
 
-function modelOf(reply: string, tokens = { in: 5, out: 7 }): ChatModelPort & {
-  calls: Array<{ messages: Array<{ role: string; content: string }> }>;
-} {
-  const calls: Array<{ messages: Array<{ role: string; content: string }> }> = [];
-  return {
-    calls,
-    async chat(request) {
-      calls.push({ messages: request.messages });
-      return { content: reply, tokensIn: tokens.in, tokensOut: tokens.out };
-    },
-  };
+function modelOf(reply: string, tokens = { in: 5, out: 7 }): FakeChatModel {
+  return new FakeChatModel({
+    reply,
+    tokensIn: tokens.in,
+    tokensOut: tokens.out,
+  });
 }
 
 describe("answer service", () => {
@@ -62,8 +58,8 @@ describe("answer service", () => {
         blockId: "b1",
       },
     ]);
-    expect(model.calls[0]!.messages[0]!.content).toContain("[1] 14 天无理由");
-    expect(model.calls[0]!.messages[1]).toEqual({ role: "user", content: input.question });
+    expect(model.chatCalls[0]!.messages[0]!.content).toContain("[1] 14 天无理由");
+    expect(model.chatCalls[0]!.messages[1]).toEqual({ role: "user", content: input.question });
   });
 
   it("keeps degraded markers from retrieval", async () => {
@@ -87,6 +83,6 @@ describe("answer service", () => {
     const result = await service.direct(input);
     expect(result.references).toEqual([]);
     expect(result.degraded).toEqual([]);
-    expect(model.calls[0]!.messages).toEqual([{ role: "user", content: input.question }]);
+    expect(model.chatCalls[0]!.messages).toEqual([{ role: "user", content: input.question }]);
   });
 });

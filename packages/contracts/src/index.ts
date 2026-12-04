@@ -65,6 +65,19 @@ export type {
   UserSummary,
 } from "./api/auth.js";
 export {
+  chatAskSchema,
+  chatModeSchema,
+  chatSessionCreateSchema,
+} from "./api/chat.js";
+export type {
+  ChatAskRequest,
+  ChatAskResponse,
+  ChatMessageResponse,
+  ChatReferenceResponse,
+  ChatSessionCreateRequest,
+  ChatSessionResponse,
+} from "./api/chat.js";
+export {
   contextResolveSchema,
   contextTaskSchema,
 } from "./api/context.js";
