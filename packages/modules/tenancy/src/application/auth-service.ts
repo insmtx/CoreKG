@@ -330,9 +330,22 @@ export class AuthService {
     setting: LoginSetting,
     way: LoginWay,
   ): Promise<LoginResult> {
-    const memberships = await this.resolveMemberships(user.id, setting.issuer);
+    return this.loginUser(user, setting.issuer, setting.allowRegister, way);
+  }
+
+  /** Shared terminal step for every login method (password, code, OAuth). */
+  async loginUser(
+    user: User,
+    issuer: string,
+    allowRegister: boolean,
+    way: LoginWay,
+  ): Promise<LoginResult> {
+    const memberships = await this.resolveMemberships(user.id, issuer);
     if (memberships.length === 0) {
-      return this.missingAccount(setting);
+      if (!allowRegister) {
+        throw new AppError("not_found", 404, "not_registered");
+      }
+      return { status: "not_registered" };
     }
     if (memberships.length > 1) {
       return {
@@ -344,15 +357,24 @@ export class AuthService {
     }
 
     const membership = memberships[0] as Membership;
-    const tokens = await this.signFor(user, membership.uin, setting.issuer, way);
-    return successResult({ user, membership }, tokens);
+    return this.signInAccount({ user, membership }, issuer, way);
   }
 
-  private missingAccount(setting: LoginSetting): LoginResult {
-    if (setting.allowRegister) {
-      return { status: "not_registered" };
-    }
-    throw new AppError("not_found", 404, "not_registered");
+  /** Signs a freshly provisioned account in; used by registration and OAuth. */
+  async signInAccount(
+    account: { user: User; membership: Membership },
+    issuer: string,
+    way: LoginWay,
+    ttlSeconds?: number,
+  ): Promise<LoginResult> {
+    const tokens = await this.signFor(
+      account.user,
+      account.membership.uin,
+      issuer,
+      way,
+      ttlSeconds,
+    );
+    return successResult(account, tokens);
   }
 
   private async resolveMemberships(userId: Id, issuer?: string): Promise<Membership[]> {

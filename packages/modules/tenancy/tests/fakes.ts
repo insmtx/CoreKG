@@ -41,6 +41,24 @@ export interface Fakes {
   };
 }
 
+function toCliSession(row: {
+  id: Id;
+  userCode: string;
+  userId: Id | null;
+  status: string;
+  apiKeyId: Id | null;
+  expiresAt: Date;
+}): CliSession {
+  return {
+    id: row.id,
+    userCode: row.userCode,
+    userId: row.userId,
+    status: row.status,
+    apiKeyId: row.apiKeyId,
+    expiresAt: row.expiresAt,
+  };
+}
+
 export function createFakes(): Fakes {
   let sequence = 1;
   const nextId = (): Id => sequence++;
@@ -64,6 +82,24 @@ export function createFakes(): Fakes {
     consumedAt: Date | null;
   }> = [];
   const attempts = new Map<string, { count: number; windowStart: number }>();
+  const oauthStates = new Map<
+    string,
+    { id: Id; provider: string; domainName: string; redirectUri: string; expiresAt: Date }
+  >();
+  const pendingRegistrations = new Map<
+    string,
+    { id: Id; provider: string; profile: unknown; issuer: string; expiresAt: Date }
+  >();
+  const cliSessions: Array<{
+    id: Id;
+    deviceCodeHash: string;
+    userCode: string;
+    userId: Id | null;
+    status: string;
+    apiKeyId: Id | null;
+    apiKeyPlaintext: string | null;
+    expiresAt: Date;
+  }> = [];
   const loginSettings: LoginSetting[] = [];
   const jwtSettings = new Map<string, JwtSetting>();
   const integrations = new Map<IntegrationKind, IntegrationSetting>();
@@ -351,35 +387,94 @@ export function createFakes(): Fakes {
     async resetAttempt(key) {
       attempts.delete(key);
     },
-    async createPendingRegistration() {
-      throw new Error("not implemented");
+    async createPendingRegistration(input) {
+      pendingRegistrations.set(input.tokenHash, {
+        id: nextId(),
+        provider: input.provider,
+        profile: input.profile,
+        issuer: input.issuer,
+        expiresAt: input.expiresAt,
+      });
     },
-    async consumePendingRegistration(): Promise<PendingRegistration | undefined> {
-      return undefined;
+    async consumePendingRegistration(tokenHash): Promise<PendingRegistration | undefined> {
+      const row = pendingRegistrations.get(tokenHash);
+      if (row === undefined || row.expiresAt.getTime() <= Date.now()) {
+        return undefined;
+      }
+      pendingRegistrations.delete(tokenHash);
+      return { id: row.id, provider: row.provider, profile: row.profile, issuer: row.issuer };
     },
-    async createOAuthState() {
-      throw new Error("not implemented");
+    async createOAuthState(input) {
+      oauthStates.set(input.stateHash, { id: nextId(), ...input });
     },
-    async consumeOAuthState(): Promise<OAuthState | undefined> {
-      return undefined;
+    async consumeOAuthState(stateHash): Promise<OAuthState | undefined> {
+      const row = oauthStates.get(stateHash);
+      if (row === undefined || row.expiresAt.getTime() <= Date.now()) {
+        return undefined;
+      }
+      oauthStates.delete(stateHash);
+      return {
+        id: row.id,
+        provider: row.provider,
+        domainName: row.domainName,
+        redirectUri: row.redirectUri,
+      };
     },
-    async createCliSession() {
-      throw new Error("not implemented");
+    async createCliSession(input) {
+      cliSessions.push({
+        id: nextId(),
+        deviceCodeHash: input.deviceCodeHash,
+        userCode: input.userCode,
+        userId: null,
+        status: "pending",
+        apiKeyId: null,
+        apiKeyPlaintext: null,
+        expiresAt: input.expiresAt,
+      });
     },
-    async findCliSessionByDeviceCode(): Promise<CliSession | undefined> {
-      return undefined;
+    async findCliSessionByDeviceCode(hash): Promise<CliSession | undefined> {
+      const row = cliSessions.find(
+        (session) => session.deviceCodeHash === hash && session.expiresAt.getTime() > Date.now(),
+      );
+      return row === undefined ? undefined : toCliSession(row);
     },
-    async findCliSessionByUserCode(): Promise<CliSession | undefined> {
-      return undefined;
+    async findCliSessionByUserCode(code): Promise<CliSession | undefined> {
+      const row = cliSessions.find(
+        (session) => session.userCode === code && session.expiresAt.getTime() > Date.now(),
+      );
+      return row === undefined ? undefined : toCliSession(row);
     },
-    async approveCliSession() {
-      throw new Error("not implemented");
+    async approveCliSession(code, userId, apiKeyId, plaintext) {
+      const row = cliSessions.find(
+        (session) => session.userCode === code && session.status === "pending",
+      );
+      if (row !== undefined) {
+        row.status = "approved";
+        row.userId = userId;
+        row.apiKeyId = apiKeyId;
+        row.apiKeyPlaintext = plaintext;
+      }
     },
-    async denyCliSession() {
-      throw new Error("not implemented");
+    async denyCliSession(code, userId) {
+      const row = cliSessions.find(
+        (session) => session.userCode === code && session.status === "pending",
+      );
+      if (row !== undefined) {
+        row.status = "denied";
+        row.userId = userId;
+      }
     },
-    async takeApprovedCliKey(): Promise<string | undefined> {
-      return undefined;
+    async takeApprovedCliKey(hash): Promise<string | undefined> {
+      const row = cliSessions.find(
+        (session) => session.deviceCodeHash === hash && session.status === "approved",
+      );
+      if (row === undefined || row.apiKeyPlaintext === null) {
+        return undefined;
+      }
+      const plaintext = row.apiKeyPlaintext;
+      row.status = "denied";
+      row.apiKeyPlaintext = null;
+      return plaintext;
     },
   };
 
