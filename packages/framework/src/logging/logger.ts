@@ -31,6 +31,7 @@ const REDACT = {
     "*.*.*.cookie",
     "set-cookie",
     "*.set-cookie",
+    "*.*.set-cookie",
     "secret",
     "*.secret",
     "*.*.secret",

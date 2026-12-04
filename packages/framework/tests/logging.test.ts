@@ -104,4 +104,22 @@ describe("createLogger", () => {
     expect(record.nested.secret).toBe("[redacted]");
     expect(record.config).toBe("[redacted]");
   });
+
+  it("redacts credentials nested inside serialized errors", () => {
+    const sink = capture();
+    const logger = createLogger({ service: "corekg", level: "info", destination: sink.stream });
+    logger.info(
+      {
+        err: {
+          body: { profile: { password: "p", token: "t" } },
+          headers: { "set-cookie": "sid=1" },
+        },
+      },
+      "failed",
+    );
+    const record = JSON.parse(sink.lines()[0] ?? "{}");
+    expect(record.err.body.profile.password).toBe("[redacted]");
+    expect(record.err.body.profile.token).toBe("[redacted]");
+    expect(record.err.headers["set-cookie"]).toBe("[redacted]");
+  });
 });
