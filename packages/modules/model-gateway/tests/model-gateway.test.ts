@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createDb, createId, destroyDb, runMigrations, type Db } from "@corekg/framework";
+import { createDb, createId, destroyDb, runMigrations, runWithRequestContext, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import {
   ModelGatewayService,
@@ -155,11 +155,13 @@ describe.skipIf(!url)("model gateway", () => {
     const driver = new FakeDriver();
     const { usage, gateway } = services(driver);
 
-    const result = await gateway.chat({
-      orgId,
-      scene: "qa",
-      messages: [{ role: "user", content: "hello" }],
-    });
+    const result = await runWithRequestContext({ traceId: "trace-model-1" }, () =>
+      gateway.chat({
+        orgId,
+        scene: "qa",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    );
     await usage.flush();
 
     expect(result.content).toBe("answer from gpt-primary");
@@ -178,6 +180,7 @@ describe.skipIf(!url)("model gateway", () => {
       fallback: false,
       tokens_in: 1000,
       cost: "0.002000",
+      trace_id: "trace-model-1",
     });
   });
 
