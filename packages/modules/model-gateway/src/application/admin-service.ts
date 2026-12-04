@@ -1,11 +1,10 @@
-import { AppError } from "@corekg/framework";
+import { AppError, isHttpUrl } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import {
   MODEL_SCENES,
   PROVIDER_TYPES,
   assertProfileDimensions,
   isAllowedSecretRef,
-  isHttpUrl,
   periodStart,
   type ModelProfile,
   type ModelProvider,

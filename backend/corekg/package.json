@@ -16,6 +16,7 @@
     "@corekg/model-gateway": "workspace:*",
     "@corekg/processing": "workspace:*",
     "@corekg/permission": "workspace:*",
+    "@corekg/source": "workspace:*",
     "@corekg/tenancy": "workspace:*"
   },
   "devDependencies": {

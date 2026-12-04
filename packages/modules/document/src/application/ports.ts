@@ -21,6 +21,8 @@ export interface CreateDocumentInput extends VersionUpload {
   spaceId: number;
   title: string;
   parentId: number | null;
+  /** Set when a source sync creates the document; uploads leave it undefined. */
+  sourceId?: number | null;
 }
 
 export interface CreateDocumentResult {

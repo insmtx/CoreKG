@@ -74,7 +74,7 @@ export class DocumentService {
           publicId,
           orgId: input.orgId,
           spaceId: input.spaceId,
-          sourceId: null,
+          sourceId: input.sourceId ?? null,
           title: input.title,
           mimeType: input.mimeType,
         });

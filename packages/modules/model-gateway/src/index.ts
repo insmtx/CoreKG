@@ -41,9 +41,9 @@ export {
   checkQuota,
   costOf,
   isAllowedSecretRef,
-  isHttpUrl,
   periodStart,
 } from "./domain/model.js";
+export { isHttpUrl } from "@corekg/framework";
 export type {
   ModelCall,
   ModelProfile,

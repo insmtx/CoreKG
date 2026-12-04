@@ -1,0 +1,95 @@
+import type { Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
+import { PostgresOutboxWriter } from "@corekg/framework";
+import { DocumentService } from "./application/document-service.js";
+import type { ParseEnqueuer } from "./application/ports.js";
+import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
+
+export interface IngestResult {
+  documentId: number;
+  documentPublicId: string;
+  versionId: number;
+  storageUri: string;
+  contentHash: string;
+  created: boolean;
+}
+
+export interface DocumentIngest {
+  create(input: {
+    orgId: number;
+    spaceId: number;
+    sourceId: number;
+    title: string;
+    fileName: string;
+    mimeType: string;
+    body: Buffer;
+    actorId: number;
+  }): Promise<IngestResult>;
+  addVersion(input: {
+    orgId: number;
+    spaceId: number;
+    documentPublicId: string;
+    fileName: string;
+    mimeType: string;
+    body: Buffer;
+    actorId: number;
+  }): Promise<IngestResult>;
+  delete(input: { orgId: number; spaceId: number; publicId: string }): Promise<void>;
+}
+
+/** Structural port used by source sync; keeps that module off document internals. */
+export function createDocumentIngest(deps: {
+  db: Db;
+  storage: ObjectStoragePort;
+  parseQueue: ParseEnqueuer;
+  outbox?: OutboxWriter;
+}): DocumentIngest {
+  const service = new DocumentService({
+    db: deps.db,
+    repository: new PostgresDocumentRepository(deps.db),
+    storage: deps.storage,
+    outbox: deps.outbox ?? new PostgresOutboxWriter(),
+    parseQueue: deps.parseQueue,
+  });
+  const resultOf = (result: {
+    document: { id: number; publicId: string };
+    version: { id: number; storageUri: string; contentHash: string };
+    created: boolean;
+  }): IngestResult => ({
+    documentId: result.document.id,
+    documentPublicId: result.document.publicId,
+    versionId: result.version.id,
+    storageUri: result.version.storageUri,
+    contentHash: result.version.contentHash,
+    created: result.created,
+  });
+  return {
+    async create(input) {
+      return resultOf(
+        await service.create({
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          sourceId: input.sourceId,
+          actorId: input.actorId,
+          parentId: null,
+          title: input.title,
+          fileName: input.fileName,
+          mimeType: input.mimeType,
+          body: input.body,
+        }),
+      );
+    },
+    async addVersion(input) {
+      return resultOf(
+        await service.addVersion(input.orgId, input.spaceId, input.documentPublicId, {
+          actorId: input.actorId,
+          fileName: input.fileName,
+          mimeType: input.mimeType,
+          body: input.body,
+        }),
+      );
+    },
+    async delete(input) {
+      await service.softDelete(input.orgId, input.spaceId, 0, input.publicId);
+    },
+  };
+}

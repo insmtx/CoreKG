@@ -26,3 +26,12 @@ export type {
   SmsSender,
   SmtpConfig,
 } from "./ports.js";
+export { createSourceConnectors, fetchPublicUrl } from "./source-connectors/index.js";
+export { fileSourceConnector } from "./source-connectors/file.js";
+export { manualSourceConnector } from "./source-connectors/manual.js";
+export { webSourceConnector } from "./source-connectors/web.js";
+export type {
+  SourceConnector,
+  SourceConnectorType,
+  SourceItem,
+} from "./source-connectors/types.js";

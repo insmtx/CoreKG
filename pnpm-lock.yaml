@@ -65,6 +65,9 @@ importers:
       '@corekg/processing':
         specifier: workspace:*
         version: link:../../packages/modules/processing
+      '@corekg/source':
+        specifier: workspace:*
+        version: link:../../packages/modules/source
       '@corekg/tenancy':
         specifier: workspace:*
         version: link:../../packages/modules/tenancy
@@ -85,9 +88,21 @@ importers:
 
   backend/workers/ts:
     dependencies:
+      '@corekg/document':
+        specifier: workspace:*
+        version: link:../../../packages/modules/document
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../../packages/framework
+      '@corekg/integrations':
+        specifier: workspace:*
+        version: link:../../../packages/integrations
+      '@corekg/processing':
+        specifier: workspace:*
+        version: link:../../../packages/modules/processing
+      '@corekg/source':
+        specifier: workspace:*
+        version: link:../../../packages/modules/source
     devDependencies:
       typescript:
         specifier: ^5.9.3
@@ -393,6 +408,40 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@24.19.4)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(yaml@2.9.1))
+
+  packages/modules/source:
+    dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@corekg/framework':
+        specifier: workspace:*
+        version: link:../../framework
+      '@corekg/integrations':
+        specifier: workspace:*
+        version: link:../../integrations
+      '@corekg/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
+      kysely:
+        specifier: ^0.29.9
+        version: 0.29.9
+    devDependencies:
+      '@corekg/document':
+        specifier: workspace:*
+        version: link:../document
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

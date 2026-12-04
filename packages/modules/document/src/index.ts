@@ -36,3 +36,5 @@ export type {
   DocumentRouteDeps,
   SpaceDirectoryLike,
 } from "./interfaces/document.routes.js";
+export { createDocumentIngest } from "./document-ingest.js";
+export type { DocumentIngest, IngestResult } from "./document-ingest.js";

@@ -1,0 +1,71 @@
+import {
+  PostgresJobQueue,
+  PostgresOutboxWriter,
+  type Db,
+  type ModuleDefinition,
+} from "@corekg/framework";
+import { SourceService } from "./application/source-service.js";
+import type { DocumentIngestPort, SourceConnector, SyncJobQueue } from "./application/ports.js";
+import { SyncService } from "./application/sync-service.js";
+import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
+import {
+  registerSourceRoutes,
+  type AuthorizerLike,
+  type SourceAuthenticator,
+  type SpaceDirectoryLike,
+} from "./interfaces/source.routes.js";
+import type { SourceType } from "./domain/source.js";
+
+export interface SourceModuleDeps {
+  authenticator: SourceAuthenticator | ((db: Db) => SourceAuthenticator);
+  spaces: SpaceDirectoryLike | ((db: Db) => SpaceDirectoryLike);
+  authorizer: AuthorizerLike | ((db: Db) => AuthorizerLike);
+  connectors: Map<SourceType, SourceConnector> | ((db: Db) => Map<SourceType, SourceConnector>);
+  jobs?: SyncJobQueue | ((db: Db) => SyncJobQueue);
+}
+
+function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
+  return typeof value === "function" ? (value as (db: Db) => T)(db) : value;
+}
+
+export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
+  return {
+    name: "source",
+    register(app, context) {
+      if (context.db === undefined) {
+        context.logger.warn("source module skipped: DATABASE_URL is not set");
+        return;
+      }
+      const connectors = resolve(deps.connectors, context.db);
+      registerSourceRoutes(app, {
+        service: new SourceService({
+          db: context.db,
+          repository: new PostgresSourceRepository(context.db),
+          connectors,
+          jobs:
+            deps.jobs === undefined
+              ? new PostgresJobQueue(context.db)
+              : resolve(deps.jobs, context.db),
+        }),
+        authenticator: resolve(deps.authenticator, context.db),
+        spaces: resolve(deps.spaces, context.db),
+        authorizer: resolve(deps.authorizer, context.db),
+      });
+    },
+  };
+}
+
+/** Used by the sync job worker; connectors are injected so the module stays free of in… */
+export function createSourceSyncService(
+  db: Db,
+  documents: DocumentIngestPort,
+  connectors: Map<SourceType, SourceConnector>,
+): SyncService {
+  return new SyncService({
+    db,
+    repository: new PostgresSourceRepository(db),
+    connectors,
+    documents,
+    outbox: new PostgresOutboxWriter(),
+  });
+}

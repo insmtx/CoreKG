@@ -6,11 +6,13 @@ import {
   createAliyunSmsSender,
   createGithubOAuthProvider,
   createObjectStorage,
+  createSourceConnectors,
   createSmtpEmailSender,
   createWechatOAuthProvider,
   OpenAiCompatibleDriver,
 } from "@corekg/integrations";
 import { createModelGatewayModule } from "@corekg/model-gateway";
+import { createSourceModule } from "@corekg/source";
 import {
   createAuthorizer,
   createPermissionModule,
@@ -41,6 +43,12 @@ export const modules: readonly ModuleDefinition[] = [
   createPermissionModule(),
   createEvidenceModule(),
   createProcessingModule({ storage }),
+  createSourceModule({
+    connectors: createSourceConnectors(),
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+  }),
   createDocumentModule({
     storage,
     parseQueue: (db) => createParseEnqueuer(db, { storage }),

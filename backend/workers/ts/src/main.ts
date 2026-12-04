@@ -11,7 +11,7 @@ import {
   loadServerConfig,
   runMigrations,
 } from "@corekg/framework";
-import { handlers } from "./handlers.js";
+import { createHandlers } from "./handlers.js";
 
 const config = loadServerConfig("workers");
 if (config.databaseUrl === undefined) {
@@ -25,6 +25,7 @@ if (existsSync(migrationsDir)) {
   await runMigrations(db, migrationsDir);
 }
 
+const handlers = createHandlers(db);
 const queues = (process.env.JOB_QUEUES ?? "default")
   .split(",")
   .map((queue) => queue.trim())
