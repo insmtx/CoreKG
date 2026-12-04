@@ -166,13 +166,13 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 
 **验收**
 
-- [ ] env 种子与空库 Web 向导均可初始化；重复调用不重复建 org。
-- [ ] 密码、邮箱码、短信码、微信、GitHub、CLI 设备码、OBO 在配置齐全时可用；缺配置返回 501。
-- [ ] 多组织登录返回 UIN 列表，`choose-uin` 与 `switch` 正确换 UIN。
-- [ ] JWT 可被 V2 网关按 `c/t/e/i/l/a` 解析；标准网关按 `exp` 拒绝过期。
-- [ ] 自助注册建 org + admin + 默认 workspace；成员/部门/档案可用；跨 org 404。
-- [ ] 无默认密码；登录失败不泄露用户是否存在；限流与验证码冷却生效。
-- [ ] 管理页可配置登录方式、标题/logo/app_id、JWT 过期与 provider 密钥。
+- [x] env 种子与空库 Web 向导均可初始化；重复调用不重复建 org。
+- [x] 密码、邮箱码、短信码、微信、GitHub、CLI 设备码、OBO 在配置齐全时可用；缺配置返回 501（真实 provider 需配置后联调，测试用 fake 端口）。
+- [x] 多组织登录返回 UIN 列表，`choose-uin` 与 `switch` 正确换 UIN。
+- [x] JWT 可被 V2 网关按 `c/t/e/i/l/a` 解析；标准网关按 `exp` 拒绝过期。
+- [x] 自助注册建 org + admin + 默认 workspace；成员/部门/档案可用；跨 org 404。
+- [x] 无默认密码；登录失败不泄露用户是否存在；限流与验证码冷却生效。
+- [x] 管理页可配置登录方式、标题/logo/app_id、JWT 过期与 provider 密钥。
 
 **不做**：客户/销售、配额、公众号/企微消息回调、外部 OAuth token 绑定、SSO/OIDC、V2 数据迁移、Redis、令牌吊销。
 

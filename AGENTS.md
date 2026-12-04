@@ -6,7 +6,7 @@ CoreKG — 知识库 / RAG 对话服务。**V3 全面转为 TypeScript + Singer 
 
 - 新代码只进 `backend/`、`frontend/`、`packages/`、`database/`、`tools/`，一律 TypeScript，按 `docs/V3_SingerFramework规范.md` 执行。
 - `V2/` 是 2026-12-02 归档的旧 Go 实现，只读参考与回滚点，不加功能、不发版、不同步修复；V3 需要哪块行为就照它重写。
-- 根目录已是 pnpm workspace（`package.json`、`pnpm-workspace.yaml`、`turbo.json`），CI 已阻断四项检查；业务模块开始落地（`tenancy` 已建，其余按 `docs/design/V3_0_模块索引.md` 顺序补齐）。
+- 根目录已是 pnpm workspace（`package.json`、`pnpm-workspace.yaml`、`turbo.json`），CI 已阻断四项检查；业务模块开始落地：`tenancy` 已含登录/初始化/成员/部门/登录配置与 API Key，其余按 `docs/design/V3_0_模块索引.md` 顺序补齐。
 - 旧的 `vendor/` 与 `yg-go` 本地补丁只属于 V2，不再维护。需要对照旧行为时用 `cd V2 && go build -mod=mod ./apps/<app>/cmd`，仅此用途。
 - 跨文档冲突先看 `docs/decisions/2026-12-04-v3-baseline.md`；那里登记了每类断言的唯一出处。
 
