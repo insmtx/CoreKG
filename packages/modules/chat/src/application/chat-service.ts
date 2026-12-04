@@ -46,6 +46,22 @@ export interface AskResult {
   excel?: { sql: string; columns: string[]; rows: string[][]; sheets: Array<{ id: string; name: string }> };
 }
 
+export interface AnswerOnceInput {
+  orgId: number;
+  /** A user id or an api key id, matching `subject.type`. */
+  subjectId: number;
+  subjectType: "user" | "api_key";
+  spaceIds: number[];
+  question: string;
+  mode?: ChatMode;
+  sheets?: ExcelSheetRef[];
+}
+
+export type AnswerOnceEvent =
+  | { type: "delta"; content: string }
+  | { type: "references"; references: ChatReference[] }
+  | { type: "done"; degraded: string[]; tokensIn: number; tokensOut: number };
+
 export type ChatStreamEvent =
   | { type: "message"; message: ChatMessage }
   | { type: "delta"; content: string }
@@ -65,7 +81,7 @@ interface StartedAsk {
   answerInput: {
     orgId: number;
     spaceIds: number[];
-    subject: { type: "user"; id: number };
+    subject: { type: "user" | "api_key"; id: number };
     question: string;
   };
 }
@@ -242,18 +258,101 @@ export class ChatService {
     };
   }
 
-  private async compute(
-    started: StartedAsk,
+  /**
+   * Stateless answer for the OpenAI-compatible endpoint: no session or message
+   * rows are written, permissions still come from the injected subject.
+   */
+  async answerOnce(
+    input: AnswerOnceInput,
+  ): Promise<AnswerResult & { excel?: AskResult["excel"] }> {
+    const result = await this.runMode(
+      input.mode ?? "forest",
+      {
+        orgId: input.orgId,
+        spaceIds: input.spaceIds,
+        subject: { type: input.subjectType, id: input.subjectId },
+        question: input.question,
+      },
+      input.sheets,
+    );
+    return result.excel === undefined
+      ? result.answer
+      : { ...result.answer, excel: result.excel };
+  }
+
+  async *answerOnceStream(
+    input: AnswerOnceInput & { signal?: AbortSignal },
+  ): AsyncGenerator<AnswerOnceEvent> {
+    const mode = input.mode ?? "forest";
+    if (!isModeAvailable(mode)) {
+      throw new AppError("not_implemented", 501, "capability_unavailable", {
+        capability: `chat_mode:${mode}`,
+      });
+    }
+    const answerInput = {
+      orgId: input.orgId,
+      spaceIds: input.spaceIds,
+      subject: { type: input.subjectType, id: input.subjectId },
+      question: input.question,
+    };
+    if (mode === "excel" || mode === "forest_agent") {
+      const result = await this.runMode(mode, answerInput, input.sheets);
+      yield { type: "delta", content: result.answer.content };
+      yield { type: "references", references: result.answer.references };
+      yield {
+        type: "done",
+        degraded: result.answer.degraded,
+        tokensIn: result.answer.tokensIn,
+        tokensOut: result.answer.tokensOut,
+      };
+      return;
+    }
+
+    const prepared =
+      mode === "direct"
+        ? await this.deps.answers.prepareDirect(answerInput)
+        : await this.deps.answers.prepareForest(answerInput);
+    let tokensOut = 0;
+    for await (const chunk of this.deps.model.chatStream({
+      orgId: input.orgId,
+      scene: "qa",
+      messages: prepared.messages,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    })) {
+      if (chunk.delta !== "") {
+        yield { type: "delta", content: chunk.delta };
+      }
+      if (chunk.tokensOut !== null) {
+        tokensOut = chunk.tokensOut;
+      }
+    }
+    yield { type: "references", references: prepared.references };
+    yield {
+      type: "done",
+      degraded: prepared.degraded,
+      tokensIn: 0,
+      tokensOut,
+    };
+  }
+
+  private async runMode(
+    mode: ChatMode,
+    answerInput: StartedAsk["answerInput"],
     sheets: ExcelSheetRef[] | undefined,
   ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
-    if (started.mode === "excel") {
+    if (!isModeAvailable(mode)) {
+      throw new AppError("not_implemented", 501, "capability_unavailable", {
+        capability: `chat_mode:${mode}`,
+      });
+    }
+    if (mode === "excel") {
       if (sheets === undefined || sheets.length === 0) {
         throw new AppError("invalid_argument", 400, "sheet_ids_required");
       }
       const result = await this.deps.excel.service.ask({
-        orgId: started.answerInput.orgId,
+        orgId: answerInput.orgId,
         sheets,
-        question: started.answerInput.question,
+        question: answerInput.question,
       });
       return {
         answer: {
@@ -276,12 +375,15 @@ export class ChatService {
         },
       };
     }
-    if (started.mode === "forest_agent") {
-      return { answer: await this.deps.agent.run(started.answerInput) };
+    if (mode === "forest_agent") {
+      return { answer: await this.deps.agent.run(answerInput) };
     }
-    const prepared = await this.prepare(started);
+    const prepared =
+      mode === "direct"
+        ? await this.deps.answers.prepareDirect(answerInput)
+        : await this.deps.answers.prepareForest(answerInput);
     const result = await this.deps.model.chat({
-      orgId: started.answerInput.orgId,
+      orgId: answerInput.orgId,
       scene: "qa",
       messages: prepared.messages,
     });
@@ -292,6 +394,13 @@ export class ChatService {
         degraded: prepared.degraded,
       },
     };
+  }
+
+  private async compute(
+    started: StartedAsk,
+    sheets: ExcelSheetRef[] | undefined,
+  ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
+    return this.runMode(started.mode, started.answerInput, sheets);
   }
 
   private async prepareOrFail(started: StartedAsk): Promise<PreparedAnswer> {

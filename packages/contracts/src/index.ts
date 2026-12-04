@@ -66,12 +66,15 @@ export type {
 } from "./api/auth.js";
 export {
   chatAskSchema,
+  chatCompletionSchema,
   chatModeSchema,
   chatSessionCreateSchema,
 } from "./api/chat.js";
 export type {
   ChatAskRequest,
   ChatAskResponse,
+  ChatCompletionRequest,
+  ChatCompletionResponse,
   ChatMessageResponse,
   ChatReferenceResponse,
   ChatSessionCreateRequest,

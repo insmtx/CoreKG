@@ -48,4 +48,10 @@ export type {
   ChatRouteDeps,
   SpaceDirectoryLike,
 } from "./interfaces/chat.routes.js";
-export type { ChatStreamEvent } from "./application/chat-service.js";
+export type {
+  AnswerOnceEvent,
+  AnswerOnceInput,
+  ChatStreamEvent,
+} from "./application/chat-service.js";
+export { registerOpenAiRoutes } from "./interfaces/openai.routes.js";
+export type { OpenAiRouteDeps } from "./interfaces/openai.routes.js";

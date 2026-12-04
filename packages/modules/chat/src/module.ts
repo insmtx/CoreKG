@@ -10,6 +10,7 @@ import {
   type ChatAuthenticator,
   type SpaceDirectoryLike,
 } from "./interfaces/chat.routes.js";
+import { registerOpenAiRoutes } from "./interfaces/openai.routes.js";
 
 type Resolvable<T> = T | ((db: Db) => T);
 
@@ -42,12 +43,22 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
         model,
         excel,
       });
+      const authenticator = resolve(deps.authenticator, db);
+      const spaces = resolve(deps.spaces, db);
+      const authorizer = resolve(deps.authorizer, db);
       registerChatRoutes(app, {
         service,
         repository,
-        authenticator: resolve(deps.authenticator, db),
-        spaces: resolve(deps.spaces, db),
-        authorizer: resolve(deps.authorizer, db),
+        authenticator,
+        spaces,
+        authorizer,
+        tables: excel.tables,
+      });
+      registerOpenAiRoutes(app, {
+        service,
+        authenticator,
+        spaces,
+        authorizer,
         tables: excel.tables,
       });
       app.healthChecks.push(async () => ({ chat: { streaming: true } }));

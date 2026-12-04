@@ -67,3 +67,37 @@ export interface ChatAskResponse {
   usage: { in: number; out: number };
   trace_id: string;
 }
+
+export const chatCompletionSchema = z.object({
+  model: z.string().min(1).max(64).optional(),
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["system", "user", "assistant"]),
+        content: z.string(),
+      }),
+    )
+    .min(1)
+    .max(200),
+  stream: z.boolean().optional(),
+  space_public_ids: z.array(z.string().min(1)).max(50).optional(),
+  mode: chatModeSchema.optional(),
+  sheet_public_ids: z.array(z.string().min(1)).max(20).optional(),
+});
+
+export type ChatCompletionRequest = z.infer<typeof chatCompletionSchema>;
+
+export interface ChatCompletionResponse {
+  id: string;
+  object: "chat.completion";
+  model: string;
+  choices: Array<{
+    index: number;
+    message: { role: "assistant"; content: string };
+    finish_reason: "stop";
+  }>;
+  references: ChatReferenceResponse[];
+  degraded: string[];
+  usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+  trace_id: string;
+}
