@@ -246,7 +246,7 @@ export const InsGraphModules = [OrganizationModule, WorkspaceModule, KnowledgeSp
 | Schema 校验 | Zod | 边界校验 |
 | SQL / DB | Kysely / pg | 类型安全 SQL，统一连接池 |
 | Migration | SQL First | SQL 为唯一 Schema 权威 |
-| 图查询 | PG（AGE / 递归 CTE）适配器 | 同一 Port；专用图库后置 |
+| 图查询 | PG（递归 CTE；AGE 可选）适配器 | 同一 Port；专用图库后置 |
 | 检索 / 缓存 | PG（`tsvector` / `pgvector` / `pg_trgm` / `cache_entries`）适配器 | 统一封装；ES / Redis 后置 |
 | 消息 | PG outbox / jobs 适配器 | 唯一 `MessageBus`；NATS 后置 |
 | 对象存储 | S3 API（MinIO / SeaweedFS） | 统一封装 |
