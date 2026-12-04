@@ -9,6 +9,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./telemetry": {
+      "types": "./src/observability/telemetry.ts",
+      "import": "./dist/observability/telemetry.js"
     }
   },
   "files": [

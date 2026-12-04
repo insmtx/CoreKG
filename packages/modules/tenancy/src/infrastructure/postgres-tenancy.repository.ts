@@ -61,6 +61,8 @@ interface PrincipalRow {
   uin_id: string;
   employee_id: string;
   sys_role: string;
+  org_public_id: string;
+  user_public_id: string;
 }
 
 export class PostgresTenancyRepository implements TenancyRepository {
@@ -69,10 +71,13 @@ export class PostgresTenancyRepository implements TenancyRepository {
   async findPrincipalByKeyHash(keyHash: string): Promise<Principal | undefined> {
     const result = await sql<PrincipalRow>`
       select k.id as api_key_id, k.org_id, k.created_by as user_id, k.uin_id,
-             e.id as employee_id, e.sys_role
+             e.id as employee_id, e.sys_role,
+             o.public_id as org_public_id, us.public_id as user_public_id
       from api_keys k
       join user_identifications u on u.id = k.uin_id
       join employees e on e.org_id = k.org_id and e.user_id = k.created_by
+      join organizations o on o.id = k.org_id
+      join users us on us.id = k.created_by
       where k.key_hash = ${keyHash}
         and k.status = 'active'
         and k.created_by is not null
@@ -92,6 +97,8 @@ export class PostgresTenancyRepository implements TenancyRepository {
           uinId: Number(row.uin_id),
           employeeId: Number(row.employee_id),
           sysRole: row.sys_role as SysRole,
+          orgPublicId: row.org_public_id,
+          userPublicId: row.user_public_id,
         };
   }
 

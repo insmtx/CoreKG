@@ -24,13 +24,14 @@ export function getRequestContext(): RequestContext | undefined {
   return storage.getStore();
 }
 
-/** Merges fields into the context running now, if there is one. */
+/** Merges fields into the context object shared by everything handling this request. */
 export function updateRequestContext(patch: Partial<Omit<RequestContext, "traceId">>): void {
   const current = storage.getStore();
   if (current === undefined) {
     return;
   }
-  storage.enterWith({ ...current, ...patch });
+  // Mutate in place: enterWith inside an awaited callee does not reach the caller.
+  Object.assign(current, patch);
 }
 
 export function requireRequestContext(): RequestContext {

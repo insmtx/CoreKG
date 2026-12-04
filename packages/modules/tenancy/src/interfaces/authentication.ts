@@ -1,4 +1,5 @@
-import { AppError } from "@corekg/framework";
+import { AppError, getRequestContext, updateRequestContext } from "@corekg/framework";
+import { setSpanIdentity } from "@corekg/framework/telemetry";
 import type { Principal } from "../domain/auth.js";
 import type { FastifyRequest } from "fastify";
 
@@ -22,7 +23,17 @@ export function createAuthenticator(accounts: TokenAuthenticator): Authenticator
     if (token === "") {
       throw new AppError("unauthenticated", 401, "unauthenticated");
     }
-    principals.set(request, await accounts.authenticate(token));
+    const principal = await accounts.authenticate(token);
+    principals.set(request, principal);
+    if (getRequestContext() === undefined) {
+      return;
+    }
+    const identity = {
+      ...(principal.userPublicId === undefined ? {} : { actorId: principal.userPublicId }),
+      ...(principal.orgPublicId === undefined ? {} : { orgId: principal.orgPublicId }),
+    };
+    updateRequestContext(identity);
+    setSpanIdentity(identity);
   };
 
   const principalOf = (request: FastifyRequest): Principal => {

@@ -39,6 +39,9 @@ export interface Principal {
   employeeId: Id;
   sysRole?: SysRole;
   apiKeyId?: Id;
+  /** Public ids for logs and traces; internal numeric ids stay in the domain. */
+  orgPublicId?: string;
+  userPublicId?: string;
 }
 
 /** Plaintext tokens exist only at creation time; the database stores this hash. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FastifyRequest } from "fastify";
 import type { Db } from "@corekg/framework";
+import { getRequestContext, runWithRequestContext } from "@corekg/framework";
 import type { AuthenticatedCaller } from "@corekg/shared";
 import type { Principal } from "../src/domain/auth.js";
 import { createAuthenticator } from "../src/interfaces/authentication.js";
@@ -16,6 +17,8 @@ const principal: Principal = {
   uinId: 11,
   employeeId: 5,
   sysRole: "sys_admin",
+  orgPublicId: "org000000001",
+  userPublicId: "usr000000001",
 };
 
 describe("createAuthenticator", () => {
@@ -73,6 +76,24 @@ describe("createAuthenticator", () => {
     auth.principalOf(req);
     auth.principalOf(req);
     expect(calls).toBe(1);
+  });
+
+  it("writes public identity into the request context", async () => {
+    const auth = createAuthenticator({ authenticate: async () => principal });
+    const req = request("Bearer good");
+    await runWithRequestContext({ traceId: "trace-1" }, async () => {
+      await auth.authenticate(req);
+      expect(getRequestContext()).toMatchObject({
+        traceId: "trace-1",
+        actorId: "usr000000001",
+        orgId: "org000000001",
+      });
+    });
+  });
+
+  it("authenticates without an active request context", async () => {
+    const auth = createAuthenticator({ authenticate: async () => principal });
+    await expect(auth.authenticate(request("Bearer good"))).resolves.toBeUndefined();
   });
 });
 
