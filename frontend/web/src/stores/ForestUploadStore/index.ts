@@ -1,7 +1,7 @@
 import { produce } from 'immer'
 import { create } from 'zustand'
 import type { SegmentRule } from '@/pages/app/docs/detail/components/ActionButtons/UploadButton/SegmentRuleModal'
-import { uploadFileToS3 } from './UploadFileToS3'
+import { uploadFile } from '@/api/knowledge'
 
 export type Status =
   | 'waiting'
@@ -224,54 +224,12 @@ function PresignedUploadFile(
     onUploadProgress?: (e: { loaded: number; total: number }) => void
   },
 ) {
-  const {
-    file,
-    forest_id,
-    parent_id,
-    segmentRule,
-    onUploadProgress,
-    onFinish,
-    onError,
-  } = uploadInfo
+  const { file, forest_id, parent_id, onUploadProgress, onFinish, onError } =
+    uploadInfo
 
-  // 构建分段配置 - 无论是默认规则还是自定义规则，都需要传完整的参数
-  const split_config = {
-    split_mode: segmentRule?.type || 'auto',
-    // 默认值或用户设置的值
-    chunk_size: segmentRule?.type === 'rule' ? segmentRule.segmentLength : 256,
-    split_mark:
-      segmentRule?.type === 'rule' && segmentRule.segmentSeparator
-        ? [segmentRule.segmentSeparator]
-        : ['\n'],
-    // split_overlap需要转换为小数：25% -> 0.25
-    split_overlap:
-      segmentRule?.type === 'rule'
-        ? (segmentRule.segmentOverlap ?? 30) / 100
-        : 0.25,
-    preprocessing_rules: {
-      remove_empty_line:
-        segmentRule?.type === 'rule'
-          ? segmentRule.textPreprocessing?.removeExtraSpaces || false
-          : false,
-      remove_url:
-        segmentRule?.type === 'rule'
-          ? segmentRule.textPreprocessing?.removeLineBreaks || false
-          : false,
-      remove_email:
-        segmentRule?.type === 'rule'
-          ? segmentRule.textPreprocessing?.removeSpecialChars ?? true
-          : false,
-    },
-  }
-
-  const abortUpload = uploadFileToS3({
-    file,
-    forest_id,
-    parent_id,
-    split_config,
-    onUploadProgress,
-    onFinish,
-    onError,
-  })
-  return abortUpload
+  // V3 has no presigned S3 handoff: POST the file to the document service.
+  uploadFile({ forest_id, parent_id, file }, { onUploadProgress })
+    .then((res: any) => onFinish(Number(res?.file_id ?? 0), res))
+    .catch(onError)
+  return () => undefined
 }

@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { send } from '../src/api/request'
+import { UnsupportedCommandError } from '../src/api/v3/legacy'
+import { numericId, publicIdOf } from '../src/api/v3/legacy-ids'
+
+type Route = {
+  method: string
+  match: (url: string) => boolean
+  body?: unknown
+  status?: number
+}
+
+function stubFetch(routes: Route[]) {
+  const calls: Array<{ url: string; init: RequestInit }> = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init })
+      const route = routes.find(
+        (item) => item.method === (init.method ?? 'GET') && item.match(String(url)),
+      )
+      if (route === undefined) {
+        throw new Error(`unexpected request: ${init.method} ${url}`)
+      }
+      return new Response(route.status === 204 ? null : JSON.stringify(route.body ?? {}), {
+        status: route.status ?? 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }),
+  )
+  return calls
+}
+
+const space = {
+  id: 'spc_a',
+  name: 'Product',
+  description: '手册',
+  type: 'team',
+  status: 'active',
+  data_source_type: 'standard',
+  data_source_subtype: 'standard',
+  created_at: '2026-12-04T00:00:00.000Z',
+}
+
+function node(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'nod_a',
+    parent_id: null,
+    document_id: null,
+    name: 'report.pdf',
+    is_dir: false,
+    sort: 0,
+    created_at: '2026-12-04T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+describe('knowledge base commands', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('lists knowledge bases with numeric ids that map back', async () => {
+    stubFetch([{ method: 'GET', match: (url) => url === '/v3/spaces', body: { items: [space] } }])
+
+    const result = (await send('forest.ListForest', { limit: 20, offset: 0 })) as any
+
+    expect(result.total).toBe(1)
+    expect(typeof result.Data[0].ID).toBe('number')
+    expect(result.Data[0].name).toBe('Product')
+    expect(result.Data[0].forest_type).toBe('file')
+    expect(publicIdOf(result.Data[0].ID)).toBe('spc_a')
+  })
+
+  it('filters by forest_type and name', async () => {
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/spaces',
+        body: { items: [space, { ...space, id: 'spc_b', name: 'Sheets', data_source_type: 'excel' }] },
+      },
+    ])
+
+    const result = (await send('forest.ListForest', {
+      filters: [{ field: 'forest_type', value: ['data'] }],
+    })) as any
+
+    expect(result.Data.map((item: any) => item.name)).toEqual(['Sheets'])
+  })
+
+  it('rejects a private knowledge base instead of creating it', async () => {
+    await expect(
+      send('forest.CreateForest', { name: 'x', public_scope: 'private' }),
+    ).rejects.toBeInstanceOf(UnsupportedCommandError)
+  })
+
+  it('creates a knowledge base in the default workspace', async () => {
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/workspaces',
+        body: { items: [{ id: 'ws_1', name: 'Main', status: 'active' }] },
+      },
+      { method: 'POST', match: (url) => url === '/v3/spaces', body: { ...space, id: 'spc_new' } },
+    ])
+
+    const result = (await send('forest.CreateForest', {
+      name: 'New',
+      description: 'desc',
+      public_scope: 'company',
+      data_source_type: 'db',
+      data_source_subtype: 'mysql',
+    })) as any
+
+    expect(publicIdOf(result.forest_id)).toBe('spc_new')
+    const post = calls.find((call) => call.init.method === 'POST')!
+    expect(JSON.parse(String(post.init.body))).toMatchObject({
+      workspace: 'ws_1',
+      name: 'New',
+      description: 'desc',
+      data_source_type: 'db',
+      data_source_subtype: 'mysql',
+    })
+  })
+
+  it('pages the tree and passes the parent folder through', async () => {
+    const spaceId = numericId('spc_lf')
+    const folderId = numericId('fld_1')
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/documents/tree'),
+        body: {
+          items: [
+            node({ id: 'n1', parent_id: 'fld_1' }),
+            node({ id: 'n2', parent_id: 'fld_1' }),
+            node({ id: 'n3', parent_id: 'fld_1' }),
+          ],
+        },
+      },
+    ])
+
+    const result = (await send('forest.ListFile', {
+      forest_id: spaceId,
+      limit: 2,
+      offset: 1,
+      filters: [{ field: 'parent_id', value: [String(folderId)] }],
+    })) as any
+
+    const url = new URL(calls[0]!.url, 'http://localhost')
+    expect(url.searchParams.get('space_id')).toBe('spc_lf')
+    expect(url.searchParams.get('parent_id')).toBe('fld_1')
+    expect(result.total).toBe(3)
+    expect(result.data).toHaveLength(2)
+    expect(result.data[0].parent_id).toBe(folderId)
+  })
+
+  it('resolves the preview url through the document and its version', async () => {
+    const fileId = numericId('nod_p')
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/nodes/nod_p',
+        body: node({ id: 'nod_p', document_id: 'doc_1' }),
+      },
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/documents/doc_1',
+        body: {
+          document: {
+            id: 'doc_1',
+            space_id: 'spc_a',
+            title: 'report.pdf',
+            mime_type: 'application/pdf',
+            current_version_id: 7,
+            status: 'active',
+            created_at: '2026-12-04T00:00:00.000Z',
+          },
+          versions: [{ version_no: 2 }],
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/documents/doc_1/versions/2/preview-url'),
+        body: { url: 'https://files/report.pdf' },
+      },
+    ])
+
+    const result = (await send('forest.PreviewFileByURL', { file_id: fileId })) as any
+
+    expect(result.url).toBe('https://files/report.pdf')
+    expect(calls.map((call) => call.url)).toContain(
+      '/v3/documents/doc_1/versions/2/preview-url',
+    )
+  })
+
+  it('rejects commands that have no backend yet', async () => {
+    await expect(send('forest.RetryParse', { id: 1 })).rejects.toBeInstanceOf(
+      UnsupportedCommandError,
+    )
+  })
+})

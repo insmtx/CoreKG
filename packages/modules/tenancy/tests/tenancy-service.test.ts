@@ -31,8 +31,12 @@ const space: Space = {
   orgId: 1,
   workspaceId: 3,
   name: "Team",
+  description: "",
+  dataSourceType: "standard",
+  dataSourceSubtype: "standard",
   type: "team",
   status: "active",
+  createdAt: new Date(0),
 };
 
 function service(overrides: Partial<TenancyRepository>): TenancyService {

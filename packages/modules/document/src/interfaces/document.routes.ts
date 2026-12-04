@@ -303,6 +303,20 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     return nodeDto(node, { parentPublicId: null, documentPublicId: null });
   });
 
+  app.get("/v3/nodes/:id", { preHandler: authenticate }, async (request) => {
+    const principal = principalOf(request);
+    const { id } = request.params as { id: string };
+    const node = await deps.service.nodeByPublicId(principal.orgId, id);
+    await authorize(request, "read", "document", node.id, node.spaceId);
+    return nodeDto(node, {
+      parentPublicId: await deps.service.parentPublicIdOf(node),
+      documentPublicId:
+        node.documentId === null
+          ? null
+          : await deps.service.documentPublicIdOf(node.documentId),
+    });
+  });
+
   app.patch("/v3/nodes/:id", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const { id } = request.params as { id: string };

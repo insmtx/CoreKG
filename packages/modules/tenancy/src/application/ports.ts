@@ -28,6 +28,7 @@ export interface TenancyRepository {
   findWorkspaceByPublicId(orgId: Id, publicId: string): Promise<Workspace | undefined>;
   createWorkspace(orgId: Id, name: string): Promise<Workspace>;
   listSpaces(orgId: Id, workspaceId?: Id): Promise<Space[]>;
+  findSpaceByPublicId(orgId: Id, publicId: string): Promise<Space | undefined>;
   findSpacesByPublicIds(orgId: Id, publicIds: string[]): Promise<Space[]>;
   findSpacesByIds(orgId: Id, ids: Id[]): Promise<Space[]>;
   createSpace(input: {
@@ -35,7 +36,16 @@ export interface TenancyRepository {
     workspaceId: Id;
     name: string;
     type: SpaceType;
+    description?: string;
+    dataSourceType?: string;
+    dataSourceSubtype?: string;
   }): Promise<Space>;
+  updateSpace(
+    orgId: Id,
+    publicId: string,
+    patch: { name?: string; description?: string },
+  ): Promise<Space | undefined>;
+  archiveSpace(orgId: Id, publicId: string): Promise<boolean>;
   hasOrganizations(): Promise<boolean>;
   createOrganization(name: string): Promise<Organization>;
   createUser(orgId: Id, email: string): Promise<User>;

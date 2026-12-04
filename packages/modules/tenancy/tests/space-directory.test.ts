@@ -11,8 +11,12 @@ const space = (id: number, publicId: string): Space => ({
   orgId: 1,
   workspaceId: 3,
   name: publicId,
+  description: "",
+  dataSourceType: "standard",
+  dataSourceSubtype: "standard",
   type: "team",
   status: "active",
+  createdAt: new Date(0),
 });
 const a = space(4, "sp0000000001");
 const b = space(5, "sp0000000002");

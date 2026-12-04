@@ -21,6 +21,10 @@ export interface Space {
   orgId: Id;
   workspaceId: Id;
   name: string;
+  description: string;
+  dataSourceType: string;
+  dataSourceSubtype: string;
   type: SpaceType;
   status: string;
+  createdAt: Date;
 }

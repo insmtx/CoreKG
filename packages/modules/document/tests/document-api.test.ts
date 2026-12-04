@@ -260,6 +260,56 @@ describe.skipIf(!url)("document api", () => {
     expect(body.url.startsWith("file://")).toBe(true);
   });
 
+  it("reads one tree node with its parent and document", async () => {
+    const dir = await app.inject({
+      method: "POST",
+      url: "/v3/nodes",
+      headers: { authorization: "Bearer admin" },
+      payload: { space_id: spacePublicId, name: "reports", is_dir: true },
+    });
+    expect(dir.statusCode).toBe(200);
+    const dirBody = dir.json() as { id: string; parent_id: string | null };
+    expect(dirBody.parent_id).toBeNull();
+
+    const created = await upload("Bearer admin", "node.txt", "node body", {
+      parent_id: dirBody.id,
+    });
+    const documentPublicId = (created.json() as { document: { id: string } }).document.id;
+    const tree = await app.inject({
+      method: "GET",
+      url: `/v3/documents/tree?space_id=${spacePublicId}&parent_id=${dirBody.id}`,
+      headers: { authorization: "Bearer admin" },
+    });
+    const node = (tree.json() as { items: { id: string; document_id: string | null }[] }).items[0]!;
+
+    const read = await app.inject({
+      method: "GET",
+      url: `/v3/nodes/${node.id}`,
+      headers: { authorization: "Bearer admin" },
+    });
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({
+      id: node.id,
+      parent_id: dirBody.id,
+      document_id: documentPublicId,
+      is_dir: false,
+    });
+
+    const readDir = await app.inject({
+      method: "GET",
+      url: `/v3/nodes/${dirBody.id}`,
+      headers: { authorization: "Bearer admin" },
+    });
+    expect(readDir.json()).toMatchObject({ id: dirBody.id, is_dir: true, document_id: null });
+
+    const missing = await app.inject({
+      method: "GET",
+      url: "/v3/nodes/does-not-exist",
+      headers: { authorization: "Bearer admin" },
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
   it("hides a deleted document behind 404", async () => {
     const created = await upload("Bearer admin", "gone.txt", "gone");
     const publicId = (created.json() as { document: { id: string } }).document.id;

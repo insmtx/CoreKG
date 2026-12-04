@@ -50,8 +50,12 @@ interface SpaceRow {
   org_id: string;
   workspace_id: string;
   name: string;
+  description: string;
+  data_source_type: string;
+  data_source_subtype: string;
   type: string;
   status: string;
+  created_at: Date;
 }
 
 interface PrincipalRow {
@@ -160,13 +164,13 @@ export class PostgresTenancyRepository implements TenancyRepository {
     const query =
       workspaceId === undefined
         ? sql<SpaceRow>`
-            select id, public_id, org_id, workspace_id, name, type, status
+            select id, public_id, org_id, workspace_id, name, description, data_source_type, data_source_subtype, type, status, created_at
             from knowledge_spaces
             where org_id = ${orgId} and status <> 'archived'
             order by name
           `
         : sql<SpaceRow>`
-            select id, public_id, org_id, workspace_id, name, type, status
+            select id, public_id, org_id, workspace_id, name, description, data_source_type, data_source_subtype, type, status, created_at
             from knowledge_spaces
             where org_id = ${orgId} and workspace_id = ${workspaceId} and status <> 'archived'
             order by name
@@ -175,12 +179,23 @@ export class PostgresTenancyRepository implements TenancyRepository {
     return result.rows.map(toSpace);
   }
 
+  async findSpaceByPublicId(orgId: Id, publicId: string): Promise<Space | undefined> {
+    const result = await sql<SpaceRow>`
+      select id, public_id, org_id, workspace_id, name, description, data_source_type,
+             data_source_subtype, type, status, created_at
+      from knowledge_spaces
+      where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toSpace(row);
+  }
+
   async findSpacesByPublicIds(orgId: Id, publicIds: string[]): Promise<Space[]> {
     if (publicIds.length === 0) {
       return [];
     }
     const result = await sql<SpaceRow>`
-      select id, public_id, org_id, workspace_id, name, type, status
+      select id, public_id, org_id, workspace_id, name, description, data_source_type, data_source_subtype, type, status, created_at
       from knowledge_spaces
       where org_id = ${orgId} and public_id = any(${publicIds}) and status <> 'archived'
     `.execute(this.db);
@@ -192,7 +207,7 @@ export class PostgresTenancyRepository implements TenancyRepository {
       return [];
     }
     const result = await sql<SpaceRow>`
-      select id, public_id, org_id, workspace_id, name, type, status
+      select id, public_id, org_id, workspace_id, name, description, data_source_type, data_source_subtype, type, status, created_at
       from knowledge_spaces
       where org_id = ${orgId} and id = any(${ids})
     `.execute(this.db);
@@ -204,17 +219,55 @@ export class PostgresTenancyRepository implements TenancyRepository {
     workspaceId: Id;
     name: string;
     type: SpaceType;
+    description?: string;
+    dataSourceType?: string;
+    dataSourceSubtype?: string;
   }): Promise<Space> {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<SpaceRow>`
-        insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)
-        values (${publicId}, ${input.orgId}, ${input.workspaceId}, ${input.name}, ${input.type})
+        insert into knowledge_spaces (
+          public_id, org_id, workspace_id, name, type, description,
+          data_source_type, data_source_subtype
+        )
+        values (
+          ${publicId}, ${input.orgId}, ${input.workspaceId}, ${input.name}, ${input.type},
+          ${input.description ?? ""}, ${input.dataSourceType ?? "standard"},
+          ${input.dataSourceSubtype ?? "standard"}
+        )
         on conflict (public_id) do nothing
-        returning id, public_id, org_id, workspace_id, name, type, status
+        returning id, public_id, org_id, workspace_id, name, description,
+                  data_source_type, data_source_subtype, type, status, created_at
       `.execute(this.db);
       const row = result.rows[0];
       return row === undefined ? undefined : toSpace(row);
     });
+  }
+
+  async updateSpace(
+    orgId: Id,
+    publicId: string,
+    patch: { name?: string; description?: string },
+  ): Promise<Space | undefined> {
+    const result = await sql<SpaceRow>`
+      update knowledge_spaces
+      set name = coalesce(${patch.name ?? null}, name),
+          description = coalesce(${patch.description ?? null}, description),
+          updated_at = now()
+      where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+      returning id, public_id, org_id, workspace_id, name, description,
+                data_source_type, data_source_subtype, type, status, created_at
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toSpace(row);
+  }
+
+  async archiveSpace(orgId: Id, publicId: string): Promise<boolean> {
+    const result = await sql`
+      update knowledge_spaces
+      set status = 'archived', updated_at = now()
+      where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+    `.execute(this.db);
+    return Number(result.numAffectedRows ?? 0) > 0;
   }
 
   async hasOrganizations(): Promise<boolean> {
@@ -317,7 +370,11 @@ function toSpace(row: SpaceRow): Space {
     orgId: Number(row.org_id),
     workspaceId: Number(row.workspace_id),
     name: row.name,
+    description: row.description,
+    dataSourceType: row.data_source_type,
+    dataSourceSubtype: row.data_source_subtype,
     type: row.type as SpaceType,
     status: row.status,
+    createdAt: row.created_at,
   };
 }
