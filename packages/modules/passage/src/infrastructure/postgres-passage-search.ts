@@ -73,7 +73,13 @@ export class PostgresPassageSearch implements PassageSearchPort {
       return [];
     }
     return withTransaction(this.db, async (trx) => {
-      await sql`select set_config('statement_timeout', ${SEARCH_STATEMENT_TIMEOUT}, true)`.execute(trx);
+      // Ranking matches is CPU-bound; parallel workers let a few concurrent
+      // keyword queries starve every other request on the same database.
+      await sql`
+        select
+          set_config('statement_timeout', ${SEARCH_STATEMENT_TIMEOUT}, true),
+          set_config('max_parallel_workers_per_gather', '0', true)
+      `.execute(trx);
       const result = await sql<HitRow>`
         select
           c.id as chunk_id,
@@ -131,9 +137,9 @@ export class PostgresPassageSearch implements PassageSearchPort {
     }
     const vector = JSON.stringify(embedding);
     // Over-fetch ANN candidates so the version/status join still fills `limit`
-    // after filtering. shortcut: heavy ACL denial can under-fill; raise the
-    // factor if recall drops on fragmented spaces.
-    const candidates = Math.max(filter.limit * 10, 500);
+    // after filtering. Above 1000 the planner drops HNSW for a parallel sort.
+    // shortcut: heavy ACL denial can under-fill; raise the factor with care.
+    const candidates = Math.min(Math.max(filter.limit * 10, 500), 1_000);
     return withTransaction(this.db, async (trx) => {
       // HNSW must drive the scan; the planner otherwise picks a full scan when
       // every row shares one embedding profile. SET LOCAL keeps it in this trx.
