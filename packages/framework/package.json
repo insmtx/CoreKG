@@ -24,6 +24,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@corekg/contracts": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/exporter-prometheus": "^0.302.0",
     "@opentelemetry/exporter-trace-otlp-proto": "^0.302.0",

@@ -120,6 +120,9 @@ importers:
 
   packages/framework:
     dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0

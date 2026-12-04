@@ -14,7 +14,7 @@
 
 完整依赖矩阵见 `../docs/V3_仓库目录划分.md`。
 
-- `shared` 最底层；`framework`、`contracts` 只依赖 `shared`。
+- `shared` 最底层；`contracts` 只依赖 `shared`；`framework` 可依赖 `shared` 与 `contracts`（事件信封）。
 - `modules` 依赖 `framework / contracts / shared`；模块之间只走公开 Port 或领域事件，不 import 内部文件。
 - `integrations` 依赖 `framework` 与 `modules` 的 Port；`modules` 不反向依赖 `integrations`。
 - 分层内：`interfaces → application → domain`，`infrastructure → domain / application ports`；禁止 `domain → infrastructure / interfaces`、`application → interfaces`。

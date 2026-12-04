@@ -52,7 +52,7 @@ export default tseslint.config(
             { from: { element: { type: "shared" } }, allow: { to: { element: { type: "shared" } } } },
             {
               from: { element: { type: "framework" } },
-              allow: { to: { element: { types: ["shared", "framework"] } } },
+              allow: { to: { element: { types: ["shared", "framework", "contracts"] } } },
             },
             {
               from: { element: { type: "contracts" } },

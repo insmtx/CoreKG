@@ -52,6 +52,7 @@ CREATE TABLE outbox_events (
   payload           jsonb NOT NULL DEFAULT '{}'::jsonb,
   status            varchar(16) NOT NULL DEFAULT 'pending',
   error             text NOT NULL DEFAULT '',
+  attempts          int NOT NULL DEFAULT 0,
   occurred_at       timestamptz NOT NULL DEFAULT now(),
   published_at      timestamptz,
   created_at        timestamptz NOT NULL DEFAULT now(),

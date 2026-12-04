@@ -1,0 +1,184 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { sql } from "kysely";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { EventEnvelope } from "@corekg/contracts";
+import {
+  ConsumerRegistry,
+  createDb,
+  destroyDb,
+  PostgresOutboxWriter,
+  OutboxPublisher,
+  runMigrations,
+  type Db,
+} from "../src/index.js";
+
+const url = process.env.TEST_DATABASE_URL;
+const schema = `outbox_test_${randomBytes(4).toString("hex")}`;
+const repoRoot = join(import.meta.dirname, "../../..");
+
+function event(overrides: Partial<EventEnvelope> = {}): EventEnvelope {
+  return {
+    event_id: `evt-${randomUUID()}`,
+    event_type: "document.uploaded",
+    event_version: 1,
+    aggregate_type: "document",
+    aggregate_id: "42",
+    aggregate_version: 1,
+    org_id: "1",
+    space_id: "2",
+    occurred_at: new Date().toISOString(),
+    trace_id: "trace-1",
+    payload: { document_id: "42", version_id: "99", content_hash: "abc" },
+    ...overrides,
+  };
+}
+
+describe.skipIf(!url)("outbox publisher", () => {
+  let db: Db;
+  let writer: PostgresOutboxWriter;
+
+  beforeAll(async () => {
+    const admin = createDb(url as string);
+    await sql`create schema ${sql.id(schema)}`.execute(admin);
+    await destroyDb(admin);
+
+    const scoped = new URL(url as string);
+    scoped.searchParams.set("options", `-c search_path=${schema}`);
+    db = createDb(scoped.toString());
+    await runMigrations(db, join(repoRoot, "database/migrations"));
+    writer = new PostgresOutboxWriter();
+  });
+
+  afterAll(async () => {
+    if (db !== undefined) {
+      await destroyDb(db);
+    }
+    const admin = createDb(url as string);
+    await sql`drop schema ${sql.id(schema)} cascade`.execute(admin);
+    await destroyDb(admin);
+  });
+
+  beforeEach(async () => {
+    await sql`truncate outbox_events, event_consumers`.execute(db);
+  });
+
+  async function append(ev: EventEnvelope): Promise<void> {
+    await db.transaction().execute((trx) => writer.append(trx, ev));
+  }
+
+  async function rowOf(eventId: string): Promise<{ status: string; attempts: number }> {
+    const result = await sql<{ status: string; attempts: number }>`
+      select status, attempts from outbox_events where event_id = ${eventId}
+    `.execute(db);
+    return result.rows[0]!;
+  }
+
+  it("publishes a pending event to its registered consumer", async () => {
+    const handled: string[] = [];
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async (ev) => {
+      handled.push(ev.event_id);
+    });
+    const publisher = new OutboxPublisher({ db, registry });
+    const ev = event();
+
+    await append(ev);
+    expect(await publisher.drain()).toBe(1);
+    expect(handled).toEqual([ev.event_id]);
+    expect((await rowOf(ev.event_id)).status).toBe("published");
+  });
+
+  it("delivers pending events left behind before a restart", async () => {
+    const handled: string[] = [];
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async (ev) => {
+      handled.push(ev.event_id);
+    });
+    const ev = event();
+    await append(ev);
+
+    // A publisher that starts later still finds the pending row.
+    const restarted = new OutboxPublisher({ db, registry });
+    expect(await restarted.drain()).toBe(1);
+    expect(handled).toEqual([ev.event_id]);
+  });
+
+  it("does not deliver an event twice", async () => {
+    const handled: string[] = [];
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async (ev) => {
+      handled.push(ev.event_id);
+    });
+    const publisher = new OutboxPublisher({ db, registry });
+    await append(event());
+
+    expect(await publisher.drain()).toBe(1);
+    expect(await publisher.drain()).toBe(0);
+    expect(handled).toHaveLength(1);
+  });
+
+  it("drops an older aggregate version after a newer one", async () => {
+    const versions: number[] = [];
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async (ev) => {
+      versions.push(ev.aggregate_version);
+    });
+    const publisher = new OutboxPublisher({ db, registry });
+
+    await append(event({ aggregate_version: 2 }));
+    await append(event({ aggregate_version: 1 }));
+
+    expect(await publisher.drain()).toBe(2);
+    expect(versions).toEqual([2]);
+  });
+
+  it("keeps a failing event pending and dead-letters it after max attempts", async () => {
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async () => {
+      throw new Error("projection down");
+    });
+    const publisher = new OutboxPublisher({ db, registry, maxAttempts: 2 });
+    const ev = event();
+    await append(ev);
+
+    expect(await publisher.drain()).toBe(0);
+    expect(await rowOf(ev.event_id)).toEqual({ status: "pending", attempts: 1 });
+
+    expect(await publisher.drain()).toBe(0);
+    expect(await rowOf(ev.event_id)).toEqual({ status: "dead_letter", attempts: 2 });
+  });
+
+  it("dead-letters an event whose payload does not match its schema", async () => {
+    const handled: string[] = [];
+    const registry = new ConsumerRegistry();
+    registry.register("document.uploaded", "indexer", async (ev) => {
+      handled.push(ev.event_id);
+    });
+    const publisher = new OutboxPublisher({ db, registry });
+
+    await sql`
+      insert into outbox_events (event_id, event_type, aggregate_type, aggregate_id, payload)
+      values ('broken-1', 'document.exploded', 'document', 42, '{}'::jsonb)
+    `.execute(db);
+
+    expect(await publisher.drain()).toBe(0);
+    expect((await rowOf("broken-1")).status).toBe("dead_letter");
+    expect(handled).toHaveLength(0);
+  });
+
+  it("refuses to write an event that fails schema validation", async () => {
+    await expect(
+      append(
+        event({
+          payload: { document_id: 42 },
+        }),
+      ),
+    ).rejects.toThrow();
+
+    const count = await sql<{ count: string }>`
+      select count(*)::text as count from outbox_events
+    `.execute(db);
+    expect(count.rows[0]!.count).toBe("0");
+  });
+});
