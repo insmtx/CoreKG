@@ -8,6 +8,7 @@ import {
   type Application,
   type ModuleDefinition,
 } from "./application.js";
+import { shutdownTelemetry } from "../observability/telemetry.js";
 
 export interface StartServiceOptions {
   config: ServerConfig;
@@ -36,6 +37,7 @@ export async function startService(options: StartServiceOptions): Promise<Applic
       if (db !== undefined) {
         await destroyDb(db);
       }
+      await shutdownTelemetry();
     }
   };
 

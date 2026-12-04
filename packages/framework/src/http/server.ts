@@ -1,3 +1,4 @@
+import { trace } from "@opentelemetry/api";
 import Fastify, { LogController, type FastifyError } from "fastify";
 import type { Logger } from "pino";
 import { createLogger } from "../logging/logger.js";
@@ -8,9 +9,21 @@ import {
   getRequestContext,
 } from "../context/request-context.js";
 import { AppError, toApiError } from "../errors/app-error.js";
+import { recordHttpRequest, recordPermissionDenied } from "../observability/telemetry.js";
 
 const TRACE_HEADER = "x-trace-id";
-const TRACE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const REQUEST_ID_HEADER = "x-request-id";
+const HEADER_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const EMPTY_TRACE_ID = "00000000000000000000000000000000";
+
+function incomingHeader(value: string | string[] | undefined): string | undefined {
+  return typeof value === "string" && HEADER_PATTERN.test(value) ? value : undefined;
+}
+
+function activeTraceId(): string | undefined {
+  const traceId = trace.getActiveSpan()?.spanContext().traceId;
+  return traceId === undefined || traceId === EMPTY_TRACE_ID ? undefined : traceId;
+}
 
 export interface ServerDeps {
   logger?: Logger;
@@ -26,24 +39,42 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
   });
 
   app.addHook("onRequest", async (request, reply) => {
-    const incoming = request.headers[TRACE_HEADER];
-    const traceId =
-      typeof incoming === "string" && TRACE_PATTERN.test(incoming) ? incoming : createTraceId();
-    enterRequestContext({ traceId });
+    const traceId = activeTraceId() ?? incomingHeader(request.headers[TRACE_HEADER]) ?? createTraceId();
+    const requestId = incomingHeader(request.headers[REQUEST_ID_HEADER]) ?? createTraceId();
+    enterRequestContext({ traceId, requestId });
     reply.header(TRACE_HEADER, traceId);
+    reply.header(REQUEST_ID_HEADER, requestId);
   });
 
   app.addHook("onResponse", async (request, reply) => {
-    request.log.info(
-      {
-        traceId: getRequestContext()?.traceId,
+    const route = request.routeOptions.url ?? "unmatched";
+    const durationMs = Math.round(reply.elapsedTime);
+    const contentLength = reply.getHeader("content-length");
+    const record = {
+      http_method: request.method,
+      http_route: route,
+      http_status: reply.statusCode,
+      duration_ms: durationMs,
+      ...(typeof contentLength === "number" || typeof contentLength === "string"
+        ? { response_bytes: Number(contentLength) }
+        : {}),
+    };
+
+    if (route === "/healthz") {
+      request.log.debug(record, "request completed");
+    } else {
+      if (durationMs >= (config.slowRequestMs ?? 1000)) {
+        request.log.warn(record, "request slow");
+      } else {
+        request.log.info(record, "request completed");
+      }
+      recordHttpRequest({
         method: request.method,
-        url: request.url,
-        statusCode: reply.statusCode,
-        durationMs: Math.round(reply.elapsedTime),
-      },
-      "request completed",
-    );
+        route,
+        status: reply.statusCode,
+        durationMs,
+      });
+    }
   });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -54,6 +85,9 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
       return;
     }
     if (error instanceof AppError) {
+      if (error.status === 403) {
+        recordPermissionDenied();
+      }
       request.log.warn({ err: error, traceId }, "request failed");
       reply.status(error.status).send(toApiError(error, traceId));
       return;
@@ -61,6 +95,9 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
     // Fastify's own 4xx errors (invalid JSON, payload too large, ...) carry a
     // statusCode; they are client errors, not internal failures.
     if (error.statusCode !== undefined && error.statusCode < 500) {
+      if (error.statusCode === 403) {
+        recordPermissionDenied();
+      }
       request.log.warn({ err: error, traceId }, "request rejected");
       reply.status(error.statusCode).send({
         code: "invalid_argument",

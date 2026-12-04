@@ -1,5 +1,22 @@
+import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createApplication, type ModuleDefinition, type ServerConfig } from "../src/index.js";
+import {
+  createApplication,
+  createLogger,
+  type ModuleDefinition,
+  type ServerConfig,
+} from "../src/index.js";
+
+function capture(): { stream: Writable; lines: () => string[] } {
+  let output = "";
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      output += chunk.toString();
+      callback();
+    },
+  });
+  return { stream, lines: () => output.trim().split("\n").filter(Boolean) };
+}
 
 const config: ServerConfig = {
   service: "test",
@@ -86,5 +103,30 @@ describe("createApplication", () => {
     expect(application.app.server.listening).toBe(true);
     await expect(application.close()).rejects.toThrow("shutdown failed");
     expect(application.app.server.listening).toBe(false);
+  });
+
+  it("gives each module a child logger with its name", async () => {
+    const sink = capture();
+    const logger = createLogger({ service: "test", level: "info", destination: sink.stream });
+    const application = createApplication({
+      config: { ...config, logLevel: "info" },
+      logger,
+      modules: [
+        {
+          name: "alpha",
+          register(_app, context) {
+            context.logger.info("registered");
+          },
+        },
+      ],
+    });
+    try {
+      expect(JSON.parse(sink.lines()[0] ?? "{}")).toMatchObject({
+        module: "alpha",
+        msg: "registered",
+      });
+    } finally {
+      await application.close();
+    }
   });
 });

@@ -28,15 +28,24 @@ function AdminLayout() {
   );
 }
 
+function AdminHome() {
+  return (
+    <div>
+      <h1>系统已就绪</h1>
+      <p>登录配置、JWT、集成等可随时在上方菜单调整，不需要初始化时一次填完。</p>
+    </div>
+  );
+}
+
 export const router = createBrowserRouter([
-  { path: "/", element: <Navigate to="/admin/login-settings" replace /> },
+  { path: "/", element: <Navigate to="/admin" replace /> },
   { path: "/login", element: <LoginPage /> },
   { path: "/bootstrap", element: <BootstrapPage /> },
   {
     path: "/admin",
     element: <AdminLayout />,
     children: [
-      { index: true, element: <Navigate to="/admin/login-settings" replace /> },
+      { index: true, element: <AdminHome /> },
       { path: "login-settings", element: <LoginSettingsPage /> },
       { path: "jwt-settings", element: <JwtSettingsPage /> },
       { path: "integrations", element: <IntegrationsPage /> },

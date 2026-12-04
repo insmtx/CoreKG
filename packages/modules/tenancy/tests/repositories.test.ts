@@ -177,6 +177,8 @@ describe.skipIf(!url)("postgres repositories", () => {
       uinId: uin.id,
       employeeId: employee.id,
       sysRole: "sys_admin",
+      orgPublicId: org.publicId,
+      userPublicId: user.publicId,
     });
 
     const keys = await auth.listApiKeys(org.id);

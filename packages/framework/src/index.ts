@@ -16,11 +16,21 @@ export {
   getRequestContext,
   requireRequestContext,
   runWithRequestContext,
+  updateRequestContext,
 } from "./context/request-context.js";
 export type { RequestContext } from "./context/request-context.js";
 
 export { AppError, toApiError } from "./errors/app-error.js";
 export type { ApiErrorBody } from "./errors/app-error.js";
+
+export {
+  recordHttpRequest,
+  recordPermissionDenied,
+  setSpanIdentity,
+  shutdownTelemetry,
+  startTelemetry,
+} from "./observability/telemetry.js";
+export type { HttpRequestMetric, Telemetry, TelemetryOptions } from "./observability/telemetry.js";
 
 export { createId, isPublicId, withPublicIdRetry } from "./id/public-id.js";
 

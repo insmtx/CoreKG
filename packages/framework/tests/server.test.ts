@@ -1,5 +1,23 @@
+import { Writable } from "node:stream";
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  PeriodicExportingMetricReader,
+} from "@opentelemetry/sdk-metrics";
 import { describe, expect, it } from "vitest";
-import { AppError, createServer, getRequestContext } from "../src/index.js";
+import { AppError, createLogger, createServer, getRequestContext } from "../src/index.js";
+import { startTelemetry } from "../src/observability/telemetry.js";
+
+function capture(): { stream: Writable; lines: () => string[] } {
+  let output = "";
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      output += chunk.toString();
+      callback();
+    },
+  });
+  return { stream, lines: () => output.trim().split("\n").filter(Boolean) };
+}
 
 function makeServer() {
   return createServer({ service: "test", host: "127.0.0.1", port: 0, env: "test", logLevel: "silent" });
@@ -38,6 +56,7 @@ describe("createServer", () => {
     try {
       const response = await server.inject({ method: "GET", url: "/healthz" });
       expect(response.headers["x-trace-id"]).toMatch(/^[0-9a-f]{32}$/);
+      expect(response.headers["x-request-id"]).toMatch(/^[0-9a-f]{32}$/);
     } finally {
       await server.close();
     }
@@ -119,6 +138,114 @@ describe("createServer", () => {
       expect(response.json()).toMatchObject({ code: "not_found" });
     } finally {
       await server.close();
+    }
+  });
+
+  it("logs completed requests without query and with the route template", async () => {
+    const sink = capture();
+    const logger = createLogger({ service: "test", level: "info", destination: sink.stream });
+    const server = createServer(
+      { service: "test", host: "127.0.0.1", port: 0, env: "test", logLevel: "info" },
+      { logger },
+    );
+    server.get("/items/:id", async () => ({ ok: true }));
+    try {
+      const response = await server.inject({
+        method: "GET",
+        url: "/items/42?token=secret",
+        headers: { "x-trace-id": "trace-abc", "x-request-id": "req-1" },
+      });
+      expect(response.headers["x-trace-id"]).toBe("trace-abc");
+      expect(response.headers["x-request-id"]).toBe("req-1");
+      const record = JSON.parse(sink.lines().at(-1) ?? "{}");
+      expect(record).toMatchObject({
+        msg: "request completed",
+        trace_id: "trace-abc",
+        request_id: "req-1",
+        http_method: "GET",
+        http_route: "/items/:id",
+        http_status: 200,
+      });
+      expect(JSON.stringify(record)).not.toContain("secret");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("warns when a request exceeds the slow threshold", async () => {
+    const sink = capture();
+    const logger = createLogger({ service: "test", level: "info", destination: sink.stream });
+    const server = createServer(
+      { service: "test", host: "127.0.0.1", port: 0, env: "test", logLevel: "info", slowRequestMs: 1 },
+      { logger },
+    );
+    server.get("/slow", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return { ok: true };
+    });
+    try {
+      await server.inject({ method: "GET", url: "/slow" });
+      const record = JSON.parse(sink.lines().at(-1) ?? "{}");
+      expect(record).toMatchObject({ msg: "request slow", http_route: "/slow" });
+      expect(record.duration_ms).toBeGreaterThanOrEqual(1);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("does not log /healthz at info level", async () => {
+    const sink = capture();
+    const logger = createLogger({ service: "test", level: "info", destination: sink.stream });
+    const server = createServer(
+      { service: "test", host: "127.0.0.1", port: 0, env: "test", logLevel: "info" },
+      { logger },
+    );
+    try {
+      await server.inject({ method: "GET", url: "/healthz" });
+      expect(sink.lines()).toHaveLength(0);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("logs unmatched routes as a template, not the raw path", async () => {
+    const sink = capture();
+    const logger = createLogger({ service: "test", level: "info", destination: sink.stream });
+    const server = createServer(
+      { service: "test", host: "127.0.0.1", port: 0, env: "test", logLevel: "info" },
+      { logger },
+    );
+    try {
+      const response = await server.inject({ method: "GET", url: "/nope/secret?token=abc" });
+      expect(response.statusCode).toBe(404);
+      const line = JSON.parse(sink.lines()[0] ?? "{}");
+      expect(line.http_route).toBe("unmatched");
+      expect(sink.lines()[0]).not.toContain("/nope/secret");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("counts permission denials", async () => {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000 });
+    const telemetry = startTelemetry({ service: "test", spanProcessors: [], metricReaders: [reader] });
+    const server = makeServer();
+    server.get("/forbidden", async () => {
+      throw new AppError("forbidden", 403, "forbidden");
+    });
+    try {
+      await server.inject({ method: "GET", url: "/forbidden" });
+      await reader.forceFlush();
+      const names = exporter
+        .getMetrics()
+        .flatMap((resource) => resource.scopeMetrics)
+        .flatMap((scope) => scope.metrics)
+        .map((metric) => metric.descriptor.name);
+      expect(names).toContain("permission.denied");
+    } finally {
+      await server.close();
+      await telemetry.shutdown();
     }
   });
 });

@@ -398,6 +398,8 @@ export function createFakes(): Fakes {
       if (employee === undefined) {
         return undefined;
       }
+      const orgPublicId = organizations.get(uin.orgId)?.publicId;
+      const userPublicId = users.get(uin.userId)?.publicId;
       return {
         kind: "user",
         userId: uin.userId,
@@ -405,6 +407,8 @@ export function createFakes(): Fakes {
         uinId: uin.id,
         employeeId: employee.id,
         sysRole: employee.sysRole,
+        ...(orgPublicId === undefined ? {} : { orgPublicId }),
+        ...(userPublicId === undefined ? {} : { userPublicId }),
       };
     },
     async createApiKey(input) {

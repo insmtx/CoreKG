@@ -67,6 +67,7 @@ describe("loadServerConfig", () => {
       port: 7001,
       env: "development",
       logLevel: "debug",
+      slowRequestMs: 1000,
     });
   });
 
@@ -77,6 +78,7 @@ describe("loadServerConfig", () => {
       port: 8080,
       env: "development",
       logLevel: "info",
+      slowRequestMs: 1000,
     });
     expect(
       loadServerConfig("test", {
@@ -84,6 +86,7 @@ describe("loadServerConfig", () => {
         HOST: "127.0.0.1",
         NODE_ENV: "production",
         LOG_LEVEL: "warn",
+        SLOW_REQUEST_MS: "250",
         DATABASE_URL: "postgres://localhost/corekg",
       }),
     ).toEqual({
@@ -92,6 +95,7 @@ describe("loadServerConfig", () => {
       port: 9000,
       env: "production",
       logLevel: "warn",
+      slowRequestMs: 250,
       databaseUrl: "postgres://localhost/corekg",
     });
   });

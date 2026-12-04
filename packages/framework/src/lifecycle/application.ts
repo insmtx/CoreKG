@@ -44,9 +44,13 @@ export function createApplication(options: CreateApplicationOptions): Applicatio
       ? undefined
       : new Set(config.modules);
   const modules = options.modules.filter((module) => enabled === undefined || enabled.has(module.name));
+  const moduleContext = (module: ModuleDefinition): ModuleContext => ({
+    ...context,
+    logger: context.logger.child({ module: module.name }),
+  });
 
   for (const module of modules) {
-    module.register?.(app, context);
+    module.register?.(app, moduleContext(module));
   }
   app.log.info({ modules: modules.map((module) => module.name) }, "modules enabled");
 
@@ -57,7 +61,7 @@ export function createApplication(options: CreateApplicationOptions): Applicatio
     }
     initialized = true;
     for (const module of modules) {
-      await module.onInit?.(context);
+      await module.onInit?.(moduleContext(module));
     }
   };
 

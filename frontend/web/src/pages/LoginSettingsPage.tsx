@@ -8,13 +8,16 @@ import {
   type LoginSettingRow,
 } from "../api";
 
-const FLAGS = [
+const PRIMARY_FLAGS = [
   ["is_enable_password", "密码登录"],
   ["is_enable_email", "邮箱验证码"],
   ["is_enable_phone", "短信验证码"],
+  ["allow_register", "允许注册"],
+] as const;
+
+const ADVANCED_FLAGS = [
   ["is_enable_wechat", "微信网页/公众号"],
   ["is_enable_wechatcom", "企业微信"],
-  ["allow_register", "允许注册"],
 ] as const;
 
 interface Form {
@@ -41,7 +44,7 @@ interface Form {
 }
 
 const EMPTY: Form = {
-  domain_name: "",
+  domain_name: location.hostname,
   path: "",
   title: "",
   image_url: "",
@@ -55,8 +58,8 @@ const EMPTY: Form = {
   github_client_secret: "",
   wechat_token: "",
   wechat_aes_key: "",
-  is_enable_password: "false",
-  is_enable_email: "false",
+  is_enable_password: "true",
+  is_enable_email: "true",
   is_enable_phone: "false",
   is_enable_wechat: "false",
   is_enable_wechatcom: "false",
@@ -97,7 +100,7 @@ function toPayload(form: Form): Record<string, unknown> {
       form.github_client_id.trim() === "" ? null : form.github_client_id.trim(),
     login_url: form.login_url.trim() === "" ? null : form.login_url.trim(),
   };
-  for (const [key] of FLAGS) {
+  for (const [key] of [...PRIMARY_FLAGS, ...ADVANCED_FLAGS]) {
     payload[key] = form[key as keyof Form] === "true";
   }
   const secretKeys = [
@@ -232,35 +235,13 @@ export function LoginSettingsPage() {
           />
         </label>
         <label>
-          App ID
-          <input value={form.app_id ?? ""} onChange={(event) => set("app_id", event.target.value)} />
-        </label>
-        <label>
-          企业微信 App ID
-          <input
-            value={form.app_id_com ?? ""}
-            onChange={(event) => set("app_id_com", event.target.value)}
-          />
-        </label>
-        <label>
-          Agent ID
-          <input value={form.agent_id ?? ""} onChange={(event) => set("agent_id", event.target.value)} />
-        </label>
-        <label>
-          GitHub Client ID
-          <input
-            value={form.github_client_id ?? ""}
-            onChange={(event) => set("github_client_id", event.target.value)}
-          />
-        </label>
-        <label>
           登录后跳转
           <input
             value={form.login_url ?? ""}
             onChange={(event) => set("login_url", event.target.value)}
           />
         </label>
-        {FLAGS.map(([key, label]) => (
+        {PRIMARY_FLAGS.map(([key, label]) => (
           <label key={key} className="inline">
             <input
               type="checkbox"
@@ -270,24 +251,51 @@ export function LoginSettingsPage() {
             {label}
           </label>
         ))}
-        {(
-          [
-            ["wechat_web_secret", "微信网页 Secret"],
-            ["wechat_com_secret", "企业微信 Secret"],
-            ["github_client_secret", "GitHub Client Secret"],
-            ["wechat_token", "微信 Token"],
-            ["wechat_aes_key", "微信 AES Key"],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key}>
-            {label}（留空不变）
-            <input
-              type="password"
-              value={form[key] ?? ""}
-              onChange={(event) => set(key, event.target.value)}
-            />
-          </label>
-        ))}
+        <details className="advanced">
+          <summary>高级设置（第三方登录，通常不需要）</summary>
+          {[
+            ["app_id", "App ID"],
+            ["app_id_com", "企业微信 App ID"],
+            ["agent_id", "Agent ID"],
+            ["github_client_id", "GitHub Client ID"],
+          ].map(([key, label]) => (
+            <label key={key}>
+              {label}
+              <input
+                value={form[key as keyof Form] ?? ""}
+                onChange={(event) => set(key as keyof Form, event.target.value)}
+              />
+            </label>
+          ))}
+          {ADVANCED_FLAGS.map(([key, label]) => (
+            <label key={key} className="inline">
+              <input
+                type="checkbox"
+                checked={form[key as keyof Form] === "true"}
+                onChange={(event) => set(key, String(event.target.checked))}
+              />
+              {label}
+            </label>
+          ))}
+          {(
+            [
+              ["wechat_web_secret", "微信网页 Secret"],
+              ["wechat_com_secret", "企业微信 Secret"],
+              ["github_client_secret", "GitHub Client Secret"],
+              ["wechat_token", "微信 Token"],
+              ["wechat_aes_key", "微信 AES Key"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key}>
+              {label}（留空不变）
+              <input
+                type="password"
+                value={form[key] ?? ""}
+                onChange={(event) => set(key, event.target.value)}
+              />
+            </label>
+          ))}
+        </details>
         <button type="submit">保存</button>
         {editingId !== null && (
           <button
