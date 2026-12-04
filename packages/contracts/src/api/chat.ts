@@ -27,10 +27,11 @@ export type ChatAskRequest = z.infer<typeof chatAskSchema>;
 
 /** Only public ids cross the API boundary. */
 export interface ChatReferenceResponse {
-  passage_public_id: string;
-  document_public_id: string;
-  document_version_public_id: string;
+  ref_public_id: string;
   type: string;
+  passage_public_id?: string;
+  document_public_id?: string;
+  document_version_public_id?: string;
   page: number | null;
   block_id: string;
 }

@@ -1,5 +1,6 @@
 import type { Db, ModuleDefinition } from "@corekg/framework";
-import { AnswerService } from "./application/answer-service.js";
+import type { ExcelQaService, ExcelQueryPort } from "@corekg/context";
+import { AgentAnswer, AnswerService } from "./application/answer-service.js";
 import { ChatService } from "./application/chat-service.js";
 import type { ChatModelPort, ContextPort } from "./application/ports.js";
 import { PostgresChatRepository } from "./infrastructure/postgres-chat.repository.js";
@@ -18,6 +19,7 @@ export interface ChatModuleDeps {
   authenticator: Resolvable<ChatAuthenticator>;
   spaces: Resolvable<SpaceDirectoryLike>;
   authorizer: Resolvable<AuthorizerLike>;
+  excel: Resolvable<{ tables: ExcelQueryPort; service: ExcelQaService }>;
 }
 
 export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
@@ -30,13 +32,15 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
       }
       const db = context.db;
       const repository = new PostgresChatRepository(db);
+      const contextPort = resolve(deps.context, db);
+      const model = resolve(deps.gateway, db);
+      const excel = resolve(deps.excel, db);
       const service = new ChatService({
         repository,
-        answers: new AnswerService({
-          context: resolve(deps.context, db),
-          model: resolve(deps.gateway, db),
-        }),
-        model: resolve(deps.gateway, db),
+        answers: new AnswerService({ context: contextPort, model }),
+        agent: new AgentAnswer({ context: contextPort, model }),
+        model,
+        excel,
       });
       registerChatRoutes(app, {
         service,
@@ -44,6 +48,7 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
         authenticator: resolve(deps.authenticator, db),
         spaces: resolve(deps.spaces, db),
         authorizer: resolve(deps.authorizer, db),
+        tables: excel.tables,
       });
       app.healthChecks.push(async () => ({ chat: { streaming: true } }));
     },

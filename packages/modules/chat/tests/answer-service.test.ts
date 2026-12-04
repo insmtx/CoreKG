@@ -50,6 +50,7 @@ describe("answer service", () => {
     expect(result.content).toBe("14 天[1]");
     expect(result.references).toEqual([
       {
+        refPublicId: "P1",
         passagePublicId: "P1",
         documentPublicId: "DP1",
         documentVersionPublicId: "VP1",

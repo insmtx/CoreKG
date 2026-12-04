@@ -20,6 +20,8 @@ export interface ContextResolveInput {
     requirements?: "passage"[] | undefined;
   };
   maxTokens?: number | undefined;
+  /** Retrieval depth before scoring; agent mode asks for 10. */
+  topK?: number | undefined;
 }
 
 export interface ContextPackageItem {
@@ -73,7 +75,7 @@ export class ContextService {
       spaceIds: input.spaceIds,
       query,
       mode: "fast",
-      topK: CONTEXT_TOP_K,
+      topK: input.topK ?? CONTEXT_TOP_K,
       includeEvidence: true,
       aclSubject: input.subject,
     });

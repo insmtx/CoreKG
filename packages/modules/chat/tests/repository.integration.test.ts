@@ -120,6 +120,7 @@ describe.skipIf(!url)("chat repository", () => {
       mode: "forest",
       references: [
         {
+          refPublicId: "P1",
           passagePublicId: "P1",
           documentPublicId: "D1",
           documentVersionPublicId: "V1",

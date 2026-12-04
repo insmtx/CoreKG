@@ -13,10 +13,13 @@ export type ChatMessageStatus = (typeof CHAT_MESSAGE_STATUSES)[number];
 
 /** Citation snapshot; only public ids, no internal keys. */
 export interface ChatReference {
-  passagePublicId: string;
-  documentPublicId: string;
-  documentVersionPublicId: string;
+  /** Stable id of whatever was cited: a passage or a sheet. */
+  refPublicId: string;
   type: string;
+  /** Passage sources fill these; sheet sources leave them empty. */
+  passagePublicId?: string;
+  documentPublicId?: string;
+  documentVersionPublicId?: string;
   page: number | null;
   blockId: string;
 }

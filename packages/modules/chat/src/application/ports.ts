@@ -137,6 +137,7 @@ export interface ContextPort {
       subjects: Array<{ type: string; name: string }>;
     };
     maxTokens?: number;
+    topK?: number;
   }): Promise<{
     degraded: string[];
     items: Array<{

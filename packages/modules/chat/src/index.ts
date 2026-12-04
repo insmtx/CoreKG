@@ -28,7 +28,7 @@ export type {
   ChatServiceDeps,
   CreateSessionInput,
 } from "./application/chat-service.js";
-export { AnswerService } from "./application/answer-service.js";
+export { AgentAnswer, AnswerService } from "./application/answer-service.js";
 export type {
   AnswerDeps,
   AnswerInput,

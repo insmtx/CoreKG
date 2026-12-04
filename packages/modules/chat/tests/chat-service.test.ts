@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { AnswerService } from "../src/application/answer-service.js";
+import { AgentAnswer, AnswerService } from "../src/application/answer-service.js";
 import { ChatService } from "../src/application/chat-service.js";
 import type { ContextPort } from "../src/application/ports.js";
 import { FakeChatRepository } from "./support/fake-chat.repository.js";
+import { fakeExcel } from "./support/fake-excel.js";
 import { FakeChatModel } from "./support/fake-model.js";
 
 function modelOf(reply = "answer[1]"): FakeChatModel {
@@ -33,13 +34,16 @@ function contextOf(): ContextPort {
 
 function serviceOf(model: FakeChatModel = modelOf()) {
   const repository = new FakeChatRepository();
+  const context = contextOf();
   return {
     model,
     repository,
     service: new ChatService({
       repository,
-      answers: new AnswerService({ context: contextOf(), model }),
+      answers: new AnswerService({ context, model }),
+      agent: new AgentAnswer({ context, model }),
       model,
+      excel: fakeExcel,
     }),
   };
 }

@@ -1,8 +1,14 @@
+import type { ExcelQaService, ExcelQueryPort, ExcelSheetRef } from "@corekg/context";
 import { AppError } from "@corekg/framework";
 import type { ChatMessage, ChatReference } from "../domain/message.js";
 import { isModeAvailable } from "../domain/mode.js";
 import type { ChatMode, ChatSession } from "../domain/session.js";
-import type { AnswerResult, AnswerService, PreparedAnswer } from "./answer-service.js";
+import type {
+  AgentAnswer,
+  AnswerResult,
+  AnswerService,
+  PreparedAnswer,
+} from "./answer-service.js";
 import type { ChatModelPort, ChatRepository } from "./ports.js";
 
 export const TITLE_MAX_LENGTH = 30;
@@ -11,6 +17,8 @@ export interface ChatServiceDeps {
   repository: ChatRepository;
   answers: AnswerService;
   model: ChatModelPort;
+  agent: AgentAnswer;
+  excel: { tables: ExcelQueryPort; service: ExcelQaService };
 }
 
 export interface CreateSessionInput {
@@ -27,11 +35,15 @@ export interface AskInput {
   sessionId: number;
   question: string;
   mode?: ChatMode;
+  /** Required by excel mode; the route loads and authorizes them first. */
+  sheets?: ExcelSheetRef[];
 }
 
 export interface AskResult {
   userMessage: ChatMessage;
   answer: ChatMessage;
+  /** Only excel mode fills this; it mirrors `/v3/excel/ask`. */
+  excel?: { sql: string; columns: string[]; rows: string[][]; sheets: Array<{ id: string; name: string }> };
 }
 
 export type ChatStreamEvent =
@@ -86,18 +98,13 @@ export class ChatService {
   async ask(input: AskInput): Promise<AskResult> {
     const started = await this.start(input);
     try {
-      const prepared = await this.prepare(started);
-      const result = await this.deps.model.chat({
-        orgId: input.orgId,
-        scene: "qa",
-        messages: prepared.messages,
-      });
-      const answer = await this.finish(started, {
-        ...result,
-        references: prepared.references,
-        degraded: prepared.degraded,
-      });
-      return { userMessage: started.userMessage, answer };
+      const result = await this.compute(started, input.sheets);
+      const answer = await this.finish(started, result.answer);
+      return {
+        userMessage: started.userMessage,
+        answer,
+        ...(result.excel === undefined ? {} : { excel: result.excel }),
+      };
     } catch (error) {
       await this.fail(started, error);
       throw error;
@@ -111,6 +118,28 @@ export class ChatService {
    */
   async *askStream(input: AskInput & { signal?: AbortSignal }): AsyncGenerator<ChatStreamEvent> {
     const started = await this.start(input);
+    if (started.mode === "excel" || started.mode === "forest_agent") {
+      // Excel and the agent are not incremental; one delta keeps the contract.
+      let result: AnswerResult;
+      try {
+        result = (await this.compute(started, input.sheets)).answer;
+      } catch (error) {
+        await this.fail(started, error);
+        throw error;
+      }
+      yield { type: "message", message: started.assistant };
+      yield { type: "delta", content: result.content };
+      yield { type: "references", references: result.references };
+      const message = await this.finish(started, result);
+      yield {
+        type: "done",
+        message,
+        usage: { in: result.tokensIn, out: result.tokensOut },
+        degraded: result.degraded,
+      };
+      return;
+    }
+
     const prepared = await this.prepareOrFail(started);
     const chunks = this.deps.model.chatStream({
       orgId: input.orgId,
@@ -209,6 +238,58 @@ export class ChatService {
         spaceIds: session.spaceIds,
         subject: { type: "user", id: input.userId },
         question: input.question,
+      },
+    };
+  }
+
+  private async compute(
+    started: StartedAsk,
+    sheets: ExcelSheetRef[] | undefined,
+  ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
+    if (started.mode === "excel") {
+      if (sheets === undefined || sheets.length === 0) {
+        throw new AppError("invalid_argument", 400, "sheet_ids_required");
+      }
+      const result = await this.deps.excel.service.ask({
+        orgId: started.answerInput.orgId,
+        sheets,
+        question: started.answerInput.question,
+      });
+      return {
+        answer: {
+          content: result.answer,
+          tokensIn: 0,
+          tokensOut: 0,
+          degraded: [],
+          references: result.sheets.map((sheet) => ({
+            refPublicId: sheet.id,
+            type: "excel_sheet",
+            page: null,
+            blockId: "",
+          })),
+        },
+        excel: {
+          sql: result.sql,
+          columns: result.columns,
+          rows: result.rows,
+          sheets: result.sheets,
+        },
+      };
+    }
+    if (started.mode === "forest_agent") {
+      return { answer: await this.deps.agent.run(started.answerInput) };
+    }
+    const prepared = await this.prepare(started);
+    const result = await this.deps.model.chat({
+      orgId: started.answerInput.orgId,
+      scene: "qa",
+      messages: prepared.messages,
+    });
+    return {
+      answer: {
+        ...result,
+        references: prepared.references,
+        degraded: prepared.degraded,
       },
     };
   }

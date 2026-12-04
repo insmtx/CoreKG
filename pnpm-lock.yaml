@@ -276,6 +276,9 @@ importers:
 
   packages/modules/chat:
     dependencies:
+      '@corekg/context':
+        specifier: workspace:*
+        version: link:../context
       '@corekg/contracts':
         specifier: workspace:*
         version: link:../../contracts

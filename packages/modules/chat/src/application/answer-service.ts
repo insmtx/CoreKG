@@ -49,6 +49,7 @@ export class AnswerService {
       const evidence = item.evidence[0];
       if (evidence !== undefined) {
         references.push({
+          refPublicId: item.passagePublicId,
           passagePublicId: item.passagePublicId,
           documentPublicId: item.documentPublicId,
           documentVersionPublicId: item.documentVersionPublicId,
@@ -98,4 +99,148 @@ export class AnswerService {
       degraded: prepared.degraded,
     };
   }
+}
+
+const AGENT_SYSTEM = [
+  "你是知识库检索代理。需要资料时输出 JSON：{\"action\":\"search\",\"query\":\"...\"}；",
+  "已有资料足够时输出 JSON：{\"action\":\"answer\",\"content\":\"...\"}。",
+  "只输出一个 JSON 对象，不要 Markdown。引用资料时在句末用 [n]。",
+].join("\n");
+
+const AGENT_FORCE_ANSWER =
+  "不要再检索。直接依据已有资料回答问题，引用用 [n]；资料不足就说明不知道。";
+
+export const AGENT_ROUND_LIMIT = 3;
+
+interface AgentDecision {
+  action: "search" | "answer";
+  query: string;
+  content: string;
+}
+
+/** Three model calls at most; the third one is forced to answer. */
+export class AgentAnswer {
+  constructor(private readonly deps: AnswerDeps) {}
+
+  async run(input: AnswerInput): Promise<AnswerResult> {
+    const references = new Map<string, ChatReference>();
+    const degraded = new Set<string>();
+    let tokensIn = 0;
+    let tokensOut = 0;
+    const blocks: string[] = [];
+
+    const search = async (query: string): Promise<void> => {
+      const context = await this.deps.context.resolve({
+        orgId: input.orgId,
+        spaceIds: input.spaceIds,
+        subject: input.subject,
+        task: { type: "qa", subjects: [{ type: "query", name: query }] },
+        topK: 10,
+      });
+      for (const item of context.items) {
+        if (references.has(item.passagePublicId)) {
+          continue;
+        }
+        const evidence = item.evidence[0];
+        references.set(item.passagePublicId, {
+          refPublicId: item.passagePublicId,
+          passagePublicId: item.passagePublicId,
+          documentPublicId: item.documentPublicId,
+          documentVersionPublicId: item.documentVersionPublicId,
+          type: evidence?.type ?? "document_passage",
+          page: evidence?.page ?? null,
+          blockId: evidence?.blockId ?? "",
+        });
+        blocks.push(`[${references.size}] ${item.content}`);
+      }
+      for (const marker of context.degraded) {
+        degraded.add(marker);
+      }
+    };
+
+    const decide = async (
+      question: string,
+    ): Promise<{ decision: AgentDecision | undefined; raw: string }> => {
+      const result = await this.deps.model.chat({
+        orgId: input.orgId,
+        scene: "qa",
+        messages: [
+          { role: "system", content: AGENT_SYSTEM },
+          { role: "user", content: buildAgentUser(question, blocks) },
+        ],
+      });
+      tokensIn += result.tokensIn;
+      tokensOut += result.tokensOut;
+      return { decision: parseDecision(result.content), raw: result.content };
+    };
+
+    // shortcut: no wall-clock timeout on the agent rounds; add one when an
+    // upstream starts stalling instead of finishing its stream.
+    let step = await decide(input.question);
+    if (step.decision?.action === "search") {
+      await search(step.decision.query);
+      step = await decide(input.question);
+    }
+    if (step.decision?.action === "search") {
+      degraded.add("agent_round_limit");
+      await search(step.decision.query);
+      const forced = await this.deps.model.chat({
+        orgId: input.orgId,
+        scene: "qa",
+        messages: [
+          { role: "system", content: AGENT_FORCE_ANSWER },
+          { role: "user", content: buildAgentUser(input.question, blocks) },
+        ],
+      });
+      tokensIn += forced.tokensIn;
+      tokensOut += forced.tokensOut;
+      return {
+        content: forced.content,
+        tokensIn,
+        tokensOut,
+        references: [...references.values()],
+        degraded: [...degraded],
+      };
+    }
+
+    return {
+      content: step.decision?.action === "answer" ? step.decision.content : step.raw,
+      tokensIn,
+      tokensOut,
+      references: [...references.values()],
+      degraded: [...degraded],
+    };
+  }
+}
+
+function buildAgentUser(question: string, blocks: string[]): string {
+  if (blocks.length === 0) {
+    return `问题: ${question}`;
+  }
+  return `问题: ${question}\n\n已有资料:\n${blocks.join("\n\n")}`;
+}
+
+function parseDecision(raw: string): AgentDecision | undefined {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    return undefined;
+  }
+  const record = parsed as Record<string, unknown>;
+  if (record.action === "search" && typeof record.query === "string" && record.query !== "") {
+    return { action: "search", query: record.query, content: "" };
+  }
+  if (record.action === "answer" && typeof record.content === "string") {
+    return { action: "answer", query: "", content: record.content };
+  }
+  return undefined;
 }

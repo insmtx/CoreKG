@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AppError, createServer } from "@corekg/framework";
-import { AnswerService } from "../src/application/answer-service.js";
+import { AgentAnswer, AnswerService } from "../src/application/answer-service.js";
 import { ChatService, type ChatStreamEvent } from "../src/application/chat-service.js";
 import type { ContextPort } from "../src/application/ports.js";
 import { registerChatRoutes } from "../src/interfaces/chat.routes.js";
 import { FakeChatRepository } from "./support/fake-chat.repository.js";
+import { fakeExcel } from "./support/fake-excel.js";
 import { FakeChatModel } from "./support/fake-model.js";
 
 function contextOf(): ContextPort {
@@ -31,10 +32,13 @@ function contextOf(): ContextPort {
 
 function setup(model = new FakeChatModel()) {
   const repository = new FakeChatRepository();
+  const context = contextOf();
   const service = new ChatService({
     repository,
-    answers: new AnswerService({ context: contextOf(), model }),
+    answers: new AnswerService({ context, model }),
+    agent: new AgentAnswer({ context, model }),
     model,
+    excel: fakeExcel,
   });
   const app = createServer({
     service: "chat-test",
@@ -59,6 +63,7 @@ function setup(model = new FakeChatModel()) {
       publicIds: async () => new Map([[10, "Ss1"]]),
     },
     authorizer: { require: async () => undefined },
+    tables: fakeExcel.tables,
   });
   return { app, repository, service };
 }

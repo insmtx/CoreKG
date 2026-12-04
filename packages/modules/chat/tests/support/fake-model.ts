@@ -5,6 +5,8 @@ export interface FakeModelOptions {
   tokensIn?: number;
   tokensOut?: number;
   deltas?: string[];
+  /** Scripted non-stream replies; the last one repeats. */
+  replies?: string[];
   failChat?: Error;
   failStreamBeforeFirst?: Error;
   failStreamAfterFirst?: Error;
@@ -14,8 +16,20 @@ export interface FakeModelOptions {
 export class FakeChatModel implements ChatModelPort {
   chatCalls: Array<{ messages: PromptMessage[] }> = [];
   streamCalls: Array<{ messages: PromptMessage[] }> = [];
-  private readonly options: Required<Omit<FakeModelOptions, "failChat" | "failStreamBeforeFirst" | "failStreamAfterFirst" | "hangOnAbort">> &
-    Pick<FakeModelOptions, "failChat" | "failStreamBeforeFirst" | "failStreamAfterFirst" | "hangOnAbort">;
+  private readonly options: Required<
+    Omit<
+      FakeModelOptions,
+      | "failChat"
+      | "failStreamBeforeFirst"
+      | "failStreamAfterFirst"
+      | "hangOnAbort"
+      | "replies"
+    >
+  > &
+    Pick<
+      FakeModelOptions,
+      "failChat" | "failStreamBeforeFirst" | "failStreamAfterFirst" | "hangOnAbort" | "replies"
+    >;
 
   constructor(options: FakeModelOptions = {}) {
     this.options = {
@@ -31,6 +45,7 @@ export class FakeChatModel implements ChatModelPort {
         ? {}
         : { failStreamAfterFirst: options.failStreamAfterFirst }),
       ...(options.hangOnAbort === undefined ? {} : { hangOnAbort: options.hangOnAbort }),
+      ...(options.replies === undefined ? {} : { replies: options.replies }),
     };
   }
 
@@ -43,8 +58,12 @@ export class FakeChatModel implements ChatModelPort {
     if (this.options.failChat !== undefined) {
       throw this.options.failChat;
     }
+    const reply =
+      this.options.replies === undefined
+        ? this.options.reply
+        : (this.options.replies.shift() ?? this.options.reply);
     return {
-      content: this.options.reply,
+      content: reply,
       tokensIn: this.options.tokensIn,
       tokensOut: this.options.tokensOut,
     };
