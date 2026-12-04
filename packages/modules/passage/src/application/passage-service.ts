@@ -199,6 +199,16 @@ export class PassageService {
     return invalidated;
   }
 
+  /** Cleans every version of a deleted document; the read path already filters. */
+  async invalidateDocument(input: { documentId: number }): Promise<number> {
+    const versionIds = await this.deps.repository.versionIdsForDocument(input.documentId);
+    let total = 0;
+    for (const versionId of versionIds) {
+      total += await this.invalidateVersion({ versionId });
+    }
+    return total;
+  }
+
   private async embedChunks(
     version: PassageVersionContext,
     profileId: number,

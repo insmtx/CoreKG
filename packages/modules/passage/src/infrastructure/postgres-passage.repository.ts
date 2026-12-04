@@ -224,5 +224,14 @@ export class PostgresPassageRepository implements PassageRepository {
     }
     return Number(passages.numAffectedRows ?? 0);
   }
+
+  async versionIdsForDocument(documentId: number): Promise<number[]> {
+    const result = await sql<{ id: string }>`
+      select id from document_versions
+      where document_id = ${documentId} and status <> 'invalid'
+      order by id
+    `.execute(this.db);
+    return result.rows.map((row) => Number(row.id));
+  }
 }
 

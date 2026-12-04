@@ -300,6 +300,13 @@ describe.skipIf(!url)("passage service", () => {
     `.execute(db);
     expect(oldPassages.rows.map((row) => row.status)).toEqual(["invalid"]);
     expect(await passages().invalidateVersion({ versionId: first })).toBe(0);
+
+    expect(await passages().invalidateDocument({ documentId })).toBeGreaterThan(0);
+    const all = await sql<{ status: string }>`
+      select distinct status from passages where document_id = ${documentId}
+    `.execute(db);
+    expect(all.rows.map((row) => row.status)).toEqual(["invalid"]);
+    expect(await passages().invalidateDocument({ documentId })).toBe(0);
   });
 
   it("fails the version when the embedding profile is not 1024 dimensions", async () => {

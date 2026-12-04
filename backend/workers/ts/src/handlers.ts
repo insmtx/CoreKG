@@ -81,7 +81,10 @@ export function createWorkerComponents(db: Db): WorkerComponents {
   return {
     handlers,
     registerConsumers(registry) {
-      registerPassageConsumers(registry, passage.enqueuer);
+      registerPassageConsumers(registry, {
+        enqueuer: passage.enqueuer,
+        service: passage.service,
+      });
     },
     start() {
       gateway.usage.start();

@@ -50,7 +50,16 @@ describe.skipIf(!url)("passage index enqueuer", () => {
   it("enqueues parsed text versions and ignores Excel", async () => {
     const enqueuer = createPassageIndexEnqueuer(db);
     const registry = new ConsumerRegistry();
-    registerPassageConsumers(registry, enqueuer);
+    const invalidated: number[] = [];
+    registerPassageConsumers(registry, {
+      enqueuer,
+      service: {
+        invalidateDocument: async ({ documentId }: { documentId: number }) => {
+          invalidated.push(documentId);
+          return 0;
+        },
+      } as unknown as import("../src/application/passage-service.js").PassageService,
+    });
     const handler = registry.consumersFor("document.parsed")[0]!.handler;
 
     await handler(event("text", 55));
@@ -60,6 +69,10 @@ describe.skipIf(!url)("passage index enqueuer", () => {
       select payload from jobs where job_type = 'document.index' order by id
     `.execute(db);
     expect(ids.rows.map((row) => row.payload.versionId)).toEqual([42, 55]);
+
+    const deleted = registry.consumersFor("document.deleted")[0]!.handler;
+    await deleted({ ...event("text", 0), event_type: "document.deleted", payload: { document_id: "77" } });
+    expect(invalidated).toEqual([77]);
   });
 });
 
