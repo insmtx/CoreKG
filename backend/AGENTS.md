@@ -4,9 +4,10 @@
 
 ## 服务
 
-- `corekg/`：知识库后端 HTTP 服务。
+- `corekg/`：知识库后端 HTTP 服务 + MCP 接口层。
 - `insgraph/`：语义图谱后端 HTTP 服务。
-- `cli/`：命令行应用，已建 `corekg/`、`insgraph/` 占位。
+- `cli/`：命令行应用，已建 `corekg/`、`insgraph/` 占位；`migrate` 是一次性命令。
+- `workers/ts/`：异步任务，Outbox 投递、索引、抽取编排、图投影；同一镜像按队列部署。尚未落地。
 - `workers/pipeline/`：Python 解析 / 切块 Worker，独立计算服务，不迁 TS；只做解析与 IR 产出，不写业务库。尚未落地。
 
 HTTP 服务结构：
@@ -31,11 +32,12 @@ CLI 结构：`cli/<name>/src/index.ts` 加命令定义，只做参数解析与�
 
 ## 依赖
 
-- 只从包名或公开 `index.ts` 导入 `packages/modules`，不深层导入。
+- 只从包名或 `src/index.ts` 导入 `packages/modules`，不深层导入。
 - `corekg` 与 `insgraph` 互不 import；共享模块通过 `packages` 复用，不共享入口。
 - CLI 走 `contracts` / 生成的 SDK 通过 HTTP 调后端，不直连 `packages/integrations`。
 - 模块绑定只在 `modules.ts` 声明；不 `new` Repository、数据库连接或其它基础设施对象，不用 Service Locator。
 - 不在服务内另起连接池、日志器、事件通道。
+- 生产迁移由 CI/CD 调 CLI `migrate`；服务启动只校验 schema 版本，不自动建表。
 
 ## 完成检查
 

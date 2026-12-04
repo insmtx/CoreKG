@@ -8,6 +8,7 @@ export type { ServerConfig } from "./config/server-config.js";
 
 export { createLogger } from "./logging/logger.js";
 export type { LoggerOptions } from "./logging/logger.js";
+export type { Logger } from "pino";
 
 export {
   createTraceId,

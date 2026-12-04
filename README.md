@@ -10,6 +10,8 @@
 
 # CoreKG
 
+> **V3 状态**：新代码在 `backend/`、`packages/`，使用 TypeScript + Singer Framework；`V2/` 是冻结的旧 Go 实现，仅作参考。现行目录、技术栈与 v1 范围见 `docs/decisions/2026-12-04-v3-baseline.md`。下方旧版介绍与命令仍描述 V2。
+
 开源知识库 / RAG 对话平台 —— 把散落的文档沉淀为**可检索、可对话、可被 Agent 直接调用**的知识资产。
 
 [![License](./docs/images/badges/license.svg)](./LICENSE)
@@ -304,7 +306,7 @@ CoreKG 是 [智慧矩阵（insmtx）](https://insmtx.com/)企业 AI 产品矩阵
 | [docs/V2/V2_平台架构设计.md](docs/V2/V2_平台架构设计.md) | 平台分层与架构演进设计 |
 | [docs/V2/V2_流水线集成.md](docs/V2/V2_流水线集成.md) | 文档摄入（Python pipeline）集成说明 |
 | [docs/V2/V2_MCP服务接入.md](docs/V2/V2_MCP服务接入.md) | MCP Server 接入指南 |
-| [frontend/README.md](frontend/README.md) | 前端开发指南（CoreKG Web / Workflow Web） |
+| [frontend/web/README.md](frontend/web/README.md) | 前端开发指南 |
 | [corekg.com](https://corekg.com/) | CoreKG 官网（产品能力 / 技术架构 / 私有化方案） |
 | [insmtx.com/products](https://insmtx.com/products) | 智慧矩阵产品矩阵（CoreKG · Lework · CatAPI 等） |
 

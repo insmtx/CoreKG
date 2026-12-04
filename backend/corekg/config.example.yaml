@@ -4,5 +4,5 @@ host: 0.0.0.0
 port: 8080
 node_env: development
 log_level: info
-# database_url: postgres://corekg:123456@localhost:5433/corekg?sslmode=disable
+# database_url: postgres://corekg:123456@localhost:5433/corekg_v3?sslmode=disable
 # modules: content,retrieval,semantic

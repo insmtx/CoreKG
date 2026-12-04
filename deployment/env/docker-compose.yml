@@ -23,6 +23,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    profiles: ["optional"]
     restart: unless-stopped
     ports:
       - "${REDIS_PORT:-6380}:6379"
@@ -36,6 +37,7 @@ services:
 
   nats:
     image: nats:2.10-alpine
+    profiles: ["optional"]
     restart: unless-stopped
     command: ["-js", "-m", "8222", "--store_dir", "/data"]
     ports:

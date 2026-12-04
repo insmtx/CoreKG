@@ -58,14 +58,13 @@ interfaces ──▶ application ──▶ domain
 
 ```
 singer-platform/
-├── apps/                 # 可独立部署的应用（corekg-api、insgraph-api、knowledge-worker、knowledge-runtime、knowledge-mcp）
+├── apps/                 # 可独立部署的应用（HTTP / Worker / MCP，按运行特征拆，不按领域拆）
 ├── packages/
 │   ├── framework/        # kernel、common、config、container、lifecycle、logging、errors、validation、
 │   │                     # database、transaction、cache、messaging、event-bus、observability、
 │   │                     # security、http、testing、scheduler
-│   ├── modules/          # identity、organization、workspace、knowledge-space、permission、document、
-│   │                     # parser、indexing、retrieval、entity、relation、fact、ontology、evidence、provenance
-│   ├── integrations/     # elasticsearch、postgres、nats、redis、seaweedfs、openai、model-gateway
+│   ├── modules/          # 业务模块，按 bounded context 划分
+│   ├── integrations/     # 基础设施适配（postgres、elasticsearch、nats、redis、s3、模型服务）
 │   ├── contracts/        # api、events、mcp、schemas
 │   └── shared/           # ids、time、primitives（仅限明确的跨模块价值）
 ├── services/             # 专业计算服务（parser-python、specialized-go）
@@ -80,7 +79,9 @@ singer-platform/
 - `packages/modules` 是业务代码的唯一归属地。
 - `packages/framework` 由公司统一维护，业务模块不得自行实现同类能力。
 
-模块不等于部署单元：CoreKG 与 InsGraph 分别组装各自需要的模块集合，共享领域包与基础设施包，不强迫共享同一应用入口。
+模块不等于部署单元：按运行特征拆分可部署单元，各应用组装各自需要的模块集合，共享领域包与基础设施包，不强迫共享同一应用入口。
+
+本仓映射（CoreKG）：`apps/` → `backend/`，`services/` → `backend/workers/`，`tools/migrations` → `database/migrations/`；不建顶层 `configs/`，配置示例随服务放在 `backend/<service>/config.example.yaml`。完整映射见 `docs/V3_仓库目录划分.md`。
 
 ## 4. 业务模块标准结构
 
@@ -234,7 +235,7 @@ export const InsGraphModules = [OrganizationModule, WorkspaceModule, KnowledgeSp
 
 ## 8. 技术选型
 
-第一版固定技术栈，不引入额外选项：
+第一版默认技术栈；专用库只作为 Port 后的适配器接入，不改变业务代码：
 
 | 领域 | 选型 | 约束 |
 | --- | --- | --- |
@@ -245,9 +246,10 @@ export const InsGraphModules = [OrganizationModule, WorkspaceModule, KnowledgeSp
 | Schema 校验 | Zod | 边界校验 |
 | SQL / DB | Kysely / pg | 类型安全 SQL，统一连接池 |
 | Migration | SQL First | SQL 为唯一 Schema 权威 |
-| 检索 / 缓存 | ES 官方客户端 / ioredis | 统一封装，单一客户端 |
-| 消息 | NATS JetStream（nats.js） | 唯一消息通道 |
-| 对象存储 | S3 API（SeaweedFS） | 统一封装 |
+| 图查询 | PG（AGE / 递归 CTE）适配器 | 同一 Port；专用图库后置 |
+| 检索 / 缓存 | PG（`tsvector` / `pgvector` / `pg_trgm` / `cache_entries`）适配器 | 统一封装；ES / Redis 后置 |
+| 消息 | PG outbox / jobs 适配器 | 唯一 `MessageBus`；NATS 后置 |
+| 对象存储 | S3 API（MinIO / SeaweedFS） | 统一封装 |
 | 契约 | OpenAPI（自动生成 SDK）/ JSON Schema（事件版本化） | 契约先行 |
 | 测试 | Vitest / Playwright | 单测与端到端固定框架 |
 | 日志 / 可观测 | Pino / OpenTelemetry | 结构化日志与 Trace |
@@ -296,12 +298,12 @@ export const InsGraphModules = [OrganizationModule, WorkspaceModule, KnowledgeSp
 | --- | --- | --- |
 | 同应用同步调用 | Application Port | Document 调 Permission |
 | 同应用异步通知 | Domain Event | DocumentCreated |
-| 跨应用 / 跨服务 | NATS 集成事件或 API | DocumentIndexed |
+| 跨应用 / 跨服务 | Integration Event（`MessageBus`）或 API | DocumentIndexed |
 
 写路径统一使用 Outbox Pattern，避免事务提交成功而消息发送失败：
 
 ```
-Application Handler → PostgreSQL（业务数据 + outbox 表，同一事务）→ 投递器 → NATS JetStream → Parser / Indexing / Runtime
+Application Handler → PostgreSQL（业务数据 + outbox 表，同一事务）→ 投递器（`MessageBus`）→ Parser / Indexing / Runtime
 ```
 
 两类事件不得混用：
@@ -407,7 +409,7 @@ docs/decisions/ADR-00x-*.md
 | --- | --- | --- |
 | 一 | Monorepo、TS Strict、ESLint/Prettier/Vitest、模块目录模板、生成器、依赖边界检查 | 任何人按同一规范创建模块 |
 | 二 | Kernel、Container、Lifecycle、Config、Logging、Errors、Validation、HTTP | 具备统一启动与模块装配能力 |
-| 三 | PostgreSQL/Kysely、Transaction、Redis、ES、NATS、对象存储、OpenTelemetry | 所有应用共享基础设施实现 |
+| 三 | PostgreSQL/Kysely、Transaction、PG 适配的 cache/messaging、对象存储、OpenTelemetry；ES/NATS/Redis 作为可选适配器 | 所有应用共享基础设施实现 |
 | 四 | Organization、Workspace、Permission、Document、Indexing、Retrieval、Entity、Fact、Evidence、Agent Harness、MCP | 用框架承载 CoreKG、InsGraph 与 Runtime |
 
 不推荐先造完整框架。优先交付 **Singer Framework Starter**：一个包含 Fastify、DI、PostgreSQL、事务、NATS、日志、配置、测试的可运行示例，用真实代码和自动化检查验证约束，再抽象为正式框架。

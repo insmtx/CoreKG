@@ -18,7 +18,7 @@ pnpm --filter @corekg/corekg start   # 默认 0.0.0.0:8080
 | `HOST` / `PORT` | `0.0.0.0` / `8080` | 监听地址 |
 | `LOG_LEVEL` | `info` | Pino 日志级别 |
 | `NODE_ENV` | `development` | 写入日志 |
-| `DATABASE_URL` | 未设置 | 设置后连接 PG，并在启动时执行 `MIGRATIONS_DIR`（默认 `<仓库根>/backend/scripts/postgres`）下缺失的迁移；目录不存在会启动失败 |
+| `DATABASE_URL` | 未设置 | 设置后连接 PG；服务启动只校验 schema 版本，迁移由 `corekg migrate` 执行（脚本在 `database/migrations/`） |
 | `MODULES` | 全部 | 逗号分隔的模块开关（`modules.enabled`） |
 
 真实 `config.yaml` 已被 `.gitignore` 忽略。

@@ -22,9 +22,9 @@
 
 - `pnpm lint && pnpm typecheck && pnpm test && pnpm build` 全过才算完成。
 - 新表带 `org_id`、`space_id`（或可推导父外键）、`(space_id, status)` 索引、`public_id` + `uk_*_public_id`。
-- SQL 脚本 `backend/scripts/postgres/v3.0_<seq>__*.sql`，只增不改；编号与 V2 的 `v1.x_` 不得重名。
+- SQL 脚本 `database/migrations/v3.0_0001__*.sql`，只增不改；V3 独立 database，不需要与 V2 编号避让。
 - `public_id` 只出现在 HTTP/MCP/SDK 边界；域服务签名只收 `bigint` 内部 ID。
-- 共享 PG / ES / NATS / MinIO 的命名空间用 `ke_v3_`、`v3.`。
+- 共享 PG 实例；V3 用独立 database `corekg_v3`。ES / NATS 命名空间 `ke_v3_`、`v3.` 只在后置适配器启用时使用。
 - 公共能力只进 `packages/framework` / `packages/integrations`；业务只进 `packages/modules/<domain>`。
 
 ## 二、工作项
@@ -37,7 +37,7 @@
 
 **产出**
 
-- `packages/framework/src/`：`config`（Zod 校验）、`http`（Fastify 装配）、`logging`（Pino）、`context`（AsyncLocalStorage 的 trace/身份）、`db`（Kysely + 事务）、`db/migrate`（启动时 schema 检查与按需迁移）、`id`（12 位 base62 生成/校验）。
+- `packages/framework/src/`：`config`（Zod 校验）、`http`（Fastify 装配）、`logging`（Pino）、`context`（AsyncLocalStorage 的 trace/身份）、`db`（Kysely + 事务）、`db/migrate`（迁移执行与 schema 版本检查）、`id`（12 位 base62 生成/校验）。
 - `packages/contracts/src/`：`api/`、`events/`、`errors.ts`、`pagination.ts`。
 - `eslint.config.*`：`eslint-plugin-boundaries` 规则，禁止 `domain → infrastructure/interfaces`、跨模块深层导入。
 - `backend/corekg/src/modules.ts`、`backend/insgraph/src/modules.ts`：模块注册表与 `modules.enabled` 开关骨架。
@@ -47,7 +47,7 @@
 
 - `createId(): string`、`isPublicId(s: string): boolean`。
 - `withTransaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>`。
-- `migrate(): Promise<void>`：advisory lock + `v3_schema_migrations(version, checksum, applied_at)`，按文件名顺序执行缺失的 `v3.*.sql`；checksum 不一致启动失败。
+- `migrate(): Promise<void>`：advisory lock + `v3_schema_migrations(version, checksum, applied_at)`，按文件名顺序执行缺失的 `v3.*.sql`；checksum 不一致失败。由 CLI 调用，服务启动只校验版本。
 - 模块模板：`packages/modules/<domain>/src/{domain,application,infrastructure,interfaces}/` + `src/index.ts` 公开边界。
 
 **验收**
@@ -58,7 +58,7 @@
 - [ ] 空库启动自动建 `v3_schema_migrations` 并执行全部 `v3.*.sql`；二次启动不重复执行。
 - [ ] 改动已应用脚本的 checksum 后启动失败，错误信息带脚本名。
 
-**不做**：不引 Nx/Turborepo 以外的新构建系统；不做代码生成器。
+**不做**：不引 Nx/Turborepo 以外的新构建系统。代码生成器延后到第二个业务包之前，先复用 `packages/modules/template`。
 
 ---
 
@@ -105,7 +105,7 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 
 **产出**
 
-- `backend/scripts/postgres/v3.0_1__create_core.sql`：`organizations`、`users`、`api_keys`、`knowledge_workspaces`、`knowledge_spaces`、`space_grants`、`audit_logs`。
+- `database/migrations/v3.0_0001__create_core.sql`：`organizations`、`users`、`api_keys`、`knowledge_workspaces`、`knowledge_spaces`、`space_grants`、`audit_logs`。
 - `packages/modules/identity/`：用户、org、API Key、`whoami` / `introspect`。
 - `packages/modules/organization/`、`workspace/`、`knowledge-space/`：三级归属与成员。
 - `packages/modules/audit/`：追加写、按资源/人/时间查询、脱敏。
@@ -147,7 +147,7 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 
 **产出**
 
-- `backend/scripts/postgres/v3.0_2__create_authz.sql`：`roles`、`role_permissions`、`role_bindings`、`resource_acl`、`policy_rules`、`api_key_scopes`。
+- `database/migrations/v3.0_0002__create_authz.sql`：`roles`、`role_permissions`、`role_bindings`、`resource_acl`、`policy_rules`、`api_key_scopes`。
 - `packages/modules/permission/`：`Check`、`VisibleIDs`、`ExpandSubject`。
 - `packages/shared` 的 `Visibility` 由本模块产出，各后端适配器消费。
 - 完整表结构与判定规则以 `docs/design/V3_1.3_权限.md` 为准。
@@ -184,7 +184,7 @@ VisibleIDs(subject: Subject, spaceIds: number[], action: AclAction, resourceType
 
 **产出**
 
-- `backend/scripts/postgres/v3.0_3__create_jobs_events.sql`：`jobs`、`outbox_events`、`event_consumers`。
+- `database/migrations/v3.0_0003__create_jobs_events.sql`：`jobs`、`outbox_events`、`event_consumers`。
 - `packages/modules/job/`：提交、领取、心跳/租约、重试、取消、死信。
 - `packages/framework/src/event-bus/`：Outbox Publisher（200ms 轮询）、进程内消费者、位点重放。
 - `packages/contracts/src/events/`：事件信封与类型清单。
@@ -226,7 +226,7 @@ VisibleIDs(subject: Subject, spaceIds: number[], action: AclAction, resourceType
 
 **产出**
 
-- `backend/scripts/postgres/v3.0_4__create_model_gateway.sql`：`model_providers`、`model_profiles`、`model_calls`。
+- `database/migrations/v3.0_0004__create_model_gateway.sql`：`model_providers`、`model_profiles`、`model_calls`。
 - `packages/modules/model-gateway/`：`Chat`、`Embed`、`Rerank`、场景选路、主备降级。
 - `packages/integrations/model-gateway/`：OpenAI 兼容 driver。
 - `secret_ref` 只存环境变量名/配置 key，不落明文。
@@ -261,7 +261,7 @@ Rerank(req: { profileId: number; query: string; documents: string[]; topN: numbe
 
 **产出**
 
-- `backend/scripts/postgres/v3.0_5__create_documents.sql`：`documents`、`document_versions`、`document_nodes`、`evidences` 外键。
+- `database/migrations/v3.0_0005__create_documents.sql`：`documents`、`document_versions`、`document_nodes`、`evidences` 外键。
 - `packages/modules/document/`：创建、版本上传、`SwitchCurrent`、软删、`Purge`。
 - 对象存储写入走 `packages/integrations/object-storage`。
 
@@ -308,7 +308,7 @@ Rerank(req: { profileId: number; query: string; documents: string[]; topN: numbe
 
 **产出**
 
-- `backend/scripts/postgres/v3.0_6__create_sources.sql`：`sources`、`source_versions`、`sync_records`、`source_cursors`。
+- `database/migrations/v3.0_0006__create_sources.sql`：`sources`、`source_versions`、`sync_records`、`source_cursors`。
 - `packages/modules/source/`：来源 CRUD、同步编排、增量游标、去重。
 - `packages/integrations/source-connectors/`：`file`、`web`、`database`、`business_record`、`api`、`manual` 六个适配器。
 - 前端上传入口改为创建 `file` source（或直接建 document，`source_id` 可空）。
@@ -371,7 +371,7 @@ interface SourceConnector {
 - `backend/workers/pipeline/`：保留 MinerU/PDF 与纯文本解析，输出 `ir_version=1.0` 的 IR。
 - `packages/modules/parser/`：Parser Router、Parser Registry、IR Schema 与校验、`parse.Enqueue`。
 - `packages/contracts/src/ir/`：IR JSON Schema。
-- `backend/scripts/postgres/`：不需要新表，使用 `document_versions.parser_version`。
+- `database/migrations/`：不需要新表，使用 `document_versions.parser_version`。
 
 **接口 / 契约**
 
@@ -401,7 +401,7 @@ interface SourceConnector {
 
 **产出**
 
-- `backend/scripts/postgres/v3.0_7__create_passages_chunks.sql`：`passages`、`chunks`、`chunk_vectors`（可选）、`evidences`、`evidence_links`。
+- `database/migrations/v3.0_0007__create_passages_chunks.sql`：`passages`、`chunks`、`chunk_vectors`（可选）、`evidences`、`evidence_links`。
 - `packages/modules/indexing/`：分节、确定性切块、`IndexBackend` Port、PG 实现、`Build`、`InvalidateVersion`。
 - `packages/modules/evidence/`：写入、`content_hash` 去重、失效、每日校验。
 - `reembed` 不是 CLI：提交 `job_type='reembed'` 的内部任务（第 5 条 `jobs`），Worker 按 profile 分批补齐。
@@ -560,7 +560,7 @@ interface IndexBackend {
 **产出**
 
 - `packages/modules/*/src/interfaces/http/legacy/`：旧 handler 适配。
-- `backend/scripts/postgres/v3.0_8__create_legacy.sql` 中附 `id_mappings(legacy_type, legacy_id, new_id)`。
+- `database/migrations/v3.0_0008__create_legacy.sql` 中附 `id_mappings(legacy_type, legacy_id, new_id)`。
 - `backend/corekg/src/modules.ts`：旧路由挂载与单接口开关。
 
 **接口 / 契约**
@@ -599,7 +599,7 @@ interface IndexBackend {
 
 - `packages/framework/src/http/plugins/`：鉴权、限流、配额、日志、trace。
 - `packages/integrations/redis/`：令牌桶。
-- `backend/scripts/postgres/v3.0_9__create_client_gateway.sql`：`api_call_logs`、`api_quotas`。
+- `database/migrations/v3.0_0009__create_client_gateway.sql`：`api_call_logs`、`api_quotas`。
 - 路由：`/v3` → 新服务；旧路径 → 第 14 条。
 
 **接口 / 契约**
@@ -629,7 +629,7 @@ interface IndexBackend {
 
 - `packages/modules/evaluation/`：runner、数据集、报告。
 - `eval/datasets/*.jsonl`：`query/space_ids/filters/gold_ids/expected_evidence`；v1 基准集先做 100 条内部标注（检索 + 证据），不够就只当趋势不作门禁。
-- `backend/scripts/postgres/v3.0_10__create_evaluation.sql`：`eval_runs`、`eval_results`（可选）。
+- `database/migrations/v3.0_0010__create_evaluation.sql`：`eval_runs`、`eval_results`（可选）。
 - `packages/framework/src/observability/`：OTel SDK、指标、trace 注入。
 - 告警规则进 `deployment/`。
 
@@ -665,17 +665,18 @@ interface IndexBackend {
 
 **产出**
 
-- `deployment/build/`：`knowledge-api`、`knowledge-worker` 镜像（无独立 migrate 镜像）。
-- `backend/corekg/src/worker.ts`：按队列启动消费者。
-- `packages/framework/src/db/migrate`：启动时 advisory lock + `v3_schema_migrations(version, checksum)` 检查并执行缺失脚本；API 与 Worker 共用。
+- `deployment/build/`：`corekg`、`insgraph`、`workers/ts`、`workers/pipeline`、`web` 镜像（无独立 migrate 镜像）。
+- `backend/workers/ts/src/main.ts`：按队列启动消费者。
+- `backend/cli/corekg`：`migrate` 命令，调用 `packages/framework/src/db/migrate`。
+- `packages/framework/src/db/migrate`：advisory lock + `v3_schema_migrations(version, checksum)` 检查并执行缺失脚本；由 CLI 调用，服务启动只校验版本。
 - `packages/framework/src/config`：`modules.enabled`、`worker.queues`、`BOOTSTRAP_*`。
-- `deployment/env/`：PG + Redis + MinIO（ES 可选，不阻塞启动）。
+- `deployment/env/`：PG + MinIO；Redis / ES / NATS 可选，不阻塞启动。
 
 **接口 / 契约**
 
 - 模块开关：`modules.enabled: [content, retrieval, semantic]`；只允许预置组合。
 - Worker 队列：`parse / index / extract / project / source_sync`。
-- 迁移不在外部 Job 里跑，也没有 `keinit` CLI：API/Worker 启动时先检查版本、按需迁移；多副本靠 advisory lock 串行。
+- 迁移由 CI/CD 调一次性 `migrate`，不是常驻服务，也没有 `keinit` CLI；API/Worker 启动只校验版本，不一致拒绝启动。
 - 空库首次启动按 `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_API_KEY` 做幂等 seed；未设置就跳过。
 - PG 必须预装 `vector` 与 `pg_trgm`；缺 `vector` 降级、缺 `pg_trgm` 直接失败。
 - 灰度按 space/租户切新检索；回滚切配置，保留旧镜像。

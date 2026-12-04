@@ -1,5 +1,7 @@
 # CoreKG + InsGraph V2：企业知识基础设施重构架构设计与技术实施 PRD
 
+> 状态：**目标态设计，不是当前排期**。v1 范围以 `docs/plans/2026-12-04-v3-implementation.md` 为准；跨文档决策见 `docs/decisions/2026-12-04-v3-baseline.md`。文中历史迁移与旧模块划分章节只作背景，现行目录、包、迁移规则以 `V3_仓库目录划分.md`、`V3_0_模块索引.md`、`docs/contributing/migration-spec.md` 为准。
+
 - 架构方案 V1.0
 - 技术栈：TypeScript + Singer Framework
 - 2026-12
@@ -21,7 +23,7 @@
 - 不让 Agent 直接依赖 ES、向量数据库或者图数据库。
 - 不因为重构而一次性推翻原有代码和业务功能。
 
-另外，已选择渐进式模块化重构，而不是大爆炸重写。这一点作为重要约束：**V2（旧 Go 实现）冻结为行为参考与回滚点，V3 在 `backend/` 与 `packages/` 重建，不另起一套产品，但必须建立模块边界、兼容层和迁移保护机制。**
+另外，V2（旧 Go 实现）冻结为行为参考与回滚点；V3 在 `backend/` 与 `packages/` 重建，不另起一套产品，但必须建立模块边界、旧接口兼容层与 Schema 演进机制。**历史业务数据不搬迁**。
 
 # 第一部分：总体架构设计
 
@@ -110,22 +112,20 @@ Lework / Chat2DB / Industry Agents / External Applications
 | CoreKG Worker   | 独立 Deployment，可按任务类型扩容  |
 | InsGraph API    | 独立 Deployment                   |
 | InsGraph Worker | 独立 Deployment                   |
-| Knowledge Core  | 早期可作为 `packages/modules/knowledge-core` 共享模块 + 基础服务 |
-| PostgreSQL      | 统一集群，逻辑隔离                 |
-| Elasticsearch   | 统一集群，索引按租户/空间策略隔离   |
-| Graph DB        | InsGraph 独占                     |
-| Object Storage  | 统一存储，按租户和空间隔离          |
-| NATS            | 共享消息基础设施                   |
+| Knowledge Core  | 不是独立服务；拆为 `packages/modules` 下的 `tenancy`、`permission`、`evidence`、`audit`、`model-gateway` 等包 |
+| PostgreSQL      | 统一实例，V3 使用独立 database `corekg_v3` |
+| Elasticsearch   | 后置适配器；v1 检索在 PG |
+| Graph DB        | 后置适配器；v1 图查询在 PG（AGE / 递归 CTE） |
+| Object Storage  | 外部 S3；本地用 MinIO |
+| NATS            | 后置适配器；v1 消息走 PG outbox / jobs |
 
 不建议一开始就将 Knowledge Core 拆成十几个微服务。
 
-早期可以采用：
+早期采用：
 
-- `packages/modules/knowledge-core`：共享 TS 模块（领域规范、Port、协议）。
-- `packages/modules/knowledge-platform`：共享基础 API 服务。
-- `backend/corekg`、`backend/insgraph`：独立业务服务。
-
-这样既可以共享代码，也可以保持独立部署。
+- `packages/modules/<context>`：按 bounded context 拆包，清单见 `docs/design/V3_0_模块索引.md`。
+- `backend/corekg`、`backend/insgraph`：独立业务 API；`backend/workers/ts`：异步任务。
+- 不建 `knowledge-core`、`knowledge-platform` 包或服务。
 
 # 第二部分：统一领域模型设计
 
@@ -1311,6 +1311,8 @@ Legacy DAO
 否则只是换了目录，没有真正重构。
 
 ## 8.2 代码目录建议
+
+> 以下为历史建议，不是当前目录；现行布局与包清单分别以 `docs/V3_仓库目录划分.md`、`docs/design/V3_0_模块索引.md` 为准。
 
 统一 pnpm workspace：`backend/` 只做组装，业务模块只进 `packages/modules/<domain>/`。
 
