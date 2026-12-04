@@ -54,7 +54,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       registerEntityRoutes(app, { entities, authenticator, spaces });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {
-        facts: new FactService(new PostgresFactRepository(db), entityRepository, ontology),
+        facts: new FactService(new PostgresFactRepository(db), entityRepository),
         entities,
         authenticator,
         spaces,

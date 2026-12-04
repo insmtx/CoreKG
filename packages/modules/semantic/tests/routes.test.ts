@@ -162,7 +162,7 @@ describe("semantic routes", () => {
     const repo = entityRepository();
     const entities = new EntityService(repo, ontology);
     registerFactRoutes(app, {
-      facts: new FactService(factRepository(), repo, ontology),
+      facts: new FactService(factRepository(), repo),
       entities,
       authenticator,
       spaces,

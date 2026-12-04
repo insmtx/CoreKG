@@ -32,19 +32,6 @@ export class EntityService {
       throw new AppError("invalid_argument", 400, "name is required");
     }
 
-    // `canonical_name` is the authoritative name; inject it so an ontology
-    // that marks `name` required does not reject every create.
-    const validation = await this.ontology.validateEntity({
-      orgId: input.orgId,
-      classId,
-      properties: { ...input.properties, name: input.name.trim() },
-    });
-    if (!validation.ok) {
-      throw new AppError("invalid_argument", 400, "entity failed ontology validation", {
-        errors: validation.errors,
-      });
-    }
-
     const existing = await this.repo.findByNaturalKey({
       spaceId: input.spaceId,
       classId,

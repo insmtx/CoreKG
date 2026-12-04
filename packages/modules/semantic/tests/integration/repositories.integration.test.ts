@@ -19,7 +19,7 @@ function services(db: Db) {
     ontology,
     entities: new EntityService(entityRepository, ontology),
     relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology),
-    facts: new FactService(new PostgresFactRepository(db), entityRepository, ontology),
+    facts: new FactService(new PostgresFactRepository(db), entityRepository),
   };
 }
 

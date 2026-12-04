@@ -2,7 +2,7 @@ import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { formatFactValue, type Fact, type FactValue } from "../domain/fact.js";
 import type { Visibility } from "../domain/status.js";
-import type { EntityRepository, FactRepository, OntologyPort, Page } from "./ports.js";
+import type { EntityRepository, FactRepository, Page } from "./ports.js";
 
 export interface CreateFactInput {
   orgId: Id;
@@ -21,7 +21,6 @@ export class FactService {
   constructor(
     private readonly repo: FactRepository,
     private readonly entities: EntityRepository,
-    private readonly ontology: OntologyPort,
   ) {}
 
   async create(input: CreateFactInput): Promise<Fact> {
@@ -38,16 +37,6 @@ export class FactService {
       subject.spaceId !== input.spaceId
     ) {
       throw new AppError("not_found", 404, "entity not found");
-    }
-
-    const validation = await this.ontology.validateFact({
-      orgId: input.orgId,
-      subjectClassId: subject.classId,
-      predicate: input.predicate,
-      value: input.value,
-    });
-    if (!validation.ok) {
-      throw new AppError("invalid_argument", 400, "fact failed ontology validation");
     }
 
     return this.repo.insert({

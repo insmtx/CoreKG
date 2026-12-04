@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type {
-  EntityRepository,
-  FactRepository,
-  OntologyPort,
-} from "../src/application/ports.js";
+import type { EntityRepository, FactRepository } from "../src/application/ports.js";
 import { FactService } from "../src/application/fact-service.js";
 import type { Entity } from "../src/domain/entity.js";
 import { formatFactValue, type Fact, type FactValue } from "../src/domain/fact.js";
@@ -33,14 +29,6 @@ const entities: EntityRepository = {
   findByPublicId: async () => undefined,
   insert: async () => subject,
   list: async () => ({ items: [], nextCursor: null }),
-};
-
-const ontology: OntologyPort = {
-  resolveClass: async () => 10,
-  resolveRelationType: async () => undefined,
-  validateEntity: async () => ({ ok: true, errors: [] }),
-  validateRelation: async () => ({ ok: true, errors: [] }),
-  validateFact: async () => ({ ok: true, errors: [] }),
 };
 
 function factRepo(): { repo: FactRepository; inserted: Fact[] } {
@@ -100,7 +88,7 @@ describe("FactService.create", () => {
 
   it("stores a typed fact as proposed", async () => {
     const { repo, inserted } = factRepo();
-    const fact = await new FactService(repo, entities, ontology).create({
+    const fact = await new FactService(repo, entities).create({
       ...base,
       value: { type: "number", value: 42 },
     });
@@ -108,8 +96,18 @@ describe("FactService.create", () => {
     expect(inserted[0]?.value).toEqual({ type: "number", value: 42 });
   });
 
+  it("allows a predicate the ontology does not declare yet, as a proposal", async () => {
+    const { repo } = factRepo();
+    const fact = await new FactService(repo, entities).create({
+      ...base,
+      predicate: "shoe_size",
+      value: { type: "number", value: 42 },
+    });
+    expect(fact.status).toBe("proposed");
+  });
+
   it("rejects an inverted validity window", async () => {
-    const service = new FactService(factRepo().repo, entities, ontology);
+    const service = new FactService(factRepo().repo, entities);
     await expect(
       service.create({
         ...base,
