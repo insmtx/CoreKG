@@ -44,20 +44,3 @@ export interface ExcelAskResponse {
   rows: string[][];
   sheets: Array<{ id: string; name: string }>;
 }
-
-export interface DbTableResponse {
-  name: string;
-  primary_key: string;
-  columns: string[];
-}
-
-export interface DbTableListResponse {
-  items: DbTableResponse[];
-}
-
-export interface DbRowsResponse {
-  columns: string[];
-  rows: string[][];
-  offset: number;
-  limit: number;
-}

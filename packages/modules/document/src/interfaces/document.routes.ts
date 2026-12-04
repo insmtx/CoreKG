@@ -250,7 +250,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       throw new AppError("permission_denied", 403, "sys_admin_required");
     }
     const { id } = request.params as { id: string };
-    const document = await deps.service.getByPublicId(principal.orgId, id);
+    const document = await deps.service.getAnyStatusByPublicId(principal.orgId, id);
     await authorize(request, "delete", "document", document.id, document.spaceId);
     const body = objectOf(request.body);
     await deps.service.purge({

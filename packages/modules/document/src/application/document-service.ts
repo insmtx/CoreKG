@@ -230,6 +230,15 @@ export class DocumentService {
     return document;
   }
 
+  /** Purge needs the row after soft delete; reads still use `getByPublicId`. */
+  async getAnyStatusByPublicId(orgId: number, publicId: string): Promise<Document> {
+    const document = await this.deps.repository.findDocumentByPublicId(orgId, publicId);
+    if (document === undefined) {
+      throw NOT_FOUND();
+    }
+    return document;
+  }
+
   async documentPublicIdOf(id: number): Promise<string | null> {
     const document = await this.deps.repository.findDocumentById(id);
     return document?.publicId ?? null;

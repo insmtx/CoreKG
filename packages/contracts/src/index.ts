@@ -3,9 +3,6 @@ export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";
 export type {
-  DbRowsResponse,
-  DbTableListResponse,
-  DbTableResponse,
   ExcelAskRequest,
   ExcelAskResponse,
   ExcelColumnResponse,
@@ -13,6 +10,21 @@ export type {
   ExcelSheetListResponse,
   ExcelSheetResponse,
 } from "./api/excel.js";
+export type {
+  CreateSourceRequest,
+  DbRowsResponse,
+  DbTableListResponse,
+  DbTableResponse,
+  SourceListResponse,
+  SourceResponse,
+  SourceStatus,
+  SourceType,
+  SyncMode,
+  SyncRecordResponse,
+  SyncResult,
+  SyncStartResponse,
+  UpdateSourceRequest,
+} from "./api/sources.js";
 export type {
   ContentKind,
   DocumentDetailResponse,

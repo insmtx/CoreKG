@@ -488,6 +488,9 @@ importers:
       '@corekg/document':
         specifier: workspace:*
         version: link:../document
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../permission
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
