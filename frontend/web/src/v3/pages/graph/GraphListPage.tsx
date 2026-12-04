@@ -1,0 +1,130 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  App,
+  Button,
+  Card,
+  Empty,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Skeleton,
+  Tag,
+} from 'antd'
+import dayjs from 'dayjs'
+import { archiveGraph, createGraph, listGraphs, type GraphSummary } from '@/api/v3/domains/graph'
+
+const STATUS_COLOR: Record<string, string> = {
+  draft: 'default',
+  active: 'green',
+  archived: 'red',
+}
+
+export function GraphListPage() {
+  const { message } = App.useApp()
+  const [graphs, setGraphs] = useState<GraphSummary[]>([])
+  const [loading, setLoading] = useState(true)
+  const [creating, setCreating] = useState(false)
+  const [form] = Form.useForm<{ name: string; description?: string }>()
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const page = await listGraphs()
+      setGraphs(page.items)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '加载图谱失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [message])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const submit = async () => {
+    const values = await form.validateFields()
+    setCreating(true)
+    try {
+      await createGraph(values)
+      message.success('图谱已创建')
+      form.resetFields()
+      setCreating(false)
+      await load()
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '创建失败')
+      setCreating(false)
+    }
+  }
+
+  return (
+    <div className="p-6 flex flex-col gap-4 h-full overflow-auto">
+      <div className="flex items-center">
+        <h1 className="text-xl font-semibold">知识图谱</h1>
+        <Button type="primary" className="ml-auto" onClick={() => setCreating(true)}>
+          新建知识图谱
+        </Button>
+      </div>
+
+      {loading ? (
+        <Skeleton active />
+      ) : graphs.length === 0 ? (
+        <Empty description="还没有图谱，先创建一个" />
+      ) : (
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+          {graphs.map((graph) => (
+            <Card
+              key={graph.public_id}
+              title={<Link to={`/graph/detail?id=${graph.public_id}`}>{graph.name}</Link>}
+              extra={<Tag color={STATUS_COLOR[graph.status] ?? 'default'}>{graph.status}</Tag>}
+              actions={[
+                <Link key="edit" to={`/graph/edit?id=${graph.public_id}`}>
+                  编辑规则
+                </Link>,
+                <Link key="search" to={`/graph/search-relationship?id=${graph.public_id}`}>
+                  实体找关联
+                </Link>,
+                <Popconfirm
+                  key="archive"
+                  title="归档图谱？数据会保留，但不再出现在列表中。"
+                  onConfirm={async () => {
+                    await archiveGraph(graph.public_id)
+                    message.success('已归档')
+                    await load()
+                  }}
+                >
+                  <span className="text-red-500">归档</span>
+                </Popconfirm>,
+              ]}
+            >
+              <p className="text-sm text-gray-600 min-h-[40px]">{graph.description || '暂无描述'}</p>
+              <p className="text-xs text-gray-400 mt-2">
+                更新于 {dayjs(graph.updated_at).format('YYYY-MM-DD HH:mm')}
+              </p>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Modal
+        title="新建知识图谱"
+        open={creating}
+        onCancel={() => setCreating(false)}
+        onOk={submit}
+        confirmLoading={creating}
+        destroyOnHidden
+      >
+        <Form form={form} layout="vertical" className="mt-4">
+          <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
+            <Input maxLength={200} placeholder="例如：供应链图谱" />
+          </Form.Item>
+          <Form.Item name="description" label="描述">
+            <Input.TextArea maxLength={2000} rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  )
+}

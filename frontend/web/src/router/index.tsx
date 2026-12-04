@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 import { Outlet, createBrowserRouter, type RouteObject } from 'react-router-dom'
 import { adminRoutes } from '@/v3/router'
+import { FeatureGate } from '@/v3/FeatureGate'
 import AppLayout from '@/pages/app/layout'
 import EmbedLayout from '@/pages/embed/layout'
 import { LoginGlobalProvider } from '@/utils/useLoginGlobalData'
@@ -131,11 +132,29 @@ const MyCollections = withSuspense(
   lazy(() => import('@/pages/settings/MyCollections')),
 )
 
-const Graph = withSuspense(lazy(() => import('@/pages/graph')))
-const GraphDetail = withSuspense(lazy(() => import('@/pages/graph/detail')))
-const GraphEdit = withSuspense(lazy(() => import('@/pages/graph/edit')))
+const Graph = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/graph/GraphListPage').then((module) => ({ default: module.GraphListPage })),
+  ),
+)
+const GraphDetail = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/graph/GraphDetailPage').then((module) => ({
+      default: module.GraphDetailPage,
+    })),
+  ),
+)
+const GraphEdit = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/graph/GraphEditPage').then((module) => ({ default: module.GraphEditPage })),
+  ),
+)
 const GraphSearchRelationship = withSuspense(
-  lazy(() => import('@/pages/graph/search-relationship')),
+  lazy(() =>
+    import('@/v3/pages/graph/SearchRelationshipPage').then((module) => ({
+      default: module.SearchRelationshipPage,
+    })),
+  ),
 )
 
 const Auth = withSuspense(lazy(() => import('@/pages/auth')))
@@ -309,21 +328,37 @@ export const routeObjects: RouteObject[] = [
               children: [
                 {
                   index: true,
-                  element: <Graph />,
+                  element: (
+                    <FeatureGate flag="graph">
+                      <Graph />
+                    </FeatureGate>
+                  ),
                 },
                 {
                   children: [
                     {
                       path: 'detail',
-                      element: <GraphDetail />,
+                      element: (
+                        <FeatureGate flag="graph">
+                          <GraphDetail />
+                        </FeatureGate>
+                      ),
                     },
                     {
                       path: 'edit',
-                      element: <GraphEdit />,
+                      element: (
+                        <FeatureGate flag="graph">
+                          <GraphEdit />
+                        </FeatureGate>
+                      ),
                     },
                     {
                       path: 'search-relationship',
-                      element: <GraphSearchRelationship />,
+                      element: (
+                        <FeatureGate flag="graph">
+                          <GraphSearchRelationship />
+                        </FeatureGate>
+                      ),
                     },
                   ],
                 },
