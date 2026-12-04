@@ -76,6 +76,15 @@ export class PostgresProcessingRepository implements ProcessingRepository {
     `.execute(trx);
   }
 
+  async markExcelParsed(trx: Trx, versionId: number, parserVersion: string): Promise<void> {
+    await sql`
+      update document_versions set
+        parse_status = 'parsed', parse_error = '', content_kind = 'excel',
+        parser_version = ${parserVersion}, updated_at = now()
+      where id = ${versionId} and parse_status in ('uploaded', 'parsing', 'failed')
+    `.execute(trx);
+  }
+
   async findJob(publicId: string): Promise<ParseJob | undefined> {
     const result = await sql<{
       id: string;
@@ -85,7 +94,7 @@ export class PostgresProcessingRepository implements ProcessingRepository {
       status: "running" | "succeeded";
     }>`
       select id, public_id, locked_by, payload, status from jobs
-      where public_id = ${publicId} and queue = 'parse'
+      where public_id = ${publicId} and queue in ('parse', 'parse_excel')
         and status in ('running', 'succeeded')
     `.execute(this.db);
     const row = result.rows[0];

@@ -102,6 +102,17 @@ describe("parser router", () => {
       "plaintext",
     );
     expect(routeParser({ mimeType: "", fileName: "a.txt" })).toBe("plaintext");
+    expect(
+      routeParser({
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        fileName: "a.bin",
+      }),
+    ).toBe("excel");
+    expect(routeParser({ mimeType: "text/csv", fileName: "a.bin" })).toBe("excel");
+    expect(routeParser({ mimeType: "application/octet-stream", fileName: "a.xlsx" })).toBe(
+      "excel",
+    );
+    expect(routeParser({ mimeType: "", fileName: "a.CSV" })).toBe("excel");
   });
 
   it("reports unsupported types instead of degrading", () => {

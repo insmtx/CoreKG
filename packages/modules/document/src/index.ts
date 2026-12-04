@@ -56,3 +56,5 @@ export type {
   ExcelSheet,
   ExcelSheetInput,
 } from "./domain/excel.js";
+export { createExcelImporter } from "./excel-import.js";
+export type { ExcelImporter } from "./excel-import.js";

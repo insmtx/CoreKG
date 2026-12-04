@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
+import {
+  EXCEL_MAX_CELLS,
+  ExcelParseError,
+  excelSheetLimitError,
+  parseCsv,
+  parseWorkbook,
+} from "../src/index.js";
+
+const XLSX_MIME =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+async function xlsxOf(build: (workbook: ExcelJS.Workbook) => void): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  build(workbook);
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+describe("xlsx parser", () => {
+  it("uses the first non-empty row as header and skips empty sheets", async () => {
+    const bytes = await xlsxOf((workbook) => {
+      const people = workbook.addWorksheet("People");
+      people.addRow([]);
+      people.addRow(["name", "age", "when"]);
+      people.addRow(["alice", 30, new Date("2026-01-02T03:04:05.000Z")]);
+      workbook.addWorksheet("Empty");
+    });
+    const sheets = await parseWorkbook({ bytes, mimeType: XLSX_MIME, fileName: "book.xlsx" });
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0]).toMatchObject({
+      index: 0,
+      name: "People",
+      headerRow: 2,
+      columns: [
+        { sourceName: "name", name: "c1", type: "text" },
+        { sourceName: "age", name: "c2", type: "text" },
+        { sourceName: "when", name: "c3", type: "text" },
+      ],
+      rows: [["alice", "30", "2026-01-02T03:04:05.000Z"]],
+    });
+  });
+
+  it("keeps placeholders and joins rich text", async () => {
+    const bytes = await xlsxOf((workbook) => {
+      const sheet = workbook.addWorksheet("Mixed");
+      sheet.addRow(["a", "b", "c"]);
+      sheet.addRow([
+        { richText: [{ text: "bold" }, { text: " text" }] },
+        null,
+        { text: "link", hyperlink: "https://example.test" },
+      ]);
+    });
+    const [sheet] = await parseWorkbook({ bytes, mimeType: XLSX_MIME, fileName: "x.xlsx" });
+    expect(sheet!.rows).toEqual([["bold text", null, "link"]]);
+  });
+
+  it("rejects more than 50 sheets and more than one million cells", async () => {
+    const bytes = await xlsxOf((workbook) => {
+      for (let index = 0; index < 51; index += 1) {
+        const sheet = workbook.addWorksheet(`S${index}`);
+        sheet.addRow(["value"]);
+        sheet.addRow([String(index)]);
+      }
+    });
+    await expect(
+      parseWorkbook({ bytes, mimeType: XLSX_MIME, fileName: "many.xlsx" }),
+    ).rejects.toBeInstanceOf(ExcelParseError);
+    expect(excelSheetLimitError(1, EXCEL_MAX_CELLS + 1)).toMatch(/too_many_cells/);
+  });
+
+  it("rejects a corrupt workbook", async () => {
+    await expect(
+      parseWorkbook({
+        bytes: Buffer.from("not a zip"),
+        mimeType: XLSX_MIME,
+        fileName: "bad.xlsx",
+      }),
+    ).rejects.toMatchObject({ reason: "invalid_xlsx" });
+  });
+});
+
+describe("csv parser", () => {
+  it("maps the header and keeps quoted commas", () => {
+    const sheets = parseCsv(
+      Buffer.from('name,note\n"alice","a, b"\n\nbob,plain\n'),
+      "people.csv",
+    );
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0]).toMatchObject({
+      name: "people",
+      headerRow: 1,
+      columns: [
+        { sourceName: "name", name: "c1" },
+        { sourceName: "note", name: "c2" },
+      ],
+      rows: [
+        ["alice", "a, b"],
+        ["bob", "plain"],
+      ],
+    });
+  });
+
+  it("rejects an empty csv", () => {
+    expect(() => parseCsv(Buffer.from("\n"), "empty.csv")).toThrow(/empty_workbook/);
+  });
+});

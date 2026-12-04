@@ -11,7 +11,9 @@ import {
 import type { DocumentIr } from "@corekg/contracts";
 import { validateIr } from "./ir-validator.js";
 import { routeParser, type ParserName } from "../domain/parser-router.js";
+import type { ParsedSheet } from "../domain/excel.js";
 import type {
+  ExcelImportPort,
   ParseJob,
   ProcessingRepository,
   VersionContext,
@@ -19,6 +21,8 @@ import type {
 
 export const PARSE_QUEUE = "parse";
 export const PARSE_JOB_TYPE = "document.parse";
+export const PARSE_EXCEL_QUEUE = "parse_excel";
+export const PARSE_EXCEL_JOB_TYPE = "document.parse_excel";
 const DEFAULT_LEASE_MS = 30 * 60 * 1000;
 
 export interface ParseServiceDeps {
@@ -30,6 +34,7 @@ export interface ParseServiceDeps {
   internalBaseUrl: string;
   outbox?: OutboxWriter;
   leaseMs?: number;
+  excelImporter?: ExcelImportPort;
 }
 
 export interface ParseTask {
@@ -69,9 +74,10 @@ export class ParseService {
       await this.deps.repository.markUnsupported(input.versionId, error);
       return { enqueued: false, error };
     }
+    const isExcel = route === "excel";
     const result = await this.deps.jobs.submit({
-      queue: PARSE_QUEUE,
-      jobType: PARSE_JOB_TYPE,
+      queue: isExcel ? PARSE_EXCEL_QUEUE : PARSE_QUEUE,
+      jobType: isExcel ? PARSE_EXCEL_JOB_TYPE : PARSE_JOB_TYPE,
       orgId: input.orgId,
       spaceId: input.spaceId,
       idempotencyKey: `parse:${input.versionId}`,
@@ -160,11 +166,67 @@ export class ParseService {
         payload: {
           document_id: String(version.documentId),
           version_id: String(version.versionId),
+          kind: "text",
           ir_uri: irUri,
           ir_version: documentIr.ir_version,
           parser: documentIr.metadata.parser,
           partial: documentIr.metadata.partial,
           block_count: documentIr.blocks.length,
+        },
+      });
+    });
+    await this.deps.jobs.succeed(job.id, workerId);
+  }
+
+  async completeExcel(
+    taskId: string,
+    workerId: string,
+    sheets: ParsedSheet[],
+  ): Promise<void> {
+    const job = await this.taskOf(taskId, workerId);
+    const version = await this.deps.repository.findVersion(job.payload.documentVersionId);
+    if (version === undefined) {
+      throw NOT_FOUND("version_not_found");
+    }
+    if (version.parseStatus === "parsed") {
+      await this.deps.jobs.succeed(job.id, workerId);
+      return;
+    }
+    const importer = this.deps.excelImporter;
+    if (importer === undefined) {
+      throw new AppError("internal_error", 500, "excel_importer_missing");
+    }
+    await withTransaction(this.deps.db, async (trx) => {
+      const imported = await importer.importSheets(
+        trx,
+        {
+          documentId: version.documentId,
+          documentVersionId: version.versionId,
+          orgId: version.orgId,
+          spaceId: version.spaceId,
+        },
+        sheets,
+      );
+      await this.deps.repository.markExcelParsed(trx, version.versionId, "excel@1");
+      await this.outbox.append(trx, {
+        event_id: createId(),
+        event_type: "document.parsed",
+        event_version: 1,
+        aggregate_type: "document",
+        aggregate_id: String(version.documentId),
+        aggregate_version: version.versionNo,
+        org_id: String(version.orgId),
+        space_id: String(version.spaceId),
+        occurred_at: new Date().toISOString(),
+        trace_id: createId(),
+        payload: {
+          document_id: String(version.documentId),
+          version_id: String(version.versionId),
+          kind: "excel",
+          sheets: imported.map((sheet) => ({
+            id: String(sheet.id),
+            name: sheet.name,
+          })),
         },
       });
     });

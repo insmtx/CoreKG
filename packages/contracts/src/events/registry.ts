@@ -20,12 +20,21 @@ export const eventRegistry = {
     version_id: internalIdSchema,
     content_hash: z.string().min(1),
   }),
-  "document.parsed": z.looseObject({
-    document_id: internalIdSchema,
-    version_id: internalIdSchema,
-    ir_version: z.string().min(1),
-    block_count: count,
-  }),
+  "document.parsed": z.discriminatedUnion("kind", [
+    z.looseObject({
+      kind: z.literal("text"),
+      document_id: internalIdSchema,
+      version_id: internalIdSchema,
+      ir_version: z.string().min(1),
+      block_count: count,
+    }),
+    z.looseObject({
+      kind: z.literal("excel"),
+      document_id: internalIdSchema,
+      version_id: internalIdSchema,
+      sheets: z.array(z.object({ id: internalIdSchema, name: z.string() })),
+    }),
+  ]),
   "document.parsed_failed": z.looseObject({
     document_id: internalIdSchema,
     version_id: internalIdSchema,
@@ -99,6 +108,7 @@ export const eventSamples: Record<EventType, unknown> = {
   "source.synced": { source_id: "1", document_count: 3, failed_count: 0 },
   "document.uploaded": { document_id: "42", version_id: "99", content_hash: "abc" },
   "document.parsed": {
+    kind: "text",
     document_id: "42",
     version_id: "99",
     ir_version: "1.0",

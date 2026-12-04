@@ -18,6 +18,10 @@ export interface ProcessingModuleDeps {
   leaseMs?: number;
 }
 
+export interface ProcessingExtraDeps {
+  excelImporter?: import("./application/ports.js").ExcelImportPort;
+}
+
 export interface ProcessingServices {
   parse: ParseService;
   storage: ObjectStoragePort;
@@ -25,7 +29,11 @@ export interface ProcessingServices {
 
 export function createProcessingServices(
   db: Db,
-  deps: { storage: ObjectStoragePort; env?: NodeJS.ProcessEnv; leaseMs?: number },
+  deps: ProcessingExtraDeps & {
+    storage: ObjectStoragePort;
+    env?: NodeJS.ProcessEnv;
+    leaseMs?: number;
+  },
 ): ProcessingServices {
   const env = deps.env ?? process.env;
   const internalBaseUrl =
@@ -40,6 +48,7 @@ export function createProcessingServices(
       repository: new PostgresProcessingRepository(db),
       internalBaseUrl,
       ...(Number.isSafeInteger(leaseMs) && leaseMs > 0 ? { leaseMs } : {}),
+      ...(deps.excelImporter === undefined ? {} : { excelImporter: deps.excelImporter }),
     }),
   };
 }
@@ -47,7 +56,11 @@ export function createProcessingServices(
 /** Lets the document module own enqueue without importing the parse service. */
 export function createParseEnqueuer(
   db: Db,
-  deps: { storage: ObjectStoragePort; env?: NodeJS.ProcessEnv; leaseMs?: number },
+  deps: ProcessingExtraDeps & {
+    storage: ObjectStoragePort;
+    env?: NodeJS.ProcessEnv;
+    leaseMs?: number;
+  },
 ): { enqueue: ParseService["enqueue"] } {
   const services = createProcessingServices(db, deps);
   return {
