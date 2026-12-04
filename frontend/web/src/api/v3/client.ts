@@ -59,12 +59,32 @@ export async function rest<T>(
   return (await response.json()) as T
 }
 
+/** POST that keeps the raw body for streaming consumers. */
+export async function streamingRequest(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: headers({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+    ...(signal === undefined ? {} : { signal }),
+  })
+  if (response.status === 401) {
+    toLogin()
+    throw await errorFrom(response)
+  }
+  if (!response.ok) {
+    throw await errorFrom(response)
+  }
+  return response
+}
+
 export interface UploadProgress {
   loaded: number
   total: number
-}
-
-export function uploadWithProgress<T>(
+}export function uploadWithProgress<T>(
   path: string,
   form: FormData,
   onProgress?: (progress: UploadProgress) => void,
