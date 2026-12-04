@@ -38,3 +38,21 @@ export type {
 } from "./interfaces/document.routes.js";
 export { createDocumentIngest } from "./document-ingest.js";
 export type { DocumentIngest, IngestResult } from "./document-ingest.js";
+export { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
+export {
+  EXCEL_DATA_TABLE_PREFIX,
+  MAX_EXCEL_CELLS,
+  MAX_EXCEL_ROWS_PER_PAGE,
+  MAX_EXCEL_SHEETS,
+  buildExcelColumns,
+  excelColumnName,
+  excelDataTableName,
+  excelLimitError,
+  isExcelDataTableName,
+  readOnlySelectError,
+} from "./domain/excel.js";
+export type {
+  ExcelColumn,
+  ExcelSheet,
+  ExcelSheetInput,
+} from "./domain/excel.js";

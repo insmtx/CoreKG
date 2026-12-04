@@ -1,6 +1,7 @@
 import type { Transaction } from "kysely";
 import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
 import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
+import type { ExcelColumn, ExcelSheet, ExcelSheetInput } from "../domain/excel.js";
 
 export type Trx = Transaction<Database>;
 
@@ -101,6 +102,34 @@ export interface ParseEnqueuer {
     mimeType: string;
     fileName: string;
   }): Promise<unknown>;
+}
+
+export interface ExcelVersionRef {
+  documentId: number;
+  documentVersionId: number;
+  orgId: number;
+  spaceId: number;
+}
+
+/** Excel sheet storage plus the generated read-only table access used by QA. */
+export interface ExcelTableRepository {
+  importSheets(
+    trx: Trx,
+    version: ExcelVersionRef,
+    sheets: ExcelSheetInput[],
+  ): Promise<ExcelSheet[]>;
+  listSheets(documentId: number): Promise<ExcelSheet[]>;
+  findSheet(orgId: number, publicId: string): Promise<ExcelSheet | undefined>;
+  readRows(
+    sheet: ExcelSheet,
+    offset: number,
+    limit: number,
+  ): Promise<{ columns: ExcelColumn[]; rows: string[][] }>;
+  runSelect(
+    sql: string,
+    allowedTables: string[],
+  ): Promise<{ columns: string[]; rows: string[][] }>;
+  sheetDdl(sheets: ExcelSheet[]): string[];
 }
 
 export interface DocumentServiceDeps {
