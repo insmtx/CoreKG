@@ -27,11 +27,9 @@ check: lint typecheck test build
 docker-build:
 	$(CONTAINER) build -f deployment/build/corekg.Dockerfile --build-arg RUNTIME_IMAGE=$(RUNTIME_IMAGE) -t $(IMAGE_PREFIX)/corekg:$(VERSION) .
 	$(CONTAINER) build -f deployment/build/insgraph.Dockerfile --build-arg RUNTIME_IMAGE=$(RUNTIME_IMAGE) -t $(IMAGE_PREFIX)/insgraph:$(VERSION) .
-	$(CONTAINER) build -f deployment/build/cli.Dockerfile --build-arg RUNTIME_IMAGE=$(RUNTIME_IMAGE) -t $(IMAGE_PREFIX)/cli:$(VERSION) .
 	$(CONTAINER) build -f deployment/build/web.Dockerfile -t $(IMAGE_PREFIX)/web:$(VERSION) .
 
 docker-push: docker-build
 	$(CONTAINER) push $(IMAGE_PREFIX)/corekg:$(VERSION)
 	$(CONTAINER) push $(IMAGE_PREFIX)/insgraph:$(VERSION)
-	$(CONTAINER) push $(IMAGE_PREFIX)/cli:$(VERSION)
 	$(CONTAINER) push $(IMAGE_PREFIX)/web:$(VERSION)
