@@ -47,6 +47,9 @@ importers:
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../packages/framework
+      '@corekg/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@corekg/tenancy':
         specifier: workspace:*
         version: link:../../packages/modules/tenancy

@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@corekg/framework": "workspace:*",
-    "@corekg/tenancy": "workspace:*"
+    "@corekg/tenancy": "workspace:*",
+    "@corekg/integrations": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3"
