@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateIr } from "../src/domain/ir.js";
+import { validateIr } from "../src/application/ir-validator.js";
 import { routeParser } from "../src/domain/parser-router.js";
 
 const validIr = {
