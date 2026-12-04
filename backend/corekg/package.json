@@ -17,12 +17,14 @@
     "@corekg/integrations": "workspace:*",
     "@corekg/model-gateway": "workspace:*",
     "@corekg/passage": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@corekg/processing": "workspace:*",
     "@corekg/permission": "workspace:*",
     "@corekg/source": "workspace:*",
     "@corekg/tenancy": "workspace:*",
     "@corekg/retrieval": "workspace:*",
-    "@corekg/chat": "workspace:*"
+    "@corekg/chat": "workspace:*",
+    "@corekg/sdk": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

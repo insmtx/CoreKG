@@ -43,6 +43,7 @@ import {
   createTenancyModule,
 } from "@corekg/tenancy";
 import { createRuntimeModule } from "./runtime.js";
+import { createMcpModule } from "./mcp/module.js";
 
 // 业务模块在 packages/modules 落地后登记到这里，由 bootstrap 装配。
 // 外部 provider 在 backend 注入，模块本身不依赖 integrations。
@@ -65,6 +66,7 @@ export const modules: readonly ModuleDefinition[] = [
     },
   }),
   createPermissionModule(),
+  createMcpModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createEvidenceModule({
     authenticator: (db) => createTenancyAuthenticator(db),
     canReadSpace: (db) => {
