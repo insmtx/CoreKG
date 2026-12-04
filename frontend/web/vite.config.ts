@@ -5,6 +5,11 @@ import AutoImport from 'unplugin-auto-import/vite'
 import { defineConfig } from 'vite'
 import svgr from 'vite-plugin-svgr'
 
+// 本地联调：默认对齐 compose 端口，可用环境变量指向自定义实例。
+const corekgUrl = process.env.COREKG_URL ?? 'http://127.0.0.1:18080'
+const insgraphUrl = process.env.INSGRAPH_URL ?? 'http://127.0.0.1:18081'
+const insgraphProxy = { target: insgraphUrl, changeOrigin: true }
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -41,14 +46,16 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     proxy: {
-      '/v3': {
-        target: 'http://127.0.0.1:18080',
-        changeOrigin: true,
-      },
-      '/coze': {
-        target: 'http://localhost:8088',
-        changeOrigin: true,
-      },
+      // 图谱相关前缀归 insgraph，其余 /v3 归 corekg；网关生产按同样前缀分流。
+      '/v3/graphs': insgraphProxy,
+      '/v3/extractions': insgraphProxy,
+      '/v3/reviews': insgraphProxy,
+      '/v3/entities': insgraphProxy,
+      '/v3/relations': insgraphProxy,
+      '/v3/facts': insgraphProxy,
+      '/v3/events': insgraphProxy,
+      '/v3': { target: corekgUrl, changeOrigin: true },
+      '/coze': { target: 'http://localhost:8088', changeOrigin: true },
     },
     port: 5173,
     hmr: {
