@@ -1,7 +1,8 @@
-import { FC, useEffect, useMemo } from 'react'
+import { FC, useEffect, useMemo, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { message } from 'antd'
 import { getCoze } from '@/api'
+import { isEnabled, type FeatureKey } from '@/config/features'
 import { cn } from '@/utils'
 import { MenuWrapper } from '@/components/Layout/MenuWrapper'
 import useLocalStore from '@/stores/local'
@@ -36,25 +37,35 @@ export const Menu: FC = () => {
     setSidebarCollapsed(true)
   }, [pathname, setSidebarCollapsed])
 
-  const menuList = [
+  const menuList: Array<{
+    name: string
+    path: string
+    icon: ReactNode
+    iconActive: ReactNode
+    isSpecial?: boolean
+    feature?: FeatureKey
+  }> = [
     { name: '主页', path: '/', icon: <Main />, iconActive: <Main /> },
     {
       name: '知识库',
       path: '/docs',
       icon: <Forest />,
       iconActive: <Forest />,
+      feature: 'docs',
     },
     {
       name: '智能体',
       path: '/agents',
       icon: <Agent />,
       iconActive: <Agent />,
+      feature: 'agents',
     },
     {
       name: '知识图谱',
       path: '/graph',
       icon: <Graph />,
       iconActive: <Graph />,
+      feature: 'graph',
     },
     {
       name: 'Coze',
@@ -63,7 +74,7 @@ export const Menu: FC = () => {
       iconActive: <Coze />,
       isSpecial: true, // 标记为特殊项，需要特殊处理
     },
-  ]
+  ].filter((item) => item.feature === undefined || isEnabled(item.feature))
 
   const handleCozeClick = async (e: React.MouseEvent) => {
     e.preventDefault()
