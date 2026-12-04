@@ -100,3 +100,48 @@ export interface ChatRepository
     ChatMessageRepository,
     ChatFeedbackRepository,
     ChatFavoriteRepository {}
+
+export interface PromptMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+/** Structural slice of `@corekg/model-gateway`; the backend injects the real one. */
+export interface ChatModelPort {
+  chat(input: {
+    orgId: Id;
+    scene: "qa";
+    messages: PromptMessage[];
+    temperature?: number;
+    maxTokens?: number;
+  }): Promise<{ content: string; tokensIn: number; tokensOut: number }>;
+}
+
+/** Structural slice of `@corekg/context`; keeps chat off the Excel surface. */
+export interface ContextPort {
+  resolve(input: {
+    orgId: Id;
+    spaceIds: Id[];
+    subject: { type: "user" | "api_key"; id: Id };
+    task: {
+      type: "qa" | "after_sales";
+      subjects: Array<{ type: string; name: string }>;
+    };
+    maxTokens?: number;
+  }): Promise<{
+    degraded: string[];
+    items: Array<{
+      passagePublicId: string;
+      spaceId: Id;
+      documentPublicId: string;
+      documentVersionPublicId: string;
+      content: string;
+      evidence: Array<{
+        publicId: string;
+        type: string;
+        page: number | null;
+        blockId: string;
+      }>;
+    }>;
+  }>;
+}
