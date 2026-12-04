@@ -27,8 +27,7 @@ export { GraphService } from "./application/graph-service.js";
 export type { CreateGraphInput } from "./application/graph-service.js";
 export { GraphOntologyService } from "./application/graph-ontology-service.js";
 export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
-export { GraphQueryService } from "./application/graph-query-service.js";
-export type {
+export { GraphQueryService } from "./application/graph-query-service.js";export type {
   GraphDirection,
   GraphEvidenceView,
   GraphNodeDetail,
@@ -78,6 +77,19 @@ export { PostgresEventRepository } from "./infrastructure/postgres-event.reposit
 export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 export { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
+export {
+  createGraphDirectory,
+  createOntologyReader,
+} from "./infrastructure/graph-directory.js";
+export type {
+  GraphDirectory,
+  GraphDirectoryEntry,
+  OntologyReader,
+  OntologyVocabulary,
+  VocabularyClass,
+  VocabularyProperty,
+  VocabularyRelation,
+} from "./infrastructure/graph-directory.js";
 export {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,

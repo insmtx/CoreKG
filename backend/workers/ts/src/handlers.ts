@@ -1,6 +1,7 @@
 import type { ConsumerRegistry, Db, JobHandler } from "@corekg/framework";
 import { createDocumentIngest } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
+import { createExtractionRunner, EXTRACT_JOB_TYPE } from "@corekg/extraction";
 import {
   createObjectStorage,
   createSourceConnectors,
@@ -9,6 +10,7 @@ import {
 import { createModelGatewayServices } from "@corekg/model-gateway";
 import { PARSE_EXCEL_JOB_TYPE, createParseEnqueuer } from "@corekg/processing";
 import { createPassageServices, INDEX_JOB_TYPE, REEMBED_JOB_TYPE, registerPassageConsumers } from "@corekg/passage";
+import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
 import { createSourceSyncService, SYNC_JOB_TYPE } from "@corekg/source";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
@@ -39,6 +41,13 @@ export function createWorkerComponents(db: Db): WorkerComponents {
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
   });
+  const extraction = createExtractionRunner({
+    db,
+    gateway: gateway.gateway,
+    directory: createGraphDirectory(db),
+    ontology: createOntologyReader(db),
+    evidence: createPassageEvidenceWriter(db),
+  });
 
   const handlers: Record<string, JobHandler> = {
     [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage),
@@ -58,6 +67,13 @@ export function createWorkerComponents(db: Db): WorkerComponents {
         versionId: payload.versionId as number,
         actorId: Number.isInteger(payload.actorId) ? (payload.actorId as number) : 0,
       });
+    },
+    [EXTRACT_JOB_TYPE]: async (job) => {
+      const payload = job.payload as { runId?: number };
+      if (!Number.isInteger(payload.runId)) {
+        throw new Error("run_id_required");
+      }
+      await extraction.run(payload.runId as number);
     },
     [REEMBED_JOB_TYPE]: async (job) => {
       const payload = job.payload as { orgId?: number; profileId?: number };

@@ -1,0 +1,61 @@
+import type { Db, ModuleDefinition } from "@corekg/framework";
+import { createExtractionEnqueuer } from "./application/extraction-enqueuer.js";
+import type { ExtractionRunnerDeps } from "./application/extraction-runner.js";
+import { ExtractionRunner } from "./application/extraction-runner.js";
+import { ExtractionService } from "./application/extraction-service.js";
+import type { ExtractionRepository, GraphDirectory } from "./application/ports.js";
+import { PostgresExtractionRepository } from "./infrastructure/postgres-extraction.repository.js";
+import {
+  registerExtractionRoutes,
+  type ExtractionAuthenticator,
+  type ExtractionAuthorizer,
+} from "./interfaces/extraction.routes.js";
+
+export interface ExtractionModuleDeps {
+  directory: (db: Db) => GraphDirectory;
+  authenticator: (db: Db) => ExtractionAuthenticator;
+  authorizer: (db: Db) => ExtractionAuthorizer;
+}
+
+export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefinition {
+  return {
+    name: "extraction",
+    register(app, context) {
+      if (context.db === undefined) {
+        context.logger.warn("extraction module skipped: DATABASE_URL is not set");
+        return;
+      }
+      const db = context.db;
+      const directory = deps.directory(db);
+      const service = new ExtractionService(
+        new PostgresExtractionRepository(db),
+        directory,
+        createExtractionEnqueuer(db),
+      );
+      registerExtractionRoutes(app, {
+        service,
+        directory,
+        authenticator: deps.authenticator(db),
+        authorizer: deps.authorizer(db),
+      });
+    },
+  };
+}
+
+export interface ExtractionRunnerFactoryDeps extends Omit<ExtractionRunnerDeps, "repository"> {
+  db: Db;
+  repository?: ExtractionRepository;
+}
+
+/** Worker-side factory; the module and the worker share one implementation. */
+export function createExtractionRunner(deps: ExtractionRunnerFactoryDeps): ExtractionRunner {
+  return new ExtractionRunner({
+    repository: deps.repository ?? new PostgresExtractionRepository(deps.db),
+    directory: deps.directory,
+    ontology: deps.ontology,
+    gateway: deps.gateway,
+    evidence: deps.evidence,
+    ...(deps.concurrency === undefined ? {} : { concurrency: deps.concurrency }),
+    ...(deps.maxBatchTokens === undefined ? {} : { maxBatchTokens: deps.maxBatchTokens }),
+  });
+}
