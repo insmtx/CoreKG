@@ -1,9 +1,40 @@
 name: corekg-v3
 
 # shortcut: MinIO 本地用 latest，私有化部署时固定版本并锁 digest。
+x-db-env: &db-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-corekg}:${POSTGRES_PASSWORD:-123456}@postgres:5432/${POSTGRES_DB:-corekg_v3}
+
+x-storage-env: &storage-env
+  STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+  LOCAL_STORAGE_DIR: /data/storage
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:-corekg-v3}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+
+x-model-env: &model-env
+  MODEL_ENCRYPTION_KEY: ${MODEL_ENCRYPTION_KEY:-}
+  MODEL_API_KEY: ${MODEL_API_KEY:-}
+  MODEL_PROVIDER_HOST_ALLOWLIST: ${MODEL_PROVIDER_HOST_ALLOWLIST:-}
+
+x-http-env: &http-env
+  PORT: "8080"
+  MIGRATIONS_DIR: /app/database/migrations
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+  COREKG_BASE_URL: http://corekg:8080
+  INSGRAPH_BASE_URL: http://insgraph:8080
+  UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-1073741824}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+  OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+  METRICS_PORT: ${METRICS_PORT:-9464}
+  SLOW_REQUEST_MS: ${SLOW_REQUEST_MS:-1000}
+
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-corekg_v3}
@@ -11,9 +42,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-123456}
       TZ: Asia/Shanghai
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "${POSTGRES_PORT:-5434}:5432"
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      # Mount the parent so both PG16 (/var/lib/postgresql/data) and PG18
+      # (/var/lib/postgresql/18/docker) images keep data across recreations.
+      - pg_data:/var/lib/postgresql
       - ./init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -52,7 +85,7 @@ services:
       retries: 20
 
   minio:
-    image: minio/minio:latest
+    image: ${MINIO_IMAGE:-minio/minio:latest}
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -77,9 +110,123 @@ services:
     volumes:
       - es_data:/usr/share/elasticsearch/data
 
+  corekg:
+    image: ${IMAGE_PREFIX:-registry.yygu.cn/corekg}/corekg:${VERSION:-dev}
+    build:
+      context: ../..
+      dockerfile: deployment/build/corekg.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: [*db-env, *storage-env, *model-env, *http-env]
+      BOOTSTRAP_ORG_NAME: ${BOOTSTRAP_ORG_NAME:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
+      BOOTSTRAP_DOMAIN_NAME: ${BOOTSTRAP_DOMAIN_NAME:-}
+      BOOTSTRAP_JWT_SECRET: ${BOOTSTRAP_JWT_SECRET:-}
+      BOOTSTRAP_API_KEY: ${BOOTSTRAP_API_KEY:-}
+      LEGACY_ENDPOINTS: ${LEGACY_ENDPOINTS:-Search,ListFile,UploadFile,CreateChat}
+      LEGACY_SUNSET: ${LEGACY_SUNSET:-2027-06-30}
+      PARSE_LEASE_MS: ${PARSE_LEASE_MS:-1800000}
+    volumes:
+      - app_storage:/data/storage
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  insgraph:
+    image: ${IMAGE_PREFIX:-registry.yygu.cn/corekg}/insgraph:${VERSION:-dev}
+    build:
+      context: ../..
+      dockerfile: deployment/build/insgraph.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: [*db-env, *storage-env, *model-env, *http-env]
+    volumes:
+      - app_storage:/data/storage
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  worker:
+    image: ${IMAGE_PREFIX:-registry.yygu.cn/corekg}/worker:${VERSION:-dev}
+    build:
+      context: ../..
+      dockerfile: deployment/build/worker.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: [*db-env, *storage-env, *model-env]
+      MIGRATIONS_DIR: /app/database/migrations
+      JOB_QUEUES: ${JOB_QUEUES:-parse_excel,source_sync,index,extract}
+      JOB_CONCURRENCY: ${JOB_CONCURRENCY:-2}
+    volumes:
+      - app_storage:/data/storage
+
+  pipeline:
+    image: ${IMAGE_PREFIX:-registry.yygu.cn/corekg}/pipeline:${VERSION:-dev}
+    build:
+      context: ../../backend/workers/pipeline
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      INTERNAL_API_BASE_URL: http://corekg:8080
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+      MINERU_ENDPOINT: ${MINERU_ENDPOINT:-}
+      MINERU_PARSER_VERSION: ${MINERU_PARSER_VERSION:-mineru}
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-5}
+
+  web:
+    image: ${IMAGE_PREFIX:-registry.yygu.cn/corekg}/web:${VERSION:-dev}
+    build:
+      context: ../..
+      dockerfile: deployment/build/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      corekg:
+        condition: service_healthy
+      insgraph:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8088}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
 volumes:
   pg_data:
   redis_data:
   nats_data:
   minio_data:
   es_data:
+  app_storage:

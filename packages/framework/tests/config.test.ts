@@ -71,6 +71,23 @@ describe("loadServerConfig", () => {
     });
   });
 
+  it("treats empty strings from compose as absent", () => {
+    expect(
+      loadServerConfig("test", {
+        BOOTSTRAP_ORG_NAME: "",
+        BOOTSTRAP_ADMIN_EMAIL: "",
+        BOOTSTRAP_ADMIN_PASSWORD: "",
+      }),
+    ).toEqual({
+      service: "test",
+      host: "0.0.0.0",
+      port: 8080,
+      env: "development",
+      logLevel: "info",
+      slowRequestMs: 1000,
+    });
+  });
+
   it("uses defaults and parses overrides", () => {
     expect(loadServerConfig("test", {})).toEqual({
       service: "test",

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { loadConfig } from "./load-config.js";
 
+const emptyToUndefined = (value: unknown): unknown => (value === "" ? undefined : value);
+const optionalText = z.preprocess(emptyToUndefined, z.string().optional());
+
 const schema = z.object({
   HOST: z.string().default("0.0.0.0"),
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
@@ -10,13 +13,14 @@ const schema = z.object({
   DATABASE_URL: z.string().url().optional(),
   MIGRATIONS_DIR: z.string().optional(),
   MODULES: z.string().optional(),
-  BOOTSTRAP_ORG_NAME: z.string().optional(),
-  BOOTSTRAP_ADMIN_EMAIL: z.string().email().optional(),
-  BOOTSTRAP_ADMIN_PASSWORD: z.string().optional(),
-  BOOTSTRAP_ADMIN_NAME: z.string().optional(),
-  BOOTSTRAP_DOMAIN_NAME: z.string().optional(),
-  BOOTSTRAP_JWT_SECRET: z.string().optional(),
-  BOOTSTRAP_API_KEY: z.string().optional(),
+  // Compose passes blank strings for every declared variable; blanks mean "not configured".
+  BOOTSTRAP_ORG_NAME: optionalText,
+  BOOTSTRAP_ADMIN_EMAIL: z.preprocess(emptyToUndefined, z.string().email().optional()),
+  BOOTSTRAP_ADMIN_PASSWORD: optionalText,
+  BOOTSTRAP_ADMIN_NAME: optionalText,
+  BOOTSTRAP_DOMAIN_NAME: optionalText,
+  BOOTSTRAP_JWT_SECRET: optionalText,
+  BOOTSTRAP_API_KEY: optionalText,
   SERVICE_IDENTITY_SECRET: z.string().optional(),
 });
 
