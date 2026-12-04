@@ -1,4 +1,5 @@
 export { createSmtpEmailSender } from "./email/smtp-email.js";
+export { createObjectStorage } from "./object-storage/factory.js";
 export { LocalObjectStorage } from "./object-storage/local-storage.js";
 export { S3ObjectStorage } from "./object-storage/s3-storage.js";
 export type { S3ObjectStorageOptions } from "./object-storage/s3-storage.js";

@@ -33,6 +33,7 @@ describe.skipIf(!url)("document service", () => {
     get: async () => Buffer.alloc(0),
     delete: async () => {},
     signedUrl: async (key) => `file://${key}`,
+    keyOf: (uri) => uri.replace(/^file:\/\//, ""),
   };
 
   const service = (): DocumentService =>

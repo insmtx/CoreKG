@@ -16,4 +16,6 @@ export interface ObjectStoragePort {
   get(key: string): Promise<Buffer>;
   delete(key: string): Promise<void>;
   signedUrl(key: string, expiresSeconds: number): Promise<string>;
+  /** Recovers the storage key from a uri this driver returned from `put`. */
+  keyOf(uri: string): string;
 }

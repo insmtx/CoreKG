@@ -26,11 +26,17 @@ describe("local object storage", () => {
     const stored = await storage.put({ key: "docs/a.txt", body, contentType: "text/plain" });
     expect(stored.size).toBe(5);
     expect(stored.uri).toContain("docs/a.txt");
+    expect(storage.keyOf(stored.uri)).toBe("docs/a.txt");
     expect(await storage.get("docs/a.txt")).toEqual(body);
     expect(await storage.signedUrl("docs/a.txt", 60)).toContain("docs/a.txt");
 
     await storage.delete("docs/a.txt");
     await expect(storage.get("docs/a.txt")).rejects.toThrow();
+  });
+
+  it("recovers keys and rejects uris outside the root", async () => {
+    const storage = new LocalObjectStorage(await tempDir());
+    expect(() => storage.keyOf("file:///etc/passwd")).toThrow(/outside storage root/);
   });
 
   it("treats deleting a missing object as success", async () => {

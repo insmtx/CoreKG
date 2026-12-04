@@ -29,6 +29,7 @@ export interface TenancyRepository {
   createWorkspace(orgId: Id, name: string): Promise<Workspace>;
   listSpaces(orgId: Id, workspaceId?: Id): Promise<Space[]>;
   findSpacesByPublicIds(orgId: Id, publicIds: string[]): Promise<Space[]>;
+  findSpacesByIds(orgId: Id, ids: Id[]): Promise<Space[]>;
   createSpace(input: {
     orgId: Id;
     workspaceId: Id;

@@ -71,6 +71,21 @@ export class PermissionService {
     return deny("no_matching_rule");
   }
 
+  /** Spaces the subject can reach, used to build the subject before `check`. */
+  async reachableSpaceIds(input: {
+    orgId: Id;
+    subjectType: "user" | "api_key" | "service_account";
+    subjectId: Id;
+    action: AclAction;
+  }): Promise<Id[]> {
+    return this.repo.listVisibleSpaces(
+      input.orgId,
+      input.subjectType,
+      input.subjectId,
+      input.action,
+    );
+  }
+
   async visibleIds(input: VisibleIdsInput): Promise<VisibleSet> {
     const { subject, action, resourceType } = input;
     const reachable = new Set(

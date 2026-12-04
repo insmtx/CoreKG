@@ -10,6 +10,8 @@ import { PostgresTenancyRepository } from "./infrastructure/postgres-tenancy.rep
 export interface SpaceDirectory {
   /** Returns internal ids in input order; unknown or cross-org ids throw not_found. */
   resolve(orgId: Id, publicIds: string[]): Promise<Id[]>;
+  /** Reverse lookup for response DTOs; unknown ids are omitted. */
+  publicIds(orgId: Id, ids: Id[]): Promise<Map<Id, string>>;
 }
 
 /** Binds the directory to the PostgreSQL tenancy repository. */
@@ -17,5 +19,6 @@ export function createSpaceDirectory(db: Db): SpaceDirectory {
   const service = new TenancyService(new PostgresTenancyRepository(db));
   return {
     resolve: (orgId, publicIds) => service.resolveSpaces(orgId, publicIds),
+    publicIds: (orgId, ids) => service.publicIdsOf(orgId, ids),
   };
 }

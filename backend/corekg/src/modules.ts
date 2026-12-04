@@ -1,14 +1,24 @@
 import type { ModuleDefinition } from "@corekg/framework";
+import { createDocumentModule } from "@corekg/document";
 import {
   createAliyunSmsSender,
   createGithubOAuthProvider,
+  createObjectStorage,
   createSmtpEmailSender,
   createWechatOAuthProvider,
   OpenAiCompatibleDriver,
 } from "@corekg/integrations";
 import { createModelGatewayModule } from "@corekg/model-gateway";
-import { createPermissionModule } from "@corekg/permission";
-import { createTenancyAuthenticator, createTenancyModule } from "@corekg/tenancy";
+import {
+  createAuthorizer,
+  createPermissionModule,
+  createPermissionService,
+} from "@corekg/permission";
+import {
+  createSpaceDirectory,
+  createTenancyAuthenticator,
+  createTenancyModule,
+} from "@corekg/tenancy";
 import { createRuntimeModule } from "./runtime.js";
 
 // 业务模块在 packages/modules 落地后登记到这里，由 bootstrap 装配。
@@ -25,6 +35,12 @@ export const modules: readonly ModuleDefinition[] = [
     },
   }),
   createPermissionModule(),
+  createDocumentModule({
+    storage: createObjectStorage(),
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+  }),
   createModelGatewayModule({
     driver: new OpenAiCompatibleDriver(),
     // Built from the same db the module registers with; token auth needs no providers.

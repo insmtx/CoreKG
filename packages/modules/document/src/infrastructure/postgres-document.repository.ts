@@ -3,6 +3,7 @@ import type { Db } from "@corekg/framework";
 import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
 import type {
   DocumentRepository,
+  DocumentTreeNode,
   ListDocumentsFilter,
   Trx,
 } from "../application/ports.js";
@@ -18,6 +19,7 @@ interface DocumentRow {
   current_version_id: string | null;
   status: Document["status"];
   deleted_at: Date | null;
+  created_at: Date;
 }
 
 interface VersionRow {
@@ -38,6 +40,7 @@ interface VersionRow {
   index_status: DocumentVersion["indexStatus"];
   status: DocumentVersion["status"];
   parse_error: string;
+  created_at: Date;
 }
 
 interface NodeRow {
@@ -51,6 +54,7 @@ interface NodeRow {
   is_dir: boolean;
   sort: number;
   deleted_at: Date | null;
+  created_at: Date;
 }
 
 const documentOf = (row: DocumentRow): Document => ({
@@ -64,6 +68,7 @@ const documentOf = (row: DocumentRow): Document => ({
   currentVersionId: row.current_version_id === null ? null : Number(row.current_version_id),
   status: row.status,
   deletedAt: row.deleted_at,
+  createdAt: row.created_at,
 });
 
 const versionOf = (row: VersionRow): DocumentVersion => ({
@@ -84,6 +89,7 @@ const versionOf = (row: VersionRow): DocumentVersion => ({
   indexStatus: row.index_status,
   status: row.status,
   parseError: row.parse_error,
+  createdAt: row.created_at,
 });
 
 const nodeOf = (row: NodeRow): DocumentNode => ({
@@ -97,6 +103,7 @@ const nodeOf = (row: NodeRow): DocumentNode => ({
   isDir: row.is_dir,
   sort: row.sort,
   deletedAt: row.deleted_at,
+  createdAt: row.created_at,
 });
 
 export class PostgresDocumentRepository implements DocumentRepository {
@@ -155,6 +162,13 @@ export class PostgresDocumentRepository implements DocumentRepository {
     const result = await sql<DocumentRow>`
       select * from documents
       where org_id = ${orgId} and space_id = ${spaceId} and public_id = ${publicId}
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : documentOf(result.rows[0]);
+  }
+
+  async findDocumentByPublicId(orgId: number, publicId: string): Promise<Document | undefined> {
+    const result = await sql<DocumentRow>`
+      select * from documents where org_id = ${orgId} and public_id = ${publicId}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : documentOf(result.rows[0]);
   }
@@ -303,6 +317,24 @@ export class PostgresDocumentRepository implements DocumentRepository {
     return result.rows[0] === undefined ? undefined : nodeOf(result.rows[0]);
   }
 
+  async findNodeById(id: number): Promise<DocumentNode | undefined> {
+    const result = await sql<NodeRow>`
+      select * from document_nodes where id = ${id} and deleted_at is null
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : nodeOf(result.rows[0]);
+  }
+
+  async findNodeByPublicId(
+    orgId: number,
+    publicId: string,
+  ): Promise<DocumentNode | undefined> {
+    const result = await sql<NodeRow>`
+      select * from document_nodes
+      where org_id = ${orgId} and public_id = ${publicId} and deleted_at is null
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : nodeOf(result.rows[0]);
+  }
+
   async createNode(trx: Trx, input: {
     publicId: string;
     orgId: number;
@@ -324,15 +356,25 @@ export class PostgresDocumentRepository implements DocumentRepository {
     return nodeOf(result.rows[0]!);
   }
 
-  async tree(spaceId: number, parentId: number | null): Promise<DocumentNode[]> {
-    const result = await sql<NodeRow>`
-      select * from document_nodes
-      where space_id = ${spaceId}
-        and coalesce(parent_id, 0) = ${parentId ?? 0}
-        and deleted_at is null
-      order by is_dir desc, sort asc, name asc
+  async tree(spaceId: number, parentId: number | null): Promise<DocumentTreeNode[]> {
+    const result = await sql<NodeRow & {
+      parent_public_id: string | null;
+      document_public_id: string | null;
+    }>`
+      select n.*, p.public_id as parent_public_id, d.public_id as document_public_id
+      from document_nodes n
+      left join document_nodes p on p.id = n.parent_id
+      left join documents d on d.id = n.document_id
+      where n.space_id = ${spaceId}
+        and coalesce(n.parent_id, 0) = ${parentId ?? 0}
+        and n.deleted_at is null
+      order by n.is_dir desc, n.sort asc, n.name asc
     `.execute(this.db);
-    return result.rows.map(nodeOf);
+    return result.rows.map((row) => ({
+      ...nodeOf(row),
+      parentPublicId: row.parent_public_id,
+      documentPublicId: row.document_public_id,
+    }));
   }
 
   async renameNode(trx: Trx, nodeId: number, name: string): Promise<DocumentNode> {

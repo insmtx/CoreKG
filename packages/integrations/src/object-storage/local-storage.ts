@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type {
   ObjectStoragePort,
   PutObjectInput,
@@ -32,6 +32,15 @@ export class LocalObjectStorage implements ObjectStoragePort {
 
   async signedUrl(key: string): Promise<string> {
     return pathToFileURL(this.pathOf(key)).toString();
+  }
+
+  keyOf(uri: string): string {
+    const path = fileURLToPath(uri);
+    const key = relative(this.root, path);
+    if (key === "" || key.startsWith("..") || isAbsolute(key)) {
+      throw new Error(`uri is outside storage root: ${uri}`);
+    }
+    return key.split(sep).join("/");
   }
 
   private pathOf(key: string): string {

@@ -66,6 +66,11 @@ export class TenancyService {
     return unique.map((publicId) => byPublicId.get(publicId) as Id);
   }
 
+  async publicIdsOf(orgId: Id, ids: Id[]): Promise<Map<Id, string>> {
+    const spaces = await this.repo.findSpacesByIds(orgId, ids);
+    return new Map(spaces.map((space) => [space.id, space.publicId]));
+  }
+
   async createSpace(
     orgId: Id,
     input: { workspacePublicId: string; name: string; type: SpaceType },

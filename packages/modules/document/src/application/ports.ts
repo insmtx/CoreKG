@@ -4,6 +4,11 @@ import type { Document, DocumentNode, DocumentVersion } from "../domain/document
 
 export type Trx = Transaction<Database>;
 
+export interface DocumentTreeNode extends DocumentNode {
+  parentPublicId: string | null;
+  documentPublicId: string | null;
+}
+
 export interface VersionUpload {
   actorId: number;
   mimeType: string;
@@ -53,6 +58,7 @@ export interface DocumentRepository {
     storageUri: string;
   }): Promise<DocumentVersion>;
   findDocumentAnyStatus(orgId: number, spaceId: number, publicId: string): Promise<Document | undefined>;
+  findDocumentByPublicId(orgId: number, publicId: string): Promise<Document | undefined>;
   findDocumentById(id: number): Promise<Document | undefined>;
   listDocuments(spaceId: number, filter: ListDocumentsFilter): Promise<Document[]>;
   findVersionByHash(documentId: number, contentHash: string): Promise<DocumentVersion | undefined>;
@@ -65,6 +71,8 @@ export interface DocumentRepository {
   purge(trx: Trx, documentId: number): Promise<void>;
   findNodeByName(spaceId: number, parentId: number | null, name: string): Promise<DocumentNode | undefined>;
   findNode(orgId: number, spaceId: number, publicId: string): Promise<DocumentNode | undefined>;
+  findNodeByPublicId(orgId: number, publicId: string): Promise<DocumentNode | undefined>;
+  findNodeById(id: number): Promise<DocumentNode | undefined>;
   createNode(trx: Trx, input: {
     publicId: string;
     orgId: number;
@@ -75,7 +83,7 @@ export interface DocumentRepository {
     isDir: boolean;
     sort?: number | undefined;
   }): Promise<DocumentNode>;
-  tree(spaceId: number, parentId: number | null): Promise<DocumentNode[]>;
+  tree(spaceId: number, parentId: number | null): Promise<DocumentTreeNode[]>;
   renameNode(trx: Trx, nodeId: number, name: string): Promise<DocumentNode>;
   moveNode(trx: Trx, nodeId: number, parentId: number | null): Promise<DocumentNode>;
   isDescendant(spaceId: number, nodeId: number, candidateParentId: number): Promise<boolean>;

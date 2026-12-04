@@ -1,1 +1,38 @@
-export {};
+export { createDocumentModule } from "./module.js";
+export type { DocumentModuleDeps } from "./module.js";
+export { DocumentService } from "./application/document-service.js";
+export { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
+export {
+  canMarkParsed,
+  canSwitchCurrent,
+  isPurgeable,
+  nextVersionNo,
+  storageKeyOf,
+} from "./domain/document.js";
+export type {
+  ContentKind,
+  Document,
+  DocumentNode,
+  DocumentStatus,
+  DocumentVersion,
+  IndexStatus,
+  ParseStatus,
+  VersionStatus,
+} from "./domain/document.js";
+export type {
+  CreateDocumentInput,
+  CreateDocumentResult,
+  DocumentRepository,
+  DocumentServiceDeps,
+  DocumentTreeNode,
+  ListDocumentsFilter,
+  ParseEnqueuer,
+  VersionUpload,
+} from "./application/ports.js";
+export type {
+  AuthorizerLike,
+  DocumentAuthenticator,
+  DocumentPrincipal,
+  DocumentRouteDeps,
+  SpaceDirectoryLike,
+} from "./interfaces/document.routes.js";

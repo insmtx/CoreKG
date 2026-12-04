@@ -27,3 +27,18 @@ export type {
   UinSummary,
   UserSummary,
 } from "./auth.js";
+export type {
+  ContentKind,
+  DocumentDetailResponse,
+  DocumentListResponse,
+  DocumentResponse,
+  DocumentStatus,
+  DocumentTreeItemResponse,
+  DocumentTreeResponse,
+  DocumentUploadResponse,
+  DocumentVersionResponse,
+  IndexStatus,
+  ParseStatus,
+  PreviewUrlResponse,
+  VersionStatus,
+} from "./documents.js";

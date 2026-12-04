@@ -187,6 +187,18 @@ export class PostgresTenancyRepository implements TenancyRepository {
     return result.rows.map(toSpace);
   }
 
+  async findSpacesByIds(orgId: Id, ids: Id[]): Promise<Space[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const result = await sql<SpaceRow>`
+      select id, public_id, org_id, workspace_id, name, type, status
+      from knowledge_spaces
+      where org_id = ${orgId} and id = any(${ids})
+    `.execute(this.db);
+    return result.rows.map(toSpace);
+  }
+
   async createSpace(input: {
     orgId: Id;
     workspaceId: Id;

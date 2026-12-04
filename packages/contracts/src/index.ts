@@ -3,6 +3,21 @@ export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";
 export type {
+  ContentKind,
+  DocumentDetailResponse,
+  DocumentListResponse,
+  DocumentResponse,
+  DocumentStatus,
+  DocumentTreeItemResponse,
+  DocumentTreeResponse,
+  DocumentUploadResponse,
+  DocumentVersionResponse,
+  IndexStatus,
+  ParseStatus,
+  PreviewUrlResponse,
+  VersionStatus,
+} from "./api/documents.js";
+export type {
   BootstrapRequest,
   BootstrapStatusResponse,
   ChooseUinRequest,

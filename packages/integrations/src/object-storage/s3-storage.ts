@@ -71,6 +71,14 @@ export class S3ObjectStorage implements ObjectStoragePort {
     );
   }
 
+  keyOf(uri: string): string {
+    const prefix = `s3://${this.options.bucket}/`;
+    if (!uri.startsWith(prefix) || uri.length === prefix.length) {
+      throw new Error(`uri does not belong to bucket ${this.options.bucket}: ${uri}`);
+    }
+    return uri.slice(prefix.length);
+  }
+
   async signedUrl(key: string, expiresSeconds: number): Promise<string> {
     return getSignedUrl(
       this.client,

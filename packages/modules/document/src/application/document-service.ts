@@ -16,6 +16,7 @@ import {
   type DocumentNode,
   type DocumentVersion,
 } from "../domain/document.js";
+import type { DocumentTreeNode } from "./ports.js";
 import type {
   CreateDocumentInput,
   CreateDocumentResult,
@@ -221,6 +222,68 @@ export class DocumentService {
     }
   }
 
+  async getByPublicId(orgId: number, publicId: string): Promise<Document> {
+    const document = await this.deps.repository.findDocumentByPublicId(orgId, publicId);
+    if (document === undefined || document.status !== "active") {
+      throw NOT_FOUND();
+    }
+    return document;
+  }
+
+  async documentPublicIdOf(id: number): Promise<string | null> {
+    const document = await this.deps.repository.findDocumentById(id);
+    return document?.publicId ?? null;
+  }
+
+  async parentPublicIdOf(node: DocumentNode): Promise<string | null> {
+    if (node.parentId === null) {
+      return null;
+    }
+    const parent = await this.deps.repository.findNodeById(node.parentId);
+    return parent?.publicId ?? null;
+  }
+
+  async nodeByPublicId(orgId: number, publicId: string): Promise<DocumentNode> {
+    const node = await this.deps.repository.findNodeByPublicId(orgId, publicId);
+    if (node === undefined) {
+      throw NOT_FOUND();
+    }
+    return node;
+  }
+
+  async resolveParentId(
+    orgId: number,
+    spaceId: number,
+    parentPublicId?: string | undefined,
+  ): Promise<number | null> {
+    if (parentPublicId === undefined || parentPublicId === "") {
+      return null;
+    }
+    const parent = await this.deps.repository.findNode(orgId, spaceId, parentPublicId);
+    if (parent === undefined || !parent.isDir) {
+      throw NOT_FOUND();
+    }
+    return parent.id;
+  }
+
+  /** Short-lived read URL for one version; the caller has already been authorized. */
+  async previewUrl(
+    orgId: number,
+    publicId: string,
+    versionNo: number,
+    expiresSeconds: number,
+  ): Promise<string> {
+    const document = await this.getByPublicId(orgId, publicId);
+    const version = await this.deps.repository.findVersionByNo(document.id, versionNo);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    return this.deps.storage.signedUrl(
+      this.deps.storage.keyOf(version.storageUri),
+      expiresSeconds,
+    );
+  }
+
   async get(orgId: number, spaceId: number, publicId: string): Promise<Document> {
     const document = await this.deps.repository.findDocumentAnyStatus(orgId, spaceId, publicId);
     if (document === undefined || document.status !== "active") {
@@ -354,7 +417,7 @@ export class DocumentService {
     orgId: number,
     spaceId: number,
     parentPublicId?: string,
-  ): Promise<DocumentNode[]> {
+  ): Promise<DocumentTreeNode[]> {
     let parentId: number | null = null;
     if (parentPublicId !== undefined && parentPublicId !== "") {
       const parent = await this.deps.repository.findNode(orgId, spaceId, parentPublicId);

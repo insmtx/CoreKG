@@ -17,6 +17,7 @@ export interface Document {
   currentVersionId: number | null;
   status: DocumentStatus;
   deletedAt: Date | null;
+  createdAt: Date;
 }
 
 export interface DocumentVersion {
@@ -37,6 +38,7 @@ export interface DocumentVersion {
   indexStatus: IndexStatus;
   status: VersionStatus;
   parseError: string;
+  createdAt: Date;
 }
 
 export interface DocumentNode {
@@ -50,6 +52,7 @@ export interface DocumentNode {
   isDir: boolean;
   sort: number;
   deletedAt: Date | null;
+  createdAt: Date;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
