@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildExtractionMessages,
+  hashPayload,
+  parseExtractionOutput,
+} from "../src/application/extraction-output.js";
+import { batchPassages } from "../src/application/extraction-runner.js";
+import type { OntologyVocabulary, PassageRecord } from "../src/application/ports.js";
+
+const vocabulary: OntologyVocabulary = {
+  classes: [
+    { id: 1, name: "Person", properties: [{ name: "age", type: "number", required: false }] },
+    { id: 2, name: "Organization", properties: [] },
+  ],
+  relations: [{ id: 10, name: "EMPLOYED_BY", subjectClassId: 1, objectClassId: 2 }],
+};
+
+describe("parseExtractionOutput", () => {
+  it("keeps entities and relations that match the vocabulary", () => {
+    const result = parseExtractionOutput({
+      vocabulary,
+      content: JSON.stringify({
+        entities: [
+          { name: "Alice", class: "Person", properties: { age: 30 }, confidence: 0.9 },
+          { name: "Acme", class: "organization" },
+        ],
+        relations: [
+          { subject: "Alice", type: "employed_by", object: "Acme", confidence: 0.8 },
+        ],
+      }),
+    });
+
+    expect(result.failures).toEqual([]);
+    expect(result.candidates.map((item) => item.targetType)).toEqual(["entity", "entity", "relation"]);
+    const relation = result.candidates[2];
+    expect(relation?.payload).toMatchObject({
+      type_id: 10,
+      subject_name: "Alice",
+      object_name: "Acme",
+      subject_tag_id: 1,
+      object_tag_id: 2,
+    });
+  });
+
+  it("strips code fences and reports unknown classes", () => {
+    const result = parseExtractionOutput({
+      vocabulary,
+      content:
+        '```json\n{"entities":[{"name":"Ghost","class":"Spirit"}],"relations":[]}\n```',
+    });
+
+    expect(result.candidates).toEqual([]);
+    expect(result.failures).toEqual(["unknown class: Spirit"]);
+  });
+
+  it("rejects output that is not valid JSON", () => {
+    const result = parseExtractionOutput({ vocabulary, content: "not json" });
+    expect(result.candidates).toEqual([]);
+    expect(result.failures).toEqual(["output is not valid JSON"]);
+  });
+
+  it("drops relations whose class pair does not match", () => {
+    const result = parseExtractionOutput({
+      vocabulary,
+      content: JSON.stringify({
+        entities: [
+          { name: "Alice", class: "Person" },
+          { name: "Acme", class: "Organization" },
+        ],
+        relations: [{ subject: "Acme", type: "EMPLOYED_BY", object: "Alice" }],
+      }),
+    });
+
+    expect(result.failures).toContain("relation EMPLOYED_BY class mismatch: Acme -> Alice");
+  });
+});
+
+describe("hashPayload", () => {
+  it("is stable across key order", () => {
+    const left = hashPayload("entity", { class_id: 1, name: "Alice", properties: { a: 1, b: 2 } });
+    const right = hashPayload("entity", { properties: { b: 2, a: 1 }, name: "Alice", class_id: 1 });
+    expect(left).toBe(right);
+  });
+});
+
+describe("batchPassages", () => {
+  const passage = (id: number, tokens: number): PassageRecord => ({
+    id,
+    publicId: `p${id}`,
+    content: "x",
+    tokenCount: tokens,
+    pageStart: null,
+    blockRefs: [],
+  });
+
+  it("splits when the next passage exceeds the token budget", () => {
+    const batches = batchPassages([passage(1, 3000), passage(2, 3000), passage(3, 500)], 4000);
+    expect(batches.map((batch) => batch.map((item) => item.id))).toEqual([[1], [2, 3]]);
+  });
+
+  it("keeps a single oversized passage alone", () => {
+    const batches = batchPassages([passage(1, 9000)], 4000);
+    expect(batches).toHaveLength(1);
+  });
+});
+
+describe("buildExtractionMessages", () => {
+  it("includes the vocabulary and passage body", () => {
+    const messages = buildExtractionMessages(vocabulary, [
+      { id: 1, publicId: "p1", content: "Alice works at Acme", tokenCount: 5, pageStart: 1, blockRefs: [] },
+    ]);
+    expect(messages[0]?.content).toContain("Person");
+    expect(messages[1]?.content).toContain("[passage:p1]");
+    expect(messages[1]?.content).toContain("Alice works at Acme");
+  });
+});

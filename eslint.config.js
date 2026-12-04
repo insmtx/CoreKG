@@ -3,7 +3,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "V2/**", "docs/**"],
+    ignores: ["**/dist/**", "**/node_modules/**", "V2/**", "docs/**", "frontend/web/**"],
   },
   ...tseslint.configs.recommended,
   {
@@ -52,7 +52,7 @@ export default tseslint.config(
             { from: { element: { type: "shared" } }, allow: { to: { element: { type: "shared" } } } },
             {
               from: { element: { type: "framework" } },
-              allow: { to: { element: { types: ["shared", "framework"] } } },
+              allow: { to: { element: { types: ["shared", "framework", "contracts"] } } },
             },
             {
               from: { element: { type: "contracts" } },

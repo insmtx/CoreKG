@@ -223,9 +223,9 @@ VisibleIDs(subject: Subject, spaceIds: number[], action: AclAction, resourceType
 
 **产出**
 
-- `database/migrations/v3.0_0003__create_jobs_events.sql`：`jobs`、`outbox_events`、`event_consumers`。
+- `database/migrations/v3.0_0003__create_jobs_events.sql`：`jobs`、`outbox_events`、`event_consumer_inbox`。
 - `packages/framework/src/jobs/`：提交、领取、心跳/租约、重试、取消、死信；DB 队列适配在 `packages/integrations`。
-- `packages/framework/src/event-bus/`：Outbox Publisher（200ms 轮询）、进程内消费者、位点重放。
+- `packages/framework/src/event-bus/`：Outbox Publisher（200ms 轮询、租约认领）、进程内消费者、`event_consumer_inbox` 重放。
 - `packages/contracts/src/events/`：事件信封与类型清单。
 
 **接口 / 契约**

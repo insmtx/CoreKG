@@ -134,6 +134,29 @@ describe.skipIf(!url)("permission", () => {
     expect(write).toMatchObject({ allowed: false, reason: "no_matching_rule" });
   });
 
+  it("treats the owner wildcard role as reachable for every action", async () => {
+    const owner = await sql<{ id: string }>`
+      insert into users (public_id, email) values (${createId()}, 'owner@example.com') returning id
+    `.execute(db);
+    const ownerId = Number(owner.rows[0]?.id);
+    await bind(0, "user", ownerId, "owner");
+
+    const spaceIds = await service.reachableSpaceIds({
+      orgId,
+      subjectType: "user",
+      subjectId: ownerId,
+      action: "write",
+    });
+    expect(spaceIds.sort()).toEqual([spaceA, spaceB].sort());
+
+    const decision = await service.check({
+      subject: { type: "user", id: ownerId, orgId, spaceIds },
+      resource: { type: "document", id: 1, spaceId: spaceA },
+      action: "write",
+    });
+    expect(decision).toMatchObject({ allowed: true, reason: "role_allow" });
+  });
+
   it("lets an explicit deny override a role allow", async () => {
     await acl(2, "deny", "user", userId, "read");
     const decision = await service.check({

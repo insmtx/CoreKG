@@ -71,6 +71,21 @@ export class PermissionService {
     return deny("no_matching_rule");
   }
 
+  /** Spaces the subject can reach, used to build the subject before `check`. */
+  async reachableSpaceIds(input: {
+    orgId: Id;
+    subjectType: "user" | "api_key" | "service_account";
+    subjectId: Id;
+    action: AclAction;
+  }): Promise<Id[]> {
+    return this.repo.listVisibleSpaces(
+      input.orgId,
+      input.subjectType,
+      input.subjectId,
+      input.action,
+    );
+  }
+
   async visibleIds(input: VisibleIdsInput): Promise<VisibleSet> {
     const { subject, action, resourceType } = input;
     const reachable = new Set(
@@ -98,6 +113,25 @@ export class PermissionService {
       // >1000 subject truncation flag is always false; revisit with item 10.
       truncated: false,
     };
+  }
+
+  /**
+   * Explicit denies for a resource type in already-visible spaces. Retrieval
+   * pushes these ids into SQL because `visibleIds` keeps only the allow set.
+   */
+  async deniedResourceIds(input: VisibleIdsInput): Promise<Id[]> {
+    if (input.spaceIds.length === 0) {
+      return [];
+    }
+    const { deny } = await this.repo.listAclResourceIds({
+      orgId: input.subject.orgId,
+      subjectType: input.subject.type,
+      subjectId: input.subject.id,
+      spaceIds: input.spaceIds,
+      resourceType: input.resourceType,
+      action: input.action,
+    });
+    return deny;
   }
 
   async seed(): Promise<void> {

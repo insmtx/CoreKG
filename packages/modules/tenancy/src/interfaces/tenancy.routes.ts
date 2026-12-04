@@ -72,8 +72,33 @@ export function registerTenancyRoutes(app: AppServer, service: TenancyService): 
       workspacePublicId: requireString(body, "workspace"),
       name: requireName(body),
       type: readSpaceType(body.type),
+      ...readSpaceMetadata(body),
     });
     return spaceDto(space);
+  });
+
+  app.get("/v3/spaces/:id", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    return spaceDto(await service.getSpace(principalOf(request).orgId, id));
+  });
+
+  app.patch("/v3/spaces/:id", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    const body = requireObject(request.body);
+    const name = body.name === undefined ? undefined : requireName(body);
+    const description = optionalText(body, "description");
+    return spaceDto(
+      await service.updateSpace(principalOf(request).orgId, id, {
+        ...(name === undefined ? {} : { name }),
+        ...(description === undefined ? {} : { description }),
+      }),
+    );
+  });
+
+  app.delete("/v3/spaces/:id", { preHandler: authenticate }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await service.archiveSpace(principalOf(request).orgId, id);
+    return reply.status(204).send();
   });
 }
 
@@ -82,7 +107,16 @@ function workspaceDto(workspace: Workspace) {
 }
 
 function spaceDto(space: Space) {
-  return { id: space.publicId, name: space.name, type: space.type, status: space.status };
+  return {
+    id: space.publicId,
+    name: space.name,
+    description: space.description,
+    type: space.type,
+    status: space.status,
+    data_source_type: space.dataSourceType,
+    data_source_subtype: space.dataSourceSubtype,
+    created_at: space.createdAt.toISOString(),
+  };
 }
 
 function requireObject(value: unknown): Record<string, unknown> {
@@ -108,6 +142,36 @@ function requireString(body: Record<string, unknown>, field: string): string {
   return trimmed;
 }
 
+function readSpaceMetadata(body: Record<string, unknown>): {
+  description?: string;
+  dataSourceType?: string;
+  dataSourceSubtype?: string;
+} {
+  const description = optionalText(body, "description");
+  const dataSourceType = optionalText(body, "data_source_type");
+  const dataSourceSubtype = optionalText(body, "data_source_subtype");
+  return {
+    ...(description === undefined ? {} : { description }),
+    ...(dataSourceType === undefined ? {} : { dataSourceType }),
+    ...(dataSourceSubtype === undefined ? {} : { dataSourceSubtype }),
+  };
+}
+
+/** Free-form text that may be empty; only the length is bounded. */
+function optionalText(body: Record<string, unknown>, field: string): string | undefined {
+  const value = body[field];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string") {
+    throw new AppError("invalid_argument", 400, `${field} must be a string`);
+  }
+  if (value.length > 2000) {
+    throw new AppError("invalid_argument", 400, `${field} is too long`);
+  }
+  return value;
+}
+
 function optionalString(body: Record<string, unknown>, field: string): string | undefined {
   const value = body[field];
   if (value === undefined) {
@@ -120,8 +184,8 @@ function readSpaceType(value: unknown): SpaceType {
   if (value === undefined) {
     return "team";
   }
-  if (value === "team" || value === "personal" || value === "company") {
+  if (value === "team" || value === "personal" || value === "company" || value === "graph") {
     return value;
   }
-  throw new AppError("invalid_argument", 400, "type must be team, personal or company");
+  throw new AppError("invalid_argument", 400, "type must be team, personal, company or graph");
 }

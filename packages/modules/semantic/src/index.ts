@@ -1,4 +1,5 @@
 export type { KnowledgeStatus, Visibility } from "./domain/status.js";
+export type { GraphStatus, KnowledgeGraph } from "./domain/graph.js";
 export { normalizeEntityName } from "./domain/entity.js";
 export type { Entity } from "./domain/entity.js";
 export type { Relation } from "./domain/relation.js";
@@ -22,6 +23,28 @@ export type { CreateEventInput } from "./application/event-service.js";
 export { FactService } from "./application/fact-service.js";
 export type { CreateFactInput } from "./application/fact-service.js";
 export { OntologyService } from "./application/ontology-service.js";
+export { GraphService } from "./application/graph-service.js";
+export type { CreateGraphInput } from "./application/graph-service.js";
+export { GraphOntologyService } from "./application/graph-ontology-service.js";
+export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
+export { GraphQueryService } from "./application/graph-query-service.js";export type {
+  GraphDirection,
+  GraphEvidenceView,
+  GraphNodeDetail,
+  GraphQueryRepository,
+  GraphSubgraph,
+  NeighborInput,
+  NodeListInput,
+  RelationListInput,
+} from "./application/graph-query-ports.js";
+export type {
+  GraphRepository,
+  GraphScope,
+  GraphSpaceWriter,
+  GraphTemplate,
+  GraphTransactions,
+  NewGraph,
+} from "./application/graph-ports.js";
 export { RelationService } from "./application/relation-service.js";
 export type { CreateRelationInput } from "./application/relation-service.js";
 export { ResolutionService } from "./application/resolution-service.js";
@@ -54,6 +77,24 @@ export { PostgresEventRepository } from "./infrastructure/postgres-event.reposit
 export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 export { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
+export {
+  createGraphDirectory,
+  createOntologyReader,
+} from "./infrastructure/graph-directory.js";
+export type {
+  GraphDirectory,
+  GraphDirectoryEntry,
+  OntologyReader,
+  OntologyVocabulary,
+  VocabularyClass,
+  VocabularyProperty,
+  VocabularyRelation,
+} from "./infrastructure/graph-directory.js";
+export { createGraphPublicationWriter } from "./infrastructure/graph-publication.writer.js";
+export type {
+  PublishCandidateInput,
+  PublishOutcome,
+} from "./infrastructure/graph-publication.writer.js";
 export {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,

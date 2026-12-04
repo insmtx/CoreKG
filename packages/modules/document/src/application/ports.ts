@@ -1,0 +1,153 @@
+import type { Transaction } from "kysely";
+import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
+import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
+import type { ExcelColumn, ExcelSheet, ExcelSheetInput } from "../domain/excel.js";
+
+export type Trx = Transaction<Database>;
+
+export interface DocumentTreeNode extends DocumentNode {
+  parentPublicId: string | null;
+  documentPublicId: string | null;
+}
+
+export interface VersionUpload {
+  actorId: number;
+  mimeType: string;
+  fileName: string;
+  body: Buffer;
+}
+
+export interface CreateDocumentInput extends VersionUpload {
+  orgId: number;
+  spaceId: number;
+  title: string;
+  parentId: number | null;
+  /** Set when a source sync creates the document; uploads leave it undefined. */
+  sourceId?: number | null;
+}
+
+export interface CreateDocumentResult {
+  document: Document;
+  version: DocumentVersion;
+  created: boolean;
+}
+
+export interface ListDocumentsFilter {
+  parentId?: number | null;
+  q?: string;
+  cursor?: number;
+  limit: number;
+}
+
+export interface DocumentRepository {
+  createDocument(trx: Trx, input: {
+    publicId: string;
+    orgId: number;
+    spaceId: number;
+    sourceId: number | null;
+    title: string;
+    mimeType: string;
+    metadata?: unknown;
+  }): Promise<Document>;
+  createVersion(trx: Trx, input: {
+    publicId: string;
+    orgId: number;
+    spaceId: number;
+    documentId: number;
+    versionNo: number;
+    contentHash: string;
+    size: number;
+    mimeType: string;
+    storageUri: string;
+  }): Promise<DocumentVersion>;
+  findDocumentAnyStatus(orgId: number, spaceId: number, publicId: string): Promise<Document | undefined>;
+  findDocumentByPublicId(orgId: number, publicId: string): Promise<Document | undefined>;
+  findDocumentById(id: number): Promise<Document | undefined>;
+  listDocuments(spaceId: number, filter: ListDocumentsFilter): Promise<Document[]>;
+  findVersionByHash(documentId: number, contentHash: string): Promise<DocumentVersion | undefined>;
+  findVersionByNo(documentId: number, versionNo: number): Promise<DocumentVersion | undefined>;
+  findVersionById(id: number): Promise<DocumentVersion | undefined>;
+  setIndexStatus(
+    versionId: number,
+    status: DocumentVersion["indexStatus"],
+    error: string,
+  ): Promise<void>;
+  listVersions(documentId: number): Promise<DocumentVersion[]>;
+  setCurrentVersion(trx: Trx, documentId: number, versionId: number): Promise<{ previousVersionId: number | null }>;
+  markDeleted(trx: Trx, documentId: number, now: Date): Promise<void>;
+  invalidateEvidences(trx: Trx, documentId: number): Promise<number>;
+  storageUris(documentId: number): Promise<string[]>;
+  purge(trx: Trx, documentId: number): Promise<void>;
+  findNodeByName(spaceId: number, parentId: number | null, name: string): Promise<DocumentNode | undefined>;
+  findNode(orgId: number, spaceId: number, publicId: string): Promise<DocumentNode | undefined>;
+  findNodeByPublicId(orgId: number, publicId: string): Promise<DocumentNode | undefined>;
+  findNodeById(id: number): Promise<DocumentNode | undefined>;
+  createNode(trx: Trx, input: {
+    publicId: string;
+    orgId: number;
+    spaceId: number;
+    documentId: number | null;
+    parentId: number | null;
+    name: string;
+    isDir: boolean;
+    sort?: number | undefined;
+  }): Promise<DocumentNode>;
+  tree(spaceId: number, parentId: number | null): Promise<DocumentTreeNode[]>;
+  renameNode(trx: Trx, nodeId: number, name: string): Promise<DocumentNode>;
+  moveNode(trx: Trx, nodeId: number, parentId: number | null): Promise<DocumentNode>;
+  isDescendant(spaceId: number, nodeId: number, candidateParentId: number): Promise<boolean>;
+  deleteNode(trx: Trx, nodeId: number, now: Date): Promise<void>;
+}
+
+/** Implemented by the processing module; called after the business transaction commits. */
+export interface ParseEnqueuer {
+  enqueue(input: {
+    orgId: number;
+    spaceId: number;
+    versionId: number;
+    mimeType: string;
+    fileName: string;
+  }): Promise<unknown>;
+}
+
+export interface ExcelVersionRef {
+  documentId: number;
+  documentVersionId: number;
+  orgId: number;
+  spaceId: number;
+}
+
+/** Excel sheet storage plus the generated read-only table access used by QA. */
+export interface ExcelTableRepository {
+  importSheets(
+    trx: Trx,
+    version: ExcelVersionRef,
+    sheets: ExcelSheetInput[],
+  ): Promise<ExcelSheet[]>;
+  listSheets(documentId: number): Promise<ExcelSheet[]>;
+  findSheet(orgId: number, publicId: string): Promise<ExcelSheet | undefined>;
+  findSheets(orgId: number, publicIds: string[]): Promise<ExcelSheet[]>;
+  readRows(
+    sheet: ExcelSheet,
+    offset: number,
+    limit: number,
+  ): Promise<{ columns: ExcelColumn[]; rows: string[][] }>;
+  runSelect(
+    sql: string,
+    allowedTables: string[],
+  ): Promise<{ columns: string[]; rows: string[][] }>;
+  sheetDdl(sheets: ExcelSheet[]): string[];
+  /** Drops every generated data table and sheet row of the document. */
+  purgeDocument(trx: Trx, documentId: number): Promise<void>;
+}
+
+export interface DocumentServiceDeps {
+  db: Db;
+  repository: DocumentRepository;
+  storage: ObjectStoragePort;
+  outbox: OutboxWriter;
+  parseQueue: ParseEnqueuer;
+  /** Present on deployments that accept Excel uploads; purge needs it to drop data tables. */
+  excel?: ExcelTableRepository;
+  now?: () => Date;
+}

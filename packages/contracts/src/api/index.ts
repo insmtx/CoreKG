@@ -27,3 +27,41 @@ export type {
   UinSummary,
   UserSummary,
 } from "./auth.js";
+export type {
+  ContentKind,
+  DocumentDetailResponse,
+  DocumentListResponse,
+  DocumentResponse,
+  DocumentStatus,
+  DocumentTreeItemResponse,
+  DocumentTreeResponse,
+  DocumentUploadResponse,
+  DocumentVersionResponse,
+  IndexStatus,
+  ParseStatus,
+  PreviewUrlResponse,
+  VersionStatus,
+} from "./documents.js";
+export type {
+  ExcelAskRequest,
+  ExcelAskResponse,
+  ExcelColumnResponse,
+  ExcelRowsResponse,
+  ExcelSheetListResponse,
+  ExcelSheetResponse,
+} from "./excel.js";
+export type {
+  CreateSourceRequest,
+  DbRowsResponse,
+  DbTableListResponse,
+  DbTableResponse,
+  SourceListResponse,
+  SourceResponse,
+  SourceStatus,
+  SourceType,
+  SyncMode,
+  SyncRecordResponse,
+  SyncResult,
+  SyncStartResponse,
+  UpdateSourceRequest,
+} from "./sources.js";

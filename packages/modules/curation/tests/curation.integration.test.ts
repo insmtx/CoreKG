@@ -1,0 +1,257 @@
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb, destroyDb, runMigrations, type Db } from "@corekg/framework";
+import { createReviewCandidateStore } from "@corekg/extraction";
+import { createGraphDirectory, createGraphPublicationWriter } from "@corekg/semantic";
+import { CurationService } from "../src/application/curation-service.js";
+import { PostgresCurationRepository } from "../src/infrastructure/postgres-curation.repository.js";
+
+const url = process.env.TEST_DATABASE_URL;
+const schema = `curation_test_${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+const id = (): string => randomUUID().replaceAll("-", "").slice(0, 12);
+
+let db: Db | undefined;
+
+beforeAll(async () => {
+  if (url === undefined) return;
+  const admin = createDb(url);
+  await sql`create schema ${sql.id(schema)}`.execute(admin);
+  await destroyDb(admin);
+  const scoped = new URL(url);
+  scoped.searchParams.set("options", `-c search_path=${schema}`);
+  db = createDb(scoped.toString());
+  await runMigrations(db, join(import.meta.dirname, "../../../../database/migrations"));
+});
+
+afterAll(async () => {
+  if (db !== undefined) await destroyDb(db);
+  if (url === undefined) return;
+  const admin = createDb(url);
+  await sql`drop schema ${sql.id(schema)} cascade`.execute(admin);
+  await destroyDb(admin);
+});
+
+function handle(): Db {
+  if (db === undefined) throw new Error("TEST_DATABASE_URL is not set");
+  return db;
+}
+
+async function seed(database: Db) {
+  const suffix = id();
+  const org = await sql<{ id: string }>`
+    insert into organizations (public_id, name) values (${id()}, ${`org ${suffix}`}) returning id
+  `.execute(database);
+  const orgId = Number(org.rows[0]!.id);
+  const user = await sql<{ id: string }>`
+    insert into users (public_id, org_id, email)
+    values (${id()}, ${orgId}, ${`${suffix}@example.test`}) returning id
+  `.execute(database);
+  const userId = Number(user.rows[0]!.id);
+  const workspace = await sql<{ id: string }>`
+    insert into knowledge_workspaces (public_id, org_id, name)
+    values (${id()}, ${orgId}, ${`ws ${suffix}`}) returning id
+  `.execute(database);
+  const space = await sql<{ id: string }>`
+    insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)
+    values (${id()}, ${orgId}, ${workspace.rows[0]!.id}, ${`space ${suffix}`}, 'graph')
+    returning id
+  `.execute(database);
+  const spaceId = Number(space.rows[0]!.id);
+
+  const ontology = await sql<{ id: string }>`
+    insert into ontologies (public_id, layer, org_id, name)
+    values (${id()}, 'customer', ${orgId}, ${`graph:${suffix}`}) returning id
+  `.execute(database);
+  const ontologyId = Number(ontology.rows[0]!.id);
+  const person = await sql<{ id: string }>`
+    insert into ontology_classes (ontology_id, name) values (${ontologyId}, 'Person') returning id
+  `.execute(database);
+  const organization = await sql<{ id: string }>`
+    insert into ontology_classes (ontology_id, name) values (${ontologyId}, 'Organization') returning id
+  `.execute(database);
+  const relation = await sql<{ id: string }>`
+    insert into ontology_relations (ontology_id, name, subject_class_id, object_class_id)
+    values (${ontologyId}, 'EMPLOYED_BY', ${person.rows[0]!.id}, ${organization.rows[0]!.id})
+    returning id
+  `.execute(database);
+
+  const graphPublicId = id();
+  const graph = await sql<{ id: string }>`
+    insert into knowledge_graphs (public_id, org_id, space_id, ontology_id, name, status)
+    values (${graphPublicId}, ${orgId}, ${spaceId}, ${ontologyId}, ${`graph ${suffix}`}, 'active')
+    returning id
+  `.execute(database);
+  const graphId = Number(graph.rows[0]!.id);
+
+  const doc = await sql<{ id: string }>`
+    insert into documents (public_id, org_id, space_id, title)
+    values (${id()}, ${orgId}, ${spaceId}, 'Doc') returning id
+  `.execute(database);
+  const documentId = Number(doc.rows[0]!.id);
+  const version = await sql<{ id: string }>`
+    insert into document_versions (
+      public_id, org_id, space_id, document_id, version_no, content_hash, storage_uri, parse_status
+    ) values (
+      ${id()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${"b".repeat(64)}, 's3://x', 'parsed'
+    ) returning id
+  `.execute(database);
+  const versionId = Number(version.rows[0]!.id);
+
+  const run = await sql<{ id: string }>`
+    insert into extraction_runs (
+      public_id, org_id, space_id, graph_id, document_id, document_version_id,
+      pipeline_version, prompt_version, status
+    ) values (
+      ${id()}, ${orgId}, ${spaceId}, ${graphId}, ${documentId}, ${versionId}, 'v1', 'v1', 'succeeded'
+    ) returning id
+  `.execute(database);
+  const runId = Number(run.rows[0]!.id);
+
+  const personClassId = Number(person.rows[0]!.id);
+  const orgClassId = Number(organization.rows[0]!.id);
+  const relationTypeId = Number(relation.rows[0]!.id);
+  const candidates = await sql<{ id: string; public_id: string }>`
+    insert into candidates (public_id, org_id, space_id, run_id, target_type, payload, payload_hash)
+    values
+      (${id()}, ${orgId}, ${spaceId}, ${runId}, 'entity',
+        ${JSON.stringify({ class_id: personClassId, name: "Alice", properties: {} })}::jsonb, 'h1'),
+      (${id()}, ${orgId}, ${spaceId}, ${runId}, 'entity',
+        ${JSON.stringify({ class_id: orgClassId, name: "Acme", properties: {} })}::jsonb, 'h2'),
+      (${id()}, ${orgId}, ${spaceId}, ${runId}, 'relation',
+        ${JSON.stringify({
+          type_id: relationTypeId,
+          subject_name: "Alice",
+          object_name: "Acme",
+          subject_tag_id: personClassId,
+          object_tag_id: orgClassId,
+          properties: {},
+        })}::jsonb, 'h3')
+    returning id, public_id
+  `.execute(database);
+
+  return {
+    orgId,
+    userId,
+    spaceId,
+    graphPublicId,
+    personClassId,
+    relationTypeId,
+    runId,
+    candidateIds: candidates.rows.map((row) => row.public_id),
+  };
+}
+
+function buildService(database: Db) {
+  return new CurationService(
+    createReviewCandidateStore(database),
+    createGraphDirectory(database),
+    createGraphPublicationWriter(database),
+    new PostgresCurationRepository(database),
+  );
+}
+
+describe.skipIf(url === undefined)("curation publish chain", () => {
+  it("approves entities then a relation and records publishing", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const service = buildService(database);
+
+    const [aliceId, acmeId, relationId] = f.candidateIds as [string, string, string];
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, acmeId), f.userId, "seed");
+    const relation = await service.approve(
+      f.orgId,
+      await service.getCandidate(f.orgId, relationId),
+      f.userId,
+      "seed",
+    );
+    expect(relation.decision).toBe("approved");
+    expect(relation.targetType).toBe("relation");
+
+    const entities = await sql<{ status: string }>`
+      select status from entities where space_id = ${f.spaceId}
+    `.execute(database);
+    expect(entities.rows.map((row) => row.status)).toEqual(["published", "published"]);
+
+    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    expect(records).toHaveLength(3);
+    expect(records.every((record) => record.action === "publish")).toBe(true);
+  });
+
+  it("flags a duplicate relation as conflicted without inserting it", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const service = buildService(database);
+    for (const candidatePublicId of f.candidateIds) {
+      await service.approve(
+        f.orgId,
+        await service.getCandidate(f.orgId, candidatePublicId),
+        f.userId,
+        "seed",
+      );
+    }
+
+    // Second relation candidate pointing at the same endpoints.
+    const duplicate = await sql<{ public_id: string }>`
+      insert into candidates (public_id, org_id, space_id, run_id, target_type, payload, payload_hash)
+      values (
+        ${id()}, ${f.orgId}, ${f.spaceId}, ${f.runId}, 'relation',
+        ${JSON.stringify({
+          type_id: f.relationTypeId,
+          subject_name: "Alice",
+          object_name: "Acme",
+          subject_tag_id: f.personClassId,
+          object_tag_id: null,
+          properties: {},
+        })}::jsonb, 'h4'
+      ) returning public_id
+    `.execute(database);
+
+    const result = await service.approve(
+      f.orgId,
+      await service.getCandidate(f.orgId, duplicate.rows[0]!.public_id),
+      f.userId,
+      "",
+    );
+    expect(result.decision).toBe("conflicted");
+    const relations = await sql`select id from relations where space_id = ${f.spaceId}`.execute(database);
+    expect(relations.rows).toHaveLength(1);
+  });
+
+  it("deprecates a published relation and keeps the audit record", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const service = buildService(database);
+    for (const candidatePublicId of f.candidateIds) {
+      await service.approve(
+        f.orgId,
+        await service.getCandidate(f.orgId, candidatePublicId),
+        f.userId,
+        "seed",
+      );
+    }
+    const relation = await sql<{ id: string; status: string }>`
+      select id, status from relations where space_id = ${f.spaceId}
+    `.execute(database);
+    expect(relation.rows[0]?.status).toBe("published");
+
+    await service.deprecate(
+      f.orgId,
+      f.graphPublicId,
+      {
+        targetType: "relation",
+        targetId: Number(relation.rows[0]!.id),
+        reason: "superseded",
+      },
+      f.userId,
+    );
+    const after = await sql<{ status: string }>`
+      select status from relations where id = ${relation.rows[0]!.id}
+    `.execute(database);
+    expect(after.rows[0]?.status).toBe("deprecated");
+    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    expect(records.some((record) => record.action === "deprecate")).toBe(true);
+  });
+});

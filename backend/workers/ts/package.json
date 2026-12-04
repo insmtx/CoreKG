@@ -1,0 +1,26 @@
+{
+  "name": "@corekg/workers-ts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@corekg/document": "workspace:*",
+    "@corekg/evidence": "workspace:*",
+    "@corekg/extraction": "workspace:*",
+    "@corekg/framework": "workspace:*",
+    "@corekg/integrations": "workspace:*",
+    "@corekg/model-gateway": "workspace:*",
+    "@corekg/passage": "workspace:*",
+    "@corekg/processing": "workspace:*",
+    "@corekg/semantic": "workspace:*",
+    "@corekg/source": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,4 +1,16 @@
 export { createSmtpEmailSender } from "./email/smtp-email.js";
+export { createObjectStorage } from "./object-storage/factory.js";
+export { LocalObjectStorage } from "./object-storage/local-storage.js";
+export { S3ObjectStorage } from "./object-storage/s3-storage.js";
+export type { S3ObjectStorageOptions } from "./object-storage/s3-storage.js";
+export { ModelDriverError, OpenAiCompatibleDriver } from "./model-gateway/openai-compatible.js";
+export type { OpenAiCompatibleOptions } from "./model-gateway/openai-compatible.js";
+export type {
+  ChatMessage,
+  ChatResult,
+  ModelDriver,
+  RankedDocument,
+} from "./model-gateway/types.js";
 export { createGithubOAuthProvider } from "./oauth/github.js";
 export { createWechatOAuthProvider } from "./oauth/wechat.js";
 export type { WechatWay } from "./oauth/wechat.js";
@@ -14,3 +26,26 @@ export type {
   SmsSender,
   SmtpConfig,
 } from "./ports.js";
+export {
+  apiSourceConnector,
+  businessRecordSourceConnector,
+  closeDatabaseConnectionPools,
+  createDatabaseConnector,
+  createSourceConnectors,
+  databaseConfigOf,
+  databaseSourceConnector,
+  fetchPublicUrl,
+  fileSourceConnector,
+  manualSourceConnector,
+  webSourceConnector,
+} from "./source-connectors/index.js";
+export type {
+  DatabaseConfig,
+  DatabaseConnector,
+  DatabaseTableConfig,
+} from "./source-connectors/database.js";
+export type {
+  SourceConnector,
+  SourceConnectorType,
+  SourceItem,
+} from "./source-connectors/types.js";

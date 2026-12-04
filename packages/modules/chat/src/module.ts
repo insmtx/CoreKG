@@ -1,0 +1,71 @@
+import type { Db, ModuleDefinition } from "@corekg/framework";
+import type { ExcelQaService, ExcelQueryPort } from "@corekg/context";
+import { AgentAnswer, AnswerService } from "./application/answer-service.js";
+import { ChatService } from "./application/chat-service.js";
+import type { ChatModelPort, ContextPort } from "./application/ports.js";
+import { PostgresChatRepository } from "./infrastructure/postgres-chat.repository.js";
+import {
+  registerChatRoutes,
+  type AuthorizerLike,
+  type ChatAuthenticator,
+  type SpaceDirectoryLike,
+} from "./interfaces/chat.routes.js";
+import { registerOpenAiRoutes } from "./interfaces/openai.routes.js";
+
+type Resolvable<T> = T | ((db: Db) => T);
+
+export interface ChatModuleDeps {
+  gateway: Resolvable<ChatModelPort>;
+  context: Resolvable<ContextPort>;
+  authenticator: Resolvable<ChatAuthenticator>;
+  spaces: Resolvable<SpaceDirectoryLike>;
+  authorizer: Resolvable<AuthorizerLike>;
+  excel: Resolvable<{ tables: ExcelQueryPort; service: ExcelQaService }>;
+}
+
+export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
+  return {
+    name: "chat",
+    register(app, context) {
+      if (context.db === undefined) {
+        context.logger.warn("chat module skipped: DATABASE_URL is not set");
+        return;
+      }
+      const db = context.db;
+      const repository = new PostgresChatRepository(db);
+      const contextPort = resolve(deps.context, db);
+      const model = resolve(deps.gateway, db);
+      const excel = resolve(deps.excel, db);
+      const service = new ChatService({
+        repository,
+        answers: new AnswerService({ context: contextPort, model }),
+        agent: new AgentAnswer({ context: contextPort, model }),
+        model,
+        excel,
+      });
+      const authenticator = resolve(deps.authenticator, db);
+      const spaces = resolve(deps.spaces, db);
+      const authorizer = resolve(deps.authorizer, db);
+      registerChatRoutes(app, {
+        service,
+        repository,
+        authenticator,
+        spaces,
+        authorizer,
+        tables: excel.tables,
+      });
+      registerOpenAiRoutes(app, {
+        service,
+        authenticator,
+        spaces,
+        authorizer,
+        tables: excel.tables,
+      });
+      app.healthChecks.push(async () => ({ chat: { streaming: true } }));
+    },
+  };
+}
+
+function resolve<T>(value: Resolvable<T>, db: Db): T {
+  return typeof value === "function" ? (value as (db: Db) => T)(db) : value;
+}

@@ -1,0 +1,321 @@
+import { sql } from "kysely";
+import { AppError, type Db } from "@corekg/framework";
+import type { Id } from "@corekg/shared";
+import type {
+  GraphEvidenceView,
+  GraphQueryRepository,
+  GraphSubgraph,
+  NeighborInput,
+  NodeListInput,
+  RelationListInput,
+} from "../application/graph-query-ports.js";
+import type { Page } from "../application/ports.js";
+import type { Entity } from "../domain/entity.js";
+import type { Relation } from "../domain/relation.js";
+import type { KnowledgeStatus, Visibility } from "../domain/status.js";
+
+interface EntityRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  space_id: string;
+  class_id: string;
+  class_name: string;
+  canonical_name: string;
+  normalized_name: string;
+  properties: Record<string, unknown>;
+  visibility: string;
+  merged_into: string | null;
+  merged_into_public_id: string | null;
+  version: number;
+  status: string;
+  confidence: string | null;
+}
+
+interface RelationRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  space_id: string;
+  subject_id: string;
+  subject_public_id: string;
+  relation_type_id: string;
+  relation_type_name: string;
+  object_id: string;
+  object_public_id: string;
+  properties: Record<string, unknown>;
+  valid_from: Date;
+  valid_to: Date | null;
+  visibility: string;
+  version: number;
+  status: string;
+}
+
+interface EvidenceRow {
+  public_id: string;
+  content: string;
+  page: number | null;
+  document_id: string | null;
+  passage_id: string | null;
+  target_type: string;
+  target_id: string;
+}
+
+const ENTITY_SELECT = sql`
+  e.id, e.public_id, e.org_id, e.space_id, e.class_id, c.name as class_name,
+  e.canonical_name, e.normalized_name, e.properties, e.visibility, e.merged_into,
+  m.public_id as merged_into_public_id, e.version, e.status, e.confidence
+`;
+
+const ENTITY_FROM = sql`
+  from entities e
+  join ontology_classes c on c.id = e.class_id
+  left join entities m on m.id = e.merged_into
+`;
+
+const RELATION_SELECT = sql`
+  r.id, r.public_id, r.org_id, r.space_id, r.subject_id,
+  s.public_id as subject_public_id,
+  r.relation_type_id, tr.name as relation_type_name,
+  r.object_id, o.public_id as object_public_id,
+  r.properties, r.valid_from, r.valid_to, r.visibility, r.version, r.status
+`;
+
+const RELATION_FROM = sql`
+  from relations r
+  join entities s on s.id = r.subject_id
+  join entities o on o.id = r.object_id
+  join ontology_relations tr on tr.id = r.relation_type_id
+`;
+
+function toEntity(row: EntityRow): Entity {
+  return {
+    id: Number(row.id),
+    publicId: row.public_id,
+    orgId: Number(row.org_id),
+    spaceId: Number(row.space_id),
+    classId: Number(row.class_id),
+    className: row.class_name,
+    canonicalName: row.canonical_name,
+    normalizedName: row.normalized_name,
+    properties: row.properties,
+    visibility: row.visibility as Visibility,
+    mergedInto: row.merged_into === null ? null : Number(row.merged_into),
+    mergedIntoPublicId: row.merged_into_public_id,
+    version: row.version,
+    status: row.status as KnowledgeStatus,
+    confidence: row.confidence === null ? null : Number(row.confidence),
+  };
+}
+
+function toRelation(row: RelationRow): Relation {
+  return {
+    id: Number(row.id),
+    publicId: row.public_id,
+    orgId: Number(row.org_id),
+    spaceId: Number(row.space_id),
+    subjectId: Number(row.subject_id),
+    subjectPublicId: row.subject_public_id,
+    relationTypeId: Number(row.relation_type_id),
+    relationTypeName: row.relation_type_name,
+    objectId: Number(row.object_id),
+    objectPublicId: row.object_public_id,
+    properties: row.properties,
+    validFrom: row.valid_from,
+    validTo: row.valid_to,
+    visibility: row.visibility as Visibility,
+    version: row.version,
+    status: row.status as KnowledgeStatus,
+  };
+}
+
+export class PostgresGraphQueryRepository implements GraphQueryRepository {
+  constructor(private readonly db: Db) {}
+
+  async listNodes(input: NodeListInput): Promise<Page<Entity>> {
+    const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
+    const result = await sql<EntityRow>`
+      select ${ENTITY_SELECT} ${ENTITY_FROM}
+      where e.org_id = ${input.orgId}
+        and e.space_id = ${input.spaceId}
+        and e.status = 'published'
+        and e.merged_into is null
+        ${input.tagId === undefined ? sql`` : sql`and e.class_id = ${input.tagId}`}
+        ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}
+        ${cursorId === undefined ? sql`` : sql`and e.id < ${cursorId}`}
+      order by e.id desc
+      limit ${input.limit + 1}
+    `.execute(this.db);
+    return page(result.rows.map(toEntity), input.limit);
+  }
+
+  async findNode(orgId: Id, spaceId: Id, publicId: string): Promise<Entity | undefined> {
+    const result = await sql<EntityRow>`
+      select ${ENTITY_SELECT} ${ENTITY_FROM}
+      where e.org_id = ${orgId}
+        and e.space_id = ${spaceId}
+        and e.public_id = ${publicId}
+        and e.status = 'published'
+        and e.merged_into is null
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toEntity(row);
+  }
+
+  async listRelations(input: RelationListInput): Promise<Page<Relation>> {
+    const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
+    const q = input.q === undefined ? undefined : `%${input.q}%`;
+    const result = await sql<RelationRow>`
+      select ${RELATION_SELECT} ${RELATION_FROM}
+      where r.org_id = ${input.orgId}
+        and r.space_id = ${input.spaceId}
+        and r.status = 'published'
+        and s.status = 'published'
+        and o.status = 'published'
+        ${input.subject === undefined ? sql`` : sql`and s.public_id = ${input.subject}`}
+        ${input.object === undefined ? sql`` : sql`and o.public_id = ${input.object}`}
+        ${input.typeId === undefined ? sql`` : sql`and r.relation_type_id = ${input.typeId}`}
+        ${
+          q === undefined
+            ? sql``
+            : sql`and (s.canonical_name ilike ${q} or o.canonical_name ilike ${q} or tr.name ilike ${q})`
+        }
+        ${cursorId === undefined ? sql`` : sql`and r.id < ${cursorId}`}
+      order by r.id desc
+      limit ${input.limit + 1}
+    `.execute(this.db);
+    return page(result.rows.map(toRelation), input.limit);
+  }
+
+  async relationsForNode(input: {
+    orgId: Id;
+    spaceId: Id;
+    entityId: Id;
+    asOf: Date | null;
+  }): Promise<{ outgoing: Relation[]; incoming: Relation[] }> {
+    const result = await sql<RelationRow>`
+      select ${RELATION_SELECT} ${RELATION_FROM}
+      where r.org_id = ${input.orgId}
+        and r.space_id = ${input.spaceId}
+        and r.status = 'published'
+        and s.status = 'published'
+        and o.status = 'published'
+        and (r.subject_id = ${input.entityId} or r.object_id = ${input.entityId})
+        ${validity(input.asOf)}
+      order by r.id desc
+    `.execute(this.db);
+    const outgoing: Relation[] = [];
+    const incoming: Relation[] = [];
+    for (const row of result.rows) {
+      const relation = toRelation(row);
+      (relation.subjectId === input.entityId ? outgoing : incoming).push(relation);
+    }
+    return { outgoing, incoming };
+  }
+
+  async neighbors(input: NeighborInput): Promise<GraphSubgraph> {
+    const reach = await sql<{ id: string }>`
+      with recursive reach(id, depth) as (
+        select ${input.nodeId}::bigint, 0
+        union
+        select
+          case when r.subject_id = reach.id then r.object_id else r.subject_id end,
+          reach.depth + 1
+        from reach
+        join relations r on (
+          (${input.direction} <> 'in' and r.subject_id = reach.id) or
+          (${input.direction} <> 'out' and r.object_id = reach.id)
+        )
+        where reach.depth < ${input.depth}
+          and r.space_id = ${input.spaceId}
+          and r.status = 'published'
+          ${validity(input.asOf)}
+          ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
+      )
+      select distinct id from reach
+    `.execute(this.db);
+
+    const ids = reach.rows.map((row) => Number(row.id));
+    if (ids.length === 0) {
+      return { nodes: [], edges: [] };
+    }
+    if (ids.length > input.limit) {
+      throw new AppError(
+        "invalid_argument",
+        400,
+        `traversal reached more than ${input.limit} nodes; lower depth or raise limit`,
+      );
+    }
+
+    const nodes = await sql<EntityRow>`
+      select ${ENTITY_SELECT} ${ENTITY_FROM}
+      where e.space_id = ${input.spaceId}
+        and e.status = 'published'
+        and e.merged_into is null
+        and e.id = any(${ids}::bigint[])
+    `.execute(this.db);
+
+    const edges = await sql<RelationRow>`
+      select ${RELATION_SELECT} ${RELATION_FROM}
+      where r.space_id = ${input.spaceId}
+        and r.status = 'published'
+        and r.subject_id = any(${ids}::bigint[])
+        and r.object_id = any(${ids}::bigint[])
+        ${validity(input.asOf)}
+        ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
+    `.execute(this.db);
+
+    return { nodes: nodes.rows.map(toEntity), edges: edges.rows.map(toRelation) };
+  }
+
+  async evidenceFor(input: {
+    orgId: Id;
+    spaceId: Id;
+    targets: Array<{ type: "entity" | "relation"; id: Id }>;
+  }): Promise<GraphEvidenceView[]> {
+    if (input.targets.length === 0) {
+      return [];
+    }
+    const targetFilter = sql.join(
+      input.targets.map(
+        (target) => sql`(el.target_type = ${target.type} and el.target_id = ${target.id})`,
+      ),
+      sql` or `,
+    );
+    const result = await sql<EvidenceRow>`
+      select ev.public_id, ev.content, ev.page, ev.document_id, ev.passage_id,
+             el.target_type, el.target_id
+      from evidence_links el
+      join evidences ev on ev.id = el.evidence_id
+      where ev.org_id = ${input.orgId}
+        and ev.space_id = ${input.spaceId}
+        and ev.status = 'active'
+        and (${targetFilter})
+      order by ev.id desc
+      limit 200
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      publicId: row.public_id,
+      content: row.content,
+      page: row.page,
+      documentId: row.document_id === null ? null : Number(row.document_id),
+      passageId: row.passage_id === null ? null : Number(row.passage_id),
+      targetType: row.target_type as "entity" | "relation",
+      targetId: Number(row.target_id),
+    }));
+  }
+}
+
+function validity(asOf: Date | null) {
+  if (asOf === null) {
+    return sql``;
+  }
+  return sql`and r.valid_from <= ${asOf} and (r.valid_to is null or r.valid_to > ${asOf})`;
+}
+
+function page<T extends { id: number }>(rows: T[], limit: number): Page<T> {
+  const items = rows.slice(0, limit);
+  const nextCursor =
+    rows.length > limit && items.length > 0 ? String(items[items.length - 1]!.id) : null;
+  return { items, nextCursor };
+}

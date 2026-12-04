@@ -1,0 +1,380 @@
+import { rest, uploadWithProgress } from '../client'
+import { ensureDefaultWorkspace } from './workspace'
+
+export interface GraphSummary {
+  public_id: string
+  name: string
+  description: string
+  status: 'draft' | 'active' | 'archived'
+  space_id: string
+  ontology: { public_id: string; version: number }
+  created_at: string
+  updated_at: string
+}
+
+export interface GraphProperty {
+  name: string
+  type: 'string' | 'number' | 'time' | 'bool'
+  required: boolean
+}
+
+export interface GraphTag {
+  tag_id: number
+  tag_name: string
+  description: string
+  properties: GraphProperty[]
+}
+
+export interface GraphEdge {
+  edge_id: number
+  name: string
+  source_tag_id: number | null
+  target_tag_id: number | null
+}
+
+export interface GraphNode {
+  public_id: string
+  tag_id: number
+  class: string
+  name: string
+  properties: Record<string, unknown>
+  visibility: string
+  status: string
+  confidence: number | null
+  version: number
+}
+
+export interface GraphRelation {
+  public_id: string
+  type_id: number
+  type: string
+  subject: string
+  object: string
+  properties: Record<string, unknown>
+  valid_from: string
+  valid_to: string | null
+  visibility: string
+  status: string
+  version: number
+}
+
+export interface GraphEvidence {
+  public_id: string
+  content: string
+  page: number | null
+  document_id: string | null
+  passage_id: number | null
+  target_type: 'entity' | 'relation'
+  target_id: number
+}
+
+export interface GraphNodeDetail extends GraphNode {
+  outgoing: GraphRelation[]
+  incoming: GraphRelation[]
+  evidence: GraphEvidence[]
+}
+
+export interface GraphSubgraph {
+  nodes: GraphNode[]
+  edges: GraphRelation[]
+}
+
+export interface ExtractionRun {
+  public_id: string
+  status: string
+  block_total: number
+  block_done: number
+  failed_blocks: number[]
+  failures: unknown[]
+  error: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ReviewCandidate {
+  public_id: string
+  target_type: 'entity' | 'relation'
+  payload: Record<string, unknown>
+  confidence: number | null
+  evidence_ids: number[]
+  status: string
+}
+
+export interface PublishRecord {
+  public_id: string
+  target_type: string
+  target_id: number
+  target_public_id: string
+  version: number
+  action: 'publish' | 'deprecate'
+  published_by: number | null
+  evidence_ids: number[]
+  reason: string
+  created_at: string
+}
+
+export interface Page<T> {
+  items: T[]
+  nextCursor?: string | null
+}
+
+const base = (graphId: string) => `/v3/graphs/${encodeURIComponent(graphId)}`
+
+export function listGraphs(): Promise<Page<GraphSummary>> {
+  return rest<Page<GraphSummary>>('GET', '/v3/graphs')
+}
+
+export async function createGraph(input: {
+  name: string
+  description?: string
+}): Promise<GraphSummary> {
+  const workspace = await ensureDefaultWorkspace()
+  return rest<GraphSummary>('POST', '/v3/graphs', {
+    workspace,
+    name: input.name,
+    ...(input.description === undefined ? {} : { description: input.description }),
+  })
+}
+
+export function getGraph(graphId: string): Promise<GraphSummary> {
+  return rest<GraphSummary>('GET', base(graphId))
+}
+
+export function updateGraph(
+  graphId: string,
+  input: { name?: string; description?: string },
+): Promise<GraphSummary> {
+  return rest<GraphSummary>('PATCH', base(graphId), input)
+}
+
+export function archiveGraph(graphId: string): Promise<void> {
+  return rest<void>('DELETE', base(graphId))
+}
+
+export function listTags(graphId: string): Promise<{ version: number; items: GraphTag[] }> {
+  return rest('GET', `${base(graphId)}/tags`)
+}
+
+export function createTag(
+  graphId: string,
+  input: { name: string; description?: string; properties?: GraphProperty[] },
+): Promise<GraphTag> {
+  return rest<GraphTag>('POST', `${base(graphId)}/tags`, input)
+}
+
+export function updateTag(
+  graphId: string,
+  tagId: number,
+  input: { name?: string; description?: string; properties?: GraphProperty[] },
+): Promise<GraphTag> {
+  return rest<GraphTag>('PATCH', `${base(graphId)}/tags/${tagId}`, input)
+}
+
+export function deleteTag(graphId: string, tagId: number): Promise<void> {
+  return rest<void>('DELETE', `${base(graphId)}/tags/${tagId}`)
+}
+
+export function listEdges(graphId: string): Promise<{ version: number; items: GraphEdge[] }> {
+  return rest('GET', `${base(graphId)}/edges`)
+}
+
+export function createEdge(
+  graphId: string,
+  input: { name: string; source_tag_id?: number | null; target_tag_id?: number | null },
+): Promise<GraphEdge> {
+  return rest<GraphEdge>('POST', `${base(graphId)}/edges`, input)
+}
+
+export function updateEdge(
+  graphId: string,
+  edgeId: number,
+  input: { source_tag_id?: number | null; target_tag_id?: number | null },
+): Promise<GraphEdge> {
+  return rest<GraphEdge>('PATCH', `${base(graphId)}/edges/${edgeId}`, input)
+}
+
+export function deleteEdge(graphId: string, edgeId: number): Promise<void> {
+  return rest<void>('DELETE', `${base(graphId)}/edges/${edgeId}`)
+}
+
+export function importTemplate(
+  graphId: string,
+  template: {
+    tags: Array<{ name: string; description?: string; properties?: GraphProperty[] }>
+    edges: Array<{ name: string; source?: string; target?: string }>
+  },
+): Promise<{ version: number }> {
+  return rest('POST', `${base(graphId)}/template`, template)
+}
+
+export function listNodes(
+  graphId: string,
+  query: { q?: string; tagId?: number; cursor?: string; limit?: number } = {},
+): Promise<Page<GraphNode>> {
+  return rest<Page<GraphNode>>(
+    'GET',
+    `${base(graphId)}/nodes${toQuery({
+      q: query.q,
+      tag_id: query.tagId,
+      cursor: query.cursor,
+      limit: query.limit,
+    })}`,
+  )
+}
+
+export function getNode(graphId: string, nodeId: string): Promise<GraphNodeDetail> {
+  return rest<GraphNodeDetail>(
+    'GET',
+    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}`,
+  )
+}
+
+export function neighbors(
+  graphId: string,
+  nodeId: string,
+  query: { depth?: number; direction?: 'out' | 'in' | 'both'; limit?: number } = {},
+): Promise<GraphSubgraph> {
+  return rest<GraphSubgraph>(
+    'GET',
+    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}/neighbors${toQuery(query)}`,
+  )
+}
+
+export function queryGraph(
+  graphId: string,
+  input: {
+    start: string
+    depth?: number
+    direction?: 'out' | 'in' | 'both'
+    edge_type_id?: number | null
+    limit?: number
+  },
+): Promise<GraphSubgraph> {
+  return rest<GraphSubgraph>('POST', `${base(graphId)}/query`, input)
+}
+
+export function listRelations(
+  graphId: string,
+  query: { subject?: string; object?: string; typeId?: number; q?: string; limit?: number } = {},
+): Promise<Page<GraphRelation>> {
+  return rest<Page<GraphRelation>>(
+    'GET',
+    `${base(graphId)}/relations${toQuery({
+      subject: query.subject,
+      object: query.object,
+      type_id: query.typeId,
+      q: query.q,
+      limit: query.limit,
+    })}`,
+  )
+}
+
+export function createNode(
+  graphId: string,
+  input: { tag_id: number; name: string; properties?: Record<string, unknown> },
+): Promise<GraphNode> {
+  return rest<GraphNode>('POST', `${base(graphId)}/nodes`, input)
+}
+
+export function createRelation(
+  graphId: string,
+  input: {
+    type_id: number
+    subject: string
+    object: string
+    properties?: Record<string, unknown>
+  },
+): Promise<GraphRelation> {
+  return rest<GraphRelation>('POST', `${base(graphId)}/relations`, input)
+}
+
+export function triggerExtraction(
+  graphId: string,
+  input: { document_ids?: string[] } = {},
+): Promise<{ items: ExtractionRun[] }> {
+  return rest('POST', `${base(graphId)}/extractions`, input)
+}
+
+export function listExtractions(graphId: string): Promise<{ items: ExtractionRun[] }> {
+  return rest('GET', `${base(graphId)}/extractions`)
+}
+
+export function listCandidates(runId: string): Promise<{ items: ReviewCandidate[] }> {
+  return rest('GET', `/v3/extractions/${encodeURIComponent(runId)}/candidates`)
+}
+
+export function listReviews(graphId: string): Promise<{ items: ReviewCandidate[] }> {
+  return rest('GET', `${base(graphId)}/reviews`)
+}
+
+export function approveReview(
+  candidateId: string,
+  reason = '',
+): Promise<{ decision: string; target_public_id: string | null; reason: string }> {
+  return rest('POST', `/v3/reviews/${encodeURIComponent(candidateId)}/approve`, { reason })
+}
+
+export function rejectReview(
+  candidateId: string,
+  reason = '',
+): Promise<{ decision: string }> {
+  return rest('POST', `/v3/reviews/${encodeURIComponent(candidateId)}/reject`, { reason })
+}
+
+export function batchPublish(
+  graphId: string,
+  candidateIds: string[],
+): Promise<{ items: Array<{ decision: string }> }> {
+  return rest('POST', `${base(graphId)}/publish`, {
+    candidate_ids: candidateIds,
+    reason: 'batch approve',
+  })
+}
+
+export function deprecate(
+  graphId: string,
+  input: { target_type: 'entity' | 'relation'; target_id: number; reason?: string },
+): Promise<void> {
+  return rest<void>('POST', `${base(graphId)}/deprecate`, input)
+}
+
+export function listPublishRecords(graphId: string): Promise<{ items: PublishRecord[] }> {
+  return rest('GET', `${base(graphId)}/publish-records`)
+}
+
+function toQuery(input: Record<string, string | number | undefined>): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined && value !== '') {
+      params.set(key, String(value))
+    }
+  }
+  const encoded = params.toString()
+  return encoded === '' ? '' : `?${encoded}`
+}
+
+export interface GraphDocumentNode {
+  id: string
+  parent_id: string | null
+  document_id: string | null
+  name: string
+  is_dir: boolean
+  created_at: string
+}
+
+/** Documents of a graph live in the graph's own knowledge space. */
+export function listGraphDocuments(spaceId: string): Promise<{ items: GraphDocumentNode[] }> {
+  return rest('GET', `/v3/documents/tree${toQuery({ space_id: spaceId })}`)
+}
+
+export function uploadGraphDocument(
+  spaceId: string,
+  file: File,
+  onProgress?: (progress: { loaded: number; total: number }) => void,
+): Promise<{ document: { id: string; title: string }; parse_status: string }> {
+  const form = new FormData()
+  form.append('space_id', spaceId)
+  form.append('title', file.name)
+  form.append('file', file)
+  return uploadWithProgress('/v3/documents', form, onProgress)
+}

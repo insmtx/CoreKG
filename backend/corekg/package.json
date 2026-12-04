@@ -9,10 +9,19 @@
     "start": "node --import ./dist/telemetry.js dist/main.js"
   },
   "dependencies": {
+    "@corekg/context": "workspace:*",
+    "@corekg/document": "workspace:*",
+    "@corekg/evidence": "workspace:*",
     "@corekg/framework": "workspace:*",
+    "@corekg/integrations": "workspace:*",
+    "@corekg/model-gateway": "workspace:*",
+    "@corekg/passage": "workspace:*",
+    "@corekg/processing": "workspace:*",
     "@corekg/permission": "workspace:*",
+    "@corekg/source": "workspace:*",
     "@corekg/tenancy": "workspace:*",
-    "@corekg/integrations": "workspace:*"
+    "@corekg/retrieval": "workspace:*",
+    "@corekg/chat": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

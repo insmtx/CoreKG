@@ -64,6 +64,48 @@ function repo(): OntologyRepository {
     async list() {
       return [];
     },
+    async insertCustomerOntology() {
+      throw new Error("not used");
+    },
+    async findOntologyById() {
+      return undefined;
+    },
+    async bumpVersion() {
+      return 1;
+    },
+    async listClasses() {
+      return [];
+    },
+    async listProperties() {
+      return [];
+    },
+    async createClass() {
+      throw new Error("not used");
+    },
+    async updateClass() {
+      return undefined;
+    },
+    async deleteClass() {
+      return false;
+    },
+    async classInUse() {
+      return false;
+    },
+    async listRelations() {
+      return [];
+    },
+    async createRelation() {
+      throw new Error("not used");
+    },
+    async updateRelation() {
+      return undefined;
+    },
+    async deleteRelation() {
+      return false;
+    },
+    async relationInUse() {
+      return false;
+    },
   };
 }
 

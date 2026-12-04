@@ -1,0 +1,45 @@
+import { z } from "zod";
+
+export const contextTaskSchema = z.object({
+  type: z.enum(["qa", "after_sales"]),
+  subjects: z
+    .array(z.object({ type: z.string().min(1), name: z.string().min(1) }))
+    .max(20)
+    .default([]),
+  requirements: z.array(z.literal("passage")).max(1).optional(),
+});
+
+/** `POST /v3/context/resolve`; org comes from the credential. */
+export const contextResolveSchema = z.object({
+  space_public_ids: z.array(z.string().min(1)).min(1).max(50),
+  task: contextTaskSchema,
+  max_tokens: z.number().int().min(1).max(32000).optional(),
+});
+
+export type ContextResolveRequest = z.infer<typeof contextResolveSchema>;
+
+export interface ContextEvidenceResponse {
+  public_id: string;
+  type: string;
+  page: number | null;
+  block_id: string;
+}
+
+export interface ContextItemResponse {
+  type: "passage";
+  ref_public_id: string;
+  space_public_id: string;
+  document_public_id: string;
+  document_version_public_id: string;
+  content: string;
+  score: number;
+  evidence: ContextEvidenceResponse[];
+}
+
+export interface ContextResolveResponse {
+  items: ContextItemResponse[];
+  total_tokens: number;
+  dropped_items: number;
+  degraded: string[];
+  trace_id: string;
+}

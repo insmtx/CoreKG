@@ -1,12 +1,33 @@
-import type { AuthenticatedCaller } from "@corekg/shared";
+import type { AclAction, AuthenticatedCaller, Id, ResourceType } from "@corekg/shared";
 import { AppError } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
 
+/** Caller as seen by this module; tenancy's `Principal` satisfies it. */
+export interface Caller extends AuthenticatedCaller {
+  kind: "user" | "api_key";
+}
+
 /** Structural port satisfied by tenancy's authenticator. */
 export interface Authenticator {
   authenticate(request: FastifyRequest): Promise<void>;
-  principalOf(request: FastifyRequest): AuthenticatedCaller;
+  principalOf(request: FastifyRequest): Caller;
+}
+
+/** Structural copy of the permission module's authorizer. */
+export interface Authorizer {
+  require(input: {
+    principal: Caller;
+    action: AclAction;
+    resourceType: ResourceType;
+    resourceId: Id;
+    spaceId: Id;
+  }): Promise<void>;
+}
+
+/** Readable space ids for list endpoints; the filter is pushed into SQL. */
+export interface ReadableSpaces {
+  readSpaceIds(caller: Caller): Promise<Id[]>;
 }
 
 /** Structural port satisfied by tenancy's `createSpaceDirectory`. */

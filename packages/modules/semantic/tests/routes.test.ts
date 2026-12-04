@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { createServer } from "@corekg/framework";
-import type { AuthenticatedCaller } from "@corekg/shared";
 import type { EntityRepository, FactRepository, OntologyPort } from "../src/application/ports.js";
 import { EntityService } from "../src/application/entity-service.js";
 import { FactService } from "../src/application/fact-service.js";
@@ -9,7 +8,7 @@ import { registerEntityRoutes } from "../src/interfaces/entity.routes.js";
 import { registerFactRoutes } from "../src/interfaces/fact.routes.js";
 import type { Authenticator, SpaceDirectory } from "../src/interfaces/http.js";
 
-const caller: AuthenticatedCaller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0 };
+const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
   authenticate: async () => undefined,
   principalOf: () => caller,

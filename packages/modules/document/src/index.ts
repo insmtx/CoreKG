@@ -1,0 +1,63 @@
+export { createDocumentModule } from "./module.js";
+export type { DocumentModuleDeps } from "./module.js";
+export { DocumentService } from "./application/document-service.js";
+export { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
+export {
+  canMarkParsed,
+  canSwitchCurrent,
+  isPurgeable,
+  nextVersionNo,
+  storageKeyOf,
+} from "./domain/document.js";
+export type {
+  ContentKind,
+  Document,
+  DocumentNode,
+  DocumentStatus,
+  DocumentVersion,
+  IndexStatus,
+  ParseStatus,
+  VersionStatus,
+} from "./domain/document.js";
+export type {
+  CreateDocumentInput,
+  CreateDocumentResult,
+  DocumentRepository,
+  DocumentServiceDeps,
+  DocumentTreeNode,
+  ListDocumentsFilter,
+  ParseEnqueuer,
+  VersionUpload,
+} from "./application/ports.js";
+export type {
+  AuthorizerLike,
+  DocumentAuthenticator,
+  DocumentPrincipal,
+  DocumentRouteDeps,
+  SpaceDirectoryLike,
+} from "./interfaces/document.routes.js";
+export { createDocumentIngest } from "./document-ingest.js";
+export type { DocumentIngest, IngestResult } from "./document-ingest.js";
+export { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
+export {
+  EXCEL_DATA_TABLE_PREFIX,
+  MAX_EXCEL_CELLS,
+  MAX_EXCEL_ROWS_PER_PAGE,
+  MAX_EXCEL_SHEETS,
+  buildExcelColumns,
+  excelColumnName,
+  excelDataTableName,
+  excelLimitError,
+  isExcelDataTableName,
+  readOnlySelectError,
+} from "./domain/excel.js";
+export type {
+  ExcelColumn,
+  ExcelSheet,
+  ExcelSheetInput,
+} from "./domain/excel.js";
+export { createExcelImporter } from "./excel-import.js";
+export type { ExcelImporter } from "./excel-import.js";
+export { createExcelQueryPort } from "./excel-query.js";
+export type { ExcelQueryPort } from "./excel-query.js";
+export type { ExcelRouteDeps } from "./interfaces/excel.routes.js";

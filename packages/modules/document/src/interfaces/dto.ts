@@ -1,0 +1,45 @@
+import type {
+  DocumentResponse,
+  DocumentTreeItemResponse,
+  DocumentVersionResponse,
+} from "@corekg/contracts";
+import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
+import type { DocumentTreeNode } from "../application/ports.js";
+
+export const documentDto = (document: Document, spacePublicId: string): DocumentResponse => ({
+  id: document.publicId,
+  space_id: spacePublicId,
+  source_id: null,
+  title: document.title,
+  mime_type: document.mimeType,
+  current_version_id: document.currentVersionId,
+  status: document.status,
+  created_at: document.createdAt.toISOString(),
+});
+
+export const versionDto = (version: DocumentVersion): DocumentVersionResponse => ({
+  id: version.publicId,
+  version_no: version.versionNo,
+  content_hash: version.contentHash,
+  size: version.size,
+  mime_type: version.mimeType,
+  content_kind: version.contentKind,
+  parse_status: version.parseStatus,
+  index_status: version.indexStatus,
+  status: version.status,
+  parse_error: version.parseError,
+  created_at: version.createdAt.toISOString(),
+});
+
+export const nodeDto = (
+  node: DocumentNode | DocumentTreeNode,
+  ids: { parentPublicId: string | null; documentPublicId: string | null },
+): DocumentTreeItemResponse => ({
+  id: node.publicId,
+  parent_id: ids.parentPublicId,
+  document_id: ids.documentPublicId,
+  name: node.name,
+  is_dir: node.isDir,
+  sort: node.sort,
+  created_at: node.createdAt.toISOString(),
+});

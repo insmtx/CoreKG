@@ -1,0 +1,73 @@
+import {
+  contextResolveSchema,
+  type ContextItemResponse,
+  type ContextResolveResponse,
+} from "@corekg/contracts";
+import { AppError, getRequestContext, type AppServer } from "@corekg/framework";
+import type { ContextService } from "../application/context-service.js";
+import type { ContextAuthenticator, SpaceDirectoryLike } from "./excel.routes.js";
+
+export interface ContextRouteDeps {
+  service: ContextService;
+  authenticator: ContextAuthenticator;
+  spaces: SpaceDirectoryLike;
+}
+
+export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): void {
+  const { authenticate, principalOf } = deps.authenticator;
+
+  app.post("/v3/context/resolve", { preHandler: authenticate }, async (request) => {
+    const parsed = contextResolveSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw new AppError("invalid_argument", 400, "invalid_request");
+    }
+    const principal = principalOf(request);
+    const subjectId = principal.kind === "api_key" ? principal.apiKeyId : principal.userId;
+    if (subjectId === undefined) {
+      throw new AppError("unauthenticated", 401, "unauthenticated");
+    }
+    const body = parsed.data;
+    const spaceIds = await deps.spaces.resolve(principal.orgId, body.space_public_ids);
+    const resolved = await deps.service.resolve({
+      orgId: principal.orgId,
+      spaceIds,
+      subject: { type: principal.kind, id: subjectId },
+      task: {
+        type: body.task.type,
+        subjects: body.task.subjects,
+        ...(body.task.requirements === undefined
+          ? {}
+          : { requirements: body.task.requirements }),
+      },
+      ...(body.max_tokens === undefined ? {} : { maxTokens: body.max_tokens }),
+    });
+
+    const publicIds = await deps.spaces.publicIds(
+      principal.orgId,
+      [...new Set(resolved.items.map((item) => item.spaceId))],
+    );
+    const items: ContextItemResponse[] = resolved.items.map((item) => ({
+      type: "passage",
+      ref_public_id: item.passagePublicId,
+      space_public_id: publicIds.get(item.spaceId) ?? "",
+      document_public_id: item.documentPublicId,
+      document_version_public_id: item.documentVersionPublicId,
+      content: item.content,
+      score: item.score,
+      evidence: item.evidence.map((evidence) => ({
+        public_id: evidence.publicId,
+        type: evidence.type,
+        page: evidence.page,
+        block_id: evidence.blockId,
+      })),
+    }));
+    const response: ContextResolveResponse = {
+      items,
+      total_tokens: resolved.totalTokens,
+      dropped_items: resolved.droppedItems,
+      degraded: resolved.degraded,
+      trace_id: getRequestContext()?.traceId ?? "",
+    };
+    return response;
+  });
+}

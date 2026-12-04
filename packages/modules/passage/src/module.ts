@@ -1,0 +1,87 @@
+import {
+  PostgresJobQueue,
+  PostgresOutboxWriter,
+  type Db,
+  type ModuleDefinition,
+  type ObjectStoragePort,
+} from "@corekg/framework";
+import type { ModelGatewayService } from "@corekg/model-gateway";
+import { PassageService } from "./application/passage-service.js";
+import {
+  createPassageIndexEnqueuer,
+  type PassageIndexEnqueuer,
+} from "./application/index-enqueuer.js";
+import type { DocumentIndexPort, EvidenceWriter } from "./application/ports.js";
+import { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
+import { registerIndexRoutes } from "./interfaces/index.routes.js";
+
+export interface PassageServiceDepsInput {
+  db: Db;
+  storage: ObjectStoragePort;
+  documents: DocumentIndexPort;
+  gateway: ModelGatewayService;
+  evidence: EvidenceWriter;
+}
+
+export interface PassageServices {
+  service: PassageService;
+  enqueuer: PassageIndexEnqueuer;
+}
+
+/** Builds the indexing service and its job enqueuer from a live database. */
+export function createPassageServices(deps: PassageServiceDepsInput): PassageServices {
+  const jobs = new PostgresJobQueue(deps.db);
+  return {
+    service: new PassageService({
+      db: deps.db,
+      storage: deps.storage,
+      repository: new PostgresPassageRepository(deps.db),
+      outbox: new PostgresOutboxWriter(),
+      documents: deps.documents,
+      gateway: deps.gateway,
+      evidence: deps.evidence,
+    }),
+    enqueuer: createPassageIndexEnqueuer(deps.db, { jobs }),
+  };
+}
+
+type Resolvable<T> = T | ((db: Db) => T);
+
+export interface PassageModuleDeps {
+  storage: ObjectStoragePort;
+  documents: Resolvable<DocumentIndexPort>;
+  gateway: Resolvable<ModelGatewayService>;
+  evidence: Resolvable<EvidenceWriter>;
+  /** Defaults to `INTERNAL_API_TOKEN`; without it the internal routes stay off. */
+  token?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+export function createPassageModule(deps: PassageModuleDeps): ModuleDefinition {
+  return {
+    name: "passage",
+    register(app, context) {
+      if (context.db === undefined) {
+        context.logger.warn("passage module skipped: DATABASE_URL is not set");
+        return;
+      }
+      const token = deps.token ?? (deps.env ?? process.env).INTERNAL_API_TOKEN ?? "";
+      if (token === "") {
+        context.logger.warn("passage routes skipped: INTERNAL_API_TOKEN is not set");
+        return;
+      }
+      const services = createPassageServices({
+        db: context.db,
+        storage: deps.storage,
+        documents: resolve(deps.documents, context.db),
+        gateway: resolve(deps.gateway, context.db),
+        evidence: resolve(deps.evidence, context.db),
+      });
+      registerIndexRoutes(app, { ...services, token });
+    },
+  };
+}
+
+function resolve<T>(value: Resolvable<T>, db: Db): T {
+  return typeof value === "function" ? (value as (db: Db) => T)(db) : value;
+}

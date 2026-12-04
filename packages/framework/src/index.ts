@@ -49,3 +49,33 @@ export type { Database, Db, DbOptions } from "./db/client.js";
 export { withTransaction } from "./db/transaction.js";
 export { discoverMigrations, runMigrations, splitStatements } from "./db/migrate.js";
 export type { Migration } from "./db/migrate.js";
+
+export { JobRuntime } from "./jobs/job-runtime.js";
+export type { JobRuntimeOptions } from "./jobs/job-runtime.js";
+export { PostgresJobQueue } from "./jobs/postgres-job-queue.js";
+export type { PostgresJobQueueOptions } from "./jobs/postgres-job-queue.js";
+export type {
+  ClaimJobsInput,
+  DeadLettersInput,
+  Job,
+  JobHandler,
+  JobQueue,
+  JobStatus,
+  SubmitJobInput,
+  SubmitJobResult,
+} from "./jobs/types.js";
+
+export { ConsumerRegistry } from "./event-bus/consumer-registry.js";
+export type { EventHandler, RegisteredConsumer } from "./event-bus/consumer-registry.js";
+export { OutboxPublisher, PostgresOutboxWriter } from "./event-bus/outbox-publisher.js";
+export type { OutboxPublisherOptions, OutboxWriter } from "./event-bus/outbox-publisher.js";
+
+export type {
+  ObjectStoragePort,
+  PutObjectInput,
+  PutObjectResult,
+} from "./storage/object-storage.js";
+
+export { writeAuditLog } from "./audit/audit-log.js";
+export type { AuditEntry } from "./audit/audit-log.js";
+export { assertPublicHttpUrl, isHttpUrl, isPrivateHost } from "./net/url-safety.js";

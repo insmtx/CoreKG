@@ -1,0 +1,317 @@
+import { AppError } from "@corekg/framework";
+import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
+import {
+  type RetrievalDegradation,
+  type RetrievalEvidenceRef,
+  type RetrievalInput,
+  type RetrievalItem,
+  type RetrievalOutput,
+} from "../domain/retrieval.js";
+import { DEFAULT_TOP_K, RERANK_CANDIDATES, fuseRankings } from "../domain/rrf.js";
+import type { RetrievalServiceDeps } from "./ports.js";
+
+const MAX_TOP_K = 100;
+const MIN_CANDIDATES = 50;
+const MAX_CANDIDATES = 200;
+
+const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
+
+export class RetrievalService {
+  private readonly now: () => Date;
+
+  constructor(private readonly deps: RetrievalServiceDeps) {
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  async query(input: RetrievalInput): Promise<RetrievalOutput> {
+    const started = this.now().getTime();
+    const query = input.query.trim();
+    if (query === "") {
+      throw INVALID("query_required");
+    }
+    const spaceIds = [...new Set(input.spaceIds)];
+    if (spaceIds.length === 0) {
+      throw INVALID("space_ids_required");
+    }
+    const topK = clamp(input.topK ?? DEFAULT_TOP_K, 1, MAX_TOP_K);
+    const degraded = new Set<RetrievalDegradation>();
+    if (input.mode !== undefined && input.mode !== "fast") {
+      degraded.add("mode_fast_fallback");
+    }
+
+    const acl = await this.deps.acl.filterSpaces({
+      subject: { orgId: input.orgId, ...input.aclSubject },
+      spaceIds,
+    });
+    if (acl.skippedSpaceIds.length > 0) {
+      degraded.add("skipped_spaces");
+    }
+    if (acl.allowedSpaceIds.length === 0) {
+      return this.output(degraded, [], started);
+    }
+
+    const vectorStatus = await this.deps.search.vectorAvailable();
+    let embedding: { profileId: number; vector: number[] } | null = null;
+    if (vectorStatus.enabled) {
+      try {
+        embedding = await this.deps.embedder.embed({ orgId: input.orgId, query });
+      } catch {
+        embedding = null;
+      }
+      if (embedding === null) {
+        degraded.add("vector_unavailable");
+      }
+    } else {
+      degraded.add("vector_unavailable");
+    }
+
+    const filter: PassageSearchFilter = {
+      orgId: input.orgId,
+      spaceIds: acl.allowedSpaceIds,
+      deniedDocumentIds: acl.deniedDocumentIds,
+      subjectIds: [input.aclSubject.id],
+      query,
+      limit: clamp(topK * 4, MIN_CANDIDATES, MAX_CANDIDATES),
+      profileId: embedding?.profileId ?? null,
+    };
+
+    const retrievers: Array<{ name: "keyword" | "vector"; run: () => Promise<PassageHit[]> }> = [
+      { name: "keyword", run: () => this.deps.search.keyword(filter) },
+    ];
+    if (embedding !== null) {
+      const vector = embedding.vector;
+      retrievers.push({ name: "vector", run: () => this.deps.search.vector(filter, vector) });
+    }
+
+    const settled = await Promise.allSettled(retrievers.map((retriever) => retriever.run()));
+    const hitsById = new Map<number, PassageHit>();
+    const rankings: number[][] = [];
+    let failures = 0;
+    settled.forEach((result) => {
+      if (result.status === "rejected") {
+        failures += 1;
+        return;
+      }
+      const hits = result.value;
+      if (hits.length === 0) {
+        return;
+      }
+      for (const hit of hits) {
+        hitsById.set(hit.chunkId, hit);
+      }
+      rankings.push(hits.map((hit) => hit.chunkId));
+    });
+    if (failures === retrievers.length) {
+      throw new AppError(
+        "retrievers_unavailable",
+        503,
+        "all_retrievers_failed",
+        { failures },
+      );
+    }
+    if (failures > 0) {
+      degraded.add("timeout_partial");
+    }
+    if (rankings.length === 0) {
+      return this.output(degraded, [], started);
+    }
+
+    let candidates = this.aggregate(fuseRankings(rankings), hitsById);
+    candidates = await this.dropUnreadableTruncated(candidates, input);
+    if (candidates.length === 0) {
+      return this.output(degraded, [], started);
+    }
+
+    const reranked = await this.rerank(input.orgId, query, candidates, degraded);
+    const ordered = reranked.sort(compareItems).slice(0, topK);
+    const evidence: Map<number, RetrievalEvidenceRef[]> =
+      input.includeEvidence === false
+        ? new Map()
+        : await this.deps.evidence.byPassages({
+            orgId: input.orgId,
+            passageIds: ordered.map((item) => item.passageId),
+          });
+
+    const items: RetrievalItem[] = ordered.map((item) =>
+      toPublicItem(item, evidence.get(item.passageId) ?? []),
+    );
+    return this.output(degraded, items, started);
+  }
+
+  private aggregate(
+    fused: ReturnType<typeof fuseRankings>,
+    hitsById: Map<number, PassageHit>,
+  ): RankedItem[] {
+    const seen = new Set<number>();
+    const items: RankedItem[] = [];
+    for (const rank of fused) {
+      const hit = hitsById.get(rank.chunkId);
+      if (hit === undefined || seen.has(hit.passageId)) {
+        continue;
+      }
+      seen.add(hit.passageId);
+      items.push(itemOf(hit, rank.score));
+    }
+    return items;
+  }
+
+  /** Only `acl_truncated` candidates need the per-document fallback; fail closed. */
+  private async dropUnreadableTruncated(
+    items: RankedItem[],
+    input: RetrievalInput,
+  ): Promise<RankedItem[]> {
+    const truncated = items.filter((item) => item.truncated);
+    if (truncated.length === 0) {
+      return items;
+    }
+    let readable = new Set<number>();
+    try {
+      readable = await this.deps.acl.canReadDocuments({
+        subject: { orgId: input.orgId, ...input.aclSubject },
+        documents: truncated.map((item) => ({
+          documentId: item.documentId,
+          spaceId: item.spaceId,
+        })),
+      });
+    } catch {
+      readable = new Set();
+    }
+    return items.filter((item) => !item.truncated || readable.has(item.documentId));
+  }
+
+  private async rerank(
+    orgId: number,
+    query: string,
+    items: RankedItem[],
+    degraded: Set<RetrievalDegradation>,
+  ): Promise<RankedItem[]> {
+    const pool = items.slice(0, RERANK_CANDIDATES);
+    const tail = items.slice(RERANK_CANDIDATES);
+    let results: Array<{ index: number; score: number }> | null = null;
+    try {
+      results = await this.deps.reranker.rerank({
+        orgId,
+        query,
+        documents: pool.map((item) => item.content),
+      });
+    } catch {
+      results = null;
+    }
+    if (results === null) {
+      degraded.add("rerank_unavailable");
+      return items;
+    }
+    const scores = new Map<number, number>();
+    for (const result of results) {
+      if (result.index >= 0 && result.index < pool.length) {
+        scores.set(result.index, result.score);
+      }
+    }
+    const reranked = pool.map((item, index) => {
+      const score = scores.get(index) ?? null;
+      return {
+        ...item,
+        rerank: score,
+        scores: { ...item.scores, rerank: score, final: score ?? item.scores.recall },
+      };
+    });
+    return [...reranked, ...tail];
+  }
+
+  private output(
+    degraded: Set<RetrievalDegradation>,
+    items: RetrievalItem[],
+    started: number,
+  ): RetrievalOutput {
+    return {
+      mode: "fast",
+      degraded: [...degraded],
+      tookMs: this.now().getTime() - started,
+      items,
+    };
+  }
+}
+
+/** Internal item adds the transient truncation flag used by the ACL fallback. */
+interface RankedItem extends RetrievalItem {
+  truncated: boolean;
+  rerank: number | null;
+}
+
+function itemOf(hit: PassageHit, recall: number): RankedItem {
+  return {
+    passageId: hit.passageId,
+    passagePublicId: hit.passagePublicId,
+    documentId: hit.documentId,
+    documentPublicId: hit.documentPublicId,
+    documentVersionId: hit.documentVersionId,
+    documentVersionPublicId: hit.documentVersionPublicId,
+    spaceId: hit.spaceId,
+    content: hit.content,
+    contentType: hit.contentType,
+    ...(hit.createdAt === undefined ? {} : { createdAt: hit.createdAt }),
+    ...(hit.tokenCount === undefined ? {} : { tokenCount: hit.tokenCount }),
+    pageStart: hit.pageStart,
+    pageEnd: hit.pageEnd,
+    scores: { recall, rerank: null, final: recall },
+    evidence: [],
+    truncated: hit.aclTruncated,
+    rerank: null,
+  };
+}
+
+function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): RetrievalItem {
+  const {
+    passageId,
+    passagePublicId,
+    documentId,
+    documentPublicId,
+    documentVersionId,
+    documentVersionPublicId,
+    spaceId,
+    content,
+    contentType,
+    createdAt,
+    tokenCount,
+    pageStart,
+    pageEnd,
+    scores,
+  } = item;
+  return {
+    passageId,
+    passagePublicId,
+    documentId,
+    documentPublicId,
+    documentVersionId,
+    documentVersionPublicId,
+    spaceId,
+    content,
+    contentType,
+    ...(createdAt === undefined ? {} : { createdAt }),
+    ...(tokenCount === undefined ? {} : { tokenCount }),
+    pageStart,
+    pageEnd,
+    scores,
+    evidence,
+  };
+}
+
+function compareItems(a: RankedItem, b: RankedItem): number {
+  if (a.rerank !== null && b.rerank !== null) {
+    if (a.rerank !== b.rerank) {
+      return b.rerank - a.rerank;
+    }
+  } else if (a.rerank !== null) {
+    return -1;
+  } else if (b.rerank !== null) {
+    return 1;
+  }
+  if (a.scores.recall !== b.scores.recall) {
+    return b.scores.recall - a.scores.recall;
+  }
+  return a.passageId - b.passageId;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}

@@ -67,3 +67,97 @@ export const splitBody = z.strictObject({
   names: z.array(z.string().min(1).max(200)).min(1).max(50),
   reason: z.string().min(1).max(2000),
 });
+
+/** Graph vocabulary: tag = ontology class, edge = ontology relation. */
+const vocabularyName = z.string().min(1).max(64);
+const description = z.string().max(2000);
+
+export const graphPropertyBody = z.strictObject({
+  name: vocabularyName,
+  type: z.enum(["string", "number", "time", "bool"]),
+  required: z.boolean().optional(),
+});
+
+export const createTagBody = z.strictObject({
+  name: vocabularyName,
+  description: description.optional(),
+  properties: z.array(graphPropertyBody).max(50).optional(),
+});
+
+export const updateTagBody = z.strictObject({
+  name: vocabularyName.optional(),
+  description: description.optional(),
+  properties: z.array(graphPropertyBody).max(50).optional(),
+});
+
+export const createEdgeBody = z.strictObject({
+  name: vocabularyName,
+  source_tag_id: z.number().int().positive().nullish(),
+  target_tag_id: z.number().int().positive().nullish(),
+});
+
+export const updateEdgeBody = z.strictObject({
+  source_tag_id: z.number().int().positive().nullish(),
+  target_tag_id: z.number().int().positive().nullish(),
+});
+
+export const graphTemplateBody = z.strictObject({
+  tags: z
+    .array(
+      z.strictObject({
+        name: vocabularyName,
+        description: description.optional(),
+        properties: z.array(graphPropertyBody).max(50).optional(),
+      }),
+    )
+    .max(100),
+  edges: z
+    .array(
+      z.strictObject({
+        name: vocabularyName,
+        source: vocabularyName.optional(),
+        target: vocabularyName.optional(),
+      }),
+    )
+    .max(200),
+});
+
+export const createGraphBody = z.strictObject({
+  workspace: z.string().min(1),
+  name: z.string().min(1).max(200),
+  description: description.optional(),
+  template: graphTemplateBody.optional(),
+});
+
+export const updateGraphBody = z.strictObject({
+  name: z.string().min(1).max(200).optional(),
+  description: description.optional(),
+});
+
+export const graphQueryBody = z.strictObject({
+  start: z.string().min(1),
+  depth: z.number().int().min(1).max(3).optional(),
+  direction: z.enum(["out", "in", "both"]).optional(),
+  edge_type_id: z.number().int().positive().nullish(),
+  as_of: timestamp.optional(),
+  limit: z.number().int().min(1).max(500).optional(),
+});
+
+export const createNodeBody = z.strictObject({
+  tag_id: z.number().int().positive(),
+  name: z.string().min(1).max(200),
+  properties: z.record(z.string(), z.unknown()).optional(),
+  visibility: visibilityInput,
+  confidence: confidenceInput,
+});
+
+export const createGraphRelationBody = z.strictObject({
+  type_id: z.number().int().positive(),
+  subject: z.string().min(1),
+  object: z.string().min(1),
+  properties: z.record(z.string(), z.unknown()).optional(),
+  valid_from: timestamp.optional(),
+  valid_to: timestamp.nullish(),
+  visibility: visibilityInput,
+  confidence: confidenceInput,
+});

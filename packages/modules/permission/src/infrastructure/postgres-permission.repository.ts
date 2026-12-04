@@ -155,7 +155,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
         and rb.subject_type = ${subjectType}
         and rb.subject_id = ${subjectId}
         and rb.space_id in (0, ${spaceId})
-        and rp.action = ${action}
+        and (rp.action = ${action} or rp.action = '*')
         and rp.resource_type in ('*', ${resourceType})
       limit 1
     `.execute(this.db);

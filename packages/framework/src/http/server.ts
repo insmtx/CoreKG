@@ -29,6 +29,14 @@ export interface ServerDeps {
   logger?: Logger;
 }
 
+export type HealthCheck = () => Promise<Record<string, unknown>>;
+
+declare module "fastify" {
+  interface FastifyInstance {
+    healthChecks: HealthCheck[];
+  }
+}
+
 export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
   const logger =
     deps.logger ??
@@ -37,6 +45,7 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
     loggerInstance: logger,
     logController: new LogController({ disableRequestLogging: true }),
   });
+  app.decorate("healthChecks", [] as HealthCheck[]);
 
   app.addHook("onRequest", async (request, reply) => {
     const traceId = activeTraceId() ?? incomingHeader(request.headers[TRACE_HEADER]) ?? createTraceId();
@@ -88,6 +97,10 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
       if (error.status === 403) {
         recordPermissionDenied();
       }
+      const retryAfter = error.details?.["retry_after"];
+      if (typeof retryAfter === "number") {
+        reply.header("retry-after", String(Math.max(1, Math.ceil(retryAfter))));
+      }
       request.log.warn({ err: error, traceId }, "request failed");
       reply.status(error.status).send(toApiError(error, traceId));
       return;
@@ -115,7 +128,18 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
     reply.status(404).send({ code: "not_found", message: "route not found", trace_id: traceId });
   });
 
-  app.get("/healthz", async () => ({ status: "ok", service: config.service }));
+  app.get("/healthz", async () => {
+    const result: Record<string, unknown> = { status: "ok", service: config.service };
+    for (const check of app.healthChecks) {
+      try {
+        Object.assign(result, await check());
+      } catch (error) {
+        result.status = "error";
+        result.reason = error instanceof Error ? error.message : String(error);
+      }
+    }
+    return result;
+  });
 
   return app;
 }

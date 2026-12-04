@@ -1,0 +1,73 @@
+import multipart from "@fastify/multipart";
+import {
+  PostgresOutboxWriter,
+  type Db,
+  type ModuleDefinition,
+  type ObjectStoragePort,
+} from "@corekg/framework";
+import { DocumentService } from "./application/document-service.js";
+import type { ParseEnqueuer } from "./application/ports.js";
+import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
+import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
+import { registerExcelRoutes } from "./interfaces/excel.routes.js";
+import {
+  registerDocumentRoutes,
+  type AuthorizerLike,
+  type DocumentAuthenticator,
+  type SpaceDirectoryLike,
+} from "./interfaces/document.routes.js";
+
+const DEFAULT_UPLOAD_MAX_BYTES = 1024 * 1024 * 1024;
+
+export interface DocumentModuleDeps {
+  storage: ObjectStoragePort;
+  authenticator: DocumentAuthenticator | ((db: Db) => DocumentAuthenticator);
+  spaces: SpaceDirectoryLike | ((db: Db) => SpaceDirectoryLike);
+  authorizer: AuthorizerLike | ((db: Db) => AuthorizerLike);
+  parseQueue?: ParseEnqueuer | ((db: Db) => ParseEnqueuer);
+  env?: NodeJS.ProcessEnv;
+}
+
+function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
+  return typeof value === "function" ? (value as (db: Db) => T)(db) : value;
+}
+
+export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition {
+  return {
+    name: "document",
+    register(app, context) {
+      if (context.db === undefined) {
+        context.logger.warn("document module skipped: DATABASE_URL is not set");
+        return;
+      }
+      const env = deps.env ?? process.env;
+      const maxBytes = Number(env.UPLOAD_MAX_BYTES);
+      const fileSize =
+        Number.isSafeInteger(maxBytes) && maxBytes > 0 ? maxBytes : DEFAULT_UPLOAD_MAX_BYTES;
+      app.register(multipart, { limits: { fileSize, files: 1, fields: 10 } });
+
+      const service = new DocumentService({
+        db: context.db,
+        repository: new PostgresDocumentRepository(context.db),
+        storage: deps.storage,
+        outbox: new PostgresOutboxWriter(),
+        parseQueue:
+          deps.parseQueue === undefined
+            ? { enqueue: async () => {} }
+            : resolve(deps.parseQueue, context.db),
+        excel: new PostgresExcelRepository(context.db),
+      });
+      const authenticator = resolve(deps.authenticator, context.db);
+      const spaces = resolve(deps.spaces, context.db);
+      const authorizer = resolve(deps.authorizer, context.db);
+      registerDocumentRoutes(app, { service, authenticator, spaces, authorizer });
+      registerExcelRoutes(app, {
+        service,
+        sheets: new PostgresExcelRepository(context.db),
+        authenticator,
+        spaces,
+        authorizer,
+      });
+    },
+  };
+}

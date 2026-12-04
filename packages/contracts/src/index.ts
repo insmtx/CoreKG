@@ -3,6 +3,44 @@ export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";
 export type {
+  ExcelAskRequest,
+  ExcelAskResponse,
+  ExcelColumnResponse,
+  ExcelRowsResponse,
+  ExcelSheetListResponse,
+  ExcelSheetResponse,
+} from "./api/excel.js";
+export type {
+  CreateSourceRequest,
+  DbRowsResponse,
+  DbTableListResponse,
+  DbTableResponse,
+  SourceListResponse,
+  SourceResponse,
+  SourceStatus,
+  SourceType,
+  SyncMode,
+  SyncRecordResponse,
+  SyncResult,
+  SyncStartResponse,
+  UpdateSourceRequest,
+} from "./api/sources.js";
+export type {
+  ContentKind,
+  DocumentDetailResponse,
+  DocumentListResponse,
+  DocumentResponse,
+  DocumentStatus,
+  DocumentTreeItemResponse,
+  DocumentTreeResponse,
+  DocumentUploadResponse,
+  DocumentVersionResponse,
+  IndexStatus,
+  ParseStatus,
+  PreviewUrlResponse,
+  VersionStatus,
+} from "./api/documents.js";
+export type {
   BootstrapRequest,
   BootstrapStatusResponse,
   ChooseUinRequest,
@@ -26,4 +64,68 @@ export type {
   UinSummary,
   UserSummary,
 } from "./api/auth.js";
-export type { IntegrationEvent } from "./events/index.js";
+export {
+  chatAskSchema,
+  chatCompletionSchema,
+  chatFeedbackSchema,
+  chatModeSchema,
+  chatSessionCreateSchema,
+  chatSessionPatchSchema,
+} from "./api/chat.js";
+export type {
+  ChatAskRequest,
+  ChatAskResponse,
+  ChatCompletionRequest,
+  ChatCompletionResponse,
+  ChatFavoriteListResponse,
+  ChatFeedbackRequest,
+  ChatFeedbackResponse,
+  ChatMessageListResponse,
+  ChatSessionListResponse,
+  ChatSessionPatchRequest,
+  ChatMessageResponse,
+  ChatReferenceResponse,
+  ChatSessionCreateRequest,
+  ChatSessionResponse,
+} from "./api/chat.js";
+export {
+  contextResolveSchema,
+  contextTaskSchema,
+} from "./api/context.js";
+export type {
+  ContextEvidenceResponse,
+  ContextItemResponse,
+  ContextResolveRequest,
+  ContextResolveResponse,
+} from "./api/context.js";
+export {
+  retrievalQuerySchema,
+  internalRetrievalQuerySchema,
+} from "./api/retrieval.js";
+export type {
+  InternalRetrievalItemResponse,
+  InternalRetrievalQueryRequest,
+  InternalRetrievalQueryResponse,
+  RetrievalDegradationName,
+  RetrievalEvidenceResponse,
+  RetrievalItemResponse,
+  RetrievalQueryRequest,
+  RetrievalQueryResponse,
+  RetrievalScores,
+} from "./api/retrieval.js";
+export {
+  EVENT_TYPES,
+  eventEnvelopeSchema,
+  eventRegistry,
+  eventSamples,
+  internalIdSchema,
+  parseEvent,
+} from "./events/index.js";
+export type { EventEnvelope, EventType } from "./events/index.js";
+export {
+  IR_BLOCK_TYPES,
+  IR_VERSION,
+  documentIrSchema,
+  irBlockSchema,
+} from "./ir/document-ir.js";
+export type { DocumentIr, IrBlock, IrBlockType } from "./ir/document-ir.js";

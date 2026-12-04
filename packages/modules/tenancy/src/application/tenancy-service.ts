@@ -66,9 +66,21 @@ export class TenancyService {
     return unique.map((publicId) => byPublicId.get(publicId) as Id);
   }
 
+  async publicIdsOf(orgId: Id, ids: Id[]): Promise<Map<Id, string>> {
+    const spaces = await this.repo.findSpacesByIds(orgId, ids);
+    return new Map(spaces.map((space) => [space.id, space.publicId]));
+  }
+
   async createSpace(
     orgId: Id,
-    input: { workspacePublicId: string; name: string; type: SpaceType },
+    input: {
+      workspacePublicId: string;
+      name: string;
+      type: SpaceType;
+      description?: string;
+      dataSourceType?: string;
+      dataSourceSubtype?: string;
+    },
   ): Promise<Space> {
     const workspace = await this.requireWorkspace(orgId, input.workspacePublicId);
     return this.repo.createSpace({
@@ -76,7 +88,46 @@ export class TenancyService {
       workspaceId: workspace.id,
       name: input.name,
       type: input.type,
+      ...(input.description === undefined ? {} : { description: input.description }),
+      ...(input.dataSourceType === undefined ? {} : { dataSourceType: input.dataSourceType }),
+      ...(input.dataSourceSubtype === undefined
+        ? {}
+        : { dataSourceSubtype: input.dataSourceSubtype }),
     });
+  }
+
+  async getSpace(orgId: Id, publicId: string): Promise<Space> {
+    const space = await this.repo.findSpaceByPublicId(orgId, publicId);
+    if (space === undefined) {
+      throw new AppError("not_found", 404, "space not found");
+    }
+    return space;
+  }
+
+  async updateSpace(
+    orgId: Id,
+    publicId: string,
+    patch: { name?: string; description?: string },
+  ): Promise<Space> {
+    const space = await this.repo.updateSpace(orgId, publicId, patch);
+    if (space === undefined) {
+      throw new AppError("not_found", 404, "space not found");
+    }
+    return space;
+  }
+
+  async archiveSpace(orgId: Id, publicId: string): Promise<void> {
+    const archived = await this.repo.archiveSpace(orgId, publicId);
+    if (!archived) {
+      throw new AppError("not_found", 404, "space not found");
+    }
+  }
+
+  async archiveSpaceById(orgId: Id, spaceId: Id): Promise<void> {
+    const archived = await this.repo.archiveSpaceById(orgId, spaceId);
+    if (!archived) {
+      throw new AppError("not_found", 404, "space not found");
+    }
   }
 
   private async requireWorkspace(orgId: Id, publicId: string): Promise<Workspace> {

@@ -1,0 +1,710 @@
+import { createHash } from "node:crypto";
+import type { EventEnvelope, EventType } from "@corekg/contracts";
+import {
+  AppError,
+  createId,
+  getRequestContext,
+  withTransaction,
+  writeAuditLog,
+} from "@corekg/framework";
+import {
+  canSwitchCurrent,
+  isPurgeable,
+  nextVersionNo,
+  storageKeyOf,
+  type Document,
+  type DocumentNode,
+  type DocumentVersion,
+} from "../domain/document.js";
+import type { DocumentTreeNode } from "./ports.js";
+import type {
+  CreateDocumentInput,
+  CreateDocumentResult,
+  DocumentServiceDeps,
+  ListDocumentsFilter,
+  VersionUpload,
+} from "./ports.js";
+
+const NOT_FOUND = (): AppError => new AppError("document_not_found", 404, "document_not_found");
+const CONFLICT = (message: string): AppError => new AppError("document_conflict", 409, message);
+const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
+
+export class DocumentService {
+  private readonly now: () => Date;
+
+  constructor(private readonly deps: DocumentServiceDeps) {
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  async create(input: CreateDocumentInput): Promise<CreateDocumentResult> {
+    const existingNode = await this.deps.repository.findNodeByName(
+      input.spaceId,
+      input.parentId,
+      input.title,
+    );
+    if (existingNode !== undefined) {
+      if (existingNode.isDir || existingNode.documentId === null) {
+        throw CONFLICT("node_name_taken");
+      }
+      const document = await this.deps.repository.findDocumentById(existingNode.documentId);
+      if (document === undefined) {
+        throw NOT_FOUND();
+      }
+      return this.addVersionToDocument(document, input);
+    }
+
+    const publicId = createId();
+    const contentHash = sha256(input.body);
+    const key = storageKeyOf({
+      orgId: input.orgId,
+      spaceId: input.spaceId,
+      documentKey: publicId,
+      versionNo: 1,
+      fileName: input.fileName,
+    });
+    const stored = await this.deps.storage.put({
+      key,
+      body: input.body,
+      contentType: input.mimeType,
+    });
+
+    try {
+      const created = await withTransaction(this.deps.db, async (trx) => {
+        const document = await this.deps.repository.createDocument(trx, {
+          publicId,
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          sourceId: input.sourceId ?? null,
+          title: input.title,
+          mimeType: input.mimeType,
+        });
+        const version = await this.deps.repository.createVersion(trx, {
+          publicId: createId(),
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          documentId: document.id,
+          versionNo: 1,
+          contentHash,
+          size: input.body.byteLength,
+          mimeType: input.mimeType,
+          storageUri: stored.uri,
+        });
+        await this.deps.repository.createNode(trx, {
+          publicId: createId(),
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          documentId: document.id,
+          parentId: input.parentId,
+          name: input.title,
+          isDir: false,
+        });
+        await writeAuditLog(trx, {
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          actorId: input.actorId,
+          action: "document.upload",
+          resourceType: "document",
+          resourceId: document.id,
+          after: { title: input.title, version_no: 1, content_hash: contentHash },
+        });
+        await this.appendEvent(trx, "document.uploaded", document, 1, {
+          document_id: String(document.id),
+          version_id: String(version.id),
+          content_hash: contentHash,
+        });
+        return { document, version };
+      });
+      await this.enqueueParse(created.document, created.version, input.fileName);
+      return { ...created, created: true };
+    } catch (error) {
+      // A concurrent first upload of the same name won the unique node index.
+      if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
+        const raced = await this.deps.repository.findNodeByName(
+          input.spaceId,
+          input.parentId,
+          input.title,
+        );
+        if (raced?.documentId !== undefined && raced.documentId !== null) {
+          const document = await this.deps.repository.findDocumentById(raced.documentId);
+          if (document !== undefined) {
+            return this.addVersionToDocument(document, input);
+          }
+        }
+      }
+      throw error;
+    }
+  }
+
+  async addVersion(
+    orgId: number,
+    spaceId: number,
+    documentPublicId: string,
+    input: VersionUpload,
+  ): Promise<CreateDocumentResult> {
+    const document = await this.deps.repository.findDocumentAnyStatus(
+      orgId,
+      spaceId,
+      documentPublicId,
+    );
+    if (document === undefined) {
+      throw NOT_FOUND();
+    }
+    return this.addVersionToDocument(document, input);
+  }
+
+  private async addVersionToDocument(
+    document: Document,
+    input: VersionUpload,
+  ): Promise<CreateDocumentResult> {
+    if (document.status !== "active") {
+      throw CONFLICT("document_deleted");
+    }
+    const contentHash = sha256(input.body);
+    const existing = await this.deps.repository.findVersionByHash(document.id, contentHash);
+    if (existing !== undefined) {
+      return { document, version: existing, created: false };
+    }
+
+    const versions = await this.deps.repository.listVersions(document.id);
+    const versionNo = nextVersionNo(versions.map((version) => version.versionNo));
+    const key = storageKeyOf({
+      orgId: document.orgId,
+      spaceId: document.spaceId,
+      documentKey: document.publicId,
+      versionNo,
+      fileName: input.fileName,
+    });
+    const stored = await this.deps.storage.put({
+      key,
+      body: input.body,
+      contentType: input.mimeType,
+    });
+
+    try {
+      const created = await withTransaction(this.deps.db, async (trx) => {
+        const version = await this.deps.repository.createVersion(trx, {
+          publicId: createId(),
+          orgId: document.orgId,
+          spaceId: document.spaceId,
+          documentId: document.id,
+          versionNo,
+          contentHash,
+          size: input.body.byteLength,
+          mimeType: input.mimeType,
+          storageUri: stored.uri,
+        });
+        await writeAuditLog(trx, {
+          orgId: document.orgId,
+          spaceId: document.spaceId,
+          actorId: input.actorId,
+          action: "document.version_created",
+          resourceType: "document",
+          resourceId: document.id,
+          after: { version_no: versionNo, content_hash: contentHash },
+        });
+        await this.appendEvent(trx, "document.version_created", document, versionNo, {
+          document_id: String(document.id),
+          version_id: String(version.id),
+          version_no: versionNo,
+        });
+        return { document, version };
+      });
+      await this.enqueueParse(created.document, created.version, input.fileName);
+      return { ...created, created: true };
+    } catch (error) {
+      if (uniqueViolation(error, "uk_document_versions_hash")) {
+        const raced = await this.deps.repository.findVersionByHash(document.id, contentHash);
+        if (raced !== undefined) {
+          return { document, version: raced, created: false };
+        }
+      }
+      throw error;
+    }
+  }
+
+  async getByPublicId(orgId: number, publicId: string): Promise<Document> {
+    const document = await this.deps.repository.findDocumentByPublicId(orgId, publicId);
+    if (document === undefined || document.status !== "active") {
+      throw NOT_FOUND();
+    }
+    return document;
+  }
+
+  /** Purge needs the row after soft delete; reads still use `getByPublicId`. */
+  async getAnyStatusByPublicId(orgId: number, publicId: string): Promise<Document> {
+    const document = await this.deps.repository.findDocumentByPublicId(orgId, publicId);
+    if (document === undefined) {
+      throw NOT_FOUND();
+    }
+    return document;
+  }
+
+  async documentPublicIdOf(id: number): Promise<string | null> {
+    const document = await this.deps.repository.findDocumentById(id);
+    return document?.publicId ?? null;
+  }
+
+  async parentPublicIdOf(node: DocumentNode): Promise<string | null> {
+    if (node.parentId === null) {
+      return null;
+    }
+    const parent = await this.deps.repository.findNodeById(node.parentId);
+    return parent?.publicId ?? null;
+  }
+
+  async nodeByPublicId(orgId: number, publicId: string): Promise<DocumentNode> {
+    const node = await this.deps.repository.findNodeByPublicId(orgId, publicId);
+    if (node === undefined) {
+      throw NOT_FOUND();
+    }
+    return node;
+  }
+
+  async resolveParentId(
+    orgId: number,
+    spaceId: number,
+    parentPublicId?: string | undefined,
+  ): Promise<number | null> {
+    if (parentPublicId === undefined || parentPublicId === "") {
+      return null;
+    }
+    const parent = await this.deps.repository.findNode(orgId, spaceId, parentPublicId);
+    if (parent === undefined || !parent.isDir) {
+      throw NOT_FOUND();
+    }
+    return parent.id;
+  }
+
+  /** Short-lived read URL for one version; the caller has already been authorized. */
+  async previewUrl(
+    orgId: number,
+    publicId: string,
+    versionNo: number,
+    expiresSeconds: number,
+  ): Promise<string> {
+    const document = await this.getByPublicId(orgId, publicId);
+    const version = await this.deps.repository.findVersionByNo(document.id, versionNo);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    return this.deps.storage.signedUrl(
+      this.deps.storage.keyOf(version.storageUri),
+      expiresSeconds,
+    );
+  }
+
+  async get(orgId: number, spaceId: number, publicId: string): Promise<Document> {
+    const document = await this.deps.repository.findDocumentAnyStatus(orgId, spaceId, publicId);
+    if (document === undefined || document.status !== "active") {
+      throw NOT_FOUND();
+    }
+    return document;
+  }
+
+  async list(spaceId: number, filter: ListDocumentsFilter): Promise<Document[]> {
+    return this.deps.repository.listDocuments(spaceId, filter);
+  }
+
+  async versions(orgId: number, spaceId: number, publicId: string): Promise<DocumentVersion[]> {
+    const document = await this.get(orgId, spaceId, publicId);
+    return this.deps.repository.listVersions(document.id);
+  }
+
+  /** Indexing progress is written by the passage module through this use case. */
+  async setIndexStatus(input: {
+    versionId: number;
+    status: "indexing" | "indexed" | "failed";
+    error?: string;
+  }): Promise<void> {
+    await this.deps.repository.setIndexStatus(
+      input.versionId,
+      input.status,
+      input.error ?? "",
+    );
+  }
+
+  async switchCurrent(
+    orgId: number,
+    spaceId: number,
+    actorId: number,
+    documentPublicId: string,
+    versionNo: number,
+  ): Promise<{ document: Document; previousVersionId: number | null }> {
+    const document = await this.get(orgId, spaceId, documentPublicId);
+    const version = await this.deps.repository.findVersionByNo(document.id, versionNo);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    const { previousVersionId } = await this.switchCurrentVersion({
+      orgId,
+      spaceId,
+      actorId,
+      documentId: document.id,
+      versionId: version.id,
+      embeddingProfileId: null,
+    });
+    return { document, previousVersionId };
+  }
+
+  /**
+   * Points the document at an indexed version and emits `index.switched`.
+   * Internal callers (indexing) use this directly; HTTP callers go via `switchCurrent`.
+   */
+  async switchCurrentVersion(input: {
+    orgId: number;
+    spaceId: number;
+    actorId: number;
+    documentId: number;
+    versionId: number;
+    embeddingProfileId: number | null;
+  }): Promise<{ previousVersionId: number | null }> {
+    const document = await this.deps.repository.findDocumentById(input.documentId);
+    if (
+      document === undefined ||
+      document.orgId !== input.orgId ||
+      document.spaceId !== input.spaceId
+    ) {
+      throw NOT_FOUND();
+    }
+    const version = await this.deps.repository.findVersionById(input.versionId);
+    if (version === undefined || version.documentId !== document.id) {
+      throw NOT_FOUND();
+    }
+    if (!canSwitchCurrent(version)) {
+      throw CONFLICT("version_not_indexed");
+    }
+    return withTransaction(this.deps.db, async (trx) => {
+      const previous = await this.deps.repository.setCurrentVersion(
+        trx,
+        document.id,
+        version.id,
+      );
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        spaceId: input.spaceId,
+        actorId: input.actorId,
+        action: "version.switch",
+        resourceType: "document",
+        resourceId: document.id,
+        before: { current_version_id: previous.previousVersionId },
+        after: { current_version_id: version.id },
+      });
+      await this.appendEvent(trx, "index.switched", document, version.versionNo, {
+        document_id: String(document.id),
+        from_version_id:
+          previous.previousVersionId === null ? null : String(previous.previousVersionId),
+        to_version_id: String(version.id),
+        embedding_profile_id:
+          input.embeddingProfileId === null ? null : String(input.embeddingProfileId),
+      });
+      return previous;
+    });
+  }
+
+  async softDelete(
+    orgId: number,
+    spaceId: number,
+    actorId: number,
+    publicId: string,
+  ): Promise<void> {
+    const document = await this.deps.repository.findDocumentAnyStatus(orgId, spaceId, publicId);
+    if (document === undefined) {
+      throw NOT_FOUND();
+    }
+    if (document.status === "deleted") {
+      return;
+    }
+    await withTransaction(this.deps.db, async (trx) => {
+      await this.deps.repository.markDeleted(trx, document.id, this.now());
+      const invalidated = await this.deps.repository.invalidateEvidences(trx, document.id);
+      await writeAuditLog(trx, {
+        orgId,
+        spaceId,
+        actorId,
+        action: "document.delete",
+        resourceType: "document",
+        resourceId: document.id,
+        before: { status: "active" },
+        after: { status: "deleted", invalidated_evidences: invalidated },
+      });
+      await this.appendEvent(trx, "document.deleted", document, 0, {
+        document_id: String(document.id),
+      });
+    });
+  }
+
+  async purge(input: {
+    orgId: number;
+    spaceId: number;
+    actorId: number;
+    publicId: string;
+    reason?: string;
+    force?: boolean;
+  }): Promise<void> {
+    const document = await this.deps.repository.findDocumentAnyStatus(
+      input.orgId,
+      input.spaceId,
+      input.publicId,
+    );
+    if (document === undefined) {
+      throw NOT_FOUND();
+    }
+    if (document.status !== "deleted") {
+      throw CONFLICT("document_not_deleted");
+    }
+    const reason = input.reason?.trim() ?? "";
+    if (input.force === true && reason === "") {
+      throw INVALID("reason_required");
+    }
+    if (input.force !== true && !isPurgeable(document.deletedAt, this.now())) {
+      throw CONFLICT("purge_too_soon");
+    }
+    const storageUris = await this.deps.repository.storageUris(document.id);
+    await withTransaction(this.deps.db, async (trx) => {
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        spaceId: input.spaceId,
+        actorId: input.actorId,
+        action: "document.purge",
+        resourceType: "document",
+        resourceId: document.id,
+        before: { status: "deleted", storage_uris: storageUris, force: input.force === true },
+        after: { status: "purged", reason },
+      });
+      await this.deps.excel?.purgeDocument(trx, document.id);
+      await this.deps.repository.purge(trx, document.id);
+      await this.appendEvent(trx, "document.purged", document, 0, {
+        document_id: String(document.id),
+        reason: reason === "" ? "retention_expired" : reason,
+      });
+    });
+  }
+
+  async tree(
+    orgId: number,
+    spaceId: number,
+    parentPublicId?: string,
+  ): Promise<DocumentTreeNode[]> {
+    let parentId: number | null = null;
+    if (parentPublicId !== undefined && parentPublicId !== "") {
+      const parent = await this.deps.repository.findNode(orgId, spaceId, parentPublicId);
+      if (parent === undefined || !parent.isDir) {
+        throw NOT_FOUND();
+      }
+      parentId = parent.id;
+    }
+    return this.deps.repository.tree(spaceId, parentId);
+  }
+
+  async createNode(input: {
+    orgId: number;
+    spaceId: number;
+    actorId: number;
+    parentPublicId?: string;
+    name: string;
+    isDir: boolean;
+    sort?: number;
+  }): Promise<DocumentNode> {
+    let parentId: number | null = null;
+    if (input.parentPublicId !== undefined && input.parentPublicId !== "") {
+      const parent = await this.deps.repository.findNode(
+        input.orgId,
+        input.spaceId,
+        input.parentPublicId,
+      );
+      if (parent === undefined || !parent.isDir) {
+        throw NOT_FOUND();
+      }
+      parentId = parent.id;
+    }
+    try {
+      return await withTransaction(this.deps.db, async (trx) => {
+        const node = await this.deps.repository.createNode(trx, {
+          publicId: createId(),
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          documentId: null,
+          parentId,
+          name: input.name,
+          isDir: input.isDir,
+          ...(input.sort === undefined ? {} : { sort: input.sort }),
+        });
+        await writeAuditLog(trx, {
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          actorId: input.actorId,
+          action: "node.create",
+          resourceType: "document_node",
+          resourceId: node.id,
+          after: { name: input.name, is_dir: input.isDir },
+        });
+        return node;
+      });
+    } catch (error) {
+      if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
+        throw CONFLICT("node_name_taken");
+      }
+      throw error;
+    }
+  }
+
+  async renameNode(input: {
+    orgId: number;
+    spaceId: number;
+    actorId: number;
+    publicId: string;
+    name: string;
+  }): Promise<DocumentNode> {
+    const node = await this.deps.repository.findNode(input.orgId, input.spaceId, input.publicId);
+    if (node === undefined) {
+      throw NOT_FOUND();
+    }
+    try {
+      return await withTransaction(this.deps.db, async (trx) => {
+        const updated = await this.deps.repository.renameNode(trx, node.id, input.name);
+        await writeAuditLog(trx, {
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          actorId: input.actorId,
+          action: "node.rename",
+          resourceType: "document_node",
+          resourceId: node.id,
+          before: { name: node.name },
+          after: { name: input.name },
+        });
+        return updated;
+      });
+    } catch (error) {
+      if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
+        throw CONFLICT("node_name_taken");
+      }
+      throw error;
+    }
+  }
+
+  async moveNode(input: {
+    orgId: number;
+    spaceId: number;
+    actorId: number;
+    publicId: string;
+    parentPublicId?: string | null;
+  }): Promise<DocumentNode> {
+    const node = await this.deps.repository.findNode(input.orgId, input.spaceId, input.publicId);
+    if (node === undefined) {
+      throw NOT_FOUND();
+    }
+    let parentId: number | null = null;
+    if (input.parentPublicId !== undefined && input.parentPublicId !== null) {
+      const parent = await this.deps.repository.findNode(
+        input.orgId,
+        input.spaceId,
+        input.parentPublicId,
+      );
+      if (parent === undefined || !parent.isDir) {
+        throw NOT_FOUND();
+      }
+      parentId = parent.id;
+      if (
+        parentId === node.id ||
+        (await this.deps.repository.isDescendant(input.spaceId, node.id, parentId))
+      ) {
+        throw CONFLICT("node_cycle");
+      }
+    }
+    try {
+      return await withTransaction(this.deps.db, async (trx) => {
+        const updated = await this.deps.repository.moveNode(trx, node.id, parentId);
+        await writeAuditLog(trx, {
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          actorId: input.actorId,
+          action: "node.move",
+          resourceType: "document_node",
+          resourceId: node.id,
+          before: { parent_id: node.parentId },
+          after: { parent_id: parentId },
+        });
+        return updated;
+      });
+    } catch (error) {
+      if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
+        throw CONFLICT("node_name_taken");
+      }
+      throw error;
+    }
+  }
+
+  async deleteNode(input: {
+    orgId: number;
+    spaceId: number;
+    actorId: number;
+    publicId: string;
+  }): Promise<void> {
+    const node = await this.deps.repository.findNode(input.orgId, input.spaceId, input.publicId);
+    if (node === undefined) {
+      throw NOT_FOUND();
+    }
+    await withTransaction(this.deps.db, async (trx) => {
+      await this.deps.repository.deleteNode(trx, node.id, this.now());
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        spaceId: input.spaceId,
+        actorId: input.actorId,
+        action: "node.delete",
+        resourceType: "document_node",
+        resourceId: node.id,
+        before: { name: node.name, is_dir: node.isDir },
+        after: { status: "deleted" },
+      });
+    });
+  }
+
+  private async enqueueParse(
+    document: Document,
+    version: DocumentVersion,
+    fileName: string,
+  ): Promise<void> {
+    await this.deps.parseQueue.enqueue({
+      orgId: document.orgId,
+      spaceId: document.spaceId,
+      versionId: version.id,
+      mimeType: version.mimeType,
+      fileName,
+    });
+  }
+
+  private async appendEvent(
+    trx: Parameters<DocumentServiceDeps["outbox"]["append"]>[0],
+    eventType: EventType,
+    document: Document,
+    aggregateVersion: number,
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    const event: EventEnvelope = {
+      event_id: createId(),
+      event_type: eventType,
+      event_version: 1,
+      aggregate_type: "document",
+      aggregate_id: String(document.id),
+      aggregate_version: aggregateVersion,
+      org_id: String(document.orgId),
+      space_id: String(document.spaceId),
+      occurred_at: this.now().toISOString(),
+      trace_id: getRequestContext()?.traceId ?? createId(),
+      payload,
+    };
+    await this.deps.outbox.append(trx, event);
+  }
+}
+
+function sha256(body: Buffer): string {
+  return createHash("sha256").update(body).digest("hex");
+}
+
+function uniqueViolation(error: unknown, constraint: string): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const record = error as Record<string, unknown>;
+  return record.code === "23505" && record.constraint === constraint;
+}

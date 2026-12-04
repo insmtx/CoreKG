@@ -1,0 +1,88 @@
+import type { Id } from "@corekg/shared";
+import type { PublishAction, PublishRecord, PublishTarget, ReviewDecision } from "../domain/curation.js";
+
+export interface ReviewCandidate {
+  id: Id;
+  publicId: string;
+  orgId: Id;
+  spaceId: Id;
+  targetType: string;
+  payload: unknown;
+  confidence: number | null;
+  evidenceIds: Id[];
+  status: string;
+}
+
+/** Implemented by extraction; curation never imports its tables. */
+export interface CandidateStore {
+  list(input: {
+    orgId: Id;
+    spaceId: Id;
+    status: string | undefined;
+    limit: number;
+  }): Promise<ReviewCandidate[]>;
+  find(orgId: Id, publicId: string): Promise<ReviewCandidate | undefined>;
+  setStatus(id: Id, status: string): Promise<void>;
+}
+
+export interface GraphRef {
+  id: Id;
+  orgId: Id;
+  spaceId: Id;
+  ontologyId: Id;
+  status: string;
+}
+
+/** Implemented by semantic's graph directory adapter. */
+export interface GraphDirectory {
+  find(orgId: Id, publicId: string): Promise<GraphRef | undefined>;
+}
+
+export type PublishOutcome =
+  | { status: "published"; targetType: "entity" | "relation"; targetId: Id; publicId: string }
+  | { status: "conflict"; existingPublicId: string }
+  | { status: "unsupported"; reason: string };
+
+/** Implemented by semantic's publish writer. */
+export interface PublicationWriter {
+  publish(input: {
+    orgId: Id;
+    spaceId: Id;
+    createdBy: Id;
+    targetType: string;
+    payload: Record<string, unknown>;
+    confidence: number | null;
+  }): Promise<PublishOutcome>;
+  deprecate(input: {
+    orgId: Id;
+    spaceId: Id;
+    targetType: string;
+    targetId: Id;
+  }): Promise<void>;
+}
+
+export interface NewPublishRecord {
+  orgId: Id;
+  spaceId: Id;
+  targetType: PublishTarget;
+  targetId: Id;
+  targetPublicId: string;
+  version: number;
+  action: PublishAction;
+  publishedBy: Id;
+  evidenceIds: Id[];
+  reason: string;
+}
+
+export interface CurationRepository {
+  decide(input: {
+    orgId: Id;
+    spaceId: Id;
+    candidateId: Id;
+    decision: ReviewDecision;
+    reason: string;
+    decidedBy: Id;
+  }): Promise<void>;
+  insertPublishRecord(input: NewPublishRecord): Promise<void>;
+  listPublishRecords(input: { orgId: Id; spaceId: Id; limit: number }): Promise<PublishRecord[]>;
+}

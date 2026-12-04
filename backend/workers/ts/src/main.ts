@@ -1,0 +1,77 @@
+import { existsSync } from "node:fs";
+import { hostname } from "node:os";
+import { join } from "node:path";
+import {
+  ConsumerRegistry,
+  JobRuntime,
+  OutboxPublisher,
+  PostgresJobQueue,
+  createDb,
+  destroyDb,
+  loadServerConfig,
+  runMigrations,
+} from "@corekg/framework";
+import { createWorkerComponents } from "./handlers.js";
+
+const config = loadServerConfig("workers");
+if (config.databaseUrl === undefined) {
+  throw new Error("DATABASE_URL is required for the worker");
+}
+
+const db = createDb(config.databaseUrl);
+const migrationsDir =
+  config.migrationsDir ?? join(import.meta.dirname, "../../../../database/migrations");
+if (existsSync(migrationsDir)) {
+  await runMigrations(db, migrationsDir);
+}
+
+const components = createWorkerComponents(db);
+components.start();
+const handlers = components.handlers;
+const queues = (process.env.JOB_QUEUES ?? "default")
+  .split(",")
+  .map((queue) => queue.trim())
+  .filter(Boolean);
+const runtime = new JobRuntime({
+  queue: new PostgresJobQueue(db),
+  workerId: `${hostname()}-${process.pid}`,
+  queues,
+  handlers,
+  concurrency: Number(process.env.JOB_CONCURRENCY ?? 2),
+  onError: (error) => console.error("job runtime error", error),
+});
+if (Object.keys(handlers).length > 0) {
+  runtime.start();
+}
+
+const registry = new ConsumerRegistry();
+components.registerConsumers(registry);
+const publisher = new OutboxPublisher({
+  db,
+  registry,
+  onError: (error) => console.error("outbox publisher error", error),
+});
+if (registry.size > 0) {
+  publisher.start();
+}
+
+let closing = false;
+async function shutdown(): Promise<void> {
+  if (closing) {
+    return;
+  }
+  closing = true;
+  await runtime.stop();
+  await publisher.stop();
+  await components.close();
+  await destroyDb(db);
+}
+
+process.once("SIGTERM", () => {
+  void shutdown().finally(() => process.exit(0));
+});
+process.once("SIGINT", () => {
+  void shutdown().finally(() => process.exit(0));
+});
+
+console.log(`workers started: queues=${queues.join(",")} handlers=${Object.keys(handlers).length}`);

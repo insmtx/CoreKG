@@ -3,13 +3,19 @@ packages:
   - packages/modules/*
   - backend/*
   - backend/cli/*
+  - backend/workers/*
   - frontend/*
-
-allowBuilds:
-  protobufjs: false
 
 minimumReleaseAgeExclude:
   - '@opentelemetry/instrumentation-pg@0.79.1'
 
-onlyBuiltDependencies:
-  - esbuild
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': true
+  canvas: false
+  esbuild: true
+  protobufjs: false
+
+overrides:
+  '@types/react': 18.3.20
+  '@types/react-dom': 18.3.6

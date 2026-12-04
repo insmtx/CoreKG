@@ -1,0 +1,158 @@
+import { sql } from "kysely";
+import { expect, it } from "vitest";
+import type { Db } from "@corekg/framework";
+import { EntityService } from "../../src/application/entity-service.js";
+import { OntologyService } from "../../src/application/ontology-service.js";
+import { RelationService } from "../../src/application/relation-service.js";
+import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
+import { PostgresGraphQueryRepository } from "../../src/infrastructure/postgres-graph-query.repository.js";
+import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
+import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
+import { createSpace } from "../support/fixtures.js";
+import { describeDb, useTestDb } from "../support/db.js";
+
+async function publish(db: Db, table: "entities" | "relations", ids: number[]): Promise<void> {
+  await sql`update ${sql.table(table)} set status = 'published' where id = any(${ids}::bigint[])`.execute(
+    db,
+  );
+}
+
+async function seedChain(db: Db) {
+  const f = await createSpace(db);
+  const ontology = new OntologyService(new PostgresOntologyRepository(db));
+  const entities = new EntityService(new PostgresEntityRepository(db), ontology);
+  const relations = new RelationService(
+    new PostgresRelationRepository(db),
+    new PostgresEntityRepository(db),
+    ontology,
+  );
+  const alice = await entities.create({
+    orgId: f.orgId,
+    spaceId: f.spaceId,
+    class: "Person",
+    name: "Alice",
+    createdBy: f.userId,
+  });
+  const acme = await entities.create({
+    orgId: f.orgId,
+    spaceId: f.spaceId,
+    class: "Organization",
+    name: "Acme",
+    createdBy: f.userId,
+  });
+  const widget = await entities.create({
+    orgId: f.orgId,
+    spaceId: f.spaceId,
+    class: "Product",
+    name: "Widget",
+    createdBy: f.userId,
+  });
+  const worked = await relations.create({
+    orgId: f.orgId,
+    spaceId: f.spaceId,
+    subjectId: alice.id,
+    relationType: "EMPLOYED_BY",
+    objectId: acme.id,
+    validFrom: new Date("2026-01-01T00:00:00Z"),
+    validTo: new Date("2026-02-01T00:00:00Z"),
+    createdBy: f.userId,
+  });
+  const owns = await relations.create({
+    orgId: f.orgId,
+    spaceId: f.spaceId,
+    subjectId: acme.id,
+    relationType: "OWNS",
+    objectId: widget.id,
+    validFrom: new Date("2026-01-01T00:00:00Z"),
+    createdBy: f.userId,
+  });
+  await publish(db, "entities", [alice.id, acme.id, widget.id]);
+  await publish(db, "relations", [worked.id, owns.id]);
+  return { f, alice, acme, widget, ontology };
+}
+
+describeDb("graph query", () => {
+  const getDb = useTestDb();
+
+  it("walks two hops and stops at the requested depth", async () => {
+    const db = getDb();
+    const { f, alice, acme, widget } = await seedChain(db);
+    const query = new PostgresGraphQueryRepository(db);
+
+    const one = await query.neighbors({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      nodeId: alice.id,
+      depth: 1,
+      direction: "both",
+      edgeTypeId: null,
+      asOf: null,
+      limit: 200,
+    });
+    expect(new Set(one.nodes.map((node) => node.publicId))).toEqual(
+      new Set([alice.publicId, acme.publicId]),
+    );
+
+    const two = await query.neighbors({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      nodeId: alice.id,
+      depth: 2,
+      direction: "out",
+      edgeTypeId: null,
+      asOf: null,
+      limit: 200,
+    });
+    expect(new Set(two.nodes.map((node) => node.publicId))).toEqual(
+      new Set([alice.publicId, acme.publicId, widget.publicId]),
+    );
+  });
+
+  it("drops edges outside the as_of window", async () => {
+    const db = getDb();
+    const { f, alice, widget } = await seedChain(db);
+    const query = new PostgresGraphQueryRepository(db);
+
+    const at = new Date("2026-02-15T00:00:00Z");
+    const subgraph = await query.neighbors({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      nodeId: alice.id,
+      depth: 2,
+      direction: "out",
+      edgeTypeId: null,
+      asOf: at,
+      limit: 200,
+    });
+    expect(subgraph.nodes.map((node) => node.publicId)).not.toContain(widget.publicId);
+    expect(subgraph.edges).toHaveLength(0);
+  });
+
+  it("filters the node list by tag and never returns another space", async () => {
+    const db = getDb();
+    const { f, alice, ontology } = await seedChain(db);
+    const other = await createSpace(db);
+    const query = new PostgresGraphQueryRepository(db);
+    const personId = await ontology.resolveClass(f.orgId, "Person");
+
+    const filtered = await query.listNodes({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      q: undefined,
+      tagId: personId,
+      cursor: undefined,
+      limit: 50,
+    });
+    expect(filtered.items.map((node) => node.publicId)).toEqual([alice.publicId]);
+
+    const elsewhere = await query.listNodes({
+      orgId: other.orgId,
+      spaceId: other.spaceId,
+      q: undefined,
+      tagId: personId,
+      cursor: undefined,
+      limit: 50,
+    });
+    expect(elsewhere.items).toHaveLength(0);
+  });
+});

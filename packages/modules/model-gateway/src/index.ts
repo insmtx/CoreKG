@@ -1,0 +1,60 @@
+export {
+  createModelGatewayModule,
+  createModelGatewayServices,
+} from "./module.js";
+export type { ModelGatewayModuleDeps, ModelGatewayServices } from "./module.js";
+export { AdminService, requireAdmin } from "./application/admin-service.js";
+export type {
+  AdminServiceOptions,
+  ProfileInput,
+  ProviderInput,
+  QuotaInput,
+} from "./application/admin-service.js";
+export { ModelGatewayService } from "./application/model-gateway-service.js";
+export type {
+  ChatRequest,
+  EmbedRequest,
+  ModelGatewayOptions,
+  ProbeResult,
+  RerankRequest,
+} from "./application/model-gateway-service.js";
+export { UsageService } from "./application/usage-service.js";
+export type { RecordCallInput, UsageServiceOptions } from "./application/usage-service.js";
+export { PostgresModelRepository } from "./infrastructure/postgres-model.repository.js";
+export type {
+  ChatMessage,
+  ChatResult,
+  ChatStreamChunk,
+  ModelDriver,
+  ModelPrincipal,
+  ModelRepository,
+  NewModelCall,
+  ProfileValues,
+  ProviderValues,
+  RankedDocument,
+} from "./application/ports.js";
+export type { ModelAuthenticator } from "./interfaces/authentication.js";
+export {
+  MODEL_SCENES,
+  PROVIDER_TYPES,
+  SECRET_REF_PATTERN,
+  assertProfileDimensions,
+  checkQuota,
+  costOf,
+  isAllowedSecretRef,
+  periodStart,
+} from "./domain/model.js";
+export { isHttpUrl } from "@corekg/framework";
+export type {
+  ModelCall,
+  ModelProfile,
+  ModelProvider,
+  ModelProviderType,
+  ModelQuota,
+  ModelScene,
+  ModelStatus,
+  ModelUsage,
+  QuotaCheck,
+  QuotaLimits,
+  UsageTotals,
+} from "./domain/model.js";
