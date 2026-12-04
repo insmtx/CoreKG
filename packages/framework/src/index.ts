@@ -1,3 +1,39 @@
 export { createServer, startServer } from "./http/server.js";
-export type { ServerConfig } from "./http/server.js";
+export type { AppServer, ServerDeps } from "./http/server.js";
+
+export { loadConfig } from "./config/load-config.js";
+export type { LoadConfigOptions } from "./config/load-config.js";
 export { loadServerConfig } from "./config/server-config.js";
+export type { ServerConfig } from "./config/server-config.js";
+
+export { createLogger } from "./logging/logger.js";
+export type { LoggerOptions } from "./logging/logger.js";
+
+export {
+  createTraceId,
+  enterRequestContext,
+  getRequestContext,
+  requireRequestContext,
+  runWithRequestContext,
+} from "./context/request-context.js";
+export type { RequestContext } from "./context/request-context.js";
+
+export { AppError, toApiError } from "./errors/app-error.js";
+export type { ApiErrorBody } from "./errors/app-error.js";
+
+export { createId, isPublicId } from "./id/public-id.js";
+
+export { createApplication } from "./lifecycle/application.js";
+export type {
+  Application,
+  CreateApplicationOptions,
+  ModuleDefinition,
+} from "./lifecycle/application.js";
+export { startService } from "./lifecycle/start-service.js";
+export type { StartServiceOptions } from "./lifecycle/start-service.js";
+
+export { createDb, destroyDb } from "./db/client.js";
+export type { Database, Db, DbOptions } from "./db/client.js";
+export { withTransaction } from "./db/transaction.js";
+export { discoverMigrations, runMigrations, splitStatements } from "./db/migrate.js";
+export type { Migration } from "./db/migrate.js";

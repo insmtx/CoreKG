@@ -1,8 +1,0 @@
-FROM registry.yygu.cn/base/node:24
-
-ENV PNPM_HOME=/pnpm
-ENV PATH=$PNPM_HOME:$PATH
-
-RUN npm install -g pnpm@11.14.0
-
-WORKDIR /app

@@ -6,5 +6,19 @@
 
 ```bash
 pnpm --filter @corekg/corekg build
-pnpm --filter @corekg/corekg start   # 默认 0.0.0.0:8080，可用 HOST/PORT 覆盖
+pnpm --filter @corekg/corekg start   # 默认 0.0.0.0:8080
 ```
+
+## 配置
+
+环境变量优先，也可 `CONFIG_FILE=config.yaml`（模板见 `config.example.yaml`）：
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `HOST` / `PORT` | `0.0.0.0` / `8080` | 监听地址 |
+| `LOG_LEVEL` | `info` | Pino 日志级别 |
+| `NODE_ENV` | `development` | 写入日志 |
+| `DATABASE_URL` | 未设置 | 设置后连接 PG，并在启动时执行 `MIGRATIONS_DIR`（默认 `<仓库根>/backend/scripts/postgres`）下缺失的迁移；目录不存在会启动失败 |
+| `MODULES` | 全部 | 逗号分隔的模块开关（`modules.enabled`） |
+
+真实 `config.yaml` 已被 `.gitignore` 忽略。

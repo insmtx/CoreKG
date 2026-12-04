@@ -6,7 +6,7 @@
 
 ```text
 deployment/
-├── build/   # Dockerfile.base 与服务镜像
+├── build/   # 服务镜像 Dockerfile
 ├── env/     # 本地依赖栈：docker-compose.yml、init.sql、env.example
 └── dev/     # 本地覆盖配置（不入库）
 ```

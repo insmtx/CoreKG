@@ -1,11 +1,12 @@
-ARG BASE_IMAGE=corekg-base:local
 ARG RUNTIME_IMAGE=registry.yygu.cn/library/node:24-alpine
 
-FROM ${BASE_IMAGE} AS build
+FROM registry.yygu.cn/base/node:24 AS build
 WORKDIR /app
+RUN corepack enable
 
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/framework/package.json packages/framework/
+COPY packages/modules packages/modules
 COPY backend/corekg/package.json backend/corekg/
 COPY backend/insgraph/package.json backend/insgraph/
 COPY backend/cli/corekg/package.json backend/cli/corekg/
@@ -21,5 +22,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /out ./
+COPY backend/scripts/postgres ./backend/scripts/postgres
+ENV MIGRATIONS_DIR=/app/backend/scripts/postgres
 EXPOSE 8080
 CMD ["node", "dist/main.js"]

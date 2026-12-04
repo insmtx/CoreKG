@@ -153,6 +153,10 @@ compose.*.yaml
 
 # ------------------------- V3（backend/） -------------------------
 /backend/bundles
+# 真实配置与密钥不入库，只提交 *.example
+backend/*/config.yaml
+backend/*/config.yml
+!backend/*/config.example.yaml
 backend/cmds/*/conf/*/config.yaml
 backend/cmds/*/conf/*/code_gen.yaml
 backend/cmds/*/conf/*/core_setting.yaml
