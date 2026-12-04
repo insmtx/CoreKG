@@ -6,7 +6,7 @@
 
 - `web/`：CoreKG 前端 Web 服务，代码在 `web/src/`。
 
-当前为目录占位，等消费层工作项，不要提前搭框架或引入依赖。
+技术基线：React + React Router + Vite，页面在 `web/src/pages/`，路由与鉴权入口在 `web/src/router.tsx`，HTTP 调用集中在 `web/src/api.ts`（token 存 localStorage）。新增页面按此结构放置，不引入第二套请求层或状态库。
 
 ## 边界
 

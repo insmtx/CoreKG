@@ -1,0 +1,193 @@
+import type { LoginResponse, MeResponse, PublicLoginSettingsResponse } from "@corekg/contracts";
+
+const TOKEN_KEY = "corekg.token";
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null): void {
+  if (token === null) {
+    localStorage.removeItem(TOKEN_KEY);
+  } else {
+    localStorage.setItem(TOKEN_KEY, token);
+  }
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const response = await fetch(path, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      ...(token === null ? {} : { authorization: `Bearer ${token}` }),
+      ...init.headers,
+    },
+  });
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  const body = (await response.json().catch(() => null)) as
+    | { message?: string; code?: string }
+    | null;
+  if (!response.ok) {
+    throw new ApiError(response.status, body?.code ?? "error", body?.message ?? "请求失败");
+  }
+  return body as T;
+}
+
+function post<T>(path: string, payload?: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+  });
+}
+
+export function loginWithPassword(input: {
+  username: string;
+  password: string;
+  domain_name?: string;
+}): Promise<LoginResponse> {
+  return post("/v3/auth/login/password", input);
+}
+
+export function loginWithEmailCode(input: {
+  email: string;
+  code: string;
+  domain_name?: string;
+}): Promise<LoginResponse> {
+  return post("/v3/auth/login/email-code", input);
+}
+
+export function chooseUin(input: {
+  user_id: string;
+  refresh_token: string;
+  uin_id: string;
+}): Promise<LoginResponse> {
+  return post("/v3/auth/choose-uin", input);
+}
+
+export function fetchMe(): Promise<MeResponse> {
+  return request("/v3/auth/me");
+}
+
+export function fetchPublicSettings(domainName: string): Promise<PublicLoginSettingsResponse> {
+  return request(`/v3/auth/settings?domain_name=${encodeURIComponent(domainName)}`);
+}
+
+export function fetchBootstrapStatus(): Promise<{ initialized: boolean; login_url: string | null }> {
+  return request("/v3/bootstrap/status");
+}
+
+export function bootstrap(input: {
+  org_name: string;
+  admin_email: string;
+  admin_password: string;
+  admin_name?: string;
+}): Promise<void> {
+  return post("/v3/bootstrap", input);
+}
+
+export function logout(): Promise<void> {
+  return post("/v3/auth/logout");
+}
+
+export interface LoginSettingRow {
+  id: string;
+  domainName: string;
+  path: string | null;
+  isEnableWechat: boolean;
+  isEnableWechatcom: boolean;
+  isEnablePhone: boolean;
+  isEnableEmail: boolean;
+  isEnablePassword: boolean;
+  title: string | null;
+  imageUrl: string | null;
+  appId: string | null;
+  appIdCom: string | null;
+  agentId: string | null;
+  allowRegister: boolean;
+  loginUrl: string | null;
+  githubClientId: string | null;
+  status: string;
+  hasWechatWebSecret: boolean;
+  hasWechatComSecret: boolean;
+  hasGithubClientSecret: boolean;
+  hasWechatToken: boolean;
+  hasWechatAesKey: boolean;
+}
+
+export function listLoginSettings(): Promise<{ items: LoginSettingRow[] }> {
+  return request("/v3/admin/login-settings");
+}
+
+export function createLoginSetting(input: Record<string, unknown>): Promise<LoginSettingRow> {
+  return post("/v3/admin/login-settings", input);
+}
+
+export function updateLoginSetting(
+  id: string,
+  input: Record<string, unknown>,
+): Promise<LoginSettingRow> {
+  return request(`/v3/admin/login-settings/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteLoginSetting(id: string): Promise<void> {
+  return request(`/v3/admin/login-settings/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export interface JwtSettingRow {
+  issuer: string;
+  expireSeconds: number;
+  audience: string;
+  status: string;
+}
+
+export function listJwtSettings(): Promise<{ items: JwtSettingRow[] }> {
+  return request("/v3/admin/jwt-settings");
+}
+
+export function upsertJwtSetting(input: {
+  issuer: string;
+  expire_seconds: number;
+  status?: string;
+}): Promise<JwtSettingRow> {
+  return post("/v3/admin/jwt-settings", input);
+}
+
+export function rotateJwtSetting(issuer: string): Promise<{ secret: string }> {
+  return post(`/v3/admin/jwt-settings/${encodeURIComponent(issuer)}/rotate`);
+}
+
+export interface IntegrationRow {
+  kind: string;
+  config: Record<string, unknown>;
+  status: string;
+}
+
+export function listIntegrations(): Promise<{ items: IntegrationRow[] }> {
+  return request("/v3/admin/integrations");
+}
+
+export function upsertIntegration(
+  kind: string,
+  config: Record<string, unknown>,
+): Promise<IntegrationRow> {
+  return request(`/v3/admin/integrations/${encodeURIComponent(kind)}`, {
+    method: "PUT",
+    body: JSON.stringify(config),
+  });
+}
