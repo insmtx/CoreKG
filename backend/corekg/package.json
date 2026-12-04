@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/main.js"
+    "start": "node --import ./dist/telemetry.js dist/main.js"
   },
   "dependencies": {
     "@corekg/framework": "workspace:*",

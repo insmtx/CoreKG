@@ -25,4 +25,5 @@ COPY --from=build /out ./
 COPY database/migrations ./database/migrations
 ENV MIGRATIONS_DIR=/app/database/migrations
 EXPOSE 8080
-CMD ["node", "dist/main.js"]
+EXPOSE 9464
+CMD ["node", "--import", "./dist/telemetry.js", "dist/main.js"]
