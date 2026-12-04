@@ -42,7 +42,7 @@ const templates: Record<ContextTaskType, ContextTemplate> = {
       const matched = subjects.some(
         (subject) => subject.name !== "" && item.content.includes(subject.name),
       );
-      return 0.5 * item.scores.final + 0.5 * (matched ? 1 : 0);
+      return 0.8 * item.scores.final + 0.2 * (matched ? 1 : 0);
     },
   },
 };

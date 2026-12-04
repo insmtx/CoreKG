@@ -81,7 +81,7 @@ describe("context service", () => {
       now: () => now,
       retrieval: retrievalOf(
         [
-          { id: "hit", content: "X100 manual", final: 0.1 },
+          { id: "hit", content: "X100 manual", final: 0.5 },
           { id: "miss", content: "other", final: 0.6 },
         ],
         ["rerank_unavailable"],
