@@ -23,7 +23,7 @@ import { PostgresTenancyRepository } from "./infrastructure/postgres-tenancy.rep
 import { PostgresTransactionManager } from "./infrastructure/postgres-transaction.js";
 import { authTokens } from "./infrastructure/tokens.js";
 import { seedFromEnv } from "./infrastructure/seed.js";
-import { createAuthenticator } from "./interfaces/authentication.js";
+import { createAuthenticator, type Authenticator } from "./interfaces/authentication.js";
 import { registerApiKeyRoutes } from "./interfaces/api-key.routes.js";
 import { registerAuthRoutes } from "./interfaces/auth.routes.js";
 import { registerBootstrapRoutes } from "./interfaces/bootstrap.routes.js";
@@ -42,13 +42,14 @@ function unavailable(): never {
   throw new AppError("not_implemented", 501, "provider_not_configured");
 }
 
-/** Providers are assembled by the backend; without them the related routes answer 501. */
-export function createTenancyModule(deps: TenancyModuleDeps = {}): ModuleDefinition {
+/**
+ * Builds every tenancy service from one db handle. Shared by the module and by
+ * `createTenancyAuthenticator` so both services resolve principals identically.
+ */
+function createServices(db: Db, deps: TenancyModuleDeps, serviceIdentitySecret?: string) {
   const sms: SmsSender = deps.sms ?? { sendVerifyCode: unavailable };
   const email: EmailSender = deps.email ?? { sendVerifyCode: unavailable };
   const oauth = deps.oauth ?? {};
-
-  function buildServices(db: Db, serviceIdentitySecret?: string) {
     const identity = new PostgresIdentityRepository(db);
     const organizations = new PostgresOrganizationRepository(db);
     const auth = new PostgresAuthRepository(db);
@@ -99,9 +100,19 @@ export function createTenancyModule(deps: TenancyModuleDeps = {}): ModuleDefinit
       authenticator: createAuthenticator(accounts),
       serviceIdentitySecret,
     };
-    return services;
-  }
+  return services;
+}
 
+/** Bearer authentication only; for services that do not own tenancy routes. */
+export function createTenancyAuthenticator(
+  db: Db,
+  deps: TenancyModuleDeps = {},
+): Authenticator {
+  return createServices(db, deps).authenticator;
+}
+
+/** Providers are assembled by the backend; without them the related routes answer 501. */
+export function createTenancyModule(deps: TenancyModuleDeps = {}): ModuleDefinition {
   return {
     name: "tenancy",
     register(app, context) {
@@ -109,7 +120,7 @@ export function createTenancyModule(deps: TenancyModuleDeps = {}): ModuleDefinit
         context.logger.warn("tenancy module skipped: DATABASE_URL is not set");
         return;
       }
-      const services = buildServices(context.db, context.config.serviceIdentitySecret);
+      const services = createServices(context.db, deps, context.config.serviceIdentitySecret);
       registerTenancyRoutes(app, new TenancyService(services.tenancy));
       registerAuthRoutes(app, {
         accounts: services.accounts,
@@ -143,7 +154,7 @@ export function createTenancyModule(deps: TenancyModuleDeps = {}): ModuleDefinit
       if (context.db === undefined) {
         return;
       }
-      const services = buildServices(context.db);
+      const services = createServices(context.db, deps);
       await seedFromEnv(context.config, services.bootstrap, context.logger);
     },
   };
