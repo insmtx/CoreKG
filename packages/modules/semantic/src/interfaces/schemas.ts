@@ -58,3 +58,12 @@ export const createEventBody = z.strictObject({
   visibility: visibilityInput,
   confidence: confidenceInput,
 });
+
+export const decisionBody = z.strictObject({
+  reason: z.string().min(1).max(2000),
+});
+
+export const splitBody = z.strictObject({
+  names: z.array(z.string().min(1).max(200)).min(1).max(50),
+  reason: z.string().min(1).max(2000),
+});

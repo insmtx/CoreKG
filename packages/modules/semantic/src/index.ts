@@ -24,6 +24,14 @@ export type { CreateFactInput } from "./application/fact-service.js";
 export { OntologyService } from "./application/ontology-service.js";
 export { RelationService } from "./application/relation-service.js";
 export type { CreateRelationInput } from "./application/relation-service.js";
+export { ResolutionService } from "./application/resolution-service.js";
+export type {
+  CandidateStatus,
+  ResolutionCandidateView,
+  ResolutionRepository,
+  ResolutionScope,
+  ResolutionTransactions,
+} from "./application/resolution-ports.js";
 export type {
   EntityRepository,
   EventRepository,
@@ -46,6 +54,10 @@ export { PostgresEventRepository } from "./infrastructure/postgres-event.reposit
 export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 export { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
+export {
+  PostgresResolutionRepository,
+  PostgresResolutionTransactions,
+} from "./infrastructure/postgres-resolution.repository.js";
 
 export { createSemanticModule } from "./module.js";
 export type { SemanticModuleDeps } from "./module.js";
