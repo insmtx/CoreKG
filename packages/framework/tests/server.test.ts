@@ -67,6 +67,9 @@ describe("createServer", () => {
     server.get("/missing", async () => {
       throw new AppError("not_found", 404, "space not found");
     });
+    server.get("/limited", async () => {
+      throw new AppError("rate_limited", 429, "rate_limited", { retry_after: 12 });
+    });
     try {
       const response = await server.inject({
         method: "GET",
@@ -79,6 +82,10 @@ describe("createServer", () => {
         message: "space not found",
         trace_id: "trace-1",
       });
+
+      const limited = await server.inject({ method: "GET", url: "/limited" });
+      expect(limited.statusCode).toBe(429);
+      expect(limited.headers["retry-after"]).toBe("12");
     } finally {
       await server.close();
     }

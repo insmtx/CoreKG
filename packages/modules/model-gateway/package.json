@@ -11,7 +11,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -20,6 +22,7 @@
   "dependencies": {
     "@corekg/framework": "workspace:*",
     "@corekg/shared": "workspace:*",
+    "fastify": "^5.12.8",
     "kysely": "^0.29.9"
   },
   "devDependencies": {

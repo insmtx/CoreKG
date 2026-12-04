@@ -1,3 +1,15 @@
+import type { Id } from "@corekg/shared";
+import type {
+  ModelProfile,
+  ModelProvider,
+  ModelProviderType,
+  ModelQuota,
+  ModelScene,
+  ModelStatus,
+  ModelUsage,
+  UsageTotals,
+} from "../domain/model.js";
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -46,4 +58,84 @@ export interface ModelDriver {
     topN: number;
     signal?: AbortSignal;
   }): Promise<RankedDocument[]>;
+}
+
+export interface ModelPrincipal {
+  orgId: Id;
+  sysRole?: string;
+}
+
+export interface ProviderValues {
+  type: ModelProviderType;
+  name: string;
+  baseUrl: string;
+  secretRef: string;
+  status: ModelStatus;
+}
+
+export interface ProfileValues {
+  providerId: Id;
+  scene: ModelScene;
+  model: string;
+  dimensions: number | null;
+  normalization: string;
+  distanceMetric: "cosine" | "l2" | "ip";
+  version: number;
+  priceInPer1k: number;
+  priceOutPer1k: number;
+  fallbackProfileId: Id | null;
+  isPrimary: boolean;
+  status: ModelStatus;
+}
+
+export interface NewModelCall {
+  orgId: Id;
+  profileId: Id;
+  model: string;
+  scene: ModelScene;
+  tokensIn: number;
+  tokensOut: number;
+  latencyMs: number;
+  status: "succeeded" | "failed";
+  fallback: boolean;
+  error: string;
+  cost: number;
+  traceId: string;
+}
+
+export interface ModelRepository {
+  listProviders(orgId: Id): Promise<ModelProvider[]>;
+  getProvider(orgId: Id, publicId: string): Promise<ModelProvider | undefined>;
+  getProviderById(orgId: Id, id: Id): Promise<ModelProvider | undefined>;
+  createProvider(orgId: Id, values: ProviderValues): Promise<ModelProvider>;
+  updateProvider(orgId: Id, publicId: string, values: ProviderValues): Promise<ModelProvider>;
+  deleteProvider(orgId: Id, publicId: string): Promise<boolean>;
+
+  listProfiles(orgId: Id): Promise<ModelProfile[]>;
+  getProfile(orgId: Id, publicId: string): Promise<ModelProfile | undefined>;
+  getProfileById(orgId: Id, id: Id): Promise<ModelProfile | undefined>;
+  primaryProfile(orgId: Id, scene: ModelScene): Promise<ModelProfile | undefined>;
+  createProfile(orgId: Id, values: ProfileValues): Promise<ModelProfile>;
+  updateProfile(orgId: Id, publicId: string, values: ProfileValues): Promise<ModelProfile>;
+  deleteProfile(orgId: Id, publicId: string): Promise<boolean>;
+
+  recordCalls(calls: readonly NewModelCall[]): Promise<void>;
+  addUsage(
+    orgId: Id,
+    profileId: Id,
+    period: string,
+    delta: UsageTotals & { calls: number },
+  ): Promise<void>;
+  usageFor(orgId: Id, profileId: Id, period: string): Promise<UsageTotals>;
+  /** Sum across every profile in a scene; quotas are per org and scene. */
+  sceneUsage(orgId: Id, scene: ModelScene, period: string): Promise<UsageTotals>;
+  usageRange(orgId: Id, from: string, to: string): Promise<ModelUsage[]>;
+
+  getQuota(orgId: Id, scene: ModelScene): Promise<ModelQuota | undefined>;
+  listQuotas(orgId: Id): Promise<ModelQuota[]>;
+  setQuota(
+    orgId: Id,
+    scene: ModelScene,
+    limits: { monthlyTokens: number | null; monthlyCost: number | null; requestsPerMinute: number | null },
+  ): Promise<ModelQuota>;
 }

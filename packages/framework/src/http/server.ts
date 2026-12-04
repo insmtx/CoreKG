@@ -88,6 +88,10 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
       if (error.status === 403) {
         recordPermissionDenied();
       }
+      const retryAfter = error.details?.["retry_after"];
+      if (typeof retryAfter === "number") {
+        reply.header("retry-after", String(Math.max(1, Math.ceil(retryAfter))));
+      }
       request.log.warn({ err: error, traceId }, "request failed");
       reply.status(error.status).send(toApiError(error, traceId));
       return;

@@ -1,4 +1,39 @@
 export {
+  createModelGatewayModule,
+  createModelGatewayServices,
+} from "./module.js";
+export type { ModelGatewayModuleDeps, ModelGatewayServices } from "./module.js";
+export { AdminService, requireAdmin } from "./application/admin-service.js";
+export type {
+  AdminServiceOptions,
+  ProfileInput,
+  ProviderInput,
+  QuotaInput,
+} from "./application/admin-service.js";
+export { ModelGatewayService } from "./application/model-gateway-service.js";
+export type {
+  ChatRequest,
+  EmbedRequest,
+  ModelGatewayOptions,
+  ProbeResult,
+  RerankRequest,
+} from "./application/model-gateway-service.js";
+export { UsageService } from "./application/usage-service.js";
+export type { RecordCallInput, UsageServiceOptions } from "./application/usage-service.js";
+export { PostgresModelRepository } from "./infrastructure/postgres-model.repository.js";
+export type {
+  ChatMessage,
+  ChatResult,
+  ModelDriver,
+  ModelPrincipal,
+  ModelRepository,
+  NewModelCall,
+  ProfileValues,
+  ProviderValues,
+  RankedDocument,
+} from "./application/ports.js";
+export type { ModelAuthenticator } from "./interfaces/authentication.js";
+export {
   MODEL_SCENES,
   PROVIDER_TYPES,
   assertProfileDimensions,
@@ -19,9 +54,3 @@ export type {
   QuotaLimits,
   UsageTotals,
 } from "./domain/model.js";
-export type {
-  ChatMessage,
-  ChatResult,
-  ModelDriver,
-  RankedDocument,
-} from "./application/ports.js";

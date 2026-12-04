@@ -56,6 +56,7 @@ CREATE TABLE model_calls (
   id         bigserial PRIMARY KEY,
   org_id     bigint NOT NULL,
   profile_id bigint NOT NULL,
+  model      varchar(128) NOT NULL DEFAULT '',
   scene      varchar(16) NOT NULL,
   tokens_in  int NOT NULL DEFAULT 0,
   tokens_out int NOT NULL DEFAULT 0,
