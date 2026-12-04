@@ -83,8 +83,12 @@
 
 ## G6 验收
 
-- [ ] 手工闭环与文档闭环按设计文档验收项逐条走通（需 MinerU 可用；接口与页面已就绪，服务端 GPU 未恢复，未跑解析验收）。
-- [ ] 扫描件 OCR：上传扫描 PDF → `parse_status=parsed` → 有 Passage（阻塞同下）。
+- [x] 纯文本闭环已跑通（2026-12-05）：本机 `corekg`(18180) + `insgraph`(18181) + `workers-ts` + Python 解析 worker + OpenAI 兼容假模型。
+  - 建图（模板 Person/Company + WORKS_AT）→ 上传 `notes.txt` → `parse_status=parsed` → `index_status=indexed` → 触发抽取 `succeeded 1/1` → 3 条候选 → 批量发布 → 节点 `Alice(Person)/Acme(Company)` 与关系 `WORKS_AT` 可查 → 发布记录 3 条。
+  - 手工路径同环境复验：建 `Bob/Globex` 节点与关系后，邻居查询返回 `[Bob, Globex] / [WORKS_AT]`。
+  - 假模型用于跳过外部 LLM：chat 返回固定实体/关系 JSON，embedding 返回 1024 维向量；生产需配置真实 provider/profile。
+- [ ] 手工闭环与文档闭环按设计文档验收项逐条走通（纯文本已通过；PDF 需 MinerU 可用）。
+- [ ] 扫描件 OCR：上传扫描 PDF → `parse_status=parsed` → 有 Passage（阻塞见下）。
 - [x] 权限负向：非成员 403、跨组织 404、列表不泄漏不可见图谱。
 - [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build` 全绿。
 
