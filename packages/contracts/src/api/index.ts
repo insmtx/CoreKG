@@ -36,6 +36,19 @@ export type {
   RerankResult,
 } from "./embeddings.js";
 export type {
+  EntityListQuery,
+  EntityListResponse,
+  EntityResponse,
+  KnowledgeStatusDto,
+} from "./entity.js";
+export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./fact.js";
+export type {
+  GraphDirection,
+  GraphQueryRequest,
+  GraphQueryResponse,
+  GraphRelationDto,
+} from "./graph.js";
+export type {
   ContentKind,
   DocumentDetailResponse,
   DocumentListResponse,

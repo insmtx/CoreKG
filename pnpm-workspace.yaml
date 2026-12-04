@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - packages/modules/*
+  - packages/contracts/sdk
   - backend/*
   - backend/cli/*
   - backend/workers/*

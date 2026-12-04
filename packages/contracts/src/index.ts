@@ -12,6 +12,19 @@ export type {
   RerankResult,
 } from "./api/embeddings.js";
 export type {
+  EntityListQuery,
+  EntityListResponse,
+  EntityResponse,
+  KnowledgeStatusDto,
+} from "./api/entity.js";
+export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./api/fact.js";
+export type {
+  GraphDirection,
+  GraphQueryRequest,
+  GraphQueryResponse,
+  GraphRelationDto,
+} from "./api/graph.js";
+export type {
   ExcelAskRequest,
   ExcelAskResponse,
   ExcelColumnResponse,
