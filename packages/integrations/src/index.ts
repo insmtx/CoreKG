@@ -1,4 +1,7 @@
 export { createSmtpEmailSender } from "./email/smtp-email.js";
+export { LocalObjectStorage } from "./object-storage/local-storage.js";
+export { S3ObjectStorage } from "./object-storage/s3-storage.js";
+export type { S3ObjectStorageOptions } from "./object-storage/s3-storage.js";
 export { createGithubOAuthProvider } from "./oauth/github.js";
 export { createWechatOAuthProvider } from "./oauth/wechat.js";
 export type { WechatWay } from "./oauth/wechat.js";
