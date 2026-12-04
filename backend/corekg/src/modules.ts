@@ -65,7 +65,32 @@ export const modules: readonly ModuleDefinition[] = [
     },
   }),
   createPermissionModule(),
-  createEvidenceModule(),
+  createEvidenceModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    canReadSpace: (db) => {
+      const authorizer = createAuthorizer(createPermissionService(db));
+      return async (caller, spaceId) => {
+        try {
+          await authorizer.require({
+            principal: {
+              kind: caller.apiKeyId === undefined ? "user" : "api_key",
+              userId: caller.userId,
+              orgId: caller.orgId,
+              apiKeyId: caller.apiKeyId,
+            },
+            action: "read",
+            resourceType: "space",
+            resourceId: spaceId,
+            spaceId,
+          });
+          return true;
+        } catch (error) {
+          if (error instanceof AppError && error.status === 403) return false;
+          throw error;
+        }
+      };
+    },
+  }),
   createProcessingModule({ storage }),
   createSourceModule({
     connectors: createSourceConnectors(),

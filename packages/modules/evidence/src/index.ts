@@ -13,3 +13,9 @@ export type {
   VerifyResult,
 } from "./domain/evidence.js";
 export type { NewEvidence, EvidenceRepository } from "./application/ports.js";
+export {
+  registerPublicEvidenceRoutes,
+  type EvidenceAuthenticator,
+  type EvidenceCaller,
+  type PublicEvidenceRouteDeps,
+} from "./interfaces/public-evidence.routes.js";

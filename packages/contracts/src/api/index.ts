@@ -27,6 +27,7 @@ export type {
   UinSummary,
   UserSummary,
 } from "./auth.js";
+export type { EvidenceResponse } from "./evidence.js";
 export type {
   ContentKind,
   DocumentDetailResponse,
