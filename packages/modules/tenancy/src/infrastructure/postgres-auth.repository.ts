@@ -85,6 +85,7 @@ export class PostgresAuthRepository implements AuthRepository {
         and u.user_id = k.created_by
         and u.status = 'normal'
         and e.status = 'active'
+        and o.status = 'active'
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined

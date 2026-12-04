@@ -1,6 +1,7 @@
 import { trace } from "@opentelemetry/api";
 import {
   AggregationTemporality,
+  DataPointType,
   InMemoryMetricExporter,
   PeriodicExportingMetricReader,
 } from "@opentelemetry/sdk-metrics";
@@ -73,13 +74,54 @@ describe("telemetry", () => {
       await telemetry.shutdown();
     }
 
-    const names = metricExporter
+    const metrics = metricExporter
       .getMetrics()
       .flatMap((resource) => resource.scopeMetrics)
-      .flatMap((scope) => scope.metrics)
-      .map((metric) => metric.descriptor.name);
+      .flatMap((scope) => scope.metrics);
+    const names = metrics.map((metric) => metric.descriptor.name);
     expect(names).toContain("http.server.request.duration");
     expect(names).toContain("permission.denied");
+
+    const httpMetric = metrics.find(
+      (metric) => metric.descriptor.name === "http.server.request.duration",
+    );
+    if (httpMetric?.dataPointType !== DataPointType.HISTOGRAM) {
+      throw new Error("expected http.server.request.duration to be a histogram");
+    }
+    const point = httpMetric.dataPoints[0];
+    expect(point?.attributes).toMatchObject({
+      "http.request.method": "GET",
+      "http.route": "/v3/items/:id",
+      "http.response.status_code": 200,
+    });
+    expect(point?.value.count).toBe(1);
+    expect(point?.value.buckets.boundaries).toEqual([
+      0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10,
+    ]);
+  });
+
+  it("serves the default Prometheus endpoint", async () => {
+    const port = 19_000 + Math.floor(Math.random() * 1000);
+    process.env.METRICS_PORT = String(port);
+    const telemetry = startTelemetry({ service: "test" });
+    try {
+      telemetry.recordHttpRequest({ method: "GET", route: "/v3/items", status: 200, durationMs: 1 });
+      let body = "";
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        try {
+          const response = await fetch(`http://127.0.0.1:${port}/metrics`);
+          expect(response.status).toBe(200);
+          body = await response.text();
+          break;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+      }
+      expect(body).toContain("http_server_request_duration_count");
+    } finally {
+      delete process.env.METRICS_PORT;
+      await telemetry.shutdown();
+    }
   });
 
   it("sanitizes spans before the exporter sees them", async () => {

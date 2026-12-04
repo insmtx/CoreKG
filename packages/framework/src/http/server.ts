@@ -47,7 +47,7 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
   });
 
   app.addHook("onResponse", async (request, reply) => {
-    const route = request.routeOptions.url ?? request.url.split("?")[0] ?? "/";
+    const route = request.routeOptions.url ?? "unmatched";
     const durationMs = Math.round(reply.elapsedTime);
     const contentLength = reply.getHeader("content-length");
     const record = {
@@ -62,18 +62,19 @@ export function createServer(config: ServerConfig, deps: ServerDeps = {}) {
 
     if (route === "/healthz") {
       request.log.debug(record, "request completed");
-    } else if (durationMs >= (config.slowRequestMs ?? 1000)) {
-      request.log.warn(record, "request slow");
     } else {
-      request.log.info(record, "request completed");
+      if (durationMs >= (config.slowRequestMs ?? 1000)) {
+        request.log.warn(record, "request slow");
+      } else {
+        request.log.info(record, "request completed");
+      }
+      recordHttpRequest({
+        method: request.method,
+        route,
+        status: reply.statusCode,
+        durationMs,
+      });
     }
-
-    recordHttpRequest({
-      method: request.method,
-      route,
-      status: reply.statusCode,
-      durationMs,
-    });
   });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {

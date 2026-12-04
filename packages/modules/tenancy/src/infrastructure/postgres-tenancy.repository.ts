@@ -83,8 +83,11 @@ export class PostgresTenancyRepository implements TenancyRepository {
         and k.created_by is not null
         and k.uin_id is not null
         and (k.expires_at is null or k.expires_at > now())
+        and u.org_id = k.org_id
+        and u.user_id = k.created_by
         and u.status = 'normal'
         and e.status = 'active'
+        and o.status = 'active'
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined

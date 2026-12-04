@@ -208,6 +208,24 @@ describe("createServer", () => {
     }
   });
 
+  it("logs unmatched routes as a template, not the raw path", async () => {
+    const sink = capture();
+    const logger = createLogger({ service: "test", level: "info", destination: sink.stream });
+    const server = createServer(
+      { service: "test", host: "127.0.0.1", port: 0, env: "test", logLevel: "info" },
+      { logger },
+    );
+    try {
+      const response = await server.inject({ method: "GET", url: "/nope/secret?token=abc" });
+      expect(response.statusCode).toBe(404);
+      const line = JSON.parse(sink.lines()[0] ?? "{}");
+      expect(line.http_route).toBe("unmatched");
+      expect(sink.lines()[0]).not.toContain("/nope/secret");
+    } finally {
+      await server.close();
+    }
+  });
+
   it("counts permission denials", async () => {
     const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
     const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000 });

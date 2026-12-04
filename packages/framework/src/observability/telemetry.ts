@@ -13,7 +13,11 @@ import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
 import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
 import { resourceFromAttributes } from "@opentelemetry/resources";
-import type { MetricReader } from "@opentelemetry/sdk-metrics";
+import {
+  AggregationType,
+  type MetricReader,
+  type ViewOptions,
+} from "@opentelemetry/sdk-metrics";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import {
   BatchSpanProcessor,
@@ -61,6 +65,20 @@ interface ActiveTelemetry {
 
 let active: ActiveTelemetry | undefined;
 
+// HTTP instrumentation has no Fastify route template, so the server records
+// this histogram itself with `http.route`. Drop the instrumentation copy.
+const METRIC_VIEWS: ViewOptions[] = [
+  {
+    meterName: "@opentelemetry/instrumentation-http",
+    instrumentName: "http.server.request.duration",
+    aggregation: { type: AggregationType.DROP },
+  },
+];
+
+const DURATION_BUCKETS = [
+  0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10,
+];
+
 /** Starts the global OTel SDK; call once, before the HTTP server is created. */
 export function startTelemetry(options: TelemetryOptions): Telemetry {
   if (active !== undefined) {
@@ -90,7 +108,8 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
       new PgInstrumentation(),
     ],
     spanProcessors,
-    ...(options.metricReaders === undefined ? {} : { metricReaders }),
+    metricReaders,
+    views: METRIC_VIEWS,
   });
   sdk.start();
 
@@ -98,6 +117,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   const httpDuration: Histogram = meter.createHistogram("http.server.request.duration", {
     description: "Duration of HTTP server requests",
     unit: "s",
+    advice: { explicitBucketBoundaries: DURATION_BUCKETS },
   });
   const permissionDenied: Counter = meter.createCounter("permission.denied", {
     description: "Requests rejected by authorization",
@@ -166,11 +186,16 @@ function defaultSpanProcessors(): SpanProcessor[] {
     return [new NoopSpanProcessor()];
   }
   if (exporter === "console") {
-    return [new SimpleSpanProcessor({ exporter: new ConsoleSpanExporter() })];
+    return [
+      new SimpleSpanProcessor({
+        exporter: new SanitizingSpanExporter(new ConsoleSpanExporter()),
+      }),
+    ];
   }
-  const endpoint =
-    process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
-  if (exporter === "otlp" || endpoint !== undefined) {
+  const endpoint = (
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+  )?.trim();
+  if (exporter === "otlp" || (endpoint !== undefined && endpoint !== "")) {
     return [
       new BatchSpanProcessor({
         exporter: new SanitizingSpanExporter(new OTLPTraceExporter()),
@@ -186,8 +211,9 @@ function defaultMetricReaders(): MetricReader[] {
   }
   const parsed = Number.parseInt(process.env.METRICS_PORT ?? "", 10);
   const port = Number.isNaN(parsed) ? 9464 : parsed;
+  const host = process.env.OTEL_EXPORTER_PROMETHEUS_HOST ?? "0.0.0.0";
   return [
-    new PrometheusExporter({ port }, (error) => {
+    new PrometheusExporter({ host, port }, (error) => {
       if (error !== undefined) {
         diag.error("prometheus exporter failed to start", error);
       }
