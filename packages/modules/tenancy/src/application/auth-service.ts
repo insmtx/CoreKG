@@ -8,11 +8,13 @@ import type { Organization } from "../domain/organization.js";
 import type { EmailSender, SmsSender } from "./external-ports.js";
 import type {
   ChangePasswordInput,
+  ChooseUinInput,
   CodeChannel,
   CodeLoginInput,
   LoginResult,
   OrgDto,
   PasswordLoginInput,
+  RegisterInput,
   ResetPasswordInput,
   SendResetCodeInput,
   UinDto,
@@ -24,6 +26,7 @@ import type { IdentityRepository } from "./ports/identity-repository.js";
 import type { LoginSettingRepository } from "./ports/login-setting-repository.js";
 import type { OrganizationRepository } from "./ports/organization-repository.js";
 import type { PasswordHasher, TokenService } from "./ports/credentials.js";
+import type { TransactionManager } from "./ports/transaction.js";
 
 const DEFAULT_DOMAIN = "localhost";
 const REFRESH_TTL_SECONDS = 300;
@@ -32,6 +35,7 @@ const CODE_COOLDOWN_SECONDS = 60;
 const MAX_CODE_ATTEMPTS = 5;
 const PASSWORD_ATTEMPT_WINDOW_SECONDS = 300;
 const MAX_PASSWORD_ATTEMPTS = 5;
+const OPO_TTL_SECONDS = 365 * 24 * 60 * 60;
 
 export interface AuthDeps {
   identity: IdentityRepository;
@@ -42,6 +46,7 @@ export interface AuthDeps {
   email: EmailSender;
   passwords: PasswordHasher;
   tokens: TokenService;
+  transactions: TransactionManager;
 }
 
 interface Membership {
@@ -185,6 +190,80 @@ export class AuthService {
     // V2-compatible: JWTs stay valid until expiry, so logout has no server side effect.
   }
 
+  async register(input: RegisterInput): Promise<LoginResult> {
+    const setting = await this.requireSetting(input.domainName, "isEnablePassword");
+    if (!setting.allowRegister) {
+      throw new AppError("permission_denied", 403, "register_disabled");
+    }
+    requirePasswordPolicy(input.password);
+    const email = normalizeIdentifier("email", input.email);
+    if (email.length === 0) {
+      throw new AppError("invalid_argument", 400, "email_required");
+    }
+    if ((await this.deps.identity.findUserByEmail(email)) !== undefined) {
+      throw new AppError("conflict", 409, "email_exists");
+    }
+
+    const account = await this.provisionAccount({
+      email,
+      passwordHash: await this.deps.passwords.hash(input.password),
+      issuer: setting.issuer,
+      organizationName: input.name?.trim() || email,
+      ...(input.name === undefined ? {} : { displayName: input.name }),
+    });
+    const tokens = await this.signFor(
+      account.user,
+      account.membership.uin,
+      setting.issuer,
+      LOGIN_WAY.password,
+    );
+    return successResult(account, tokens);
+  }
+
+  async chooseUin(input: ChooseUinInput): Promise<LoginResult> {
+    const user = await this.deps.identity.findUserByPublicId(input.userId);
+    if (user === undefined) {
+      throw invalidRefresh();
+    }
+    const consumed = await this.deps.auth.consumeRefreshToken(
+      user.id,
+      this.deps.tokens.hashToken(input.refreshToken),
+    );
+    if (!consumed) {
+      throw invalidRefresh();
+    }
+    const uin = await this.deps.identity.findUinByPublicId(input.uinPublicId);
+    const membership = uin === undefined ? undefined : await this.membershipFor(uin, user.id);
+    if (membership === undefined) {
+      throw invalidRefresh();
+    }
+    const tokens = await this.signFor(
+      user,
+      membership.uin,
+      membership.uin.issuer,
+      input.loginWay ?? LOGIN_WAY.unknown,
+    );
+    return successResult({ user, membership }, tokens);
+  }
+
+  async switchUin(
+    principal: Principal,
+    uinPublicId: string,
+    loginWay: LoginWay = LOGIN_WAY.unknown,
+  ): Promise<{ token: string }> {
+    const uin = await this.deps.identity.findUinByPublicId(uinPublicId);
+    const membership = uin === undefined ? undefined : await this.membershipFor(uin, principal.userId);
+    if (uin === undefined || membership === undefined) {
+      throw new AppError("not_found", 404, "uin_not_found");
+    }
+    return { token: await this.mintToken(uin, uin.issuer, loginWay) };
+  }
+
+  async listUins(principal: Principal): Promise<UinDto[]> {
+    const memberships = await this.resolveMemberships(principal.userId);
+    return memberships.map(({ uin, org }) => toUinDto(uin, org));
+  }
+
   private async loginWithCode(
     rawIdentifier: string | undefined,
     channel: CodeChannel,
@@ -202,10 +281,25 @@ export class AuthService {
       channel === "email"
         ? await this.deps.identity.findUserByEmail(identifier)
         : await this.deps.identity.findUserByPhone(identifier);
-    if (user === undefined) {
-      return this.missingAccount(setting);
+    if (user !== undefined) {
+      return this.completeLogin(user, setting, way);
     }
-    return this.completeLogin(user, setting, way);
+    if (!setting.allowRegister) {
+      throw new AppError("not_found", 404, "not_registered");
+    }
+    const account = await this.provisionAccount({
+      ...(channel === "email" ? { email: identifier } : { phone: identifier }),
+      issuer: setting.issuer,
+      organizationName: identifier,
+    });
+    const tokens = await this.signFor(
+      account.user,
+      account.membership.uin,
+      setting.issuer,
+      way,
+      OPO_TTL_SECONDS,
+    );
+    return successResult(account, tokens);
   }
 
   private async consumeCode(
@@ -250,14 +344,8 @@ export class AuthService {
     }
 
     const membership = memberships[0] as Membership;
-    const tokens = await this.signFor(user, membership.uin, setting, way);
-    return {
-      status: "success",
-      ...tokens,
-      user: toUserDto(user),
-      uin: toUinDto(membership.uin, membership.org),
-      org: toOrgDto(membership.org),
-    };
+    const tokens = await this.signFor(user, membership.uin, setting.issuer, way);
+    return successResult({ user, membership }, tokens);
   }
 
   private missingAccount(setting: LoginSetting): LoginResult {
@@ -267,45 +355,109 @@ export class AuthService {
     throw new AppError("not_found", 404, "not_registered");
   }
 
-  private async resolveMemberships(userId: Id, issuer: string): Promise<Membership[]> {
+  private async resolveMemberships(userId: Id, issuer?: string): Promise<Membership[]> {
     const uins = await this.deps.identity.listUins(userId, issuer);
     const memberships: Membership[] = [];
     for (const uin of uins) {
-      if (uin.subjectType !== "company" || uin.orgId === null) {
-        continue;
+      const membership = await this.membershipFor(uin, userId);
+      if (membership !== undefined) {
+        memberships.push(membership);
       }
-      const employee = await this.deps.organizations.findEmployee(uin.orgId, userId);
-      if (employee === undefined || employee.status !== "active") {
-        continue;
-      }
-      const org = await this.deps.organizations.getOrganization(uin.orgId);
-      if (org === undefined || org.status !== "active") {
-        continue;
-      }
-      memberships.push({ uin, org });
     }
     return memberships;
+  }
+
+  /** A UIN is a login identity only when it is a company UIN with an active employee. */
+  private async membershipFor(
+    uin: UserIdentification,
+    userId: Id,
+  ): Promise<Membership | undefined> {
+    if (uin.subjectType !== "company" || uin.orgId === null) {
+      return undefined;
+    }
+    const employee = await this.deps.organizations.findEmployee(uin.orgId, userId);
+    if (employee === undefined || employee.status !== "active") {
+      return undefined;
+    }
+    const org = await this.deps.organizations.getOrganization(uin.orgId);
+    if (org === undefined || org.status !== "active") {
+      return undefined;
+    }
+    return { uin, org };
+  }
+
+  async provisionAccount(input: {
+    email?: string;
+    phone?: string;
+    displayName?: string;
+    passwordHash?: string;
+    issuer: string;
+    organizationName: string;
+  }): Promise<{ user: User; membership: Membership }> {
+    return this.deps.transactions.transaction(async (tx) => {
+      const user = await tx.identity.createUser({
+        ...(input.email === undefined ? {} : { email: input.email }),
+        ...(input.phone === undefined ? {} : { phone: input.phone }),
+        ...(input.displayName === undefined ? {} : { displayName: input.displayName }),
+        ...(input.passwordHash === undefined ? {} : { passwordHash: input.passwordHash }),
+      });
+      const org = await tx.organizations.createOrganization(input.organizationName);
+      await tx.workspaces.createWorkspace(org.id, "default");
+      const name = input.displayName ?? input.email ?? input.phone ?? org.name;
+      const company = await tx.identity.createUin({
+        userId: user.id,
+        orgId: org.id,
+        subjectType: "company",
+        issuer: input.issuer,
+        name,
+      });
+      await tx.identity.createUin({
+        userId: user.id,
+        orgId: null,
+        subjectType: "individual",
+        issuer: input.issuer,
+        name,
+      });
+      await tx.organizations.createEmployee({
+        orgId: org.id,
+        userId: user.id,
+        uinId: company.id,
+        sysRole: "sys_admin",
+      });
+      return { user, membership: { uin: company, org } };
+    });
   }
 
   private async signFor(
     user: User,
     uin: UserIdentification,
-    setting: LoginSetting,
+    issuer: string,
     way: LoginWay,
     ttlSeconds?: number,
   ): Promise<{ token: string; refreshToken: string }> {
-    const jwt = await this.deps.loginSettings.findJwtSetting(setting.issuer);
+    const token = await this.mintToken(uin, issuer, way, ttlSeconds);
+    await this.deps.identity.updateUserLastLogin(user.id);
+    return { token, refreshToken: await this.issueRefreshToken(user.id) };
+  }
+
+  private async mintToken(
+    uin: UserIdentification,
+    issuer: string,
+    way: LoginWay,
+    ttlSeconds?: number,
+  ): Promise<string> {
+    const jwt = await this.deps.loginSettings.findJwtSetting(issuer);
     if (jwt === undefined) {
       throw new AppError("not_found", 404, "jwt_setting_not_found");
     }
     const now = Math.floor(Date.now() / 1000);
     const exp = now + (ttlSeconds ?? jwt.expireSeconds);
-    const token = this.deps.tokens.sign(
+    return this.deps.tokens.sign(
       {
         c: uin.id,
         t: now,
         e: exp,
-        i: setting.issuer,
+        i: issuer,
         a: "user",
         l: way,
         iat: now,
@@ -313,8 +465,6 @@ export class AuthService {
       },
       jwt.secret,
     );
-    await this.deps.identity.updateUserLastLogin(user.id);
-    return { token, refreshToken: await this.issueRefreshToken(user.id) };
   }
 
   private async issueRefreshToken(userId: Id): Promise<string> {
@@ -353,6 +503,23 @@ export class AuthService {
 
 function invalidCredentials(): AppError {
   return new AppError("unauthenticated", 401, "invalid_credentials");
+}
+
+function invalidRefresh(): AppError {
+  return new AppError("unauthenticated", 401, "invalid_refresh_token");
+}
+
+function successResult(
+  account: { user: User; membership: Membership },
+  tokens: { token: string; refreshToken: string },
+): LoginResult {
+  return {
+    status: "success",
+    ...tokens,
+    user: toUserDto(account.user),
+    uin: toUinDto(account.membership.uin, account.membership.org),
+    org: toOrgDto(account.membership.org),
+  };
 }
 
 function channelField(channel: CodeChannel): BooleanLoginField {

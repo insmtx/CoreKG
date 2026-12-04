@@ -33,4 +33,5 @@ export const authTokens: TokenService = {
   hashToken,
   generateCode: generateOtp,
   hashCode: hashOtp,
+  generateApiKey,
 };

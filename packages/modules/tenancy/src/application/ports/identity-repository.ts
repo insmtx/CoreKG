@@ -11,6 +11,7 @@ export interface CreateUserInput {
 /** Global identity storage: users, their UINs and third-party bindings. */
 export interface IdentityRepository {
   findUserByEmail(email: string): Promise<User | undefined>;
+  findUserByPublicId(publicId: string): Promise<User | undefined>;
   findUserByPhone(phone: string): Promise<User | undefined>;
   findUserById(id: Id): Promise<User | undefined>;
   createUser(input: CreateUserInput): Promise<User>;
@@ -22,7 +23,9 @@ export interface IdentityRepository {
     input: Partial<Pick<User, "displayName" | "avatarUrl" | "bio" | "phone">>,
   ): Promise<User>;
   findUinById(id: Id): Promise<UserIdentification | undefined>;
-  listUins(userId: Id, issuer: string): Promise<UserIdentification[]>;
+  findUinByPublicId(publicId: string): Promise<UserIdentification | undefined>;
+  /** `issuer` undefined returns UINs across issuers (switch list). */
+  listUins(userId: Id, issuer?: string): Promise<UserIdentification[]>;
   createUin(input: {
     userId: Id;
     orgId: Id | null;

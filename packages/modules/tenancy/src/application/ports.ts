@@ -10,6 +10,7 @@ import type {
 
 export type { CreateUserInput, IdentityRepository } from "./ports/identity-repository.js";
 export type { PasswordHasher, TokenService } from "./ports/credentials.js";
+export type { TransactionManager, TransactionScope } from "./ports/transaction.js";
 export type { OrganizationRepository } from "./ports/organization-repository.js";
 export type { AuthRepository } from "./ports/auth-repository.js";
 export type {

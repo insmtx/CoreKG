@@ -57,6 +57,8 @@ export interface ApiKey {
   uinId: Id | null;
   name: string;
   keyPrefix: string;
+  /** Stored hash; never leaves the repository. */
+  keyHash: string;
   status: string;
   expiresAt: Date | null;
   createdAt: Date;

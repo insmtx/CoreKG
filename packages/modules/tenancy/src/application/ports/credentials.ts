@@ -12,5 +12,6 @@ export interface TokenService {
   generateRefreshToken(): string;
   hashToken(token: string): string;
   generateCode(): string;
+  generateApiKey(): string;
   hashCode(code: string): string;
 }

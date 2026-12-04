@@ -17,7 +17,7 @@ export interface AuthRepository {
     name: string;
     plaintext: string;
     expiresAt?: Date;
-  }): Promise<void>;
+  }): Promise<ApiKey>;
   listApiKeys(orgId: Id): Promise<ApiKey[]>;
   disableApiKey(orgId: Id, publicId: string): Promise<boolean>;
   upsertRefreshToken(userId: Id, tokenHash: string, expiresAt: Date): Promise<void>;

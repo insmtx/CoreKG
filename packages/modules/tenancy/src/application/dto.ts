@@ -1,3 +1,4 @@
+import type { LoginWay } from "../domain/auth.js";
 import type { SubjectType } from "../domain/identity.js";
 
 export interface UserDto {
@@ -24,6 +25,15 @@ export interface UinDto {
 }
 
 /** Current caller as returned by `GET /v3/auth/me`; spaces are composed by the route layer. */
+export interface ApiKeyDto {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  status: string;
+  expiresAt: Date | null;
+  createdAt: Date;
+}
+
 export interface Whoami {
   user: UserDto;
   org: OrgDto;
@@ -77,6 +87,27 @@ export interface ResetPasswordInput {
   code: string;
   newPassword: string;
   domainName?: string;
+}
+
+export interface RegisterInput {
+  email: string;
+  password: string;
+  name?: string;
+  domainName?: string;
+}
+
+export interface RegisterOAuthInput {
+  registerToken: string;
+  identify: string;
+  name: string;
+  domainName?: string;
+}
+
+export interface ChooseUinInput {
+  userId: string;
+  refreshToken: string;
+  uinPublicId: string;
+  loginWay?: LoginWay;
 }
 
 export interface ChangePasswordInput {

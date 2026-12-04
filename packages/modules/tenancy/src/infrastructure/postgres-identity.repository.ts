@@ -55,6 +55,14 @@ export class PostgresIdentityRepository implements IdentityRepository {
     return toUser(result.rows[0]);
   }
 
+  async findUserByPublicId(publicId: string): Promise<User | undefined> {
+    const result = await sql<UserRow>`
+      select ${USER_COLUMNS} from users
+      where public_id = ${publicId} and status = 'active'
+    `.execute(this.db);
+    return toUser(result.rows[0]);
+  }
+
   async findUserByPhone(phone: string): Promise<User | undefined> {
     const result = await sql<UserRow>`
       select ${USER_COLUMNS} from users
@@ -131,13 +139,29 @@ export class PostgresIdentityRepository implements IdentityRepository {
     return toUin(result.rows[0]);
   }
 
-  async listUins(userId: Id, issuer: string): Promise<UserIdentification[]> {
+  async findUinByPublicId(publicId: string): Promise<UserIdentification | undefined> {
     const result = await sql<UinRow>`
       select id, public_id, user_id, org_id, subject_type, issuer, name, status, last_login_at
-      from user_identifications
-      where user_id = ${userId} and issuer = ${issuer} and status = 'normal'
-      order by id
+      from user_identifications where public_id = ${publicId}
     `.execute(this.db);
+    return toUin(result.rows[0]);
+  }
+
+  async listUins(userId: Id, issuer?: string): Promise<UserIdentification[]> {
+    const result =
+      issuer === undefined
+        ? await sql<UinRow>`
+            select id, public_id, user_id, org_id, subject_type, issuer, name, status, last_login_at
+            from user_identifications
+            where user_id = ${userId} and status = 'normal'
+            order by id
+          `.execute(this.db)
+        : await sql<UinRow>`
+            select id, public_id, user_id, org_id, subject_type, issuer, name, status, last_login_at
+            from user_identifications
+            where user_id = ${userId} and issuer = ${issuer} and status = 'normal'
+            order by id
+          `.execute(this.db);
     return result.rows.map(toUin).filter((row): row is UserIdentification => row !== undefined);
   }
 

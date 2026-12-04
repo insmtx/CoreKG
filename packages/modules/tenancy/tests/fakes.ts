@@ -23,6 +23,7 @@ import type {
   LoginSetting,
 } from "../src/domain/login-setting.js";
 import type { Department, Employee, Organization } from "../src/domain/organization.js";
+import type { Workspace } from "../src/domain/tenancy.js";
 
 export interface Fakes {
   deps: AuthDeps;
@@ -32,12 +33,19 @@ export interface Fakes {
   loginSettings: LoginSettingRepository;
   sentEmails: Array<{ email: string; code: string }>;
   sentSms: Array<{ phone: string; code: string }>;
+  created: {
+    user?: User;
+    org?: Organization;
+    employee?: Employee;
+    workspace?: Workspace;
+  };
 }
 
 export function createFakes(): Fakes {
   let sequence = 1;
   const nextId = (): Id => sequence++;
 
+  const created: Fakes["created"] = {};
   const users = new Map<Id, User>();
   const uins = new Map<Id, UserIdentification>();
   const external = new Map<string, ExternalIdentity>();
@@ -67,6 +75,11 @@ export function createFakes(): Fakes {
           user.status === "active" && user.email !== null && user.email.toLowerCase() === email.toLowerCase(),
       );
     },
+    async findUserByPublicId(publicId) {
+      return [...users.values()].find(
+        (user) => user.status === "active" && user.publicId === publicId,
+      );
+    },
     async findUserByPhone(phone) {
       return [...users.values()].find((user) => user.status === "active" && user.phone === phone);
     },
@@ -90,6 +103,7 @@ export function createFakes(): Fakes {
         status: "active",
       };
       users.set(id, user);
+      created.user = user;
       return user;
     },
     async updateUserPassword(id, passwordHash) {
@@ -128,9 +142,15 @@ export function createFakes(): Fakes {
     async findUinById(id) {
       return uins.get(id);
     },
+    async findUinByPublicId(publicId) {
+      return [...uins.values()].find((uin) => uin.publicId === publicId);
+    },
     async listUins(userId, issuer) {
       return [...uins.values()].filter(
-        (uin) => uin.userId === userId && uin.issuer === issuer && uin.status === "normal",
+        (uin) =>
+          uin.userId === userId &&
+          (issuer === undefined || uin.issuer === issuer) &&
+          uin.status === "normal",
       );
     },
     async createUin(input) {
@@ -178,6 +198,7 @@ export function createFakes(): Fakes {
       const id = nextId();
       const org: Organization = { id, publicId: `org${id}`, name, status: "active" };
       organizations.set(id, org);
+      created.org = org;
       return org;
     },
     async findEmployee(orgId, userId) {
@@ -198,6 +219,7 @@ export function createFakes(): Fakes {
         status: "active",
       };
       employees.set(id, employee);
+      created.employee = employee;
       return employee;
     },
     async updateEmployee(id, input) {
@@ -258,7 +280,7 @@ export function createFakes(): Fakes {
     },
     async createApiKey(input) {
       const id = nextId();
-      apiKeys.push({
+      const row = {
         id,
         publicId: `key${id}`,
         orgId: input.orgId,
@@ -269,7 +291,9 @@ export function createFakes(): Fakes {
         expiresAt: input.expiresAt ?? null,
         createdAt: new Date(),
         keyHash: hashToken(input.plaintext),
-      });
+      };
+      apiKeys.push(row);
+      return row;
     },
     async listApiKeys(orgId) {
       return apiKeys.filter((row) => row.orgId === orgId);
@@ -442,6 +466,21 @@ export function createFakes(): Fakes {
     },
   };
 
+  const workspaces = {
+    async createWorkspace(orgId: number, name: string): Promise<Workspace> {
+      const id = nextId();
+      const workspace: Workspace = {
+        id,
+        publicId: `ws${id}`,
+        orgId,
+        name,
+        status: "active",
+      };
+      created.workspace = workspace;
+      return workspace;
+    },
+  };
+
   return {
     deps: {
       identity,
@@ -452,6 +491,15 @@ export function createFakes(): Fakes {
       email,
       passwords: scryptPasswordHasher,
       tokens: authTokens,
+      transactions: {
+        transaction: (fn) =>
+          fn({
+            identity,
+            organizations: organizationRepository,
+            auth,
+            workspaces,
+          }),
+      },
     },
     identity,
     organizations: organizationRepository,
@@ -459,5 +507,6 @@ export function createFakes(): Fakes {
     loginSettings: loginSettingRepository,
     sentEmails,
     sentSms,
+    created,
   };
 }

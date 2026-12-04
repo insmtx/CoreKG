@@ -63,6 +63,9 @@ describe.skipIf(!url)("postgres repositories", () => {
     });
 
     expect((await identity.findUserByEmail("A@Example.com"))?.id).toBe(user.id);
+    expect((await identity.findUserByPublicId(user.publicId))?.id).toBe(user.id);
+    expect((await identity.findUinByPublicId(uin.publicId))?.id).toBe(uin.id);
+    expect((await identity.listUins(user.id)).map((row) => row.id)).toContain(uin.id);
     expect((await orgs.findEmployee(org.id, user.id))?.uinId).toBe(uin.id);
     expect(employee.orgId).toBe(org.id);
     expect((await orgs.listOrganizationsForUser(user.id)).map((row) => row.id)).toEqual([org.id]);
@@ -155,13 +158,14 @@ describe.skipIf(!url)("postgres repositories", () => {
       uinId: uin.id,
       sysRole: "sys_admin",
     });
-    await auth.createApiKey({
+    const created = await auth.createApiKey({
       orgId: org.id,
       userId: user.id,
       uinId: uin.id,
       name: "ci",
       plaintext: "yg-0123456789abcdef0123456789abcdef",
     });
+    expect(created.keyHash).toBe(hashToken("yg-0123456789abcdef0123456789abcdef"));
 
     const principal = await auth.findPrincipalByKeyHash(
       hashToken("yg-0123456789abcdef0123456789abcdef"),

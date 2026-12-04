@@ -19,6 +19,7 @@ interface ApiKeyRow {
   uin_id: string | null;
   name: string;
   key_prefix: string;
+  key_hash: string;
   status: string;
   expires_at: Date | null;
   created_at: Date;
@@ -57,7 +58,7 @@ interface CliSessionRow {
 }
 
 const API_KEY_COLUMNS = sql`
-  id, public_id, org_id, uin_id, name, key_prefix, status, expires_at, created_at
+  id, public_id, org_id, uin_id, name, key_prefix, key_hash, status, expires_at, created_at
 `;
 
 export class PostgresAuthRepository implements AuthRepository {
@@ -99,9 +100,9 @@ export class PostgresAuthRepository implements AuthRepository {
     name: string;
     plaintext: string;
     expiresAt?: Date;
-  }): Promise<void> {
-    await withPublicIdRetry(async (publicId) => {
-      const result = await sql<{ id: string }>`
+  }): Promise<ApiKey> {
+    return withPublicIdRetry(async (publicId) => {
+      const result = await sql<ApiKeyRow>`
         insert into api_keys (
           public_id, org_id, name, key_prefix, key_hash, created_by, uin_id, expires_at
         )
@@ -116,9 +117,10 @@ export class PostgresAuthRepository implements AuthRepository {
           ${input.expiresAt ?? null}
         )
         on conflict (public_id) do nothing
-        returning id
+        returning ${API_KEY_COLUMNS}
       `.execute(this.db);
-      return result.rows[0] === undefined ? undefined : true;
+      const row = result.rows[0];
+      return row === undefined ? undefined : toApiKey(row);
     });
   }
 
@@ -353,6 +355,7 @@ function toApiKey(row: ApiKeyRow): ApiKey {
     uinId: row.uin_id === null ? null : Number(row.uin_id),
     name: row.name,
     keyPrefix: row.key_prefix,
+    keyHash: row.key_hash,
     status: row.status,
     expiresAt: row.expires_at,
     createdAt: row.created_at,
