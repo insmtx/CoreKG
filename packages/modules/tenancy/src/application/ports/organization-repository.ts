@@ -12,7 +12,12 @@ export interface OrganizationRepository {
   listOrganizationsForUser(userId: Id): Promise<Organization[]>;
   createOrganization(name: string): Promise<Organization>;
   findEmployee(orgId: Id, userId: Id): Promise<Employee | undefined>;
+  findEmployeeByPublicId(orgId: Id, publicId: string): Promise<Employee | undefined>;
   listEmployees(orgId: Id): Promise<Employee[]>;
+  listMembers(
+    orgId: Id,
+    filter: { status?: string; departmentId?: Id; cursorId?: Id; limit: number },
+  ): Promise<Employee[]>;
   createEmployee(input: {
     orgId: Id;
     userId: Id;
@@ -21,6 +26,16 @@ export interface OrganizationRepository {
   }): Promise<Employee>;
   updateEmployee(id: Id, input: { sysRole?: SysRole; status?: string }): Promise<Employee>;
   listDepartments(orgId: Id): Promise<Department[]>;
+  findDepartmentByPublicId(orgId: Id, publicId: string): Promise<Department | undefined>;
+  departmentNameTaken(
+    orgId: Id,
+    parentId: Id | null,
+    name: string,
+    excludeId?: Id,
+  ): Promise<boolean>;
+  listEmployeeDepartments(orgId: Id): Promise<Array<{ employeeId: Id; departmentId: Id }>>;
+  countDepartmentMembers(departmentId: Id): Promise<number>;
+  archiveDepartment(id: Id, force: boolean): Promise<void>;
   createDepartment(input: {
     orgId: Id;
     parentId: Id | null;

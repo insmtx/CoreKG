@@ -1,5 +1,6 @@
 import type { LoginWay } from "../domain/auth.js";
 import type { SubjectType } from "../domain/identity.js";
+import type { SysRole } from "../domain/organization.js";
 
 export interface UserDto {
   id: string;
@@ -113,4 +114,65 @@ export interface ChooseUinInput {
 export interface ChangePasswordInput {
   oldPassword: string;
   newPassword: string;
+}
+
+export interface MemberDto {
+  id: string;
+  userId: string;
+  email: string | null;
+  phone: string | null;
+  name: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  sysRole: SysRole;
+  status: string;
+  departmentIds: string[];
+}
+
+export interface MemberFilter {
+  status?: string;
+  department?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface MemberCreateInput {
+  email?: string;
+  phone?: string;
+  name: string;
+  password: string;
+  sysRole?: SysRole;
+  departmentIds?: string[];
+}
+
+export interface MemberUpdateInput {
+  name?: string;
+  avatarUrl?: string;
+  bio?: string;
+  phone?: string;
+  sysRole?: SysRole;
+  departmentIds?: string[];
+}
+
+export interface DepartmentDto {
+  id: string;
+  name: string;
+  parentId: string | null;
+  sort: number;
+}
+
+export interface DepartmentNode extends DepartmentDto {
+  children: DepartmentNode[];
+}
+
+export interface DepartmentCreateInput {
+  name: string;
+  parentId?: string | null;
+  sort?: number;
+}
+
+export interface DepartmentUpdateInput {
+  name?: string;
+  parentId?: string | null;
+  sort?: number;
 }

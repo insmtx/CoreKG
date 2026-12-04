@@ -75,9 +75,35 @@ export class PostgresOrganizationRepository implements OrganizationRepository {
     return toEmployee(result.rows[0]);
   }
 
+  async findEmployeeByPublicId(orgId: Id, publicId: string): Promise<Employee | undefined> {
+    const result = await sql<EmployeeRow>`
+      select ${EMPLOYEE_COLUMNS} from employees
+      where org_id = ${orgId} and public_id = ${publicId}
+    `.execute(this.db);
+    return toEmployee(result.rows[0]);
+  }
+
   async listEmployees(orgId: Id): Promise<Employee[]> {
     const result = await sql<EmployeeRow>`
       select ${EMPLOYEE_COLUMNS} from employees where org_id = ${orgId} order by id
+    `.execute(this.db);
+    return result.rows.map(toEmployee).filter((row): row is Employee => row !== undefined);
+  }
+
+  async listMembers(
+    orgId: Id,
+    filter: { status?: string; departmentId?: Id; cursorId?: Id; limit: number },
+  ): Promise<Employee[]> {
+    const result = await sql<EmployeeRow>`
+      select distinct e.id, e.public_id, e.org_id, e.user_id, e.uin_id, e.sys_role, e.status
+      from employees e
+      left join employee_departments ed on ed.employee_id = e.id
+      where e.org_id = ${orgId}
+        and (${filter.status === undefined} or e.status = ${filter.status ?? null})
+        and (${filter.departmentId === undefined} or ed.department_id = ${filter.departmentId ?? null})
+        and (${filter.cursorId === undefined} or e.id > ${filter.cursorId ?? null})
+      order by e.id
+      limit ${filter.limit}
     `.execute(this.db);
     return result.rows.map(toEmployee).filter((row): row is Employee => row !== undefined);
   }
@@ -122,6 +148,71 @@ export class PostgresOrganizationRepository implements OrganizationRepository {
       order by sort, name
     `.execute(this.db);
     return result.rows.map(toDepartment).filter((row): row is Department => row !== undefined);
+  }
+
+  async findDepartmentByPublicId(
+    orgId: Id,
+    publicId: string,
+  ): Promise<Department | undefined> {
+    const result = await sql<DepartmentRow>`
+      select ${DEPARTMENT_COLUMNS} from departments
+      where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+    `.execute(this.db);
+    return toDepartment(result.rows[0]);
+  }
+
+  async departmentNameTaken(
+    orgId: Id,
+    parentId: Id | null,
+    name: string,
+    excludeId?: Id,
+  ): Promise<boolean> {
+    const result = await sql<{ present: boolean }>`
+      select exists(
+        select 1 from departments
+        where org_id = ${orgId}
+          and name = ${name}
+          and (
+            (${parentId === null} and parent_id is null)
+            or parent_id = ${parentId ?? null}
+          )
+          and (${excludeId === undefined} or id <> ${excludeId ?? null})
+      ) as present
+    `.execute(this.db);
+    return result.rows[0]?.present === true;
+  }
+
+  async listEmployeeDepartments(
+    orgId: Id,
+  ): Promise<Array<{ employeeId: Id; departmentId: Id }>> {
+    const result = await sql<{ employee_id: string; department_id: string }>`
+      select ed.employee_id, ed.department_id
+      from employee_departments ed
+      join employees e on e.id = ed.employee_id
+      where e.org_id = ${orgId}
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      employeeId: Number(row.employee_id),
+      departmentId: Number(row.department_id),
+    }));
+  }
+
+  async countDepartmentMembers(departmentId: Id): Promise<number> {
+    const result = await sql<{ count: string }>`
+      select count(*) as count from employee_departments
+      join employees e on e.id = employee_departments.employee_id
+      where employee_departments.department_id = ${departmentId} and e.status = 'active'
+    `.execute(this.db);
+    return Number(result.rows[0]?.count ?? "0");
+  }
+
+  async archiveDepartment(id: Id, force: boolean): Promise<void> {
+    if (force) {
+      await sql`delete from employee_departments where department_id = ${id}`.execute(this.db);
+    }
+    await sql`
+      update departments set status = 'archived', updated_at = now() where id = ${id}
+    `.execute(this.db);
   }
 
   async createDepartment(input: {

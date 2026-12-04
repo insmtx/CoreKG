@@ -241,8 +241,26 @@ export function createFakes(): Fakes {
     async findEmployee(orgId, userId) {
       return [...employees.values()].find((row) => row.orgId === orgId && row.userId === userId);
     },
+    async findEmployeeByPublicId(orgId, publicId) {
+      return [...employees.values()].find(
+        (row) => row.orgId === orgId && row.publicId === publicId,
+      );
+    },
     async listEmployees(orgId) {
       return [...employees.values()].filter((row) => row.orgId === orgId);
+    },
+    async listMembers(orgId, filter) {
+      return [...employees.values()]
+        .filter((row) => row.orgId === orgId)
+        .filter((row) => filter.status === undefined || row.status === filter.status)
+        .filter(
+          (row) =>
+            filter.departmentId === undefined ||
+            (employeeDepartments.get(row.id) ?? []).includes(filter.departmentId),
+        )
+        .filter((row) => filter.cursorId === undefined || row.id > filter.cursorId)
+        .sort((left, right) => left.id - right.id)
+        .slice(0, filter.limit);
     },
     async createEmployee(input) {
       const id = nextId();
@@ -273,7 +291,54 @@ export function createFakes(): Fakes {
       return updated;
     },
     async listDepartments(orgId) {
-      return [...departments.values()].filter((row) => row.orgId === orgId);
+      return [...departments.values()].filter(
+        (row) => row.orgId === orgId && row.status !== "archived",
+      );
+    },
+    async findDepartmentByPublicId(orgId, publicId) {
+      return [...departments.values()].find(
+        (row) => row.orgId === orgId && row.publicId === publicId && row.status !== "archived",
+      );
+    },
+    async departmentNameTaken(orgId, parentId, name, excludeId) {
+      return [...departments.values()].some(
+        (row) =>
+          row.orgId === orgId &&
+          row.parentId === parentId &&
+          row.name === name &&
+          row.id !== excludeId,
+      );
+    },
+    async listEmployeeDepartments(orgId) {
+      const orgUserIds = new Set(
+        [...employees.values()].filter((row) => row.orgId === orgId).map((row) => row.id),
+      );
+      return [...employeeDepartments.entries()]
+        .filter(([employeeId]) => orgUserIds.has(employeeId))
+        .flatMap(([employeeId, departmentIds]) =>
+          departmentIds.map((departmentId) => ({ employeeId, departmentId })),
+        );
+    },
+    async countDepartmentMembers(departmentId) {
+      return [...employees.values()].filter(
+        (employee) =>
+          employee.status === "active" &&
+          (employeeDepartments.get(employee.id) ?? []).includes(departmentId),
+      ).length;
+    },
+    async archiveDepartment(id, force) {
+      const department = departments.get(id);
+      if (department !== undefined) {
+        departments.set(id, { ...department, status: "archived" });
+      }
+      if (force) {
+        for (const [employeeId, ids] of employeeDepartments.entries()) {
+          employeeDepartments.set(
+            employeeId,
+            ids.filter((departmentId) => departmentId !== id),
+          );
+        }
+      }
     },
     async createDepartment(input) {
       const id = nextId();

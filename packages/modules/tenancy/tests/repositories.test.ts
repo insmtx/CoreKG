@@ -244,3 +244,78 @@ function setting(overrides: Partial<CreateLoginSettingInput>): CreateLoginSettin
     ...overrides,
   };
 }
+
+describe.skipIf(!url)("postgres member and department queries", () => {
+  let db: Db | undefined;
+  let identity: PostgresIdentityRepository;
+  let orgs: PostgresOrganizationRepository;
+
+  beforeAll(async () => {
+    const admin = createDb(url as string);
+    await sql`create schema ${sql.id(schema)}`.execute(admin);
+    await destroyDb(admin);
+
+    const scoped = new URL(url as string);
+    scoped.searchParams.set("options", `-c search_path=${schema}`);
+    db = createDb(scoped.toString());
+    await runMigrations(db, join(repoRoot, "database/migrations"));
+    identity = new PostgresIdentityRepository(db);
+    orgs = new PostgresOrganizationRepository(db);
+  });
+
+  afterAll(async () => {
+    if (db !== undefined) {
+      await destroyDb(db);
+    }
+    const admin = createDb(url as string);
+    await sql`drop schema ${sql.id(schema)} cascade`.execute(admin);
+    await destroyDb(admin);
+  });
+
+  it("filters members by department and archives without losing links unless forced", async () => {
+    const user = await identity.createUser({ email: "member@example.com" });
+    const org = await orgs.createOrganization("Members");
+    const uin = await identity.createUin({
+      userId: user.id,
+      orgId: org.id,
+      subjectType: "company",
+      issuer: "corekg",
+      name: "Member",
+    });
+    const employee = await orgs.createEmployee({
+      orgId: org.id,
+      userId: user.id,
+      uinId: uin.id,
+      sysRole: "sys_admin",
+    });
+    const root = await orgs.createDepartment({ orgId: org.id, parentId: null, name: "Root" });
+    const child = await orgs.createDepartment({
+      orgId: org.id,
+      parentId: root.id,
+      name: "Child",
+    });
+    await orgs.setEmployeeDepartments(employee.id, [child.id]);
+
+    expect((await orgs.findEmployeeByPublicId(org.id, employee.publicId))?.id).toBe(employee.id);
+    expect((await orgs.findDepartmentByPublicId(org.id, child.publicId))?.id).toBe(child.id);
+    expect(await orgs.departmentNameTaken(org.id, root.id, "Child")).toBe(true);
+    expect(await orgs.departmentNameTaken(org.id, root.id, "Child", child.id)).toBe(false);
+    expect(await orgs.departmentNameTaken(org.id, null, "Root")).toBe(true);
+    expect(await orgs.countDepartmentMembers(child.id)).toBe(1);
+
+    const page = await orgs.listMembers(org.id, {
+      status: "active",
+      departmentId: child.id,
+      limit: 10,
+    });
+    expect(page.map((row) => row.id)).toEqual([employee.id]);
+    expect(await orgs.listMembers(org.id, { cursorId: employee.id, limit: 10 })).toEqual([]);
+
+    await orgs.archiveDepartment(child.id, false);
+    expect(await orgs.listDepartments(org.id)).toHaveLength(1);
+    expect(await orgs.countDepartmentMembers(child.id)).toBe(1);
+
+    await orgs.archiveDepartment(child.id, true);
+    expect(await orgs.countDepartmentMembers(child.id)).toBe(0);
+  });
+});
