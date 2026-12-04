@@ -84,7 +84,11 @@ describe.skipIf(!url)("model admin API", () => {
     driver = new FakeDriver();
     const services = createModelGatewayServices(db, {
       driver,
-      env: { MODEL_KEY: "secret", MODEL_ENCRYPTION_KEY: encryptionKey },
+      env: {
+        MODEL_KEY: "secret",
+        MODEL_ENCRYPTION_KEY: encryptionKey,
+        MODEL_PROVIDER_HOST_ALLOWLIST: "models.test,fake-model",
+      },
     });
     app = createServer({
       service: "model-admin-test",
@@ -189,6 +193,23 @@ describe.skipIf(!url)("model admin API", () => {
       payload: { name: "main", base_url: "http://169.254.169.254/latest/meta-data" },
     });
     expect(response.statusCode).toBe(400);
+  });
+
+  it("enforces the provider host allowlist", async () => {
+    const denied = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "evil", base_url: "http://evil.test/v1" },
+    });
+    expect(denied.statusCode).toBe(400);
+    expect((denied.json() as { message: string }).message).toBe("provider_host_not_allowed");
+
+    const allowed = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "fake", base_url: "http://fake-model:8080/v1" },
+    });
+    expect(allowed.statusCode).toBe(200);
   });
 
   it("returns 409 for a second active primary profile in one scene", async () => {

@@ -64,8 +64,21 @@ export function createModelGatewayServices(
     secrets: env,
     ...(cipher === undefined ? {} : { cipher }),
   });
-  const admin = new AdminService({ repository, gateway, ...(cipher === undefined ? {} : { cipher }) });
+  const hosts = allowedProviderHosts(env);
+  const admin = new AdminService({
+    repository,
+    gateway,
+    ...(cipher === undefined ? {} : { cipher }),
+    ...(hosts.length === 0 ? {} : { allowedProviderHosts: hosts }),
+  });
   return { repository, usage, gateway, admin };
+}
+
+function allowedProviderHosts(env: NodeJS.ProcessEnv): string[] {
+  return (env.MODEL_PROVIDER_HOST_ALLOWLIST ?? "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter((host) => host !== "");
 }
 
 export function createModelGatewayModule(deps: ModelGatewayModuleDeps = {}): ModuleDefinition {

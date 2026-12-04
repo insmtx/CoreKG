@@ -54,6 +54,8 @@ export interface AdminServiceOptions {
   gateway: ModelGatewayService;
   /** Required only when a provider stores its own encrypted key. */
   cipher?: SecretCipher;
+  /** When set, provider URLs must use one of these hostnames. */
+  allowedProviderHosts?: readonly string[];
   now?: () => Date;
 }
 
@@ -84,6 +86,7 @@ export class AdminService {
       status: input.status ?? "active",
     };
     validateProvider(values);
+    this.assertProviderHost(values.baseUrl);
     return this.options.repository.createProvider(principal.orgId, values);
   }
 
@@ -106,6 +109,7 @@ export class AdminService {
       status: input.status ?? existing.status,
     };
     validateProvider(values);
+    this.assertProviderHost(values.baseUrl);
     return this.options.repository.updateProvider(principal.orgId, publicId, values);
   }
 
@@ -119,6 +123,7 @@ export class AdminService {
     if (!isHttpUrl(baseUrl)) {
       throw new AppError("invalid_argument", 400, "invalid_base_url");
     }
+    this.assertProviderHost(baseUrl);
     return this.options.gateway.probeDraft({
       baseUrl,
       apiKey: input.apiKey ?? "",
@@ -340,6 +345,16 @@ export class AdminService {
       throw new AppError("not_found", 404, "model_profile_not_found");
     }
     return profile;
+  }
+
+  /** SSRF guard for deployments that enable MODEL_PROVIDER_HOST_ALLOWLIST. */
+  private assertProviderHost(baseUrl: string): void {
+    const allowed = this.options.allowedProviderHosts;
+    if (allowed === undefined || allowed.length === 0) return;
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    if (!allowed.includes(host)) {
+      throw new AppError("invalid_argument", 400, "provider_host_not_allowed");
+    }
   }
 }
 

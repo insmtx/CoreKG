@@ -185,6 +185,44 @@ describe.skipIf(!url)("document api", () => {
     });
   }
 
+  it("rejects uploads above UPLOAD_MAX_BYTES with 413", async () => {
+    const limitedConfig: ServerConfig = {
+      service: "document-upload-limit-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    };
+    const limited = createServer(limitedConfig);
+    const module = createDocumentModule({
+      storage,
+      authenticator: {
+        authenticate: async () => {},
+        principalOf: () => admin,
+      },
+      spaces: {
+        resolve: async (_org, publicIds) => publicIds.map(() => spaceId),
+        publicIds: async () => new Map([[spaceId, spacePublicId]]),
+      },
+      authorizer: createAuthorizer(createPermissionService(db)),
+      env: { UPLOAD_MAX_BYTES: "8" },
+    });
+    module.register?.(limited, { config: limitedConfig, logger: limited.log, db });
+    const form = multipart({ space_id: spacePublicId }, {
+      name: "big.txt",
+      mime: "text/plain",
+      body: "x".repeat(1024),
+    });
+    const response = await limited.inject({
+      method: "POST",
+      url: "/v3/documents",
+      headers: { ...form.headers, authorization: "Bearer admin" },
+      payload: form.payload,
+    });
+    expect(response.statusCode).toBe(413);
+    await limited.close();
+  });
+
   it("uploads bytes to storage and deduplicates the same content", async () => {
     enqueued = [];
     const first = await upload("Bearer admin", "report.txt", "hello api");
