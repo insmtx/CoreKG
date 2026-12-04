@@ -18,7 +18,6 @@ interface PendingChoice {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const [domain, setDomain] = useState(location.hostname);
   const [mode, setMode] = useState<Mode>("password");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -30,19 +29,12 @@ export function LoginPage() {
     event.preventDefault();
     setError(null);
     try {
-      const domainName = domain.trim() === "" ? undefined : domain.trim();
+      // The tenant is resolved from the host being visited, not typed by the user.
+      const domainName = location.hostname;
       const result =
         mode === "password"
-          ? await loginWithPassword({
-              username,
-              password,
-              ...(domainName === undefined ? {} : { domain_name: domainName }),
-            })
-          : await loginWithEmailCode({
-              email: username,
-              code,
-              ...(domainName === undefined ? {} : { domain_name: domainName }),
-            });
+          ? await loginWithPassword({ username, password, domain_name: domainName })
+          : await loginWithEmailCode({ email: username, code, domain_name: domainName });
       if (result.login_status === "success") {
         setToken(result.jwt_token);
         navigate("/");
@@ -102,10 +94,6 @@ export function LoginPage() {
     <main className="panel">
       <h1>登录</h1>
       <form onSubmit={(event) => void submit(event)}>
-        <label>
-          域名
-          <input value={domain} onChange={(event) => setDomain(event.target.value)} />
-        </label>
         <label>
           登录方式
           <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
