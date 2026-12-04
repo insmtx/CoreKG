@@ -300,3 +300,109 @@ Expected: 全绿；只有两条既有 `react-refresh` warning。
 git add docs/plans/2026-12-05-v3-m8-acceptance.md
 git commit -m "docs(acceptance): record the M8 verification matrix"
 ```
+
+---
+
+## M8 验收报告（2026-12-05）
+
+**结论：** M8 自身交付项全部 PASS；外部条件 6 项 BLOCKED；M6 图谱产品前端与 M7 产品模块不在本分支，单列为未合入/未交付，不冒充通过。
+
+**环境：** worktree `m1-foundation`；验收镜像 `v3.0.0-131-g04907e07b`，源码 `9ca8e65d8` + `435d1f8e0`；4 vCPU；podman 4.9 + podman-compose 1.6；PostgreSQL + pgvector 0.8.2；`make demo` 起栈，Web `8088`，demo PG 宿主端口 `5435`；测试库 `postgres://corekg:123456@127.0.0.1:5434/corekg_v3`。
+
+### 1. 全链路验收（11/11 PASS）
+
+命令：`make demo && node --env-file=deployment/demo/.env deployment/demo/acceptance.mjs`
+
+证据：`docs/plans/evidence/2026-12-05-m8/acceptance.json`（`ok: true`）。
+
+| 步骤 | 结果 | 证据 |
+| --- | --- | --- |
+| login | PASS | 返回 `jwt_token` |
+| workspace and space | PASS | 建空间并可读 |
+| upload document | PASS | multipart 上传 md |
+| parse and passage | PASS | `parse_status=parsed`，产出 Passage |
+| retrieval with evidence | PASS | 命中 Passage + `evidence[0].public_id` |
+| chat non-stream and stream | PASS | 两种都带 references，SSE 以 `[DONE]` 收尾 |
+| evidence lookup | PASS | `GET /v3/evidences/:id` 返回 `document_passage` |
+| MCP tools | PASS | `tools/list` 26 个，`search` 可用 |
+| graph routing | PASS | `/v3/graph/query` 经 nginx 到 insgraph |
+| embeddings and rerank | PASS | 1024 维，rerank 有 `relevance_score` |
+| legacy envelope | PASS | `{code,message,response}` + `Deprecated`/`Sunset`，无自增 id |
+
+### 2. 里程碑出口矩阵
+
+矩阵取 `docs/plans/2026-12-04-v3-v2-parity.md` 的 M1–M8 出口标准；引用各里程碑自己的验收记录与本次实测。
+
+| 里程碑 | 出口标准 | 本次证据 | 结果 |
+| --- | --- | --- | --- |
+| **M1 地基** | 配模型、测连通、调用/配额/费用；任务提交/领取/重试/取消/死信；outbox 消费；对象上传下载 | `@corekg/model-gateway` 47 passed、`@corekg/framework` 78 passed；验收播种 provider → embeddings/rerank → 限流 429；`deployment/ops/backup.sh` 生成真实 `.dump` | **PASS** |
+| **M2 文档入库** | PDF（含扫描件）/txt/md/xlsx/csv → IR/Sheet；重复上传不升版；软删不可读；Purge 审计 | `@corekg/document` 40 passed、`@corekg/processing` 21 passed、`@corekg/source` 19 passed；验收 md 上传→解析→Passage | **PASS（md/txt）**；扫描件 **BLOCKED**（缺 `MINERU_ENDPOINT`） |
+| **M3 索引与检索** | 仅 PG 向量+关键词；结果带版本与证据；软删搜不到；降级标记 | `@corekg/passage` 38、`@corekg/retrieval` 27 passed；验收 retrieval/evidence；100k `EXPLAIN` 命中 `idx_chunk_vectors_hnsw`（0.263 ms） | **PASS** |
+| **M4 问答与会话** | OpenAI 兼容流式；带出处；forest/direct/excel/agent 模式；历史可查；断连不落半条 | `@corekg/chat` 41、`@corekg/context` 20 passed；验收非流式+SSE；`graph`/`agent` 按裁决返回 501 | **PASS** |
+| **M5 前端迁移** | V2 路由全部注册；核心页面可用；未落地页面由开关隐藏 | `@corekg/web` 62 passed；M5 记录 `docs/plans/2026-12-04-v3-m5-frontend.md`；demo web `/healthz` | **PASS** |
+| **M6 图谱** | 实体/关系/事实/事件可写可审；发布校验；图查询权限过滤；GraphRAG；前端图谱页 | `@corekg/semantic` 70、`@corekg/extraction` 23、`@corekg/curation` 12、`@corekg/insgraph` 1 passed；验收 graph routing；集成测试证明抽取→发布→查询与跨组织不可见 | **后端 PASS**；产品前端/图谱容器 **BLOCKED**（`feat/v3-graph-product` 未合入，见 §6）；GraphRAG 未交付（M6 计划明确“不交付”） |
+| **M7 接入与运营** | 21+ 工具；旧客户端无感；超限 429；产品模块闭环 | `@corekg/corekg` 19 passed（含 access e2e）；验收 MCP 26、OpenAI 兼容、旧信封、限流；`@corekg/gateway` 12、`@corekg/permission` 16 passed | **接入层 PASS**；agents/应用/订单/支付/公告/邀请按 M8 设计 §Ruling **不在本期范围** |
+| **M8 验收与部署** | 验收矩阵、compose 一键起、压测/权限负向、发布与回滚文档 | 本报告 §1–§5；`make demo`/`make up`/`make down` 可用；`deployment/ops/` 备份恢复脚本与 runbook | **PASS**（仓库登录/推送与降级演练 **BLOCKED**） |
+
+### 3. 性能
+
+命令：`CHUNKS=100000 node --env-file=deployment/demo/.env deployment/demo/bench.mjs`
+
+证据：`docs/plans/evidence/2026-12-05-m8/bench-100k.json`。
+
+| 指标 | 实测 | 门槛 | 结果 |
+| --- | --- | --- | --- |
+| 检索 P95（30 次，顺序） | **50 ms**（21–51 ms） | ≤ 2000 ms | PASS |
+| 检索失败数 | 0 | 0 | PASS |
+| 100k 向量查询计划 | `Index Scan using idx_chunk_vectors_hnsw`，0.263 ms；无 `Seq Scan on chunk_vectors` | 不含全表扫描 | PASS |
+| SSE 8 路并发成功率 | **8/8**；P95 2521 ms | 记录、不设阈值 | PASS |
+| 限流 | 10 次 embeddings 出现 429 且带 `retry-after`；状态 `[200,200,200,200,429,200,429,429,429,429]` | 有 429 + `retry-after` | PASS |
+
+- 语料：100,002 chunks，单一 embedding profile，HNSW `m=16, ef_construction=64`。
+- 检索查询为“已知项”哈希，关键词与向量都保持选择性；`bench.sql` 每次重播后 `VACUUM (ANALYZE)`，避免 autovacuum 与计时循环抢表。
+- 100 万 chunk **BLOCKED**：本机 4 vCPU 资源不足；拿到机器后跑 `CHUNKS=1000000 node deployment/demo/bench.mjs`，报告同字段。
+
+### 4. 安全负向
+
+| 项 | 用例 | 结果 |
+| --- | --- | --- |
+| 上传上限 | `document-api.test.ts`：`UPLOAD_MAX_BYTES=8` 上传 1KB → 413 | PASS |
+| 模型 provider SSRF | `admin.test.ts`：非 http(s)、云元数据地址、`MODEL_PROVIDER_HOST_ALLOWLIST` 外主机 → 400 `provider_host_not_allowed` | PASS |
+| provider 密钥 | `secret_ref` 命名空间、主密钥缺失、加密存储且响应不回显 | PASS |
+| 跨空间 | `permission.test.ts`：另一空间角色不授予读取 | PASS |
+| 显式 deny | `permission.test.ts`：deny 覆盖 role allow | PASS |
+| API Key scope | `permission.test.ts` / `read-filter.test.ts`：Key 无 scope 不通过 | PASS |
+| 软删/可见性 | `read-filter.test.ts`：软删、过期、未授权行不返回；跨组织不可见；关系表同规则 | PASS |
+| 图节点 | `semantic` 集成测试：不可见 space 节点不返回，跨组织 404 | PASS |
+| 证据 | `@corekg/evidence` 9 passed；验收 `GET /v3/evidences/:id` 走权限 | PASS |
+| 日志脱敏 | `@corekg/framework`/observability 用例：错误与日志不含 `set-cookie`、密钥原文 | PASS |
+
+### 5. 四项门禁
+
+```text
+pnpm lint                                                                     exit 0
+pnpm typecheck                                                                exit 0
+TEST_DATABASE_URL=postgres://corekg:123456@127.0.0.1:5434/corekg_v3 pnpm test  exit 0（44/44 tasks）
+pnpm build                                                                    exit 0
+```
+
+`@corekg/web` 仅保留两条既有 `react-refresh` warning。测试期间修了一个真实缺陷：`gateway` 的 429 用例在 `inject()` 返回后立刻数 `api_call_logs`，而 `onResponse` 落库更晚，负载下偶发少一条；改为 `expect.poll`（提交 `435d1f8e0`）。
+
+### 6. 未合入 / 未交付（不冒充通过）
+
+| 项 | 现状 | 下一步 |
+| --- | --- | --- |
+| M6 图谱产品前端与 `/v3/graphs` 容器 CRUD | `feat/v3-graph-product` 有 9 个提交（容器、节点/关系查询、审核发布、原生前端、G6 记录），与本分支无共同实现；本次栈只含 `semantic` 的图遍历、实体/关系/事实/事件与抽取/审核。`graph` feature flag 仍为 `false`。 | 合入该分支：`git merge feat/v3-graph-product`（约 30 处冲突，主要在同名迁移 `v3.1_0004/0005`、`curation`/`extraction` 与 `features.ts`），把 `graph` 置 `true`，按 `docs/plans/2026-12-04-v3-graph-product.md` G6 重跑 |
+| GraphRAG 问答 | M6 计划明确“不交付：GraphRAG”；`chat` 的 `graph` 模式按 M4 裁决返回 501，`agent` 同 | 另立 GraphRAG 设计；在此之前不把 `graph` 模式标为可用 |
+| M7 产品模块（agents/应用/studios/订单/支付/公告/邀请等） | M8 设计 §Ruling 明确“不做……另立设计”；前端开关默认关闭 | 另立产品模块计划；M8 只验收接入层 |
+
+### 7. BLOCKED 清单（外部条件）
+
+| 项 | 缺什么 | 拿到后命令 |
+| --- | --- | --- |
+| 真实模型（embedding/rerank/chat 质量） | 真实 provider `base_url` 与密钥；当前只跑假模型 | 管理 API 建 provider/profile（或 `deployment/demo/seed-model.mjs` 改指向），然后 `node deployment/demo/acceptance.mjs` 与 `CHUNKS=100000 node deployment/demo/bench.mjs` |
+| 扫描件 PDF / OCR | `MINERU_ENDPOINT`（现有实例 GPU `CUDA error`） | `MINERU_ENDPOINT=<url> make demo`，按 `backend/workers/pipeline/tests/README.md` 上传扫描件验收 |
+| MySQL 连接器 | `TEST_SOURCE_MYSQL_URL` | `TEST_SOURCE_MYSQL_URL=... pnpm --filter @corekg/source test` |
+| 镜像登录/推送 | `registry.yygu.cn` 凭据（当前 401） | `podman login registry.yygu.cn && make docker-push` |
+| 100 万 chunk | 更大内存/CPU 的机器 | `CHUNKS=1000000 node deployment/demo/bench.mjs` |
+| 实际降级演练 | 无留存旧 V3 镜像 | 按 `deployment/ops/README.md` 的回滚步骤；有旧镜像后在预发执行一次并补记录 |

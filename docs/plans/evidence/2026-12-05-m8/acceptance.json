@@ -1,0 +1,60 @@
+{
+  "ok": true,
+  "items": [
+    {
+      "name": "login",
+      "status": "PASS",
+      "detail": "user jpHIeAJDZnKs"
+    },
+    {
+      "name": "workspace and space",
+      "status": "PASS",
+      "detail": "space O5wXgje23i50"
+    },
+    {
+      "name": "upload document",
+      "status": "PASS",
+      "detail": "document qpETC1IW2FGV"
+    },
+    {
+      "name": "parse and passage",
+      "status": "PASS",
+      "detail": "1 passage(s)"
+    },
+    {
+      "name": "retrieval with evidence",
+      "status": "PASS",
+      "detail": "passage TpoB4ycSfCpR"
+    },
+    {
+      "name": "chat non-stream and stream",
+      "status": "PASS",
+      "detail": "1 reference(s), stream 26 chars"
+    },
+    {
+      "name": "evidence lookup",
+      "status": "PASS",
+      "detail": "document_passage"
+    },
+    {
+      "name": "MCP tools",
+      "status": "PASS",
+      "detail": "26 tools"
+    },
+    {
+      "name": "graph routing",
+      "status": "PASS",
+      "detail": "insgraph reachable through nginx"
+    },
+    {
+      "name": "embeddings and rerank",
+      "status": "PASS",
+      "detail": "1024-d"
+    },
+    {
+      "name": "legacy envelope",
+      "status": "PASS",
+      "detail": "code 404"
+    }
+  ]
+}
