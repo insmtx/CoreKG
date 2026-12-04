@@ -29,6 +29,8 @@ export function BootstrapPage() {
         org_name: orgName,
         admin_email: adminEmail,
         admin_password: adminPassword,
+        // Login resolves settings by hostname, so the setting must be created for it too.
+        domain_name: location.hostname,
         ...(adminName.trim() === "" ? {} : { admin_name: adminName }),
       });
       navigate("/login");

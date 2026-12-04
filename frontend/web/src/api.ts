@@ -94,6 +94,7 @@ export function bootstrap(input: {
   admin_email: string;
   admin_password: string;
   admin_name?: string;
+  domain_name?: string;
 }): Promise<void> {
   return post("/v3/bootstrap", input);
 }
