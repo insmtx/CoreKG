@@ -147,6 +147,9 @@ importers:
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
+      '@corekg/integrations':
+        specifier: workspace:*
+        version: link:../../integrations
       '@corekg/shared':
         specifier: workspace:*
         version: link:../../shared

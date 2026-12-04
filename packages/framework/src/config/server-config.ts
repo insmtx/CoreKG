@@ -16,6 +16,7 @@ const schema = z.object({
   BOOTSTRAP_DOMAIN_NAME: z.string().optional(),
   BOOTSTRAP_JWT_SECRET: z.string().optional(),
   BOOTSTRAP_API_KEY: z.string().optional(),
+  SERVICE_IDENTITY_SECRET: z.string().optional(),
 });
 
 export interface BootstrapConfig {
@@ -41,6 +42,8 @@ export interface ServerConfig {
   modules?: string[];
   /** Set only when all three BOOTSTRAP_* values are present. */
   bootstrap?: BootstrapConfig;
+  /** Shared secret for the service-to-service `X-Knowledge-Identity` header. */
+  serviceIdentitySecret?: string;
 }
 
 export function loadServerConfig(service: string, env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -56,6 +59,9 @@ export function loadServerConfig(service: string, env: NodeJS.ProcessEnv = proce
     ...(parsed.MODULES === undefined
       ? {}
       : { modules: parsed.MODULES.split(",").map((name) => name.trim()).filter(Boolean) }),
+    ...(parsed.SERVICE_IDENTITY_SECRET === undefined
+      ? {}
+      : { serviceIdentitySecret: parsed.SERVICE_IDENTITY_SECRET }),
     ...(parsed.BOOTSTRAP_ORG_NAME === undefined ||
     parsed.BOOTSTRAP_ADMIN_EMAIL === undefined ||
     parsed.BOOTSTRAP_ADMIN_PASSWORD === undefined

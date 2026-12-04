@@ -10,6 +10,8 @@ import type {
 /** Login session state: API keys, refresh tokens, OTPs, OAuth and CLI handshakes. */
 export interface AuthRepository {
   findPrincipalByKeyHash(keyHash: string): Promise<Principal | undefined>;
+  /** JWT path: UIN -> active employee -> active org. */
+  findPrincipalByUinId(uinId: Id): Promise<Principal | undefined>;
   createApiKey(input: {
     orgId: Id;
     userId: Id;

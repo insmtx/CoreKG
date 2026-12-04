@@ -1,6 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import { LOGIN_WAY } from "../domain/auth.js";
+import { hashToken, LOGIN_WAY } from "../domain/auth.js";
 import type { LoginWay, Principal } from "../domain/auth.js";
 import type { User, UserIdentification } from "../domain/identity.js";
 import type { LoginSetting } from "../domain/login-setting.js";
@@ -188,6 +188,30 @@ export class AuthService {
 
   async logout(): Promise<void> {
     // V2-compatible: JWTs stay valid until expiry, so logout has no server side effect.
+  }
+
+  /** Resolves a JWT or a `yg-` API key into the caller's principal. */
+  async authenticate(token: string): Promise<Principal> {
+    if (token.split(".").length === 3) {
+      try {
+        const claims = await this.deps.tokens.verify(token, async (issuer) => {
+          const setting = await this.deps.loginSettings.findJwtSetting(issuer);
+          return setting?.secret;
+        });
+        const principal = await this.deps.auth.findPrincipalByUinId(claims.c);
+        if (principal !== undefined) {
+          return principal;
+        }
+      } catch {
+        throw new AppError("unauthenticated", 401, "unauthenticated");
+      }
+      throw new AppError("unauthenticated", 401, "unauthenticated");
+    }
+    const principal = await this.deps.auth.findPrincipalByKeyHash(hashToken(token));
+    if (principal === undefined) {
+      throw new AppError("unauthenticated", 401, "unauthenticated");
+    }
+    return principal;
   }
 
   async register(input: RegisterInput): Promise<LoginResult> {

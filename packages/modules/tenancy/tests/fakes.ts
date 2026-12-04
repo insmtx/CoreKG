@@ -381,6 +381,27 @@ export function createFakes(): Fakes {
     async findPrincipalByKeyHash(): Promise<Principal | undefined> {
       return undefined;
     },
+    async findPrincipalByUinId(uinId): Promise<Principal | undefined> {
+      const uin = uins.get(uinId);
+      if (uin === undefined || uin.orgId === null || uin.status !== "normal") {
+        return undefined;
+      }
+      const employee = [...employees.values()].find(
+        (row) =>
+          row.orgId === uin.orgId && row.userId === uin.userId && row.status === "active",
+      );
+      if (employee === undefined) {
+        return undefined;
+      }
+      return {
+        kind: "user",
+        userId: uin.userId,
+        orgId: uin.orgId,
+        uinId: uin.id,
+        employeeId: employee.id,
+        sysRole: employee.sysRole,
+      };
+    },
     async createApiKey(input) {
       const id = nextId();
       const row = {

@@ -9,6 +9,7 @@ export interface PasswordHasher {
 /** Token and verification-code primitives, kept out of the application layer. */
 export interface TokenService {
   sign(claims: JwtClaims, secret: string): string;
+  verify(token: string, secretFor: (issuer: string) => Promise<string | undefined>): Promise<JwtClaims>;
   generateRefreshToken(): string;
   hashToken(token: string): string;
   generateCode(): string;

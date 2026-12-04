@@ -20,7 +20,7 @@ export class OboService {
     uinId: number;
     audience?: string;
     scope?: string;
-  }): Promise<{ token: string }> {
+  }): Promise<{ token: string; expiresAt: number }> {
     const audience = input.audience ?? OBO_AUDIENCE;
     if (audience !== OBO_AUDIENCE) {
       throw new AppError("invalid_argument", 400, "invalid_audience");
@@ -36,6 +36,7 @@ export class OboService {
     const now = Math.floor(Date.now() / 1000);
     const exp = now + OBO_TTL_SECONDS;
     return {
+      expiresAt: exp,
       token: this.deps.tokens.sign(
         {
           c: uin.id,

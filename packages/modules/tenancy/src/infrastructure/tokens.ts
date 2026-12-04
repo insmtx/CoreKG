@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { TokenService } from "../application/ports/credentials.js";
 import { hashToken } from "../domain/auth.js";
-import { signJwt } from "./jwt-signer.js";
+import { signJwt, verifyJwt } from "./jwt-signer.js";
 
 export { hashToken };
 
@@ -29,6 +29,7 @@ export function generateApiKey(): string {
 
 export const authTokens: TokenService = {
   sign: signJwt,
+  verify: verifyJwt,
   generateRefreshToken,
   hashToken,
   generateCode: generateOtp,

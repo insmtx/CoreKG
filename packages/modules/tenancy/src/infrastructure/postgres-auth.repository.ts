@@ -93,6 +93,31 @@ export class PostgresAuthRepository implements AuthRepository {
         };
   }
 
+  async findPrincipalByUinId(uinId: Id): Promise<Principal | undefined> {
+    const result = await sql<PrincipalRow>`
+      select u.org_id, u.user_id, u.id as uin_id, e.id as employee_id, e.sys_role
+      from user_identifications u
+      join employees e on e.org_id = u.org_id and e.user_id = u.user_id
+      join organizations o on o.id = u.org_id
+      where u.id = ${uinId}
+        and u.status = 'normal'
+        and u.org_id is not null
+        and e.status = 'active'
+        and o.status = 'active'
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          kind: "user",
+          orgId: Number(row.org_id),
+          userId: Number(row.user_id),
+          uinId: Number(row.uin_id),
+          employeeId: Number(row.employee_id),
+          sysRole: row.sys_role as NonNullable<Principal["sysRole"]>,
+        };
+  }
+
   async createApiKey(input: {
     orgId: Id;
     userId: Id;
