@@ -9,6 +9,10 @@ export interface Relation {
   spaceId: Id;
   subjectId: Id;
   relationTypeId: Id;
+  /** Denormalized names/public ids for API responses. */
+  relationTypeName: string;
+  subjectPublicId: string;
+  objectPublicId: string;
   objectId: Id;
   properties: Record<string, unknown>;
   validFrom: Date;

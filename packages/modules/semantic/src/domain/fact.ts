@@ -14,6 +14,8 @@ export interface Fact {
   orgId: Id;
   spaceId: Id;
   subjectId: Id;
+  /** Public id of the subject entity, resolved by the repository. */
+  subjectPublicId: string;
   predicate: string;
   value: FactValue;
   validFrom: Date;
@@ -21,4 +23,18 @@ export interface Fact {
   recordedAt: Date;
   visibility: Visibility;
   status: KnowledgeStatus;
+}
+
+/** Canonical text form stored in `facts.object_value`. */
+export function formatFactValue(value: FactValue): string {
+  switch (value.type) {
+    case "string":
+      return value.value;
+    case "number":
+      return String(value.value);
+    case "time":
+      return value.value.toISOString();
+    case "bool":
+      return value.value ? "true" : "false";
+  }
 }

@@ -11,11 +11,15 @@ export interface Entity {
   orgId: Id;
   spaceId: Id;
   classId: Id;
+  /** Denormalized for API responses; empty when the row was just inserted. */
+  className: string;
   canonicalName: string;
   normalizedName: string;
   properties: Record<string, unknown>;
   visibility: Visibility;
   mergedInto: Id | null;
+  /** Public id of the merge target, resolved by the repository. */
+  mergedIntoPublicId: string | null;
   version: number;
   status: KnowledgeStatus;
   confidence: number | null;

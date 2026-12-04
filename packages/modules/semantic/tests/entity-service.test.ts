@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+import type { EntityRepository, OntologyPort } from "../src/application/ports.js";
+import { EntityService } from "../src/application/entity-service.js";
+import type { Entity } from "../src/domain/entity.js";
+
+const ontology: OntologyPort = {
+  resolveClass: async (_orgId, name) => (name === "Person" ? 10 : undefined),
+  resolveRelationType: async () => undefined,
+  validateEntity: async () => ({ ok: true, errors: [] }),
+  validateRelation: async () => ({ ok: true, errors: [] }),
+  validateFact: async () => ({ ok: true, errors: [] }),
+};
+
+function inMemoryRepo(seed: Entity[] = []): { repo: EntityRepository; entities: Entity[] } {
+  const entities = [...seed];
+  let nextId = 100;
+  const repo: EntityRepository = {
+    async findByNaturalKey({ spaceId, classId, normalizedName }) {
+      return entities.find(
+        (entity) =>
+          entity.spaceId === spaceId &&
+          entity.classId === classId &&
+          entity.normalizedName === normalizedName &&
+          entity.mergedInto === null,
+      );
+    },
+    async findById(id) {
+      return entities.find((entity) => entity.id === id);
+    },
+    async findByPublicId(orgId, publicId) {
+      return entities.find((entity) => entity.orgId === orgId && entity.publicId === publicId);
+    },
+    async insert(input) {
+      const existing = await this.findByNaturalKey(input);
+      if (existing !== undefined) return existing;
+      nextId += 1;
+      const entity: Entity = {
+        id: nextId,
+        publicId: `ent${nextId}`,
+        orgId: input.orgId,
+        spaceId: input.spaceId,
+        classId: input.classId,
+        className: "Person",
+        canonicalName: input.canonicalName,
+        normalizedName: input.normalizedName,
+        properties: input.properties,
+        visibility: input.visibility,
+        mergedInto: null,
+        mergedIntoPublicId: null,
+        version: 1,
+        status: input.status,
+        confidence: input.confidence,
+      };
+      entities.push(entity);
+      return entity;
+    },
+    async list() {
+      return { items: entities, nextCursor: null };
+    },
+  };
+  return { repo, entities };
+}
+
+const input = {
+  orgId: 1,
+  spaceId: 2,
+  class: "Person",
+  name: "Alice",
+  createdBy: 9,
+};
+
+describe("EntityService.create", () => {
+  it("normalizes variants onto one entity", async () => {
+    const { repo, entities } = inMemoryRepo();
+    const service = new EntityService(repo, ontology);
+
+    const first = await service.create(input);
+    const second = await service.create({ ...input, name: "  ＡLICE " });
+
+    expect(second.publicId).toBe(first.publicId);
+    expect(entities).toHaveLength(1);
+    expect(first.status).toBe("proposed");
+  });
+
+  it("rejects an unknown class", async () => {
+    const { repo } = inMemoryRepo();
+    await expect(
+      new EntityService(repo, ontology).create({ ...input, class: "Ghost" }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
+  });
+});
+
+describe("EntityService.resolve", () => {
+  const chain = (hops: number, cycle = false): Entity[] => {
+    const list: Entity[] = [];
+    for (let index = 0; index < hops + 1; index += 1) {
+      list.push({
+        id: index + 1,
+        publicId: `ent${index + 1}`,
+        orgId: 1,
+        spaceId: 2,
+        classId: 10,
+        className: "Person",
+        canonicalName: `e${index}`,
+        normalizedName: `e${index}`,
+        properties: {},
+        visibility: "space",
+        mergedInto: index < hops ? index + 2 : cycle ? 1 : null,
+        mergedIntoPublicId: null,
+        version: 1,
+        status: "published",
+        confidence: null,
+      });
+    }
+    return list;
+  };
+
+  it("follows a merge chain up to five hops", async () => {
+    const { repo } = inMemoryRepo(chain(5));
+    await expect(new EntityService(repo, ontology).resolve(1)).resolves.toBe(6);
+  });
+
+  it("rejects a chain longer than five hops", async () => {
+    const { repo } = inMemoryRepo(chain(6));
+    await expect(new EntityService(repo, ontology).resolve(1)).rejects.toMatchObject({
+      code: "conflict",
+      status: 409,
+    });
+  });
+
+  it("rejects a merge cycle", async () => {
+    const { repo } = inMemoryRepo([
+      { ...chain(1)[0]!, mergedInto: 2 },
+      { ...chain(1)[0]!, id: 2, mergedInto: 1 },
+    ]);
+    await expect(new EntityService(repo, ontology).resolve(1)).rejects.toMatchObject({
+      code: "conflict",
+      status: 409,
+    });
+  });
+});

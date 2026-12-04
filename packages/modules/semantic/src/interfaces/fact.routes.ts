@@ -1,0 +1,71 @@
+import { AppError, type AppServer } from "@corekg/framework";
+import type { EntityService } from "../application/entity-service.js";
+import type { FactService } from "../application/fact-service.js";
+import {
+  parseBody,
+  queryDate,
+  queryLimit,
+  queryString,
+  resolveSpace,
+  type Authenticator,
+  type SpaceDirectory,
+} from "./http.js";
+import { createFactBody } from "./schemas.js";
+import { factResponse } from "./serializers.js";
+
+export interface FactRouteDeps {
+  facts: FactService;
+  entities: EntityService;
+  authenticator: Authenticator;
+  spaces: SpaceDirectory;
+}
+
+export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
+  app.post("/v3/facts", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const body = parseBody(createFactBody, request.body);
+    const caller = deps.authenticator.principalOf(request);
+    const spaceId = await resolveSpace(deps.spaces, caller.orgId, body.space_id);
+    const subject = await deps.entities.get(caller.orgId, body.subject_id);
+    const fact = await deps.facts.create({
+      orgId: caller.orgId,
+      spaceId,
+      subjectId: subject.id,
+      predicate: body.predicate,
+      value: body.value,
+      createdBy: caller.userId,
+      ...(body.valid_from === undefined ? {} : { validFrom: body.valid_from }),
+      ...(body.valid_to === undefined ? {} : { validTo: body.valid_to }),
+      ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
+      ...(body.confidence === undefined ? {} : { confidence: body.confidence }),
+    });
+    return factResponse(fact);
+  });
+
+  app.get("/v3/facts", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const caller = deps.authenticator.principalOf(request);
+    const spacePublicId = queryString(request, "space_id");
+    if (spacePublicId === undefined) {
+      throw new AppError("invalid_argument", 400, "space_id is required");
+    }
+    const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
+    const subjectPublicId = queryString(request, "subject_id");
+    const subjectId =
+      subjectPublicId === undefined
+        ? undefined
+        : (await deps.entities.get(caller.orgId, subjectPublicId)).id;
+    const asOf = queryDate(request, "as_of");
+    const predicate = queryString(request, "predicate");
+    const cursor = queryString(request, "cursor");
+    const limit = queryLimit(request);
+    const page = await deps.facts.list({
+      orgId: caller.orgId,
+      spaceId,
+      ...(subjectId === undefined ? {} : { subjectId }),
+      ...(predicate === undefined ? {} : { predicate }),
+      ...(asOf === undefined ? {} : { asOf }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(limit === undefined ? {} : { limit }),
+    });
+    return { items: page.items.map(factResponse), nextCursor: page.nextCursor };
+  });
+}

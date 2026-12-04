@@ -1,0 +1,158 @@
+import { sql } from "kysely";
+import { AppError, createId, type Db } from "@corekg/framework";
+import type { Id } from "@corekg/shared";
+import type { EntityRepository, NewEntity } from "../application/ports.js";
+import type { Entity } from "../domain/entity.js";
+import type { KnowledgeStatus, Visibility } from "../domain/status.js";
+
+interface EntityRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  space_id: string;
+  class_id: string;
+  class_name: string;
+  canonical_name: string;
+  normalized_name: string;
+  properties: Record<string, unknown>;
+  visibility: string;
+  merged_into: string | null;
+  merged_into_public_id: string | null;
+  version: number;
+  status: string;
+  confidence: string | null;
+}
+
+const SELECT = sql`
+  e.id, e.public_id, e.org_id, e.space_id, e.class_id, c.name as class_name,
+  e.canonical_name, e.normalized_name, e.properties, e.visibility, e.merged_into,
+  m.public_id as merged_into_public_id, e.version, e.status, e.confidence
+`;
+
+const FROM = sql`
+  from entities e
+  join ontology_classes c on c.id = e.class_id
+  left join entities m on m.id = e.merged_into
+`;
+
+function toEntity(row: EntityRow): Entity {
+  return {
+    id: Number(row.id),
+    publicId: row.public_id,
+    orgId: Number(row.org_id),
+    spaceId: Number(row.space_id),
+    classId: Number(row.class_id),
+    className: row.class_name,
+    canonicalName: row.canonical_name,
+    normalizedName: row.normalized_name,
+    properties: row.properties,
+    visibility: row.visibility as Visibility,
+    mergedInto: row.merged_into === null ? null : Number(row.merged_into),
+    mergedIntoPublicId: row.merged_into_public_id,
+    version: row.version,
+    status: row.status as KnowledgeStatus,
+    confidence: row.confidence === null ? null : Number(row.confidence),
+  };
+}
+
+export class PostgresEntityRepository implements EntityRepository {
+  constructor(private readonly db: Db) {}
+
+  async findByNaturalKey(key: {
+    spaceId: Id;
+    classId: Id;
+    normalizedName: string;
+  }): Promise<Entity | undefined> {
+    const result = await sql<EntityRow>`
+      select ${SELECT} ${FROM}
+      where e.space_id = ${key.spaceId}
+        and e.class_id = ${key.classId}
+        and e.normalized_name = ${key.normalizedName}
+        and e.merged_into is null
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toEntity(row);
+  }
+
+  async findById(id: Id): Promise<Entity | undefined> {
+    const result = await sql<EntityRow>`
+      select ${SELECT} ${FROM} where e.id = ${id}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toEntity(row);
+  }
+
+  async findByPublicId(orgId: Id, publicId: string): Promise<Entity | undefined> {
+    const result = await sql<EntityRow>`
+      select ${SELECT} ${FROM}
+      where e.org_id = ${orgId} and e.public_id = ${publicId}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toEntity(row);
+  }
+
+  async insert(input: NewEntity): Promise<Entity> {
+    // `on conflict` accepts one target, so a public_id collision raises instead
+    // of retrying. With 12 base62 chars that is negligible.
+    // shortcut: one conflict target; revisit if public ids ever collide in bulk.
+    const result = await sql<EntityRow>`
+      with inserted as (
+        insert into entities (
+          public_id, org_id, space_id, class_id, canonical_name, normalized_name,
+          properties, visibility, confidence, created_by, status
+        )
+        values (
+          ${createId()}, ${input.orgId}, ${input.spaceId}, ${input.classId},
+          ${input.canonicalName}, ${input.normalizedName}, ${input.properties},
+          ${input.visibility}, ${input.confidence}, ${input.createdBy}, ${input.status}
+        )
+        on conflict (space_id, class_id, normalized_name) where merged_into is null
+        do nothing
+        returning *
+      )
+      select ${SELECT}
+      from inserted e
+      join ontology_classes c on c.id = e.class_id
+      left join entities m on m.id = e.merged_into
+    `.execute(this.db);
+    const row = result.rows[0];
+    if (row !== undefined) return toEntity(row);
+
+    const existing = await this.findByNaturalKey({
+      spaceId: input.spaceId,
+      classId: input.classId,
+      normalizedName: input.normalizedName,
+    });
+    if (existing === undefined) {
+      throw new AppError("conflict", 409, "entity insert failed");
+    }
+    return existing;
+  }
+
+  async list(input: {
+    orgId: Id;
+    spaceId: Id;
+    q: string | undefined;
+    cursor: string | undefined;
+    limit: number;
+  }): Promise<{ items: Entity[]; nextCursor: string | null }> {
+    const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
+    const result = await sql<EntityRow>`
+      select ${SELECT} ${FROM}
+      where e.org_id = ${input.orgId}
+        and e.space_id = ${input.spaceId}
+        and e.status = 'published'
+        and e.merged_into is null
+        ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}
+        ${cursorId === undefined ? sql`` : sql`and e.id < ${cursorId}`}
+      order by e.id desc
+      limit ${input.limit + 1}
+    `.execute(this.db);
+    const rows = result.rows.slice(0, input.limit).map(toEntity);
+    const nextCursor =
+      result.rows.length > input.limit && rows.length > 0
+        ? String(rows[rows.length - 1]!.id)
+        : null;
+    return { items: rows, nextCursor };
+  }
+}

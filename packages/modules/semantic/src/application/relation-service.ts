@@ -1,0 +1,109 @@
+import { AppError } from "@corekg/framework";
+import type { Id } from "@corekg/shared";
+import type { Relation } from "../domain/relation.js";
+import type { Visibility } from "../domain/status.js";
+import type { EntityRepository, OntologyPort, Page, RelationRepository } from "./ports.js";
+
+export interface CreateRelationInput {
+  orgId: Id;
+  spaceId: Id;
+  subjectId: Id;
+  /** Ontology relation name, e.g. EMPLOYED_BY. */
+  relationType: string;
+  objectId: Id;
+  properties?: Record<string, unknown>;
+  validFrom?: Date;
+  validTo?: Date | null;
+  visibility?: Visibility;
+  confidence?: number;
+  createdBy: Id;
+}
+
+export class RelationService {
+  constructor(
+    private readonly repo: RelationRepository,
+    private readonly entities: EntityRepository,
+    private readonly ontology: OntologyPort,
+  ) {}
+
+  async create(input: CreateRelationInput): Promise<Relation> {
+    const validFrom = input.validFrom ?? new Date();
+    const validTo = input.validTo ?? null;
+    if (validTo !== null && validTo.getTime() <= validFrom.getTime()) {
+      throw new AppError("invalid_argument", 400, "valid_to must be after valid_from");
+    }
+    if (input.subjectId === input.objectId) {
+      throw new AppError("invalid_argument", 400, "subject and object must differ");
+    }
+
+    const [subject, object] = await Promise.all([
+      this.entities.findById(input.subjectId),
+      this.entities.findById(input.objectId),
+    ]);
+    if (subject === undefined || object === undefined) {
+      throw new AppError("not_found", 404, "entity not found");
+    }
+    if (subject.orgId !== input.orgId || object.orgId !== input.orgId) {
+      throw new AppError("not_found", 404, "entity not found");
+    }
+    if (subject.spaceId !== input.spaceId || object.spaceId !== input.spaceId) {
+      throw new AppError("invalid_argument", 400, "entities must share the relation's space");
+    }
+
+    const relationTypeId = await this.ontology.resolveRelationType(
+      input.orgId,
+      input.relationType,
+    );
+    if (relationTypeId === undefined) {
+      throw new AppError("invalid_argument", 400, "unknown relation type");
+    }
+
+    const validation = await this.ontology.validateRelation({
+      orgId: input.orgId,
+      relationTypeId,
+      subjectClassId: subject.classId,
+      objectClassId: object.classId,
+    });
+    if (!validation.ok) {
+      throw new AppError("invalid_argument", 400, "relation failed ontology validation");
+    }
+
+    return this.repo.insert({
+      orgId: input.orgId,
+      spaceId: input.spaceId,
+      subjectId: input.subjectId,
+      relationTypeId,
+      objectId: input.objectId,
+      properties: input.properties ?? {},
+      validFrom,
+      validTo,
+      visibility: input.visibility ?? "space",
+      confidence: input.confidence ?? null,
+      createdBy: input.createdBy,
+      status: "proposed",
+    });
+  }
+
+  list(input: {
+    orgId: Id;
+    spaceId: Id;
+    subjectId?: Id;
+    asOf?: Date;
+    cursor?: string;
+    limit?: number;
+  }): Promise<Page<Relation>> {
+    return this.repo.list({
+      orgId: input.orgId,
+      spaceId: input.spaceId,
+      subjectId: input.subjectId,
+      asOf: input.asOf,
+      cursor: input.cursor,
+      limit: clamp(input.limit),
+    });
+  }
+}
+
+function clamp(limit: number | undefined): number {
+  if (limit === undefined) return 50;
+  return Math.min(Math.max(limit, 1), 200);
+}

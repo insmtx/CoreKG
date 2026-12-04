@@ -9,6 +9,8 @@ export interface KnowledgeEvent {
   spaceId: Id;
   eventType: string;
   subjectId: Id;
+  /** Public id of the subject entity, resolved by the repository. */
+  subjectPublicId: string;
   occurredAt: Date;
   recordedAt: Date;
   properties: Record<string, unknown>;
