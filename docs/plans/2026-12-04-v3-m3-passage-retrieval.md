@@ -574,4 +574,45 @@ pnpm build
 
 ## 验收记录
 
-（执行完成后填写命令与输出摘要。）
+执行时间：2026-12-04。测试库 `TEST_DATABASE_URL=postgres://corekg:123456@127.0.0.1:5434/corekg_v3`（PG + pgvector 0.8.2、pg_trgm 1.6）。
+
+### 命令与结果
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm lint` | exit 0 |
+| `pnpm typecheck` | exit 0（22/22 tasks） |
+| `pnpm build` | exit 0（22/22 tasks） |
+| `TEST_DATABASE_URL=... pnpm test --force` | exit 0，28/28 tasks |
+| `... pnpm --filter @corekg/passage test` | 6 files / 33 tests 通过 |
+| `... pnpm --filter @corekg/retrieval test` | 5 files / 27 tests 通过 |
+| `... pnpm --filter @corekg/semantic test` | 11 files / 52 tests 通过 |
+
+### 矩阵对应用例
+
+| 验收项 | 用例 |
+| --- | --- |
+| 仅 PG 完成向量 + 关键词召回 | `passage-search.test.ts`：`finds keyword hits...`、`ranks vector hits by cosine distance`、`uses the tsv/trigram and HNSW indexes`（EXPLAIN 断言 `idx_chunks_tsv`/`idx_chunks_trgm` 与 HNSW 计划） |
+| 每条结果带 `document_version_id` 与证据 | `retrieval.integration.test.ts`：`finds an indexed passage with hybrid recall and evidence`；`retrieval-api.test.ts`：`returns internal ids for internal callers` |
+| 软删文档搜不到 | `retrieval.integration.test.ts`：`does not return documents that are no longer active` |
+| 旧版本切换后不命中 | `retrieval.integration.test.ts`：`does not return invalidated previous versions`；`passage-search.test.ts`：`only searches the current active version...` |
+| 无权限主体搜不到 | `passage-search.test.ts`：`applies visibility and acl_read inside SQL`；`retrieval.integration.test.ts`：`honours denied documents and skipped spaces` |
+| `acl_truncated` 回退 | `retrieval-service.test.ts`：`drops truncated passages whose document the caller cannot read`；`passage-search.test.ts`：`keeps acl_truncated rows...` |
+| rerank 不可用降级 | `retrieval-service.test.ts`：`keeps RRF order and marks rerank_unavailable when rerank fails` |
+| 无 pgvector 降级 | `retrieval-service.test.ts`：`skips the vector retriever when pgvector is unavailable`；`passage-search.test.ts`：`reports vector availability`；运行时路径无法本机验证（扩展可用），登记为风险 |
+| 维度不匹配拒绝 | `passage-service.integration.test.ts`：`fails the version when the embedding profile is not 1024 dimensions` |
+| 同 IR 两次切块一致 | `chunker.test.ts`：`is deterministic for the same IR` |
+| 换 profile 身份不变 | `passage-service.integration.test.ts`：`indexes lexically without a profile, then reembeds idempotently`（重建后 passage id 不变）、`switches to the new version...` |
+| reembed 补齐 lexical | 同上：lexical → reembed 全量 embedded，第二次 reembed 返回 0 |
+| adaptive/agentic 回退 | `retrieval-service.test.ts`：`falls back to fast for adaptive and agentic modes` |
+
+### 未验证 / 外部阻塞
+
+- 真实 Embedding / Rerank 上游：无 `MODEL_*` 凭据，仅以 fake gateway 验证流程，真实调用未验证。
+- pgvector 缺失的迁移与启动路径：本机扩展可用，无法模拟；只覆盖代码分支与单测。
+- MinIO / MinerU：与本任务无关，仍为 M2 遗留阻塞。
+- 中文召回质量：`content_tsv` 用 `simple`，依赖 trigram；需 M7 评估集校准，不是 M3 验收项。
+
+### 顺带修复
+
+- `packages/modules/semantic/tests/support/db.ts` 原先直连 public schema，多个测试文件并行执行迁移会互相冲突（`relation "organizations" already exists`）并污染 public；改为每个文件随机 schema、结束后 drop，和其余模块一致。这是全量 `TEST_DATABASE_URL` 测试能稳定跑通的前提。

@@ -6,7 +6,7 @@ import type { PassageIndexEnqueuer } from "../src/application/index-enqueuer.js"
 
 const TOKEN = "test-internal-token";
 
-function appWith(calls: number[]) {
+function appWith(calls: number[], reembeds: unknown[] = []) {
   const app = createServer({
     service: "passage-test",
     host: "127.0.0.1",
@@ -29,7 +29,10 @@ function appWith(calls: number[]) {
     } as unknown as PassageService,
     enqueuer: {
       submit: async () => ({ created: true }),
-      submitReembed: async () => ({ created: true }),
+      submitReembed: async (input: unknown) => {
+        reembeds.push(input);
+        return { created: true };
+      },
     } as PassageIndexEnqueuer,
     token: TOKEN,
   });
@@ -82,6 +85,20 @@ describe("index routes", () => {
       payload: { org_id: 1 },
     });
     expect(response.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("enqueues reembed with the parsed ids", async () => {
+    const reembeds: unknown[] = [];
+    const app = appWith([], reembeds);
+    const response = await app.inject({
+      method: "POST",
+      url: "/internal/v3/index/reembed",
+      headers: { "x-internal-token": TOKEN },
+      payload: { org_id: 1, profile_id: 7 },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(reembeds).toEqual([{ orgId: 1, profileId: 7 }]);
     await app.close();
   });
 });

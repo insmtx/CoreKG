@@ -172,7 +172,13 @@ describe.skipIf(!url)("outbox publisher", () => {
       event({
         event_id: "parsed",
         event_type: "document.parsed",
-        payload: { document_id: "42", version_id: "99", ir_version: "1.0", block_count: 3 },
+        payload: {
+          kind: "text",
+          document_id: "42",
+          version_id: "99",
+          ir_version: "1.0",
+          block_count: 3,
+        },
       }),
     );
 

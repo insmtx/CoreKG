@@ -1,8 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe } from "vitest";
-import { createDb, runMigrations, type Db } from "@corekg/framework";
+import { createDb, destroyDb, runMigrations, type Db } from "@corekg/framework";
 
 const url = process.env.TEST_DATABASE_URL;
+const schema = `semantic_test_${randomBytes(4).toString("hex")}`;
 
 /** Integration suites skip unless a real PostgreSQL is provided. */
 export function describeDb(name: string, suite: () => void): void {
@@ -14,23 +17,33 @@ export function describeDb(name: string, suite: () => void): void {
 }
 
 /**
- * Opens one db handle per test file and applies every migration in
- * `database/migrations`. Tests create their own random fixtures, so parallel
- * files never collide.
+ * Opens one db handle per test file in a random schema and applies every
+ * migration there. Parallel files never share tables, so migrations cannot
+ * collide.
  */
 export function useTestDb(): () => Db {
   let db: Db | undefined;
 
   beforeAll(async () => {
     if (url === undefined) return;
-    db = createDb(url);
+    const admin = createDb(url);
+    await sql`create schema ${sql.id(schema)}`.execute(admin);
+    await destroyDb(admin);
+
+    const scoped = new URL(url);
+    scoped.searchParams.set("options", `-c search_path=${schema}`);
+    db = createDb(scoped.toString());
     await runMigrations(db, join(import.meta.dirname, "../../../../../database/migrations"));
   });
 
   afterAll(async () => {
     if (db !== undefined) {
-      await db.destroy();
+      await destroyDb(db);
     }
+    if (url === undefined) return;
+    const admin = createDb(url);
+    await sql`drop schema ${sql.id(schema)} cascade`.execute(admin);
+    await destroyDb(admin);
   });
 
   return () => {
