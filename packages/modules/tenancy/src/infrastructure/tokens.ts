@@ -1,5 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
+import type { TokenService } from "../application/ports/credentials.js";
 import { hashToken } from "../domain/auth.js";
+import { signJwt } from "./jwt-signer.js";
 
 export { hashToken };
 
@@ -24,3 +26,11 @@ export function generateRefreshToken(): string {
 export function generateApiKey(): string {
   return `yg-${randomBytes(16).toString("hex")}`;
 }
+
+export const authTokens: TokenService = {
+  sign: signJwt,
+  generateRefreshToken,
+  hashToken,
+  generateCode: generateOtp,
+  hashCode: hashOtp,
+};

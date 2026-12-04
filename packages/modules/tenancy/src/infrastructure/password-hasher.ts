@@ -1,4 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
+import type { PasswordHasher } from "../application/ports/credentials.js";
 
 const N = 16384;
 const R = 8;
@@ -45,3 +46,5 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const actual = await derive(password, Buffer.from(saltB64, "base64"), expected.length, options);
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
+
+export const scryptPasswordHasher: PasswordHasher = { hash: hashPassword, verify: verifyPassword };

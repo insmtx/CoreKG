@@ -1,0 +1,463 @@
+import type { Id } from "@corekg/shared";
+import type { AuthDeps } from "../src/application/auth-service.js";
+import type { AuthRepository } from "../src/application/ports/auth-repository.js";
+import type { IdentityRepository } from "../src/application/ports/identity-repository.js";
+import type { LoginSettingRepository } from "../src/application/ports/login-setting-repository.js";
+import type { OrganizationRepository } from "../src/application/ports/organization-repository.js";
+import type { EmailSender, SmsSender } from "../src/application/external-ports.js";
+import { scryptPasswordHasher } from "../src/infrastructure/password-hasher.js";
+import { authTokens } from "../src/infrastructure/tokens.js";
+import type {
+  ApiKey,
+  CliSession,
+  OAuthState,
+  PendingRegistration,
+  Principal,
+} from "../src/domain/auth.js";
+import { hashToken } from "../src/domain/auth.js";
+import type { ExternalIdentity, User, UserIdentification } from "../src/domain/identity.js";
+import type {
+  IntegrationKind,
+  IntegrationSetting,
+  JwtSetting,
+  LoginSetting,
+} from "../src/domain/login-setting.js";
+import type { Department, Employee, Organization } from "../src/domain/organization.js";
+
+export interface Fakes {
+  deps: AuthDeps;
+  identity: IdentityRepository;
+  organizations: OrganizationRepository;
+  auth: AuthRepository;
+  loginSettings: LoginSettingRepository;
+  sentEmails: Array<{ email: string; code: string }>;
+  sentSms: Array<{ phone: string; code: string }>;
+}
+
+export function createFakes(): Fakes {
+  let sequence = 1;
+  const nextId = (): Id => sequence++;
+
+  const users = new Map<Id, User>();
+  const uins = new Map<Id, UserIdentification>();
+  const external = new Map<string, ExternalIdentity>();
+  const organizations = new Map<Id, Organization>();
+  const employees = new Map<Id, Employee>();
+  const departments = new Map<Id, Department>();
+  const employeeDepartments = new Map<Id, Id[]>();
+  const apiKeys: Array<ApiKey & { keyHash: string }> = [];
+  const refreshTokens = new Map<Id, { tokenHash: string; expiresAt: Date }>();
+  const codes: Array<{
+    scene: string;
+    channel: "email" | "phone";
+    identifier: string;
+    codeHash: string;
+    expiresAt: Date;
+    consumedAt: Date | null;
+  }> = [];
+  const attempts = new Map<string, { count: number; windowStart: number }>();
+  const loginSettings: LoginSetting[] = [];
+  const jwtSettings = new Map<string, JwtSetting>();
+  const integrations = new Map<IntegrationKind, IntegrationSetting>();
+
+  const identity: IdentityRepository = {
+    async findUserByEmail(email) {
+      return [...users.values()].find(
+        (user) =>
+          user.status === "active" && user.email !== null && user.email.toLowerCase() === email.toLowerCase(),
+      );
+    },
+    async findUserByPhone(phone) {
+      return [...users.values()].find((user) => user.status === "active" && user.phone === phone);
+    },
+    async findUserById(id) {
+      return users.get(id);
+    },
+    async createUser(input) {
+      const id = nextId();
+      const user: User = {
+        id,
+        publicId: `usr${id}`,
+        orgId: null,
+        email: input.email ?? null,
+        phone: input.phone ?? null,
+        displayName: input.displayName ?? null,
+        avatarUrl: null,
+        bio: null,
+        passwordHash: input.passwordHash ?? null,
+        passwordChanged: input.passwordHash !== undefined,
+        lastLoginAt: null,
+        status: "active",
+      };
+      users.set(id, user);
+      return user;
+    },
+    async updateUserPassword(id, passwordHash) {
+      const user = users.get(id);
+      if (user !== undefined) {
+        users.set(id, { ...user, passwordHash, passwordChanged: true });
+      }
+    },
+    async updateUserLastLogin(id) {
+      const user = users.get(id);
+      if (user !== undefined) {
+        users.set(id, { ...user, lastLoginAt: new Date() });
+      }
+    },
+    async updateUserStatus(id, status) {
+      const user = users.get(id);
+      if (user !== undefined) {
+        users.set(id, { ...user, status });
+      }
+    },
+    async updateUserProfile(id, input) {
+      const user = users.get(id);
+      if (user === undefined) {
+        throw new Error("user not found");
+      }
+      const updated: User = {
+        ...user,
+        displayName: input.displayName === undefined ? user.displayName : input.displayName,
+        avatarUrl: input.avatarUrl === undefined ? user.avatarUrl : input.avatarUrl,
+        bio: input.bio === undefined ? user.bio : input.bio,
+        phone: input.phone === undefined ? user.phone : input.phone,
+      };
+      users.set(id, updated);
+      return updated;
+    },
+    async findUinById(id) {
+      return uins.get(id);
+    },
+    async listUins(userId, issuer) {
+      return [...uins.values()].filter(
+        (uin) => uin.userId === userId && uin.issuer === issuer && uin.status === "normal",
+      );
+    },
+    async createUin(input) {
+      const id = nextId();
+      const uin: UserIdentification = {
+        id,
+        publicId: `uin${id}`,
+        userId: input.userId,
+        orgId: input.orgId,
+        subjectType: input.subjectType,
+        issuer: input.issuer,
+        name: input.name,
+        status: "normal",
+        lastLoginAt: null,
+      };
+      uins.set(id, uin);
+      return uin;
+    },
+    async findExternalIdentity(provider, externalId) {
+      return external.get(`${provider}:${externalId}`);
+    },
+    async createExternalIdentity(input) {
+      const id = nextId();
+      external.set(`${input.provider}:${input.externalId}`, {
+        id,
+        provider: input.provider,
+        externalId: input.externalId,
+        unionId: input.unionId ?? null,
+        userId: input.userId,
+      });
+    },
+  };
+
+  const organizationRepository: OrganizationRepository = {
+    async getOrganization(orgId) {
+      return organizations.get(orgId);
+    },
+    async listOrganizationsForUser(userId) {
+      const orgIds = new Set(
+        [...employees.values()].filter((row) => row.userId === userId).map((row) => row.orgId),
+      );
+      return [...organizations.values()].filter((org) => orgIds.has(org.id));
+    },
+    async createOrganization(name) {
+      const id = nextId();
+      const org: Organization = { id, publicId: `org${id}`, name, status: "active" };
+      organizations.set(id, org);
+      return org;
+    },
+    async findEmployee(orgId, userId) {
+      return [...employees.values()].find((row) => row.orgId === orgId && row.userId === userId);
+    },
+    async listEmployees(orgId) {
+      return [...employees.values()].filter((row) => row.orgId === orgId);
+    },
+    async createEmployee(input) {
+      const id = nextId();
+      const employee: Employee = {
+        id,
+        publicId: `emp${id}`,
+        orgId: input.orgId,
+        userId: input.userId,
+        uinId: input.uinId,
+        sysRole: input.sysRole,
+        status: "active",
+      };
+      employees.set(id, employee);
+      return employee;
+    },
+    async updateEmployee(id, input) {
+      const employee = employees.get(id);
+      if (employee === undefined) {
+        throw new Error("employee not found");
+      }
+      const updated: Employee = {
+        ...employee,
+        sysRole: input.sysRole ?? employee.sysRole,
+        status: input.status ?? employee.status,
+      };
+      employees.set(id, updated);
+      return updated;
+    },
+    async listDepartments(orgId) {
+      return [...departments.values()].filter((row) => row.orgId === orgId);
+    },
+    async createDepartment(input) {
+      const id = nextId();
+      const department: Department = {
+        id,
+        publicId: `dep${id}`,
+        orgId: input.orgId,
+        parentId: input.parentId,
+        name: input.name,
+        sort: input.sort ?? 0,
+        status: "active",
+      };
+      departments.set(id, department);
+      return department;
+    },
+    async updateDepartment(id, input) {
+      const department = departments.get(id);
+      if (department === undefined) {
+        throw new Error("department not found");
+      }
+      const updated: Department = {
+        ...department,
+        name: input.name ?? department.name,
+        parentId: input.parentId === undefined ? department.parentId : input.parentId,
+        sort: input.sort ?? department.sort,
+      };
+      departments.set(id, updated);
+      return updated;
+    },
+    async setEmployeeDepartments(employeeId, departmentIds) {
+      employeeDepartments.set(employeeId, departmentIds);
+    },
+    async hasOrganizations() {
+      return organizations.size > 0;
+    },
+  };
+
+  const auth: AuthRepository = {
+    async findPrincipalByKeyHash(): Promise<Principal | undefined> {
+      return undefined;
+    },
+    async createApiKey(input) {
+      const id = nextId();
+      apiKeys.push({
+        id,
+        publicId: `key${id}`,
+        orgId: input.orgId,
+        uinId: input.uinId,
+        name: input.name,
+        keyPrefix: input.plaintext.slice(0, 8),
+        status: "active",
+        expiresAt: input.expiresAt ?? null,
+        createdAt: new Date(),
+        keyHash: hashToken(input.plaintext),
+      });
+    },
+    async listApiKeys(orgId) {
+      return apiKeys.filter((row) => row.orgId === orgId);
+    },
+    async disableApiKey(orgId, publicId) {
+      const row = apiKeys.find((key) => key.orgId === orgId && key.publicId === publicId);
+      if (row === undefined) {
+        return false;
+      }
+      row.status = "disabled";
+      return true;
+    },
+    async upsertRefreshToken(userId, tokenHash, expiresAt) {
+      refreshTokens.set(userId, { tokenHash, expiresAt });
+    },
+    async consumeRefreshToken(userId, tokenHash) {
+      const row = refreshTokens.get(userId);
+      if (row === undefined || row.tokenHash !== tokenHash || row.expiresAt.getTime() <= Date.now()) {
+        return false;
+      }
+      refreshTokens.delete(userId);
+      return true;
+    },
+    async insertVerificationCode(input) {
+      codes.push({ ...input, consumedAt: null });
+    },
+    async consumeVerificationCode(input) {
+      const row = [...codes]
+        .reverse()
+        .find(
+          (code) =>
+            code.scene === input.scene &&
+            code.channel === input.channel &&
+            code.identifier === input.identifier &&
+            code.codeHash === input.codeHash &&
+            code.consumedAt === null &&
+            code.expiresAt.getTime() > Date.now(),
+        );
+      if (row === undefined) {
+        return false;
+      }
+      row.consumedAt = new Date();
+      return true;
+    },
+    async incrementAttempt(key, windowSeconds) {
+      const now = Date.now();
+      const row = attempts.get(key);
+      if (row === undefined || now - row.windowStart >= windowSeconds * 1000) {
+        attempts.set(key, { count: 1, windowStart: now });
+        return 1;
+      }
+      row.count += 1;
+      return row.count;
+    },
+    async resetAttempt(key) {
+      attempts.delete(key);
+    },
+    async createPendingRegistration() {
+      throw new Error("not implemented");
+    },
+    async consumePendingRegistration(): Promise<PendingRegistration | undefined> {
+      return undefined;
+    },
+    async createOAuthState() {
+      throw new Error("not implemented");
+    },
+    async consumeOAuthState(): Promise<OAuthState | undefined> {
+      return undefined;
+    },
+    async createCliSession() {
+      throw new Error("not implemented");
+    },
+    async findCliSessionByDeviceCode(): Promise<CliSession | undefined> {
+      return undefined;
+    },
+    async findCliSessionByUserCode(): Promise<CliSession | undefined> {
+      return undefined;
+    },
+    async approveCliSession() {
+      throw new Error("not implemented");
+    },
+    async denyCliSession() {
+      throw new Error("not implemented");
+    },
+    async takeApprovedCliKey(): Promise<string | undefined> {
+      return undefined;
+    },
+  };
+
+  const loginSettingRepository: LoginSettingRepository = {
+    async findLoginSetting(domainName, path) {
+      const candidates = loginSettings.filter(
+        (setting) =>
+          setting.domainName === domainName &&
+          setting.status === "active" &&
+          (path === undefined
+            ? setting.path === null || setting.path === ""
+            : setting.path !== null && setting.path !== "" && path.startsWith(setting.path)),
+      );
+      return candidates.sort((left, right) => (right.path?.length ?? 0) - (left.path?.length ?? 0))[0];
+    },
+    async listLoginSettings() {
+      return [...loginSettings];
+    },
+    async createLoginSetting(input) {
+      const id = nextId();
+      const setting: LoginSetting = {
+        ...input,
+        id,
+        publicId: `lgs${id}`,
+        status: "active",
+      };
+      loginSettings.push(setting);
+      return setting;
+    },
+    async updateLoginSetting(id, input) {
+      const index = loginSettings.findIndex((row) => row.id === id);
+      if (index === -1) {
+        throw new Error("login setting not found");
+      }
+      const updated = { ...loginSettings[index], ...input } as LoginSetting;
+      loginSettings[index] = updated;
+      return updated;
+    },
+    async deleteLoginSetting(id) {
+      const index = loginSettings.findIndex((row) => row.id === id);
+      if (index !== -1) {
+        loginSettings.splice(index, 1);
+      }
+    },
+    async findJwtSetting(issuer) {
+      const setting = jwtSettings.get(issuer);
+      return setting?.status === "active" ? setting : undefined;
+    },
+    async listJwtSettings() {
+      return [...jwtSettings.values()];
+    },
+    async upsertJwtSetting(input) {
+      jwtSettings.set(input.issuer, input);
+      return input;
+    },
+    async findIntegrationSetting(kind) {
+      return integrations.get(kind);
+    },
+    async listIntegrationSettings() {
+      return [...integrations.values()];
+    },
+    async upsertIntegrationSetting(kind, config) {
+      const setting: IntegrationSetting = {
+        id: nextId(),
+        kind,
+        config: config as Record<string, unknown>,
+        status: "active",
+      };
+      integrations.set(kind, setting);
+      return setting;
+    },
+  };
+
+  const sentEmails: Array<{ email: string; code: string }> = [];
+  const sentSms: Array<{ phone: string; code: string }> = [];
+  const email: EmailSender = {
+    async sendVerifyCode(input) {
+      sentEmails.push({ email: input.email, code: input.code });
+    },
+  };
+  const sms: SmsSender = {
+    async sendVerifyCode(input) {
+      sentSms.push({ phone: input.phone, code: input.code });
+    },
+  };
+
+  return {
+    deps: {
+      identity,
+      organizations: organizationRepository,
+      auth,
+      loginSettings: loginSettingRepository,
+      sms,
+      email,
+      passwords: scryptPasswordHasher,
+      tokens: authTokens,
+    },
+    identity,
+    organizations: organizationRepository,
+    auth,
+    loginSettings: loginSettingRepository,
+    sentEmails,
+    sentSms,
+  };
+}
