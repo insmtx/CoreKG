@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "eslint . && pnpm --filter @corekg/web lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "build": "turbo run build"
