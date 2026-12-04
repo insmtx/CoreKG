@@ -1,0 +1,102 @@
+import type { Id } from "@corekg/shared";
+import type {
+  ChatFeedback,
+  ChatMessage,
+  ChatMessageStatus,
+  ChatRating,
+  ChatReference,
+  ChatRole,
+} from "../domain/message.js";
+import type { ChatMode, ChatSession, ChatSessionStatus } from "../domain/session.js";
+
+export interface NewSession {
+  orgId: Id;
+  userId: Id;
+  spaceIds: Id[];
+  mode: ChatMode;
+  title: string;
+}
+
+export interface SessionPatch {
+  title?: string;
+  status?: ChatSessionStatus;
+}
+
+export interface ChatSessionRepository {
+  createSession(input: NewSession): Promise<ChatSession>;
+  findSession(orgId: Id, sessionId: Id): Promise<ChatSession | undefined>;
+  findSessionByPublicId(orgId: Id, publicId: string): Promise<ChatSession | undefined>;
+  listSessions(input: {
+    orgId: Id;
+    userId: Id;
+    beforeId?: Id;
+    limit: number;
+  }): Promise<ChatSession[]>;
+  updateSession(
+    orgId: Id,
+    userId: Id,
+    sessionId: Id,
+    patch: SessionPatch,
+  ): Promise<boolean>;
+}
+
+export interface NewMessage {
+  orgId: Id;
+  sessionId: Id;
+  role: ChatRole;
+  content: string;
+  status: ChatMessageStatus;
+  mode: ChatMode;
+  modelProfileId?: Id | null;
+  references?: ChatReference[];
+  degraded?: string[];
+  tokensIn?: number;
+  tokensOut?: number;
+  error?: string;
+}
+
+export interface MessagePatch {
+  content?: string;
+  status?: ChatMessageStatus;
+  references?: ChatReference[];
+  degraded?: string[];
+  tokensIn?: number;
+  tokensOut?: number;
+  error?: string;
+  modelProfileId?: Id | null;
+}
+
+export interface ChatMessageRepository {
+  appendMessage(input: NewMessage): Promise<ChatMessage>;
+  updateMessage(orgId: Id, messageId: Id, patch: MessagePatch): Promise<boolean>;
+  findMessage(orgId: Id, messageId: Id): Promise<ChatMessage | undefined>;
+  findMessageByPublicId(orgId: Id, publicId: string): Promise<ChatMessage | undefined>;
+  listMessages(input: {
+    orgId: Id;
+    sessionId: Id;
+    beforeId?: Id;
+    limit: number;
+  }): Promise<ChatMessage[]>;
+}
+
+export interface ChatFeedbackRepository {
+  upsertFeedback(input: {
+    orgId: Id;
+    messageId: Id;
+    userId: Id;
+    rating: ChatRating;
+    comment?: string;
+  }): Promise<ChatFeedback>;
+}
+
+export interface ChatFavoriteRepository {
+  addFavorite(input: { orgId: Id; messageId: Id; userId: Id }): Promise<boolean>;
+  removeFavorite(input: { orgId: Id; messageId: Id; userId: Id }): Promise<boolean>;
+  listFavorites(input: { orgId: Id; userId: Id; limit: number }): Promise<ChatMessage[]>;
+}
+
+export interface ChatRepository
+  extends ChatSessionRepository,
+    ChatMessageRepository,
+    ChatFeedbackRepository,
+    ChatFavoriteRepository {}
