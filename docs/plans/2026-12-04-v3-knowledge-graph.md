@@ -1461,3 +1461,15 @@ TEST_DATABASE_URL=postgres://corekg:123456@localhost:5433/corekg_v3 pnpm test
 - 本计划不重复第 1–13 条；只补图谱所需的前置（任务 1–3）与图谱主体（任务 4–15）。
 - 第 11 条检索、第 12 条 Context 的图谱 item 在 3.7 落地后另开计划；本计划只保证 `/v3/graph/query` 与 `/v3/facts` 可用。
 - 执行顺序：第 4 条 → 第 5 条 → 第 6 条 → 第 10 条 → 任务 1–8 → 任务 12 → 任务 9 → 任务 10–11 → 任务 13–15。
+
+## 八、执行记录（2026-12-04）
+
+已完成：任务 1、3、4、5、6、7（校验核心）、8。阻塞：任务 2（`packages/modules/permission` 不存在）、任务 9（需任务 12 的 `candidates`）、任务 10/11（需任务 2）、任务 12/13（需 jobs/outbox、model-gateway、documents/passages/evidences）、任务 14/15（下游）。
+
+执行偏差：
+
+- 任务 6 的 `module.ts` 依赖任务 7 的 `OntologyService`，否则只能写临时校验占位。因此先完成任务 7 的校验服务，再挂载任务 6 路由。
+- `createPublishTargets` 从任务 6 移到任务 9：唯一消费者是 curation，`PublishTargetsPort` 与 payload 契约也在任务 9 定义；提前实现会冻结合同。
+- 任务 7 的 `/v3/ontologies` 校验/发布路由移到任务 11：计划未给出请求/响应契约，且装配前无消费者；校验行为已由服务测试覆盖。
+- 实体与事实的创建不再做本体校验：任务 7 要求“发布前校验，未命中进入审核”，创建产物是 `proposed`；关系仍按任务 6 校验关系类型与主体/客体类。
+- 集成测试使用独立库 `corekg_v3_graph_test`（`TEST_DATABASE_URL` 守卫，缺环境 skip）。
