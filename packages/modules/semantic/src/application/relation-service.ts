@@ -1,15 +1,17 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { Relation } from "../domain/relation.js";
-import type { Visibility } from "../domain/status.js";
+import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { EntityRepository, OntologyPort, Page, RelationRepository } from "./ports.js";
 
 export interface CreateRelationInput {
   orgId: Id;
   spaceId: Id;
   subjectId: Id;
-  /** Ontology relation name, e.g. EMPLOYED_BY. */
-  relationType: string;
+  /** Ontology relation name; resolved to an internal id when `relationTypeId` is absent. */
+  relationType?: string;
+  /** Internal relation type id, used by graph routes that already scoped the edge. */
+  relationTypeId?: Id;
   objectId: Id;
   properties?: Record<string, unknown>;
   validFrom?: Date;
@@ -17,6 +19,8 @@ export interface CreateRelationInput {
   visibility?: Visibility;
   confidence?: number;
   createdBy: Id;
+  /** Manual graph edits publish immediately; extraction leaves the default. */
+  status?: KnowledgeStatus;
 }
 
 export class RelationService {
@@ -50,10 +54,11 @@ export class RelationService {
       throw new AppError("invalid_argument", 400, "entities must share the relation's space");
     }
 
-    const relationTypeId = await this.ontology.resolveRelationType(
-      input.orgId,
-      input.relationType,
-    );
+    const relationTypeId =
+      input.relationTypeId ??
+      (input.relationType === undefined
+        ? undefined
+        : await this.ontology.resolveRelationType(input.orgId, input.relationType));
     if (relationTypeId === undefined) {
       throw new AppError("invalid_argument", 400, "unknown relation type");
     }
@@ -80,7 +85,7 @@ export class RelationService {
       visibility: input.visibility ?? "space",
       confidence: input.confidence ?? null,
       createdBy: input.createdBy,
-      status: "proposed",
+      status: input.status ?? "proposed",
     });
   }
 

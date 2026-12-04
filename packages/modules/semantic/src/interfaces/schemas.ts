@@ -142,3 +142,22 @@ export const graphQueryBody = z.strictObject({
   as_of: timestamp.optional(),
   limit: z.number().int().min(1).max(500).optional(),
 });
+
+export const createNodeBody = z.strictObject({
+  tag_id: z.number().int().positive(),
+  name: z.string().min(1).max(200),
+  properties: z.record(z.string(), z.unknown()).optional(),
+  visibility: visibilityInput,
+  confidence: confidenceInput,
+});
+
+export const createGraphRelationBody = z.strictObject({
+  type_id: z.number().int().positive(),
+  subject: z.string().min(1),
+  object: z.string().min(1),
+  properties: z.record(z.string(), z.unknown()).optional(),
+  valid_from: timestamp.optional(),
+  valid_to: timestamp.nullish(),
+  visibility: visibilityInput,
+  confidence: confidenceInput,
+});

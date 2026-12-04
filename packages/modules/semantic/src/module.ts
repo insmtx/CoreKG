@@ -83,6 +83,8 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       registerGraphRoutes(app, {
         graphs: new GraphService(graphRepository, graphTransactions),
         ontology: new GraphOntologyService(graphTransactions),
+        entities,
+        relations: relationDeps.relations,
         authenticator,
         authorizer: deps.authorizer(db),
         readableSpaces: deps.readableSpaces(db),

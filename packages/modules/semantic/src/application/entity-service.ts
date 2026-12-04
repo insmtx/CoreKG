@@ -1,19 +1,23 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { normalizeEntityName, type Entity } from "../domain/entity.js";
-import type { Visibility } from "../domain/status.js";
+import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { EntityRepository, OntologyPort, Page } from "./ports.js";
 
 export interface CreateEntityInput {
   orgId: Id;
   spaceId: Id;
-  /** Ontology class name; resolved to an internal id inside the service. */
-  class: string;
+  /** Ontology class name; resolved to an internal id when `classId` is absent. */
+  class?: string;
+  /** Internal class id, used by graph routes that already scoped the tag. */
+  classId?: Id;
   name: string;
   properties?: Record<string, unknown>;
   visibility?: Visibility;
   confidence?: number;
   createdBy: Id;
+  /** Manual graph edits publish immediately; extraction leaves the default. */
+  status?: KnowledgeStatus;
 }
 
 export class EntityService {
@@ -23,7 +27,11 @@ export class EntityService {
   ) {}
 
   async create(input: CreateEntityInput): Promise<Entity> {
-    const classId = await this.ontology.resolveClass(input.orgId, input.class);
+    const classId =
+      input.classId ??
+      (input.class === undefined
+        ? undefined
+        : await this.ontology.resolveClass(input.orgId, input.class));
     if (classId === undefined) {
       throw new AppError("invalid_argument", 400, "unknown class");
     }
@@ -51,7 +59,7 @@ export class EntityService {
       visibility: input.visibility ?? "space",
       confidence: input.confidence ?? null,
       createdBy: input.createdBy,
-      status: "proposed",
+      status: input.status ?? "proposed",
     });
     return this.resolveEntity(inserted.id);
   }

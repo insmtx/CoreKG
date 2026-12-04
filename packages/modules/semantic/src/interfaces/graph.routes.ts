@@ -3,6 +3,8 @@ import type { AclAction } from "@corekg/shared";
 import type { GraphOntologyService } from "../application/graph-ontology-service.js";
 import type { GraphService } from "../application/graph-service.js";
 import type { GraphTemplate } from "../application/graph-ports.js";
+import type { EntityService } from "../application/entity-service.js";
+import type { RelationService } from "../application/relation-service.js";
 import type { OntologyPropertyInput } from "../application/ports.js";
 import type { KnowledgeGraph } from "../domain/graph.js";
 import {
@@ -16,17 +18,21 @@ import {
 import {
   createEdgeBody,
   createGraphBody,
+  createGraphRelationBody,
+  createNodeBody,
   createTagBody,
   graphTemplateBody,
   updateEdgeBody,
   updateGraphBody,
   updateTagBody,
 } from "./schemas.js";
-import { edgeResponse, graphResponse, tagResponse } from "./serializers.js";
+import { edgeResponse, entityResponse, graphResponse, relationResponse, tagResponse } from "./serializers.js";
 
 export interface GraphRouteDeps {
   graphs: GraphService;
   ontology: GraphOntologyService;
+  entities: EntityService;
+  relations: RelationService;
   authenticator: Authenticator;
   authorizer: Authorizer;
   readableSpaces: ReadableSpaces;
@@ -195,6 +201,62 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       edgeId: pathId(request, "edgeId"),
     });
     return reply.status(204).send();
+  });
+
+  // ---- manual nodes/edges: author edits publish immediately ----。
+
+  app.post("/v3/graphs/:id/nodes", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(createNodeBody, request.body);
+    const view = await deps.ontology.view(graph.orgId, graph.publicId);
+    if (!view.tags.some((item) => item.tag.id === body.tag_id)) {
+      throw new AppError("invalid_argument", 400, "unknown tag");
+    }
+    const caller = principalOf(request);
+    const entity = await deps.entities.create({
+      orgId: graph.orgId,
+      spaceId: graph.spaceId,
+      classId: body.tag_id,
+      name: body.name,
+      createdBy: caller.userId,
+      status: "published",
+      ...(body.properties === undefined ? {} : { properties: body.properties }),
+      ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
+      ...(body.confidence === undefined ? {} : { confidence: body.confidence }),
+    });
+    return entityResponse(entity);
+  });
+
+  app.post("/v3/graphs/:id/relations", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(createGraphRelationBody, request.body);
+    const view = await deps.ontology.view(graph.orgId, graph.publicId);
+    if (!view.edges.some((edge) => edge.id === body.type_id)) {
+      throw new AppError("invalid_argument", 400, "unknown edge type");
+    }
+    const caller = principalOf(request);
+    const [subject, object] = await Promise.all([
+      deps.entities.get(graph.orgId, body.subject),
+      deps.entities.get(graph.orgId, body.object),
+    ]);
+    if (subject.spaceId !== graph.spaceId || object.spaceId !== graph.spaceId) {
+      throw new AppError("not_found", 404, "node not found");
+    }
+    const relation = await deps.relations.create({
+      orgId: graph.orgId,
+      spaceId: graph.spaceId,
+      subjectId: subject.id,
+      relationTypeId: body.type_id,
+      objectId: object.id,
+      createdBy: caller.userId,
+      status: "published",
+      ...(body.properties === undefined ? {} : { properties: body.properties }),
+      ...(body.valid_from === undefined ? {} : { validFrom: body.valid_from }),
+      ...(body.valid_to === undefined ? {} : { validTo: body.valid_to }),
+      ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
+      ...(body.confidence === undefined ? {} : { confidence: body.confidence }),
+    });
+    return relationResponse(relation);
   });
 
   app.post("/v3/graphs/:id/template", { preHandler: authenticate }, async (request) => {
