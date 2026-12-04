@@ -4,6 +4,7 @@ import type { Fact } from "../domain/fact.js";
 import type { KnowledgeEvent } from "../domain/event.js";
 import type { KnowledgeGraph } from "../domain/graph.js";
 import type { OntologyClass, OntologyProperty, OntologyRelation } from "../domain/ontology.js";
+import type { GraphEvidenceView } from "../application/graph-query-ports.js";
 
 // Object ids never cross the API boundary. These mappers are the only place
 // that decides what a knowledge object looks like on the wire.
@@ -46,6 +47,7 @@ export function edgeResponse(edge: OntologyRelation): Record<string, unknown> {
 export function entityResponse(entity: Entity): Record<string, unknown> {
   return {
     public_id: entity.publicId,
+    tag_id: entity.classId,
     class: entity.className,
     name: entity.canonicalName,
     properties: entity.properties,
@@ -60,6 +62,7 @@ export function entityResponse(entity: Entity): Record<string, unknown> {
 export function relationResponse(relation: Relation): Record<string, unknown> {
   return {
     public_id: relation.publicId,
+    type_id: relation.relationTypeId,
     type: relation.relationTypeName,
     subject: relation.subjectPublicId,
     object: relation.objectPublicId,
@@ -69,6 +72,18 @@ export function relationResponse(relation: Relation): Record<string, unknown> {
     visibility: relation.visibility,
     status: relation.status,
     version: relation.version,
+  };
+}
+
+export function graphEvidenceResponse(evidence: GraphEvidenceView): Record<string, unknown> {
+  return {
+    public_id: evidence.publicId,
+    content: evidence.content,
+    page: evidence.page,
+    document_id: evidence.documentId,
+    passage_id: evidence.passageId,
+    target_type: evidence.targetType,
+    target_id: evidence.targetId,
   };
 }
 

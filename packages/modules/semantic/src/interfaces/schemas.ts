@@ -133,3 +133,12 @@ export const updateGraphBody = z.strictObject({
   name: z.string().min(1).max(200).optional(),
   description: description.optional(),
 });
+
+export const graphQueryBody = z.strictObject({
+  start: z.string().min(1),
+  depth: z.number().int().min(1).max(3).optional(),
+  direction: z.enum(["out", "in", "both"]).optional(),
+  edge_type_id: z.number().int().positive().nullish(),
+  as_of: timestamp.optional(),
+  limit: z.number().int().min(1).max(500).optional(),
+});

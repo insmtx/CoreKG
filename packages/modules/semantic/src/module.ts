@@ -4,6 +4,7 @@ import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
 import { GraphOntologyService } from "./application/graph-ontology-service.js";
 import type { GraphSpaceWriter, GraphTransactions } from "./application/graph-ports.js";
+import { GraphQueryService } from "./application/graph-query-service.js";
 import { GraphService } from "./application/graph-service.js";
 import { OntologyService } from "./application/ontology-service.js";
 import { ResolutionService } from "./application/resolution-service.js";
@@ -12,6 +13,7 @@ import { PostgresEntityRepository } from "./infrastructure/postgres-entity.repos
 import { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
 import { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 import { PostgresGraphRepository } from "./infrastructure/postgres-graph.repository.js";
+import { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
 import { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 import { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
 import {
@@ -22,6 +24,7 @@ import { registerEntityRoutes } from "./interfaces/entity.routes.js";
 import { registerEventRoutes } from "./interfaces/event.routes.js";
 import { registerFactRoutes } from "./interfaces/fact.routes.js";
 import { registerGraphRoutes } from "./interfaces/graph.routes.js";
+import { registerGraphQueryRoutes } from "./interfaces/graph-query.routes.js";
 import { registerRelationRoutes } from "./interfaces/relation.routes.js";
 import { registerResolutionRoutes } from "./interfaces/resolution.routes.js";
 import type {
@@ -83,6 +86,12 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authorizer: deps.authorizer(db),
         readableSpaces: deps.readableSpaces(db),
+      });
+      registerGraphQueryRoutes(app, {
+        graphs: new GraphService(graphRepository, graphTransactions),
+        query: new GraphQueryService(graphRepository, new PostgresGraphQueryRepository(db)),
+        authenticator,
+        authorizer: deps.authorizer(db),
       });
       registerEntityRoutes(app, { entities, authenticator, spaces });
       registerRelationRoutes(app, relationDeps);

@@ -27,6 +27,17 @@ export { GraphService } from "./application/graph-service.js";
 export type { CreateGraphInput } from "./application/graph-service.js";
 export { GraphOntologyService } from "./application/graph-ontology-service.js";
 export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
+export { GraphQueryService } from "./application/graph-query-service.js";
+export type {
+  GraphDirection,
+  GraphEvidenceView,
+  GraphNodeDetail,
+  GraphQueryRepository,
+  GraphSubgraph,
+  NeighborInput,
+  NodeListInput,
+  RelationListInput,
+} from "./application/graph-query-ports.js";
 export type {
   GraphRepository,
   GraphScope,
