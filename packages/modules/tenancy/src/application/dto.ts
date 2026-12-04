@@ -176,3 +176,79 @@ export interface DepartmentUpdateInput {
   parentId?: string | null;
   sort?: number;
 }
+
+export interface PublicLoginSettings {
+  isEnableWechat: boolean;
+  isEnableWechatcom: boolean;
+  isEnablePhone: boolean;
+  isEnableEmail: boolean;
+  isEnablePassword: boolean;
+  title: string | null;
+  imageUrl: string | null;
+  appId: string | null;
+  appIdCom: string | null;
+  agentId: string | null;
+  allowRegister: boolean;
+  loginUrl: string | null;
+  githubClientId: string | null;
+}
+
+export interface LoginSettingDto extends PublicLoginSettings {
+  id: string;
+  domainName: string;
+  path: string | null;
+  env: string | null;
+  issuer: string;
+  status: string;
+  hasWechatWebSecret: boolean;
+  hasWechatComSecret: boolean;
+  hasGithubClientSecret: boolean;
+  hasWechatToken: boolean;
+  hasWechatAesKey: boolean;
+}
+
+export interface LoginSettingInput {
+  domainName?: string;
+  path?: string | null;
+  env?: string | null;
+  isEnableWechat?: boolean;
+  isEnableWechatcom?: boolean;
+  isEnablePhone?: boolean;
+  isEnableEmail?: boolean;
+  isEnablePassword?: boolean;
+  title?: string | null;
+  imageUrl?: string | null;
+  appId?: string | null;
+  appIdCom?: string | null;
+  agentId?: string | null;
+  allowRegister?: boolean;
+  issuer?: string;
+  loginUrl?: string | null;
+  githubClientId?: string | null;
+  wechatWebSecret?: string;
+  wechatComSecret?: string;
+  githubClientSecret?: string;
+  wechatToken?: string;
+  wechatAesKey?: string;
+}
+
+export interface JwtSettingDto {
+  issuer: string;
+  expireSeconds: number;
+  audience: "user";
+  status: string;
+}
+
+export interface JwtSettingInput {
+  issuer: string;
+  secret?: string;
+  expireSeconds: number;
+  audience?: "user";
+  status?: string;
+}
+
+export interface IntegrationSettingDto {
+  kind: string;
+  config: Record<string, unknown>;
+  status: string;
+}

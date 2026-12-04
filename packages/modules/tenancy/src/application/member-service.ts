@@ -9,6 +9,7 @@ import type {
   MemberFilter,
   MemberUpdateInput,
 } from "./dto.js";
+import { requireSysAdmin } from "./admin-policy.js";
 import type { PasswordHasher } from "./ports/credentials.js";
 import type { IdentityRepository } from "./ports/identity-repository.js";
 import type { OrganizationRepository } from "./ports/organization-repository.js";
@@ -215,12 +216,6 @@ export class MemberService {
   private async departmentsById(orgId: Id): Promise<Map<Id, Department>> {
     const departments = await this.deps.organizations.listDepartments(orgId);
     return new Map(departments.map((department) => [department.id, department]));
-  }
-}
-
-export function requireSysAdmin(principal: Principal): void {
-  if (principal.sysRole !== "sys_admin") {
-    throw new AppError("permission_denied", 403, "permission_denied");
   }
 }
 

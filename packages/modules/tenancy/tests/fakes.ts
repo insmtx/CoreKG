@@ -551,9 +551,9 @@ export function createFakes(): Fakes {
         (setting) =>
           setting.domainName === domainName &&
           setting.status === "active" &&
-          (path === undefined
-            ? setting.path === null || setting.path === ""
-            : setting.path !== null && setting.path !== "" && path.startsWith(setting.path)),
+          (setting.path === null ||
+            setting.path === "" ||
+            (path !== undefined && path.startsWith(setting.path))),
       );
       return candidates.sort((left, right) => (right.path?.length ?? 0) - (left.path?.length ?? 0))[0];
     },

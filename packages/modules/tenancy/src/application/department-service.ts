@@ -8,7 +8,7 @@ import type {
   DepartmentNode,
   DepartmentUpdateInput,
 } from "./dto.js";
-import { requireSysAdmin } from "./member-service.js";
+import { requireSysAdmin } from "./admin-policy.js";
 import type { OrganizationRepository } from "./ports/organization-repository.js";
 import type { TransactionManager } from "./ports/transaction.js";
 
