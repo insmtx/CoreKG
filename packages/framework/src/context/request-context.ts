@@ -4,6 +4,9 @@ import { randomBytes } from "node:crypto";
 export interface RequestContext {
   traceId: string;
   requestId?: string;
+  actorId?: string;
+  orgId?: string;
+  spaceId?: string;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -19,6 +22,15 @@ export function enterRequestContext(context: RequestContext): void {
 
 export function getRequestContext(): RequestContext | undefined {
   return storage.getStore();
+}
+
+/** Merges fields into the context running now, if there is one. */
+export function updateRequestContext(patch: Partial<Omit<RequestContext, "traceId">>): void {
+  const current = storage.getStore();
+  if (current === undefined) {
+    return;
+  }
+  storage.enterWith({ ...current, ...patch });
 }
 
 export function requireRequestContext(): RequestContext {

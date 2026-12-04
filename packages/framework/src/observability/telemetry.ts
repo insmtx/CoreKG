@@ -90,7 +90,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
       new PgInstrumentation(),
     ],
     spanProcessors,
-    ...(metricReaders.length === 0 ? {} : { metricReaders }),
+    ...(options.metricReaders === undefined ? {} : { metricReaders }),
   });
   sdk.start();
 

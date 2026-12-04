@@ -16,6 +16,7 @@ export {
   getRequestContext,
   requireRequestContext,
   runWithRequestContext,
+  updateRequestContext,
 } from "./context/request-context.js";
 export type { RequestContext } from "./context/request-context.js";
 
