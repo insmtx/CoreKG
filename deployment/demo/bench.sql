@@ -70,9 +70,9 @@ WHERE d.public_id = 'bench-doc-000001' AND v.document_id = d.id;
 
 COMMIT;
 
-ANALYZE chunks;
-ANALYZE chunk_vectors;
-ANALYZE passages;
+-- Reclaim the rows a previous rerun deleted; otherwise autovacuum competes with
+-- the timed loop for the same tables. Also refreshes planner statistics.
+VACUUM (ANALYZE) chunks, chunk_vectors, passages;
 
 SELECT ('[' || string_agg(sin(j)::text, ',') || ']') AS emb
 FROM generate_series(1, 1024) AS j \gset

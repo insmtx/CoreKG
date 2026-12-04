@@ -14,9 +14,9 @@ const pgUser = process.env.POSTGRES_USER ?? "corekg";
 const pgDb = process.env.POSTGRES_DB ?? "corekg_v3";
 const thresholds = { retrievalP95Ms: 2_000 };
 
-// The seed gives each passage a unique hash; querying with it keeps keyword
-// matching selective instead of making every synthetic chunk a near-duplicate.
-const topic = (n) => `bench topic ${n} content ${createHash("md5").update(String(n)).digest("hex")}`;
+// The seed gives each passage a unique hash; use it as the known-item query so
+// keyword matching stays selective instead of hitting every synthetic chunk.
+const topic = (n) => createHash("md5").update(String(n)).digest("hex");
 
 async function send(path, { method = "GET", token, body } = {}) {
   const response = await fetch(`${webUrl}${path}`, {
@@ -77,14 +77,16 @@ const naturalPlan = out.slice(out.indexOf("NATURAL_PLAN"), out.indexOf("TUNED_PL
 const tunedPlan = out.slice(out.indexOf("TUNED_PLAN"));
 if (!tunedPlan.includes("QUERY PLAN")) throw new Error(`bench.sql produced no plan:\n${out}`);
 
-// One warm-up query proves the corpus is actually retrievable before timing it.
-const warmup = await api("/v3/retrieval/query", {
-  method: "POST",
-  token,
-  body: { space_public_ids: [space], query: topic(1), top_k: 5 },
-});
-if ((warmup.body.items ?? []).length === 0) {
-  throw new Error("bench corpus is not retrievable");
+// Warm up so the first timed sample is not a cold cache or first-touch plan.
+for (const n of [1, 2, 3]) {
+  const warmup = await api("/v3/retrieval/query", {
+    method: "POST",
+    token,
+    body: { space_public_ids: [space], query: topic(n), top_k: 5 },
+  });
+  if ((warmup.body.items ?? []).length === 0) {
+    throw new Error(`bench corpus is not retrievable (warmup ${n})`);
+  }
 }
 
 const retrieval = [];
@@ -101,6 +103,7 @@ for (let i = 0; i < samples; i += 1) {
 }
 
 const sseLatencies = [];
+const sseFailures = [];
 let sseOk = 0;
 await Promise.all(
   Array.from({ length: 8 }, async () => {
@@ -117,7 +120,11 @@ await Promise.all(
         signal: AbortSignal.timeout(120_000),
       });
       const text = await response.text();
-      if (response.ok && text.trimEnd().endsWith("data: [DONE]")) sseOk += 1;
+      if (response.ok && text.trimEnd().endsWith("data: [DONE]")) {
+        sseOk += 1;
+      } else {
+        sseFailures.push({ status: response.status, body: text.slice(0, 120) });
+      }
     } catch {
       // A failed stream counts against the success rate.
     }
@@ -148,10 +155,12 @@ await api("/v3/models/quotas", {
 const report = {
   chunks,
   retrievalP95Ms: Math.round(percentile(retrieval, 95)),
+  retrievalMs: retrieval.map((ms) => Math.round(ms)),
   retrievalFailures,
   retrievalOk: retrievalFailures === 0 && percentile(retrieval, 95) <= thresholds.retrievalP95Ms,
   sseConcurrency: 8,
   sseSuccessRate: sseOk / 8,
+  sseFailures,
   sseP95Ms: Math.round(percentile(sseLatencies, 95)),
   rateLimited,
   rateLimitStatuses: limited.map((response) => response.status),
