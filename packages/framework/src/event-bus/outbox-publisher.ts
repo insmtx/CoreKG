@@ -215,7 +215,7 @@ export class OutboxPublisher {
       update outbox_events
       set status = 'published', published_at = now(), error = '',
         locked_by = '', locked_until = null
-      where id = ${id}
+      where id = ${id} and locked_by = ${this.workerId}
     `.execute(this.options.db);
   }
 
@@ -226,7 +226,7 @@ export class OutboxPublisher {
         status = case when attempts + 1 >= ${this.maxAttempts} then 'dead_letter' else 'pending' end,
         error = ${message},
         locked_by = '', locked_until = null
-      where id = ${id}
+      where id = ${id} and locked_by = ${this.workerId}
     `.execute(this.options.db);
   }
 
@@ -234,7 +234,7 @@ export class OutboxPublisher {
     await sql`
       update outbox_events set status = 'dead_letter', attempts = attempts + 1, error = ${message},
         locked_by = '', locked_until = null
-      where id = ${id}
+      where id = ${id} and locked_by = ${this.workerId}
     `.execute(this.options.db);
   }
 }

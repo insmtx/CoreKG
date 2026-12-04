@@ -286,9 +286,10 @@ describe.skipIf(!url)("model gateway", () => {
     const providerId = await provider();
     const profileId = await profile({ providerId, scene: "embedding", dimensions: 2 });
     const driver = new FakeDriver();
-    const { gateway } = services(driver);
+    const { usage, gateway } = services(driver);
 
     const result = await gateway.embed({ orgId, profileId, texts: [] });
+    await usage.flush();
 
     expect(result).toEqual({ vectors: [], failedIndices: [] });
     expect(driver.embedCalls).toHaveLength(0);

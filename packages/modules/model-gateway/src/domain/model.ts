@@ -146,7 +146,21 @@ export function isAllowedSecretRef(value: string): boolean {
 export function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return false;
+    }
+    if (url.username !== "" || url.password !== "") {
+      return false;
+    }
+    // Cloud metadata endpoints are never a model provider. Private/intranet
+    // hosts stay allowed because self-hosted models live there.
+    const host = url.hostname.toLowerCase();
+    return !(
+      host === "metadata.google.internal" ||
+      host.startsWith("169.254.") ||
+      host.startsWith("[fe80:") ||
+      host === "[fd00:ec2::254]"
+    );
   } catch {
     return false;
   }

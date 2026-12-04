@@ -174,6 +174,15 @@ describe.skipIf(!url)("model admin API", () => {
     expect(response.statusCode).toBe(400);
   });
 
+  it("rejects a cloud metadata endpoint as provider URL", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "main", base_url: "http://169.254.169.254/latest/meta-data" },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
   it("returns 409 for a second active primary profile in one scene", async () => {
     const providerId = await createProvider();
     await createProfile(providerId);
