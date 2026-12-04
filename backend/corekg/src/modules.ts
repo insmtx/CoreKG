@@ -1,5 +1,11 @@
 import { AppError, type ModuleDefinition } from "@corekg/framework";
-import { createContextModule, createModelChatPort } from "@corekg/context";
+import {
+  createContextModule,
+  createModelChatPort,
+  type ContextService,
+  type ExcelQaService,
+} from "@corekg/context";
+import { createChatModule } from "@corekg/chat";
 import { createDocumentModule, createExcelQueryPort, createDocumentIngest } from "@corekg/document";
 import {
   createEvidenceModule,
@@ -43,6 +49,7 @@ const storage = createObjectStorage();
 // model-gateway registers before context, so the holder is filled by then.
 const modelGateway: { services?: ModelGatewayServices } = {};
 const retrieval: { service?: RetrievalService } = {};
+const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 
 export const modules: readonly ModuleDefinition[] = [
   createTenancyModule({
@@ -127,6 +134,38 @@ export const modules: readonly ModuleDefinition[] = [
         throw new AppError("internal_error", 500, "retrieval_not_ready");
       }
       return service;
+    },
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    onServices: (services) => {
+      if (services.context !== undefined) {
+        contextServices.context = services.context;
+      }
+      contextServices.excel = services.excel;
+    },
+  }),
+  createChatModule({
+    gateway: () => {
+      const services = modelGateway.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "model_gateway_not_ready");
+      }
+      return services.gateway;
+    },
+    context: () => {
+      const service = contextServices.context;
+      if (service === undefined) {
+        throw new AppError("internal_error", 500, "context_not_ready");
+      }
+      return service;
+    },
+    excel: (db) => {
+      const excel = contextServices.excel;
+      if (excel === undefined) {
+        throw new AppError("internal_error", 500, "context_not_ready");
+      }
+      return { tables: createExcelQueryPort(db), service: excel };
     },
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),

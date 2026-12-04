@@ -44,6 +44,9 @@ importers:
 
   backend/corekg:
     dependencies:
+      '@corekg/chat':
+        specifier: workspace:*
+        version: link:../../packages/modules/chat
       '@corekg/context':
         specifier: workspace:*
         version: link:../../packages/modules/context

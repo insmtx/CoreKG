@@ -25,6 +25,8 @@ export interface ContextModuleDeps {
   /** Enables `/v3/context/resolve`; omitted by callers that only need Excel. */
   retrieval?: ContextRetrievalPort | ((db: Db) => ContextRetrievalPort);
   now?: () => Date;
+  /** Lets chat reuse the same Excel and context instances instead of a second build. */
+  onServices?: (services: { excel: ExcelQaService; context?: ContextService }) => void;
 }
 
 function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
@@ -42,21 +44,26 @@ export function createContextModule(deps: ContextModuleDeps): ModuleDefinition {
       const tables = resolve(deps.tables, context.db);
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
-      if (deps.retrieval !== undefined) {
-        registerContextRoutes(app, {
-          service: new ContextService({
-            retrieval: resolve(deps.retrieval, context.db),
-            ...(deps.now === undefined ? {} : { now: deps.now }),
-          }),
-          authenticator,
-          spaces,
-        });
+      const contextService =
+        deps.retrieval === undefined
+          ? undefined
+          : new ContextService({
+              retrieval: resolve(deps.retrieval, context.db),
+              ...(deps.now === undefined ? {} : { now: deps.now }),
+            });
+      const excelService = new ExcelQaService({
+        tables,
+        chat: resolve(deps.gateway, context.db),
+      });
+      deps.onServices?.({
+        excel: excelService,
+        ...(contextService === undefined ? {} : { context: contextService }),
+      });
+      if (contextService !== undefined) {
+        registerContextRoutes(app, { service: contextService, authenticator, spaces });
       }
       registerExcelQaRoutes(app, {
-        service: new ExcelQaService({
-          tables,
-          chat: resolve(deps.gateway, context.db),
-        }),
+        service: excelService,
         tables,
         authenticator,
         spaces,

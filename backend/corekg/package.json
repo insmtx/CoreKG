@@ -20,7 +20,8 @@
     "@corekg/permission": "workspace:*",
     "@corekg/source": "workspace:*",
     "@corekg/tenancy": "workspace:*",
-    "@corekg/retrieval": "workspace:*"
+    "@corekg/retrieval": "workspace:*",
+    "@corekg/chat": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3"
