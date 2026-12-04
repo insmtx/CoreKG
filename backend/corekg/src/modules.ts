@@ -8,6 +8,7 @@ import {
 } from "@corekg/evidence";
 import { createPassageModule } from "@corekg/passage";
 import { createRetrievalModule } from "@corekg/retrieval";
+import type { RetrievalService } from "@corekg/retrieval";
 import { createParseEnqueuer, createProcessingModule } from "@corekg/processing";
 import {
   createAliyunSmsSender,
@@ -41,6 +42,7 @@ import { createRuntimeModule } from "./runtime.js";
 const storage = createObjectStorage();
 // model-gateway registers before context, so the holder is filled by then.
 const modelGateway: { services?: ModelGatewayServices } = {};
+const retrieval: { service?: RetrievalService } = {};
 
 export const modules: readonly ModuleDefinition[] = [
   createTenancyModule({
@@ -106,6 +108,9 @@ export const modules: readonly ModuleDefinition[] = [
     evidence: (db) => createPassageEvidenceLookup(db),
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
+    onService: (service) => {
+      retrieval.service = service;
+    },
   }),
   createContextModule({
     gateway: () => {
@@ -116,6 +121,13 @@ export const modules: readonly ModuleDefinition[] = [
       return createModelChatPort(services.gateway);
     },
     tables: (db) => createExcelQueryPort(db),
+    retrieval: () => {
+      const service = retrieval.service;
+      if (service === undefined) {
+        throw new AppError("internal_error", 500, "retrieval_not_ready");
+      }
+      return service;
+    },
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),

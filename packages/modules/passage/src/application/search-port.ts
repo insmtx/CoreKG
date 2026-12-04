@@ -26,6 +26,10 @@ export interface PassageHit {
   pageEnd: number | null;
   blockRefs: string[];
   aclTruncated: boolean;
+  /** Passage creation time, used only for context recency weighting. */
+  createdAt?: Date;
+  /** Token count stored at indexing time; context budget uses it as-is. */
+  tokenCount?: number;
   /** Ranking score; larger is better. */
   score: number;
 }

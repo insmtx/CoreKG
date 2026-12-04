@@ -29,7 +29,7 @@ const unavailableDriver: ModelDriver = {
   async chat() {
     throw new AppError("model_driver_unavailable", 501, "model_driver_not_configured");
   },
-  // eslint-disable-next-line require-yield -- mirrors the driver contract without a stream.
+  // Mirrors the driver contract without a stream.
   async *chatStream() {
     throw new AppError("model_driver_unavailable", 501, "model_driver_not_configured");
   },

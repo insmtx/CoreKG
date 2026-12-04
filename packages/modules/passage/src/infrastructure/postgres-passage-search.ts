@@ -21,6 +21,8 @@ interface HitRow {
   page_end: number | null;
   block_refs: string[];
   acl_truncated: boolean;
+  created_at: Date;
+  token_count: number;
   score: number | string;
 }
 
@@ -39,6 +41,8 @@ const hitOf = (row: HitRow): PassageHit => ({
   pageEnd: row.page_end,
   blockRefs: row.block_refs,
   aclTruncated: row.acl_truncated,
+  createdAt: row.created_at,
+  tokenCount: row.token_count,
   score: Number(row.score),
 });
 
@@ -83,6 +87,8 @@ export class PostgresPassageSearch implements PassageSearchPort {
           p.page_end,
           p.block_refs,
           c.acl_truncated,
+          p.created_at,
+          p.token_count,
           greatest(
             ts_rank_cd(c.content_tsv, plainto_tsquery('simple', ${filter.query})),
             similarity(c.content, ${filter.query})
@@ -139,6 +145,8 @@ export class PostgresPassageSearch implements PassageSearchPort {
           p.page_end,
           p.block_refs,
           c.acl_truncated,
+          p.created_at,
+          p.token_count,
           1 - (cv.embedding <=> ${vector}::vector) as score
         from chunks c
         join passages p on p.id = c.passage_id

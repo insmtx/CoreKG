@@ -1,6 +1,12 @@
 import type { Db, ModuleDefinition } from "@corekg/framework";
+import { ContextService } from "./application/context-service.js";
 import { ExcelQaService } from "./application/excel-qa-service.js";
-import type { ExcelChatPort, ExcelQueryPort } from "./application/ports.js";
+import type {
+  ContextRetrievalPort,
+  ExcelChatPort,
+  ExcelQueryPort,
+} from "./application/ports.js";
+import { registerContextRoutes } from "./interfaces/context.routes.js";
 import {
   registerExcelQaRoutes,
   type AuthorizerLike,
@@ -16,6 +22,9 @@ export interface ContextModuleDeps {
   gateway: ExcelChatPort | ((db: Db) => ExcelChatPort);
   /** Implemented by the document module's `createExcelQueryPort`. */
   tables: ExcelQueryPort | ((db: Db) => ExcelQueryPort);
+  /** Enables `/v3/context/resolve`; omitted by callers that only need Excel. */
+  retrieval?: ContextRetrievalPort | ((db: Db) => ContextRetrievalPort);
+  now?: () => Date;
 }
 
 function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
@@ -31,14 +40,26 @@ export function createContextModule(deps: ContextModuleDeps): ModuleDefinition {
         return;
       }
       const tables = resolve(deps.tables, context.db);
+      const authenticator = resolve(deps.authenticator, context.db);
+      const spaces = resolve(deps.spaces, context.db);
+      if (deps.retrieval !== undefined) {
+        registerContextRoutes(app, {
+          service: new ContextService({
+            retrieval: resolve(deps.retrieval, context.db),
+            ...(deps.now === undefined ? {} : { now: deps.now }),
+          }),
+          authenticator,
+          spaces,
+        });
+      }
       registerExcelQaRoutes(app, {
         service: new ExcelQaService({
           tables,
           chat: resolve(deps.gateway, context.db),
         }),
         tables,
-        authenticator: resolve(deps.authenticator, context.db),
-        spaces: resolve(deps.spaces, context.db),
+        authenticator,
+        spaces,
         authorizer: resolve(deps.authorizer, context.db),
       });
     },

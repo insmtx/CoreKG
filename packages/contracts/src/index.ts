@@ -65,6 +65,16 @@ export type {
   UserSummary,
 } from "./api/auth.js";
 export {
+  contextResolveSchema,
+  contextTaskSchema,
+} from "./api/context.js";
+export type {
+  ContextEvidenceResponse,
+  ContextItemResponse,
+  ContextResolveRequest,
+  ContextResolveResponse,
+} from "./api/context.js";
+export {
   retrievalQuerySchema,
   internalRetrievalQuerySchema,
 } from "./api/retrieval.js";

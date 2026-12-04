@@ -36,6 +36,8 @@ export interface RetrievalModuleDeps {
   evidence: Resolvable<EvidenceLookupPort>;
   authenticator: Resolvable<RetrievalAuthenticator>;
   spaces: Resolvable<SpaceDirectoryLike>;
+  /** Lets the backend hand the same engine to chat/context without a second assembly. */
+  onService?: (service: RetrievalService) => void;
   /** Defaults to `INTERNAL_API_TOKEN`; without it internal routes stay off. */
   token?: string;
   env?: NodeJS.ProcessEnv;
@@ -89,6 +91,8 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
           },
         },
       });
+
+      deps.onService?.(service);
 
       registerRetrievalRoutes(app, {
         service,

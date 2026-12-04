@@ -35,6 +35,10 @@ export interface RetrievalItem {
   spaceId: number;
   content: string;
   contentType: string;
+  /** Passage creation time; absent on non-search items. */
+  createdAt?: Date | undefined;
+  /** Token count recorded at indexing time. */
+  tokenCount?: number | undefined;
   pageStart: number | null;
   pageEnd: number | null;
   scores: {

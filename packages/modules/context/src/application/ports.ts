@@ -42,3 +42,34 @@ export interface ExcelQaDeps {
   tables: ExcelQueryPort;
   chat: ExcelChatPort;
 }
+
+/** Structural slice of the retrieval engine; the backend injects the real one. */
+export interface ContextRetrievalPort {
+  query(input: {
+    orgId: number;
+    spaceIds: number[];
+    query: string;
+    mode?: "fast" | "adaptive" | "agentic";
+    topK?: number;
+    includeEvidence?: boolean;
+    aclSubject: { type: "user" | "api_key"; id: number };
+  }): Promise<{
+    degraded: string[];
+    items: Array<{
+      passagePublicId: string;
+      documentPublicId: string;
+      documentVersionPublicId: string;
+      spaceId: number;
+      content: string;
+      tokenCount?: number | undefined;
+      createdAt?: Date | undefined;
+      scores: { final: number };
+      evidence: Array<{
+        publicId: string;
+        type: string;
+        page: number | null;
+        blockId: string;
+      }>;
+    }>;
+  }>;
+}

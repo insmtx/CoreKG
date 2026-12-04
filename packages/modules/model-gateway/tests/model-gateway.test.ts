@@ -261,12 +261,13 @@ describe.skipIf(!url)("model gateway", () => {
     driver.failModels.clear();
     driver.failAfterFirst.add("gpt-primary");
     await expect(async () => {
-      for await (const _chunk of gateway.chatStream({
+      for await (const chunk of gateway.chatStream({
         orgId,
         scene: "qa",
         messages: [{ role: "user", content: "hello" }],
       })) {
         // consume until the upstream breaks
+        expect(chunk.delta).toBeTypeOf("string");
       }
     }).rejects.toThrow("stream broke for gpt-primary");
   });
