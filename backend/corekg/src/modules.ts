@@ -7,6 +7,7 @@ import {
 } from "@corekg/context";
 import { createChatModule } from "@corekg/chat";
 import { createDocumentModule, createExcelQueryPort, createDocumentIngest } from "@corekg/document";
+import { createGatewayModule } from "@corekg/gateway";
 import {
   createEvidenceModule,
   createPassageEvidenceLookup,
@@ -52,6 +53,7 @@ const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 
 export const modules: readonly ModuleDefinition[] = [
+  createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createTenancyModule({
     sms: createAliyunSmsSender(),
     email: createSmtpEmailSender(),

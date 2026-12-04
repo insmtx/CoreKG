@@ -13,6 +13,7 @@
     "@corekg/document": "workspace:*",
     "@corekg/evidence": "workspace:*",
     "@corekg/framework": "workspace:*",
+    "@corekg/gateway": "workspace:*",
     "@corekg/integrations": "workspace:*",
     "@corekg/model-gateway": "workspace:*",
     "@corekg/passage": "workspace:*",
