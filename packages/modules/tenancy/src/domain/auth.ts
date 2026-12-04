@@ -49,3 +49,39 @@ export function hashToken(token: string): string {
 export function apiKeyPrefix(plaintext: string): string {
   return plaintext.slice(0, 8);
 }
+
+export interface ApiKey {
+  id: Id;
+  publicId: string;
+  orgId: Id;
+  uinId: Id | null;
+  name: string;
+  keyPrefix: string;
+  status: string;
+  expiresAt: Date | null;
+  createdAt: Date;
+}
+
+export interface PendingRegistration {
+  id: Id;
+  provider: string;
+  profile: unknown;
+  issuer: string;
+}
+
+export interface OAuthState {
+  id: Id;
+  provider: string;
+  domainName: string | null;
+  redirectUri: string;
+}
+
+export interface CliSession {
+  id: Id;
+  userCode: string;
+  userId: Id | null;
+  status: string;
+  apiKeyId: Id | null;
+  expiresAt: Date;
+}
+
