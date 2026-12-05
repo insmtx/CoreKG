@@ -2,6 +2,7 @@ import type { Transaction } from "kysely";
 import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
 import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
 import type { ExcelColumn, ExcelSheet, ExcelSheetInput } from "../domain/excel.js";
+import type { QaPair } from "../domain/qa-pair.js";
 
 export type Trx = Transaction<Database>;
 
@@ -149,5 +150,45 @@ export interface DocumentServiceDeps {
   parseQueue: ParseEnqueuer;
   /** Present on deployments that accept Excel uploads; purge needs it to drop data tables. */
   excel?: ExcelTableRepository;
+  now?: () => Date;
+}
+
+export interface QaPairListFilter {
+  offset: number;
+  limit: number;
+  q?: string;
+}
+
+export interface QaPairRepository {
+  list(orgId: number, spaceId: number, filter: QaPairListFilter): Promise<{ items: QaPair[]; total: number }>;
+  children(orgId: number, parentIds: number[]): Promise<QaPair[]>;
+  findByPublicId(orgId: number, publicId: string): Promise<QaPair | undefined>;
+  create(trx: Trx, input: {
+    publicId: string;
+    orgId: number;
+    spaceId: number;
+    parentId: number | null;
+    question: string;
+    answer: string;
+    sourceFrom: string;
+    createdBy: number;
+  }): Promise<QaPair>;
+  update(trx: Trx, input: {
+    id: number;
+    question?: string;
+    answer?: string;
+    status?: QaPair["status"];
+  }): Promise<QaPair>;
+  delete(trx: Trx, id: number): Promise<void>;
+  setEnabled(input: {
+    orgId: number;
+    publicIds: string[];
+    enabled: boolean;
+  }): Promise<number>;
+}
+
+export interface QaPairServiceDeps {
+  db: Db;
+  repository: QaPairRepository;
   now?: () => Date;
 }

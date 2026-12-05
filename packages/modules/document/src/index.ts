@@ -1,7 +1,11 @@
 export { createDocumentModule } from "./module.js";
 export type { DocumentModuleDeps } from "./module.js";
 export { DocumentService } from "./application/document-service.js";
+export { QaPairService } from "./application/qa-pair-service.js";
+export type { QaPairInput, QaPairPatch } from "./application/qa-pair-service.js";
 export { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
+export { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
+export type { QaPair, QaPairStatus, QaPairWithChildren } from "./domain/qa-pair.js";
 export {
   canMarkParsed,
   canSwitchCurrent,
@@ -27,6 +31,9 @@ export type {
   DocumentTreeNode,
   ListDocumentsFilter,
   ParseEnqueuer,
+  QaPairListFilter,
+  QaPairRepository,
+  QaPairServiceDeps,
   VersionUpload,
 } from "./application/ports.js";
 export type {

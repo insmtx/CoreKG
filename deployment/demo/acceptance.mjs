@@ -574,6 +574,98 @@ export async function runAcceptance(overrides = {}) {
       }
       return `${rows.total} rows, ask ${asked.rows.length}`;
     }],
+    ["qa knowledge base", async () => {
+      const space = expectOk(
+        await request("/v3/spaces", {
+          method: "POST",
+          token: state.token,
+          body: {
+            workspace: state.workspace,
+            name: `QA ${Date.now()}`,
+            data_source_type: "qa",
+          },
+        }),
+        "create qa space",
+      );
+      const pair = expectOk(
+        await request("/v3/qa-pairs", {
+          method: "POST",
+          token: state.token,
+          body: {
+            space_id: space.id,
+            question: `How to deploy ${state.marker}?`,
+            answer: "Run make check, then build.",
+            sub_questions: ["deployment steps", "how to release"],
+          },
+        }),
+        "create qa pair",
+      );
+      if (pair.sub_questions?.length !== 2) {
+        throw new Error(`qa pair sub questions missing ${json(pair)}`);
+      }
+      const found = expectOk(
+        await request(`/v3/qa-pairs?space_id=${space.id}&q=deploy`, { token: state.token }),
+        "search qa pairs",
+      );
+      if (found.total !== 1 || found.items[0].id !== pair.id) {
+        throw new Error(`qa search mismatch ${json(found)}`);
+      }
+      const preview = expectOk(
+        await request("/v3/qa-pairs/import", {
+          method: "POST",
+          token: state.token,
+          body: multipart(
+            { space_id: space.id },
+            { name: "qa.csv", mime: "text/csv", body: "question,answer\nSLA?,24 hours\nPrice?,10 EUR\n" },
+          ),
+          raw: true,
+        }),
+        "preview qa import",
+      );
+      if (preview.items?.length !== 2) throw new Error(`qa import preview ${json(preview)}`);
+      const committed = expectOk(
+        await request("/v3/qa-pairs/bulk", {
+          method: "POST",
+          token: state.token,
+          body: { space_id: space.id, items: preview.items },
+        }),
+        "commit qa import",
+      );
+      if (committed.created !== 2) throw new Error(`qa import commit ${json(committed)}`);
+      const patched = expectOk(
+        await request(`/v3/qa-pairs/${pair.id}`, {
+          method: "PATCH",
+          token: state.token,
+          body: {
+            answer: "Run make check, then docker build.",
+            sub_questions: pair.sub_questions.map((item, index) => ({
+              id: item.id,
+              question: index === 0 ? "release steps" : item.question,
+              deleted: index === 1,
+            })),
+          },
+        }),
+        "update qa pair",
+      );
+      if (patched.sub_questions?.length !== 1) {
+        throw new Error(`qa sub question diff ${json(patched)}`);
+      }
+      const disabled = expectOk(
+        await request("/v3/qa-pairs/enabled", {
+          method: "POST",
+          token: state.token,
+          body: { space_id: space.id, ids: [pair.id], enabled: false },
+        }),
+        "disable qa pair",
+      );
+      if (disabled.changed !== 1) throw new Error(`qa enable toggle ${json(disabled)}`);
+      const removed = await request(`/v3/qa-pairs/${pair.id}`, {
+        method: "DELETE",
+        token: state.token,
+      });
+      if (removed.status !== 204) throw new Error(`delete qa pair: HTTP ${removed.status}`);
+      return `${found.total + committed.created} pairs`;
+    }],
     ["member isolation", async () => {
       const email = `member-${Date.now()}@mtx.com`;
       const member = expectOk(
