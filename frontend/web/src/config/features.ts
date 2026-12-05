@@ -52,7 +52,7 @@ export const features: Record<FeatureKey, boolean> = {
   studios: false,
   applications: false,
   announcement: false,
-  projects: false,
+  projects: true,
   embed: false,
   orders: false,
   purchase: false,

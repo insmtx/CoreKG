@@ -1,5 +1,11 @@
 export { CHAT_MODES } from "./domain/session.js";
-export type { ChatMode, ChatSession, ChatSessionStatus } from "./domain/session.js";
+export type {
+  ChatMode,
+  ChatProject,
+  ChatProjectStatus,
+  ChatSession,
+  ChatSessionStatus,
+} from "./domain/session.js";
 export { CHAT_MESSAGE_STATUSES, CHAT_RATINGS, CHAT_ROLES } from "./domain/message.js";
 export type {
   ChatFeedback,
@@ -15,9 +21,11 @@ export type {
   ChatFeedbackRepository,
   ChatMessageRepository,
   ChatRepository,
+  ChatProjectRepository,
   ChatSessionRepository,
   MessagePatch,
   NewMessage,
+  NewProject,
   NewSession,
   SessionPatch,
 } from "./application/ports.js";

@@ -91,7 +91,10 @@ export {
   chatCompletionSchema,
   chatFeedbackSchema,
   chatModeSchema,
+  chatProjectCreateSchema,
+  chatProjectPatchSchema,
   chatSessionCreateSchema,
+  chatSessionMoveSchema,
   chatSessionPatchSchema,
 } from "./api/chat.js";
 export type {
@@ -103,6 +106,8 @@ export type {
   ChatFeedbackRequest,
   ChatFeedbackResponse,
   ChatMessageListResponse,
+  ChatProjectListResponse,
+  ChatProjectResponse,
   ChatSessionListResponse,
   ChatSessionPatchRequest,
   ChatMessageResponse,

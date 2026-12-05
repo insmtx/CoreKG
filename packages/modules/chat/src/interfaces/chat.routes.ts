@@ -2,13 +2,18 @@ import type { AclAction, ResourceType } from "@corekg/shared";
 import {
   chatAskSchema,
   chatFeedbackSchema,
+  chatProjectCreateSchema,
+  chatProjectPatchSchema,
   chatSessionCreateSchema,
+  chatSessionMoveSchema,
   chatSessionPatchSchema,
   type ChatAskResponse,
   type ChatFavoriteListResponse,
   type ChatFeedbackResponse,
   type ChatMessageListResponse,
   type ChatMessageResponse,
+  type ChatProjectListResponse,
+  type ChatProjectResponse,
   type ChatReferenceResponse,
   type ChatSessionListResponse,
   type ChatSessionResponse,
@@ -17,7 +22,7 @@ import type { ExcelQueryPort, ExcelSheetRef } from "@corekg/context";
 import { AppError, getRequestContext, toApiError, type AppServer } from "@corekg/framework";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ChatMessage } from "../domain/message.js";
-import type { ChatSession } from "../domain/session.js";
+import type { ChatProject, ChatSession } from "../domain/session.js";
 import type { ChatStreamEvent } from "../application/chat-service.js";
 import type { ChatService } from "../application/chat-service.js";
 import type { ChatRepository } from "../application/ports.js";
@@ -81,12 +86,14 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
         spaceId,
       });
     }
+    const project = await projectOf(deps, principal, parsed.data.project_public_id);
     const session = await deps.service.createSession({
       orgId: principal.orgId,
       userId: principal.userId,
       spaceIds,
       mode: parsed.data.mode ?? "forest",
       ...(parsed.data.title === undefined ? {} : { title: parsed.data.title }),
+      ...(project === undefined ? {} : { projectId: project.id }),
     });
     return sessionResponse(session, await deps.spaces.publicIds(principal.orgId, spaceIds));
   });
@@ -140,12 +147,14 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
 
   app.get("/v3/chat/sessions", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
-    const query = request.query as { cursor?: string; limit?: string };
+    const query = request.query as { cursor?: string; limit?: string; project_id?: string };
     const limit = limitOf(query.limit);
     const beforeId = await sessionCursor(deps, principal, query.cursor);
+    const projectId = await projectFilter(deps, principal, query.project_id);
     const sessions = await deps.repository.listSessions({
       orgId: principal.orgId,
       userId: principal.userId,
+      ...(projectId === undefined ? {} : { projectId }),
       ...(beforeId === undefined ? {} : { beforeId }),
       limit,
     });
@@ -208,6 +217,125 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       await deps.repository.updateSession(principal.orgId, principal.userId, session.id, {
         status: "deleted",
       });
+      return reply.code(204).send();
+    },
+  );
+
+  app.post(
+    "/v3/chat/sessions/:sessionPublicId/move",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const parsed = chatSessionMoveSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw new AppError("invalid_argument", 400, "invalid_request");
+      }
+      const principal = principalOf(request);
+      const session = await ownedSession(deps, principal, paramOf(request, "sessionPublicId"));
+      const project = await projectOf(deps, principal, parsed.data.project_public_id ?? undefined);
+      await deps.repository.updateSession(principal.orgId, principal.userId, session.id, {
+        projectId: project?.id ?? null,
+      });
+      return reply.code(204).send();
+    },
+  );
+
+  app.get("/v3/chat/projects", { preHandler: authenticate }, async (request) => {
+    const principal = principalOf(request);
+    const projects = await deps.repository.listProjects(principal.orgId, principal.userId);
+    const response: ChatProjectListResponse = {
+      items: projects.map((project) => projectResponse(project, [])),
+    };
+    return response;
+  });
+
+  app.post("/v3/chat/projects", { preHandler: authenticate }, async (request) => {
+    const parsed = chatProjectCreateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw new AppError("invalid_argument", 400, "invalid_request");
+    }
+    const principal = principalOf(request);
+    const project = await deps.repository.createProject({
+      orgId: principal.orgId,
+      userId: principal.userId,
+      name: parsed.data.name,
+    });
+    return projectResponse(project, []);
+  });
+
+  app.get(
+    "/v3/chat/projects/:projectPublicId",
+    { preHandler: authenticate },
+    async (request) => {
+      const principal = principalOf(request);
+      const project = await projectOf(
+        deps,
+        principal,
+        paramOf(request, "projectPublicId"),
+      );
+      if (project === undefined) {
+        throw new AppError("not_found", 404, "chat_project_not_found");
+      }
+      const spaceIds = await deps.repository.projectSpaceIds(
+        principal.orgId,
+        principal.userId,
+        project.id,
+      );
+      const publicIds = await deps.spaces.publicIds(principal.orgId, spaceIds);
+      return projectResponse(
+        project,
+        spaceIds.map((spaceId) => publicIds.get(spaceId) ?? "").filter((id) => id !== ""),
+      );
+    },
+  );
+
+  app.patch(
+    "/v3/chat/projects/:projectPublicId",
+    { preHandler: authenticate },
+    async (request) => {
+      const parsed = chatProjectPatchSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw new AppError("invalid_argument", 400, "invalid_request");
+      }
+      const principal = principalOf(request);
+      const project = await projectOf(
+        deps,
+        principal,
+        paramOf(request, "projectPublicId"),
+      );
+      if (project === undefined) {
+        throw new AppError("not_found", 404, "chat_project_not_found");
+      }
+      await deps.repository.renameProject(
+        principal.orgId,
+        principal.userId,
+        project.id,
+        parsed.data.name,
+      );
+      return projectResponse({ ...project, name: parsed.data.name }, []);
+    },
+  );
+
+  app.delete(
+    "/v3/chat/projects/:projectPublicId",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const principal = principalOf(request);
+      const project = await projectOf(
+        deps,
+        principal,
+        paramOf(request, "projectPublicId"),
+      );
+      if (project === undefined) {
+        throw new AppError("not_found", 404, "chat_project_not_found");
+      }
+      const query = request.query as { move_to_free?: string };
+      const moveToFree = query.move_to_free === "true" || query.move_to_free === "1";
+      await deps.repository.deleteProject(
+        principal.orgId,
+        principal.userId,
+        project.id,
+        moveToFree,
+      );
       return reply.code(204).send();
     },
   );
@@ -531,6 +659,53 @@ function referenceResponse(reference: ChatMessage["references"][number]): ChatRe
     page: reference.page,
     block_id: reference.blockId,
   };
+}
+
+function projectResponse(
+  project: ChatProject,
+  spacePublicIds: string[],
+): ChatProjectResponse {
+  return {
+    public_id: project.publicId,
+    name: project.name,
+    space_public_ids: spacePublicIds,
+    created_at: project.createdAt.toISOString(),
+    updated_at: project.updatedAt.toISOString(),
+  };
+}
+
+async function projectOf(
+  deps: ChatRouteDeps,
+  principal: ChatPrincipal,
+  publicId: string | undefined,
+): Promise<ChatProject | undefined> {
+  if (publicId === undefined || publicId === "") {
+    return undefined;
+  }
+  const project = await deps.repository.findProjectByPublicId(
+    principal.orgId,
+    principal.userId,
+    publicId,
+  );
+  if (project === undefined) {
+    throw new AppError("not_found", 404, "chat_project_not_found");
+  }
+  return project;
+}
+
+async function projectFilter(
+  deps: ChatRouteDeps,
+  principal: ChatPrincipal,
+  raw: string | undefined,
+): Promise<number | null | undefined> {
+  if (raw === undefined || raw === "") {
+    return undefined;
+  }
+  if (raw === "none" || raw === "-1" || raw === "0") {
+    return null;
+  }
+  const project = await projectOf(deps, principal, raw);
+  return project?.id;
 }
 
 function sessionResponse(session: ChatSession, spacePublicIds: Map<number, string>): ChatSessionResponse {

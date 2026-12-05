@@ -206,3 +206,79 @@ describe('chat commands', () => {
     await expect(send('agent.Unknown', {})).rejects.toBeInstanceOf(UnsupportedCommandError)
   })
 })
+
+describe('chat projects', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('maps project CRUD, project forests and session moves', async () => {
+    const project = {
+      public_id: 'prj_1',
+      name: '续费',
+      space_public_ids: ['spc_1'],
+      created_at: '2026-12-04T00:00:00.000Z',
+      updated_at: '2026-12-04T00:00:00.000Z',
+    }
+    const { calls } = stubFetch([
+      { method: 'POST', match: (url) => url === '/v3/chat/projects', body: project },
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/chat/projects',
+        body: { items: [project] },
+      },
+      { method: 'GET', match: (url) => url === '/v3/chat/projects/prj_1', body: project },
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/spaces/spc_1',
+        body: {
+          id: 'spc_1',
+          name: '产品文档',
+          description: '',
+          type: 'team',
+          status: 'active',
+          data_source_type: 'standard',
+          data_source_subtype: 'standard',
+          created_at: '2026-12-04T00:00:00.000Z',
+        },
+      },
+      { method: 'PATCH', match: (url) => url === '/v3/chat/projects/prj_1', body: project },
+      {
+        method: 'DELETE',
+        match: (url) => url === '/v3/chat/projects/prj_1?move_to_free=true',
+        status: 204,
+      },
+      { method: 'POST', match: (url) => url === '/v3/chat/sessions/ses_1/move', status: 204 },
+    ])
+
+    const created = (await send('forest.CreateProject', { name: '续费' })) as any
+    expect(publicIdOf(created.ID)).toBe('prj_1')
+
+    const listed = (await send('forest.ListProjectItem', {
+      limit: 10,
+      offset: 0,
+    })) as any
+    expect(listed.total).toBe(1)
+    expect(listed.data[0]).toMatchObject({ id: created.ID, name: '续费' })
+
+    const detail = (await send('forest.GetProjectItem', { id: created.ID })) as any
+    expect(detail.name).toBe('续费')
+    expect(detail.forest).toEqual([
+      { id: numericId('spc_1'), name: '产品文档', forest_type: 'file' },
+    ])
+
+    await send('forest.RenameProject', { id: created.ID, name: '续费 2' })
+    await send('chat.MoveSession', {
+      id: numericId('ses_1'),
+      subject_id: created.ID,
+    })
+    const move = calls.find((call) => call.url === '/v3/chat/sessions/ses_1/move')!
+    expect(JSON.parse(String(move.init.body))).toEqual({ project_public_id: 'prj_1' })
+
+    await send('forest.DeleteProject', { id: created.ID, move_to_free: true })
+  })
+})

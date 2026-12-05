@@ -29,7 +29,6 @@ describe('feature flags', () => {
       'accountBindings',
       'cad',
       'embed',
-      'projects',
       'license',
       'globalPilot',
       'invite',
@@ -50,6 +49,7 @@ describe('feature flags', () => {
       'models',
       'members',
       'apiKeys',
+      'projects',
     ] as const) {
       expect(isEnabled(key)).toBe(true)
     }

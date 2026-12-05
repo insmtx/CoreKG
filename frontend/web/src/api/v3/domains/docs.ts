@@ -122,7 +122,7 @@ async function documentIdOfFile(fileId: number): Promise<string | undefined> {
 }
 
 /** A space is a V2 knowledge base; V2 derives `forest_type` from the data source. */
-function spaceOf(space: SpaceDto): Record<string, unknown> {
+export function spaceOf(space: SpaceDto): Record<string, unknown> {
   const dataSourceType = space.data_source_type ?? 'standard'
   const forestType =
     dataSourceType === 'standard'

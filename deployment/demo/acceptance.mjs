@@ -828,6 +828,100 @@ export async function runAcceptance(overrides = {}) {
       if (removed.status !== 204) throw new Error(`archive acl space: HTTP ${removed.status}`);
       return `viewer ${member.id}`;
     }],
+    ["chat projects", async () => {
+      const member = state.member;
+      if (member === undefined) throw new Error("member isolation did not run");
+      const projectName = `Project ${Date.now()}`;
+      const project = expectOk(
+        await request("/v3/chat/projects", {
+          method: "POST",
+          token: state.token,
+          body: { name: projectName },
+        }),
+        "create project",
+      );
+      const listed = expectOk(
+        await request("/v3/chat/projects", { token: state.token }),
+        "list projects",
+      );
+      if (!listed.items.some((item) => item.public_id === project.public_id)) {
+        throw new Error("created project missing from list");
+      }
+      const session = expectOk(
+        await request("/v3/chat/sessions", {
+          method: "POST",
+          token: state.token,
+          body: {
+            space_public_ids: [state.space],
+            project_public_id: project.public_id,
+            title: "Grouped",
+          },
+        }),
+        "create grouped session",
+      );
+      const grouped = expectOk(
+        await request(
+          `/v3/chat/sessions?project_id=${encodeURIComponent(project.public_id)}`,
+          { token: state.token },
+        ),
+        "list grouped sessions",
+      );
+      if (!grouped.items.some((item) => item.public_id === session.public_id)) {
+        throw new Error("session missing from project");
+      }
+      const detail = expectOk(
+        await request(`/v3/chat/projects/${project.public_id}`, { token: state.token }),
+        "project detail",
+      );
+      if (detail.space_public_ids?.[0] !== state.space) {
+        throw new Error(`project spaces ${json(detail)}`);
+      }
+      const foreign = await request(`/v3/chat/projects/${project.public_id}`, {
+        token: member.token,
+      });
+      if (foreign.status !== 404) throw new Error(`foreign project: HTTP ${foreign.status}`);
+      const ungrouped = expectOk(
+        await request(
+          `/v3/chat/sessions?project_id=none&limit=100`,
+          { token: state.token },
+        ),
+        "list ungrouped sessions",
+      );
+      if (ungrouped.items.some((item) => item.public_id === session.public_id)) {
+        throw new Error("grouped session listed as ungrouped");
+      }
+      expectOk(
+        await request(`/v3/chat/sessions/${session.public_id}/move`, {
+          method: "POST",
+          token: state.token,
+          body: { project_public_id: null },
+        }),
+        "move session out",
+      );
+      const emptied = expectOk(
+        await request(
+          `/v3/chat/sessions?project_id=${encodeURIComponent(project.public_id)}`,
+          { token: state.token },
+        ),
+        "project sessions after move",
+      );
+      if (emptied.items.length !== 0) throw new Error("moved session still grouped");
+      const renamed = expectOk(
+        await request(`/v3/chat/projects/${project.public_id}`, {
+          method: "PATCH",
+          token: state.token,
+          body: { name: `${projectName} 2` },
+        }),
+        "rename project",
+      );
+      if (renamed.name !== `${projectName} 2`) throw new Error("project rename lost");
+      const removed = await request(
+        `/v3/chat/projects/${project.public_id}?move_to_free=true`,
+        { method: "DELETE", token: state.token },
+      );
+      if (removed.status !== 204) throw new Error(`delete project: HTTP ${removed.status}`);
+      return projectName;
+    }],
     ["api key auth", async () => {
       const created = expectOk(
         await request("/v3/api-keys", {

@@ -3,6 +3,7 @@ import { rest, streamingRequest } from '../client'
 import { numericId, publicIdOf } from '../legacy-ids'
 import { UnsupportedCommandError } from '../legacy'
 import { refOf, resolveRef, textToV2Stream, toV2Stream } from '../sse'
+import { spaceOf } from './docs'
 
 interface SessionDto {
   public_id: string
@@ -12,6 +13,16 @@ interface SessionDto {
   created_at: string
   updated_at: string
 }
+
+interface ProjectDto {
+  public_id: string
+  name: string
+  space_public_ids: string[]
+  created_at: string
+  updated_at: string
+}
+
+type ForestSpaceDto = Parameters<typeof spaceOf>[0]
 
 interface MessageDto {
   public_id: string
@@ -131,6 +142,9 @@ async function newSession(data: any): Promise<{ ID: number; id: number }> {
     space_public_ids: scope.spaces,
     mode: scope.mode,
     title: await titleOf(scope, resourceType),
+    ...(idOf(data?.project_id) > 0
+      ? { project_public_id: publicIdOf(idOf(data.project_id)) }
+      : {}),
   })
   const id = numericId(session.public_id)
   sessionScopes.set(id, scope)
@@ -187,10 +201,32 @@ async function resumeAnswer(): Promise<{ body: ReadableStream<Uint8Array> }> {
   return { body: textToV2Stream('') }
 }
 
-async function listSessions(): Promise<{ Data: unknown[] }> {
-  const body = await rest<{ items: SessionDto[] }>('GET', '/v3/chat/sessions?limit=100')
+async function listSessions(data: any): Promise<{ Data: unknown[]; total: number }> {
+  const rawProject = data?.project_id
+  const projectId = idOf(rawProject)
+  const project =
+    rawProject === undefined || rawProject === null
+      ? undefined
+      : projectId > 0
+        ? publicIdOf(projectId)
+        : 'none'
+  const offset = Math.max(idOf(data?.offset), 0)
+  const limit = idOf(data?.limit) || 20
+  const sessions: SessionDto[] = []
+  let cursor: string | null = null
+  do {
+    const query = new URLSearchParams({ limit: '100' })
+    if (project !== undefined) query.set('project_id', project)
+    if (cursor !== null) query.set('cursor', cursor)
+    const body = await rest<{ items: SessionDto[]; next_cursor: string | null }>(
+      'GET',
+      `/v3/chat/sessions?${query.toString()}`,
+    )
+    sessions.push(...body.items)
+    cursor = body.next_cursor
+  } while (cursor !== null && sessions.length < offset + limit)
   return {
-    Data: body.items.map((session) => {
+    Data: sessions.slice(offset, offset + limit).map((session) => {
       const id = numericId(session.public_id)
       return {
         ID: id,
@@ -201,7 +237,88 @@ async function listSessions(): Promise<{ Data: unknown[] }> {
         updated_at: session.updated_at,
       }
     }),
+    total: sessions.length,
   }
+}
+
+async function moveSession(data: any): Promise<Record<string, never>> {
+  const projectId = idOf(data?.subject_id)
+  await rest(
+    'POST',
+    `/v3/chat/sessions/${encodeURIComponent(publicIdOf(sessionIdOf(data)))}/move`,
+    {
+      project_public_id: projectId > 0 ? publicIdOf(projectId) : null,
+    },
+  )
+  return {}
+}
+
+async function createChatProject(data: any): Promise<Record<string, unknown>> {
+  const project = await rest<ProjectDto>('POST', '/v3/chat/projects', {
+    name: String(data?.name ?? ''),
+  })
+  const id = numericId(project.public_id)
+  return { ID: id, id, name: project.name }
+}
+
+async function listChatProjects(data: any): Promise<{ data: unknown[]; total: number }> {
+  const body = await rest<{ items: ProjectDto[] }>('GET', '/v3/chat/projects')
+  const offset = Math.max(idOf(data?.offset), 0)
+  const limit = idOf(data?.limit) || 10
+  return {
+    data: body.items.slice(offset, offset + limit).map((project) => {
+      const id = numericId(project.public_id)
+      return { ID: id, id, name: project.name, project_type: 'custom' }
+    }),
+    total: body.items.length,
+  }
+}
+
+async function getChatProject(data: any): Promise<Record<string, unknown>> {
+  const publicId = publicIdOf(idOf(data?.id))
+  const project = await rest<ProjectDto>(
+    'GET',
+    `/v3/chat/projects/${encodeURIComponent(publicId)}`,
+  )
+  const forest = await Promise.all(
+    project.space_public_ids.map(async (spaceId) => {
+      const space = await rest<ForestSpaceDto>(
+        'GET',
+        `/v3/spaces/${encodeURIComponent(spaceId)}`,
+      ).catch(() => undefined)
+      if (space === undefined) return undefined
+      return {
+        id: numericId(space.id),
+        name: space.name,
+        forest_type: spaceOf(space).forest_type,
+      }
+    }),
+  )
+  return {
+    ID: numericId(project.public_id),
+    id: numericId(project.public_id),
+    name: project.name,
+    project_type: 'custom',
+    forest: forest.filter((item) => item !== undefined),
+  }
+}
+
+async function renameChatProject(data: any): Promise<Record<string, never>> {
+  await rest(
+    'PATCH',
+    `/v3/chat/projects/${encodeURIComponent(publicIdOf(idOf(data?.id)))}`,
+    { name: String(data?.name ?? '') },
+  )
+  return {}
+}
+
+async function deleteChatProject(data: any): Promise<Record<string, never>> {
+  const move = data?.move_to_free === true ? '?move_to_free=true' : ''
+  await rest(
+    'DELETE',
+    `/v3/chat/projects/${encodeURIComponent(publicIdOf(idOf(data?.id)))}${move}`,
+  )
+  return {}
 }
 
 function sessionIdOf(data: any): number {
@@ -338,6 +455,7 @@ export const chatCommands = {
   'chat.ChatGetMessage': resumeAnswer,
   'chat.StopChat': stopChat,
   'chat.ListChatSession': listSessions,
+  'chat.MoveSession': moveSession,
   'chat.ListSessionChats': listMessages,
   'chat.GetSessionInfo': sessionInfo,
   'chat.RenameChatSession': renameSession,
@@ -347,6 +465,11 @@ export const chatCommands = {
   'chat.DeleteFileQA': async () => ({}),
   'chat.ListQAPair': emptyHistory,
   'chat.GetFileSession': emptyHistory,
+  'forest.CreateProject': createChatProject,
+  'forest.ListProjectItem': listChatProjects,
+  'forest.GetProjectItem': getChatProject,
+  'forest.RenameProject': renameChatProject,
+  'forest.DeleteProject': deleteChatProject,
 }
 
 export { refOf }

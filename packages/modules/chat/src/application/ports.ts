@@ -7,7 +7,12 @@ import type {
   ChatReference,
   ChatRole,
 } from "../domain/message.js";
-import type { ChatMode, ChatSession, ChatSessionStatus } from "../domain/session.js";
+import type {
+  ChatMode,
+  ChatProject,
+  ChatSession,
+  ChatSessionStatus,
+} from "../domain/session.js";
 
 export interface NewSession {
   orgId: Id;
@@ -15,11 +20,44 @@ export interface NewSession {
   spaceIds: Id[];
   mode: ChatMode;
   title: string;
+  projectId?: Id | null;
 }
 
 export interface SessionPatch {
   title?: string;
   status?: ChatSessionStatus;
+  projectId?: Id | null;
+}
+
+export interface NewProject {
+  orgId: Id;
+  userId: Id;
+  name: string;
+}
+
+export interface ChatProjectRepository {
+  createProject(input: NewProject): Promise<ChatProject>;
+  findProjectByPublicId(
+    orgId: Id,
+    userId: Id,
+    publicId: string,
+  ): Promise<ChatProject | undefined>;
+  listProjects(orgId: Id, userId: Id): Promise<ChatProject[]>;
+  renameProject(
+    orgId: Id,
+    userId: Id,
+    projectId: Id,
+    name: string,
+  ): Promise<boolean>;
+  /** Soft-deletes the project; moves its sessions to ungrouped or deletes them. */
+  deleteProject(
+    orgId: Id,
+    userId: Id,
+    projectId: Id,
+    moveToFree: boolean,
+  ): Promise<boolean>;
+  /** Spaces used by the project's active sessions. */
+  projectSpaceIds(orgId: Id, userId: Id, projectId: Id): Promise<Id[]>;
 }
 
 export interface ChatSessionRepository {
@@ -34,6 +72,8 @@ export interface ChatSessionRepository {
   listSessions(input: {
     orgId: Id;
     userId: Id;
+    /** Undefined lists every project; null lists ungrouped sessions only. */
+    projectId?: Id | null;
     beforeId?: Id;
     limit: number;
   }): Promise<ChatSession[]>;
@@ -102,6 +142,7 @@ export interface ChatFavoriteRepository {
 
 export interface ChatRepository
   extends ChatSessionRepository,
+    ChatProjectRepository,
     ChatMessageRepository,
     ChatFeedbackRepository,
     ChatFavoriteRepository {}

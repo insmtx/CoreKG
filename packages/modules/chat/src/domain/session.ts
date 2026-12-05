@@ -18,9 +18,25 @@ export interface ChatSession {
   orgId: number;
   userId: number;
   spaceIds: number[];
+  /** Null means the session is ungrouped. */
+  projectId: number | null;
   mode: ChatMode;
   title: string;
   status: ChatSessionStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const CHAT_PROJECT_STATUSES = ["active", "deleted"] as const;
+export type ChatProjectStatus = (typeof CHAT_PROJECT_STATUSES)[number];
+
+export interface ChatProject {
+  id: number;
+  publicId: string;
+  orgId: number;
+  userId: number;
+  name: string;
+  status: ChatProjectStatus;
   createdAt: Date;
   updatedAt: Date;
 }
