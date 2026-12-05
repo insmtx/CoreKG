@@ -50,6 +50,8 @@ export interface DocumentTreeItemResponse {
   is_dir: boolean;
   sort: number;
   created_at: string;
+  /** Attached knowledge tags; absent where tags are not wired. */
+  tags?: Array<{ id: string; name: string }>;
 }
 
 export interface DocumentListResponse {

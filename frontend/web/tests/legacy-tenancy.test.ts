@@ -337,10 +337,6 @@ describe('tenancy settings', () => {
     await expect(send('forest.CreateTag', { name: 'x' })).rejects.toBeInstanceOf(
       UnsupportedCommandError,
     )
-    await expect(send('forest.ListTagGroup', { limit: 10, offset: 0 })).resolves.toEqual({
-      list: [],
-      total: 0,
-    })
     await expect(send('forest.ListMessage', { limit: 10, offset: 0 })).resolves.toEqual({
       data: [],
       total: 0,

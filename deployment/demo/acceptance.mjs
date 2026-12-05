@@ -922,6 +922,102 @@ export async function runAcceptance(overrides = {}) {
       if (removed.status !== 204) throw new Error(`delete project: HTTP ${removed.status}`);
       return projectName;
     }],
+    ["knowledge tags and lexicon", async () => {
+      const stamp = Date.now();
+      const group = expectOk(
+        await request("/v3/tag-groups", {
+          method: "POST",
+          token: state.token,
+          body: { name: `TagGroup ${stamp}` },
+        }),
+        "create tag group",
+      );
+      const tag = expectOk(
+        await request("/v3/tags", {
+          method: "POST",
+          token: state.token,
+          body: { name: `Tag ${stamp}`, group_id: group.id },
+        }),
+        "create tag",
+      );
+      if (tag.group_id !== group.id) throw new Error("tag lost its group");
+      const tree = expectOk(
+        await request("/v3/tags/tree", { token: state.token }),
+        "tag tree",
+      );
+      const treeGroup = tree.groups.find((item) => item.id === group.id);
+      if (treeGroup?.tags?.[0]?.id !== tag.id) throw new Error("tag missing from tree");
+
+      const attached = expectOk(
+        await request(`/v3/documents/${state.document}/tags`, {
+          method: "PUT",
+          token: state.token,
+          body: { tag_ids: [tag.id] },
+        }),
+        "attach document tag",
+      );
+      if (!attached.tag_ids.includes(tag.id)) throw new Error("document tag not saved");
+      const nodes = expectOk(
+        await request(
+          `/v3/documents/tree?space_id=${encodeURIComponent(state.space)}`,
+          { token: state.token },
+        ),
+        "tagged document tree",
+      );
+      const node = nodes.items.find((item) => item.document_id === state.document);
+      if (!node?.tags?.some((item) => item.id === tag.id)) {
+        throw new Error("document tree missing tag");
+      }
+
+      const synonymWord = `主词${stamp}`;
+      const synonym = expectOk(
+        await request("/v3/lexicon/synonyms", {
+          method: "POST",
+          token: state.token,
+          body: { word: synonymWord, child_words: [`别名${stamp}`] },
+        }),
+        "create synonym",
+      );
+      const synonyms = expectOk(
+        await request(`/v3/lexicon/synonyms?word=${encodeURIComponent(synonymWord)}`, {
+          token: state.token,
+        }),
+        "list synonyms",
+      );
+      if (synonyms.items[0]?.children?.[0]?.word !== `别名${stamp}`) {
+        throw new Error("synonym children lost");
+      }
+      const term = expectOk(
+        await request("/v3/lexicon/terms", {
+          method: "POST",
+          token: state.token,
+          body: { word: `RAG${stamp}`, description: "检索增强生成" },
+        }),
+        "create industry term",
+      );
+      const terms = expectOk(
+        await request(`/v3/lexicon/terms?word=${encodeURIComponent(`RAG${stamp}`)}`, {
+          token: state.token,
+        }),
+        "list industry terms",
+      );
+      if (terms.items[0]?.description !== "检索增强生成") {
+        throw new Error("industry term description lost");
+      }
+
+      for (const [path, id] of [
+        ["/v3/lexicon/synonyms", synonym.id],
+        ["/v3/lexicon/terms", term.id],
+        ["/v3/tag-groups", group.id],
+      ]) {
+        const removed = await request(`${path}/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          token: state.token,
+        });
+        if (removed.status !== 204) throw new Error(`delete ${path}: HTTP ${removed.status}`);
+      }
+      return `tag ${tag.name}`;
+    }],
     ["api key auth", async () => {
       const created = expectOk(
         await request("/v3/api-keys", {

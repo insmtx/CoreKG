@@ -1,5 +1,39 @@
 import type { PassageSearchPort } from "@corekg/passage";
+import type { LexiconEntry, LexiconKind, SynonymGroup } from "../domain/lexicon.js";
 import type { RetrievalEvidenceRef } from "../domain/retrieval.js";
+
+export interface NewLexiconGroup {
+  orgId: number;
+  kind: LexiconKind;
+  word: string;
+  description: string;
+  createdBy: number;
+  children: string[];
+}
+
+export interface ListLexiconInput {
+  orgId: number;
+  kind: LexiconKind;
+  word?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface UpdateLexiconGroup {
+  word: string;
+  description: string;
+  children: string[];
+}
+
+export interface LexiconRepository {
+  list(input: ListLexiconInput): Promise<SynonymGroup[]>;
+  count(orgId: number, kind: LexiconKind, word?: string): Promise<number>;
+  findGroup(orgId: number, kind: LexiconKind, publicId: string): Promise<SynonymGroup | undefined>;
+  create(input: NewLexiconGroup): Promise<SynonymGroup>;
+  update(orgId: number, kind: LexiconKind, id: number, patch: UpdateLexiconGroup): Promise<boolean>;
+  remove(orgId: number, kind: LexiconKind, id: number): Promise<boolean>;
+  allActive(orgId: number): Promise<LexiconEntry[]>;
+}
 
 export interface RetrievalAclPort {
   filterSpaces(input: {
@@ -40,6 +74,11 @@ export interface EvidenceLookupPort {
   }): Promise<Map<number, RetrievalEvidenceRef[]>>;
 }
 
+/** Rewrites a query through the org's synonyms and industry terms before search. */
+export interface QueryExpansionPort {
+  expand(input: { orgId: number; query: string }): Promise<string>;
+}
+
 /** Stored QA answers are retrieved by question match, not by passage. */
 export interface QaHit {
   publicId: string;
@@ -66,5 +105,7 @@ export interface RetrievalServiceDeps {
   embedder: QueryEmbedder;
   reranker: RerankPort;
   evidence: EvidenceLookupPort;
+  /** Optional: without it queries reach the retrievers unchanged. */
+  expand?: QueryExpansionPort;
   now?: () => Date;
 }

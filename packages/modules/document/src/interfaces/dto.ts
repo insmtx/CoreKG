@@ -34,6 +34,7 @@ export const versionDto = (version: DocumentVersion): DocumentVersionResponse =>
 export const nodeDto = (
   node: DocumentNode | DocumentTreeNode,
   ids: { parentPublicId: string | null; documentPublicId: string | null },
+  tags?: Array<{ id: string; name: string }>,
 ): DocumentTreeItemResponse => ({
   id: node.publicId,
   parent_id: ids.parentPublicId,
@@ -42,4 +43,5 @@ export const nodeDto = (
   is_dir: node.isDir,
   sort: node.sort,
   created_at: node.createdAt.toISOString(),
+  ...(tags === undefined ? {} : { tags }),
 });

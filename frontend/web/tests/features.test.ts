@@ -23,9 +23,6 @@ describe('feature flags', () => {
       'applications',
       'orders',
       'purchase',
-      'tags',
-      'synonyms',
-      'industryTerms',
       'accountBindings',
       'cad',
       'embed',
@@ -50,6 +47,9 @@ describe('feature flags', () => {
       'members',
       'apiKeys',
       'projects',
+      'tags',
+      'synonyms',
+      'industryTerms',
     ] as const) {
       expect(isEnabled(key)).toBe(true)
     }

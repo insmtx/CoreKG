@@ -18,6 +18,34 @@ export type {
   KnowledgeStatusDto,
 } from "./api/entity.js";
 export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./api/fact.js";
+export {
+  lexiconCreateSchema,
+  lexiconUpdateSchema,
+} from "./api/lexicon.js";
+export {
+  documentTagsSchema,
+  tagCreateSchema,
+  tagGroupCreateSchema,
+} from "./api/tags.js";
+export type {
+  DocumentTagsRequest,
+  DocumentTagsResponse,
+  TagCreateRequest,
+  TagGroupCreateRequest,
+  TagGroupListResponse,
+  TagGroupResponse,
+  TagListResponse,
+  TagResponse,
+  TagTreeGroupResponse,
+  TagTreeResponse,
+} from "./api/tags.js";
+export type {
+  LexiconChildResponse,
+  LexiconCreateRequest,
+  LexiconEntryResponse,
+  LexiconListResponse,
+  LexiconUpdateRequest,
+} from "./api/lexicon.js";
 export type {
   GraphDirection,
   GraphQueryRequest,

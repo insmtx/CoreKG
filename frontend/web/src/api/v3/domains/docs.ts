@@ -29,7 +29,24 @@ interface NodeDto {
   is_dir: boolean
   sort: number
   created_at: string
+  tags?: Array<{ id: string; name: string }>
 }
+
+interface TagGroupDto {
+  id: string
+  name: string
+  created_at: string
+}
+
+interface TagDto {
+  id: string
+  name: string
+  group_id: string
+  group_name: string
+  created_at: string
+}
+
+const unixSeconds = (iso: string): number => Math.floor(Date.parse(iso) / 1000)
 
 interface DocumentDto {
   id: string
@@ -175,6 +192,10 @@ function fileOf(node: NodeDto, spacePublicId: string): Record<string, unknown> {
     file_progress: '',
     enable: true,
     ext: extOf(node.name),
+    tag_list:
+      node.tags === undefined
+        ? null
+        : node.tags.map((tag) => ({ tag_id: numericId(tag.id), tag_name: tag.name })),
   }
 }
 
@@ -330,6 +351,13 @@ const listFile = async (data: any) => {
   const keyword = nameFilter?.value?.[0]?.trim().toLowerCase()
   if (keyword) {
     nodes = nodes.filter((node) => node.name.toLowerCase().includes(keyword))
+  }
+  const tagFilter = filters.find((item) => item.field === 'tag_ids')
+  const wantedTags = new Set((tagFilter?.value ?? []).map((value) => Number(value)))
+  if (wantedTags.size > 0) {
+    nodes = nodes.filter((node) =>
+      (node.tags ?? []).some((tag) => wantedTags.has(numericId(tag.id))),
+    )
   }
   const offset = Math.max(idOf(data?.offset), 0)
   const limit = idOf(data?.limit) || PAGE_SIZE
@@ -629,6 +657,117 @@ const uploadFile = async (form: FormData, config?: any) => {
   return { ID: id, file_id: id }
 }
 
+const listTagGroup = async (data: any) => {
+  const query = new URLSearchParams({
+    limit: String(idOf(data?.limit) || 20),
+    offset: String(idOf(data?.offset)),
+  })
+  const body = await rest<{ items: TagGroupDto[]; total: number }>(
+    'GET',
+    `/v3/tag-groups?${query.toString()}`,
+  )
+  return {
+    list: body.items.map((group) => ({
+      tag_group_id: numericId(group.id),
+      name: group.name,
+      create_at: unixSeconds(group.created_at),
+    })),
+    total: body.total,
+  }
+}
+
+const createTagGroup = async (data: any) => {
+  const body = await rest<TagGroupDto>('POST', '/v3/tag-groups', { name: data?.name })
+  return { tag_group_id: numericId(body.id) }
+}
+
+const modifyTagGroup = async (data: any) => {
+  await rest('PATCH', `/v3/tag-groups/${encodeURIComponent(publicIdOf(idOf(data?.tag_group_id)))}`, {
+    name: data?.name,
+  })
+  return {}
+}
+
+const deleteTagGroup = async (data: any) => {
+  await rest('DELETE', `/v3/tag-groups/${encodeURIComponent(publicIdOf(idOf(data?.tag_group_id)))}`)
+  return {}
+}
+
+const listResourceTag = async (data: any) => {
+  const query = new URLSearchParams({
+    limit: String(idOf(data?.limit) || 20),
+    offset: String(idOf(data?.offset)),
+  })
+  if (typeof data?.name === 'string' && data.name.trim() !== '') {
+    query.set('name', data.name.trim())
+  }
+  const body = await rest<{ items: TagDto[]; total: number }>(
+    'GET',
+    `/v3/tags?${query.toString()}`,
+  )
+  return {
+    list: body.items.map((tag) => ({
+      tag_id: numericId(tag.id),
+      name: tag.name,
+      tag_group_id: numericId(tag.group_id),
+      tag_group_name: tag.group_name,
+      create_at: unixSeconds(tag.created_at),
+    })),
+    total: body.total,
+  }
+}
+
+const createResourceTag = async (data: any) => {
+  const body = await rest<TagDto>('POST', '/v3/tags', {
+    name: data?.name,
+    group_id: publicIdOf(idOf(data?.tag_group_id)),
+  })
+  return { tag_id: numericId(body.id) }
+}
+
+const modifyResourceTag = async (data: any) => {
+  await rest('PATCH', `/v3/tags/${encodeURIComponent(publicIdOf(idOf(data?.tag_id)))}`, {
+    name: data?.name,
+    group_id: publicIdOf(idOf(data?.tag_group_id)),
+  })
+  return {}
+}
+
+const deleteResourceTag = async (data: any) => {
+  await rest('DELETE', `/v3/tags/${encodeURIComponent(publicIdOf(idOf(data?.tag_id)))}`)
+  return {}
+}
+
+const getTagTree = async () => {
+  const body = await rest<{
+    groups: Array<{ id: string; name: string; tags: Array<{ id: string; name: string }> }>
+  }>('GET', '/v3/tags/tree')
+  return {
+    group_list: body.groups.map((group) => ({
+      tag_group_id: numericId(group.id),
+      tag_group_name: group.name,
+      tag_list: group.tags.map((tag) => ({
+        tag_id: numericId(tag.id),
+        tag_name: tag.name,
+      })),
+    })),
+    recent_tag_list: [],
+  }
+}
+
+/** V2 tags files (nodes); V3 attaches tags to their document. */
+const setResourceTag = async (data: any) => {
+  const node = await fetchNode(publicIdOf(idOf(data?.resource_id)))
+  if (node.document_id === null) {
+    throw new Error('file has no document')
+  }
+  const tagIds: number[] = Array.isArray(data?.tag_ids) ? data.tag_ids : []
+  await rest('PUT', `/v3/documents/${encodeURIComponent(node.document_id)}/tags`, {
+    tag_ids: tagIds.map((id) => publicIdOf(idOf(id))),
+  })
+  return {}
+}
+
 const empty = async () => ({})
 
 export const docsCommands = {
@@ -668,5 +807,15 @@ export const docsCommands = {
   'forest.GetForestWordCloudGraph': async () => ({ nodes: [], links: [] }),
   'forest.GetNodesByID': async () => ({ nodes: [], links: [] }),
   'forest.GetHotWords': async () => [],
+  'forest.ListTagGroup': listTagGroup,
+  'forest.CreateTagGroup': createTagGroup,
+  'forest.ModifyTagGroup': modifyTagGroup,
+  'forest.DeleteTagGroup': deleteTagGroup,
+  'forest.ListResourceTag': listResourceTag,
+  'forest.CreateResourceTag': createResourceTag,
+  'forest.ModifyResourceTag': modifyResourceTag,
+  'forest.DeleteResourceTag': deleteResourceTag,
+  'forest.GetTagTree': getTagTree,
+  'forest.SetResourceTag': setResourceTag,
   'kesearch.ListFileChunk': listFileChunks,
 }

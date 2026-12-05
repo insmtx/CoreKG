@@ -7,12 +7,15 @@ import {
 } from "@corekg/framework";
 import { DocumentService } from "./application/document-service.js";
 import { QaPairService } from "./application/qa-pair-service.js";
+import { TagService } from "./application/tag-service.js";
 import type { ParseEnqueuer } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
 import { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
+import { PostgresTagRepository } from "./infrastructure/postgres-tag.repository.js";
 import { registerExcelRoutes } from "./interfaces/excel.routes.js";
 import { registerQaPairRoutes } from "./interfaces/qa-pair.routes.js";
+import { registerTagRoutes } from "./interfaces/tag.routes.js";
 import {
   registerDocumentRoutes,
   type AuthorizerLike,
@@ -71,7 +74,9 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
       const authorizer = resolve(deps.authorizer, context.db);
-      registerDocumentRoutes(app, { service, authenticator, spaces, authorizer });
+      const tags = new TagService(context.db, new PostgresTagRepository(context.db));
+      registerDocumentRoutes(app, { service, authenticator, spaces, authorizer, tags });
+      registerTagRoutes(app, { service: tags, documents: service, authenticator, authorizer });
       if (deps.passages !== undefined) {
         registerPassagesRoutes(app, {
           service,
