@@ -160,6 +160,52 @@ export async function runAcceptance(overrides = {}) {
       }
       return `space ${state.space}`;
     }],
+    ["organization and profile", async () => {
+      const me = expectOk(await request("/v3/auth/me", { token: state.token }), "me");
+      if (me.uin?.role !== "sys_admin") throw new Error(`login lacks admin role: ${json(me.uin)}`);
+      const orgName = `${me.org.name} ${Date.now()}`;
+      const renamed = expectOk(
+        await request("/v3/organization", {
+          method: "PATCH",
+          token: state.token,
+          body: { name: orgName },
+        }),
+        "rename organization",
+      );
+      if (renamed.name !== orgName) throw new Error("organization rename not persisted");
+      const profile = expectOk(
+        await request("/v3/auth/me", {
+          method: "PATCH",
+          token: state.token,
+          body: { name: "Acceptance Admin" },
+        }),
+        "update profile",
+      );
+      if (profile.user?.displayName !== "Acceptance Admin") {
+        throw new Error(`profile update not persisted ${json(profile)}`);
+      }
+      const after = expectOk(await request("/v3/auth/me", { token: state.token }), "me after");
+      if (after.org.name !== orgName || after.user.displayName !== "Acceptance Admin") {
+        throw new Error(`reload lost changes ${json(after)}`);
+      }
+      expectOk(
+        await request("/v3/organization", {
+          method: "PATCH",
+          token: state.token,
+          body: { name: me.org.name },
+        }),
+        "restore organization",
+      );
+      expectOk(
+        await request("/v3/auth/me", {
+          method: "PATCH",
+          token: state.token,
+          body: { name: me.user.displayName ?? me.user.email ?? "" },
+        }),
+        "restore profile",
+      );
+      return `${renamed.id} ${me.uin.role}`;
+    }],
     ["upload document", async () => {
       state.marker = `marker-${Date.now()}`;
       const form = multipart(
