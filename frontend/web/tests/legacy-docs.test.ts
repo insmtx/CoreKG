@@ -352,6 +352,41 @@ describe('knowledge tag commands', () => {
     expect(JSON.parse(String(call?.init.body))).toEqual({ tag_ids: ['tag_a'] })
   })
 
+  it('finds tagged files across every space when forest_id is zero', async () => {
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/spaces',
+        body: {
+          items: [
+            space,
+            { ...space, id: 'spc_b', name: 'Other', data_source_type: 'qa' },
+          ],
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/documents/tree?space_id=spc_a',
+        body: {
+          items: [
+            node({ id: 'nod_tagged', document_id: 'doc_1', tags: [{ id: 'tag_a', name: '研发' }] }),
+            node({ id: 'nod_plain' }),
+          ],
+        },
+      },
+    ])
+
+    const result = (await send('forest.ListFile', {
+      forest_id: 0,
+      limit: 10,
+      offset: 0,
+      filters: [{ field: 'tag_ids', value: [String(numericId('tag_a'))] }],
+    })) as any
+
+    expect(result.total).toBe(1)
+    expect(result.data[0].file_id).toBe(numericId('nod_tagged'))
+  })
+
   it('surfaces tags on file rows from the document tree', async () => {
     stubFetch([
       {

@@ -333,37 +333,60 @@ const deleteForest = async (data: any) => {
   return {}
 }
 
+/** `forest_id = 0` is the V2 global lookup used by the tag filter. */
+async function taggedEntries(): Promise<Array<{ node: NodeDto; spacePublicId: string }>> {
+  const spaces = await rest<{ items: SpaceDto[] }>('GET', '/v3/spaces')
+  const entries: Array<{ node: NodeDto; spacePublicId: string }> = []
+  for (const space of spaces.items) {
+    if (space.data_source_type === 'qa') continue
+    const body = await rest<{ items: NodeDto[] }>(
+      'GET',
+      `/v3/documents/tree?space_id=${encodeURIComponent(space.id)}`,
+    )
+    entries.push(...body.items.map((node) => ({ node, spacePublicId: space.id })))
+  }
+  return entries
+}
+
 const listFile = async (data: any) => {
-  const spacePublicId = publicIdOf(idOf(data?.forest_id))
+  const forestId = idOf(data?.forest_id)
   const filters: Array<{ field: string; value: string[] }> = data?.filters ?? []
   const parentFilter = filters.find((item) => item.field === 'parent_id')
   const nameFilter = filters.find((item) => item.field === 'name')
   const parentId = parentFilter?.value?.[0]
-  const query = new URLSearchParams({ space_id: spacePublicId })
-  if (parentId !== undefined && parentId !== '' && parentId !== '0') {
-    query.set('parent_id', publicIdOf(idOf(parentId)))
+  let entries: Array<{ node: NodeDto; spacePublicId: string }>
+  if (forestId <= 0) {
+    entries = await taggedEntries()
+  } else {
+    const spacePublicId = publicIdOf(forestId)
+    const query = new URLSearchParams({ space_id: spacePublicId })
+    if (parentId !== undefined && parentId !== '' && parentId !== '0') {
+      query.set('parent_id', publicIdOf(idOf(parentId)))
+    }
+    const body = await rest<{ items: NodeDto[] }>(
+      'GET',
+      `/v3/documents/tree?${query.toString()}`,
+    )
+    entries = body.items.map((node) => ({ node, spacePublicId }))
   }
-  const body = await rest<{ items: NodeDto[] }>(
-    'GET',
-    `/v3/documents/tree?${query.toString()}`,
-  )
-  let nodes = body.items
   const keyword = nameFilter?.value?.[0]?.trim().toLowerCase()
   if (keyword) {
-    nodes = nodes.filter((node) => node.name.toLowerCase().includes(keyword))
+    entries = entries.filter((entry) => entry.node.name.toLowerCase().includes(keyword))
   }
   const tagFilter = filters.find((item) => item.field === 'tag_ids')
   const wantedTags = new Set((tagFilter?.value ?? []).map((value) => Number(value)))
   if (wantedTags.size > 0) {
-    nodes = nodes.filter((node) =>
-      (node.tags ?? []).some((tag) => wantedTags.has(numericId(tag.id))),
+    entries = entries.filter((entry) =>
+      (entry.node.tags ?? []).some((tag) => wantedTags.has(numericId(tag.id))),
     )
   }
   const offset = Math.max(idOf(data?.offset), 0)
   const limit = idOf(data?.limit) || PAGE_SIZE
   return {
-    data: nodes.slice(offset, offset + limit).map((node) => fileOf(node, spacePublicId)),
-    total: nodes.length,
+    data: entries
+      .slice(offset, offset + limit)
+      .map((entry) => fileOf(entry.node, entry.spacePublicId)),
+    total: entries.length,
   }
 }
 
