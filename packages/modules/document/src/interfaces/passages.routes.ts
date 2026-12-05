@@ -59,7 +59,7 @@ export function registerPassagesRoutes(app: AppServer, deps: PassagesRouteDeps):
       versionId = version.id;
     } else {
       if (document.currentVersionId === null) {
-        throw NOT_FOUND();
+        return { items: [], next_cursor: null };
       }
       versionId = document.currentVersionId;
     }
