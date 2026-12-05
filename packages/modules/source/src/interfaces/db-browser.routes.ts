@@ -98,6 +98,42 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
       return { columns: page.columns, rows: page.rows, offset, limit };
     },
   );
+
+  // Validates a config the user is still editing; no source row exists yet.
+  app.post("/v3/sources/db/test", { preHandler: authenticate }, async (request) => {
+    const principal = principalOf(request);
+    const body = objectOf(request.body);
+    const [spaceId] = await deps.spaces.resolve(principal.orgId, [
+      String(body.space_id ?? ""),
+    ]);
+    if (spaceId === undefined) {
+      throw invalid("space_not_found");
+    }
+    await deps.authorizer.require({
+      principal,
+      action: "write",
+      resourceType: "space",
+      resourceId: spaceId,
+      spaceId,
+    });
+    const connector = databaseConnectorOf();
+    const config = body.config ?? {};
+    try {
+      connector.validateConfig(config);
+      const table = connector.listTables(config)[0];
+      if (table === undefined) {
+        throw invalid("tables_required");
+      }
+      // A one-row read is the cheapest proof the DSN actually connects.
+      await connector.readRows(config, table.name, 0, 1);
+      return { connection_status: "valid", failure_reason: "" };
+    } catch (error) {
+      return {
+        connection_status: "invalid",
+        failure_reason: error instanceof Error ? error.message : "connection_failed",
+      };
+    }
+  });
 }
 
 function paramId(request: FastifyRequest): string {

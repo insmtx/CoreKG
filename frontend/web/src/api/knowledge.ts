@@ -527,14 +527,16 @@ export const getNameByModuleIDs = (data: {
   }[]
 }) => send('forest.GetNameByModuleIDs', data)
 
-/** 数据库基本信息 */
+/** 数据库基本信息：密码只在服务器环境变量里，界面只填变量名 */
 export type DatabaseInfo = {
-  /** 数据库名称 */
-  database: string
-  host: string
-  password: string
-  port: number
-  username: string
+  /** 数据源名称 */
+  name: string
+  /** DSN 环境变量名，SOURCE_ 开头 */
+  dsnRef: string
+  schema: string
+  /** 表配置 JSON，[{ name, primary_key, columns[], where? }] */
+  tables: string
+  batchSize?: number
 }
 /** 创建数据库实例 */
 export const createForestDBInstance = (

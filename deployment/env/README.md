@@ -42,6 +42,7 @@ make up                                             # 构建镜像并起 PG/MinI
 | `MODEL_ENCRYPTION_KEY` | 空 | 32 字节 base64；管理页写模型 Key 必填 |
 | `MODEL_API_KEY` | 空 | `secret_ref` 指向的模型密钥变量 |
 | `MODEL_PROVIDER_HOST_ALLOWLIST` | 空 | 逗号分隔 host；设置后 provider `base_url` 必须命中 |
+| `SOURCE_<NAME>` | 空 | 数据库知识库的只读 DSN（`postgres://` / `mysql://`）；界面「DSN 环境变量名」填同名变量，密钥不入库 |
 | `INTERNAL_API_TOKEN` | 空 | 内部接口与 pipeline 领取任务；空则不注册内部路由 |
 | `COREKG_BASE_URL` / `INSGRAPH_BASE_URL` | 空 | MCP 工具代理地址 |
 | `LEGACY_ENDPOINTS` | 空（全开） | `Search,ListFile,UploadFile,CreateChat`；`none` 全关 |

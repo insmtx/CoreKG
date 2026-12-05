@@ -171,10 +171,10 @@ const getForestDBInstance = async (data: any) => {
   return {
     forest_db_instance_id: numericId(source.id),
     name: source.name,
-    ...(typeof config.host === 'string' ? { host: config.host } : {}),
-    ...(typeof config.port === 'number' ? { port: config.port } : {}),
-    ...(typeof config.database === 'string' ? { database: config.database } : {}),
-    ...(typeof config.username === 'string' ? { username: config.username } : {}),
+    dsnRef: typeof config.dsn_ref === 'string' ? config.dsn_ref : '',
+    schema: typeof config.schema === 'string' ? config.schema : 'public',
+    tables: JSON.stringify(config.tables ?? [], null, 2),
+    ...(typeof config.batch_size === 'number' ? { batchSize: config.batch_size } : {}),
   }
 }
 
@@ -184,13 +184,53 @@ const deleteForestDB = async (data: any) => {
   return {}
 }
 
-/**
- * V3 database sources take an env-referenced DSN (`config.dsn_ref`), not the
- * host/password form V2 collects. Credential entry needs a backend endpoint.
- */
-const unsupportedWrite = (command: string) => () => {
-  throw new UnsupportedCommandError(command)
+/** V3 stores only the DSN env-var name; the password never leaves the server. */
+function databaseConfigOf(data: any): Record<string, unknown> {
+  const raw = data?.tables
+  let tables: unknown
+  if (Array.isArray(raw)) {
+    tables = raw
+  } else if (typeof raw === 'string' && raw.trim() !== '') {
+    tables = JSON.parse(raw)
+  } else {
+    tables = []
+  }
+  const batchSize = data?.batchSize ?? data?.batch_size
+  return {
+    dsn_ref: String(data?.dsnRef ?? data?.dsn_ref ?? ''),
+    schema: String(data?.schema ?? ''),
+    tables,
+    ...(batchSize === undefined ? {} : { batch_size: Number(batchSize) }),
+  }
 }
+
+const createForestDBInstance = async (data: any) => {
+  const source = await rest<SourceDto>('POST', '/v3/sources', {
+    space_id: publicIdOf(idOf(data?.forest_id)),
+    source_type: 'database',
+    name: String(data?.name ?? ''),
+    config: databaseConfigOf(data),
+  })
+  return { forest_db_instance_id: numericId(source.id) }
+}
+
+const modifyForestDBInstance = async (data: any) => {
+  const source = (await sourcesOf(publicIdOf(idOf(data?.forest_id))))[0]
+  if (source === undefined) {
+    throw new UnsupportedCommandError('forest.ModifyForestDBInstance: no source')
+  }
+  await rest('PATCH', `/v3/sources/${encodeURIComponent(source.id)}`, {
+    name: String(data?.name ?? source.name),
+    config: databaseConfigOf(data),
+  })
+  return {}
+}
+
+const testForestDBInstanceConnection = async (data: any) =>
+  rest('POST', '/v3/sources/db/test', {
+    space_id: publicIdOf(idOf(data?.forest_id)),
+    config: databaseConfigOf(data),
+  })
 
 export const dbCommands = {
   'forest.GetNameByModuleIDs': getNameByModuleIDs,
@@ -199,9 +239,7 @@ export const dbCommands = {
   'forest.GetForestTableMetadata': getTableMetadata,
   'forest.GetForestDBInstance': getForestDBInstance,
   'forest.DeleteForestDB': deleteForestDB,
-  'forest.CreateForestDBInstance': unsupportedWrite('forest.CreateForestDBInstance'),
-  'forest.ModifyForestDBInstance': unsupportedWrite('forest.ModifyForestDBInstance'),
-  'forest.TestForestDBInstanceConnection': unsupportedWrite(
-    'forest.TestForestDBInstanceConnection',
-  ),
+  'forest.CreateForestDBInstance': createForestDBInstance,
+  'forest.ModifyForestDBInstance': modifyForestDBInstance,
+  'forest.TestForestDBInstanceConnection': testForestDBInstanceConnection,
 }

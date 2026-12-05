@@ -9,7 +9,6 @@ import {
   modifyForestDBInstance,
   testForestDBInstanceConnection,
 } from '@/api/knowledge'
-import { encryptPassword } from '@/utils/crypto'
 import SettingIcon from '../../images/setting.svg?react'
 import styles from '../../styles.module.scss'
 
@@ -20,13 +19,9 @@ export const ConfigBDBtn: FC<
   const { forest_id, afterConfig, className, style } = props
   const [open, { toggle }] = useBoolean()
   const { data, loading, run, error } = useRequest(async () => {
-    const res = await getForestDBInstance({
-      // forest_db_instance_id: 46,
-      forest_id,
-    })
+    const res = await getForestDBInstance({ forest_id })
     // 判断是否存在实例
     if (!res.forest_db_instance_id) return undefined
-    delete res.password
     return res
   })
 
@@ -59,6 +54,26 @@ export const ConfigBDBtn: FC<
 
 const DBFormItem = Form.Item<DatabaseInfo>
 
+function validateTables(_: unknown, value: string): Promise<void> {
+  try {
+    const tables = JSON.parse(value)
+    if (!Array.isArray(tables) || tables.length === 0) throw new Error()
+    for (const table of tables) {
+      if (
+        typeof table?.name !== 'string' ||
+        typeof table?.primary_key !== 'string' ||
+        !Array.isArray(table?.columns) ||
+        table.columns.length === 0
+      ) {
+        throw new Error()
+      }
+    }
+  } catch {
+    return Promise.reject(new Error('请填写合法的表配置 JSON'))
+  }
+  return Promise.resolve()
+}
+
 const ConfigBDModal: FC<{
   onCancel: () => void
   forest_id: number
@@ -80,7 +95,6 @@ const ConfigBDModal: FC<{
       const { connection_status, failure_reason } =
         await testForestDBInstanceConnection({
           ...dbInfo,
-          password: encryptPassword(dbInfo.password),
           forest_id,
         })
       if (connection_status === 'valid') {
@@ -99,18 +113,10 @@ const ConfigBDModal: FC<{
     async () => {
       const dbInfo = await form.validateFields()
       if (originConfig) {
-        await modifyForestDBInstance({
-          ...dbInfo,
-          password: encryptPassword(dbInfo.password),
-          forest_id,
-        })
+        await modifyForestDBInstance({ ...dbInfo, forest_id })
         message.success('修改成功')
       } else {
-        await createForestDBInstance({
-          ...dbInfo,
-          password: encryptPassword(dbInfo.password),
-          forest_id,
-        })
+        await createForestDBInstance({ ...dbInfo, forest_id })
         message.success('创建成功')
       }
       onCancel()
@@ -122,7 +128,7 @@ const ConfigBDModal: FC<{
   )
   return (
     <Modal
-      title='MySQL数据源'
+      title='数据库数据源'
       open
       onCancel={onCancel}
       keyboard={false}
@@ -130,6 +136,12 @@ const ConfigBDModal: FC<{
       destroyOnHidden
       footer={null}
     >
+      <Alert
+        className='mb-4'
+        type='info'
+        showIcon
+        message='连接凭据只从服务器环境变量读取，这里填写变量名；支持 PostgreSQL / MySQL 只读账号。'
+      />
       <Form
         autoComplete='off'
         form={form}
@@ -138,47 +150,61 @@ const ConfigBDModal: FC<{
         onValuesChange={() => mutate(undefined)}
       >
         <DBFormItem
-          label='数据源地址'
-          name='host'
-          rules={[{ required: true, message: '请输入数据源地址' }]}
+          label='数据源名称'
+          name='name'
+          rules={[{ required: true, message: '请输入数据源名称' }]}
         >
-          <Input placeholder='请输入数据源地址' />
+          <Input placeholder='例如 orders' />
         </DBFormItem>
         <DBFormItem
-          label='端口'
-          name='port'
-          rules={[{ required: true, message: '请输入端口号' }]}
+          label='DSN 环境变量名'
+          name='dsnRef'
+          rules={[
+            { required: true, message: '请输入 DSN 环境变量名' },
+            {
+              pattern: /^SOURCE_[A-Z0-9_]+$/,
+              message: '必须以 SOURCE_ 开头，且只含大写字母、数字和下划线',
+            },
+          ]}
         >
-          <InputNumber
-            placeholder='请输入端口'
-            controls={false}
-            className='w-40'
+          <Input placeholder='例如 SOURCE_MYSQL_ORDERS' />
+        </DBFormItem>
+        <DBFormItem
+          label='Schema'
+          name='schema'
+          rules={[
+            { required: true, message: '请输入 schema' },
+            {
+              pattern: /^[A-Za-z_][A-Za-z0-9_]*$/,
+              message: 'schema 只能是字母、数字和下划线',
+            },
+          ]}
+        >
+          <Input placeholder='例如 public' />
+        </DBFormItem>
+        <DBFormItem
+          label='表配置'
+          name='tables'
+          rules={[
+            { required: true, message: '请输入表配置' },
+            { validator: validateTables },
+          ]}
+        >
+          <Input.TextArea
+            rows={6}
+            placeholder={`[{"name":"orders","primary_key":"id","columns":["id","amount"]}]`}
           />
         </DBFormItem>
         <DBFormItem
-          label='数据库名称'
-          name='database'
-          rules={[{ required: true, message: '请输入数据库名称' }]}
+          label='每批行数'
+          name='batchSize'
+          rules={[{ type: 'number', min: 1, max: 1000 }]}
         >
-          <Input placeholder='请输入数据库名称' />
-        </DBFormItem>
-        <DBFormItem
-          label='用户名'
-          name='username'
-          rules={[{ required: true, message: '请输入用户名' }]}
-        >
-          <Input placeholder='请输入用户名' />
-        </DBFormItem>
-        <DBFormItem
-          label='密码'
-          name='password'
-          rules={[
-            { required: true, message: '请输入密码' },
-            { min: 8, message: '密码长度不能少于8位' },
-            { max: 36, message: '密码长度不能超过36位' },
-          ]}
-        >
-          <Input.Password placeholder='请输入密码' />
+          <InputNumber
+            placeholder='默认 200'
+            controls={false}
+            className='w-40'
+          />
         </DBFormItem>
         {status ? (
           <Alert
