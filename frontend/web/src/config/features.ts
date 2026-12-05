@@ -40,6 +40,7 @@ export type FeatureKey =
   | 'history'
   | 'feedback'
   | 'favorites'
+  | 'polish'
 
 /** Kept for callers that used the graph-product name. */
 export type FeatureFlag = FeatureKey
@@ -87,6 +88,7 @@ export const features: Record<FeatureKey, boolean> = {
   history: true,
   feedback: true,
   favorites: true,
+  polish: false,
 }
 
 /** Deployment config.js may override any flag through `window.__FEATURES`. */

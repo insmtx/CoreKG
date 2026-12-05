@@ -14,6 +14,7 @@ import axios from 'axios'
 import { useTranslation } from 'react-i18next'
 import { match } from 'ts-pattern'
 import globalConfig from '@/config'
+import { isFeatureEnabled } from '@/config/features'
 import { cn, hasModulePermission, spliteFileName } from '@/utils'
 import { uploadImage, uploadAttachment } from '@/api/common'
 import {
@@ -211,6 +212,7 @@ export const ProjectInput = forwardRef<
 
   // 判断是否显示AI润色按钮（仅在本地、测试、生产或 custom+cimc/h3c 环境显示，且仅在文档模式和单文件问答中显示）
   const showPolishButton =
+    isFeatureEnabled('polish') &&
     (globalConfig.env === 'development' ||
       globalConfig.apiEnv === 'test' ||
       globalConfig.env === 'production' ||

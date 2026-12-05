@@ -376,7 +376,7 @@ export const routeObjects: RouteObject[] = [
             },
             {
               path: 'project/:id/*',
-              element: gated('projects', <Project />),
+              element: gated('history', <Project />),
             },
           ],
         },
