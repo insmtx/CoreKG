@@ -25,6 +25,7 @@ import {
 } from "@corekg/passage";
 import { RetrievalService } from "../src/application/retrieval-service.js";
 import type { RetrievalServiceDeps } from "../src/application/ports.js";
+import { PostgresQaSearch } from "../src/infrastructure/postgres-qa-search.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `retrieval_${randomBytes(4).toString("hex")}`;
@@ -196,6 +197,7 @@ describe.skipIf(!url)("retrieval integration", () => {
   ): RetrievalService {
     return new RetrievalService({
       search: new PostgresPassageSearch(db),
+      qa: new PostgresQaSearch(db),
       acl: {
         filterSpaces: async ({ spaceIds }) => ({
           allowedSpaceIds: spaceIds.filter((id) => id === spaceId),
@@ -292,5 +294,27 @@ describe.skipIf(!url)("retrieval integration", () => {
       query: "versioned",
     });
     expect(result.items).toEqual([]);
+  });
+
+  it("returns a stored QA answer matched on a sub question", async () => {
+    const main = await sql<{ id: string; public_id: string }>`
+      insert into qa_pairs (public_id, org_id, space_id, question, answer)
+      values (${pid()}, ${orgId}, ${spaceId}, 'How do I reimburse?', 'Use the portal.')
+      returning id, public_id
+    `.execute(db);
+    await sql`
+      insert into qa_pairs (public_id, org_id, space_id, parent_id, question, answer)
+      values (${pid()}, ${orgId}, ${spaceId}, ${Number(main.rows[0]!.id)}, 'reimbursement process', '')
+    `.execute(db);
+
+    const result = await service({}, "none").query({
+      ...input(),
+      query: "reimbursement process",
+    });
+    const qa = result.items.find((item) => item.contentType === "qa");
+    expect(qa).toBeDefined();
+    expect(qa!.content).toBe("Use the portal.");
+    expect(qa!.documentPublicId).toBe(main.rows[0]!.public_id);
+    expect(qa!.evidence).toEqual([]);
   });
 });

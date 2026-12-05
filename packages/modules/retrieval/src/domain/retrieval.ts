@@ -6,7 +6,8 @@ export type RetrievalDegradation =
   | "timeout_partial"
   | "all_retrievers_failed"
   | "skipped_spaces"
-  | "mode_fast_fallback";
+  | "mode_fast_fallback"
+  | "qa_unavailable";
 
 export interface RetrievalInput {
   orgId: number;

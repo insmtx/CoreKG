@@ -1,5 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
+import { estimateTokens } from "@corekg/passage";
 import {
   type RetrievalDegradation,
   type RetrievalEvidenceRef,
@@ -8,7 +9,7 @@ import {
   type RetrievalOutput,
 } from "../domain/retrieval.js";
 import { DEFAULT_TOP_K, RERANK_CANDIDATES, fuseRankings } from "../domain/rrf.js";
-import type { RetrievalServiceDeps } from "./ports.js";
+import type { QaHit, RetrievalServiceDeps } from "./ports.js";
 
 const MAX_TOP_K = 100;
 const MIN_CANDIDATES = 50;
@@ -83,6 +84,12 @@ export class RetrievalService {
       retrievers.push({ name: "vector", run: () => this.deps.search.vector(filter, vector) });
     }
 
+    // QA is additive: a failure there must not fail the passage retrievers.
+    const qaHits = this.deps.qa
+      .search({ orgId: input.orgId, spaceIds: acl.allowedSpaceIds, query, limit: topK })
+      .then((hits) => ({ ok: true as const, hits }))
+      .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
+
     const settled = await Promise.allSettled(retrievers.map((retriever) => retriever.run()));
     const hitsById = new Map<number, PassageHit>();
     const rankings: number[][] = [];
@@ -101,7 +108,12 @@ export class RetrievalService {
       }
       rankings.push(hits.map((hit) => hit.chunkId));
     });
-    if (failures === retrievers.length) {
+    const qa = await qaHits;
+    if (!qa.ok) {
+      degraded.add("qa_unavailable");
+    }
+    const qaItems = qa.hits.map(qaItemOf);
+    if (failures === retrievers.length && qaItems.length === 0) {
       throw new AppError(
         "retrievers_unavailable",
         503,
@@ -112,11 +124,10 @@ export class RetrievalService {
     if (failures > 0) {
       degraded.add("timeout_partial");
     }
-    if (rankings.length === 0) {
-      return this.output(degraded, [], started);
-    }
 
-    let candidates = this.aggregate(fuseRankings(rankings), hitsById);
+    const passageItems =
+      rankings.length === 0 ? [] : this.aggregate(fuseRankings(rankings), hitsById);
+    let candidates = [...qaItems, ...passageItems];
     candidates = await this.dropUnreadableTruncated(candidates, input);
     if (candidates.length === 0) {
       return this.output(degraded, [], started);
@@ -129,7 +140,9 @@ export class RetrievalService {
         ? new Map()
         : await this.deps.evidence.byPassages({
             orgId: input.orgId,
-            passageIds: ordered.map((item) => item.passageId),
+            passageIds: ordered
+              .filter((item) => item.passageId > 0)
+              .map((item) => item.passageId),
           });
 
     const items: RetrievalItem[] = ordered.map((item) =>
@@ -236,6 +249,30 @@ export class RetrievalService {
 interface RankedItem extends RetrievalItem {
   truncated: boolean;
   rerank: number | null;
+}
+
+function qaItemOf(hit: QaHit): RankedItem {
+  return {
+    // QA rows are not passages; zero ids keep them out of passage lookups.
+    passageId: 0,
+    passagePublicId: hit.publicId,
+    documentId: 0,
+    documentPublicId: hit.publicId,
+    documentVersionId: 0,
+    documentVersionPublicId: "",
+    spaceId: hit.spaceId,
+    content: hit.answer,
+    contentType: "qa",
+    createdAt: hit.createdAt,
+    tokenCount: estimateTokens(hit.answer),
+    pageStart: null,
+    pageEnd: null,
+    // A stored answer is an exact question match; rank it ahead of passages.
+    scores: { recall: 1 + hit.score, rerank: null, final: 1 + hit.score },
+    evidence: [],
+    truncated: false,
+    rerank: null,
+  };
 }
 
 function itemOf(hit: PassageHit, recall: number): RankedItem {

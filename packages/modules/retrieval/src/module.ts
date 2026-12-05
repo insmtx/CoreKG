@@ -1,6 +1,7 @@
 import type { Db, ModuleDefinition } from "@corekg/framework";
 import { RetrievalService } from "./application/retrieval-service.js";
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
+import { PostgresQaSearch } from "./infrastructure/postgres-qa-search.js";
 import { PostgresPassageSearch } from "@corekg/passage";
 import {
   registerRetrievalRoutes,
@@ -56,6 +57,7 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
       const search = new PostgresPassageSearch(db);
       const service = new RetrievalService({
         search,
+        qa: new PostgresQaSearch(db),
         acl: resolve(deps.acl, db),
         evidence: resolve(deps.evidence, db),
         embedder: {

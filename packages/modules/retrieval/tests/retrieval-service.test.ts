@@ -29,6 +29,7 @@ function service(overrides: Partial<RetrievalServiceDeps> = {}): RetrievalServic
       keyword: async () => [],
       vector: async () => [],
     },
+    qa: { search: async () => [] },
     acl: {
       filterSpaces: async ({ spaceIds }) => ({
         allowedSpaceIds: spaceIds,
@@ -240,5 +241,62 @@ describe("RetrievalService", () => {
       subjectIds: [9],
       query: "hello",
     });
+  });
+
+  it("merges stored QA answers ahead of passages", async () => {
+    const evidenceIds: number[][] = [];
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [hit(1, 1)],
+        vector: async () => [],
+      },
+      qa: {
+        search: async () => [
+          {
+            publicId: "QA1",
+            spaceId: 1,
+            question: "hello?",
+            answer: "stored answer",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            score: 0.8,
+          },
+        ],
+      },
+      evidence: {
+        byPassages: async ({ passageIds }) => {
+          evidenceIds.push(passageIds);
+          return new Map();
+        },
+      },
+    }).query(input);
+
+    expect(result.items[0]).toMatchObject({
+      passagePublicId: "QA1",
+      contentType: "qa",
+      content: "stored answer",
+      evidence: [],
+    });
+    expect(result.items[1]!.passageId).toBe(1);
+    // QA rows never reach the passage evidence lookup.
+    expect(evidenceIds[0]).toEqual([1]);
+  });
+
+  it("keeps passage results when the QA store fails", async () => {
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [hit(1, 1)],
+        vector: async () => [],
+      },
+      qa: {
+        search: async () => {
+          throw new Error("qa down");
+        },
+      },
+    }).query(input);
+
+    expect(result.degraded).toContain("qa_unavailable");
+    expect(result.items.map((item) => item.passageId)).toEqual([1]);
   });
 });
