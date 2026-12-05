@@ -2,6 +2,7 @@
 const baseUrl = (process.env.WEB_URL ?? "http://127.0.0.1:8088").replace(/\/+$/, "");
 const email = process.env.ADMIN_EMAIL ?? process.env.BOOTSTRAP_ADMIN_EMAIL ?? "admin@corekg.local";
 const password = process.env.ADMIN_PASSWORD ?? process.env.BOOTSTRAP_ADMIN_PASSWORD ?? "demo-password";
+const domainName = process.env.ADMIN_DOMAIN ?? process.env.BOOTSTRAP_DOMAIN_NAME ?? "";
 const modelBaseUrl = process.env.MODEL_BASE_URL ?? "http://fake-model:8080/v1";
 const providerName = "demo-fake";
 const dimensions = Number(process.env.FAKE_MODEL_DIMENSIONS ?? 1024);
@@ -30,7 +31,11 @@ async function api(path, { method = "GET", token, body } = {}) {
 async function login() {
   const response = await api("/v3/auth/login/password", {
     method: "POST",
-    body: { username: email, password },
+    body: {
+      username: email,
+      password,
+      ...(domainName === "" ? {} : { domain_name: domainName }),
+    },
   });
   if (response.login_status !== "success" || typeof response.jwt_token !== "string") {
     throw new Error(`login failed: ${JSON.stringify(response)}`);

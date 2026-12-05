@@ -6,6 +6,7 @@ const config = {
   webUrl: (process.env.WEB_URL ?? "http://127.0.0.1:8088").replace(/\/+$/, ""),
   email: process.env.ADMIN_EMAIL ?? process.env.BOOTSTRAP_ADMIN_EMAIL ?? "",
   password: process.env.ADMIN_PASSWORD ?? process.env.BOOTSTRAP_ADMIN_PASSWORD ?? "",
+  domainName: process.env.ADMIN_DOMAIN ?? process.env.BOOTSTRAP_DOMAIN_NAME ?? "",
   timeoutMs: Number(process.env.ACCEPTANCE_TIMEOUT_MS ?? 180_000),
 };
 
@@ -100,6 +101,21 @@ export async function runAcceptance(overrides = {}) {
   const items = [];
   const state = {};
 
+  /** Waits until the newest version is parsed, and indexed unless asked otherwise. */
+  const waitForVersion = async (documentId, { indexed = true } = {}) => {
+    return waitFor("document version", async () => {
+      const detail = expectOk(
+        await request(`/v3/documents/${documentId}`, { token: state.token }),
+        "document detail",
+      );
+      const version = detail.versions?.[0];
+      if (version?.parse_status === "failed") throw new Error("parse failed");
+      if (version?.parse_status !== "parsed") return undefined;
+      if (indexed && version?.index_status !== "indexed") return undefined;
+      return { detail, version };
+    });
+  };
+
   const steps = [
     ["login", async () => {
       if (settings.email === "" || settings.password === "") {
@@ -107,7 +123,11 @@ export async function runAcceptance(overrides = {}) {
       }
       const response = await request("/v3/auth/login/password", {
         method: "POST",
-        body: { username: settings.email, password: settings.password },
+        body: {
+          username: settings.email,
+          password: settings.password,
+          ...(settings.domainName === "" ? {} : { domain_name: settings.domainName }),
+        },
       });
       const body = expectOk(response, "login");
       if (body.login_status !== "success" || typeof body.jwt_token !== "string") {
@@ -130,6 +150,7 @@ export async function runAcceptance(overrides = {}) {
         "create space",
       );
       state.space = created.id;
+      state.workspace = workspace.id;
       const listed = expectOk(
         await request("/v3/spaces", { token: state.token }),
         "list spaces",
@@ -157,16 +178,9 @@ export async function runAcceptance(overrides = {}) {
       return `document ${state.document}`;
     }],
     ["parse and passage", async () => {
-      await waitFor("parse", async () => {
-        const detail = expectOk(
-          await request(`/v3/documents/${state.document}`, { token: state.token }),
-          "document detail",
-        );
-        const version = detail.versions?.[0];
-        if (version?.parse_status === "parsed") return true;
-        if (version?.parse_status === "failed") throw new Error("parse failed");
-        return undefined;
-      });
+      // The current version only flips after indexing, so wait for both before
+      // asking for passages or retrieval.
+      await waitForVersion(state.document);
       state.passages = await waitFor("passages", async () => {
         const list = expectOk(
           await request(`/v3/documents/${state.document}/passages`, { token: state.token }),
@@ -316,6 +330,188 @@ export async function runAcceptance(overrides = {}) {
       if (response.headers.get("sunset") === null) throw new Error("missing Sunset header");
       assertNoAutoIncrementId(body);
       return `code ${body.code}`;
+    }],
+    ["document versions and delete", async () => {
+      const space = expectOk(
+        await request("/v3/spaces", {
+          method: "POST",
+          token: state.token,
+          body: { workspace: state.workspace, name: `Versions ${Date.now()}` },
+        }),
+        "create version space",
+      );
+      const first = expectOk(
+        await request("/v3/documents", {
+          method: "POST",
+          token: state.token,
+          body: multipart(
+            { space_id: space.id },
+            { name: "versions.md", mime: "text/markdown", body: "# v1\nversion-one-marker\n" },
+          ),
+          raw: true,
+        }),
+        "upload v1",
+      );
+      const documentId = first.document.id;
+      await waitForVersion(documentId);
+      const secondMarker = `version-two-${Date.now()}`;
+      const second = expectOk(
+        await request(`/v3/documents/${documentId}/versions`, {
+          method: "POST",
+          token: state.token,
+          body: multipart(
+            {},
+            {
+              name: "versions.md",
+              mime: "text/markdown",
+              body: `# v2\n${secondMarker}\n`,
+            },
+          ),
+          raw: true,
+        }),
+        "upload v2",
+      );
+      await waitForVersion(documentId);
+      expectOk(
+        await request(`/v3/documents/${documentId}/versions/${second.version.version_no}/current`, {
+          method: "POST",
+          token: state.token,
+        }),
+        "switch version",
+      );
+      const passages = expectOk(
+        await request(`/v3/documents/${documentId}/passages`, { token: state.token }),
+        "version passages",
+      );
+      if (!passages.items.some((item) => item.content.includes(secondMarker))) {
+        throw new Error("switched version is not readable");
+      }
+      const removed = await request(`/v3/documents/${documentId}`, {
+        method: "DELETE",
+        token: state.token,
+      });
+      if (removed.status !== 204) throw new Error(`delete: HTTP ${removed.status}`);
+      const gone = await request(`/v3/documents/${documentId}`, { token: state.token });
+      if (gone.status !== 404) throw new Error(`deleted document still readable: HTTP ${gone.status}`);
+      return `document ${documentId}`;
+    }],
+    ["excel import", async () => {
+      const space = expectOk(
+        await request("/v3/spaces", {
+          method: "POST",
+          token: state.token,
+          body: { workspace: state.workspace, name: `Excel ${Date.now()}` },
+        }),
+        "create excel space",
+      );
+      const created = expectOk(
+        await request("/v3/documents", {
+          method: "POST",
+          token: state.token,
+          body: multipart(
+            { space_id: space.id },
+            { name: "scores.csv", mime: "text/csv", body: "name,score\nalice,1\nbob,2\n" },
+          ),
+          raw: true,
+        }),
+        "upload csv",
+      );
+      const documentId = created.document.id;
+      await waitForVersion(documentId, { indexed: false });
+      const sheets = expectOk(
+        await request(`/v3/excel/sheets?document_id=${documentId}`, { token: state.token }),
+        "excel sheets",
+      );
+      const sheet = sheets.items?.[0];
+      if (sheet === undefined) throw new Error("excel sheet missing");
+      const rows = expectOk(
+        await request(`/v3/excel/sheets/${sheet.id}/rows?limit=10`, { token: state.token }),
+        "excel rows",
+      );
+      if (rows.total !== 2 || rows.columns?.length !== 2) {
+        throw new Error(`unexpected excel rows ${json(rows)}`);
+      }
+      return `${rows.total} rows`;
+    }],
+    ["member isolation", async () => {
+      const email = `member-${Date.now()}@mtx.com`;
+      const member = expectOk(
+        await request("/v3/members", {
+          method: "POST",
+          token: state.token,
+          body: { email, name: "Isolation Probe", password: "probe-pass-123" },
+        }),
+        "create member",
+      );
+      if (member.email !== email) throw new Error("member email mismatch");
+      const loggedIn = expectOk(
+        await request("/v3/auth/login/password", {
+          method: "POST",
+          body: {
+            username: email,
+            password: "probe-pass-123",
+            ...(settings.domainName === "" ? {} : { domain_name: settings.domainName }),
+          },
+        }),
+        "member login",
+      );
+      const denied = await request(`/v3/documents?space_id=${state.space}`, {
+        token: loggedIn.jwt_token,
+      });
+      if (denied.status !== 403) {
+        throw new Error(`member read private space: HTTP ${denied.status}`);
+      }
+      return `member ${member.id}`;
+    }],
+    ["api key auth", async () => {
+      const created = expectOk(
+        await request("/v3/api-keys", {
+          method: "POST",
+          token: state.token,
+          body: { name: `acceptance-${Date.now()}` },
+        }),
+        "create api key",
+      );
+      if (typeof created.api_key !== "string" || created.api_key === "") {
+        throw new Error("api key missing");
+      }
+      const me = expectOk(
+        await request("/v3/auth/me", { token: created.api_key }),
+        "api key me",
+      );
+      if (me.user?.email === undefined) throw new Error("api key did not resolve a user");
+      expectOk(await request("/v3/spaces", { token: created.api_key }), "api key spaces");
+      return created.key_prefix;
+    }],
+    ["space update and archive", async () => {
+      const space = expectOk(
+        await request("/v3/spaces", {
+          method: "POST",
+          token: state.token,
+          body: { workspace: state.workspace, name: `Archive ${Date.now()}` },
+        }),
+        "create archive space",
+      );
+      const renamed = `Renamed ${Date.now()}`;
+      const updated = expectOk(
+        await request(`/v3/spaces/${space.id}`, {
+          method: "PATCH",
+          token: state.token,
+          body: { name: renamed },
+        }),
+        "rename space",
+      );
+      if (updated.name !== renamed) throw new Error("space rename not persisted");
+      const removed = await request(`/v3/spaces/${space.id}`, {
+        method: "DELETE",
+        token: state.token,
+      });
+      if (removed.status !== 204) throw new Error(`archive space: HTTP ${removed.status}`);
+      const listed = expectOk(await request("/v3/spaces", { token: state.token }), "spaces");
+      if (listed.items.some((item) => item.id === space.id)) {
+        throw new Error("archived space still listed");
+      }
+      return renamed;
     }],
   ];
 
