@@ -5,14 +5,20 @@ import {
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
-import { createChatModule } from "@corekg/chat";
-import { createDocumentModule, createExcelQueryPort, createDocumentIngest } from "@corekg/document";
+import { createChatModule, type ChatService } from "@corekg/chat";
+import {
+  createDocumentModule,
+  createExcelQueryPort,
+  createDocumentIngest,
+  type DocumentService,
+} from "@corekg/document";
+import { createGatewayModule } from "@corekg/gateway";
 import {
   createEvidenceModule,
   createPassageEvidenceLookup,
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
-import { createPassageModule } from "@corekg/passage";
+import { createPassageList, createPassageModule } from "@corekg/passage";
 import { createRetrievalModule } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
 import { createParseEnqueuer, createProcessingModule } from "@corekg/processing";
@@ -42,6 +48,8 @@ import {
   createTenancyModule,
 } from "@corekg/tenancy";
 import { createRuntimeModule } from "./runtime.js";
+import { createMcpModule } from "./mcp/module.js";
+import { createLegacyModule } from "./legacy/module.js";
 
 // 业务模块在 packages/modules 落地后登记到这里，由 bootstrap 装配。
 // 外部 provider 在 backend 注入，模块本身不依赖 integrations。
@@ -50,8 +58,10 @@ const storage = createObjectStorage();
 const modelGateway: { services?: ModelGatewayServices } = {};
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
+const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
 
 export const modules: readonly ModuleDefinition[] = [
+  createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createTenancyModule({
     sms: createAliyunSmsSender(),
     email: createSmtpEmailSender(),
@@ -63,7 +73,33 @@ export const modules: readonly ModuleDefinition[] = [
     },
   }),
   createPermissionModule(),
-  createEvidenceModule(),
+  createMcpModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
+  createEvidenceModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    canReadSpace: (db) => {
+      const authorizer = createAuthorizer(createPermissionService(db));
+      return async (caller, spaceId) => {
+        try {
+          await authorizer.require({
+            principal: {
+              kind: caller.apiKeyId === undefined ? "user" : "api_key",
+              userId: caller.userId,
+              orgId: caller.orgId,
+              apiKeyId: caller.apiKeyId,
+            },
+            action: "read",
+            resourceType: "space",
+            resourceId: spaceId,
+            spaceId,
+          });
+          return true;
+        } catch (error) {
+          if (error instanceof AppError && error.status === 403) return false;
+          throw error;
+        }
+      };
+    },
+  }),
   createProcessingModule({ storage }),
   createSourceModule({
     connectors: createSourceConnectors(),
@@ -77,6 +113,10 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    passages: (db) => createPassageList(db),
+    onService: (service) => {
+      accessServices.documents = service;
+    },
   }),
   createModelGatewayModule({
     driver: new OpenAiCompatibleDriver(),
@@ -169,6 +209,18 @@ export const modules: readonly ModuleDefinition[] = [
     },
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    onService: (service) => {
+      accessServices.chat = service;
+    },
+  }),
+  createLegacyModule({
+    services: () => ({
+      retrieval: retrieval.service,
+      documents: accessServices.documents,
+      chat: accessServices.chat,
+    }),
+    authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
   }),
   createRuntimeModule(),

@@ -1,0 +1,192 @@
+import { rest } from '../client'
+import { numericId, publicIdOf } from '../legacy-ids'
+import { UnsupportedCommandError } from '../legacy'
+
+interface SourceDto {
+  id: string
+  space_id: string
+  source_type: string
+  name: string
+  config: unknown
+  status: string
+}
+
+interface DbTableDto {
+  name: string
+  primary_key: string
+  columns: string[]
+}
+
+interface SheetDto {
+  id: string
+  name: string
+}
+
+function idOf(value: unknown): number {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function paginate<T>(items: T[], data: any): T[] {
+  const offset = Math.max(idOf(data?.offset), 0)
+  const limit = idOf(data?.limit) || 100
+  return items.slice(offset, offset + limit)
+}
+
+function keywordOf(data: any, field: string): string {
+  const filter = (data?.filters ?? []).find((item: any) => item.field === field)
+  return String(filter?.value?.[0] ?? '')
+    .trim()
+    .toLowerCase()
+}
+
+async function sourcesOf(spacePublicId: string): Promise<SourceDto[]> {
+  const body = await rest<{ items: SourceDto[] }>(
+    'GET',
+    `/v3/sources?space_id=${encodeURIComponent(spacePublicId)}`,
+  )
+  return body.items.filter((source) => source.source_type === 'database')
+}
+
+async function tablesOf(sourcePublicId: string): Promise<DbTableDto[]> {
+  const body = await rest<{ items: DbTableDto[] }>(
+    'GET',
+    `/v3/sources/${encodeURIComponent(sourcePublicId)}/db/tables`,
+  )
+  return body.items
+}
+
+async function sourceNamed(
+  spacePublicId: string,
+  name: string,
+): Promise<SourceDto | undefined> {
+  return (await sourcesOf(spacePublicId)).find((source) => source.name === name)
+}
+
+const listForestDB = async (data: any) => {
+  const spacePublicId = publicIdOf(idOf(data?.forest_id))
+  const keyword = keywordOf(data, 'db_name')
+  const items = (await sourcesOf(spacePublicId))
+    .filter((source) => !keyword || source.name.toLowerCase().includes(keyword))
+    .map((source) => ({
+      forest_db_id: numericId(source.id),
+      forest_id: numericId(spacePublicId),
+      db_name: source.name,
+      database: source.name,
+      host: '',
+      port: 0,
+      username: '',
+      password: '',
+      data_rows: 0,
+      data_size: 0,
+      enable: source.status === 'active',
+    }))
+  return { db_list: paginate(items, data), total: items.length }
+}
+
+const listForestTable = async (data: any) => {
+  const spacePublicId = publicIdOf(idOf(data?.forest_id))
+  const source = await sourceNamed(spacePublicId, String(data?.forest_db_name ?? ''))
+  if (source === undefined) {
+    return { table_list: [], total: 0 }
+  }
+  const keyword = keywordOf(data, 'forest_table_name')
+  const items = (await tablesOf(source.id))
+    .filter((table) => !keyword || table.name.toLowerCase().includes(keyword))
+    .map((table) => ({
+      forest_table_name: table.name,
+      primary_key: table.primary_key,
+      columns: table.columns,
+      data_rows: 0,
+      data_size: 0,
+    }))
+  return { table_list: paginate(items, data), total: items.length }
+}
+
+const getTableMetadata = async (data: any) => {
+  if (data?.forest_db_name !== undefined) {
+    const spacePublicId = publicIdOf(idOf(data?.forest_id))
+    const source = await sourceNamed(spacePublicId, String(data.forest_db_name))
+    const table =
+      source === undefined
+        ? undefined
+        : (await tablesOf(source.id)).find(
+            (item) => item.name === String(data?.forest_table_name ?? ''),
+          )
+    if (table === undefined) {
+      return { column_list: [] }
+    }
+    return {
+      column_list: table.columns.map((column) => ({
+        column_name: column,
+        column_type: '',
+        column_comment: '',
+      })),
+    }
+  }
+  const fileId = idOf(data?.forest_file_id ?? data?.file_id)
+  if (fileId <= 0) {
+    throw new UnsupportedCommandError('forest.GetForestTableMetadata')
+  }
+  // Excel rows: the V2 table metadata call is also used for sheet pages.
+  const sheets = await rest<{ items: SheetDto[] }>(
+    'GET',
+    `/v3/excel/sheets?document_id=${encodeURIComponent(publicIdOf(fileId))}`,
+  )
+  const sheet = sheets.items[0]
+  if (sheet === undefined) {
+    return { columns: [], rows: [], total: 0 }
+  }
+  return rest(
+    'GET',
+    `/v3/excel/sheets/${encodeURIComponent(sheet.id)}/rows?offset=${idOf(
+      data?.offset,
+    )}&limit=${idOf(data?.limit) || 100}`,
+  )
+}
+
+const getForestDBInstance = async (data: any) => {
+  const sources = await sourcesOf(publicIdOf(idOf(data?.forest_id)))
+  const source = sources[0]
+  if (source === undefined) {
+    return {}
+  }
+  const config = (
+    typeof source.config === 'object' && source.config !== null ? source.config : {}
+  ) as Record<string, unknown>
+  return {
+    forest_db_instance_id: numericId(source.id),
+    name: source.name,
+    ...(typeof config.host === 'string' ? { host: config.host } : {}),
+    ...(typeof config.port === 'number' ? { port: config.port } : {}),
+    ...(typeof config.database === 'string' ? { database: config.database } : {}),
+    ...(typeof config.username === 'string' ? { username: config.username } : {}),
+  }
+}
+
+const deleteForestDB = async (data: any) => {
+  const id = idOf(data?.forest_db_id ?? data?.id)
+  await rest('DELETE', `/v3/sources/${encodeURIComponent(publicIdOf(id))}`)
+  return {}
+}
+
+/**
+ * V3 database sources take an env-referenced DSN (`config.dsn_ref`), not the
+ * host/password form V2 collects. Credential entry needs a backend endpoint.
+ */
+const unsupportedWrite = (command: string) => () => {
+  throw new UnsupportedCommandError(command)
+}
+
+export const dbCommands = {
+  'forest.ListForestDB': listForestDB,
+  'forest.ListForestTable': listForestTable,
+  'forest.GetForestTableMetadata': getTableMetadata,
+  'forest.GetForestDBInstance': getForestDBInstance,
+  'forest.DeleteForestDB': deleteForestDB,
+  'forest.CreateForestDBInstance': unsupportedWrite('forest.CreateForestDBInstance'),
+  'forest.ModifyForestDBInstance': unsupportedWrite('forest.ModifyForestDBInstance'),
+  'forest.TestForestDBInstanceConnection': unsupportedWrite(
+    'forest.TestForestDBInstanceConnection',
+  ),
+}

@@ -17,9 +17,12 @@ import {
 const url = process.env.TEST_DATABASE_URL;
 const schema = `gateway_admin_${randomBytes(4).toString("hex")}`;
 const repoRoot = join(import.meta.dirname, "../../../..");
+const encryptionKey = randomBytes(32).toString("base64");
 
 class FakeDriver implements ModelDriver {
-  async chat(): Promise<ChatResult> {
+  lastApiKey = "";
+  async chat(input: { apiKey: string }): Promise<ChatResult> {
+    this.lastApiKey = input.apiKey;
     return { content: "pong", tokensIn: 1, tokensOut: 1 };
   }
   async *chatStream() {
@@ -44,6 +47,7 @@ describe.skipIf(!url)("model admin API", () => {
   let db: Db;
   let orgId: Id;
   let app!: ReturnType<typeof createServer>;
+  let driver: FakeDriver;
   let admin: ModelPrincipal;
   let member: ModelPrincipal;
 
@@ -77,9 +81,14 @@ describe.skipIf(!url)("model admin API", () => {
   beforeEach(async () => {
     await app?.close();
     await sql`truncate model_profiles, model_providers, model_calls, model_usage, model_quotas cascade`.execute(db);
+    driver = new FakeDriver();
     const services = createModelGatewayServices(db, {
-      driver: new FakeDriver(),
-      env: { MODEL_KEY: "secret" },
+      driver,
+      env: {
+        MODEL_KEY: "secret",
+        MODEL_ENCRYPTION_KEY: encryptionKey,
+        MODEL_PROVIDER_HOST_ALLOWLIST: "models.test,fake-model",
+      },
     });
     app = createServer({
       service: "model-admin-test",
@@ -186,6 +195,23 @@ describe.skipIf(!url)("model admin API", () => {
     expect(response.statusCode).toBe(400);
   });
 
+  it("enforces the provider host allowlist", async () => {
+    const denied = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "evil", base_url: "http://evil.test/v1" },
+    });
+    expect(denied.statusCode).toBe(400);
+    expect((denied.json() as { message: string }).message).toBe("provider_host_not_allowed");
+
+    const allowed = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "fake", base_url: "http://fake-model:8080/v1" },
+    });
+    expect(allowed.statusCode).toBe(200);
+  });
+
   it("returns 409 for a second active primary profile in one scene", async () => {
     const providerId = await createProvider();
     await createProfile(providerId);
@@ -230,6 +256,78 @@ describe.skipIf(!url)("model admin API", () => {
     expect((response.json() as { items: unknown[] }).items).toEqual([
       expect.objectContaining({ profile_id: profileId, calls: 1, tokens_in: 10, tokens_out: 5 }),
     ]);
+  });
+
+  it("encrypts a stored provider key and never echoes it", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "own", base_url: "https://models.test", api_key: "plain-secret" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect((response.json() as { has_api_key: boolean }).has_api_key).toBe(true);
+    expect(JSON.stringify(response.json())).not.toContain("plain-secret");
+
+    const stored = await sql<{ api_key_ciphertext: string }>`
+      select api_key_ciphertext from model_providers where name = 'own'
+    `.execute(db);
+    expect(stored.rows[0]!.api_key_ciphertext).toMatch(/^v1\./);
+    expect(stored.rows[0]!.api_key_ciphertext).not.toContain("plain-secret");
+  });
+
+  it("uses the decrypted provider key for calls", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "own", base_url: "https://models.test", api_key: "plain-secret" },
+    });
+    const providerId = (created.json() as { id: string }).id;
+    const profileId = await createProfile(providerId);
+
+    const probe = await app.inject({
+      method: "POST",
+      url: `/v3/models/profiles/${profileId}/test`,
+    });
+    expect((probe.json() as { ok: boolean }).ok).toBe(true);
+    expect(driver.lastApiKey).toBe("plain-secret");
+  });
+
+  it("tests an unsaved provider draft", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers/test",
+      payload: { base_url: "https://models.test", api_key: "draft-key", model: "gpt-test" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect((response.json() as { ok: boolean }).ok).toBe(true);
+    expect(driver.lastApiKey).toBe("draft-key");
+  });
+
+  it("rejects a provider key when no master key is configured", async () => {
+    await app.close();
+    const services = createModelGatewayServices(db, {
+      driver: new FakeDriver(),
+      env: { MODEL_KEY: "secret" },
+    });
+    app = createServer({
+      service: "model-admin-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    const { registerModelRoutes } = await import("../src/interfaces/model.routes.js");
+    registerModelRoutes(app, { admin: services.admin, authenticator: authenticator(admin) });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: { name: "own", base_url: "https://models.test", api_key: "plain-secret" },
+    });
+    expect(response.statusCode).toBe(400);
+    expect((response.json() as { message: string }).message).toBe(
+      "model_encryption_key_not_configured",
+    );
   });
 
   it("denies non-admin callers", async () => {

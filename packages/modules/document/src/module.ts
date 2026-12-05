@@ -16,6 +16,10 @@ import {
   type DocumentAuthenticator,
   type SpaceDirectoryLike,
 } from "./interfaces/document.routes.js";
+import {
+  registerPassagesRoutes,
+  type PassageListPort,
+} from "./interfaces/passages.routes.js";
 
 const DEFAULT_UPLOAD_MAX_BYTES = 1024 * 1024 * 1024;
 
@@ -25,6 +29,10 @@ export interface DocumentModuleDeps {
   spaces: SpaceDirectoryLike | ((db: Db) => SpaceDirectoryLike);
   authorizer: AuthorizerLike | ((db: Db) => AuthorizerLike);
   parseQueue?: ParseEnqueuer | ((db: Db) => ParseEnqueuer);
+  /** Passage read port; without it the `/v3/documents/:id/passages` route stays off. */
+  passages?: PassageListPort | ((db: Db) => PassageListPort);
+  /** Lets the backend hand the service to an adapter without a second assembly. */
+  onService?: (service: DocumentService) => void;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -61,6 +69,15 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
       const spaces = resolve(deps.spaces, context.db);
       const authorizer = resolve(deps.authorizer, context.db);
       registerDocumentRoutes(app, { service, authenticator, spaces, authorizer });
+      if (deps.passages !== undefined) {
+        registerPassagesRoutes(app, {
+          service,
+          authenticator,
+          authorizer,
+          passages: resolve(deps.passages, context.db),
+        });
+      }
+      deps.onService?.(service);
       registerExcelRoutes(app, {
         service,
         sheets: new PostgresExcelRepository(context.db),

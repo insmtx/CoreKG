@@ -12,6 +12,28 @@
 
 > **V3 状态**：新代码在 `backend/`、`packages/`，使用 TypeScript + Singer Framework；`V2/` 是冻结的旧 Go 实现，仅作参考。现行目录、技术栈与 v1 范围见 `docs/decisions/2026-12-04-v3-baseline.md`。下方旧版介绍与命令仍描述 V2。
 
+## V3 快速开始
+
+```bash
+cp deployment/env/env.example deployment/env/.env   # 填 BOOTSTRAP_* 与 MODEL_ENCRYPTION_KEY
+make up                                             # 构建镜像并起 PG/MinIO/API/worker/web
+curl http://127.0.0.1:8088/healthz                  # ok
+```
+
+离线演示（假模型、无需外网 Key）：
+
+```bash
+cp deployment/demo/.env.demo.example deployment/demo/.env
+make demo
+node --env-file=deployment/demo/.env deployment/demo/acceptance.mjs
+```
+
+- 端口：Web 8088，PG 5434（演示 5435），与 V2 错开；corekg/insgraph 只在 compose 网络内。
+- 迁移与引导管理员由 corekg 启动时自动执行；没有独立 `migrate` 命令。
+- 验收矩阵与阻塞项见 `docs/plans/2026-12-05-v3-m8-acceptance.md`；运维步骤见 `deployment/ops/README.md`。
+- 扫描 PDF 需要 `MINERU_ENDPOINT`；真实模型需要可用的 provider Key；对象存储另见 `deployment/env/README.md`。
+
+
 开源知识库 / RAG 对话平台 —— 把散落的文档沉淀为**可检索、可对话、可被 Agent 直接调用**的知识资产。
 
 [![License](./docs/images/badges/license.svg)](./LICENSE)

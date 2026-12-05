@@ -26,6 +26,9 @@ interface HitRow {
   score: number | string;
 }
 
+// Matches the retrieval SLO; a retriever that blows it is dropped as degraded.
+const SEARCH_STATEMENT_TIMEOUT = "2000ms";
+
 const hitOf = (row: HitRow): PassageHit => ({
   chunkId: Number(row.chunk_id),
   passageId: Number(row.passage_id),
@@ -70,7 +73,13 @@ export class PostgresPassageSearch implements PassageSearchPort {
       return [];
     }
     return withTransaction(this.db, async (trx) => {
-      await sql`set local statement_timeout = '1500ms'`.execute(trx);
+      // Ranking matches is CPU-bound; parallel workers let a few concurrent
+      // keyword queries starve every other request on the same database.
+      await sql`
+        select
+          set_config('statement_timeout', ${SEARCH_STATEMENT_TIMEOUT}, true),
+          set_config('max_parallel_workers_per_gather', '0', true)
+      `.execute(trx);
       const result = await sql<HitRow>`
         select
           c.id as chunk_id,
@@ -127,9 +136,38 @@ export class PostgresPassageSearch implements PassageSearchPort {
       return [];
     }
     const vector = JSON.stringify(embedding);
+    // Over-fetch ANN candidates so the version/status join still fills `limit`
+    // after filtering. Above 1000 the planner drops HNSW for a parallel sort.
+    // shortcut: heavy ACL denial can under-fill; raise the factor with care.
+    const candidates = Math.min(Math.max(filter.limit * 10, 500), 1_000);
     return withTransaction(this.db, async (trx) => {
-      await sql`set local statement_timeout = '1500ms'`.execute(trx);
+      // HNSW must drive the scan; the planner otherwise picks a full scan when
+      // every row shares one embedding profile. SET LOCAL keeps it in this trx.
+      await sql`
+        select
+          set_config('statement_timeout', ${SEARCH_STATEMENT_TIMEOUT}, true),
+          set_config('random_page_cost', '1.1', true),
+          set_config('enable_seqscan', 'off', true),
+          set_config('enable_bitmapscan', 'off', true)
+      `.execute(trx);
       const result = await sql<HitRow>`
+        with candidates as materialized (
+          select cv.chunk_id, cv.embedding <=> ${vector}::vector as distance
+          from chunk_vectors cv
+          join chunks c on c.id = cv.chunk_id and c.profile_id = cv.profile_id
+          where cv.profile_id = ${filter.profileId}
+            and c.org_id = ${filter.orgId}
+            and c.space_id = any(${filter.spaceIds}::bigint[])
+            and c.status = 'embedded'
+            and not (c.document_id = any(${filter.deniedDocumentIds}::bigint[]))
+            and (
+              c.acl_truncated
+              or c.visibility = 'space'
+              or c.acl_read && ${filter.subjectIds}::bigint[]
+            )
+          order by cv.embedding <=> ${vector}::vector
+          limit ${candidates}
+        )
         select
           c.id as chunk_id,
           p.id as passage_id,
@@ -147,27 +185,17 @@ export class PostgresPassageSearch implements PassageSearchPort {
           c.acl_truncated,
           p.created_at,
           p.token_count,
-          1 - (cv.embedding <=> ${vector}::vector) as score
-        from chunks c
+          1 - candidates.distance as score
+        from candidates
+        join chunks c on c.id = candidates.chunk_id
         join passages p on p.id = c.passage_id
         join document_versions v on v.id = c.document_version_id
         join documents d on d.id = c.document_id
-        join chunk_vectors cv on cv.chunk_id = c.id and cv.profile_id = c.profile_id
-        where c.org_id = ${filter.orgId}
-          and c.space_id = any(${filter.spaceIds}::bigint[])
-          and c.status = 'embedded'
-          and c.profile_id = ${filter.profileId}
-          and d.current_version_id = v.id
+        where d.current_version_id = v.id
           and d.status = 'active'
           and v.status = 'active'
           and p.status = 'active'
-          and not (c.document_id = any(${filter.deniedDocumentIds}::bigint[]))
-          and (
-            c.acl_truncated
-            or c.visibility = 'space'
-            or c.acl_read && ${filter.subjectIds}::bigint[]
-          )
-        order by cv.embedding <=> ${vector}::vector, c.id
+        order by candidates.distance
         limit ${filter.limit}
       `.execute(trx);
       return result.rows.map(hitOf);

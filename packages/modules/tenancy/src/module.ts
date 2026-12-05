@@ -121,7 +121,7 @@ export function createTenancyModule(deps: TenancyModuleDeps = {}): ModuleDefinit
         return;
       }
       const services = createServices(context.db, deps, context.config.serviceIdentitySecret);
-      registerTenancyRoutes(app, new TenancyService(services.tenancy));
+      registerTenancyRoutes(app, new TenancyService(services.tenancy), services.authenticator);
       registerAuthRoutes(app, {
         accounts: services.accounts,
         oauth: services.oauth,

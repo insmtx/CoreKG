@@ -1,5 +1,18 @@
-import type { AclAction, Id, ResourceType } from "@corekg/shared";
+import type { AclAction, AuthenticatedCaller, Id, ResourceType } from "@corekg/shared";
+import type { RawBuilder } from "kysely";
 import type { AclRow, RoleBinding } from "../domain/permission.js";
+
+/** Only these literal aliases may appear in a pushed-down read condition. */
+export type ReadAlias = "e" | "r" | "f";
+
+export interface ReadFilter {
+  /** SQL boolean over the given alias. Must include space/org/ACL, never post-filter. */
+  readableSql(
+    resourceType: ResourceType,
+    caller: AuthenticatedCaller,
+    alias: ReadAlias,
+  ): RawBuilder<boolean>;
+}
 
 export interface AclQuery {
   orgId: Id;

@@ -2,28 +2,13 @@ import config from '@/config'
 import globalConfig from '@/config'
 import useLocalStore from '@/stores/local'
 import { toLogin } from './request'
+import { runLegacy } from './v3/legacy'
 
 const { withPrefix } = globalConfig
 export const chat = (url, data, options = {}) => {
   const token = useLocalStore.getState().token
   if (token) {
-    const apiUrl = config.apiUrl + withPrefix(url)
-    const body = {
-      cmd: withPrefix(url),
-      env: config.apiEnv,
-      version: config.version,
-      request: data,
-    }
-    return fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        Env: config.apiEnv,
-        Authorization: `Bearer ${token}`,
-        'Accept-Language': window.__LANG,
-      },
-      body: JSON.stringify(body),
-      ...options,
-    })
+    return runLegacy(url, data, options)
   } else {
     toLogin()
   }

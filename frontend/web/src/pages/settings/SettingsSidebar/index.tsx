@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import globalConfig from '@/config'
+import { isEnabled, type FeatureKey } from '@/config/features'
 import IndustryTermIcon from '@/assets/icons/settings/industry-term.svg?react'
 import SynonymIcon from '@/assets/icons/settings/synonym.svg?react'
 import {
@@ -36,6 +37,8 @@ type GroupItem = {
   adminOnly?: boolean
   /** 有值则筛选 */
   versions?: DeployConfig['version'][]
+  /** 关闭时隐藏入口 */
+  feature?: FeatureKey
   hidden?: boolean
 }
 
@@ -91,6 +94,7 @@ export default function SettingsSidebar() {
           key: 'order-management',
           adminOnly: true,
           versions: ['saas'],
+          feature: 'orders',
           item: {
             name: '订单管理',
             path: '/settings/order-management',
@@ -99,6 +103,7 @@ export default function SettingsSidebar() {
         },
         {
           key: 'my-likes',
+          feature: 'likes',
           item: {
             name: '我的点赞',
             path: '/settings/my-likes',
@@ -108,6 +113,7 @@ export default function SettingsSidebar() {
         },
         {
           key: 'my-collections',
+          feature: 'collections',
           item: {
             name: '我的收藏',
             path: '/settings/my-collections',
@@ -138,6 +144,7 @@ export default function SettingsSidebar() {
         {
           key: 'account-bindings',
           adminOnly: true,
+          feature: 'accountBindings',
           item: {
             name: t('settings.externalDataSource'),
             path: '/settings/account-bindings',
@@ -148,6 +155,7 @@ export default function SettingsSidebar() {
         {
           key: 'model',
           adminOnly: true,
+          feature: 'models',
           item: {
             name: t('app.sidebar.modelManagement'),
             path: '/settings/model',
@@ -160,6 +168,7 @@ export default function SettingsSidebar() {
       [
         {
           key: 'tag',
+          feature: 'tags',
           item: {
             name: '标签分类管理',
             path: '/settings/tag-group',
@@ -169,6 +178,7 @@ export default function SettingsSidebar() {
         },
         {
           key: 'tag',
+          feature: 'tags',
           item: {
             name: '标签管理',
             path: '/settings/tag',
@@ -181,6 +191,7 @@ export default function SettingsSidebar() {
       [
         {
           key: 'synonym',
+          feature: 'synonyms',
           item: {
             name: '同义词管理',
             path: '/settings/synonym',
@@ -190,6 +201,7 @@ export default function SettingsSidebar() {
         },
         {
           key: 'industry-term',
+          feature: 'industryTerms',
           item: {
             name: '行业名词管理',
             path: '/settings/industry-term',
@@ -229,9 +241,10 @@ export default function SettingsSidebar() {
 
     // 合并所有匹配组中的菜单项
     const allItems = targetGroups.flat().filter((item) => {
-      const { adminOnly, versions, hidden } = item
+      const { adminOnly, versions, hidden, feature } = item
       return (
         !hidden &&
+        (feature === undefined || isEnabled(feature)) &&
         (!adminOnly || currentUin?.role === 'sys_admin') &&
         (!versions || versions.includes(version))
       )

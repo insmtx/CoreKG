@@ -24,6 +24,7 @@ export type ResourceType =
   | "document"
   | "passage"
   | "entity"
+  | "relation"
   | "fact";
 
 /**

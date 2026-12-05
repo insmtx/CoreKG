@@ -1,5 +1,7 @@
 # CoreKG V3 Pipeline — 文档解析 worker 镜像。
-FROM python:3.10
+# 构建参数允许用镜像源替代 docker.io。
+ARG PYTHON_IMAGE=python:3.10
+FROM ${PYTHON_IMAGE}
 
 ENV PYTHONUNBUFFERED=1
 

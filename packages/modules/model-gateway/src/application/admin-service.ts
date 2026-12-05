@@ -14,7 +14,7 @@ import {
   type ModelStatus,
   type ModelUsage,
 } from "../domain/model.js";
-import type { ModelPrincipal, ModelRepository, ProfileValues, ProviderValues } from "./ports.js";
+import type { ModelPrincipal, ModelRepository, ProfileValues, ProviderValues, SecretCipher } from "./ports.js";
 import type { ModelGatewayService, ProbeResult } from "./model-gateway-service.js";
 
 export interface ProviderInput {
@@ -22,6 +22,8 @@ export interface ProviderInput {
   name?: string;
   baseUrl?: string;
   secretRef?: string;
+  /** Plaintext key from the admin form; encrypted before it reaches the repository. */
+  apiKey?: string;
   status?: ModelStatus;
 }
 
@@ -50,6 +52,10 @@ export interface QuotaInput {
 export interface AdminServiceOptions {
   repository: ModelRepository;
   gateway: ModelGatewayService;
+  /** Required only when a provider stores its own encrypted key. */
+  cipher?: SecretCipher;
+  /** When set, provider URLs must use one of these hostnames. */
+  allowedProviderHosts?: readonly string[];
   now?: () => Date;
 }
 
@@ -73,9 +79,14 @@ export class AdminService {
       name: requireText(input.name, "name"),
       baseUrl: requireText(input.baseUrl, "base_url"),
       secretRef: input.secretRef ?? "",
+      apiKeyCiphertext:
+        input.apiKey === undefined || input.apiKey.trim() === ""
+          ? ""
+          : this.encryptKey(input.apiKey),
       status: input.status ?? "active",
     };
     validateProvider(values);
+    this.assertProviderHost(values.baseUrl);
     return this.options.repository.createProvider(principal.orgId, values);
   }
 
@@ -91,10 +102,33 @@ export class AdminService {
       name: input.name ?? existing.name,
       baseUrl: input.baseUrl ?? existing.baseUrl,
       secretRef: input.secretRef ?? existing.secretRef,
+      apiKeyCiphertext:
+        input.apiKey === undefined || input.apiKey.trim() === ""
+          ? existing.apiKeyCiphertext
+          : this.encryptKey(input.apiKey),
       status: input.status ?? existing.status,
     };
     validateProvider(values);
+    this.assertProviderHost(values.baseUrl);
     return this.options.repository.updateProvider(principal.orgId, publicId, values);
+  }
+
+  /** Draft connectivity check; nothing is stored. */
+  async testProvider(
+    principal: ModelPrincipal,
+    input: { baseUrl?: string; apiKey?: string; model?: string },
+  ): Promise<ProbeResult> {
+    requireAdmin(principal);
+    const baseUrl = requireText(input.baseUrl, "base_url");
+    if (!isHttpUrl(baseUrl)) {
+      throw new AppError("invalid_argument", 400, "invalid_base_url");
+    }
+    this.assertProviderHost(baseUrl);
+    return this.options.gateway.probeDraft({
+      baseUrl,
+      apiKey: input.apiKey ?? "",
+      model: requireText(input.model, "model"),
+    });
   }
 
   async deleteProvider(principal: ModelPrincipal, publicId: string): Promise<void> {
@@ -285,6 +319,18 @@ export class AdminService {
     }
   }
 
+  private encryptKey(plain: string): string {
+    const cipher = this.options.cipher;
+    if (cipher === undefined) {
+      throw new AppError(
+        "invalid_argument",
+        400,
+        "model_encryption_key_not_configured",
+      );
+    }
+    return cipher.encrypt(plain);
+  }
+
   private async providerOrThrow(orgId: Id, publicId: string): Promise<ModelProvider> {
     const provider = await this.options.repository.getProvider(orgId, publicId);
     if (provider === undefined) {
@@ -299,6 +345,16 @@ export class AdminService {
       throw new AppError("not_found", 404, "model_profile_not_found");
     }
     return profile;
+  }
+
+  /** SSRF guard for deployments that enable MODEL_PROVIDER_HOST_ALLOWLIST. */
+  private assertProviderHost(baseUrl: string): void {
+    const allowed = this.options.allowedProviderHosts;
+    if (allowed === undefined || allowed.length === 0) return;
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    if (!allowed.includes(host)) {
+      throw new AppError("invalid_argument", 400, "provider_host_not_allowed");
+    }
   }
 }
 

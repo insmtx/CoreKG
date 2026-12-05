@@ -1,6 +1,7 @@
 export { createPermissionModule, createPermissionService } from "./module.js";
 export { createRetrievalAcl } from "./retrieval-acl.js";
 export type { RetrievalAclPort, RetrievalAclSubject } from "./retrieval-acl.js";
+export { createPostgresReadFilter } from "./infrastructure/postgres-read-filter.js";
 export { createAuthorizer } from "./application/authorizer.js";
 export type {
   AuthorizeInput,
@@ -9,7 +10,11 @@ export type {
 } from "./application/authorizer.js";
 export { PermissionService } from "./application/permission-service.js";
 export type { VisibleIdsInput } from "./application/permission-service.js";
-export type { PermissionRepository } from "./application/ports.js";
+export type {
+  PermissionRepository,
+  ReadAlias,
+  ReadFilter,
+} from "./application/ports.js";
 export type {
   AclRow,
   CheckInput,

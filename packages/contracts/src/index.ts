@@ -2,6 +2,28 @@ export { ERROR_STATUS, statusOf } from "./errors.js";
 export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";
+export type { EvidenceResponse } from "./api/evidence.js";
+export type {
+  EmbeddingDatum,
+  EmbeddingRequest,
+  EmbeddingResponse,
+  RerankRequest,
+  RerankResponse,
+  RerankResult,
+} from "./api/embeddings.js";
+export type {
+  EntityListQuery,
+  EntityListResponse,
+  EntityResponse,
+  KnowledgeStatusDto,
+} from "./api/entity.js";
+export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./api/fact.js";
+export type {
+  GraphDirection,
+  GraphQueryRequest,
+  GraphQueryResponse,
+  GraphRelationDto,
+} from "./api/graph.js";
 export type {
   ExcelAskRequest,
   ExcelAskResponse,

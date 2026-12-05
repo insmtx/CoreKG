@@ -1,25 +1,55 @@
-# 本地依赖栈
+# 本地编排
 
-只起中间件，业务进程用 pnpm 自己起。端口与 V2 错开，默认值仅本地开发使用。
+## 起全栈
 
 ```bash
-cp deployment/env/env.example deployment/env/.env
-docker compose -f deployment/env/docker-compose.yml --env-file deployment/env/.env up -d
-
-# 需要 Elasticsearch 时
-docker compose -f deployment/env/docker-compose.yml --env-file deployment/env/.env --profile enterprise up -d
-
-docker compose -f deployment/env/docker-compose.yml down
+cp deployment/env/env.example deployment/env/.env   # 填 BOOTSTRAP_* 与 MODEL_ENCRYPTION_KEY
+make up                                             # 构建镜像并起 PG/MinIO/API/worker/pipeline/web
 ```
+
+- 访问 `http://127.0.0.1:8088`；健康检查 `http://127.0.0.1:8088/healthz`。
+- 只想起中间件：`podman-compose -f deployment/env/docker-compose.yml up -d postgres minio`（或 `docker compose` 同参数）。
+- 演示环境（假模型、离线全链路）：见 `deployment/demo/README.md`，用 `make demo`。
+- 迁移与引导管理员由 corekg 启动时自动执行；insgraph/worker/pipeline 不重复播种。
 
 ## 端口
 
 | 服务 | 宿主机 | 容器 |
 | --- | --- | --- |
-| PostgreSQL（pgvector） | 5433 | 5432 |
+| PostgreSQL（pgvector） | 5434 | 5432 |
 | Redis | 6380 | 6379 |
 | NATS（JetStream） | 4223 / 8223 | 4222 / 8222 |
 | MinIO | 9000 / 9001 | 9000 / 9001 |
 | Elasticsearch（`enterprise` profile） | 9200 | 9200 |
+| Web | 8088 | 80 |
+| corekg / insgraph / worker / pipeline | 不暴露 | 8080（前两者） |
 
-`init.sql` 只负责建 `vector` 与 `pg_trgm` 扩展；表结构走迁移脚本。ES 默认不启动，缺失时检索走 PostgreSQL。
+端口与 V2 错开；`init.sql` 只建 `vector` 与 `pg_trgm` 扩展，表结构走迁移脚本。ES / Redis / NATS 默认不启动，缺失时检索、消息、缓存走 PostgreSQL。
+
+## 环境变量
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `corekg_v3` / `corekg` / `123456` | 数据库 |
+| `POSTGRES_PORT` | `5434` | 宿主端口，避开 V2 |
+| `POSTGRES_IMAGE` | `pgvector/pgvector:pg16` | 必须带 pgvector + pg_trgm |
+| `MINIO_IMAGE` | `minio/minio:latest` | 私有化时锁 digest |
+| `WEB_PORT` | `8088` | 前端入口 |
+| `STORAGE_DRIVER` | `local` | `local` 或 `s3`；`s3` 时才读 `S3_*` |
+| `LOCAL_STORAGE_DIR` | `./data/storage` | 仅本地 pnpm 启动使用；compose 固定 `/data/storage` |
+| `S3_ENDPOINT` / `S3_BUCKET` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` | 空 | MinIO / S3 连接 |
+| `UPLOAD_MAX_BYTES` | `1073741824` | 单次上传上限，超过返回 413 |
+| `MODEL_ENCRYPTION_KEY` | 空 | 32 字节 base64；管理页写模型 Key 必填 |
+| `MODEL_API_KEY` | 空 | `secret_ref` 指向的模型密钥变量 |
+| `MODEL_PROVIDER_HOST_ALLOWLIST` | 空 | 逗号分隔 host；设置后 provider `base_url` 必须命中 |
+| `INTERNAL_API_TOKEN` | 空 | 内部接口与 pipeline 领取任务；空则不注册内部路由 |
+| `COREKG_BASE_URL` / `INSGRAPH_BASE_URL` | 空 | MCP 工具代理地址 |
+| `LEGACY_ENDPOINTS` | 空（全开） | `Search,ListFile,UploadFile,CreateChat`；`none` 全关 |
+| `LEGACY_SUNSET` | `2027-06-30` | 旧接口 `Sunset` 头 |
+| `PARSE_LEASE_MS` | `1800000` | 解析任务租约 |
+| `JOB_QUEUES` | `parse_excel,source_sync,index,extract` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
+| `JOB_CONCURRENCY` | `2` | worker 并发 |
+| `MINERU_ENDPOINT` | 空 | 扫描件 OCR；空时只能解析 txt/md |
+| `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | 空 | 三项齐全且库空时初始化管理员 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空 | 留空只生成 trace id |
+| `METRICS_PORT` | `9464` | Prometheus 指标端口 |

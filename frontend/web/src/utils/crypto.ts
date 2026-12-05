@@ -28,7 +28,7 @@ export const aesEncrypt = (plaintext: string): string => {
 export const aesDecrypt = (ciphertext: string): string => {
   let actualCiphertext = ciphertext
   if (ciphertext.startsWith('keep-enc-')) {
-    actualCiphertext = ciphertext.substring(10)
+    actualCiphertext = ciphertext.substring('keep-enc-'.length)
   }
 
   // 解密数据

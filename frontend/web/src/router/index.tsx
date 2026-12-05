@@ -1,7 +1,8 @@
-import { lazy } from 'react'
+import { lazy, type ReactNode } from 'react'
 import { Outlet, createBrowserRouter, type RouteObject } from 'react-router-dom'
 import { adminRoutes } from '@/v3/router'
 import { FeatureGate } from '@/v3/FeatureGate'
+import type { FeatureKey } from '@/config/features'
 import AppLayout from '@/pages/app/layout'
 import EmbedLayout from '@/pages/embed/layout'
 import { LoginGlobalProvider } from '@/utils/useLoginGlobalData'
@@ -185,17 +186,23 @@ const AgentResources = withSuspense(
 )
 
 const Personnel = withSuspense(lazy(() => import('@/pages/personnel')))
+
+const gated = (feature: FeatureKey, element: ReactNode) => (
+  <FeatureGate feature={feature}>{element}</FeatureGate>
+)
+
 export const routeObjects: RouteObject[] = [
     // license页面需要登录
     {
       path: '/auth',
-      element: (
+      element: gated(
+        'license',
         <AuthRouter>
           <Auth />
-        </AuthRouter>
+        </AuthRouter>,
       ),
     },
-    { path: '/global-pilot', element: <Global /> },
+    { path: '/global-pilot', element: gated('globalPilot', <Global />) },
     { path: '/login', element: <Login /> },
     { path: '/cli/authorize', element: <CLIAuth /> },
     { path: '/register', element: <Register /> },
@@ -224,7 +231,7 @@ export const routeObjects: RouteObject[] = [
             { path: 'global', element: <GlobalHome /> },
             { path: 'search', element: <Search /> },
             { path: 'QA', element: <QA /> },
-            { path: 'announcement/:id?', element: <Announcement /> },
+            { path: 'announcement/:id?', element: gated('announcement', <Announcement />) },
             // {
             //   path: 'agents/:id',
             //   element: <AgentSettings />,
@@ -234,22 +241,31 @@ export const routeObjects: RouteObject[] = [
             //     { path: 'access', element: <AgentAccess /> },
             //   ],
             // },
-            { path: 'agents', element: <AgentResources /> },
-            { path: 'agents/resources', element: <AgentResources /> },
-            { path: 'agents/edit/:id', element: <AgentEdit /> },
-            { path: 'agents/detail/role/:id', element: <DetailRoleAgent /> },
+            { path: 'agents', element: gated('agents', <AgentResources />) },
+            {
+              path: 'agents/resources',
+              element: gated('agents', <AgentResources />),
+            },
+            {
+              path: 'agents/edit/:id',
+              element: gated('agents', <AgentEdit />),
+            },
+            {
+              path: 'agents/detail/role/:id',
+              element: gated('agents', <DetailRoleAgent />),
+            },
             {
               path: 'agents/detail/prompt/:id',
-              element: <DetailPromptAgent />,
+              element: gated('agents', <DetailPromptAgent />),
             },
             {
               // 工作流和指令型的用法一样
               path: 'agents/detail/workflow/:id',
-              element: <DetailPromptAgent workflow />,
+              element: gated('agents', <DetailPromptAgent workflow />),
             },
             {
               path: 'agents/detail/question/:id',
-              element: <DetailQuestionAgent />,
+              element: gated('agents', <DetailQuestionAgent />),
             },
             {
               path: 'docs',
@@ -295,15 +311,15 @@ export const routeObjects: RouteObject[] = [
                 },
                 {
                   path: 'cad/:id',
-                  element: <CADBaseDetail />,
+                  element: gated('cad', <CADBaseDetail />),
                 },
                 {
                   path: 'cad/:id/folder/:folderId',
-                  element: <CADBaseDetail />,
+                  element: gated('cad', <CADBaseDetail />),
                 },
                 {
                   path: 'cad/:id/file/:fileId',
-                  element: <CADDetailView />,
+                  element: gated('cad', <CADDetailView />),
                 },
                 {
                   path: 'qa/:id',
@@ -311,54 +327,44 @@ export const routeObjects: RouteObject[] = [
                 },
                 {
                   path: ':id/wordcloud',
-                  element: <WordCloudPage />,
+                  element: gated('wordCloud', <WordCloudPage />),
                 },
                 {
                   path: ':id/knowledge-graph',
-                  element: <WordCloudPage />,
+                  element: gated('mindMap', <WordCloudPage />),
                 },
               ],
             },
-            { path: 'studios', element: <Studios /> },
-            { path: 'apps', element: <ApplicationList /> },
-            { path: 'apps/create', element: <ApplicationCreate /> },
-            { path: 'apps/:id', element: <ApplicationDetail /> },
+            { path: 'studios', element: gated('studios', <Studios />) },
+            { path: 'apps', element: gated('applications', <ApplicationList />) },
+            {
+              path: 'apps/create',
+              element: gated('applications', <ApplicationCreate />),
+            },
+            {
+              path: 'apps/:id',
+              element: gated('applications', <ApplicationDetail />),
+            },
             {
               path: 'graph',
               children: [
                 {
                   index: true,
-                  element: (
-                    <FeatureGate flag="graph">
-                      <Graph />
-                    </FeatureGate>
-                  ),
+                  element: gated('graph', <Graph />),
                 },
                 {
                   children: [
                     {
                       path: 'detail',
-                      element: (
-                        <FeatureGate flag="graph">
-                          <GraphDetail />
-                        </FeatureGate>
-                      ),
+                      element: gated('graph', <GraphDetail />),
                     },
                     {
                       path: 'edit',
-                      element: (
-                        <FeatureGate flag="graph">
-                          <GraphEdit />
-                        </FeatureGate>
-                      ),
+                      element: gated('graph', <GraphEdit />),
                     },
                     {
                       path: 'search-relationship',
-                      element: (
-                        <FeatureGate flag="graph">
-                          <GraphSearchRelationship />
-                        </FeatureGate>
-                      ),
+                      element: gated('graph', <GraphSearchRelationship />),
                     },
                   ],
                 },
@@ -370,7 +376,7 @@ export const routeObjects: RouteObject[] = [
             },
             {
               path: 'project/:id/*',
-              element: <Project />,
+              element: gated('projects', <Project />),
             },
           ],
         },
@@ -379,10 +385,19 @@ export const routeObjects: RouteObject[] = [
           element: <SettingLayout />,
           errorElement: <ErrorPage />,
           children: [
-            { path: 'order-management', element: <OrderManagement /> },
-            { path: 'my-likes', element: <MyLikes /> },
-            { path: 'my-collections', element: <MyCollections /> },
-            { path: 'account-bindings', element: <AccountBindings /> },
+            {
+              path: 'order-management',
+              element: gated('orders', <OrderManagement />),
+            },
+            { path: 'my-likes', element: gated('likes', <MyLikes />) },
+            {
+              path: 'my-collections',
+              element: gated('collections', <MyCollections />),
+            },
+            {
+              path: 'account-bindings',
+              element: gated('accountBindings', <AccountBindings />),
+            },
             {
               path: 'model',
               element: <ModelSettings />,
@@ -409,29 +424,29 @@ export const routeObjects: RouteObject[] = [
             },
             {
               path: 'tag-group',
-              element: <TagGroupManagement />,
+              element: gated('tags', <TagGroupManagement />),
             },
             {
               path: 'tag',
-              element: <TagManagement />,
+              element: gated('tags', <TagManagement />),
             },
             {
               path: 'synonym',
-              element: <SynonymManagement />,
+              element: gated('synonyms', <SynonymManagement />),
             },
             {
               path: 'industry-term',
-              element: <IndustryTermManagement />,
+              element: gated('industryTerms', <IndustryTermManagement />),
             },
           ],
         },
       ],
     },
     // 联系售前页面：公开路由，无需登录，刷新不会触发全局认证接口
-    { path: '/version', element: <Version /> },
+    { path: '/version', element: gated('purchase', <Version />) },
     {
       path: 'invite',
-      element: <Invite />,
+      element: gated('invite', <Invite />),
       errorElement: <ErrorPage />,
     },
     {
@@ -441,35 +456,35 @@ export const routeObjects: RouteObject[] = [
       children: [
         {
           path: 'detail/role/:id',
-          element: <DetailRoleEmbed />,
+          element: gated('embed', <DetailRoleEmbed />),
         },
         {
           path: 'detail/prompt/:id',
-          element: <DetailPromptEmbed />,
+          element: gated('embed', <DetailPromptEmbed />),
         },
         {
           path: 'detail/workflow/:id',
-          element: <DetailPromptEmbed workflow />,
+          element: gated('embed', <DetailPromptEmbed workflow />),
         },
         {
           path: 'detail/question/:id',
-          element: <DetailQuestionEmbed />,
+          element: gated('embed', <DetailQuestionEmbed />),
         },
         {
           path: 'widget/role/:id',
-          element: <EmbedWidget />,
+          element: gated('embed', <EmbedWidget />),
         },
         {
           path: 'widget/prompt/:id',
-          element: <EmbedWidget />,
+          element: gated('embed', <EmbedWidget />),
         },
         {
           path: 'widget/workflow/:id',
-          element: <EmbedWidget workflow />,
+          element: gated('embed', <EmbedWidget workflow />),
         },
         {
           path: 'widget/question/:id',
-          element: <EmbedWidget />,
+          element: gated('embed', <EmbedWidget />),
         },
       ],
     },

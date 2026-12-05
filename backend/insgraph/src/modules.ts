@@ -1,6 +1,7 @@
 import type { ModuleDefinition } from "@corekg/framework";
 import { createCurationModule } from "@corekg/curation";
 import { createExtractionModule, createReviewCandidateStore } from "@corekg/extraction";
+import { createGatewayModule } from "@corekg/gateway";
 import {
   createAuthorizer,
   createPermissionModule,
@@ -21,6 +22,7 @@ import {
 // 图谱 API：权限与空间复用 tenancy / permission，业务只在 semantic。
 // 外部 provider 在 corekg 注入；这里只做鉴权与图谱路由。
 export const modules: readonly ModuleDefinition[] = [
+  createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createTenancyModule(),
   createPermissionModule(),
   createSemanticModule({
