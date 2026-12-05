@@ -75,4 +75,23 @@ describe("fake model HTTP", () => {
     assert.equal(data.choices[0].message.role, "assistant");
     assert.ok(data.choices[0].message.content.length > 0);
   });
+
+  it("answers an Excel prompt with a SELECT over the given table", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "只输出一条 PostgreSQL SELECT 语句" },
+          {
+            role: "user",
+            content: '表结构:\ncreate table excel_data_1 (row_no bigint, "c1" text);',
+          },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.match(data.choices[0].message.content, /^SELECT \* FROM excel_data_1 LIMIT 50;$/);
+  });
 });

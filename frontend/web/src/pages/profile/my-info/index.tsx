@@ -18,6 +18,7 @@ import UserIconUpdate from '@/assets/icons/userIcon-update.svg'
 import { LanguageSelector } from '@/components/languageSelector'
 import useLocalStore from '@/stores/local'
 import { useDeployConfig } from '@/utils/useDeployConfig'
+import { isFeatureEnabled } from '@/config/features'
 import backIcon from '../../../assets/icons/backIcon.svg'
 import myInformationBg from '../../../assets/icons/myInfomation-bg.svg'
 import userIconDefault from '../../../assets/icons/userIcon-default.svg'
@@ -371,14 +372,9 @@ const MyInfo = withBindWX(() => {
             {/* 个人信息 */}
             <div className='flex h-[50px] gap-[8px] md:gap-[12px] mb-[10px]'>
               <div
-                className={`w-[50px] h-[50px] flex-shrink-0 cursor-pointer ${styles.myInfoAvatar}`}
-                onClick={!avatarLoading ? handleAvatarClick : undefined}
+                className={`w-[50px] h-[50px] flex-shrink-0 ${styles.myInfoAvatar}`}
               >
-                {avatarLoading ? (
-                  <div className='w-full h-full flex items-center justify-center bg-gray-100 rounded-full'>
-                    <Spin size='small' />
-                  </div>
-                ) : personalData?.user_info?.avatar_url ? (
+                {personalData?.user_info?.avatar_url ? (
                   <img
                     src={personalData.user_info.avatar_url}
                     alt={t('profile.avatar')}
@@ -393,18 +389,6 @@ const MyInfo = withBindWX(() => {
                     />
                   </div>
                 )}
-                <div className={styles.myInfoAvatarMask}>
-                  <EditIcon className='text-[#E1E1E1]' />
-                </div>
-                {/* 隐藏的文件输入框 */}
-                <input
-                  type='file'
-                  ref={fileInputRef}
-                  accept='image/png, image/jpeg, image/gif'
-                  className='hidden'
-                  onChange={handleAvatarChange}
-                  disabled={avatarLoading}
-                />
               </div>
               <div className='flex-1 h-[100%] flex flex-col py-[4px] min-w-0'>
                 <div className='h-[22px] flex items-center gap-[8px] md:gap-[14px] leading-[22px] font-[500] mb-[4px]'>
@@ -470,6 +454,7 @@ const MyInfo = withBindWX(() => {
             >
               <Input
                 placeholder='请输入邮箱'
+                readOnly
                 className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[#d9d9d9] rounded-[6px] text-[#3C4149] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[#0C99FF]'
               />
             </Form.Item>
@@ -518,7 +503,7 @@ const MyInfo = withBindWX(() => {
                   readOnly
                   disabled={version === 'custom'}
                 />
-                {version !== 'custom' && (
+                {version !== 'custom' && isFeatureEnabled('accountBindings') && (
                   <span
                     className='absolute right-[9px] top-1/2 transform -translate-y-1/2 text-[#0C1F17] cursor-pointer text-[14px] md:text-[16px] font-[500] leading-[20px] md:leading-[24px] whitespace-nowrap'
                     onClick={() => {
@@ -534,7 +519,7 @@ const MyInfo = withBindWX(() => {
                 )}
               </div>
             </Form.Item>
-            {version === 'custom' ? null : (
+            {version === 'custom' || !isFeatureEnabled('accountBindings') ? null : (
               <Form.Item>
                 <WeChat
                   appId={appId}

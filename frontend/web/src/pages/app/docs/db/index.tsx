@@ -4,6 +4,7 @@ import { Button, Input, message } from 'antd'
 import { useCounter } from 'ahooks'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/utils'
+import { isFeatureEnabled } from '@/config/features'
 import {
   getKnowledgeBaseDetail,
   updateKnowledgeBaseName,
@@ -204,13 +205,15 @@ export default function FileExplorer() {
         />
         <div className='flex gap-2.5 mr-4 justify-end'>
           <SearchInput onSearch={setSearch} />
-          <ConfigBDBtn
-            forest_id={forest_id}
-            afterConfig={() => {
-              inc()
-              navigate(`/docs/db/${forest_id}`)
-            }}
-          />
+          {isFeatureEnabled('dbWrite') && (
+            <ConfigBDBtn
+              forest_id={forest_id}
+              afterConfig={() => {
+                inc()
+                navigate(`/docs/db/${forest_id}`)
+              }}
+            />
+          )}
         </div>
         <div className='flex-1 flex'>
           {(() => {

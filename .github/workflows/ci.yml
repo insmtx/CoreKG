@@ -9,7 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # Passage tests need pgvector; the stock image would make the
+        # migration skip the extension and fail the vector assertions.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_DB: corekg_v3_test
           POSTGRES_USER: corekg

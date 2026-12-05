@@ -7,7 +7,7 @@ import ChangeRuleIcon from '@/assets/icons/docs/change-rules.svg'
 import deleteIcon from '@/assets/icons/docs/delete.svg'
 import editIcon from '@/assets/icons/docs/edit.svg'
 import MarkdownPreview from '@/components/common/MarkdownPreview'
-import { useDeployConfig } from '@/utils/useDeployConfig'
+import { isFeatureEnabled } from '@/config/features'
 import { useFileDetailViewProject } from '../FileDetailView'
 import styles from './index.module.scss'
 
@@ -35,7 +35,6 @@ interface ProjectValue {
 export default function SegmentList() {
   const { t } = useTranslation('pages')
   const [searchParams, setSearchParams] = useSearchParams()
-  const { version, mode } = useDeployConfig()
   const listRef = useRef<HTMLDivElement>(null)
   const {
     segments,
@@ -85,12 +84,8 @@ export default function SegmentList() {
     }
   }, [activeChunkId, segments.length])
 
-  // 是否显示编辑和删除功能：仅在 本地环境、测试环境、custom 版本且 cimc 模式下显示（生产环境暂时不显示）
-  const isDevEnv = import.meta.env.MODE === 'development'
-  const isTestEnv = import.meta.env.MODE === 'test'
-  const isEnhancedMode =
-    isDevEnv || isTestEnv || (version === 'custom' && mode === 'cimc')
-  const showEditAndDelete = isEnhancedMode
+  // V3 分段编辑/删除与规则保存尚未接入，按功能开关隐藏入口。
+  const showEditAndDelete = isFeatureEnabled('chunkEdit')
 
   // 处理分段点击：更新URL的location参数，添加时间戳确保每次点击都能触发滚动
   const handleSegmentClick = (segment: FileSegment) => {
@@ -112,7 +107,7 @@ export default function SegmentList() {
     const isImageSegment = segmentType === 'image'
 
     if (isTableSegment) {
-      if (!isEnhancedMode) {
+      if (!showEditAndDelete) {
         return (
           <div className='max-h-[300px] overflow-y-auto custom-preview-scroll'>
             <MarkdownPreview
@@ -162,7 +157,7 @@ export default function SegmentList() {
               content={segment.content}
               className='text-[#1e1f28] text-base leading-[22px]'
               style={
-                isEnhancedMode
+                showEditAndDelete
                   ? { backgroundColor: 'transparent', padding: 0 }
                   : {}
               }
@@ -179,7 +174,7 @@ export default function SegmentList() {
           content={segment.content}
           className='text-[#1e1f28] text-base leading-[22px]'
           style={
-            isEnhancedMode ? { backgroundColor: 'transparent', padding: 0 } : {}
+            showEditAndDelete ? { backgroundColor: 'transparent', padding: 0 } : {}
           }
         />
       </div>
@@ -192,16 +187,18 @@ export default function SegmentList() {
         <div className='text-[14px] font-[500] text-[#3C4149]'>
           分段数：{segmentTotal}
         </div>
-        <Button
-          type='text'
-          onClick={handleConfiguration}
-          className='flex items-center gap-1 px-2.5 py-2 bg-[#F5F5F5] rounded-[6px] hover:bg-[#F5F5F5] text-[#0C1F17] text-sm font-medium'
-        >
-          <span>
-            <img src={ChangeRuleIcon} alt='change rule' className='w-4 h-4' />
-          </span>
-          {t('app.docs.fileDetail.editRules')}
-        </Button>
+        {showEditAndDelete && (
+          <Button
+            type='text'
+            onClick={handleConfiguration}
+            className='flex items-center gap-1 px-2.5 py-2 bg-[#F5F5F5] rounded-[6px] hover:bg-[#F5F5F5] text-[#0C1F17] text-sm font-medium'
+          >
+            <span>
+              <img src={ChangeRuleIcon} alt='change rule' className='w-4 h-4' />
+            </span>
+            {t('app.docs.fileDetail.editRules')}
+          </Button>
+        )}
       </div>
       <div className='space-y-3 h-full custom-preview-scroll pr-1'>
         {segments.map((segment, index) => {
@@ -231,7 +228,7 @@ export default function SegmentList() {
               <div
                 className={cn(
                   'border relative rounded-md px-2.5 py-[5px] w-full cursor-pointer transition-all duration-200',
-                  isEnhancedMode
+                  showEditAndDelete
                     ? {
                         // 选中或悬浮状态：#CC5DE84D 背景 + #CC5DE8 边框
                         'bg-[#CC5DE84D] border-[#CC5DE8] shadow-[0_0_8px_rgba(204,93,232,0.2)] z-10':

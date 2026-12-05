@@ -189,6 +189,19 @@ describe('chat commands', () => {
     expect(messages.Data[0]._source.answer).toBe('回答')
   })
 
+  it('resumes an old answer with an empty stream instead of failing', async () => {
+    const { fn } = stubFetch([])
+
+    const result = (await send('chat.ChatGetMessage', {
+      question_id: numericId('msg_q'),
+    })) as any
+
+    expect(result.body).toBeInstanceOf(ReadableStream)
+    const text = await new Response(result.body).text()
+    expect(text.trim().split('\n').at(-1)).toBe('{}')
+    expect(fn).not.toHaveBeenCalled()
+  })
+
   it('rejects unknown agent commands', async () => {
     await expect(send('agent.Unknown', {})).rejects.toBeInstanceOf(UnsupportedCommandError)
   })

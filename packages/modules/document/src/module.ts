@@ -6,10 +6,13 @@ import {
   type ObjectStoragePort,
 } from "@corekg/framework";
 import { DocumentService } from "./application/document-service.js";
+import { QaPairService } from "./application/qa-pair-service.js";
 import type { ParseEnqueuer } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
+import { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
 import { registerExcelRoutes } from "./interfaces/excel.routes.js";
+import { registerQaPairRoutes } from "./interfaces/qa-pair.routes.js";
 import {
   registerDocumentRoutes,
   type AuthorizerLike,
@@ -81,6 +84,15 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
       registerExcelRoutes(app, {
         service,
         sheets: new PostgresExcelRepository(context.db),
+        authenticator,
+        spaces,
+        authorizer,
+      });
+      registerQaPairRoutes(app, {
+        service: new QaPairService({
+          db: context.db,
+          repository: new PostgresQaPairRepository(context.db),
+        }),
         authenticator,
         spaces,
         authorizer,

@@ -4,6 +4,7 @@ import { Breadcrumb, Button, Modal, Select, Skeleton, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { cn, useOpen } from '@/utils'
+import { isFeatureEnabled } from '@/config/features'
 import { getBindCompanyKeyWithPermSet } from '@/api/perm'
 import SeparatorIcon from '@/assets/separator.svg?react'
 import { PersonnelTree } from '@/components/PersonnelTree'
@@ -160,7 +161,7 @@ const PersonnelInner: FC<Style> = (props) => {
                 ]}
               />
             </span>
-            {deployVersion !== 'custom' ? (
+            {deployVersion !== 'custom' && isFeatureEnabled('invite') ? (
               <Button
                 onClick={() => {
                   if (isQuotaLimited) {
@@ -212,64 +213,66 @@ const PersonnelInner: FC<Style> = (props) => {
         initialValues={inviteStepData}
       />
       {/* 权限选择弹窗 */}
-      <PermModal
-        key={permKey}
-        open={permOpen}
-        title='邀请成员'
-        cancelText='上一步'
-        onCancel={() => {
-          togPerm()
-          togInviteStep()
-        }}
-        onSuccess={() => {
-          // 提交成功后只关闭权限选择弹窗，不打开第一个弹窗
-          togPerm()
-        }}
-        onSubmit={async (val) => {
-          if (!inviteStepData) return
-          const { key } = await getBindCompanyKeyWithPermSet({
-            perm_set: {
-              chatPs: val.chatPs.map((item) => {
-                const {
-                  use_perm,
-                  manage_perm,
-                  agent: { ID },
-                } = item
-                return {
-                  use_perm,
-                  manage_perm,
-                  agent: { ID },
-                  act_option: 'update',
-                }
-              }),
-              forestPs: val.forestPs.map((item) => {
-                const {
-                  use_perm,
-                  manage_perm,
-                  forest: { ID },
-                } = item
-                return {
-                  use_perm,
-                  manage_perm,
-                  forest: { ID },
-                  act_option: 'update',
-                }
-              }),
-            },
-            count: 1,
-            invitation_role: inviteStepData.role,
-            department_ids: inviteStepData.departmentIds.map((id) =>
-              Number(id),
-            ),
-            issuer: 'yygu',
-          })
-          // 刷新版本信息
-          refreshVersion()
-          const url = `${location.origin}/invite?key=${encodeURIComponent(key)}`
-          setUrl(url)
-          setInviteStepData(undefined)
-        }}
-      />
+      {isFeatureEnabled('invite') && (
+        <PermModal
+          key={permKey}
+          open={permOpen}
+          title='邀请成员'
+          cancelText='上一步'
+          onCancel={() => {
+            togPerm()
+            togInviteStep()
+          }}
+          onSuccess={() => {
+            // 提交成功后只关闭权限选择弹窗，不打开第一个弹窗
+            togPerm()
+          }}
+          onSubmit={async (val) => {
+            if (!inviteStepData) return
+            const { key } = await getBindCompanyKeyWithPermSet({
+              perm_set: {
+                chatPs: val.chatPs.map((item) => {
+                  const {
+                    use_perm,
+                    manage_perm,
+                    agent: { ID },
+                  } = item
+                  return {
+                    use_perm,
+                    manage_perm,
+                    agent: { ID },
+                    act_option: 'update',
+                  }
+                }),
+                forestPs: val.forestPs.map((item) => {
+                  const {
+                    use_perm,
+                    manage_perm,
+                    forest: { ID },
+                  } = item
+                  return {
+                    use_perm,
+                    manage_perm,
+                    forest: { ID },
+                    act_option: 'update',
+                  }
+                }),
+              },
+              count: 1,
+              invitation_role: inviteStepData.role,
+              department_ids: inviteStepData.departmentIds.map((id) =>
+                Number(id),
+              ),
+              issuer: 'yygu',
+            })
+            // 刷新版本信息
+            refreshVersion()
+            const url = `${location.origin}/invite?key=${encodeURIComponent(key)}`
+            setUrl(url)
+            setInviteStepData(undefined)
+          }}
+        />
+      )}
       <InviteUrlModal url={inviteUrl} onClose={() => setUrl('')} />
       <EmployeeDrawer
         key={drawerKey}

@@ -1,0 +1,25 @@
+name: corekg-v3
+
+# Demo overlay: one offline OpenAI-compatible model, no external credentials.
+# Run through `make demo`, which also waits for the stack and seeds the model.
+services:
+  fake-model:
+    image: ${FAKE_MODEL_IMAGE:-node:24-alpine}
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "fake-model.mjs"]
+    environment:
+      PORT: "8080"
+      FAKE_MODEL_DIMENSIONS: ${FAKE_MODEL_DIMENSIONS:-1024}
+    volumes:
+      - ./fake-model.mjs:/app/fake-model.mjs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  corekg:
+    depends_on:
+      fake-model:
+        condition: service_healthy

@@ -82,9 +82,10 @@ export function createFakeModelServer(options = {}) {
         return;
       }
       if (url === "/v1/chat/completions") {
-        const tokens = CHAT_REPLY.length;
+        const content = replyFor(body.messages);
+        const tokens = content.length;
         if (body.stream === true) {
-          streamChat(response, tokens);
+          streamChat(response, content, tokens);
           return;
         }
         sendJson(response, 200, {
@@ -94,7 +95,7 @@ export function createFakeModelServer(options = {}) {
           choices: [
             {
               index: 0,
-              message: { role: "assistant", content: CHAT_REPLY },
+              message: { role: "assistant", content },
               finish_reason: "stop",
             },
           ],
@@ -107,13 +108,27 @@ export function createFakeModelServer(options = {}) {
   });
 }
 
-function streamChat(response, tokens) {
+/** The Excel QA prompt asks for one SELECT; answer with a valid one for the demo. */
+function replyFor(messages) {
+  const text = Array.isArray(messages)
+    ? messages.map((message) => String(message?.content ?? "")).join("\n")
+    : "";
+  if (text.includes("只输出一条 PostgreSQL SELECT")) {
+    const table = /create table\s+("?[A-Za-z0-9_]+"?)/i.exec(text)?.[1];
+    if (table !== undefined) {
+      return `SELECT * FROM ${table} LIMIT 50;`;
+    }
+  }
+  return CHAT_REPLY;
+}
+
+function streamChat(response, content, tokens) {
   response.writeHead(200, {
     "content-type": "text/event-stream; charset=utf-8",
     "cache-control": "no-cache",
     connection: "keep-alive",
   });
-  const pieces = [...CHAT_REPLY];
+  const pieces = [...content];
   let index = 0;
   const timer = setInterval(() => {
     if (index < pieces.length) {

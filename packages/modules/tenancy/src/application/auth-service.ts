@@ -4,7 +4,7 @@ import { hashToken, LOGIN_WAY } from "../domain/auth.js";
 import type { LoginWay, Principal } from "../domain/auth.js";
 import type { User, UserIdentification } from "../domain/identity.js";
 import type { LoginSetting } from "../domain/login-setting.js";
-import type { Organization } from "../domain/organization.js";
+import type { Organization, SysRole } from "../domain/organization.js";
 import type { EmailSender, SmsSender } from "./external-ports.js";
 import type {
   ChangePasswordInput,
@@ -52,6 +52,7 @@ export interface AuthDeps {
 interface Membership {
   uin: UserIdentification;
   org: Organization;
+  sysRole: SysRole;
 }
 
 type BooleanLoginField = "isEnablePassword" | "isEnableEmail" | "isEnablePhone";
@@ -185,9 +186,20 @@ export class AuthService {
     return {
       user: toUserDto(user),
       org: toOrgDto(org),
-      uin: toUinDto(uin, org),
+      uin: toUinDto(uin, org, principal.sysRole ?? "sys_employee"),
       roles: principal.sysRole === undefined ? [] : [principal.sysRole],
     };
+  }
+
+  async updateProfile(
+    principal: Principal,
+    input: { displayName?: string; avatarUrl?: string; bio?: string },
+  ): Promise<User> {
+    return this.deps.identity.updateUserProfile(principal.userId, {
+      ...(input.displayName === undefined ? {} : { displayName: input.displayName }),
+      ...(input.avatarUrl === undefined ? {} : { avatarUrl: input.avatarUrl }),
+      ...(input.bio === undefined ? {} : { bio: input.bio }),
+    });
   }
 
   async logout(): Promise<void> {
@@ -289,7 +301,7 @@ export class AuthService {
 
   async listUins(principal: Principal): Promise<UinDto[]> {
     const memberships = await this.resolveMemberships(principal.userId);
-    return memberships.map(({ uin, org }) => toUinDto(uin, org));
+    return memberships.map(({ uin, org, sysRole }) => toUinDto(uin, org, sysRole));
   }
 
   private async loginWithCode(
@@ -380,7 +392,7 @@ export class AuthService {
         status: "choose_uin",
         userId: user.publicId,
         refreshToken: await this.issueRefreshToken(user.id),
-        uins: memberships.map(({ uin, org }) => toUinDto(uin, org)),
+        uins: memberships.map(({ uin, org, sysRole }) => toUinDto(uin, org, sysRole)),
       };
     }
 
@@ -433,7 +445,7 @@ export class AuthService {
     if (org === undefined || org.status !== "active") {
       return undefined;
     }
-    return { uin, org };
+    return { uin, org, sysRole: employee.sysRole };
   }
 
   async provisionAccount(input: {
@@ -474,7 +486,7 @@ export class AuthService {
         uinId: company.id,
         sysRole: "sys_admin",
       });
-      return { user, membership: { uin: company, org } };
+      return { user, membership: { uin: company, org, sysRole: "sys_admin" } };
     });
   }
 
@@ -572,7 +584,7 @@ function successResult(
     status: "success",
     ...tokens,
     user: toUserDto(account.user),
-    uin: toUinDto(account.membership.uin, account.membership.org),
+    uin: toUinDto(account.membership.uin, account.membership.org, account.membership.sysRole),
     org: toOrgDto(account.membership.org),
   };
 }
@@ -607,13 +619,18 @@ function toOrgDto(org: Organization): OrgDto {
   return { id: org.publicId, name: org.name };
 }
 
-function toUinDto(uin: UserIdentification, org: Organization | undefined): UinDto {
+function toUinDto(
+  uin: UserIdentification,
+  org: Organization | undefined,
+  role: SysRole,
+): UinDto {
   return {
     id: uin.publicId,
     orgId: org?.publicId ?? null,
     name: uin.name,
     subjectType: uin.subjectType,
     issuer: uin.issuer,
+    role,
     lastLoginAt: uin.lastLoginAt,
   };
 }

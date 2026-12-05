@@ -203,4 +203,13 @@ describe('knowledge base commands', () => {
       UnsupportedCommandError,
     )
   })
+
+  it('answers the sidebar default-project lookup without a backend call', async () => {
+    const calls = stubFetch([])
+    await expect(send('forest.GetDefaultProject', {})).resolves.toEqual({
+      file: { project_id: 0 },
+      agent: { project_id: 0 },
+    })
+    expect(calls).toHaveLength(0)
+  })
 })

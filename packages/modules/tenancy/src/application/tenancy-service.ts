@@ -1,6 +1,7 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { Organization, Principal, Space, SpaceType, User, Workspace } from "../domain/tenancy.js";
+import { requireSysAdmin } from "./admin-policy.js";
 import type { TenancyRepository } from "./ports.js";
 
 export interface Whoami {
@@ -31,6 +32,15 @@ export class TenancyService {
     }
     // Roles arrive with the permission module (task 4); v1 has none yet.
     return { user, org, roles: [], spaces };
+  }
+
+  async renameOrganization(principal: Principal, name: string): Promise<Organization> {
+    requireSysAdmin(principal);
+    const org = await this.repo.renameOrganization(principal.orgId, name);
+    if (org === undefined) {
+      throw new AppError("not_found", 404, "organization not found");
+    }
+    return org;
   }
 
   listWorkspaces(orgId: Id): Promise<Workspace[]> {

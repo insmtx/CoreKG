@@ -32,6 +32,7 @@ export type FeatureKey =
   | 'qa'
   | 'excel'
   | 'db'
+  | 'dbWrite'
   | 'settings'
   | 'models'
   | 'members'
@@ -39,6 +40,7 @@ export type FeatureKey =
   | 'history'
   | 'feedback'
   | 'favorites'
+  | 'polish'
 
 /** Kept for callers that used the graph-product name. */
 export type FeatureFlag = FeatureKey
@@ -78,6 +80,7 @@ export const features: Record<FeatureKey, boolean> = {
   qa: true,
   excel: true,
   db: true,
+  dbWrite: false,
   settings: true,
   models: true,
   members: true,
@@ -85,6 +88,7 @@ export const features: Record<FeatureKey, boolean> = {
   history: true,
   feedback: true,
   favorites: true,
+  polish: false,
 }
 
 /** Deployment config.js may override any flag through `window.__FEATURES`. */

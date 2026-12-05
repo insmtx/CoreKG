@@ -47,6 +47,26 @@ interface VersionDto {
   created_at: string
 }
 
+interface QaPairDto {
+  id: string
+  question: string
+  answer: string
+  source_from: string
+  enabled: boolean
+  created_at: string
+  updated_at: string
+  sub_questions: Array<{ id: string; question: string; created_at: string }>
+}
+
+interface PassageDto {
+  public_id: string
+  section_no: number
+  content: string
+  content_type: string
+  page_start: number | null
+  page_end: number | null
+}
+
 const PAGE_SIZE = 100
 
 async function fetchSpace(publicId: string): Promise<SpaceDto> {
@@ -64,16 +84,52 @@ async function fetchDocument(publicId: string): Promise<{ document: DocumentDto;
   )
 }
 
+/** Reads every passage of the current version; 4000 is the UI's practical cap. */
+async function passagesOf(documentPublicId: string): Promise<PassageDto[]> {
+  const items: PassageDto[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < 20; page += 1) {
+    const query = new URLSearchParams({ limit: '200' })
+    if (cursor !== null) {
+      query.set('cursor', cursor)
+    }
+    const body = await rest<{ items: PassageDto[]; next_cursor: string | null }>(
+      'GET',
+      `/v3/documents/${encodeURIComponent(documentPublicId)}/passages?${query.toString()}`,
+    )
+    items.push(...body.items)
+    cursor = body.next_cursor
+    if (cursor === null) {
+      break
+    }
+  }
+  return items
+}
+
+async function documentIdOfFile(fileId: number): Promise<string | undefined> {
+  if (fileId <= 0) {
+    return undefined
+  }
+  const node = await fetchNode(publicIdOf(fileId))
+  return node.document_id ?? undefined
+}
+
 /** A space is a V2 knowledge base; V2 derives `forest_type` from the data source. */
 function spaceOf(space: SpaceDto): Record<string, unknown> {
   const dataSourceType = space.data_source_type ?? 'standard'
+  const forestType =
+    dataSourceType === 'standard'
+      ? 'file'
+      : dataSourceType === 'qa'
+        ? 'qa'
+        : 'data'
   return {
     ID: numericId(space.id),
     id: numericId(space.id),
     name: space.name,
     description: space.description,
     is_admin: true,
-    forest_type: dataSourceType === 'standard' ? 'file' : 'data',
+    forest_type: forestType,
     file_count: 0,
     total_size: 0,
     data_source_type: dataSourceType,
@@ -166,13 +222,14 @@ const createForest = async (data: any) => {
     throw new UnsupportedCommandError('forest.CreateForest: private scope')
   }
   const workspace = await ensureDefaultWorkspace()
+  const isQa = data?.forest_type === 'qa'
   const space = await rest<SpaceDto>('POST', '/v3/spaces', {
     workspace,
     name: data?.name,
     type: 'team',
     description: data?.description ?? '',
-    data_source_type: data?.data_source_type ?? 'standard',
-    data_source_subtype: data?.data_source_subtype ?? 'standard',
+    data_source_type: isQa ? 'qa' : (data?.data_source_type ?? 'standard'),
+    data_source_subtype: isQa ? 'standard' : (data?.data_source_subtype ?? 'standard'),
   })
   const id = numericId(space.id)
   return { ID: id, forest_id: id }
@@ -180,7 +237,15 @@ const createForest = async (data: any) => {
 
 const getForest = async (data: any) => {
   const space = await fetchSpace(publicIdOf(idOf(data?.id)))
-  return { data: spaceOf(space), graph_info: undefined }
+  const info = spaceOf(space)
+  if (info.forest_type === 'qa') {
+    const page = await rest<{ total: number }>(
+      'GET',
+      `/v3/qa-pairs?space_id=${encodeURIComponent(space.id)}&limit=1`,
+    )
+    info.file_count = page.total
+  }
+  return { data: info, graph_info: undefined }
 }
 
 const updateForest = async (data: any) => {
@@ -331,6 +396,170 @@ const previewFile = async (data: any) => {
 
 const listParseHistory = async () => ({ Data: [] })
 
+/** V2 `kesearch.ListFileChunk` shape, sourced from the version's passages. */
+const listFileChunks = async (data: any) => {
+  const fileId = idOf(data?.file_id ?? data?.forest_file_id)
+  const documentPublicId = await documentIdOfFile(fileId)
+  if (documentPublicId === undefined) {
+    return { chunks: [], total: 0 }
+  }
+  const items = await passagesOf(documentPublicId)
+  const chunks = items.map((passage) => ({
+    _id: passage.public_id,
+    _source: {
+      sequence: passage.section_no,
+      description: passage.content,
+      type:
+        passage.content_type === 'table'
+          ? 'table'
+          : passage.content_type === 'figure'
+            ? 'image'
+            : 'chunk',
+      table: passage.content_type === 'table' ? passage.content : '',
+      chunk_size: passage.content.length,
+      location:
+        passage.page_start === null
+          ? undefined
+          : {
+              page: passage.page_start,
+              page_end: passage.page_end ?? passage.page_start,
+            },
+    },
+  }))
+  return { chunks, total: chunks.length }
+}
+
+const getDocContent = async (data: any) => {
+  const documentPublicId = await documentIdOfFile(idOf(data?.file_id))
+  if (documentPublicId === undefined) {
+    return { status: 'success', content: '' }
+  }
+  const items = await passagesOf(documentPublicId)
+  return {
+    status: 'success',
+    content: items.map((item) => item.content).join('\n\n'),
+  }
+}
+
+// V3 has no per-file QA project; the sidebar only uses this to hide those groups.
+const defaultProject = async () => ({
+  file: { project_id: 0 },
+  agent: { project_id: 0 },
+})
+
+function qaPairOf(pair: QaPairDto): Record<string, unknown> {
+  return {
+    main: {
+      id: String(numericId(pair.id)),
+      qa_question: pair.question,
+      qa_answer: pair.answer,
+      created_at: pair.created_at,
+      updated_at: pair.updated_at,
+      type: 'FQA',
+      uin: 0,
+      company_id: 0,
+      qa_answer_id: pair.id,
+      source_from: pair.source_from,
+      enable: pair.enabled ? 1 : -1,
+    },
+    child: pair.sub_questions.map((child) => ({
+      id: String(numericId(child.id)),
+      question: child.question,
+      created_at: child.created_at,
+      is_deleted: false,
+    })),
+  }
+}
+
+const listQaPairs = async (data: any) => {
+  const spacePublicId = publicIdOf(idOf(data?.forest_id))
+  const filters: Array<{ field: string; value: string[] }> = data?.filters ?? []
+  const keyword = filters.find((item) => item.field === 'qa_question')?.value?.[0]?.trim()
+  const query = new URLSearchParams({
+    space_id: spacePublicId,
+    offset: String(Math.max(idOf(data?.offset), 0)),
+    limit: String(idOf(data?.limit) || PAGE_SIZE),
+  })
+  if (keyword) {
+    query.set('q', keyword)
+  }
+  const body = await rest<{ items: QaPairDto[]; total: number }>(
+    'GET',
+    `/v3/qa-pairs?${query.toString()}`,
+  )
+  return { data: body.items.map(qaPairOf), total: body.total }
+}
+
+const createQaPair = async (data: any) => {
+  const pair = await rest<QaPairDto>('POST', '/v3/qa-pairs', {
+    space_id: publicIdOf(idOf(data?.forest_id)),
+    question: data?.question,
+    answer: data?.answer,
+    sub_questions: data?.sub_question ?? [],
+  })
+  return { ID: numericId(pair.id) }
+}
+
+const modifyQaPair = async (data: any) => {
+  const main = data?.main ?? {}
+  const child = (data?.child ?? []).map((item: any) => ({
+    ...(item?.id === undefined ? {} : { id: publicIdOf(idOf(item.id)) }),
+    question: item?.question ?? '',
+    deleted: item?.is_deleted === true,
+  }))
+  await rest('PATCH', `/v3/qa-pairs/${encodeURIComponent(publicIdOf(idOf(main.id)))}`, {
+    question: main.qa_question,
+    answer: main.qa_answer,
+    sub_questions: child,
+  })
+  return {}
+}
+
+const deleteQaPairs = async (data: any) => {
+  const ids: string[] = Array.isArray(data?.question_ids) ? data.question_ids : []
+  for (const id of ids) {
+    await rest('DELETE', `/v3/qa-pairs/${encodeURIComponent(publicIdOf(idOf(id)))}`)
+  }
+  return {}
+}
+
+const uploadQaPairs = async (form: FormData) => {
+  const file = form.get('file')
+  if (!(file instanceof File)) {
+    throw new Error('file is required')
+  }
+  const out = new FormData()
+  out.append('space_id', publicIdOf(idOf(form.get('forest_id'))))
+  out.append('file', file)
+  const result = await uploadWithProgress<{
+    items: Array<{ question: string; answer: string }>
+    total: number
+  }>('/v3/qa-pairs/import', out)
+  return { qa_list: result.items, valid_lines: result.total }
+}
+
+const commitQaPairs = async (data: any) => {
+  await rest('POST', '/v3/qa-pairs/bulk', {
+    space_id: publicIdOf(idOf(data?.forest_id)),
+    items: data?.qa_list ?? [],
+  })
+  return {}
+}
+
+const setResourceEnable = async (data: any) => {
+  const enabled = Number(data?.enable) === 1
+  if (data?.resource_type !== 'qa_pair') {
+    throw new UnsupportedCommandError(`forest.SetResourceEnable: ${data?.resource_type}`)
+  }
+  const ids: string[] = (data?.resource_ids ?? []).map((id: any) => publicIdOf(idOf(id)))
+  await rest('POST', '/v3/qa-pairs/enabled', {
+    space_id: publicIdOf(idOf(data?.forest_id)),
+    ids,
+    enabled,
+  })
+  return {}
+}
+
 const uploadFile = async (form: FormData, config?: any) => {
   const spaceId = idOf(form.get('forest_id'))
   const parentId = idOf(form.get('parent_id'))
@@ -372,17 +601,25 @@ export const docsCommands = {
   'forest.GetFileInfo': getFileInfo,
   'forest.PreviewFileByURL': previewFile,
   'forest.ListParseHistory': listParseHistory,
+  'forest.ListQAPair': listQaPairs,
+  'forest.CreateQAPair': createQaPair,
+  'forest.ModifyQAPair': modifyQaPair,
+  'forest.DeleteQAPair': deleteQaPairs,
+  'forest.UploadQAPair': uploadQaPairs,
+  'forest.CommitQAPair': commitQaPairs,
+  'forest.SetResourceEnable': setResourceEnable,
   'forest.UploadFile': uploadFile,
   'forest.PreUploadFile': async () => ({ need_upload: true }),
   'forest.UploadFileCallBack': empty,
   'forest.RenewUploadUrl': empty,
   'forest.AbortUpload': empty,
-  'forest.GetContent': async () => ({ status: 'success', content: '' }),
+  'forest.GetContent': getDocContent,
+  'forest.GetDefaultProject': defaultProject,
   'forest.GetAnalysis': async () => ({ status: 'success', analysis: '' }),
   'forest.GetMindMap': async () => ({ status: 'success', mind_map: '{}' }),
   'forest.GetForestWordCloud': async () => ({ nodes: [], links: [] }),
   'forest.GetForestWordCloudGraph': async () => ({ nodes: [], links: [] }),
   'forest.GetNodesByID': async () => ({ nodes: [], links: [] }),
   'forest.GetHotWords': async () => [],
-  'kesearch.ListFileChunk': async () => ({ chunks: [] }),
+  'kesearch.ListFileChunk': listFileChunks,
 }

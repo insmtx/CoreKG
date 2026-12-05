@@ -25,6 +25,12 @@ export function registerTenancyRoutes(
     };
   });
 
+  app.patch("/v3/organization", { preHandler: authenticate }, async (request) => {
+    const body = requireObject(request.body);
+    const org = await service.renameOrganization(principalOf(request), requireName(body));
+    return { id: org.publicId, name: org.name, logo: "" };
+  });
+
   app.get("/v3/workspaces", { preHandler: authenticate }, async (request) => {
     const items = await service.listWorkspaces(principalOf(request).orgId);
     return { items: items.map(workspaceDto), nextCursor: null };
