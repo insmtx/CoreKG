@@ -80,7 +80,7 @@ export const features: Record<FeatureKey, boolean> = {
   qa: true,
   excel: true,
   db: true,
-  dbWrite: false,
+  dbWrite: true,
   settings: true,
   models: true,
   members: true,

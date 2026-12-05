@@ -205,7 +205,7 @@ export default function FileExplorer() {
         />
         <div className='flex gap-2.5 mr-4 justify-end'>
           <SearchInput onSearch={setSearch} />
-          {isFeatureEnabled('dbWrite') && (
+          {isAdmin && isFeatureEnabled('dbWrite') && (
             <ConfigBDBtn
               forest_id={forest_id}
               afterConfig={() => {

@@ -36,7 +36,11 @@ describe("source db browser routes", () => {
     readArgs = [];
     const connector: SourceConnector = {
       type: "database",
-      validateConfig: () => {},
+      validateConfig: (config) => {
+        if ((config as { bad?: boolean }).bad === true) {
+          throw new Error("bad_config");
+        }
+      },
       list: async () => ({ items: [], nextCursor: null, exhausted: true }),
       fetch: async () => ({ bytes: Buffer.from(""), mime: "text/plain" }),
       listTables: () => [{ name: "orders", primaryKey: "id", columns: ["id", "name"] }],
@@ -132,5 +136,33 @@ describe("source db browser routes", () => {
   it("returns 404 for an unknown source", async () => {
     const response = await app.inject({ method: "GET", url: "/v3/sources/nope/db/tables" });
     expect(response.statusCode).toBe(404);
+  });
+
+  it("validates an unsaved database config with a one-row read", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/sources/db/test",
+      payload: {
+        space_id: "space1",
+        config: { dsn_ref: "SOURCE_TEST", schema: "public" },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ connection_status: "valid", failure_reason: "" });
+    expect(readArgs.at(-1)).toEqual({ table: "orders", offset: 0, limit: 1 });
+    expect(authorized).toContain("write:space:2");
+  });
+
+  it("reports an invalid config without failing the request", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/sources/db/test",
+      payload: { space_id: "space1", config: { bad: true } },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      connection_status: "invalid",
+      failure_reason: "bad_config",
+    });
   });
 });
