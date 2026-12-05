@@ -49,6 +49,7 @@ export interface TenancyRepository {
   archiveSpaceById(orgId: Id, spaceId: Id): Promise<boolean>;
   hasOrganizations(): Promise<boolean>;
   createOrganization(name: string): Promise<Organization>;
+  renameOrganization(orgId: Id, name: string): Promise<Organization | undefined>;
   createUser(orgId: Id, email: string): Promise<User>;
   createApiKey(input: {
     orgId: Id;

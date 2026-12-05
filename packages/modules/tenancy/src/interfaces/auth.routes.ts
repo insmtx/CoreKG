@@ -174,6 +174,19 @@ export function registerAuthRoutes(app: AppServer, deps: AuthRouteDeps): void {
     };
   });
 
+  app.patch("/v3/auth/me", { preHandler: authenticate }, async (request) => {
+    const body = requireObject(request.body);
+    const name = optionalString(body, "name");
+    const avatarUrl = optionalString(body, "avatar_url");
+    const bio = optionalString(body, "bio");
+    const user = await deps.accounts.updateProfile(principalOf(request), {
+      ...(name === undefined ? {} : { displayName: name }),
+      ...(avatarUrl === undefined ? {} : { avatarUrl }),
+      ...(bio === undefined ? {} : { bio }),
+    });
+    return { user };
+  });
+
   app.post("/v3/auth/logout", { preHandler: authenticate }, async (_request, reply) => {
     await deps.accounts.logout();
     return reply.status(204).send();

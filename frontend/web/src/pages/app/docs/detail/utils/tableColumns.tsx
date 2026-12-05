@@ -14,6 +14,7 @@ import { MoreOutlined, TagOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
 import { retryParse } from '@/api/knowledge'
+import { isFeatureEnabled } from '@/config/features'
 import DeleteIcon from '@/assets/icons/docs/delete-file.svg?react'
 import EditIcon from '@/assets/icons/docs/edit-file.svg?react'
 import PermissionIcon from '@/assets/icons/docs/permission-icon.svg?react'
@@ -276,7 +277,8 @@ export const getColumns = ({
               )}
               <Tooltip title='点击重试'>
                 {record.file_status === 'fail' &&
-                  knowledgeBaseType !== 'excel' && (
+                  knowledgeBaseType !== 'excel' &&
+                  isFeatureEnabled('parseRetry') && (
                     <RefreshIcon
                       className='ml-2 cursor-pointer'
                       onClick={async (e) => {

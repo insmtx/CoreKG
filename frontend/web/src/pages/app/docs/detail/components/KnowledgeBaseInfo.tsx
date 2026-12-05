@@ -5,6 +5,7 @@ import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
 import { match } from 'ts-pattern'
 import { cn, hasModulePermission } from '@/utils'
+import { isFeatureEnabled } from '@/config/features'
 import {
   getKnowledgeBaseDetail,
   updateKnowledgeBaseName,
@@ -270,7 +271,7 @@ export default function KnowledgeBaseInfo({
                 </Button>
               )}
 
-              {isAdmin && (
+              {isAdmin && isFeatureEnabled('kbPermissions') && (
                 <Button
                   type='text'
                   className=' flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[#0C1F17] hover:text-[#0C99FF] group'

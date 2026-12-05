@@ -8,7 +8,7 @@ import {
   updateResourceEnable,
 } from '@/api/knowledge'
 import TableWithPagination from '@/components/common/TableWithPagination'
-import { useDeployConfig } from '@/utils/useDeployConfig'
+import { isFeatureEnabled } from '@/config/features'
 // 导入自定义hooks
 import {
   // 文件上传
@@ -67,24 +67,10 @@ export default function FileExplorer({ isRootLevel }: FileExplorerProps) {
   const { id, folderId } = useParams<{ id: string; folderId: string }>()
   const navigate = useNavigate()
   const { t } = useTranslation('pages')
-  const { version, mode } = useDeployConfig()
 
-  // 是否显示文件权限功能：本地环境、测试环境、生产环境、或 custom+cimc/h3c 模式
-  const isDevEnv = import.meta.env.MODE === 'development'
-  const isTestEnv = import.meta.env.MODE === 'test'
-  const isProdEnv = import.meta.env.MODE === 'production'
-  const showFilePermission =
-    isDevEnv ||
-    isTestEnv ||
-    isProdEnv ||
-    (version === 'custom' && (mode === 'cimc' || mode === 'h3c'))
-
-  // 是否显示标签功能：本地环境、测试环境、生产环境、或 custom+cimc/h3c 模式
-  const showTagColumn =
-    isDevEnv ||
-    isTestEnv ||
-    isProdEnv ||
-    (version === 'custom' && (mode === 'cimc' || mode === 'h3c'))
+  // 权限与标签的 V3 后端尚未开放，先按功能开关隐藏，避免点击后请求失败。
+  const showFilePermission = isFeatureEnabled('kbPermissions')
+  const showTagColumn = isFeatureEnabled('tags')
 
   // 解析路径数据 - 仅在非根级别时使用
   const [folderInfo, setFolderInfo] = useState<{

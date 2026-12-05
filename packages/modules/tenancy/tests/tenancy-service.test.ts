@@ -99,4 +99,21 @@ describe("TenancyService", () => {
       }),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
   });
+
+  it("renames the caller's organization for admins only", async () => {
+    const renameOrganization = vi.fn(async () => ({ ...org, name: "Renamed" }));
+    const admin = { kind: "user" as const, orgId: 1, userId: 2, uinId: 5, employeeId: 6, sysRole: "sys_admin" as const };
+
+    await expect(service({ renameOrganization }).renameOrganization(admin, "Renamed")).resolves.toMatchObject({
+      name: "Renamed",
+    });
+    expect(renameOrganization).toHaveBeenCalledWith(1, "Renamed");
+
+    await expect(
+      service({ renameOrganization }).renameOrganization(
+        { ...admin, sysRole: "sys_employee" },
+        "Renamed",
+      ),
+    ).rejects.toMatchObject({ code: "permission_denied", status: 403 });
+  });
 });

@@ -3,6 +3,7 @@ import { Table, TableColumnType, Tooltip, Modal, message } from 'antd'
 import { Employee, usePersonnelData } from 'Personnel'
 import dayjs from 'dayjs'
 import { cn, useOpen } from '@/utils'
+import { isFeatureEnabled } from '@/config/features'
 import { resetPassword } from '@/api/account'
 import { modifyChatPermSet, modifyForestPermSet } from '@/api/perm'
 import useLocalStore from '@/stores/local'
@@ -129,9 +130,11 @@ const EmployeeOperator: FC<Style & { value: Employee }> = (props) => {
   return (
     <>
       <div className={cn('flex items-center gap-3', className)} style={style}>
-        <Tooltip title='编辑权限' placement='top'>
-          <PermIcon className='cursor-pointer' onClick={togPerm} />
-        </Tooltip>
+        {isFeatureEnabled('kbPermissions') && (
+          <Tooltip title='编辑权限' placement='top'>
+            <PermIcon className='cursor-pointer' onClick={togPerm} />
+          </Tooltip>
+        )}
         <Tooltip title='编辑成员' placement='top'>
           <EditIcon className='cursor-pointer' onClick={togEdit} />
         </Tooltip>
@@ -142,13 +145,14 @@ const EmployeeOperator: FC<Style & { value: Employee }> = (props) => {
           />
         </Tooltip>
       </div>
-      <PermModal
-        key={permKey}
-        uin={value.uin}
-        title='编辑权限'
-        open={permOpen}
-        onCancel={togPerm}
-        onSubmit={async (val) => {
+      {isFeatureEnabled('kbPermissions') && (
+        <PermModal
+          key={permKey}
+          uin={value.uin}
+          title='编辑权限'
+          open={permOpen}
+          onCancel={togPerm}
+          onSubmit={async (val) => {
           const { chatPs, forestPs } = val
           const forestPermHandle =
             forestPs.length === 0
@@ -189,8 +193,9 @@ const EmployeeOperator: FC<Style & { value: Employee }> = (props) => {
                   }),
                 })
           await Promise.all([forestPermHandle, chatPermHandle])
-        }}
-      />
+          }}
+        />
+      )}
       <EmployeeDrawer
         key={editKey}
         title='编辑成员'

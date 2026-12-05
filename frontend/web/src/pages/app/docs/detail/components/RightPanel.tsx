@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, FC } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, message } from 'antd'
 import { cn } from '@/utils'
+import { isFeatureEnabled } from '@/config/features'
 import { getFileInfo, retryParse } from '@/api/knowledge'
 import ErrorBoundary from '@/router/ErrorBoundary'
 import DocumentAnalysisTab from './DocumentAnalysisTab'
@@ -77,7 +78,9 @@ export default function RightPanel(props: { activeKey: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 从URL查询参数中获取当前选中的tab，如果没有则默认为'document-analysis'
+  // 单文件问答走 V2 协议，V3 注释关闭时默认落到文档解析，避免入口必然失败。
+  const defaultTab = isFeatureEnabled('fileQa') ? 'wisdom-qa' : 'document-analysis'
+  // 从URL查询参数中获取当前选中的tab，如果没有则默认为可用 tab
   const getActiveTabFromUrl = (): string => {
     try {
       const searchParams = new URLSearchParams(location.search)
@@ -85,15 +88,14 @@ export default function RightPanel(props: { activeKey: string }) {
       return tabFromUrl &&
         [
           'document-analysis',
-          'intelligent-analysis',
-          'mind-map',
-          'wisdom-qa',
+          ...(isFeatureEnabled('fileQa') ? ['wisdom-qa'] : []),
+          ...(isFeatureEnabled('analysis') ? ['intelligent-analysis'] : []),
         ].includes(tabFromUrl)
         ? tabFromUrl
-        : 'wisdom-qa'
+        : defaultTab
     } catch (error) {
       console.error('解析tab参数失败', error)
-      return 'wisdom-qa'
+      return defaultTab
     }
   }
 
@@ -116,17 +118,24 @@ export default function RightPanel(props: { activeKey: string }) {
   }, [location.search])
 
   const tabItems: TabItem[] = [
-    {
-      key: 'wisdom-qa',
-      label: '智能问答',
-      component: Qa,
-    },
-    {
-      key: 'intelligent-analysis',
-      label: '智能摘要',
-      component: IntelligentAnalysisTab,
-    },
-
+    ...(isFeatureEnabled('fileQa')
+      ? [
+          {
+            key: 'wisdom-qa',
+            label: '智能问答',
+            component: Qa,
+          },
+        ]
+      : []),
+    ...(isFeatureEnabled('analysis')
+      ? [
+          {
+            key: 'intelligent-analysis',
+            label: '智能摘要',
+            component: IntelligentAnalysisTab,
+          },
+        ]
+      : []),
     {
       key: 'document-analysis',
       label: '文档解析',
@@ -146,13 +155,17 @@ export default function RightPanel(props: { activeKey: string }) {
         {panelStatus === 'error' ? (
           <div>
             <span>解析失败,</span>
-            {/* 解析失败时的重试文案需要展示为可点击，因此这里增加鼠标样式为pointer */}
-            <span
-              onClick={handleReload}
-              className='text-[#0c99ff] cursor-pointer'
-            >
-              点击重试
-            </span>
+            {/* 重试接口在 V3 尚未开放时不给可点击入口，避免必然失败。 */}
+            {isFeatureEnabled('parseRetry') ? (
+              <span
+                onClick={handleReload}
+                className='text-[#0c99ff] cursor-pointer'
+              >
+                点击重试
+              </span>
+            ) : (
+              <span>请联系管理员处理</span>
+            )}
           </div>
         ) : (
           '资源处理中，请稍后~'

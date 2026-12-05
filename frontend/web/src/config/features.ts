@@ -32,6 +32,7 @@ export type FeatureKey =
   | 'qa'
   | 'excel'
   | 'db'
+  | 'dbWrite'
   | 'settings'
   | 'models'
   | 'members'
@@ -78,6 +79,7 @@ export const features: Record<FeatureKey, boolean> = {
   qa: true,
   excel: true,
   db: true,
+  dbWrite: false,
   settings: true,
   models: true,
   members: true,

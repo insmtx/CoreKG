@@ -8,6 +8,7 @@ interface UinSummary {
   name: string
   subjectType: string
   issuer: string
+  role: string
 }
 
 interface MeResponse {
@@ -55,6 +56,7 @@ function uinEntry(uin: {
   name: string
   subjectType: string
   orgId: string | null
+  role?: string
 }, org?: { id: string; name: string }): V2UinEntry {
   return {
     uin: {
@@ -64,7 +66,7 @@ function uinEntry(uin: {
       UinStatus: '',
       SubjectID: org ? numericId(org.id) : 0,
     },
-    role: '',
+    role: uin.role ?? '',
     company_name: org?.name ?? '',
     company_status: '',
     company_logo: '',
@@ -139,6 +141,20 @@ const listUin = async () => {
   return { uin: body.items.map((item) => uinEntry(item)) }
 }
 
+const companyInfo = async () => {
+  const me = await rest<MeResponse>('GET', '/v3/auth/me')
+  return { id: me.org.id, name: me.org.name, logo: '' }
+}
+
+const editCompanyInfo = async (data: any) => {
+  const org = await rest<{ id: string; name: string; logo: string }>(
+    'PATCH',
+    '/v3/organization',
+    { name: data?.name },
+  )
+  return { id: org.id, name: org.name, logo: org.logo }
+}
+
 const personalCenter = async () => {
   const me = await rest<MeResponse>('GET', '/v3/auth/me')
   return {
@@ -146,10 +162,19 @@ const personalCenter = async () => {
       id: me.user.id,
       name: me.user.displayName ?? me.user.email ?? me.user.phone ?? '',
       avatar_url: me.user.avatarUrl ?? '',
+      email: me.user.email ?? '',
+      phone: me.user.phone ?? '',
       uin: numericId(me.uin.id),
     },
   }
 }
+
+const updatePersonalInfo = async (data: any) =>
+  rest('PATCH', '/v3/auth/me', {
+    ...(typeof data?.name === 'string' ? { name: data.name } : {}),
+    ...(typeof data?.avatar_url === 'string' ? { avatar_url: data.avatar_url } : {}),
+    ...(typeof data?.bio === 'string' ? { bio: data.bio } : {}),
+  })
 
 const oauthLogin = async (data: any) => {
   const provider = data?.login_type ?? data?.way ?? ''
@@ -172,6 +197,9 @@ export const authCommands = {
   'account.SwitchLogin': switchLogin,
   'account.ListUin': listUin,
   'account.DetailPersonalCenter': personalCenter,
+  'account.UpdateUserInfo': updatePersonalInfo,
+  'account.GetCompanyInfo': companyInfo,
+  'account.EditCompanyInfo': editCompanyInfo,
   'account.GetCompanyAdmins': async () => ({ Data: [] }),
   'account.GetGlobalInfo': async () => ({
     website_info: { website_logo: '', website_name: '' },

@@ -30,6 +30,7 @@ import deleteIcon from '@/assets/icons/docs/delete.svg'
 import editIcon from '@/assets/icons/docs/edit.svg'
 import KnowledgeBaseIcon from '@/assets/icons/docs/knowledge-base-icon.svg?react'
 import NavigationIcon from '@/assets/icons/docs/navigation.svg?react'
+import { isFeatureEnabled } from '@/config/features'
 import '@/styles/markdown.css'
 import { useFileLocation } from '../../utils'
 import styles from '../styles.module.scss'
@@ -128,23 +129,23 @@ const FileDetailView: React.FC = () => {
   }, [fileId])
 
   const location = useLocation()
-  // 从URL查询参数中获取当前选中的tab，如果没有则默认为'document-analysis'
+  // 单文件问答走 V2 协议，V3 注释关闭时默认落到文档解析，避免入口必然失败。
+  const defaultTab = isFeatureEnabled('fileQa') ? 'wisdom-qa' : 'document-analysis'
+  // 从URL查询参数中获取当前选中的tab，如果没有则默认为可用 tab
   const getActiveTabFromUrl = (): string => {
     try {
       const searchParams = new URLSearchParams(location.search)
       const tabFromUrl = searchParams.get('tab')
-      return tabFromUrl &&
-        [
-          'document-analysis',
-          'intelligent-analysis',
-          'segmentRule',
-          'wisdom-qa',
-        ].includes(tabFromUrl)
-        ? tabFromUrl
-        : 'wisdom-qa'
+      const allowed = [
+        'document-analysis',
+        'segmentRule',
+        ...(isFeatureEnabled('fileQa') ? ['wisdom-qa'] : []),
+        ...(isFeatureEnabled('analysis') ? ['intelligent-analysis'] : []),
+      ]
+      return tabFromUrl && allowed.includes(tabFromUrl) ? tabFromUrl : defaultTab
     } catch (error) {
       console.error('解析tab参数失败', error)
-      return 'wisdom-qa'
+      return defaultTab
     }
   }
 
@@ -850,15 +851,22 @@ const FileDetailView: React.FC = () => {
   }
 
   const tabItems: TabItem[] = [
-    {
-      key: 'wisdom-qa',
-      label: '智能问答',
-    },
-    {
-      key: 'intelligent-analysis',
-      label: '智能摘要',
-    },
-
+    ...(isFeatureEnabled('fileQa')
+      ? [
+          {
+            key: 'wisdom-qa',
+            label: '智能问答',
+          },
+        ]
+      : []),
+    ...(isFeatureEnabled('analysis')
+      ? [
+          {
+            key: 'intelligent-analysis',
+            label: '智能摘要',
+          },
+        ]
+      : []),
     {
       key: 'document-analysis',
       label: '文档解析',

@@ -298,6 +298,16 @@ export class PostgresTenancyRepository implements TenancyRepository {
     });
   }
 
+  async renameOrganization(orgId: Id, name: string): Promise<Organization | undefined> {
+    const result = await sql<OrganizationRow>`
+      update organizations set name = ${name}, updated_at = now()
+      where id = ${orgId}
+      returning id, public_id, name, status
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toOrganization(row);
+  }
+
   async createUser(orgId: Id, email: string): Promise<User> {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<UserRow>`

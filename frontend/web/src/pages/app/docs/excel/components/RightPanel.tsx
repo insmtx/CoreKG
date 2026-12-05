@@ -2,6 +2,7 @@ import { useState, useEffect, FC } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button } from 'antd'
 import ErrorBoundary from '@/router/ErrorBoundary'
+import { isFeatureEnabled } from '@/config/features'
 import DocumentAnalysisTab from './DocumentAnalysisTab'
 import IntelligentAnalysisTab from './IntelligentAnalysisTab'
 import MindMapTab from './MindMapTab'
@@ -22,13 +23,13 @@ export default function RightPanel() {
     try {
       const searchParams = new URLSearchParams(location.search)
       const tabFromUrl = searchParams.get('tab')
-      return tabFromUrl &&
-        [
-          'document-analysis',
-          'intelligent-analysis',
-          'mind-map',
-          'wisdom-qa',
-        ].includes(tabFromUrl)
+      const allowed = [
+        'document-analysis',
+        ...(isFeatureEnabled('analysis') ? ['intelligent-analysis'] : []),
+        ...(isFeatureEnabled('mindMap') ? ['mind-map'] : []),
+        'wisdom-qa',
+      ]
+      return tabFromUrl && allowed.includes(tabFromUrl)
         ? tabFromUrl
         : 'document-analysis'
     } catch (error) {
@@ -51,16 +52,24 @@ export default function RightPanel() {
       label: '文档解析',
       component: DocumentAnalysisTab,
     },
-    {
-      key: 'intelligent-analysis',
-      label: '智能摘要',
-      component: IntelligentAnalysisTab,
-    },
-    {
-      key: 'mind-map',
-      label: '思维导图',
-      component: MindMapTab,
-    },
+    ...(isFeatureEnabled('analysis')
+      ? [
+          {
+            key: 'intelligent-analysis',
+            label: '智能摘要',
+            component: IntelligentAnalysisTab,
+          },
+        ]
+      : []),
+    ...(isFeatureEnabled('mindMap')
+      ? [
+          {
+            key: 'mind-map',
+            label: '思维导图',
+            component: MindMapTab,
+          },
+        ]
+      : []),
     {
       key: 'wisdom-qa',
       label: '智能问答',

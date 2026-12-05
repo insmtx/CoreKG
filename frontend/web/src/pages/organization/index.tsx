@@ -1,27 +1,19 @@
 import {
-  type ChangeEvent,
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { App, Breadcrumb, Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { updateWebsiteInfo } from '@/api/account'
-import { uploadImage } from '@/api/common'
 import {
-  uploadAvatarImg,
-  uploadWebsiteLogo,
   fetchOrganizationProfile,
   updateOrganizationProfile,
 } from '@/api/organization'
-import UploadIcon from '@/assets/icons/userIcon-update.svg'
 import SeparatorIcon from '@/assets/separator.svg?react'
 import DefaultOrgLogo from '@/components/Layout/SidebarWrapper/images/defaultLogo.svg'
 import useLocalStore from '@/stores/local'
-import { loadFile } from '@/utils/loadFile'
 import { useDeployConfig } from '@/utils/useDeployConfig'
 import styles from './styles.module.scss'
 
@@ -30,13 +22,10 @@ export default function OrganizationManagement() {
   const { t: tMessages } = useTranslation('messages')
   const navigate = useNavigate()
   const { message } = App.useApp()
-  const { title, version } = useDeployConfig()
+  const { title } = useDeployConfig()
   const { uinList, userInfo, updateCurrentOrganization } = useLocalStore()
-  const { favicon, appName, setConfig } = useDeployConfig()
   // 表单相关状态
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [loading, setLoading] = useState(true) // 页面初始加载状态
-  const [uploading, setUploading] = useState(false) // 头像上传状态
   const [saving, setSaving] = useState(false) // 保存状态
 
   // 表单数据状态
@@ -131,158 +120,6 @@ export default function OrganizationManagement() {
     updateCurrentOrganization,
   ])
 
-  // 网页标签页图标上传
-  const handleWebsiteLogoUpload = useCallback(() => {
-    loadFile(
-      async (fileList) => {
-        const file = fileList[0]
-        if (!file) return
-
-        // 文件格式验证
-        const validTypes = ['image/png', 'image/jpeg', 'image/jpg']
-        if (!validTypes.includes(file.type)) {
-          message.error(
-            tMessages('incorrectImageFormatOnlyAllowTargetFormat', {
-              target: 'jpg/jpeg/png',
-            }),
-          )
-          return
-        }
-
-        // 文件大小验证（5MB限制）
-        const isLt5M = file.size / 1024 / 1024 < 5
-        if (!isLt5M) {
-          message.error(
-            tMessages('uploadedImageTooLargeMaxAllowedTarget', {
-              target: '5MB',
-            }),
-          )
-          return
-        }
-
-        try {
-          const public_url = await uploadWebsiteLogo(
-            { file, purpose: 'company-logo' },
-            {
-              headers: { 'Content-Type': 'multipart/form-data' },
-            },
-          ).then((res: any) => res.public_url)
-          await updateWebsiteInfo({
-            website_info: {
-              website_logo: public_url!,
-              website_name: appName,
-            },
-          })
-
-          // 更新 deployConfig
-          setConfig({
-            favicon: {
-              light: public_url!,
-              dark: public_url!,
-            },
-          })
-
-          message.success(
-            tMessages('organizationLogoUpdateSuccess') || '上传成功',
-          )
-        } catch (error) {
-          console.error('Upload website logo failed', error)
-          message.error('上传失败，请重试')
-        }
-      },
-      {
-        accept: 'image/png,image/jpeg,image/jpg',
-      },
-    )
-  }, [message, tMessages, appName, setConfig])
-
-  // 处理头像上传点击
-  const handleAvatarClick = useCallback(() => {
-    if (uploading) return
-    fileInputRef.current?.click()
-  }, [uploading])
-
-  // 处理文件上传
-  const handleAvatarChange = useCallback(
-    async (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0]
-
-      if (!file) return
-
-      // 文件格式验证
-      const validTypes = ['image/png', 'image/jpeg', 'image/jpg']
-      if (!validTypes.includes(file.type)) {
-        message.error(
-          tMessages('incorrectImageFormatOnlyAllowTargetFormat', {
-            target: 'jpg/jpeg/png',
-          }),
-        )
-        event.target.value = ''
-        return
-      }
-
-      // 文件大小验证（5MB限制）
-      const isLt5M = file.size / 1024 / 1024 < 5
-      if (!isLt5M) {
-        message.error(
-          tMessages('uploadedImageTooLargeMaxAllowedTarget', {
-            target: '5MB',
-          }),
-        )
-        event.target.value = ''
-        return
-      }
-
-      setUploading(true)
-
-      try {
-        // 上传文件到服务器
-        const data = {
-          file,
-          purpose: 'company-logo',
-        }
-
-        const newLogo = await uploadAvatarImg(data, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        }).then((res: any) => res.public_url)
-
-        // 更新表单中的logo
-        setFormState((prev) => ({
-          ...prev,
-          logo: newLogo,
-        }))
-
-        // 更新初始状态（因为头像上传已自动保存到服务器）
-        setInitialState((prev) => ({
-          ...prev,
-          logo: newLogo,
-        }))
-
-        // 更新全局状态，同步侧边栏和切换组织弹窗的显示
-        updateCurrentOrganization({
-          name: formState.name.trim() || currentOrganization.name,
-          logo: newLogo,
-        })
-
-        message.success(tMessages('organizationLogoUpdateSuccess'))
-      } catch {
-        console.error('Upload organization logo failed')
-      } finally {
-        setUploading(false)
-        if (event.target) {
-          event.target.value = ''
-        }
-      }
-    },
-    [
-      currentOrganization.name,
-      formState.name,
-      message,
-      tMessages,
-      updateCurrentOrganization,
-    ],
-  )
-
   // 处理组织名称输入（限制50字符）
   const handleNameChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -302,9 +139,6 @@ export default function OrganizationManagement() {
   // 取消修改：重置表单到初始状态
   const handleCancel = useCallback(() => {
     setFormState(initialState)
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-    }
   }, [initialState])
 
   // 保存组织信息
@@ -368,10 +202,10 @@ export default function OrganizationManagement() {
     return trimmedName !== initialState.name
   }, [formState.name, initialState.name])
 
-  // 计算是否可以提交（名称非空、有修改、未在上传中）
+  // 计算是否可以提交（名称非空、有修改）
   const canSubmit = useMemo(() => {
-    return formState.name.trim().length > 0 && isDirty && !uploading
-  }, [formState.name, isDirty, uploading])
+    return formState.name.trim().length > 0 && isDirty
+  }, [formState.name, isDirty])
 
   return (
     <div className='w-full h-full flex flex-col bg-[#FAFAFA]'>
@@ -417,70 +251,17 @@ export default function OrganizationManagement() {
               ) : (
                 <>
                   <div className='bg-[#9194971A] px-2.5 py-6 rounded-[10px] flex flex-col gap-2.5'>
-                    <div className='relative'>
-                      <div
-                        className='w-12 h-12 flex items-center justify-center cursor-pointer'
-                        onClick={handleAvatarClick}
-                      >
-                        {uploading ? (
-                          <Spin />
-                        ) : formState.logo ? (
-                          <img
-                            src={formState.logo}
-                            alt={t('organization.logoLabel')}
-                            className='w-10 h-10 rounded-full'
-                          />
-                        ) : (
-                          <img
-                            src={currentOrganization.logo || DefaultOrgLogo}
-                            alt={t('organization.logoLabel')}
-                            className='w-10 h-10 rounded-full'
-                          />
-                        )}
-                      </div>
-                      <div
-                        className='absolute bottom-0 right-0 w-4 h-4 rounded-full flex items-center justify-center cursor-pointer'
-                        onClick={handleAvatarClick}
-                      >
-                        <img src={UploadIcon} alt='' className='w-3 h-3' />
-                      </div>
-                      <input
-                        ref={fileInputRef}
-                        type='file'
-                        accept='image/png,image/jpeg'
-                        className='hidden'
-                        onChange={handleAvatarChange}
+                    <div className='w-12 h-12 flex items-center justify-center'>
+                      <img
+                        src={
+                          formState.logo ||
+                          currentOrganization.logo ||
+                          DefaultOrgLogo
+                        }
+                        alt={t('organization.logoLabel')}
+                        className='w-10 h-10 rounded-full'
                       />
                     </div>
-                    <p className='text-sm font-medium text-[#919497]'>
-                      {t('organization.logoHint')}
-                    </p>
-                    {version === 'custom' ? (
-                      <>
-                        <div className='relative'>
-                          <div
-                            className='w-12 h-12 flex items-center justify-center cursor-pointer'
-                            onClick={handleWebsiteLogoUpload}
-                          >
-                            <img
-                              src={favicon.light}
-                              alt={t('organization.logoLabel')}
-                              className='w-10 h-10 rounded-full'
-                            />
-                          </div>
-                          <div
-                            className='absolute bottom-0 right-0 w-4 h-4 rounded-full flex items-center justify-center cursor-pointer'
-                            onClick={handleWebsiteLogoUpload}
-                          >
-                            <img src={UploadIcon} alt='' className='w-3 h-3' />
-                          </div>
-                        </div>
-                        <p className='text-sm font-medium text-[#919497]'>
-                          网页标签页（支持图片格式：jpg/jpeg/png，图片大小不超过5M，为保证显示效果，请上传宽高比
-                          1:1 的图片）
-                        </p>
-                      </>
-                    ) : null}
                   </div>
 
                   <div className='flex flex-col gap-[6px]'>
@@ -507,7 +288,7 @@ export default function OrganizationManagement() {
             <button
               className='px-6 py-2 bg-[#F5F5F5] text-[#0C1F17] rounded-md text-sm font-medium hover:bg-[#F5F5F5] disabled:cursor-not-allowed'
               onClick={handleCancel}
-              disabled={loading || uploading || saving || !isDirty}
+              disabled={loading || saving || !isDirty}
             >
               {t('organization.cancel')}
             </button>

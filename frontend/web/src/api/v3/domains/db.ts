@@ -63,6 +63,20 @@ async function sourceNamed(
   return (await sourcesOf(spacePublicId)).find((source) => source.name === name)
 }
 
+const getNameByModuleIDs = async (data: any) => {
+  const first = data?.module_id_list?.[0]
+  const ids: unknown[] = Array.isArray(first?.ids) ? first.ids : []
+  const nameList: Array<{ id: number; name: string }> = []
+  for (const id of ids) {
+    const space = await rest<{ name: string }>(
+      'GET',
+      `/v3/spaces/${encodeURIComponent(publicIdOf(idOf(id)))}`,
+    )
+    nameList.push({ id: idOf(id), name: space.name })
+  }
+  return { name_list: nameList }
+}
+
 const listForestDB = async (data: any) => {
   const spacePublicId = publicIdOf(idOf(data?.forest_id))
   const keyword = keywordOf(data, 'db_name')
@@ -179,6 +193,7 @@ const unsupportedWrite = (command: string) => () => {
 }
 
 export const dbCommands = {
+  'forest.GetNameByModuleIDs': getNameByModuleIDs,
   'forest.ListForestDB': listForestDB,
   'forest.ListForestTable': listForestTable,
   'forest.GetForestTableMetadata': getTableMetadata,

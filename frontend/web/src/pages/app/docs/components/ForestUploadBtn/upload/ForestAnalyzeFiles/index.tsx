@@ -2,6 +2,7 @@ import { FC, createContext } from 'react'
 import { App, Empty, Progress, Skeleton, Tabs } from 'antd'
 import { cn, formatFileSize } from '@/utils'
 import { retryParse } from '@/api/knowledge'
+import { isFeatureEnabled } from '@/config/features'
 import DirIcon from './dir.svg?react'
 import RefreshIcon from './refresh.svg?react'
 
@@ -163,7 +164,7 @@ const FileOperator: FC = () => {
   const { status, forest_id, parent_id, file_id, forestPrefix } = file
   switch (status) {
     case 'error':
-      return (
+      return isFeatureEnabled('parseRetry') ? (
         <RefreshIcon
           className='cursor-pointer'
           onClick={async () => {
@@ -172,7 +173,7 @@ const FileOperator: FC = () => {
             reload?.()
           }}
         />
-      )
+      ) : null
     case 'finished': {
       let url = `/docs/${forestPrefix}/${forest_id}`
       if (parent_id) {

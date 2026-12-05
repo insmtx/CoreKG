@@ -58,6 +58,15 @@ interface QaPairDto {
   sub_questions: Array<{ id: string; question: string; created_at: string }>
 }
 
+interface PassageDto {
+  public_id: string
+  section_no: number
+  content: string
+  content_type: string
+  page_start: number | null
+  page_end: number | null
+}
+
 const PAGE_SIZE = 100
 
 async function fetchSpace(publicId: string): Promise<SpaceDto> {
@@ -73,6 +82,36 @@ async function fetchDocument(publicId: string): Promise<{ document: DocumentDto;
     'GET',
     `/v3/documents/${encodeURIComponent(publicId)}`,
   )
+}
+
+/** Reads every passage of the current version; 4000 is the UI's practical cap. */
+async function passagesOf(documentPublicId: string): Promise<PassageDto[]> {
+  const items: PassageDto[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < 20; page += 1) {
+    const query = new URLSearchParams({ limit: '200' })
+    if (cursor !== null) {
+      query.set('cursor', cursor)
+    }
+    const body = await rest<{ items: PassageDto[]; next_cursor: string | null }>(
+      'GET',
+      `/v3/documents/${encodeURIComponent(documentPublicId)}/passages?${query.toString()}`,
+    )
+    items.push(...body.items)
+    cursor = body.next_cursor
+    if (cursor === null) {
+      break
+    }
+  }
+  return items
+}
+
+async function documentIdOfFile(fileId: number): Promise<string | undefined> {
+  if (fileId <= 0) {
+    return undefined
+  }
+  const node = await fetchNode(publicIdOf(fileId))
+  return node.document_id ?? undefined
 }
 
 /** A space is a V2 knowledge base; V2 derives `forest_type` from the data source. */
@@ -357,6 +396,51 @@ const previewFile = async (data: any) => {
 
 const listParseHistory = async () => ({ Data: [] })
 
+/** V2 `kesearch.ListFileChunk` shape, sourced from the version's passages. */
+const listFileChunks = async (data: any) => {
+  const fileId = idOf(data?.file_id ?? data?.forest_file_id)
+  const documentPublicId = await documentIdOfFile(fileId)
+  if (documentPublicId === undefined) {
+    return { chunks: [], total: 0 }
+  }
+  const items = await passagesOf(documentPublicId)
+  const chunks = items.map((passage) => ({
+    _id: passage.public_id,
+    _source: {
+      sequence: passage.section_no,
+      description: passage.content,
+      type:
+        passage.content_type === 'table'
+          ? 'table'
+          : passage.content_type === 'figure'
+            ? 'image'
+            : 'chunk',
+      table: passage.content_type === 'table' ? passage.content : '',
+      chunk_size: passage.content.length,
+      location:
+        passage.page_start === null
+          ? undefined
+          : {
+              page: passage.page_start,
+              page_end: passage.page_end ?? passage.page_start,
+            },
+    },
+  }))
+  return { chunks, total: chunks.length }
+}
+
+const getDocContent = async (data: any) => {
+  const documentPublicId = await documentIdOfFile(idOf(data?.file_id))
+  if (documentPublicId === undefined) {
+    return { status: 'success', content: '' }
+  }
+  const items = await passagesOf(documentPublicId)
+  return {
+    status: 'success',
+    content: items.map((item) => item.content).join('\n\n'),
+  }
+}
+
 function qaPairOf(pair: QaPairDto): Record<string, unknown> {
   return {
     main: {
@@ -523,12 +607,12 @@ export const docsCommands = {
   'forest.UploadFileCallBack': empty,
   'forest.RenewUploadUrl': empty,
   'forest.AbortUpload': empty,
-  'forest.GetContent': async () => ({ status: 'success', content: '' }),
+  'forest.GetContent': getDocContent,
   'forest.GetAnalysis': async () => ({ status: 'success', analysis: '' }),
   'forest.GetMindMap': async () => ({ status: 'success', mind_map: '{}' }),
   'forest.GetForestWordCloud': async () => ({ nodes: [], links: [] }),
   'forest.GetForestWordCloudGraph': async () => ({ nodes: [], links: [] }),
   'forest.GetNodesByID': async () => ({ nodes: [], links: [] }),
   'forest.GetHotWords': async () => [],
-  'kesearch.ListFileChunk': async () => ({ chunks: [] }),
+  'kesearch.ListFileChunk': listFileChunks,
 }

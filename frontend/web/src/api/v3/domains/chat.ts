@@ -344,6 +344,7 @@ export const chatCommands = {
   'chat.RemoveChatSession': removeSession,
   'chat.SetTopChatSession': async () => ({}),
   'chat.ListFileQA': emptyHistory,
+  'chat.DeleteFileQA': async () => ({}),
   'chat.ListQAPair': emptyHistory,
   'chat.GetFileSession': emptyHistory,
 }
