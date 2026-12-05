@@ -21,7 +21,7 @@ const USAGE = `insgraph CLI
 用法: insgraph <command>
 
 命令:
-  graph <public_id> --space <public_id> [--depth 1..3]   查询实体关系
+  graph <graph_id> <node_id> [--depth 1..3]             查询节点关系
   facts --space <public_id> [--predicate p] [--subject id] 列出事实
   --version                                              显示版本`;
 
@@ -52,18 +52,17 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
   try {
     switch (command) {
       case "graph": {
-        const publicId = rest[0];
-        const spaces = optionsOf(rest, "--space");
-        if (publicId === undefined || publicId.startsWith("-") || spaces.length === 0) {
-          err("用法: insgraph graph <public_id> --space <public_id>");
+        const graphId = rest[0];
+        const nodeId = rest[1];
+        if (graphId === undefined || nodeId === undefined || graphId.startsWith("-")) {
+          err("用法: insgraph graph <graph_id> <node_id> [--depth 1..3]");
           return 1;
         }
         const depth = flag(rest, "--depth");
         out(
           JSON.stringify(
-            await queryGraph(client, {
-              space_public_ids: spaces,
-              start: { type: "entity", public_id: publicId },
+            await queryGraph(client, graphId, {
+              start: nodeId,
               ...(depth === undefined ? {} : { depth: Number(depth) }),
             }),
             null,

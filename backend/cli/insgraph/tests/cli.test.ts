@@ -26,11 +26,11 @@ describe("insgraph CLI", () => {
     expect(stdout.lines[0]).toMatch(/^insgraph \d+\.\d+\.\d+/);
   });
 
-  it("queries the graph with a legacy-shaped entity start", async () => {
+  it("queries one graph from a start node", async () => {
     const calls: Array<{ url: URL; body: unknown }> = [];
     const stdout = capture();
-    const response = { nodes: [], edges: [], projection_lag_ms: 0, truncated: false, trace_id: "t" };
-    const code = await main(["graph", "ent1", "--space", "spc1", "--depth", "2"], {
+    const response = { nodes: [], edges: [] };
+    const code = await main(["graph", "grp1", "ent1", "--depth", "2"], {
       env: ENV,
       stdout: stdout.write,
       stderr: () => undefined,
@@ -44,12 +44,8 @@ describe("insgraph CLI", () => {
     });
 
     expect(code).toBe(0);
-    expect(calls[0]?.url.pathname).toBe("/v3/graph/query");
-    expect(calls[0]?.body).toEqual({
-      space_public_ids: ["spc1"],
-      start: { type: "entity", public_id: "ent1" },
-      depth: 2,
-    });
+    expect(calls[0]?.url.pathname).toBe("/v3/graphs/grp1/query");
+    expect(calls[0]?.body).toEqual({ start: "ent1", depth: 2 });
     expect(JSON.parse(stdout.lines[0] ?? "")).toEqual(response);
   });
 
