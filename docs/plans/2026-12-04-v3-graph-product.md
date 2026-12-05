@@ -88,11 +88,11 @@
   - 手工路径同环境复验：建 `Bob/Globex` 节点与关系后，邻居查询返回 `[Bob, Globex] / [WORKS_AT]`。
   - 假模型用于跳过外部 LLM：chat 返回固定实体/关系 JSON，embedding 返回 1024 维向量；生产需配置真实 provider/profile。
 - [x] 前端经 Vite dev proxy 连通两个后端（2026-12-05）：`/v3/graphs|extractions|reviews|entities|relations|facts|events` → `insgraph`，其余 `/v3` → `corekg`；图谱列表、节点、审核、文档树接口走代理返回正常，`/graph` SPA 路由 200（未做浏览器渲染验证）。
-- [ ] 手工闭环与文档闭环按设计文档验收项逐条走通（纯文本已通过；PDF 需 MinerU 可用）。
-- [ ] 扫描件 OCR：上传扫描 PDF → `parse_status=parsed` → 有 Passage（阻塞见下）。
+- [x] 手工闭环与文档闭环按设计文档验收项逐条走通（2026-12-05）：纯文本与扫描版 PDF 两条路径均通过。
+- [x] 扫描件 OCR（MinerU 恢复后，2026-12-05）：两次上传图片型 PDF → `parse_status=parsed` → `index_status=indexed` → Passage 文本与图片原文一致（`Bob is a designer at Globex...` / `Carol is an analyst at Initech...`）→ 抽取 `succeeded 1/1` → 3 条候选 → 批量发布 → 节点/关系可查、发布记录 3 条。
 - [x] 权限负向：非成员 403、跨组织 404、列表不泄漏不可见图谱。
 - [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build` 全绿。
 
 ## 已知阻塞
 
-- MinerU 实例 `https://corekg-doc.test.i.yygu.cn:58081` 健康检查正常，但每次 `/file_parse` 都在模型初始化阶段失败：`CUDA error: CUDA-capable device(s) is/are busy or unavailable`（`backend=pipeline` 与关闭公式/表格/图像分析后同样失败）。扫描件与 PDF 解析验收需服务端恢复 GPU 后再跑。
+- 无。
