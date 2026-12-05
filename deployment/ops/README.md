@@ -48,4 +48,5 @@ V2 与 V3 共用 PG 实例但数据库分离；不要把 V3 备份导入 `corekg
 | worker 不消费 | 检查 `JOB_QUEUES` 与 `INTERNAL_API_TOKEN`；pipeline 只领 `parse`，其余队列由 TS worker 领 |
 | 扫描件一直 `parse_status=failed` | 未配置 `MINERU_ENDPOINT`；配置后重试该文档版本 |
 | 旧接口 501 | `LEGACY_ENDPOINTS` 被设为 `none` 或未包含该方法 |
+| 集成测试报 `schema "ag_catalog" does not exist` | PG 镜像 `shared_preload_libraries` 含 `age`，但 `TEST_DATABASE_URL` 指向的库没装扩展；对该库执行 `CREATE EXTENSION age` |
 | 单独重建 corekg/insgraph 后 502 | nginx 启动时缓存了上游 IP；`podman restart corekg-v3_web_1` 重新解析，或 `make down && make up` |
