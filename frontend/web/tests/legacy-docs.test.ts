@@ -92,6 +92,47 @@ describe('knowledge base commands', () => {
     expect(result.Data.map((item: any) => item.name)).toEqual(['Sheets'])
   })
 
+  it('builds the knowledge tree from spaces and their documents', async () => {
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/spaces',
+        body: {
+          items: [
+            space,
+            { ...space, id: 'spc_qa', name: 'FAQ', data_source_type: 'qa' },
+          ],
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/documents/tree?space_id=spc_a'),
+        body: {
+          items: [node(), node({ id: 'nod_dir', name: 'folder', is_dir: true })],
+        },
+      },
+    ])
+
+    const result = (await send('forest.GetResourceBaseInfo', {})) as any
+
+    expect(result.tree).toHaveLength(2)
+    expect(result.tree[0]).toMatchObject({
+      node_type: 'forest',
+      forest_type: 'file',
+      key: String(result.tree[0].id),
+    })
+    expect(result.tree[0].children).toHaveLength(1)
+    expect(result.tree[0].children[0]).toMatchObject({
+      node_type: 'file',
+      name: 'report.pdf',
+    })
+    expect(result.tree[1]).toMatchObject({
+      node_type: 'forest',
+      forest_type: 'qa',
+      children: [],
+    })
+  })
+
   it('rejects a private knowledge base instead of creating it', async () => {
     await expect(
       send('forest.CreateForest', { name: 'x', public_scope: 'private' }),
