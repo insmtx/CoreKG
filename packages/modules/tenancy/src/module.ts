@@ -31,11 +31,14 @@ import { registerDepartmentRoutes } from "./interfaces/department.routes.js";
 import { registerLoginSettingRoutes } from "./interfaces/login-setting.routes.js";
 import { registerMemberRoutes } from "./interfaces/member.routes.js";
 import { registerTenancyRoutes } from "./interfaces/tenancy.routes.js";
+import type { SpaceAccessPort } from "./application/space-access.js";
 
 export interface TenancyModuleDeps {
   sms?: SmsSender;
   email?: EmailSender;
   oauth?: Partial<Record<string, OAuthProvider>>;
+  /** Injected by the assembly layer; absent only when permission is disabled. */
+  spaceAccess?: (db: Db) => SpaceAccessPort;
 }
 
 function unavailable(): never {
@@ -121,7 +124,11 @@ export function createTenancyModule(deps: TenancyModuleDeps = {}): ModuleDefinit
         return;
       }
       const services = createServices(context.db, deps, context.config.serviceIdentitySecret);
-      registerTenancyRoutes(app, new TenancyService(services.tenancy), services.authenticator);
+      registerTenancyRoutes(
+        app,
+        new TenancyService(services.tenancy, deps.spaceAccess?.(context.db)),
+        services.authenticator,
+      );
       registerAuthRoutes(app, {
         accounts: services.accounts,
         oauth: services.oauth,

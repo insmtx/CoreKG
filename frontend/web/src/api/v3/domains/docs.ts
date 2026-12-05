@@ -12,6 +12,13 @@ interface SpaceDto {
   data_source_type: string
   data_source_subtype: string
   created_at: string
+  is_admin?: boolean
+}
+
+interface SpaceAclDto {
+  public_scope: 'company' | 'custom'
+  manager_ids: string[]
+  scope_ids: string[]
 }
 
 interface NodeDto {
@@ -128,7 +135,7 @@ function spaceOf(space: SpaceDto): Record<string, unknown> {
     id: numericId(space.id),
     name: space.name,
     description: space.description,
-    is_admin: true,
+    is_admin: space.is_admin ?? false,
     forest_type: forestType,
     file_count: 0,
     total_size: 0,
@@ -249,9 +256,6 @@ const getResourceBaseInfo = async () => {
 }
 
 const createForest = async (data: any) => {
-  if (data?.public_scope !== undefined && data.public_scope !== 'company') {
-    throw new UnsupportedCommandError('forest.CreateForest: private scope')
-  }
   const workspace = await ensureDefaultWorkspace()
   const isQa = data?.forest_type === 'qa'
   const space = await rest<SpaceDto>('POST', '/v3/spaces', {
@@ -269,6 +273,13 @@ const createForest = async (data: any) => {
 const getForest = async (data: any) => {
   const space = await fetchSpace(publicIdOf(idOf(data?.id)))
   const info = spaceOf(space)
+  const acl = await rest<SpaceAclDto>(
+    'GET',
+    `/v3/spaces/${encodeURIComponent(space.id)}/acl`,
+  )
+  info.public_scope = acl.public_scope
+  info.manager_ids = acl.manager_ids.map((id) => numericId(id))
+  info.scope_ids = acl.scope_ids.map((id) => numericId(id))
   if (info.forest_type === 'qa') {
     const page = await rest<{ total: number }>(
       'GET',
@@ -280,14 +291,18 @@ const getForest = async (data: any) => {
 }
 
 const updateForest = async (data: any) => {
-  if (data?.public_scope !== undefined && data.public_scope !== 'company') {
-    throw new UnsupportedCommandError('forest.UpdateForestWithPerm: private scope')
-  }
   const id = publicIdOf(idOf(data?.id ?? data?.forest_id))
   await rest('PATCH', `/v3/spaces/${encodeURIComponent(id)}`, {
     ...(data?.name === undefined ? {} : { name: data.name }),
     ...(data?.description === undefined ? {} : { description: data.description }),
   })
+  if (data?.public_scope !== undefined || data?.manager_ids !== undefined) {
+    await rest('PUT', `/v3/spaces/${encodeURIComponent(id)}/acl`, {
+      public_scope: data.public_scope ?? 'custom',
+      manager_ids: (data.manager_ids ?? []).map((value: number) => publicIdOf(value)),
+      scope_ids: (data.scope_ids ?? []).map((value: number) => publicIdOf(value)),
+    })
+  }
   return {}
 }
 

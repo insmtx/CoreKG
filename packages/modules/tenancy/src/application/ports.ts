@@ -31,6 +31,9 @@ export interface TenancyRepository {
   findSpaceByPublicId(orgId: Id, publicId: string): Promise<Space | undefined>;
   findSpacesByPublicIds(orgId: Id, publicIds: string[]): Promise<Space[]>;
   findSpacesByIds(orgId: Id, ids: Id[]): Promise<Space[]>;
+  /** Member public ids (employee ids) to user ids, inside one org. */
+  findUserIdsByEmployeePublicIds(orgId: Id, publicIds: string[]): Promise<Map<string, Id>>;
+  findEmployeePublicIdsByUserIds(orgId: Id, userIds: Id[]): Promise<Map<Id, string>>;
   createSpace(input: {
     orgId: Id;
     workspaceId: Id;

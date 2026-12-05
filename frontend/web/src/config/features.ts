@@ -66,7 +66,7 @@ export const features: Record<FeatureKey, boolean> = {
   cad: false,
   fileQa: false,
   profileEdit: false,
-  kbPermissions: false,
+  kbPermissions: true,
   chunkEdit: false,
   parseRetry: false,
   wordCloud: false,

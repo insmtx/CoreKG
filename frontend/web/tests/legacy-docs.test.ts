@@ -133,10 +133,23 @@ describe('knowledge base commands', () => {
     })
   })
 
-  it('rejects a private knowledge base instead of creating it', async () => {
-    await expect(
-      send('forest.CreateForest', { name: 'x', public_scope: 'private' }),
-    ).rejects.toBeInstanceOf(UnsupportedCommandError)
+  it('treats a private knowledge base as the creator-only custom scope', async () => {
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/workspaces',
+        body: { items: [{ id: 'ws_1', name: 'Main', status: 'active' }] },
+      },
+      { method: 'POST', match: (url) => url === '/v3/spaces', body: { ...space, id: 'spc_new' } },
+    ])
+
+    const result = (await send('forest.CreateForest', {
+      name: 'Private',
+      public_scope: 'private',
+    })) as any
+
+    expect(publicIdOf(result.forest_id)).toBe('spc_new')
+    expect(calls.some((call) => call.url === '/v3/spaces' && call.init.method === 'POST')).toBe(true)
   })
 
   it('creates a knowledge base in the default workspace', async () => {

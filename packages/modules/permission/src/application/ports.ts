@@ -53,6 +53,8 @@ export interface PermissionRepository {
     resourceType: ResourceType,
   ): Promise<Id | undefined>;
   hasApiKeyScope(keyId: Id, spaceId: Id, action: AclAction): Promise<boolean>;
+  /** True when the space is readable by every member of its org. */
+  isCompanyScope(orgId: Id, spaceId: Id): Promise<boolean>;
   listVisibleSpaces(
     orgId: Id,
     subjectType: string,
@@ -60,4 +62,19 @@ export interface PermissionRepository {
     action: AclAction,
   ): Promise<Id[]>;
   listAclResourceIds(query: VisibleResourceQuery): Promise<{ allow: Id[]; deny: Id[] }>;
+  listSpaceUserRoles(
+    orgId: Id,
+    spaceId: Id,
+  ): Promise<Array<{ userId: Id; roleName: string }>>;
+  /** Atomically replaces the space's scope and manager/viewer bindings. */
+  setSpaceAccess(
+    orgId: Id,
+    spaceId: Id,
+    access: {
+      scope: "company" | "custom";
+      managerUserIds: Id[];
+      viewerUserIds: Id[];
+    },
+  ): Promise<void>;
+  getSpaceScope(orgId: Id, spaceId: Id): Promise<"company" | "custom">;
 }

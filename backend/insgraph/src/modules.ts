@@ -6,6 +6,7 @@ import {
   createAuthorizer,
   createPermissionModule,
   createPermissionService,
+  createSpaceAclService,
 } from "@corekg/permission";
 import {
   createGraphDirectory,
@@ -23,12 +24,12 @@ import {
 // 外部 provider 在 corekg 注入；这里只做鉴权与图谱路由。
 export const modules: readonly ModuleDefinition[] = [
   createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
-  createTenancyModule(),
+  createTenancyModule({ spaceAccess: (db) => createSpaceAclService(db) }),
   createPermissionModule(),
   createSemanticModule({
     authenticator: (db) => createTenancyAuthenticator(db),
     spaceDirectory: (db) => createSpaceDirectory(db),
-    graphSpaces: (db) => createSpaceWriter(db),
+    graphSpaces: (db) => createSpaceWriter(db, createSpaceAclService(db)),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     readableSpaces: (db) => {
       const service = createPermissionService(db);

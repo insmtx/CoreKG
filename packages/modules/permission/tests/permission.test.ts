@@ -227,4 +227,56 @@ describe.skipIf(!url)("permission", () => {
     expect(visible.resourceIds).toEqual([10]);
     expect(visible.truncated).toBe(false);
   });
+
+  it("lets any org member read a company-scope space but not write it", async () => {
+    const member = await sql<{ id: string }>`
+      insert into users (public_id, email) values (${createId()}, 'member@example.com') returning id
+    `.execute(db);
+    const memberId = Number(member.rows[0]?.id);
+    await sql`update knowledge_spaces set public_scope = 'company' where id = ${spaceB}`.execute(db);
+
+    const reachable = await service.reachableSpaceIds({
+      orgId,
+      subjectType: "user",
+      subjectId: memberId,
+      action: "read",
+    });
+    expect(reachable).toContain(spaceB);
+    expect(reachable).not.toContain(spaceA);
+
+    const read = await service.check({
+      subject: { type: "user", id: memberId, orgId, spaceIds: reachable },
+      resource: { type: "space", id: spaceB, spaceId: spaceB },
+      action: "read",
+    });
+    expect(read).toMatchObject({ allowed: true, reason: "space_company_scope" });
+
+    const write = await service.check({
+      subject: { type: "user", id: memberId, orgId, spaceIds: reachable },
+      resource: { type: "space", id: spaceB, spaceId: spaceB },
+      action: "write",
+    });
+    expect(write.allowed).toBe(false);
+  });
+
+  it("keeps an explicit deny above company scope", async () => {
+    const member = await sql<{ id: string }>`
+      insert into users (public_id, email) values (${createId()}, 'denied@example.com') returning id
+    `.execute(db);
+    const memberId = Number(member.rows[0]?.id);
+    await sql`update knowledge_spaces set public_scope = 'company' where id = ${spaceB}`.execute(db);
+    await sql`
+      insert into resource_acl
+        (public_id, org_id, space_id, resource_type, resource_id, subject_type, subject_id, action, effect)
+      values
+        (${createId()}, ${orgId}, ${spaceB}, 'space', ${spaceB}, 'user', ${memberId}, 'read', 'deny')
+    `.execute(db);
+
+    const decision = await service.check({
+      subject: { type: "user", id: memberId, orgId, spaceIds: [spaceB] },
+      resource: { type: "space", id: spaceB, spaceId: spaceB },
+      action: "read",
+    });
+    expect(decision).toMatchObject({ allowed: false, reason: "explicit_deny" });
+  });
 });

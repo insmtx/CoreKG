@@ -12,7 +12,11 @@ export function registerTenancyRoutes(
   const { authenticate, principalOf } = authenticator;
 
   app.get("/internal/v3/identity/whoami", { preHandler: authenticate }, async (request) => {
-    const result = await service.whoami(principalOf(request));
+    const principal = principalOf(request);
+    const [result, writable] = await Promise.all([
+      service.whoami(principal),
+      service.writableSpaceIds(principal),
+    ]);
     return {
       user: {
         id: result.user.publicId,
@@ -21,7 +25,7 @@ export function registerTenancyRoutes(
       },
       org: { id: result.org.publicId, name: result.org.name },
       roles: result.roles,
-      spaces: result.spaces.map(spaceDto),
+      spaces: result.spaces.map((space) => spaceDto(space, writable.includes(space.id))),
     };
   });
 
@@ -44,25 +48,57 @@ export function registerTenancyRoutes(
   });
 
   app.get("/v3/spaces", { preHandler: authenticate }, async (request) => {
+    const principal = principalOf(request);
     const workspace = optionalString(requireObject(request.query), "workspace");
-    const items = await service.listSpaces(principalOf(request).orgId, workspace);
-    return { items: items.map(spaceDto), nextCursor: null };
+    const [items, writable] = await Promise.all([
+      service.listSpaces(principal, workspace),
+      service.writableSpaceIds(principal),
+    ]);
+    return {
+      items: items.map((space) => spaceDto(space, writable.includes(space.id))),
+      nextCursor: null,
+    };
   });
 
   app.post("/v3/spaces", { preHandler: authenticate }, async (request) => {
+    const principal = principalOf(request);
     const body = requireObject(request.body);
-    const space = await service.createSpace(principalOf(request).orgId, {
-      workspacePublicId: requireString(body, "workspace"),
-      name: requireName(body),
-      type: readSpaceType(body.type),
-      ...readSpaceMetadata(body),
-    });
-    return spaceDto(space);
+    const space = await service.createSpace(
+      principal.orgId,
+      {
+        workspacePublicId: requireString(body, "workspace"),
+        name: requireName(body),
+        type: readSpaceType(body.type),
+        ...readSpaceMetadata(body),
+      },
+      principal.userId,
+    );
+    return spaceDto(space, true);
   });
 
   app.get("/v3/spaces/:id", { preHandler: authenticate }, async (request) => {
+    const principal = principalOf(request);
     const { id } = request.params as { id: string };
-    return spaceDto(await service.getSpace(principalOf(request).orgId, id));
+    const [space, writable] = await Promise.all([
+      service.getSpace(principal, id),
+      service.writableSpaceIds(principal),
+    ]);
+    return spaceDto(space, writable.includes(space.id));
+  });
+
+  app.get("/v3/spaces/:id/acl", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    return service.getSpaceAcl(principalOf(request), id);
+  });
+
+  app.put("/v3/spaces/:id/acl", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    const body = requireObject(request.body);
+    return service.updateSpaceAcl(principalOf(request), id, {
+      scope: readSpaceScope(body.public_scope),
+      managerIds: requireStringArray(body, "manager_ids"),
+      viewerIds: requireStringArray(body, "scope_ids"),
+    });
   });
 
   app.patch("/v3/spaces/:id", { preHandler: authenticate }, async (request) => {
@@ -70,17 +106,16 @@ export function registerTenancyRoutes(
     const body = requireObject(request.body);
     const name = body.name === undefined ? undefined : requireName(body);
     const description = optionalText(body, "description");
-    return spaceDto(
-      await service.updateSpace(principalOf(request).orgId, id, {
-        ...(name === undefined ? {} : { name }),
-        ...(description === undefined ? {} : { description }),
-      }),
-    );
+    const space = await service.updateSpace(principalOf(request), id, {
+      ...(name === undefined ? {} : { name }),
+      ...(description === undefined ? {} : { description }),
+    });
+    return spaceDto(space, true);
   });
 
   app.delete("/v3/spaces/:id", { preHandler: authenticate }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    await service.archiveSpace(principalOf(request).orgId, id);
+    await service.archiveSpace(principalOf(request), id);
     return reply.status(204).send();
   });
 }
@@ -101,7 +136,7 @@ function workspaceDto(workspace: Workspace) {
   return { id: workspace.publicId, name: workspace.name, status: workspace.status };
 }
 
-function spaceDto(space: Space) {
+function spaceDto(space: Space, isAdmin = false) {
   return {
     id: space.publicId,
     name: space.name,
@@ -111,7 +146,26 @@ function spaceDto(space: Space) {
     data_source_type: space.dataSourceType,
     data_source_subtype: space.dataSourceSubtype,
     created_at: space.createdAt.toISOString(),
+    is_admin: isAdmin,
   };
+}
+
+function readSpaceScope(value: unknown): "company" | "custom" {
+  if (value === "company" || value === "custom") {
+    return value;
+  }
+  throw new AppError("invalid_argument", 400, "public_scope must be company or custom");
+}
+
+function requireStringArray(body: Record<string, unknown>, field: string): string[] {
+  const value = body[field];
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+    throw new AppError("invalid_argument", 400, `${field} must be a string array`);
+  }
+  return value as string[];
 }
 
 function requireObject(value: unknown): Record<string, unknown> {
