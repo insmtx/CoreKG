@@ -232,6 +232,58 @@ export async function runAcceptance(overrides = {}) {
       }
       return `${answer.references.length} reference(s), stream ${streamed.content.length} chars`;
     }],
+    ["chat sessions", async () => {
+      const session = expectOk(
+        await request("/v3/chat/sessions", {
+          method: "POST",
+          token: state.token,
+          body: {
+            space_public_ids: [state.space],
+            mode: "forest",
+            title: `Session ${Date.now()}`,
+          },
+        }),
+        "create chat session",
+      );
+      const asked = expectOk(
+        await request(`/v3/chat/sessions/${session.public_id}/messages`, {
+          method: "POST",
+          token: state.token,
+          body: { question: state.marker, stream: false },
+        }),
+        "ask in chat session",
+      );
+      if (typeof asked.message?.content !== "string") {
+        throw new Error("session answer has no content");
+      }
+      const messages = expectOk(
+        await request(`/v3/chat/sessions/${session.public_id}/messages?limit=100`, {
+          token: state.token,
+        }),
+        "list chat messages",
+      );
+      const roles = messages.items.map((item) => item.role).sort();
+      if (roles.join(",") !== "assistant,user") {
+        throw new Error(`unexpected message roles ${roles}`);
+      }
+      const renamed = expectOk(
+        await request(`/v3/chat/sessions/${session.public_id}`, {
+          method: "PATCH",
+          token: state.token,
+          body: { title: "Renamed session" },
+        }),
+        "rename chat session",
+      );
+      if (renamed.title !== "Renamed session") throw new Error("session rename not persisted");
+      const removed = await request(`/v3/chat/sessions/${session.public_id}`, {
+        method: "DELETE",
+        token: state.token,
+      });
+      if (removed.status !== 204) throw new Error(`delete chat session: HTTP ${removed.status}`);
+      const gone = await request(`/v3/chat/sessions/${session.public_id}`, { token: state.token });
+      if (gone.status !== 404) throw new Error(`deleted session still readable: HTTP ${gone.status}`);
+      return `${messages.items.length} messages`;
+    }],
     ["evidence lookup", async () => {
       const evidence = expectOk(
         await request(`/v3/evidences/${state.evidence}`, { token: state.token }),
@@ -287,6 +339,84 @@ export async function runAcceptance(overrides = {}) {
       );
       if (!Array.isArray(entities.items)) throw new Error("insgraph did not answer with items");
       return "insgraph reachable through nginx";
+    }],
+    ["graph create and query", async () => {
+      const graph = expectOk(
+        await request("/v3/graphs", {
+          method: "POST",
+          token: state.token,
+          body: { workspace: state.workspace, name: `Acceptance ${Date.now()}` },
+        }),
+        "create graph",
+      );
+      expectOk(
+        await request(`/v3/graphs/${graph.public_id}/template`, {
+          method: "POST",
+          token: state.token,
+          body: {
+            tags: [{ name: "Person" }, { name: "City" }],
+            edges: [{ name: "lives_in", source: "Person", target: "City" }],
+          },
+        }),
+        "graph template",
+      );
+      const tags = expectOk(
+        await request(`/v3/graphs/${graph.public_id}/tags`, { token: state.token }),
+        "graph tags",
+      );
+      const edges = expectOk(
+        await request(`/v3/graphs/${graph.public_id}/edges`, { token: state.token }),
+        "graph edges",
+      );
+      const person = tags.items.find((tag) => tag.tag_name === "Person");
+      const city = tags.items.find((tag) => tag.tag_name === "City");
+      const edge = edges.items.find((item) => item.name === "lives_in");
+      if (person === undefined || city === undefined || edge === undefined) {
+        throw new Error("graph template did not create tags and edges");
+      }
+      const alice = expectOk(
+        await request(`/v3/graphs/${graph.public_id}/nodes`, {
+          method: "POST",
+          token: state.token,
+          body: { tag_id: person.tag_id, name: "Alice" },
+        }),
+        "create person node",
+      );
+      const paris = expectOk(
+        await request(`/v3/graphs/${graph.public_id}/nodes`, {
+          method: "POST",
+          token: state.token,
+          body: { tag_id: city.tag_id, name: "Paris" },
+        }),
+        "create city node",
+      );
+      expectOk(
+        await request(`/v3/graphs/${graph.public_id}/relations`, {
+          method: "POST",
+          token: state.token,
+          body: { type_id: edge.edge_id, subject: alice.public_id, object: paris.public_id },
+        }),
+        "create relation",
+      );
+      const subgraph = expectOk(
+        await request(`/v3/graphs/${graph.public_id}/query`, {
+          method: "POST",
+          token: state.token,
+          body: { start: alice.public_id, depth: 1 },
+        }),
+        "graph query",
+      );
+      if (subgraph.nodes?.length !== 2 || subgraph.edges?.length !== 1) {
+        throw new Error(`graph query returned ${subgraph.nodes?.length} nodes`);
+      }
+      const removed = await request(`/v3/graphs/${graph.public_id}`, {
+        method: "DELETE",
+        token: state.token,
+      });
+      if (removed.status !== 204 && removed.status !== 200) {
+        throw new Error(`archive graph: HTTP ${removed.status}`);
+      }
+      return `${graph.public_id} 1 edge`;
     }],
     ["embeddings and rerank", async () => {
       const embedded = expectOk(
@@ -431,7 +561,18 @@ export async function runAcceptance(overrides = {}) {
       if (rows.total !== 2 || rows.columns?.length !== 2) {
         throw new Error(`unexpected excel rows ${json(rows)}`);
       }
-      return `${rows.total} rows`;
+      const asked = expectOk(
+        await request("/v3/excel/ask", {
+          method: "POST",
+          token: state.token,
+          body: { space_id: space.id, sheet_ids: [sheet.id], question: "列出所有行" },
+        }),
+        "excel ask",
+      );
+      if (asked.rows?.length !== 2 || typeof asked.answer !== "string") {
+        throw new Error(`unexpected excel answer ${json(asked)}`);
+      }
+      return `${rows.total} rows, ask ${asked.rows.length}`;
     }],
     ["member isolation", async () => {
       const email = `member-${Date.now()}@mtx.com`;

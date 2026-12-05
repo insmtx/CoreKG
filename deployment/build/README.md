@@ -22,4 +22,4 @@ make docker-push   # 构建并推送上面五个镜像
 
 `CONTAINER` 未指定时自动选 `podman` 或 `docker`；可用 `RUNTIME_IMAGE`、`IMAGE_PREFIX`、`VERSION` 覆盖。后端镜像分阶段构建：构建阶段装 workspace 依赖并编译，再用 `pnpm deploy --prod --legacy` 产出只含运行依赖的目录，运行时镜像只复制该目录与数据库迁移。
 
-`nginx.conf` 把 `/v3/entities`、`/v3/events`、`/v3/extractions`、`/v3/facts`、`/v3/graph/`、`/v3/relations`、`/v3/resolutions/`、`/v3/reviews`、`/v3/publish/` 转到 `insgraph`，其余 `/v3/` 转到 `corekg`；两边都关闭缓冲以支持 SSE。
+`nginx.conf` 把 `/v3/entities`、`/v3/events`、`/v3/extractions`、`/v3/facts`、`/v3/graphs`、`/v3/relations`、`/v3/resolutions/`、`/v3/reviews`、`/v3/publish/` 转到 `insgraph`，其余 `/v3/` 转到 `corekg`；两边都关闭缓冲以支持 SSE。

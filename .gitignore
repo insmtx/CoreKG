@@ -139,6 +139,8 @@ compose.yml
 compose.yaml
 compose.*.yml
 compose.*.yaml
+# 演示覆盖层由 `make demo` 引用，必须入库。
+!deployment/demo/docker-compose.demo.yml
 
 # 私钥 / 证书兜底
 *.pem

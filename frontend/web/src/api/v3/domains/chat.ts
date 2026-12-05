@@ -2,7 +2,7 @@ import type { ChatReferenceResponse } from '@corekg/contracts'
 import { rest, streamingRequest } from '../client'
 import { numericId, publicIdOf } from '../legacy-ids'
 import { UnsupportedCommandError } from '../legacy'
-import { refOf, resolveRef, toV2Stream } from '../sse'
+import { refOf, resolveRef, textToV2Stream, toV2Stream } from '../sse'
 
 interface SessionDto {
   public_id: string
@@ -178,6 +178,15 @@ function stopChat(data: any): Record<string, never> {
   return {}
 }
 
+/**
+ * V2 resumed an unfinished answer by question id; V3 finishes answers before it
+ * persists them, so the history already holds the text. Return an empty stream
+ * to close the dialog instead of failing when an old session is reopened.
+ */
+async function resumeAnswer(): Promise<{ body: ReadableStream<Uint8Array> }> {
+  return { body: textToV2Stream('') }
+}
+
 async function listSessions(): Promise<{ Data: unknown[] }> {
   const body = await rest<{ items: SessionDto[] }>('GET', '/v3/chat/sessions?limit=100')
   return {
@@ -326,6 +335,7 @@ export const chatCommands = {
   'chat.NewChatSession': newSession,
   'chat.NewChatQuestionStream': newQuestion,
   'chat.ChatQuestionStream': questionStream,
+  'chat.ChatGetMessage': resumeAnswer,
   'chat.StopChat': stopChat,
   'chat.ListChatSession': listSessions,
   'chat.ListSessionChats': listMessages,
