@@ -30,6 +30,7 @@ const SYSTEM_ROLES: readonly SystemRole[] = [
     name: "editor",
     description: "Edit content",
     permissions: [
+      ["read", "space"],
       ["read", "document"],
       ["write", "document"],
       ["read", "passage"],
@@ -42,6 +43,7 @@ const SYSTEM_ROLES: readonly SystemRole[] = [
     name: "viewer",
     description: "Read content",
     permissions: [
+      ["read", "space"],
       ["read", "document"],
       ["read", "passage"],
       ["read", "evidence"],
@@ -278,7 +280,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
       viewerUserIds: Id[];
     },
   ): Promise<void> {
-    await this.db.transaction().execute(async (trx) => {
+    const apply = async (trx: Db): Promise<void> => {
       const roles = await sql<{ id: string; name: string }>`
         select id, name from roles
         where org_id = ${orgId} and name in ('manager', 'viewer')
@@ -317,6 +319,12 @@ export class PostgresPermissionRepository implements PermissionRepository {
         update knowledge_spaces set public_scope = ${access.scope}, updated_at = now()
         where org_id = ${orgId} and id = ${spaceId}
       `.execute(trx);
-    });
+    };
+    // A graph space is created inside the semantic transaction; reuse it instead of nesting.
+    if (this.db.isTransaction) {
+      await apply(this.db);
+      return;
+    }
+    await this.db.transaction().execute(apply);
   }
 }

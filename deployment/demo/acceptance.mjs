@@ -740,7 +740,93 @@ export async function runAcceptance(overrides = {}) {
       if (denied.status !== 403) {
         throw new Error(`member read private space: HTTP ${denied.status}`);
       }
+      state.member = { id: member.id, token: loggedIn.jwt_token };
       return `member ${member.id}`;
+    }],
+    ["space permissions", async () => {
+      const member = state.member;
+      if (member === undefined) throw new Error("member isolation did not run");
+      const space = expectOk(
+        await request("/v3/spaces", {
+          method: "POST",
+          token: state.token,
+          body: { workspace: state.workspace, name: `Acl ${Date.now()}` },
+        }),
+        "create acl space",
+      );
+      const initial = expectOk(
+        await request(`/v3/spaces/${space.id}/acl`, { token: state.token }),
+        "read acl",
+      );
+      if (initial.public_scope !== "custom" || initial.manager_ids.length !== 1) {
+        throw new Error(`bad initial acl ${json(initial)}`);
+      }
+      const manager = initial.manager_ids[0];
+      const writeAcl = (scope, viewerIds) =>
+        request(`/v3/spaces/${space.id}/acl`, {
+          method: "PUT",
+          token: state.token,
+          body: { public_scope: scope, manager_ids: [manager], scope_ids: viewerIds },
+        });
+
+      const hidden = expectOk(
+        await request("/v3/spaces", { token: member.token }),
+        "member spaces before grant",
+      );
+      if (hidden.items.some((item) => item.id === space.id)) {
+        throw new Error("unbound member sees space");
+      }
+      const unbound = await request(`/v3/spaces/${space.id}`, { token: member.token });
+      if (unbound.status !== 404) throw new Error(`unbound read: HTTP ${unbound.status}`);
+
+      expectOk(await writeAcl("custom", [member.id]), "grant viewer");
+      const listed = expectOk(
+        await request("/v3/spaces", { token: member.token }),
+        "member spaces after grant",
+      );
+      const granted = listed.items.find((item) => item.id === space.id);
+      if (granted === undefined) throw new Error("viewer cannot see granted space");
+      if (granted.is_admin !== false) throw new Error("viewer marked as space admin");
+      expectOk(
+        await request(`/v3/documents?space_id=${space.id}`, { token: member.token }),
+        "viewer reads documents",
+      );
+      const rename = await request(`/v3/spaces/${space.id}`, {
+        method: "PATCH",
+        token: member.token,
+        body: { name: "hijack" },
+      });
+      if (rename.status !== 403) throw new Error(`viewer rename: HTTP ${rename.status}`);
+      const grant = await request(`/v3/spaces/${space.id}/acl`, {
+        method: "PUT",
+        token: member.token,
+        body: { public_scope: "company", manager_ids: [manager], scope_ids: [] },
+      });
+      if (grant.status !== 403) throw new Error(`viewer acl write: HTTP ${grant.status}`);
+
+      expectOk(await writeAcl("company", []), "switch to company scope");
+      const shared = expectOk(
+        await request("/v3/spaces", { token: member.token }),
+        "member spaces company",
+      );
+      if (!shared.items.some((item) => item.id === space.id)) {
+        throw new Error("company space invisible to org member");
+      }
+      expectOk(await writeAcl("custom", []), "revoke viewer");
+      const revoked = expectOk(
+        await request("/v3/spaces", { token: member.token }),
+        "member spaces after revoke",
+      );
+      if (revoked.items.some((item) => item.id === space.id)) {
+        throw new Error("revoked member still sees space");
+      }
+
+      const removed = await request(`/v3/spaces/${space.id}`, {
+        method: "DELETE",
+        token: state.token,
+      });
+      if (removed.status !== 204) throw new Error(`archive acl space: HTTP ${removed.status}`);
+      return `viewer ${member.id}`;
     }],
     ["api key auth", async () => {
       const created = expectOk(

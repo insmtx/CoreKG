@@ -126,6 +126,13 @@ describe.skipIf(!url)("permission", () => {
     });
     expect(read).toMatchObject({ allowed: true, reason: "role_allow" });
 
+    const spaceRead = await service.check({
+      subject: { type: "user", id: userId, orgId, spaceIds: [spaceA] },
+      resource: { type: "space", id: spaceA, spaceId: spaceA },
+      action: "read",
+    });
+    expect(spaceRead).toMatchObject({ allowed: true, reason: "role_allow" });
+
     const write = await service.check({
       subject: { type: "user", id: userId, orgId, spaceIds: [spaceA] },
       resource: { type: "document", id: 1, spaceId: spaceA },

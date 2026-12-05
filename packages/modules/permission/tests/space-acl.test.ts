@@ -113,3 +113,42 @@ describeDb("space acl", () => {
     expect(await service.writableSpaceIds({ orgId, actor: { kind: "user", userId: memberId } })).not.toContain(spaceId);
   });
 });
+
+describeDb("space acl inside a caller transaction", () => {
+  const db = useTestDb();
+
+  it("reuses the outer transaction instead of nesting one", async () => {
+    const org = await sql<{ id: string }>`
+      insert into organizations (public_id, name) values (${createId()}, 'Acme') returning id
+    `.execute(db());
+    const orgId = Number(org.rows[0]?.id);
+    const workspace = await sql<{ id: string }>`
+      insert into knowledge_workspaces (public_id, org_id, name)
+      values (${createId()}, ${orgId}, 'default') returning id
+    `.execute(db());
+    const space = await sql<{ id: string }>`
+      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
+      values (${createId()}, ${orgId}, ${Number(workspace.rows[0]?.id)}, 'alpha') returning id
+    `.execute(db());
+    const owner = await sql<{ id: string }>`
+      insert into users (public_id, email) values (${createId()}, ${'owner-' + createId() + '@example.com'}) returning id
+    `.execute(db());
+    const spaceId = Number(space.rows[0]?.id);
+    const ownerId = Number(owner.rows[0]?.id);
+    await new PermissionService(new PostgresPermissionRepository(db())).seed();
+
+    await db().transaction().execute(async (trx) => {
+      await new PostgresPermissionRepository(trx).setSpaceAccess(orgId, spaceId, {
+        scope: "company",
+        managerUserIds: [ownerId],
+        viewerUserIds: [],
+      });
+    });
+
+    const repo = new PostgresPermissionRepository(db());
+    expect(await repo.getSpaceScope(orgId, spaceId)).toBe("company");
+    expect(await repo.listSpaceUserRoles(orgId, spaceId)).toEqual([
+      { userId: ownerId, roleName: "manager" },
+    ]);
+  });
+});
