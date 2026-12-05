@@ -11,6 +11,8 @@ export type {
 export { RetrievalService } from "./application/retrieval-service.js";
 export type {
   EvidenceLookupPort,
+  QaHit,
+  QaSearchPort,
   QueryEmbedder,
   RerankPort,
   RetrievalAclPort,

@@ -40,8 +40,28 @@ export interface EvidenceLookupPort {
   }): Promise<Map<number, RetrievalEvidenceRef[]>>;
 }
 
+/** Stored QA answers are retrieved by question match, not by passage. */
+export interface QaHit {
+  publicId: string;
+  spaceId: number;
+  question: string;
+  answer: string;
+  createdAt: Date;
+  score: number;
+}
+
+export interface QaSearchPort {
+  search(input: {
+    orgId: number;
+    spaceIds: number[];
+    query: string;
+    limit: number;
+  }): Promise<QaHit[]>;
+}
+
 export interface RetrievalServiceDeps {
   search: PassageSearchPort;
+  qa: QaSearchPort;
   acl: RetrievalAclPort;
   embedder: QueryEmbedder;
   reranker: RerankPort;
