@@ -13,6 +13,7 @@ import DownGroupedIcon from '@/assets/icons/home/home-down.svg?react'
 import AddIcon from '@/assets/icons/home/home-add.svg?react'
 import MoveIcon from '@/assets/icons/home/home-move-into.svg?react'
 import { EExpandableStatus } from '../types'
+import { isFeatureEnabled } from '@/config/features'
 import useSidebarList from './hook'
 import CreateGroupModal from './CreateGroupModal'
 import DeleteGroupModal from './DeleteGroupModal'
@@ -39,6 +40,8 @@ interface ISidebarListProps {
 export default function SidebarList(props: ISidebarListProps) {
   const { t } = useTranslation('pages')
   const { t: tC } = useTranslation('common')
+  // Project (session group) management has no V3 backend yet.
+  const projectGroupsEnabled = isFeatureEnabled('projects')
 
   const {
     expend,
@@ -217,21 +220,27 @@ export default function SidebarList(props: ISidebarListProps) {
         key: EMenuOperator.RENAME,
         icon: <EditFileIcon />,
       },
-      {
-        text: '移至会话分组',
-        key: EMenuOperator.MOVE_TO_GROUP,
-        icon: <MoveIcon />,
-        popoverContent: (
-          <ProjectListPopover
-            open={projectPopoverOpenMap[sessionId] || false}
-            onOpenChange={setProjectPopoverOpen}
-            onSelect={(projectId) => handleMoveSession(sessionId, projectId)}
-            excludeProjectId={agentProjectId}
-          >
-            <span />
-          </ProjectListPopover>
-        ),
-      },
+      ...(projectGroupsEnabled
+        ? [
+            {
+              text: '移至会话分组',
+              key: EMenuOperator.MOVE_TO_GROUP,
+              icon: <MoveIcon />,
+              popoverContent: (
+                <ProjectListPopover
+                  open={projectPopoverOpenMap[sessionId] || false}
+                  onOpenChange={setProjectPopoverOpen}
+                  onSelect={(projectId) =>
+                    handleMoveSession(sessionId, projectId)
+                  }
+                  excludeProjectId={agentProjectId}
+                >
+                  <span />
+                </ProjectListPopover>
+              ),
+            },
+          ]
+        : []),
       {
         text: tC('button.delete'),
         key: EMenuOperator.DELETE,
@@ -397,23 +406,25 @@ export default function SidebarList(props: ISidebarListProps) {
     <>
       <div className={styles.sidebarList}>
         {/* 会话分组部分 */}
-        <div className={styles.sidebarListSection}>
-          {renderHeader(
-            t('app.sidebar.sessionGroup'),
-            expend,
-            handleChangeExpend,
-            true,
-          )}
-          <div className={styles.sidebarListContent}>
-            <div
-              className={`${styles.sidebarListContentScroll} ${
-                !expend ? styles.sidebarListContentScrollHidden : ''
-              }`}
-            >
-              {projectList.map(renderProjectItem)}
+        {projectGroupsEnabled && (
+          <div className={styles.sidebarListSection}>
+            {renderHeader(
+              t('app.sidebar.sessionGroup'),
+              expend,
+              handleChangeExpend,
+              true,
+            )}
+            <div className={styles.sidebarListContent}>
+              <div
+                className={`${styles.sidebarListContentScroll} ${
+                  !expend ? styles.sidebarListContentScrollHidden : ''
+                }`}
+              >
+                {projectList.map(renderProjectItem)}
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* 未分组部分 */}
         <div className={styles.sidebarListSection}>

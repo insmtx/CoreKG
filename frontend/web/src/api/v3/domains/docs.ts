@@ -217,6 +217,37 @@ const listForest = async (data: any) => {
   }
 }
 
+/** V2 knowledge tree: each space is a forest node, its files are children. */
+const getResourceBaseInfo = async () => {
+  const body = await rest<{ items: SpaceDto[] }>('GET', '/v3/spaces')
+  const tree = await Promise.all(
+    body.items.map(async (space) => {
+      const id = numericId(space.id)
+      const forest: Record<string, unknown> = {
+        ...spaceOf(space),
+        node_type: 'forest',
+        key: String(id),
+        children: [],
+      }
+      if (space.data_source_type !== 'qa') {
+        const docs = await rest<{ items: NodeDto[] }>(
+          'GET',
+          `/v3/documents/tree?space_id=${encodeURIComponent(space.id)}`,
+        )
+        forest.children = docs.items
+          .filter((node) => !node.is_dir)
+          .map((node) => ({
+            ...fileOf(node, space.id),
+            node_type: 'file',
+            key: String(numericId(node.id)),
+          }))
+      }
+      return forest
+    }),
+  )
+  return { tree }
+}
+
 const createForest = async (data: any) => {
   if (data?.public_scope !== undefined && data.public_scope !== 'company') {
     throw new UnsupportedCommandError('forest.CreateForest: private scope')
@@ -587,6 +618,7 @@ const empty = async () => ({})
 
 export const docsCommands = {
   'forest.ListForest': listForest,
+  'forest.GetResourceBaseInfo': getResourceBaseInfo,
   'forest.CreateForest': createForest,
   'forest.GetForest': getForest,
   'forest.RenameForest': updateForest,
