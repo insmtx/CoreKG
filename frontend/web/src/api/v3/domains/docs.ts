@@ -12,6 +12,13 @@ interface SpaceDto {
   data_source_type: string
   data_source_subtype: string
   created_at: string
+  is_admin?: boolean
+}
+
+interface SpaceAclDto {
+  public_scope: 'company' | 'custom'
+  manager_ids: string[]
+  scope_ids: string[]
 }
 
 interface NodeDto {
@@ -22,7 +29,24 @@ interface NodeDto {
   is_dir: boolean
   sort: number
   created_at: string
+  tags?: Array<{ id: string; name: string }>
 }
+
+interface TagGroupDto {
+  id: string
+  name: string
+  created_at: string
+}
+
+interface TagDto {
+  id: string
+  name: string
+  group_id: string
+  group_name: string
+  created_at: string
+}
+
+const unixSeconds = (iso: string): number => Math.floor(Date.parse(iso) / 1000)
 
 interface DocumentDto {
   id: string
@@ -115,7 +139,7 @@ async function documentIdOfFile(fileId: number): Promise<string | undefined> {
 }
 
 /** A space is a V2 knowledge base; V2 derives `forest_type` from the data source. */
-function spaceOf(space: SpaceDto): Record<string, unknown> {
+export function spaceOf(space: SpaceDto): Record<string, unknown> {
   const dataSourceType = space.data_source_type ?? 'standard'
   const forestType =
     dataSourceType === 'standard'
@@ -128,7 +152,7 @@ function spaceOf(space: SpaceDto): Record<string, unknown> {
     id: numericId(space.id),
     name: space.name,
     description: space.description,
-    is_admin: true,
+    is_admin: space.is_admin ?? false,
     forest_type: forestType,
     file_count: 0,
     total_size: 0,
@@ -168,6 +192,10 @@ function fileOf(node: NodeDto, spacePublicId: string): Record<string, unknown> {
     file_progress: '',
     enable: true,
     ext: extOf(node.name),
+    tag_list:
+      node.tags === undefined
+        ? null
+        : node.tags.map((tag) => ({ tag_id: numericId(tag.id), tag_name: tag.name })),
   }
 }
 
@@ -249,9 +277,6 @@ const getResourceBaseInfo = async () => {
 }
 
 const createForest = async (data: any) => {
-  if (data?.public_scope !== undefined && data.public_scope !== 'company') {
-    throw new UnsupportedCommandError('forest.CreateForest: private scope')
-  }
   const workspace = await ensureDefaultWorkspace()
   const isQa = data?.forest_type === 'qa'
   const space = await rest<SpaceDto>('POST', '/v3/spaces', {
@@ -269,6 +294,13 @@ const createForest = async (data: any) => {
 const getForest = async (data: any) => {
   const space = await fetchSpace(publicIdOf(idOf(data?.id)))
   const info = spaceOf(space)
+  const acl = await rest<SpaceAclDto>(
+    'GET',
+    `/v3/spaces/${encodeURIComponent(space.id)}/acl`,
+  )
+  info.public_scope = acl.public_scope
+  info.manager_ids = acl.manager_ids.map((id) => numericId(id))
+  info.scope_ids = acl.scope_ids.map((id) => numericId(id))
   if (info.forest_type === 'qa') {
     const page = await rest<{ total: number }>(
       'GET',
@@ -280,14 +312,18 @@ const getForest = async (data: any) => {
 }
 
 const updateForest = async (data: any) => {
-  if (data?.public_scope !== undefined && data.public_scope !== 'company') {
-    throw new UnsupportedCommandError('forest.UpdateForestWithPerm: private scope')
-  }
   const id = publicIdOf(idOf(data?.id ?? data?.forest_id))
   await rest('PATCH', `/v3/spaces/${encodeURIComponent(id)}`, {
     ...(data?.name === undefined ? {} : { name: data.name }),
     ...(data?.description === undefined ? {} : { description: data.description }),
   })
+  if (data?.public_scope !== undefined || data?.manager_ids !== undefined) {
+    await rest('PUT', `/v3/spaces/${encodeURIComponent(id)}/acl`, {
+      public_scope: data.public_scope ?? 'custom',
+      manager_ids: (data.manager_ids ?? []).map((value: number) => publicIdOf(value)),
+      scope_ids: (data.scope_ids ?? []).map((value: number) => publicIdOf(value)),
+    })
+  }
   return {}
 }
 
@@ -297,30 +333,60 @@ const deleteForest = async (data: any) => {
   return {}
 }
 
+/** `forest_id = 0` is the V2 global lookup used by the tag filter. */
+async function taggedEntries(): Promise<Array<{ node: NodeDto; spacePublicId: string }>> {
+  const spaces = await rest<{ items: SpaceDto[] }>('GET', '/v3/spaces')
+  const entries: Array<{ node: NodeDto; spacePublicId: string }> = []
+  for (const space of spaces.items) {
+    if (space.data_source_type === 'qa') continue
+    const body = await rest<{ items: NodeDto[] }>(
+      'GET',
+      `/v3/documents/tree?space_id=${encodeURIComponent(space.id)}`,
+    )
+    entries.push(...body.items.map((node) => ({ node, spacePublicId: space.id })))
+  }
+  return entries
+}
+
 const listFile = async (data: any) => {
-  const spacePublicId = publicIdOf(idOf(data?.forest_id))
+  const forestId = idOf(data?.forest_id)
   const filters: Array<{ field: string; value: string[] }> = data?.filters ?? []
   const parentFilter = filters.find((item) => item.field === 'parent_id')
   const nameFilter = filters.find((item) => item.field === 'name')
   const parentId = parentFilter?.value?.[0]
-  const query = new URLSearchParams({ space_id: spacePublicId })
-  if (parentId !== undefined && parentId !== '' && parentId !== '0') {
-    query.set('parent_id', publicIdOf(idOf(parentId)))
+  let entries: Array<{ node: NodeDto; spacePublicId: string }>
+  if (forestId <= 0) {
+    entries = await taggedEntries()
+  } else {
+    const spacePublicId = publicIdOf(forestId)
+    const query = new URLSearchParams({ space_id: spacePublicId })
+    if (parentId !== undefined && parentId !== '' && parentId !== '0') {
+      query.set('parent_id', publicIdOf(idOf(parentId)))
+    }
+    const body = await rest<{ items: NodeDto[] }>(
+      'GET',
+      `/v3/documents/tree?${query.toString()}`,
+    )
+    entries = body.items.map((node) => ({ node, spacePublicId }))
   }
-  const body = await rest<{ items: NodeDto[] }>(
-    'GET',
-    `/v3/documents/tree?${query.toString()}`,
-  )
-  let nodes = body.items
   const keyword = nameFilter?.value?.[0]?.trim().toLowerCase()
   if (keyword) {
-    nodes = nodes.filter((node) => node.name.toLowerCase().includes(keyword))
+    entries = entries.filter((entry) => entry.node.name.toLowerCase().includes(keyword))
+  }
+  const tagFilter = filters.find((item) => item.field === 'tag_ids')
+  const wantedTags = new Set((tagFilter?.value ?? []).map((value) => Number(value)))
+  if (wantedTags.size > 0) {
+    entries = entries.filter((entry) =>
+      (entry.node.tags ?? []).some((tag) => wantedTags.has(numericId(tag.id))),
+    )
   }
   const offset = Math.max(idOf(data?.offset), 0)
   const limit = idOf(data?.limit) || PAGE_SIZE
   return {
-    data: nodes.slice(offset, offset + limit).map((node) => fileOf(node, spacePublicId)),
-    total: nodes.length,
+    data: entries
+      .slice(offset, offset + limit)
+      .map((entry) => fileOf(entry.node, entry.spacePublicId)),
+    total: entries.length,
   }
 }
 
@@ -614,6 +680,117 @@ const uploadFile = async (form: FormData, config?: any) => {
   return { ID: id, file_id: id }
 }
 
+const listTagGroup = async (data: any) => {
+  const query = new URLSearchParams({
+    limit: String(idOf(data?.limit) || 20),
+    offset: String(idOf(data?.offset)),
+  })
+  const body = await rest<{ items: TagGroupDto[]; total: number }>(
+    'GET',
+    `/v3/tag-groups?${query.toString()}`,
+  )
+  return {
+    list: body.items.map((group) => ({
+      tag_group_id: numericId(group.id),
+      name: group.name,
+      create_at: unixSeconds(group.created_at),
+    })),
+    total: body.total,
+  }
+}
+
+const createTagGroup = async (data: any) => {
+  const body = await rest<TagGroupDto>('POST', '/v3/tag-groups', { name: data?.name })
+  return { tag_group_id: numericId(body.id) }
+}
+
+const modifyTagGroup = async (data: any) => {
+  await rest('PATCH', `/v3/tag-groups/${encodeURIComponent(publicIdOf(idOf(data?.tag_group_id)))}`, {
+    name: data?.name,
+  })
+  return {}
+}
+
+const deleteTagGroup = async (data: any) => {
+  await rest('DELETE', `/v3/tag-groups/${encodeURIComponent(publicIdOf(idOf(data?.tag_group_id)))}`)
+  return {}
+}
+
+const listResourceTag = async (data: any) => {
+  const query = new URLSearchParams({
+    limit: String(idOf(data?.limit) || 20),
+    offset: String(idOf(data?.offset)),
+  })
+  if (typeof data?.name === 'string' && data.name.trim() !== '') {
+    query.set('name', data.name.trim())
+  }
+  const body = await rest<{ items: TagDto[]; total: number }>(
+    'GET',
+    `/v3/tags?${query.toString()}`,
+  )
+  return {
+    list: body.items.map((tag) => ({
+      tag_id: numericId(tag.id),
+      name: tag.name,
+      tag_group_id: numericId(tag.group_id),
+      tag_group_name: tag.group_name,
+      create_at: unixSeconds(tag.created_at),
+    })),
+    total: body.total,
+  }
+}
+
+const createResourceTag = async (data: any) => {
+  const body = await rest<TagDto>('POST', '/v3/tags', {
+    name: data?.name,
+    group_id: publicIdOf(idOf(data?.tag_group_id)),
+  })
+  return { tag_id: numericId(body.id) }
+}
+
+const modifyResourceTag = async (data: any) => {
+  await rest('PATCH', `/v3/tags/${encodeURIComponent(publicIdOf(idOf(data?.tag_id)))}`, {
+    name: data?.name,
+    group_id: publicIdOf(idOf(data?.tag_group_id)),
+  })
+  return {}
+}
+
+const deleteResourceTag = async (data: any) => {
+  await rest('DELETE', `/v3/tags/${encodeURIComponent(publicIdOf(idOf(data?.tag_id)))}`)
+  return {}
+}
+
+const getTagTree = async () => {
+  const body = await rest<{
+    groups: Array<{ id: string; name: string; tags: Array<{ id: string; name: string }> }>
+  }>('GET', '/v3/tags/tree')
+  return {
+    group_list: body.groups.map((group) => ({
+      tag_group_id: numericId(group.id),
+      tag_group_name: group.name,
+      tag_list: group.tags.map((tag) => ({
+        tag_id: numericId(tag.id),
+        tag_name: tag.name,
+      })),
+    })),
+    recent_tag_list: [],
+  }
+}
+
+/** V2 tags files (nodes); V3 attaches tags to their document. */
+const setResourceTag = async (data: any) => {
+  const node = await fetchNode(publicIdOf(idOf(data?.resource_id)))
+  if (node.document_id === null) {
+    throw new Error('file has no document')
+  }
+  const tagIds: number[] = Array.isArray(data?.tag_ids) ? data.tag_ids : []
+  await rest('PUT', `/v3/documents/${encodeURIComponent(node.document_id)}/tags`, {
+    tag_ids: tagIds.map((id) => publicIdOf(idOf(id))),
+  })
+  return {}
+}
+
 const empty = async () => ({})
 
 export const docsCommands = {
@@ -653,5 +830,15 @@ export const docsCommands = {
   'forest.GetForestWordCloudGraph': async () => ({ nodes: [], links: [] }),
   'forest.GetNodesByID': async () => ({ nodes: [], links: [] }),
   'forest.GetHotWords': async () => [],
+  'forest.ListTagGroup': listTagGroup,
+  'forest.CreateTagGroup': createTagGroup,
+  'forest.ModifyTagGroup': modifyTagGroup,
+  'forest.DeleteTagGroup': deleteTagGroup,
+  'forest.ListResourceTag': listResourceTag,
+  'forest.CreateResourceTag': createResourceTag,
+  'forest.ModifyResourceTag': modifyResourceTag,
+  'forest.DeleteResourceTag': deleteResourceTag,
+  'forest.GetTagTree': getTagTree,
+  'forest.SetResourceTag': setResourceTag,
   'kesearch.ListFileChunk': listFileChunks,
 }

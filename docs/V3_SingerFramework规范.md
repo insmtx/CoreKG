@@ -367,6 +367,8 @@ ESLint Boundaries 或 dependency-cruiser，按第 5 节规则声明允许矩阵�
 
 提交与合并前必须全部通过：`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`。任一失败禁止合并。
 
+独立集成测试（`tests/integration/`）不接入 CI，按需用 `pnpm test:integration` 或 `make integration-test` 手动执行；它自带环境、使用真实模型，规范见 `docs/contributing/integration-tests.md`。
+
 ### 12.4 代码生成器
 
 禁止手工复制模块骨架。至少提供：

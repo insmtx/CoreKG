@@ -740,7 +740,283 @@ export async function runAcceptance(overrides = {}) {
       if (denied.status !== 403) {
         throw new Error(`member read private space: HTTP ${denied.status}`);
       }
+      state.member = { id: member.id, token: loggedIn.jwt_token };
       return `member ${member.id}`;
+    }],
+    ["space permissions", async () => {
+      const member = state.member;
+      if (member === undefined) throw new Error("member isolation did not run");
+      const space = expectOk(
+        await request("/v3/spaces", {
+          method: "POST",
+          token: state.token,
+          body: { workspace: state.workspace, name: `Acl ${Date.now()}` },
+        }),
+        "create acl space",
+      );
+      const initial = expectOk(
+        await request(`/v3/spaces/${space.id}/acl`, { token: state.token }),
+        "read acl",
+      );
+      if (initial.public_scope !== "custom" || initial.manager_ids.length !== 1) {
+        throw new Error(`bad initial acl ${json(initial)}`);
+      }
+      const manager = initial.manager_ids[0];
+      const writeAcl = (scope, viewerIds) =>
+        request(`/v3/spaces/${space.id}/acl`, {
+          method: "PUT",
+          token: state.token,
+          body: { public_scope: scope, manager_ids: [manager], scope_ids: viewerIds },
+        });
+
+      const hidden = expectOk(
+        await request("/v3/spaces", { token: member.token }),
+        "member spaces before grant",
+      );
+      if (hidden.items.some((item) => item.id === space.id)) {
+        throw new Error("unbound member sees space");
+      }
+      const unbound = await request(`/v3/spaces/${space.id}`, { token: member.token });
+      if (unbound.status !== 404) throw new Error(`unbound read: HTTP ${unbound.status}`);
+
+      expectOk(await writeAcl("custom", [member.id]), "grant viewer");
+      const listed = expectOk(
+        await request("/v3/spaces", { token: member.token }),
+        "member spaces after grant",
+      );
+      const granted = listed.items.find((item) => item.id === space.id);
+      if (granted === undefined) throw new Error("viewer cannot see granted space");
+      if (granted.is_admin !== false) throw new Error("viewer marked as space admin");
+      expectOk(
+        await request(`/v3/documents?space_id=${space.id}`, { token: member.token }),
+        "viewer reads documents",
+      );
+      const rename = await request(`/v3/spaces/${space.id}`, {
+        method: "PATCH",
+        token: member.token,
+        body: { name: "hijack" },
+      });
+      if (rename.status !== 403) throw new Error(`viewer rename: HTTP ${rename.status}`);
+      const grant = await request(`/v3/spaces/${space.id}/acl`, {
+        method: "PUT",
+        token: member.token,
+        body: { public_scope: "company", manager_ids: [manager], scope_ids: [] },
+      });
+      if (grant.status !== 403) throw new Error(`viewer acl write: HTTP ${grant.status}`);
+
+      expectOk(await writeAcl("company", []), "switch to company scope");
+      const shared = expectOk(
+        await request("/v3/spaces", { token: member.token }),
+        "member spaces company",
+      );
+      if (!shared.items.some((item) => item.id === space.id)) {
+        throw new Error("company space invisible to org member");
+      }
+      expectOk(await writeAcl("custom", []), "revoke viewer");
+      const revoked = expectOk(
+        await request("/v3/spaces", { token: member.token }),
+        "member spaces after revoke",
+      );
+      if (revoked.items.some((item) => item.id === space.id)) {
+        throw new Error("revoked member still sees space");
+      }
+
+      const removed = await request(`/v3/spaces/${space.id}`, {
+        method: "DELETE",
+        token: state.token,
+      });
+      if (removed.status !== 204) throw new Error(`archive acl space: HTTP ${removed.status}`);
+      return `viewer ${member.id}`;
+    }],
+    ["chat projects", async () => {
+      const member = state.member;
+      if (member === undefined) throw new Error("member isolation did not run");
+      const projectName = `Project ${Date.now()}`;
+      const project = expectOk(
+        await request("/v3/chat/projects", {
+          method: "POST",
+          token: state.token,
+          body: { name: projectName },
+        }),
+        "create project",
+      );
+      const listed = expectOk(
+        await request("/v3/chat/projects", { token: state.token }),
+        "list projects",
+      );
+      if (!listed.items.some((item) => item.public_id === project.public_id)) {
+        throw new Error("created project missing from list");
+      }
+      const session = expectOk(
+        await request("/v3/chat/sessions", {
+          method: "POST",
+          token: state.token,
+          body: {
+            space_public_ids: [state.space],
+            project_public_id: project.public_id,
+            title: "Grouped",
+          },
+        }),
+        "create grouped session",
+      );
+      const grouped = expectOk(
+        await request(
+          `/v3/chat/sessions?project_id=${encodeURIComponent(project.public_id)}`,
+          { token: state.token },
+        ),
+        "list grouped sessions",
+      );
+      if (!grouped.items.some((item) => item.public_id === session.public_id)) {
+        throw new Error("session missing from project");
+      }
+      const detail = expectOk(
+        await request(`/v3/chat/projects/${project.public_id}`, { token: state.token }),
+        "project detail",
+      );
+      if (detail.space_public_ids?.[0] !== state.space) {
+        throw new Error(`project spaces ${json(detail)}`);
+      }
+      const foreign = await request(`/v3/chat/projects/${project.public_id}`, {
+        token: member.token,
+      });
+      if (foreign.status !== 404) throw new Error(`foreign project: HTTP ${foreign.status}`);
+      const ungrouped = expectOk(
+        await request(
+          `/v3/chat/sessions?project_id=none&limit=100`,
+          { token: state.token },
+        ),
+        "list ungrouped sessions",
+      );
+      if (ungrouped.items.some((item) => item.public_id === session.public_id)) {
+        throw new Error("grouped session listed as ungrouped");
+      }
+      expectOk(
+        await request(`/v3/chat/sessions/${session.public_id}/move`, {
+          method: "POST",
+          token: state.token,
+          body: { project_public_id: null },
+        }),
+        "move session out",
+      );
+      const emptied = expectOk(
+        await request(
+          `/v3/chat/sessions?project_id=${encodeURIComponent(project.public_id)}`,
+          { token: state.token },
+        ),
+        "project sessions after move",
+      );
+      if (emptied.items.length !== 0) throw new Error("moved session still grouped");
+      const renamed = expectOk(
+        await request(`/v3/chat/projects/${project.public_id}`, {
+          method: "PATCH",
+          token: state.token,
+          body: { name: `${projectName} 2` },
+        }),
+        "rename project",
+      );
+      if (renamed.name !== `${projectName} 2`) throw new Error("project rename lost");
+      const removed = await request(
+        `/v3/chat/projects/${project.public_id}?move_to_free=true`,
+        { method: "DELETE", token: state.token },
+      );
+      if (removed.status !== 204) throw new Error(`delete project: HTTP ${removed.status}`);
+      return projectName;
+    }],
+    ["knowledge tags and lexicon", async () => {
+      const stamp = Date.now();
+      const group = expectOk(
+        await request("/v3/tag-groups", {
+          method: "POST",
+          token: state.token,
+          body: { name: `TagGroup ${stamp}` },
+        }),
+        "create tag group",
+      );
+      const tag = expectOk(
+        await request("/v3/tags", {
+          method: "POST",
+          token: state.token,
+          body: { name: `Tag ${stamp}`, group_id: group.id },
+        }),
+        "create tag",
+      );
+      if (tag.group_id !== group.id) throw new Error("tag lost its group");
+      const tree = expectOk(
+        await request("/v3/tags/tree", { token: state.token }),
+        "tag tree",
+      );
+      const treeGroup = tree.groups.find((item) => item.id === group.id);
+      if (treeGroup?.tags?.[0]?.id !== tag.id) throw new Error("tag missing from tree");
+
+      const attached = expectOk(
+        await request(`/v3/documents/${state.document}/tags`, {
+          method: "PUT",
+          token: state.token,
+          body: { tag_ids: [tag.id] },
+        }),
+        "attach document tag",
+      );
+      if (!attached.tag_ids.includes(tag.id)) throw new Error("document tag not saved");
+      const nodes = expectOk(
+        await request(
+          `/v3/documents/tree?space_id=${encodeURIComponent(state.space)}`,
+          { token: state.token },
+        ),
+        "tagged document tree",
+      );
+      const node = nodes.items.find((item) => item.document_id === state.document);
+      if (!node?.tags?.some((item) => item.id === tag.id)) {
+        throw new Error("document tree missing tag");
+      }
+
+      const synonymWord = `主词${stamp}`;
+      const synonym = expectOk(
+        await request("/v3/lexicon/synonyms", {
+          method: "POST",
+          token: state.token,
+          body: { word: synonymWord, child_words: [`别名${stamp}`] },
+        }),
+        "create synonym",
+      );
+      const synonyms = expectOk(
+        await request(`/v3/lexicon/synonyms?word=${encodeURIComponent(synonymWord)}`, {
+          token: state.token,
+        }),
+        "list synonyms",
+      );
+      if (synonyms.items[0]?.children?.[0]?.word !== `别名${stamp}`) {
+        throw new Error("synonym children lost");
+      }
+      const term = expectOk(
+        await request("/v3/lexicon/terms", {
+          method: "POST",
+          token: state.token,
+          body: { word: `RAG${stamp}`, description: "检索增强生成" },
+        }),
+        "create industry term",
+      );
+      const terms = expectOk(
+        await request(`/v3/lexicon/terms?word=${encodeURIComponent(`RAG${stamp}`)}`, {
+          token: state.token,
+        }),
+        "list industry terms",
+      );
+      if (terms.items[0]?.description !== "检索增强生成") {
+        throw new Error("industry term description lost");
+      }
+
+      for (const [path, id] of [
+        ["/v3/lexicon/synonyms", synonym.id],
+        ["/v3/lexicon/terms", term.id],
+        ["/v3/tag-groups", group.id],
+      ]) {
+        const removed = await request(`${path}/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          token: state.token,
+        });
+        if (removed.status !== 204) throw new Error(`delete ${path}: HTTP ${removed.status}`);
+      }
+      return `tag ${tag.name}`;
     }],
     ["api key auth", async () => {
       const created = expectOk(

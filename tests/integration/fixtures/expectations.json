@@ -1,0 +1,32 @@
+{
+  "retrieval": [
+    { "query": "Acme 哪一年成立", "marker": "2018 年" },
+    { "query": "Atlas 标准版价格", "marker": "99 美元" },
+    { "query": "陈宇哪一年加入", "marker": "2019 年" },
+    { "query": "企业版 SLA 多长时间", "marker": "4 小时" },
+    { "query": "猎户座项目预算", "marker": "200 万元" }
+  ],
+  "qa": [
+    { "question": "Acme 是哪一年成立的？", "document": "company.md", "fact": "2018" },
+    { "question": "Atlas 标准版每月多少钱？", "document": "product.md", "fact": "99" },
+    { "question": "陈宇是哪一年加入公司的？", "document": "people.md", "fact": "2019" },
+    { "question": "企业版 SLA 是多久？", "document": "policy.md", "fact": "4 小时" },
+    { "question": "猎户座项目的预算和交付时间是什么？", "document": "project.md", "fact": "200 万元" }
+  ],
+  "extraction": {
+    "document": "company.md",
+    "entities": [
+      { "name": "Acme", "class": "组织" },
+      { "name": "Beta", "class": "组织" },
+      { "name": "林伟", "class": "人物" },
+      { "name": "上海", "class": "地点" }
+    ],
+    "relations": [
+      { "subject": "Acme", "type": "合作伙伴", "object": "Beta" }
+    ]
+  },
+  "excel": {
+    "question": "所有产品的销量合计是多少？",
+    "fact": "260"
+  }
+}

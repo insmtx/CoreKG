@@ -1,7 +1,10 @@
 import type { Db, ModuleDefinition } from "@corekg/framework";
+import { LexiconService } from "./application/lexicon-service.js";
 import { RetrievalService } from "./application/retrieval-service.js";
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
+import { PostgresLexiconRepository } from "./infrastructure/postgres-lexicon.repository.js";
 import { PostgresQaSearch } from "./infrastructure/postgres-qa-search.js";
+import { registerLexiconRoutes } from "./interfaces/lexicon.routes.js";
 import { PostgresPassageSearch } from "@corekg/passage";
 import {
   registerRetrievalRoutes,
@@ -55,11 +58,13 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
       const db = context.db;
       const gateway = resolve(deps.gateway, db);
       const search = new PostgresPassageSearch(db);
+      const lexicon = new LexiconService(new PostgresLexiconRepository(db));
       const service = new RetrievalService({
         search,
         qa: new PostgresQaSearch(db),
         acl: resolve(deps.acl, db),
         evidence: resolve(deps.evidence, db),
+        expand: lexicon,
         embedder: {
           async embed({ orgId, query }) {
             const profile = await gateway.primaryProfile(orgId, "embedding");
@@ -95,6 +100,11 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
       });
 
       deps.onService?.(service);
+
+      registerLexiconRoutes(app, {
+        service: lexicon,
+        authenticator: resolve(deps.authenticator, db),
+      });
 
       registerRetrievalRoutes(app, {
         service,

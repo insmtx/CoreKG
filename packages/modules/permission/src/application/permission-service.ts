@@ -56,6 +56,10 @@ export class PermissionService {
       };
     }
 
+    if (action === "read" && (await this.repo.isCompanyScope(subject.orgId, resource.spaceId))) {
+      return { allowed: true, reason: "space_company_scope", matchedRule: { type: "default" } };
+    }
+
     const roleId = await this.repo.findAllowingRole(
       subject.orgId,
       subject.type,

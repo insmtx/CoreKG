@@ -39,6 +39,7 @@ export interface GraphSpaceWriter {
     name: string;
     type: "graph";
     description?: string;
+    createdBy?: Id;
   }): Promise<{ id: Id; publicId: string }>;
   archive(input: { orgId: Id; spaceId: Id }): Promise<void>;
 }

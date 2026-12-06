@@ -1,9 +1,16 @@
 import type { Db, ModuleDefinition } from "@corekg/framework";
 import { PermissionService } from "./application/permission-service.js";
+import { SpaceAclService } from "./application/space-acl-service.js";
 import { PostgresPermissionRepository } from "./infrastructure/postgres-permission.repository.js";
 
 export function createPermissionService(db: Db): PermissionService {
   return new PermissionService(new PostgresPermissionRepository(db));
+}
+
+/** Space ACL management shares the permission repository with the decision core. */
+export function createSpaceAclService(db: Db): SpaceAclService {
+  const repo = new PostgresPermissionRepository(db);
+  return new SpaceAclService(new PermissionService(repo), repo);
 }
 
 /**

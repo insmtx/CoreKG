@@ -1,4 +1,6 @@
-export { createPermissionModule, createPermissionService } from "./module.js";
+export { createPermissionModule, createPermissionService, createSpaceAclService } from "./module.js";
+export { SpaceAclService } from "./application/space-acl-service.js";
+export type { SpaceAcl, SpaceAclActor } from "./application/space-acl-service.js";
 export { createRetrievalAcl } from "./retrieval-acl.js";
 export type { RetrievalAclPort, RetrievalAclSubject } from "./retrieval-acl.js";
 export { createPostgresReadFilter } from "./infrastructure/postgres-read-filter.js";

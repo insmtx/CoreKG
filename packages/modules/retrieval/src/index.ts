@@ -14,6 +14,7 @@ export type {
   QaHit,
   QaSearchPort,
   QueryEmbedder,
+  QueryExpansionPort,
   RerankPort,
   RetrievalAclPort,
   RetrievalServiceDeps,
@@ -27,3 +28,20 @@ export type {
   RetrievalRouteDeps,
   SpaceDirectoryLike,
 } from "./interfaces/retrieval.routes.js";
+export { LexiconService } from "./application/lexicon-service.js";
+export type {
+  LexiconEntry,
+  LexiconKind,
+  SynonymGroup,
+} from "./domain/lexicon.js";
+export {
+  PostgresLexiconRepository,
+} from "./infrastructure/postgres-lexicon.repository.js";
+export type {
+  LexiconRepository,
+  ListLexiconInput,
+  NewLexiconGroup,
+  UpdateLexiconGroup,
+} from "./application/ports.js";
+export { registerLexiconRoutes } from "./interfaces/lexicon.routes.js";
+export type { LexiconRouteDeps } from "./interfaces/lexicon.routes.js";

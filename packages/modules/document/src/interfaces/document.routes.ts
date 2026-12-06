@@ -4,6 +4,7 @@ import { AppError, type AppServer } from "@corekg/framework";
 import "@fastify/multipart";
 import type { FastifyRequest } from "fastify";
 import type { DocumentService } from "../application/document-service.js";
+import type { TagService } from "../application/tag-service.js";
 import { documentDto, nodeDto, versionDto } from "./dto.js";
 
 export interface DocumentPrincipal {
@@ -41,6 +42,8 @@ export interface DocumentRouteDeps {
   authenticator: DocumentAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: AuthorizerLike;
+  /** Attaches tags to tree rows when the tag module is wired. */
+  tags?: Pick<TagService, "tagsOfDocuments">;
 }
 
 const MAX_LIMIT = 100;
@@ -274,12 +277,28 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       spaceId,
       stringField(query.parent_id),
     );
+    const documentIds = nodes
+      .map((node) => node.documentId)
+      .filter((id): id is number => id !== null);
+    const tags =
+      deps.tags === undefined
+        ? undefined
+        : await deps.tags.tagsOfDocuments(principal.orgId, documentIds);
     return {
       items: nodes.map((node) =>
-        nodeDto(node, {
-          parentPublicId: node.parentPublicId,
-          documentPublicId: node.documentPublicId,
-        }),
+        nodeDto(
+          node,
+          {
+            parentPublicId: node.parentPublicId,
+            documentPublicId: node.documentPublicId,
+          },
+          tags === undefined
+            ? undefined
+            : (tags.get(node.documentId ?? -1) ?? []).map((tag) => ({
+                id: tag.publicId,
+                name: tag.name,
+              })),
+        ),
       ),
     };
   });

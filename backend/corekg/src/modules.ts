@@ -41,6 +41,7 @@ import {
   createPermissionModule,
   createPermissionService,
   createRetrievalAcl,
+  createSpaceAclService,
 } from "@corekg/permission";
 import {
   createSpaceDirectory,
@@ -71,6 +72,7 @@ export const modules: readonly ModuleDefinition[] = [
       work_wechat: createWechatOAuthProvider("work_wechat"),
       github: createGithubOAuthProvider(),
     },
+    spaceAccess: (db) => createSpaceAclService(db),
   }),
   createPermissionModule(),
   createMcpModule({ authenticator: (db) => createTenancyAuthenticator(db) }),

@@ -30,6 +30,7 @@ const SYSTEM_ROLES: readonly SystemRole[] = [
     name: "editor",
     description: "Edit content",
     permissions: [
+      ["read", "space"],
       ["read", "document"],
       ["write", "document"],
       ["read", "passage"],
@@ -42,6 +43,7 @@ const SYSTEM_ROLES: readonly SystemRole[] = [
     name: "viewer",
     description: "Read content",
     permissions: [
+      ["read", "space"],
       ["read", "document"],
       ["read", "passage"],
       ["read", "evidence"],
@@ -172,6 +174,16 @@ export class PostgresPermissionRepository implements PermissionRepository {
     return result.rows.length > 0;
   }
 
+  async isCompanyScope(orgId: Id, spaceId: Id): Promise<boolean> {
+    const result = await sql<{ ok: number }>`
+      select 1 as ok from knowledge_spaces
+      where id = ${spaceId} and org_id = ${orgId} and status = 'active'
+        and public_scope = 'company'
+      limit 1
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
+
   async listVisibleSpaces(
     orgId: Id,
     subjectType: string,
@@ -201,6 +213,10 @@ export class PostgresPermissionRepository implements PermissionRepository {
         and rb.subject_type = ${subjectType}
         and rb.subject_id = ${subjectId}
         and g.action = ${action}
+      union
+      select id from knowledge_spaces
+      where org_id = ${orgId} and status = 'active'
+        and public_scope = 'company' and ${action} = 'read'
     `.execute(this.db);
     return result.rows.map((row) => Number(row.space_id));
   }
@@ -227,5 +243,88 @@ export class PostgresPermissionRepository implements PermissionRepository {
       (row.effect === "deny" ? deny : allow).push(Number(row.resource_id));
     }
     return { allow, deny };
+  }
+
+  async listSpaceUserRoles(
+    orgId: Id,
+    spaceId: Id,
+  ): Promise<Array<{ userId: Id; roleName: string }>> {
+    const result = await sql<{ subject_id: string; name: string }>`
+      select rb.subject_id, r.name
+      from role_bindings rb
+      join roles r on r.id = rb.role_id
+      where rb.org_id = ${orgId} and rb.space_id = ${spaceId}
+        and rb.subject_type = 'user' and r.name in ('manager', 'viewer')
+      order by r.name, rb.subject_id
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      userId: Number(row.subject_id),
+      roleName: row.name,
+    }));
+  }
+
+  async getSpaceScope(orgId: Id, spaceId: Id): Promise<"company" | "custom"> {
+    const result = await sql<{ public_scope: string }>`
+      select public_scope from knowledge_spaces
+      where org_id = ${orgId} and id = ${spaceId}
+    `.execute(this.db);
+    return result.rows[0]?.public_scope === "company" ? "company" : "custom";
+  }
+
+  async setSpaceAccess(
+    orgId: Id,
+    spaceId: Id,
+    access: {
+      scope: "company" | "custom";
+      managerUserIds: Id[];
+      viewerUserIds: Id[];
+    },
+  ): Promise<void> {
+    const apply = async (trx: Db): Promise<void> => {
+      const roles = await sql<{ id: string; name: string }>`
+        select id, name from roles
+        where org_id = ${orgId} and name in ('manager', 'viewer')
+      `.execute(trx);
+      const roleIds = new Map(roles.rows.map((row) => [row.name, Number(row.id)]));
+      if (roleIds.size > 0) {
+        await sql`
+          delete from role_bindings
+          where org_id = ${orgId} and space_id = ${spaceId} and subject_type = 'user'
+            and role_id in (${sql.join(
+              [...roleIds.values()].map((id) => sql`${id}`),
+              sql`, `,
+            )})
+        `.execute(trx);
+      }
+      const bindings: Array<{ userId: Id; roleName: string }> = [
+        ...access.managerUserIds.map((userId) => ({ userId, roleName: "manager" })),
+        ...access.viewerUserIds.map((userId) => ({ userId, roleName: "viewer" })),
+      ];
+      const seen = new Set<string>();
+      for (const binding of bindings) {
+        const key = `${binding.userId}:${binding.roleName}`;
+        const roleId = roleIds.get(binding.roleName);
+        if (roleId === undefined || seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        await sql`
+          insert into role_bindings
+            (public_id, org_id, space_id, subject_type, subject_id, role_id)
+          values (${createId()}, ${orgId}, ${spaceId}, 'user', ${binding.userId}, ${roleId})
+          on conflict (subject_type, subject_id, role_id, space_id) do nothing
+        `.execute(trx);
+      }
+      await sql`
+        update knowledge_spaces set public_scope = ${access.scope}, updated_at = now()
+        where org_id = ${orgId} and id = ${spaceId}
+      `.execute(trx);
+    };
+    // A graph space is created inside the semantic transaction; reuse it instead of nesting.
+    if (this.db.isTransaction) {
+      await apply(this.db);
+      return;
+    }
+    await this.db.transaction().execute(apply);
   }
 }

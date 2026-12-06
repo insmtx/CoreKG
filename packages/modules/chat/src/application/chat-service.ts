@@ -27,6 +27,7 @@ export interface CreateSessionInput {
   spaceIds: number[];
   mode: ChatMode;
   title?: string;
+  projectId?: number | null;
 }
 
 export interface AskInput {
@@ -99,6 +100,7 @@ export class ChatService {
       spaceIds: input.spaceIds,
       mode: input.mode,
       title: input.title ?? "",
+      ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
     });
   }
 

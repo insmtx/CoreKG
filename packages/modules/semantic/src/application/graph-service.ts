@@ -35,6 +35,7 @@ export class GraphService {
         workspacePublicId: input.workspacePublicId,
         name: input.name,
         type: "graph",
+        createdBy: input.createdBy,
         ...(input.description === "" ? {} : { description: input.description }),
       });
       const ontology = await ontologies.insertCustomerOntology({

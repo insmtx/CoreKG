@@ -279,11 +279,6 @@ const deleteApiKey = async (data: any) => {
 /** Knowledge features with no V3 endpoint yet; reads stay empty so pages render. */
 const emptyReads = {
   'account.ListEmployeeNickID': listEmployee,
-  'forest.ListTagGroup': async () => ({ list: [], total: 0 }),
-  'forest.ListResourceTag': async () => ({ list: [], total: 0 }),
-  'forest.ListSynonymKeywords': async () => ({ data: [], total: 0 }),
-  'forest.ListMajorKeywords': async () => ({ data: [], total: 0 }),
-  'forest.GetTagTree': async () => ({ group_list: [], recent_tag_list: [] }),
   'forest.ListAnnouncement': async () => ({ data: [] }),
   'forest.ListMessage': async () => ({ data: [], total: 0 }),
 }

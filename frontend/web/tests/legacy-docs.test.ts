@@ -133,10 +133,23 @@ describe('knowledge base commands', () => {
     })
   })
 
-  it('rejects a private knowledge base instead of creating it', async () => {
-    await expect(
-      send('forest.CreateForest', { name: 'x', public_scope: 'private' }),
-    ).rejects.toBeInstanceOf(UnsupportedCommandError)
+  it('treats a private knowledge base as the creator-only custom scope', async () => {
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/workspaces',
+        body: { items: [{ id: 'ws_1', name: 'Main', status: 'active' }] },
+      },
+      { method: 'POST', match: (url) => url === '/v3/spaces', body: { ...space, id: 'spc_new' } },
+    ])
+
+    const result = (await send('forest.CreateForest', {
+      name: 'Private',
+      public_scope: 'private',
+    })) as any
+
+    expect(publicIdOf(result.forest_id)).toBe('spc_new')
+    expect(calls.some((call) => call.url === '/v3/spaces' && call.init.method === 'POST')).toBe(true)
   })
 
   it('creates a knowledge base in the default workspace', async () => {
@@ -252,5 +265,158 @@ describe('knowledge base commands', () => {
       agent: { project_id: 0 },
     })
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('knowledge tag commands', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('maps tag groups, tags and the tag tree to V2 shapes', async () => {
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/tag-groups'),
+        body: {
+          items: [{ id: 'tgr_a', name: '部门', created_at: '2026-12-04T00:00:00.000Z' }],
+          total: 1,
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/tags/tree'),
+        body: {
+          groups: [
+            { id: 'tgr_a', name: '部门', tags: [{ id: 'tag_a', name: '研发' }] },
+          ],
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/tags?'),
+        body: {
+          items: [
+            {
+              id: 'tag_a',
+              name: '研发',
+              group_id: 'tgr_a',
+              group_name: '部门',
+              created_at: '2026-12-04T00:00:00.000Z',
+            },
+          ],
+          total: 1,
+        },
+      },
+    ])
+
+    const groups = (await send('forest.ListTagGroup', { limit: 10, offset: 0 })) as any
+    expect(groups.total).toBe(1)
+    expect(groups.list[0]).toMatchObject({ name: '部门', create_at: 1796342400 })
+
+    const tags = (await send('forest.ListResourceTag', { limit: 10, offset: 0 })) as any
+    expect(tags.list[0]).toMatchObject({ name: '研发', tag_group_name: '部门' })
+
+    const tree = (await send('forest.GetTagTree', {})) as any
+    expect(tree.group_list[0].tag_group_name).toBe('部门')
+    expect(tree.group_list[0].tag_list[0].tag_name).toBe('研发')
+  })
+
+  it('attaches tags to the node document using public tag ids', async () => {
+    const tagKey = numericId('tag_a')
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/nodes/nod_f',
+        body: node({ id: 'nod_f', document_id: 'doc_1' }),
+      },
+      {
+        method: 'PUT',
+        match: (url) => url === '/v3/documents/doc_1/tags',
+        body: { tag_ids: ['tag_a'] },
+      },
+    ])
+
+    const result = await send('forest.SetResourceTag', {
+      resource_id: numericId('nod_f'),
+      resource_type: 'file',
+      tag_ids: [tagKey],
+    })
+
+    expect(result).toEqual({})
+    const call = calls.find((item) => item.url === '/v3/documents/doc_1/tags')
+    expect(JSON.parse(String(call?.init.body))).toEqual({ tag_ids: ['tag_a'] })
+  })
+
+  it('finds tagged files across every space when forest_id is zero', async () => {
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/spaces',
+        body: {
+          items: [
+            space,
+            { ...space, id: 'spc_b', name: 'Other', data_source_type: 'qa' },
+          ],
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/documents/tree?space_id=spc_a',
+        body: {
+          items: [
+            node({ id: 'nod_tagged', document_id: 'doc_1', tags: [{ id: 'tag_a', name: '研发' }] }),
+            node({ id: 'nod_plain' }),
+          ],
+        },
+      },
+    ])
+
+    const result = (await send('forest.ListFile', {
+      forest_id: 0,
+      limit: 10,
+      offset: 0,
+      filters: [{ field: 'tag_ids', value: [String(numericId('tag_a'))] }],
+    })) as any
+
+    expect(result.total).toBe(1)
+    expect(result.data[0].file_id).toBe(numericId('nod_tagged'))
+  })
+
+  it('surfaces tags on file rows from the document tree', async () => {
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/spaces',
+        body: { items: [space] },
+      },
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/documents/tree'),
+        body: {
+          items: [
+            node({
+              id: 'nod_f',
+              document_id: 'doc_1',
+              tags: [{ id: 'tag_a', name: '研发' }],
+            }),
+          ],
+        },
+      },
+    ])
+
+    const result = (await send('forest.ListFile', {
+      forest_id: numericId('spc_a'),
+      limit: 10,
+      offset: 0,
+    })) as any
+
+    expect(result.data[0].tag_list).toEqual([
+      { tag_id: numericId('tag_a'), tag_name: '研发' },
+    ])
   })
 })

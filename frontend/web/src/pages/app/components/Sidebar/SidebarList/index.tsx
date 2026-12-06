@@ -40,7 +40,7 @@ interface ISidebarListProps {
 export default function SidebarList(props: ISidebarListProps) {
   const { t } = useTranslation('pages')
   const { t: tC } = useTranslation('common')
-  // Project (session group) management has no V3 backend yet.
+  // Project (session group) management is backed by `/v3/chat/projects`.
   const projectGroupsEnabled = isFeatureEnabled('projects')
 
   const {

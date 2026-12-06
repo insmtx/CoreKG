@@ -3,6 +3,7 @@ import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/fram
 import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
 import type { ExcelColumn, ExcelSheet, ExcelSheetInput } from "../domain/excel.js";
 import type { QaPair } from "../domain/qa-pair.js";
+import type { Tag, TagGroup, TagTreeNode, TagWithGroup } from "../domain/tag.js";
 
 export type Trx = Transaction<Database>;
 
@@ -191,4 +192,43 @@ export interface QaPairServiceDeps {
   db: Db;
   repository: QaPairRepository;
   now?: () => Date;
+}
+
+export interface ListGroupsInput {
+  orgId: number;
+  name?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface ListTagsInput {
+  orgId: number;
+  name?: string;
+  groupId?: number;
+  limit: number;
+  offset: number;
+}
+
+export interface TagRepository {
+  listGroups(input: ListGroupsInput): Promise<TagGroup[]>;
+  countGroups(orgId: number, name?: string): Promise<number>;
+  findGroup(orgId: number, publicId: string): Promise<TagGroup | undefined>;
+  createGroup(orgId: number, createdBy: number, name: string): Promise<TagGroup>;
+  renameGroup(orgId: number, id: number, name: string): Promise<boolean>;
+  deleteGroup(orgId: number, id: number): Promise<boolean>;
+  listTags(input: ListTagsInput): Promise<TagWithGroup[]>;
+  countTags(orgId: number, name?: string, groupId?: number): Promise<number>;
+  findTag(orgId: number, publicId: string): Promise<Tag | undefined>;
+  createTag(orgId: number, createdBy: number, groupId: number, name: string): Promise<Tag>;
+  updateTag(orgId: number, id: number, patch: { name: string; groupId: number }): Promise<boolean>;
+  deleteTag(orgId: number, id: number): Promise<boolean>;
+  tree(orgId: number): Promise<TagTreeNode[]>;
+  resolveTagIds(orgId: number, publicIds: string[]): Promise<Tag[]>;
+  tagsOfDocuments(orgId: number, documentIds: number[]): Promise<Map<number, Tag[]>>;
+  replaceDocumentTags(
+    trx: Trx,
+    orgId: number,
+    documentId: number,
+    tagIds: number[],
+  ): Promise<void>;
 }

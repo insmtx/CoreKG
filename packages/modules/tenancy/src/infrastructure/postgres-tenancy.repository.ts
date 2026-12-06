@@ -214,6 +214,34 @@ export class PostgresTenancyRepository implements TenancyRepository {
     return result.rows.map(toSpace);
   }
 
+  async findUserIdsByEmployeePublicIds(
+    orgId: Id,
+    publicIds: string[],
+  ): Promise<Map<string, Id>> {
+    if (publicIds.length === 0) {
+      return new Map();
+    }
+    const result = await sql<{ public_id: string; user_id: string }>`
+      select public_id, user_id from employees
+      where org_id = ${orgId} and public_id = any(${publicIds}) and status = 'active'
+    `.execute(this.db);
+    return new Map(result.rows.map((row) => [row.public_id, Number(row.user_id)]));
+  }
+
+  async findEmployeePublicIdsByUserIds(
+    orgId: Id,
+    userIds: Id[],
+  ): Promise<Map<Id, string>> {
+    if (userIds.length === 0) {
+      return new Map();
+    }
+    const result = await sql<{ public_id: string; user_id: string }>`
+      select public_id, user_id from employees
+      where org_id = ${orgId} and user_id = any(${userIds}) and status = 'active'
+    `.execute(this.db);
+    return new Map(result.rows.map((row) => [Number(row.user_id), row.public_id]));
+  }
+
   async createSpace(input: {
     orgId: Id;
     workspaceId: Id;

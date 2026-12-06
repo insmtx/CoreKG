@@ -2,10 +2,12 @@ import type {
   ChatFeedback,
   ChatMessage,
   ChatRating,
+  ChatProject,
   ChatRepository,
   ChatSession,
   MessagePatch,
   NewMessage,
+  NewProject,
   NewSession,
   SessionPatch,
 } from "../../src/index.js";
@@ -21,6 +23,7 @@ function publicId(): string {
 /** In-memory `ChatRepository`; enough for service tests that never touch SQL. */
 export class FakeChatRepository implements ChatRepository {
   sessions: ChatSession[] = [];
+  projects: ChatProject[] = [];
   messages: ChatMessage[] = [];
   feedback: ChatFeedback[] = [];
   favorites: Array<{ messageId: number; userId: number; at: Date }> = [];
@@ -32,6 +35,7 @@ export class FakeChatRepository implements ChatRepository {
       orgId: input.orgId,
       userId: input.userId,
       spaceIds: input.spaceIds,
+      projectId: input.projectId ?? null,
       mode: input.mode,
       title: input.title,
       status: "active",
@@ -73,6 +77,7 @@ export class FakeChatRepository implements ChatRepository {
   async listSessions(input: {
     orgId: number;
     userId: number;
+    projectId?: number | null;
     beforeId?: number;
     limit: number;
   }): Promise<ChatSession[]> {
@@ -82,6 +87,7 @@ export class FakeChatRepository implements ChatRepository {
           session.orgId === input.orgId &&
           session.userId === input.userId &&
           session.status === "active" &&
+          (input.projectId === undefined || session.projectId === input.projectId) &&
           (input.beforeId === undefined || session.id < input.beforeId),
       )
       .sort((a, b) => b.id - a.id)
@@ -102,8 +108,106 @@ export class FakeChatRepository implements ChatRepository {
     }
     if (patch.title !== undefined) session.title = patch.title;
     if (patch.status !== undefined) session.status = patch.status;
+    if (patch.projectId !== undefined) session.projectId = patch.projectId;
     session.updatedAt = now();
     return true;
+  }
+
+  async createProject(input: NewProject): Promise<ChatProject> {
+    const project: ChatProject = {
+      id: this.projects.length + 1,
+      publicId: publicId(),
+      orgId: input.orgId,
+      userId: input.userId,
+      name: input.name,
+      status: "active",
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    this.projects.push(project);
+    return project;
+  }
+
+  async findProjectByPublicId(
+    orgId: number,
+    userId: number,
+    publicIdValue: string,
+  ): Promise<ChatProject | undefined> {
+    return this.projects.find(
+      (project) =>
+        project.publicId === publicIdValue &&
+        project.orgId === orgId &&
+        project.userId === userId &&
+        project.status === "active",
+    );
+  }
+
+  async listProjects(orgId: number, userId: number): Promise<ChatProject[]> {
+    return this.projects.filter(
+      (project) =>
+        project.orgId === orgId && project.userId === userId && project.status === "active",
+    );
+  }
+
+  async renameProject(
+    orgId: number,
+    userId: number,
+    projectId: number,
+    name: string,
+  ): Promise<boolean> {
+    const project = this.projects.find(
+      (item) =>
+        item.id === projectId &&
+        item.orgId === orgId &&
+        item.userId === userId &&
+        item.status === "active",
+    );
+    if (project === undefined) return false;
+    project.name = name;
+    project.updatedAt = now();
+    return true;
+  }
+
+  async deleteProject(
+    orgId: number,
+    userId: number,
+    projectId: number,
+    moveToFree: boolean,
+  ): Promise<boolean> {
+    const project = this.projects.find(
+      (item) =>
+        item.id === projectId &&
+        item.orgId === orgId &&
+        item.userId === userId &&
+        item.status === "active",
+    );
+    if (project === undefined) return false;
+    project.status = "deleted";
+    for (const session of this.sessions) {
+      if (session.projectId !== projectId) continue;
+      session.projectId = null;
+      if (!moveToFree) session.status = "deleted";
+    }
+    return true;
+  }
+
+  async projectSpaceIds(
+    orgId: number,
+    userId: number,
+    projectId: number,
+  ): Promise<number[]> {
+    const ids = new Set<number>();
+    for (const session of this.sessions) {
+      if (
+        session.orgId === orgId &&
+        session.userId === userId &&
+        session.projectId === projectId &&
+        session.status === "active"
+      ) {
+        session.spaceIds.forEach((id) => ids.add(id));
+      }
+    }
+    return [...ids];
   }
 
   async appendMessage(input: NewMessage): Promise<ChatMessage> {

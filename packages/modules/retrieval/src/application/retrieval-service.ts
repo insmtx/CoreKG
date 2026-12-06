@@ -34,6 +34,8 @@ export class RetrievalService {
     if (spaceIds.length === 0) {
       throw INVALID("space_ids_required");
     }
+    // Synonym/major-term rewriting is best effort; a lexicon failure must not break search.
+    const searchQuery = await this.expand(input.orgId, query);
     const topK = clamp(input.topK ?? DEFAULT_TOP_K, 1, MAX_TOP_K);
     const degraded = new Set<RetrievalDegradation>();
     if (input.mode !== undefined && input.mode !== "fast") {
@@ -55,7 +57,7 @@ export class RetrievalService {
     let embedding: { profileId: number; vector: number[] } | null = null;
     if (vectorStatus.enabled) {
       try {
-        embedding = await this.deps.embedder.embed({ orgId: input.orgId, query });
+        embedding = await this.deps.embedder.embed({ orgId: input.orgId, query: searchQuery });
       } catch {
         embedding = null;
       }
@@ -71,7 +73,7 @@ export class RetrievalService {
       spaceIds: acl.allowedSpaceIds,
       deniedDocumentIds: acl.deniedDocumentIds,
       subjectIds: [input.aclSubject.id],
-      query,
+      query: searchQuery,
       limit: clamp(topK * 4, MIN_CANDIDATES, MAX_CANDIDATES),
       profileId: embedding?.profileId ?? null,
     };
@@ -86,7 +88,7 @@ export class RetrievalService {
 
     // QA is additive: a failure there must not fail the passage retrievers.
     const qaHits = this.deps.qa
-      .search({ orgId: input.orgId, spaceIds: acl.allowedSpaceIds, query, limit: topK })
+      .search({ orgId: input.orgId, spaceIds: acl.allowedSpaceIds, query: searchQuery, limit: topK })
       .then((hits) => ({ ok: true as const, hits }))
       .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
 
@@ -133,7 +135,7 @@ export class RetrievalService {
       return this.output(degraded, [], started);
     }
 
-    const reranked = await this.rerank(input.orgId, query, candidates, degraded);
+    const reranked = await this.rerank(input.orgId, searchQuery, candidates, degraded);
     const ordered = reranked.sort(compareItems).slice(0, topK);
     const evidence: Map<number, RetrievalEvidenceRef[]> =
       input.includeEvidence === false
@@ -149,6 +151,18 @@ export class RetrievalService {
       toPublicItem(item, evidence.get(item.passageId) ?? []),
     );
     return this.output(degraded, items, started);
+  }
+
+  private async expand(orgId: number, query: string): Promise<string> {
+    if (this.deps.expand === undefined) {
+      return query;
+    }
+    try {
+      const expanded = (await this.deps.expand.expand({ orgId, query })).trim();
+      return expanded === "" ? query : expanded;
+    } catch {
+      return query;
+    }
   }
 
   private aggregate(

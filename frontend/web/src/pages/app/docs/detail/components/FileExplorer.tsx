@@ -69,7 +69,8 @@ export default function FileExplorer({ isRootLevel }: FileExplorerProps) {
   const { t } = useTranslation('pages')
 
   // 权限与标签的 V3 后端尚未开放，先按功能开关隐藏，避免点击后请求失败。
-  const showFilePermission = isFeatureEnabled('kbPermissions')
+  // shortcut: file-level ACL has no V3 endpoint yet, so only the space-level entry is exposed.
+  const showFilePermission = false
   const showTagColumn = isFeatureEnabled('tags')
 
   // 解析路径数据 - 仅在非根级别时使用

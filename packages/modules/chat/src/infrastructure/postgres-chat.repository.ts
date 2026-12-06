@@ -8,11 +8,12 @@ import type {
   ChatReference,
   ChatRole,
 } from "../domain/message.js";
-import type { ChatMode, ChatSession, ChatSessionStatus } from "../domain/session.js";
+import type { ChatMode, ChatProject, ChatProjectStatus, ChatSession, ChatSessionStatus } from "../domain/session.js";
 import type {
   ChatRepository,
   MessagePatch,
   NewMessage,
+  NewProject,
   NewSession,
   SessionPatch,
 } from "../application/ports.js";
@@ -23,9 +24,21 @@ interface SessionRow {
   org_id: string;
   user_id: string;
   space_ids: string[];
+  project_id: string | null;
   mode: ChatMode;
   title: string;
   status: ChatSessionStatus;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface ProjectRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  user_id: string;
+  name: string;
+  status: ChatProjectStatus;
   created_at: Date;
   updated_at: Date;
 }
@@ -67,8 +80,20 @@ const sessionOf = (row: SessionRow): ChatSession => ({
   orgId: Number(row.org_id),
   userId: Number(row.user_id),
   spaceIds: row.space_ids.map(Number),
+  projectId: row.project_id === null ? null : Number(row.project_id),
   mode: row.mode,
   title: row.title,
+  status: row.status,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+const projectOf = (row: ProjectRow): ChatProject => ({
+  id: Number(row.id),
+  publicId: row.public_id,
+  orgId: Number(row.org_id),
+  userId: Number(row.user_id),
+  name: row.name,
   status: row.status,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -111,10 +136,10 @@ export class PostgresChatRepository implements ChatRepository {
   async createSession(input: NewSession): Promise<ChatSession> {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<SessionRow>`
-        insert into chat_sessions (public_id, org_id, user_id, space_ids, mode, title, created_by)
+        insert into chat_sessions (public_id, org_id, user_id, space_ids, mode, title, created_by, project_id)
         values (
           ${publicId}, ${input.orgId}, ${input.userId}, ${input.spaceIds},
-          ${input.mode}, ${input.title}, ${input.userId}
+          ${input.mode}, ${input.title}, ${input.userId}, ${input.projectId ?? null}
         )
         on conflict (public_id) do nothing
         returning *
@@ -155,6 +180,7 @@ export class PostgresChatRepository implements ChatRepository {
   async listSessions(input: {
     orgId: number;
     userId: number;
+    projectId?: number | null;
     beforeId?: number;
     limit: number;
   }): Promise<ChatSession[]> {
@@ -166,9 +192,16 @@ export class PostgresChatRepository implements ChatRepository {
             where id = ${input.beforeId} and org_id = ${input.orgId}
               and user_id = ${input.userId}
           )`;
+    const project =
+      input.projectId === undefined
+        ? sql``
+        : input.projectId === null
+          ? sql`and project_id is null`
+          : sql`and project_id = ${input.projectId}`;
     const result = await sql<SessionRow>`
       select * from chat_sessions
       where org_id = ${input.orgId} and user_id = ${input.userId} and status = 'active'
+      ${project}
       ${cursor}
       order by updated_at desc, id desc
       limit ${input.limit}
@@ -189,6 +222,13 @@ export class PostgresChatRepository implements ChatRepository {
           and status = 'active'
       `.execute(this.db);
     }
+    if (patch.projectId !== undefined) {
+      await sql`
+        update chat_sessions set project_id = ${patch.projectId}
+        where id = ${sessionId} and org_id = ${orgId} and user_id = ${userId}
+          and status = 'active'
+      `.execute(this.db);
+    }
     if (patch.status !== undefined) {
       await sql`
         update chat_sessions set status = ${patch.status}
@@ -201,6 +241,101 @@ export class PostgresChatRepository implements ChatRepository {
       returning id
     `.execute(this.db);
     return touched.rows.length > 0;
+  }
+
+  async createProject(input: NewProject): Promise<ChatProject> {
+    return withPublicIdRetry(async (publicId) => {
+      const result = await sql<ProjectRow>`
+        insert into chat_projects (public_id, org_id, user_id, name)
+        values (${publicId}, ${input.orgId}, ${input.userId}, ${input.name})
+        on conflict (public_id) do nothing
+        returning *
+      `.execute(this.db);
+      return result.rows[0] === undefined ? undefined : projectOf(result.rows[0]);
+    });
+  }
+
+  async findProjectByPublicId(
+    orgId: number,
+    userId: number,
+    publicId: string,
+  ): Promise<ChatProject | undefined> {
+    const result = await sql<ProjectRow>`
+      select * from chat_projects
+      where public_id = ${publicId} and org_id = ${orgId} and user_id = ${userId}
+        and status = 'active'
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : projectOf(result.rows[0]);
+  }
+
+  async listProjects(orgId: number, userId: number): Promise<ChatProject[]> {
+    const result = await sql<ProjectRow>`
+      select * from chat_projects
+      where org_id = ${orgId} and user_id = ${userId} and status = 'active'
+      order by updated_at desc, id desc
+    `.execute(this.db);
+    return result.rows.map(projectOf);
+  }
+
+  async renameProject(
+    orgId: number,
+    userId: number,
+    projectId: number,
+    name: string,
+  ): Promise<boolean> {
+    const result = await sql<{ id: string }>`
+      update chat_projects set name = ${name}, updated_at = now()
+      where id = ${projectId} and org_id = ${orgId} and user_id = ${userId}
+        and status = 'active'
+      returning id
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
+
+  async deleteProject(
+    orgId: number,
+    userId: number,
+    projectId: number,
+    moveToFree: boolean,
+  ): Promise<boolean> {
+    return this.db.transaction().execute(async (trx) => {
+      const project = await sql<{ id: string }>`
+        update chat_projects set status = 'deleted', updated_at = now()
+        where id = ${projectId} and org_id = ${orgId} and user_id = ${userId}
+          and status = 'active'
+        returning id
+      `.execute(trx);
+      if (project.rows.length === 0) {
+        return false;
+      }
+      if (moveToFree) {
+        await sql`
+          update chat_sessions set project_id = null, updated_at = now()
+          where project_id = ${projectId} and org_id = ${orgId} and user_id = ${userId}
+            and status = 'active'
+        `.execute(trx);
+      } else {
+        await sql`
+          update chat_sessions set status = 'deleted', updated_at = now()
+          where project_id = ${projectId} and org_id = ${orgId} and user_id = ${userId}
+            and status = 'active'
+        `.execute(trx);
+      }
+      return true;
+    });
+  }
+
+  async projectSpaceIds(
+    orgId: number,
+    userId: number,
+    projectId: number,
+  ): Promise<number[]> {
+    const result = await sql<{ space_id: string }>`
+      select distinct unnest(space_ids) as space_id from chat_sessions
+      where org_id = ${orgId} and user_id = ${userId} and project_id = ${projectId}
+        and status = 'active'
+    `.execute(this.db);
+    return result.rows.map((row) => Number(row.space_id));
   }
 
   async appendMessage(input: NewMessage): Promise<ChatMessage> {

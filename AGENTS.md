@@ -32,6 +32,7 @@ corekg/
 ├── tools/generators/   # 代码生成器
 ├── deployment/         # build/、env/、dev/
 ├── docs/               # design/、plans/、decisions/、contributing/、V2/
+├── tests/integration/  # 独立黑盒集成测试（自带 compose，不入 pnpm workspace）
 ├── V2/                 # 旧 Go 实现，冻结只读，待删除
 ├── package.json / pnpm-workspace.yaml / turbo.json
 └── Makefile            # 只转发 pnpm 与子目录 Makefile
@@ -73,6 +74,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 make check        # 同上
 make docker-build # 构建 base 与服务镜像（自动选 podman / docker）
+pnpm test:integration  # 独立集成测试（真实模型，需 tests/integration/.env）
 ```
 
 - 根 `Makefile` 只做转发，不承载构建逻辑。
@@ -83,6 +85,7 @@ make docker-build # 构建 base 与服务镜像（自动选 podman / docker）
 ## 完成检查
 
 - Singer §12.3 四项全过：`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`，任一失败不算完成。
+- 独立集成测试不入 CI：`pnpm test:integration` 手动执行，规范见 `docs/contributing/integration-tests.md`。
 - 改了契约先更新 `packages/contracts/`，再重新生成客户端。
 - 声称“完成”前跑过命令并贴出实际输出。
 

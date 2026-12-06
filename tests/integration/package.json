@@ -1,0 +1,13 @@
+{
+  "name": "@corekg/integration-tests",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "check": "node run.mjs --check",
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "playwright": "^1.54.0"
+  }
+}

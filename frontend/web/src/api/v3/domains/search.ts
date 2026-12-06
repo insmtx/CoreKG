@@ -102,6 +102,93 @@ async function globalSearch(data: any): Promise<unknown> {
 
 const emptyMedia = (key: string) => () => ({ [key]: [] })
 
+interface LexiconEntryDto {
+  id: string
+  word: string
+  description: string
+  children: Array<{ id: string; word: string }>
+  created_at: string
+  updated_at: string
+}
+
+const lexiconQuery = (data: any): string => {
+  const query = new URLSearchParams({
+    limit: String(Number(data?.limit) || 10),
+    offset: String(Number(data?.offset) || 0),
+  })
+  const word = typeof data?.word === 'string' ? data.word.trim() : ''
+  if (word !== '') {
+    query.set('word', word)
+  }
+  return query.toString()
+}
+
+const lexiconList = async (kind: 'synonyms' | 'terms', data: any) => {
+  const body = await rest<{ items: LexiconEntryDto[]; total: number }>(
+    'GET',
+    `/v3/lexicon/${kind}?${lexiconQuery(data)}`,
+  )
+  return {
+    data: body.items.map((item) => ({
+      ID: numericId(item.id),
+      word: item.word,
+      description: item.description,
+      CreatedAt: item.created_at,
+      user_name: '',
+      synonym_keywords: item.children.map((child) => ({
+        ID: numericId(child.id),
+        word: child.word,
+      })),
+    })),
+    total: body.total,
+  }
+}
+
+const lexiconCreate = async (kind: 'synonyms' | 'terms', data: any) => {
+  const body = await rest<LexiconEntryDto>('POST', `/v3/lexicon/${kind}`, {
+    word: data?.word,
+    ...(kind === 'synonyms'
+      ? { child_words: Array.isArray(data?.child_words) ? data.child_words : [] }
+      : { description: data?.description }),
+  })
+  return { ID: numericId(body.id) }
+}
+
+const lexiconUpdate = async (kind: 'synonyms' | 'terms', data: any) => {
+  await rest('PATCH', `/v3/lexicon/${kind}/${encodeURIComponent(publicIdOf(Number(data?.id)))}`, {
+    word: data?.word,
+    ...(kind === 'synonyms'
+      ? { child_words: Array.isArray(data?.child_words) ? data.child_words : [] }
+      : { description: data?.description }),
+  })
+  return {}
+}
+
+const lexiconGet = async (kind: 'synonyms' | 'terms', data: any) => {
+  const item = await rest<LexiconEntryDto>(
+    'GET',
+    `/v3/lexicon/${kind}/${encodeURIComponent(publicIdOf(Number(data?.id)))}`,
+  )
+  return {
+    data: {
+      ID: numericId(item.id),
+      word: item.word,
+      description: item.description,
+      CreatedAt: item.created_at,
+      user_name: '',
+      synonym_keywords: item.children.map((child) => ({
+        ID: numericId(child.id),
+        word: child.word,
+      })),
+    },
+  }
+}
+
+const lexiconDelete = async (kind: 'synonyms' | 'terms', data: any) => {
+  await rest('DELETE', `/v3/lexicon/${kind}/${encodeURIComponent(publicIdOf(Number(data?.id)))}`)
+  return {}
+}
+
 export const searchCommands = {
   'kesearch.ForestSearch': forestSearch,
   'kesearch.ForestSearchDoc': forestSearchDoc,
@@ -113,4 +200,14 @@ export const searchCommands = {
   'kesearch.GlobalSearchImage': emptyMedia('image_search_result'),
   'kesearch.GlobalSearchVideo': emptyMedia('video_search_result'),
   'kesearch.GlobalSearchAgent': emptyMedia('agent_search_result'),
+  'forest.ListSynonymKeywords': (data: any) => lexiconList('synonyms', data),
+  'forest.CreateSynonymKeyword': (data: any) => lexiconCreate('synonyms', data),
+  'forest.UpdateSynonymKeyword': (data: any) => lexiconUpdate('synonyms', data),
+  'forest.GetSynonymKeyword': (data: any) => lexiconGet('synonyms', data),
+  'forest.DeleteSynonymKeyword': (data: any) => lexiconDelete('synonyms', data),
+  'forest.ListMajorKeywords': (data: any) => lexiconList('terms', data),
+  'forest.CreateMajorKeyword': (data: any) => lexiconCreate('terms', data),
+  'forest.UpdateMajorKeyword': (data: any) => lexiconUpdate('terms', data),
+  'forest.GetMajorKeyword': (data: any) => lexiconGet('terms', data),
+  'forest.DeleteMajorKeyword': (data: any) => lexiconDelete('terms', data),
 }

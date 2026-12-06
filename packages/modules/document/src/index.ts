@@ -5,6 +5,11 @@ export { QaPairService } from "./application/qa-pair-service.js";
 export type { QaPairInput, QaPairPatch } from "./application/qa-pair-service.js";
 export { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 export { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
+export { TagService } from "./application/tag-service.js";
+export { PostgresTagRepository } from "./infrastructure/postgres-tag.repository.js";
+export type { Tag, TagGroup, TagTreeNode, TagWithGroup } from "./domain/tag.js";
+export { registerTagRoutes } from "./interfaces/tag.routes.js";
+export type { TagRouteDeps } from "./interfaces/tag.routes.js";
 export type { QaPair, QaPairStatus, QaPairWithChildren } from "./domain/qa-pair.js";
 export {
   canMarkParsed,
@@ -33,7 +38,10 @@ export type {
   ParseEnqueuer,
   QaPairListFilter,
   QaPairRepository,
+  ListGroupsInput,
+  ListTagsInput,
   QaPairServiceDeps,
+  TagRepository,
   VersionUpload,
 } from "./application/ports.js";
 export type {

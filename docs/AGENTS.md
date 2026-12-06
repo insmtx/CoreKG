@@ -9,7 +9,7 @@
 - `V3_技术栈.md`：现行技术栈、适配器策略、Go → TS 对照。
 - `design/`：V3 分域方案，按 `V3_<模块号>_<主题>.md` 命名；`V3_0_模块索引.md` 是包清单与统一约定的唯一出处。
 - `design/V3_0_核对报告.md`：决策日志，保留历史结论。
-- `contributing/`：贡献规范；`migration-spec.md` 是迁移规则的唯一出处。
+- `contributing/`：贡献规范；`migration-spec.md` 是迁移规则的唯一出处，`integration-tests.md` 是独立集成测试的唯一出处。
 - `plans/`：实施计划，按 `YYYY-MM-DD-<topic>.md` 命名；现行计划是 `2026-12-04-v3-implementation.md`。
 - `roadmap/`：能力与接口规划（目标态）。
 - `workflow/`：V2 工作流引擎历史文档，只读参考。

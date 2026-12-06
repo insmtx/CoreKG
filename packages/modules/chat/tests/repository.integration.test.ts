@@ -213,4 +213,81 @@ describe.skipIf(!url)("chat repository", () => {
     expect(await repo.removeFavorite({ orgId, messageId: message.id, userId })).toBe(false);
     expect(await repo.listFavorites({ orgId, userId, limit: 10 })).toEqual([]);
   });
+
+  it("groups sessions into projects and derives the project's spaces", async () => {
+    const project = await repo.createProject({ orgId, userId, name: "Renewal" });
+    expect(await repo.findProjectByPublicId(otherOrgId, userId, project.publicId)).toBeUndefined();
+    expect(await repo.findProjectByPublicId(orgId, userId + 1, project.publicId)).toBeUndefined();
+
+    const grouped = await repo.createSession({
+      orgId,
+      userId,
+      spaceIds: [spaceId],
+      mode: "forest",
+      title: "Grouped",
+      projectId: project.id,
+    });
+    const loose = await session("Loose");
+
+    const all = await repo.listSessions({ orgId, userId, limit: 10 });
+    expect(all.map((item) => item.id)).toEqual(
+      expect.arrayContaining([loose.id, grouped.id]),
+    );
+    const inProject = await repo.listSessions({
+      orgId,
+      userId,
+      projectId: project.id,
+      limit: 10,
+    });
+    expect(inProject.map((item) => item.id)).toEqual([grouped.id]);
+    const ungrouped = await repo.listSessions({
+      orgId,
+      userId,
+      projectId: null,
+      limit: 10,
+    });
+    expect(ungrouped.map((item) => item.id)).toContain(loose.id);
+    expect(ungrouped.map((item) => item.id)).not.toContain(grouped.id);
+    expect(await repo.projectSpaceIds(orgId, userId, project.id)).toEqual([spaceId]);
+
+    expect(await repo.updateSession(orgId, userId, grouped.id, { projectId: null })).toBe(true);
+    expect((await repo.findSession(orgId, grouped.id))?.projectId).toBeNull();
+    expect(await repo.projectSpaceIds(orgId, userId, project.id)).toEqual([]);
+
+    expect(await repo.renameProject(orgId, userId, project.id, "Renewal 2")).toBe(true);
+    expect(
+      (await repo.findProjectByPublicId(orgId, userId, project.publicId))?.name,
+    ).toBe("Renewal 2");
+    expect(await repo.renameProject(otherOrgId, userId, project.id, "Nope")).toBe(false);
+  });
+
+  it("deletes a project with or without keeping its sessions", async () => {
+    const kept = await repo.createProject({ orgId, userId, name: "Keep" });
+    const keptSession = await repo.createSession({
+      orgId,
+      userId,
+      spaceIds: [spaceId],
+      mode: "forest",
+      title: "Kept",
+      projectId: kept.id,
+    });
+    expect(await repo.deleteProject(orgId, userId, kept.id, true)).toBe(true);
+    expect(
+      await repo.findProjectByPublicId(orgId, userId, kept.publicId),
+    ).toBeUndefined();
+    expect((await repo.findSession(orgId, keptSession.id))?.projectId).toBeNull();
+
+    const dropped = await repo.createProject({ orgId, userId, name: "Drop" });
+    const droppedSession = await repo.createSession({
+      orgId,
+      userId,
+      spaceIds: [spaceId],
+      mode: "forest",
+      title: "Dropped",
+      projectId: dropped.id,
+    });
+    expect(await repo.deleteProject(orgId, userId, dropped.id, false)).toBe(true);
+    expect(await repo.findSession(orgId, droppedSession.id)).toBeUndefined();
+    expect(await repo.deleteProject(orgId, userId, dropped.id, false)).toBe(false);
+  });
 });

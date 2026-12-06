@@ -13,6 +13,7 @@ export const chatSessionCreateSchema = z.object({
   space_public_ids: z.array(z.string().min(1)).min(1).max(50),
   mode: chatModeSchema.optional(),
   title: z.string().max(255).optional(),
+  project_public_id: z.string().min(1).optional(),
 });
 
 export const chatAskSchema = z.object({
@@ -58,6 +59,30 @@ export interface ChatSessionResponse {
   created_at: string;
   updated_at: string;
 }
+
+export const chatSessionMoveSchema = z.object({
+  project_public_id: z.string().min(1).nullable(),
+});
+
+export interface ChatProjectResponse {
+  public_id: string;
+  name: string;
+  space_public_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatProjectListResponse {
+  items: ChatProjectResponse[];
+}
+
+export const chatProjectCreateSchema = z.object({
+  name: z.string().min(1).max(255),
+});
+
+export const chatProjectPatchSchema = z.object({
+  name: z.string().min(1).max(255),
+});
 
 export interface ChatAskResponse {
   user_message: ChatMessageResponse;
