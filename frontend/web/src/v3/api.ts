@@ -29,7 +29,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
     ...init,
     headers: {
-      "content-type": "application/json",
+      // Fastify rejects an application/json body that is absent, e.g. POST .../test.
+      ...(init.body === undefined ? {} : { "content-type": "application/json" }),
       ...(token === null ? {} : { authorization: `Bearer ${token}` }),
       ...init.headers,
     },
