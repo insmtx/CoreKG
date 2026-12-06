@@ -1,0 +1,158 @@
+x-db-env: &db-env
+  DATABASE_URL: postgres://${T_POSTGRES_USER}:${T_POSTGRES_PASSWORD}@postgres:5432/${T_POSTGRES_DB}
+
+x-storage-env: &storage-env
+  STORAGE_DRIVER: local
+  LOCAL_STORAGE_DIR: /data/storage
+
+x-model-env: &model-env
+  MODEL_ENCRYPTION_KEY: ${T_MODEL_ENCRYPTION_KEY}
+  MODEL_PROVIDER_HOST_ALLOWLIST: ${T_MODEL_PROVIDER_HOST_ALLOWLIST}
+
+x-http-env: &http-env
+  PORT: "8080"
+  MIGRATIONS_DIR: /app/database/migrations
+  INTERNAL_API_TOKEN: ${T_INTERNAL_API_TOKEN}
+  COREKG_BASE_URL: http://corekg:8080
+  INSGRAPH_BASE_URL: http://insgraph:8080
+  UPLOAD_MAX_BYTES: "1048576"
+
+x-extra-hosts: &extra-hosts
+  - "host.docker.internal:host-gateway"
+  - "host.containers.internal:host-gateway"
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}
+    restart: "no"
+    environment:
+      POSTGRES_DB: ${T_POSTGRES_DB}
+      POSTGRES_USER: ${T_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${T_POSTGRES_PASSWORD}
+    volumes:
+      # PG18 images refuse a mount at /data; /var/lib/postgresql works for 16 and 18.
+      - pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  corekg:
+    build:
+      context: ../..
+      dockerfile: deployment/build/corekg.Dockerfile
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts: *extra-hosts
+    environment:
+      <<: [*db-env, *storage-env, *model-env, *http-env]
+      BOOTSTRAP_ORG_NAME: ${T_BOOTSTRAP_ORG_NAME}
+      BOOTSTRAP_ADMIN_EMAIL: ${T_BOOTSTRAP_ADMIN_EMAIL}
+      BOOTSTRAP_ADMIN_PASSWORD: ${T_BOOTSTRAP_ADMIN_PASSWORD}
+      BOOTSTRAP_ADMIN_NAME: ${T_BOOTSTRAP_ADMIN_NAME}
+      BOOTSTRAP_DOMAIN_NAME: ${T_BOOTSTRAP_DOMAIN_NAME}
+      BOOTSTRAP_JWT_SECRET: ${T_BOOTSTRAP_JWT_SECRET}
+      LEGACY_ENDPOINTS: Search,ListFile,UploadFile,CreateChat
+      LEGACY_SUNSET: "2027-06-30"
+      GATEWAY_RATE_LIMIT: "3"
+      GATEWAY_RATE_WINDOW_SECONDS: "60"
+      PARSE_LEASE_MS: "1800000"
+      INTERNAL_API_BASE_URL: http://corekg:8080
+    volumes:
+      - app_storage:/data/storage
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  insgraph:
+    build:
+      context: ../..
+      dockerfile: deployment/build/insgraph.Dockerfile
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts: *extra-hosts
+    environment:
+      <<: [*db-env, *storage-env, *model-env, *http-env]
+    volumes:
+      - app_storage:/data/storage
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: deployment/build/worker.Dockerfile
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts: *extra-hosts
+    environment:
+      <<: [*db-env, *storage-env, *model-env]
+      MIGRATIONS_DIR: /app/database/migrations
+      JOB_QUEUES: parse_excel,source_sync,index,extract
+      JOB_CONCURRENCY: "2"
+    volumes:
+      - app_storage:/data/storage
+
+  pipeline:
+    build:
+      context: ../../backend/workers/pipeline
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      corekg:
+        condition: service_healthy
+    extra_hosts: *extra-hosts
+    environment:
+      INTERNAL_API_BASE_URL: http://corekg:8080
+      INTERNAL_API_TOKEN: ${T_INTERNAL_API_TOKEN}
+      MINERU_ENDPOINT: ${T_MINERU_ENDPOINT}
+      MINERU_PARSER_VERSION: ${T_MINERU_PARSER_VERSION}
+      WORKER_POLL_SECONDS: "2"
+
+  web:
+    build:
+      context: ../..
+      dockerfile: deployment/build/web.Dockerfile
+    restart: "no"
+    depends_on:
+      corekg:
+        condition: service_healthy
+      insgraph:
+        condition: service_healthy
+    ports:
+      - "${T_WEB_PORT}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  pg_data:
+  app_storage:

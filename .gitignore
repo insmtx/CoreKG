@@ -141,6 +141,11 @@ compose.*.yml
 compose.*.yaml
 # 演示覆盖层由 `make demo` 引用，必须入库。
 !deployment/demo/docker-compose.demo.yml
+# 独立集成测试自带编排，必须入库；凭据与产物不入库。
+!tests/integration/compose.yaml
+!tests/integration/.env.example
+tests/integration/.env
+tests/integration/.artifacts/
 
 # 私钥 / 证书兜底
 *.pem

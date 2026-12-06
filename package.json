@@ -10,6 +10,7 @@
     "lint": "eslint . && pnpm --filter @corekg/web lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test -- --hookTimeout=120000",
+    "test:integration": "node tests/integration/run.mjs",
     "build": "turbo run build"
   },
   "devDependencies": {

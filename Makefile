@@ -7,7 +7,7 @@ IMAGE_PREFIX ?= registry.yygu.cn/corekg
 GIT_VERSION := $(shell git describe --tags --always --dirty 2>/dev/null | sed 's#[^A-Za-z0-9_.-]#-#g')
 VERSION ?= $(if $(GIT_VERSION),$(GIT_VERSION),dev)
 
-.PHONY: install build lint typecheck test check up demo down docker-build docker-push
+.PHONY: install build lint typecheck test check up demo down docker-build docker-push integration-test
 
 install:
 	$(PNPM) install
@@ -23,6 +23,9 @@ typecheck:
 
 test:
 	$(PNPM) test
+
+integration-test:
+	$(PNPM) test:integration
 
 check: lint typecheck test build
 

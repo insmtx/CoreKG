@@ -14,6 +14,7 @@ node --env-file=deployment/demo/.env deployment/demo/acceptance.mjs
 - `fake-model.mjs` 实现 OpenAI 兼容的 `POST /v1/embeddings`、`POST /v1/rerank`、`POST /v1/chat/completions`（含 SSE），向量固定 1024 维、同文本同向量。
 - `seed-model.mjs` 通过管理 API 创建 provider 与 `embedding`/`qa`/`rerank` 三个主 profile；重复执行只补缺。
 - 演示栈用本地存储与明文解析器：`txt`/`md` 可解析，扫描 PDF 需要 `MINERU_ENDPOINT`（见根 README 的 BLOCKED 清单）。
+- `acceptance.mjs` 只做演示栈冒烟；真实模型、浏览器 UI 与效果阈值的完整集成测试见 `tests/integration/`（规范：`docs/contributing/integration-tests.md`）。
 
 ## 停止
 
