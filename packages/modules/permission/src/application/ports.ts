@@ -77,4 +77,22 @@ export interface PermissionRepository {
     },
   ): Promise<void>;
   getSpaceScope(orgId: Id, spaceId: Id): Promise<"company" | "custom">;
+  /** Explicit user-level read acl rows for one resource. */
+  listResourceAcl(query: ResourceAclTarget): Promise<ResourceAclState>;
+  /** Replaces the resource's deny list; bans win over prior allows. */
+  replaceResourceBans(
+    input: ResourceAclTarget & { actorId: Id; bans: Id[] },
+  ): Promise<void>;
+}
+
+export interface ResourceAclTarget {
+  orgId: Id;
+  spaceId: Id;
+  resourceType: ResourceType;
+  resourceId: Id;
+}
+
+export interface ResourceAclState {
+  bans: Id[];
+  allows: Id[];
 }

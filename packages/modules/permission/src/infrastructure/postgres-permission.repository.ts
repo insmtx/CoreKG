@@ -4,6 +4,8 @@ import type { AclAction, Id, ResourceType } from "@corekg/shared";
 import type {
   AclQuery,
   PermissionRepository,
+  ResourceAclState,
+  ResourceAclTarget,
   VisibleResourceQuery,
 } from "../application/ports.js";
 import type { AclRow, RoleBinding } from "../domain/permission.js";
@@ -261,6 +263,76 @@ export class PostgresPermissionRepository implements PermissionRepository {
       userId: Number(row.subject_id),
       roleName: row.name,
     }));
+  }
+
+  async listResourceAcl(query: ResourceAclTarget): Promise<ResourceAclState> {
+    const result = await sql<{ subject_id: string; effect: string }>`
+      select subject_id, effect from resource_acl
+      where org_id = ${query.orgId}
+        and space_id = ${query.spaceId}
+        and resource_type = ${query.resourceType}
+        and resource_id = ${query.resourceId}
+        and subject_type = 'user'
+        and action = 'read'
+        and (expires_at is null or expires_at > now())
+    `.execute(this.db);
+    const state: ResourceAclState = { bans: [], allows: [] };
+    for (const row of result.rows) {
+      const id = Number(row.subject_id);
+      if (row.effect === "deny") {
+        state.bans.push(id);
+      } else {
+        state.allows.push(id);
+      }
+    }
+    return state;
+  }
+
+  async replaceResourceBans(
+    input: ResourceAclTarget & { actorId: Id; bans: Id[] },
+  ): Promise<void> {
+    const apply = async (trx: Db): Promise<void> => {
+      if (input.bans.length > 0) {
+        await sql`
+          delete from resource_acl
+          where org_id = ${input.orgId}
+            and space_id = ${input.spaceId}
+            and resource_type = ${input.resourceType}
+            and resource_id = ${input.resourceId}
+            and subject_type = 'user'
+            and action = 'read'
+            and effect = 'allow'
+            and subject_id in (${sql.join(input.bans.map((id) => sql`${id}`), sql`, `)})
+        `.execute(trx);
+      }
+      await sql`
+        delete from resource_acl
+        where org_id = ${input.orgId}
+          and space_id = ${input.spaceId}
+          and resource_type = ${input.resourceType}
+          and resource_id = ${input.resourceId}
+          and subject_type = 'user'
+          and action = 'read'
+          and effect = 'deny'
+      `.execute(trx);
+      for (const userId of input.bans) {
+        await sql`
+          insert into resource_acl
+            (public_id, org_id, space_id, resource_type, resource_id,
+             subject_type, subject_id, action, effect, created_by)
+          values
+            (${createId()}, ${input.orgId}, ${input.spaceId}, ${input.resourceType}, ${input.resourceId},
+             'user', ${userId}, 'read', 'deny', ${input.actorId})
+          on conflict (resource_type, resource_id, subject_type, subject_id, action)
+          do update set effect = 'deny', created_by = excluded.created_by, expires_at = null
+        `.execute(trx);
+      }
+    };
+    if (this.db.isTransaction) {
+      await apply(this.db);
+      return;
+    }
+    await this.db.transaction().execute(apply);
   }
 
   async getSpaceScope(orgId: Id, spaceId: Id): Promise<"company" | "custom"> {

@@ -52,7 +52,7 @@ export const _download = (url: string, query: any) => {
   return request.get(url, { params: query, responseType: 'blob' })
 }
 
-export const upload = (url: string, data: any, currentConfig: any) => {
+export const upload = (url: string, data: any, currentConfig?: any) => {
   let formData: FormData
   if (data instanceof FormData) {
     formData = data

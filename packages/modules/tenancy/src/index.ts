@@ -1,6 +1,8 @@
 export { createTenancyModule, TenancyModule, createTenancyAuthenticator } from "./module.js";
 export { createSpaceDirectory } from "./space-directory.js";
 export type { SpaceDirectory } from "./space-directory.js";
+export { createMemberDirectory } from "./member-directory.js";
+export type { MemberDirectory } from "./member-directory.js";
 export { createSpaceWriter } from "./space-writer.js";
 export type { SpaceWriter } from "./space-writer.js";
 export type { SpaceAccessActor, SpaceAccessPort, SpaceAclSnapshot } from "./application/space-access.js";

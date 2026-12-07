@@ -40,10 +40,12 @@ import {
   createAuthorizer,
   createPermissionModule,
   createPermissionService,
+  createResourceAclService,
   createRetrievalAcl,
   createSpaceAclService,
 } from "@corekg/permission";
 import {
+  createMemberDirectory,
   createSpaceDirectory,
   createTenancyAuthenticator,
   createTenancyModule,
@@ -116,6 +118,8 @@ export const modules: readonly ModuleDefinition[] = [
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     passages: (db) => createPassageList(db),
+    acl: (db) => createResourceAclService(db),
+    members: (db) => createMemberDirectory(db),
     onService: (service) => {
       accessServices.documents = service;
     },

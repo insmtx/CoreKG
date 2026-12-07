@@ -657,6 +657,36 @@ const setResourceEnable = async (data: any) => {
   return {}
 }
 
+const getResourcePerm = async (data: any) => {
+  if (data?.resource_type !== 'forest_file') {
+    throw new UnsupportedCommandError(`forest.GetResourcePerm: ${data?.resource_type}`)
+  }
+  const documentId = encodeURIComponent(publicIdOf(idOf(data?.resource_id)))
+  const acl = await rest<{ scope: string; bans: string[]; allows: string[] }>(
+    'GET',
+    `/v3/documents/${documentId}/acl`,
+  )
+  return {
+    access_result: {
+      BanList: acl.bans.map(numericId),
+      ManagerList: [],
+      ViewerList: acl.allows.map(numericId),
+      ScopeType: acl.scope,
+    },
+  }
+}
+
+const setResourcePerm = async (data: any) => {
+  if (data?.resource_type !== 'forest_file') {
+    throw new UnsupportedCommandError(`forest.SetResourcePerm: ${data?.resource_type}`)
+  }
+  const documentId = encodeURIComponent(publicIdOf(idOf(data?.resource_id)))
+  await rest('PUT', `/v3/documents/${documentId}/acl`, {
+    bans: (data?.ban_list ?? []).map((id: any) => publicIdOf(idOf(id))),
+  })
+  return {}
+}
+
 const uploadFile = async (form: FormData, config?: any) => {
   const spaceId = idOf(form.get('forest_id'))
   const parentId = idOf(form.get('parent_id'))
@@ -817,6 +847,8 @@ export const docsCommands = {
   'forest.UploadQAPair': uploadQaPairs,
   'forest.CommitQAPair': commitQaPairs,
   'forest.SetResourceEnable': setResourceEnable,
+  'forest.GetResourcePerm': getResourcePerm,
+  'forest.SetResourcePerm': setResourcePerm,
   'forest.UploadFile': uploadFile,
   'forest.PreUploadFile': async () => ({ need_upload: true }),
   'forest.UploadFileCallBack': empty,

@@ -8,14 +8,22 @@ import {
 import { DocumentService } from "./application/document-service.js";
 import { QaPairService } from "./application/qa-pair-service.js";
 import { TagService } from "./application/tag-service.js";
+import { UploadService } from "./application/upload-service.js";
 import type { ParseEnqueuer } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
 import { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
 import { PostgresTagRepository } from "./infrastructure/postgres-tag.repository.js";
+import { PostgresUploadRepository } from "./infrastructure/postgres-upload.repository.js";
 import { registerExcelRoutes } from "./interfaces/excel.routes.js";
 import { registerQaPairRoutes } from "./interfaces/qa-pair.routes.js";
 import { registerTagRoutes } from "./interfaces/tag.routes.js";
+import { registerUploadRoutes } from "./interfaces/upload.routes.js";
+import {
+  registerAclRoutes,
+  type MemberDirectoryLike,
+  type ResourceAclAdminLike,
+} from "./interfaces/acl.routes.js";
 import {
   registerDocumentRoutes,
   type AuthorizerLike,
@@ -37,6 +45,9 @@ export interface DocumentModuleDeps {
   parseQueue?: ParseEnqueuer | ((db: Db) => ParseEnqueuer);
   /** Passage read port; without it the `/v3/documents/:id/passages` route stays off. */
   passages?: PassageListPort | ((db: Db) => PassageListPort);
+  /** Document ACL admin and member lookup; both must be injected for the ACL routes. */
+  acl?: ResourceAclAdminLike | ((db: Db) => ResourceAclAdminLike);
+  members?: MemberDirectoryLike | ((db: Db) => MemberDirectoryLike);
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: DocumentService) => void;
   env?: NodeJS.ProcessEnv;
@@ -102,6 +113,26 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         spaces,
         authorizer,
       });
+      registerUploadRoutes(app, {
+        service: new UploadService({
+          db: context.db,
+          storage: deps.storage,
+          repository: new PostgresUploadRepository(context.db),
+        }),
+        authenticator,
+        spaces,
+        authorizer,
+        publicBaseUrl: env.PUBLIC_BASE_URL || undefined,
+      });
+      if (deps.acl !== undefined && deps.members !== undefined) {
+        registerAclRoutes(app, {
+          service,
+          authenticator,
+          authorizer,
+          acl: resolve(deps.acl, context.db),
+          members: resolve(deps.members, context.db),
+        });
+      }
     },
   };
 }
