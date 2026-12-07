@@ -20,6 +20,11 @@ import { registerQaPairRoutes } from "./interfaces/qa-pair.routes.js";
 import { registerTagRoutes } from "./interfaces/tag.routes.js";
 import { registerUploadRoutes } from "./interfaces/upload.routes.js";
 import {
+  registerAclRoutes,
+  type MemberDirectoryLike,
+  type ResourceAclAdminLike,
+} from "./interfaces/acl.routes.js";
+import {
   registerDocumentRoutes,
   type AuthorizerLike,
   type DocumentAuthenticator,
@@ -40,6 +45,9 @@ export interface DocumentModuleDeps {
   parseQueue?: ParseEnqueuer | ((db: Db) => ParseEnqueuer);
   /** Passage read port; without it the `/v3/documents/:id/passages` route stays off. */
   passages?: PassageListPort | ((db: Db) => PassageListPort);
+  /** Document ACL admin and member lookup; both must be injected for the ACL routes. */
+  acl?: ResourceAclAdminLike | ((db: Db) => ResourceAclAdminLike);
+  members?: MemberDirectoryLike | ((db: Db) => MemberDirectoryLike);
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: DocumentService) => void;
   env?: NodeJS.ProcessEnv;
@@ -116,6 +124,15 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         authorizer,
         publicBaseUrl: env.PUBLIC_BASE_URL,
       });
+      if (deps.acl !== undefined && deps.members !== undefined) {
+        registerAclRoutes(app, {
+          service,
+          authenticator,
+          authorizer,
+          acl: resolve(deps.acl, context.db),
+          members: resolve(deps.members, context.db),
+        });
+      }
     },
   };
 }
