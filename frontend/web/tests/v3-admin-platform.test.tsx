@@ -1,10 +1,12 @@
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { IntegrationsPage } from '../src/v3/pages/IntegrationsPage'
 import { ModelsPage } from '../src/v3/pages/ModelsPage'
 
-const text = (node: ReactNode) => renderToStaticMarkup(node).replace(/\s/g, '')
+const text = (node: ReactNode) =>
+  renderToStaticMarkup(createElement(MemoryRouter, null, node)).replace(/\s/g, '')
 
 describe('V3 admin platform pages', () => {
   it('renders integration forms with password fields', () => {

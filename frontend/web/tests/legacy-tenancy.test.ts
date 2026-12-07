@@ -341,5 +341,7 @@ describe('tenancy settings', () => {
       data: [],
       total: 0,
     })
+    await expect(send('account.Bindings', {})).resolves.toEqual({ bindings: [], supported: [] })
+    await expect(send('account.ChangePasswordNotice', { always_ignore: true })).resolves.toEqual({})
   })
 })

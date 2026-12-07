@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Alert,
   App,
@@ -15,9 +16,11 @@ import {
   Typography,
 } from 'antd'
 import type { TableProps } from 'antd'
+import { PageState } from '../components/PageState'
 import { space } from '../design/tokens'
 import {
   ApiError,
+  classifyLoadFailure,
   createModelProfile,
   createModelProvider,
   deleteModelProfile,
@@ -27,6 +30,7 @@ import {
   listModelQuotas,
   listModelUsage,
   putModelQuota,
+  setToken,
   testModelProfile,
   type ModelProfileRow,
   type ModelProviderRow,
@@ -37,6 +41,7 @@ import {
 const SCENES = ['qa', 'embedding', 'rerank', 'extraction'] as const
 
 export function ModelsPage() {
+  const navigate = useNavigate()
   const { message } = App.useApp()
   const [providers, setProviders] = useState<ModelProviderRow[]>([])
   const [profiles, setProfiles] = useState<ModelProfileRow[]>([])
@@ -44,7 +49,13 @@ export function ModelsPage() {
   const [usage, setUsage] = useState<ModelUsageRow[]>([])
   const [probes, setProbes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [forbidden, setForbidden] = useState(false)
+  const [providerError, setProviderError] = useState<string | null>(null)
+  const [profileError, setProfileError] = useState<string | null>(null)
+  const [quotaError, setQuotaError] = useState<string | null>(null)
+  const [tableError, setTableError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
 
   const [providerName, setProviderName] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
@@ -63,7 +74,7 @@ export function ModelsPage() {
   const [monthlyCost, setMonthlyCost] = useState('')
   const [requestsPerMinute, setRequestsPerMinute] = useState('')
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true)
     try {
       const [providerList, profileList, quotaList, usageList] = await Promise.all([
@@ -77,24 +88,36 @@ export function ModelsPage() {
       setQuotas(quotaList.items)
       setUsage(usageList.items)
       setProviderId((current) => current || (providerList.items[0]?.id ?? ''))
-      setError(null)
+      setLoadError(null)
+      setForbidden(false)
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '加载失败')
+      const failure = classifyLoadFailure(caught)
+      if (failure.kind === 'unauthorized') {
+        setToken(null)
+        navigate('/login')
+        return
+      }
+      if (failure.kind === 'forbidden') {
+        setForbidden(true)
+      } else {
+        setLoadError(failure.message)
+      }
     } finally {
       setLoading(false)
     }
-  }
+  }, [navigate])
 
   useEffect(() => {
     void refresh()
-  }, [])
+  }, [refresh])
 
   async function addProvider() {
+    setProviderError(null)
     if (providerName.trim() === '' || baseUrl.trim() === '') {
-      setError('请填写供应商名称与 Base URL')
+      setProviderError('请填写供应商名称与 Base URL')
       return
     }
-    setError(null)
+    setBusy('provider')
     try {
       await createModelProvider({
         name: providerName,
@@ -107,31 +130,34 @@ export function ModelsPage() {
       message.success('供应商已创建')
       await refresh()
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '创建供应商失败')
+      setProviderError(caught instanceof ApiError ? caught.message : '创建供应商失败')
+    } finally {
+      setBusy(null)
     }
   }
 
   async function addProfile() {
+    setProfileError(null)
     if (providerId === '') {
-      setError('请选择供应商')
+      setProfileError('请选择供应商')
       return
     }
     if (model.trim() === '') {
-      setError('请填写模型名')
+      setProfileError('请填写模型名')
       return
     }
     const dims = dimensions.trim() === '' ? null : Number(dimensions)
     if (dims !== null && (!Number.isInteger(dims) || dims < 1)) {
-      setError('向量维度需为正整数')
+      setProfileError('向量维度需为正整数')
       return
     }
     const pin = Number(priceIn)
     const pout = Number(priceOut)
     if (!Number.isFinite(pin) || !Number.isFinite(pout) || pin < 0 || pout < 0) {
-      setError('价格需为非负数字')
+      setProfileError('价格需为非负数字')
       return
     }
-    setError(null)
+    setBusy('profile')
     try {
       await createModelProfile({
         provider_id: providerId,
@@ -147,11 +173,15 @@ export function ModelsPage() {
       message.success('模型档案已创建')
       await refresh()
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '创建档案失败')
+      setProfileError(caught instanceof ApiError ? caught.message : '创建档案失败')
+    } finally {
+      setBusy(null)
     }
   }
 
   async function probe(profile: ModelProfileRow) {
+    setTableError(null)
+    setBusy(`probe:${profile.id}`)
     try {
       const result = await testModelProfile(profile.id)
       setProbes((current) => ({
@@ -165,36 +195,54 @@ export function ModelsPage() {
         ...current,
         [profile.id]: caught instanceof ApiError ? caught.message : '测试失败',
       }))
+    } finally {
+      setBusy(null)
     }
   }
 
   async function removeProvider(id: string) {
+    setTableError(null)
+    setBusy(`delete:${id}`)
     try {
       await deleteModelProvider(id)
       message.success('供应商已删除')
       await refresh()
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '删除供应商失败')
+      setTableError(caught instanceof ApiError ? caught.message : '删除供应商失败')
+    } finally {
+      setBusy(null)
     }
   }
 
   async function removeProfile(id: string) {
+    setTableError(null)
+    setBusy(`delete:${id}`)
     try {
       await deleteModelProfile(id)
       message.success('模型档案已删除')
       await refresh()
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '删除档案失败')
+      setTableError(caught instanceof ApiError ? caught.message : '删除档案失败')
+    } finally {
+      setBusy(null)
     }
   }
 
   async function saveQuota() {
-    const numeric = [monthlyTokens, monthlyCost, requestsPerMinute]
-    if (numeric.some((value) => value.trim() !== '' && !Number.isFinite(Number(value)))) {
-      setError('配额需填写数字')
+    setQuotaError(null)
+    if (!isNonNegativeInt(monthlyTokens)) {
+      setQuotaError('月 token 需为非负整数')
       return
     }
-    setError(null)
+    if (!isNonNegative(monthlyCost)) {
+      setQuotaError('月费用需为非负数字')
+      return
+    }
+    if (!isNonNegativeInt(requestsPerMinute)) {
+      setQuotaError('每分钟请求需为非负整数')
+      return
+    }
+    setBusy('quota')
     try {
       await putModelQuota({
         scene: quotaScene,
@@ -205,7 +253,9 @@ export function ModelsPage() {
       message.success('配额已保存')
       await refresh()
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '保存配额失败')
+      setQuotaError(caught instanceof ApiError ? caught.message : '保存配额失败')
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -226,7 +276,7 @@ export function ModelsPage() {
           okButtonProps={{ danger: true }}
           onConfirm={() => void removeProvider(row.id)}
         >
-          <Button size='small' danger>
+          <Button size='small' danger loading={busy === `delete:${row.id}`}>
             删除
           </Button>
         </Popconfirm>
@@ -244,7 +294,11 @@ export function ModelsPage() {
       title: '操作',
       render: (_, row) => (
         <Space>
-          <Button size='small' onClick={() => void probe(row)}>
+          <Button
+            size='small'
+            loading={busy === `probe:${row.id}`}
+            onClick={() => void probe(row)}
+          >
             连通性测试
           </Button>
           {probes[row.id] !== undefined && (
@@ -260,7 +314,7 @@ export function ModelsPage() {
             okButtonProps={{ danger: true }}
             onConfirm={() => void removeProfile(row.id)}
           >
-            <Button size='small' danger>
+            <Button size='small' danger loading={busy === `delete:${row.id}`}>
               删除
             </Button>
           </Popconfirm>
@@ -285,22 +339,29 @@ export function ModelsPage() {
     { title: '费用', dataIndex: 'cost' },
   ]
 
+  if (forbidden) {
+    return (
+      <div className='flex flex-col gap-4'>
+        <Typography.Title level={3}>模型管理</Typography.Title>
+        <PageState kind='forbidden' />
+      </div>
+    )
+  }
+
+  if (loadError !== null) {
+    return (
+      <div className='flex flex-col gap-4'>
+        <Typography.Title level={3}>模型管理</Typography.Title>
+        <PageState kind='error' message={loadError} onRetry={() => void refresh()} />
+      </div>
+    )
+  }
+
   return (
     <div className='flex flex-col gap-4'>
       <Typography.Title level={3}>模型管理</Typography.Title>
 
-      {error !== null && (
-        <Alert
-          type='error'
-          showIcon
-          message={error}
-          action={
-            <Button size='small' onClick={() => void refresh()}>
-              重试
-            </Button>
-          }
-        />
-      )}
+      {tableError !== null && <Alert type='error' showIcon message={tableError} />}
 
       <Card title='供应商'>
         <Table<ModelProviderRow>
@@ -309,22 +370,40 @@ export function ModelsPage() {
           dataSource={providers}
           loading={loading}
           pagination={false}
+          scroll={{ x: 'max-content' }}
           locale={{ emptyText: '还没有供应商，先在下方新增一个' }}
         />
         <Form layout='vertical' onFinish={() => void addProvider()} style={{ marginTop: space.lg }}>
           <Form.Item label='名称'>
-            <Input value={providerName} onChange={(event) => setProviderName(event.target.value)} />
+            <Input
+              aria-label='名称'
+              value={providerName}
+              onChange={(event) => setProviderName(event.target.value)}
+            />
           </Form.Item>
           <Form.Item label='Base URL'>
-            <Input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} />
+            <Input
+              aria-label='Base URL'
+              value={baseUrl}
+              onChange={(event) => setBaseUrl(event.target.value)}
+            />
           </Form.Item>
           <Form.Item label='密钥环境变量' extra='例如 MODEL_API_KEY'>
             <Input
+              aria-label='密钥环境变量'
               value={secretRef}
               onChange={(event) => setSecretRef(event.target.value)}
             />
           </Form.Item>
-          <Button type='primary' htmlType='submit'>
+          {providerError !== null && (
+            <Alert
+              type='error'
+              showIcon
+              message={providerError}
+              style={{ marginBottom: space.md }}
+            />
+          )}
+          <Button type='primary' htmlType='submit' loading={busy === 'provider'}>
             新增供应商
           </Button>
         </Form>
@@ -337,11 +416,13 @@ export function ModelsPage() {
           dataSource={profiles}
           loading={loading}
           pagination={false}
+          scroll={{ x: 'max-content' }}
           locale={{ emptyText: '还没有模型档案' }}
         />
         <Form layout='vertical' onFinish={() => void addProfile()} style={{ marginTop: space.lg }}>
           <Form.Item label='供应商'>
             <Select
+              aria-label='供应商'
               value={providerId || undefined}
               onChange={setProviderId}
               placeholder='选择供应商'
@@ -353,16 +434,22 @@ export function ModelsPage() {
           </Form.Item>
           <Form.Item label='场景'>
             <Select
+              aria-label='场景'
               value={scene}
               onChange={setScene}
               options={SCENES.map((value) => ({ value, label: value }))}
             />
           </Form.Item>
           <Form.Item label='模型'>
-            <Input value={model} onChange={(event) => setModel(event.target.value)} />
+            <Input
+              aria-label='模型'
+              value={model}
+              onChange={(event) => setModel(event.target.value)}
+            />
           </Form.Item>
           <Form.Item label='向量维度'>
             <Input
+              aria-label='向量维度'
               inputMode='numeric'
               value={dimensions}
               onChange={(event) => setDimensions(event.target.value)}
@@ -370,6 +457,7 @@ export function ModelsPage() {
           </Form.Item>
           <Form.Item label='输入价 / 1k'>
             <Input
+              aria-label='输入价 / 1k'
               inputMode='decimal'
               value={priceIn}
               onChange={(event) => setPriceIn(event.target.value)}
@@ -377,6 +465,7 @@ export function ModelsPage() {
           </Form.Item>
           <Form.Item label='输出价 / 1k'>
             <Input
+              aria-label='输出价 / 1k'
               inputMode='decimal'
               value={priceOut}
               onChange={(event) => setPriceOut(event.target.value)}
@@ -387,7 +476,15 @@ export function ModelsPage() {
               设为主用
             </Checkbox>
           </Form.Item>
-          <Button type='primary' htmlType='submit'>
+          {profileError !== null && (
+            <Alert
+              type='error'
+              showIcon
+              message={profileError}
+              style={{ marginBottom: space.md }}
+            />
+          )}
+          <Button htmlType='submit' loading={busy === 'profile'}>
             新增档案
           </Button>
         </Form>
@@ -400,11 +497,13 @@ export function ModelsPage() {
           dataSource={quotas}
           loading={loading}
           pagination={false}
+          scroll={{ x: 'max-content' }}
           locale={{ emptyText: '还没有设置配额，默认不限' }}
         />
         <Form layout='vertical' onFinish={() => void saveQuota()} style={{ marginTop: space.lg }}>
           <Form.Item label='场景'>
             <Select
+              aria-label='配额场景'
               value={quotaScene}
               onChange={setQuotaScene}
               options={SCENES.map((value) => ({ value, label: value }))}
@@ -412,6 +511,7 @@ export function ModelsPage() {
           </Form.Item>
           <Form.Item label='月 token'>
             <Input
+              aria-label='月 token'
               inputMode='numeric'
               value={monthlyTokens}
               onChange={(event) => setMonthlyTokens(event.target.value)}
@@ -419,6 +519,7 @@ export function ModelsPage() {
           </Form.Item>
           <Form.Item label='月费用'>
             <Input
+              aria-label='月费用'
               inputMode='decimal'
               value={monthlyCost}
               onChange={(event) => setMonthlyCost(event.target.value)}
@@ -426,12 +527,16 @@ export function ModelsPage() {
           </Form.Item>
           <Form.Item label='每分钟请求'>
             <Input
+              aria-label='每分钟请求'
               inputMode='numeric'
               value={requestsPerMinute}
               onChange={(event) => setRequestsPerMinute(event.target.value)}
             />
           </Form.Item>
-          <Button type='primary' htmlType='submit'>
+          {quotaError !== null && (
+            <Alert type='error' showIcon message={quotaError} style={{ marginBottom: space.md }} />
+          )}
+          <Button htmlType='submit' loading={busy === 'quota'}>
             保存配额
           </Button>
         </Form>
@@ -444,6 +549,7 @@ export function ModelsPage() {
           dataSource={usage}
           loading={loading}
           pagination={false}
+          scroll={{ x: 'max-content' }}
           locale={{ emptyText: '本月还没有调用' }}
         />
       </Card>
@@ -453,4 +559,14 @@ export function ModelsPage() {
 
 function optionalNumber(value: string): number | null {
   return value.trim() === '' ? null : Number(value)
+}
+
+function isNonNegative(value: string): boolean {
+  const number = optionalNumber(value)
+  return number === null || (Number.isFinite(number) && number >= 0)
+}
+
+function isNonNegativeInt(value: string): boolean {
+  const number = optionalNumber(value)
+  return number === null || (Number.isInteger(number) && number >= 0)
 }

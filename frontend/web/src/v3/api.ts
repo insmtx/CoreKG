@@ -24,6 +24,25 @@ export class ApiError extends Error {
   }
 }
 
+export type LoadFailure =
+  | { kind: "unauthorized" }
+  | { kind: "forbidden" }
+  | { kind: "error"; message: string };
+
+/** 把加载失败的异常分成 401 / 403 / 其它，页面据此决定重登、无权限还是可重试。 */
+export function classifyLoadFailure(caught: unknown, fallback = "加载失败"): LoadFailure {
+  if (caught instanceof ApiError) {
+    if (caught.status === 401) {
+      return { kind: "unauthorized" };
+    }
+    if (caught.status === 403) {
+      return { kind: "forbidden" };
+    }
+    return { kind: "error", message: caught.message };
+  }
+  return { kind: "error", message: fallback };
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const response = await fetch(path, {

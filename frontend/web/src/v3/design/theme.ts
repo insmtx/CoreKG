@@ -63,7 +63,7 @@ export function buildAntdTheme(): ThemeConfig {
       },
       Switch: {
         colorPrimary: color.primary,
-        colorPrimaryHover: color.primary,
+        colorPrimaryHover: color.primaryHover,
       },
       Steps: {
         colorPrimary: color.primary,
@@ -73,8 +73,8 @@ export function buildAntdTheme(): ThemeConfig {
       },
       Button: {
         colorPrimary: color.primary,
-        colorPrimaryHover: color.primary,
-        colorPrimaryActive: color.primary,
+        colorPrimaryHover: color.primaryHover,
+        colorPrimaryActive: color.primaryHover,
         colorPrimaryText: color.primary,
         colorLink: color.primary,
         colorInfo: color.primary,

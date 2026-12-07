@@ -53,19 +53,65 @@ describe('auth commands', () => {
 
     const result = (await send('account.LoginByPassword', {
       username: 'u',
-      password: 'p',
+      password: (await import('../src/utils/crypto')).encryptPassword('p'),
     })) as any
 
     expect(calls).toHaveLength(1)
     expect(calls[0]?.url).toBe('/v3/auth/login/password')
     expect(calls[0]?.init.method).toBe('POST')
-    expect(bodyOf(calls[0]!)).toEqual({ username: 'u', password: 'p' })
+    expect(bodyOf(calls[0]!)).toEqual({ username: 'u', password: 'p', domain_name: 'localhost' })
     expect(result.jwt_token).toBe('jwt')
     expect(result.user_info.name).toBe('Alice')
     expect(result.user_info.avatar_url).toBe('https://img/a.png')
     expect(result.user_info.password_changed).toBe(true)
     expect(typeof result.uin[0].uin.ID).toBe('number')
     expect(result.uin[0].company_name).toBe('Acme')
+  })
+
+  it('maps V3 public login settings to the V2 login page shape', async () => {
+    const calls = stubFetch({
+      isEnableWechat: true,
+      isEnableWechatcom: false,
+      isEnablePhone: false,
+      isEnableEmail: true,
+      isEnablePassword: true,
+      title: 'CoreKG',
+      imageUrl: 'https://img/bg.png',
+      appId: 'wx-app',
+      appIdCom: null,
+      agentId: null,
+      allowRegister: true,
+      loginUrl: null,
+      githubClientId: null,
+    })
+
+    const result = (await send('account.GetLoginSetting', {
+      domain_name: 'http://localhost:8080',
+    })) as any
+
+    expect(calls[0]?.url).toBe('/v3/auth/settings?domain_name=localhost')
+    expect(result.wechat).toEqual({ enable: true, appid: 'wx-app' })
+    expect(result.password.enable).toBe(true)
+    expect(result.email.enable).toBe(true)
+    expect(result.image_url).toBe('https://img/bg.png')
+    expect(result.title).toBe('CoreKG')
+  })
+
+  it('decrypts the password and normalizes the domain for password login', async () => {
+    const calls = stubFetch({ login_status: 'success', jwt_token: 'jwt' })
+    const { encryptPassword } = await import('../src/utils/crypto')
+
+    await send('account.LoginByPassword', {
+      username: 'admin@example.com',
+      password: encryptPassword('s3cret'),
+      domain_name: 'http://kg.example.com:18082',
+    })
+
+    expect(bodyOf(calls[0]!)).toEqual({
+      username: 'admin@example.com',
+      password: 's3cret',
+      domain_name: 'kg.example.com',
+    })
   })
 
   it('turns a numeric uin back into the public id for choose-uin', async () => {
@@ -92,6 +138,26 @@ describe('auth commands', () => {
     expect(typeof id).toBe('number')
     expect(result.uin[0]!.uin.Name).toBe('Alice')
     expect(publicIdOf(id)).toBe('uin_abc')
+  })
+
+  it('maps the initial-password change to the refresh-token endpoint', async () => {
+    const calls = stubFetch({ status: 'ok' })
+    const { encryptPassword } = await import('../src/utils/crypto')
+
+    await send('account.ChangeDefaultPassword', {
+      user_id: 'usr_1',
+      refresh_token: 'r',
+      old_password: encryptPassword('admin123'),
+      new_password: encryptPassword('newpass123'),
+    })
+
+    expect(calls[0]?.url).toBe('/v3/auth/password/change-by-refresh-token')
+    expect(bodyOf(calls[0]!)).toEqual({
+      user_id: 'usr_1',
+      refresh_token: 'r',
+      old_password: 'admin123',
+      new_password: 'newpass123',
+    })
   })
 
   it('rejects a command that has no V3 backend yet', async () => {

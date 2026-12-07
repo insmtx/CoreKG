@@ -12,4 +12,8 @@ describe('V3 shell css', () => {
   it('honours reduced motion', () => {
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce/)
   })
+
+  it('keeps the auth submit button inside a short viewport', () => {
+    expect(css).toMatch(/max-height:\s*calc\(100vh - 96px\)/)
+  })
 })

@@ -19,7 +19,7 @@
 | 高 | 561 个不同十六进制色值，无 token 层 | `src/**/*.{tsx,scss}` | 改主题靠全局搜索替换（**已建令牌层 2026-12-07**：`v3/design/tokens.ts`；旧页面待迁移） |
 | 高 | 全站仅 2 处 `@media`，无移动/窄窗适配 | `src/**/*.scss` | 窄屏直接溢出；桌面窗口缩小不可用（**V3 外壳已适配 2026-12-07**；旧页面待迁移） |
 | 高 | 同一产品两套视觉：antd 页面 vs V3 原生 HTML 表单 | `v3/pages/LoginPage.tsx`、`ModelsPage.tsx` vs `v3/pages/graph/*` | 登录/管理后台像另一个产品（**已收敛 2026-12-07**：V3 页面全部改用 antd） |
-| 中 | 反馈以 toast 为主（success 229、error 199），无 `message.config` | `src/**` | 错误一闪而过，无法回看与重试（**已收敛 2026-12-07**：`feedbackConfig` 4s） |
+| 中 | 反馈以 toast 为主（success 229、error 199），无 `message.config` | `src/**` | 错误一闪而过，无法回看与重试（**V3 已收敛 2026-12-07**：全局 4s + 页面级错误态；旧页面仍用 toast） |
 | 中 | 图片缺 alt：151 个 `<img>`，仅 35 个带 alt；`aria-label` 25 处 | `src/**/*.tsx` | 读屏器读不出图标按钮 |
 | 中 | `body { overflow: hidden }` + 内部滚动容器 | `src/styles/base.scss` | 页面级缩放/查找定位退化 |
 | 中 | 字体名写成 `'Inter '`（尾随空格）并 `!important` | `base.scss`、`App.tsx` | 字体匹配失败，实际回退系统字体（**V3 入口已修 2026-12-07**；`base.scss` 待清理） |

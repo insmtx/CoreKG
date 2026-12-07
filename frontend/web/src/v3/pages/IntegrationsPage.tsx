@@ -1,9 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Alert, App, Button, Card, Form, Input, Table, Typography } from 'antd'
 import type { TableProps } from 'antd'
 import { PageState } from '../components/PageState'
 import { space } from '../design/tokens'
-import { ApiError, listIntegrations, upsertIntegration, type IntegrationRow } from '../api'
+import {
+  ApiError,
+  classifyLoadFailure,
+  listIntegrations,
+  setToken,
+  upsertIntegration,
+  type IntegrationRow,
+} from '../api'
 
 const SMTP_FIELDS = [
   ['addr', 'SMTP 地址'],
@@ -22,14 +30,18 @@ const SMS_FIELDS = [
 ] as const
 
 export function IntegrationsPage() {
+  const navigate = useNavigate()
   const { message } = App.useApp()
   const [rows, setRows] = useState<IntegrationRow[]>([])
   const [smtp, setSmtp] = useState<Record<string, string>>({})
   const [sms, setSms] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [forbidden, setForbidden] = useState(false)
+  const [formErrors, setFormErrors] = useState<Record<string, string | null>>({})
+  const [saving, setSaving] = useState<string | null>(null)
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true)
     try {
       const items = (await listIntegrations()).items
@@ -46,24 +58,36 @@ export function IntegrationsPage() {
           setSms(values)
         }
       }
-      setError(null)
+      setLoadError(null)
+      setForbidden(false)
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '加载失败')
+      const failure = classifyLoadFailure(caught)
+      if (failure.kind === 'unauthorized') {
+        setToken(null)
+        navigate('/login')
+        return
+      }
+      if (failure.kind === 'forbidden') {
+        setForbidden(true)
+      } else {
+        setLoadError(failure.message)
+      }
     } finally {
       setLoading(false)
     }
-  }
+  }, [navigate])
 
   useEffect(() => {
     void refresh()
-  }, [])
+  }, [refresh])
 
   async function save(
     kind: string,
     values: Record<string, string>,
     fields: readonly (readonly [string, string])[],
   ) {
-    setError(null)
+    setFormErrors((current) => ({ ...current, [kind]: null }))
+    setSaving(kind)
     const config: Record<string, string> = {}
     for (const [key] of fields) {
       const value = values[key] ?? ''
@@ -76,7 +100,12 @@ export function IntegrationsPage() {
       message.success(kind === 'smtp' ? 'SMTP 已保存' : '短信已保存')
       await refresh()
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '保存失败')
+      setFormErrors((current) => ({
+        ...current,
+        [kind]: caught instanceof ApiError ? caught.message : '保存失败',
+      }))
+    } finally {
+      setSaving(null)
     }
   }
 
@@ -94,11 +123,13 @@ export function IntegrationsPage() {
       <Form.Item key={key} label={label}>
         {key.toLowerCase().includes('secret') || key === 'password' ? (
           <Input.Password
+            aria-label={label}
             value={values[key] ?? ''}
             onChange={(event) => onChange(key, event.target.value)}
           />
         ) : (
           <Input
+            aria-label={label}
             value={values[key] ?? ''}
             onChange={(event) => onChange(key, event.target.value)}
           />
@@ -106,22 +137,27 @@ export function IntegrationsPage() {
       </Form.Item>
     ))
 
+  if (forbidden) {
+    return (
+      <div className='flex flex-col gap-4'>
+        <Typography.Title level={3}>集成配置</Typography.Title>
+        <PageState kind='forbidden' />
+      </div>
+    )
+  }
+
+  if (loadError !== null) {
+    return (
+      <div className='flex flex-col gap-4'>
+        <Typography.Title level={3}>集成配置</Typography.Title>
+        <PageState kind='error' message={loadError} onRetry={() => void refresh()} />
+      </div>
+    )
+  }
+
   return (
     <div className='flex flex-col gap-4'>
       <Typography.Title level={3}>集成配置</Typography.Title>
-
-      {error !== null && (
-        <Alert
-          type='error'
-          showIcon
-          message={error}
-          action={
-            <Button size='small' onClick={() => void refresh()}>
-              重试
-            </Button>
-          }
-        />
-      )}
 
       <Card title='已接入服务'>
         <Table<IntegrationRow>
@@ -130,6 +166,7 @@ export function IntegrationsPage() {
           dataSource={rows}
           loading={loading}
           pagination={false}
+          scroll={{ x: 'max-content' }}
           locale={{ emptyText: <PageState kind='empty' title='还没有接入任何服务' /> }}
         />
       </Card>
@@ -139,7 +176,15 @@ export function IntegrationsPage() {
           {renderFields(SMTP_FIELDS, smtp, (key, value) =>
             setSmtp((current) => ({ ...current, [key]: value })),
           )}
-          <Button type='primary' htmlType='submit' style={{ marginTop: space.sm }}>
+          {formErrors.smtp !== undefined && formErrors.smtp !== null && (
+            <Alert
+              type='error'
+              showIcon
+              message={formErrors.smtp}
+              style={{ marginBottom: space.md }}
+            />
+          )}
+          <Button type='primary' htmlType='submit' loading={saving === 'smtp'}>
             保存 SMTP
           </Button>
         </Form>
@@ -150,7 +195,15 @@ export function IntegrationsPage() {
           {renderFields(SMS_FIELDS, sms, (key, value) =>
             setSms((current) => ({ ...current, [key]: value })),
           )}
-          <Button type='primary' htmlType='submit' style={{ marginTop: space.sm }}>
+          {formErrors.aliyun_sms !== undefined && formErrors.aliyun_sms !== null && (
+            <Alert
+              type='error'
+              showIcon
+              message={formErrors.aliyun_sms}
+              style={{ marginBottom: space.md }}
+            />
+          )}
+          <Button htmlType='submit' loading={saving === 'aliyun_sms'}>
             保存短信
           </Button>
         </Form>

@@ -15,6 +15,7 @@ export interface BootstrapValues {
 export function BootstrapForm(props: {
   onSubmit: (values: BootstrapValues) => void
   error: string | null
+  saving?: boolean
 }) {
   return (
     <Form<BootstrapValues> layout='vertical' onFinish={props.onSubmit}>
@@ -48,7 +49,7 @@ export function BootstrapForm(props: {
       {props.error !== null && (
         <Alert type='error' showIcon message={props.error} style={{ marginBottom: space.lg }} />
       )}
-      <Button type='primary' htmlType='submit' block>
+      <Button type='primary' htmlType='submit' block loading={props.saving}>
         创建
       </Button>
     </Form>
@@ -59,19 +60,30 @@ export function BootstrapPage() {
   const navigate = useNavigate()
   const [checked, setChecked] = useState(false)
   const [initialized, setInitialized] = useState(false)
+  const [statusError, setStatusError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  async function check() {
+    setChecked(false)
+    setStatusError(null)
+    try {
+      const status = await fetchBootstrapStatus()
+      setInitialized(status.initialized)
+    } catch (caught) {
+      setStatusError(caught instanceof ApiError ? caught.message : '状态检查失败')
+    } finally {
+      setChecked(true)
+    }
+  }
 
   useEffect(() => {
-    fetchBootstrapStatus()
-      .then((status) => {
-        setInitialized(status.initialized)
-        setChecked(true)
-      })
-      .catch(() => setChecked(true))
+    void check()
   }, [])
 
   async function submit(values: BootstrapValues) {
     setError(null)
+    setSaving(true)
     try {
       await bootstrap({
         org_name: values.orgName,
@@ -84,6 +96,8 @@ export function BootstrapPage() {
       navigate('/login')
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : '初始化失败')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -91,6 +105,13 @@ export function BootstrapPage() {
     return (
       <main className='panel'>
         <PageState kind='loading' rows={3} />
+      </main>
+    )
+  }
+  if (statusError !== null) {
+    return (
+      <main className='panel'>
+        <PageState kind='error' message={statusError} onRetry={() => void check()} />
       </main>
     )
   }
@@ -109,7 +130,7 @@ export function BootstrapPage() {
   return (
     <main className='panel'>
       <Typography.Title level={3}>初始化</Typography.Title>
-      <BootstrapForm onSubmit={(values) => void submit(values)} error={error} />
+      <BootstrapForm onSubmit={(values) => void submit(values)} error={error} saving={saving} />
     </main>
   )
 }

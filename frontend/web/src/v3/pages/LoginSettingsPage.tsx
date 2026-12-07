@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Alert,
   App,
@@ -18,9 +19,11 @@ import { PageState } from '../components/PageState'
 import { space } from '../design/tokens'
 import {
   ApiError,
+  classifyLoadFailure,
   createLoginSetting,
   deleteLoginSetting,
   listLoginSettings,
+  setToken,
   updateLoginSetting,
   type LoginSettingRow,
 } from '../api'
@@ -136,39 +139,56 @@ function toPayload(form: Form): Record<string, unknown> {
 }
 
 export function LoginSettingsPage() {
+  const navigate = useNavigate()
   const { message } = App.useApp()
   const [rows, setRows] = useState<LoginSettingRow[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<Form>(EMPTY)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [forbidden, setForbidden] = useState(false)
+  const [tableError, setTableError] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true)
     try {
       setRows((await listLoginSettings()).items)
-      setError(null)
+      setLoadError(null)
+      setForbidden(false)
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '加载失败')
+      const failure = classifyLoadFailure(caught)
+      if (failure.kind === 'unauthorized') {
+        setToken(null)
+        navigate('/login')
+        return
+      }
+      if (failure.kind === 'forbidden') {
+        setForbidden(true)
+      } else {
+        setLoadError(failure.message)
+      }
     } finally {
       setLoading(false)
     }
-  }
+  }, [navigate])
 
   useEffect(() => {
     void refresh()
-  }, [])
+  }, [refresh])
 
   function set(field: keyof Form, value: string) {
     setForm((current) => ({ ...current, [field]: value }))
   }
 
   async function submit() {
+    setFormError(null)
     if (form.domain_name.trim() === '') {
-      setError('请填写域名')
+      setFormError('请填写域名')
       return
     }
-    setError(null)
+    setSaving(true)
     try {
       const payload = toPayload(form)
       if (editingId === null) {
@@ -182,11 +202,14 @@ export function LoginSettingsPage() {
       setForm(EMPTY)
       await refresh()
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '保存失败')
+      setFormError(caught instanceof ApiError ? caught.message : '保存失败')
+    } finally {
+      setSaving(false)
     }
   }
 
   async function remove(id: string) {
+    setTableError(null)
     try {
       await deleteLoginSetting(id)
       if (editingId === id) {
@@ -196,7 +219,7 @@ export function LoginSettingsPage() {
       message.success('登录配置已删除')
       await refresh()
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '删除失败')
+      setTableError(caught instanceof ApiError ? caught.message : '删除失败')
     }
   }
 
@@ -235,22 +258,29 @@ export function LoginSettingsPage() {
     },
   ]
 
+  if (forbidden) {
+    return (
+      <div className='flex flex-col gap-4'>
+        <Typography.Title level={3}>登录配置</Typography.Title>
+        <PageState kind='forbidden' />
+      </div>
+    )
+  }
+
+  if (loadError !== null) {
+    return (
+      <div className='flex flex-col gap-4'>
+        <Typography.Title level={3}>登录配置</Typography.Title>
+        <PageState kind='error' message={loadError} onRetry={() => void refresh()} />
+      </div>
+    )
+  }
+
   return (
     <div className='flex flex-col gap-4'>
       <Typography.Title level={3}>登录配置</Typography.Title>
 
-      {error !== null && (
-        <Alert
-          type='error'
-          showIcon
-          message={error}
-          action={
-            <Button size='small' onClick={() => void refresh()}>
-              重试
-            </Button>
-          }
-        />
-      )}
+      {tableError !== null && <Alert type='error' showIcon message={tableError} />}
 
       <Card title='已配置域名'>
         <Table<LoginSettingRow>
@@ -259,6 +289,7 @@ export function LoginSettingsPage() {
           dataSource={rows}
           loading={loading}
           pagination={false}
+          scroll={{ x: 'max-content' }}
           locale={{
             emptyText: <PageState kind='empty' title='还没有登录配置，先在下方新增一条' />,
           }}
@@ -286,24 +317,35 @@ export function LoginSettingsPage() {
         <Form layout='vertical' onFinish={() => void submit()}>
           <Form.Item label='域名'>
             <Input
+              aria-label='域名'
               value={form.domain_name}
               onChange={(event) => set('domain_name', event.target.value)}
             />
           </Form.Item>
           <Form.Item label='路径前缀'>
-            <Input value={form.path} onChange={(event) => set('path', event.target.value)} />
+            <Input
+              aria-label='路径前缀'
+              value={form.path}
+              onChange={(event) => set('path', event.target.value)}
+            />
           </Form.Item>
           <Form.Item label='标题'>
-            <Input value={form.title} onChange={(event) => set('title', event.target.value)} />
+            <Input
+              aria-label='标题'
+              value={form.title}
+              onChange={(event) => set('title', event.target.value)}
+            />
           </Form.Item>
           <Form.Item label='Logo 地址'>
             <Input
+              aria-label='Logo 地址'
               value={form.image_url}
               onChange={(event) => set('image_url', event.target.value)}
             />
           </Form.Item>
           <Form.Item label='登录后跳转'>
             <Input
+              aria-label='登录后跳转'
               value={form.login_url}
               onChange={(event) => set('login_url', event.target.value)}
             />
@@ -338,6 +380,7 @@ export function LoginSettingsPage() {
                     ).map(([key, label]) => (
                       <Form.Item key={key} label={label}>
                         <Input
+                          aria-label={label}
                           value={form[key]}
                           onChange={(event) => set(key, event.target.value)}
                         />
@@ -367,6 +410,7 @@ export function LoginSettingsPage() {
                     ).map(([key, label]) => (
                       <Form.Item key={key} label={`${label}（留空不变）`}>
                         <Input.Password
+                          aria-label={label}
                           value={form[key]}
                           onChange={(event) => set(key, event.target.value)}
                         />
@@ -378,7 +422,10 @@ export function LoginSettingsPage() {
             ]}
             style={{ marginBottom: space.lg }}
           />
-          <Button type='primary' htmlType='submit'>
+          {formError !== null && (
+            <Alert type='error' showIcon message={formError} style={{ marginBottom: space.md }} />
+          )}
+          <Button type='primary' htmlType='submit' loading={saving}>
             保存
           </Button>
         </Form>

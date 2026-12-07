@@ -112,6 +112,7 @@ export function LoginPage() {
       <Form<Credentials> layout='vertical' onFinish={(values) => void submit(values)}>
         <Form.Item label='登录方式'>
           <Segmented
+            aria-label='登录方式'
             value={mode}
             onChange={(value) => setMode(value as Mode)}
             options={[

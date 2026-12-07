@@ -1,10 +1,12 @@
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { JwtSettingsPage } from '../src/v3/pages/JwtSettingsPage'
 import { LoginSettingsPage } from '../src/v3/pages/LoginSettingsPage'
 
-const text = (node: ReactNode) => renderToStaticMarkup(node).replace(/\s/g, '')
+const text = (node: ReactNode) =>
+  renderToStaticMarkup(createElement(MemoryRouter, null, node)).replace(/\s/g, '')
 
 describe('V3 admin auth settings', () => {
   it('renders login settings with an antd table and form', () => {

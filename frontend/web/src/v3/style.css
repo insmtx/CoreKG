@@ -13,7 +13,8 @@
 .panel {
   box-sizing: border-box;
   width: min(420px, 92vw);
-  max-height: 100vh;
+  /* 上下各留 48px 外边距，超出部分自身滚动，避免提交按钮被裁掉。 */
+  max-height: calc(100vh - 96px);
   overflow-y: auto;
   margin: 48px auto;
   padding: 0 24px;
