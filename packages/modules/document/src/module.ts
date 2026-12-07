@@ -122,7 +122,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         authenticator,
         spaces,
         authorizer,
-        publicBaseUrl: env.PUBLIC_BASE_URL,
+        publicBaseUrl: env.PUBLIC_BASE_URL || undefined,
       });
       if (deps.acl !== undefined && deps.members !== undefined) {
         registerAclRoutes(app, {
