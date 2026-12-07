@@ -106,4 +106,5 @@ pnpm test:integration  # 独立集成测试（真实模型，需 tests/integrati
 ## 领域参考
 
 - RAG / 对话流程：`docs/V2/V2_核心业务流程.md`；MCP：`docs/V2/V2_MCP服务接入.md`；V3 子方案：`docs/design/`。
+- 前端交互 / 视觉 / 文案唯一出处：`docs/contributing/frontend-interaction-spec.md`；改 `frontend/web/` 前先读。
 - 修改对话 / 搜索内部逻辑前，先读对应文档和 `V2/` 中的旧实现（仅作行为参考，不要直接改 V2）。

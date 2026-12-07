@@ -7,6 +7,8 @@ CoreKG V3 前端：V2 的 React 18 + antd 页面整体搬入，页面与组件�
 - `src/config/features.ts`：未开放区域的开关；部署时可在 `config.js` 写入 `window.__FEATURES = { graph: true }` 覆盖默认值。
 - `src/router/index.tsx`：V2 路由表；关闭的区域仍注册路由，由 `FeatureGate` 渲染“该功能将在后续版本开放”。
 
+交互、视觉与文案规范见 `docs/contributing/frontend-interaction-spec.md`，新页面与改动一律按它执行。
+
 ## 命令
 
 ```bash
