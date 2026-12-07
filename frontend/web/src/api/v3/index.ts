@@ -8,6 +8,7 @@ import { dbCommands } from './domains/db'
 import { excelCommands } from './domains/excel'
 import { tenancyCommands } from './domains/tenancy'
 import { modelCommands } from './domains/models'
+import { uploadCommands } from './domains/uploads'
 
 registerCommands({
   ...authCommands,
@@ -19,6 +20,7 @@ registerCommands({
   ...excelCommands,
   ...tenancyCommands,
   ...modelCommands,
+  ...uploadCommands,
 })
 
 export * from './legacy'
