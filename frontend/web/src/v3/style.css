@@ -1,49 +1,42 @@
-:root {
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  color: #1f2328;
-  background: #ffffff;
-}
+/* V3 外壳样式：只保留 V3 实际使用的类名，避免影响旧页面。 */
 
-body {
-  margin: 0;
-  display: grid;
-  place-items: center;
-  min-height: 100vh;
-}
-
-#app {
-  text-align: center;
-}
-
-main {
-  width: min(880px, 92vw);
+.shell {
+  box-sizing: border-box;
+  width: min(1100px, 92vw);
+  max-height: 100vh;
+  overflow-y: auto;
   margin: 0 auto;
   padding: 24px 0 48px;
   text-align: left;
-  display: block;
 }
 
 .panel {
+  box-sizing: border-box;
   width: min(420px, 92vw);
-  padding: 24px;
+  max-height: 100vh;
+  overflow-y: auto;
   margin: 48px auto;
+  padding: 0 24px;
+  text-align: left;
 }
 
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 12px 0;
-  border-bottom: 1px solid #d0d7de;
+  border-bottom: 1px solid #e5e6eb;
 }
 
 .topbar nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .topbar a {
-  color: #0969da;
+  color: #0073c7;
   text-decoration: none;
 }
 
@@ -51,68 +44,28 @@ main {
   font-weight: 600;
 }
 
-form {
-  display: grid;
-  gap: 12px;
-  margin: 16px 0;
+@media (max-width: 768px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+
+  .shell {
+    width: 100%;
+    padding: 16px;
+  }
+
+  .panel {
+    width: 100%;
+    padding: 0 16px;
+  }
 }
 
-label {
-  display: grid;
-  gap: 4px;
-  font-size: 14px;
-}
-
-label.inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-input,
-select,
-button {
-  font: inherit;
-  padding: 6px 8px;
-}
-
-button {
-  cursor: pointer;
-  border: 1px solid #d0d7de;
-  background: #f6f8fa;
-  border-radius: 6px;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 12px 0;
-}
-
-th,
-td {
-  border-bottom: 1px solid #d0d7de;
-  padding: 6px;
-  text-align: left;
-  font-size: 14px;
-}
-
-.error {
-  color: #cf222e;
-}
-
-.hint {
-  font-size: 13px;
-  color: #57606a;
-}
-
-.secret code {
-  word-break: break-all;
-}
-
-.choices {
-  display: grid;
-  gap: 8px;
-  list-style: none;
-  padding: 0;
+@media (prefers-reduced-motion: reduce) {
+  .shell *,
+  .panel *,
+  .topbar * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
