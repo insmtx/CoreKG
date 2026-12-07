@@ -4,6 +4,7 @@ import type { Document, DocumentNode, DocumentVersion } from "../domain/document
 import type { ExcelColumn, ExcelSheet, ExcelSheetInput } from "../domain/excel.js";
 import type { QaPair } from "../domain/qa-pair.js";
 import type { Tag, TagGroup, TagTreeNode, TagWithGroup } from "../domain/tag.js";
+import type { UploadKind, UploadRecord } from "../domain/upload.js";
 
 export type Trx = Transaction<Database>;
 
@@ -231,4 +232,25 @@ export interface TagRepository {
     documentId: number,
     tagIds: number[],
   ): Promise<void>;
+}
+
+export interface UploadInsert {
+  publicId: string;
+  orgId: number;
+  spaceId: number;
+  kind: UploadKind;
+  purpose: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  contentHash: string;
+  storageUri: string;
+  createdBy: number;
+}
+
+export interface UploadRepository {
+  insert(trx: Trx, input: UploadInsert): Promise<UploadRecord>;
+  findByPublicId(publicId: string): Promise<UploadRecord | undefined>;
+  getByPublicId(orgId: number, publicId: string): Promise<UploadRecord | undefined>;
+  markDeleted(trx: Trx, id: number, actorId: number): Promise<void>;
 }
