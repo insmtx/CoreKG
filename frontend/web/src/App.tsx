@@ -18,6 +18,8 @@ import { SupportedLangs } from '@/locales/types'
 import router from '@/router/index'
 import { getLanguageConfig, setDayjsLocale } from '@/utils/locale'
 import { useDeployConfig, SAASConfig, H3CConfig } from '@/utils/useDeployConfig'
+import { buildAntdTheme, feedbackConfig } from '@/v3/design/theme'
+import { fontFamily } from '@/v3/design/tokens'
 import { Agent } from './components/Agent'
 import ErrorBoundary from './router/ErrorBoundary'
 import ErrorFallback from './router/ErrorFallback'
@@ -40,82 +42,11 @@ function App() {
   )
   return (
     <StyleProvider layer>
-      <ConfigProvider
-        locale={langConfig.antd}
-        theme={{
-          token: {
-            colorPrimary: '#0C99FF',
-          },
-          components: {
-            Table: {
-              headerBorderRadius: 0,
-              headerBg: '#E6E6E6',
-              borderColor: '#F0F0F0',
-            },
-            Input: {
-              hoverBorderColor: '#0C99FF',
-            },
-            Radio: {
-              colorPrimaryBorder: '#0C99FF',
-              colorPrimaryHover: '#0C99FF',
-              colorPrimary: '#0C99FF',
-            },
-            Tree: {
-              colorPrimary: '#0C99FF',
-              colorPrimaryHover: '#0C99FF',
-              colorPrimaryBorder: '#0C99FF',
-              colorWhite: '#fff',
-              colorBorder: '#C4C8CC',
-              fontSizeLG: 14,
-              colorText: '#0C1F17',
-              directoryNodeSelectedBg: '#9194971A',
-              nodeSelectedBg: '#9194971A',
-              nodeHoverBg: '#9194971A',
-              nodeHoverColor: '#0C1F17',
-              indentSize: 30,
-              titleHeight: 30,
-              controlInteractiveSize: 14,
-              lineHeight: 1,
-              marginXS: 0,
-              paddingXS: 5,
-              borderRadius: 4,
-              fontWeightStrong: 500,
-            },
-            Select: {
-              hoverBorderColor: '#0C99FF',
-              activeBorderColor: '#0C99FF',
-            },
-            Switch: {
-              colorPrimary: '#0C99FF',
-              colorPrimaryHover: '#0C99FF',
-            },
-            Steps: {
-              colorPrimary: '#0C99FF',
-            },
-            Modal: {
-              colorPrimary: '#0C99FF',
-            },
-            Button: {
-              colorPrimary: '#0C99FF',
-              colorPrimaryHover: '#0C99FF',
-              colorPrimaryActive: '#0C99FF',
-              colorPrimaryText: '#0C99FF',
-              colorLink: '#0C99FF',
-              colorInfo: '#0C99FF',
-            },
-            Checkbox: {
-              colorBgContainerDisabled: '#CEEBFF',
-              colorTextDisabled: '#ffffff',
-            },
-            Spin: {
-              colorPrimary: '#0C99FF',
-            },
-          },
-        }}
-      >
+      <ConfigProvider locale={langConfig.antd} theme={buildAntdTheme()}>
         <AntdApp
           className='w-full h-full relative m-0 p-0'
-          style={{ fontFamily: 'Inter ' }}
+          style={{ fontFamily }}
+          message={feedbackConfig}
         >
           <RightOutlined className='hidden!' />
           <ErrorBoundary fallback={<ErrorFallback />}>
