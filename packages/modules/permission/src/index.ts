@@ -1,4 +1,12 @@
-export { createPermissionModule, createPermissionService, createSpaceAclService } from "./module.js";
+export {
+  createPermissionModule,
+  createPermissionService,
+  createResourceAclService,
+  createSpaceAclService,
+} from "./module.js";
+export { ResourceAclService } from "./application/resource-acl-service.js";
+export type { ResourceAcl } from "./application/resource-acl-service.js";
+export type { ResourceAclState, ResourceAclTarget } from "./application/ports.js";
 export { SpaceAclService } from "./application/space-acl-service.js";
 export type { SpaceAcl, SpaceAclActor } from "./application/space-acl-service.js";
 export { createRetrievalAcl } from "./retrieval-acl.js";

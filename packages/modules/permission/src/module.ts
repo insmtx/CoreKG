@@ -1,5 +1,6 @@
 import type { Db, ModuleDefinition } from "@corekg/framework";
 import { PermissionService } from "./application/permission-service.js";
+import { ResourceAclService } from "./application/resource-acl-service.js";
 import { SpaceAclService } from "./application/space-acl-service.js";
 import { PostgresPermissionRepository } from "./infrastructure/postgres-permission.repository.js";
 
@@ -11,6 +12,11 @@ export function createPermissionService(db: Db): PermissionService {
 export function createSpaceAclService(db: Db): SpaceAclService {
   const repo = new PostgresPermissionRepository(db);
   return new SpaceAclService(new PermissionService(repo), repo);
+}
+
+/** Resource-level deny management; HTTP wiring lives with the owning module. */
+export function createResourceAclService(db: Db): ResourceAclService {
+  return new ResourceAclService(new PostgresPermissionRepository(db));
 }
 
 /**
