@@ -39,6 +39,7 @@ make up                                             # 构建镜像并起 PG/MinI
 | `LOCAL_STORAGE_DIR` | `./data/storage` | 仅本地 pnpm 启动使用；compose 固定 `/data/storage` |
 | `S3_ENDPOINT` / `S3_BUCKET` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` | 空 | MinIO / S3 连接 |
 | `UPLOAD_MAX_BYTES` | `1073741824` | 单次上传上限，超过返回 413 |
+| `PUBLIC_BASE_URL` | 空 | 公开上传 URL 前缀；部署必填，本地留空用请求 host |
 | `MODEL_ENCRYPTION_KEY` | 空 | 32 字节 base64；管理页写模型 Key 必填 |
 | `MODEL_API_KEY` | 空 | `secret_ref` 指向的模型密钥变量 |
 | `MODEL_PROVIDER_HOST_ALLOWLIST` | 空 | 逗号分隔 host；设置后 provider `base_url` 必须命中 |

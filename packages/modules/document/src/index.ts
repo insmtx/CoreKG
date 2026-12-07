@@ -6,6 +6,11 @@ export type { QaPairInput, QaPairPatch } from "./application/qa-pair-service.js"
 export { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 export { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
 export { TagService } from "./application/tag-service.js";
+export { UploadService } from "./application/upload-service.js";
+export type { CreateUploadInput, UploadServiceDeps } from "./application/upload-service.js";
+export type { UploadKind, UploadRecord } from "./domain/upload.js";
+export { registerUploadRoutes } from "./interfaces/upload.routes.js";
+export type { UploadRouteDeps } from "./interfaces/upload.routes.js";
 export { PostgresTagRepository } from "./infrastructure/postgres-tag.repository.js";
 export type { Tag, TagGroup, TagTreeNode, TagWithGroup } from "./domain/tag.js";
 export { registerTagRoutes } from "./interfaces/tag.routes.js";

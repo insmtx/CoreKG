@@ -1,5 +1,11 @@
 import { extname } from "node:path";
-import { AppError } from "@corekg/framework";
+
+export class UploadRejected extends Error {
+  constructor(readonly reason: "file_type_not_allowed" | "file_too_large") {
+    super(reason);
+    this.name = "UploadRejected";
+  }
+}
 
 export type UploadKind = "image" | "attachment" | "avatar" | "logo";
 
@@ -60,10 +66,10 @@ export function assertUploadAllowed(input: {
 }): void {
   const rule = UPLOAD_RULES[input.kind];
   if (!rule.extensions.includes(extname(input.fileName).toLowerCase())) {
-    throw new AppError("invalid_argument", 400, "file_type_not_allowed");
+    throw new UploadRejected("file_type_not_allowed");
   }
   if (input.size > rule.maxBytes) {
-    throw new AppError("invalid_argument", 400, "file_too_large");
+    throw new UploadRejected("file_too_large");
   }
 }
 

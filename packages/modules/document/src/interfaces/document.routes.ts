@@ -392,7 +392,7 @@ interface MultipartFile {
   body: Buffer;
 }
 
-async function readMultipart(
+export async function readMultipart(
   request: FastifyRequest,
 ): Promise<{ file: MultipartFile; fields: Record<string, string> }> {
   const fields: Record<string, string> = {};

@@ -9,6 +9,7 @@ import {
 } from "@corekg/framework";
 import {
   assertUploadAllowed,
+  UploadRejected,
   uploadStorageKey,
   type UploadKind,
   type UploadRecord,
@@ -38,11 +39,18 @@ export class UploadService {
   constructor(private readonly deps: UploadServiceDeps) {}
 
   async create(input: CreateUploadInput): Promise<UploadRecord> {
-    assertUploadAllowed({
-      kind: input.kind,
-      fileName: input.fileName,
-      size: input.body.byteLength,
-    });
+    try {
+      assertUploadAllowed({
+        kind: input.kind,
+        fileName: input.fileName,
+        size: input.body.byteLength,
+      });
+    } catch (error) {
+      if (error instanceof UploadRejected) {
+        throw new AppError("invalid_argument", 400, error.reason);
+      }
+      throw error;
+    }
     const publicId = createId();
     const stored = await this.deps.storage.put({
       key: uploadStorageKey({

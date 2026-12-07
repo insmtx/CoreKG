@@ -68,7 +68,7 @@ export class PostgresUploadRepository implements UploadRepository {
     return row === undefined ? undefined : toRecord(row);
   }
 
-  async markDeleted(trx: Trx, id: number, _actorId: number): Promise<void> {
+  async markDeleted(trx: Trx, id: number): Promise<void> {
     await sql`update uploads set status = 'deleted' where id = ${id}`.execute(trx);
   }
 }

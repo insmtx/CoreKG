@@ -8,14 +8,17 @@ import {
 import { DocumentService } from "./application/document-service.js";
 import { QaPairService } from "./application/qa-pair-service.js";
 import { TagService } from "./application/tag-service.js";
+import { UploadService } from "./application/upload-service.js";
 import type { ParseEnqueuer } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
 import { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
 import { PostgresTagRepository } from "./infrastructure/postgres-tag.repository.js";
+import { PostgresUploadRepository } from "./infrastructure/postgres-upload.repository.js";
 import { registerExcelRoutes } from "./interfaces/excel.routes.js";
 import { registerQaPairRoutes } from "./interfaces/qa-pair.routes.js";
 import { registerTagRoutes } from "./interfaces/tag.routes.js";
+import { registerUploadRoutes } from "./interfaces/upload.routes.js";
 import {
   registerDocumentRoutes,
   type AuthorizerLike,
@@ -101,6 +104,17 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         authenticator,
         spaces,
         authorizer,
+      });
+      registerUploadRoutes(app, {
+        service: new UploadService({
+          db: context.db,
+          storage: deps.storage,
+          repository: new PostgresUploadRepository(context.db),
+        }),
+        authenticator,
+        spaces,
+        authorizer,
+        publicBaseUrl: env.PUBLIC_BASE_URL,
       });
     },
   };
