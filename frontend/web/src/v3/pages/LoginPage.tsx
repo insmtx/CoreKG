@@ -1,136 +1,159 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Alert, Button, Form, Input, Segmented, Space, Typography } from 'antd'
+import { space } from '../design/tokens'
 import {
   ApiError,
   chooseUin,
   loginWithEmailCode,
   loginWithPassword,
   setToken,
-} from "../api";
+} from '../api'
 
-type Mode = "password" | "email-code";
+type Mode = 'password' | 'email-code'
 
 interface PendingChoice {
-  userId: string;
-  refreshToken: string;
-  uins: Array<{ id: string; name: string }>;
+  userId: string
+  refreshToken: string
+  uins: Array<{ id: string; name: string }>
+}
+
+interface Credentials {
+  username: string
+  password?: string
+  code?: string
 }
 
 export function LoginPage() {
-  const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>("password");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [choice, setChoice] = useState<PendingChoice | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate()
+  const [mode, setMode] = useState<Mode>('password')
+  const [choice, setChoice] = useState<PendingChoice | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
+  async function submit(values: Credentials) {
+    setError(null)
+    setSubmitting(true)
     try {
       // The tenant is resolved from the host being visited, not typed by the user.
-      const domainName = location.hostname;
+      const domainName = location.hostname
       const result =
-        mode === "password"
-          ? await loginWithPassword({ username, password, domain_name: domainName })
-          : await loginWithEmailCode({ email: username, code, domain_name: domainName });
-      if (result.login_status === "success") {
-        setToken(result.jwt_token);
-        navigate("/");
-      } else if (result.login_status === "choose_uin") {
+        mode === 'password'
+          ? await loginWithPassword({
+              username: values.username,
+              password: values.password ?? '',
+              domain_name: domainName,
+            })
+          : await loginWithEmailCode({
+              email: values.username,
+              code: values.code ?? '',
+              domain_name: domainName,
+            })
+      if (result.login_status === 'success') {
+        setToken(result.jwt_token)
+        navigate('/')
+      } else if (result.login_status === 'choose_uin') {
         setChoice({
           userId: result.user_id,
           refreshToken: result.refresh_token,
           uins: result.uins.map((uin) => ({ id: uin.id, name: uin.name })),
-        });
+        })
       } else {
-        setError("该账号尚未开通公司身份");
+        setError('该账号尚未开通公司身份')
       }
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "登录失败");
+      setError(caught instanceof ApiError ? caught.message : '登录失败')
+    } finally {
+      setSubmitting(false)
     }
   }
 
   async function pick(uinId: string) {
     if (choice === null) {
-      return;
+      return
     }
-    setError(null);
+    setError(null)
     try {
       const result = await chooseUin({
         user_id: choice.userId,
         refresh_token: choice.refreshToken,
         uin_id: uinId,
-      });
-      if (result.login_status === "success") {
-        setToken(result.jwt_token);
-        navigate("/");
+      })
+      if (result.login_status === 'success') {
+        setToken(result.jwt_token)
+        navigate('/')
       }
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "切换组织失败");
+      setError(caught instanceof ApiError ? caught.message : '切换组织失败')
     }
   }
 
   if (choice !== null) {
     return (
-      <main className="panel">
-        <h1>选择组织</h1>
-        <ul className="choices">
+      <main className='panel'>
+        <Typography.Title level={3}>选择组织</Typography.Title>
+        {error !== null && (
+          <Alert type='error' showIcon message={error} style={{ marginBottom: space.lg }} />
+        )}
+        <Space direction='vertical' style={{ width: '100%' }}>
           {choice.uins.map((uin) => (
-            <li key={uin.id}>
-              <button type="button" onClick={() => void pick(uin.id)}>
-                {uin.name}
-              </button>
-            </li>
+            <Button key={uin.id} block onClick={() => void pick(uin.id)}>
+              {uin.name}
+            </Button>
           ))}
-        </ul>
-        {error !== null && <p className="error">{error}</p>}
+        </Space>
       </main>
-    );
+    )
   }
 
   return (
-    <main className="panel">
-      <h1>登录</h1>
-      <form onSubmit={(event) => void submit(event)}>
-        <label>
-          登录方式
-          <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
-            <option value="password">密码</option>
-            <option value="email-code">邮箱验证码</option>
-          </select>
-        </label>
-        <label>
-          {mode === "password" ? "邮箱或手机" : "邮箱"}
-          <input
-            required
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
+    <main className='panel'>
+      <Typography.Title level={3}>登录</Typography.Title>
+      <Form<Credentials> layout='vertical' onFinish={(values) => void submit(values)}>
+        <Form.Item label='登录方式'>
+          <Segmented
+            value={mode}
+            onChange={(value) => setMode(value as Mode)}
+            options={[
+              { label: '密码', value: 'password' },
+              { label: '邮箱验证码', value: 'email-code' },
+            ]}
           />
-        </label>
-        {mode === "password" ? (
-          <label>
-            密码
-            <input
-              required
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </label>
+        </Form.Item>
+        <Form.Item
+          name='username'
+          label={mode === 'password' ? '邮箱或手机' : '邮箱'}
+          rules={[{ required: true, message: '请填写登录账号' }]}
+        >
+          <Input autoComplete='username' />
+        </Form.Item>
+        {mode === 'password' ? (
+          <Form.Item
+            name='password'
+            label='密码'
+            rules={[{ required: true, message: '请填写密码' }]}
+          >
+            <Input.Password autoComplete='current-password' />
+          </Form.Item>
         ) : (
-          <label>
-            验证码
-            <input required value={code} onChange={(event) => setCode(event.target.value)} />
-          </label>
+          <Form.Item
+            name='code'
+            label='验证码'
+            rules={[{ required: true, message: '请填写验证码' }]}
+          >
+            <Input inputMode='numeric' />
+          </Form.Item>
         )}
-        <button type="submit">登录</button>
-        {error !== null && <p className="error">{error}</p>}
-      </form>
-      <p className="hint">
-        首次部署请先访问 <a href="/bootstrap">初始化向导</a>。
-      </p>
+        {error !== null && (
+          <Alert type='error' showIcon message={error} style={{ marginBottom: space.lg }} />
+        )}
+        <Button type='primary' htmlType='submit' block loading={submitting}>
+          登录
+        </Button>
+      </Form>
+      <Typography.Paragraph type='secondary' style={{ marginTop: space.lg }}>
+        首次部署请先访问 <a href='/bootstrap'>初始化向导</a>。
+      </Typography.Paragraph>
     </main>
-  );
+  )
 }
