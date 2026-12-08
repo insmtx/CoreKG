@@ -1,4 +1,4 @@
-import { AppError, createPluginRegistry, type ModuleDefinition } from "@corekg/framework";
+import { AppError, createPluginRegistry, type Db, type ModuleDefinition } from "@corekg/framework";
 import {
   createContextModule,
   createModelChatPort,
@@ -20,7 +20,7 @@ import {
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
 import { createPassageList, createPassageModule, passageIndexManifest } from "@corekg/passage";
-import { createPipelineModule } from "@corekg/pipeline";
+import { createPipelineModule, type ProfileService } from "@corekg/pipeline";
 import { createRetrievalModule } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
 import { createParseEnqueuer, createProcessingModule, parserRouterManifest } from "@corekg/processing";
@@ -55,6 +55,7 @@ import {
 import { createRuntimeModule } from "./runtime.js";
 import { createMcpModule } from "./mcp/module.js";
 import { createLegacyModule } from "./legacy/module.js";
+import { createPipelineStarter } from "./pipeline-starter.js";
 
 // 业务模块在 packages/modules 落地后登记到这里，由 bootstrap 装配。
 // 外部 provider 在 backend 注入，模块本身不依赖 integrations。
@@ -64,6 +65,10 @@ const modelGateway: { services?: ModelGatewayServices } = {};
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
+// pipeline registers after document, but the starter reads this lazily at upload time.
+const pipelineServices: { profile?: ProfileService } = {};
+const pipelineEnabled =
+  process.env.PIPELINE_ENABLED === "true" || process.env.PIPELINE_ENABLED === "1";
 // The API only needs the registry for save-time profile validation; handlers are not wired here.
 const pipelinePlugins = createPluginRegistry();
 const notWired = { handle: async () => {} };
@@ -122,6 +127,16 @@ export const modules: readonly ModuleDefinition[] = [
   createDocumentModule({
     storage,
     parseQueue: (db) => createParseEnqueuer(db, { storage }),
+    ...(pipelineEnabled
+      ? {
+          pipelineStarter: (db: Db) =>
+            createPipelineStarter({
+              db,
+              storage,
+              profiles: () => pipelineServices.profile,
+            }),
+        }
+      : {}),
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
@@ -162,6 +177,9 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     spaces: (db) => createSpaceDirectory(db),
+    onService: (service) => {
+      pipelineServices.profile = service;
+    },
   }),
   createRetrievalModule({
     gateway: () => {

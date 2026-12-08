@@ -202,6 +202,9 @@ importers:
       '@corekg/source':
         specifier: workspace:*
         version: link:../../../packages/modules/source
+      kysely:
+        specifier: ^0.29.9
+        version: 0.29.9
     devDependencies:
       typescript:
         specifier: ^5.9.3

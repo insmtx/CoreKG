@@ -9,7 +9,7 @@ import { DocumentService } from "./application/document-service.js";
 import { QaPairService } from "./application/qa-pair-service.js";
 import { TagService } from "./application/tag-service.js";
 import { UploadService } from "./application/upload-service.js";
-import type { ParseEnqueuer } from "./application/ports.js";
+import type { ParseEnqueuer, PipelineStarter } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
 import { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
@@ -43,6 +43,8 @@ export interface DocumentModuleDeps {
   spaces: SpaceDirectoryLike | ((db: Db) => SpaceDirectoryLike);
   authorizer: AuthorizerLike | ((db: Db) => AuthorizerLike);
   parseQueue?: ParseEnqueuer | ((db: Db) => ParseEnqueuer);
+  /** Pluginized pipeline entry; when present it replaces `parseQueue` for uploads. */
+  pipelineStarter?: PipelineStarter | ((db: Db) => PipelineStarter);
   /** Passage read port; without it the `/v3/documents/:id/passages` route stays off. */
   passages?: PassageListPort | ((db: Db) => PassageListPort);
   /** Document ACL admin and member lookup; both must be injected for the ACL routes. */
@@ -80,6 +82,9 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
           deps.parseQueue === undefined
             ? { enqueue: async () => {} }
             : resolve(deps.parseQueue, context.db),
+        ...(deps.pipelineStarter === undefined
+          ? {}
+          : { pipelineStarter: resolve(deps.pipelineStarter, context.db) }),
         excel: new PostgresExcelRepository(context.db),
       });
       const authenticator = resolve(deps.authenticator, context.db);

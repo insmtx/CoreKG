@@ -284,10 +284,12 @@ export class ParseService {
   /**
    * Pipeline-managed parses also emit `pipeline.step.completed`; the passage consumer
    * uses `run_id` to skip the legacy index job and let the pipeline index step own it.
+   * Requires the same three coords as the step event, so "skip legacy index" means
+   * exactly "the pipeline owns this step".
    */
   private stepCoords(job: ParseJob): { run_id: string; step_no: number } | Record<string, never> {
-    const { runId, stepNo } = job.payload;
-    return runId === undefined || stepNo === undefined
+    const { runId, stepId, stepNo } = job.payload;
+    return runId === undefined || stepId === undefined || stepNo === undefined
       ? {}
       : { run_id: String(runId), step_no: stepNo };
   }

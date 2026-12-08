@@ -4,7 +4,7 @@ import {
   type JobHandler,
   PostgresOutboxWriter,
 } from "@corekg/framework";
-import { createDocumentIngest } from "@corekg/document";
+import { createDocumentIngest, createDocumentPublishHandler, PublishService } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
 import { createExtractionRunner, EXTRACT_JOB_TYPE } from "@corekg/extraction";
 import {
@@ -13,13 +13,19 @@ import {
   OpenAiCompatibleDriver,
 } from "@corekg/integrations";
 import { createModelGatewayServices } from "@corekg/model-gateway";
-import { PARSE_EXCEL_JOB_TYPE, createParseEnqueuer } from "@corekg/processing";
-import { createPassageServices, createIndexJobHandler, INDEX_JOB_TYPE, REEMBED_JOB_TYPE, registerPassageConsumers } from "@corekg/passage";
+import {
+  PARSE_EXCEL_JOB_TYPE,
+  createParseEnqueuer,
+  createParserRouterHandler,
+  createProcessingServices,
+} from "@corekg/processing";
+import { createPassageServices, createIndexJobHandler, createPassageIndexHandler, INDEX_JOB_TYPE, REEMBED_JOB_TYPE, registerPassageConsumers } from "@corekg/passage";
 import { PipelineOrchestrator, PostgresPipelineRepository } from "@corekg/pipeline";
 import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
 import { createSourceSyncService, SYNC_JOB_TYPE } from "@corekg/source";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 import { buildPipelineRegistry, registerPipelineConsumers } from "./pipeline-assembly.js";
+import { createStepVersionLookup } from "./pipeline-lookup.js";
 
 export interface WorkerComponents {
   handlers: Record<string, JobHandler>;
@@ -32,6 +38,7 @@ export interface WorkerComponents {
 /** Job handlers need the module db, so they are built after startup connects. */
 export function createWorkerComponents(db: Db): WorkerComponents {
   const storage = createObjectStorage();
+  const processing = createProcessingServices(db, { storage });
   const documents = createDocumentIngest({
     db,
     storage,
@@ -55,7 +62,19 @@ export function createWorkerComponents(db: Db): WorkerComponents {
     ontology: createOntologyReader(db),
     evidence: createPassageEvidenceWriter(db),
   });
-  const plugins = buildPipelineRegistry();
+  const lookup = createStepVersionLookup(db);
+  const publishService = new PublishService({
+    publisher: { publish: (input) => passage.service.publishVersion(input) },
+  });
+  const plugins = buildPipelineRegistry({
+    parserRouter: createParserRouterHandler({
+      lookup,
+      parse: { enqueue: (input) => processing.parse.enqueue(input) },
+      db,
+    }),
+    passageIndex: createPassageIndexHandler({ lookup, enqueuer: passage.enqueuer, db }),
+    documentPublish: createDocumentPublishHandler({ lookup, publish: publishService, db }),
+  });
   const orchestrator = new PipelineOrchestrator({
     db,
     repository: new PostgresPipelineRepository(db),

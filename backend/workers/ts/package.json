@@ -20,7 +20,8 @@
     "@corekg/pipeline": "workspace:*",
     "@corekg/processing": "workspace:*",
     "@corekg/semantic": "workspace:*",
-    "@corekg/source": "workspace:*"
+    "@corekg/source": "workspace:*",
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

@@ -281,6 +281,42 @@ describe.skipIf(!url)("parse orchestration", () => {
     expect(event.rows[0]!.payload).toMatchObject({ run_id: "42", step_no: 1 });
   });
 
+  it("marks a pipeline-managed failed parse so the passage consumer skips the legacy index", async () => {
+    const next = await sql<{ id: string }>`
+      insert into document_versions (
+        public_id, org_id, space_id, document_id, version_no, content_hash,
+        mime_type, storage_uri
+      ) values (
+        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, 6, ${pid()},
+        'application/pdf', 'file:///tmp/pipeline-fail.pdf'
+      ) returning id
+    `.execute(db);
+    const pipelineVersion = Number(next.rows[0]!.id);
+    await service.enqueue({
+      orgId,
+      spaceId,
+      versionId: pipelineVersion,
+      mimeType: "application/pdf",
+      fileName: "pipeline-fail.pdf",
+      runId: 43,
+      stepId: 8,
+      stepNo: 1,
+    });
+    const [task] = await service.claim({ workerId: "w5", limit: 1 });
+    await service.fail(task!.taskId, "w5", "pipeline timeout");
+
+    const event = await sql<{ payload: { run_id?: string; step_no?: number; error: string } }>`
+      select payload from outbox_events
+      where event_type = 'document.parsed_failed'
+        and payload->>'version_id' = ${String(pipelineVersion)}
+    `.execute(db);
+    expect(event.rows[0]!.payload).toMatchObject({
+      run_id: "43",
+      step_no: 1,
+      error: "pipeline timeout",
+    });
+  });
+
   it("rejects a malformed IR and keeps the version unparsed", async () => {
     const next = await sql<{ id: string }>`
       insert into document_versions (
@@ -329,6 +365,7 @@ describe.skipIf(!url)("parse orchestration", () => {
     const event = await sql<{ payload: { error: string } }>`
       select payload from outbox_events
       where aggregate_id = ${documentId} and event_type = 'document.parsed_failed'
+        and payload->>'version_id' = ${String(failVersion)}
     `.execute(db);
     expect(event.rows[0]!.payload.error).toBe("mineru timeout");
   });

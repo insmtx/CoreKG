@@ -81,6 +81,7 @@ function session(): ChatSession {
     publicId: "chatpub1",
     orgId: ORG,
     userId: 2,
+    projectId: null,
     spaceIds: [5],
     mode: "forest",
     title: "hi",
