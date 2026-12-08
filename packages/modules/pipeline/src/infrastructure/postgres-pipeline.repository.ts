@@ -148,6 +148,17 @@ export class PostgresPipelineRepository implements PipelineRepository {
     contentKind: ContentKind,
     profileId: number,
   ): Promise<void> {
+    // Guard before clearing: the clear runs first, so a non-matching target
+    // would otherwise remove the current default and set nothing.
+    const target = await sql<{ status: string }>`
+      select status from processing_profiles
+      where id = ${profileId} and space_id = ${spaceId} and content_kind = ${contentKind}
+    `.execute(trx);
+    if (target.rows[0]?.status !== "active") {
+      throw new Error(
+        `setDefault: profile ${profileId} is not an active profile of this space/content kind`,
+      );
+    }
     await sql`
       update processing_profiles set is_default = false
       where space_id = ${spaceId} and content_kind = ${contentKind} and is_default

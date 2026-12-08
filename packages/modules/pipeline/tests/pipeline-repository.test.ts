@@ -97,6 +97,37 @@ describe.skipIf(!url)("pipeline repository", () => {
     expect((await repo.findDefaultProfile(spaceId, "text"))?.id).toBe(second.id);
   });
 
+  it("refuses to set an archived profile as default without losing the current default", async () => {
+    const active = await trx((t) =>
+      repo.insertProfile(t, {
+        orgId,
+        spaceId,
+        name: "excel-default",
+        version: 1,
+        contentKind: "excel",
+        stages,
+        isDefault: true,
+      }),
+    );
+    const archived = await trx((t) =>
+      repo.insertProfile(t, {
+        orgId,
+        spaceId,
+        name: "excel-old",
+        version: 1,
+        contentKind: "excel",
+        stages,
+        isDefault: false,
+      }),
+    );
+    await sql`update processing_profiles set status = 'archived' where id = ${archived.id}`.execute(db);
+
+    await expect(
+      trx((t) => repo.setDefault(t, spaceId, "excel", archived.id)),
+    ).rejects.toThrow(`setDefault: profile ${archived.id} is not an active profile`);
+    expect((await repo.findDefaultProfile(spaceId, "excel"))?.id).toBe(active.id);
+  });
+
   it("creates a run with ordered steps and records completion", async () => {
     const profile = await trx((t) =>
       repo.insertProfile(t, {
