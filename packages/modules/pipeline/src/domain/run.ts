@@ -4,6 +4,22 @@ export type RunStatus = "running" | "succeeded" | "blocked" | "failed" | "cancel
 
 export type StepStatus = "pending" | "running" | "succeeded" | "skipped" | "failed" | "blocked";
 
+export interface PipelineRun {
+  id: number;
+  publicId: string;
+  orgId: number;
+  spaceId: number;
+  documentId: number;
+  documentVersionId: number;
+  profileId: number;
+  profileVersion: number;
+  status: RunStatus;
+  currentStep: number;
+  error: string;
+  startedAt: Date;
+  finishedAt: Date | null;
+}
+
 export interface PipelineStep {
   id: number;
   stepNo: number;

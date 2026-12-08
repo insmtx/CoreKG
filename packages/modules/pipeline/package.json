@@ -17,9 +17,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests"
   },
-  "devDependencies": {
+  "dependencies": {
     "@corekg/framework": "workspace:*",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.9"
+  },
+  "devDependencies": {
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

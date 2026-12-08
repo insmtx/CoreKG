@@ -10,7 +10,15 @@ export { compilePlan, type PipelinePlan } from "./domain/plan.js";
 export {
   advanceAfterComplete,
   nextPending,
+  type PipelineRun,
   type PipelineStep,
   type RunStatus,
   type StepStatus,
 } from "./domain/run.js";
+export type {
+  CreateRunInput,
+  InsertProfileInput,
+  PipelineRepository,
+  Trx,
+} from "./application/ports.js";
+export { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
