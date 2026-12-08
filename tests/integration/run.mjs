@@ -14,9 +14,10 @@ const SUITES = {
   edge: "tests/edge.test.mjs",
   effect: "tests/effect.test.mjs",
   interaction: "tests/interaction.test.mjs",
+  pipeline: "tests/pipeline-ingest.test.mjs",
   ui: "tests/ui.test.mjs",
 };
-const ORDER = ["smoke", "edge", "effect", "interaction", "ui"];
+const ORDER = ["smoke", "edge", "effect", "interaction", "pipeline", "ui"];
 
 function parseArgs(argv) {
   const options = { check: false, keep: false, all: false, only: null, help: false };
@@ -39,7 +40,7 @@ Required in .env or the environment:
   MODEL_QA_MODEL, MODEL_EMBEDDING_MODEL, MODEL_RERANK_MODEL, MODEL_EXTRACTION_MODEL
 
 Optional:
-  MINERU_ENDPOINT, EFFECT_ENABLED, UI_ENABLED, JUDGE_* (see .env.example)
+  MINERU_ENDPOINT, EFFECT_ENABLED, UI_ENABLED, PIPELINE_ENABLED, JUDGE_* (see .env.example)
 
 --check   validate config only
 --only=   run selected suites
@@ -130,6 +131,7 @@ function suiteList(options, config) {
   }
   return ORDER.filter((name) => {
     if (name === "effect") return config.effect.enabled;
+    if (name === "pipeline") return config.pipeline.enabled;
     if (name === "ui") return config.ui.enabled;
     return true;
   });

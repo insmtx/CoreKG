@@ -54,3 +54,8 @@ test("skips judge validation when disabled", () => {
   const errors = validateConfig(loadConfig(baseEnv({ JUDGE_ENABLED: "false", JUDGE_BASE_URL: "" })));
   assert.deepEqual(errors, []);
 });
+
+test("pipeline suite is gated by PIPELINE_ENABLED", () => {
+  assert.equal(loadConfig(baseEnv()).pipeline.enabled, false);
+  assert.equal(loadConfig(baseEnv({ PIPELINE_ENABLED: "true" })).pipeline.enabled, true);
+});

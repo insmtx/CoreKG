@@ -74,6 +74,9 @@ export function loadConfig(env = process.env) {
       enabled: text(env, "UI_ENABLED") !== "false",
       headless: text(env, "UI_HEADLESS") !== "false",
     },
+    pipeline: {
+      enabled: text(env, "PIPELINE_ENABLED") === "true",
+    },
   };
 }
 

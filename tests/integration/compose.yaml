@@ -61,6 +61,7 @@ services:
       GATEWAY_RATE_WINDOW_SECONDS: "60"
       PARSE_LEASE_MS: "1800000"
       INTERNAL_API_BASE_URL: http://corekg:8080
+      PIPELINE_ENABLED: ${PIPELINE_ENABLED:-false}
     volumes:
       - app_storage:/data/storage
     healthcheck:
@@ -116,6 +117,7 @@ services:
       MIGRATIONS_DIR: /app/database/migrations
       JOB_QUEUES: parse_excel,source_sync,index,extract
       JOB_CONCURRENCY: "2"
+      PIPELINE_ENABLED: ${PIPELINE_ENABLED:-false}
     volumes:
       - app_storage:/data/storage
 
