@@ -99,6 +99,8 @@ export interface PassageRepository {
   }): Promise<void>;
   markChunkFailed(chunkId: number): Promise<void>;
   invalidateVersion(trx: Trx, versionId: number): Promise<number>;
+  /** Active passage count, used for the passage.created payload on a late publish. */
+  countPassages(versionId: number): Promise<number>;
   /** All non-invalid versions for a document, used when the document is deleted. */
   versionIdsForDocument(documentId: number): Promise<number[]>;
 }

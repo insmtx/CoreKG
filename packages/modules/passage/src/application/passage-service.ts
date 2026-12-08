@@ -42,12 +42,13 @@ export class PassageService {
   }
 
   /**
-   * Builds passages/chunks for one parsed text version, writes vectors when an
-   * embedding profile and pgvector exist, then makes the version current.
+   * Builds passages/chunks for one parsed text version and writes vectors when
+   * an embedding profile and pgvector exist. Publishes unless `publish` is false.
    */
   async buildVersion(input: {
     versionId: number;
     actorId?: number;
+    publish?: boolean;
   }): Promise<BuildResult> {
     const version = await this.deps.repository.findVersionContext(input.versionId);
     if (version === undefined) {
@@ -99,22 +100,15 @@ export class PassageService {
         versionId: version.versionId,
         status: "indexed",
       });
-      const switched = await this.deps.documents.switchCurrentVersion({
-        orgId: version.orgId,
-        spaceId: version.spaceId,
-        actorId: input.actorId ?? 0,
-        documentId: version.documentId,
-        versionId: version.versionId,
-        embeddingProfileId: profileId,
-      });
-      if (switched.previousVersionId !== null) {
-        await this.invalidateVersion({ versionId: switched.previousVersionId });
-      }
       await this.writeEvidence(version, saved.passageIds, passages);
-      await this.emit(version, "passage.created", {
-        document_version_id: String(version.versionId),
-        passage_count: passages.length,
-      });
+      if (input.publish !== false) {
+        await this.publishVersion({
+          versionId: version.versionId,
+          actorId: input.actorId ?? 0,
+          profileId,
+          passageCount: passages.length,
+        });
+      }
       indexed = true;
       return {
         passageCount: passages.length,
@@ -129,6 +123,42 @@ export class PassageService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Makes a built version current, invalidates the previous one and emits
+   * passage.created. Kept separate so the pipeline can publish after indexing.
+   */
+  async publishVersion(input: {
+    versionId: number;
+    actorId?: number;
+    profileId?: number | null;
+    passageCount?: number;
+  }): Promise<void> {
+    const version = await this.deps.repository.findVersionContext(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    const profileId =
+      input.profileId !== undefined
+        ? input.profileId
+        : await this.embeddingProfileIdOf(version);
+    const switched = await this.deps.documents.switchCurrentVersion({
+      orgId: version.orgId,
+      spaceId: version.spaceId,
+      actorId: input.actorId ?? 0,
+      documentId: version.documentId,
+      versionId: version.versionId,
+      embeddingProfileId: profileId,
+    });
+    if (switched.previousVersionId !== null) {
+      await this.invalidateVersion({ versionId: switched.previousVersionId });
+    }
+    await this.emit(version, "passage.created", {
+      document_version_id: String(version.versionId),
+      passage_count:
+        input.passageCount ?? (await this.deps.repository.countPassages(version.versionId)),
+    });
   }
 
   /** Fills lexical/failed chunks for one profile; safe to run repeatedly. */
@@ -207,6 +237,14 @@ export class PassageService {
       total += await this.invalidateVersion({ versionId });
     }
     return total;
+  }
+
+  private async embeddingProfileIdOf(version: PassageVersionContext): Promise<number | null> {
+    const profile = await this.deps.gateway.primaryProfile(version.orgId, "embedding");
+    if (profile === undefined) {
+      return null;
+    }
+    return (await this.deps.repository.vectorsAvailable()) ? profile.id : null;
   }
 
   private async embedChunks(
