@@ -1,6 +1,8 @@
 export { createDocumentModule } from "./module.js";
 export type { DocumentModuleDeps } from "./module.js";
 export { DocumentService } from "./application/document-service.js";
+export { PublishService } from "./application/publish-service.js";
+export type { PublishServiceDeps } from "./application/publish-service.js";
 export { QaPairService } from "./application/qa-pair-service.js";
 export type { QaPairInput, QaPairPatch } from "./application/qa-pair-service.js";
 export { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
@@ -49,6 +51,8 @@ export type {
   DocumentTreeNode,
   ListDocumentsFilter,
   ParseEnqueuer,
+  PipelineStarter,
+  VersionPublisher,
   QaPairListFilter,
   QaPairRepository,
   ListGroupsInput,

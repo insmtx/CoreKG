@@ -673,6 +673,18 @@ export class DocumentService {
     version: DocumentVersion,
     fileName: string,
   ): Promise<void> {
+    if (this.deps.pipelineStarter !== undefined) {
+      await this.deps.pipelineStarter.start({
+        orgId: document.orgId,
+        spaceId: document.spaceId,
+        documentId: document.id,
+        versionId: version.id,
+        mimeType: version.mimeType,
+        fileName,
+        contentKind: version.contentKind,
+      });
+      return;
+    }
     await this.deps.parseQueue.enqueue({
       orgId: document.orgId,
       spaceId: document.spaceId,

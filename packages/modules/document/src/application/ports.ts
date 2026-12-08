@@ -113,6 +113,24 @@ export interface ParseEnqueuer {
   }): Promise<unknown>;
 }
 
+/** Pluginized ingest pipeline; when wired it replaces the direct parse queue enqueue. */
+export interface PipelineStarter {
+  start(input: {
+    orgId: number;
+    spaceId: number;
+    documentId: number;
+    versionId: number;
+    mimeType: string;
+    fileName: string;
+    contentKind: "text" | "excel";
+  }): Promise<void>;
+}
+
+/** Implemented by passage's `publishVersion`, the only emitter of `passage.created`. */
+export interface VersionPublisher {
+  publish(input: { versionId: number; actorId?: number }): Promise<void>;
+}
+
 export interface ExcelVersionRef {
   documentId: number;
   documentVersionId: number;
@@ -150,6 +168,8 @@ export interface DocumentServiceDeps {
   storage: ObjectStoragePort;
   outbox: OutboxWriter;
   parseQueue: ParseEnqueuer;
+  /** Present once the pluginized pipeline is wired; falls back to `parseQueue` when absent. */
+  pipelineStarter?: PipelineStarter;
   /** Present on deployments that accept Excel uploads; purge needs it to drop data tables. */
   excel?: ExcelTableRepository;
   now?: () => Date;
