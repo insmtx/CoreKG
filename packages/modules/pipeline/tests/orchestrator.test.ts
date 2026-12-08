@@ -23,13 +23,17 @@ class FakeOutbox {
   }
 }
 
-const step = (no: number, status: PipelineStep["status"]): PipelineStep => ({
+const step = (
+  no: number,
+  status: PipelineStep["status"],
+  config: unknown = {},
+): PipelineStep => ({
   id: no * 10,
   stepNo: no,
   kind: "parser",
   plugin: "p",
   pluginVersion: "1",
-  config: {},
+  config,
   status,
 });
 
@@ -67,7 +71,7 @@ const profile: ProcessingProfile = {
 
 describe("PipelineOrchestrator", () => {
   it("emits next requested after completed", async () => {
-    const steps = [step(1, "running"), step(2, "pending")];
+    const steps = [step(1, "running"), step(2, "pending", { ocr: true })];
     const started: number[] = [];
     const repo = fakeRepo({
       findRunById: async () => makeRun(),
@@ -94,6 +98,7 @@ describe("PipelineOrchestrator", () => {
       step_no: 2,
       plugin: "p",
       plugin_version: "1",
+      config: { ocr: true },
     });
   });
 
@@ -151,8 +156,31 @@ describe("PipelineOrchestrator", () => {
     expect(run.error).toBe("boom");
   });
 
+  it("emits run.failed only once when step failed is redelivered", async () => {
+    const steps = [step(1, "running")];
+    const run = makeRun();
+    const repo = fakeRepo({
+      findRunById: async () => run,
+      findSteps: async () => steps,
+      markStepFailed: async (_t, id) => {
+        steps.find((s) => s.id === id)!.status = "failed";
+      },
+      finishRun: async (_t, _id, status, error) => {
+        run.status = status;
+        run.error = error;
+      },
+    });
+    const outbox = new FakeOutbox();
+    const orchestrator = new PipelineOrchestrator({ db: fakeDb(), repository: repo, outbox });
+
+    await orchestrator.handleFailed({ run_id: "1", step_no: 1, error: "boom" });
+    await orchestrator.handleFailed({ run_id: "1", step_no: 1, error: "boom" });
+
+    expect(outbox.types()).toEqual(["pipeline.run.failed"]);
+  });
+
   it("start creates the run and requests the first step", async () => {
-    const steps = [step(1, "pending"), step(2, "pending")];
+    const steps = [step(1, "pending", { chunk: 512 }), step(2, "pending")];
     const started: number[] = [];
     const repo = fakeRepo({
       findRunByVersion: async () => undefined,
@@ -178,6 +206,11 @@ describe("PipelineOrchestrator", () => {
       document_version_id: "40",
       profile_id: "50",
       profile_version: 2,
+    });
+    expect(outbox.events[1]!.payload).toMatchObject({
+      step_id: "10",
+      step_no: 1,
+      config: { chunk: 512 },
     });
   });
 

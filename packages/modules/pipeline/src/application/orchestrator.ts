@@ -137,6 +137,8 @@ export class PipelineOrchestrator {
   async handleFailed(event: StepFailedEvent): Promise<void> {
     await withTransaction(this.db, async (trx) => {
       const run = await this.loadRun(event.run_id);
+      // Outbox may redeliver; the run already reached its terminal failed state.
+      if (run.status === "failed") return;
       const steps = await this.repository.findSteps(run.id);
       const step = steps.find((candidate) => candidate.stepNo === event.step_no);
       if (step === undefined) {
@@ -171,6 +173,7 @@ export class PipelineOrchestrator {
       kind: step.kind,
       plugin: step.plugin,
       plugin_version: step.pluginVersion,
+      config: step.config,
     });
   }
 
