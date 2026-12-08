@@ -53,6 +53,8 @@ export function createPassageIndexHandler(deps: PassageIndexDeps): PluginHandler
           runId: step.runId,
           stepId: step.stepId,
           stepNo: step.stepNo,
+          orgId: version.orgId,
+          spaceId: version.spaceId,
         });
       } catch (error) {
         // Terminal like a rejected step: throwing would make the dispatcher redeliver.

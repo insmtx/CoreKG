@@ -20,6 +20,10 @@ export {
 } from "./application/index-enqueuer.js";
 export type { PassageIndexEnqueuer } from "./application/index-enqueuer.js";
 export { registerPassageConsumers } from "./application/consumers.js";
+export {
+  createIndexJobHandler,
+  type IndexJobHandlerDeps,
+} from "./application/index-job-handler.js";
 export { createPassageModule, createPassageServices } from "./module.js";
 export type { PassageModuleDeps, PassageServices } from "./module.js";
 export {

@@ -12,6 +12,8 @@ export interface PassageIndexEnqueuer {
     runId: number;
     stepId: number;
     stepNo: number;
+    orgId: number;
+    spaceId: number;
   }): Promise<{ created: boolean }>;
   submitReembed(input: { orgId: number; profileId: number }): Promise<{ created: boolean }>;
 }
@@ -38,6 +40,9 @@ export function createPassageIndexEnqueuer(
       const result = await jobs.submit({
         queue: INDEX_QUEUE,
         jobType: INDEX_JOB_TYPE,
+        orgId: input.orgId,
+        spaceId: input.spaceId,
+        // shortcut: keying by version dedupes across runs; include runId when re-running a version becomes possible.
         idempotencyKey: `index:${input.versionId}:v2`,
         payload: {
           versionId: input.versionId,

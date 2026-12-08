@@ -91,6 +91,8 @@ describe("passage.index handler", () => {
         jobType: "document.index",
         idempotencyKey: "index:7:v2",
         payload: { versionId: 7, runId: 3, stepId: 9, stepNo: 2 },
+        orgId: 10,
+        spaceId: 20,
         maxAttempts: 5,
       },
     ]);
