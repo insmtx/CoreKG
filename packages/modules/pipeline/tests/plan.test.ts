@@ -8,6 +8,7 @@ function registry() {
   r.register({ name: "parser-router", version: "1.0.0", kind: "parser", configSchema: undefined, inputs: ["source"], outputs: ["ir"], supports: ["text"] }, { handle: async () => {} });
   r.register({ name: "passage.index", version: "1.0.0", kind: "index", configSchema: undefined, inputs: ["ir"], outputs: ["passages"], supports: ["text"] }, { handle: async () => {} });
   r.register({ name: "document.publish", version: "1.0.0", kind: "publisher", configSchema: undefined, inputs: ["passages"], outputs: [], supports: ["text", "excel"] }, { handle: async () => {} });
+  r.register({ name: "text.transform", version: "1.0.0", kind: "transform", configSchema: undefined, inputs: ["ir"], outputs: ["ir"], supports: ["text", "excel"] }, { handle: async () => {} });
   return r;
 }
 
@@ -45,6 +46,19 @@ describe("validateProfileStages", () => {
       parser,
       { kind: "publisher", plugin: "passage.index@1.0.0", config: {} },
     ], "text", reg)).toThrow(/is a index, not publisher/);
+  });
+  it("rejects transform in excel profile", () => {
+    expect(() => validateProfileStages([
+      { kind: "parser", plugin: "parser-router@1.0.0", config: {} },
+      { kind: "transform", plugin: "text.transform@1.0.0", config: {} },
+      { kind: "publisher", plugin: "document.publish@1.0.0", config: {} },
+    ], "excel", registry())).toThrow(/excel profile supports only parser and publisher/);
+  });
+  it("rejects plugin whose manifest does not support excel", () => {
+    expect(() => validateProfileStages([
+      { kind: "parser", plugin: "parser-router@1.0.0", config: {} },
+      { kind: "publisher", plugin: "document.publish@1.0.0", config: {} },
+    ], "excel", registry())).toThrow(/plugin parser-router@1\.0\.0 supports \[text\], not excel/);
   });
 });
 
