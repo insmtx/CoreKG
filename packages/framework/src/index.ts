@@ -65,6 +65,15 @@ export type {
   SubmitJobResult,
 } from "./jobs/types.js";
 
+export { createPluginRegistry, InMemoryPluginRegistry } from "./plugins/registry.js";
+export type {
+  PluginHandler,
+  PluginKind,
+  PluginManifest,
+  PluginRegistry,
+  StepRequest,
+} from "./plugins/types.js";
+
 export { ConsumerRegistry } from "./event-bus/consumer-registry.js";
 export type { EventHandler, RegisteredConsumer } from "./event-bus/consumer-registry.js";
 export { OutboxPublisher, PostgresOutboxWriter } from "./event-bus/outbox-publisher.js";
