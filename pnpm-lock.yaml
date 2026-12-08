@@ -962,6 +962,9 @@ importers:
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
       kysely:
         specifier: ^0.29.9
         version: 0.29.9

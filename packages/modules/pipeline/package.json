@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@corekg/framework": "workspace:*",
+    "fastify": "^5.12.8",
     "kysely": "^0.29.9"
   },
   "devDependencies": {

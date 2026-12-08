@@ -21,4 +21,18 @@ export type {
   PipelineRepository,
   Trx,
 } from "./application/ports.js";
+export {
+  ProfileService,
+  type CreateProfileInput,
+  type CreateProfileVersionInput,
+  type ProfileServiceDeps,
+} from "./application/profile-service.js";
 export { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
+export {
+  registerProfileRoutes,
+  type PipelineAuthenticator,
+  type PipelineAuthorizerLike,
+  type PipelinePrincipal,
+  type ProfileRouteDeps,
+} from "./interfaces/profile.routes.js";
+export { createPipelineModule, type PipelineModuleDeps } from "./module.js";
