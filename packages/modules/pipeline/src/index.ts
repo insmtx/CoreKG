@@ -35,6 +35,12 @@ export {
   type StepFailedEvent,
 } from "./application/orchestrator.js";
 export { registerPipelineDispatcher } from "./application/dispatcher.js";
+export {
+  createPipelineStarter,
+  type PipelineEnqueuer,
+  type PipelineStarterDeps,
+  type PipelineStarterStart,
+} from "./application/starter.js";
 export { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
 export {
   registerProfileRoutes,

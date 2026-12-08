@@ -9,7 +9,7 @@ export {
   sheetFromMatrix,
 } from "./domain/excel.js";
 export type { ParsedColumn, ParsedSheet } from "./domain/excel.js";
-export { PARSERS, routeParser } from "./domain/parser-router.js";
+export { PARSERS, contentKindOf, routeParser } from "./domain/parser-router.js";
 export type { ParserName, ParserRoute } from "./domain/parser-router.js";
 export {
   createParserRouterHandler,

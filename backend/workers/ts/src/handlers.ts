@@ -4,7 +4,7 @@ import {
   type JobHandler,
   PostgresOutboxWriter,
 } from "@corekg/framework";
-import { createDocumentIngest, createDocumentPublishHandler, PublishService } from "@corekg/document";
+import { createDocumentIngest, createDocumentPublishHandler, PublishService, type PipelineStarter } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
 import { createExtractionRunner, EXTRACT_JOB_TYPE } from "@corekg/extraction";
 import {
@@ -15,12 +15,18 @@ import {
 import { createModelGatewayServices } from "@corekg/model-gateway";
 import {
   PARSE_EXCEL_JOB_TYPE,
+  contentKindOf,
   createParseEnqueuer,
   createParserRouterHandler,
   createProcessingServices,
 } from "@corekg/processing";
 import { createPassageServices, createIndexJobHandler, createPassageIndexHandler, INDEX_JOB_TYPE, REEMBED_JOB_TYPE, registerPassageConsumers } from "@corekg/passage";
-import { PipelineOrchestrator, PostgresPipelineRepository } from "@corekg/pipeline";
+import {
+  PipelineOrchestrator,
+  PostgresPipelineRepository,
+  ProfileService,
+  createPipelineStarter,
+} from "@corekg/pipeline";
 import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
 import { createSourceSyncService, SYNC_JOB_TYPE } from "@corekg/source";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
@@ -38,11 +44,19 @@ export interface WorkerComponents {
 /** Job handlers need the module db, so they are built after startup connects. */
 export function createWorkerComponents(db: Db): WorkerComponents {
   const storage = createObjectStorage();
+  const pipelineEnabled =
+    process.env.PIPELINE_ENABLED === "true" || process.env.PIPELINE_ENABLED === "1";
   const processing = createProcessingServices(db, { storage });
+  // Lazy holder breaks the documents→passage→plugins cycle: source-sync reads it
+  // only after every component below is built.
+  const starterHolder: { start?: PipelineStarter["start"] } = {};
   const documents = createDocumentIngest({
     db,
     storage,
     parseQueue: createParseEnqueuer(db, { storage }),
+    ...(pipelineEnabled
+      ? { pipelineStarter: { start: (input) => starterHolder.start!(input) } }
+      : {}),
   });
   const sync = createSourceSyncService(db, documents, createSourceConnectors());
   const gateway = createModelGatewayServices(db, {
@@ -80,6 +94,20 @@ export function createWorkerComponents(db: Db): WorkerComponents {
     repository: new PostgresPipelineRepository(db),
     outbox: new PostgresOutboxWriter(),
   });
+  if (pipelineEnabled) {
+    const profiles = new ProfileService({
+      db,
+      repository: new PostgresPipelineRepository(db),
+      registry: plugins,
+    });
+    starterHolder.start = createPipelineStarter({
+      db,
+      profiles: () => profiles,
+      contentKindOf,
+      orchestrator: () => orchestrator,
+      enqueue: (target) => createParseEnqueuer(target, { storage }),
+    }).start;
+  }
 
   const handlers: Record<string, JobHandler> = {
     [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage),
@@ -128,7 +156,7 @@ export function createWorkerComponents(db: Db): WorkerComponents {
         service: passage.service,
       });
       registerPipelineConsumers({
-        enabled: process.env.PIPELINE_ENABLED === "true" || process.env.PIPELINE_ENABLED === "1",
+        enabled: pipelineEnabled,
         consumers: registry,
         plugins,
         orchestrator,

@@ -79,6 +79,7 @@ export class PostgresProcessingRepository implements ProcessingRepository {
     await sql`
       update document_versions set
         parse_status = 'parsed', parse_error = '', content_kind = 'excel',
+        index_status = 'indexed',
         parser_version = ${parserVersion}, updated_at = now()
       where id = ${versionId} and parse_status in ('uploaded', 'parsing', 'failed')
     `.execute(trx);

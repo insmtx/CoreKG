@@ -42,3 +42,9 @@ function extensionOf(fileName: string): string {
   const index = fileName.lastIndexOf(".");
   return index <= 0 ? "" : fileName.slice(index + 1).toLowerCase();
 }
+
+/** Content kind for profile lookup; `undefined` means no profile can serve it. */
+export function contentKindOf(input: { mimeType: string; fileName: string }): "text" | "excel" | undefined {
+  const route = routeParser(input);
+  return typeof route === "object" ? undefined : route === "excel" ? "excel" : "text";
+}

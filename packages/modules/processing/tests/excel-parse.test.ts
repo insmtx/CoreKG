@@ -117,14 +117,16 @@ describe.skipIf(!url)("excel parse orchestration", () => {
       content_kind: string;
       parse_status: string;
       parser_version: string;
+      index_status: string;
     }>`
-      select content_kind, parse_status, parser_version
+      select content_kind, parse_status, parser_version, index_status
       from document_versions where id = ${versionId}
     `.execute(db);
     expect(version.rows[0]).toEqual({
       content_kind: "excel",
       parse_status: "parsed",
       parser_version: "excel@1",
+      index_status: "indexed",
     });
 
     const sheetRows = await sql<{
