@@ -185,6 +185,7 @@ export class ParseService {
           parser: documentIr.metadata.parser,
           partial: documentIr.metadata.partial,
           block_count: documentIr.blocks.length,
+          ...this.stepCoords(job),
         },
       });
       await this.appendStepEvent(trx, job, version, { type: "completed", outputs: {} });
@@ -241,6 +242,7 @@ export class ParseService {
             id: String(sheet.id),
             name: sheet.name,
           })),
+          ...this.stepCoords(job),
         },
       });
       await this.appendStepEvent(trx, job, version, { type: "completed", outputs: {} });
@@ -270,12 +272,24 @@ export class ParseService {
             document_id: String(version.documentId),
             version_id: String(version.versionId),
             error: message,
+            ...this.stepCoords(job),
           },
         });
         await this.appendStepEvent(trx, job, version, { type: "failed", error: message });
       });
     }
     await this.deps.jobs.fail(job.id, message, workerId);
+  }
+
+  /**
+   * Pipeline-managed parses also emit `pipeline.step.completed`; the passage consumer
+   * uses `run_id` to skip the legacy index job and let the pipeline index step own it.
+   */
+  private stepCoords(job: ParseJob): { run_id: string; step_no: number } | Record<string, never> {
+    const { runId, stepNo } = job.payload;
+    return runId === undefined || stepNo === undefined
+      ? {}
+      : { run_id: String(runId), step_no: stepNo };
   }
 
   /** Same transaction as the document event so the pipeline ledger cannot drift from it. */

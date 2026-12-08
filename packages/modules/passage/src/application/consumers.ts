@@ -8,7 +8,11 @@ export function registerPassageConsumers(
   deps: { enqueuer: PassageIndexEnqueuer; service: PassageService },
 ): void {
   registry.register("document.parsed", "passage-index", async (event) => {
-    const payload = event.payload as { kind?: string; version_id?: string };
+    const payload = event.payload as { kind?: string; version_id?: string; run_id?: string };
+    // Pipeline-managed parses are indexed by the pipeline index step, not this legacy enqueue.
+    if (payload.run_id !== undefined) {
+      return;
+    }
     if (payload.kind !== "text") {
       return;
     }

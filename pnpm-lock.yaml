@@ -98,6 +98,9 @@ importers:
       '@corekg/permission':
         specifier: workspace:*
         version: link:../../packages/modules/permission
+      '@corekg/pipeline':
+        specifier: workspace:*
+        version: link:../../packages/modules/pipeline
       '@corekg/processing':
         specifier: workspace:*
         version: link:../../packages/modules/processing
@@ -187,6 +190,9 @@ importers:
       '@corekg/passage':
         specifier: workspace:*
         version: link:../../../packages/modules/passage
+      '@corekg/pipeline':
+        specifier: workspace:*
+        version: link:../../../packages/modules/pipeline
       '@corekg/processing':
         specifier: workspace:*
         version: link:../../../packages/modules/processing
@@ -200,6 +206,12 @@ importers:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@24.19.4)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(jsdom@26.1.0(canvas@3.2.3))(vite@8.4.1(@types/node@24.19.4)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(yaml@2.9.1))
 
   frontend/web:
     dependencies:

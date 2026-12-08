@@ -2,6 +2,7 @@ import {
   type ConsumerRegistry,
   type Db,
   type JobHandler,
+  PostgresOutboxWriter,
 } from "@corekg/framework";
 import { createDocumentIngest } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
@@ -14,9 +15,11 @@ import {
 import { createModelGatewayServices } from "@corekg/model-gateway";
 import { PARSE_EXCEL_JOB_TYPE, createParseEnqueuer } from "@corekg/processing";
 import { createPassageServices, createIndexJobHandler, INDEX_JOB_TYPE, REEMBED_JOB_TYPE, registerPassageConsumers } from "@corekg/passage";
+import { PipelineOrchestrator, PostgresPipelineRepository } from "@corekg/pipeline";
 import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
 import { createSourceSyncService, SYNC_JOB_TYPE } from "@corekg/source";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
+import { buildPipelineRegistry, registerPipelineConsumers } from "./pipeline-assembly.js";
 
 export interface WorkerComponents {
   handlers: Record<string, JobHandler>;
@@ -51,6 +54,12 @@ export function createWorkerComponents(db: Db): WorkerComponents {
     directory: createGraphDirectory(db),
     ontology: createOntologyReader(db),
     evidence: createPassageEvidenceWriter(db),
+  });
+  const plugins = buildPipelineRegistry();
+  const orchestrator = new PipelineOrchestrator({
+    db,
+    repository: new PostgresPipelineRepository(db),
+    outbox: new PostgresOutboxWriter(),
   });
 
   const handlers: Record<string, JobHandler> = {
@@ -98,6 +107,12 @@ export function createWorkerComponents(db: Db): WorkerComponents {
       registerPassageConsumers(registry, {
         enqueuer: passage.enqueuer,
         service: passage.service,
+      });
+      registerPipelineConsumers({
+        enabled: process.env.PIPELINE_ENABLED === "true" || process.env.PIPELINE_ENABLED === "1",
+        consumers: registry,
+        plugins,
+        orchestrator,
       });
     },
     start() {

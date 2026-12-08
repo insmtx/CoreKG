@@ -1,4 +1,4 @@
-import { AppError, type ModuleDefinition } from "@corekg/framework";
+import { AppError, createPluginRegistry, type ModuleDefinition } from "@corekg/framework";
 import {
   createContextModule,
   createModelChatPort,
@@ -10,6 +10,7 @@ import {
   createDocumentModule,
   createExcelQueryPort,
   createDocumentIngest,
+  documentPublishManifest,
   type DocumentService,
 } from "@corekg/document";
 import { createGatewayModule } from "@corekg/gateway";
@@ -18,10 +19,11 @@ import {
   createPassageEvidenceLookup,
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
-import { createPassageList, createPassageModule } from "@corekg/passage";
+import { createPassageList, createPassageModule, passageIndexManifest } from "@corekg/passage";
+import { createPipelineModule } from "@corekg/pipeline";
 import { createRetrievalModule } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
-import { createParseEnqueuer, createProcessingModule } from "@corekg/processing";
+import { createParseEnqueuer, createProcessingModule, parserRouterManifest } from "@corekg/processing";
 import {
   createAliyunSmsSender,
   createGithubOAuthProvider,
@@ -62,6 +64,12 @@ const modelGateway: { services?: ModelGatewayServices } = {};
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
+// The API only needs the registry for save-time profile validation; handlers are not wired here.
+const pipelinePlugins = createPluginRegistry();
+const notWired = { handle: async () => {} };
+pipelinePlugins.register(parserRouterManifest, notWired);
+pipelinePlugins.register(passageIndexManifest, notWired);
+pipelinePlugins.register(documentPublishManifest, notWired);
 
 export const modules: readonly ModuleDefinition[] = [
   createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
@@ -148,6 +156,12 @@ export const modules: readonly ModuleDefinition[] = [
       return services.gateway;
     },
     evidence: (db) => createPassageEvidenceWriter(db),
+  }),
+  createPipelineModule({
+    registry: pipelinePlugins,
+    authenticator: (db) => createTenancyAuthenticator(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    spaces: (db) => createSpaceDirectory(db),
   }),
   createRetrievalModule({
     gateway: () => {

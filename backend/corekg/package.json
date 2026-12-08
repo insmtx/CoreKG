@@ -18,6 +18,7 @@
     "@corekg/integrations": "workspace:*",
     "@corekg/model-gateway": "workspace:*",
     "@corekg/passage": "workspace:*",
+    "@corekg/pipeline": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@corekg/processing": "workspace:*",
     "@corekg/permission": "workspace:*",

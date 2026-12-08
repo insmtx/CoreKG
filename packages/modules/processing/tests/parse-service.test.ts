@@ -244,6 +244,41 @@ describe.skipIf(!url)("parse orchestration", () => {
     `.execute(db);
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0]!.payload.ir_uri).toBe(row.rows[0]!.ir_uri);
+    // Legacy parse (no step coords) must stay indexable by the passage consumer.
+    expect(events.rows[0]!.payload).not.toHaveProperty("run_id");
+    expect(events.rows[0]!.payload).not.toHaveProperty("step_no");
+  });
+
+  it("marks a pipeline-managed parse so the passage consumer skips the legacy index", async () => {
+    const next = await sql<{ id: string }>`
+      insert into document_versions (
+        public_id, org_id, space_id, document_id, version_no, content_hash,
+        mime_type, storage_uri
+      ) values (
+        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, 5, ${pid()},
+        'application/pdf', 'file:///tmp/pipeline.pdf'
+      ) returning id
+    `.execute(db);
+    const pipelineVersion = Number(next.rows[0]!.id);
+    await service.enqueue({
+      orgId,
+      spaceId,
+      versionId: pipelineVersion,
+      mimeType: "application/pdf",
+      fileName: "pipeline.pdf",
+      runId: 42,
+      stepId: 7,
+      stepNo: 1,
+    });
+    const [task] = await service.claim({ workerId: "w4", limit: 1 });
+    await service.complete(task!.taskId, "w4", irOf(pipelineVersion));
+
+    const event = await sql<{ payload: { run_id?: string; step_no?: number } }>`
+      select payload from outbox_events
+      where event_type = 'document.parsed'
+        and payload->>'version_id' = ${String(pipelineVersion)}
+    `.execute(db);
+    expect(event.rows[0]!.payload).toMatchObject({ run_id: "42", step_no: 1 });
   });
 
   it("rejects a malformed IR and keeps the version unparsed", async () => {
