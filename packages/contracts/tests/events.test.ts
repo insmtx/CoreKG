@@ -16,6 +16,7 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "document.version_created",
   "document.deleted",
   "document.purged",
+  "document.unpublished",
   "passage.created",
   "passage.invalidated",
   "index.switched",
@@ -35,6 +36,12 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "review.decided",
   "evidence.created",
   "evidence.invalidated",
+  "pipeline.run.started",
+  "pipeline.step.requested",
+  "pipeline.step.completed",
+  "pipeline.step.failed",
+  "pipeline.run.completed",
+  "pipeline.run.failed",
 ] as const;
 
 const envelope = {
