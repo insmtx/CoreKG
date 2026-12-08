@@ -350,11 +350,11 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 
 | 事件 | 载荷要点 | envelope |
 | --- | --- | --- |
-| `pipeline.run.started` | run_id、version_id、profile_id、profile_version | `aggregate_type='pipeline_run'`、`aggregate_id=run_id`、`aggregate_version=profile_version` |
+| `pipeline.run.started` | run_id、document_version_id、profile_id、profile_version | `aggregate_type='pipeline_run'`、`aggregate_id=run_id`、`aggregate_version=profile_version` |
 | `pipeline.step.requested` | run_id、step_no、kind、plugin@version、config、inputs | `aggregate_type='pipeline_step'`、`aggregate_id=step_id`、`aggregate_version=1` |
 | `pipeline.step.completed` | run_id、step_no、status、outputs、plugin@version | 同上 |
 | `pipeline.step.failed` | run_id、step_no、error、retryable | 同上 |
-| `pipeline.run.completed` | run_id、version_id、steps 摘要 | `pipeline_run`、`aggregate_version=total_steps+1` |
+| `pipeline.run.completed` | run_id、document_version_id、steps 摘要 | `pipeline_run`、`aggregate_version=total_steps+1` |
 | `pipeline.run.failed` / `.blocked` | run_id、error、blocking findings | 同上 |
 | `governance.finding.raised` | finding_id、rule、document/version、action | `aggregate_type='governance_finding'`、`aggregate_id=finding_id`、`aggregate_version=1` |
 | `document.unpublished` | document_id、version_id、reason | `document`、version_no |
