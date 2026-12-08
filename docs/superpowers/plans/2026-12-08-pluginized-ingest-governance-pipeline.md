@@ -626,7 +626,7 @@ git commit -m "refactor(passage): split index build from publish"
 
 - [ ] **Step 1: 写失败测试**
 
-断言：`DocumentService.create` 在注入 `pipelineStarter` 时调用 `starter.start` 且不再调用 `parseQueue.enqueue`；`PublishService.publish` 调 `switchCurrentVersion` 后发 `passage.created`。
+断言：`DocumentService.create` 在注入 `pipelineStarter` 时调用 `starter.start` 且不再调用 `parseQueue.enqueue`；`PublishService.publish` 只委托注入的 `VersionPublisher.publish`（断言被调用一次），自身不调 `switchCurrentVersion`、不发 `passage.created`。
 
 - [ ] **Step 2: 运行并确认失败**
 
