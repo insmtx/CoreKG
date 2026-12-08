@@ -158,6 +158,12 @@ describe.skipIf(!url)("pipeline repository", () => {
     expect(steps[0]).toMatchObject({ pluginVersion: "1.0.0", config: { ocr: false } });
     expect(steps[1]).toMatchObject({ pluginVersion: "2.1.0", status: "pending" });
 
+    const hashes = await sql<{ config_hash: string }>`
+      select config_hash from pipeline_steps where run_id = ${run.id} order by step_no asc
+    `.execute(db);
+    expect(hashes.rows).toHaveLength(3);
+    expect(hashes.rows.every((row) => /^[0-9a-f]{64}$/.test(row.config_hash))).toBe(true);
+
     expect((await repo.findSteps(run.id)).map((step) => step.stepNo)).toEqual([1, 2, 3]);
     expect((await repo.findRunByPublicId(spaceId, run.publicId))?.id).toBe(run.id);
     expect((await repo.findRunByVersion(1, profile.version))?.id).toBe(run.id);

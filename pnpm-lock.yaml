@@ -959,6 +959,9 @@ importers:
 
   packages/modules/pipeline:
     dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework

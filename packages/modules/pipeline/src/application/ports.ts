@@ -43,6 +43,7 @@ export interface PipelineRepository {
   createRun(trx: Trx, input: CreateRunInput): Promise<PipelineRun>;
   createSteps(trx: Trx, runId: number, stages: StageSpec[]): Promise<PipelineStep[]>;
   findRunByPublicId(spaceId: number, publicId: string): Promise<PipelineRun | undefined>;
+  findRunById(id: number): Promise<PipelineRun | undefined>;
   findRunByVersion(versionId: number, profileVersion: number): Promise<PipelineRun | undefined>;
   findSteps(runId: number): Promise<PipelineStep[]>;
   markStepRunning(trx: Trx, stepId: number): Promise<void>;

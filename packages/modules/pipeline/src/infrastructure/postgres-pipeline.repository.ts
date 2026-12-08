@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { sql } from "kysely";
 import { createId, type Db } from "@corekg/framework";
 import type { ContentKind, ProcessingProfile, StageSpec } from "../domain/profile.js";
@@ -87,6 +88,10 @@ const splitPlugin = (plugin: string): { name: string; version: string } => {
     ? { name: plugin, version: "" }
     : { name: plugin.slice(0, at), version: plugin.slice(at + 1) };
 };
+
+/** Stable snapshot hash so replay can prove a step ran the stored config. */
+const hashConfig = (config: unknown): string =>
+  createHash("sha256").update(JSON.stringify(config ?? {})).digest("hex");
 
 export class PostgresPipelineRepository implements PipelineRepository {
   constructor(private readonly db: Db) {}
@@ -189,12 +194,13 @@ export class PostgresPipelineRepository implements PipelineRepository {
     const steps: PipelineStep[] = [];
     for (const [index, stage] of stages.entries()) {
       const { name, version } = splitPlugin(stage.plugin);
+      const config = stage.config ?? {};
       const result = await sql<StepRow>`
         insert into pipeline_steps (
-          public_id, org_id, space_id, run_id, step_no, kind, plugin, plugin_version, config
+          public_id, org_id, space_id, run_id, step_no, kind, plugin, plugin_version, config, config_hash
         ) values (
           ${createId()}, ${org_id}, ${space_id}, ${runId}, ${index + 1}, ${stage.kind},
-          ${name}, ${version}, ${JSON.stringify(stage.config ?? {})}::jsonb
+          ${name}, ${version}, ${JSON.stringify(config)}::jsonb, ${hashConfig(config)}
         ) returning *
       `.execute(trx);
       steps.push(stepOf(result.rows[0]!));
@@ -205,6 +211,13 @@ export class PostgresPipelineRepository implements PipelineRepository {
   async findRunByPublicId(spaceId: number, publicId: string): Promise<PipelineRun | undefined> {
     const result = await sql<RunRow>`
       select * from pipeline_runs where space_id = ${spaceId} and public_id = ${publicId}
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : runOf(result.rows[0]);
+  }
+
+  async findRunById(id: number): Promise<PipelineRun | undefined> {
+    const result = await sql<RunRow>`
+      select * from pipeline_runs where id = ${id}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : runOf(result.rows[0]);
   }

@@ -27,6 +27,13 @@ export {
   type CreateProfileVersionInput,
   type ProfileServiceDeps,
 } from "./application/profile-service.js";
+export {
+  PipelineOrchestrator,
+  type PipelineOrchestratorDeps,
+  type StartPipelineInput,
+  type StepCompletedEvent,
+  type StepFailedEvent,
+} from "./application/orchestrator.js";
 export { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
 export {
   registerProfileRoutes,
