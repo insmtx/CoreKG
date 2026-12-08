@@ -22,6 +22,11 @@ export type { PassageIndexEnqueuer } from "./application/index-enqueuer.js";
 export { registerPassageConsumers } from "./application/consumers.js";
 export { createPassageModule, createPassageServices } from "./module.js";
 export type { PassageModuleDeps, PassageServices } from "./module.js";
+export {
+  createPassageIndexHandler,
+  passageIndexManifest,
+} from "./plugins/index-plugin.js";
+export type { PassageIndexDeps } from "./plugins/index-plugin.js";
 export { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
 export { createPassageList } from "./infrastructure/postgres-passage-list.js";
 export type {
@@ -44,5 +49,6 @@ export type {
   PassageServiceDeps,
   PassageVersionContext,
   ReembedCandidate,
+  StepVersionLookup,
   StoredChunk,
 } from "./application/ports.js";

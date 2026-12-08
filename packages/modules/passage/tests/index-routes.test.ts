@@ -29,6 +29,7 @@ function appWith(calls: number[], reembeds: unknown[] = []) {
     } as unknown as PassageService,
     enqueuer: {
       submit: async () => ({ created: true }),
+      submitStep: async () => ({ created: true }),
       submitReembed: async (input: unknown) => {
         reembeds.push(input);
         return { created: true };

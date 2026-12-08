@@ -6,6 +6,13 @@ export const REEMBED_JOB_TYPE = "index.reembed";
 
 export interface PassageIndexEnqueuer {
   submit(versionId: number): Promise<{ created: boolean }>;
+  /** Step-aware submit: the job reports `pipeline.step.completed` when it finishes. */
+  submitStep(input: {
+    versionId: number;
+    runId: number;
+    stepId: number;
+    stepNo: number;
+  }): Promise<{ created: boolean }>;
   submitReembed(input: { orgId: number; profileId: number }): Promise<{ created: boolean }>;
 }
 
@@ -23,6 +30,21 @@ export function createPassageIndexEnqueuer(
         jobType: INDEX_JOB_TYPE,
         idempotencyKey: `index:${versionId}:v1`,
         payload: { versionId },
+        maxAttempts: 5,
+      });
+      return { created: result.created };
+    },
+    async submitStep(input) {
+      const result = await jobs.submit({
+        queue: INDEX_QUEUE,
+        jobType: INDEX_JOB_TYPE,
+        idempotencyKey: `index:${input.versionId}:v2`,
+        payload: {
+          versionId: input.versionId,
+          runId: input.runId,
+          stepId: input.stepId,
+          stepNo: input.stepNo,
+        },
         maxAttempts: 5,
       });
       return { created: result.created };

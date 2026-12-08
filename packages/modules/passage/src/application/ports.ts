@@ -21,6 +21,13 @@ export interface PassageVersionContext {
   indexStatus: "pending" | "indexing" | "indexed" | "failed";
 }
 
+/** Resolves the document version a pipeline step runs against (wired by the composition root). */
+export interface StepVersionLookup {
+  versionForRun(runId: number): Promise<
+    { versionId: number; orgId: number; spaceId: number } | undefined
+  >;
+}
+
 /** Implemented by the document module; passage never writes document tables itself. */
 export interface DocumentIndexPort {
   setIndexStatus(input: {

@@ -126,6 +126,13 @@ export interface PipelineStarter {
   }): Promise<void>;
 }
 
+/** Resolves the document version a pipeline step runs against (wired by the composition root). */
+export interface StepVersionLookup {
+  versionForRun(runId: number): Promise<
+    { versionId: number; orgId: number; spaceId: number } | undefined
+  >;
+}
+
 /** Implemented by passage's `publishVersion`, the only emitter of `passage.created`. */
 export interface VersionPublisher {
   publish(input: { versionId: number; actorId?: number }): Promise<void>;
