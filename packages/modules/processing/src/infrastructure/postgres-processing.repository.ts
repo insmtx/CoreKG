@@ -1,6 +1,5 @@
 import { sql } from "kysely";
 import type { Db } from "@corekg/framework";
-import type { ParserName } from "../domain/parser-router.js";
 import type {
   ParseJob,
   ProcessingRepository,
@@ -90,7 +89,7 @@ export class PostgresProcessingRepository implements ProcessingRepository {
       id: string;
       public_id: string;
       locked_by: string;
-      payload: { documentVersionId: number; parser: ParserName };
+      payload: ParseJob["payload"];
       status: "running" | "succeeded";
     }>`
       select id, public_id, locked_by, payload, status from jobs

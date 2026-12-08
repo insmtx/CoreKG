@@ -23,7 +23,27 @@ export interface ParseJob {
   publicId: string;
   workerId: string;
   status: "running" | "succeeded";
-  payload: { documentVersionId: number; parser: ParserName };
+  payload: {
+    documentVersionId: number;
+    parser: ParserName;
+    runId?: number;
+    stepId?: number;
+    stepNo?: number;
+  };
+}
+
+/** Resolves the document version a pipeline step runs against (wired by the composition root). */
+export interface StepVersionLookup {
+  versionForRun(runId: number): Promise<
+    | {
+        versionId: number;
+        orgId: number;
+        spaceId: number;
+        mimeType: string;
+        fileName: string;
+      }
+    | undefined
+  >;
 }
 
 export interface ExcelImportedSheet {

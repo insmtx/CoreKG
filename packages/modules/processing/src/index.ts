@@ -12,6 +12,11 @@ export type { ParsedColumn, ParsedSheet } from "./domain/excel.js";
 export { PARSERS, routeParser } from "./domain/parser-router.js";
 export type { ParserName, ParserRoute } from "./domain/parser-router.js";
 export {
+  createParserRouterHandler,
+  parserRouterManifest,
+} from "./plugins/parser-router-plugin.js";
+export type { ParserRouterDeps } from "./plugins/parser-router-plugin.js";
+export {
   createParseEnqueuer,
   createProcessingModule,
   createProcessingServices,
@@ -32,6 +37,7 @@ export type {
   ExcelImportedSheet,
   ParseJob,
   ProcessingRepository,
+  StepVersionLookup,
   VersionContext,
 } from "./application/ports.js";
 export { parseWorkbook, parseXlsx } from "./infrastructure/excel-parser.js";

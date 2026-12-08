@@ -16,6 +16,7 @@ import type {
   ExcelImportPort,
   ParseJob,
   ProcessingRepository,
+  Trx,
   VersionContext,
 } from "./ports.js";
 
@@ -63,12 +64,18 @@ export class ParseService {
     versionId: number;
     mimeType: string;
     fileName: string;
+    runId?: number;
+    stepId?: number;
+    stepNo?: number;
+    /** Pre-validated route; skips the mime lookup when the caller already routed. */
+    parser?: ParserName;
   }): Promise<{ enqueued: boolean; parser?: ParserName; error?: string }> {
     const version = await this.deps.repository.findVersion(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND("version_not_found");
     }
-    const route = routeParser({ mimeType: input.mimeType, fileName: input.fileName });
+    const route =
+      input.parser ?? routeParser({ mimeType: input.mimeType, fileName: input.fileName });
     if (typeof route === "object") {
       const error = `unsupported ${route.unsupported}`;
       await this.deps.repository.markUnsupported(input.versionId, error);
@@ -81,7 +88,13 @@ export class ParseService {
       orgId: input.orgId,
       spaceId: input.spaceId,
       idempotencyKey: `parse:${input.versionId}`,
-      payload: { documentVersionId: input.versionId, parser: route },
+      payload: {
+        documentVersionId: input.versionId,
+        parser: route,
+        runId: input.runId,
+        stepId: input.stepId,
+        stepNo: input.stepNo,
+      },
       maxAttempts: 5,
     });
     return { enqueued: result.created, parser: route };
@@ -174,6 +187,7 @@ export class ParseService {
           block_count: documentIr.blocks.length,
         },
       });
+      await this.appendStepEvent(trx, job, version, { type: "completed", outputs: {} });
     });
     await this.deps.jobs.succeed(job.id, workerId);
   }
@@ -229,6 +243,7 @@ export class ParseService {
           })),
         },
       });
+      await this.appendStepEvent(trx, job, version, { type: "completed", outputs: {} });
     });
     await this.deps.jobs.succeed(job.id, workerId);
   }
@@ -257,9 +272,39 @@ export class ParseService {
             error: message,
           },
         });
+        await this.appendStepEvent(trx, job, version, { type: "failed", error: message });
       });
     }
     await this.deps.jobs.fail(job.id, message, workerId);
+  }
+
+  /** Same transaction as the document event so the pipeline ledger cannot drift from it. */
+  private async appendStepEvent(
+    trx: Trx,
+    job: ParseJob,
+    version: VersionContext,
+    event: { type: "completed"; outputs: Record<string, unknown> } | { type: "failed"; error: string },
+  ): Promise<void> {
+    const { runId, stepId, stepNo } = job.payload;
+    if (runId === undefined || stepId === undefined || stepNo === undefined) {
+      return;
+    }
+    await this.outbox.append(trx, {
+      event_id: createId(),
+      event_type: event.type === "completed" ? "pipeline.step.completed" : "pipeline.step.failed",
+      event_version: 1,
+      aggregate_type: "pipeline_step",
+      aggregate_id: String(stepId),
+      aggregate_version: 1,
+      org_id: String(version.orgId),
+      space_id: String(version.spaceId),
+      occurred_at: new Date().toISOString(),
+      trace_id: createId(),
+      payload:
+        event.type === "completed"
+          ? { run_id: String(runId), step_no: stepNo, outputs: event.outputs }
+          : { run_id: String(runId), step_no: stepNo, error: event.error, retryable: false },
+    });
   }
 
   private async versionOfTask(taskId: string, workerId: string): Promise<VersionContext> {
