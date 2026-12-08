@@ -6,12 +6,14 @@ import {
   registerProfileRoutes,
   type PipelineAuthenticator,
   type PipelineAuthorizerLike,
+  type SpaceDirectoryLike,
 } from "./interfaces/profile.routes.js";
 
 export interface PipelineModuleDeps {
   registry: StageCatalog;
   authenticator: PipelineAuthenticator | ((db: Db) => PipelineAuthenticator);
   authorizer: PipelineAuthorizerLike | ((db: Db) => PipelineAuthorizerLike);
+  spaces: SpaceDirectoryLike | ((db: Db) => SpaceDirectoryLike);
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: ProfileService) => void;
 }
@@ -37,6 +39,7 @@ export function createPipelineModule(deps: PipelineModuleDeps): ModuleDefinition
         service,
         authenticator: resolve(deps.authenticator, context.db),
         authorizer: resolve(deps.authorizer, context.db),
+        spaces: resolve(deps.spaces, context.db),
       });
       deps.onService?.(service);
     },

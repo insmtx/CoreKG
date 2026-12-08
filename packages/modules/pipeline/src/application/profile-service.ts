@@ -10,6 +10,19 @@ import type { PipelineRepository } from "./ports.js";
 
 const invalid = (message: string): AppError => new AppError("invalid_argument", 400, message);
 const notFound = (message: string): AppError => new AppError("not_found", 404, message);
+const conflict = (message: string): AppError => new AppError("conflict", 409, message);
+
+/** The partial unique indexes are the source of truth for default/version races. */
+function translate(error: unknown): never {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: string }).code === "23505"
+  ) {
+    throw conflict("profile_conflict");
+  }
+  throw error;
+}
 
 export interface ProfileServiceDeps {
   db: Db;
@@ -60,53 +73,51 @@ export class ProfileService {
     const contentKind = contentKindOf(input.contentKind);
     const stages = this.stagesOf(input.stages, contentKind);
     const isDefault = (await this.repository.findDefaultProfile(input.spaceId, contentKind)) === undefined;
-    return withTransaction(this.db, async (trx) => {
-      const version = await this.repository.nextProfileVersion(trx, input.spaceId, name);
-      return this.repository.insertProfile(trx, {
-        orgId: input.orgId,
-        spaceId: input.spaceId,
-        name,
-        version,
-        contentKind,
-        stages,
-        isDefault,
-        createdBy: input.actorId,
+    try {
+      return await withTransaction(this.db, async (trx) => {
+        const version = await this.repository.nextProfileVersion(trx, input.spaceId, name);
+        return this.repository.insertProfile(trx, {
+          orgId: input.orgId,
+          spaceId: input.spaceId,
+          name,
+          version,
+          contentKind,
+          stages,
+          isDefault,
+          createdBy: input.actorId,
+        });
       });
-    });
+    } catch (error) {
+      return translate(error);
+    }
   }
 
   async createVersion(input: CreateProfileVersionInput): Promise<ProcessingProfile> {
     const base = await this.get(input.spaceId, input.publicId);
     const stages = this.stagesOf(input.stages, base.contentKind);
-    return withTransaction(this.db, async (trx) => {
-      const version = await this.repository.nextProfileVersion(trx, base.spaceId, base.name);
-      return this.repository.insertProfile(trx, {
-        orgId: base.orgId,
-        spaceId: base.spaceId,
-        name: base.name,
-        version,
-        contentKind: base.contentKind,
-        stages,
-        isDefault: false,
-        createdBy: input.actorId,
+    try {
+      return await withTransaction(this.db, async (trx) => {
+        const version = await this.repository.nextProfileVersion(trx, base.spaceId, base.name);
+        return this.repository.insertProfile(trx, {
+          orgId: base.orgId,
+          spaceId: base.spaceId,
+          name: base.name,
+          version,
+          contentKind: base.contentKind,
+          stages,
+          isDefault: false,
+          createdBy: input.actorId,
+        });
       });
-    });
+    } catch (error) {
+      return translate(error);
+    }
   }
 
-  async activate(
-    spaceId: number,
-    contentKind: ContentKind,
-    publicId: string,
-    actorId: number,
-  ): Promise<void> {
-    void actorId; // processing_profiles has no updated_by column; kept for call-site symmetry
-    const kind = contentKindOf(contentKind);
+  async activate(spaceId: number, publicId: string): Promise<void> {
     const profile = await this.get(spaceId, publicId);
-    if (profile.contentKind !== kind) {
-      throw invalid("profile_content_kind_mismatch");
-    }
     await withTransaction(this.db, (trx) =>
-      this.repository.setDefault(trx, spaceId, kind, profile.id),
+      this.repository.setDefault(trx, spaceId, profile.contentKind, profile.id),
     );
   }
 

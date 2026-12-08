@@ -25,34 +25,34 @@ export interface PipelineAuthorizerLike {
   }): Promise<void>;
 }
 
+/** Structural copy of tenancy's `SpaceDirectory`; the backend injects it. */
+export interface SpaceDirectoryLike {
+  resolve(orgId: number, publicIds: string[]): Promise<number[]>;
+  publicIds(orgId: number, ids: number[]): Promise<Map<number, string>>;
+}
+
 export interface ProfileRouteDeps {
   service: ProfileService;
   authenticator: PipelineAuthenticator;
   authorizer: PipelineAuthorizerLike;
+  spaces: SpaceDirectoryLike;
 }
 
 const invalid = (message: string): AppError => new AppError("invalid_argument", 400, message);
+const notFound = (message: string): AppError => new AppError("not_found", 404, message);
 
 const STAGE_KINDS: readonly StageKind[] = ["source", "parser", "transform", "index", "publisher"];
 
-function profileDto(profile: ProcessingProfile): Record<string, unknown> {
+function profileDto(profile: ProcessingProfile, spacePublicId: string): Record<string, unknown> {
   return {
     id: profile.publicId,
+    space_id: spacePublicId,
     name: profile.name,
     version: profile.version,
     content_kind: profile.contentKind,
     stages: profile.stages,
     is_default: profile.isDefault,
   };
-}
-
-function spaceIdOf(request: FastifyRequest): number {
-  const raw = (request.params as { spaceId?: string }).spaceId;
-  const spaceId = Number(raw);
-  if (!Number.isSafeInteger(spaceId) || spaceId <= 0) {
-    throw invalid("space_id_invalid");
-  }
-  return spaceId;
 }
 
 function bodyOf(request: FastifyRequest): Record<string, unknown> {
@@ -99,9 +99,26 @@ function stagesOf(body: Record<string, unknown>): StageSpec[] {
 export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
 
-  const authorize = async (request: FastifyRequest, action: "read" | "write", spaceId: number) => {
+  const spaceOf = async (request: FastifyRequest) => {
+    const principal = principalOf(request);
+    const raw = (request.params as { spaceId?: string }).spaceId;
+    if (raw === undefined || raw === "") {
+      throw notFound("space_not_found");
+    }
+    const [spaceId] = await deps.spaces.resolve(principal.orgId, [raw]);
+    if (spaceId === undefined) {
+      throw notFound("space_not_found");
+    }
+    return { principal, spaceId };
+  };
+
+  const authorize = async (
+    principal: PipelinePrincipal,
+    action: "read" | "write",
+    spaceId: number,
+  ) => {
     await deps.authorizer.require({
-      principal: principalOf(request),
+      principal,
       action,
       resourceType: "space",
       resourceId: spaceId,
@@ -109,11 +126,13 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
     });
   };
 
+  const spacePublicIdOf = async (orgId: number, spaceId: number): Promise<string> =>
+    (await deps.spaces.publicIds(orgId, [spaceId])).get(spaceId) ?? "";
+
   app.post("/v3/spaces/:spaceId/profiles", { preHandler: authenticate }, async (request) => {
-    const spaceId = spaceIdOf(request);
-    await authorize(request, "write", spaceId);
+    const { principal, spaceId } = await spaceOf(request);
+    await authorize(principal, "write", spaceId);
     const body = bodyOf(request);
-    const principal = principalOf(request);
     const profile = await deps.service.create({
       orgId: principal.orgId,
       spaceId,
@@ -122,24 +141,23 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
       contentKind: contentKindOf(body),
       stages: stagesOf(body),
     });
-    return profileDto(profile);
+    return profileDto(profile, await spacePublicIdOf(principal.orgId, spaceId));
   });
 
   app.post(
     "/v3/spaces/:spaceId/profiles/:id/versions",
     { preHandler: authenticate },
     async (request) => {
-      const spaceId = spaceIdOf(request);
-      await authorize(request, "write", spaceId);
+      const { principal, spaceId } = await spaceOf(request);
+      await authorize(principal, "write", spaceId);
       const { id } = request.params as { id: string };
-      const principal = principalOf(request);
       const profile = await deps.service.createVersion({
         spaceId,
         actorId: principal.userId,
         publicId: id,
         stages: stagesOf(bodyOf(request)),
       });
-      return profileDto(profile);
+      return profileDto(profile, await spacePublicIdOf(principal.orgId, spaceId));
     },
   );
 
@@ -147,47 +165,41 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
     "/v3/spaces/:spaceId/profiles/:id/activate",
     { preHandler: authenticate },
     async (request) => {
-      const spaceId = spaceIdOf(request);
-      await authorize(request, "write", spaceId);
+      const { principal, spaceId } = await spaceOf(request);
+      await authorize(principal, "write", spaceId);
       const { id } = request.params as { id: string };
-      const principal = principalOf(request);
-      const { contentKind } = request.query as { contentKind?: string };
-      await deps.service.activate(
-        spaceId,
-        contentKind as ContentKind,
-        id,
-        principal.userId,
-      );
-      return profileDto(await deps.service.get(spaceId, id));
+      await deps.service.activate(spaceId, id);
+      return profileDto(await deps.service.get(spaceId, id), await spacePublicIdOf(principal.orgId, spaceId));
     },
   );
 
   app.get("/v3/spaces/:spaceId/profiles", { preHandler: authenticate }, async (request) => {
-    const spaceId = spaceIdOf(request);
-    await authorize(request, "read", spaceId);
+    const { principal, spaceId } = await spaceOf(request);
+    await authorize(principal, "read", spaceId);
+    const spacePublicId = await spacePublicIdOf(principal.orgId, spaceId);
     const profiles = await deps.service.list(spaceId);
-    return { items: profiles.map(profileDto), nextCursor: null };
+    return { items: profiles.map((profile) => profileDto(profile, spacePublicId)), nextCursor: null };
   });
 
   app.get(
     "/v3/spaces/:spaceId/profiles/effective",
     { preHandler: authenticate },
     async (request) => {
-      const spaceId = spaceIdOf(request);
-      await authorize(request, "read", spaceId);
+      const { principal, spaceId } = await spaceOf(request);
+      await authorize(principal, "read", spaceId);
       const { contentKind } = request.query as { contentKind?: string };
-      const profile = await deps.service.effective(
-        spaceId,
-        contentKind as ContentKind,
-      );
-      return profile === undefined ? null : profileDto(profile);
+      const profile = await deps.service.effective(spaceId, contentKind as ContentKind);
+      return profile === undefined
+        ? null
+        : profileDto(profile, await spacePublicIdOf(principal.orgId, spaceId));
     },
   );
 
   app.get("/v3/spaces/:spaceId/profiles/:id", { preHandler: authenticate }, async (request) => {
-    const spaceId = spaceIdOf(request);
-    await authorize(request, "read", spaceId);
+    const { principal, spaceId } = await spaceOf(request);
+    await authorize(principal, "read", spaceId);
     const { id } = request.params as { id: string };
-    return profileDto(await deps.service.get(spaceId, id));
+    return profileDto(await deps.service.get(spaceId, id), await spacePublicIdOf(principal.orgId, spaceId));
   });
 }
+

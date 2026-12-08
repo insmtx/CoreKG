@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPluginRegistry, createServer, type Db } from "@corekg/framework";
+import { AppError, createPluginRegistry, createServer, type Db } from "@corekg/framework";
 import { ProfileService } from "../src/application/profile-service.js";
 import { registerProfileRoutes } from "../src/interfaces/profile.routes.js";
 import type { PipelineRepository, Trx } from "../src/application/ports.js";
@@ -25,6 +25,7 @@ const textStages: StageSpec[] = [
 
 function fakeRepository() {
   const profiles: ProcessingProfile[] = [];
+  const calls = { lookups: 0 };
   let nextId = 1;
   const repository = {
     async insertProfile(_trx: Trx, input: Parameters<PipelineRepository["insertProfile"]>[1]) {
@@ -44,6 +45,7 @@ function fakeRepository() {
       return profile;
     },
     async findProfileByPublicId(spaceId: number, publicId: string) {
+      calls.lookups += 1;
       return profiles.find((p) => p.spaceId === spaceId && p.publicId === publicId);
     },
     async findDefaultProfile(spaceId: number, contentKind: ProcessingProfile["contentKind"]) {
@@ -73,14 +75,21 @@ function fakeRepository() {
       }
     },
   } as unknown as PipelineRepository;
-  return { repository, profiles };
+  return { repository, profiles, calls };
 }
 
 function setup() {
-  const { repository, profiles } = fakeRepository();
+  const { repository, profiles, calls } = fakeRepository();
   const service = new ProfileService({ db: fakeDb, repository, registry: registry() });
-  return { service, profiles };
+  return { service, repository, profiles, calls };
 }
+
+const spaces = {
+  resolve: async (_orgId: number, publicIds: string[]) =>
+    publicIds.filter((publicId) => publicId === "sp1").map(() => 2),
+  publicIds: async (_orgId: number, ids: number[]) =>
+    new Map(ids.filter((id) => id === 2).map((id) => [id, "sp1"])),
+};
 
 describe("ProfileService", () => {
   it("rejects invalid stages on create", async () => {
@@ -140,7 +149,7 @@ describe("ProfileService", () => {
     const second = await service.create({
       orgId: 1, spaceId: 2, actorId: 3, name: "strict", contentKind: "text", stages: textStages,
     });
-    await service.activate(2, "text", second.publicId, 3);
+    await service.activate(2, second.publicId);
     expect((await service.effective(2, "text"))?.publicId).toBe(second.publicId);
     expect((await service.get(2, first.publicId)).isDefault).toBe(false);
   });
@@ -151,6 +160,18 @@ describe("ProfileService", () => {
     await expect(service.get(2, "missing")).rejects.toMatchObject({ status: 404 });
   });
 
+  it("maps a default/version unique violation to 409", async () => {
+    const { service, repository } = setup();
+    repository.insertProfile = async () => {
+      throw Object.assign(new Error("duplicate key"), { code: "23505" });
+    };
+    await expect(
+      service.create({
+        orgId: 1, spaceId: 2, actorId: 3, name: "default", contentKind: "text", stages: textStages,
+      }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+  });
+
   it("validates profile bodies at the route boundary", async () => {
     const { service } = setup();
     const app = createServer({
@@ -158,6 +179,7 @@ describe("ProfileService", () => {
     });
     registerProfileRoutes(app, {
       service,
+      spaces,
       authenticator: {
         authenticate: async () => {},
         principalOf: () => ({ kind: "user", userId: 3, orgId: 1 }),
@@ -166,10 +188,39 @@ describe("ProfileService", () => {
     });
     const response = await app.inject({
       method: "POST",
-      url: "/v3/spaces/2/profiles",
+      url: "/v3/spaces/sp1/profiles",
       payload: { name: "default", content_kind: "text", stages: [] },
     });
     expect(response.statusCode).toBe(400);
+    const unknownSpace = await app.inject({
+      method: "GET",
+      url: "/v3/spaces/other/profiles/p1",
+    });
+    expect(unknownSpace.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("denies cross-space access before the service is called", async () => {
+    const { service, calls } = setup();
+    const app = createServer({
+      service: "pipeline-route-test", host: "127.0.0.1", port: 0, env: "test", logLevel: "silent",
+    });
+    registerProfileRoutes(app, {
+      service,
+      spaces,
+      authenticator: {
+        authenticate: async () => {},
+        principalOf: () => ({ kind: "user", userId: 3, orgId: 1 }),
+      },
+      authorizer: {
+        require: async () => {
+          throw new AppError("forbidden", 403, "forbidden");
+        },
+      },
+    });
+    const response = await app.inject({ method: "GET", url: "/v3/spaces/sp1/profiles/p1" });
+    expect(response.statusCode).toBe(403);
+    expect(calls.lookups).toBe(0);
     await app.close();
   });
 });

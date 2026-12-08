@@ -34,5 +34,6 @@ export {
   type PipelineAuthorizerLike,
   type PipelinePrincipal,
   type ProfileRouteDeps,
+  type SpaceDirectoryLike,
 } from "./interfaces/profile.routes.js";
 export { createPipelineModule, type PipelineModuleDeps } from "./module.js";
