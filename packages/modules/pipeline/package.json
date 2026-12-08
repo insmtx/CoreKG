@@ -18,6 +18,8 @@
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
+    "@corekg/framework": "workspace:*",
+    "kysely": "^0.29.9",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
