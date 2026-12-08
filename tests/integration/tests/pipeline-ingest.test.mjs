@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test, { after, before } from "node:test";
 import { fileURLToPath } from "node:url";
-import { multipart } from "./support/client.mjs";
+import { multipart, poll } from "./support/client.mjs";
 import { createContext, uniqueName, waitForVersion } from "./support/context.mjs";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const NOTES = readFileSync(join(FIXTURES, "notes.txt"), "utf8");
 const MARKER = "smoke-marker-notes";
-const ENABLED = (process.env.PIPELINE_ENABLED ?? "").trim() === "true";
+const ENABLED = ["true", "1"].includes((process.env.PIPELINE_ENABLED ?? "").trim());
 
 // shortcut: there is no pipeline-runs/step query endpoint yet, so this asserts the
 // observable effect (parsed + indexed + retrievable) instead of parser→index→publisher
@@ -42,6 +42,15 @@ before(async () => {
   const { version } = await waitForVersion(ctx.client, documentId);
   assert.equal(version.parse_status, "parsed");
   assert.equal(version.index_status, "indexed");
+  // `current_version_id` is the numeric DB pointer while `version.id` is a public
+  // string, so a fresh upload is published once the pointer is set.
+  await poll(
+    async () => {
+      const detail = await ctx.client.get(`/v3/documents/${documentId}`);
+      return detail.document?.current_version_id != null ? true : undefined;
+    },
+    { label: `document ${documentId} current`, timeoutMs: 120_000 },
+  );
   passages = await ctx.client.get(`/v3/documents/${documentId}/passages`);
 });
 

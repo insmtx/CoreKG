@@ -39,6 +39,7 @@ node run.mjs --check          # 只校验配置
 | `tests/edge.test.mjs` | 格式、边界、权限、异常、限流 |
 | `tests/effect.test.mjs` | recall/MRR、事实与引用、judge 参考分、抽取质量 |
 | `tests/interaction.test.mjs` | API/MCP 多步旅程、图谱抽取发布 |
+| `tests/pipeline-ingest.test.mjs` | 插件化摄取：激活 profile、解析/索引/发布后版本生效并可检索（仅 `PIPELINE_ENABLED=true` 或 `1`） |
 | `tests/ui.test.mjs` | 浏览器：未登录跳转、模型页数据、真实探活、集成配置、初始化状态 |
 
 ## 边界
@@ -47,6 +48,7 @@ node run.mjs --check          # 只校验配置
 - 每次运行新项目名、新库、新卷；失败日志与截图写 `.artifacts/<runId>/`。
 - 不接 CI；真实密钥只放 `.env`。
 - 效果套件有模型成本；`EFFECT_ENABLED=false`、`UI_ENABLED=false` 可关闭。
+- pipeline 套件默认关闭，需 `PIPELINE_ENABLED=true`（或 `1`）同时对齐被测栈的摄取模式。
 
 ## 清理
 

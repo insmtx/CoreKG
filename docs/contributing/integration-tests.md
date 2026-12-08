@@ -31,6 +31,7 @@ tests/integration/
     ├── edge.test.mjs       # 功能边角：格式、版本、删除、鉴权、限流、校验
     ├── effect.test.mjs     # 效果：Recall@5 / MRR、事实、引用、抽取、Excel
     ├── interaction.test.mjs# 完整交互：管理、来源、多轮、SSE、MCP、图谱、权限
+    ├── pipeline-ingest.test.mjs # 插件化摄取：profile 激活、解析→索引→发布、可检索
     ├── ui.test.mjs         # 浏览器 UI（Playwright）
     └── support/            # client / context / metrics / browser 封装
 ```
@@ -60,7 +61,7 @@ make integration-test
 | `--all` | 冒烟失败后仍继续（默认为节省模型成本而停止） |
 | `--keep` | 保留栈并打印 URL 与管理员凭据，便于排查 |
 
-`EFFECT_ENABLED=false`、`UI_ENABLED=false` 分别关闭效果与 UI 套件。
+`EFFECT_ENABLED=false`、`UI_ENABLED=false` 分别关闭效果与 UI 套件；`PIPELINE_ENABLED=true`（或 `1`）才运行 pipeline 套件。`--only` 绕过这些开关，被选中的套件仍会按自身开关 `skip`。
 
 ## 4. 配置
 
@@ -73,6 +74,7 @@ make integration-test
 - `JUDGE_*`：评审模型；只作参考分数写入报告，不单独决定通过。
 - `EFFECT_*_MIN`：效果阈值。
 - `UI_HEADLESS`：浏览器是否无头。
+- `PIPELINE_ENABLED`：`true` 或 `1` 时启用 pipeline 套件，并需与被测栈的 `PIPELINE_ENABLED` 一致。
 
 `run.mjs` 将模型端点主机名写入 `T_MODEL_PROVIDER_HOST_ALLOWLIST`；外部模型从容器不可达时，seed 会指出场景、模型名与主机。
 
@@ -84,6 +86,7 @@ make integration-test
 | edge | 边界与错误路径：格式、空文件、超大文件、重复版本、软删/清理、401/403/404、限流、请求校验 | 独立失败，不阻塞其它套件 |
 | effect | 客观指标 + 阈值：Recall@5、MRR、事实命中、引用命中、抽取实体/关系召回、Excel 问数；judge 分只记录 | 指标低于阈值即失败，报告写到 `.artifacts/<runId>/effect-report.json` |
 | interaction | 管理旅程、来源同步、多轮问答、SSE、会话历史、API Key、MCP、旧接口信封、图谱建图/抽取/审核/发布/查询/归档、成员越权 | 独立失败 |
+| pipeline | 插件化摄取：激活 text profile，上传后解析→索引→发布，版本成为 current 后 passages 与检索可见；需 `PIPELINE_ENABLED=true`（或 `1`） | 独立失败；开关关时整组 `skip` |
 | ui | 真实浏览器：未登录跳转、模型页数据、真实探活、集成配置、初始化状态 | 失败不阻塞 API/MCP；无浏览器时 `skip` |
 
 UI 只使用可见文本与 accessibility role，不依赖源码 CSS/DOM。失败截图与控制台错误写到 `.artifacts/<runId>/ui/`。

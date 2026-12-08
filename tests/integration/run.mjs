@@ -123,6 +123,8 @@ async function waitFor(url, timeoutMs) {
 }
 
 function suiteList(options, config) {
+  // --only bypasses the enabled gates below (same as effect/ui): `--only=pipeline`
+  // with PIPELINE_ENABLED off still runs, but the suite self-skips, so green is a no-op.
   if (options.only !== null) {
     for (const name of options.only) {
       if (!(name in SUITES)) throw new Error(`unknown suite: ${name}`);

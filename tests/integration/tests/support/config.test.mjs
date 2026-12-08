@@ -58,4 +58,5 @@ test("skips judge validation when disabled", () => {
 test("pipeline suite is gated by PIPELINE_ENABLED", () => {
   assert.equal(loadConfig(baseEnv()).pipeline.enabled, false);
   assert.equal(loadConfig(baseEnv({ PIPELINE_ENABLED: "true" })).pipeline.enabled, true);
+  assert.equal(loadConfig(baseEnv({ PIPELINE_ENABLED: "1" })).pipeline.enabled, true);
 });
