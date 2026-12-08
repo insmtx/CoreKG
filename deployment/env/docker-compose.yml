@@ -132,6 +132,8 @@ services:
       LEGACY_ENDPOINTS: ${LEGACY_ENDPOINTS:-Search,ListFile,UploadFile,CreateChat}
       LEGACY_SUNSET: ${LEGACY_SUNSET:-2027-06-30}
       PARSE_LEASE_MS: ${PARSE_LEASE_MS:-1800000}
+      # Must match the worker value: API-calls create runs, the worker dispatches them.
+      PIPELINE_ENABLED: ${PIPELINE_ENABLED:-false}
       # Pipeline downloads parsed sources from this URL, so it must resolve inside the network.
       INTERNAL_API_BASE_URL: http://corekg:8080
     volumes:
@@ -189,6 +191,8 @@ services:
       MIGRATIONS_DIR: /app/database/migrations
       JOB_QUEUES: ${JOB_QUEUES:-parse_excel,source_sync,index,extract}
       JOB_CONCURRENCY: ${JOB_CONCURRENCY:-2}
+      # Must match the corekg value: API-calls create runs, the worker dispatches them.
+      PIPELINE_ENABLED: ${PIPELINE_ENABLED:-false}
     volumes:
       - app_storage:/data/storage
 

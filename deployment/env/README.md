@@ -49,6 +49,7 @@ make up                                             # 构建镜像并起 PG/MinI
 | `LEGACY_ENDPOINTS` | 空（全开） | `Search,ListFile,UploadFile,CreateChat`；`none` 全关 |
 | `LEGACY_SUNSET` | `2027-06-30` | 旧接口 `Sunset` 头 |
 | `PARSE_LEASE_MS` | `1800000` | 解析任务租约 |
+| `PIPELINE_ENABLED` | `false` | 插件化摄取流水线开关；corekg 与 worker 必须一致，开启前需为空间激活默认 profile |
 | `JOB_QUEUES` | `parse_excel,source_sync,index,extract` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
 | `JOB_CONCURRENCY` | `2` | worker 并发 |
 | `MINERU_ENDPOINT` | 空 | 扫描件 OCR；空时只能解析 txt/md |
