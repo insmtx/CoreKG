@@ -4,29 +4,36 @@ import type { CheckInput, Decision, Subject, VisibleSet } from "../domain/permis
 
 export interface VisibleIdsInput {
   subject: Subject;
-  spaceIds: Id[];
+  namespaceIds?: Id[];
+  /** @deprecated use namespaceIds */
+  spaceIds?: Id[];
   action: AclAction;
   resourceType: ResourceType;
 }
 
 /**
  * RBAC + resource ACL decision core. Fixed precedence:
- * API-key scope → cross-space → explicit deny → explicit allow → role allow → deny.
+ * API-key scope → cross-namespace → explicit deny → explicit allow → role allow → deny.
  */
 export class PermissionService {
   constructor(private readonly repo: PermissionRepository) {}
 
   async check(input: CheckInput): Promise<Decision> {
     const { subject, resource, action } = input;
+    const namespaceId = resource.namespaceId ?? resource.spaceId;
+    if (namespaceId === undefined) {
+      return deny("namespace_missing");
+    }
+    const reachable = subject.namespaceIds ?? subject.spaceIds;
 
     if (subject.type === "api_key") {
-      const inScope = await this.repo.hasApiKeyScope(subject.id, resource.spaceId, action);
+      const inScope = await this.repo.hasApiKeyScope(subject.id, namespaceId, action);
       if (!inScope) {
         return deny("api_key_scope");
       }
     }
 
-    if (!subject.spaceIds.includes(resource.spaceId)) {
+    if (!reachable.includes(namespaceId)) {
       return deny("cross_space");
     }
 
@@ -34,7 +41,7 @@ export class PermissionService {
       orgId: subject.orgId,
       subjectType: subject.type,
       subjectId: subject.id,
-      spaceId: resource.spaceId,
+      namespaceId,
       resourceType: resource.type,
       resourceId: resource.id,
       action,
@@ -56,7 +63,7 @@ export class PermissionService {
       };
     }
 
-    if (action === "read" && (await this.repo.isCompanyScope(subject.orgId, resource.spaceId))) {
+    if (action === "read" && (await this.repo.isCompanyScope(subject.orgId, namespaceId))) {
       return { allowed: true, reason: "space_company_scope", matchedRule: { type: "default" } };
     }
 
@@ -64,7 +71,7 @@ export class PermissionService {
       subject.orgId,
       subject.type,
       subject.id,
-      resource.spaceId,
+      namespaceId,
       action,
       resource.type,
     );
@@ -75,7 +82,7 @@ export class PermissionService {
     return deny("no_matching_rule");
   }
 
-  /** Spaces the subject can reach, used to build the subject before `check`. */
+  /** Namespaces the subject can reach, used to build the subject before `check`. */
   async reachableSpaceIds(input: {
     orgId: Id;
     subjectType: "user" | "api_key" | "service_account";
@@ -90,28 +97,40 @@ export class PermissionService {
     );
   }
 
+  async reachableNamespaceIds(input: {
+    orgId: Id;
+    subjectType: "user" | "api_key" | "service_account";
+    subjectId: Id;
+    action: AclAction;
+  }): Promise<Id[]> {
+    return this.reachableSpaceIds(input);
+  }
+
   async visibleIds(input: VisibleIdsInput): Promise<VisibleSet> {
     const { subject, action, resourceType } = input;
     const reachable = new Set(
       await this.repo.listVisibleSpaces(subject.orgId, subject.type, subject.id, action),
     );
-    const spaces = input.spaceIds.filter(
-      (spaceId) => subject.spaceIds.includes(spaceId) && reachable.has(spaceId),
+    const candidateIds = input.namespaceIds ?? input.spaceIds ?? [];
+    const subjectIds = subject.namespaceIds ?? subject.spaceIds;
+    const namespaceIds = candidateIds.filter(
+      (namespaceId) => subjectIds.includes(namespaceId) && reachable.has(namespaceId),
     );
-    if (spaces.length === 0) {
-      return { spaceIds: [], resourceIds: [], truncated: false };
+    if (namespaceIds.length === 0) {
+      return { namespaceIds: [], spaceIds: [], resourceIds: [], truncated: false };
     }
     const { allow, deny } = await this.repo.listAclResourceIds({
       orgId: subject.orgId,
       subjectType: subject.type,
       subjectId: subject.id,
-      spaceIds: spaces,
+      namespaceIds,
       resourceType,
       action,
     });
     const denied = new Set(deny);
     return {
-      spaceIds: spaces,
+      namespaceIds,
+      spaceIds: namespaceIds,
       resourceIds: allow.filter((id) => !denied.has(id)),
       // shortcut: per-resource subject counts are not materialized yet, so the
       // >1000 subject truncation flag is always false; revisit with item 10.
@@ -120,18 +139,19 @@ export class PermissionService {
   }
 
   /**
-   * Explicit denies for a resource type in already-visible spaces. Retrieval
+   * Explicit denies for a resource type in already-visible namespaces. Retrieval
    * pushes these ids into SQL because `visibleIds` keeps only the allow set.
    */
   async deniedResourceIds(input: VisibleIdsInput): Promise<Id[]> {
-    if (input.spaceIds.length === 0) {
+    const namespaceIds = input.namespaceIds ?? input.spaceIds ?? [];
+    if (namespaceIds.length === 0) {
       return [];
     }
     const { deny } = await this.repo.listAclResourceIds({
       orgId: input.subject.orgId,
       subjectType: input.subject.type,
       subjectId: input.subject.id,
-      spaceIds: input.spaceIds,
+      namespaceIds,
       resourceType: input.resourceType,
       action: input.action,
     });

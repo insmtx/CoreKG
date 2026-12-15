@@ -34,7 +34,7 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
       action: "read",
       resourceType: "source",
       resourceId: source.id,
-      spaceId: source.spaceId,
+      namespaceId: source.namespaceId,
     });
     if (source.sourceType !== "database") {
       throw invalid("source_not_database");
@@ -103,18 +103,17 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
   app.post("/v3/sources/db/test", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const [spaceId] = await deps.spaces.resolve(principal.orgId, [
-      String(body.space_id ?? ""),
-    ]);
-    if (spaceId === undefined) {
-      throw invalid("space_not_found");
+    const publicId = String(body.namespace_id ?? body.space_id ?? "");
+    const [namespaceId] = await deps.spaces.resolve(principal.orgId, [publicId]);
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
     }
     await deps.authorizer.require({
       principal,
       action: "write",
       resourceType: "space",
-      resourceId: spaceId,
-      spaceId,
+      resourceId: namespaceId,
+      namespaceId,
     });
     const connector = databaseConnectorOf();
     const config = body.config ?? {};

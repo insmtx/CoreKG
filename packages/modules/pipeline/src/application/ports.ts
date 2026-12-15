@@ -8,7 +8,7 @@ export type Trx = Transaction<Database>;
 export interface InsertProfileInput {
   publicId: string;
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   name: string;
   version: number;
   contentKind: ContentKind;
@@ -21,7 +21,7 @@ export interface InsertProfileInput {
 export interface CreateRunInput {
   publicId: string;
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   documentId: number;
   documentVersionId: number;
   profileId: number;
@@ -30,22 +30,22 @@ export interface CreateRunInput {
 
 export interface PipelineRepository {
   insertProfile(trx: Trx, input: InsertProfileInput): Promise<ProcessingProfile>;
-  findProfileByPublicId(spaceId: number, publicId: string): Promise<ProcessingProfile | undefined>;
+  findProfileByPublicId(namespaceId: number, publicId: string): Promise<ProcessingProfile | undefined>;
   findDefaultProfile(
-    spaceId: number,
+    namespaceId: number,
     contentKind: ContentKind,
   ): Promise<ProcessingProfile | undefined>;
-  listProfiles(spaceId: number): Promise<ProcessingProfile[]>;
-  nextProfileVersion(trx: Trx, spaceId: number, name: string): Promise<number>;
+  listProfiles(namespaceId: number): Promise<ProcessingProfile[]>;
+  nextProfileVersion(trx: Trx, namespaceId: number, name: string): Promise<number>;
   setDefault(
     trx: Trx,
-    spaceId: number,
+    namespaceId: number,
     contentKind: ContentKind,
     profileId: number,
   ): Promise<void>;
   createRun(trx: Trx, input: CreateRunInput): Promise<PipelineRun>;
   createSteps(trx: Trx, runId: number, stages: StageSpec[]): Promise<PipelineStep[]>;
-  findRunByPublicId(spaceId: number, publicId: string): Promise<PipelineRun | undefined>;
+  findRunByPublicId(namespaceId: number, publicId: string): Promise<PipelineRun | undefined>;
   findRunByVersion(versionId: number, profileVersion: number): Promise<PipelineRun | undefined>;
   findRunById(runId: number): Promise<PipelineRun | undefined>;
   findSteps(runId: number): Promise<PipelineStep[]>;
@@ -65,7 +65,7 @@ export interface VersionContext {
   versionId: number;
   documentId: number;
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   mimeType: string;
   fileName: string;
   contentKind: ContentKind;
@@ -90,7 +90,7 @@ export const identityStageConfigResolver: StageConfigResolver = {
 
 export interface PipelineStartInput {
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   documentId: number;
   versionId: number;
   mimeType: string;

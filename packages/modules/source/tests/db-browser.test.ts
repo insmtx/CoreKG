@@ -14,6 +14,7 @@ const source: Source = {
   id: 7,
   publicId: "src1",
   orgId: 1,
+  namespaceId: 2,
   spaceId: 2,
   sourceType: "database",
   name: "orders",

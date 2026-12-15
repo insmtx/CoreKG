@@ -18,7 +18,9 @@ export const SYNC_QUEUE = "source_sync";
 export const SYNC_JOB_TYPE = "source.sync";
 
 export interface CreateSourceValues {
-  spaceId: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
+  spaceId?: number;
   sourceType: string;
   name: string;
   config: unknown;
@@ -40,10 +42,17 @@ export class SourceService {
   async create(actor: {
     orgId: number;
     userId: number;
-    spaceId: number;
+    namespaceId?: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
     values: CreateSourceValues;
   }): Promise<Source> {
     const { values } = actor;
+    const namespaceId =
+      actor.namespaceId ?? actor.spaceId ?? values.namespaceId ?? values.spaceId;
+    if (namespaceId === undefined) {
+      throw INVALID("namespace_id_required");
+    }
     const sourceType = this.sourceTypeOf(values.sourceType);
     const connector = this.connectorOf(sourceType);
     const name = this.nameOf(values.name);
@@ -57,7 +66,7 @@ export class SourceService {
     return this.deps.repository.create({
       publicId: createId(),
       orgId: actor.orgId,
-      spaceId: actor.spaceId,
+      namespaceId,
       sourceType,
       name,
       config,
@@ -67,8 +76,8 @@ export class SourceService {
     });
   }
 
-  async list(spaceId: number): Promise<Source[]> {
-    return this.deps.repository.list(spaceId);
+  async list(namespaceId: number): Promise<Source[]> {
+    return this.deps.repository.list(namespaceId);
   }
 
   async get(orgId: number, publicId: string): Promise<Source> {
@@ -140,7 +149,7 @@ export class SourceService {
     const record = await this.deps.repository.createSyncRecord({
       publicId: createId(),
       orgId: source.orgId,
-      spaceId: source.spaceId,
+      namespaceId: source.namespaceId,
       sourceId: source.id,
       mode: "manual",
       cursorBefore,
@@ -149,7 +158,7 @@ export class SourceService {
       queue: SYNC_QUEUE,
       jobType: SYNC_JOB_TYPE,
       orgId: source.orgId,
-      spaceId: source.spaceId,
+      namespaceId: source.namespaceId,
       idempotencyKey: `source_sync:${record.id}`,
       payload: { syncRecordId: record.id },
       maxAttempts: 3,

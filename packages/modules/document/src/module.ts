@@ -92,7 +92,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
       const authorizer = resolve(deps.authorizer, context.db);
       const tags = new TagService(context.db, new PostgresTagRepository(context.db));
       registerDocumentRoutes(app, { service, authenticator, spaces, authorizer, tags });
-      registerTagRoutes(app, { service: tags, documents: service, authenticator, authorizer });
+      registerTagRoutes(app, { service: tags, documents: service, authenticator, authorizer, spaces });
       if (deps.passages !== undefined) {
         registerPassagesRoutes(app, {
           service,

@@ -14,16 +14,22 @@ import type { FastifyRequest } from "fastify";
 import type { DocumentService } from "../application/document-service.js";
 import type { TagService } from "../application/tag-service.js";
 import type { TagGroup, TagWithGroup } from "../domain/tag.js";
-import type { AuthorizerLike, DocumentAuthenticator } from "./document.routes.js";
+import type {
+  AuthorizerLike,
+  DocumentAuthenticator,
+  SpaceDirectoryLike,
+} from "./document.routes.js";
 
 export interface TagRouteDeps {
   service: TagService;
   documents: DocumentService;
   authenticator: DocumentAuthenticator;
   authorizer: AuthorizerLike;
+  spaces: SpaceDirectoryLike;
 }
 
-const invalid = (): AppError => new AppError("invalid_argument", 400, "invalid_request");
+const invalid = (message = "invalid_request"): AppError =>
+  new AppError("invalid_argument", 400, message);
 
 function limitOf(raw: unknown): number {
   const value = Number(raw ?? 20);
@@ -44,39 +50,79 @@ function paramOf(request: FastifyRequest, name: string): string {
   return value;
 }
 
-const groupDto = (group: TagGroup): TagGroupResponse => ({
+function objectOf(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return value as Record<string, unknown>;
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function namespacePublicIdOf(value: Record<string, unknown>): string | undefined {
+  return stringField(value.namespace_id) ?? stringField(value.space_id);
+}
+
+const groupDto = (group: TagGroup, namespacePublicId: string): TagGroupResponse => ({
   id: group.publicId,
   name: group.name,
+  namespace_id: namespacePublicId,
   created_at: group.createdAt.toISOString(),
 });
 
-const tagDto = (tag: TagWithGroup): TagResponse => ({
+const tagDto = (tag: TagWithGroup, namespacePublicId: string): TagResponse => ({
   id: tag.publicId,
   name: tag.name,
   group_id: tag.groupPublicId,
   group_name: tag.groupName,
+  namespace_id: namespacePublicId,
   created_at: tag.createdAt.toISOString(),
 });
 
 export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
 
+  const resolveNamespace = async (
+    orgId: number,
+    publicId: string | undefined,
+  ): Promise<{ id: number; publicId: string }> => {
+    if (publicId === undefined) {
+      throw invalid("namespace_id_required");
+    }
+    const [id] = await deps.spaces.resolve(orgId, [publicId]);
+    if (id === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
+    }
+    const publicIds = await deps.spaces.publicIds(orgId, [id]);
+    return { id, publicId: publicIds.get(id) ?? publicId };
+  };
+
   app.get("/v3/tag-groups", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
-    const query = request.query as Record<string, unknown>;
-    const name = typeof query.name === "string" ? query.name : undefined;
+    const query = objectOf(request.query);
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf(query),
+    );
+    const name = stringField(query.name);
     const limit = limitOf(query.limit);
     const offset = offsetOf(query.offset);
     const [items, total] = await Promise.all([
       deps.service.listGroups({
         orgId: principal.orgId,
+        namespaceId: namespace.id,
         ...(name === undefined ? {} : { name }),
         limit,
         offset,
       }),
-      deps.service.countGroups(principal.orgId, name),
+      deps.service.countGroups(principal.orgId, namespace.id, name),
     ]);
-    const response: TagGroupListResponse = { items: items.map(groupDto), total };
+    const response: TagGroupListResponse = {
+      items: items.map((item) => groupDto(item, namespace.publicId)),
+      total,
+    };
     return response;
   });
 
@@ -86,8 +132,18 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       throw invalid();
     }
     const principal = principalOf(request);
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf(objectOf(request.body)),
+    );
     return groupDto(
-      await deps.service.createGroup(principal.orgId, principal.userId, parsed.data.name),
+      await deps.service.createGroup(
+        principal.orgId,
+        namespace.id,
+        principal.userId,
+        parsed.data.name,
+      ),
+      namespace.publicId,
     );
   });
 
@@ -97,24 +153,49 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       throw invalid();
     }
     const principal = principalOf(request);
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf({
+        ...objectOf(request.query),
+        ...objectOf(request.body),
+      }),
+    );
     return groupDto(
       await deps.service.renameGroup(
         principal.orgId,
+        namespace.id,
         paramOf(request, "id"),
         parsed.data.name,
       ),
+      namespace.publicId,
     );
   });
 
   app.delete("/v3/tag-groups/:id", { preHandler: authenticate }, async (request, reply) => {
     const principal = principalOf(request);
-    await deps.service.deleteGroup(principal.orgId, paramOf(request, "id"));
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf({
+        ...objectOf(request.query),
+        ...objectOf(request.body),
+      }),
+    );
+    await deps.service.deleteGroup(
+      principal.orgId,
+      namespace.id,
+      paramOf(request, "id"),
+    );
     return reply.code(204).send();
   });
 
   app.get("/v3/tags/tree", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
-    const nodes = await deps.service.tree(principal.orgId);
+    const query = objectOf(request.query);
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf(query),
+    );
+    const nodes = await deps.service.tree(principal.orgId, namespace.id);
     const response: TagTreeResponse = {
       groups: nodes.map((node) => ({
         id: node.group.publicId,
@@ -127,26 +208,34 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
 
   app.get("/v3/tags", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
-    const query = request.query as Record<string, unknown>;
-    const name = typeof query.name === "string" ? query.name : undefined;
-    const groupPublicId = typeof query.group_id === "string" ? query.group_id : undefined;
+    const query = objectOf(request.query);
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf(query),
+    );
+    const name = stringField(query.name);
+    const groupPublicId = stringField(query.group_id);
     const group =
       groupPublicId === undefined
         ? undefined
-        : await deps.service.getGroup(principal.orgId, groupPublicId);
+        : await deps.service.getGroup(principal.orgId, namespace.id, groupPublicId);
     const limit = limitOf(query.limit);
     const offset = offsetOf(query.offset);
     const [items, total] = await Promise.all([
       deps.service.listTags({
         orgId: principal.orgId,
+        namespaceId: namespace.id,
         ...(name === undefined ? {} : { name }),
         ...(group === undefined ? {} : { groupId: group.id }),
         limit,
         offset,
       }),
-      deps.service.countTags(principal.orgId, name, group?.id),
+      deps.service.countTags(principal.orgId, namespace.id, name, group?.id),
     ]);
-    const response: TagListResponse = { items: items.map(tagDto), total };
+    const response: TagListResponse = {
+      items: items.map((item) => tagDto(item, namespace.publicId)),
+      total,
+    };
     return response;
   });
 
@@ -156,13 +245,19 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       throw invalid();
     }
     const principal = principalOf(request);
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf(objectOf(request.body)),
+    );
     return tagDto(
       await deps.service.createTag({
         orgId: principal.orgId,
+        namespaceId: namespace.id,
         createdBy: principal.userId,
         groupPublicId: parsed.data.group_id,
         name: parsed.data.name,
       }),
+      namespace.publicId,
     );
   });
 
@@ -172,19 +267,39 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       throw invalid();
     }
     const principal = principalOf(request);
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf({
+        ...objectOf(request.query),
+        ...objectOf(request.body),
+      }),
+    );
     return tagDto(
       await deps.service.updateTag({
         orgId: principal.orgId,
+        namespaceId: namespace.id,
         publicId: paramOf(request, "id"),
         name: parsed.data.name,
         groupPublicId: parsed.data.group_id,
       }),
+      namespace.publicId,
     );
   });
 
   app.delete("/v3/tags/:id", { preHandler: authenticate }, async (request, reply) => {
     const principal = principalOf(request);
-    await deps.service.deleteTag(principal.orgId, paramOf(request, "id"));
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      namespacePublicIdOf({
+        ...objectOf(request.query),
+        ...objectOf(request.body),
+      }),
+    );
+    await deps.service.deleteTag(
+      principal.orgId,
+      namespace.id,
+      paramOf(request, "id"),
+    );
     return reply.code(204).send();
   });
 
@@ -203,10 +318,11 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       action: "write",
       resourceType: "document",
       resourceId: document.id,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
     });
     const tags = await deps.service.setDocumentTags({
       orgId: principal.orgId,
+      namespaceId: document.namespaceId,
       documentId: document.id,
       tagPublicIds: parsed.data.tag_ids,
     });

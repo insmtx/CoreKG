@@ -30,7 +30,9 @@ export interface ParserRouterHandlerDeps {
   repository: Pick<ProcessingRepository, "findVersion" | "markUnsupported">;
   enqueue: (input: {
     orgId: number;
-    spaceId: number;
+    namespaceId?: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
     versionId: number;
     mimeType: string;
     fileName: string;
@@ -77,9 +79,11 @@ export function createParserRouterHandler(deps: ParserRouterHandlerDeps): Plugin
         await recordFailed(deps, step, error, now);
         return;
       }
+      const namespaceId = step.namespaceId ?? step.spaceId;
       const result = await deps.enqueue({
         orgId: step.orgId,
-        spaceId: step.spaceId,
+        namespaceId,
+        spaceId: namespaceId,
         versionId,
         mimeType: version.mimeType,
         fileName: version.fileName,
@@ -123,6 +127,7 @@ async function recordFailed(
       aggregate_id: step.stepId,
       aggregate_version: 1,
       org_id: String(step.orgId),
+      namespace_id: String(step.namespaceId ?? step.spaceId),
       space_id: String(step.spaceId),
       occurred_at: now().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),

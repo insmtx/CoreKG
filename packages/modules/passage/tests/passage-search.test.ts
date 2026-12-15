@@ -16,6 +16,7 @@ describe.skipIf(!url)("passage search", () => {
   let orgId: number;
   let otherOrgId: number;
   let spaceId: number;
+  let sameOrgSpaceId: number;
   let otherSpaceId: number;
   let profileId: number;
 
@@ -40,6 +41,7 @@ describe.skipIf(!url)("passage search", () => {
     `.execute(db);
     otherOrgId = Number(other.rows[0]!.id);
     spaceId = await createSpace(orgId, "Team");
+    sameOrgSpaceId = await createSpace(orgId, "Second team");
     otherSpaceId = await createSpace(otherOrgId, "Other team");
 
     const provider = await sql<{ id: string }>`
@@ -66,7 +68,7 @@ describe.skipIf(!url)("passage search", () => {
   async function createSpace(org: number, name: string): Promise<number> {
     const workspace = await sql<{ id: string }>`
       insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${org}, 'Main') returning id
+      values (${pid()}, ${org}, ${name}) returning id
     `.execute(db);
     const space = await sql<{ id: string }>`
       insert into knowledge_spaces (public_id, org_id, workspace_id, name)
@@ -154,7 +156,7 @@ describe.skipIf(!url)("passage search", () => {
   function filter(overrides: Partial<PassageSearchFilter> = {}): PassageSearchFilter {
     return {
       orgId,
-      spaceIds: [spaceId],
+      namespaceIds: [spaceId],
       deniedDocumentIds: [],
       subjectIds: [9],
       query: "reimbursement",
@@ -184,6 +186,25 @@ describe.skipIf(!url)("passage search", () => {
 
     const denied = await search.keyword(filter({ deniedDocumentIds: [live.documentId] }));
     expect(denied).toEqual([]);
+  });
+
+  it("scopes keyword hits to the requested namespaces", async () => {
+    const search = new PostgresPassageSearch(db);
+    const first = await seed({ content: "namespacescope alpha" });
+    const second = await seed({
+      content: "namespacescope beta",
+      space: sameOrgSpaceId,
+    });
+
+    const hitsA = await search.keyword(filter({ query: "namespacescope" }));
+    expect(hitsA.map((hit) => hit.chunkId)).toEqual([first.chunkId]);
+    expect(hitsA[0]!.namespaceId).toBe(spaceId);
+
+    const hitsB = await search.keyword(
+      filter({ query: "namespacescope", namespaceIds: [sameOrgSpaceId] }),
+    );
+    expect(hitsB.map((hit) => hit.chunkId)).toEqual([second.chunkId]);
+    expect(hitsB[0]!.namespaceId).toBe(sameOrgSpaceId);
   });
 
   it("applies visibility and acl_read inside SQL", async () => {

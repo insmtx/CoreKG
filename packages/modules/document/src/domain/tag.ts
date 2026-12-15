@@ -3,6 +3,7 @@ export interface TagGroup {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
   name: string;
   createdAt: Date;
 }
@@ -11,6 +12,7 @@ export interface Tag {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
   groupId: number;
   name: string;
   createdAt: Date;

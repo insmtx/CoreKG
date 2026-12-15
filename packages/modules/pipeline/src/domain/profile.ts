@@ -28,6 +28,8 @@ export interface ProcessingProfile {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   name: string;
   version: number;

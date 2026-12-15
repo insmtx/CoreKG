@@ -10,6 +10,8 @@ export interface Document {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   sourceId: number | null;
   title: string;
@@ -24,6 +26,8 @@ export interface DocumentVersion {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   documentId: number;
   versionNo: number;
@@ -46,6 +50,8 @@ export interface DocumentNode {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   documentId: number | null;
   parentId: number | null;
@@ -93,13 +99,16 @@ export function nextVersionNo(existing: readonly number[]): number {
  */
 export function storageKeyOf(input: {
   orgId: number;
-  spaceId: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
+  spaceId?: number;
   documentKey: number | string;
   versionNo: number;
   fileName: string;
 }): string {
   const name = safeFileName(input.fileName);
-  return `org/${input.orgId}/space/${input.spaceId}/documents/${input.documentKey}/v${input.versionNo}/${name}`;
+  const namespaceId = input.namespaceId ?? input.spaceId;
+  return `org/${input.orgId}/space/${namespaceId}/documents/${input.documentKey}/v${input.versionNo}/${name}`;
 }
 
 function safeFileName(fileName: string): string {

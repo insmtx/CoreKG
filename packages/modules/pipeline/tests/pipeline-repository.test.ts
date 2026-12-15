@@ -14,7 +14,8 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
   let db: Db;
   let repo: PostgresPipelineRepository;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
+  let namespaceB: number;
 
   beforeAll(async () => {
     const admin = createDb(url as string);
@@ -36,7 +37,20 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       insert into knowledge_spaces (public_id, org_id, workspace_id, name)
       values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
     `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(space.rows[0]!.id);
+    const workspaceB = await sql<{ id: string }>`
+      insert into knowledge_workspaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Second') returning id
+    `.execute(db);
+    const spaceB = await sql<{ id: string }>`
+      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
+      values (${pid()}, ${orgId}, ${Number(workspaceB.rows[0]!.id)}, 'Beta') returning id
+    `.execute(db);
+    namespaceB = Number(spaceB.rows[0]!.id);
+    await sql`
+      insert into namespaces (id, public_id, org_id, name)
+      values (${namespaceId}, ${pid()}, ${orgId}, 'Team'), (${namespaceB}, ${pid()}, ${orgId}, 'Beta')
+    `.execute(db);
     repo = new PostgresPipelineRepository(db);
   });
 
@@ -49,12 +63,61 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
     await destroyDb(admin);
   });
 
+  it("isolates profiles and resolves defaults per namespace", async () => {
+    const stages = [
+      { kind: "parser" as const, plugin: "parser-router@1.0.0", config: {} },
+      { kind: "publisher" as const, plugin: "passage.publish@1.0.0", config: {} },
+    ];
+    const profileA = await withTransaction(db, (trx) =>
+      repo.insertProfile(trx, {
+        publicId: pid(),
+        orgId,
+        namespaceId,
+        name: "isolated",
+        version: 1,
+        contentKind: "excel",
+        stages,
+        isDefault: true,
+        createdBy: 0,
+      }),
+    );
+    const profileB = await withTransaction(db, (trx) =>
+      repo.insertProfile(trx, {
+        publicId: pid(),
+        orgId,
+        namespaceId: namespaceB,
+        name: "isolated",
+        version: 1,
+        contentKind: "excel",
+        stages,
+        isDefault: true,
+        createdBy: 0,
+      }),
+    );
+
+    expect((await repo.findDefaultProfile(namespaceId, "excel"))?.id).toBe(profileA.id);
+    expect((await repo.findDefaultProfile(namespaceB, "excel"))?.id).toBe(profileB.id);
+    expect((await repo.listProfiles(namespaceId)).map((p) => p.id)).toEqual([profileA.id]);
+    expect((await repo.listProfiles(namespaceB)).map((p) => p.id)).toEqual([profileB.id]);
+    expect(await repo.findProfileByPublicId(namespaceId, profileB.publicId)).toBeUndefined();
+
+    const rows = await sql<{ namespace_id: string; space_id: string }>`
+      select namespace_id, space_id from processing_profiles
+      where id in (${profileA.id}, ${profileB.id}) order by id
+    `.execute(db);
+    expect(rows.rows).toEqual([
+      { namespace_id: String(namespaceId), space_id: String(namespaceId) },
+      { namespace_id: String(namespaceB), space_id: String(namespaceB) },
+    ]);
+    await sql`delete from processing_profiles where id in (${profileA.id}, ${profileB.id})`.execute(db);
+  });
+
   it("inserts profiles, finds default, and orders steps", async () => {
     const profile = await withTransaction(db, (trx) =>
       repo.insertProfile(trx, {
         publicId: pid(),
         orgId,
-        spaceId,
+        namespaceId,
         name: "default",
         version: 1,
         contentKind: "text",
@@ -66,19 +129,19 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
         createdBy: 0,
       }),
     );
-    expect((await repo.findDefaultProfile(spaceId, "text"))?.id).toBe(profile.id);
-    expect((await repo.listProfiles(spaceId)).map((p) => p.id)).toEqual([profile.id]);
+    expect((await repo.findDefaultProfile(namespaceId, "text"))?.id).toBe(profile.id);
+    expect((await repo.listProfiles(namespaceId)).map((p) => p.id)).toEqual([profile.id]);
 
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'a.txt', 'text/plain') returning id
+      insert into documents (public_id, org_id, space_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, ${namespaceId}, 'a.txt', 'text/plain') returning id
     `.execute(db);
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, space_id, namespace_id, document_id, version_no, content_hash,
         mime_type, storage_uri
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${Number(document.rows[0]!.id)}, 1,
+        ${pid()}, ${orgId}, ${namespaceId}, ${namespaceId}, ${Number(document.rows[0]!.id)}, 1,
         ${pid()}, 'text/plain', 'file:///tmp/a.txt'
       ) returning id
     `.execute(db);
@@ -87,7 +150,7 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       repo.createRun(trx, {
         publicId: pid(),
         orgId,
-        spaceId,
+        namespaceId,
         documentId: Number(document.rows[0]!.id),
         documentVersionId,
         profileId: profile.id,
@@ -98,7 +161,7 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       repo.createRun(trx, {
         publicId: pid(),
         orgId,
-        spaceId,
+        namespaceId,
         documentId: Number(document.rows[0]!.id),
         documentVersionId,
         profileId: profile.id,

@@ -8,6 +8,8 @@ export type Trx = Transaction<Database>;
 export interface VersionContext {
   versionId: number;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   documentId: number;
   documentPublicId: string;
@@ -42,7 +44,14 @@ export interface ExcelImportedSheet {
 export interface ExcelImportPort {
   importSheets(
     trx: Trx,
-    version: { documentId: number; documentVersionId: number; orgId: number; spaceId: number },
+    version: {
+      documentId: number;
+      documentVersionId: number;
+      orgId: number;
+      namespaceId: number;
+      /** @deprecated use namespaceId */
+      spaceId?: number;
+    },
     sheets: ParsedSheet[],
   ): Promise<ExcelImportedSheet[]>;
 }

@@ -77,7 +77,7 @@ export class PipelineOrchestrator {
       const created = await this.deps.repository.createRun(trx, {
         publicId: runPublicId,
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         documentId: input.documentId,
         documentVersionId: input.versionId,
         profileId: profile.id,
@@ -98,7 +98,7 @@ export class PipelineOrchestrator {
         document_version_id: String(input.versionId),
         profile_id: String(profile.id),
         profile_version: profile.version,
-      }, created.orgId, created.spaceId);
+      }, created.orgId, created.namespaceId);
       await this.appendStepRequested(trx, created, first);
       return created;
     });
@@ -143,7 +143,7 @@ export class PipelineOrchestrator {
         await this.appendEvent(trx, "pipeline.run.completed", "pipeline_run", run.id, total + 1, {
           run_id: String(run.id),
           document_version_id: String(run.documentVersionId),
-        }, run.orgId, run.spaceId);
+        }, run.orgId, run.namespaceId);
         return;
       }
       const next = steps.find((step) => step.stepNo === nextNo);
@@ -192,12 +192,12 @@ export class PipelineOrchestrator {
       await this.appendEvent(trx, "pipeline.run.failed", "pipeline_run", run.id, run.profileVersion + 1, {
         run_id: String(run.id),
         error: input.error,
-      }, run.orgId, run.spaceId);
+      }, run.orgId, run.namespaceId);
     });
   }
 
   private async resolveProfile(input: PipelineStartInput): Promise<ProcessingProfile> {
-    const existing = await this.deps.repository.findDefaultProfile(input.spaceId, input.contentKind);
+    const existing = await this.deps.repository.findDefaultProfile(input.namespaceId, input.contentKind);
     if (existing !== undefined) {
       return existing;
     }
@@ -208,7 +208,7 @@ export class PipelineOrchestrator {
         this.deps.repository.insertProfile(trx, {
           publicId: createId(),
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           name: "default",
           version: 1,
           contentKind: input.contentKind,
@@ -219,7 +219,7 @@ export class PipelineOrchestrator {
       );
     } catch (error) {
       if (isUniqueViolation(error)) {
-        const raced = await this.deps.repository.findDefaultProfile(input.spaceId, input.contentKind);
+        const raced = await this.deps.repository.findDefaultProfile(input.namespaceId, input.contentKind);
         if (raced !== undefined) {
           return raced;
         }
@@ -272,7 +272,7 @@ export class PipelineOrchestrator {
       plugin_version: step.pluginVersion,
       config: step.config ?? {},
       inputs: step.input ?? {},
-    }, run.orgId, run.spaceId);
+    }, run.orgId, run.namespaceId);
   }
 
   private async appendEvent(
@@ -283,7 +283,7 @@ export class PipelineOrchestrator {
     aggregateVersion: number,
     payload: Record<string, unknown>,
     orgId: number,
-    spaceId: number,
+    namespaceId: number,
   ): Promise<void> {
     const event: EventEnvelope = {
       event_id: createId(),
@@ -293,7 +293,8 @@ export class PipelineOrchestrator {
       aggregate_id: String(aggregateId),
       aggregate_version: aggregateVersion,
       org_id: String(orgId),
-      space_id: String(spaceId),
+      namespace_id: String(namespaceId),
+      space_id: String(namespaceId),
       occurred_at: this.now().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
       payload,

@@ -15,6 +15,7 @@ interface JobRow {
   public_id: string;
   org_id: string;
   space_id: string;
+  namespace_id: string | null;
   queue: string;
   job_type: string;
   payload: unknown;
@@ -59,12 +60,14 @@ export class PostgresJobQueue implements JobQueue {
 
   async submit(input: SubmitJobInput): Promise<SubmitJobResult> {
     const idempotencyKey = input.idempotencyKey ?? "";
+    const namespaceId = input.namespaceId ?? input.spaceId ?? 0;
+    const spaceId = input.spaceId ?? input.namespaceId ?? 0;
     const result = await sql<JobRow>`
       insert into jobs (
-        public_id, org_id, space_id, queue, job_type, payload, priority,
+        public_id, org_id, space_id, namespace_id, queue, job_type, payload, priority,
         idempotency_key, max_attempts, available_at, trace_id, created_by
       ) values (
-        ${createId()}, ${input.orgId ?? 0}, ${input.spaceId ?? 0}, ${input.queue},
+        ${createId()}, ${input.orgId ?? 0}, ${spaceId}, ${namespaceId}, ${input.queue},
         ${input.jobType}, ${JSON.stringify(input.payload ?? {})}::jsonb,
         ${input.priority ?? 0}, ${idempotencyKey}, ${input.maxAttempts ?? 5},
         ${input.availableAt === undefined ? sql`now()` : input.availableAt},
@@ -198,7 +201,8 @@ function toJob(row: JobRow): Job {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id ?? row.space_id),
+    spaceId: Number(row.space_id ?? row.namespace_id),
     queue: row.queue,
     jobType: row.job_type,
     payload: row.payload,

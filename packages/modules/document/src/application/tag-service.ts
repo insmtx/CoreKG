@@ -21,7 +21,7 @@ function nameOf(raw: unknown): string {
   return name;
 }
 
-/** The unique (org, name) indexes are the source of truth for duplicates. */
+/** The unique (namespace, name) indexes are the source of truth for duplicates. */
 function translate(error: unknown): never {
   if (
     typeof error === "object" &&
@@ -43,23 +43,33 @@ export class TagService {
     return this.repository.listGroups(input);
   }
 
-  countGroups(orgId: number, name?: string): Promise<number> {
-    return this.repository.countGroups(orgId, name);
+  countGroups(orgId: number, namespaceId: number, name?: string): Promise<number> {
+    return this.repository.countGroups(orgId, namespaceId, name);
   }
 
-  async createGroup(orgId: number, createdBy: number, name: unknown): Promise<TagGroup> {
+  async createGroup(
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    name: unknown,
+  ): Promise<TagGroup> {
     try {
-      return await this.repository.createGroup(orgId, createdBy, nameOf(name));
+      return await this.repository.createGroup(orgId, namespaceId, createdBy, nameOf(name));
     } catch (error) {
       return translate(error);
     }
   }
 
-  async renameGroup(orgId: number, publicId: string, name: unknown): Promise<TagGroup> {
-    const group = await this.groupOf(orgId, publicId);
+  async renameGroup(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+    name: unknown,
+  ): Promise<TagGroup> {
+    const group = await this.groupOf(orgId, namespaceId, publicId);
     const renamed = nameOf(name);
     try {
-      if (!(await this.repository.renameGroup(orgId, group.id, renamed))) {
+      if (!(await this.repository.renameGroup(orgId, namespaceId, group.id, renamed))) {
         throw notFound("tag_group_not_found");
       }
     } catch (error) {
@@ -68,36 +78,43 @@ export class TagService {
     return { ...group, name: renamed };
   }
 
-  async deleteGroup(orgId: number, publicId: string): Promise<void> {
-    const group = await this.groupOf(orgId, publicId);
-    if (!(await this.repository.deleteGroup(orgId, group.id))) {
+  async deleteGroup(orgId: number, namespaceId: number, publicId: string): Promise<void> {
+    const group = await this.groupOf(orgId, namespaceId, publicId);
+    if (!(await this.repository.deleteGroup(orgId, namespaceId, group.id))) {
       throw notFound("tag_group_not_found");
     }
   }
 
-  getGroup(orgId: number, publicId: string): Promise<TagGroup> {
-    return this.groupOf(orgId, publicId);
+  getGroup(orgId: number, namespaceId: number, publicId: string): Promise<TagGroup> {
+    return this.groupOf(orgId, namespaceId, publicId);
   }
 
   listTags(input: ListTagsInput): Promise<TagWithGroup[]> {
     return this.repository.listTags(input);
   }
 
-  countTags(orgId: number, name?: string, groupId?: number): Promise<number> {
-    return this.repository.countTags(orgId, name, groupId);
+  countTags(
+    orgId: number,
+    namespaceId: number,
+    name?: string,
+    groupId?: number,
+  ): Promise<number> {
+    return this.repository.countTags(orgId, namespaceId, name, groupId);
   }
 
   async createTag(input: {
     orgId: number;
+    namespaceId: number;
     createdBy: number;
     groupPublicId: string;
     name: unknown;
   }): Promise<TagWithGroup> {
-    const group = await this.groupOf(input.orgId, input.groupPublicId);
+    const group = await this.groupOf(input.orgId, input.namespaceId, input.groupPublicId);
     let tag: Tag;
     try {
       tag = await this.repository.createTag(
         input.orgId,
+        input.namespaceId,
         input.createdBy,
         group.id,
         nameOf(input.name),
@@ -114,15 +131,21 @@ export class TagService {
 
   async updateTag(input: {
     orgId: number;
+    namespaceId: number;
     publicId: string;
     name: unknown;
     groupPublicId: string;
   }): Promise<TagWithGroup> {
-    const tag = await this.tagOf(input.orgId, input.publicId);
-    const group = await this.groupOf(input.orgId, input.groupPublicId);
+    const tag = await this.tagOf(input.orgId, input.namespaceId, input.publicId);
+    const group = await this.groupOf(input.orgId, input.namespaceId, input.groupPublicId);
     const name = nameOf(input.name);
     try {
-      if (!(await this.repository.updateTag(input.orgId, tag.id, { name, groupId: group.id }))) {
+      if (
+        !(await this.repository.updateTag(input.orgId, input.namespaceId, tag.id, {
+          name,
+          groupId: group.id,
+        }))
+      ) {
         throw notFound("tag_not_found");
       }
     } catch (error) {
@@ -137,20 +160,21 @@ export class TagService {
     };
   }
 
-  async deleteTag(orgId: number, publicId: string): Promise<void> {
-    const tag = await this.tagOf(orgId, publicId);
-    if (!(await this.repository.deleteTag(orgId, tag.id))) {
+  async deleteTag(orgId: number, namespaceId: number, publicId: string): Promise<void> {
+    const tag = await this.tagOf(orgId, namespaceId, publicId);
+    if (!(await this.repository.deleteTag(orgId, namespaceId, tag.id))) {
       throw notFound("tag_not_found");
     }
   }
 
-  tree(orgId: number): Promise<TagTreeNode[]> {
-    return this.repository.tree(orgId);
+  tree(orgId: number, namespaceId: number): Promise<TagTreeNode[]> {
+    return this.repository.tree(orgId, namespaceId);
   }
 
-  /** Replaces the whole tag set of one document. */
+  /** Replaces the whole tag set of one document; tags must belong to its namespace. */
   async setDocumentTags(input: {
     orgId: number;
+    namespaceId: number;
     documentId: number;
     tagPublicIds: string[];
   }): Promise<Tag[]> {
@@ -158,7 +182,11 @@ export class TagService {
     if (unique.length > MAX_TAGS_PER_DOCUMENT) {
       throw invalid("too_many_tags");
     }
-    const tags = await this.repository.resolveTagIds(input.orgId, unique);
+    const tags = await this.repository.resolveTagIds(
+      input.orgId,
+      input.namespaceId,
+      unique,
+    );
     if (tags.length !== unique.length) {
       throw invalid("tag_not_found");
     }
@@ -166,6 +194,7 @@ export class TagService {
       this.repository.replaceDocumentTags(
         trx,
         input.orgId,
+        input.namespaceId,
         input.documentId,
         tags.map((tag) => tag.id),
       ),
@@ -177,16 +206,24 @@ export class TagService {
     return this.repository.tagsOfDocuments(orgId, documentIds);
   }
 
-  private async groupOf(orgId: number, publicId: string): Promise<TagGroup> {
-    const group = await this.repository.findGroup(orgId, publicId);
+  private async groupOf(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+  ): Promise<TagGroup> {
+    const group = await this.repository.findGroup(orgId, namespaceId, publicId);
     if (group === undefined) {
       throw notFound("tag_group_not_found");
     }
     return group;
   }
 
-  private async tagOf(orgId: number, publicId: string): Promise<Tag> {
-    const tag = await this.repository.findTag(orgId, publicId);
+  private async tagOf(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+  ): Promise<Tag> {
+    const tag = await this.repository.findTag(orgId, namespaceId, publicId);
     if (tag === undefined) {
       throw notFound("tag_not_found");
     }

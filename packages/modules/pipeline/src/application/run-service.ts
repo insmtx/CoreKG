@@ -6,8 +6,8 @@ const NOT_FOUND = (): AppError => new AppError("not_found", 404, "run_not_found"
 export class RunService {
   constructor(private readonly repository: Pick<PipelineRepository, "findRunByPublicId" | "findSteps">) {}
 
-  async get(spaceId: number, publicId: string) {
-    const run = await this.repository.findRunByPublicId(spaceId, publicId);
+  async get(namespaceId: number, publicId: string) {
+    const run = await this.repository.findRunByPublicId(namespaceId, publicId);
     if (run === undefined) {
       throw NOT_FOUND();
     }

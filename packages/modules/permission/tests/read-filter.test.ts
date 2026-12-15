@@ -43,7 +43,7 @@ describe("read filter sql", () => {
 });
 
 const entity = (id: number, spaceId: number, visibility: string, orgId = 100) =>
-  sql`(${id}::bigint, ${orgId}::bigint, ${spaceId}::bigint, ${visibility}::text)`;
+  sql`(${id}::bigint, ${orgId}::bigint, ${spaceId}::bigint, ${spaceId}::bigint, ${visibility}::text)`;
 
 describeDb("read filter semantics", () => {
   const db = useTestDb();
@@ -97,7 +97,7 @@ describeDb("read filter semantics", () => {
         ${entity(5, 200, "restricted")},
         ${entity(6, 200, "restricted")},
         ${entity(7, 201, "space")}
-      ) as e(id, org_id, space_id, visibility)
+      ) as e(id, org_id, space_id, namespace_id, visibility)
       order by e.id
     `.execute(db());
     return new Map(result.rows.map((row) => [Number(row.id), row.ok]));

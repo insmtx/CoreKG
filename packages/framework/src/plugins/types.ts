@@ -17,6 +17,8 @@ export interface StepRequest {
   stepId: string;
   stepNo: number;
   orgId: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   kind: PluginKind;
   plugin: string;

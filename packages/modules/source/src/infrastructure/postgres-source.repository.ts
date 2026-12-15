@@ -19,6 +19,7 @@ interface SourceRow {
   id: string;
   public_id: string;
   org_id: string;
+  namespace_id: string | null;
   space_id: string;
   source_type: SourceType;
   name: string;
@@ -35,7 +36,8 @@ const sourceOf = (row: SourceRow): Source => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
-  spaceId: Number(row.space_id),
+  namespaceId: Number(row.namespace_id ?? row.space_id),
+  spaceId: Number(row.space_id ?? row.namespace_id),
   sourceType: row.source_type,
   name: row.name,
   config: row.config,
@@ -51,6 +53,7 @@ interface RecordRow {
   id: string;
   public_id: string;
   org_id: string;
+  namespace_id: string | null;
   space_id: string;
   source_id: string;
   job_id: string;
@@ -71,7 +74,8 @@ const recordOf = (row: RecordRow): SyncRecord => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
-  spaceId: Number(row.space_id),
+  namespaceId: Number(row.namespace_id ?? row.space_id),
+  spaceId: Number(row.space_id ?? row.namespace_id),
   sourceId: Number(row.source_id),
   jobId: Number(row.job_id),
   mode: row.mode,
@@ -123,12 +127,12 @@ export class PostgresSourceRepository implements SourceRepository {
     try {
       const result = await sql<SourceRow>`
         insert into sources (
-          public_id, org_id, space_id, source_type, name, config,
+          public_id, org_id, space_id, namespace_id, source_type, name, config,
           sync_mode, schedule_cron, created_by
         ) values (
-          ${input.publicId}, ${input.orgId}, ${input.spaceId}, ${input.sourceType},
-          ${input.name}, ${JSON.stringify(input.config)}::jsonb, ${input.syncMode},
-          ${input.scheduleCron}, ${input.createdBy}
+          ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+          ${input.sourceType}, ${input.name}, ${JSON.stringify(input.config)}::jsonb,
+          ${input.syncMode}, ${input.scheduleCron}, ${input.createdBy}
         )
         returning *
       `.execute(this.db);
@@ -153,10 +157,10 @@ export class PostgresSourceRepository implements SourceRepository {
     return result.rows[0] === undefined ? undefined : sourceOf(result.rows[0]);
   }
 
-  async list(spaceId: number): Promise<Source[]> {
+  async list(namespaceId: number): Promise<Source[]> {
     const result = await sql<SourceRow>`
       select * from sources
-      where space_id = ${spaceId} and status <> 'deleted'
+      where coalesce(namespace_id, space_id) = ${namespaceId} and status <> 'deleted'
       order by id desc
     `.execute(this.db);
     return result.rows.map(sourceOf);
@@ -204,7 +208,7 @@ export class PostgresSourceRepository implements SourceRepository {
   async createSyncRecord(input: {
     publicId: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     sourceId: number;
     mode: string;
     cursorBefore: unknown;
@@ -212,10 +216,11 @@ export class PostgresSourceRepository implements SourceRepository {
     try {
       const result = await sql<RecordRow>`
         insert into sync_records (
-          public_id, org_id, space_id, source_id, mode, cursor_before
+          public_id, org_id, space_id, namespace_id, source_id, mode, cursor_before
         ) values (
-          ${input.publicId}, ${input.orgId}, ${input.spaceId}, ${input.sourceId},
-          ${input.mode}, ${JSON.stringify(input.cursorBefore ?? {})}::jsonb
+          ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+          ${input.sourceId}, ${input.mode},
+          ${JSON.stringify(input.cursorBefore ?? {})}::jsonb
         )
         returning *
       `.execute(this.db);
@@ -313,7 +318,7 @@ export class PostgresSourceRepository implements SourceRepository {
   async insertVersion(input: {
     publicId: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     sourceId: number;
     externalId: string;
     externalRevision: string;
@@ -325,13 +330,14 @@ export class PostgresSourceRepository implements SourceRepository {
   }): Promise<SourceVersion> {
     const result = await sql<VersionRow>`
       insert into source_versions (
-        public_id, org_id, space_id, source_id, external_id, external_revision,
-        content_hash, mime_type, storage_uri, document_id, document_version_id
+        public_id, org_id, space_id, namespace_id, source_id, external_id,
+        external_revision, content_hash, mime_type, storage_uri, document_id,
+        document_version_id
       ) values (
-        ${input.publicId}, ${input.orgId}, ${input.spaceId}, ${input.sourceId},
-        ${input.externalId}, ${input.externalRevision}, ${input.contentHash},
-        ${input.mimeType}, ${input.storageUri}, ${input.documentId},
-        ${input.documentVersionId}
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+        ${input.sourceId}, ${input.externalId}, ${input.externalRevision},
+        ${input.contentHash}, ${input.mimeType}, ${input.storageUri},
+        ${input.documentId}, ${input.documentVersionId}
       )
       on conflict (source_id, external_id, content_hash) do update
         set external_revision = excluded.external_revision

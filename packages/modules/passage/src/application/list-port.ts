@@ -17,7 +17,9 @@ export interface PassageListPort {
   /** Read-only listing for the `/v3/documents/:id/passages` route. */
   listByVersion(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
     versionId: number;
     cursor?: string;
     limit: number;

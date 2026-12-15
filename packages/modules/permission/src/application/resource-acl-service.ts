@@ -13,9 +13,11 @@ export class ResourceAclService {
   constructor(private readonly repo: PermissionRepository) {}
 
   async read(target: ResourceAclTarget): Promise<ResourceAcl> {
+    const namespaceId = target.namespaceId ?? target.spaceId ?? 0;
+    const normalized = { ...target, namespaceId, spaceId: namespaceId };
     const [scope, state] = await Promise.all([
-      this.repo.getSpaceScope(target.orgId, target.spaceId),
-      this.repo.listResourceAcl(target),
+      this.repo.getSpaceScope(target.orgId, namespaceId),
+      this.repo.listResourceAcl(normalized),
     ]);
     return { scope, ...state };
   }
@@ -23,7 +25,12 @@ export class ResourceAclService {
   async replaceBans(
     input: ResourceAclTarget & { actorId: Id; bans: Id[] },
   ): Promise<ResourceAcl> {
-    await this.repo.replaceResourceBans(input);
+    const namespaceId = input.namespaceId ?? input.spaceId ?? 0;
+    await this.repo.replaceResourceBans({
+      ...input,
+      namespaceId,
+      spaceId: namespaceId,
+    });
     return this.read(input);
   }
 }

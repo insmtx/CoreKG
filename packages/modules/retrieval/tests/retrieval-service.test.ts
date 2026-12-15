@@ -11,6 +11,7 @@ const hit = (chunkId: number, passageId: number, overrides: Partial<PassageHit> 
   documentPublicId: `D${passageId}`,
   documentVersionId: passageId,
   documentVersionPublicId: `V${passageId}`,
+  namespaceId: 1,
   spaceId: 1,
   content: `content ${passageId}`,
   contentType: "text",

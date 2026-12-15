@@ -29,7 +29,9 @@ export interface ProfileAuthorizerLike {
     action: AclAction;
     resourceType: ResourceType;
     resourceId: number;
-    spaceId: number;
+    namespaceId?: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -107,56 +109,61 @@ function profileDto(profile: ProcessingProfile) {
 export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
 
-  const spaceIdOf = async (request: FastifyRequest, raw: unknown): Promise<number> => {
+  const namespaceIdOf = async (request: FastifyRequest, raw: unknown): Promise<number> => {
     const publicId = typeof raw === "string" && raw !== "" ? raw : undefined;
     if (publicId === undefined) {
-      throw invalid("space_id_required");
+      throw invalid("namespace_id_required");
     }
-    const [spaceId] = await deps.spaces.resolve(principalOf(request).orgId, [publicId]);
-    if (spaceId === undefined) {
-      throw new AppError("not_found", 404, "space_not_found");
+    const [namespaceId] = await deps.spaces.resolve(principalOf(request).orgId, [publicId]);
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
     }
-    return spaceId;
+    return namespaceId;
   };
+
+  const namespaceField = (value: Record<string, unknown>): unknown =>
+    value.namespace_id ?? value.space_id;
 
   const authorize = async (
     request: FastifyRequest,
     action: AclAction,
-    spaceId: number,
+    namespaceId: number,
   ): Promise<void> => {
     await deps.authorizer.require({
       principal: principalOf(request),
       action,
       resourceType: "space",
-      resourceId: spaceId,
-      spaceId,
+      resourceId: namespaceId,
+      namespaceId,
+      spaceId: namespaceId,
     });
   };
 
-  const spacePublicId = async (orgId: number, spaceId: number): Promise<string | null> => {
-    const ids = await deps.spaces.publicIds(orgId, [spaceId]);
-    return ids.get(spaceId) ?? null;
+  const namespacePublicId = async (orgId: number, namespaceId: number): Promise<string | null> => {
+    const ids = await deps.spaces.publicIds(orgId, [namespaceId]);
+    return ids.get(namespaceId) ?? null;
   };
 
-  const withSpace = async (
+  const withNamespace = async (
     request: FastifyRequest,
     profile: ProcessingProfile,
   ) => {
-    const publicSpaceId = await spacePublicId(principalOf(request).orgId, profile.spaceId);
-    return { ...profileDto(profile), space_id: publicSpaceId };
+    const publicId = await namespacePublicId(principalOf(request).orgId, profile.namespaceId);
+    return { ...profileDto(profile), namespace_id: publicId, space_id: publicId };
   };
 
   app.get("/v3/processing-profiles", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const query = objectOf(request.query);
-    const spaceId = await spaceIdOf(request, query.space_id);
-    await authorize(request, "read", spaceId);
-    const items = await deps.service.list(spaceId);
-    const publicSpaceId = await spacePublicId(principal.orgId, spaceId);
+    const namespaceId = await namespaceIdOf(request, namespaceField(query));
+    await authorize(request, "read", namespaceId);
+    const items = await deps.service.list(namespaceId);
+    const publicId = await namespacePublicId(principal.orgId, namespaceId);
     return {
       items: items.map((profile) => ({
         ...profileDto(profile),
-        space_id: publicSpaceId,
+        namespace_id: publicId,
+        space_id: publicId,
       })),
     };
   });
@@ -164,15 +171,15 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
   app.post("/v3/processing-profiles", { preHandler: authenticate }, async (request, reply) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const spaceId = await spaceIdOf(request, body.space_id);
-    await authorize(request, "write", spaceId);
+    const namespaceId = await namespaceIdOf(request, namespaceField(body));
+    await authorize(request, "write", namespaceId);
     const name = stringField(body, "name");
     if (name === undefined) {
       throw invalid("name_required");
     }
     const profile = await deps.service.create({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId,
       actorId: principal.userId,
       name,
       contentKind: contentKindOf(body.content_kind),
@@ -181,16 +188,16 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
         ? {}
         : { corpusGovernance: body.corpus_governance }),
     });
-    return reply.status(201).send(await withSpace(request, profile));
+    return reply.status(201).send(await withNamespace(request, profile));
   });
 
   app.get("/v3/processing-profiles/:id", { preHandler: authenticate }, async (request) => {
     const { id } = request.params as { id: string };
     const query = objectOf(request.query);
-    const spaceId = await spaceIdOf(request, query.space_id);
-    await authorize(request, "read", spaceId);
-    const profile = await deps.service.get(spaceId, id);
-    return withSpace(request, profile);
+    const namespaceId = await namespaceIdOf(request, namespaceField(query));
+    await authorize(request, "read", namespaceId);
+    const profile = await deps.service.get(namespaceId, id);
+    return withNamespace(request, profile);
   });
 
   app.put("/v3/processing-profiles/:id", { preHandler: authenticate }, async (request) => {
@@ -198,11 +205,11 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
     const { id } = request.params as { id: string };
     const body = objectOf(request.body);
     const query = objectOf(request.query);
-    const spaceId = await spaceIdOf(request, body.space_id ?? query.space_id);
-    await authorize(request, "write", spaceId);
+    const namespaceId = await namespaceIdOf(request, namespaceField(body) ?? namespaceField(query));
+    await authorize(request, "write", namespaceId);
     const profile = await deps.service.createVersion({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId,
       actorId: principal.userId,
       publicId: id,
       stages: stagesOf(body.stages),
@@ -210,7 +217,7 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
         ? {}
         : { corpusGovernance: body.corpus_governance }),
     });
-    return withSpace(request, profile);
+    return withNamespace(request, profile);
   });
 
   app.post(
@@ -221,14 +228,14 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
       const { id } = request.params as { id: string };
       const body = objectOf(request.body);
       const query = objectOf(request.query);
-      const spaceId = await spaceIdOf(request, body.space_id ?? query.space_id);
-      await authorize(request, "write", spaceId);
+      const namespaceId = await namespaceIdOf(request, namespaceField(body) ?? namespaceField(query));
+      await authorize(request, "write", namespaceId);
       const profile = await deps.service.activate({
         orgId: principal.orgId,
-        spaceId,
+        namespaceId,
         publicId: id,
       });
-      return withSpace(request, profile);
+      return withNamespace(request, profile);
     },
   );
 }

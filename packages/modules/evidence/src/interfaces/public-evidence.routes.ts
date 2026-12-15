@@ -18,7 +18,7 @@ export interface PublicEvidenceRouteDeps {
   service: EvidenceService;
   authenticator: EvidenceAuthenticator;
   /** A caller without read access gets the same 404 as a missing evidence. */
-  canReadSpace(caller: EvidenceCaller, spaceId: number): Promise<boolean>;
+  canReadSpace(caller: EvidenceCaller, namespaceId: number): Promise<boolean>;
 }
 
 const NOT_FOUND = (): AppError => new AppError("evidence_not_found", 404, "evidence_not_found");
@@ -34,7 +34,7 @@ export function registerPublicEvidenceRoutes(
     const caller = principalOf(request);
     const { public_id: publicId } = request.params as { public_id: string };
     const evidence = await deps.service.get(caller.orgId, publicId);
-    if (!(await deps.canReadSpace(caller, evidence.spaceId))) {
+    if (!(await deps.canReadSpace(caller, evidence.namespaceId))) {
       throw NOT_FOUND();
     }
     return evidenceDto(evidence);

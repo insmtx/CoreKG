@@ -50,7 +50,7 @@ export interface SourceVersion {
 export interface CreateSourceInput {
   publicId: string;
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   sourceType: SourceType;
   name: string;
   config: unknown;
@@ -71,7 +71,7 @@ export interface SourceRepository {
   create(input: CreateSourceInput): Promise<Source>;
   findById(id: number): Promise<Source | undefined>;
   findByPublicId(orgId: number, publicId: string): Promise<Source | undefined>;
-  list(spaceId: number): Promise<Source[]>;
+  list(namespaceId: number): Promise<Source[]>;
   update(id: number, input: UpdateSourceInput): Promise<Source | undefined>;
   softDelete(id: number): Promise<void>;
   setSyncState(
@@ -83,7 +83,7 @@ export interface SourceRepository {
   createSyncRecord(input: {
     publicId: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     sourceId: number;
     mode: string;
     cursorBefore: unknown;
@@ -116,7 +116,7 @@ export interface SourceRepository {
   insertVersion(input: {
     publicId: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     sourceId: number;
     externalId: string;
     externalRevision: string;
@@ -135,7 +135,7 @@ export interface SourceRepository {
 export interface DocumentIngestPort {
   create(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     sourceId: number;
     title: string;
     fileName: string;
@@ -145,14 +145,14 @@ export interface DocumentIngestPort {
   }): Promise<IngestResult>;
   addVersion(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     documentPublicId: string;
     fileName: string;
     mimeType: string;
     body: Buffer;
     actorId: number;
   }): Promise<IngestResult>;
-  delete(input: { orgId: number; spaceId: number; publicId: string }): Promise<void>;
+  delete(input: { orgId: number; namespaceId: number; publicId: string }): Promise<void>;
 }
 
 export interface IngestResult {
@@ -169,7 +169,7 @@ export interface SyncJobQueue {
     queue: string;
     jobType: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     idempotencyKey: string;
     payload: unknown;
     maxAttempts: number;

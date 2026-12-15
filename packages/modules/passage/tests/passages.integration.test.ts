@@ -83,6 +83,7 @@ describe.skipIf(!url)("GET /v3/documents/:id/passages", () => {
       id: documentId,
       publicId: "doc1",
       orgId,
+      namespaceId: spaceId,
       spaceId,
       currentVersionId: versionId,
     } as Document;

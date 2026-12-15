@@ -38,7 +38,7 @@ export class DocumentService {
 
   async create(input: CreateDocumentInput): Promise<CreateDocumentResult> {
     const existingNode = await this.deps.repository.findNodeByName(
-      input.spaceId,
+      input.namespaceId,
       input.parentId,
       input.title,
     );
@@ -57,7 +57,7 @@ export class DocumentService {
     const contentHash = sha256(input.body);
     const key = storageKeyOf({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       documentKey: publicId,
       versionNo: 1,
       fileName: input.fileName,
@@ -73,7 +73,7 @@ export class DocumentService {
         const document = await this.deps.repository.createDocument(trx, {
           publicId,
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           sourceId: input.sourceId ?? null,
           title: input.title,
           mimeType: input.mimeType,
@@ -81,7 +81,7 @@ export class DocumentService {
         const version = await this.deps.repository.createVersion(trx, {
           publicId: createId(),
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           documentId: document.id,
           versionNo: 1,
           contentHash,
@@ -92,7 +92,7 @@ export class DocumentService {
         await this.deps.repository.createNode(trx, {
           publicId: createId(),
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           documentId: document.id,
           parentId: input.parentId,
           name: input.title,
@@ -100,7 +100,7 @@ export class DocumentService {
         });
         await writeAuditLog(trx, {
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           actorId: input.actorId,
           action: "document.upload",
           resourceType: "document",
@@ -120,7 +120,7 @@ export class DocumentService {
       // A concurrent first upload of the same name won the unique node index.
       if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
         const raced = await this.deps.repository.findNodeByName(
-          input.spaceId,
+          input.namespaceId,
           input.parentId,
           input.title,
         );
@@ -137,13 +137,13 @@ export class DocumentService {
 
   async addVersion(
     orgId: number,
-    spaceId: number,
+    namespaceId: number,
     documentPublicId: string,
     input: VersionUpload,
   ): Promise<CreateDocumentResult> {
     const document = await this.deps.repository.findDocumentAnyStatus(
       orgId,
-      spaceId,
+      namespaceId,
       documentPublicId,
     );
     if (document === undefined) {
@@ -169,7 +169,7 @@ export class DocumentService {
     const versionNo = nextVersionNo(versions.map((version) => version.versionNo));
     const key = storageKeyOf({
       orgId: document.orgId,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
       documentKey: document.publicId,
       versionNo,
       fileName: input.fileName,
@@ -185,7 +185,7 @@ export class DocumentService {
         const version = await this.deps.repository.createVersion(trx, {
           publicId: createId(),
           orgId: document.orgId,
-          spaceId: document.spaceId,
+          namespaceId: document.namespaceId,
           documentId: document.id,
           versionNo,
           contentHash,
@@ -195,7 +195,7 @@ export class DocumentService {
         });
         await writeAuditLog(trx, {
           orgId: document.orgId,
-          spaceId: document.spaceId,
+          namespaceId: document.namespaceId,
           actorId: input.actorId,
           action: "document.version_created",
           resourceType: "document",
@@ -271,13 +271,13 @@ export class DocumentService {
 
   async resolveParentId(
     orgId: number,
-    spaceId: number,
+    namespaceId: number,
     parentPublicId?: string | undefined,
   ): Promise<number | null> {
     if (parentPublicId === undefined || parentPublicId === "") {
       return null;
     }
-    const parent = await this.deps.repository.findNode(orgId, spaceId, parentPublicId);
+    const parent = await this.deps.repository.findNode(orgId, namespaceId, parentPublicId);
     if (parent === undefined || !parent.isDir) {
       throw NOT_FOUND();
     }
@@ -302,20 +302,20 @@ export class DocumentService {
     );
   }
 
-  async get(orgId: number, spaceId: number, publicId: string): Promise<Document> {
-    const document = await this.deps.repository.findDocumentAnyStatus(orgId, spaceId, publicId);
+  async get(orgId: number, namespaceId: number, publicId: string): Promise<Document> {
+    const document = await this.deps.repository.findDocumentAnyStatus(orgId, namespaceId, publicId);
     if (document === undefined || document.status !== "active") {
       throw NOT_FOUND();
     }
     return document;
   }
 
-  async list(spaceId: number, filter: ListDocumentsFilter): Promise<Document[]> {
-    return this.deps.repository.listDocuments(spaceId, filter);
+  async list(namespaceId: number, filter: ListDocumentsFilter): Promise<Document[]> {
+    return this.deps.repository.listDocuments(namespaceId, filter);
   }
 
-  async versions(orgId: number, spaceId: number, publicId: string): Promise<DocumentVersion[]> {
-    const document = await this.get(orgId, spaceId, publicId);
+  async versions(orgId: number, namespaceId: number, publicId: string): Promise<DocumentVersion[]> {
+    const document = await this.get(orgId, namespaceId, publicId);
     return this.deps.repository.listVersions(document.id);
   }
 
@@ -334,19 +334,19 @@ export class DocumentService {
 
   async switchCurrent(
     orgId: number,
-    spaceId: number,
+    namespaceId: number,
     actorId: number,
     documentPublicId: string,
     versionNo: number,
   ): Promise<{ document: Document; previousVersionId: number | null }> {
-    const document = await this.get(orgId, spaceId, documentPublicId);
+    const document = await this.get(orgId, namespaceId, documentPublicId);
     const version = await this.deps.repository.findVersionByNo(document.id, versionNo);
     if (version === undefined) {
       throw NOT_FOUND();
     }
     const { previousVersionId } = await this.switchCurrentVersion({
       orgId,
-      spaceId,
+      namespaceId,
       actorId,
       documentId: document.id,
       versionId: version.id,
@@ -361,7 +361,7 @@ export class DocumentService {
    */
   async switchCurrentVersion(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     documentId: number;
     versionId: number;
@@ -371,7 +371,7 @@ export class DocumentService {
     if (
       document === undefined ||
       document.orgId !== input.orgId ||
-      document.spaceId !== input.spaceId
+      document.namespaceId !== input.namespaceId
     ) {
       throw NOT_FOUND();
     }
@@ -390,7 +390,7 @@ export class DocumentService {
       );
       await writeAuditLog(trx, {
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         actorId: input.actorId,
         action: "version.switch",
         resourceType: "document",
@@ -412,11 +412,11 @@ export class DocumentService {
 
   async softDelete(
     orgId: number,
-    spaceId: number,
+    namespaceId: number,
     actorId: number,
     publicId: string,
   ): Promise<void> {
-    const document = await this.deps.repository.findDocumentAnyStatus(orgId, spaceId, publicId);
+    const document = await this.deps.repository.findDocumentAnyStatus(orgId, namespaceId, publicId);
     if (document === undefined) {
       throw NOT_FOUND();
     }
@@ -428,7 +428,7 @@ export class DocumentService {
       const invalidated = await this.deps.repository.invalidateEvidences(trx, document.id);
       await writeAuditLog(trx, {
         orgId,
-        spaceId,
+        namespaceId,
         actorId,
         action: "document.delete",
         resourceType: "document",
@@ -444,7 +444,7 @@ export class DocumentService {
 
   async purge(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     publicId: string;
     reason?: string;
@@ -452,7 +452,7 @@ export class DocumentService {
   }): Promise<void> {
     const document = await this.deps.repository.findDocumentAnyStatus(
       input.orgId,
-      input.spaceId,
+      input.namespaceId,
       input.publicId,
     );
     if (document === undefined) {
@@ -472,7 +472,7 @@ export class DocumentService {
     await withTransaction(this.deps.db, async (trx) => {
       await writeAuditLog(trx, {
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         actorId: input.actorId,
         action: "document.purge",
         resourceType: "document",
@@ -491,23 +491,23 @@ export class DocumentService {
 
   async tree(
     orgId: number,
-    spaceId: number,
+    namespaceId: number,
     parentPublicId?: string,
   ): Promise<DocumentTreeNode[]> {
     let parentId: number | null = null;
     if (parentPublicId !== undefined && parentPublicId !== "") {
-      const parent = await this.deps.repository.findNode(orgId, spaceId, parentPublicId);
+      const parent = await this.deps.repository.findNode(orgId, namespaceId, parentPublicId);
       if (parent === undefined || !parent.isDir) {
         throw NOT_FOUND();
       }
       parentId = parent.id;
     }
-    return this.deps.repository.tree(spaceId, parentId);
+    return this.deps.repository.tree(namespaceId, parentId);
   }
 
   async createNode(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     parentPublicId?: string;
     name: string;
@@ -518,7 +518,7 @@ export class DocumentService {
     if (input.parentPublicId !== undefined && input.parentPublicId !== "") {
       const parent = await this.deps.repository.findNode(
         input.orgId,
-        input.spaceId,
+        input.namespaceId,
         input.parentPublicId,
       );
       if (parent === undefined || !parent.isDir) {
@@ -531,7 +531,7 @@ export class DocumentService {
         const node = await this.deps.repository.createNode(trx, {
           publicId: createId(),
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           documentId: null,
           parentId,
           name: input.name,
@@ -540,7 +540,7 @@ export class DocumentService {
         });
         await writeAuditLog(trx, {
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           actorId: input.actorId,
           action: "node.create",
           resourceType: "document_node",
@@ -559,12 +559,12 @@ export class DocumentService {
 
   async renameNode(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     publicId: string;
     name: string;
   }): Promise<DocumentNode> {
-    const node = await this.deps.repository.findNode(input.orgId, input.spaceId, input.publicId);
+    const node = await this.deps.repository.findNode(input.orgId, input.namespaceId, input.publicId);
     if (node === undefined) {
       throw NOT_FOUND();
     }
@@ -573,7 +573,7 @@ export class DocumentService {
         const updated = await this.deps.repository.renameNode(trx, node.id, input.name);
         await writeAuditLog(trx, {
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           actorId: input.actorId,
           action: "node.rename",
           resourceType: "document_node",
@@ -593,12 +593,12 @@ export class DocumentService {
 
   async moveNode(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     publicId: string;
     parentPublicId?: string | null;
   }): Promise<DocumentNode> {
-    const node = await this.deps.repository.findNode(input.orgId, input.spaceId, input.publicId);
+    const node = await this.deps.repository.findNode(input.orgId, input.namespaceId, input.publicId);
     if (node === undefined) {
       throw NOT_FOUND();
     }
@@ -606,7 +606,7 @@ export class DocumentService {
     if (input.parentPublicId !== undefined && input.parentPublicId !== null) {
       const parent = await this.deps.repository.findNode(
         input.orgId,
-        input.spaceId,
+        input.namespaceId,
         input.parentPublicId,
       );
       if (parent === undefined || !parent.isDir) {
@@ -615,7 +615,7 @@ export class DocumentService {
       parentId = parent.id;
       if (
         parentId === node.id ||
-        (await this.deps.repository.isDescendant(input.spaceId, node.id, parentId))
+        (await this.deps.repository.isDescendant(input.namespaceId, node.id, parentId))
       ) {
         throw CONFLICT("node_cycle");
       }
@@ -625,7 +625,7 @@ export class DocumentService {
         const updated = await this.deps.repository.moveNode(trx, node.id, parentId);
         await writeAuditLog(trx, {
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           actorId: input.actorId,
           action: "node.move",
           resourceType: "document_node",
@@ -645,11 +645,11 @@ export class DocumentService {
 
   async deleteNode(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     publicId: string;
   }): Promise<void> {
-    const node = await this.deps.repository.findNode(input.orgId, input.spaceId, input.publicId);
+    const node = await this.deps.repository.findNode(input.orgId, input.namespaceId, input.publicId);
     if (node === undefined) {
       throw NOT_FOUND();
     }
@@ -657,7 +657,7 @@ export class DocumentService {
       await this.deps.repository.deleteNode(trx, node.id, this.now());
       await writeAuditLog(trx, {
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         actorId: input.actorId,
         action: "node.delete",
         resourceType: "document_node",
@@ -676,7 +676,7 @@ export class DocumentService {
     if (this.deps.pipelineStarter !== undefined) {
       await this.deps.pipelineStarter.start({
         orgId: document.orgId,
-        spaceId: document.spaceId,
+        namespaceId: document.namespaceId,
         documentId: document.id,
         versionId: version.id,
         mimeType: version.mimeType,
@@ -687,7 +687,7 @@ export class DocumentService {
     }
     await this.deps.parseQueue.enqueue({
       orgId: document.orgId,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
       versionId: version.id,
       mimeType: version.mimeType,
       fileName,
@@ -709,7 +709,8 @@ export class DocumentService {
       aggregate_id: String(document.id),
       aggregate_version: aggregateVersion,
       org_id: String(document.orgId),
-      space_id: String(document.spaceId),
+      namespace_id: String(document.namespaceId),
+      space_id: String(document.namespaceId),
       occurred_at: this.now().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
       payload,

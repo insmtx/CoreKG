@@ -7,6 +7,7 @@ interface QaPairRow {
   id: string;
   public_id: string;
   org_id: string;
+  namespace_id: string | null;
   space_id: string;
   parent_id: string | null;
   question: string;
@@ -18,14 +19,15 @@ interface QaPairRow {
 }
 
 const COLUMNS =
-  "id, public_id, org_id, space_id, parent_id, question, answer, source_from, status, created_at, updated_at";
+  "id, public_id, org_id, space_id, namespace_id, parent_id, question, answer, source_from, status, created_at, updated_at";
 
 function pairOf(row: QaPairRow): QaPair {
   return {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id ?? row.space_id),
+    spaceId: Number(row.space_id ?? row.namespace_id),
     parentId: row.parent_id === null ? null : Number(row.parent_id),
     question: row.question,
     answer: row.answer,
@@ -41,12 +43,12 @@ export class PostgresQaPairRepository implements QaPairRepository {
 
   async list(
     orgId: number,
-    spaceId: number,
+    namespaceId: number,
     filter: QaPairListFilter,
   ): Promise<{ items: QaPair[]; total: number }> {
     const keyword = filter.q === undefined ? undefined : `%${filter.q.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
     const where = sql`
-      org_id = ${orgId} and space_id = ${spaceId} and parent_id is null
+      org_id = ${orgId} and coalesce(namespace_id, space_id) = ${namespaceId} and parent_id is null
       ${keyword === undefined ? sql`` : sql`and question ilike ${keyword}`}
     `;
     const rows = await sql<QaPairRow>`
@@ -87,7 +89,7 @@ export class PostgresQaPairRepository implements QaPairRepository {
     input: {
       publicId: string;
       orgId: number;
-      spaceId: number;
+      namespaceId: number;
       parentId: number | null;
       question: string;
       answer: string;
@@ -97,9 +99,9 @@ export class PostgresQaPairRepository implements QaPairRepository {
   ): Promise<QaPair> {
     const rows = await sql<QaPairRow>`
       insert into qa_pairs
-        (public_id, org_id, space_id, parent_id, question, answer, source_from, created_by)
+        (public_id, org_id, space_id, namespace_id, parent_id, question, answer, source_from, created_by)
       values
-        (${input.publicId}, ${input.orgId}, ${input.spaceId}, ${input.parentId},
+        (${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.parentId},
          ${input.question}, ${input.answer}, ${input.sourceFrom}, ${input.createdBy})
       returning ${sql.raw(COLUMNS)}
     `.execute(trx);

@@ -1,17 +1,21 @@
 import type { AclAction, Id, ResourceType } from "@corekg/shared";
 
-/** Caller as seen by the permission module. `spaceIds` are the spaces the caller may reach. */
+/** Caller as seen by the permission module. `namespaceIds` are the namespaces the caller may reach. */
 export interface Subject {
   type: "user" | "service_account" | "api_key";
   id: Id;
   orgId: Id;
+  namespaceIds?: Id[];
+  /** @deprecated use namespaceIds */
   spaceIds: Id[];
 }
 
 export interface ResourceRef {
   type: ResourceType;
   id: Id;
-  spaceId: Id;
+  namespaceId?: Id;
+  /** @deprecated use namespaceId */
+  spaceId?: Id;
 }
 
 export interface Decision {
@@ -22,12 +26,16 @@ export interface Decision {
 }
 
 export interface VisibleSet {
+  namespaceIds?: Id[];
+  /** @deprecated use namespaceIds */
   spaceIds: Id[];
   resourceIds: Id[];
   truncated: boolean;
 }
 
 export interface RoleBinding {
+  namespaceId?: Id;
+  /** @deprecated use namespaceId */
   spaceId: Id;
   roleId: Id;
 }

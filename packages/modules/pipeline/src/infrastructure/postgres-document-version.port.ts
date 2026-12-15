@@ -10,6 +10,7 @@ import type { ContentKind } from "../domain/profile.js";
 interface VersionRow {
   id: string;
   org_id: string;
+  namespace_id: string | null;
   space_id: string;
   document_id: string;
   mime_type: string;
@@ -34,7 +35,7 @@ export class PostgresDocumentVersionPort implements DocumentVersionPort {
 
   async findVersionContext(versionId: number): Promise<VersionContext | undefined> {
     const result = await sql<VersionRow>`
-      select v.id, v.org_id, v.space_id, v.document_id, v.mime_type,
+      select v.id, v.org_id, v.namespace_id, v.space_id, v.document_id, v.mime_type,
              v.content_kind, d.title
       from document_versions v
       join documents d on d.id = v.document_id
@@ -48,7 +49,7 @@ export class PostgresDocumentVersionPort implements DocumentVersionPort {
       versionId: Number(row.id),
       documentId: Number(row.document_id),
       orgId: Number(row.org_id),
-      spaceId: Number(row.space_id),
+      namespaceId: Number(row.namespace_id ?? row.space_id),
       mimeType: row.mime_type,
       fileName: row.title === "" ? "document" : row.title,
       contentKind: row.content_kind,

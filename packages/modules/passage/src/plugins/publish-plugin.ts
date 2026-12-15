@@ -96,7 +96,8 @@ async function appendEvent(
       aggregate_id: step.stepId,
       aggregate_version: 1,
       org_id: String(step.orgId),
-      space_id: String(step.spaceId),
+      namespace_id: String(step.namespaceId ?? step.spaceId),
+      space_id: String(step.spaceId ?? step.namespaceId),
       occurred_at: now().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
       payload: {

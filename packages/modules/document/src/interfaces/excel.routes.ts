@@ -33,14 +33,14 @@ export function registerExcelRoutes(app: AppServer, deps: ExcelRouteDeps): void 
     action: AclAction,
     resourceType: ResourceType,
     resourceId: number,
-    spaceId: number,
+    namespaceId: number,
   ): Promise<void> => {
     await deps.authorizer.require({
       principal: principalOf(request),
       action,
       resourceType,
       resourceId,
-      spaceId,
+      namespaceId,
     });
   };
 
@@ -52,7 +52,7 @@ export function registerExcelRoutes(app: AppServer, deps: ExcelRouteDeps): void 
       throw invalid("document_id_required");
     }
     const document = await deps.service.getByPublicId(principal.orgId, documentId);
-    await authorize(request, "read", "document", document.id, document.spaceId);
+    await authorize(request, "read", "document", document.id, document.namespaceId);
     const sheets = await deps.sheets.listSheets(document.id);
     return {
       items: sheets.map((sheet) => sheetDto(sheet, document.publicId)),
@@ -66,7 +66,7 @@ export function registerExcelRoutes(app: AppServer, deps: ExcelRouteDeps): void 
     if (sheet === undefined) {
       throw notFound();
     }
-    await authorize(request, "read", "document", sheet.documentId, sheet.spaceId);
+    await authorize(request, "read", "document", sheet.documentId, sheet.namespaceId);
     const query = objectOf(request.query);
     const offset = offsetOf(query.offset);
     const limit = limitOf(query.limit);

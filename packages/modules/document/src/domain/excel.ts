@@ -15,6 +15,8 @@ export interface ExcelSheet {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   documentId: number;
   documentVersionId: number;

@@ -123,7 +123,7 @@ export class SyncService {
       !newDocument
         ? await this.deps.documents.addVersion({
             orgId: source.orgId,
-            spaceId: source.spaceId,
+            namespaceId: source.namespaceId,
             documentPublicId: latest!.documentPublicId as string,
             fileName,
             mimeType: fetched.mime,
@@ -132,7 +132,7 @@ export class SyncService {
           })
         : await this.deps.documents.create({
             orgId: source.orgId,
-            spaceId: source.spaceId,
+            namespaceId: source.namespaceId,
             sourceId: source.id,
             title,
             fileName,
@@ -143,7 +143,7 @@ export class SyncService {
     await this.deps.repository.insertVersion({
       publicId: createId(),
       orgId: source.orgId,
-      spaceId: source.spaceId,
+      namespaceId: source.namespaceId,
       sourceId: source.id,
       externalId: item.externalId,
       externalRevision: fetched.revision ?? item.revision ?? "",
@@ -166,7 +166,7 @@ export class SyncService {
       try {
         await this.deps.documents.delete({
           orgId: source.orgId,
-          spaceId: source.spaceId,
+          namespaceId: source.namespaceId,
           publicId: document.documentPublicId,
         });
         deleted += 1;
@@ -222,7 +222,8 @@ export class SyncService {
       aggregate_id: String(source.id),
       aggregate_version: 1,
       org_id: String(source.orgId),
-      space_id: String(source.spaceId),
+      namespace_id: String(source.namespaceId),
+      space_id: String(source.namespaceId),
       occurred_at: new Date().toISOString(),
       trace_id: createId(),
       payload: {

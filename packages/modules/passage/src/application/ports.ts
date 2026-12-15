@@ -10,6 +10,8 @@ export interface PassageVersionContext {
   versionId: number;
   documentId: number;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   versionNo: number;
   documentPublicId: string;
@@ -30,7 +32,9 @@ export interface DocumentIndexPort {
   }): Promise<void>;
   switchCurrentVersion(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
     actorId: number;
     documentId: number;
     versionId: number;
@@ -40,6 +44,8 @@ export interface DocumentIndexPort {
 
 export interface PassageEvidence {
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   documentId: number;
   documentVersionId: number;

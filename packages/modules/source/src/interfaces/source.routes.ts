@@ -28,7 +28,9 @@ export interface AuthorizerLike {
     action: AclAction;
     resourceType: ResourceType;
     resourceId: number;
-    spaceId: number;
+    namespaceId?: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -47,34 +49,44 @@ export function registerSourceRoutes(app: AppServer, deps: SourceRouteDeps): voi
     action: AclAction,
     resourceType: ResourceType,
     resourceId: number,
-    spaceId: number,
+    namespaceId: number,
   ): Promise<void> => {
     await deps.authorizer.require({
       principal: principalOf(request),
       action,
       resourceType,
       resourceId,
-      spaceId,
+      namespaceId,
     });
   };
 
-  const spaceIdOf = async (
+  const resolveNamespace = async (
     request: FastifyRequest,
     publicId: string | undefined,
   ): Promise<number> => {
     if (publicId === undefined || publicId === "") {
-      throw invalid("space_id_required");
+      throw invalid("namespace_id_required");
     }
-    const [spaceId] = await deps.spaces.resolve(principalOf(request).orgId, [publicId]);
-    return spaceId as number;
+    const [namespaceId] = await deps.spaces.resolve(principalOf(request).orgId, [publicId]);
+    if (namespaceId === undefined) {
+      throw notFound();
+    }
+    return namespaceId;
   };
 
-  const spacePublicIdOf = async (orgId: number, spaceId: number): Promise<string> => {
-    const publicId = (await deps.spaces.publicIds(orgId, [spaceId])).get(spaceId);
+  const namespacePublicIdOf = async (orgId: number, namespaceId: number): Promise<string> => {
+    const publicId = (await deps.spaces.publicIds(orgId, [namespaceId])).get(namespaceId);
     if (publicId === undefined) {
       throw notFound();
     }
     return publicId;
+  };
+
+  const namespaceField = (value: Record<string, unknown>): string | undefined => {
+    const namespaceId = stringField(value, "namespace_id");
+    return namespaceId === undefined || namespaceId === ""
+      ? stringField(value, "space_id")
+      : namespaceId;
   };
 
   const sourceOf = async (
@@ -83,21 +95,21 @@ export function registerSourceRoutes(app: AppServer, deps: SourceRouteDeps): voi
   ): Promise<Source> => {
     const principal = principalOf(request);
     const source = await deps.service.get(principal.orgId, publicId);
-    await authorize(request, "write", "source", source.id, source.spaceId);
+    await authorize(request, "write", "source", source.id, source.namespaceId);
     return source;
   };
 
   app.post("/v3/sources", { preHandler: authenticate }, async (request, reply) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const spaceId = await spaceIdOf(request, stringField(body, "space_id"));
-    await authorize(request, "write", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(request, namespaceField(body));
+    await authorize(request, "write", "space", namespaceId, namespaceId);
     const source = await deps.service.create({
       orgId: principal.orgId,
       userId: principal.userId,
-      spaceId,
+      namespaceId,
       values: {
-        spaceId,
+        namespaceId,
         sourceType: requiredString(body, "source_type"),
         name: requiredString(body, "name"),
         config: body.config ?? {},
@@ -109,24 +121,29 @@ export function registerSourceRoutes(app: AppServer, deps: SourceRouteDeps): voi
           : { scheduleCron: requiredString(body, "schedule_cron") }),
       },
     });
-    return reply.status(201).send(sourceDto(source, await spacePublicIdOf(principal.orgId, spaceId)));
+    return reply
+      .status(201)
+      .send(sourceDto(source, await namespacePublicIdOf(principal.orgId, namespaceId)));
   });
 
   app.get("/v3/sources", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const query = objectOf(request.query);
-    const spaceId = await spaceIdOf(request, stringField(query, "space_id"));
-    await authorize(request, "read", "space", spaceId, spaceId);
-    const items = await deps.service.list(spaceId);
-    const spacePublicId = await spacePublicIdOf(principal.orgId, spaceId);
-    return { items: items.map((source) => sourceDto(source, spacePublicId)) };
+    const namespaceId = await resolveNamespace(request, namespaceField(query));
+    await authorize(request, "read", "space", namespaceId, namespaceId);
+    const items = await deps.service.list(namespaceId);
+    const namespacePublicId = await namespacePublicIdOf(principal.orgId, namespaceId);
+    return { items: items.map((source) => sourceDto(source, namespacePublicId)) };
   });
 
   app.get("/v3/sources/:id", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const source = await deps.service.get(principal.orgId, paramId(request));
-    await authorize(request, "read", "source", source.id, source.spaceId);
-    return sourceDto(source, await spacePublicIdOf(principal.orgId, source.spaceId));
+    await authorize(request, "read", "source", source.id, source.namespaceId);
+    return sourceDto(
+      source,
+      await namespacePublicIdOf(principal.orgId, source.namespaceId),
+    );
   });
 
   app.patch("/v3/sources/:id", { preHandler: authenticate }, async (request) => {
@@ -142,7 +159,10 @@ export function registerSourceRoutes(app: AppServer, deps: SourceRouteDeps): voi
         : { scheduleCron: requiredString(body, "schedule_cron") }),
       ...(body.status === undefined ? {} : { status: requiredString(body, "status") }),
     });
-    return sourceDto(updated, await spacePublicIdOf(principal.orgId, updated.spaceId));
+    return sourceDto(
+      updated,
+      await namespacePublicIdOf(principal.orgId, updated.namespaceId),
+    );
   });
 
   app.delete(
@@ -172,10 +192,11 @@ export function registerSourceRoutes(app: AppServer, deps: SourceRouteDeps): voi
   );
 }
 
-function sourceDto(source: Source, spacePublicId: string): Record<string, unknown> {
+function sourceDto(source: Source, namespacePublicId: string): Record<string, unknown> {
   return {
     id: source.publicId,
-    space_id: spacePublicId,
+    namespace_id: namespacePublicId,
+    space_id: namespacePublicId,
     source_type: source.sourceType,
     name: source.name,
     config: source.config,

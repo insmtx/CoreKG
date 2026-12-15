@@ -11,6 +11,8 @@ export interface Job {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   queue: string;
   jobType: string;
@@ -39,6 +41,8 @@ export interface SubmitJobInput {
   queue: string;
   jobType: string;
   orgId?: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
   spaceId?: number;
   payload?: unknown;
   priority?: number;

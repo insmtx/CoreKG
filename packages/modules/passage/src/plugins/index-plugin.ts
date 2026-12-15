@@ -41,11 +41,13 @@ export function createPassageIndexHandler(deps: PassageIndexHandlerDeps): Plugin
       if (versionId === undefined) {
         throw new Error("document_version_id_required");
       }
+      const namespaceId = step.namespaceId ?? step.spaceId;
       await deps.jobs.submit({
         queue: INDEX_QUEUE,
         jobType: INDEX_JOB_TYPE,
         orgId: step.orgId,
-        spaceId: step.spaceId,
+        namespaceId,
+        spaceId: namespaceId,
         idempotencyKey: `index:${step.runId}:${step.stepNo}`,
         payload: {
           versionId,
@@ -133,7 +135,7 @@ function metaOf(payload: { runId?: string; stepId?: string; stepNo?: number }): 
 
 async function appendEvent(
   deps: IndexJobHandlerDeps,
-  job: { orgId: number; spaceId: number },
+  job: { orgId: number; namespaceId?: number; spaceId?: number },
   meta: StepMeta,
   eventType: "pipeline.step.completed" | "pipeline.step.failed",
   now: () => Date,
@@ -148,7 +150,8 @@ async function appendEvent(
       aggregate_id: meta.stepId,
       aggregate_version: 1,
       org_id: String(job.orgId),
-      space_id: String(job.spaceId),
+      namespace_id: String(job.namespaceId ?? job.spaceId),
+      space_id: String(job.spaceId ?? job.namespaceId),
       occurred_at: now().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
       payload: {

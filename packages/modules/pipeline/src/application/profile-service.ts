@@ -19,7 +19,7 @@ export interface ProfileServiceDeps {
 
 export interface CreateProfileInput {
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   actorId: number;
   name: string;
   contentKind: ContentKind;
@@ -36,19 +36,19 @@ export class ProfileService {
     }
     this.validate(input.stages, input.contentKind);
     const existingDefault = await this.deps.repository.findDefaultProfile(
-      input.spaceId,
+      input.namespaceId,
       input.contentKind,
     );
     return withTransaction(this.deps.db, async (trx) => {
       const version = await this.deps.repository.nextProfileVersion(
         trx,
-        input.spaceId,
+        input.namespaceId,
         input.name,
       );
       return this.deps.repository.insertProfile(trx, {
         publicId: createId(),
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         name: input.name,
         version,
         contentKind: input.contentKind,
@@ -64,14 +64,14 @@ export class ProfileService {
 
   async createVersion(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     publicId: string;
     stages: StageSpec[];
     corpusGovernance?: unknown;
   }) {
     const existing = await this.deps.repository.findProfileByPublicId(
-      input.spaceId,
+      input.namespaceId,
       input.publicId,
     );
     if (existing === undefined || existing.orgId !== input.orgId) {
@@ -81,13 +81,13 @@ export class ProfileService {
     return withTransaction(this.deps.db, async (trx) => {
       const version = await this.deps.repository.nextProfileVersion(
         trx,
-        input.spaceId,
+        input.namespaceId,
         existing.name,
       );
       return this.deps.repository.insertProfile(trx, {
         publicId: createId(),
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         name: existing.name,
         version,
         contentKind: existing.contentKind,
@@ -103,31 +103,31 @@ export class ProfileService {
     });
   }
 
-  async activate(input: { orgId: number; spaceId: number; publicId: string }) {
-    const profile = await this.get(input.spaceId, input.publicId);
+  async activate(input: { orgId: number; namespaceId: number; publicId: string }) {
+    const profile = await this.get(input.namespaceId, input.publicId);
     if (profile.orgId !== input.orgId) {
       throw NOT_FOUND();
     }
     await withTransaction(this.deps.db, (trx) =>
-      this.deps.repository.setDefault(trx, input.spaceId, profile.contentKind, profile.id),
+      this.deps.repository.setDefault(trx, input.namespaceId, profile.contentKind, profile.id),
     );
     return { ...profile, isDefault: true };
   }
 
-  async list(spaceId: number) {
-    return this.deps.repository.listProfiles(spaceId);
+  async list(namespaceId: number) {
+    return this.deps.repository.listProfiles(namespaceId);
   }
 
-  async get(spaceId: number, publicId: string) {
-    const profile = await this.deps.repository.findProfileByPublicId(spaceId, publicId);
+  async get(namespaceId: number, publicId: string) {
+    const profile = await this.deps.repository.findProfileByPublicId(namespaceId, publicId);
     if (profile === undefined) {
       throw NOT_FOUND();
     }
     return profile;
   }
 
-  async effective(spaceId: number, contentKind: ContentKind) {
-    return this.deps.repository.findDefaultProfile(spaceId, contentKind);
+  async effective(namespaceId: number, contentKind: ContentKind) {
+    return this.deps.repository.findDefaultProfile(namespaceId, contentKind);
   }
 
   private validate(stages: StageSpec[], contentKind: ContentKind): void {

@@ -32,24 +32,30 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     action: AclAction,
     resourceType: ResourceType,
     resourceId: number,
-    spaceId: number,
+    namespaceId: number,
   ): Promise<void> => {
     await deps.authorizer.require({
       principal: principalOf(request),
       action,
       resourceType,
       resourceId,
-      spaceId,
+      namespaceId,
     });
   };
 
-  const resolveSpace = async (orgId: number, publicId: string | undefined): Promise<number> => {
+  const resolveNamespace = async (
+    orgId: number,
+    publicId: string | undefined,
+  ): Promise<number> => {
     if (publicId === undefined || publicId === "") {
-      throw invalid("space_id_required");
+      throw invalid("namespace_id_required");
     }
-    const [spaceId] = await deps.spaces.resolve(orgId, [publicId]);
-    return spaceId as number;
+    const [namespaceId] = await deps.spaces.resolve(orgId, [publicId]);
+    return namespaceId as number;
   };
+
+  const namespaceField = (value: Record<string, unknown>): string | undefined =>
+    stringField(value.namespace_id) ?? stringField(value.space_id);
 
   const pairOf = async (orgId: number, publicId: string): Promise<QaPair> => {
     return deps.service.get({ orgId, publicId });
@@ -73,13 +79,13 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
   app.get("/v3/qa-pairs", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const query = objectOf(request.query);
-    const spaceId = await resolveSpace(principal.orgId, stringField(query.space_id));
-    await authorize(request, "read", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(query));
+    await authorize(request, "read", "space", namespaceId, namespaceId);
     const offset = offsetOf(query.offset);
     const limit = limitOf(query.limit);
     const page = await deps.service.list({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId,
       offset,
       limit,
       ...(stringField(query.q) === undefined ? {} : { q: stringField(query.q) as string }),
@@ -95,11 +101,11 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
   app.post("/v3/qa-pairs", { preHandler: authenticate }, async (request, reply) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const spaceId = await resolveSpace(principal.orgId, stringField(body.space_id));
-    await authorize(request, "write", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
+    await authorize(request, "write", "space", namespaceId, namespaceId);
     const pair = await deps.service.create({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId,
       actorId: principal.userId,
       question: body.question as string,
       answer: body.answer as string,
@@ -113,12 +119,12 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
   app.post("/v3/qa-pairs/bulk", { preHandler: authenticate }, async (request, reply) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const spaceId = await resolveSpace(principal.orgId, stringField(body.space_id));
-    await authorize(request, "write", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
+    await authorize(request, "write", "space", namespaceId, namespaceId);
     const items = Array.isArray(body.items) ? body.items : [];
     const created = await deps.service.bulkCreate({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId,
       actorId: principal.userId,
       items: items as Array<{ question: string; answer: string }>,
     });
@@ -128,8 +134,8 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
   app.post("/v3/qa-pairs/import", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const { file, fields } = await readMultipart(request);
-    const spaceId = await resolveSpace(principal.orgId, fields.space_id);
-    await authorize(request, "write", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(fields));
+    await authorize(request, "write", "space", namespaceId, namespaceId);
     const rows = await parseQaWorkbook(file.name, file.body);
     return { items: rows, total: rows.length };
   });
@@ -137,8 +143,8 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
   app.post("/v3/qa-pairs/enabled", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const spaceId = await resolveSpace(principal.orgId, stringField(body.space_id));
-    await authorize(request, "write", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
+    await authorize(request, "write", "space", namespaceId, namespaceId);
     const ids = Array.isArray(body.ids) ? body.ids.filter((id) => typeof id === "string") : [];
     const changed = await deps.service.setEnabled({
       orgId: principal.orgId,
@@ -152,7 +158,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const pair = await pairOf(principal.orgId, id);
-    await authorize(request, "write", "space", pair.spaceId, pair.spaceId);
+    await authorize(request, "write", "space", pair.namespaceId, pair.namespaceId);
     const body = objectOf(request.body);
     return pairDto(
       await deps.service.update({
@@ -179,7 +185,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const pair = await pairOf(principal.orgId, id);
-    await authorize(request, "write", "space", pair.spaceId, pair.spaceId);
+    await authorize(request, "write", "space", pair.namespaceId, pair.namespaceId);
     await deps.service.delete({ orgId: principal.orgId, publicId: id });
     return reply.status(204).send();
   });

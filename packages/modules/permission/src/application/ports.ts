@@ -6,7 +6,7 @@ import type { AclRow, RoleBinding } from "../domain/permission.js";
 export type ReadAlias = "e" | "r" | "f";
 
 export interface ReadFilter {
-  /** SQL boolean over the given alias. Must include space/org/ACL, never post-filter. */
+  /** SQL boolean over the given alias. Must include namespace/org/ACL, never post-filter. */
   readableSql(
     resourceType: ResourceType,
     caller: AuthenticatedCaller,
@@ -18,7 +18,7 @@ export interface AclQuery {
   orgId: Id;
   subjectType: "user" | "service_account" | "api_key";
   subjectId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   resourceType: ResourceType;
   resourceId: Id;
   action: AclAction;
@@ -28,7 +28,7 @@ export interface VisibleResourceQuery {
   orgId: Id;
   subjectType: "user" | "service_account" | "api_key";
   subjectId: Id;
-  spaceIds: Id[];
+  namespaceIds: Id[];
   resourceType: ResourceType;
   action: AclAction;
 }
@@ -43,18 +43,18 @@ export interface PermissionRepository {
     subjectId: Id,
   ): Promise<RoleBinding[]>;
   findAcl(query: AclQuery): Promise<AclRow[]>;
-  /** Role id granting `action` on `resourceType` in the space (or org level), if any. */
+  /** Role id granting `action` on `resourceType` in the namespace (or org level), if any. */
   findAllowingRole(
     orgId: Id,
     subjectType: string,
     subjectId: Id,
-    spaceId: Id,
+    namespaceId: Id,
     action: AclAction,
     resourceType: ResourceType,
   ): Promise<Id | undefined>;
-  hasApiKeyScope(keyId: Id, spaceId: Id, action: AclAction): Promise<boolean>;
-  /** True when the space is readable by every member of its org. */
-  isCompanyScope(orgId: Id, spaceId: Id): Promise<boolean>;
+  hasApiKeyScope(keyId: Id, namespaceId: Id, action: AclAction): Promise<boolean>;
+  /** True when the namespace is readable by every member of its org. */
+  isCompanyScope(orgId: Id, namespaceId: Id): Promise<boolean>;
   listVisibleSpaces(
     orgId: Id,
     subjectType: string,
@@ -64,19 +64,19 @@ export interface PermissionRepository {
   listAclResourceIds(query: VisibleResourceQuery): Promise<{ allow: Id[]; deny: Id[] }>;
   listSpaceUserRoles(
     orgId: Id,
-    spaceId: Id,
+    namespaceId: Id,
   ): Promise<Array<{ userId: Id; roleName: string }>>;
-  /** Atomically replaces the space's scope and manager/viewer bindings. */
+  /** Atomically replaces the namespace's scope and manager/viewer bindings. */
   setSpaceAccess(
     orgId: Id,
-    spaceId: Id,
+    namespaceId: Id,
     access: {
       scope: "company" | "custom";
       managerUserIds: Id[];
       viewerUserIds: Id[];
     },
   ): Promise<void>;
-  getSpaceScope(orgId: Id, spaceId: Id): Promise<"company" | "custom">;
+  getSpaceScope(orgId: Id, namespaceId: Id): Promise<"company" | "custom">;
   /** Explicit user-level read acl rows for one resource. */
   listResourceAcl(query: ResourceAclTarget): Promise<ResourceAclState>;
   /** Replaces the resource's deny list; bans win over prior allows. */
@@ -87,7 +87,9 @@ export interface PermissionRepository {
 
 export interface ResourceAclTarget {
   orgId: Id;
-  spaceId: Id;
+  namespaceId?: Id;
+  /** @deprecated use namespaceId */
+  spaceId?: Id;
   resourceType: ResourceType;
   resourceId: Id;
 }

@@ -22,7 +22,7 @@ export interface VersionUpload {
 
 export interface CreateDocumentInput extends VersionUpload {
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   title: string;
   parentId: number | null;
   /** Set when a source sync creates the document; uploads leave it undefined. */
@@ -46,7 +46,7 @@ export interface DocumentRepository {
   createDocument(trx: Trx, input: {
     publicId: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     sourceId: number | null;
     title: string;
     mimeType: string;
@@ -55,7 +55,7 @@ export interface DocumentRepository {
   createVersion(trx: Trx, input: {
     publicId: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     documentId: number;
     versionNo: number;
     contentHash: string;
@@ -63,10 +63,10 @@ export interface DocumentRepository {
     mimeType: string;
     storageUri: string;
   }): Promise<DocumentVersion>;
-  findDocumentAnyStatus(orgId: number, spaceId: number, publicId: string): Promise<Document | undefined>;
+  findDocumentAnyStatus(orgId: number, namespaceId: number, publicId: string): Promise<Document | undefined>;
   findDocumentByPublicId(orgId: number, publicId: string): Promise<Document | undefined>;
   findDocumentById(id: number): Promise<Document | undefined>;
-  listDocuments(spaceId: number, filter: ListDocumentsFilter): Promise<Document[]>;
+  listDocuments(namespaceId: number, filter: ListDocumentsFilter): Promise<Document[]>;
   findVersionByHash(documentId: number, contentHash: string): Promise<DocumentVersion | undefined>;
   findVersionByNo(documentId: number, versionNo: number): Promise<DocumentVersion | undefined>;
   findVersionById(id: number): Promise<DocumentVersion | undefined>;
@@ -81,24 +81,24 @@ export interface DocumentRepository {
   invalidateEvidences(trx: Trx, documentId: number): Promise<number>;
   storageUris(documentId: number): Promise<string[]>;
   purge(trx: Trx, documentId: number): Promise<void>;
-  findNodeByName(spaceId: number, parentId: number | null, name: string): Promise<DocumentNode | undefined>;
-  findNode(orgId: number, spaceId: number, publicId: string): Promise<DocumentNode | undefined>;
+  findNodeByName(namespaceId: number, parentId: number | null, name: string): Promise<DocumentNode | undefined>;
+  findNode(orgId: number, namespaceId: number, publicId: string): Promise<DocumentNode | undefined>;
   findNodeByPublicId(orgId: number, publicId: string): Promise<DocumentNode | undefined>;
   findNodeById(id: number): Promise<DocumentNode | undefined>;
   createNode(trx: Trx, input: {
     publicId: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     documentId: number | null;
     parentId: number | null;
     name: string;
     isDir: boolean;
     sort?: number | undefined;
   }): Promise<DocumentNode>;
-  tree(spaceId: number, parentId: number | null): Promise<DocumentTreeNode[]>;
+  tree(namespaceId: number, parentId: number | null): Promise<DocumentTreeNode[]>;
   renameNode(trx: Trx, nodeId: number, name: string): Promise<DocumentNode>;
   moveNode(trx: Trx, nodeId: number, parentId: number | null): Promise<DocumentNode>;
-  isDescendant(spaceId: number, nodeId: number, candidateParentId: number): Promise<boolean>;
+  isDescendant(namespaceId: number, nodeId: number, candidateParentId: number): Promise<boolean>;
   deleteNode(trx: Trx, nodeId: number, now: Date): Promise<void>;
 }
 
@@ -106,7 +106,7 @@ export interface DocumentRepository {
 export interface ParseEnqueuer {
   enqueue(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     versionId: number;
     mimeType: string;
     fileName: string;
@@ -117,7 +117,7 @@ export interface ParseEnqueuer {
 export interface PipelineStarter {
   start(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     documentId: number;
     versionId: number;
     mimeType: string;
@@ -130,7 +130,9 @@ export interface ExcelVersionRef {
   documentId: number;
   documentVersionId: number;
   orgId: number;
-  spaceId: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
+  spaceId?: number;
 }
 
 /** Excel sheet storage plus the generated read-only table access used by QA. */
@@ -176,13 +178,13 @@ export interface QaPairListFilter {
 }
 
 export interface QaPairRepository {
-  list(orgId: number, spaceId: number, filter: QaPairListFilter): Promise<{ items: QaPair[]; total: number }>;
+  list(orgId: number, namespaceId: number, filter: QaPairListFilter): Promise<{ items: QaPair[]; total: number }>;
   children(orgId: number, parentIds: number[]): Promise<QaPair[]>;
   findByPublicId(orgId: number, publicId: string): Promise<QaPair | undefined>;
   create(trx: Trx, input: {
     publicId: string;
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     parentId: number | null;
     question: string;
     answer: string;
@@ -211,6 +213,7 @@ export interface QaPairServiceDeps {
 
 export interface ListGroupsInput {
   orgId: number;
+  namespaceId: number;
   name?: string;
   limit: number;
   offset: number;
@@ -218,6 +221,7 @@ export interface ListGroupsInput {
 
 export interface ListTagsInput {
   orgId: number;
+  namespaceId: number;
   name?: string;
   groupId?: number;
   limit: number;
@@ -226,23 +230,57 @@ export interface ListTagsInput {
 
 export interface TagRepository {
   listGroups(input: ListGroupsInput): Promise<TagGroup[]>;
-  countGroups(orgId: number, name?: string): Promise<number>;
-  findGroup(orgId: number, publicId: string): Promise<TagGroup | undefined>;
-  createGroup(orgId: number, createdBy: number, name: string): Promise<TagGroup>;
-  renameGroup(orgId: number, id: number, name: string): Promise<boolean>;
-  deleteGroup(orgId: number, id: number): Promise<boolean>;
+  countGroups(orgId: number, namespaceId: number, name?: string): Promise<number>;
+  findGroup(orgId: number, namespaceId: number, publicId: string): Promise<TagGroup | undefined>;
+  createGroup(
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    name: string,
+  ): Promise<TagGroup>;
+  renameGroup(
+    orgId: number,
+    namespaceId: number,
+    id: number,
+    name: string,
+  ): Promise<boolean>;
+  deleteGroup(orgId: number, namespaceId: number, id: number): Promise<boolean>;
   listTags(input: ListTagsInput): Promise<TagWithGroup[]>;
-  countTags(orgId: number, name?: string, groupId?: number): Promise<number>;
-  findTag(orgId: number, publicId: string): Promise<Tag | undefined>;
-  createTag(orgId: number, createdBy: number, groupId: number, name: string): Promise<Tag>;
-  updateTag(orgId: number, id: number, patch: { name: string; groupId: number }): Promise<boolean>;
-  deleteTag(orgId: number, id: number): Promise<boolean>;
-  tree(orgId: number): Promise<TagTreeNode[]>;
-  resolveTagIds(orgId: number, publicIds: string[]): Promise<Tag[]>;
-  tagsOfDocuments(orgId: number, documentIds: number[]): Promise<Map<number, Tag[]>>;
+  countTags(
+    orgId: number,
+    namespaceId: number,
+    name?: string,
+    groupId?: number,
+  ): Promise<number>;
+  findTag(orgId: number, namespaceId: number, publicId: string): Promise<Tag | undefined>;
+  createTag(
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    groupId: number,
+    name: string,
+  ): Promise<Tag>;
+  updateTag(
+    orgId: number,
+    namespaceId: number,
+    id: number,
+    patch: { name: string; groupId: number },
+  ): Promise<boolean>;
+  deleteTag(orgId: number, namespaceId: number, id: number): Promise<boolean>;
+  tree(orgId: number, namespaceId: number): Promise<TagTreeNode[]>;
+  resolveTagIds(
+    orgId: number,
+    namespaceId: number,
+    publicIds: string[],
+  ): Promise<Tag[]>;
+  tagsOfDocuments(
+    orgId: number,
+    documentIds: number[],
+  ): Promise<Map<number, Tag[]>>;
   replaceDocumentTags(
     trx: Trx,
     orgId: number,
+    namespaceId: number,
     documentId: number,
     tagIds: number[],
   ): Promise<void>;
@@ -251,7 +289,7 @@ export interface TagRepository {
 export interface UploadInsert {
   publicId: string;
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   kind: UploadKind;
   purpose: string;
   filename: string;

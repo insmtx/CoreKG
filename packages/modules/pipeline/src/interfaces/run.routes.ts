@@ -31,42 +31,52 @@ function principalOf(authenticator: ProfileAuthenticator, request: FastifyReques
 export function registerRunRoutes(app: AppServer, deps: RunRouteDeps): void {
   const { authenticate } = deps.authenticator;
 
-  const spaceIdOf = async (request: FastifyRequest): Promise<number> => {
+  const namespaceIdOf = async (request: FastifyRequest): Promise<number> => {
     const query = objectOf(request.query);
-    const publicId = typeof query.space_id === "string" && query.space_id !== "" ? query.space_id : undefined;
+    const raw = query.namespace_id ?? query.space_id;
+    const publicId = typeof raw === "string" && raw !== "" ? raw : undefined;
     if (publicId === undefined) {
-      throw invalid("space_id_required");
+      throw invalid("namespace_id_required");
     }
-    const [spaceId] = await deps.spaces.resolve(principalOf(deps.authenticator, request).orgId, [publicId]);
-    if (spaceId === undefined) {
-      throw new AppError("not_found", 404, "space_not_found");
+    const [namespaceId] = await deps.spaces.resolve(
+      principalOf(deps.authenticator, request).orgId,
+      [publicId],
+    );
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
     }
-    return spaceId;
+    return namespaceId;
   };
 
-  const authorize = async (request: FastifyRequest, action: AclAction, spaceId: number): Promise<void> => {
+  const authorize = async (
+    request: FastifyRequest,
+    action: AclAction,
+    namespaceId: number,
+  ): Promise<void> => {
     const principal: ProfilePrincipal = principalOf(deps.authenticator, request);
     const input: {
       principal: ProfilePrincipal;
       action: AclAction;
       resourceType: ResourceType;
       resourceId: number;
+      namespaceId: number;
       spaceId: number;
     } = {
       principal,
       action,
       resourceType: "space",
-      resourceId: spaceId,
-      spaceId,
+      resourceId: namespaceId,
+      namespaceId,
+      spaceId: namespaceId,
     };
     await deps.authorizer.require(input);
   };
 
   app.get("/v3/pipeline-runs/:id", { preHandler: authenticate }, async (request) => {
     const { id } = request.params as { id: string };
-    const spaceId = await spaceIdOf(request);
-    await authorize(request, "read", spaceId);
-    const { run, steps } = await deps.service.get(spaceId, id);
+    const namespaceId = await namespaceIdOf(request);
+    await authorize(request, "read", namespaceId);
+    const { run, steps } = await deps.service.get(namespaceId, id);
     return {
       id: run.publicId,
       status: run.status,

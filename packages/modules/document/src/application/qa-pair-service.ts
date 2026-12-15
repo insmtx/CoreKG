@@ -10,7 +10,7 @@ const MAX_ANSWER = 200_000;
 
 export interface QaPairInput {
   orgId: number;
-  spaceId: number;
+  namespaceId: number;
   actorId: number;
   question: string;
   answer: string;
@@ -82,12 +82,12 @@ export class QaPairService {
 
   async list(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     offset: number;
     limit: number;
     q?: string;
   }): Promise<{ items: QaPairWithChildren[]; total: number }> {
-    const page = await this.deps.repository.list(input.orgId, input.spaceId, {
+    const page = await this.deps.repository.list(input.orgId, input.namespaceId, {
       offset: input.offset,
       limit: input.limit,
       ...(input.q === undefined || input.q === "" ? {} : { q: input.q }),
@@ -119,7 +119,7 @@ export class QaPairService {
       const main = await this.deps.repository.create(trx, {
         publicId: createId(),
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         parentId: null,
         question,
         answer,
@@ -181,7 +181,7 @@ export class QaPairService {
 
   async bulkCreate(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     items: Array<{ question: string; answer: string }>;
     sourceFrom?: string;
@@ -198,7 +198,7 @@ export class QaPairService {
         await this.deps.repository.create(trx, {
           publicId: createId(),
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           parentId: null,
           question: item.question,
           answer: item.answer,
@@ -227,7 +227,7 @@ export class QaPairService {
     return this.deps.repository.create(trx, {
       publicId: createId(),
       orgId: main.orgId,
-      spaceId: main.spaceId,
+      namespaceId: main.namespaceId,
       parentId: main.id,
       question,
       answer: "",

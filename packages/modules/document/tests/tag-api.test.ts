@@ -79,16 +79,20 @@ describe.skipIf(!url)("tag api", () => {
     `.execute(db);
     spaceId = Number(space.rows[0]!.id);
     spacePublicId = space.rows[0]!.public_id;
+    await sql`
+      insert into namespaces (id, public_id, org_id, name)
+      values (${spaceId}, ${spacePublicId}, ${orgId}, 'Team')
+    `.execute(db);
 
     const document = await sql<{ id: string; public_id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'manual.pdf', 'application/pdf')
+      insert into documents (public_id, org_id, space_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${spaceId}, ${spaceId}, 'manual.pdf', 'application/pdf')
       returning id, public_id
     `.execute(db);
     documentPublicId = document.rows[0]!.public_id;
     await sql`
-      insert into document_nodes (public_id, org_id, space_id, document_id, name, is_dir)
-      values (${pid()}, ${orgId}, ${spaceId}, ${Number(document.rows[0]!.id)}, 'manual.pdf', false)
+      insert into document_nodes (public_id, org_id, space_id, namespace_id, document_id, name, is_dir)
+      values (${pid()}, ${orgId}, ${spaceId}, ${spaceId}, ${Number(document.rows[0]!.id)}, 'manual.pdf', false)
     `.execute(db);
 
     const permission = createPermissionService(db);
@@ -97,8 +101,8 @@ describe.skipIf(!url)("tag api", () => {
       select id from roles where org_id = ${orgId} and name = 'owner'
     `.execute(db);
     await sql`
-      insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
-      values (${pid()}, ${orgId}, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
+      insert into role_bindings (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
+      values (${pid()}, ${orgId}, 0, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
     `.execute(db);
 
     const config: ServerConfig = {
@@ -151,12 +155,14 @@ describe.skipIf(!url)("tag api", () => {
   it("creates, renames and rejects duplicate tag groups", async () => {
     const created = await request("Bearer admin", "POST", "/v3/tag-groups", {
       name: "部门",
+      namespace_id: spacePublicId,
     });
     expect(created.status).toBe(200);
     expect(created.body.name).toBe("部门");
 
     const duplicate = await request("Bearer admin", "POST", "/v3/tag-groups", {
       name: "部门",
+      namespace_id: spacePublicId,
     });
     expect(duplicate.status).toBe(409);
 
@@ -164,22 +170,30 @@ describe.skipIf(!url)("tag api", () => {
       "Bearer admin",
       "PATCH",
       `/v3/tag-groups/${created.body.id}`,
-      { name: "组织" },
+      { name: "组织", namespace_id: spacePublicId },
     );
     expect(renamed.status).toBe(200);
     expect(renamed.body.name).toBe("组织");
 
-    const listed = await request("Bearer admin", "GET", "/v3/tag-groups?limit=10");
+    const listed = await request(
+      "Bearer admin",
+      "GET",
+      `/v3/tag-groups?limit=10&namespace_id=${spacePublicId}`,
+    );
     expect(listed.status).toBe(200);
     expect(listed.body.total).toBe(1);
     expect(listed.body.items[0].id).toBe(created.body.id);
   });
 
   it("creates tags inside a group and returns the tree", async () => {
-    const group = await request("Bearer admin", "POST", "/v3/tag-groups", { name: "技术" });
+    const group = await request("Bearer admin", "POST", "/v3/tag-groups", {
+      name: "技术",
+      namespace_id: spacePublicId,
+    });
     const tag = await request("Bearer admin", "POST", "/v3/tags", {
       name: "检索",
       group_id: group.body.id,
+      namespace_id: spacePublicId,
     });
     expect(tag.status).toBe(200);
     expect(tag.body.group_id).toBe(group.body.id);
@@ -188,14 +202,23 @@ describe.skipIf(!url)("tag api", () => {
     const duplicate = await request("Bearer admin", "POST", "/v3/tags", {
       name: "检索",
       group_id: group.body.id,
+      namespace_id: spacePublicId,
     });
     expect(duplicate.status).toBe(409);
 
-    const listed = await request("Bearer admin", "GET", "/v3/tags?limit=10&name=检");
+    const listed = await request(
+      "Bearer admin",
+      "GET",
+      `/v3/tags?limit=10&name=检&namespace_id=${spacePublicId}`,
+    );
     expect(listed.body.total).toBe(1);
     expect(listed.body.items[0].group_name).toBe("技术");
 
-    const tree = await request("Bearer admin", "GET", "/v3/tags/tree");
+    const tree = await request(
+      "Bearer admin",
+      "GET",
+      `/v3/tags/tree?namespace_id=${spacePublicId}`,
+    );
     const node = tree.body.groups.find((item: { name: string }) => item.name === "技术");
     expect(node.tags).toEqual([{ id: tag.body.id, name: "检索" }]);
   });
@@ -206,14 +229,15 @@ describe.skipIf(!url)("tag api", () => {
     `.execute(db);
     const otherGroup = await request("Bearer admin", "POST", "/v3/tag-groups", {
       name: "外部",
+      namespace_id: spacePublicId,
     });
     const otherTag = await sql<{ id: string; public_id: string }>`
-      insert into tags (public_id, org_id, group_id, name)
+      insert into tags (public_id, org_id, group_id, namespace_id, name)
       values (${pid()}, ${Number(other.rows[0]!.id)}, ${Number(
         (await sql<{ id: string }>`
           select id from tag_groups where public_id = ${otherGroup.body.id}
         `.execute(db)).rows[0]!.id,
-      )}, '外部标签')
+      )}, ${spaceId}, '外部标签')
       returning id, public_id
     `.execute(db);
 
@@ -227,10 +251,14 @@ describe.skipIf(!url)("tag api", () => {
   });
 
   it("attaches tags to a document with write permission only", async () => {
-    const group = await request("Bearer admin", "POST", "/v3/tag-groups", { name: "标签" });
+    const group = await request("Bearer admin", "POST", "/v3/tag-groups", {
+      name: "标签",
+      namespace_id: spacePublicId,
+    });
     const tag = await request("Bearer admin", "POST", "/v3/tags", {
       name: "重要",
       group_id: group.body.id,
+      namespace_id: spacePublicId,
     });
 
     const denied = await request(
@@ -253,7 +281,7 @@ describe.skipIf(!url)("tag api", () => {
     const tree = await request(
       "Bearer admin",
       "GET",
-      `/v3/documents/tree?space_id=${spacePublicId}`,
+      `/v3/documents/tree?namespace_id=${spacePublicId}`,
     );
     expect(tree.body.items[0].tags).toEqual([{ id: tag.body.id, name: "重要" }]);
 
@@ -267,25 +295,37 @@ describe.skipIf(!url)("tag api", () => {
   });
 
   it("deleting a group removes its tags and attachments", async () => {
-    const group = await request("Bearer admin", "POST", "/v3/tag-groups", { name: "临时" });
+    const group = await request("Bearer admin", "POST", "/v3/tag-groups", {
+      name: "临时",
+      namespace_id: spacePublicId,
+    });
     const tag = await request("Bearer admin", "POST", "/v3/tags", {
       name: "待删",
       group_id: group.body.id,
+      namespace_id: spacePublicId,
     });
     await request("Bearer admin", "PUT", `/v3/documents/${documentPublicId}/tags`, {
       tag_ids: [tag.body.id],
     });
 
-    const removed = await request("Bearer admin", "DELETE", `/v3/tag-groups/${group.body.id}`);
+    const removed = await request(
+      "Bearer admin",
+      "DELETE",
+      `/v3/tag-groups/${group.body.id}?namespace_id=${spacePublicId}`,
+    );
     expect(removed.status).toBe(204);
 
-    const tree = await request("Bearer admin", "GET", "/v3/tags/tree");
+    const tree = await request(
+      "Bearer admin",
+      "GET",
+      `/v3/tags/tree?namespace_id=${spacePublicId}`,
+    );
     expect(tree.body.groups.some((item: { name: string }) => item.name === "临时")).toBe(false);
 
     const documents = await request(
       "Bearer admin",
       "GET",
-      `/v3/documents/tree?space_id=${spacePublicId}`,
+      `/v3/documents/tree?namespace_id=${spacePublicId}`,
     );
     expect(documents.body.items[0].tags).toEqual([]);
   });

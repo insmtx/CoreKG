@@ -54,7 +54,7 @@ describe.skipIf(!url)("passage service", () => {
         .createBatch(
           items.map((item) => ({
             orgId: item.orgId,
-            spaceId: item.spaceId,
+            namespaceId: item.namespaceId,
             documentId: item.documentId,
             documentVersionId: item.documentVersionId,
             passageId: item.passageId,
@@ -248,6 +248,17 @@ describe.skipIf(!url)("passage service", () => {
 
     const before = await counts(versionId);
     expect(Number(before.evidences)).toBe(first.passageCount);
+
+    const written = await sql<{ namespace_id: string | null; space_id: string }>`
+      select distinct namespace_id, space_id from passages where document_version_id = ${versionId}
+    `.execute(db);
+    expect(written.rows).toEqual([{ namespace_id: String(spaceId), space_id: String(spaceId) }]);
+    const event = await sql<{ namespace_id: string | null; space_id: string }>`
+      select namespace_id, space_id from outbox_events
+      where aggregate_id = ${String(documentId)} and event_type = 'passage.created'
+      order by id desc limit 1
+    `.execute(db);
+    expect(event.rows[0]).toEqual({ namespace_id: String(spaceId), space_id: String(spaceId) });
 
     profileState = { id: profileId, dimensions: 1024, scene: "embedding" };
     const reembed = await passages().reembed({ orgId, profileId });

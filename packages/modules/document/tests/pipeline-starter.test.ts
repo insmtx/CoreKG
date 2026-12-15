@@ -56,7 +56,8 @@ function makeRepo(): DocumentRepository {
         id: nextId++,
         publicId: input.publicId,
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
+        spaceId: input.namespaceId,
         sourceId: input.sourceId,
         title: input.title,
         mimeType: input.mimeType,
@@ -73,7 +74,8 @@ function makeRepo(): DocumentRepository {
         id: nextId++,
         publicId: input.publicId,
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
+        spaceId: input.namespaceId,
         documentId: input.documentId,
         versionNo: input.versionNo,
         contentHash: input.contentHash,
@@ -97,7 +99,8 @@ function makeRepo(): DocumentRepository {
       id: nextId++,
       publicId: input.publicId,
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
+      spaceId: input.namespaceId,
       documentId: input.documentId,
       parentId: input.parentId,
       name: input.name,
@@ -117,7 +120,7 @@ function makeRepo(): DocumentRepository {
 
 const upload = {
   orgId: 1,
-  spaceId: 2,
+  namespaceId: 2,
   actorId: 3,
   parentId: null,
   title: "notes.txt",
@@ -152,7 +155,7 @@ describe("DocumentService pipeline starter", () => {
     expect(started).toHaveLength(1);
     expect(started[0]).toMatchObject({
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       documentId: created.document.id,
       versionId: created.version.id,
       contentKind: "text",

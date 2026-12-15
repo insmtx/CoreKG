@@ -24,22 +24,23 @@ export function registerUploadRoutes(app: AppServer, deps: UploadRouteDeps): voi
     const { file, fields } = await readMultipart(request);
     const kind = isUploadKind(fields.kind) ? fields.kind : "attachment";
 
-    let spaceId = 0;
-    if (fields.space_id !== undefined && fields.space_id !== "") {
-      const [resolved] = await deps.spaces.resolve(principal.orgId, [fields.space_id]);
-      spaceId = resolved as number;
+    const namespacePublicId = fields.namespace_id ?? fields.space_id;
+    let namespaceId = 0;
+    if (namespacePublicId !== undefined && namespacePublicId !== "") {
+      const [resolved] = await deps.spaces.resolve(principal.orgId, [namespacePublicId]);
+      namespaceId = resolved as number;
       await deps.authorizer.require({
         principal,
         action: "write",
         resourceType: "space",
-        resourceId: spaceId,
-        spaceId,
+        resourceId: namespaceId,
+        namespaceId,
       });
     }
 
     const record = await deps.service.create({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId,
       actorId: principal.userId,
       kind,
       purpose: fields.purpose ?? "",
@@ -76,7 +77,7 @@ export function registerUploadRoutes(app: AppServer, deps: UploadRouteDeps): voi
       throw notFound();
     }
     if (record.createdBy !== principal.userId) {
-      if (record.spaceId === 0) {
+      if (record.namespaceId === 0) {
         if (principal.sysRole !== "sys_admin") {
           throw new AppError("forbidden", 403, "forbidden");
         }
@@ -85,8 +86,8 @@ export function registerUploadRoutes(app: AppServer, deps: UploadRouteDeps): voi
           principal,
           action: "write",
           resourceType: "space",
-          resourceId: record.spaceId,
-          spaceId: record.spaceId,
+          resourceId: record.namespaceId,
+          namespaceId: record.namespaceId,
         });
       }
     }

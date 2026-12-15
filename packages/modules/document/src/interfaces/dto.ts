@@ -6,9 +6,13 @@ import type {
 import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
 import type { DocumentTreeNode } from "../application/ports.js";
 
-export const documentDto = (document: Document, spacePublicId: string): DocumentResponse => ({
+export const documentDto = (
+  document: Document,
+  namespacePublicId: string,
+): DocumentResponse => ({
   id: document.publicId,
-  space_id: spacePublicId,
+  namespace_id: namespacePublicId,
+  space_id: namespacePublicId,
   source_id: null,
   title: document.title,
   mime_type: document.mimeType,

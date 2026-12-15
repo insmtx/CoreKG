@@ -15,7 +15,7 @@ export interface EvidenceModuleDeps {
   /** Built from the module db; without it the public route stays off. */
   authenticator?: EvidenceAuthenticator | ((db: Db) => EvidenceAuthenticator);
   /** Factory so the permission service is built from the module db. */
-  canReadSpace?: (db: Db) => (caller: EvidenceCaller, spaceId: number) => Promise<boolean>;
+  canReadSpace?: (db: Db) => (caller: EvidenceCaller, namespaceId: number) => Promise<boolean>;
 }
 
 export function createEvidenceModule(deps: EvidenceModuleDeps = {}): ModuleDefinition {

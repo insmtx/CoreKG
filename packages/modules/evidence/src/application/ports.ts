@@ -2,7 +2,9 @@ import type { Evidence, EvidenceLink, EvidenceType } from "../domain/evidence.js
 
 export interface NewEvidence {
   orgId: number;
-  spaceId: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
+  spaceId?: number;
   sourceId?: number | null;
   documentId?: number | null;
   documentVersionId?: number | null;
@@ -22,7 +24,7 @@ export interface EvidenceRepository {
     Evidence | undefined
   >;
   findByLocator(input: {
-    spaceId: number;
+    namespaceId: number;
     documentVersionId: number;
     blockId: string;
     evidenceType: EvidenceType;
@@ -35,6 +37,6 @@ export interface EvidenceRepository {
     targetId: number,
   ): Promise<Evidence[]>;
   insertLink(evidenceId: number, link: EvidenceLink): Promise<void>;
-  invalidate(orgId: number, spaceId: number, ids: number[]): Promise<number>;
+  invalidate(orgId: number, namespaceId: number, ids: number[]): Promise<number>;
   setStatus(id: number, status: "active" | "invalid" | "suspect"): Promise<void>;
 }

@@ -13,6 +13,7 @@ const evidence: Evidence = {
   id: 77,
   publicId: "ev1",
   orgId: 1,
+  namespaceId: 2,
   spaceId: 2,
   sourceId: null,
   documentId: 10,

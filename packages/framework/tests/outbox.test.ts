@@ -67,9 +67,21 @@ describe.skipIf(!url)("outbox publisher", () => {
     await db.transaction().execute((trx) => writer.append(trx, ev));
   }
 
-  async function rowOf(eventId: string): Promise<{ status: string; attempts: number }> {
-    const result = await sql<{ status: string; attempts: number }>`
-      select status, attempts from outbox_events where event_id = ${eventId}
+  async function rowOf(
+    eventId: string,
+  ): Promise<{
+    status: string;
+    attempts: number;
+    namespace_id: string | null;
+    space_id: string;
+  }> {
+    const result = await sql<{
+      status: string;
+      attempts: number;
+      namespace_id: string | null;
+      space_id: string;
+    }>`
+      select status, attempts, namespace_id, space_id from outbox_events where event_id = ${eventId}
     `.execute(db);
     return result.rows[0]!;
   }
@@ -86,7 +98,11 @@ describe.skipIf(!url)("outbox publisher", () => {
     await append(ev);
     expect(await publisher.drain()).toBe(1);
     expect(handled).toEqual([ev.event_id]);
-    expect((await rowOf(ev.event_id)).status).toBe("published");
+    expect(await rowOf(ev.event_id)).toMatchObject({
+      status: "published",
+      namespace_id: "2",
+      space_id: "2",
+    });
   });
 
   it("delivers pending events left behind before a restart", async () => {
@@ -150,7 +166,7 @@ describe.skipIf(!url)("outbox publisher", () => {
 
     expect(await publisher.drain()).toBe(1);
     expect(handled).toEqual(["second"]);
-    expect(await rowOf("first")).toEqual({ status: "pending", attempts: 1 });
+    expect(await rowOf("first")).toMatchObject({ status: "pending", attempts: 1 });
 
     expect(await publisher.drain()).toBe(1);
     expect(handled).toEqual(["second", "first"]);
@@ -228,10 +244,10 @@ describe.skipIf(!url)("outbox publisher", () => {
     await append(ev);
 
     expect(await publisher.drain()).toBe(0);
-    expect(await rowOf(ev.event_id)).toEqual({ status: "pending", attempts: 1 });
+    expect(await rowOf(ev.event_id)).toMatchObject({ status: "pending", attempts: 1 });
 
     expect(await publisher.drain()).toBe(0);
-    expect(await rowOf(ev.event_id)).toEqual({ status: "dead_letter", attempts: 2 });
+    expect(await rowOf(ev.event_id)).toMatchObject({ status: "dead_letter", attempts: 2 });
   });
 
   it("dead-letters an event whose payload does not match its schema", async () => {

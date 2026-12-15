@@ -8,6 +8,8 @@ export interface PipelineStep {
   publicId?: string;
   runId?: number;
   orgId?: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
   spaceId?: number;
   stepNo: number;
   kind: PluginKind;
@@ -25,6 +27,8 @@ export interface PipelineRun {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   documentId: number;
   documentVersionId: number;

@@ -24,6 +24,7 @@ const eventBase: EventEnvelope = {
   aggregate_id: "9",
   aggregate_version: 1,
   org_id: "1",
+  namespace_id: "2",
   space_id: "2",
   occurred_at: new Date().toISOString(),
   trace_id: "t1",

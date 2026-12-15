@@ -19,7 +19,8 @@ const fakeRepo = {
     id: 1,
     publicId: "p1",
     orgId: input.orgId,
-    spaceId: input.spaceId,
+    namespaceId: input.namespaceId,
+    spaceId: input.namespaceId,
     name: input.name,
     version: input.version,
     contentKind: input.contentKind,
@@ -41,7 +42,7 @@ describe("ProfileService", () => {
     await expect(
       service.create({
         orgId: 1,
-        spaceId: 2,
+        namespaceId: 2,
         actorId: 3,
         name: "default",
         contentKind: "text",
@@ -79,7 +80,7 @@ describe("ProfileService", () => {
     const service = new ProfileService({ db: fakeDb, repository: fakeRepo, registry });
     const created = await service.create({
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       actorId: 3,
       name: "default",
       contentKind: "text",

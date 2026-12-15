@@ -23,13 +23,17 @@ export interface ResourceAclDto {
 export interface ResourceAclAdminLike {
   read(target: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId?: Id;
+    /** @deprecated use namespaceId */
+    spaceId?: Id;
     resourceType: ResourceType;
     resourceId: Id;
   }): Promise<ResourceAclView>;
   replaceBans(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId?: Id;
+    /** @deprecated use namespaceId */
+    spaceId?: Id;
     resourceType: ResourceType;
     resourceId: Id;
     actorId: Id;
@@ -65,7 +69,7 @@ export function registerAclRoutes(app: AppServer, deps: AclRouteDeps): void {
       action: "write",
       resourceType: "document",
       resourceId: document.id,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
     });
     return { principal, document };
   };
@@ -86,7 +90,7 @@ export function registerAclRoutes(app: AppServer, deps: AclRouteDeps): void {
     const { principal, document } = await targetOf(request);
     const state = await deps.acl.read({
       orgId: principal.orgId,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
       resourceType: "document",
       resourceId: document.id,
     });
@@ -103,7 +107,7 @@ export function registerAclRoutes(app: AppServer, deps: AclRouteDeps): void {
     }
     const state = await deps.acl.replaceBans({
       orgId: principal.orgId,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
       resourceType: "document",
       resourceId: document.id,
       actorId: principal.userId,

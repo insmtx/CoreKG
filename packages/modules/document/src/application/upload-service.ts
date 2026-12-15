@@ -18,7 +18,9 @@ import type { UploadRepository } from "./ports.js";
 
 export interface CreateUploadInput {
   orgId: number;
-  spaceId: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
+  spaceId?: number;
   actorId: number;
   kind: UploadKind;
   purpose: string;
@@ -39,6 +41,7 @@ export class UploadService {
   constructor(private readonly deps: UploadServiceDeps) {}
 
   async create(input: CreateUploadInput): Promise<UploadRecord> {
+    const namespaceId = input.namespaceId ?? input.spaceId ?? 0;
     try {
       assertUploadAllowed({
         kind: input.kind,
@@ -67,7 +70,7 @@ export class UploadService {
       const record = await this.deps.repository.insert(trx, {
         publicId,
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId,
         kind: input.kind,
         purpose: input.purpose,
         filename: input.fileName,
@@ -79,7 +82,7 @@ export class UploadService {
       });
       await writeAuditLog(trx, {
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId,
         actorId: input.actorId,
         action: "upload.created",
         resourceType: "upload",
@@ -117,7 +120,7 @@ export class UploadService {
       await this.deps.repository.markDeleted(trx, record.id, actorId);
       await writeAuditLog(trx, {
         orgId,
-        spaceId: record.spaceId,
+        namespaceId: record.namespaceId,
         actorId,
         action: "upload.deleted",
         resourceType: "upload",

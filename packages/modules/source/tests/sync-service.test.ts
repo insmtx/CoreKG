@@ -111,7 +111,7 @@ describe.skipIf(!url)("sync service", () => {
     return repository.create({
       publicId: createId(),
       orgId,
-      spaceId,
+      namespaceId: spaceId,
       sourceType: "manual",
       name,
       config: {},
@@ -125,7 +125,7 @@ describe.skipIf(!url)("sync service", () => {
     const record = await repository.createSyncRecord({
       publicId: createId(),
       orgId,
-      spaceId,
+      namespaceId: spaceId,
       sourceId: source.id,
       mode: "manual",
       cursorBefore: await repository.getCursor(source.id),
@@ -239,7 +239,7 @@ describe.skipIf(!url)("sync service", () => {
     const record = await repository.createSyncRecord({
       publicId: createId(),
       orgId,
-      spaceId,
+      namespaceId: spaceId,
       sourceId: source.id,
       mode: "manual",
       cursorBefore: {},

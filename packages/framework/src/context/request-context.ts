@@ -6,6 +6,8 @@ export interface RequestContext {
   requestId?: string;
   actorId?: string;
   orgId?: string;
+  namespaceId?: string;
+  /** @deprecated use namespaceId */
   spaceId?: string;
 }
 

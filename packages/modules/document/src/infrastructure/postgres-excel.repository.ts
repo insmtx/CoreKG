@@ -15,6 +15,7 @@ interface SheetRow {
   id: string;
   public_id: string;
   org_id: string;
+  namespace_id: string | null;
   space_id: string;
   document_id: string;
   document_version_id: string;
@@ -32,7 +33,8 @@ const sheetOf = (row: SheetRow): ExcelSheet => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
-  spaceId: Number(row.space_id),
+  namespaceId: Number(row.namespace_id ?? row.space_id),
+  spaceId: Number(row.space_id ?? row.namespace_id),
   documentId: Number(row.document_id),
   documentVersionId: Number(row.document_version_id),
   sheetIndex: row.sheet_index,
@@ -61,6 +63,8 @@ export class PostgresExcelRepository implements ExcelTableRepository {
     version: ExcelVersionRef,
     sheets: ExcelSheetInput[],
   ): Promise<ExcelSheet[]> {
+    const namespaceId = version.namespaceId ?? version.spaceId ?? 0;
+    const spaceId = version.spaceId ?? namespaceId;
     const existing = await sql<SheetRow>`
       select * from excel_sheets where document_version_id = ${version.documentVersionId}
     `.execute(trx);
@@ -108,11 +112,11 @@ export class PostgresExcelRepository implements ExcelTableRepository {
 
       const inserted = await sql<SheetRow>`
         insert into excel_sheets (
-          id, public_id, org_id, space_id, document_id, document_version_id,
+          id, public_id, org_id, space_id, namespace_id, document_id, document_version_id,
           sheet_index, sheet_name, header_row, total_rows, total_columns,
           columns, data_table
         ) values (
-          ${id}, ${createId()}, ${version.orgId}, ${version.spaceId},
+          ${id}, ${createId()}, ${version.orgId}, ${spaceId}, ${namespaceId},
           ${version.documentId}, ${version.documentVersionId}, ${sheet.index},
           ${sheet.name}, ${sheet.headerRow}, ${sheet.rows.length}, ${columns.length},
           ${JSON.stringify(columns)}::jsonb, ${dataTable}

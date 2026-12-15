@@ -16,7 +16,7 @@ export interface IngestResult {
 export interface DocumentIngest {
   create(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     sourceId: number;
     title: string;
     fileName: string;
@@ -26,14 +26,14 @@ export interface DocumentIngest {
   }): Promise<IngestResult>;
   addVersion(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     documentPublicId: string;
     fileName: string;
     mimeType: string;
     body: Buffer;
     actorId: number;
   }): Promise<IngestResult>;
-  delete(input: { orgId: number; spaceId: number; publicId: string }): Promise<void>;
+  delete(input: { orgId: number; namespaceId: number; publicId: string }): Promise<void>;
   /** Indexing progress; the passage module owns the caller side. */
   setIndexStatus(input: {
     versionId: number;
@@ -42,7 +42,7 @@ export interface DocumentIngest {
   }): Promise<void>;
   switchCurrentVersion(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
     actorId: number;
     documentId: number;
     versionId: number;
@@ -83,7 +83,7 @@ export function createDocumentIngest(deps: {
       return resultOf(
         await service.create({
           orgId: input.orgId,
-          spaceId: input.spaceId,
+          namespaceId: input.namespaceId,
           sourceId: input.sourceId,
           actorId: input.actorId,
           parentId: null,
@@ -96,7 +96,7 @@ export function createDocumentIngest(deps: {
     },
     async addVersion(input) {
       return resultOf(
-        await service.addVersion(input.orgId, input.spaceId, input.documentPublicId, {
+        await service.addVersion(input.orgId, input.namespaceId, input.documentPublicId, {
           actorId: input.actorId,
           fileName: input.fileName,
           mimeType: input.mimeType,
@@ -105,7 +105,7 @@ export function createDocumentIngest(deps: {
       );
     },
     async delete(input) {
-      await service.softDelete(input.orgId, input.spaceId, 0, input.publicId);
+      await service.softDelete(input.orgId, input.namespaceId, 0, input.publicId);
     },
     async setIndexStatus(input) {
       await service.setIndexStatus(input);

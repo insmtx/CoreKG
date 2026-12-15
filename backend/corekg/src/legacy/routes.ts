@@ -169,7 +169,7 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
     const parentId = await resolveParent(principal, fields.parent_id);
     const result = await deps.documents.create({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId: spaceId,
       actorId: principal.userId,
       parentId,
       title: basename(file.name),

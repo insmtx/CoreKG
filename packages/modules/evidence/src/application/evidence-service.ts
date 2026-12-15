@@ -20,8 +20,14 @@ export class EvidenceService {
         throw INVALID("content_required");
       }
       const contentHash = sha256(item.content);
+      const namespaceId = item.namespaceId ?? item.spaceId;
+      if (namespaceId === undefined) {
+        throw INVALID("namespace_id_required");
+      }
       const inserted = await this.repository.insert({
         ...item,
+        namespaceId,
+        spaceId: namespaceId,
         publicId: createId(),
         contentHash,
       });
@@ -31,7 +37,7 @@ export class EvidenceService {
           throw INVALID("evidence_conflict_without_locator");
         }
         evidence = await this.repository.findByLocator({
-          spaceId: item.spaceId,
+          namespaceId,
           documentVersionId: item.documentVersionId as number,
           blockId: item.blockId ?? "",
           evidenceType: item.evidenceType,
@@ -67,8 +73,8 @@ export class EvidenceService {
     return this.repository.listByTarget(orgId, targetType, targetId);
   }
 
-  async invalidate(orgId: number, spaceId: number, ids: number[]): Promise<number> {
-    return this.repository.invalidate(orgId, spaceId, ids);
+  async invalidate(orgId: number, namespaceId: number, ids: number[]): Promise<number> {
+    return this.repository.invalidate(orgId, namespaceId, ids);
   }
 
   /** Recomputes the hash stored at creation; a mismatch only flags, never rewrites. */

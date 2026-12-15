@@ -6,7 +6,9 @@ import { PostgresEvidenceRepository } from "./infrastructure/postgres-evidence.r
 /** Structural input for passage evidence; mirrors the passage module's port. */
 export interface PassageEvidenceInput {
   orgId: number;
-  spaceId: number;
+  namespaceId?: number;
+  /** @deprecated use namespaceId */
+  spaceId?: number;
   documentId: number;
   documentVersionId: number;
   passageId: number;
@@ -27,9 +29,14 @@ export function createPassageEvidenceWriter(db: Db): {
   return {
     async writePassages(items) {
       await service.createBatch(
-        items.map((item) => ({
+        items.map((item) => {
+          const namespaceId = item.namespaceId ?? item.spaceId;
+          if (namespaceId === undefined) {
+            throw new Error("namespace_id_required");
+          }
+          return {
           orgId: item.orgId,
-          spaceId: item.spaceId,
+          namespaceId,
           documentId: item.documentId,
           documentVersionId: item.documentVersionId,
           passageId: item.passageId,
@@ -38,7 +45,8 @@ export function createPassageEvidenceWriter(db: Db): {
           bbox: item.bbox,
           evidenceType: "document_passage" as const,
           content: item.content,
-        })),
+          };
+        }),
       );
     },
   };

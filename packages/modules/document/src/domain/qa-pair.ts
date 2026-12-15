@@ -8,6 +8,8 @@ export interface QaPair {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   parentId: number | null;
   question: string;

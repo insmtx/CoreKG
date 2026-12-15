@@ -15,7 +15,9 @@ export interface PassageListItem {
 export interface PassageListPort {
   listByVersion(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
     versionId: number;
     cursor?: string;
     limit: number;
@@ -44,14 +46,14 @@ export function registerPassagesRoutes(app: AppServer, deps: PassagesRouteDeps):
       action: "read",
       resourceType: "document",
       resourceId: document.id,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
     });
 
     const query = objectOf(request.query);
     const requested = stringField(query.version_id);
     let versionId: number;
     if (requested !== undefined) {
-      const versions = await deps.service.versions(principal.orgId, document.spaceId, id);
+      const versions = await deps.service.versions(principal.orgId, document.namespaceId, id);
       const version = versions.find((candidate) => candidate.publicId === requested);
       if (version === undefined) {
         throw NOT_FOUND();
@@ -68,7 +70,7 @@ export function registerPassagesRoutes(app: AppServer, deps: PassagesRouteDeps):
     const cursor = stringField(query.cursor);
     const page = await deps.passages.listByVersion({
       orgId: principal.orgId,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
       versionId,
       limit,
       ...(cursor === undefined ? {} : { cursor }),

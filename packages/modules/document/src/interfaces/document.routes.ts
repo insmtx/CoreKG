@@ -33,7 +33,9 @@ export interface AuthorizerLike {
     action: AclAction;
     resourceType: ResourceType;
     resourceId: number;
-    spaceId: number;
+    namespaceId?: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -57,48 +59,54 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     action: AclAction,
     resourceType: ResourceType,
     resourceId: number,
-    spaceId: number,
+    namespaceId: number,
   ): Promise<void> => {
     await deps.authorizer.require({
       principal: principalOf(request),
       action,
       resourceType,
       resourceId,
-      spaceId,
+      namespaceId,
     });
   };
 
-  const resolveSpace = async (orgId: number, publicId: string | undefined): Promise<number> => {
+  const resolveNamespace = async (
+    orgId: number,
+    publicId: string | undefined,
+  ): Promise<number> => {
     if (publicId === undefined || publicId === "") {
-      throw invalid("space_id_required");
+      throw invalid("namespace_id_required");
     }
-    const [spaceId] = await deps.spaces.resolve(orgId, [publicId]);
-    return spaceId as number;
+    const [namespaceId] = await deps.spaces.resolve(orgId, [publicId]);
+    return namespaceId as number;
   };
 
-  const spacePublicId = async (orgId: number, spaceId: number): Promise<string> => {
-    const ids = await deps.spaces.publicIds(orgId, [spaceId]);
-    const publicId = ids.get(spaceId);
+  const namespacePublicId = async (orgId: number, namespaceId: number): Promise<string> => {
+    const ids = await deps.spaces.publicIds(orgId, [namespaceId]);
+    const publicId = ids.get(namespaceId);
     if (publicId === undefined) {
       throw notFound();
     }
     return publicId;
   };
 
+  const namespaceField = (value: Record<string, unknown>): string | undefined =>
+    stringField(value.namespace_id) ?? stringField(value.space_id);
+
   app.post("/v3/documents", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const { file, fields } = await readMultipart(request);
-    const spaceId = await resolveSpace(principal.orgId, fields.space_id);
-    await authorize(request, "write", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(fields));
+    await authorize(request, "write", "space", namespaceId, namespaceId);
     const parentId = await deps.service.resolveParentId(
       principal.orgId,
-      spaceId,
+      namespaceId,
       fields.parent_id,
     );
     const title = fields.title?.trim() || basename(file.name);
     const result = await deps.service.create({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId,
       actorId: principal.userId,
       parentId,
       title,
@@ -107,7 +115,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       body: file.body,
     });
     return {
-      document: documentDto(result.document, await spacePublicId(principal.orgId, spaceId)),
+      document: documentDto(result.document, await namespacePublicId(principal.orgId, namespaceId)),
       version: versionDto(result.version),
       parse_status: result.version.parseStatus,
     };
@@ -116,24 +124,24 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
   app.get("/v3/documents", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const query = objectOf(request.query);
-    const spaceId = await resolveSpace(principal.orgId, stringField(query.space_id));
-    await authorize(request, "read", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(query));
+    await authorize(request, "read", "space", namespaceId, namespaceId);
     const parentId = await deps.service.resolveParentId(
       principal.orgId,
-      spaceId,
+      namespaceId,
       stringField(query.parent_id),
     );
     const limit = limitOf(query.limit);
     const cursor = integerField(query.cursor);
-    const items = await deps.service.list(spaceId, {
+    const items = await deps.service.list(namespaceId, {
       parentId,
       ...(stringField(query.q) === undefined ? {} : { q: stringField(query.q) as string }),
       ...(cursor === undefined ? {} : { cursor }),
       limit,
     });
-    const publicSpaceId = await spacePublicId(principal.orgId, spaceId);
+    const publicNamespaceId = await namespacePublicId(principal.orgId, namespaceId);
     return {
-      items: items.map((document) => documentDto(document, publicSpaceId)),
+      items: items.map((document) => documentDto(document, publicNamespaceId)),
       next_cursor: items.length === limit ? String(items[items.length - 1]!.id) : null,
     };
   });
@@ -142,14 +150,14 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const document = await deps.service.getByPublicId(principal.orgId, id);
-    await authorize(request, "read", "document", document.id, document.spaceId);
+    await authorize(request, "read", "document", document.id, document.namespaceId);
     const versions = await deps.service.versions(
       principal.orgId,
-      document.spaceId,
+      document.namespaceId,
       document.publicId,
     );
     return {
-      document: documentDto(document, await spacePublicId(principal.orgId, document.spaceId)),
+      document: documentDto(document, await namespacePublicId(principal.orgId, document.namespaceId)),
       versions: versions.map(versionDto),
     };
   });
@@ -158,10 +166,10 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const document = await deps.service.getByPublicId(principal.orgId, id);
-    await authorize(request, "read", "document", document.id, document.spaceId);
+    await authorize(request, "read", "document", document.id, document.namespaceId);
     const versions = await deps.service.versions(
       principal.orgId,
-      document.spaceId,
+      document.namespaceId,
       document.publicId,
     );
     return { items: versions.map(versionDto) };
@@ -171,16 +179,16 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const document = await deps.service.getByPublicId(principal.orgId, id);
-    await authorize(request, "write", "document", document.id, document.spaceId);
+    await authorize(request, "write", "document", document.id, document.namespaceId);
     const { file } = await readMultipart(request);
-    const result = await deps.service.addVersion(principal.orgId, document.spaceId, id, {
+    const result = await deps.service.addVersion(principal.orgId, document.namespaceId, id, {
       actorId: principal.userId,
       fileName: file.name,
       mimeType: file.mimeType,
       body: file.body,
     });
     return {
-      document: documentDto(result.document, await spacePublicId(principal.orgId, document.spaceId)),
+      document: documentDto(result.document, await namespacePublicId(principal.orgId, document.namespaceId)),
       version: versionDto(result.version),
       parse_status: result.version.parseStatus,
     };
@@ -193,14 +201,14 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       const principal = principalOf(request);
       const { id, versionId } = request.params as { id: string; versionId: string };
       const document = await deps.service.getByPublicId(principal.orgId, id);
-      await authorize(request, "write", "document", document.id, document.spaceId);
+      await authorize(request, "write", "document", document.id, document.namespaceId);
       const versionNo = Number(versionId);
       if (!Number.isInteger(versionNo) || versionNo <= 0) {
         throw invalid("invalid_version");
       }
       const result = await deps.service.switchCurrent(
         principal.orgId,
-        document.spaceId,
+        document.namespaceId,
         principal.userId,
         id,
         versionNo,
@@ -208,7 +216,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       return {
         document: documentDto(
           result.document,
-          await spacePublicId(principal.orgId, document.spaceId),
+          await namespacePublicId(principal.orgId, document.namespaceId),
         ),
         previous_version_id: result.previousVersionId,
       };
@@ -222,7 +230,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       const principal = principalOf(request);
       const { id, versionId } = request.params as { id: string; versionId: string };
       const document = await deps.service.getByPublicId(principal.orgId, id);
-      await authorize(request, "read", "document", document.id, document.spaceId);
+      await authorize(request, "read", "document", document.id, document.namespaceId);
       const versionNo = Number(versionId);
       if (!Number.isInteger(versionNo) || versionNo <= 0) {
         throw invalid("invalid_version");
@@ -242,8 +250,8 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const document = await deps.service.getByPublicId(principal.orgId, id);
-    await authorize(request, "delete", "document", document.id, document.spaceId);
-    await deps.service.softDelete(principal.orgId, document.spaceId, principal.userId, id);
+    await authorize(request, "delete", "document", document.id, document.namespaceId);
+    await deps.service.softDelete(principal.orgId, document.namespaceId, principal.userId, id);
     return reply.status(204).send();
   });
 
@@ -254,11 +262,11 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     }
     const { id } = request.params as { id: string };
     const document = await deps.service.getAnyStatusByPublicId(principal.orgId, id);
-    await authorize(request, "delete", "document", document.id, document.spaceId);
+    await authorize(request, "delete", "document", document.id, document.namespaceId);
     const body = objectOf(request.body);
     await deps.service.purge({
       orgId: principal.orgId,
-      spaceId: document.spaceId,
+      namespaceId: document.namespaceId,
       actorId: principal.userId,
       publicId: id,
       ...(stringField(body.reason) === undefined ? {} : { reason: stringField(body.reason) as string }),
@@ -270,11 +278,11 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
   app.get("/v3/documents/tree", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const query = objectOf(request.query);
-    const spaceId = await resolveSpace(principal.orgId, stringField(query.space_id));
-    await authorize(request, "read", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(query));
+    await authorize(request, "read", "space", namespaceId, namespaceId);
     const nodes = await deps.service.tree(
       principal.orgId,
-      spaceId,
+      namespaceId,
       stringField(query.parent_id),
     );
     const documentIds = nodes
@@ -306,11 +314,11 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
   app.post("/v3/nodes", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const spaceId = await resolveSpace(principal.orgId, stringField(body.space_id));
-    await authorize(request, "write", "space", spaceId, spaceId);
+    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
+    await authorize(request, "write", "space", namespaceId, namespaceId);
     const node = await deps.service.createNode({
       orgId: principal.orgId,
-      spaceId,
+      namespaceId,
       actorId: principal.userId,
       ...(stringField(body.parent_id) === undefined
         ? {}
@@ -326,7 +334,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const node = await deps.service.nodeByPublicId(principal.orgId, id);
-    await authorize(request, "read", "document", node.id, node.spaceId);
+    await authorize(request, "read", "document", node.id, node.namespaceId);
     return nodeDto(node, {
       parentPublicId: await deps.service.parentPublicIdOf(node),
       documentPublicId:
@@ -340,14 +348,14 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const node = await deps.service.nodeByPublicId(principal.orgId, id);
-    await authorize(request, "write", "document", node.id, node.spaceId);
+    await authorize(request, "write", "document", node.id, node.namespaceId);
     const body = objectOf(request.body);
     let updated = node;
     const name = stringField(body.name);
     if (name !== undefined) {
       updated = await deps.service.renameNode({
         orgId: principal.orgId,
-        spaceId: node.spaceId,
+        namespaceId: node.namespaceId,
         actorId: principal.userId,
         publicId: id,
         name,
@@ -356,7 +364,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     if (Object.hasOwn(body, "parent_id")) {
       updated = await deps.service.moveNode({
         orgId: principal.orgId,
-        spaceId: node.spaceId,
+        namespaceId: node.namespaceId,
         actorId: principal.userId,
         publicId: id,
         parentPublicId: stringField(body.parent_id) ?? null,
@@ -375,10 +383,10 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const node = await deps.service.nodeByPublicId(principal.orgId, id);
-    await authorize(request, "delete", "document", node.id, node.spaceId);
+    await authorize(request, "delete", "document", node.id, node.namespaceId);
     await deps.service.deleteNode({
       orgId: principal.orgId,
-      spaceId: node.spaceId,
+      namespaceId: node.namespaceId,
       actorId: principal.userId,
       publicId: id,
     });

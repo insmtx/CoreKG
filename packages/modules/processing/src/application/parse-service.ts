@@ -67,12 +67,18 @@ export class ParseService {
 
   async enqueue(input: {
     orgId: number;
-    spaceId: number;
+    namespaceId?: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
     versionId: number;
     mimeType: string;
     fileName: string;
     pipeline?: ParsePipelineMeta;
   }): Promise<{ enqueued: boolean; parser?: ParserName; error?: string }> {
+    const namespaceId = input.namespaceId ?? input.spaceId;
+    if (namespaceId === undefined) {
+      throw new AppError("invalid_argument", 400, "namespace_id_required");
+    }
     const version = await this.deps.repository.findVersion(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND("version_not_found");
@@ -94,7 +100,7 @@ export class ParseService {
       queue: isExcel ? PARSE_EXCEL_QUEUE : PARSE_QUEUE,
       jobType: isExcel ? PARSE_EXCEL_JOB_TYPE : PARSE_JOB_TYPE,
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId,
       idempotencyKey:
         pipeline === undefined
           ? `parse:${input.versionId}`
@@ -188,7 +194,8 @@ export class ParseService {
         aggregate_id: String(version.documentId),
         aggregate_version: version.versionNo,
         org_id: String(version.orgId),
-        space_id: String(version.spaceId),
+        namespace_id: String(version.namespaceId),
+        space_id: String(version.namespaceId),
         occurred_at: new Date().toISOString(),
         trace_id: createId(),
         payload: {
@@ -234,7 +241,8 @@ export class ParseService {
           documentId: version.documentId,
           documentVersionId: version.versionId,
           orgId: version.orgId,
-          spaceId: version.spaceId,
+          namespaceId: version.namespaceId,
+          spaceId: version.namespaceId,
         },
         sheets,
       );
@@ -247,7 +255,8 @@ export class ParseService {
         aggregate_id: String(version.documentId),
         aggregate_version: version.versionNo,
         org_id: String(version.orgId),
-        space_id: String(version.spaceId),
+        namespace_id: String(version.namespaceId),
+        space_id: String(version.namespaceId),
         occurred_at: new Date().toISOString(),
         trace_id: createId(),
         payload: {
@@ -285,7 +294,8 @@ export class ParseService {
           aggregate_id: String(version.documentId),
           aggregate_version: version.versionNo,
           org_id: String(version.orgId),
-          space_id: String(version.spaceId),
+          namespace_id: String(version.namespaceId),
+          space_id: String(version.namespaceId),
           occurred_at: new Date().toISOString(),
           trace_id: createId(),
           payload: {
@@ -324,7 +334,8 @@ export class ParseService {
       aggregate_id: stepId,
       aggregate_version: 1,
       org_id: String(version.orgId),
-      space_id: String(version.spaceId),
+      namespace_id: String(version.namespaceId),
+      space_id: String(version.namespaceId),
       occurred_at: new Date().toISOString(),
       trace_id: createId(),
       payload: {
@@ -361,7 +372,7 @@ export class ParseService {
   }
 
   private async writeIr(version: VersionContext, ir: DocumentIr): Promise<string> {
-    const key = `org/${version.orgId}/space/${version.spaceId}/documents/${version.documentPublicId}/v${version.versionNo}/ir.json`;
+    const key = `org/${version.orgId}/space/${version.namespaceId}/documents/${version.documentPublicId}/v${version.versionNo}/ir.json`;
     const stored = await this.deps.storage.put({
       key,
       body: Buffer.from(JSON.stringify(ir)),

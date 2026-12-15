@@ -76,6 +76,21 @@ describe.skipIf(!url)("postgres job runtime", () => {
     expect(second.job.id).toBe(first.job.id);
   });
 
+  it("stores canonical namespace and legacy space ids", async () => {
+    const submitted = await queue.submit({
+      queue: "parse",
+      jobType: "parse.document",
+      orgId: 1,
+      namespaceId: 7,
+    });
+    expect(submitted.job.namespaceId).toBe(7);
+    expect(submitted.job.spaceId).toBe(7);
+    const row = await sql<{ namespace_id: string | null; space_id: string }>`
+      select namespace_id, space_id from jobs where id = ${submitted.job.id}
+    `.execute(db);
+    expect(row.rows[0]).toEqual({ namespace_id: "7", space_id: "7" });
+  });
+
   it("lets two concurrent workers claim different jobs", async () => {
     await queue.submit({ queue: "parse", jobType: "parse.document", idempotencyKey: "a" });
     await queue.submit({ queue: "parse", jobType: "parse.document", idempotencyKey: "b" });

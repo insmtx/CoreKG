@@ -14,6 +14,7 @@ interface Row {
 export function createPassageList(db: Db): PassageListPort {
   return {
     async listByVersion(input): Promise<PassageListPage> {
+      const namespaceId = input.namespaceId;
       // The cursor is the last returned public id; it resolves back to the
       // (section_no, id) position without exposing the auto-increment id.
       const after =
@@ -23,7 +24,7 @@ export function createPassageList(db: Db): PassageListPort {
               select c.section_no, c.id from passages c
               where c.public_id = ${input.cursor}
                 and c.org_id = ${input.orgId}
-                and c.space_id = ${input.spaceId}
+                and coalesce(c.namespace_id, c.space_id) = ${namespaceId}
                 and c.document_version_id = ${input.versionId}
             )`;
 
@@ -32,7 +33,7 @@ export function createPassageList(db: Db): PassageListPort {
                p.page_start, p.page_end
         from passages p
         where p.org_id = ${input.orgId}
-          and p.space_id = ${input.spaceId}
+          and coalesce(p.namespace_id, p.space_id) = ${namespaceId}
           and p.document_version_id = ${input.versionId}
           and p.status = 'active'
           and ${after}

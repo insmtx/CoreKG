@@ -7,6 +7,7 @@ interface UploadRow {
   id: string;
   public_id: string;
   org_id: string;
+  namespace_id: string | null;
   space_id: string;
   kind: string;
   purpose: string;
@@ -22,7 +23,8 @@ function toRecord(row: UploadRow): UploadRecord {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id ?? row.space_id),
+    spaceId: Number(row.space_id ?? row.namespace_id),
     kind: row.kind as UploadKind,
     purpose: row.purpose,
     filename: row.filename,
@@ -39,10 +41,10 @@ export class PostgresUploadRepository implements UploadRepository {
   async insert(trx: Trx, input: UploadInsert): Promise<UploadRecord> {
     const result = await sql<UploadRow>`
       insert into uploads (
-        public_id, org_id, space_id, kind, purpose, filename, mime_type, size,
+        public_id, org_id, space_id, namespace_id, kind, purpose, filename, mime_type, size,
         content_hash, storage_uri, created_by
       ) values (
-        ${input.publicId}, ${input.orgId}, ${input.spaceId}, ${input.kind}, ${input.purpose},
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.kind}, ${input.purpose},
         ${input.filename}, ${input.mimeType}, ${input.size}, ${input.contentHash},
         ${input.storageUri}, ${input.createdBy}
       )

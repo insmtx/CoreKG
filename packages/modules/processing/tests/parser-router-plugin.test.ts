@@ -38,6 +38,7 @@ const fakeDb = {
 const versionOf = (mimeType: string, fileName: string): VersionContext => ({
   versionId: 42,
   orgId: 1,
+  namespaceId: 2,
   spaceId: 2,
   documentId: 3,
   documentPublicId: "doc",

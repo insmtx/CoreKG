@@ -8,6 +8,7 @@ const run = {
   id: 7,
   publicId: "run1",
   orgId: 1,
+  namespaceId: 2,
   spaceId: 2,
   documentId: 3,
   documentVersionId: 4,
@@ -21,14 +22,15 @@ const run = {
 };
 
 const repository = {
-  findRunByPublicId: async (spaceId: number, publicId: string) =>
-    spaceId === 2 && publicId === "run1" ? run : undefined,
+  findRunByPublicId: async (namespaceId: number, publicId: string) =>
+    namespaceId === 2 && publicId === "run1" ? run : undefined,
   findSteps: async () => [
     {
       id: 11,
       publicId: "step1",
       runId: 7,
       orgId: 1,
+      namespaceId: 2,
       spaceId: 2,
       stepNo: 1,
       kind: "parser" as const,
@@ -63,8 +65,8 @@ function app() {
       publicIds: async () => new Map([[2, "sp1"]]),
     },
     authorizer: {
-      require: async ({ spaceId }) => {
-        if (spaceId !== 2) {
+      require: async ({ namespaceId }) => {
+        if (namespaceId !== 2) {
           const { AppError } = await import("@corekg/framework");
           throw new AppError("forbidden", 403, "forbidden");
         }
@@ -79,7 +81,7 @@ describe("pipeline run routes", () => {
     const server = app();
     const response = await server.inject({
       method: "GET",
-      url: "/v3/pipeline-runs/run1?space_id=sp1",
+      url: "/v3/pipeline-runs/run1?namespace_id=sp1",
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
@@ -108,7 +110,7 @@ describe("pipeline run routes", () => {
     expect(missingSpace.statusCode).toBe(400);
     const missingRun = await server.inject({
       method: "GET",
-      url: "/v3/pipeline-runs/nope?space_id=sp1",
+      url: "/v3/pipeline-runs/nope?namespace_id=sp1",
     });
     expect(missingRun.statusCode).toBe(404);
     await server.close();
