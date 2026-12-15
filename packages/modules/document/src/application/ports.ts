@@ -131,8 +131,6 @@ export interface ExcelVersionRef {
   documentVersionId: number;
   orgId: number;
   namespaceId?: number;
-  /** @deprecated use namespaceId */
-  spaceId?: number;
 }
 
 /** Excel sheet storage plus the generated read-only table access used by QA. */

@@ -37,8 +37,7 @@ export class PostgresGatewayRepository implements GatewayRepository {
         update api_quotas
         set used = used + 1, namespace_id = 0, updated_at = now()
         where org_id = ${input.orgId}
-          and space_id = 0
-          and coalesce(namespace_id, space_id) = 0
+          and namespace_id = 0
           and period = ${input.period}
           and used < quota_limit
         returning used
@@ -47,8 +46,7 @@ export class PostgresGatewayRepository implements GatewayRepository {
         (select used from attempted) as updated,
         (select used from api_quotas
           where org_id = ${input.orgId}
-            and space_id = 0
-            and coalesce(namespace_id, space_id) = 0
+            and namespace_id = 0
             and period = ${input.period}) as current
     `.execute(this.db);
     const row = result.rows[0];
@@ -65,15 +63,15 @@ export class PostgresGatewayRepository implements GatewayRepository {
 
   async recordCall(input: NewApiCall): Promise<void> {
     const path = input.path.split("?")[0] ?? input.path;
-    const rawNamespaceId = input.namespaceId ?? input.spaceId ?? 0;
+    const rawNamespaceId = input.namespaceId ?? 0;
     const namespaceId =
       Number.isInteger(rawNamespaceId) && rawNamespaceId > 0 ? rawNamespaceId : 0;
     await sql`
       insert into api_call_logs
-        (public_id, org_id, space_id, namespace_id, api_key_id, method, path, status,
+        (public_id, org_id, namespace_id, api_key_id, method, path, status,
          latency_ms, trace_id)
       values (
-        ${createId()}, ${input.orgId}, ${namespaceId}, ${namespaceId}, ${input.apiKeyId},
+        ${createId()}, ${input.orgId}, ${namespaceId}, ${input.apiKeyId},
         ${input.method}, ${path.slice(0, 256)}, ${input.status},
         ${input.latencyMs}, ${input.traceId}
       )

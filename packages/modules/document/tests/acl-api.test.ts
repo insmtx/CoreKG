@@ -31,7 +31,7 @@ describe.skipIf(!url)("document acl api", () => {
   let app: ReturnType<typeof createServer>;
   let permission: PermissionService;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let memberUserId: number;
   let documentId: number;
   let documentPublicId: string;
@@ -58,19 +58,15 @@ describe.skipIf(!url)("document acl api", () => {
     nobody.orgId = orgId;
     memberUserId = 3;
 
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
 
     const document = await sql<{ id: string; public_id: string }>`
-      insert into documents (public_id, org_id, space_id, title)
-      values (${pid()}, ${orgId}, ${spaceId}, 'report.pdf') returning id, public_id
+      insert into documents (public_id, org_id, namespace_id, title)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'report.pdf') returning id, public_id
     `.execute(db);
     documentId = Number(document.rows[0]!.id);
     documentPublicId = document.rows[0]!.public_id;
@@ -78,18 +74,14 @@ describe.skipIf(!url)("document acl api", () => {
     const otherOrg = await sql<{ id: string }>`
       insert into organizations (public_id, name) values (${pid()}, 'Other') returning id
     `.execute(db);
-    const otherWorkspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${Number(otherOrg.rows[0]!.id)}, 'Main') returning id
-    `.execute(db);
-    const otherSpace = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${Number(otherOrg.rows[0]!.id)}, ${Number(otherWorkspace.rows[0]!.id)}, 'Team')
+    const otherNamespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${Number(otherOrg.rows[0]!.id)}, 'Team')
       returning id
     `.execute(db);
     const otherDocument = await sql<{ public_id: string }>`
-      insert into documents (public_id, org_id, space_id, title)
-      values (${pid()}, ${Number(otherOrg.rows[0]!.id)}, ${Number(otherSpace.rows[0]!.id)}, 'other.pdf')
+      insert into documents (public_id, org_id, namespace_id, title)
+      values (${pid()}, ${Number(otherOrg.rows[0]!.id)}, ${Number(otherNamespace.rows[0]!.id)}, 'other.pdf')
       returning public_id
     `.execute(db);
     otherDocumentPublicId = otherDocument.rows[0]!.public_id;
@@ -100,7 +92,7 @@ describe.skipIf(!url)("document acl api", () => {
       select id from roles where org_id = ${orgId} and name = 'owner'
     `.execute(db);
     await sql`
-      insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
+      insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
       values (${pid()}, ${orgId}, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
     `.execute(db);
 
@@ -133,8 +125,8 @@ describe.skipIf(!url)("document acl api", () => {
         },
       },
       spaces: {
-        resolve: async (_org, publicIds) => publicIds.map(() => spaceId),
-        publicIds: async () => new Map([[spaceId, "spc_team"]]),
+        resolve: async (_org, publicIds) => publicIds.map(() => namespaceId),
+        publicIds: async () => new Map([[namespaceId, "spc_team"]]),
       },
       authorizer: createAuthorizer(permission),
       acl: () => createResourceAclService(db),
@@ -180,8 +172,8 @@ describe.skipIf(!url)("document acl api", () => {
     expect(response.json()).toEqual({ scope: "custom", bans: ["emp_a"], allows: [] });
 
     const decision = await permission.check({
-      subject: { type: "user", id: memberUserId, orgId, spaceIds: [spaceId] },
-      resource: { type: "document", id: documentId, spaceId },
+      subject: { type: "user", id: memberUserId, orgId, namespaceIds: [namespaceId] },
+      resource: { type: "document", id: documentId, namespaceId },
       action: "read",
     });
     expect(decision.allowed).toBe(false);

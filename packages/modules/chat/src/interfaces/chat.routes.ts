@@ -54,8 +54,6 @@ export interface AuthorizerLike {
     resourceType: ResourceType;
     resourceId: number;
     namespaceId: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -79,7 +77,7 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
     const principal = principalOf(request);
     const namespaceIds = await deps.spaces.resolve(
       principal.orgId,
-      parsed.data.namespace_ids ?? parsed.data.space_public_ids ?? [],
+      parsed.data.namespace_ids ?? [],
     );
     for (const namespaceId of namespaceIds) {
       await deps.authorizer.require({
@@ -678,7 +676,6 @@ function projectResponse(
     public_id: project.publicId,
     name: project.name,
     namespace_ids: namespacePublicIds,
-    space_public_ids: namespacePublicIds,
     created_at: project.createdAt.toISOString(),
     updated_at: project.updatedAt.toISOString(),
   };
@@ -728,7 +725,6 @@ function sessionResponse(
   return {
     public_id: session.publicId,
     namespace_ids: namespaceIds,
-    space_public_ids: namespaceIds,
     mode: session.mode,
     title: session.title,
     created_at: session.createdAt.toISOString(),

@@ -33,23 +33,19 @@ export async function login({ baseUrl, email, password, domainName }) {
   return { token: body.jwt_token, body };
 }
 
-/** Logs in and gives each test file its own workspace-scoped space. */
+/** Logs in and gives each test file its own namespace. */
 export async function createContext({ prefix = "it", env = process.env } = {}) {
   const config = testConfig(env);
   const { token } = await login(config);
   const client = createClient({ baseUrl: config.baseUrl, token });
-  const workspaces = await client.get("/v3/workspaces");
-  const workspace = workspaces.items?.[0];
-  if (workspace === undefined) throw new Error("no workspace available");
-  const space = await client.post("/v3/spaces", { workspace: workspace.id, name: uniqueName(prefix) });
+  const namespace = await client.post("/v3/namespaces", { name: uniqueName(prefix) });
   return {
     config,
     client,
     token,
-    workspaceId: workspace.id,
-    spaceId: space.id,
-    createSpace: async (name = uniqueName(prefix)) =>
-      client.post("/v3/spaces", { workspace: workspace.id, name }),
+    namespaceId: namespace.id,
+    createNamespace: async (name = uniqueName(prefix)) =>
+      client.post("/v3/namespaces", { name }),
   };
 }
 

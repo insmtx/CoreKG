@@ -85,7 +85,6 @@ describe("CurationService.approve", () => {
     expect(decisions).toEqual(["approved"]);
     expect(published[0]).toMatchObject({
       namespaceId: 2,
-      spaceId: 2,
       evidenceIds: [7],
       targetType: "entity",
     });
@@ -162,7 +161,7 @@ describe("CurationService.listReviews", () => {
 });
 
 describe("CurationService namespace handling", () => {
-  it("accepts a legacy graph response that only carries spaceId", async () => {
+  it("accepts a legacy graph response that only carries namespaceId", async () => {
     const listInputs: Parameters<CandidateStore["list"]>[0][] = [];
     const ref = candidate();
     const store: CandidateStore = {
@@ -184,7 +183,7 @@ describe("CurationService namespace handling", () => {
     };
     const service = new CurationService(
       store,
-      { find: async () => ({ id: 5, orgId: 1, spaceId: 2, ontologyId: 4, status: "active" }) },
+      { find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }) },
       writer,
       repository,
     );

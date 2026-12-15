@@ -42,8 +42,8 @@ describe("read filter sql", () => {
   });
 });
 
-const entity = (id: number, spaceId: number, visibility: string, orgId = 100) =>
-  sql`(${id}::bigint, ${orgId}::bigint, ${spaceId}::bigint, ${spaceId}::bigint, ${visibility}::text)`;
+const entity = (id: number, namespaceId: number, visibility: string, orgId = 100) =>
+  sql`(${id}::bigint, ${orgId}::bigint, ${namespaceId}::bigint, ${visibility}::text)`;
 
 describeDb("read filter semantics", () => {
   const db = useTestDb();
@@ -57,24 +57,22 @@ describeDb("read filter semantics", () => {
       (300, 'usr000000300', 100, 'reader@example.com'),
       (301, 'usr000000301', 100, 'role@example.com')
     `.execute(db());
-    await sql`insert into knowledge_workspaces (id, public_id, org_id, name)
-      values (1000, 'ws0000001000', 100, 'ws')`.execute(db());
-    await sql`insert into knowledge_spaces (id, public_id, org_id, workspace_id, name)
-      values (200, 'spc000000200', 100, 1000, 'space 200')`.execute(db());
+    await sql`insert into namespaces (id, public_id, org_id, name)
+      values (200, 'spc000000200', 100, 'namespace 200')`.execute(db());
     await sql`insert into api_keys (id, public_id, org_id, name, key_prefix, key_hash)
       values (400, 'key000000400', 100, 'key', 'k', 'hash')`.execute(db());
-    await sql`insert into api_key_scopes (key_id, space_id, action)
+    await sql`insert into api_key_scopes (key_id, namespace_id, action)
       values (400, 200, 'read')`.execute(db());
 
     await sql`insert into roles (id, public_id, org_id, name)
       values (500, 'rol000000500', 100, 'reader')`.execute(db());
     await sql`insert into role_permissions (role_id, action, resource_type)
       values (500, 'read', 'entity')`.execute(db());
-    await sql`insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
+    await sql`insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
       values ('rb0000000005', 100, 0, 'user', 301, 500)`.execute(db());
 
     await sql`insert into resource_acl
-      (public_id, org_id, space_id, resource_type, resource_id, subject_type, subject_id, action, effect, expires_at)
+      (public_id, org_id, namespace_id, resource_type, resource_id, subject_type, subject_id, action, effect, expires_at)
       values
         ('acl000000003', 100, 200, 'entity', 3, 'user', 300, 'read', 'allow', null),
         ('acl000000004', 100, 200, 'entity', 4, 'user', 300, 'read', 'deny', null),
@@ -97,7 +95,7 @@ describeDb("read filter semantics", () => {
         ${entity(5, 200, "restricted")},
         ${entity(6, 200, "restricted")},
         ${entity(7, 201, "space")}
-      ) as e(id, org_id, space_id, namespace_id, visibility)
+      ) as e(id, org_id, namespace_id, visibility)
       order by e.id
     `.execute(db());
     return new Map(result.rows.map((row) => [Number(row.id), row.ok]));

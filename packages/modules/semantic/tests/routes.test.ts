@@ -215,7 +215,7 @@ describe("semantic routes", () => {
     await app.close();
   });
 
-  it("still accepts the deprecated space_id field", async () => {
+  it("still accepts the deprecated namespace_id field", async () => {
     const app = server();
     registerEntityRoutes(app, {
       entities: new EntityService(entityRepository(), ontology),
@@ -227,7 +227,7 @@ describe("semantic routes", () => {
     const response = await app.inject({
       method: "POST",
       url: "/v3/entities",
-      payload: { space_id: "sp-public", class: "Person", name: "Alice" },
+      payload: { namespace_id: "sp-public", class: "Person", name: "Alice" },
     });
 
     expect(response.statusCode).toBe(200);

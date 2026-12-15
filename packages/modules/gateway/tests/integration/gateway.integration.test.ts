@@ -49,8 +49,8 @@ describeDb("postgres gateway repository", () => {
 
   it("denies once the daily quota is used up", async () => {
     await sql`insert into api_quotas (
-        public_id, org_id, space_id, namespace_id, period, quota_limit, used
-      ) values ('qta000000001', ${ORG}, 0, 0, '2026-01-02', 2, 0)`.execute(db());
+        public_id, org_id, namespace_id, period, quota_limit, used
+      ) values ('qta000000001', ${ORG}, 0, '2026-01-02', 2, 0)`.execute(db());
     const input = {
       orgId: ORG,
       period: "2026-01-02",
@@ -78,17 +78,15 @@ describeDb("postgres gateway repository", () => {
 
     const rows = await sql<{
       path: string;
-      space_id: string;
       namespace_id: string;
       api_key_id: string;
       trace_id: string;
     }>`
-      select path, space_id, namespace_id, api_key_id, trace_id from api_call_logs
+      select path, namespace_id, api_key_id, trace_id from api_call_logs
     `.execute(db());
     expect(rows.rows).toEqual([
       {
         path: "/v3/retrieval/query",
-        space_id: "7",
         namespace_id: "7",
         api_key_id: String(KEY),
         trace_id: "trace-1",
@@ -98,10 +96,10 @@ describeDb("postgres gateway repository", () => {
 
   it("treats the org-level quota row as namespace 0 and ignores namespace-scoped rows", async () => {
     await sql`insert into api_quotas (
-        public_id, org_id, space_id, namespace_id, period, quota_limit, used
+        public_id, org_id, namespace_id, period, quota_limit, used
       ) values
-      ('qta000000002', ${ORG}, 0, null, '2026-01-03', 1, 0),
-      ('qta000000003', ${ORG}, 9, 9, '2026-01-03', 1, 0)`.execute(db());
+      ('qta000000002', ${ORG}, 0, '2026-01-03', 1, 0),
+      ('qta000000003', ${ORG}, 9, '2026-01-03', 1, 0)`.execute(db());
     const input = {
       orgId: ORG,
       period: "2026-01-03",

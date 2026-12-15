@@ -58,7 +58,7 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
       const body = parsed.data;
       const result = await deps.service.query({
         orgId: body.org_id,
-        namespaceIds: body.namespace_ids ?? body.space_ids ?? [],
+        namespaceIds: body.namespace_ids ?? [],
         query: body.query,
         aclSubject: { type: body.subject_type, id: body.subject_id },
         ...(body.mode === undefined ? {} : { mode: body.mode }),
@@ -86,7 +86,7 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
     const body = parsed.data;
     const namespaceIds = await deps.spaces.resolve(
       principal.orgId,
-      body.namespace_ids ?? body.space_public_ids ?? [],
+      body.namespace_ids ?? [],
     );
     const result = await deps.service.query({
       orgId: principal.orgId,
@@ -138,7 +138,6 @@ function internalItem(item: RetrievalItem): InternalRetrievalItemResponse {
     document_version_id: item.documentVersionId,
     document_version_public_id: item.documentVersionPublicId,
     namespace_id: item.namespaceId,
-    space_id: item.namespaceId,
     content: item.content,
     content_type: item.contentType,
     page_start: item.pageStart,

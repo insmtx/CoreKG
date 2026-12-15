@@ -9,8 +9,6 @@ export interface VersionContext {
   versionId: number;
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   documentId: number;
   documentPublicId: string;
   versionNo: number;
@@ -49,8 +47,6 @@ export interface ExcelImportPort {
       documentVersionId: number;
       orgId: number;
       namespaceId: number;
-      /** @deprecated use namespaceId */
-      spaceId?: number;
     },
     sheets: ParsedSheet[],
   ): Promise<ExcelImportedSheet[]>;

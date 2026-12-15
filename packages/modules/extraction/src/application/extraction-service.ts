@@ -115,8 +115,8 @@ export class ExtractionService {
   }
 }
 
-function graphNamespaceId(graph: { namespaceId?: Id; spaceId?: Id }): Id {
-  const namespaceId = graph.namespaceId ?? graph.spaceId;
+function graphNamespaceId(graph: { namespaceId?: Id }): Id {
+  const namespaceId = graph.namespaceId;
   if (namespaceId === undefined || namespaceId <= 0) {
     throw new AppError("internal_error", 500, "graph namespace missing");
   }

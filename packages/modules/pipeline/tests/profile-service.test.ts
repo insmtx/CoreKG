@@ -20,7 +20,6 @@ const fakeRepo = {
     publicId: "p1",
     orgId: input.orgId,
     namespaceId: input.namespaceId,
-    spaceId: input.namespaceId,
     name: input.name,
     version: input.version,
     contentKind: input.contentKind,
@@ -147,7 +146,7 @@ describe("ProfileService", () => {
       method: "POST",
       url: "/v3/processing-profiles",
       payload: {
-        space_id: "sp1",
+        namespace_id: "sp1",
         name: "default",
         stages: [
           { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["plaintext"] } },

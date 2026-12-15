@@ -11,8 +11,7 @@ import type {
 interface VersionRow {
   id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   document_id: string;
   document_public_id: string;
   version_no: number;
@@ -25,8 +24,7 @@ interface VersionRow {
 const versionOf = (row: VersionRow): VersionContext => ({
   versionId: Number(row.id),
   orgId: Number(row.org_id),
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   documentId: Number(row.document_id),
   documentPublicId: row.document_public_id,
   versionNo: row.version_no,
@@ -41,7 +39,7 @@ export class PostgresProcessingRepository implements ProcessingRepository {
 
   async findVersion(versionId: number): Promise<VersionContext | undefined> {
     const result = await sql<VersionRow>`
-      select v.id, v.org_id, v.namespace_id, v.space_id, v.document_id,
+      select v.id, v.org_id, v.namespace_id, v.namespace_id, v.document_id,
              v.version_no, v.storage_uri,
              v.mime_type, v.parse_status, d.public_id as document_public_id, d.title
       from document_versions v

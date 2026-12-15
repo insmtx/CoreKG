@@ -63,7 +63,6 @@ export class CurationService {
     const outcome = await this.writer.publish({
       orgId,
       namespaceId: candidate.namespaceId,
-      spaceId: candidate.namespaceId,
       createdBy: callerId,
       targetType: candidate.targetType,
       payload: asRecord(candidate.payload),
@@ -180,8 +179,7 @@ export class CurationService {
     const namespaceId = graphNamespaceId(graph);
     const deprecated = await this.writer.deprecate({
       orgId,
-      namespaceId,
-      spaceId: namespaceId,
+      namespaceId: namespaceId,
       targetType: input.targetType,
       targetPublicId: input.targetPublicId,
     });
@@ -225,7 +223,7 @@ export class CurationService {
 }
 
 function graphNamespaceId(graph: GraphRef): Id {
-  const namespaceId = graph.namespaceId ?? graph.spaceId;
+  const namespaceId = graph.namespaceId;
   if (namespaceId === undefined || namespaceId <= 0) {
     throw new AppError("internal_error", 500, "graph namespace missing");
   }

@@ -7,8 +7,6 @@ import { PostgresEvidenceRepository } from "./infrastructure/postgres-evidence.r
 export interface PassageEvidenceInput {
   orgId: number;
   namespaceId?: number;
-  /** @deprecated use namespaceId */
-  spaceId?: number;
   documentId: number;
   documentVersionId: number;
   passageId: number;
@@ -30,7 +28,7 @@ export function createPassageEvidenceWriter(db: Db): {
     async writePassages(items) {
       await service.createBatch(
         items.map((item) => {
-          const namespaceId = item.namespaceId ?? item.spaceId;
+          const namespaceId = item.namespaceId;
           if (namespaceId === undefined) {
             throw new Error("namespace_id_required");
           }

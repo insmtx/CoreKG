@@ -319,7 +319,7 @@ export class PostgresTagRepository implements TagRepository {
       where dt.org_id = ${orgId}
         and dt.document_id = any(${documentIds}::bigint[])
         and t.status = 'active'
-        and t.namespace_id = coalesce(d.namespace_id, d.space_id)
+        and t.namespace_id = d.namespace_id
       order by t.name asc
     `.execute(this.db);
     for (const row of result.rows) {
@@ -353,7 +353,7 @@ export class PostgresTagRepository implements TagRepository {
       from documents d
       join tags t on t.id = any(${tagIds}::bigint[])
       where d.id = ${documentId} and d.org_id = ${orgId}
-        and coalesce(d.namespace_id, d.space_id) = ${namespaceId}
+        and d.namespace_id = ${namespaceId}
         and t.org_id = ${orgId} and t.namespace_id = ${namespaceId}
         and t.status = 'active'
       on conflict (document_id, tag_id) do nothing

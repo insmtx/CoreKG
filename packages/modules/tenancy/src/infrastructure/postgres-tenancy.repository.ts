@@ -194,38 +194,14 @@ export class PostgresTenancyRepository implements TenancyRepository {
     createdBy?: Id;
   }): Promise<Namespace> {
     return withPublicIdRetry(async (publicId) => {
-      // Dual-write the legacy knowledge_spaces row until the contract migration.
-      // A hidden compat workspace satisfies its old NOT NULL workspace_id FK.
       const result = await sql<NamespaceRow>`
-        with compat_ws as (
-          insert into knowledge_workspaces (public_id, org_id, name)
-          values (
-            substr(md5(${`namespace-compat:${input.orgId}`}), 1, 16),
-            ${input.orgId},
-            '__namespace_compat__'
-          )
-          on conflict (org_id, name)
-          do update set updated_at = knowledge_workspaces.updated_at
-          returning id
-        ), inserted as (
-          insert into namespaces (public_id, org_id, name, description, created_by)
-          values (
-            ${publicId}, ${input.orgId}, ${input.name}, ${input.description ?? ""},
-            ${input.createdBy ?? 0}
-          )
-          on conflict (public_id) do nothing
-          returning id, public_id, org_id, name, description, status, created_at
-        ), legacy as (
-          insert into knowledge_spaces (
-            id, public_id, org_id, workspace_id, name, type, description,
-            data_source_type, data_source_subtype
-          )
-          select inserted.id, inserted.public_id, inserted.org_id, compat_ws.id,
-                 inserted.name, 'team', inserted.description, 'standard', 'standard'
-          from inserted cross join compat_ws
-          returning id
+        insert into namespaces (public_id, org_id, name, description, created_by)
+        values (
+          ${publicId}, ${input.orgId}, ${input.name}, ${input.description ?? ""},
+          ${input.createdBy ?? 0}
         )
-        select id, public_id, org_id, name, description, status, created_at from inserted
+        on conflict (public_id) do nothing
+        returning id, public_id, org_id, name, description, status, created_at
       `.execute(this.db);
       const row = result.rows[0];
       return row === undefined ? undefined : toNamespace(row);
@@ -238,23 +214,12 @@ export class PostgresTenancyRepository implements TenancyRepository {
     patch: { name?: string; description?: string },
   ): Promise<Namespace | undefined> {
     const result = await sql<NamespaceRow>`
-      with updated as (
-        update namespaces
-        set name = coalesce(${patch.name ?? null}, name),
-            description = coalesce(${patch.description ?? null}, description),
-            updated_at = now()
-        where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
-        returning id, public_id, org_id, name, description, status, created_at
-      ), legacy as (
-        update knowledge_spaces s
-        set name = updated.name,
-            description = updated.description,
-            updated_at = now()
-        from updated
-        where s.id = updated.id
-        returning s.id
-      )
-      select id, public_id, org_id, name, description, status, created_at from updated
+      update namespaces
+      set name = coalesce(${patch.name ?? null}, name),
+          description = coalesce(${patch.description ?? null}, description),
+          updated_at = now()
+      where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+      returning id, public_id, org_id, name, description, status, created_at
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toNamespace(row);
@@ -262,38 +227,20 @@ export class PostgresTenancyRepository implements TenancyRepository {
 
   async archiveNamespace(orgId: Id, publicId: string): Promise<boolean> {
     const result = await sql<{ id: string }>`
-      with archived as (
-        update namespaces
-        set status = 'archived', updated_at = now()
-        where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
-        returning id
-      ), legacy as (
-        update knowledge_spaces s
-        set status = 'archived', updated_at = now()
-        from archived a
-        where s.id = a.id
-        returning s.id
-      )
-      select id from archived
+      update namespaces
+      set status = 'archived', updated_at = now()
+      where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+      returning id
     `.execute(this.db);
     return result.rows.length > 0;
   }
 
   async archiveNamespaceById(orgId: Id, namespaceId: Id): Promise<boolean> {
     const result = await sql<{ id: string }>`
-      with archived as (
-        update namespaces
-        set status = 'archived', updated_at = now()
-        where org_id = ${orgId} and id = ${namespaceId} and status <> 'archived'
-        returning id
-      ), legacy as (
-        update knowledge_spaces s
-        set status = 'archived', updated_at = now()
-        from archived a
-        where s.id = a.id
-        returning s.id
-      )
-      select id from archived
+      update namespaces
+      set status = 'archived', updated_at = now()
+      where org_id = ${orgId} and id = ${namespaceId} and status <> 'archived'
+      returning id
     `.execute(this.db);
     return result.rows.length > 0;
   }

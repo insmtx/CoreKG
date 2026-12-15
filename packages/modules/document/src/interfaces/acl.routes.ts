@@ -24,16 +24,12 @@ export interface ResourceAclAdminLike {
   read(target: {
     orgId: Id;
     namespaceId?: Id;
-    /** @deprecated use namespaceId */
-    spaceId?: Id;
     resourceType: ResourceType;
     resourceId: Id;
   }): Promise<ResourceAclView>;
   replaceBans(input: {
     orgId: Id;
     namespaceId?: Id;
-    /** @deprecated use namespaceId */
-    spaceId?: Id;
     resourceType: ResourceType;
     resourceId: Id;
     actorId: Id;

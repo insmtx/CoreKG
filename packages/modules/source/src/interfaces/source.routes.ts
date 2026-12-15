@@ -29,8 +29,6 @@ export interface AuthorizerLike {
     resourceType: ResourceType;
     resourceId: number;
     namespaceId?: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -84,9 +82,7 @@ export function registerSourceRoutes(app: AppServer, deps: SourceRouteDeps): voi
 
   const namespaceField = (value: Record<string, unknown>): string | undefined => {
     const namespaceId = stringField(value, "namespace_id");
-    return namespaceId === undefined || namespaceId === ""
-      ? stringField(value, "space_id")
-      : namespaceId;
+    return namespaceId === undefined || namespaceId === "" ? undefined : namespaceId;
   };
 
   const sourceOf = async (
@@ -196,7 +192,6 @@ function sourceDto(source: Source, namespacePublicId: string): Record<string, un
   return {
     id: source.publicId,
     namespace_id: namespacePublicId,
-    space_id: namespacePublicId,
     source_type: source.sourceType,
     name: source.name,
     config: source.config,

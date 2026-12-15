@@ -14,8 +14,6 @@ export interface UploadRecord {
   publicId: string;
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   kind: UploadKind;
   purpose: string;
   filename: string;

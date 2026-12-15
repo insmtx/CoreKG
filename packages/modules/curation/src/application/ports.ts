@@ -47,8 +47,6 @@ export interface GraphRef {
   id: Id;
   orgId: Id;
   namespaceId?: Id;
-  /** @deprecated use namespaceId */
-  spaceId?: Id;
   ontologyId: Id;
   status: string;
 }
@@ -68,8 +66,6 @@ export interface PublicationWriter {
   publish(input: {
     orgId: Id;
     namespaceId: Id;
-    /** @deprecated mirrors namespaceId during the namespace expand window */
-    spaceId: Id;
     createdBy: Id;
     targetType: string;
     payload: Record<string, unknown>;
@@ -79,8 +75,6 @@ export interface PublicationWriter {
   deprecate(input: {
     orgId: Id;
     namespaceId: Id;
-    /** @deprecated mirrors namespaceId during the namespace expand window */
-    spaceId: Id;
     targetType: string;
     targetPublicId: string;
   }): Promise<{ targetId: Id; targetPublicId: string } | undefined>;

@@ -15,7 +15,6 @@ const source: Source = {
   publicId: "src1",
   orgId: 1,
   namespaceId: 2,
-  spaceId: 2,
   sourceType: "database",
   name: "orders",
   config: { schema: "public" },
@@ -144,7 +143,7 @@ describe("source db browser routes", () => {
       method: "POST",
       url: "/v3/sources/db/test",
       payload: {
-        space_id: "space1",
+        namespace_id: "space1",
         config: { dsn_ref: "SOURCE_TEST", schema: "public" },
       },
     });
@@ -158,7 +157,7 @@ describe("source db browser routes", () => {
     const response = await app.inject({
       method: "POST",
       url: "/v3/sources/db/test",
-      payload: { space_id: "space1", config: { bad: true } },
+      payload: { namespace_id: "space1", config: { bad: true } },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({

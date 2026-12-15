@@ -84,7 +84,7 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
         out(
           JSON.stringify(
             await listFacts(client, {
-              space_id: spaces[0]!,
+              namespace_id: spaces[0]!,
               ...(predicate === undefined ? {} : { predicate }),
               ...(subject === undefined ? {} : { subject_id: subject }),
               ...(cursor === undefined ? {} : { cursor }),

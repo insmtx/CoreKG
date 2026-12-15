@@ -20,7 +20,7 @@ describe.skipIf(!url)("evidence", () => {
   let service: EvidenceService;
   let app: ReturnType<typeof createServer>;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let documentId: number;
   let versionId: number;
 
@@ -38,24 +38,20 @@ describe.skipIf(!url)("evidence", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'report.txt', 'text/plain') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'report.txt', 'text/plain') returning id
     `.execute(db);
     documentId = Number(document.rows[0]!.id);
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash, storage_uri
-      ) values (${pid()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${pid()}, 'file:///tmp/r')
+        public_id, org_id, namespace_id, document_id, version_no, content_hash, storage_uri
+      ) values (${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${pid()}, 'file:///tmp/r')
       returning id
     `.execute(db);
     versionId = Number(version.rows[0]!.id);
@@ -83,7 +79,7 @@ describe.skipIf(!url)("evidence", () => {
 
   const base = (blockId: string, content = "hello evidence"): NewEvidence => ({
     orgId,
-    spaceId,
+    namespaceId,
     documentId,
     documentVersionId: versionId,
     blockId,
@@ -105,7 +101,7 @@ describe.skipIf(!url)("evidence", () => {
   it("keeps unlocated evidence as append-only rows", async () => {
     const human: NewEvidence = {
       orgId,
-      spaceId,
+      namespaceId,
       evidenceType: "human_input",
       content: "typed by a person",
     };
@@ -125,10 +121,10 @@ describe.skipIf(!url)("evidence", () => {
     const byFact = await service.listByTarget(orgId, "fact", 77);
     expect(byFact.map((item) => item.id)).toEqual([withLink!.id]);
 
-    expect(await service.invalidate(orgId, spaceId, [withLink!.id])).toBe(1);
+    expect(await service.invalidate(orgId, namespaceId, [withLink!.id])).toBe(1);
     const after = await service.get(orgId, withLink!.publicId);
     expect(after.status).toBe("invalid");
-    expect(await service.invalidate(orgId, spaceId, [withLink!.id])).toBe(0);
+    expect(await service.invalidate(orgId, namespaceId, [withLink!.id])).toBe(0);
   });
 
   it("flags a tampered content hash without rewriting the content", async () => {
@@ -157,7 +153,7 @@ describe.skipIf(!url)("evidence", () => {
         items: [
           {
             org_id: orgId,
-            space_id: spaceId,
+            namespace_id: namespaceId,
             document_id: documentId,
             document_version_id: versionId,
             block_id: "b4",
@@ -184,7 +180,7 @@ describe.skipIf(!url)("evidence", () => {
       method: "POST",
       url: `/internal/v3/evidences/${body.items[0]!.id}/invalidate`,
       headers: { "x-internal-token": TOKEN },
-      payload: { org_id: orgId, space_id: spaceId },
+      payload: { org_id: orgId, namespace_id: namespaceId },
     });
     expect(invalid.statusCode).toBe(200);
     expect((invalid.json() as { invalidated: number }).invalidated).toBe(1);

@@ -31,8 +31,6 @@ export interface ConsumeQuotaInput {
 export interface NewApiCall {
   orgId: Id;
   namespaceId: Id;
-  /** @deprecated use namespaceId */
-  spaceId?: Id;
   apiKeyId: Id;
   method: string;
   path: string;

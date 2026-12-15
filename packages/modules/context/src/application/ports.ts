@@ -11,8 +11,6 @@ export interface ExcelSheetRef {
   publicId: string;
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   documentId: number;
   documentVersionId: number;
   sheetIndex: number;

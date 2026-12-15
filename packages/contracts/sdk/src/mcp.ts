@@ -24,7 +24,7 @@ export interface McpToolDefinition {
   handler: (client: CoreKgClient, input: unknown) => Promise<unknown>;
 }
 
-const spaceIds = {
+const namespaceIds = {
   type: "array",
   items: { type: "string" },
   minItems: 1,
@@ -41,28 +41,28 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- forest / space ----
     {
       name: "list_forest",
-      description: "List the caller's knowledge spaces.",
+      description: "List the caller's knowledge namespaces.",
       inputSchema: {
         type: "object",
         properties: { cursor, limit },
       },
       readOnly: true,
       handler: (client, input) =>
-        client.request("corekg", "/spaces", { method: "GET", query: queryOf(input) }),
+        client.request("corekg", "/namespaces", { method: "GET", query: queryOf(input) }),
     },
     {
       name: "batch_get_forest",
-      description: "Fetch several knowledge spaces by public id.",
+      description: "Fetch several knowledge namespaces by public id.",
       inputSchema: {
         type: "object",
-        required: ["space_public_ids"],
-        properties: { space_public_ids: idList },
+        required: ["namespace_ids"],
+        properties: { namespace_ids: idList },
       },
       readOnly: true,
       handler: async (client, input) =>
         Promise.all(
-          stringsOf(input, "space_public_ids").map((publicId) =>
-            client.request("corekg", `/spaces/${encodeURIComponent(publicId)}`, {
+          stringsOf(input, "namespace_ids").map((publicId) =>
+            client.request("corekg", `/namespaces/${encodeURIComponent(publicId)}`, {
               method: "GET",
             }),
           ),
@@ -70,39 +70,35 @@ export function createMcpTools(): McpToolDefinition[] {
     },
     {
       name: "create_forest",
-      description: "Create a knowledge space under a workspace.",
+      description: "Create a knowledge namespace.",
       inputSchema: {
         type: "object",
-        required: ["workspace", "name"],
+        required: ["name"],
         properties: {
-          workspace: id,
           name: { type: "string" },
           description: { type: "string" },
-          type: { type: "string", enum: ["file", "data"] },
         },
       },
       readOnly: false,
       handler: (client, input) => {
         const body = objectOf(input);
-        return client.request("corekg", "/spaces", {
+        return client.request("corekg", "/namespaces", {
           method: "POST",
           body: {
-            workspace: requiredString(body, "workspace"),
             name: requiredString(body, "name"),
             ...(typeof body.description === "string" ? { description: body.description } : {}),
-            ...(typeof body.type === "string" ? { type: body.type } : {}),
           },
         });
       },
     },
     {
       name: "update_forest",
-      description: "Rename or re-describe a knowledge space.",
+      description: "Rename or re-describe a knowledge namespace.",
       inputSchema: {
         type: "object",
-        required: ["space_public_id"],
+        required: ["namespace_id"],
         properties: {
-          space_public_id: id,
+          namespace_id: id,
           name: { type: "string" },
           description: { type: "string" },
         },
@@ -110,7 +106,7 @@ export function createMcpTools(): McpToolDefinition[] {
       readOnly: false,
       handler: (client, input) => {
         const body = objectOf(input);
-        return client.request("corekg", `/spaces/${encodeURIComponent(requiredString(body, "space_public_id"))}`, {
+        return client.request("corekg", `/namespaces/${encodeURIComponent(requiredString(body, "namespace_id"))}`, {
           method: "PATCH",
           body: {
             ...(typeof body.name === "string" ? { name: body.name } : {}),
@@ -121,15 +117,15 @@ export function createMcpTools(): McpToolDefinition[] {
     },
     {
       name: "delete_forest",
-      description: "Archive a knowledge space.",
+      description: "Archive a knowledge namespace.",
       inputSchema: {
         type: "object",
-        required: ["space_public_id"],
-        properties: { space_public_id: id },
+        required: ["namespace_id"],
+        properties: { namespace_id: id },
       },
       readOnly: false,
       handler: (client, input) =>
-        client.request("corekg", `/spaces/${encodeURIComponent(requiredString(objectOf(input), "space_public_id"))}`, {
+        client.request("corekg", `/namespaces/${encodeURIComponent(requiredString(objectOf(input), "namespace_id"))}`, {
           method: "DELETE",
         }),
     },
@@ -137,12 +133,12 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- file / document ----
     {
       name: "list_file",
-      description: "List documents in a knowledge space.",
+      description: "List documents in a knowledge namespace.",
       inputSchema: {
         type: "object",
-        required: ["space_id"],
+        required: ["namespace_id"],
         properties: {
-          space_id: id,
+          namespace_id: id,
           parent_id: id,
           q: { type: "string" },
           cursor,
@@ -199,9 +195,9 @@ export function createMcpTools(): McpToolDefinition[] {
       description: "Upload a base64 file as a new document version.",
       inputSchema: {
         type: "object",
-        required: ["space_id", "file_name", "file_base64"],
+        required: ["namespace_id", "file_name", "file_base64"],
         properties: {
-          space_id: id,
+          namespace_id: id,
           parent_id: id,
           file_name: { type: "string" },
           file_base64: { type: "string" },
@@ -212,7 +208,7 @@ export function createMcpTools(): McpToolDefinition[] {
       handler: (client, input) => {
         const body = objectOf(input);
         const form = new FormData();
-        form.set("space_id", requiredString(body, "space_id"));
+        form.set("namespace_id", requiredString(body, "namespace_id"));
         if (typeof body.parent_id === "string") form.set("parent_id", body.parent_id);
         if (typeof body.title === "string") form.set("title", body.title);
         const bytes = Buffer.from(requiredString(body, "file_base64"), "base64");
@@ -252,11 +248,11 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- directory / node ----
     {
       name: "create_dir",
-      description: "Create a folder inside a knowledge space.",
+      description: "Create a folder inside a knowledge namespace.",
       inputSchema: {
         type: "object",
-        required: ["space_id", "name"],
-        properties: { space_id: id, parent_id: id, name: { type: "string" } },
+        required: ["namespace_id", "name"],
+        properties: { namespace_id: id, parent_id: id, name: { type: "string" } },
       },
       readOnly: false,
       handler: (client, input) => {
@@ -264,7 +260,7 @@ export function createMcpTools(): McpToolDefinition[] {
         return client.request("corekg", "/nodes", {
           method: "POST",
           body: {
-            space_id: requiredString(body, "space_id"),
+            namespace_id: requiredString(body, "namespace_id"),
             name: requiredString(body, "name"),
             is_dir: true,
             ...(typeof body.parent_id === "string" ? { parent_id: body.parent_id } : {}),
@@ -312,12 +308,12 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- chat ----
     {
       name: "create_chat",
-      description: "Create a chat session over one or more spaces.",
+      description: "Create a chat session over one or more namespaces.",
       inputSchema: {
         type: "object",
-        required: ["space_public_ids"],
+        required: ["namespace_ids"],
         properties: {
-          space_public_ids: spaceIds,
+          namespace_ids: namespaceIds,
           title: { type: "string" },
           mode: { type: "string", enum: ["forest", "direct", "excel", "forest_agent"] },
         },
@@ -328,7 +324,7 @@ export function createMcpTools(): McpToolDefinition[] {
         return client.request("corekg", "/chat/sessions", {
           method: "POST",
           body: {
-            space_public_ids: stringsOf(body, "space_public_ids"),
+            namespace_ids: stringsOf(body, "namespace_ids"),
             ...(typeof body.title === "string" ? { title: body.title } : {}),
             ...(typeof body.mode === "string" ? { mode: body.mode } : {}),
           },
@@ -438,7 +434,7 @@ export function createMcpTools(): McpToolDefinition[] {
               properties: { role: { type: "string" }, content: { type: "string" } },
             },
           },
-          space_public_ids: spaceIds,
+          namespace_ids: namespaceIds,
           mode: { type: "string" },
           model: { type: "string" },
         },
@@ -451,12 +447,12 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- search ----
     {
       name: "search",
-      description: "Search knowledge spaces and return ranked passages.",
+      description: "Search knowledge namespaces and return ranked passages.",
       inputSchema: {
         type: "object",
-        required: ["space_public_ids", "query"],
+        required: ["namespace_ids", "query"],
         properties: {
-          space_public_ids: spaceIds,
+          namespace_ids: namespaceIds,
           query: { type: "string" },
           top_k: { type: "integer" },
         },
@@ -467,7 +463,7 @@ export function createMcpTools(): McpToolDefinition[] {
         return client.request("corekg", "/retrieval/query", {
           method: "POST",
           body: {
-            space_public_ids: stringsOf(body, "space_public_ids"),
+            namespace_ids: stringsOf(body, "namespace_ids"),
             query: requiredString(body, "query"),
             ...(typeof body.top_k === "number" ? { top_k: body.top_k } : {}),
           },
@@ -478,12 +474,12 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- v3-only tools ----
     {
       name: "retrieve",
-      description: "Search the caller's knowledge spaces and return passages with evidence.",
+      description: "Search the caller's knowledge namespaces and return passages with evidence.",
       inputSchema: {
         type: "object",
-        required: ["space_public_ids", "query"],
+        required: ["namespace_ids", "query"],
         properties: {
-          space_public_ids: spaceIds,
+          namespace_ids: namespaceIds,
           query: { type: "string" },
           mode: { type: "string", enum: ["fast", "adaptive", "agentic"] },
           top_k: { type: "integer" },
@@ -495,12 +491,12 @@ export function createMcpTools(): McpToolDefinition[] {
     },
     {
       name: "resolve_context",
-      description: "Assemble a token-bounded context for a task from the caller's spaces.",
+      description: "Assemble a token-bounded context for a task from the caller's namespaces.",
       inputSchema: {
         type: "object",
-        required: ["space_public_ids", "task"],
+        required: ["namespace_ids", "task"],
         properties: {
-          space_public_ids: spaceIds,
+          namespace_ids: namespaceIds,
           task: {
             type: "object",
             required: ["type"],
@@ -550,9 +546,9 @@ export function createMcpTools(): McpToolDefinition[] {
       description: "List published facts for a space, optionally narrowed by subject or time.",
       inputSchema: {
         type: "object",
-        required: ["space_id"],
+        required: ["namespace_id"],
         properties: {
-          space_id: { type: "string" },
+          namespace_id: { type: "string" },
           subject_id: { type: "string" },
           predicate: { type: "string" },
           as_of: { type: "string", format: "date-time" },

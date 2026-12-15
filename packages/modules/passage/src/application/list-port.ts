@@ -18,8 +18,6 @@ export interface PassageListPort {
   listByVersion(input: {
     orgId: number;
     namespaceId: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
     versionId: number;
     cursor?: string;
     limit: number;

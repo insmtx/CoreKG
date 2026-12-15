@@ -8,7 +8,6 @@ import { spaceOf } from './docs'
 interface SessionDto {
   public_id: string
   namespace_ids?: string[]
-  space_public_ids?: string[]
   mode: string
   title: string
   created_at: string
@@ -19,7 +18,6 @@ interface ProjectDto {
   public_id: string
   name: string
   namespace_ids?: string[]
-  space_public_ids?: string[]
   created_at: string
   updated_at: string
 }
@@ -99,18 +97,18 @@ async function resolveScope(body: any): Promise<SessionScope> {
       )
       if (node?.document_id === null || node === undefined) continue
       const document = await rest<{
-        document: { namespace_id?: string; space_id?: string }
+        document: { namespace_id?: string }
       }>('GET', `/v3/documents/${encodeURIComponent(node.document_id)}`).catch(() => undefined)
-      const namespaceId = document?.document.namespace_id ?? document?.document.space_id
+      const namespaceId = document?.document.namespace_id
       if (namespaceId !== undefined) spaces.push(namespaceId)
     } else if (isExcel) {
       const document = await rest<{
-        document: { namespace_id?: string; space_id?: string }
+        document: { namespace_id?: string }
       }>('GET', `/v3/documents/${encodeURIComponent(publicIdOf(id))}`).catch(() => undefined)
       if (document === undefined) {
         spaces.push(publicIdOf(id))
       } else {
-        const namespaceId = document.document.namespace_id ?? document.document.space_id ?? publicIdOf(id)
+        const namespaceId = document.document.namespace_id ?? publicIdOf(id)
         spaces.push(namespaceId)
         sheets.push(publicIdOf(id))
       }
@@ -283,10 +281,10 @@ async function getChatProject(data: any): Promise<Record<string, unknown>> {
     `/v3/chat/projects/${encodeURIComponent(publicId)}`,
   )
   const forest = await Promise.all(
-    (project.namespace_ids ?? project.space_public_ids ?? []).map(async (spaceId) => {
+    (project.namespace_ids ?? []).map(async (namespaceId) => {
       const space = await rest<ForestSpaceDto>(
         'GET',
-        `/v3/namespaces/${encodeURIComponent(spaceId)}`,
+        `/v3/namespaces/${encodeURIComponent(namespaceId)}`,
       ).catch(() => undefined)
       if (space === undefined) return undefined
       return {
@@ -399,8 +397,8 @@ async function sessionInfo(data: any): Promise<Record<string, unknown>> {
     `/v3/chat/sessions/${encodeURIComponent(publicIdOf(id))}`,
   )
   const spaces = await Promise.all(
-    (session.namespace_ids ?? session.space_public_ids ?? []).map((spaceId) =>
-      rest<SpaceDto>('GET', `/v3/namespaces/${encodeURIComponent(spaceId)}`).catch(() => undefined),
+    (session.namespace_ids ?? []).map((namespaceId) =>
+      rest<SpaceDto>('GET', `/v3/namespaces/${encodeURIComponent(namespaceId)}`).catch(() => undefined),
     ),
   )
   const names = spaces

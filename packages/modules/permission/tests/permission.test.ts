@@ -34,20 +34,14 @@ describe.skipIf(!url)("permission", () => {
     `.execute(db);
     orgId = Number(org.rows[0]?.id);
 
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${createId()}, ${orgId}, 'default') returning id
-    `.execute(db);
-    const workspaceId = Number(workspace.rows[0]?.id);
-
-    const spaces = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${createId()}, ${orgId}, ${workspaceId}, 'alpha'),
-             (${createId()}, ${orgId}, ${workspaceId}, 'beta')
+    const namespaces = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${createId()}, ${orgId}, 'alpha'),
+             (${createId()}, ${orgId}, 'beta')
       returning id
     `.execute(db);
-    spaceA = Number(spaces.rows[0]?.id);
-    spaceB = Number(spaces.rows[1]?.id);
+    spaceA = Number(namespaces.rows[0]?.id);
+    spaceB = Number(namespaces.rows[1]?.id);
 
     const user = await sql<{ id: string }>`
       insert into users (public_id, email) values (${createId()}, 'a@example.com') returning id
@@ -83,10 +77,10 @@ describe.skipIf(!url)("permission", () => {
     return Number(result.rows[0]?.id);
   }
 
-  async function bind(spaceId: number, subjectType: string, subjectId: number, role: string) {
+  async function bind(namespaceId: number, subjectType: string, subjectId: number, role: string) {
     await sql`
-      insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
-      values (${createId()}, ${orgId}, ${spaceId}, ${subjectType}, ${subjectId}, ${await roleId(role)})
+      insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
+      values (${createId()}, ${orgId}, ${namespaceId}, ${subjectType}, ${subjectId}, ${await roleId(role)})
       on conflict do nothing
     `.execute(db);
   }
@@ -100,7 +94,7 @@ describe.skipIf(!url)("permission", () => {
   ) {
     await sql`
       insert into resource_acl
-        (public_id, org_id, space_id, resource_type, resource_id, subject_type, subject_id, action, effect)
+        (public_id, org_id, namespace_id, resource_type, resource_id, subject_type, subject_id, action, effect)
       values
         (${createId()}, ${orgId}, ${spaceA}, 'document', ${resourceId}, ${subjectType}, ${subjectId}, ${action}, ${effect})
     `.execute(db);
@@ -111,8 +105,8 @@ describe.skipIf(!url)("permission", () => {
       insert into users (public_id, email) values (${createId()}, 'nobody@example.com') returning id
     `.execute(db);
     const decision = await service.check({
-      subject: { type: "user", id: Number(nobody.rows[0]?.id), orgId, spaceIds: [spaceA] },
-      resource: { type: "document", id: 999, spaceId: spaceA },
+      subject: { type: "user", id: Number(nobody.rows[0]?.id), orgId, namespaceIds: [spaceA] },
+      resource: { type: "document", id: 999, namespaceId: spaceA },
       action: "read",
     });
     expect(decision).toMatchObject({ allowed: false, reason: "no_matching_rule" });
@@ -120,22 +114,22 @@ describe.skipIf(!url)("permission", () => {
 
   it("grants read through the viewer role and denies write", async () => {
     const read = await service.check({
-      subject: { type: "user", id: userId, orgId, spaceIds: [spaceA] },
-      resource: { type: "document", id: 1, spaceId: spaceA },
+      subject: { type: "user", id: userId, orgId, namespaceIds: [spaceA] },
+      resource: { type: "document", id: 1, namespaceId: spaceA },
       action: "read",
     });
     expect(read).toMatchObject({ allowed: true, reason: "role_allow" });
 
     const spaceRead = await service.check({
-      subject: { type: "user", id: userId, orgId, spaceIds: [spaceA] },
-      resource: { type: "space", id: spaceA, spaceId: spaceA },
+      subject: { type: "user", id: userId, orgId, namespaceIds: [spaceA] },
+      resource: { type: "space", id: spaceA, namespaceId: spaceA },
       action: "read",
     });
     expect(spaceRead).toMatchObject({ allowed: true, reason: "role_allow" });
 
     const write = await service.check({
-      subject: { type: "user", id: userId, orgId, spaceIds: [spaceA] },
-      resource: { type: "document", id: 1, spaceId: spaceA },
+      subject: { type: "user", id: userId, orgId, namespaceIds: [spaceA] },
+      resource: { type: "document", id: 1, namespaceId: spaceA },
       action: "write",
     });
     expect(write).toMatchObject({ allowed: false, reason: "no_matching_rule" });
@@ -148,17 +142,17 @@ describe.skipIf(!url)("permission", () => {
     const ownerId = Number(owner.rows[0]?.id);
     await bind(0, "user", ownerId, "owner");
 
-    const spaceIds = await service.reachableSpaceIds({
+    const namespaceIds = await service.reachableSpaceIds({
       orgId,
       subjectType: "user",
       subjectId: ownerId,
       action: "write",
     });
-    expect(spaceIds.sort()).toEqual([spaceA, spaceB].sort());
+    expect(namespaceIds.sort()).toEqual([spaceA, spaceB].sort());
 
     const decision = await service.check({
-      subject: { type: "user", id: ownerId, orgId, spaceIds },
-      resource: { type: "document", id: 1, spaceId: spaceA },
+      subject: { type: "user", id: ownerId, orgId, namespaceIds },
+      resource: { type: "document", id: 1, namespaceId: spaceA },
       action: "write",
     });
     expect(decision).toMatchObject({ allowed: true, reason: "role_allow" });
@@ -167,8 +161,8 @@ describe.skipIf(!url)("permission", () => {
   it("lets an explicit deny override a role allow", async () => {
     await acl(2, "deny", "user", userId, "read");
     const decision = await service.check({
-      subject: { type: "user", id: userId, orgId, spaceIds: [spaceA] },
-      resource: { type: "document", id: 2, spaceId: spaceA },
+      subject: { type: "user", id: userId, orgId, namespaceIds: [spaceA] },
+      resource: { type: "document", id: 2, namespaceId: spaceA },
       action: "read",
     });
     expect(decision).toMatchObject({ allowed: false, reason: "explicit_deny" });
@@ -182,8 +176,8 @@ describe.skipIf(!url)("permission", () => {
     await acl(3, "allow", "user", outsiderId, "read");
 
     const decision = await service.check({
-      subject: { type: "user", id: outsiderId, orgId, spaceIds: [spaceA] },
-      resource: { type: "document", id: 3, spaceId: spaceA },
+      subject: { type: "user", id: outsiderId, orgId, namespaceIds: [spaceA] },
+      resource: { type: "document", id: 3, namespaceId: spaceA },
       action: "read",
     });
     expect(decision).toMatchObject({ allowed: true, reason: "explicit_allow" });
@@ -191,8 +185,8 @@ describe.skipIf(!url)("permission", () => {
 
   it("denies cross-space reads even with a role in another space", async () => {
     const decision = await service.check({
-      subject: { type: "user", id: userId, orgId, spaceIds: [spaceA] },
-      resource: { type: "document", id: 1, spaceId: spaceB },
+      subject: { type: "user", id: userId, orgId, namespaceIds: [spaceA] },
+      resource: { type: "document", id: 1, namespaceId: spaceB },
       action: "read",
     });
     expect(decision).toMatchObject({ allowed: false, reason: "cross_space" });
@@ -200,21 +194,21 @@ describe.skipIf(!url)("permission", () => {
 
   it("requires an api key scope before any other rule", async () => {
     const denied = await service.check({
-      subject: { type: "api_key", id: apiKeyId, orgId, spaceIds: [spaceA] },
-      resource: { type: "document", id: 1, spaceId: spaceA },
+      subject: { type: "api_key", id: apiKeyId, orgId, namespaceIds: [spaceA] },
+      resource: { type: "document", id: 1, namespaceId: spaceA },
       action: "read",
     });
     expect(denied).toMatchObject({ allowed: false, reason: "api_key_scope" });
 
     await sql`
-      insert into api_key_scopes (key_id, space_id, action)
+      insert into api_key_scopes (key_id, namespace_id, action)
       values (${apiKeyId}, ${spaceA}, 'read')
     `.execute(db);
     await bind(spaceA, "api_key", apiKeyId, "viewer");
 
     const allowed = await service.check({
-      subject: { type: "api_key", id: apiKeyId, orgId, spaceIds: [spaceA] },
-      resource: { type: "document", id: 1, spaceId: spaceA },
+      subject: { type: "api_key", id: apiKeyId, orgId, namespaceIds: [spaceA] },
+      resource: { type: "document", id: 1, namespaceId: spaceA },
       action: "read",
     });
     expect(allowed).toMatchObject({ allowed: true, reason: "role_allow" });
@@ -225,12 +219,12 @@ describe.skipIf(!url)("permission", () => {
     await acl(12, "deny", "user", userId, "read");
 
     const visible = await service.visibleIds({
-      subject: { type: "user", id: userId, orgId, spaceIds: [spaceA, spaceB] },
-      spaceIds: [spaceA, spaceB],
+      subject: { type: "user", id: userId, orgId, namespaceIds: [spaceA, spaceB] },
+      namespaceIds: [spaceA, spaceB],
       action: "read",
       resourceType: "document",
     });
-    expect(visible.spaceIds).toEqual([spaceA]);
+    expect(visible.namespaceIds).toEqual([spaceA]);
     expect(visible.resourceIds).toEqual([10]);
     expect(visible.truncated).toBe(false);
   });
@@ -240,7 +234,7 @@ describe.skipIf(!url)("permission", () => {
       insert into users (public_id, email) values (${createId()}, 'member@example.com') returning id
     `.execute(db);
     const memberId = Number(member.rows[0]?.id);
-    await sql`update knowledge_spaces set public_scope = 'company' where id = ${spaceB}`.execute(db);
+    await sql`update namespaces set public_scope = 'company' where id = ${spaceB}`.execute(db);
 
     const reachable = await service.reachableSpaceIds({
       orgId,
@@ -252,15 +246,15 @@ describe.skipIf(!url)("permission", () => {
     expect(reachable).not.toContain(spaceA);
 
     const read = await service.check({
-      subject: { type: "user", id: memberId, orgId, spaceIds: reachable },
-      resource: { type: "space", id: spaceB, spaceId: spaceB },
+      subject: { type: "user", id: memberId, orgId, namespaceIds: reachable },
+      resource: { type: "space", id: spaceB, namespaceId: spaceB },
       action: "read",
     });
     expect(read).toMatchObject({ allowed: true, reason: "space_company_scope" });
 
     const write = await service.check({
-      subject: { type: "user", id: memberId, orgId, spaceIds: reachable },
-      resource: { type: "space", id: spaceB, spaceId: spaceB },
+      subject: { type: "user", id: memberId, orgId, namespaceIds: reachable },
+      resource: { type: "space", id: spaceB, namespaceId: spaceB },
       action: "write",
     });
     expect(write.allowed).toBe(false);
@@ -271,17 +265,17 @@ describe.skipIf(!url)("permission", () => {
       insert into users (public_id, email) values (${createId()}, 'denied@example.com') returning id
     `.execute(db);
     const memberId = Number(member.rows[0]?.id);
-    await sql`update knowledge_spaces set public_scope = 'company' where id = ${spaceB}`.execute(db);
+    await sql`update namespaces set public_scope = 'company' where id = ${spaceB}`.execute(db);
     await sql`
       insert into resource_acl
-        (public_id, org_id, space_id, resource_type, resource_id, subject_type, subject_id, action, effect)
+        (public_id, org_id, namespace_id, resource_type, resource_id, subject_type, subject_id, action, effect)
       values
         (${createId()}, ${orgId}, ${spaceB}, 'space', ${spaceB}, 'user', ${memberId}, 'read', 'deny')
     `.execute(db);
 
     const decision = await service.check({
-      subject: { type: "user", id: memberId, orgId, spaceIds: [spaceB] },
-      resource: { type: "space", id: spaceB, spaceId: spaceB },
+      subject: { type: "user", id: memberId, orgId, namespaceIds: [spaceB] },
+      resource: { type: "space", id: spaceB, namespaceId: spaceB },
       action: "read",
     });
     expect(decision).toMatchObject({ allowed: false, reason: "explicit_deny" });

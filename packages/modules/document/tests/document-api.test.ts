@@ -32,8 +32,8 @@ describe.skipIf(!url)("document api", () => {
   let storage: ObjectStoragePort;
   let storageDir: string;
   let orgId: number;
-  let spacePublicId: string;
-  let spaceId: number;
+  let namespacePublicId: string;
+  let namespaceId: number;
   let enqueued: number[];
 
   const admin: DocumentPrincipal = { kind: "user", userId: 1, orgId: 0, sysRole: "sys_admin" };
@@ -56,16 +56,12 @@ describe.skipIf(!url)("document api", () => {
     admin.orgId = orgId;
     nobody.orgId = orgId;
 
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string; public_id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id, public_id
     `.execute(db);
-    const space = await sql<{ id: string; public_id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id, public_id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
-    spacePublicId = space.rows[0]!.public_id;
+    namespaceId = Number(namespace.rows[0]!.id);
+    namespacePublicId = namespace.rows[0]!.public_id;
 
     const permission = createPermissionService(db);
     await permission.seed();
@@ -73,7 +69,7 @@ describe.skipIf(!url)("document api", () => {
       select id from roles where org_id = ${orgId} and name = 'owner'
     `.execute(db);
     await sql`
-      insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
+      insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
       values (${pid()}, ${orgId}, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
     `.execute(db);
 
@@ -113,12 +109,12 @@ describe.skipIf(!url)("document api", () => {
       spaces: {
         resolve: async (_org, publicIds) =>
           publicIds.map((publicId) => {
-            if (publicId !== spacePublicId) {
+            if (publicId !== namespacePublicId) {
               throw new AppError("not_found", 404, "space not found");
             }
-            return spaceId;
+            return namespaceId;
           }),
-        publicIds: async () => new Map([[spaceId, spacePublicId]]),
+        publicIds: async () => new Map([[namespaceId, namespacePublicId]]),
       },
       authorizer: createAuthorizer(permission),
       parseQueue: {
@@ -172,7 +168,7 @@ describe.skipIf(!url)("document api", () => {
     body: string,
     fields: Record<string, string> = {},
   ) {
-    const form = multipart({ space_id: spacePublicId, ...fields }, {
+    const form = multipart({ namespace_id: namespacePublicId, ...fields }, {
       name,
       mime: "text/plain",
       body,
@@ -201,14 +197,14 @@ describe.skipIf(!url)("document api", () => {
         principalOf: () => admin,
       },
       spaces: {
-        resolve: async (_org, publicIds) => publicIds.map(() => spaceId),
-        publicIds: async () => new Map([[spaceId, spacePublicId]]),
+        resolve: async (_org, publicIds) => publicIds.map(() => namespaceId),
+        publicIds: async () => new Map([[namespaceId, namespacePublicId]]),
       },
       authorizer: createAuthorizer(createPermissionService(db)),
       env: { UPLOAD_MAX_BYTES: "8" },
     });
     module.register?.(limited, { config: limitedConfig, logger: limited.log, db });
-    const form = multipart({ space_id: spacePublicId }, {
+    const form = multipart({ namespace_id: namespacePublicId }, {
       name: "big.txt",
       mime: "text/plain",
       body: "x".repeat(1024),
@@ -250,7 +246,7 @@ describe.skipIf(!url)("document api", () => {
     expect((await upload("Bearer nobody", "denied.txt", "no")).statusCode).toBe(403);
     const list = await app.inject({
       method: "GET",
-      url: `/v3/documents?space_id=${spacePublicId}`,
+      url: `/v3/documents?namespace_id=${namespacePublicId}`,
       headers: { authorization: "Bearer nobody" },
     });
     expect(list.statusCode).toBe(403);
@@ -262,7 +258,7 @@ describe.skipIf(!url)("document api", () => {
 
     const list = await app.inject({
       method: "GET",
-      url: `/v3/documents?space_id=${spacePublicId}&q=list`,
+      url: `/v3/documents?namespace_id=${namespacePublicId}&q=list`,
       headers: { authorization: "Bearer admin" },
     });
     expect(list.statusCode).toBe(200);
@@ -272,7 +268,7 @@ describe.skipIf(!url)("document api", () => {
 
     const tree = await app.inject({
       method: "GET",
-      url: `/v3/documents/tree?space_id=${spacePublicId}`,
+      url: `/v3/documents/tree?namespace_id=${namespacePublicId}`,
       headers: { authorization: "Bearer admin" },
     });
     expect(tree.statusCode).toBe(200);
@@ -303,7 +299,7 @@ describe.skipIf(!url)("document api", () => {
       method: "POST",
       url: "/v3/nodes",
       headers: { authorization: "Bearer admin" },
-      payload: { space_id: spacePublicId, name: "reports", is_dir: true },
+      payload: { namespace_id: namespacePublicId, name: "reports", is_dir: true },
     });
     expect(dir.statusCode).toBe(200);
     const dirBody = dir.json() as { id: string; parent_id: string | null };
@@ -315,7 +311,7 @@ describe.skipIf(!url)("document api", () => {
     const documentPublicId = (created.json() as { document: { id: string } }).document.id;
     const tree = await app.inject({
       method: "GET",
-      url: `/v3/documents/tree?space_id=${spacePublicId}&parent_id=${dirBody.id}`,
+      url: `/v3/documents/tree?namespace_id=${namespacePublicId}&parent_id=${dirBody.id}`,
       headers: { authorization: "Bearer admin" },
     });
     const node = (tree.json() as { items: { id: string; document_id: string | null }[] }).items[0]!;

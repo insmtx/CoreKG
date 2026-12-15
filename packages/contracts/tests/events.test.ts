@@ -53,7 +53,7 @@ const envelope = {
   aggregate_id: "42",
   aggregate_version: 1,
   org_id: "1",
-  space_id: "2",
+  namespace_id: "2",
   occurred_at: "2026-12-04T10:00:00.000Z",
   trace_id: "trace-1",
   payload: { document_id: "42", version_id: "99", content_hash: "abc" },

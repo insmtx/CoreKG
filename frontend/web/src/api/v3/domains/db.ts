@@ -5,7 +5,6 @@ import { UnsupportedCommandError } from '../legacy'
 interface SourceDto {
   id: string
   namespace_id?: string
-  space_id?: string
   source_type: string
   name: string
   config: unknown
@@ -41,10 +40,10 @@ function keywordOf(data: any, field: string): string {
     .toLowerCase()
 }
 
-async function sourcesOf(spacePublicId: string): Promise<SourceDto[]> {
+async function sourcesOf(namespacePublicId: string): Promise<SourceDto[]> {
   const body = await rest<{ items: SourceDto[] }>(
     'GET',
-    `/v3/sources?namespace_id=${encodeURIComponent(spacePublicId)}`,
+    `/v3/sources?namespace_id=${encodeURIComponent(namespacePublicId)}`,
   )
   return body.items.filter((source) => source.source_type === 'database')
 }
@@ -58,10 +57,10 @@ async function tablesOf(sourcePublicId: string): Promise<DbTableDto[]> {
 }
 
 async function sourceNamed(
-  spacePublicId: string,
+  namespacePublicId: string,
   name: string,
 ): Promise<SourceDto | undefined> {
-  return (await sourcesOf(spacePublicId)).find((source) => source.name === name)
+  return (await sourcesOf(namespacePublicId)).find((source) => source.name === name)
 }
 
 const getNameByModuleIDs = async (data: any) => {
@@ -79,13 +78,13 @@ const getNameByModuleIDs = async (data: any) => {
 }
 
 const listForestDB = async (data: any) => {
-  const spacePublicId = publicIdOf(idOf(data?.forest_id))
+  const namespacePublicId = publicIdOf(idOf(data?.forest_id))
   const keyword = keywordOf(data, 'db_name')
-  const items = (await sourcesOf(spacePublicId))
+  const items = (await sourcesOf(namespacePublicId))
     .filter((source) => !keyword || source.name.toLowerCase().includes(keyword))
     .map((source) => ({
       forest_db_id: numericId(source.id),
-      forest_id: numericId(spacePublicId),
+      forest_id: numericId(namespacePublicId),
       db_name: source.name,
       database: source.name,
       host: '',
@@ -100,8 +99,8 @@ const listForestDB = async (data: any) => {
 }
 
 const listForestTable = async (data: any) => {
-  const spacePublicId = publicIdOf(idOf(data?.forest_id))
-  const source = await sourceNamed(spacePublicId, String(data?.forest_db_name ?? ''))
+  const namespacePublicId = publicIdOf(idOf(data?.forest_id))
+  const source = await sourceNamed(namespacePublicId, String(data?.forest_db_name ?? ''))
   if (source === undefined) {
     return { table_list: [], total: 0 }
   }
@@ -120,8 +119,8 @@ const listForestTable = async (data: any) => {
 
 const getTableMetadata = async (data: any) => {
   if (data?.forest_db_name !== undefined) {
-    const spacePublicId = publicIdOf(idOf(data?.forest_id))
-    const source = await sourceNamed(spacePublicId, String(data.forest_db_name))
+    const namespacePublicId = publicIdOf(idOf(data?.forest_id))
+    const source = await sourceNamed(namespacePublicId, String(data.forest_db_name))
     const table =
       source === undefined
         ? undefined

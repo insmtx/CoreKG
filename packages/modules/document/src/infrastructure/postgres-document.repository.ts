@@ -12,8 +12,7 @@ interface DocumentRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   source_id: string | null;
   title: string;
   mime_type: string;
@@ -27,8 +26,7 @@ interface VersionRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   document_id: string;
   version_no: number;
   content_hash: string;
@@ -50,8 +48,7 @@ interface NodeRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   document_id: string | null;
   parent_id: string | null;
   name: string;
@@ -61,15 +58,14 @@ interface NodeRow {
   created_at: Date;
 }
 
-const namespaceIdOf = (row: { namespace_id: string | null; space_id: string }): number =>
-  Number(row.namespace_id ?? row.space_id);
+const namespaceIdOf = (row: { namespace_id: string | null }): number =>
+  Number(row.namespace_id);
 
 const documentOf = (row: DocumentRow): Document => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
   namespaceId: namespaceIdOf(row),
-  spaceId: namespaceIdOf(row),
   sourceId: row.source_id === null ? null : Number(row.source_id),
   title: row.title,
   mimeType: row.mime_type,
@@ -84,7 +80,6 @@ const versionOf = (row: VersionRow): DocumentVersion => ({
   publicId: row.public_id,
   orgId: Number(row.org_id),
   namespaceId: namespaceIdOf(row),
-  spaceId: namespaceIdOf(row),
   documentId: Number(row.document_id),
   versionNo: row.version_no,
   contentHash: row.content_hash,
@@ -107,7 +102,6 @@ const nodeOf = (row: NodeRow): DocumentNode => ({
   publicId: row.public_id,
   orgId: Number(row.org_id),
   namespaceId: namespaceIdOf(row),
-  spaceId: namespaceIdOf(row),
   documentId: row.document_id === null ? null : Number(row.document_id),
   parentId: row.parent_id === null ? null : Number(row.parent_id),
   name: row.name,
@@ -131,9 +125,9 @@ export class PostgresDocumentRepository implements DocumentRepository {
   }): Promise<Document> {
     const result = await sql<DocumentRow>`
       insert into documents (
-        public_id, org_id, space_id, namespace_id, source_id, title, mime_type, metadata
+        public_id, org_id, namespace_id, source_id, title, mime_type, metadata
       ) values (
-        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.sourceId},
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.sourceId},
         ${input.title}, ${input.mimeType},
         ${JSON.stringify(input.metadata ?? {})}::jsonb
       ) returning *
@@ -154,10 +148,10 @@ export class PostgresDocumentRepository implements DocumentRepository {
   }): Promise<DocumentVersion> {
     const result = await sql<VersionRow>`
       insert into document_versions (
-        public_id, org_id, space_id, namespace_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         size, mime_type, storage_uri
       ) values (
-        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.documentId},
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.documentId},
         ${input.versionNo}, ${input.contentHash}, ${input.size}, ${input.mimeType},
         ${input.storageUri}
       ) returning *
@@ -172,7 +166,7 @@ export class PostgresDocumentRepository implements DocumentRepository {
   ): Promise<Document | undefined> {
     const result = await sql<DocumentRow>`
       select * from documents
-      where org_id = ${orgId} and coalesce(namespace_id, space_id) = ${namespaceId} and public_id = ${publicId}
+      where org_id = ${orgId} and namespace_id = ${namespaceId} and public_id = ${publicId}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : documentOf(result.rows[0]);
   }
@@ -198,7 +192,7 @@ export class PostgresDocumentRepository implements DocumentRepository {
     const result = await sql<DocumentRow>`
       select d.* from documents d
       join document_nodes n on n.document_id = d.id and n.deleted_at is null
-      where coalesce(d.namespace_id, d.space_id) = ${namespaceId}
+      where d.namespace_id = ${namespaceId}
         and d.status = 'active'
         and coalesce(n.parent_id, 0) = ${parentId}
         and (${q} = '' or d.title ilike '%' || ${q} || '%')
@@ -326,7 +320,7 @@ export class PostgresDocumentRepository implements DocumentRepository {
   ): Promise<DocumentNode | undefined> {
     const result = await sql<NodeRow>`
       select * from document_nodes
-      where coalesce(namespace_id, space_id) = ${namespaceId}
+      where namespace_id = ${namespaceId}
         and coalesce(parent_id, 0) = ${parentId ?? 0}
         and name = ${name}
         and deleted_at is null
@@ -341,7 +335,7 @@ export class PostgresDocumentRepository implements DocumentRepository {
   ): Promise<DocumentNode | undefined> {
     const result = await sql<NodeRow>`
       select * from document_nodes
-      where org_id = ${orgId} and coalesce(namespace_id, space_id) = ${namespaceId} and public_id = ${publicId}
+      where org_id = ${orgId} and namespace_id = ${namespaceId} and public_id = ${publicId}
         and deleted_at is null
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : nodeOf(result.rows[0]);
@@ -377,9 +371,9 @@ export class PostgresDocumentRepository implements DocumentRepository {
   }): Promise<DocumentNode> {
     const result = await sql<NodeRow>`
       insert into document_nodes (
-        public_id, org_id, space_id, namespace_id, document_id, parent_id, name, is_dir, sort
+        public_id, org_id, namespace_id, document_id, parent_id, name, is_dir, sort
       ) values (
-        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.documentId},
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.documentId},
         ${input.parentId}, ${input.name}, ${input.isDir}, ${input.sort ?? 0}
       ) returning *
     `.execute(trx);
@@ -395,7 +389,7 @@ export class PostgresDocumentRepository implements DocumentRepository {
       from document_nodes n
       left join document_nodes p on p.id = n.parent_id
       left join documents d on d.id = n.document_id
-      where coalesce(n.namespace_id, n.space_id) = ${namespaceId}
+      where n.namespace_id = ${namespaceId}
         and coalesce(n.parent_id, 0) = ${parentId ?? 0}
         and n.deleted_at is null
       order by n.is_dir desc, n.sort asc, n.name asc
@@ -429,7 +423,7 @@ export class PostgresDocumentRepository implements DocumentRepository {
     const result = await sql<{ id: string }>`
       with recursive ancestors as (
         select id, parent_id from document_nodes
-        where id = ${candidateParentId} and coalesce(namespace_id, space_id) = ${namespaceId}
+        where id = ${candidateParentId} and namespace_id = ${namespaceId}
         union all
         select n.id, n.parent_id from document_nodes n
         join ancestors a on n.id = a.parent_id

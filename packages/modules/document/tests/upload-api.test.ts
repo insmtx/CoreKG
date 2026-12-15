@@ -35,8 +35,8 @@ describe.skipIf(!url)("upload api", () => {
   let storage: ObjectStoragePort;
   let storageDir: string;
   let orgId: number;
-  let spacePublicId: string;
-  let spaceId: number;
+  let namespacePublicId: string;
+  let namespaceId: number;
 
   const admin: DocumentPrincipal = { kind: "user", userId: 1, orgId: 0, sysRole: "sys_admin" };
   const nobody: DocumentPrincipal = { kind: "user", userId: 2, orgId: 0 };
@@ -58,16 +58,12 @@ describe.skipIf(!url)("upload api", () => {
     admin.orgId = orgId;
     nobody.orgId = orgId;
 
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string; public_id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id, public_id
     `.execute(db);
-    const space = await sql<{ id: string; public_id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id, public_id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
-    spacePublicId = space.rows[0]!.public_id;
+    namespaceId = Number(namespace.rows[0]!.id);
+    namespacePublicId = namespace.rows[0]!.public_id;
 
     const permission = createPermissionService(db);
     await permission.seed();
@@ -75,7 +71,7 @@ describe.skipIf(!url)("upload api", () => {
       select id from roles where org_id = ${orgId} and name = 'owner'
     `.execute(db);
     await sql`
-      insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
+      insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
       values (${pid()}, ${orgId}, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
     `.execute(db);
 
@@ -114,12 +110,12 @@ describe.skipIf(!url)("upload api", () => {
       spaces: {
         resolve: async (_org, publicIds) =>
           publicIds.map((publicId) => {
-            if (publicId !== spacePublicId) {
+            if (publicId !== namespacePublicId) {
               throw new AppError("not_found", 404, "space not found");
             }
-            return spaceId;
+            return namespaceId;
           }),
-        publicIds: async () => new Map([[spaceId, spacePublicId]]),
+        publicIds: async () => new Map([[namespaceId, namespacePublicId]]),
       },
       authorizer: createAuthorizer(permission),
     }).register?.(app, { config, logger: app.log, db });
@@ -204,7 +200,7 @@ describe.skipIf(!url)("upload api", () => {
   it("refuses a space the caller cannot write", async () => {
     const response = await upload("Bearer nobody", "pixel.png", PNG, {
       kind: "image",
-      space_id: spacePublicId,
+      namespace_id: namespacePublicId,
     });
     expect(response.statusCode).toBe(403);
   });

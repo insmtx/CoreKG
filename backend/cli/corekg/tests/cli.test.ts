@@ -57,7 +57,7 @@ describe("corekg CLI", () => {
     expect(code).toBe(0);
     expect(calls[0]?.url.pathname).toBe("/v3/retrieval/query");
     expect(calls[0]?.body).toEqual({
-      space_public_ids: ["spc1", "spc2"],
+      namespace_ids: ["spc1", "spc2"],
       query: "hello",
     });
     expect(JSON.parse(stdout.lines[0] ?? "")).toEqual(response);

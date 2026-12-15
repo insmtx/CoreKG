@@ -12,7 +12,6 @@ const hit = (chunkId: number, passageId: number, overrides: Partial<PassageHit> 
   documentVersionId: passageId,
   documentVersionPublicId: `V${passageId}`,
   namespaceId: 1,
-  spaceId: 1,
   content: `content ${passageId}`,
   contentType: "text",
   pageStart: null,
@@ -260,7 +259,7 @@ describe("RetrievalService", () => {
         keyword: async (filter) => {
           seen = filter;
           return filter.namespaceIds?.includes(1)
-            ? [hit(1, 1, { namespaceId: 1, spaceId: 1 })]
+            ? [hit(1, 1, { namespaceId: 1 })]
             : [];
         },
         vector: async () => [],
@@ -328,7 +327,7 @@ describe("RetrievalService", () => {
       expand,
       search: {
         vectorAvailable: async () => ({ enabled: false, reason: "" }),
-        keyword: async () => [hit(1, 1, { namespaceId: 11, spaceId: 11 })],
+        keyword: async () => [hit(1, 1, { namespaceId: 11 })],
         vector: async () => [],
       },
     }).query({ ...input, namespaceIds: [11] });

@@ -15,9 +15,9 @@ describe.skipIf(!url)("passage search", () => {
   let db: Db;
   let orgId: number;
   let otherOrgId: number;
-  let spaceId: number;
-  let sameOrgSpaceId: number;
-  let otherSpaceId: number;
+  let namespaceId: number;
+  let sameOrgNamespaceId: number;
+  let otherNamespaceId: number;
   let profileId: number;
 
   const queryVector = JSON.stringify(Array.from({ length: 1024 }, (_, index) => (index === 0 ? 1 : 0)));
@@ -40,9 +40,9 @@ describe.skipIf(!url)("passage search", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Other') returning id
     `.execute(db);
     otherOrgId = Number(other.rows[0]!.id);
-    spaceId = await createSpace(orgId, "Team");
-    sameOrgSpaceId = await createSpace(orgId, "Second team");
-    otherSpaceId = await createSpace(otherOrgId, "Other team");
+    namespaceId = await createNamespace(orgId, "Team");
+    sameOrgNamespaceId = await createNamespace(orgId, "Second team");
+    otherNamespaceId = await createNamespace(otherOrgId, "Other team");
 
     const provider = await sql<{ id: string }>`
       insert into model_providers (public_id, org_id, name, base_url)
@@ -65,16 +65,12 @@ describe.skipIf(!url)("passage search", () => {
     await destroyDb(admin);
   });
 
-  async function createSpace(org: number, name: string): Promise<number> {
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
+  async function createNamespace(org: number, name: string): Promise<number> {
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
       values (${pid()}, ${org}, ${name}) returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${org}, ${Number(workspace.rows[0]!.id)}, ${name}) returning id
-    `.execute(db);
-    return Number(space.rows[0]!.id);
+    return Number(namespace.rows[0]!.id);
   }
 
   interface Seeded {
@@ -97,9 +93,9 @@ describe.skipIf(!url)("passage search", () => {
     vector?: string;
   }): Promise<Seeded> {
     const org = input.org ?? orgId;
-    const space = input.space ?? spaceId;
+    const space = input.space ?? namespaceId;
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type, status)
+      insert into documents (public_id, org_id, namespace_id, title, mime_type, status)
       values (
         ${pid()}, ${org}, ${space}, ${input.content}, 'text/plain',
         ${input.status === "invalid" ? "deleted" : "active"}
@@ -108,7 +104,7 @@ describe.skipIf(!url)("passage search", () => {
     const documentId = Number(document.rows[0]!.id);
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         storage_uri, mime_type, content_kind, parse_status, index_status, status
       ) values (
         ${pid()}, ${org}, ${space}, ${documentId}, 1, ${pid()},
@@ -124,7 +120,7 @@ describe.skipIf(!url)("passage search", () => {
     }
     const passage = await sql<{ id: string }>`
       insert into passages (
-        public_id, org_id, space_id, document_id, document_version_id,
+        public_id, org_id, namespace_id, document_id, document_version_id,
         section_no, content, content_type, status
       ) values (
         ${pid()}, ${org}, ${space}, ${documentId}, ${versionId},
@@ -134,7 +130,7 @@ describe.skipIf(!url)("passage search", () => {
     const passageId = Number(passage.rows[0]!.id);
     const chunk = await sql<{ id: string }>`
       insert into chunks (
-        public_id, org_id, space_id, document_id, document_version_id, passage_id,
+        public_id, org_id, namespace_id, document_id, document_version_id, passage_id,
         profile_id, sequence, content, visibility, acl_read, acl_truncated, status
       ) values (
         ${pid()}, ${org}, ${space}, ${documentId}, ${versionId}, ${passageId},
@@ -156,7 +152,7 @@ describe.skipIf(!url)("passage search", () => {
   function filter(overrides: Partial<PassageSearchFilter> = {}): PassageSearchFilter {
     return {
       orgId,
-      namespaceIds: [spaceId],
+      namespaceIds: [namespaceId],
       deniedDocumentIds: [],
       subjectIds: [9],
       query: "reimbursement",
@@ -178,7 +174,7 @@ describe.skipIf(!url)("passage search", () => {
     const live = await seed({ content: "reimbursement policy" });
     const deleted = await seed({ content: "reimbursement deleted", status: "invalid" });
     const oldVersion = await seed({ content: "reimbursement old", current: false });
-    const foreign = await seed({ content: "reimbursement foreign", space: otherSpaceId });
+    const foreign = await seed({ content: "reimbursement foreign", space: otherNamespaceId });
 
     const hits = await search.keyword(filter());
     expect(hits.map((hit) => hit.chunkId)).toEqual([live.chunkId]);
@@ -193,18 +189,18 @@ describe.skipIf(!url)("passage search", () => {
     const first = await seed({ content: "namespacescope alpha" });
     const second = await seed({
       content: "namespacescope beta",
-      space: sameOrgSpaceId,
+      space: sameOrgNamespaceId,
     });
 
     const hitsA = await search.keyword(filter({ query: "namespacescope" }));
     expect(hitsA.map((hit) => hit.chunkId)).toEqual([first.chunkId]);
-    expect(hitsA[0]!.namespaceId).toBe(spaceId);
+    expect(hitsA[0]!.namespaceId).toBe(namespaceId);
 
     const hitsB = await search.keyword(
-      filter({ query: "namespacescope", namespaceIds: [sameOrgSpaceId] }),
+      filter({ query: "namespacescope", namespaceIds: [sameOrgNamespaceId] }),
     );
     expect(hitsB.map((hit) => hit.chunkId)).toEqual([second.chunkId]);
-    expect(hitsB[0]!.namespaceId).toBe(sameOrgSpaceId);
+    expect(hitsB[0]!.namespaceId).toBe(sameOrgNamespaceId);
   });
 
   it("applies visibility and acl_read inside SQL", async () => {
@@ -240,18 +236,18 @@ describe.skipIf(!url)("passage search", () => {
   it("only searches the current active version of an active document", async () => {
     const search = new PostgresPassageSearch(db);
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'Versioned', 'text/plain') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'Versioned', 'text/plain') returning id
     `.execute(db);
     const documentId = Number(document.rows[0]!.id);
     const ids: number[] = [];
     for (const versionNo of [1, 2]) {
       const version = await sql<{ id: string }>`
         insert into document_versions (
-          public_id, org_id, space_id, document_id, version_no, content_hash,
+          public_id, org_id, namespace_id, document_id, version_no, content_hash,
           storage_uri, mime_type, content_kind, parse_status, index_status, status
         ) values (
-          ${pid()}, ${orgId}, ${spaceId}, ${documentId}, ${versionNo}, ${pid()},
+          ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionNo}, ${pid()},
           'file:///tmp/source.txt', 'text/plain', 'text', 'parsed', 'indexed',
           ${versionNo === 1 ? "superseded" : "active"}
         ) returning id
@@ -260,20 +256,20 @@ describe.skipIf(!url)("passage search", () => {
       ids.push(versionId);
       const passage = await sql<{ id: string }>`
         insert into passages (
-          public_id, org_id, space_id, document_id, document_version_id,
+          public_id, org_id, namespace_id, document_id, document_version_id,
           section_no, content, status
         ) values (
-          ${pid()}, ${orgId}, ${spaceId}, ${documentId}, ${versionId}, 1,
+          ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionId}, 1,
           ${`currentversiononly version ${versionNo}`},
           ${versionNo === 1 ? "invalid" : "active"}
         ) returning id
       `.execute(db);
       await sql`
         insert into chunks (
-          public_id, org_id, space_id, document_id, document_version_id, passage_id,
+          public_id, org_id, namespace_id, document_id, document_version_id, passage_id,
           sequence, content, status
         ) values (
-          ${pid()}, ${orgId}, ${spaceId}, ${documentId}, ${versionId},
+          ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionId},
           ${Number(passage.rows[0]!.id)}, 0,
           ${`currentversiononly version ${versionNo}`}, 'lexical'
         )

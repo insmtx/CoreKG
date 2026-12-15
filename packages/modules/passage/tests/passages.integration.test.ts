@@ -25,7 +25,7 @@ const pid = (): string => randomBytes(6).toString("hex");
 describe.skipIf(!url)("GET /v3/documents/:id/passages", () => {
   let db: Db;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let documentId: number;
   let versionId: number;
   let app: ReturnType<typeof createServer>;
@@ -43,25 +43,21 @@ describe.skipIf(!url)("GET /v3/documents/:id/passages", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values ('doc1', ${orgId}, ${spaceId}, 'Doc', 'text/plain') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values ('doc1', ${orgId}, ${namespaceId}, 'Doc', 'text/plain') returning id
     `.execute(db);
     documentId = Number(document.rows[0]!.id);
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         storage_uri, mime_type, content_kind
-      ) values ('ver1', ${orgId}, ${spaceId}, ${documentId}, 1, ${pid()},
+      ) values ('ver1', ${orgId}, ${namespaceId}, ${documentId}, 1, ${pid()},
         'file:///tmp/a.txt', 'text/plain', 'text') returning id
     `.execute(db);
     versionId = Number(version.rows[0]!.id);
@@ -72,9 +68,9 @@ describe.skipIf(!url)("GET /v3/documents/:id/passages", () => {
     ] as const) {
       await sql`
         insert into passages (
-          public_id, org_id, space_id, document_id, document_version_id,
+          public_id, org_id, namespace_id, document_id, document_version_id,
           section_no, content, content_type
-        ) values (${publicId}, ${orgId}, ${spaceId}, ${documentId}, ${versionId},
+        ) values (${publicId}, ${orgId}, ${namespaceId}, ${documentId}, ${versionId},
           ${sectionNo}, ${content}, 'text')
       `.execute(db);
     }
@@ -83,8 +79,7 @@ describe.skipIf(!url)("GET /v3/documents/:id/passages", () => {
       id: documentId,
       publicId: "doc1",
       orgId,
-      namespaceId: spaceId,
-      spaceId,
+      namespaceId: namespaceId,
       currentVersionId: versionId,
     } as Document;
     const service = {

@@ -85,9 +85,6 @@ function logContext(): Record<string, unknown> {
   if (context?.namespaceId !== undefined) {
     record.namespace_id = context.namespaceId;
   }
-  if (context?.spaceId !== undefined) {
-    record.space_id = context.spaceId;
-  }
   return record;
 }
 

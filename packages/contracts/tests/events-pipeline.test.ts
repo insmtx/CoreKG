@@ -8,7 +8,7 @@ const base = {
   aggregate_id: "12",
   aggregate_version: 1,
   org_id: "1",
-  space_id: "2",
+  namespace_id: "2",
   occurred_at: new Date().toISOString(),
   trace_id: "t1",
 };

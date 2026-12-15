@@ -55,7 +55,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
   };
 
   const namespaceField = (value: Record<string, unknown>): string | undefined =>
-    stringField(value.namespace_id) ?? stringField(value.space_id);
+    stringField(value.namespace_id);
 
   const pairOf = async (orgId: number, publicId: string): Promise<QaPair> => {
     return deps.service.get({ orgId, publicId });

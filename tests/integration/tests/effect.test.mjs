@@ -25,19 +25,19 @@ const config = loadConfig();
 const thresholds = config.effect.thresholds;
 
 let ctx;
-let spaceId;
+let namespaceId;
 let documents = new Map();
 let report = {};
 const judgeScores = [];
 
 before(async () => {
   ctx = await createContext({ prefix: "Effect" });
-  spaceId = ctx.spaceId;
+  namespaceId = ctx.namespaceId;
   for (const name of CORPUS) {
     const uploaded = await ctx.client.post(
       "/v3/documents",
       multipart(
-        { space_id: spaceId },
+        { namespace_id: namespaceId },
         { name, mime: "text/markdown", body: readFileSync(join(FIXTURES, "corpus", name), "utf8") },
       ),
       { raw: true },
@@ -56,7 +56,7 @@ after(() => {
 
 async function retrieve(query) {
   const result = await ctx.client.post("/v3/retrieval/query", {
-    space_public_ids: [spaceId],
+    namespace_ids: [namespaceId],
     query,
     top_k: 5,
     include_evidence: true,
@@ -90,7 +90,7 @@ test("answers carry the expected fact and cite the source document", async () =>
   for (const item of EXPECTATIONS.qa) {
     const answer = await ctx.client.post("/v3/chat/completions", {
       messages: [{ role: "user", content: item.question }],
-      space_public_ids: [spaceId],
+      namespace_ids: [namespaceId],
     });
     const text = answer.choices?.[0]?.message?.content ?? "";
     const hit = containsFact(text, item.fact);
@@ -138,7 +138,6 @@ test("rerank orders the relevant passage first", async () => {
 
 test("extraction recalls the seeded entities and relation", async () => {
   const graph = await ctx.client.post("/v3/graphs", {
-    workspace: ctx.workspaceId,
     name: uniqueName("EffectGraph"),
     template: {
       tags: [{ name: "组织" }, { name: "人物" }, { name: "地点" }],
@@ -149,13 +148,13 @@ test("extraction recalls the seeded entities and relation", async () => {
       ],
     },
   });
-  const graphSpace = graph.space_id;
-  assert.ok(typeof graphSpace === "string" && graphSpace !== "", "graph has a space");
+  const graphSpace = graph.namespace_id;
+  assert.ok(typeof graphSpace === "string" && graphSpace !== "", "graph has a namespace");
 
   const uploaded = await ctx.client.post(
     "/v3/documents",
     multipart(
-      { space_id: graphSpace },
+      { namespace_id: graphSpace },
       { name: "company.md", mime: "text/markdown", body: readFileSync(join(FIXTURES, "corpus", "company.md"), "utf8") },
     ),
     { raw: true },
@@ -205,7 +204,7 @@ test("excel question answering returns the aggregate row", async () => {
   const uploaded = await ctx.client.post(
     "/v3/documents",
     multipart(
-      { space_id: spaceId },
+      { namespace_id: namespaceId },
       {
         name: "products.xlsx",
         mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -218,7 +217,7 @@ test("excel question answering returns the aggregate row", async () => {
   const sheets = await ctx.client.get(`/v3/excel/sheets?document_id=${uploaded.document.id}`);
   assert.ok(sheets.items.length > 0, "no sheets");
   const asked = await ctx.client.post("/v3/excel/ask", {
-    space_id: spaceId,
+    namespace_id: namespaceId,
     sheet_ids: [sheets.items[0].id],
     question: EXPECTATIONS.excel.question,
   });

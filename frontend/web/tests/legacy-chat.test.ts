@@ -61,7 +61,7 @@ describe('chat commands', () => {
   })
 
   it('creates a session from proxy ids and resolves the space name', async () => {
-    const spaceId = numericId('spc_1')
+    const namespaceId = numericId('spc_1')
     const { calls } = stubFetch([
       {
         method: 'GET',
@@ -76,7 +76,7 @@ describe('chat commands', () => {
     ])
 
     const result = (await send('chat.NewChatSession', {
-      ids: [spaceId],
+      ids: [namespaceId],
       resource_type: 'forest',
       base_type: 'standard',
     })) as any

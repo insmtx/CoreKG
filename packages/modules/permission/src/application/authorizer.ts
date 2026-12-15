@@ -16,8 +16,6 @@ export interface AuthorizeInput {
   resourceType: ResourceType;
   resourceId: Id;
   namespaceId?: Id;
-  /** @deprecated use namespaceId */
-  spaceId?: Id;
 }
 
 export interface Authorizer {
@@ -28,7 +26,7 @@ export interface Authorizer {
 export function createAuthorizer(service: PermissionService): Authorizer {
   return {
     async require(input) {
-      const namespaceId = input.namespaceId ?? input.spaceId;
+      const namespaceId = input.namespaceId;
       if (namespaceId === undefined) {
         throw new AppError("invalid_argument", 400, "namespace_id_required");
       }
@@ -38,19 +36,18 @@ export function createAuthorizer(service: PermissionService): Authorizer {
       if (subjectId === undefined) {
         throw new AppError("permission_denied", 403, "api_key_required");
       }
-      const namespaceIds = await service.reachableSpaceIds({
+      const namespaceIds = await service.reachableNamespaceIds({
         orgId: input.principal.orgId,
         subjectType: type,
         subjectId,
         action: input.action,
       });
       const decision = await service.check({
-        subject: { type, id: subjectId, orgId: input.principal.orgId, namespaceIds, spaceIds: namespaceIds },
+        subject: { type, id: subjectId, orgId: input.principal.orgId, namespaceIds },
         resource: {
           type: input.resourceType,
           id: input.resourceId,
           namespaceId,
-          spaceId: namespaceId,
         },
         action: input.action,
       });

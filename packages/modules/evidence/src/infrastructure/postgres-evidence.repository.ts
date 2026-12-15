@@ -7,8 +7,7 @@ interface EvidenceRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   source_id: string | null;
   document_id: string | null;
   document_version_id: string | null;
@@ -29,8 +28,7 @@ const evidenceOf = (row: EvidenceRow): Evidence => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   sourceId: row.source_id === null ? null : Number(row.source_id),
   documentId: row.document_id === null ? null : Number(row.document_id),
   documentVersionId:
@@ -55,15 +53,14 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
     publicId: string;
     contentHash: string;
   }): Promise<Evidence | undefined> {
-    const namespaceId = input.namespaceId ?? input.spaceId ?? 0;
-    const spaceId = input.spaceId ?? namespaceId;
+    const namespaceId = input.namespaceId ?? 0;
     const result = await sql<EvidenceRow>`
       insert into evidences (
-        public_id, org_id, space_id, namespace_id, source_id, document_id,
+        public_id, org_id, namespace_id, source_id, document_id,
         document_version_id, passage_id, block_id, page, bbox, evidence_type,
         content, content_hash, provenance, confidence
       ) values (
-        ${input.publicId}, ${input.orgId}, ${spaceId}, ${namespaceId},
+        ${input.publicId}, ${input.orgId}, ${namespaceId},
         ${input.sourceId ?? null},
         ${input.documentId ?? null}, ${input.documentVersionId ?? null},
         ${input.passageId ?? null}, ${input.blockId ?? ""}, ${input.page ?? null},
@@ -85,7 +82,7 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
   }): Promise<Evidence | undefined> {
     const result = await sql<EvidenceRow>`
       select * from evidences
-      where coalesce(namespace_id, space_id) = ${input.namespaceId}
+      where namespace_id = ${input.namespaceId}
         and document_version_id = ${input.documentVersionId}
         and block_id = ${input.blockId}
         and evidence_type = ${input.evidenceType}
@@ -138,7 +135,7 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
     }
     const result = await sql`
       update evidences set status = 'invalid'
-      where org_id = ${orgId} and coalesce(namespace_id, space_id) = ${namespaceId}
+      where org_id = ${orgId} and namespace_id = ${namespaceId}
         and id = any(${ids}) and status = 'active'
     `.execute(this.db);
     return Number(result.numAffectedRows ?? 0);

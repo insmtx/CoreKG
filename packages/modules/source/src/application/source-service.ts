@@ -19,8 +19,6 @@ export const SYNC_JOB_TYPE = "source.sync";
 
 export interface CreateSourceValues {
   namespaceId?: number;
-  /** @deprecated use namespaceId */
-  spaceId?: number;
   sourceType: string;
   name: string;
   config: unknown;
@@ -43,13 +41,11 @@ export class SourceService {
     orgId: number;
     userId: number;
     namespaceId?: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
     values: CreateSourceValues;
   }): Promise<Source> {
     const { values } = actor;
     const namespaceId =
-      actor.namespaceId ?? actor.spaceId ?? values.namespaceId ?? values.spaceId;
+      actor.namespaceId ?? values.namespaceId;
     if (namespaceId === undefined) {
       throw INVALID("namespace_id_required");
     }

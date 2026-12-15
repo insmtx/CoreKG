@@ -51,7 +51,7 @@ describe("chat module wiring", () => {
     const response = await server.inject({
       method: "POST",
       url: "/v3/chat/sessions",
-      payload: { space_public_ids: ["Ss1"] },
+      payload: { namespace_ids: ["Ss1"] },
     });
     expect(response.statusCode).toBe(401);
     await server.close();
@@ -73,7 +73,7 @@ describe("chat module wiring", () => {
       method: "POST",
       url: "/v3/chat/sessions",
       headers: { authorization: "Bearer good" },
-      payload: { space_public_ids: ["Ss1"] },
+      payload: { namespace_ids: ["Ss1"] },
     });
     expect(response.statusCode).toBe(404);
     const health = await server.inject({ method: "GET", url: "/healthz" });

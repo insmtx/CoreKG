@@ -38,14 +38,14 @@ class MemorySpaceAccess implements SpaceAccessPort {
 
   async visibleSpaceIds(input: { orgId: Id; actor: SpaceAccessActor }): Promise<Id[]> {
     const visible = new Set<Id>();
-    for (const [spaceId, users] of this.managers) {
+    for (const [namespaceId, users] of this.managers) {
       if (users.has(input.actor.userId)) {
-        visible.add(spaceId);
+        visible.add(namespaceId);
       }
     }
-    for (const [spaceId, users] of this.viewers) {
+    for (const [namespaceId, users] of this.viewers) {
       if (users.has(input.actor.userId)) {
-        visible.add(spaceId);
+        visible.add(namespaceId);
       }
     }
     return [...visible];
@@ -53,36 +53,36 @@ class MemorySpaceAccess implements SpaceAccessPort {
 
   async writableSpaceIds(input: { orgId: Id; actor: SpaceAccessActor }): Promise<Id[]> {
     const writable: Id[] = [];
-    for (const [spaceId, users] of this.managers) {
+    for (const [namespaceId, users] of this.managers) {
       if (users.has(input.actor.userId)) {
-        writable.push(spaceId);
+        writable.push(namespaceId);
       }
     }
     return writable;
   }
 
-  async bindCreator(input: { orgId: Id; spaceId: Id; userId: Id }): Promise<void> {
-    this.managers.set(input.spaceId, new Set([input.userId]));
+  async bindCreator(input: { orgId: Id; namespaceId: Id; userId: Id }): Promise<void> {
+    this.managers.set(input.namespaceId, new Set([input.userId]));
   }
 
-  async read(input: { orgId: Id; spaceId: Id }) {
+  async read(input: { orgId: Id; namespaceId: Id }) {
     return {
       scope: "custom" as const,
-      managerUserIds: [...(this.managers.get(input.spaceId) ?? [])],
-      viewerUserIds: [...(this.viewers.get(input.spaceId) ?? [])],
+      managerUserIds: [...(this.managers.get(input.namespaceId) ?? [])],
+      viewerUserIds: [...(this.viewers.get(input.namespaceId) ?? [])],
     };
   }
 
   async write(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     actor: SpaceAccessActor;
     scope: "company" | "custom";
     managerUserIds: Id[];
     viewerUserIds: Id[];
   }) {
-    this.managers.set(input.spaceId, new Set(input.managerUserIds));
-    this.viewers.set(input.spaceId, new Set(input.viewerUserIds));
+    this.managers.set(input.namespaceId, new Set(input.managerUserIds));
+    this.viewers.set(input.namespaceId, new Set(input.viewerUserIds));
     return {
       scope: input.scope,
       managerUserIds: input.managerUserIds,
@@ -190,7 +190,7 @@ describe.skipIf(!url)("namespace crud routes", () => {
       (await sql<{ id: string }>`select id from namespaces where public_id = ${id}`.execute(db))
         .rows[0]?.id,
     );
-    expect(await access.read({ orgId: admin.orgId, spaceId: namespaceId })).toMatchObject({
+    expect(await access.read({ orgId: admin.orgId, namespaceId: namespaceId })).toMatchObject({
       managerUserIds: [admin.userId],
     });
   });
@@ -281,28 +281,17 @@ describe.skipIf(!url)("namespace crud routes", () => {
     ).toBe(404);
   });
 
-  it("removes /v3/workspaces and keeps /v3/spaces as a workspace-free alias", async () => {
+  it("removes both legacy workspace and space routes", async () => {
     expect((await call("GET", "/v3/workspaces")).statusCode).toBe(404);
     expect((await call("POST", "/v3/workspaces", { name: "W" })).statusCode).toBe(404);
+    expect((await call("GET", "/v3/spaces")).statusCode).toBe(404);
+    expect((await call("POST", "/v3/spaces", { name: "LegacyAlias" })).statusCode).toBe(404);
 
-    const created = await call("POST", "/v3/spaces", {
-      name: "LegacyAlias",
-      workspace: "ignored",
-    });
+    const created = await call("POST", "/v3/namespaces", { name: "Namespace" });
     expect(created.statusCode).toBe(200);
     const body = created.json() as NamespaceBody;
-    expect(body).toMatchObject({ name: "LegacyAlias", status: "active" });
-
-    const read = await call("GET", `/v3/namespaces/${body.id}`);
-    expect(read.statusCode).toBe(200);
-    expect(read.json()).toMatchObject({ id: body.id, name: "LegacyAlias" });
-
-    const list = await call("GET", "/v3/spaces?workspace=ignored");
-    expect(list.statusCode).toBe(200);
-    expect((list.json().items as Array<{ id: string }>).map((item) => item.id)).toContain(body.id);
-
-    expect((await call("DELETE", `/v3/spaces/${body.id}`)).statusCode).toBe(204);
-    expect((await call("GET", `/v3/namespaces/${body.id}`)).statusCode).toBe(404);
+    expect(body).toMatchObject({ name: "Namespace", status: "active" });
+    expect((await call("GET", `/v3/namespaces/${body.id}`)).statusCode).toBe(200);
   });
 });
 

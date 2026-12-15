@@ -9,7 +9,7 @@ const migrationsDir = join(import.meta.dirname, "../../../../database/migrations
 const schema = `pipeline_migrations_${randomBytes(4).toString("hex")}`;
 
 describe.skipIf(!url)("pipeline migrations", () => {
-  it("creates tables", async () => {
+  it("creates tables", { timeout: 30_000 }, async () => {
     const admin = createDb(url as string);
     await sql`create schema ${sql.id(schema)}`.execute(admin);
     await destroyDb(admin);

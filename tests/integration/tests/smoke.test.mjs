@@ -18,7 +18,7 @@ before(async () => {
   ctx = await createContext({ prefix: "Smoke" });
   const uploaded = await ctx.client.post(
     "/v3/documents",
-    multipart({ space_id: ctx.spaceId }, { name: "notes.txt", mime: "text/plain", body: NOTES }),
+    multipart({ namespace_id: ctx.namespaceId }, { name: "notes.txt", mime: "text/plain", body: NOTES }),
     { raw: true },
   );
   documentId = uploaded.document.id;
@@ -48,7 +48,7 @@ test("uploaded text is parsed into passages", () => {
 test("retrieval finds the uploaded document and returns evidence", async () => {
   const response = await ctx.client.request("/v3/retrieval/query", {
     method: "POST",
-    body: { space_public_ids: [ctx.spaceId], query: MARKER, include_evidence: true, top_k: 5 },
+    body: { namespace_ids: [ctx.namespaceId], query: MARKER, include_evidence: true, top_k: 5 },
   });
   const result = ctx.client.expectOk(response, "retrieval");
   assert.equal(response.headers.get("x-trace-id") !== null, true);
@@ -60,7 +60,7 @@ test("retrieval finds the uploaded document and returns evidence", async () => {
 test("a non-stream chat answer cites the document", async () => {
   const answer = await ctx.client.post("/v3/chat/completions", {
     messages: [{ role: "user", content: "晨星项目的负责人是谁？" }],
-    space_public_ids: [ctx.spaceId],
+    namespace_ids: [ctx.namespaceId],
   });
   assert.equal(typeof answer.choices?.[0]?.message?.content, "string");
   assert.ok(answer.choices[0].message.content.length > 0, "empty answer");

@@ -118,7 +118,7 @@ export class DocumentService {
       return { ...created, created: true };
     } catch (error) {
       // A concurrent first upload of the same name won the unique node index.
-      if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
+      if (uniqueViolation(error, "uk_document_nodes_namespace_parent_name")) {
         const raced = await this.deps.repository.findNodeByName(
           input.namespaceId,
           input.parentId,
@@ -550,7 +550,7 @@ export class DocumentService {
         return node;
       });
     } catch (error) {
-      if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
+      if (uniqueViolation(error, "uk_document_nodes_namespace_parent_name")) {
         throw CONFLICT("node_name_taken");
       }
       throw error;
@@ -584,7 +584,7 @@ export class DocumentService {
         return updated;
       });
     } catch (error) {
-      if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
+      if (uniqueViolation(error, "uk_document_nodes_namespace_parent_name")) {
         throw CONFLICT("node_name_taken");
       }
       throw error;
@@ -636,7 +636,7 @@ export class DocumentService {
         return updated;
       });
     } catch (error) {
-      if (uniqueViolation(error, "uk_document_nodes_parent_name")) {
+      if (uniqueViolation(error, "uk_document_nodes_namespace_parent_name")) {
         throw CONFLICT("node_name_taken");
       }
       throw error;
@@ -710,7 +710,6 @@ export class DocumentService {
       aggregate_version: aggregateVersion,
       org_id: String(document.orgId),
       namespace_id: String(document.namespaceId),
-      space_id: String(document.namespaceId),
       occurred_at: this.now().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
       payload,

@@ -49,7 +49,7 @@ describe("OpenAI compatible completions", () => {
       payload: {
         model: "corekg",
         messages: [{ role: "user", content: "退货政策？" }],
-        space_public_ids: ["Ss1"],
+        namespace_ids: ["Ss1"],
       },
     });
     expect(response.statusCode).toBe(200);
@@ -90,7 +90,7 @@ describe("OpenAI compatible completions", () => {
       method: "POST",
       url: "/v3/chat/completions",
       headers: { authorization: "Bearer good" },
-      payload: { messages: [{ role: "user", content: "hello" }], space_public_ids: [] },
+      payload: { messages: [{ role: "user", content: "hello" }], namespace_ids: [] },
     });
     expect(response.statusCode).toBe(200);
     expect((response.json() as { references: unknown[] }).references).toEqual([]);
@@ -118,7 +118,7 @@ describe("OpenAI compatible completions", () => {
       headers: { authorization: "Bearer good" },
       payload: {
         messages: [{ role: "user", content: "hi" }],
-        space_public_ids: ["Forbidden"],
+        namespace_ids: ["Forbidden"],
       },
     });
     expect(response.statusCode).toBe(404);
@@ -133,7 +133,7 @@ describe("OpenAI compatible completions", () => {
       headers: { authorization: "Bearer good" },
       payload: {
         messages: [{ role: "user", content: "hi" }],
-        space_public_ids: ["Ss1"],
+        namespace_ids: ["Ss1"],
         stream: true,
       },
     });

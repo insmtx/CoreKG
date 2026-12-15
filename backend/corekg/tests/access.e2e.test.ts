@@ -114,7 +114,7 @@ describe("M7 access surface", () => {
         jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
-        params: { name: "search", arguments: { space_public_ids: ["spc1"], query: "hi" } },
+        params: { name: "search", arguments: { namespace_ids: ["spc1"], query: "hi" } },
       },
     });
     expect(called.statusCode).toBe(200);

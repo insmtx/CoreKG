@@ -48,7 +48,7 @@ describe("chat projects", () => {
     const session = await server.inject({
       method: "POST",
       url: "/v3/chat/sessions",
-      payload: { space_public_ids: ["Ss1"], project_public_id: projectId },
+      payload: { namespace_ids: ["Ss1"], project_public_id: projectId },
     });
     expect(session.statusCode).toBe(200);
     const sessionId = session.json().public_id as string;
@@ -65,7 +65,7 @@ describe("chat projects", () => {
       method: "GET",
       url: `/v3/chat/projects/${encodeURIComponent(projectId)}`,
     });
-    expect(detail.json()).toMatchObject({ name: "Renewal", space_public_ids: ["Ss1"] });
+    expect(detail.json()).toMatchObject({ name: "Renewal", namespace_ids: ["Ss1"] });
 
     expect(
       (
@@ -103,7 +103,6 @@ describe("chat projects", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       namespace_ids: ["Ss1"],
-      space_public_ids: ["Ss1"],
     });
     await server.close();
   });
@@ -114,7 +113,7 @@ describe("chat projects", () => {
     const unknown = await server.inject({
       method: "POST",
       url: "/v3/chat/sessions",
-      payload: { space_public_ids: ["Ss1"], project_public_id: "missing" },
+      payload: { namespace_ids: ["Ss1"], project_public_id: "missing" },
     });
     expect(unknown.statusCode).toBe(404);
 
@@ -146,7 +145,7 @@ describe("chat projects", () => {
       await server.inject({
         method: "POST",
         url: "/v3/chat/sessions",
-        payload: { space_public_ids: ["Ss1"], project_public_id: project.public_id },
+        payload: { namespace_ids: ["Ss1"], project_public_id: project.public_id },
       })
     ).json();
 

@@ -168,7 +168,7 @@ describe("TenancyService namespace access", () => {
 
     expect(write).toHaveBeenCalledWith({
       orgId: 1,
-      spaceId: namespace.id,
+      namespaceId: namespace.id,
       actor: { kind: "user", userId: 2 },
       scope: "custom",
       managerUserIds: [2],
@@ -209,6 +209,6 @@ describe("TenancyService namespace access", () => {
       { name: "Team" },
     );
 
-    expect(bindCreator).toHaveBeenCalledWith({ orgId: 1, spaceId: namespace.id, userId: 2 });
+    expect(bindCreator).toHaveBeenCalledWith({ orgId: 1, namespaceId: namespace.id, userId: 2 });
   });
 });

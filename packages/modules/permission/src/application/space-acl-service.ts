@@ -18,12 +18,10 @@ export interface SpaceAcl {
 interface NamespaceRef {
   orgId: Id;
   namespaceId?: Id;
-  /** @deprecated use namespaceId */
-  spaceId?: Id;
 }
 
 function namespaceIdOf(input: NamespaceRef): Id {
-  const id = input.namespaceId ?? input.spaceId;
+  const id = input.namespaceId;
   if (id === undefined) {
     throw new AppError("invalid_argument", 400, "namespace_id_required");
   }
@@ -49,7 +47,7 @@ export class SpaceAclService {
 
   async visibleSpaceIds(input: { orgId: Id; actor: SpaceAclActor }): Promise<Id[]> {
     const subject = this.subjectOf(input.actor);
-    return this.permission.reachableSpaceIds({
+    return this.permission.reachableNamespaceIds({
       orgId: input.orgId,
       subjectType: subject.type,
       subjectId: subject.id,
@@ -63,8 +61,8 @@ export class SpaceAclService {
     const writable: Id[] = [];
     for (const namespaceId of visible) {
       const decision = await this.permission.check({
-        subject: { ...subject, orgId: input.orgId, namespaceIds: visible, spaceIds: visible },
-        resource: { type: "space", id: namespaceId, namespaceId, spaceId: namespaceId },
+        subject: { ...subject, orgId: input.orgId, namespaceIds: visible },
+        resource: { type: "space", id: namespaceId, namespaceId },
         action: "write",
       });
       if (decision.allowed) {
@@ -77,7 +75,6 @@ export class SpaceAclService {
   async bindCreator(input: {
     orgId: Id;
     namespaceId?: Id;
-    spaceId?: Id;
     userId: Id;
   }): Promise<void> {
     const namespaceId = namespaceIdOf(input);
@@ -88,7 +85,7 @@ export class SpaceAclService {
     });
   }
 
-  async read(input: { orgId: Id; namespaceId?: Id; spaceId?: Id }): Promise<SpaceAcl> {
+  async read(input: { orgId: Id; namespaceId?: Id }): Promise<SpaceAcl> {
     const namespaceId = namespaceIdOf(input);
     const [scope, bindings] = await Promise.all([
       this.repo.getSpaceScope(input.orgId, namespaceId),
@@ -108,7 +105,6 @@ export class SpaceAclService {
   async write(input: {
     orgId: Id;
     namespaceId?: Id;
-    spaceId?: Id;
     actor: SpaceAclActor;
     scope: "company" | "custom";
     managerUserIds: Id[];
@@ -119,15 +115,15 @@ export class SpaceAclService {
       throw new AppError("invalid_argument", 400, "at least one manager is required");
     }
     const subject = this.subjectOf(input.actor);
-    const reachable = await this.permission.reachableSpaceIds({
+    const reachable = await this.permission.reachableNamespaceIds({
       orgId: input.orgId,
       subjectType: subject.type,
       subjectId: subject.id,
       action: "write",
     });
     const decision = await this.permission.check({
-      subject: { ...subject, orgId: input.orgId, namespaceIds: reachable, spaceIds: reachable },
-      resource: { type: "space", id: namespaceId, namespaceId, spaceId: namespaceId },
+      subject: { ...subject, orgId: input.orgId, namespaceIds: reachable },
+      resource: { type: "space", id: namespaceId, namespaceId },
       action: "write",
     });
     if (!decision.allowed) {

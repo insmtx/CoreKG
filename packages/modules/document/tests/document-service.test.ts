@@ -23,7 +23,7 @@ const pid = (): string => randomBytes(6).toString("hex");
 describe.skipIf(!url)("document service", () => {
   let db: Db;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let repo: PostgresDocumentRepository;
   let clock: Date;
   let enqueued: number[];
@@ -64,15 +64,11 @@ describe.skipIf(!url)("document service", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>` 
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>` 
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
     repo = new PostgresDocumentRepository(db);
   });
 
@@ -87,7 +83,7 @@ describe.skipIf(!url)("document service", () => {
 
   const upload = (title: string, body: string, parentId: number | null = null) => ({
     orgId,
-    namespaceId: spaceId,
+    namespaceId: namespaceId,
     actorId: 0,
     parentId,
     title,
@@ -112,23 +108,21 @@ describe.skipIf(!url)("document service", () => {
     const audit = await sql<{
       action: string;
       namespace_id: string | null;
-      space_id: string | null;
     }>`
-      select action, namespace_id, space_id from audit_logs where resource_id = ${result.document.id}
+      select action, namespace_id from audit_logs where resource_id = ${result.document.id}
     `.execute(db);
     expect(audit.rows).toEqual([
-      { action: "document.upload", namespace_id: String(spaceId), space_id: String(spaceId) },
+      { action: "document.upload", namespace_id: String(namespaceId) },
     ]);
     const outbox = await sql<{
       event_type: string;
       namespace_id: string | null;
-      space_id: string | null;
     }>`
-      select event_type, namespace_id, space_id from outbox_events
+      select event_type, namespace_id from outbox_events
       where aggregate_id = ${String(result.document.id)}
     `.execute(db);
     expect(outbox.rows).toEqual([
-      { event_type: "document.uploaded", namespace_id: String(spaceId), space_id: String(spaceId) },
+      { event_type: "document.uploaded", namespace_id: String(namespaceId) },
     ]);
   });
 
@@ -155,19 +149,19 @@ describe.skipIf(!url)("document service", () => {
     const first = await service().create(upload("switch.txt", "v1"));
     const second = await service().create(upload("switch.txt", "v2"));
     await expect(
-      service().switchCurrent(orgId, spaceId, 0, first.document.publicId, 2),
+      service().switchCurrent(orgId, namespaceId, 0, first.document.publicId, 2),
     ).rejects.toMatchObject({ status: 409 });
 
     await sql`
       update document_versions set index_status = 'indexed' where document_id = ${first.document.id}
     `.execute(db);
-    await service().switchCurrent(orgId, spaceId, 0, first.document.publicId, 1);
+    await service().switchCurrent(orgId, namespaceId, 0, first.document.publicId, 1);
     const afterFirst = await sql<{ current_version_id: string }>`
       select current_version_id from documents where id = ${first.document.id}
     `.execute(db);
     expect(Number(afterFirst.rows[0]!.current_version_id)).toBe(first.version.id);
 
-    await service().switchCurrent(orgId, spaceId, 0, second.document.publicId, 2);
+    await service().switchCurrent(orgId, namespaceId, 0, second.document.publicId, 2);
     const versions = await sql<{ id: string; status: string }>`
       select id, status from document_versions
       where document_id = ${first.document.id} order by version_no
@@ -185,7 +179,7 @@ describe.skipIf(!url)("document service", () => {
     await service().setIndexStatus({ versionId: created.version.id, status: "indexed" });
     const switched = await service().switchCurrentVersion({
       orgId,
-      namespaceId: spaceId,
+      namespaceId: namespaceId,
       actorId: 0,
       documentId: created.document.id,
       versionId: created.version.id,
@@ -204,7 +198,7 @@ describe.skipIf(!url)("document service", () => {
     await expect(
       service().switchCurrentVersion({
         orgId,
-        namespaceId: spaceId,
+        namespaceId: namespaceId,
         actorId: 0,
         documentId: created.document.id,
         versionId: other.version.id,
@@ -217,16 +211,15 @@ describe.skipIf(!url)("document service", () => {
     const created = await service().create(upload("delete.txt", "bye"));
     await sql`
       insert into evidences (
-        public_id, org_id, space_id, document_id, document_version_id, block_id,
+        public_id, org_id, namespace_id, document_id, document_version_id, block_id,
         evidence_type, content, content_hash
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${created.document.id}, ${created.version.id},
+        ${pid()}, ${orgId}, ${namespaceId}, ${created.document.id}, ${created.version.id},
         'b1', 'document_passage', 'bye', ${pid()}
       )
     `.execute(db);
 
-    await service().softDelete(orgId, spaceId, 0, created.document.publicId);
-    await service().softDelete(orgId, spaceId, 0, created.document.publicId);
+    await service().softDelete(orgId, namespaceId, 0, created.document.publicId);
 
     const evidence = await sql<{ status: string }>`
       select status from evidences where document_id = ${created.document.id}
@@ -238,7 +231,7 @@ describe.skipIf(!url)("document service", () => {
     `.execute(db);
     expect(deletedEvents.rows).toHaveLength(1);
     await expect(
-      service().get(orgId, spaceId, created.document.publicId),
+      service().get(orgId, namespaceId, created.document.publicId),
     ).rejects.toMatchObject({ status: 404 });
   });
 
@@ -246,12 +239,12 @@ describe.skipIf(!url)("document service", () => {
     enqueued = [];
     const created = await service().create(upload("purge.txt", "gone"));
     clock = new Date("2026-12-04T12:00:00Z");
-    await service().softDelete(orgId, spaceId, 0, created.document.publicId);
+    await service().softDelete(orgId, namespaceId, 0, created.document.publicId);
 
     await expect(
       service().purge({
         orgId,
-        namespaceId: spaceId,
+        namespaceId: namespaceId,
         actorId: 0,
         publicId: created.document.publicId,
       }),
@@ -261,7 +254,7 @@ describe.skipIf(!url)("document service", () => {
     await expect(
       service().purge({
         orgId,
-        namespaceId: spaceId,
+        namespaceId: namespaceId,
         actorId: 0,
         publicId: created.document.publicId,
         force: true,
@@ -271,7 +264,7 @@ describe.skipIf(!url)("document service", () => {
     const uris = await repo.storageUris(created.document.id);
     await service().purge({
       orgId,
-      namespaceId: spaceId,
+      namespaceId: namespaceId,
       actorId: 0,
       publicId: created.document.publicId,
       force: true,
@@ -303,14 +296,14 @@ describe.skipIf(!url)("document service", () => {
   it("handles the directory tree and rejects duplicate names and cycles", async () => {
     const root = await service().createNode({
       orgId,
-      namespaceId: spaceId,
+      namespaceId: namespaceId,
       actorId: 0,
       name: "Root",
       isDir: true,
     });
     const child = await service().createNode({
       orgId,
-      namespaceId: spaceId,
+      namespaceId: namespaceId,
       actorId: 0,
       parentPublicId: root.publicId,
       name: "Child",
@@ -319,7 +312,7 @@ describe.skipIf(!url)("document service", () => {
     await expect(
       service().createNode({
         orgId,
-        namespaceId: spaceId,
+        namespaceId: namespaceId,
         actorId: 0,
         parentPublicId: root.publicId,
         name: "Child",
@@ -329,14 +322,14 @@ describe.skipIf(!url)("document service", () => {
     await expect(
       service().moveNode({
         orgId,
-        namespaceId: spaceId,
+        namespaceId: namespaceId,
         actorId: 0,
         publicId: root.publicId,
         parentPublicId: child.publicId,
       }),
     ).rejects.toMatchObject({ status: 409 });
 
-    const tree = await service().tree(orgId, spaceId);
+    const tree = await service().tree(orgId, namespaceId);
     expect(tree.map((node) => node.name)).toContain("Root");
   });
 });

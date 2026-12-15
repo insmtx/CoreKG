@@ -74,12 +74,11 @@ export async function requireNamespace(
   });
 }
 
-/** Body namespace public id: `namespace_id` wins, with deprecated `space_id` fallback. */
+/** Body namespace public id: `namespace_id` wins, with deprecated `namespace_id` fallback. */
 export function bodyNamespaceId(input: {
   namespace_id?: string | undefined;
-  space_id?: string | undefined;
 }): string {
-  const publicId = input.namespace_id ?? input.space_id;
+  const publicId = input.namespace_id;
   if (publicId === undefined) {
     throw new AppError("invalid_argument", 400, "namespace_id is required");
   }
@@ -95,9 +94,9 @@ export function queryString(request: FastifyRequest, field: string): string | un
   return value;
 }
 
-/** Query namespace public id: `namespace_id` wins, with deprecated `space_id` fallback. */
+/** Query namespace public id: `namespace_id` wins, with deprecated `namespace_id` fallback. */
 export function queryNamespacePublicId(request: FastifyRequest): string | undefined {
-  return queryString(request, "namespace_id") ?? queryString(request, "space_id");
+  return queryString(request, "namespace_id") ?? queryString(request, "namespace_id");
 }
 
 export function queryLimit(request: FastifyRequest): number | undefined {

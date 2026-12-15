@@ -16,8 +16,6 @@ import type {
 export interface PassageEvidenceInput {
   orgId: Id;
   namespaceId: Id;
-  /** @deprecated use namespaceId */
-  spaceId?: Id;
   documentId: Id;
   documentVersionId: Id;
   passageId: Id;
@@ -154,7 +152,6 @@ export class ExtractionRunner {
         missing.map((passage) => ({
           orgId: run.orgId,
           namespaceId: run.namespaceId,
-          spaceId: run.namespaceId,
           documentId: run.documentId,
           documentVersionId: run.documentVersionId,
           passageId: passage.id,

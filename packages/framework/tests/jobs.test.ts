@@ -76,7 +76,7 @@ describe.skipIf(!url)("postgres job runtime", () => {
     expect(second.job.id).toBe(first.job.id);
   });
 
-  it("stores canonical namespace and legacy space ids", async () => {
+  it("stores namespace id", async () => {
     const submitted = await queue.submit({
       queue: "parse",
       jobType: "parse.document",
@@ -84,11 +84,10 @@ describe.skipIf(!url)("postgres job runtime", () => {
       namespaceId: 7,
     });
     expect(submitted.job.namespaceId).toBe(7);
-    expect(submitted.job.spaceId).toBe(7);
-    const row = await sql<{ namespace_id: string | null; space_id: string }>`
-      select namespace_id, space_id from jobs where id = ${submitted.job.id}
+    const row = await sql<{ namespace_id: string | null }>`
+      select namespace_id from jobs where id = ${submitted.job.id}
     `.execute(db);
-    expect(row.rows[0]).toEqual({ namespace_id: "7", space_id: "7" });
+    expect(row.rows[0]).toEqual({ namespace_id: "7" });
   });
 
   it("lets two concurrent workers claim different jobs", async () => {

@@ -33,7 +33,7 @@ const step: StepRequest = {
   stepId: "13",
   stepNo: 3,
   orgId: 1,
-  spaceId: 2,
+  namespaceId: 2,
   kind: "publisher",
   plugin: "passage.publish",
   pluginVersion: "1.0.0",

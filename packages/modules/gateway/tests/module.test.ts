@@ -64,9 +64,9 @@ describeDb("gateway module hooks", () => {
       return logs.rows[0]?.count;
     };
     await expect.poll(countLogs).toBe("3");
-    const scopes = await sql<{ space_id: string; namespace_id: string }>`
-      select distinct space_id, namespace_id from api_call_logs
+    const scopes = await sql<{ namespace_id: string }>`
+      select distinct namespace_id from api_call_logs
     `.execute(db());
-    expect(scopes.rows).toEqual([{ space_id: "42", namespace_id: "42" }]);
+    expect(scopes.rows).toEqual([{ namespace_id: "42" }]);
   });
 });

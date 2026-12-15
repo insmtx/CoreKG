@@ -14,7 +14,6 @@ const evidence: Evidence = {
   publicId: "ev1",
   orgId: 1,
   namespaceId: 2,
-  spaceId: 2,
   sourceId: null,
   documentId: 10,
   documentVersionId: 11,
@@ -31,7 +30,7 @@ const evidence: Evidence = {
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
 };
 
-function app(canReadSpace: (caller: EvidenceCaller, spaceId: number) => Promise<boolean>) {
+function app(canReadSpace: (caller: EvidenceCaller, namespaceId: number) => Promise<boolean>) {
   const server = createServer({
     service: "evidence-test",
     host: "127.0.0.1",

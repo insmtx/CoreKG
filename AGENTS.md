@@ -58,7 +58,7 @@ corekg/
 - **事务**：边界由一次业务用例决定，在 application 层；Repository 不自开事务；跨 PG 与 ES 用 Outbox + 异步投影，不做分布式事务。
 - **事件**：Domain Event 进程内消费，Integration Event 跨进程；集成事件必须带 Schema、版本、幂等键、追踪 ID 和重试策略。
 - **主键与对外 ID**：规则只在 `docs/design/V3_0_模块索引.md` 维护；域服务签名不接受 `public_id`。
-- **新表**：必须带 `org_id`、`space_id`（或可推导父外键），并建 `(space_id, status)` 索引；细则见 `V3_0_模块索引.md`。
+- **新表**：必须带 `org_id`、`namespace_id`（或可推导父外键），并建 `(namespace_id, status)` 索引；细则见 `V3_0_模块索引.md`。
 - **权限**：任何返回知识的接口（含计数、聚合、联想词）都必须带权限过滤；过滤下推到 PostgreSQL、ES（`acl_read`）与图查询，禁止先取后滤。
 - **基础设施单一实现**：数据库连接与事务、事件、日志、配置、权限上下文、模型网关先复用 `packages/framework/` 与 `packages/integrations/`；禁止单功能另起连接池、日志器、事件通道或旁路写库。
 - **选型**：v1 的图、检索、消息、缓存先用 PG 实现，专用库作为下一阶段适配器；矩阵见 `docs/V3_技术栈.md`。

@@ -23,8 +23,7 @@ interface SessionRow {
   public_id: string;
   org_id: string;
   user_id: string;
-  namespace_ids: string[] | null;
-  space_ids: string[];
+  namespace_ids: string[];
   project_id: string | null;
   mode: ChatMode;
   title: string;
@@ -80,7 +79,7 @@ const sessionOf = (row: SessionRow): ChatSession => ({
   publicId: row.public_id,
   orgId: Number(row.org_id),
   userId: Number(row.user_id),
-  namespaceIds: (row.namespace_ids ?? row.space_ids).map(Number),
+  namespaceIds: (row.namespace_ids).map(Number),
   projectId: row.project_id === null ? null : Number(row.project_id),
   mode: row.mode,
   title: row.title,
@@ -138,10 +137,10 @@ export class PostgresChatRepository implements ChatRepository {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<SessionRow>`
         insert into chat_sessions (
-          public_id, org_id, user_id, namespace_ids, space_ids, mode, title, created_by, project_id
+          public_id, org_id, user_id, namespace_ids, mode, title, created_by, project_id
         )
         values (
-          ${publicId}, ${input.orgId}, ${input.userId}, ${input.namespaceIds}, ${input.namespaceIds},
+          ${publicId}, ${input.orgId}, ${input.userId}, ${input.namespaceIds},
           ${input.mode}, ${input.title}, ${input.userId}, ${input.projectId ?? null}
         )
         on conflict (public_id) do nothing
@@ -334,7 +333,7 @@ export class PostgresChatRepository implements ChatRepository {
     projectId: number,
   ): Promise<number[]> {
     const result = await sql<{ namespace_id: string }>`
-      select distinct unnest(coalesce(namespace_ids, space_ids)) as namespace_id from chat_sessions
+      select distinct unnest(namespace_ids) as namespace_id from chat_sessions
       where org_id = ${orgId} and user_id = ${userId} and project_id = ${projectId}
         and status = 'active'
     `.execute(this.db);

@@ -39,7 +39,6 @@ const versionOf = (mimeType: string, fileName: string): VersionContext => ({
   versionId: 42,
   orgId: 1,
   namespaceId: 2,
-  spaceId: 2,
   documentId: 3,
   documentPublicId: "doc",
   versionNo: 1,
@@ -54,7 +53,7 @@ const stepOf = (config: unknown): StepRequest => ({
   stepId: "9",
   stepNo: 1,
   orgId: 1,
-  spaceId: 2,
+  namespaceId: 2,
   kind: "parser",
   plugin: "parser-router",
   pluginVersion: "1.0.0",
@@ -168,7 +167,7 @@ describe("parser-router plugin", () => {
     });
     const result = await service.enqueue({
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       versionId: 42,
       mimeType: "text/plain",
       fileName: "notes.txt",

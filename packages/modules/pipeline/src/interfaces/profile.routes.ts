@@ -30,8 +30,6 @@ export interface ProfileAuthorizerLike {
     resourceType: ResourceType;
     resourceId: number;
     namespaceId?: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -122,7 +120,7 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
   };
 
   const namespaceField = (value: Record<string, unknown>): unknown =>
-    value.namespace_id ?? value.space_id;
+    value.namespace_id;
 
   const authorize = async (
     request: FastifyRequest,
@@ -134,8 +132,7 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
       action,
       resourceType: "space",
       resourceId: namespaceId,
-      namespaceId,
-      spaceId: namespaceId,
+      namespaceId: namespaceId,
     });
   };
 
@@ -149,7 +146,7 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
     profile: ProcessingProfile,
   ) => {
     const publicId = await namespacePublicId(principalOf(request).orgId, profile.namespaceId);
-    return { ...profileDto(profile), namespace_id: publicId, space_id: publicId };
+    return { ...profileDto(profile), namespace_id: publicId };
   };
 
   app.get("/v3/processing-profiles", { preHandler: authenticate }, async (request) => {
@@ -163,7 +160,6 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
       items: items.map((profile) => ({
         ...profileDto(profile),
         namespace_id: publicId,
-        space_id: publicId,
       })),
     };
   });

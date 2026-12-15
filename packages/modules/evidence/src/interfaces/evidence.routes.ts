@@ -65,7 +65,7 @@ export function registerEvidenceRoutes(app: AppServer, deps: EvidenceRouteDeps):
       const { id } = request.params as { id: string };
       const body = objectOf(request.body);
       const orgId = requiredInteger(body, "org_id");
-      const namespaceId = optionalInteger(body, "namespace_id") ?? requiredInteger(body, "space_id");
+      const namespaceId = optionalInteger(body, "namespace_id") ?? requiredInteger(body, "namespace_id");
       // The path id is public; resolve it to the internal id the update needs.
       const evidence = await deps.service.get(orgId, id);
       const count = await deps.service.invalidate(orgId, namespaceId, [evidence.id]);
@@ -80,7 +80,6 @@ function evidenceDto(evidence: Evidence): Record<string, unknown> {
     internal_id: evidence.id,
     org_id: evidence.orgId,
     namespace_id: evidence.namespaceId,
-    space_id: evidence.spaceId,
     document_id: evidence.documentId,
     document_version_id: evidence.documentVersionId,
     passage_id: evidence.passageId,
@@ -105,7 +104,7 @@ function newEvidenceOf(value: unknown): NewEvidence {
   }
   return {
     orgId: requiredInteger(body, "org_id"),
-    namespaceId: optionalInteger(body, "namespace_id") ?? requiredInteger(body, "space_id"),
+    namespaceId: optionalInteger(body, "namespace_id") ?? requiredInteger(body, "namespace_id"),
     sourceId: optionalInteger(body, "source_id") ?? null,
     documentId: optionalInteger(body, "document_id") ?? null,
     documentVersionId: optionalInteger(body, "document_version_id") ?? null,

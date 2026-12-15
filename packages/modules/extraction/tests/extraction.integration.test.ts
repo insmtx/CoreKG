@@ -21,16 +21,12 @@ async function seed(db: Db) {
     values (${id()}, ${orgId}, ${`${suffix}@example.test`}) returning id
   `.execute(db);
   const userId = Number(user.rows[0]!.id);
-  const workspace = await sql<{ id: string }>`
-    insert into knowledge_workspaces (public_id, org_id, name)
-    values (${id()}, ${orgId}, ${`ws ${suffix}`}) returning id
-  `.execute(db);
-  const space = await sql<{ id: string }>`
-    insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)
-    values (${id()}, ${orgId}, ${workspace.rows[0]!.id}, ${`space ${suffix}`}, 'graph')
+  const namespace = await sql<{ id: string }>`
+    insert into namespaces (public_id, org_id, name)
+    values (${id()}, ${orgId}, ${`namespace ${suffix}`})
     returning id
   `.execute(db);
-  const spaceId = Number(space.rows[0]!.id);
+  const namespaceId = Number(namespace.rows[0]!.id);
 
   const ontology = await sql<{ id: string }>`
     insert into ontologies (public_id, layer, org_id, name)
@@ -43,25 +39,25 @@ async function seed(db: Db) {
 
   const graphPublicId = id();
   const graph = await sql<{ id: string }>`
-    insert into knowledge_graphs (public_id, org_id, space_id, ontology_id, name, status)
-    values (${graphPublicId}, ${orgId}, ${spaceId}, ${ontologyId}, ${`graph ${suffix}`}, 'active')
+    insert into knowledge_graphs (public_id, org_id, namespace_id, ontology_id, name, status)
+    values (${graphPublicId}, ${orgId}, ${namespaceId}, ${ontologyId}, ${`graph ${suffix}`}, 'active')
     returning id
   `.execute(db);
   const graphId = Number(graph.rows[0]!.id);
 
   const docPublicId = id();
   const doc = await sql<{ id: string }>`
-    insert into documents (public_id, org_id, space_id, title, status)
-    values (${docPublicId}, ${orgId}, ${spaceId}, 'Doc', 'active') returning id
+    insert into documents (public_id, org_id, namespace_id, title, status)
+    values (${docPublicId}, ${orgId}, ${namespaceId}, 'Doc', 'active') returning id
   `.execute(db);
   const documentId = Number(doc.rows[0]!.id);
   const versionPublicId = id();
   const version = await sql<{ id: string }>`
     insert into document_versions (
-      public_id, org_id, space_id, document_id, version_no, content_hash,
+      public_id, org_id, namespace_id, document_id, version_no, content_hash,
       storage_uri, parse_status, status
     ) values (
-      ${versionPublicId}, ${orgId}, ${spaceId}, ${documentId}, 1, ${"a".repeat(64)},
+      ${versionPublicId}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${"a".repeat(64)},
       's3://x', 'parsed', 'active'
     ) returning id
   `.execute(db);
@@ -72,10 +68,10 @@ async function seed(db: Db) {
 
   const passage = await sql<{ id: string }>`
     insert into passages (
-      public_id, org_id, space_id, document_id, document_version_id,
+      public_id, org_id, namespace_id, document_id, document_version_id,
       section_no, content, token_count, block_refs
     ) values (
-      ${id()}, ${orgId}, ${spaceId}, ${documentId}, ${versionId},
+      ${id()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionId},
       1, 'Alice works at Acme', 5, '{}'
     ) returning id
   `.execute(db);
@@ -83,7 +79,7 @@ async function seed(db: Db) {
   return {
     orgId,
     userId,
-    spaceId,
+    namespaceId,
     graphPublicId,
     graphId,
     ontologyId,
@@ -105,7 +101,7 @@ describeDb("PostgresExtractionRepository", () => {
 
     const first = await repo.createRun({
       orgId: f.orgId,
-      namespaceId: f.spaceId,
+      namespaceId: f.namespaceId,
       graphId: f.graphId,
       documentId: f.documentId,
       documentVersionId: f.versionId,
@@ -117,7 +113,7 @@ describeDb("PostgresExtractionRepository", () => {
 
     const replay = await repo.createRun({
       orgId: f.orgId,
-      namespaceId: f.spaceId,
+      namespaceId: f.namespaceId,
       graphId: f.graphId,
       documentId: f.documentId,
       documentVersionId: f.versionId,
@@ -159,7 +155,7 @@ describeDb("PostgresExtractionRepository", () => {
 
     const targets = await repo.resolveVersionTargets({
       orgId: f.orgId,
-      namespaceId: f.spaceId,
+      namespaceId: f.namespaceId,
       documentPublicIds: [f.documentPublicId],
     });
     expect(targets).toEqual([
@@ -182,14 +178,13 @@ describeDb("PostgresExtractionRepository", () => {
     const directory = createGraphDirectory(handle);
     const graph = await directory.find(f.orgId, f.graphPublicId);
     expect(graph).toMatchObject({
-      namespaceId: f.spaceId,
-      spaceId: f.spaceId,
+      namespaceId: f.namespaceId,
       ontologyId: f.ontologyId,
     });
 
     const byId = await directory.findById(f.graphId);
     expect(byId?.orgId).toBe(f.orgId);
-    const byNamespace = await directory.findByNamespace(f.orgId, f.spaceId);
+    const byNamespace = await directory.findByNamespace(f.orgId, f.namespaceId);
     expect(byNamespace?.id).toBe(f.graphId);
 
     const vocabulary = await createOntologyReader(handle).read(f.ontologyId);
@@ -214,7 +209,6 @@ describeDb("PostgresExtractionRepository", () => {
     const event = (
       orgId: number,
       namespaceId: number,
-      legacySpaceId?: number,
     ) => ({
       event_id: id(),
       event_type: "passage.created",
@@ -224,34 +218,28 @@ describeDb("PostgresExtractionRepository", () => {
       aggregate_version: 1,
       org_id: String(orgId),
       namespace_id: String(namespaceId),
-      ...(legacySpaceId === undefined ? {} : { space_id: String(legacySpaceId) }),
       occurred_at: "2026-12-15T00:00:00.000Z",
       trace_id: id(),
       payload: { document_version_id: String(f.versionId), passage_count: 1 },
     });
 
-    await handler(event(f.orgId, f.spaceId, f.spaceId) as never);
-    await handler(event(f.orgId, f.spaceId) as never);
+    await handler(event(f.orgId, f.namespaceId) as never);
 
     expect(enqueued).toEqual([{ graphId: f.graphId, versionId: f.versionId }]);
     expect(await repo.listRuns({ orgId: f.orgId, graphId: f.graphId, limit: 10 })).toHaveLength(1);
-    const runs = await sql<{ space_id: string; namespace_id: string }>`
-      select space_id, namespace_id from extraction_runs
+    const runs = await sql<{ namespace_id: string }>`
+      select namespace_id from extraction_runs
       where graph_id = ${f.graphId}
     `.execute(handle);
     expect(runs.rows).toEqual([
-      { space_id: String(f.spaceId), namespace_id: String(f.spaceId) },
+      { namespace_id: String(f.namespaceId) },
     ]);
 
-    const otherSpace = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)
-      values (
-        ${id()}, ${f.orgId},
-        (select workspace_id from knowledge_spaces where id = ${f.spaceId}),
-        ${`other ${id()}`}, 'graph'
-      ) returning id
+    const otherNamespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${id()}, ${f.orgId}, ${`other ${id()}`}) returning id
     `.execute(handle);
-    const otherSpaceId = Number(otherSpace.rows[0]!.id);
+    const otherNamespaceId = Number(otherNamespace.rows[0]!.id);
     const otherOntology = await sql<{ id: string }>`
       insert into ontologies (public_id, layer, org_id, name)
       values (${id()}, 'customer', ${f.orgId}, ${`graph:${id()}`}) returning id
@@ -259,14 +247,14 @@ describeDb("PostgresExtractionRepository", () => {
     const otherGraphId = Number(
       (
         await sql<{ id: string }>`
-          insert into knowledge_graphs (public_id, org_id, space_id, ontology_id, name, status)
-          values (${id()}, ${f.orgId}, ${otherSpaceId}, ${otherOntology.rows[0]!.id}, ${`graph ${id()}`}, 'active')
+          insert into knowledge_graphs (public_id, org_id, namespace_id, ontology_id, name, status)
+          values (${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherOntology.rows[0]!.id}, ${`graph ${id()}`}, 'active')
           returning id
         `.execute(handle)
       ).rows[0]!.id,
     );
 
-    await handler(event(f.orgId, otherSpaceId) as never);
+    await handler(event(f.orgId, otherNamespaceId) as never);
     expect(await repo.listRuns({ orgId: f.orgId, graphId: otherGraphId, limit: 10 })).toEqual([]);
     expect(enqueued).toHaveLength(1);
   });

@@ -132,7 +132,6 @@ describe("compilePlan", () => {
       publicId: "p",
       orgId: 1,
       namespaceId: 2,
-      spaceId: 2,
       name: "default",
       version: 3,
       contentKind: "text",

@@ -32,9 +32,7 @@ export interface ExcelRowsResponse {
 }
 
 export interface ExcelAskRequest {
-  namespace_id?: string;
-  /** @deprecated use namespace_id */
-  space_id: string;
+  namespace_id: string;
   sheet_ids: string[];
   question: string;
 }

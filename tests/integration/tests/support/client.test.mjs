@@ -63,13 +63,13 @@ test("uploads multipart without a JSON content type", async () => {
     async (request, response) => {
       assert.match(request.headers["content-type"] ?? "", /multipart\/form-data/);
       const body = (await collect(request)).toString("utf8");
-      assert.match(body, /space_id/);
+      assert.match(body, /namespace_id/);
       assert.match(body, /hello-marker/);
       response.end(JSON.stringify({ document: { id: "doc-1" } }));
     },
     async (baseUrl) => {
       const client = createClient({ baseUrl, token: "abc" });
-      const form = multipart({ space_id: "space-1" }, { name: "a.md", mime: "text/markdown", body: "hello-marker" });
+      const form = multipart({ namespace_id: "ns-1" }, { name: "a.md", mime: "text/markdown", body: "hello-marker" });
       const body = await client.post("/v3/documents", form, { raw: true });
       assert.equal(body.document.id, "doc-1");
     },

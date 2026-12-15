@@ -36,7 +36,7 @@ const tables = JSON.stringify([
 
 const source = {
   id: 'src_1',
-  space_id: 'spc_db',
+  namespace_id: 'spc_db',
   source_type: 'database',
   name: 'orders',
   config: {

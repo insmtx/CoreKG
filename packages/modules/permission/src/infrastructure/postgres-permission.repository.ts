@@ -56,7 +56,7 @@ const SYSTEM_ROLES: readonly SystemRole[] = [
 ];
 
 function targetNamespaceId(target: ResourceAclTarget): Id {
-  return target.namespaceId ?? target.spaceId ?? 0;
+  return target.namespaceId ?? 0;
 }
 
 export class PostgresPermissionRepository implements PermissionRepository {
@@ -106,9 +106,9 @@ export class PostgresPermissionRepository implements PermissionRepository {
     for (const admin of admins.rows) {
       await sql`
         insert into role_bindings
-          (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
-        values (${createId()}, ${orgId}, 0, 0, 'user', ${Number(admin.user_id)}, ${ownerId})
-        on conflict (subject_type, subject_id, role_id, space_id) do nothing
+          (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
+        values (${createId()}, ${orgId}, 0, 'user', ${Number(admin.user_id)}, ${ownerId})
+        on conflict (subject_type, subject_id, role_id, namespace_id) do nothing
       `.execute(this.db);
     }
   }
@@ -119,14 +119,13 @@ export class PostgresPermissionRepository implements PermissionRepository {
     subjectId: Id,
   ): Promise<RoleBinding[]> {
     const result = await sql<{ namespace_id: string; role_id: string }>`
-      select coalesce(namespace_id, space_id) as namespace_id, role_id from role_bindings
+      select namespace_id, role_id from role_bindings
       where org_id = ${orgId} and subject_type = ${subjectType} and subject_id = ${subjectId}
     `.execute(this.db);
     return result.rows.map((row) => {
       const namespaceId = Number(row.namespace_id);
       return {
         namespaceId,
-        spaceId: namespaceId,
         roleId: Number(row.role_id),
       };
     });
@@ -136,7 +135,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
     const result = await sql<{ id: string; effect: string }>`
       select id, effect from resource_acl
       where org_id = ${query.orgId}
-        and coalesce(namespace_id, space_id) = ${query.namespaceId}
+        and namespace_id = ${query.namespaceId}
         and resource_type = ${query.resourceType}
         and resource_id = ${query.resourceId}
         and subject_type = ${query.subjectType}
@@ -166,7 +165,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
       where rb.org_id = ${orgId}
         and rb.subject_type = ${subjectType}
         and rb.subject_id = ${subjectId}
-        and coalesce(rb.namespace_id, rb.space_id) in (0, ${namespaceId})
+        and rb.namespace_id in (0, ${namespaceId})
         and (rp.action = ${action} or rp.action = '*')
         and rp.resource_type in ('*', ${resourceType})
       limit 1
@@ -179,7 +178,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
     const result = await sql<{ ok: number }>`
       select 1 as ok from api_key_scopes
       where key_id = ${keyId}
-        and coalesce(namespace_id, space_id) = ${namespaceId}
+        and namespace_id = ${namespaceId}
         and action = ${action}
       limit 1
     `.execute(this.db);
@@ -188,7 +187,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
 
   async isCompanyScope(orgId: Id, namespaceId: Id): Promise<boolean> {
     const result = await sql<{ ok: number }>`
-      select 1 as ok from knowledge_spaces
+      select 1 as ok from namespaces
       where id = ${namespaceId} and org_id = ${orgId} and status = 'active'
         and public_scope = 'company'
       limit 1
@@ -203,31 +202,31 @@ export class PostgresPermissionRepository implements PermissionRepository {
     action: AclAction,
   ): Promise<Id[]> {
     const result = await sql<{ namespace_id: string }>`
-      select id as namespace_id from knowledge_spaces
+      select id as namespace_id from namespaces
       where org_id = ${orgId} and status = 'active'
         and exists (
           select 1 from role_bindings rb
           where rb.org_id = ${orgId}
             and rb.subject_type = ${subjectType}
             and rb.subject_id = ${subjectId}
-            and coalesce(rb.namespace_id, rb.space_id) = 0
+            and rb.namespace_id = 0
         )
       union
-      select coalesce(rb.namespace_id, rb.space_id) as namespace_id from role_bindings rb
+      select rb.namespace_id from role_bindings rb
       where rb.org_id = ${orgId}
         and rb.subject_type = ${subjectType}
         and rb.subject_id = ${subjectId}
-        and coalesce(rb.namespace_id, rb.space_id) > 0
+        and rb.namespace_id > 0
       union
-      select coalesce(g.dst_namespace_id, g.dst_space_id) as namespace_id from space_grants g
+      select g.dst_namespace_id as namespace_id from namespace_grants g
       join role_bindings rb
-        on coalesce(rb.namespace_id, rb.space_id) = coalesce(g.src_namespace_id, g.src_space_id)
+        on rb.namespace_id = g.src_namespace_id
       where rb.org_id = ${orgId}
         and rb.subject_type = ${subjectType}
         and rb.subject_id = ${subjectId}
         and g.action = ${action}
       union
-      select id as namespace_id from knowledge_spaces
+      select id as namespace_id from namespaces
       where org_id = ${orgId} and status = 'active'
         and public_scope = 'company' and ${action} = 'read'
     `.execute(this.db);
@@ -247,7 +246,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
         and subject_id = ${query.subjectId}
         and resource_type = ${query.resourceType}
         and action = ${query.action}
-        and coalesce(namespace_id, space_id) = any(${query.namespaceIds}::bigint[])
+        and namespace_id = any(${query.namespaceIds}::bigint[])
         and (expires_at is null or expires_at > now())
     `.execute(this.db);
     const allow: Id[] = [];
@@ -267,7 +266,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
       from role_bindings rb
       join roles r on r.id = rb.role_id
       where rb.org_id = ${orgId}
-        and coalesce(rb.namespace_id, rb.space_id) = ${namespaceId}
+        and rb.namespace_id = ${namespaceId}
         and rb.subject_type = 'user' and r.name in ('manager', 'viewer')
       order by r.name, rb.subject_id
     `.execute(this.db);
@@ -282,7 +281,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
     const result = await sql<{ subject_id: string; effect: string }>`
       select subject_id, effect from resource_acl
       where org_id = ${query.orgId}
-        and coalesce(namespace_id, space_id) = ${namespaceId}
+        and namespace_id = ${namespaceId}
         and resource_type = ${query.resourceType}
         and resource_id = ${query.resourceId}
         and subject_type = 'user'
@@ -310,7 +309,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
         await sql`
           delete from resource_acl
           where org_id = ${input.orgId}
-            and coalesce(namespace_id, space_id) = ${namespaceId}
+            and namespace_id = ${namespaceId}
             and resource_type = ${input.resourceType}
             and resource_id = ${input.resourceId}
             and subject_type = 'user'
@@ -322,7 +321,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
       await sql`
         delete from resource_acl
         where org_id = ${input.orgId}
-          and coalesce(namespace_id, space_id) = ${namespaceId}
+          and namespace_id = ${namespaceId}
           and resource_type = ${input.resourceType}
           and resource_id = ${input.resourceId}
           and subject_type = 'user'
@@ -332,17 +331,16 @@ export class PostgresPermissionRepository implements PermissionRepository {
       for (const userId of input.bans) {
         await sql`
           insert into resource_acl
-            (public_id, org_id, space_id, namespace_id, resource_type, resource_id,
+            (public_id, org_id, namespace_id, resource_type, resource_id,
              subject_type, subject_id, action, effect, created_by)
           values
-            (${createId()}, ${input.orgId}, ${namespaceId}, ${namespaceId}, ${input.resourceType}, ${input.resourceId},
+            (${createId()}, ${input.orgId}, ${namespaceId}, ${input.resourceType}, ${input.resourceId},
              'user', ${userId}, 'read', 'deny', ${input.actorId})
           on conflict (resource_type, resource_id, subject_type, subject_id, action)
           do update set
             effect = 'deny',
             created_by = excluded.created_by,
             expires_at = null,
-            space_id = excluded.space_id,
             namespace_id = excluded.namespace_id
         `.execute(trx);
       }
@@ -356,7 +354,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
 
   async getSpaceScope(orgId: Id, namespaceId: Id): Promise<"company" | "custom"> {
     const result = await sql<{ public_scope: string }>`
-      select public_scope from knowledge_spaces
+      select public_scope from namespaces
       where org_id = ${orgId} and id = ${namespaceId}
     `.execute(this.db);
     return result.rows[0]?.public_scope === "company" ? "company" : "custom";
@@ -381,7 +379,7 @@ export class PostgresPermissionRepository implements PermissionRepository {
         await sql`
           delete from role_bindings
           where org_id = ${orgId}
-            and coalesce(namespace_id, space_id) = ${namespaceId}
+            and namespace_id = ${namespaceId}
             and subject_type = 'user'
             and role_id in (${sql.join(
               [...roleIds.values()].map((id) => sql`${id}`),
@@ -403,14 +401,14 @@ export class PostgresPermissionRepository implements PermissionRepository {
         seen.add(key);
         await sql`
           insert into role_bindings
-            (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
+            (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
           values
-            (${createId()}, ${orgId}, ${namespaceId}, ${namespaceId}, 'user', ${binding.userId}, ${roleId})
-          on conflict (subject_type, subject_id, role_id, space_id) do nothing
+            (${createId()}, ${orgId}, ${namespaceId}, 'user', ${binding.userId}, ${roleId})
+          on conflict (subject_type, subject_id, role_id, namespace_id) do nothing
         `.execute(trx);
       }
       await sql`
-        update knowledge_spaces set public_scope = ${access.scope}, updated_at = now()
+        update namespaces set public_scope = ${access.scope}, updated_at = now()
         where org_id = ${orgId} and id = ${namespaceId}
       `.execute(trx);
     };

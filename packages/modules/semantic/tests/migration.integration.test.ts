@@ -25,13 +25,9 @@ async function fixture(db: Db): Promise<Fixture> {
     insert into users (public_id, org_id, email)
     values (${pid("usr")}, ${orgId}, ${`${suffix}@example.test`}) returning id
   `.execute(db);
-  const workspace = await sql<{ id: string }>`
-    insert into knowledge_workspaces (public_id, org_id, name)
-    values (${pid("ws")}, ${orgId}, ${`ws ${suffix}`}) returning id
-  `.execute(db);
   const space = await sql<{ id: string }>`
-    insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-    values (${pid("sp")}, ${orgId}, ${workspace.rows[0]!.id}, ${`space ${suffix}`}) returning id
+    insert into namespaces (public_id, org_id, name)
+    values (${pid("nsp")}, ${orgId}, ${`namespace ${suffix}`}) returning id
   `.execute(db);
   const ontologyClass = await sql<{ id: string }>`
     select c.id
@@ -49,8 +45,8 @@ async function fixture(db: Db): Promise<Fixture> {
 
 async function entity(db: Db, f: Fixture, name: string): Promise<string> {
   const result = await sql<{ id: string }>`
-    insert into entities (public_id, org_id, space_id, namespace_id, class_id, canonical_name, normalized_name)
-    values (${pid("ent")}, ${f.orgId}, ${f.namespaceId}, ${f.namespaceId}, ${f.classId}, ${name}, ${name.toLowerCase()})
+    insert into entities (public_id, org_id, namespace_id, class_id, canonical_name, normalized_name)
+    values (${pid("ent")}, ${f.orgId}, ${f.namespaceId}, ${f.classId}, ${name}, ${name.toLowerCase()})
     returning id
   `.execute(db);
   return result.rows[0]!.id;
@@ -102,8 +98,8 @@ describeDb("v3.1_0001 semantic migration", () => {
     const f = await fixture(db);
     const subject = await entity(db, f, "Alex");
     const fact = await sql<{ id: string }>`
-      insert into facts (public_id, org_id, space_id, namespace_id, subject_id, predicate, object_type, object_value, created_by)
-      values (${pid("fct")}, ${f.orgId}, ${f.namespaceId}, ${f.namespaceId}, ${subject}, 'age', 'number', '42', ${f.userId})
+      insert into facts (public_id, org_id, namespace_id, subject_id, predicate, object_type, object_value, created_by)
+      values (${pid("fct")}, ${f.orgId}, ${f.namespaceId}, ${subject}, 'age', 'number', '42', ${f.userId})
       returning id
     `.execute(db);
     const factId = fact.rows[0]!.id;
@@ -113,8 +109,8 @@ describeDb("v3.1_0001 semantic migration", () => {
     `.execute(db);
 
     const other = await sql<{ id: string }>`
-      insert into facts (public_id, org_id, space_id, namespace_id, subject_id, predicate, object_type, object_value)
-      values (${pid("fct")}, ${f.orgId}, ${f.namespaceId}, ${f.namespaceId}, ${subject}, 'nickname', 'string', 'Al')
+      insert into facts (public_id, org_id, namespace_id, subject_id, predicate, object_type, object_value)
+      values (${pid("fct")}, ${f.orgId}, ${f.namespaceId}, ${subject}, 'nickname', 'string', 'Al')
       returning id
     `.execute(db);
 

@@ -30,8 +30,8 @@ describe.skipIf(!url)("document end to end", () => {
   let app: ReturnType<typeof createServer>;
   let storageDir: string;
   let orgId: number;
-  let spaceId: number;
-  let spacePublicId: string;
+  let namespaceId: number;
+  let namespacePublicId: string;
   let dataTable: string;
   let excelDocumentPublicId: string;
 
@@ -52,17 +52,13 @@ describe.skipIf(!url)("document end to end", () => {
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
     admin.orgId = orgId;
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
-    `.execute(db);
-    const space = await sql<{ id: string; public_id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team')
+    const namespace = await sql<{ id: string; public_id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team')
       returning id, public_id
     `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
-    spacePublicId = space.rows[0]!.public_id;
+    namespaceId = Number(namespace.rows[0]!.id);
+    namespacePublicId = namespace.rows[0]!.public_id;
 
     const permission = createPermissionService(db);
     await permission.seed();
@@ -70,22 +66,22 @@ describe.skipIf(!url)("document end to end", () => {
       select id from roles where org_id = ${orgId} and name = 'owner'
     `.execute(db);
     await sql`
-      insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
+      insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
       values (${pid()}, ${orgId}, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
     `.execute(db);
 
     const document = await sql<{ id: string; public_id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'people.xlsx', 'text/csv')
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'people.xlsx', 'text/csv')
       returning id, public_id
     `.execute(db);
     const documentId = Number(document.rows[0]!.id);
     excelDocumentPublicId = document.rows[0]!.public_id;
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         size, mime_type, storage_uri, content_kind
-      ) values (${pid()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${pid()},
+      ) values (${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${pid()},
         5, 'text/csv', 'local://people.csv', 'excel')
       returning id
     `.execute(db);
@@ -96,7 +92,7 @@ describe.skipIf(!url)("document end to end", () => {
           documentId,
           documentVersionId: Number(version.rows[0]!.id),
           orgId,
-          spaceId,
+          namespaceId,
         },
         [
           {
@@ -131,8 +127,8 @@ describe.skipIf(!url)("document end to end", () => {
         principalOf: () => admin,
       },
       spaces: {
-        resolve: async (_org, ids) => ids.map(() => spaceId),
-        publicIds: async () => new Map([[spaceId, spacePublicId]]),
+        resolve: async (_org, ids) => ids.map(() => namespaceId),
+        publicIds: async () => new Map([[namespaceId, namespacePublicId]]),
       },
       authorizer: createAuthorizer(permission),
     }).register?.(app, { config, logger: app.log, db });
@@ -155,7 +151,7 @@ describe.skipIf(!url)("document end to end", () => {
     const boundary = `----corekg${pid()}`;
     const payload = Buffer.concat([
       Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="space_id"\r\n\r\n${spacePublicId}\r\n`,
+        `--${boundary}\r\nContent-Disposition: form-data; name="namespace_id"\r\n\r\n${namespacePublicId}\r\n`,
       ),
       Buffer.from(
         `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\n` +

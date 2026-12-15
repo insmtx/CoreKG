@@ -33,7 +33,7 @@ function stubFetch(routes: Route[]) {
 
 const source = (id: string, name: string) => ({
   id,
-  space_id: 'spc_excel',
+  namespace_id: 'spc_excel',
   source_type: 'database',
   name,
   config: {},
@@ -93,7 +93,7 @@ describe('excel and database knowledge', () => {
   })
 
   it('lists database sources as database rows with paging', async () => {
-    const spaceId = numericId('spc_excel')
+    const namespaceId = numericId('spc_excel')
     stubFetch([
       {
         method: 'GET',
@@ -103,7 +103,7 @@ describe('excel and database knowledge', () => {
     ])
 
     const result = (await send('forest.ListForestDB', {
-      forest_id: spaceId,
+      forest_id: namespaceId,
       limit: 1,
       offset: 1,
     })) as any
@@ -115,7 +115,7 @@ describe('excel and database knowledge', () => {
   })
 
   it('lists a source table and builds the header column list', async () => {
-    const spaceId = numericId('spc_excel')
+    const namespaceId = numericId('spc_excel')
     stubFetch([
       {
         method: 'GET',
@@ -130,14 +130,14 @@ describe('excel and database knowledge', () => {
     ])
 
     const tablesRes = (await send('forest.ListForestTable', {
-      forest_id: spaceId,
+      forest_id: namespaceId,
       forest_db_name: 'crm',
     })) as any
     expect(tablesRes.total).toBe(2)
     expect(tablesRes.table_list[0].forest_table_name).toBe('orders')
 
     const header = (await send('forest.GetForestTableMetadata', {
-      forest_id: spaceId,
+      forest_id: namespaceId,
       forest_db_name: 'crm',
       forest_table_name: 'orders',
     })) as any
@@ -146,7 +146,7 @@ describe('excel and database knowledge', () => {
 
   it('streams an excel file answer through the V2 line protocol', async () => {
     const fileId = numericId('doc_chat')
-    const spaceId = numericId('spc_chat')
+    const namespaceId = numericId('spc_chat')
     stubFetch([
       {
         method: 'GET',
@@ -175,7 +175,7 @@ describe('excel and database knowledge', () => {
 
     const result = (await send('chat.FileChat', {
       file_id: fileId,
-      forest_id: spaceId,
+      forest_id: namespaceId,
       question: '多少行',
     })) as any
     const lines = (await new Response(result.body).text())

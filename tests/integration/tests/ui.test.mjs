@@ -51,7 +51,7 @@ test("the login page renders the enabled login methods", async (t) => {
   });
 });
 
-test("the login form signs in and reaches the workspace", async (t) => {
+test("the login form signs in and reaches the app", async (t) => {
   await run(t, "login-flow", async (page) => {
     await page.goto(`${config.baseUrl}/login`, { waitUntil: "domcontentloaded" });
     await page.getByPlaceholder("请输入手机号或邮箱").fill(config.email);

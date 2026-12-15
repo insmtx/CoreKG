@@ -95,7 +95,7 @@ describe("MCP streamable HTTP server", () => {
     const app = makeApp(fetchImpl);
     const { body } = await rpc(app, "tools/call", {
       name: "search",
-      arguments: { space_public_ids: ["spc1"], query: "hello" },
+      arguments: { namespace_ids: ["spc1"], query: "hello" },
     });
 
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];

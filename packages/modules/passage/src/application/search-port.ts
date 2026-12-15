@@ -1,8 +1,6 @@
 export interface PassageSearchFilter {
   orgId: number;
   namespaceIds?: number[];
-  /** @deprecated use namespaceIds */
-  spaceIds?: number[];
   /** Documents explicitly denied for the caller; pushed into SQL. */
   deniedDocumentIds: number[];
   /** Subject ids used against `chunks.acl_read`. */
@@ -22,8 +20,6 @@ export interface PassageHit {
   documentVersionId: number;
   documentVersionPublicId: string;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   content: string;
   contentType: string;
   pageStart: number | null;

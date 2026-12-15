@@ -14,8 +14,7 @@ interface HitRow {
   document_public_id: string;
   document_version_id: string;
   document_version_public_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   content: string;
   content_type: string;
   page_start: number | null;
@@ -38,8 +37,7 @@ const hitOf = (row: HitRow): PassageHit => ({
   documentPublicId: row.document_public_id,
   documentVersionId: Number(row.document_version_id),
   documentVersionPublicId: row.document_version_public_id,
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   content: row.content,
   contentType: row.content_type,
   pageStart: row.page_start,
@@ -71,7 +69,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
   }
 
   async keyword(filter: PassageSearchFilter): Promise<PassageHit[]> {
-    const namespaceIds = filter.namespaceIds ?? filter.spaceIds ?? [];
+    const namespaceIds = filter.namespaceIds ?? [];
     if (namespaceIds.length === 0) {
       return [];
     }
@@ -93,7 +91,6 @@ export class PostgresPassageSearch implements PassageSearchPort {
           v.id as document_version_id,
           v.public_id as document_version_public_id,
           c.namespace_id,
-          c.space_id,
           p.content,
           p.content_type,
           p.page_start,
@@ -111,7 +108,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
         join document_versions v on v.id = c.document_version_id
         join documents d on d.id = c.document_id
         where c.org_id = ${filter.orgId}
-          and coalesce(c.namespace_id, c.space_id) = any(${namespaceIds}::bigint[])
+          and c.namespace_id = any(${namespaceIds}::bigint[])
           and d.current_version_id = v.id
           and d.status = 'active'
           and v.status = 'active'
@@ -136,7 +133,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
   }
 
   async vector(filter: PassageSearchFilter, embedding: number[]): Promise<PassageHit[]> {
-    const namespaceIds = filter.namespaceIds ?? filter.spaceIds ?? [];
+    const namespaceIds = filter.namespaceIds ?? [];
     if (namespaceIds.length === 0 || filter.profileId === null) {
       return [];
     }
@@ -162,7 +159,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
           join chunks c on c.id = cv.chunk_id and c.profile_id = cv.profile_id
           where cv.profile_id = ${filter.profileId}
             and c.org_id = ${filter.orgId}
-            and coalesce(c.namespace_id, c.space_id) = any(${namespaceIds}::bigint[])
+            and c.namespace_id = any(${namespaceIds}::bigint[])
             and c.status = 'embedded'
             and not (c.document_id = any(${filter.deniedDocumentIds}::bigint[]))
             and (
@@ -182,7 +179,6 @@ export class PostgresPassageSearch implements PassageSearchPort {
           v.id as document_version_id,
           v.public_id as document_version_public_id,
           c.namespace_id,
-          c.space_id,
           p.content,
           p.content_type,
           p.page_start,

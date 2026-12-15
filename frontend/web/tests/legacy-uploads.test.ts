@@ -56,8 +56,8 @@ describe('upload commands', () => {
   })
 
   it('maps the attachment command and keeps legacy numeric space ids', async () => {
-    const spacePublicId = 'spc_legacy'
-    const legacyId = String(numericId(spacePublicId))
+    const namespacePublicId = 'spc_legacy'
+    const legacyId = String(numericId(namespacePublicId))
 
     await upload('chat.UploadAttachment', {
       file: new File(['pdf'], 'a.pdf', { type: 'application/pdf' }),
@@ -66,7 +66,7 @@ describe('upload commands', () => {
 
     const form = FakeXhr.sent as FormData
     expect(form.get('kind')).toBe('attachment')
-    expect(form.get('namespace_id')).toBe(spacePublicId)
+    expect(form.get('namespace_id')).toBe(namespacePublicId)
   })
 
   it('fails on a missing file before calling the server', async () => {

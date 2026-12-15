@@ -7,8 +7,6 @@ export interface RequestContext {
   actorId?: string;
   orgId?: string;
   namespaceId?: string;
-  /** @deprecated use namespaceId */
-  spaceId?: string;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

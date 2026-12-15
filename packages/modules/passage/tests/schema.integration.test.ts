@@ -12,7 +12,7 @@ const pid = (): string => randomBytes(6).toString("hex");
 describe.skipIf(!url)("passage schema", () => {
   let db: Db;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let documentId: number;
   let versionId: number;
   let profileId: number;
@@ -32,27 +32,23 @@ describe.skipIf(!url)("passage schema", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
 
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'Guide', 'text/plain') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'Guide', 'text/plain') returning id
     `.execute(db);
     documentId = Number(document.rows[0]!.id);
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         storage_uri, mime_type
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${pid()},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${pid()},
         'file:///tmp/guide.txt', 'text/plain'
       ) returning id
     `.execute(db);
@@ -87,10 +83,10 @@ describe.skipIf(!url)("passage schema", () => {
   async function addPassage(sectionNo = 1): Promise<number> {
     const result = await sql<{ id: string }>`
       insert into passages (
-        public_id, org_id, space_id, document_id, document_version_id, section_no,
+        public_id, org_id, namespace_id, document_id, document_version_id, section_no,
         heading_path, content, content_type, token_count, page_start, page_end, block_refs
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, ${versionId}, ${sectionNo},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionId}, ${sectionNo},
         array['Guide', 'Expenses'], 'Reimbursement policy', 'text', 4, 1, 1, array['b1']
       ) returning id
     `.execute(db);
@@ -105,10 +101,10 @@ describe.skipIf(!url)("passage schema", () => {
   ): Promise<number> {
     const result = await sql<{ id: string }>`
       insert into chunks (
-        public_id, org_id, space_id, document_id, document_version_id, passage_id,
+        public_id, org_id, namespace_id, document_id, document_version_id, passage_id,
         profile_id, sequence, content, token_count, status
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, ${versionId}, ${passageId},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionId}, ${passageId},
         ${profile}, ${sequence}, ${content}, 4, 'lexical'
       ) returning id
     `.execute(db);
@@ -176,34 +172,34 @@ describe.skipIf(!url)("passage schema", () => {
 
   it("cascades passage, chunk and vector rows when the version is deleted", async () => {
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'Temp', 'text/plain') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'Temp', 'text/plain') returning id
     `.execute(db);
     const tempDocument = Number(document.rows[0]!.id);
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         storage_uri, mime_type
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${tempDocument}, 1, ${pid()},
+        ${pid()}, ${orgId}, ${namespaceId}, ${tempDocument}, 1, ${pid()},
         'file:///tmp/temp.txt', 'text/plain'
       ) returning id
     `.execute(db);
     const tempVersion = Number(version.rows[0]!.id);
     const passage = await sql<{ id: string }>`
       insert into passages (
-        public_id, org_id, space_id, document_id, document_version_id, section_no, content
+        public_id, org_id, namespace_id, document_id, document_version_id, section_no, content
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${tempDocument}, ${tempVersion}, 1, 'temp'
+        ${pid()}, ${orgId}, ${namespaceId}, ${tempDocument}, ${tempVersion}, 1, 'temp'
       ) returning id
     `.execute(db);
     const passageId = Number(passage.rows[0]!.id);
     const chunk = await sql<{ id: string }>`
       insert into chunks (
-        public_id, org_id, space_id, document_id, document_version_id, passage_id,
+        public_id, org_id, namespace_id, document_id, document_version_id, passage_id,
         sequence, content
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${tempDocument}, ${tempVersion}, ${passageId},
+        ${pid()}, ${orgId}, ${namespaceId}, ${tempDocument}, ${tempVersion}, ${passageId},
         0, 'temp'
       ) returning id
     `.execute(db);
@@ -233,10 +229,10 @@ describe.skipIf(!url)("passage schema", () => {
     await expect(
       sql`
         insert into passages (
-          public_id, org_id, space_id, document_id, document_version_id, section_no,
+          public_id, org_id, namespace_id, document_id, document_version_id, section_no,
           content_type
         ) values (
-          ${pid()}, ${orgId}, ${spaceId}, ${documentId}, ${versionId}, 99, 'video'
+          ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionId}, 99, 'video'
         )
       `.execute(db),
     ).rejects.toThrow();

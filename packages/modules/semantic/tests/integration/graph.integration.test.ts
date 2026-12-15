@@ -31,10 +31,9 @@ describeDb("graph containers", () => {
     expect(graph.namespaceId).toBe(f.namespaceId);
     expect(graph.namespacePublicId).toBe(f.namespacePublicId);
 
-    const row = await sql<{ space_id: string; namespace_id: string }>`
-      select space_id, namespace_id from knowledge_graphs where id = ${graph.id}
+    const row = await sql<{ namespace_id: string }>`
+      select namespace_id from knowledge_graphs where id = ${graph.id}
     `.execute(db);
-    expect(Number(row.rows[0]!.space_id)).toBe(f.namespaceId);
     expect(Number(row.rows[0]!.namespace_id)).toBe(f.namespaceId);
 
     const directory = createGraphDirectory(db);

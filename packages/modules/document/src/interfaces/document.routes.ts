@@ -34,8 +34,6 @@ export interface AuthorizerLike {
     resourceType: ResourceType;
     resourceId: number;
     namespaceId?: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -91,7 +89,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
   };
 
   const namespaceField = (value: Record<string, unknown>): string | undefined =>
-    stringField(value.namespace_id) ?? stringField(value.space_id);
+    stringField(value.namespace_id);
 
   app.post("/v3/documents", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);

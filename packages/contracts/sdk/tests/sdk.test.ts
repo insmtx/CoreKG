@@ -110,12 +110,12 @@ describe("sdk", () => {
     const facts: FactListResponse = { items: [], nextCursor: null };
     const { client, calls } = clientWith(() => json(facts));
 
-    await listFacts(client, { space_id: "spc000000200", predicate: "employer" });
+    await listFacts(client, { namespace_id: "spc000000200", predicate: "employer" });
 
     expect(calls[0]?.url.origin).toBe("https://insgraph.test");
     expect(calls[0]?.url.pathname).toBe("/v3/facts");
     expect(calls[0]?.method).toBe("GET");
-    expect(calls[0]?.url.searchParams.get("space_id")).toBe("spc000000200");
+    expect(calls[0]?.url.searchParams.get("namespace_id")).toBe("spc000000200");
     expect(calls[0]?.url.searchParams.get("predicate")).toBe("employer");
   });
 

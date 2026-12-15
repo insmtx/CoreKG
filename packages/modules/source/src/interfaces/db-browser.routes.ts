@@ -103,7 +103,7 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
   app.post("/v3/sources/db/test", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const publicId = String(body.namespace_id ?? body.space_id ?? "");
+    const publicId = String(body.namespace_id ?? "");
     const [namespaceId] = await deps.spaces.resolve(principal.orgId, [publicId]);
     if (namespaceId === undefined) {
       throw new AppError("not_found", 404, "namespace_not_found");

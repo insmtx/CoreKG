@@ -31,8 +31,6 @@ export interface ParserRouterHandlerDeps {
   enqueue: (input: {
     orgId: number;
     namespaceId?: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
     versionId: number;
     mimeType: string;
     fileName: string;
@@ -79,11 +77,10 @@ export function createParserRouterHandler(deps: ParserRouterHandlerDeps): Plugin
         await recordFailed(deps, step, error, now);
         return;
       }
-      const namespaceId = step.namespaceId ?? step.spaceId;
+      const namespaceId = step.namespaceId;
       const result = await deps.enqueue({
         orgId: step.orgId,
-        namespaceId,
-        spaceId: namespaceId,
+        namespaceId: namespaceId,
         versionId,
         mimeType: version.mimeType,
         fileName: version.fileName,
@@ -127,8 +124,7 @@ async function recordFailed(
       aggregate_id: step.stepId,
       aggregate_version: 1,
       org_id: String(step.orgId),
-      namespace_id: String(step.namespaceId ?? step.spaceId),
-      space_id: String(step.spaceId),
+      namespace_id: String(step.namespaceId),
       occurred_at: now().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
       payload: {

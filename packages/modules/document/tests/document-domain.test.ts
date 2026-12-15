@@ -41,7 +41,7 @@ describe("document domain", () => {
     expect(
       storageKeyOf({
         orgId: 1,
-        spaceId: 2,
+        namespaceId: 2,
         documentKey: 3,
         versionNo: 4,
         fileName: "../../etc/passwd",
@@ -50,7 +50,7 @@ describe("document domain", () => {
     expect(
       storageKeyOf({
         orgId: 1,
-        spaceId: 2,
+        namespaceId: 2,
         documentKey: 3,
         versionNo: 4,
         fileName: "C:\\temp\\report.pdf",
@@ -59,7 +59,7 @@ describe("document domain", () => {
     expect(
       storageKeyOf({
         orgId: 1,
-        spaceId: 2,
+        namespaceId: 2,
         documentKey: 3,
         versionNo: 4,
         fileName: "..",

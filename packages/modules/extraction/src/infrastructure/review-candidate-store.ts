@@ -64,7 +64,7 @@ export function createReviewCandidateStore(db: Db): {
         from evidences ev
         left join documents d on d.id = ev.document_id
         where ev.org_id = ${orgId}
-          and coalesce(ev.namespace_id, ev.space_id) = ${namespaceId}
+          and ev.namespace_id = ${namespaceId}
           and ev.status = 'active'
           and ev.id = any(${ids}::bigint[])
       `.execute(db);

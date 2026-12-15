@@ -24,7 +24,7 @@ interface EntityRow {
 }
 
 const SELECT = sql`
-  e.id, e.public_id, e.org_id, coalesce(e.namespace_id, e.space_id) as namespace_id,
+  e.id, e.public_id, e.org_id, e.namespace_id as namespace_id,
   e.class_id, c.name as class_name,
   e.canonical_name, e.normalized_name, e.properties, e.visibility, e.merged_into,
   m.public_id as merged_into_public_id, e.version, e.status, e.confidence
@@ -66,7 +66,7 @@ export class PostgresEntityRepository implements EntityRepository {
   }): Promise<Entity | undefined> {
     const result = await sql<EntityRow>`
       select ${SELECT} ${FROM}
-      where coalesce(e.namespace_id, e.space_id) = ${key.namespaceId}
+      where e.namespace_id = ${key.namespaceId}
         and e.class_id = ${key.classId}
         and e.normalized_name = ${key.normalizedName}
         and e.merged_into is null
@@ -99,15 +99,15 @@ export class PostgresEntityRepository implements EntityRepository {
     const result = await sql<EntityRow>`
       with inserted as (
         insert into entities (
-          public_id, org_id, space_id, namespace_id, class_id, canonical_name, normalized_name,
+          public_id, org_id, namespace_id, class_id, canonical_name, normalized_name,
           properties, visibility, confidence, created_by, status
         )
         values (
-          ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.classId},
+          ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.classId},
           ${input.canonicalName}, ${input.normalizedName}, ${input.properties},
           ${input.visibility}, ${input.confidence}, ${input.createdBy}, ${input.status}
         )
-        on conflict (space_id, class_id, normalized_name) where merged_into is null
+        on conflict (namespace_id, class_id, normalized_name) where merged_into is null
         do nothing
         returning *
       )
@@ -145,7 +145,7 @@ export class PostgresEntityRepository implements EntityRepository {
             version = version + 1,
             updated_at = now()
         where id = ${input.id}
-        returning id, public_id, org_id, space_id, namespace_id, class_id, canonical_name,
+        returning id, public_id, org_id, namespace_id, class_id, canonical_name,
                   normalized_name, properties, visibility, merged_into, version, status, confidence
       )
       select ${SELECT}
@@ -168,7 +168,7 @@ export class PostgresEntityRepository implements EntityRepository {
     const result = await sql<EntityRow>`
       select ${SELECT} ${FROM}
       where e.org_id = ${input.orgId}
-        and coalesce(e.namespace_id, e.space_id) = ${input.namespaceId}
+        and e.namespace_id = ${input.namespaceId}
         and e.status = 'published'
         and e.merged_into is null
         ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}

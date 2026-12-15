@@ -19,8 +19,7 @@ interface SourceRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   source_type: SourceType;
   name: string;
   config: unknown;
@@ -36,8 +35,7 @@ const sourceOf = (row: SourceRow): Source => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   sourceType: row.source_type,
   name: row.name,
   config: row.config,
@@ -53,8 +51,7 @@ interface RecordRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   source_id: string;
   job_id: string;
   mode: string;
@@ -74,8 +71,7 @@ const recordOf = (row: RecordRow): SyncRecord => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   sourceId: Number(row.source_id),
   jobId: Number(row.job_id),
   mode: row.mode,
@@ -127,10 +123,10 @@ export class PostgresSourceRepository implements SourceRepository {
     try {
       const result = await sql<SourceRow>`
         insert into sources (
-          public_id, org_id, space_id, namespace_id, source_type, name, config,
+          public_id, org_id, namespace_id, source_type, name, config,
           sync_mode, schedule_cron, created_by
         ) values (
-          ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+          ${input.publicId}, ${input.orgId}, ${input.namespaceId},
           ${input.sourceType}, ${input.name}, ${JSON.stringify(input.config)}::jsonb,
           ${input.syncMode}, ${input.scheduleCron}, ${input.createdBy}
         )
@@ -138,7 +134,7 @@ export class PostgresSourceRepository implements SourceRepository {
       `.execute(this.db);
       return sourceOf(result.rows[0]!);
     } catch (error) {
-      if (uniqueViolation(error, "uk_sources_space_name")) {
+      if (uniqueViolation(error, "uk_sources_namespace_name")) {
         throw CONFLICT("source_name_taken");
       }
       throw error;
@@ -160,7 +156,7 @@ export class PostgresSourceRepository implements SourceRepository {
   async list(namespaceId: number): Promise<Source[]> {
     const result = await sql<SourceRow>`
       select * from sources
-      where coalesce(namespace_id, space_id) = ${namespaceId} and status <> 'deleted'
+      where namespace_id = ${namespaceId} and status <> 'deleted'
       order by id desc
     `.execute(this.db);
     return result.rows.map(sourceOf);
@@ -216,9 +212,9 @@ export class PostgresSourceRepository implements SourceRepository {
     try {
       const result = await sql<RecordRow>`
         insert into sync_records (
-          public_id, org_id, space_id, namespace_id, source_id, mode, cursor_before
+          public_id, org_id, namespace_id, source_id, mode, cursor_before
         ) values (
-          ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+          ${input.publicId}, ${input.orgId}, ${input.namespaceId},
           ${input.sourceId}, ${input.mode},
           ${JSON.stringify(input.cursorBefore ?? {})}::jsonb
         )
@@ -330,11 +326,11 @@ export class PostgresSourceRepository implements SourceRepository {
   }): Promise<SourceVersion> {
     const result = await sql<VersionRow>`
       insert into source_versions (
-        public_id, org_id, space_id, namespace_id, source_id, external_id,
+        public_id, org_id, namespace_id, source_id, external_id,
         external_revision, content_hash, mime_type, storage_uri, document_id,
         document_version_id
       ) values (
-        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId},
         ${input.sourceId}, ${input.externalId}, ${input.externalRevision},
         ${input.contentHash}, ${input.mimeType}, ${input.storageUri},
         ${input.documentId}, ${input.documentVersionId}

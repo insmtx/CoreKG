@@ -51,6 +51,13 @@ describe.skipIf(!url)("namespace expand migration", () => {
         (20, 'sp00000000000020', 2, 2, 'Archived', 'team', 'archived')
     `.execute(db);
     await sql`
+      update knowledge_spaces set public_scope = 'company' where id = 10
+    `.execute(db);
+    await sql`
+      insert into space_grants (id, public_id, src_space_id, dst_space_id, action) values
+        (1, 'sg00000000000001', 10, 11, 'read')
+    `.execute(db);
+    await sql`
       insert into tag_groups (id, public_id, org_id, name) values
         (1, 'tg00000000000001', 1, 'Dept'),
         (2, 'tg00000000000002', 2, 'Dept')
@@ -80,27 +87,50 @@ describe.skipIf(!url)("namespace expand migration", () => {
     await destroyDb(admin);
   });
 
-  it("backfills namespaces from spaces and scopes org-level resources", async () => {
+  it("backfills namespaces from spaces and scopes org-level resources", { timeout: 30_000 }, async () => {
     const namespaces = await sql<{
       id: string;
       public_id: string;
       org_id: string;
       name: string;
       status: string;
+      public_scope: string;
     }>`
-      select id::text, public_id, org_id::text, name, status
+      select id::text, public_id, org_id::text, name, status, public_scope
       from namespaces order by id
     `.execute(db);
     expect(namespaces.rows).toEqual([
-      { id: "10", public_id: "sp00000000000010", org_id: "1", name: "Space A", status: "active" },
-      { id: "11", public_id: "sp00000000000011", org_id: "1", name: "Space B", status: "active" },
-      { id: "20", public_id: "sp00000000000020", org_id: "2", name: "Archived", status: "archived" },
+      {
+        id: "10",
+        public_id: "sp00000000000010",
+        org_id: "1",
+        name: "Space A",
+        status: "active",
+        public_scope: "company",
+      },
+      {
+        id: "11",
+        public_id: "sp00000000000011",
+        org_id: "1",
+        name: "Space B",
+        status: "active",
+        public_scope: "custom",
+      },
+      {
+        id: "20",
+        public_id: "sp00000000000020",
+        org_id: "2",
+        name: "Archived",
+        status: "archived",
+        public_scope: "custom",
+      },
       {
         id: expect.any(String),
         public_id: expect.any(String),
         org_id: "2",
         name: "默认命名空间",
         status: "active",
+        public_scope: "custom",
       },
     ]);
 
@@ -129,6 +159,66 @@ describe.skipIf(!url)("namespace expand migration", () => {
       select namespace_id::text from documents where id = 1
     `.execute(db);
     expect(document.rows[0]?.namespace_id).toBe("11");
+
+    const grants = await sql<{
+      id: string;
+      org_id: string;
+      src_namespace_id: string;
+      dst_namespace_id: string;
+      action: string;
+    }>`
+      select id::text, org_id::text, src_namespace_id::text, dst_namespace_id::text, action
+      from namespace_grants order by id
+    `.execute(db);
+    expect(grants.rows).toEqual([
+      { id: "1", org_id: "1", src_namespace_id: "10", dst_namespace_id: "11", action: "read" },
+    ]);
+
+    const legacyTables = await sql<{ table_name: string }>`
+      select table_name from information_schema.tables
+      where table_schema = current_schema()
+        and table_name in ('knowledge_workspaces', 'knowledge_spaces', 'space_grants')
+    `.execute(db);
+    expect(legacyTables.rows).toEqual([]);
+
+    const legacyColumns = await sql<{ table_name: string; column_name: string }>`
+      select table_name, column_name from information_schema.columns
+      where table_schema = current_schema()
+        and column_name in ('space_id', 'space_ids', 'src_space_id', 'dst_space_id', 'workspace_id')
+    `.execute(db);
+    expect(legacyColumns.rows).toEqual([]);
+
+    const legacyIndexes = await sql<{ indexname: string }>`
+      select indexname from pg_indexes
+      where schemaname = current_schema()
+        and indexname in (
+          'idx_documents_space_status',
+          'uk_sources_space_name',
+          'idx_evidences_space_status',
+          'uk_entities_space_class_name',
+          'uk_api_quotas_scope',
+          'uk_knowledge_graphs_space'
+        )
+    `.execute(db);
+    expect(legacyIndexes.rows).toEqual([]);
+
+    const currentIndexes = await sql<{ indexname: string }>`
+      select indexname from pg_indexes
+      where schemaname = current_schema()
+        and indexname in (
+          'uk_namespace_grants_public_id',
+          'uk_namespace_grants_src_dst_action',
+          'idx_namespaces_org_scope',
+          'uk_entities_namespace_class_name'
+        )
+      order by indexname
+    `.execute(db);
+    expect(currentIndexes.rows).toEqual([
+      { indexname: "idx_namespaces_org_scope" },
+      { indexname: "uk_entities_namespace_class_name" },
+      { indexname: "uk_namespace_grants_public_id" },
+      { indexname: "uk_namespace_grants_src_dst_action" },
+    ]);
 
     await runMigrations(db, migrationsDir);
   });

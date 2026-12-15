@@ -17,8 +17,8 @@ export const factValueSchema = z.discriminatedUnion("type", [
 
 export const predicateSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/);
 
-function hasNamespace(value: { namespace_id?: string | undefined; space_id?: string | undefined }): boolean {
-  return value.namespace_id !== undefined || value.space_id !== undefined;
+function hasNamespace(value: { namespace_id?: string | undefined }): boolean {
+  return value.namespace_id !== undefined;
 }
 
 const namespaceRefinement = {
@@ -28,8 +28,6 @@ const namespaceRefinement = {
 
 export const createEntityBody = z.strictObject({
     namespace_id: z.string().min(1).optional(),
-    /** @deprecated use namespace_id */
-    space_id: z.string().min(1).optional(),
     class: z.string().min(1).max(64),
     name: z.string().min(1).max(200),
     properties: z.record(z.string(), z.unknown()).optional(),
@@ -39,8 +37,6 @@ export const createEntityBody = z.strictObject({
 
 export const createRelationBody = z.strictObject({
     namespace_id: z.string().min(1).optional(),
-    /** @deprecated use namespace_id */
-    space_id: z.string().min(1).optional(),
     subject_id: z.string().min(1),
     type: z.string().min(1).max(64),
     object_id: z.string().min(1),
@@ -53,8 +49,6 @@ export const createRelationBody = z.strictObject({
 
 export const createFactBody = z.strictObject({
     namespace_id: z.string().min(1).optional(),
-    /** @deprecated use namespace_id */
-    space_id: z.string().min(1).optional(),
     subject_id: z.string().min(1),
     predicate: predicateSchema,
     value: factValueSchema,
@@ -66,8 +60,6 @@ export const createFactBody = z.strictObject({
 
 export const createEventBody = z.strictObject({
     namespace_id: z.string().min(1).optional(),
-    /** @deprecated use namespace_id */
-    space_id: z.string().min(1).optional(),
     subject_id: z.string().min(1),
     event_type: z.string().min(1).max(64),
     occurred_at: timestamp,
@@ -146,8 +138,6 @@ export const graphTemplateBody = z.strictObject({
 });
 
 export const createGraphBody = z.strictObject({
-  /** @deprecated graphs own a namespace now; accepted for older clients. */
-  workspace: z.string().min(1).optional(),
   name: z.string().min(1).max(200),
   description: description.optional(),
   template: graphTemplateBody.optional(),

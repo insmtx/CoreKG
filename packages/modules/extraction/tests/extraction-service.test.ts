@@ -110,7 +110,7 @@ describe("ExtractionService namespace scope", () => {
       versionInputs: [] as Array<{ orgId: number; namespaceId: number; versionId: number }>,
     };
     const directory: GraphDirectory = {
-      find: async () => ({ id: 5, orgId: 1, namespaceId: 2, spaceId: 99, ontologyId: 4, status: "active" }),
+      find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }),
       findById: async () => undefined,
       findByNamespace: async () => undefined,
     };

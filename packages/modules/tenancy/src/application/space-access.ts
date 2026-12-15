@@ -19,11 +19,11 @@ export interface SpaceAclSnapshot {
 export interface SpaceAccessPort {
   visibleSpaceIds(input: { orgId: Id; actor: SpaceAccessActor }): Promise<Id[]>;
   writableSpaceIds(input: { orgId: Id; actor: SpaceAccessActor }): Promise<Id[]>;
-  bindCreator(input: { orgId: Id; spaceId: Id; userId: Id }): Promise<void>;
-  read(input: { orgId: Id; spaceId: Id }): Promise<SpaceAclSnapshot>;
+  bindCreator(input: { orgId: Id; namespaceId: Id; userId: Id }): Promise<void>;
+  read(input: { orgId: Id; namespaceId: Id }): Promise<SpaceAclSnapshot>;
   write(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     actor: SpaceAccessActor;
     scope: "company" | "custom";
     managerUserIds: Id[];

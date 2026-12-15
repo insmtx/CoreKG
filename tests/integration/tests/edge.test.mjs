@@ -17,10 +17,10 @@ before(async () => {
   ctx = await createContext({ prefix: "Edge" });
 });
 
-async function upload(spaceId, name, mime, body) {
+async function upload(namespaceId, name, mime, body) {
   return ctx.client.post(
     "/v3/documents",
-    multipart({ space_id: spaceId }, { name, mime, body }),
+    multipart({ namespace_id: namespaceId }, { name, mime, body }),
     { raw: true },
   );
 }
@@ -37,19 +37,19 @@ async function expectStatus(promise, status) {
 }
 
 test("txt, md, csv and xlsx are accepted and parsed", async () => {
-  const space = await ctx.createSpace(uniqueName("Formats"));
+  const namespace = await ctx.createNamespace(uniqueName("Formats"));
   const md = `# Formats\nformat-md-marker\n`;
-  const uploadedMd = await upload(space.id, "formats.md", "text/markdown", md);
+  const uploadedMd = await upload(namespace.id, "formats.md", "text/markdown", md);
   await waitForVersion(ctx.client, uploadedMd.document.id);
 
-  const uploadedTxt = await upload(space.id, "notes.txt", "text/plain", text("notes.txt"));
+  const uploadedTxt = await upload(namespace.id, "notes.txt", "text/plain", text("notes.txt"));
   await waitForVersion(ctx.client, uploadedTxt.document.id);
 
   for (const [name, mime] of [
     ["products.csv", "text/csv"],
     ["products.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
   ]) {
-    const uploaded = await upload(space.id, name, mime, read(name));
+    const uploaded = await upload(namespace.id, name, mime, read(name));
     await waitForVersion(ctx.client, uploaded.document.id, { indexed: false });
     const sheets = await ctx.client.get(`/v3/excel/sheets?document_id=${uploaded.document.id}`);
     assert.ok(sheets.items.length > 0, `${name} has no sheets`);
@@ -64,17 +64,17 @@ test("pdf requires MinerU and is skipped without it", async (t) => {
     t.skip("MINERU_ENDPOINT is not configured");
     return;
   }
-  const space = await ctx.createSpace(uniqueName("Pdf"));
-  const uploaded = await upload(space.id, "sample.pdf", "application/pdf", read("sample.pdf"));
+  const namespace = await ctx.createNamespace(uniqueName("Pdf"));
+  const uploaded = await upload(namespace.id, "sample.pdf", "application/pdf", read("sample.pdf"));
   const { version } = await waitForVersion(ctx.client, uploaded.document.id);
   assert.equal(version.parse_status, "parsed");
 });
 
 test("unsupported binary fails parsing without a 500", async () => {
-  const space = await ctx.createSpace(uniqueName("Unsupported"));
+  const namespace = await ctx.createNamespace(uniqueName("Unsupported"));
   let documentId;
   try {
-    const uploaded = await upload(space.id, "unsupported.bin", "application/octet-stream", read("unsupported.bin"));
+    const uploaded = await upload(namespace.id, "unsupported.bin", "application/octet-stream", read("unsupported.bin"));
     documentId = uploaded.document.id;
   } catch (error) {
     assert.ok(error instanceof HttpError && error.status >= 400 && error.status < 500, error.message);
@@ -92,24 +92,24 @@ test("unsupported binary fails parsing without a 500", async () => {
 });
 
 test("empty and oversized uploads are rejected", async () => {
-  const space = await ctx.createSpace(uniqueName("Limits"));
+  const namespace = await ctx.createNamespace(uniqueName("Limits"));
   try {
-    const empty = await upload(space.id, "empty.txt", "text/plain", Buffer.alloc(0));
+    const empty = await upload(namespace.id, "empty.txt", "text/plain", Buffer.alloc(0));
     const detail = await ctx.client.get(`/v3/documents/${empty.document.id}`);
     assert.notEqual(detail.versions?.[0]?.parse_status, "parsed", "empty file was parsed");
   } catch (error) {
     assert.ok(error instanceof HttpError && error.status >= 400 && error.status < 500, error.message);
   }
-  await expectStatus(upload(space.id, "big.txt", "text/plain", Buffer.alloc(1_048_576 + 1, 0x61)), 413);
+  await expectStatus(upload(namespace.id, "big.txt", "text/plain", Buffer.alloc(1_048_576 + 1, 0x61)), 413);
 });
 
 test("duplicate upload keeps one version; explicit update adds one", async () => {
-  const space = await ctx.createSpace(uniqueName("Versions"));
+  const namespace = await ctx.createNamespace(uniqueName("Versions"));
   const body = "# v1\nversion-one-marker\n";
-  const first = await upload(space.id, "versioned.md", "text/markdown", body);
+  const first = await upload(namespace.id, "versioned.md", "text/markdown", body);
   await waitForVersion(ctx.client, first.document.id);
   const before = await ctx.client.get(`/v3/documents/${first.document.id}/versions`);
-  const duplicate = await upload(space.id, "versioned.md", "text/markdown", body);
+  const duplicate = await upload(namespace.id, "versioned.md", "text/markdown", body);
   assert.equal(duplicate.document.id, first.document.id);
   const afterDuplicate = await ctx.client.get(`/v3/documents/${first.document.id}/versions`);
   assert.equal(afterDuplicate.items.length, before.items.length);
@@ -125,15 +125,15 @@ test("duplicate upload keeps one version; explicit update adds one", async () =>
 });
 
 test("soft delete hides the document from retrieval and purge requires force", async () => {
-  const space = await ctx.createSpace(uniqueName("Delete"));
+  const namespace = await ctx.createNamespace(uniqueName("Delete"));
   const marker = `soft-delete-${Date.now()}`;
-  const uploaded = await upload(space.id, "delete.md", "text/markdown", `# delete\n${marker}\n`);
+  const uploaded = await upload(namespace.id, "delete.md", "text/markdown", `# delete\n${marker}\n`);
   await waitForVersion(ctx.client, uploaded.document.id);
 
   await ctx.client.request(`/v3/documents/${uploaded.document.id}`, { method: "DELETE" });
   await expectStatus(ctx.client.get(`/v3/documents/${uploaded.document.id}`), 404);
   const retrieval = await ctx.client.post("/v3/retrieval/query", {
-    space_public_ids: [space.id],
+    namespace_ids: [namespace.id],
     query: marker,
     top_k: 5,
   });
@@ -151,9 +151,9 @@ test("soft delete hides the document from retrieval and purge requires force", a
 });
 
 test("unauthenticated, bad token and unknown resources are rejected", async () => {
-  const anonymous = await fetch(`${ctx.config.baseUrl}/v3/spaces`);
+  const anonymous = await fetch(`${ctx.config.baseUrl}/v3/namespaces`);
   assert.equal(anonymous.status, 401);
-  await expectStatus(ctx.client.get("/v3/spaces", { token: "not-a-token" }), 401);
+  await expectStatus(ctx.client.get("/v3/namespaces", { token: "not-a-token" }), 401);
   await expectStatus(ctx.client.get(`/v3/documents/${uniqueName("missing")}`), 404);
   await expectStatus(ctx.client.get(`/v3/graphs/${uniqueName("missing")}`), 404);
   await expectStatus(ctx.client.get(`/v3/extractions/${uniqueName("missing")}`), 404);
@@ -186,7 +186,7 @@ test("api key is rate limited with Retry-After", async () => {
   const key = created.api_key;
   let limited;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const response = await ctx.client.request("/v3/spaces", { token: key });
+    const response = await ctx.client.request("/v3/namespaces", { token: key });
     if (response.status === 429) {
       limited = response;
       break;
@@ -197,11 +197,11 @@ test("api key is rate limited with Retry-After", async () => {
   assert.equal(typeof limited.headers.get("retry-after"), "string");
 
   await ctx.client.del(`/v3/api-keys/${created.id}`);
-  await expectStatus(ctx.client.get("/v3/spaces", { token: key }), 401);
+  await expectStatus(ctx.client.get("/v3/namespaces", { token: key }), 401);
 });
 
 test("invalid query parameters are client errors", async () => {
-  await expectStatus(ctx.client.post("/v3/retrieval/query", { space_public_ids: [ctx.spaceId], query: "" }), 400);
-  await expectStatus(ctx.client.get("/v3/documents?space_id="), 400);
+  await expectStatus(ctx.client.post("/v3/retrieval/query", { namespace_ids: [ctx.namespaceId], query: "" }), 400);
+  await expectStatus(ctx.client.get("/v3/documents?namespace_id="), 400);
   await expectStatus(ctx.client.get(`/v3/extractions/${uniqueName("missing")}/candidates`), 404);
 });

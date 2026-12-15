@@ -11,8 +11,6 @@ export interface PassageVersionContext {
   documentId: number;
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   versionNo: number;
   documentPublicId: string;
   versionPublicId: string;
@@ -33,8 +31,6 @@ export interface DocumentIndexPort {
   switchCurrentVersion(input: {
     orgId: number;
     namespaceId: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
     actorId: number;
     documentId: number;
     versionId: number;
@@ -45,8 +41,6 @@ export interface DocumentIndexPort {
 export interface PassageEvidence {
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   documentId: number;
   documentVersionId: number;
   passageId: number;

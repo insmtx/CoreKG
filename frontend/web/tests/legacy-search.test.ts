@@ -30,10 +30,10 @@ function stubFetch(routes: Route[]) {
   return calls
 }
 
-const document = (id: string, spaceId: string, title: string) => ({
+const document = (id: string, namespaceId: string, title: string) => ({
   document: {
     id,
-    namespace_id: spaceId,
+    namespace_id: namespaceId,
     title,
     mime_type: 'text/plain',
     current_version_id: 1,
@@ -65,7 +65,7 @@ describe('search commands', () => {
   })
 
   it('maps retrieval items into document search results', async () => {
-    const spaceId = numericId('spc_s')
+    const namespaceId = numericId('spc_s')
     const calls = stubFetch([
       {
         method: 'POST',
@@ -80,7 +80,7 @@ describe('search commands', () => {
     ])
 
     const result = (await send('kesearch.ForestSearchDoc', {
-      forest_id: spaceId,
+      forest_id: namespaceId,
       text: '预算',
     })) as any
 
@@ -101,7 +101,7 @@ describe('search commands', () => {
   })
 
   it('returns the all-in-one envelope and keeps unsupported media empty', async () => {
-    const spaceId = numericId('spc_all')
+    const namespaceId = numericId('spc_all')
     stubFetch([
       {
         method: 'POST',
@@ -115,13 +115,13 @@ describe('search commands', () => {
       },
     ])
 
-    const all = (await send('kesearch.ForestSearch', { forest_id: spaceId, text: 'x' })) as any
+    const all = (await send('kesearch.ForestSearch', { forest_id: namespaceId, text: 'x' })) as any
     expect(all.doc_search_result).toHaveLength(1)
     expect(all.image_search_result).toEqual([])
     expect(all.video_search_result).toEqual([])
 
     const image = (await send('kesearch.ForestSearchImage', {
-      forest_id: spaceId,
+      forest_id: namespaceId,
       text: 'x',
     })) as any
     expect(image.image_search_result).toEqual([])

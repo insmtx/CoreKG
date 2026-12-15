@@ -58,7 +58,7 @@ function appWith(captured: unknown[] = []) {
 }
 
 const body = {
-  space_public_ids: ["Ss1"],
+  namespace_ids: ["Ss1"],
   task: { type: "qa", subjects: [] },
   max_tokens: 100,
 };
@@ -94,10 +94,9 @@ describe("context routes", () => {
       type: "passage",
       ref_public_id: "Pp1",
       namespace_id: "Ss1",
-      space_public_id: "Ss1",
       document_version_public_id: "Vv1",
     });
-    expect(json.items[0]).not.toHaveProperty("spaceId");
+    expect(json.items[0]).not.toHaveProperty("namespaceId");
     expect(captured[0]).toMatchObject({
       orgId: 1,
       namespaceIds: [10],
@@ -114,12 +113,11 @@ describe("context routes", () => {
       method: "POST",
       url: "/v3/context/resolve",
       headers: { authorization: "Bearer good" },
-      payload: { ...body, space_public_ids: undefined, namespace_ids: ["Ss1"] },
+      payload: { ...body, namespace_ids: ["Ss1"] },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json().items[0]).toMatchObject({
       namespace_id: "Ss1",
-      space_public_id: "Ss1",
     });
     expect(captured[0]).toMatchObject({ namespaceIds: [10] });
     await app.close();
@@ -131,7 +129,7 @@ describe("context routes", () => {
       method: "POST",
       url: "/v3/context/resolve",
       headers: { authorization: "Bearer good" },
-      payload: { space_public_ids: ["Ss1"], task: { type: "nope" } },
+      payload: { namespace_ids: ["Ss1"], task: { type: "nope" } },
     });
     expect(response.statusCode).toBe(400);
     await app.close();
@@ -143,7 +141,7 @@ describe("context routes", () => {
       method: "POST",
       url: "/v3/context/resolve",
       headers: { authorization: "Bearer good" },
-      payload: { ...body, space_public_ids: ["missing"] },
+      payload: { ...body, namespace_ids: ["missing"] },
     });
     expect(response.statusCode).toBe(404);
     await app.close();

@@ -24,13 +24,13 @@ export function createPostgresReadFilter(): {
   return {
     readableSql(resourceType, caller, alias) {
       const ref = sql.ref(ALIASES[alias]);
-      const namespaceId = sql`coalesce(${ref}.namespace_id, ${ref}.space_id)`;
+      const namespaceId = sql`${ref}.namespace_id`;
       const subject = subjectOf(caller);
       const acl = (effect: "allow" | "deny") => sql`
         exists (
           select 1 from resource_acl a
           where a.org_id = ${ref}.org_id
-            and coalesce(a.namespace_id, a.space_id) = ${namespaceId}
+            and a.namespace_id = ${namespaceId}
             and a.resource_type = ${resourceType}
             and a.resource_id = ${ref}.id
             and a.action = 'read'
@@ -45,7 +45,7 @@ export function createPostgresReadFilter(): {
           select 1 from role_bindings rb
           join role_permissions rp on rp.role_id = rb.role_id
           where rb.org_id = ${ref}.org_id
-            and coalesce(rb.namespace_id, rb.space_id) in (0, ${namespaceId})
+            and rb.namespace_id in (0, ${namespaceId})
             and rb.subject_type = ${subject.type}
             and rb.subject_id = ${subject.id}
             and (rp.action = 'read' or rp.action = '*')
@@ -60,7 +60,7 @@ export function createPostgresReadFilter(): {
             exists (
               select 1 from api_key_scopes s
               where s.key_id = ${caller.apiKeyId}
-                and coalesce(s.namespace_id, s.space_id) = ${namespaceId}
+                and s.namespace_id = ${namespaceId}
                 and s.action = 'read'
             )
           `;

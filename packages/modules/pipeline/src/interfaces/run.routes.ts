@@ -33,7 +33,7 @@ export function registerRunRoutes(app: AppServer, deps: RunRouteDeps): void {
 
   const namespaceIdOf = async (request: FastifyRequest): Promise<number> => {
     const query = objectOf(request.query);
-    const raw = query.namespace_id ?? query.space_id;
+    const raw = query.namespace_id;
     const publicId = typeof raw === "string" && raw !== "" ? raw : undefined;
     if (publicId === undefined) {
       throw invalid("namespace_id_required");
@@ -60,14 +60,12 @@ export function registerRunRoutes(app: AppServer, deps: RunRouteDeps): void {
       resourceType: ResourceType;
       resourceId: number;
       namespaceId: number;
-      spaceId: number;
     } = {
       principal,
       action,
       resourceType: "space",
       resourceId: namespaceId,
-      namespaceId,
-      spaceId: namespaceId,
+      namespaceId: namespaceId,
     };
     await deps.authorizer.require(input);
   };

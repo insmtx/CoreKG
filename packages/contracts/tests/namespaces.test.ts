@@ -5,10 +5,13 @@ import {
   contextResolveSchema,
   eventEnvelopeSchema,
   internalRetrievalQuerySchema,
+  lexiconCreateSchema,
   namespaceCreateSchema,
   namespaceListResponseSchema,
   namespaceResponseSchema,
   retrievalQuerySchema,
+  tagCreateSchema,
+  tagGroupCreateSchema,
 } from "../src/index.js";
 
 describe("namespace contracts", () => {
@@ -55,21 +58,17 @@ describe("namespace contracts", () => {
     ).toMatchObject({ namespace_ids: [2], query: "revenue" });
   });
 
-  it("accepts namespace_ids in context and chat requests with legacy aliases", () => {
+  it("accepts namespace_ids in context and chat requests", () => {
     const task = { type: "qa" as const };
     expect(contextResolveSchema.parse({ namespace_ids: ["ns1"], task })).toMatchObject({
       namespace_ids: ["ns1"],
     });
-    expect(contextResolveSchema.parse({ space_public_ids: ["ns1"], task })).toMatchObject({
-      space_public_ids: ["ns1"],
-    });
+    expect(contextResolveSchema.safeParse({ space_public_ids: ["ns1"], task }).success).toBe(false);
     expect(contextResolveSchema.safeParse({ task }).success).toBe(false);
     expect(chatSessionCreateSchema.parse({ namespace_ids: ["ns1"] })).toMatchObject({
       namespace_ids: ["ns1"],
     });
-    expect(chatSessionCreateSchema.parse({ space_public_ids: ["ns1"] })).toMatchObject({
-      space_public_ids: ["ns1"],
-    });
+    expect(chatSessionCreateSchema.safeParse({ space_public_ids: ["ns1"] }).success).toBe(false);
     expect(chatSessionCreateSchema.safeParse({}).success).toBe(false);
     expect(
       chatCompletionSchema.parse({
@@ -79,7 +78,22 @@ describe("namespace contracts", () => {
     ).toMatchObject({ namespace_ids: ["ns1"] });
   });
 
-  it("requires namespace_id or legacy space_id on event envelopes", () => {
+  it("requires namespace_id on tag and lexicon writes", () => {
+    expect(tagGroupCreateSchema.safeParse({ name: "Dept" }).success).toBe(false);
+    expect(tagGroupCreateSchema.parse({ name: "Dept", namespace_id: "ns1" })).toMatchObject({
+      namespace_id: "ns1",
+    });
+    expect(tagCreateSchema.safeParse({ name: "Tag", group_id: "g1" }).success).toBe(false);
+    expect(tagCreateSchema.parse({ name: "Tag", group_id: "g1", namespace_id: "ns1" })).toMatchObject({
+      namespace_id: "ns1",
+    });
+    expect(lexiconCreateSchema.safeParse({ word: "RAG" }).success).toBe(false);
+    expect(lexiconCreateSchema.parse({ word: "RAG", namespace_id: "ns1" })).toMatchObject({
+      namespace_id: "ns1",
+    });
+  });
+
+  it("requires namespace_id on event envelopes", () => {
     const base = {
       event_id: "e1",
       event_type: "document.uploaded",
@@ -95,10 +109,7 @@ describe("namespace contracts", () => {
     expect(eventEnvelopeSchema.parse({ ...base, namespace_id: "2" })).toMatchObject({
       namespace_id: "2",
     });
-    expect(eventEnvelopeSchema.parse({ ...base, namespace_id: "2", space_id: "2" })).toMatchObject({
-      namespace_id: "2",
-      space_id: "2",
-    });
+    expect(eventEnvelopeSchema.safeParse({ ...base, space_id: "2" }).success).toBe(false);
     expect(eventEnvelopeSchema.safeParse(base).success).toBe(false);
   });
 });

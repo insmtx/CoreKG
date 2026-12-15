@@ -41,7 +41,6 @@ export function createRetrievalAcl(service: PermissionService): RetrievalAclPort
       id: subject.id,
       orgId: subject.orgId,
       namespaceIds,
-      spaceIds: namespaceIds,
     };
   };
 
@@ -57,8 +56,8 @@ export function createRetrievalAcl(service: PermissionService): RetrievalAclPort
           continue;
         }
         const decision = await service.check({
-          subject: { ...base, namespaceIds: [namespaceId], spaceIds: [namespaceId] },
-          resource: { type: "space", id: namespaceId, namespaceId, spaceId: namespaceId },
+          subject: { ...base, namespaceIds: [namespaceId] },
+          resource: { type: "space", id: namespaceId, namespaceId },
           action: "read",
         });
         if (decision.allowed) {
@@ -71,7 +70,7 @@ export function createRetrievalAcl(service: PermissionService): RetrievalAclPort
         allowedNamespaceIds.length === 0
           ? []
           : await service.deniedResourceIds({
-              subject: { ...base, namespaceIds: allowedNamespaceIds, spaceIds: allowedNamespaceIds },
+              subject: { ...base, namespaceIds: allowedNamespaceIds },
               namespaceIds: allowedNamespaceIds,
               resourceType: "document",
               action: "read",
@@ -88,12 +87,11 @@ export function createRetrievalAcl(service: PermissionService): RetrievalAclPort
         let allowed = cache.get(key);
         if (allowed === undefined) {
           const decision = await service.check({
-            subject: { ...base, namespaceIds: [document.namespaceId], spaceIds: [document.namespaceId] },
+            subject: { ...base, namespaceIds: [document.namespaceId] },
             resource: {
               type: "document",
               id: document.documentId,
               namespaceId: document.namespaceId,
-              spaceId: document.namespaceId,
             },
             action: "read",
           });

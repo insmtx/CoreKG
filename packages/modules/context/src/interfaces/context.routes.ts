@@ -29,7 +29,7 @@ export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): v
     const body = parsed.data;
     const namespaceIds = await deps.spaces.resolve(
       principal.orgId,
-      body.namespace_ids ?? body.space_public_ids ?? [],
+      body.namespace_ids ?? [],
     );
     const resolved = await deps.service.resolve({
       orgId: principal.orgId,
@@ -55,7 +55,6 @@ export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): v
         type: "passage",
         ref_public_id: item.passagePublicId,
         namespace_id: namespacePublicId,
-        space_public_id: namespacePublicId,
         document_public_id: item.documentPublicId,
         document_version_public_id: item.documentVersionPublicId,
         content: item.content,

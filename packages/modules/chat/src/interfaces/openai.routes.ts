@@ -30,7 +30,7 @@ export function registerOpenAiRoutes(app: AppServer, deps: OpenAiRouteDeps): voi
     }
     const principal = principalOf(request);
     const body = parsed.data;
-    const requestedNamespaces = body.namespace_ids ?? body.space_public_ids ?? [];
+    const requestedNamespaces = body.namespace_ids ?? [];
     const namespaceIds =
       requestedNamespaces.length === 0
         ? []

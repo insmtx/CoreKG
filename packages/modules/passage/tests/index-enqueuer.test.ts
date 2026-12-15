@@ -85,7 +85,7 @@ function event(kind: "text" | "excel", versionId: number) {
     aggregate_id: "1",
     aggregate_version: 1,
     org_id: "1",
-    space_id: "1",
+    namespace_id: "1",
     occurred_at: new Date().toISOString(),
     trace_id: randomBytes(8).toString("hex"),
     payload: {

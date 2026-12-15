@@ -13,8 +13,7 @@ interface ProfileRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   name: string;
   version: number;
   content_kind: ContentKind;
@@ -28,8 +27,7 @@ interface RunRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   document_id: string;
   document_version_id: string;
   profile_id: string;
@@ -45,8 +43,7 @@ interface StepRow {
   id: string;
   public_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   run_id: string;
   step_no: number;
   kind: PipelineStep["kind"];
@@ -64,8 +61,7 @@ const profileOf = (row: ProfileRow): ProcessingProfile => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   name: row.name,
   version: row.version,
   contentKind: row.content_kind,
@@ -79,8 +75,7 @@ const runOf = (row: RunRow): PipelineRun => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   documentId: Number(row.document_id),
   documentVersionId: Number(row.document_version_id),
   profileId: Number(row.profile_id),
@@ -97,8 +92,7 @@ const stepOf = (row: StepRow): PipelineStep => ({
   publicId: row.public_id,
   runId: Number(row.run_id),
   orgId: Number(row.org_id),
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   stepNo: row.step_no,
   kind: row.kind,
   plugin: row.plugin,
@@ -125,10 +119,10 @@ export class PostgresPipelineRepository implements PipelineRepository {
   async insertProfile(trx: Trx, input: InsertProfileInput): Promise<ProcessingProfile> {
     const result = await sql<ProfileRow>`
       insert into processing_profiles (
-        public_id, org_id, space_id, namespace_id, name, version, content_kind, stages,
+        public_id, org_id, namespace_id, name, version, content_kind, stages,
         corpus_governance, is_default, created_by
       ) values (
-        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.name},
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.name},
         ${input.version}, ${input.contentKind}, ${JSON.stringify(input.stages)}::jsonb,
         ${JSON.stringify(input.corpusGovernance ?? {})}::jsonb, ${input.isDefault},
         ${input.createdBy}
@@ -144,7 +138,7 @@ export class PostgresPipelineRepository implements PipelineRepository {
   ): Promise<ProcessingProfile | undefined> {
     const result = await sql<ProfileRow>`
       select * from processing_profiles
-      where coalesce(namespace_id, space_id) = ${namespaceId} and public_id = ${publicId}
+      where namespace_id = ${namespaceId} and public_id = ${publicId}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : profileOf(result.rows[0]);
   }
@@ -155,7 +149,7 @@ export class PostgresPipelineRepository implements PipelineRepository {
   ): Promise<ProcessingProfile | undefined> {
     const result = await sql<ProfileRow>`
       select * from processing_profiles
-      where coalesce(namespace_id, space_id) = ${namespaceId}
+      where namespace_id = ${namespaceId}
         and content_kind = ${contentKind}
         and is_default = true and status = 'active'
       order by version desc
@@ -167,7 +161,7 @@ export class PostgresPipelineRepository implements PipelineRepository {
   async listProfiles(namespaceId: number): Promise<ProcessingProfile[]> {
     const result = await sql<ProfileRow>`
       select * from processing_profiles
-      where coalesce(namespace_id, space_id) = ${namespaceId}
+      where namespace_id = ${namespaceId}
       order by name asc, version desc
     `.execute(this.db);
     return result.rows.map(profileOf);
@@ -177,7 +171,7 @@ export class PostgresPipelineRepository implements PipelineRepository {
     const result = await sql<{ next: number }>`
       select coalesce(max(version), 0) + 1 as next
       from processing_profiles
-      where coalesce(namespace_id, space_id) = ${namespaceId} and name = ${name}
+      where namespace_id = ${namespaceId} and name = ${name}
     `.execute(trx);
     return Number(result.rows[0]!.next);
   }
@@ -190,22 +184,22 @@ export class PostgresPipelineRepository implements PipelineRepository {
   ): Promise<void> {
     await sql`
       update processing_profiles set is_default = false
-      where coalesce(namespace_id, space_id) = ${namespaceId}
+      where namespace_id = ${namespaceId}
         and content_kind = ${contentKind} and is_default = true
     `.execute(trx);
     await sql`
       update processing_profiles set is_default = true
-      where id = ${profileId} and coalesce(namespace_id, space_id) = ${namespaceId}
+      where id = ${profileId} and namespace_id = ${namespaceId}
     `.execute(trx);
   }
 
   async createRun(trx: Trx, input: CreateRunInput): Promise<PipelineRun> {
     const inserted = await sql<RunRow>`
       insert into pipeline_runs (
-        public_id, org_id, space_id, namespace_id, document_id, document_version_id,
+        public_id, org_id, namespace_id, document_id, document_version_id,
         profile_id, profile_version
       ) values (
-        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId},
         ${input.documentId},
         ${input.documentVersionId}, ${input.profileId}, ${input.profileVersion}
       )
@@ -226,26 +220,24 @@ export class PostgresPipelineRepository implements PipelineRepository {
   async createSteps(trx: Trx, runId: number, stages: StageSpec[]): Promise<PipelineStep[]> {
     const runResult = await sql<{
       org_id: string;
-      namespace_id: string | null;
-      space_id: string;
+      namespace_id: string;
     }>`
-      select org_id, namespace_id, space_id from pipeline_runs where id = ${runId}
+      select org_id, namespace_id from pipeline_runs where id = ${runId}
     `.execute(trx);
     const run = runResult.rows[0];
     if (run === undefined) {
       throw new Error(`pipeline run ${runId} not found`);
     }
-    const namespaceId = Number(run.namespace_id ?? run.space_id);
-    const spaceId = Number(run.space_id ?? run.namespace_id);
+    const namespaceId = Number(run.namespace_id);
     const steps: PipelineStep[] = [];
     for (const [index, stage] of stages.entries()) {
       const { plugin, pluginVersion } = splitPlugin(stage.plugin);
       const inserted = await sql<StepRow>`
         insert into pipeline_steps (
-          public_id, org_id, space_id, namespace_id, run_id, step_no, kind, plugin,
+          public_id, org_id, namespace_id, run_id, step_no, kind, plugin,
           plugin_version, config, config_hash, input_ref
         ) values (
-          ${createId()}, ${Number(run.org_id)}, ${spaceId}, ${namespaceId}, ${runId},
+          ${createId()}, ${Number(run.org_id)}, ${namespaceId}, ${runId},
           ${index + 1}, ${stage.kind}, ${plugin}, ${pluginVersion},
           ${JSON.stringify(stage.config)}::jsonb, ${stage.configHash ?? ""},
           ${JSON.stringify(stage.inputRef ?? {})}::jsonb
@@ -263,7 +255,7 @@ export class PostgresPipelineRepository implements PipelineRepository {
   ): Promise<PipelineRun | undefined> {
     const result = await sql<RunRow>`
       select * from pipeline_runs
-      where coalesce(namespace_id, space_id) = ${namespaceId} and public_id = ${publicId}
+      where namespace_id = ${namespaceId} and public_id = ${publicId}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : runOf(result.rows[0]);
   }

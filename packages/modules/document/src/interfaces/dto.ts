@@ -12,7 +12,6 @@ export const documentDto = (
 ): DocumentResponse => ({
   id: document.publicId,
   namespace_id: namespacePublicId,
-  space_id: namespacePublicId,
   source_id: null,
   title: document.title,
   mime_type: document.mimeType,

@@ -46,7 +46,7 @@ export function registerExtractionRoutes(app: AppServer, deps: ExtractionRouteDe
     if (graph === undefined) {
       throw new AppError("not_found", 404, "graph not found");
     }
-    const namespaceId = graph.namespaceId ?? graph.spaceId;
+    const namespaceId = graph.namespaceId;
     if (namespaceId === undefined || namespaceId <= 0) {
       throw new AppError("internal_error", 500, "graph namespace missing");
     }

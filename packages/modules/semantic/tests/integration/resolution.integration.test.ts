@@ -33,9 +33,9 @@ async function candidate(
   const publicId = createId();
   await sql`
     insert into resolution_candidates (
-      public_id, org_id, space_id, namespace_id, entity_a, entity_b, score, method
+      public_id, org_id, namespace_id, entity_a, entity_b, score, method
     )
-    values (${publicId}, ${f.orgId}, ${f.namespaceId}, ${f.namespaceId}, ${entityA}, ${entityB}, 0.800, 'manual')
+    values (${publicId}, ${f.orgId}, ${f.namespaceId}, ${entityA}, ${entityB}, 0.800, 'manual')
   `.execute(db);
   return publicId;
 }
@@ -101,9 +101,9 @@ describeDb("resolution", () => {
     const candidateId = await candidate(db, f, canonical.id, merged.id);
     await sql`
       insert into entity_merges (
-        public_id, org_id, space_id, namespace_id, canonical_id, merged_id, merged_by, reason
+        public_id, org_id, namespace_id, canonical_id, merged_id, merged_by, reason
       )
-      values (${createId()}, ${f.orgId}, ${f.namespaceId}, ${f.namespaceId}, ${canonical.id}, ${merged.id}, ${f.userId}, 'pre-existing')
+      values (${createId()}, ${f.orgId}, ${f.namespaceId}, ${canonical.id}, ${merged.id}, ${f.userId}, 'pre-existing')
     `.execute(db);
 
     await expect(

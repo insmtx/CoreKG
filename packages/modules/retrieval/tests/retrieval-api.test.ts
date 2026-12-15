@@ -72,7 +72,7 @@ describe("retrieval routes", () => {
     const response = await app.inject({
       method: "POST",
       url: "/internal/v3/retrieval/query",
-      payload: { org_id: 1, space_ids: [10], subject_type: "user", subject_id: 2, query: "x" },
+      payload: { org_id: 1, namespace_ids: [10], subject_type: "user", subject_id: 2, query: "x" },
     });
     expect(response.statusCode).toBe(401);
     await app.close();
@@ -97,7 +97,6 @@ describe("retrieval routes", () => {
     const body = response.json() as { items: Array<Record<string, unknown>> };
     expect(body.items[0]!["passage_id"]).toBe(7);
     expect(body.items[0]!["namespace_id"]).toBe(10);
-    expect(body.items[0]!["space_id"]).toBe(10);
     expect(captured[0]).toMatchObject({
       orgId: 1,
       namespaceIds: [10],
@@ -124,7 +123,7 @@ describe("retrieval routes", () => {
     const response = await app.inject({
       method: "POST",
       url: "/v3/retrieval/query",
-      payload: { space_public_ids: ["S1"], query: "x" },
+      payload: { namespace_ids: ["S1"], query: "x" },
     });
     expect(response.statusCode).toBe(401);
     await app.close();
@@ -152,19 +151,18 @@ describe("retrieval routes", () => {
       namespace_id: "Ns10",
     });
     expect(body.items[0]).not.toHaveProperty("passage_id");
-    expect(body.items[0]).not.toHaveProperty("space_id");
     expect(captured[0]).toMatchObject({ namespaceIds: [10], topK: 5 });
     await app.close();
   });
 
-  it("accepts legacy space_public_ids and internal space_ids payloads", async () => {
+  it("accepts public namespace_ids and internal namespace_ids payloads", async () => {
     const captured: unknown[] = [];
     const app = appWith({ captured });
     const publicResponse = await app.inject({
       method: "POST",
       url: "/v3/retrieval/query",
       headers: { authorization: "Bearer good" },
-      payload: { space_public_ids: ["S1"], query: "x" },
+      payload: { namespace_ids: ["S1"], query: "x" },
     });
     expect(publicResponse.statusCode).toBe(200);
     expect(captured[0]).toMatchObject({ namespaceIds: [10] });
@@ -174,7 +172,7 @@ describe("retrieval routes", () => {
       headers: { "x-internal-token": TOKEN },
       payload: {
         org_id: 1,
-        space_ids: [10],
+        namespace_ids: [10],
         subject_type: "user",
         subject_id: 2,
         query: "x",
@@ -191,7 +189,7 @@ describe("retrieval routes", () => {
       method: "POST",
       url: "/v3/retrieval/query",
       headers: { authorization: "Bearer good" },
-      payload: { space_public_ids: ["missing"], query: "x" },
+      payload: { namespace_ids: ["missing"], query: "x" },
     });
     expect(response.statusCode).toBe(404);
     await app.close();
@@ -203,7 +201,7 @@ describe("retrieval routes", () => {
       method: "POST",
       url: "/v3/retrieval/query",
       headers: { authorization: "Bearer good" },
-      payload: { space_public_ids: [], query: " " },
+      payload: { namespace_ids: [], query: " " },
     });
     expect(response.statusCode).toBe(400);
     await app.close();

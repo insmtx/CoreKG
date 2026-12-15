@@ -88,8 +88,6 @@ export interface PermissionRepository {
 export interface ResourceAclTarget {
   orgId: Id;
   namespaceId?: Id;
-  /** @deprecated use namespaceId */
-  spaceId?: Id;
   resourceType: ResourceType;
   resourceId: Id;
 }

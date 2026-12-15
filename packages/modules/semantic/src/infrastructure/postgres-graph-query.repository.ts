@@ -62,7 +62,7 @@ interface EvidenceRow {
 }
 
 const ENTITY_SELECT = sql`
-  e.id, e.public_id, e.org_id, coalesce(e.namespace_id, e.space_id) as namespace_id,
+  e.id, e.public_id, e.org_id, e.namespace_id as namespace_id,
   e.class_id, c.name as class_name,
   e.canonical_name, e.normalized_name, e.properties, e.visibility, e.merged_into,
   m.public_id as merged_into_public_id, e.version, e.status, e.confidence
@@ -75,7 +75,7 @@ const ENTITY_FROM = sql`
 `;
 
 const RELATION_SELECT = sql`
-  r.id, r.public_id, r.org_id, coalesce(r.namespace_id, r.space_id) as namespace_id,
+  r.id, r.public_id, r.org_id, r.namespace_id as namespace_id,
   r.subject_id,
   s.public_id as subject_public_id,
   r.relation_type_id, tr.name as relation_type_name,
@@ -139,7 +139,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
     const result = await sql<EntityRow>`
       select ${ENTITY_SELECT} ${ENTITY_FROM}
       where e.org_id = ${input.orgId}
-        and coalesce(e.namespace_id, e.space_id) = ${input.namespaceId}
+        and e.namespace_id = ${input.namespaceId}
         and e.status = 'published'
         and e.merged_into is null
         ${input.tagId === undefined ? sql`` : sql`and e.class_id = ${input.tagId}`}
@@ -155,7 +155,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
     const result = await sql<EntityRow>`
       select ${ENTITY_SELECT} ${ENTITY_FROM}
       where e.org_id = ${orgId}
-        and coalesce(e.namespace_id, e.space_id) = ${namespaceId}
+        and e.namespace_id = ${namespaceId}
         and e.public_id = ${publicId}
         and e.status = 'published'
         and e.merged_into is null
@@ -170,7 +170,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
     const result = await sql<RelationRow>`
       select ${RELATION_SELECT} ${RELATION_FROM}
       where r.org_id = ${input.orgId}
-        and coalesce(r.namespace_id, r.space_id) = ${input.namespaceId}
+        and r.namespace_id = ${input.namespaceId}
         and r.status = 'published'
         and s.status = 'published'
         and o.status = 'published'
@@ -198,7 +198,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
     const result = await sql<RelationRow>`
       select ${RELATION_SELECT} ${RELATION_FROM}
       where r.org_id = ${input.orgId}
-        and coalesce(r.namespace_id, r.space_id) = ${input.namespaceId}
+        and r.namespace_id = ${input.namespaceId}
         and r.status = 'published'
         and s.status = 'published'
         and o.status = 'published'
@@ -229,7 +229,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
           (${input.direction} <> 'out' and r.object_id = reach.id)
         )
         where reach.depth < ${input.depth}
-          and coalesce(r.namespace_id, r.space_id) = ${input.namespaceId}
+          and r.namespace_id = ${input.namespaceId}
           and r.status = 'published'
           ${validity(input.asOf)}
           ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
@@ -251,7 +251,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
 
     const nodes = await sql<EntityRow>`
       select ${ENTITY_SELECT} ${ENTITY_FROM}
-      where coalesce(e.namespace_id, e.space_id) = ${input.namespaceId}
+      where e.namespace_id = ${input.namespaceId}
         and e.status = 'published'
         and e.merged_into is null
         and e.id = any(${ids}::bigint[])
@@ -259,7 +259,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
 
     const edges = await sql<RelationRow>`
       select ${RELATION_SELECT} ${RELATION_FROM}
-      where coalesce(r.namespace_id, r.space_id) = ${input.namespaceId}
+      where r.namespace_id = ${input.namespaceId}
         and r.status = 'published'
         and r.subject_id = any(${ids}::bigint[])
         and r.object_id = any(${ids}::bigint[])
@@ -290,7 +290,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       from evidence_links el
       join evidences ev on ev.id = el.evidence_id
       where ev.org_id = ${input.orgId}
-        and coalesce(ev.namespace_id, ev.space_id) = ${input.namespaceId}
+        and ev.namespace_id = ${input.namespaceId}
         and ev.status = 'active'
         and (${targetFilter})
       order by ev.id desc

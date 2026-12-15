@@ -47,7 +47,7 @@ function positiveEnv(value: string | undefined, fallback: number): number {
 
 function contextNamespaceId(): number {
   const context = getRequestContext();
-  const parsed = Number(context?.namespaceId ?? context?.spaceId);
+  const parsed = Number(context?.namespaceId);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 

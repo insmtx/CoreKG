@@ -37,7 +37,7 @@ export class PostgresQaSearch implements QaSearchPort {
       const result = await sql<QaRow>`
         select
           m.public_id,
-          coalesce(m.namespace_id, m.space_id) as namespace_id,
+          m.namespace_id as namespace_id,
           m.question,
           m.answer,
           m.created_at,
@@ -53,7 +53,7 @@ export class PostgresQaSearch implements QaSearchPort {
         from qa_pairs q
         join qa_pairs m on m.id = coalesce(q.parent_id, q.id)
         where q.org_id = ${filter.orgId}
-          and coalesce(q.namespace_id, q.space_id) = any(${filter.namespaceIds}::bigint[])
+          and q.namespace_id = any(${filter.namespaceIds}::bigint[])
           and q.status = 'active'
           and m.status = 'active'
           and (
@@ -61,7 +61,7 @@ export class PostgresQaSearch implements QaSearchPort {
             or q.question % ${filter.query}
             or q.question ilike '%' || ${filter.query} || '%'
           )
-        group by m.id, m.public_id, coalesce(m.namespace_id, m.space_id), m.question, m.answer, m.created_at
+        group by m.id, m.public_id, m.namespace_id, m.question, m.answer, m.created_at
         order by score desc, m.id
         limit ${filter.limit}
       `.execute(trx);

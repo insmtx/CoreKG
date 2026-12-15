@@ -50,7 +50,7 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       join entities a on a.id = rc.entity_a
       join entities b on b.id = rc.entity_b
       where rc.org_id = ${input.orgId}
-        and coalesce(rc.namespace_id, rc.space_id) = ${input.namespaceId}
+        and rc.namespace_id = ${input.namespaceId}
         and rc.status = 'proposed'
       order by rc.score desc, rc.id
       limit ${input.limit}
@@ -70,7 +70,7 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     publicId: string,
   ): Promise<ResolutionCandidateRecord | undefined> {
     const result = await sql<CandidateRow>`
-      select id, public_id, coalesce(namespace_id, space_id) as namespace_id,
+      select id, public_id, namespace_id as namespace_id,
              entity_a, entity_b, status
       from resolution_candidates
       where org_id = ${orgId} and public_id = ${publicId}
@@ -92,12 +92,12 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       select a.id as entity_a, b.id as entity_b
       from entities a
       join entities b
-        on coalesce(b.namespace_id, b.space_id) = coalesce(a.namespace_id, a.space_id)
+        on b.namespace_id = a.namespace_id
        and b.class_id = a.class_id
        and b.normalized_name = a.normalized_name
        and a.id < b.id
       where a.org_id = ${orgId}
-        and coalesce(a.namespace_id, a.space_id) = ${namespaceId}
+        and a.namespace_id = ${namespaceId}
         and (a.merged_into is null or b.merged_into is null)
     `.execute(this.db);
 
@@ -108,13 +108,13 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       // shortcut: single public_id attempt; revisit if ids ever collide in bulk.
       const result = await sql<{ id: string }>`
         insert into resolution_candidates (
-          public_id, org_id, space_id, namespace_id, entity_a, entity_b, score, method
+          public_id, org_id, namespace_id, entity_a, entity_b, score, method
         )
         values (
-          ${createId()}, ${orgId}, ${namespaceId}, ${namespaceId},
+          ${createId()}, ${orgId}, ${namespaceId},
           ${Number(pair.entity_a)}, ${Number(pair.entity_b)}, 1.000, 'exact_name'
         )
-        on conflict (space_id, entity_a, entity_b) do nothing
+        on conflict (namespace_id, entity_a, entity_b) do nothing
         returning id
       `.execute(this.db);
       if (result.rows[0] !== undefined) inserted += 1;
@@ -160,10 +160,10 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     await withPublicIdRetry(async (publicId) => {
       const result = await sql<{ id: string }>`
         insert into entity_merges (
-          public_id, org_id, space_id, namespace_id, canonical_id, merged_id, merged_by, reason
+          public_id, org_id, namespace_id, canonical_id, merged_id, merged_by, reason
         )
         values (
-          ${publicId}, ${audit.orgId}, ${audit.namespaceId}, ${audit.namespaceId},
+          ${publicId}, ${audit.orgId}, ${audit.namespaceId},
           ${audit.canonicalId}, ${audit.mergedId}, ${audit.mergedBy}, ${audit.reason}
         )
         on conflict (public_id) do nothing
@@ -177,10 +177,10 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     await withPublicIdRetry(async (publicId) => {
       const result = await sql<{ id: string }>`
         insert into entity_splits (
-          public_id, org_id, space_id, namespace_id, source_entity_id, split_ids, operator, reason
+          public_id, org_id, namespace_id, source_entity_id, split_ids, operator, reason
         )
         values (
-          ${publicId}, ${audit.orgId}, ${audit.namespaceId}, ${audit.namespaceId},
+          ${publicId}, ${audit.orgId}, ${audit.namespaceId},
           ${audit.sourceEntityId}, ${sql`${audit.splitIds}`}::bigint[],
           ${audit.operator}, ${audit.reason}
         )
@@ -199,7 +199,7 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     const result = await sql<{ id: string; version: number; merged_into: string | null }>`
       select id, version, merged_into
       from entities
-      where coalesce(namespace_id, space_id) = ${input.namespaceId}
+      where namespace_id = ${input.namespaceId}
         and class_id = ${input.classId}
         and normalized_name = ${input.normalizedName}
       order by id

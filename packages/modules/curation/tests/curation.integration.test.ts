@@ -49,16 +49,12 @@ async function seed(database: Db) {
     values (${id()}, ${orgId}, ${`${suffix}@example.test`}) returning id
   `.execute(database);
   const userId = Number(user.rows[0]!.id);
-  const workspace = await sql<{ id: string }>`
-    insert into knowledge_workspaces (public_id, org_id, name)
-    values (${id()}, ${orgId}, ${`ws ${suffix}`}) returning id
-  `.execute(database);
-  const space = await sql<{ id: string }>`
-    insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)
-    values (${id()}, ${orgId}, ${workspace.rows[0]!.id}, ${`space ${suffix}`}, 'graph')
+  const namespace = await sql<{ id: string }>`
+    insert into namespaces (public_id, org_id, name)
+    values (${id()}, ${orgId}, ${`namespace ${suffix}`})
     returning id
   `.execute(database);
-  const spaceId = Number(space.rows[0]!.id);
+  const namespaceId = Number(namespace.rows[0]!.id);
 
   const ontology = await sql<{ id: string }>`
     insert into ontologies (public_id, layer, org_id, name)
@@ -79,32 +75,32 @@ async function seed(database: Db) {
 
   const graphPublicId = id();
   const graph = await sql<{ id: string }>`
-    insert into knowledge_graphs (public_id, org_id, space_id, ontology_id, name, status)
-    values (${graphPublicId}, ${orgId}, ${spaceId}, ${ontologyId}, ${`graph ${suffix}`}, 'active')
+    insert into knowledge_graphs (public_id, org_id, namespace_id, ontology_id, name, status)
+    values (${graphPublicId}, ${orgId}, ${namespaceId}, ${ontologyId}, ${`graph ${suffix}`}, 'active')
     returning id
   `.execute(database);
   const graphId = Number(graph.rows[0]!.id);
 
   const doc = await sql<{ id: string }>`
-    insert into documents (public_id, org_id, space_id, title)
-    values (${id()}, ${orgId}, ${spaceId}, 'Doc') returning id
+    insert into documents (public_id, org_id, namespace_id, title)
+    values (${id()}, ${orgId}, ${namespaceId}, 'Doc') returning id
   `.execute(database);
   const documentId = Number(doc.rows[0]!.id);
   const version = await sql<{ id: string }>`
     insert into document_versions (
-      public_id, org_id, space_id, document_id, version_no, content_hash, storage_uri, parse_status
+      public_id, org_id, namespace_id, document_id, version_no, content_hash, storage_uri, parse_status
     ) values (
-      ${id()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${"b".repeat(64)}, 's3://x', 'parsed'
+      ${id()}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${"b".repeat(64)}, 's3://x', 'parsed'
     ) returning id
   `.execute(database);
   const versionId = Number(version.rows[0]!.id);
 
   const run = await sql<{ id: string }>`
     insert into extraction_runs (
-      public_id, org_id, space_id, graph_id, document_id, document_version_id,
+      public_id, org_id, namespace_id, graph_id, document_id, document_version_id,
       pipeline_version, prompt_version, status
     ) values (
-      ${id()}, ${orgId}, ${spaceId}, ${graphId}, ${documentId}, ${versionId}, 'v1', 'v1', 'succeeded'
+      ${id()}, ${orgId}, ${namespaceId}, ${graphId}, ${documentId}, ${versionId}, 'v1', 'v1', 'succeeded'
     ) returning id
   `.execute(database);
   const runId = Number(run.rows[0]!.id);
@@ -113,13 +109,13 @@ async function seed(database: Db) {
   const orgClassId = Number(organization.rows[0]!.id);
   const relationTypeId = Number(relation.rows[0]!.id);
   const candidates = await sql<{ id: string; public_id: string }>`
-    insert into candidates (public_id, org_id, space_id, run_id, target_type, payload, payload_hash)
+    insert into candidates (public_id, org_id, namespace_id, run_id, target_type, payload, payload_hash)
     values
-      (${id()}, ${orgId}, ${spaceId}, ${runId}, 'entity',
+      (${id()}, ${orgId}, ${namespaceId}, ${runId}, 'entity',
         ${JSON.stringify({ class_id: personClassId, name: "Alice", properties: {} })}::jsonb, 'h1'),
-      (${id()}, ${orgId}, ${spaceId}, ${runId}, 'entity',
+      (${id()}, ${orgId}, ${namespaceId}, ${runId}, 'entity',
         ${JSON.stringify({ class_id: orgClassId, name: "Acme", properties: {} })}::jsonb, 'h2'),
-      (${id()}, ${orgId}, ${spaceId}, ${runId}, 'relation',
+      (${id()}, ${orgId}, ${namespaceId}, ${runId}, 'relation',
         ${JSON.stringify({
           type_id: relationTypeId,
           subject_name: "Alice",
@@ -134,8 +130,7 @@ async function seed(database: Db) {
   return {
     orgId,
     userId,
-    spaceId,
-    namespaceId: spaceId,
+    namespaceId: namespaceId,
     graphPublicId,
     personClassId,
     relationTypeId,
@@ -172,7 +167,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     expect(relation.targetType).toBe("relation");
 
     const entities = await sql<{ status: string }>`
-      select status from entities where space_id = ${f.spaceId}
+      select status from entities where namespace_id = ${f.namespaceId}
     `.execute(database);
     expect(entities.rows.map((row) => row.status)).toEqual(["published", "published"]);
 
@@ -196,9 +191,9 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
 
     // Second relation candidate pointing at the same endpoints.
     const duplicate = await sql<{ public_id: string }>`
-      insert into candidates (public_id, org_id, space_id, run_id, target_type, payload, payload_hash)
+      insert into candidates (public_id, org_id, namespace_id, run_id, target_type, payload, payload_hash)
       values (
-        ${id()}, ${f.orgId}, ${f.spaceId}, ${f.runId}, 'relation',
+        ${id()}, ${f.orgId}, ${f.namespaceId}, ${f.runId}, 'relation',
         ${JSON.stringify({
           type_id: f.relationTypeId,
           subject_name: "Alice",
@@ -217,7 +212,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       "",
     );
     expect(result.decision).toBe("conflicted");
-    const relations = await sql`select id from relations where space_id = ${f.spaceId}`.execute(database);
+    const relations = await sql`select id from relations where namespace_id = ${f.namespaceId}`.execute(database);
     expect(relations.rows).toHaveLength(1);
   });
 
@@ -234,7 +229,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       );
     }
     const relation = await sql<{ id: string; public_id: string; status: string }>`
-      select id, public_id, status from relations where space_id = ${f.spaceId}
+      select id, public_id, status from relations where namespace_id = ${f.namespaceId}
     `.execute(database);
     expect(relation.rows[0]?.status).toBe("published");
 
@@ -264,17 +259,17 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
 
     const evidence = await sql<{ id: string }>`
-      insert into evidences (public_id, org_id, space_id, evidence_type, content, content_hash)
-      values (${id()}, ${f.orgId}, ${f.spaceId}, 'document_passage', 'Alice is 42', ${"c".repeat(64)})
+      insert into evidences (public_id, org_id, namespace_id, evidence_type, content, content_hash)
+      values (${id()}, ${f.orgId}, ${f.namespaceId}, 'document_passage', 'Alice is 42', ${"c".repeat(64)})
       returning id
     `.execute(database);
     const evidenceId = Number(evidence.rows[0]!.id);
     const insertCandidate = async (targetType: string, payload: unknown, hash: string) => {
       const row = await sql<{ public_id: string }>`
         insert into candidates (
-          public_id, org_id, space_id, run_id, target_type, payload, payload_hash, evidence_ids
+          public_id, org_id, namespace_id, run_id, target_type, payload, payload_hash, evidence_ids
         ) values (
-          ${id()}, ${f.orgId}, ${f.spaceId}, ${f.runId}, ${targetType},
+          ${id()}, ${f.orgId}, ${f.namespaceId}, ${f.runId}, ${targetType},
           ${JSON.stringify(payload)}::jsonb, ${hash}, ${[evidenceId]}::bigint[]
         ) returning public_id
       `.execute(database);
@@ -320,7 +315,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     expect(eventResult).toMatchObject({ decision: "approved", targetType: "event" });
 
     const facts = await sql<{ id: string; public_id: string; status: string; object_value: string }>`
-      select id, public_id, status, object_value from facts where space_id = ${f.spaceId}
+      select id, public_id, status, object_value from facts where namespace_id = ${f.namespaceId}
     `.execute(database);
     expect(facts.rows).toHaveLength(1);
     expect(facts.rows[0]).toMatchObject({ status: "published", object_value: "42" });
@@ -329,7 +324,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     `.execute(database);
     expect(Number(factValues.rows[0]?.number_value)).toBe(42);
     const events = await sql<{ status: string; properties: unknown }>`
-      select status, properties from events where space_id = ${f.spaceId}
+      select status, properties from events where namespace_id = ${f.namespaceId}
     `.execute(database);
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0]).toMatchObject({ status: "published", properties: { team: "core" } });
@@ -362,7 +357,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     );
     expect(conflict.decision).toBe("conflicted");
     const stillOne = await sql<{ count: number }>`
-      select count(*)::int as count from facts where space_id = ${f.spaceId} and status = 'published'
+      select count(*)::int as count from facts where namespace_id = ${f.namespaceId} and status = 'published'
     `.execute(database);
     expect(stillOne.rows[0]!.count).toBe(1);
 
@@ -391,12 +386,9 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     const database = handle();
     const f = await seed(database);
     const otherNamespace = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)
-      values (
-        ${id()}, ${f.orgId},
-        (select workspace_id from knowledge_spaces where id = ${f.spaceId}),
-        ${`other ${id()}`}, 'graph'
-      ) returning id
+      insert into namespaces (public_id, org_id, name)
+      values (${id()}, ${f.orgId}, ${`other ${id()}`})
+      returning id
     `.execute(database);
     const otherNamespaceId = Number(otherNamespace.rows[0]!.id);
     const otherGraphPublicId = id();
@@ -405,32 +397,32 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       values (${id()}, 'customer', ${f.orgId}, ${`graph:${id()}`}) returning id
     `.execute(database);
     await sql`
-      insert into knowledge_graphs (public_id, org_id, space_id, namespace_id, ontology_id, name, status)
+      insert into knowledge_graphs (public_id, org_id, namespace_id, ontology_id, name, status)
       values (
-        ${otherGraphPublicId}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId},
+        ${otherGraphPublicId}, ${f.orgId}, ${otherNamespaceId},
         ${otherOntology.rows[0]!.id}, ${`graph ${id()}`}, 'active'
       )
     `.execute(database);
     const otherDocument = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, namespace_id, title)
-      values (${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId}, 'Other Doc')
+      insert into documents (public_id, org_id, namespace_id, title)
+      values (${id()}, ${f.orgId}, ${otherNamespaceId}, 'Other Doc')
       returning id
     `.execute(database);
     const otherVersion = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, namespace_id, document_id, version_no,
+        public_id, org_id, namespace_id, document_id, version_no,
         content_hash, storage_uri, parse_status
       ) values (
-        ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId},
+        ${id()}, ${f.orgId}, ${otherNamespaceId},
         ${otherDocument.rows[0]!.id}, 1, ${"d".repeat(64)}, 's3://y', 'parsed'
       ) returning id
     `.execute(database);
     const otherRun = await sql<{ id: string }>`
       insert into extraction_runs (
-        public_id, org_id, space_id, namespace_id, graph_id, document_id, document_version_id,
+        public_id, org_id, namespace_id, graph_id, document_id, document_version_id,
         pipeline_version, prompt_version, status
       )
-      select ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId},
+      select ${id()}, ${f.orgId}, ${otherNamespaceId},
              g.id, ${otherDocument.rows[0]!.id}, ${otherVersion.rows[0]!.id},
              'v1', 'v1', 'succeeded'
       from knowledge_graphs g
@@ -438,18 +430,18 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       returning id
     `.execute(database);
     await sql`
-      insert into candidates (public_id, org_id, space_id, namespace_id, run_id, target_type, payload, payload_hash)
+      insert into candidates (public_id, org_id, namespace_id, run_id, target_type, payload, payload_hash)
       values (
-        ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId}, ${otherRun.rows[0]!.id},
+        ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherRun.rows[0]!.id},
         'entity', ${JSON.stringify({ class_id: f.personClassId, name: "Other", properties: {} })}::jsonb, 'other'
       )
     `.execute(database);
     await sql`
       insert into publish_records (
-        public_id, org_id, space_id, namespace_id, target_type, target_id, target_public_id,
+        public_id, org_id, namespace_id, target_type, target_id, target_public_id,
         version, action, published_by, evidence_ids, reason
       ) values (
-        ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId}, 'entity', 1, 'other',
+        ${id()}, ${f.orgId}, ${otherNamespaceId}, 'entity', 1, 'other',
         1, 'publish', ${f.userId}, '{}'::bigint[], 'other'
       )
     `.execute(database);

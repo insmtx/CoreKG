@@ -7,7 +7,6 @@ interface RetrievalItem {
   passage_public_id: string
   document_public_id: string
   namespace_id?: string
-  space_id?: string
   content: string
   page_start: number | null
   scores: { final: number }
@@ -33,12 +32,12 @@ async function warmDocuments(items: RetrievalItem[]): Promise<void> {
     ids.filter((id) => documentInfoOf(id) === undefined).map(async (id) => {
       try {
         const body = await rest<{
-          document: { title: string; namespace_id?: string; space_id?: string }
+          document: { title: string; namespace_id?: string }
         }>('GET', `/v3/documents/${encodeURIComponent(id)}`)
-        const namespaceId = body.document.namespace_id ?? body.document.space_id ?? ''
+        const namespaceId = body.document.namespace_id ?? ''
         rememberDocument(id, {
           title: body.document.title,
-          spaceId: namespaceId,
+          namespaceId: namespaceId,
         })
       } catch {
         // Search still renders a hit without a cached title.
@@ -59,7 +58,7 @@ async function search(namespaceIds: string[], query: string): Promise<SearchHit[
   await warmDocuments(body.items)
   return body.items.map((item) => {
     const info = documentInfoOf(item.document_public_id)
-    const namespaceId = info?.spaceId ?? item.namespace_id ?? item.space_id ?? ''
+    const namespaceId = info?.namespaceId ?? item.namespace_id ?? ''
     return {
       id: numericId(item.passage_public_id),
       file_id: numericId(item.document_public_id),

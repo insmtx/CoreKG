@@ -68,14 +68,12 @@ export class ParseService {
   async enqueue(input: {
     orgId: number;
     namespaceId?: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
     versionId: number;
     mimeType: string;
     fileName: string;
     pipeline?: ParsePipelineMeta;
   }): Promise<{ enqueued: boolean; parser?: ParserName; error?: string }> {
-    const namespaceId = input.namespaceId ?? input.spaceId;
+    const namespaceId = input.namespaceId;
     if (namespaceId === undefined) {
       throw new AppError("invalid_argument", 400, "namespace_id_required");
     }
@@ -195,7 +193,6 @@ export class ParseService {
         aggregate_version: version.versionNo,
         org_id: String(version.orgId),
         namespace_id: String(version.namespaceId),
-        space_id: String(version.namespaceId),
         occurred_at: new Date().toISOString(),
         trace_id: createId(),
         payload: {
@@ -242,7 +239,6 @@ export class ParseService {
           documentVersionId: version.versionId,
           orgId: version.orgId,
           namespaceId: version.namespaceId,
-          spaceId: version.namespaceId,
         },
         sheets,
       );
@@ -256,7 +252,6 @@ export class ParseService {
         aggregate_version: version.versionNo,
         org_id: String(version.orgId),
         namespace_id: String(version.namespaceId),
-        space_id: String(version.namespaceId),
         occurred_at: new Date().toISOString(),
         trace_id: createId(),
         payload: {
@@ -295,7 +290,6 @@ export class ParseService {
           aggregate_version: version.versionNo,
           org_id: String(version.orgId),
           namespace_id: String(version.namespaceId),
-          space_id: String(version.namespaceId),
           occurred_at: new Date().toISOString(),
           trace_id: createId(),
           payload: {
@@ -335,7 +329,6 @@ export class ParseService {
       aggregate_version: 1,
       org_id: String(version.orgId),
       namespace_id: String(version.namespaceId),
-      space_id: String(version.namespaceId),
       occurred_at: new Date().toISOString(),
       trace_id: createId(),
       payload: {

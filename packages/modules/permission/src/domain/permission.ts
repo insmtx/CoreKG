@@ -5,17 +5,13 @@ export interface Subject {
   type: "user" | "service_account" | "api_key";
   id: Id;
   orgId: Id;
-  namespaceIds?: Id[];
-  /** @deprecated use namespaceIds */
-  spaceIds: Id[];
+  namespaceIds: Id[];
 }
 
 export interface ResourceRef {
   type: ResourceType;
   id: Id;
   namespaceId?: Id;
-  /** @deprecated use namespaceId */
-  spaceId?: Id;
 }
 
 export interface Decision {
@@ -26,17 +22,13 @@ export interface Decision {
 }
 
 export interface VisibleSet {
-  namespaceIds?: Id[];
-  /** @deprecated use namespaceIds */
-  spaceIds: Id[];
+  namespaceIds: Id[];
   resourceIds: Id[];
   truncated: boolean;
 }
 
 export interface RoleBinding {
-  namespaceId?: Id;
-  /** @deprecated use namespaceId */
-  spaceId: Id;
+  namespaceId: Id;
   roleId: Id;
 }
 

@@ -65,7 +65,7 @@ describe("insgraph CLI", () => {
 
     expect(code).toBe(0);
     expect(calls[0]?.pathname).toBe("/v3/facts");
-    expect(calls[0]?.searchParams.get("space_id")).toBe("spc1");
+    expect(calls[0]?.searchParams.get("namespace_id")).toBe("spc1");
     expect(calls[0]?.searchParams.get("predicate")).toBe("employer");
     expect(JSON.parse(stdout.lines[0] ?? "")).toEqual(response);
   });

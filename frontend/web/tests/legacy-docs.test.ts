@@ -167,7 +167,7 @@ describe('knowledge base commands', () => {
   })
 
   it('pages the tree and passes the parent folder through', async () => {
-    const spaceId = numericId('spc_lf')
+    const namespaceId = numericId('spc_lf')
     const folderId = numericId('fld_1')
     const calls = stubFetch([
       {
@@ -184,7 +184,7 @@ describe('knowledge base commands', () => {
     ])
 
     const result = (await send('forest.ListFile', {
-      forest_id: spaceId,
+      forest_id: namespaceId,
       limit: 2,
       offset: 1,
       filters: [{ field: 'parent_id', value: [String(folderId)] }],
@@ -212,7 +212,7 @@ describe('knowledge base commands', () => {
         body: {
           document: {
             id: 'doc_1',
-            space_id: 'spc_a',
+            namespace_id: 'spc_a',
             title: 'report.pdf',
             mime_type: 'application/pdf',
             current_version_id: 7,

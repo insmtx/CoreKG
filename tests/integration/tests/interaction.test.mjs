@@ -20,13 +20,13 @@ before(async () => {
   ctx = await createContext({ prefix: "Interaction" });
   const uploaded = await ctx.client.post(
     "/v3/documents",
-    multipart({ space_id: ctx.spaceId }, { name: "notes.txt", mime: "text/plain", body: NOTES }),
+    multipart({ namespace_id: ctx.namespaceId }, { name: "notes.txt", mime: "text/plain", body: NOTES }),
     { raw: true },
   );
   documentId = uploaded.document.id;
   await waitForVersion(ctx.client, documentId);
   const retrieved = await ctx.client.post("/v3/retrieval/query", {
-    space_public_ids: [ctx.spaceId],
+    namespace_ids: [ctx.namespaceId],
     query: MARKER,
     top_k: 5,
     include_evidence: true,
@@ -46,17 +46,18 @@ function expectStatus(status) {
   };
 }
 
-test("admin journey creates, renames and reads a space", async () => {
-  const space = await ctx.client.post("/v3/spaces", {
-    workspace: ctx.workspaceId,
-    name: uniqueName("AdminSpace"),
+test("admin journey creates, renames and reads a namespace", async () => {
+  const namespace = await ctx.client.post("/v3/namespaces", {
+    name: uniqueName("AdminNamespace"),
   });
-  assert.equal(typeof space.id, "string");
-  const renamed = await ctx.client.patch(`/v3/spaces/${space.id}`, { name: uniqueName("Renamed") });
+  assert.equal(typeof namespace.id, "string");
+  const renamed = await ctx.client.patch(`/v3/namespaces/${namespace.id}`, {
+    name: uniqueName("Renamed"),
+  });
   assert.equal(typeof renamed.name, "string");
-  const listed = await ctx.client.get(`/v3/spaces?workspace=${ctx.workspaceId}`);
-  assert.ok(listed.items.some((item) => item.id === space.id));
-  await ctx.client.del(`/v3/spaces/${space.id}`);
+  const listed = await ctx.client.get("/v3/namespaces");
+  assert.ok(listed.items.some((item) => item.id === namespace.id));
+  await ctx.client.del(`/v3/namespaces/${namespace.id}`);
 });
 
 test("evidence lookup returns the cited content", async () => {
@@ -68,7 +69,7 @@ test("evidence lookup returns the cited content", async () => {
 
 test("multi-turn session, SSE stream, history and delete", async () => {
   const session = await ctx.client.post("/v3/chat/sessions", {
-    space_public_ids: [ctx.spaceId],
+    namespace_ids: [ctx.namespaceId],
     title: uniqueName("Session"),
   });
   const first = await ctx.client.post(`/v3/chat/sessions/${session.public_id}/messages`, {
@@ -103,10 +104,10 @@ test("multi-turn session, SSE stream, history and delete", async () => {
 });
 
 test("a manual source syncs content into documents", async () => {
-  const space = await ctx.createSpace(uniqueName("Source"));
+  const namespace = await ctx.createNamespace(uniqueName("Source"));
   const content = `source-sync-marker-${Date.now()}\n同步来源测试内容。`;
   const source = await ctx.client.post("/v3/sources", {
-    space_id: space.id,
+    namespace_id: namespace.id,
     source_type: "manual",
     name: uniqueName("ManualSource"),
     config: { title: "Source Note", content },
@@ -124,7 +125,7 @@ test("a manual source syncs content into documents", async () => {
     { label: "source sync", timeoutMs: 120_000 },
   );
 
-  const documents = await ctx.client.get(`/v3/documents?space_id=${space.id}`);
+  const documents = await ctx.client.get(`/v3/documents?namespace_id=${namespace.id}`);
   const synced = documents.items.find((item) => item.title === "Source Note");
   assert.ok(synced !== undefined, `synced document missing: ${JSON.stringify(documents.items)}`);
   const { version } = await waitForVersion(ctx.client, synced.id);
@@ -135,10 +136,10 @@ test("api keys authenticate and stop working after revoke", async () => {
   const created = await ctx.client.post("/v3/api-keys", { name: uniqueName("key") });
   assert.equal(typeof created.api_key, "string");
   const withKey = createClient({ baseUrl: ctx.config.baseUrl, token: created.api_key });
-  const spaces = await withKey.get("/v3/spaces");
-  assert.ok(Array.isArray(spaces.items));
+  const namespaces = await withKey.get("/v3/namespaces");
+  assert.ok(Array.isArray(namespaces.items));
   await ctx.client.del(`/v3/api-keys/${created.id}`);
-  await assert.rejects(withKey.get("/v3/spaces"), expectStatus(401));
+  await assert.rejects(withKey.get("/v3/namespaces"), expectStatus(401));
 });
 
 test("MCP exposes tools and runs search", async () => {
@@ -158,7 +159,7 @@ test("MCP exposes tools and runs search", async () => {
       jsonrpc: "2.0",
       id: 2,
       method: "tools/call",
-      params: { name: "search", arguments: { space_public_ids: [ctx.spaceId], query: MARKER } },
+      params: { name: "search", arguments: { namespace_ids: [ctx.namespaceId], query: MARKER } },
     },
     { headers },
   );
@@ -181,7 +182,6 @@ test("the legacy keapi envelope still answers with deprecation headers", async (
 
 test("graph create, query, extraction, review, publish and archive", async () => {
   const graph = await ctx.client.post("/v3/graphs", {
-    workspace: ctx.workspaceId,
     name: uniqueName("JourneyGraph"),
     template: {
       tags: [{ name: "组织" }, { name: "人物" }, { name: "地点" }],
@@ -200,7 +200,7 @@ test("graph create, query, extraction, review, publish and archive", async () =>
   const uploaded = await ctx.client.post(
     "/v3/documents",
     multipart(
-      { space_id: graph.space_id },
+      { namespace_id: graph.namespace_id },
       { name: "company.md", mime: "text/markdown", body: COMPANY },
     ),
     { raw: true },
@@ -268,7 +268,7 @@ test("graph create, query, extraction, review, publish and archive", async () =>
   assert.equal((await ctx.client.get(`/v3/graphs/${graph.public_id}`)).status, "archived");
 });
 
-test("a plain member cannot read another user's space", async () => {
+test("a plain member cannot read another user's namespace", async () => {
   const email = `member-${Date.now().toString(36)}@it.local`;
   const password = `Pw-${ctx.config.runId}-${Date.now().toString(36)}`;
   const member = await ctx.client.post("/v3/members", {
@@ -287,8 +287,8 @@ test("a plain member cannot read another user's space", async () => {
   });
   const memberClient = createClient({ baseUrl: ctx.config.baseUrl, token });
   try {
-    await memberClient.get(`/v3/documents?space_id=${ctx.spaceId}`);
-    assert.fail("member read a foreign space");
+    await memberClient.get(`/v3/documents?namespace_id=${ctx.namespaceId}`);
+    assert.fail("member read a foreign namespace");
   } catch (error) {
     assert.ok(error instanceof HttpError && [403, 404].includes(error.status), error.message);
   }

@@ -24,7 +24,7 @@ export function createPassageList(db: Db): PassageListPort {
               select c.section_no, c.id from passages c
               where c.public_id = ${input.cursor}
                 and c.org_id = ${input.orgId}
-                and coalesce(c.namespace_id, c.space_id) = ${namespaceId}
+                and c.namespace_id = ${namespaceId}
                 and c.document_version_id = ${input.versionId}
             )`;
 
@@ -33,7 +33,7 @@ export function createPassageList(db: Db): PassageListPort {
                p.page_start, p.page_end
         from passages p
         where p.org_id = ${input.orgId}
-          and coalesce(p.namespace_id, p.space_id) = ${namespaceId}
+          and p.namespace_id = ${namespaceId}
           and p.document_version_id = ${input.versionId}
           and p.status = 'active'
           and ${after}

@@ -41,7 +41,7 @@ describe('V3 SSE to V2 lines', () => {
   })
 
   it('emits one found line per reference from the document cache', async () => {
-    rememberDocument('doc_a', { title: 'manual.pdf', spaceId: 'spc_a' })
+    rememberDocument('doc_a', { title: 'manual.pdf', namespaceId: 'spc_a' })
     const response = new Response(
       sse(
         [

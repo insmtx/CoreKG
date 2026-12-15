@@ -158,10 +158,10 @@ describe("curation review routes", () => {
     await app.close();
   });
 
-  it("falls back to a legacy graph spaceId for authorization and responses", async () => {
+  it("falls back to a legacy graph namespaceId for authorization and responses", async () => {
     const { app } = setup();
     const directory = {
-      find: async () => ({ id: 5, orgId: 1, spaceId: 2, ontologyId: 4, status: "active" }),
+      find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }),
     };
     // Re-registering on a fresh app keeps the legacy-shaped directory isolated.
     const legacyApp = createServer({

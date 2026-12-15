@@ -77,7 +77,7 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
           err("用法: corekg retrieve <query> --space <public_id>");
           return 1;
         }
-        out(JSON.stringify(await retrieve(client, { space_public_ids: spaces, query }), null, 2));
+        out(JSON.stringify(await retrieve(client, { namespace_ids: spaces, query }), null, 2));
         return 0;
       }
       case "chat": {
@@ -89,7 +89,7 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
         }
         const session = await client.request<{ public_id: string }>("corekg", "/chat/sessions", {
           method: "POST",
-          body: { space_public_ids: spaces, mode: "forest" },
+          body: { namespace_ids: spaces, mode: "forest" },
         });
         const answer = await client.request<unknown>(
           "corekg",

@@ -52,34 +52,24 @@ describe.skipIf(!url)("tag namespace isolation", () => {
   };
 
   const addNamespace = async (name: string) => {
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, ${name}) returning id
-    `.execute(db);
-    const space = await sql<{ id: string; public_id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, ${name})
+    const namespace = await sql<{ id: string; public_id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, ${name})
       returning id, public_id
     `.execute(db);
-    const id = Number(space.rows[0]!.id);
-    const publicId = space.rows[0]!.public_id;
-    await sql`
-      insert into namespaces (id, public_id, org_id, name)
-      values (${id}, ${publicId}, ${orgId}, ${name})
-    `.execute(db);
-    return { id, publicId };
+    return { id: Number(namespace.rows[0]!.id), publicId: namespace.rows[0]!.public_id };
   };
 
   const addDocument = async (namespaceId: number, title: string) => {
     const document = await sql<{ id: string; public_id: string }>`
-      insert into documents (public_id, org_id, space_id, namespace_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${namespaceId}, ${namespaceId}, ${title}, 'application/pdf')
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, ${title}, 'application/pdf')
       returning id, public_id
     `.execute(db);
     await sql`
       insert into document_nodes
-        (public_id, org_id, space_id, namespace_id, document_id, name, is_dir)
-      values (${pid()}, ${orgId}, ${namespaceId}, ${namespaceId}, ${Number(document.rows[0]!.id)}, ${title}, false)
+        (public_id, org_id, namespace_id, document_id, name, is_dir)
+      values (${pid()}, ${orgId}, ${namespaceId}, ${Number(document.rows[0]!.id)}, ${title}, false)
     `.execute(db);
     return document.rows[0]!.public_id;
   };
@@ -117,16 +107,16 @@ describe.skipIf(!url)("tag namespace isolation", () => {
     `.execute(db);
     await sql`
       insert into role_bindings
-        (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
-      values (${pid()}, ${orgId}, 0, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
+        (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
+      values (${pid()}, ${orgId}, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
     `.execute(db);
     const viewerRole = await sql<{ id: string }>`
       select id from roles where org_id = ${orgId} and name = 'viewer'
     `.execute(db);
     await sql`
       insert into role_bindings
-        (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
-      values (${pid()}, ${orgId}, ${nsA}, ${nsA}, 'user', ${viewer.userId}, ${Number(viewerRole.rows[0]!.id)})
+        (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
+      values (${pid()}, ${orgId}, ${nsA}, 'user', ${viewer.userId}, ${Number(viewerRole.rows[0]!.id)})
     `.execute(db);
 
     const config: ServerConfig = {

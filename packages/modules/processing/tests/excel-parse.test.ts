@@ -47,25 +47,21 @@ describe.skipIf(!url)("excel parse orchestration", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     const orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    const spaceId = Number(space.rows[0]!.id);
+    const namespaceId = Number(namespace.rows[0]!.id);
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'data.csv', 'text/csv') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'data.csv', 'text/csv') returning id
     `.execute(db);
     const documentId = Number(document.rows[0]!.id);
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         size, mime_type, storage_uri
-      ) values (${pid()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${pid()},
+      ) values (${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${pid()},
         10, 'text/csv', 'local://data.csv')
       returning id
     `.execute(db);
@@ -92,7 +88,7 @@ describe.skipIf(!url)("excel parse orchestration", () => {
   it("queues csv on parse_excel and imports sheets on completion", async () => {
     const enqueued = await services.parse.enqueue({
       orgId: 1,
-      spaceId: 1,
+      namespaceId: 1,
       versionId,
       mimeType: "text/csv",
       fileName: "data.csv",

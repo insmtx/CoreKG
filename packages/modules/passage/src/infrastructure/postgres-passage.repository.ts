@@ -13,8 +13,7 @@ interface ContextRow {
   version_id: string;
   document_id: string;
   org_id: string;
-  namespace_id: string | null;
-  space_id: string;
+  namespace_id: string;
   version_no: number;
   document_public_id: string;
   version_public_id: string;
@@ -29,8 +28,7 @@ const contextOf = (row: ContextRow): PassageVersionContext => ({
   versionId: Number(row.version_id),
   documentId: Number(row.document_id),
   orgId: Number(row.org_id),
-  namespaceId: Number(row.namespace_id ?? row.space_id),
-  spaceId: Number(row.space_id ?? row.namespace_id),
+  namespaceId: Number(row.namespace_id),
   versionNo: row.version_no,
   documentPublicId: row.document_public_id,
   versionPublicId: row.version_public_id,
@@ -53,7 +51,6 @@ export class PostgresPassageRepository implements PassageRepository {
         v.document_id,
         v.org_id,
         v.namespace_id,
-        v.space_id,
         v.version_no,
         d.public_id as document_public_id,
         v.public_id as version_public_id,
@@ -102,11 +99,11 @@ export class PostgresPassageRepository implements PassageRepository {
     for (const passage of input.passages) {
       const inserted = await sql<{ id: string }>`
         insert into passages (
-          public_id, org_id, space_id, namespace_id, document_id, document_version_id,
+          public_id, org_id, namespace_id, document_id, document_version_id,
           section_no, heading_path, content, content_type, token_count, page_start,
           page_end, block_refs, chunker_version, status
         ) values (
-          ${createId()}, ${version.orgId}, ${version.spaceId}, ${version.namespaceId},
+          ${createId()}, ${version.orgId}, ${version.namespaceId},
           ${version.documentId},
           ${version.versionId}, ${passage.sectionNo}, ${passage.headingPath},
           ${passage.content}, ${passage.contentType}, ${passage.tokenCount},
@@ -131,10 +128,10 @@ export class PostgresPassageRepository implements PassageRepository {
       for (const chunk of passage.chunks) {
         const row = await sql<{ id: string }>`
           insert into chunks (
-            public_id, org_id, space_id, namespace_id, document_id, document_version_id,
+            public_id, org_id, namespace_id, document_id, document_version_id,
             passage_id, profile_id, chunker_version, sequence, content, token_count, status
           ) values (
-            ${createId()}, ${version.orgId}, ${version.spaceId}, ${version.namespaceId},
+            ${createId()}, ${version.orgId}, ${version.namespaceId},
             ${version.documentId},
             ${version.versionId}, ${passageId}, ${input.profileId}, ${CHUNKER_VERSION},
             ${chunk.sequence}, ${chunk.content}, ${chunk.tokenCount}, ${input.chunkStatus}

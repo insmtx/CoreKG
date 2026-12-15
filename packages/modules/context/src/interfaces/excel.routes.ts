@@ -31,8 +31,6 @@ export interface AuthorizerLike {
     resourceType: ResourceType;
     resourceId: number;
     namespaceId: number;
-    /** @deprecated use namespaceId */
-    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -70,8 +68,7 @@ export function registerExcelQaRoutes(app: AppServer, deps: ExcelRouteDeps): voi
   app.post("/v3/excel/ask", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const namespacePublicId =
-      stringField(body, "namespace_id") ?? stringField(body, "space_id");
+    const namespacePublicId = stringField(body, "namespace_id");
     if (namespacePublicId === undefined || namespacePublicId === "") {
       throw invalid("namespace_id_required");
     }

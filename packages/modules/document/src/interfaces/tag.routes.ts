@@ -62,7 +62,7 @@ function stringField(value: unknown): string | undefined {
 }
 
 function namespacePublicIdOf(value: Record<string, unknown>): string | undefined {
-  return stringField(value.namespace_id) ?? stringField(value.space_id);
+  return stringField(value.namespace_id);
 }
 
 const groupDto = (group: TagGroup, namespacePublicId: string): TagGroupResponse => ({

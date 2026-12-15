@@ -65,7 +65,6 @@ function documentRow(): Document {
     publicId: "docpub1",
     orgId: ORG,
     namespaceId: 5,
-    spaceId: 5,
     sourceId: null,
     title: "a.txt",
     mimeType: "text/plain",

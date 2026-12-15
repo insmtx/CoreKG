@@ -22,8 +22,6 @@ export interface Source {
   publicId: string;
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   sourceType: SourceType;
   name: string;
   config: unknown;
@@ -40,8 +38,6 @@ export interface SyncRecord {
   publicId: string;
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   sourceId: number;
   jobId: number;
   mode: string;

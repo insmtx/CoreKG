@@ -13,16 +13,14 @@ export interface OutboxWriter {
 export class PostgresOutboxWriter implements OutboxWriter {
   async append(trx: Transaction<Database>, event: EventEnvelope): Promise<void> {
     const parsed = parseEvent(event);
-    const namespaceId = parsed.namespace_id ?? parsed.space_id ?? "";
-    const spaceId = parsed.space_id ?? parsed.namespace_id ?? "";
     await sql`
       insert into outbox_events (
         event_id, event_type, event_version, aggregate_type, aggregate_id,
-        aggregate_version, org_id, space_id, namespace_id, payload, occurred_at, trace_id
+        aggregate_version, org_id, namespace_id, payload, occurred_at, trace_id
       ) values (
         ${parsed.event_id}, ${parsed.event_type}, ${parsed.event_version},
         ${parsed.aggregate_type}, ${parsed.aggregate_id}, ${parsed.aggregate_version},
-        ${parsed.org_id}, ${spaceId}, ${namespaceId}, ${JSON.stringify(parsed.payload)}::jsonb,
+        ${parsed.org_id}, ${parsed.namespace_id}, ${JSON.stringify(parsed.payload)}::jsonb,
         ${parsed.occurred_at}::timestamptz, ${parsed.trace_id}
       )
     `.execute(trx);
@@ -50,8 +48,7 @@ interface OutboxRow {
   aggregate_id: string;
   aggregate_version: string;
   org_id: string;
-  space_id: string | null;
-  namespace_id: string | null;
+  namespace_id: string;
   payload: unknown;
   occurred_at: Date;
   trace_id: string;
@@ -243,8 +240,6 @@ export class OutboxPublisher {
 }
 
 function toEnvelope(row: OutboxRow): EventEnvelope {
-  const namespaceId = row.namespace_id ?? row.space_id;
-  const spaceId = row.space_id ?? row.namespace_id;
   return {
     event_id: row.event_id,
     event_type: row.event_type,
@@ -253,8 +248,7 @@ function toEnvelope(row: OutboxRow): EventEnvelope {
     aggregate_id: row.aggregate_id,
     aggregate_version: Number(row.aggregate_version),
     org_id: row.org_id,
-    ...(namespaceId === null ? {} : { namespace_id: namespaceId }),
-    ...(spaceId === null ? {} : { space_id: spaceId }),
+    namespace_id: row.namespace_id,
     occurred_at: row.occurred_at.toISOString(),
     trace_id: row.trace_id,
     payload: row.payload,

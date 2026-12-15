@@ -127,7 +127,7 @@ export class TenancyService {
     if (this.access === undefined) {
       return { public_scope: "custom", manager_ids: [], scope_ids: [] };
     }
-    const acl = await this.access.read({ orgId: principal.orgId, spaceId: namespace.id });
+    const acl = await this.access.read({ orgId: principal.orgId, namespaceId: namespace.id });
     return this.aclDto(principal.orgId, acl);
   }
 
@@ -148,7 +148,7 @@ export class TenancyService {
     }
     const acl = await this.access.write({
       orgId: principal.orgId,
-      spaceId: namespace.id,
+      namespaceId: namespace.id,
       actor: actorOf(principal),
       scope: input.scope,
       managerUserIds: [...new Set(input.managerIds)].map((id) => userIds.get(id) as Id),
@@ -209,7 +209,7 @@ export class TenancyService {
       throw mapUniqueViolation(error);
     }
     if (this.access !== undefined && creatorUserId !== undefined) {
-      await this.access.bindCreator({ orgId, spaceId: namespace.id, userId: creatorUserId });
+      await this.access.bindCreator({ orgId, namespaceId: namespace.id, userId: creatorUserId });
     }
     return namespace;
   }

@@ -29,7 +29,7 @@ vi.mock('../src/api/v3/domains/graph', () => ({
     name: '材料图谱',
     description: '',
     status: 'active',
-    space_id: 's1',
+    namespace_id: 's1',
     ontology: { public_id: 'o1', version: 1 },
     created_at: '',
     updated_at: '',

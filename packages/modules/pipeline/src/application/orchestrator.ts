@@ -294,7 +294,6 @@ export class PipelineOrchestrator {
       aggregate_version: aggregateVersion,
       org_id: String(orgId),
       namespace_id: String(namespaceId),
-      space_id: String(namespaceId),
       occurred_at: this.now().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
       payload,

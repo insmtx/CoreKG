@@ -36,7 +36,7 @@ const embedding = (): number[] => Array.from({ length: 1024 }, (_, index) => ind
 describe.skipIf(!url)("retrieval integration", () => {
   let db: Db;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let profileId: number;
   let storage: LocalObjectStorage;
   let storageDir: string;
@@ -58,7 +58,7 @@ describe.skipIf(!url)("retrieval integration", () => {
         .createBatch(
           items.map((item) => ({
             orgId: item.orgId,
-            spaceId: item.spaceId,
+            namespaceId: item.namespaceId,
             documentId: item.documentId,
             documentVersionId: item.documentVersionId,
             passageId: item.passageId,
@@ -108,15 +108,11 @@ describe.skipIf(!url)("retrieval integration", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
     const provider = await sql<{ id: string }>`
       insert into model_providers (public_id, org_id, name, base_url)
       values (${pid()}, ${orgId}, 'Local', 'http://127.0.0.1:8000') returning id
@@ -143,16 +139,16 @@ describe.skipIf(!url)("retrieval integration", () => {
 
   async function createVersion(label: string): Promise<{ documentId: number; versionId: number }> {
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, ${label}, 'text/plain') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, ${label}, 'text/plain') returning id
     `.execute(db);
     const documentId = Number(document.rows[0]!.id);
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         storage_uri, mime_type, content_kind
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${pid()},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${pid()},
         'file:///tmp/source.txt', 'text/plain', 'text'
       ) returning id
     `.execute(db);
@@ -200,8 +196,8 @@ describe.skipIf(!url)("retrieval integration", () => {
       qa: new PostgresQaSearch(db),
       acl: {
         filterNamespaces: async ({ namespaceIds }) => ({
-          allowedNamespaceIds: namespaceIds.filter((id) => id === spaceId),
-          skippedNamespaceIds: namespaceIds.filter((id) => id !== spaceId),
+          allowedNamespaceIds: namespaceIds.filter((id) => id === namespaceId),
+          skippedNamespaceIds: namespaceIds.filter((id) => id !== namespaceId),
           deniedDocumentIds: [],
         }),
         canReadDocuments: async ({ documents: candidates }) =>
@@ -221,7 +217,7 @@ describe.skipIf(!url)("retrieval integration", () => {
 
   const input = () => ({
     orgId,
-    namespaceIds: [spaceId],
+    namespaceIds: [namespaceId],
     query: "reimbursement",
     aclSubject: { type: "user" as const, id: 9 },
   });
@@ -259,7 +255,7 @@ describe.skipIf(!url)("retrieval integration", () => {
     ).query({ ...input(), query: "denied" });
     expect(denied.items).toEqual([]);
 
-    const skipped = await service({}, "none").query({ ...input(), namespaceIds: [spaceId, 999999] });
+    const skipped = await service({}, "none").query({ ...input(), namespaceIds: [namespaceId, 999999] });
     expect(skipped.degraded).toContain("skipped_spaces");
   });
 
@@ -298,13 +294,13 @@ describe.skipIf(!url)("retrieval integration", () => {
 
   it("returns a stored QA answer matched on a sub question", async () => {
     const main = await sql<{ id: string; public_id: string }>`
-      insert into qa_pairs (public_id, org_id, space_id, question, answer)
-      values (${pid()}, ${orgId}, ${spaceId}, 'How do I reimburse?', 'Use the portal.')
+      insert into qa_pairs (public_id, org_id, namespace_id, question, answer)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'How do I reimburse?', 'Use the portal.')
       returning id, public_id
     `.execute(db);
     await sql`
-      insert into qa_pairs (public_id, org_id, space_id, parent_id, question, answer)
-      values (${pid()}, ${orgId}, ${spaceId}, ${Number(main.rows[0]!.id)}, 'reimbursement process', '')
+      insert into qa_pairs (public_id, org_id, namespace_id, parent_id, question, answer)
+      values (${pid()}, ${orgId}, ${namespaceId}, ${Number(main.rows[0]!.id)}, 'reimbursement process', '')
     `.execute(db);
 
     const result = await service({}, "none").query({

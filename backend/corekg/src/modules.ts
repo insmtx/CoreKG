@@ -109,7 +109,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     canReadSpace: (db) => {
       const authorizer = createAuthorizer(createPermissionService(db));
-      return async (caller, spaceId) => {
+      return async (caller, namespaceId) => {
         try {
           await authorizer.require({
             principal: {
@@ -120,8 +120,8 @@ export const modules: readonly ModuleDefinition[] = [
             },
             action: "read",
             resourceType: "space",
-            resourceId: spaceId,
-            spaceId,
+            resourceId: namespaceId,
+            namespaceId,
           });
           return true;
         } catch (error) {

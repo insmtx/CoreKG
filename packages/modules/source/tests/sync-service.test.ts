@@ -39,7 +39,7 @@ describe.skipIf(!url)("sync service", () => {
   let repository: PostgresSourceRepository;
   let sync: SyncService;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let storageDir: string;
   let connector: FakeConnector;
 
@@ -57,15 +57,11 @@ describe.skipIf(!url)("sync service", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
 
     storageDir = await mkdtemp(join(tmpdir(), "corekg-sync-"));
     repository = new PostgresSourceRepository(db);
@@ -111,7 +107,7 @@ describe.skipIf(!url)("sync service", () => {
     return repository.create({
       publicId: createId(),
       orgId,
-      namespaceId: spaceId,
+      namespaceId: namespaceId,
       sourceType: "manual",
       name,
       config: {},
@@ -125,7 +121,7 @@ describe.skipIf(!url)("sync service", () => {
     const record = await repository.createSyncRecord({
       publicId: createId(),
       orgId,
-      namespaceId: spaceId,
+      namespaceId: namespaceId,
       sourceId: source.id,
       mode: "manual",
       cursorBefore: await repository.getCursor(source.id),
@@ -152,7 +148,7 @@ describe.skipIf(!url)("sync service", () => {
     expect(first.result).toBe("succeeded");
 
     const docs = await sql<{ id: string; source_id: string; title: string }>`
-      select id, source_id, title from documents where space_id = ${spaceId}
+      select id, source_id, title from documents where namespace_id = ${namespaceId}
     `.execute(db);
     expect(docs.rows).toHaveLength(1);
     expect(docs.rows[0]!.source_id).toBe(String(source.id));
@@ -239,7 +235,7 @@ describe.skipIf(!url)("sync service", () => {
     const record = await repository.createSyncRecord({
       publicId: createId(),
       orgId,
-      namespaceId: spaceId,
+      namespaceId: namespaceId,
       sourceId: source.id,
       mode: "manual",
       cursorBefore: {},

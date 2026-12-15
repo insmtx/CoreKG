@@ -9,7 +9,6 @@ const run = {
   publicId: "run1",
   orgId: 1,
   namespaceId: 2,
-  spaceId: 2,
   documentId: 3,
   documentVersionId: 4,
   profileId: 5,
@@ -31,7 +30,6 @@ const repository = {
       runId: 7,
       orgId: 1,
       namespaceId: 2,
-      spaceId: 2,
       stepNo: 1,
       kind: "parser" as const,
       plugin: "parser-router",
@@ -101,7 +99,7 @@ describe("pipeline run routes", () => {
     await server.close();
   });
 
-  it("requires space_id and rejects missing runs", async () => {
+  it("requires namespace_id and rejects missing runs", async () => {
     const server = app();
     const missingSpace = await server.inject({
       method: "GET",

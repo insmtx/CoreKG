@@ -57,7 +57,7 @@ describe.skipIf(!url)("chat schema", () => {
     expect(indexes.rows).toHaveLength(6);
   });
 
-  it("declares the space and status checks", async () => {
+  it("declares the namespace and status checks", async () => {
     const constraints = await sql<{ conname: string }>`
       select conname from pg_constraint
       where conrelid = ${`${schema}.chat_sessions`}::regclass and contype = 'c'
@@ -66,7 +66,7 @@ describe.skipIf(!url)("chat schema", () => {
     expect(constraints.rows.map((row) => row.conname)).toEqual(
       expect.arrayContaining([
         "ck_chat_sessions_mode",
-        "ck_chat_sessions_spaces",
+        "ck_chat_sessions_namespaces",
         "ck_chat_sessions_status",
       ]),
     );

@@ -31,12 +31,12 @@ import {
 
 export function ReviewPanel(props: {
   graphId: string
-  spaceId: string
+  namespaceId: string
   edges: GraphEdge[]
   active?: boolean
   onGraphChanged?: (nodePublicId?: string) => Promise<void> | void
 }) {
-  const { graphId, spaceId, edges } = props
+  const { graphId, namespaceId, edges } = props
   const active = props.active ?? true
   const { message } = App.useApp()
   const [documents, setDocuments] = useState<GraphDocumentNode[]>([])
@@ -81,7 +81,7 @@ export function ReviewPanel(props: {
     setLoading(true)
     try {
       const [docPage, runPage] = await Promise.all([
-        listGraphDocuments(spaceId),
+        listGraphDocuments(namespaceId),
         listExtractions(graphId),
       ])
       setDocuments(docPage.items.filter((node) => !node.is_dir && node.document_id !== null))
@@ -92,7 +92,7 @@ export function ReviewPanel(props: {
     } finally {
       setLoading(false)
     }
-  }, [graphId, loadReviews, message, spaceId])
+  }, [graphId, loadReviews, message, namespaceId])
 
   useEffect(() => {
     void load()
@@ -105,7 +105,7 @@ export function ReviewPanel(props: {
 
   const upload: UploadProps['customRequest'] = (options) => {
     const file = options.file as File
-    uploadGraphDocument(spaceId, file, (progress) => options.onProgress?.(progress))
+    uploadGraphDocument(namespaceId, file, (progress) => options.onProgress?.(progress))
       .then(async (result) => {
         options.onSuccess?.(result)
         message.success(`${result.document.title} 已上传，解析状态 ${result.parse_status}`)

@@ -47,7 +47,7 @@ describe.skipIf(!url)("upload service", () => {
 
   it("stores an image and returns its bytes", async () => {
     const record = await service.create({
-      orgId, spaceId: 0, actorId: 1, kind: "image", purpose: "yg-chat",
+      orgId, namespaceId: 0, actorId: 1, kind: "image", purpose: "yg-chat",
       fileName: "a.png", mimeType: "image/png", body: Buffer.from("png"),
     });
     expect(record.publicId).toMatch(/^[0-9A-Za-z]{12}$/);
@@ -58,21 +58,21 @@ describe.skipIf(!url)("upload service", () => {
 
   it("rejects a disallowed extension without writing a row", async () => {
     await expect(service.create({
-      orgId, spaceId: 0, actorId: 1, kind: "image", purpose: "",
+      orgId, namespaceId: 0, actorId: 1, kind: "image", purpose: "",
       fileName: "a.gif", mimeType: "image/gif", body: Buffer.from("gif"),
     })).rejects.toMatchObject({ status: 400 });
   });
 
   it("rejects an oversized image without writing a row", async () => {
     await expect(service.create({
-      orgId, spaceId: 0, actorId: 1, kind: "image", purpose: "",
+      orgId, namespaceId: 0, actorId: 1, kind: "image", purpose: "",
       fileName: "a.png", mimeType: "image/png", body: Buffer.alloc(5 * 1024 * 1024 + 1),
     })).rejects.toMatchObject({ status: 400 });
   });
 
   it("returns 404 after removal", async () => {
     const record = await service.create({
-      orgId, spaceId: 0, actorId: 1, kind: "attachment", purpose: "",
+      orgId, namespaceId: 0, actorId: 1, kind: "attachment", purpose: "",
       fileName: "a.pdf", mimeType: "application/pdf", body: Buffer.from("pdf"),
     });
     await service.remove(orgId, record.publicId, 1);

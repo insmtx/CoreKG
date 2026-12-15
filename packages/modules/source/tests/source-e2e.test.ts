@@ -28,8 +28,8 @@ describe.skipIf(!url)("source end to end", () => {
   let app: ReturnType<typeof createServer>;
   let storageDir: string;
   let orgId: number;
-  let spaceId: number;
-  let spacePublicId: string;
+  let namespaceId: number;
+  let namespacePublicId: string;
   let authenticator: SourceAuthenticator;
   let currentUserId = 1;
 
@@ -47,17 +47,13 @@ describe.skipIf(!url)("source end to end", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
-    `.execute(db);
-    const space = await sql<{ id: string; public_id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team')
+    const namespace = await sql<{ id: string; public_id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team')
       returning id, public_id
     `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
-    spacePublicId = space.rows[0]!.public_id;
+    namespaceId = Number(namespace.rows[0]!.id);
+    namespacePublicId = namespace.rows[0]!.public_id;
 
     const permission = createPermissionService(db);
     await permission.seed();
@@ -65,7 +61,7 @@ describe.skipIf(!url)("source end to end", () => {
       select id from roles where org_id = ${orgId} and name = 'owner'
     `.execute(db);
     await sql`
-      insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
+      insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
       values (${pid()}, ${orgId}, 0, 'user', 1, ${Number(owner.rows[0]!.id)})
     `.execute(db);
 
@@ -86,8 +82,8 @@ describe.skipIf(!url)("source end to end", () => {
       connectors: createSourceConnectors(),
       authenticator,
       spaces: {
-        resolve: async (_org, ids) => ids.map(() => spaceId),
-        publicIds: async () => new Map([[spaceId, spacePublicId]]),
+        resolve: async (_org, ids) => ids.map(() => namespaceId),
+        publicIds: async () => new Map([[namespaceId, namespacePublicId]]),
       },
       authorizer: createAuthorizer(permission),
     }).register?.(app, { config, logger: app.log, db });
@@ -111,7 +107,7 @@ describe.skipIf(!url)("source end to end", () => {
       method: "POST",
       url: "/v3/sources",
       payload: {
-        space_id: spacePublicId,
+        namespace_id: namespacePublicId,
         source_type: "manual",
         name: "manual entry",
         config: { title: "Onboarding", content: "hello from a manual source" },
@@ -123,7 +119,7 @@ describe.skipIf(!url)("source end to end", () => {
 
     const listed = await app.inject({
       method: "GET",
-      url: `/v3/sources?space_id=${spacePublicId}`,
+      url: `/v3/sources?namespace_id=${namespacePublicId}`,
     });
     expect(listed.statusCode).toBe(200);
     expect((listed.json() as { items: unknown[] }).items).toHaveLength(1);
@@ -155,7 +151,7 @@ describe.skipIf(!url)("source end to end", () => {
     expect(finished.rows[0]).toEqual({ result: "succeeded", created_count: 1 });
 
     const documents = await sql<{ title: string; source_id: string }>`
-      select title, source_id from documents where space_id = ${spaceId}
+      select title, source_id from documents where namespace_id = ${namespaceId}
     `.execute(db);
     expect(documents.rows).toHaveLength(1);
     expect(documents.rows[0]!.title).toBe("Onboarding");
@@ -168,7 +164,7 @@ describe.skipIf(!url)("source end to end", () => {
     const versions = await sql<{ count: string }>`
       select count(*) from document_versions v
       join documents d on d.id = v.document_id
-      where d.space_id = ${spaceId}
+      where d.namespace_id = ${namespaceId}
     `.execute(db);
     expect(versions.rows[0]!.count).toBe("1");
 
@@ -184,7 +180,7 @@ describe.skipIf(!url)("source end to end", () => {
       method: "POST",
       url: "/v3/sources",
       payload: {
-        space_id: spacePublicId,
+        namespace_id: namespacePublicId,
         source_type: "database",
         name: "bad db",
         config: {
@@ -206,7 +202,7 @@ describe.skipIf(!url)("source end to end", () => {
         method: "POST",
         url: "/v3/sources",
         payload: {
-          space_id: spacePublicId,
+          namespace_id: namespacePublicId,
           source_type: "manual",
           name: "denied",
           config: { content: "no" },

@@ -30,7 +30,7 @@ const embedding = (): number[] => Array.from({ length: 1024 }, (_, index) => ind
 describe.skipIf(!url)("passage service", () => {
   let db: Db;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let providerId: number;
   let profileId: number;
   let storage: LocalObjectStorage;
@@ -104,15 +104,11 @@ describe.skipIf(!url)("passage service", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
     const provider = await sql<{ id: string }>`
       insert into model_providers (public_id, org_id, name, base_url)
       values (${pid()}, ${orgId}, 'Local', 'http://127.0.0.1:8000') returning id
@@ -139,8 +135,8 @@ describe.skipIf(!url)("passage service", () => {
 
   async function createDocument(title: string): Promise<number> {
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, ${title}, 'text/plain') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, ${title}, 'text/plain') returning id
     `.execute(db);
     return Number(document.rows[0]!.id);
   }
@@ -188,10 +184,10 @@ describe.skipIf(!url)("passage service", () => {
   async function createVersion(documentId: number, versionNo: number, kind: "text" | "excel") {
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         storage_uri, mime_type, content_kind
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, ${versionNo}, ${pid()},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionNo}, ${pid()},
         'file:///tmp/source.txt', 'text/plain', ${kind}
       ) returning id
     `.execute(db);
@@ -249,16 +245,16 @@ describe.skipIf(!url)("passage service", () => {
     const before = await counts(versionId);
     expect(Number(before.evidences)).toBe(first.passageCount);
 
-    const written = await sql<{ namespace_id: string | null; space_id: string }>`
-      select distinct namespace_id, space_id from passages where document_version_id = ${versionId}
+    const written = await sql<{ namespace_id: string | null }>`
+      select distinct namespace_id from passages where document_version_id = ${versionId}
     `.execute(db);
-    expect(written.rows).toEqual([{ namespace_id: String(spaceId), space_id: String(spaceId) }]);
-    const event = await sql<{ namespace_id: string | null; space_id: string }>`
-      select namespace_id, space_id from outbox_events
+    expect(written.rows).toEqual([{ namespace_id: String(namespaceId) }]);
+    const event = await sql<{ namespace_id: string | null }>`
+      select namespace_id from outbox_events
       where aggregate_id = ${String(documentId)} and event_type = 'passage.created'
       order by id desc limit 1
     `.execute(db);
-    expect(event.rows[0]).toEqual({ namespace_id: String(spaceId), space_id: String(spaceId) });
+    expect(event.rows[0]).toEqual({ namespace_id: String(namespaceId) });
 
     profileState = { id: profileId, dimensions: 1024, scene: "embedding" };
     const reembed = await passages().reembed({ orgId, profileId });

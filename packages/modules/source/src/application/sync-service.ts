@@ -223,7 +223,6 @@ export class SyncService {
       aggregate_version: 1,
       org_id: String(source.orgId),
       namespace_id: String(source.namespaceId),
-      space_id: String(source.namespaceId),
       occurred_at: new Date().toISOString(),
       trace_id: createId(),
       payload: {

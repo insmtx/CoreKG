@@ -31,8 +31,8 @@ describe.skipIf(!url)("qa pair api", () => {
   let storage: ObjectStoragePort;
   let storageDir: string;
   let orgId: number;
-  let spacePublicId: string;
-  let spaceId: number;
+  let namespacePublicId: string;
+  let namespaceId: number;
 
   const admin: DocumentPrincipal = { kind: "user", userId: 1, orgId: 0, sysRole: "sys_admin" };
   const nobody: DocumentPrincipal = { kind: "user", userId: 2, orgId: 0 };
@@ -54,17 +54,13 @@ describe.skipIf(!url)("qa pair api", () => {
     admin.orgId = orgId;
     nobody.orgId = orgId;
 
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
-    `.execute(db);
-    const space = await sql<{ id: string; public_id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name, data_source_type)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'FAQ', 'qa')
+    const namespace = await sql<{ id: string; public_id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'FAQ')
       returning id, public_id
     `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
-    spacePublicId = space.rows[0]!.public_id;
+    namespaceId = Number(namespace.rows[0]!.id);
+    namespacePublicId = namespace.rows[0]!.public_id;
 
     const permission = createPermissionService(db);
     await permission.seed();
@@ -72,7 +68,7 @@ describe.skipIf(!url)("qa pair api", () => {
       select id from roles where org_id = ${orgId} and name = 'owner'
     `.execute(db);
     await sql`
-      insert into role_bindings (public_id, org_id, space_id, subject_type, subject_id, role_id)
+      insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
       values (${pid()}, ${orgId}, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
     `.execute(db);
 
@@ -111,12 +107,12 @@ describe.skipIf(!url)("qa pair api", () => {
       spaces: {
         resolve: async (_org, publicIds) =>
           publicIds.map((publicId) => {
-            if (publicId !== spacePublicId) {
+            if (publicId !== namespacePublicId) {
               throw new AppError("not_found", 404, "space not found");
             }
-            return spaceId;
+            return namespaceId;
           }),
-        publicIds: async () => new Map([[spaceId, spacePublicId]]),
+        publicIds: async () => new Map([[namespaceId, namespacePublicId]]),
       },
       authorizer: createAuthorizer(permission),
     });
@@ -161,7 +157,7 @@ describe.skipIf(!url)("qa pair api", () => {
       method: "POST",
       url: "/v3/qa-pairs",
       headers: { authorization: token, "content-type": "application/json" },
-      payload: JSON.stringify({ space_id: spacePublicId, ...body }),
+      payload: JSON.stringify({ namespace_id: namespacePublicId, ...body }),
     });
   }
 
@@ -184,7 +180,7 @@ describe.skipIf(!url)("qa pair api", () => {
 
     const list = await app.inject({
       method: "GET",
-      url: `/v3/qa-pairs?space_id=${spacePublicId}`,
+      url: `/v3/qa-pairs?namespace_id=${namespacePublicId}`,
       headers: { authorization: "Bearer admin" },
     });
     expect(list.statusCode).toBe(200);
@@ -195,13 +191,13 @@ describe.skipIf(!url)("qa pair api", () => {
 
     const search = await app.inject({
       method: "GET",
-      url: `/v3/qa-pairs?space_id=${spacePublicId}&q=reset`,
+      url: `/v3/qa-pairs?namespace_id=${namespacePublicId}&q=reset`,
       headers: { authorization: "Bearer admin" },
     });
     expect((search.json() as { total: number }).total).toBe(1);
     const miss = await app.inject({
       method: "GET",
-      url: `/v3/qa-pairs?space_id=${spacePublicId}&q=invoice`,
+      url: `/v3/qa-pairs?namespace_id=${namespacePublicId}&q=invoice`,
       headers: { authorization: "Bearer admin" },
     });
     expect((miss.json() as { total: number }).total).toBe(0);
@@ -254,7 +250,7 @@ describe.skipIf(!url)("qa pair api", () => {
 
     const listed = await app.inject({
       method: "GET",
-      url: `/v3/qa-pairs?space_id=${spacePublicId}&q=head`,
+      url: `/v3/qa-pairs?namespace_id=${namespacePublicId}&q=head`,
       headers: { authorization: "Bearer admin" },
     });
     expect((listed.json() as { items: Array<{ enabled: boolean }> }).items[0]!.enabled).toBe(false);
@@ -263,14 +259,14 @@ describe.skipIf(!url)("qa pair api", () => {
       method: "POST",
       url: "/v3/qa-pairs/enabled",
       headers: { authorization: "Bearer admin", "content-type": "application/json" },
-      payload: JSON.stringify({ space_id: spacePublicId, ids: [created.id], enabled: true }),
+      payload: JSON.stringify({ namespace_id: namespacePublicId, ids: [created.id], enabled: true }),
     });
     expect((toggled.json() as { changed: number }).changed).toBe(1);
   });
 
   it("previews a CSV import and commits the accepted rows", async () => {
     const form = multipart(
-      { space_id: spacePublicId },
+      { namespace_id: namespacePublicId },
       { name: "qa.csv", body: "question,answer\nWhat is the SLA?,24 hours\n,ignored\nWhat is the price?,10 EUR\n" },
     );
     const preview = await app.inject({
@@ -290,7 +286,7 @@ describe.skipIf(!url)("qa pair api", () => {
       method: "POST",
       url: "/v3/qa-pairs/bulk",
       headers: { authorization: "Bearer admin", "content-type": "application/json" },
-      payload: JSON.stringify({ space_id: spacePublicId, items }),
+      payload: JSON.stringify({ namespace_id: namespacePublicId, items }),
     });
     expect(committed.statusCode).toBe(201);
     expect((committed.json() as { created: number }).created).toBe(2);
@@ -314,7 +310,7 @@ describe.skipIf(!url)("qa pair api", () => {
 
     const list = await app.inject({
       method: "GET",
-      url: `/v3/qa-pairs?space_id=${spacePublicId}&q=Delete me`,
+      url: `/v3/qa-pairs?namespace_id=${namespacePublicId}&q=Delete me`,
       headers: { authorization: "Bearer admin" },
     });
     expect((list.json() as { total: number }).total).toBe(0);
@@ -327,7 +323,7 @@ describe.skipIf(!url)("qa pair api", () => {
   it("denies readers without a role binding", async () => {
     const list = await app.inject({
       method: "GET",
-      url: `/v3/qa-pairs?space_id=${spacePublicId}`,
+      url: `/v3/qa-pairs?namespace_id=${namespacePublicId}`,
       headers: { authorization: "Bearer nobody" },
     });
     expect(list.statusCode).toBe(403);

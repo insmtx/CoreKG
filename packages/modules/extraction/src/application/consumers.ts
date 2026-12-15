@@ -23,7 +23,7 @@ export function registerExtractionConsumers(
       throw new Error("passage.created missing document_version_id");
     }
     const orgId = Number(event.org_id);
-    const namespaceId = Number(event.namespace_id ?? event.space_id);
+    const namespaceId = Number(event.namespace_id);
     if (
       !Number.isInteger(orgId) ||
       orgId <= 0 ||

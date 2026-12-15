@@ -310,7 +310,7 @@ export function GraphDetailPage() {
       >
         <ReviewPanel
           graphId={graphId}
-          spaceId={graph.namespace_id}
+          namespaceId={graph.namespace_id}
           edges={edges}
           active={reviewOpen}
           onGraphChanged={async (nodePublicId) => {

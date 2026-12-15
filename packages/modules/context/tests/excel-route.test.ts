@@ -15,14 +15,13 @@ import {
 import { createContextModule } from "../src/module.js";
 
 const principal: ContextPrincipal = { kind: "user", userId: 1, orgId: 10 };
-const spacePublicId = "space1";
+const namespacePublicId = "space1";
 
 const sheet: ExcelSheetRef = {
   id: 1,
   publicId: "sheet1",
   orgId: 10,
   namespaceId: 20,
-  spaceId: 20,
   documentId: 3,
   documentVersionId: 4,
   sheetIndex: 0,
@@ -73,7 +72,7 @@ describe("excel ask route", () => {
       },
       spaces: {
         resolve: async (_org, ids) => ids.map(() => 20),
-        publicIds: async () => new Map([[20, spacePublicId]]),
+        publicIds: async () => new Map([[20, namespacePublicId]]),
       },
       authorizer: {
         async require(input) {
@@ -96,14 +95,14 @@ describe("excel ask route", () => {
       method: "POST",
       url: "/v3/excel/ask",
       headers: { authorization: "Bearer user" },
-      payload: { space_id: spacePublicId, sheet_ids: ["sheet1"], question: "谁", ...payload },
+      payload: { namespace_id: namespacePublicId, sheet_ids: ["sheet1"], question: "谁", ...payload },
     });
 
   it("requires authentication", async () => {
     const response = await app.inject({
       method: "POST",
       url: "/v3/excel/ask",
-      payload: { space_id: spacePublicId, sheet_ids: ["sheet1"], question: "谁" },
+      payload: { namespace_id: namespacePublicId, sheet_ids: ["sheet1"], question: "谁" },
     });
     expect(response.statusCode).toBe(401);
   });
@@ -138,7 +137,7 @@ describe("excel ask route", () => {
       authenticator: { authenticate: async () => {}, principalOf: () => principal },
       spaces: {
         resolve: async (_org, ids) => ids.map(() => 20),
-        publicIds: async () => new Map([[20, spacePublicId]]),
+        publicIds: async () => new Map([[20, namespacePublicId]]),
       },
       authorizer: { require: async () => {} },
     }).register?.(server, {
@@ -155,7 +154,7 @@ describe("excel ask route", () => {
     const response = await server.inject({
       method: "POST",
       url: "/v3/excel/ask",
-      payload: { namespace_id: spacePublicId, sheet_ids: ["sheet1"], question: "谁" },
+      payload: { namespace_id: namespacePublicId, sheet_ids: ["sheet1"], question: "谁" },
     });
     expect(response.statusCode).toBe(403);
     expect(response.json()).toMatchObject({ message: "sheet_outside_namespace" });
@@ -184,7 +183,7 @@ describe("excel ask route", () => {
       },
       spaces: {
         resolve: async (_org, ids) => ids.map(() => 20),
-        publicIds: async () => new Map([[20, spacePublicId]]),
+        publicIds: async () => new Map([[20, namespacePublicId]]),
       },
       authorizer: { require: async () => {} },
     }).register?.(allowed, {
@@ -201,7 +200,7 @@ describe("excel ask route", () => {
     const response = await allowed.inject({
       method: "POST",
       url: "/v3/excel/ask",
-      payload: { space_id: spacePublicId, sheet_ids: ["sheet1"], question: "谁" },
+      payload: { namespace_id: namespacePublicId, sheet_ids: ["sheet1"], question: "谁" },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({

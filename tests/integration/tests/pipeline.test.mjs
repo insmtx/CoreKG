@@ -98,11 +98,11 @@ async function runIdForVersion(versionPublicId) {
   );
 }
 
-async function waitForRun(runId, spaceId) {
+async function waitForRun(runId, namespaceId) {
   return poll(
     async () => {
       const run = await ctx.client.get(
-        `/v3/pipeline-runs/${encodeURIComponent(runId)}?space_id=${spaceId}`,
+        `/v3/pipeline-runs/${encodeURIComponent(runId)}?namespace_id=${namespaceId}`,
       );
       return run.status === "succeeded" || run.status === "failed" || run.status === "canceled"
         ? run
@@ -112,25 +112,25 @@ async function waitForRun(runId, spaceId) {
   );
 }
 
-async function upload(spaceId, name, mime, body) {
+async function upload(namespaceId, name, mime, body) {
   return ctx.client.post(
     "/v3/documents",
-    multipart({ space_id: spaceId }, { name, mime, body }),
+    multipart({ namespace_id: namespaceId }, { name, mime, body }),
     { raw: true },
   );
 }
 
 test("text ingest runs parser, index, publish and becomes retrievable", { skip }, async () => {
-  const space = await ctx.createSpace(uniqueName("PipelineText"));
+  const namespace = await ctx.createNamespace(uniqueName("PipelineText"));
   const marker = `pipeline-text-marker-${Date.now()}`;
   const uploaded = await upload(
-    space.id,
+    namespace.id,
     "pipeline.txt",
     "text/plain",
     `pipeline ingest\n${marker}\n`,
   );
   const runId = await runIdForVersion(uploaded.version.id);
-  const run = await waitForRun(runId, space.id);
+  const run = await waitForRun(runId, namespace.id);
   assert.equal(run.status, "succeeded", `run failed: ${JSON.stringify(run)}`);
   assert.deepEqual(
     run.steps.map((step) => step.kind),
@@ -150,7 +150,7 @@ test("text ingest runs parser, index, publish and becomes retrievable", { skip }
   assert.notEqual(detail.document.current_version_id, null);
 
   const retrieval = await ctx.client.post("/v3/retrieval/query", {
-    space_public_ids: [space.id],
+    namespace_ids: [namespace.id],
     query: marker,
     top_k: 5,
   });
@@ -161,15 +161,15 @@ test("text ingest runs parser, index, publish and becomes retrievable", { skip }
 });
 
 test("excel ingest runs parser and publish without index and switches current version", { skip }, async () => {
-  const space = await ctx.createSpace(uniqueName("PipelineExcel"));
+  const namespace = await ctx.createNamespace(uniqueName("PipelineExcel"));
   const uploaded = await upload(
-    space.id,
+    namespace.id,
     "products.xlsx",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     readFileSync(join(FIXTURES, "products.xlsx")),
   );
   const runId = await runIdForVersion(uploaded.version.id);
-  const run = await waitForRun(runId, space.id);
+  const run = await waitForRun(runId, namespace.id);
   assert.equal(run.status, "succeeded", `run failed: ${JSON.stringify(run)}`);
   assert.deepEqual(
     run.steps.map((step) => step.kind),

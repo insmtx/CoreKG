@@ -21,11 +21,9 @@ export interface FactListResponse {
   nextCursor: string | null;
 }
 
-/** `GET /v3/facts`; `space_id` is required, the rest narrow the window. */
+/** `GET /v3/facts`; `namespace_id` is required, the rest narrow the window. */
 export interface FactListQuery {
-  namespace_id?: string;
-  /** @deprecated use namespace_id */
-  space_id: string;
+  namespace_id: string;
   subject_id?: string;
   predicate?: string;
   as_of?: string;

@@ -24,8 +24,6 @@ export interface Evidence {
   publicId: string;
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   sourceId: number | null;
   documentId: number | null;
   documentVersionId: number | null;

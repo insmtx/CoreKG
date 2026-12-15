@@ -24,7 +24,7 @@ export function registerUploadRoutes(app: AppServer, deps: UploadRouteDeps): voi
     const { file, fields } = await readMultipart(request);
     const kind = isUploadKind(fields.kind) ? fields.kind : "attachment";
 
-    const namespacePublicId = fields.namespace_id ?? fields.space_id;
+    const namespacePublicId = fields.namespace_id;
     let namespaceId = 0;
     if (namespacePublicId !== undefined && namespacePublicId !== "") {
       const [resolved] = await deps.spaces.resolve(principal.orgId, [namespacePublicId]);

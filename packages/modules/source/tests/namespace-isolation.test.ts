@@ -50,22 +50,12 @@ describe.skipIf(!url)("source namespace isolation", () => {
   };
 
   const addNamespace = async (name: string) => {
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, ${name}) returning id
-    `.execute(db);
-    const space = await sql<{ id: string; public_id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, ${name})
+    const namespace = await sql<{ id: string; public_id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, ${name})
       returning id, public_id
     `.execute(db);
-    const id = Number(space.rows[0]!.id);
-    const publicId = space.rows[0]!.public_id;
-    await sql`
-      insert into namespaces (id, public_id, org_id, name)
-      values (${id}, ${publicId}, ${orgId}, ${name})
-    `.execute(db);
-    return { id, publicId };
+    return { id: Number(namespace.rows[0]!.id), publicId: namespace.rows[0]!.public_id };
   };
 
   beforeAll(async () => {
@@ -96,16 +86,16 @@ describe.skipIf(!url)("source namespace isolation", () => {
     `.execute(db);
     await sql`
       insert into role_bindings
-        (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
-      values (${pid()}, ${orgId}, 0, 0, 'user', 1, ${Number(owner.rows[0]!.id)})
+        (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
+      values (${pid()}, ${orgId}, 0, 'user', 1, ${Number(owner.rows[0]!.id)})
     `.execute(db);
     const manager = await sql<{ id: string }>`
       select id from roles where org_id = ${orgId} and name = 'manager'
     `.execute(db);
     await sql`
       insert into role_bindings
-        (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
-      values (${pid()}, ${orgId}, ${nsA}, ${nsA}, 'user', 2, ${Number(manager.rows[0]!.id)})
+        (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
+      values (${pid()}, ${orgId}, ${nsA}, 'user', 2, ${Number(manager.rows[0]!.id)})
     `.execute(db);
 
     const config: ServerConfig = {
@@ -155,7 +145,6 @@ describe.skipIf(!url)("source namespace isolation", () => {
     });
     expect(first.status).toBe(201);
     expect(first.body.namespace_id).toBe(nsAPublicId);
-    expect(first.body.space_id).toBe(nsAPublicId);
 
     const second = await request("POST", "/v3/sources", {
       namespace_id: nsBPublicId,
@@ -183,13 +172,13 @@ describe.skipIf(!url)("source namespace isolation", () => {
     expect(listB.body.items).toHaveLength(1);
     expect(listB.body.items[0].id).toBe(second.body.id);
 
-    const rows = await sql<{ namespace_id: string; space_id: string }>`
-      select namespace_id, space_id from sources where public_id in (${first.body.id}, ${second.body.id})
+    const rows = await sql<{ namespace_id: string }>`
+      select namespace_id from sources where public_id in (${first.body.id}, ${second.body.id})
       order by id
     `.execute(db);
     expect(rows.rows).toEqual([
-      { namespace_id: String(nsA), space_id: String(nsA) },
-      { namespace_id: String(nsB), space_id: String(nsB) },
+      { namespace_id: String(nsA) },
+      { namespace_id: String(nsB) },
     ]);
   });
 

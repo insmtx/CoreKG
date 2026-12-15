@@ -70,27 +70,23 @@ describe.skipIf(!url)("excel sheet schema", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     const orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    const spaceId = Number(space.rows[0]!.id);
+    const namespaceId = Number(namespace.rows[0]!.id);
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'book.xlsx',
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'book.xlsx',
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       returning id
     `.execute(db);
     const documentId = Number(document.rows[0]!.id);
     const documentVersion = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         size, mime_type, storage_uri, content_kind
-      ) values (${pid()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${pid()},
+      ) values (${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${pid()},
         10, 'text/csv', 'local://book.csv', 'excel')
       returning id
     `.execute(db);
@@ -98,7 +94,7 @@ describe.skipIf(!url)("excel sheet schema", () => {
       documentId,
       documentVersionId: Number(documentVersion.rows[0]!.id),
       orgId,
-      spaceId,
+      namespaceId,
     };
     repository = new PostgresExcelRepository(db);
   });
@@ -159,9 +155,9 @@ describe.skipIf(!url)("excel sheet schema", () => {
     await expect(
       sql`
         insert into excel_sheets (
-          public_id, org_id, space_id, document_id, document_version_id,
+          public_id, org_id, namespace_id, document_id, document_version_id,
           sheet_index, sheet_name, columns, data_table
-        ) values (${pid()}, ${version.orgId}, ${version.spaceId}, ${version.documentId},
+        ) values (${pid()}, ${version.orgId}, ${version.namespaceId}, ${version.documentId},
           ${version.documentVersionId}, ${created!.sheetIndex}, 'Other',
           '[]'::jsonb, ${created!.dataTable})
       `.execute(db),

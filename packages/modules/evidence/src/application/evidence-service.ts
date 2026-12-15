@@ -20,14 +20,13 @@ export class EvidenceService {
         throw INVALID("content_required");
       }
       const contentHash = sha256(item.content);
-      const namespaceId = item.namespaceId ?? item.spaceId;
+      const namespaceId = item.namespaceId;
       if (namespaceId === undefined) {
         throw INVALID("namespace_id_required");
       }
       const inserted = await this.repository.insert({
         ...item,
-        namespaceId,
-        spaceId: namespaceId,
+        namespaceId: namespaceId,
         publicId: createId(),
         contentHash,
       });

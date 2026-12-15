@@ -3,8 +3,6 @@ import type { Evidence, EvidenceLink, EvidenceType } from "../domain/evidence.js
 export interface NewEvidence {
   orgId: number;
   namespaceId?: number;
-  /** @deprecated use namespaceId */
-  spaceId?: number;
   sourceId?: number | null;
   documentId?: number | null;
   documentVersionId?: number | null;

@@ -22,7 +22,7 @@ interface GraphRow {
 }
 
 const SELECT = sql`
-  g.id, g.public_id, g.org_id, coalesce(g.namespace_id, g.space_id) as namespace_id,
+  g.id, g.public_id, g.org_id, g.namespace_id as namespace_id,
   n.public_id as namespace_public_id,
   g.ontology_id, o.public_id as ontology_public_id, o.version as ontology_version,
   g.name, g.description, g.status, g.created_by, g.created_at, g.updated_at
@@ -30,7 +30,7 @@ const SELECT = sql`
 
 const FROM = sql`
   from knowledge_graphs g
-  join namespaces n on n.id = coalesce(g.namespace_id, g.space_id)
+  join namespaces n on n.id = g.namespace_id
   join ontologies o on o.id = g.ontology_id
 `;
 
@@ -60,17 +60,17 @@ export class PostgresGraphRepository implements GraphRepository {
     const result = await sql<GraphRow>`
       with inserted as (
         insert into knowledge_graphs (
-          public_id, org_id, space_id, namespace_id, ontology_id, name, description, created_by
+          public_id, org_id, namespace_id, ontology_id, name, description, created_by
         )
         values (
-          ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+          ${createId()}, ${input.orgId}, ${input.namespaceId},
           ${input.ontologyId}, ${input.name}, ${input.description}, ${input.createdBy}
         )
         on conflict (public_id) do nothing
         returning *
       )
       select ${SELECT} from inserted g
-      join namespaces n on n.id = coalesce(g.namespace_id, g.space_id)
+      join namespaces n on n.id = g.namespace_id
       join ontologies o on o.id = g.ontology_id
     `.execute(this.db);
     const row = result.rows[0];
@@ -112,7 +112,7 @@ export class PostgresGraphRepository implements GraphRepository {
       select ${SELECT} ${FROM}
       where g.org_id = ${input.orgId}
         and g.status <> 'archived'
-        and coalesce(g.namespace_id, g.space_id) = any(${input.namespaceIds}::bigint[])
+        and g.namespace_id = any(${input.namespaceIds}::bigint[])
         ${cursorId === undefined ? sql`` : sql`and g.id < ${cursorId}`}
       order by g.id desc
       limit ${input.limit + 1}
@@ -143,7 +143,7 @@ export class PostgresGraphRepository implements GraphRepository {
         returning *
       )
       select ${SELECT} from updated g
-      join namespaces n on n.id = coalesce(g.namespace_id, g.space_id)
+      join namespaces n on n.id = g.namespace_id
       join ontologies o on o.id = g.ontology_id
     `.execute(this.db);
     const row = result.rows[0];

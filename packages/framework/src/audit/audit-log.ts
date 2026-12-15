@@ -6,8 +6,6 @@ import { getRequestContext } from "../context/request-context.js";
 export interface AuditEntry {
   orgId: number;
   namespaceId?: number | null;
-  /** @deprecated use namespaceId */
-  spaceId?: number | null;
   actorId?: number | null;
   action: string;
   resourceType: string;
@@ -26,14 +24,12 @@ export async function writeAuditLog(
   trx: Transaction<Database>,
   entry: AuditEntry,
 ): Promise<void> {
-  const namespaceId = entry.namespaceId ?? entry.spaceId ?? null;
-  const spaceId = entry.spaceId ?? entry.namespaceId ?? null;
   await sql`
     insert into audit_logs (
-      org_id, space_id, namespace_id, actor_id, action, resource_type, resource_id,
+      org_id, namespace_id, actor_id, action, resource_type, resource_id,
       "before", "after", decision, trace_id
     ) values (
-      ${entry.orgId}, ${spaceId}, ${namespaceId}, ${entry.actorId ?? null},
+      ${entry.orgId}, ${entry.namespaceId ?? null}, ${entry.actorId ?? null},
       ${entry.action}, ${entry.resourceType}, ${entry.resourceId ?? null},
       ${entry.before === undefined ? null : JSON.stringify(entry.before)}::jsonb,
       ${entry.after === undefined ? null : JSON.stringify(entry.after)}::jsonb,

@@ -26,7 +26,7 @@ function event(overrides: Partial<EventEnvelope> = {}): EventEnvelope {
     aggregate_id: "42",
     aggregate_version: 1,
     org_id: "1",
-    space_id: "2",
+    namespace_id: "2",
     occurred_at: new Date().toISOString(),
     trace_id: "trace-1",
     payload: { document_id: "42", version_id: "99", content_hash: "abc" },
@@ -73,15 +73,13 @@ describe.skipIf(!url)("outbox publisher", () => {
     status: string;
     attempts: number;
     namespace_id: string | null;
-    space_id: string;
   }> {
     const result = await sql<{
       status: string;
       attempts: number;
       namespace_id: string | null;
-      space_id: string;
     }>`
-      select status, attempts, namespace_id, space_id from outbox_events where event_id = ${eventId}
+      select status, attempts, namespace_id from outbox_events where event_id = ${eventId}
     `.execute(db);
     return result.rows[0]!;
   }
@@ -101,7 +99,6 @@ describe.skipIf(!url)("outbox publisher", () => {
     expect(await rowOf(ev.event_id)).toMatchObject({
       status: "published",
       namespace_id: "2",
-      space_id: "2",
     });
   });
 

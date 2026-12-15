@@ -37,10 +37,7 @@ export function registerTenancyRoutes(
     return { id: org.publicId, name: org.name, logo: "" };
   });
 
-  // Transitional alias: old clients may still call /v3/spaces; workspace is ignored.
-  for (const prefix of ["/v3/namespaces", "/v3/spaces"]) {
-    registerNamespaceRoutes(app, prefix, service, authenticator);
-  }
+  registerNamespaceRoutes(app, "/v3/namespaces", service, authenticator);
 }
 
 function registerNamespaceRoutes(

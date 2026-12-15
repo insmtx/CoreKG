@@ -51,7 +51,6 @@ const unixSeconds = (iso: string): number => Math.floor(Date.parse(iso) / 1000)
 interface DocumentDto {
   id: string
   namespace_id?: string
-  space_id?: string
   title: string
   mime_type: string
   current_version_id: number | null
@@ -193,7 +192,7 @@ function extOf(name: string): string {
   return match === null ? '' : `.${match[1]}`
 }
 
-function fileOf(node: NodeDto, spacePublicId: string): Record<string, unknown> {
+function fileOf(node: NodeDto, namespacePublicId: string): Record<string, unknown> {
   return {
     ID: numericId(node.id),
     id: numericId(node.id),
@@ -203,7 +202,7 @@ function fileOf(node: NodeDto, spacePublicId: string): Record<string, unknown> {
     is_dir: node.is_dir,
     parent_id: node.parent_id === null ? 0 : numericId(node.parent_id),
     document_id: node.document_id,
-    forest_id: numericId(spacePublicId),
+    forest_id: numericId(namespacePublicId),
     size: 0,
     CreatedAt: node.created_at,
     UpdatedAt: node.created_at,
@@ -346,16 +345,16 @@ const deleteForest = async (data: any) => {
 }
 
 /** `forest_id = 0` is the V2 global lookup used by the tag filter. */
-async function taggedEntries(): Promise<Array<{ node: NodeDto; spacePublicId: string }>> {
+async function taggedEntries(): Promise<Array<{ node: NodeDto; namespacePublicId: string }>> {
   const spaces = await rest<{ items: SpaceDto[] }>('GET', '/v3/namespaces')
-  const entries: Array<{ node: NodeDto; spacePublicId: string }> = []
+  const entries: Array<{ node: NodeDto; namespacePublicId: string }> = []
   for (const space of spaces.items) {
     if (space.data_source_type === 'qa') continue
     const body = await rest<{ items: NodeDto[] }>(
       'GET',
       `/v3/documents/tree?namespace_id=${encodeURIComponent(space.id)}`,
     )
-    entries.push(...body.items.map((node) => ({ node, spacePublicId: space.id })))
+    entries.push(...body.items.map((node) => ({ node, namespacePublicId: space.id })))
   }
   return entries
 }
@@ -366,7 +365,7 @@ const listFile = async (data: any) => {
   const parentFilter = filters.find((item) => item.field === 'parent_id')
   const nameFilter = filters.find((item) => item.field === 'name')
   const parentId = parentFilter?.value?.[0]
-  let entries: Array<{ node: NodeDto; spacePublicId: string }>
+  let entries: Array<{ node: NodeDto; namespacePublicId: string }>
   if (forestId <= 0 && currentNamespaceId() !== undefined) {
     const namespaceId = currentNamespaceId()!
     const query = new URLSearchParams({ namespace_id: namespaceId })
@@ -378,12 +377,12 @@ const listFile = async (data: any) => {
       'GET',
       `/v3/documents/tree?${query.toString()}`,
     )
-    entries = body.items.map((node) => ({ node, spacePublicId: namespaceId }))
+    entries = body.items.map((node) => ({ node, namespacePublicId: namespaceId }))
   } else if (forestId <= 0) {
     entries = await taggedEntries()
   } else {
-    const spacePublicId = publicIdOf(forestId)
-    const query = new URLSearchParams({ namespace_id: spacePublicId })
+    const namespacePublicId = publicIdOf(forestId)
+    const query = new URLSearchParams({ namespace_id: namespacePublicId })
     if (parentId !== undefined && parentId !== '' && parentId !== '0') {
       query.set('parent_id', publicIdOf(idOf(parentId)))
     }
@@ -391,7 +390,7 @@ const listFile = async (data: any) => {
       'GET',
       `/v3/documents/tree?${query.toString()}`,
     )
-    entries = body.items.map((node) => ({ node, spacePublicId }))
+    entries = body.items.map((node) => ({ node, namespacePublicId }))
   }
   const keyword = nameFilter?.value?.[0]?.trim().toLowerCase()
   if (keyword) {
@@ -409,7 +408,7 @@ const listFile = async (data: any) => {
   return {
     data: entries
       .slice(offset, offset + limit)
-      .map((entry) => fileOf(entry.node, entry.spacePublicId)),
+      .map((entry) => fileOf(entry.node, entry.namespacePublicId)),
     total: entries.length,
   }
 }
@@ -486,7 +485,7 @@ const getFileInfo = async (data: any) => {
   }
   const details = await fetchDocument(node.document_id)
   const version = details.versions[0]
-  const space = await fetchSpace(details.document.namespace_id ?? details.document.space_id ?? '')
+  const space = await fetchSpace(details.document.namespace_id ?? '')
   return {
     ...base,
     size: version?.size ?? 0,
@@ -592,11 +591,11 @@ function qaPairOf(pair: QaPairDto): Record<string, unknown> {
 }
 
 const listQaPairs = async (data: any) => {
-  const spacePublicId = publicIdOf(idOf(data?.forest_id))
+  const namespacePublicId = publicIdOf(idOf(data?.forest_id))
   const filters: Array<{ field: string; value: string[] }> = data?.filters ?? []
   const keyword = filters.find((item) => item.field === 'qa_question')?.value?.[0]?.trim()
   const query = new URLSearchParams({
-    namespace_id: spacePublicId,
+    namespace_id: namespacePublicId,
     offset: String(Math.max(idOf(data?.offset), 0)),
     limit: String(idOf(data?.limit) || PAGE_SIZE),
   })
@@ -711,14 +710,14 @@ const setResourcePerm = async (data: any) => {
 }
 
 const uploadFile = async (form: FormData, config?: any) => {
-  const spaceId = idOf(form.get('forest_id'))
+  const namespaceId = idOf(form.get('forest_id'))
   const parentId = idOf(form.get('parent_id'))
   const file = form.get('file')
   if (!(file instanceof File)) {
     throw new Error('file is required')
   }
   const out = new FormData()
-  out.append('namespace_id', publicIdOf(spaceId))
+  out.append('namespace_id', publicIdOf(namespaceId))
   if (parentId > 0) {
     out.append('parent_id', publicIdOf(parentId))
   }

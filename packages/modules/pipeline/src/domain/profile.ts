@@ -29,8 +29,6 @@ export interface ProcessingProfile {
   publicId: string;
   orgId: number;
   namespaceId: number;
-  /** @deprecated use namespaceId */
-  spaceId: number;
   name: string;
   version: number;
   contentKind: ContentKind;

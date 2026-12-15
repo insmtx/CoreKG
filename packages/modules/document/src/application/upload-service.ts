@@ -19,8 +19,6 @@ import type { UploadRepository } from "./ports.js";
 export interface CreateUploadInput {
   orgId: number;
   namespaceId?: number;
-  /** @deprecated use namespaceId */
-  spaceId?: number;
   actorId: number;
   kind: UploadKind;
   purpose: string;
@@ -41,7 +39,7 @@ export class UploadService {
   constructor(private readonly deps: UploadServiceDeps) {}
 
   async create(input: CreateUploadInput): Promise<UploadRecord> {
-    const namespaceId = input.namespaceId ?? input.spaceId ?? 0;
+    const namespaceId = input.namespaceId ?? 0;
     try {
       assertUploadAllowed({
         kind: input.kind,

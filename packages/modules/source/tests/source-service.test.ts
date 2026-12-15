@@ -19,7 +19,7 @@ describe.skipIf(!url)("source service", () => {
   let repository: PostgresSourceRepository;
   let service: SourceService;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   const submitted: unknown[] = [];
 
   const jobs: SyncJobQueue = {
@@ -43,15 +43,11 @@ describe.skipIf(!url)("source service", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
 
     repository = new PostgresSourceRepository(db);
     service = new SourceService({
@@ -75,9 +71,9 @@ describe.skipIf(!url)("source service", () => {
     service.create({
       orgId,
       userId: 1,
-      spaceId,
+      namespaceId,
       values: {
-        spaceId,
+        namespaceId,
         sourceType: "manual",
         name: `manual-${pid()}`,
         config: { content: "hello" },
@@ -89,7 +85,7 @@ describe.skipIf(!url)("source service", () => {
     const created = await create({ name: "Handbook" });
     expect(created.publicId).not.toBe("");
     expect(created.status).toBe("active");
-    expect((await service.list(spaceId)).map((item) => item.id)).toContain(created.id);
+    expect((await service.list(namespaceId)).map((item) => item.id)).toContain(created.id);
 
     const updated = await service.update(orgId, created.publicId, {
       name: "Handbook v2",
@@ -99,7 +95,7 @@ describe.skipIf(!url)("source service", () => {
 
     await service.softDelete(orgId, created.publicId);
     await expect(service.get(orgId, created.publicId)).rejects.toMatchObject({ status: 404 });
-    expect((await service.list(spaceId)).map((item) => item.id)).not.toContain(created.id);
+    expect((await service.list(namespaceId)).map((item) => item.id)).not.toContain(created.id);
   });
 
   it("rejects literal secrets and refs outside SOURCE_*", async () => {

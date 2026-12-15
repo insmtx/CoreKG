@@ -160,7 +160,6 @@ export class PassageService {
     const switched = await this.deps.documents.switchCurrentVersion({
       orgId: version.orgId,
       namespaceId: version.namespaceId,
-      spaceId: version.namespaceId,
       actorId,
       documentId: version.documentId,
       versionId: version.versionId,
@@ -313,7 +312,6 @@ export class PassageService {
     const items = passages.map((passage, index) => ({
       orgId: version.orgId,
       namespaceId: version.namespaceId,
-      spaceId: version.namespaceId,
       documentId: version.documentId,
       documentVersionId: version.versionId,
       passageId: passageIds[index] as number,
@@ -344,7 +342,6 @@ export class PassageService {
         aggregate_version: version.versionNo,
         org_id: String(version.orgId),
         namespace_id: String(version.namespaceId),
-        space_id: String(version.spaceId),
         occurred_at: this.now().toISOString(),
         trace_id: getRequestContext()?.traceId ?? createId(),
         payload,

@@ -76,7 +76,7 @@ describe('ReviewPanel', () => {
           null,
           createElement(ReviewPanel, {
             graphId: 'g1',
-            spaceId: 's1',
+            namespaceId: 's1',
             edges: [{ edge_id: 10, name: 'EMPLOYED_BY', source_tag_id: null, target_tag_id: null }],
             active: true,
           }),

@@ -53,7 +53,7 @@ describe.skipIf(!url)("parse orchestration", () => {
   let storageDir: string;
   let service: ParseService;
   let orgId: number;
-  let spaceId: number;
+  let namespaceId: number;
   let documentId: number;
   let versionId: number;
   let app: ReturnType<typeof createServer>;
@@ -73,19 +73,15 @@ describe.skipIf(!url)("parse orchestration", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
-    const workspace = await sql<{ id: string }>`
-      insert into knowledge_workspaces (public_id, org_id, name)
-      values (${pid()}, ${orgId}, 'Main') returning id
+    const namespace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Team') returning id
     `.execute(db);
-    const space = await sql<{ id: string }>`
-      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
-      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
-    `.execute(db);
-    spaceId = Number(space.rows[0]!.id);
+    namespaceId = Number(namespace.rows[0]!.id);
 
     const document = await sql<{ id: string }>`
-      insert into documents (public_id, org_id, space_id, title, mime_type)
-      values (${pid()}, ${orgId}, ${spaceId}, 'report.pdf', 'application/pdf') returning id
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'report.pdf', 'application/pdf') returning id
     `.execute(db);
     documentId = Number(document.rows[0]!.id);
 
@@ -99,10 +95,10 @@ describe.skipIf(!url)("parse orchestration", () => {
     });
     const version = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         mime_type, storage_uri
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, 1, ${pid()},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 1, ${pid()},
         'application/pdf', ${stored.uri}
       ) returning id
     `.execute(db);
@@ -139,7 +135,7 @@ describe.skipIf(!url)("parse orchestration", () => {
   async function enqueue(version = versionId): Promise<void> {
     await service.enqueue({
       orgId,
-      spaceId,
+      namespaceId,
       versionId: version,
       mimeType: "application/pdf",
       fileName: "report.pdf",
@@ -149,10 +145,10 @@ describe.skipIf(!url)("parse orchestration", () => {
   it("marks unsupported types failed without creating a job", async () => {
     const other = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         mime_type, storage_uri
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, 2, ${pid()},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 2, ${pid()},
         'application/msword', 'file:///tmp/word.doc'
       ) returning id
     `.execute(db);
@@ -160,7 +156,7 @@ describe.skipIf(!url)("parse orchestration", () => {
 
     const result = await service.enqueue({
       orgId,
-      spaceId,
+      namespaceId,
       versionId: unsupportedVersion,
       mimeType: "application/msword",
       fileName: "word.doc",
@@ -183,7 +179,7 @@ describe.skipIf(!url)("parse orchestration", () => {
   it("enqueues once per version and claims a task with a download url", async () => {
     const first = await service.enqueue({
       orgId,
-      spaceId,
+      namespaceId,
       versionId,
       mimeType: "application/pdf",
       fileName: "report.pdf",
@@ -194,7 +190,7 @@ describe.skipIf(!url)("parse orchestration", () => {
       (
         await service.enqueue({
           orgId,
-          spaceId,
+          namespaceId,
           versionId,
           mimeType: "application/pdf",
           fileName: "report.pdf",
@@ -249,10 +245,10 @@ describe.skipIf(!url)("parse orchestration", () => {
   it("rejects a malformed IR and keeps the version unparsed", async () => {
     const next = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         mime_type, storage_uri
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, 3, ${pid()},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 3, ${pid()},
         'application/pdf', 'file:///tmp/bad.pdf'
       ) returning id
     `.execute(db);
@@ -275,10 +271,10 @@ describe.skipIf(!url)("parse orchestration", () => {
   it("records a failure and emits document.parsed_failed", async () => {
     const next = await sql<{ id: string }>`
       insert into document_versions (
-        public_id, org_id, space_id, document_id, version_no, content_hash,
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
         mime_type, storage_uri
       ) values (
-        ${pid()}, ${orgId}, ${spaceId}, ${documentId}, 4, ${pid()},
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 4, ${pid()},
         'application/pdf', 'file:///tmp/fail.pdf'
       ) returning id
     `.execute(db);

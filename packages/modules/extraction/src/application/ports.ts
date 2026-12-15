@@ -27,8 +27,6 @@ export interface ExtractionGraph {
   id: Id;
   orgId: Id;
   namespaceId?: Id;
-  /** @deprecated use namespaceId */
-  spaceId?: Id;
   ontologyId: Id;
   status: string;
 }

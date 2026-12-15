@@ -12,9 +12,7 @@ export type SourceStatus = "active" | "disabled" | "deleted";
 export type SyncResult = "running" | "succeeded" | "partial" | "failed";
 
 export interface CreateSourceRequest {
-  namespace_id?: string;
-  /** @deprecated use namespace_id */
-  space_id: string;
+  namespace_id: string;
   source_type: SourceType;
   name: string;
   config: unknown;
@@ -32,9 +30,7 @@ export interface UpdateSourceRequest {
 
 export interface SourceResponse {
   id: string;
-  namespace_id?: string;
-  /** @deprecated use namespace_id */
-  space_id: string;
+  namespace_id: string;
   source_type: SourceType;
   name: string;
   config: unknown;

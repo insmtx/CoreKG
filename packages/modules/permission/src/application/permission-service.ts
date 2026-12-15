@@ -5,8 +5,6 @@ import type { CheckInput, Decision, Subject, VisibleSet } from "../domain/permis
 export interface VisibleIdsInput {
   subject: Subject;
   namespaceIds?: Id[];
-  /** @deprecated use namespaceIds */
-  spaceIds?: Id[];
   action: AclAction;
   resourceType: ResourceType;
 }
@@ -20,11 +18,11 @@ export class PermissionService {
 
   async check(input: CheckInput): Promise<Decision> {
     const { subject, resource, action } = input;
-    const namespaceId = resource.namespaceId ?? resource.spaceId;
+    const namespaceId = resource.namespaceId;
     if (namespaceId === undefined) {
       return deny("namespace_missing");
     }
-    const reachable = subject.namespaceIds ?? subject.spaceIds;
+    const reachable = subject.namespaceIds;
 
     if (subject.type === "api_key") {
       const inScope = await this.repo.hasApiKeyScope(subject.id, namespaceId, action);
@@ -83,7 +81,7 @@ export class PermissionService {
   }
 
   /** Namespaces the subject can reach, used to build the subject before `check`. */
-  async reachableSpaceIds(input: {
+  async reachableNamespaceIds(input: {
     orgId: Id;
     subjectType: "user" | "api_key" | "service_account";
     subjectId: Id;
@@ -97,13 +95,13 @@ export class PermissionService {
     );
   }
 
-  async reachableNamespaceIds(input: {
+  async reachableSpaceIds(input: {
     orgId: Id;
     subjectType: "user" | "api_key" | "service_account";
     subjectId: Id;
     action: AclAction;
   }): Promise<Id[]> {
-    return this.reachableSpaceIds(input);
+    return this.reachableNamespaceIds(input);
   }
 
   async visibleIds(input: VisibleIdsInput): Promise<VisibleSet> {
@@ -111,13 +109,13 @@ export class PermissionService {
     const reachable = new Set(
       await this.repo.listVisibleSpaces(subject.orgId, subject.type, subject.id, action),
     );
-    const candidateIds = input.namespaceIds ?? input.spaceIds ?? [];
-    const subjectIds = subject.namespaceIds ?? subject.spaceIds;
+    const candidateIds = input.namespaceIds ?? [];
+    const subjectIds = subject.namespaceIds;
     const namespaceIds = candidateIds.filter(
       (namespaceId) => subjectIds.includes(namespaceId) && reachable.has(namespaceId),
     );
     if (namespaceIds.length === 0) {
-      return { namespaceIds: [], spaceIds: [], resourceIds: [], truncated: false };
+      return { namespaceIds: [], resourceIds: [], truncated: false };
     }
     const { allow, deny } = await this.repo.listAclResourceIds({
       orgId: subject.orgId,
@@ -130,7 +128,6 @@ export class PermissionService {
     const denied = new Set(deny);
     return {
       namespaceIds,
-      spaceIds: namespaceIds,
       resourceIds: allow.filter((id) => !denied.has(id)),
       // shortcut: per-resource subject counts are not materialized yet, so the
       // >1000 subject truncation flag is always false; revisit with item 10.
@@ -143,7 +140,7 @@ export class PermissionService {
    * pushes these ids into SQL because `visibleIds` keeps only the allow set.
    */
   async deniedResourceIds(input: VisibleIdsInput): Promise<Id[]> {
-    const namespaceIds = input.namespaceIds ?? input.spaceIds ?? [];
+    const namespaceIds = input.namespaceIds ?? [];
     if (namespaceIds.length === 0) {
       return [];
     }

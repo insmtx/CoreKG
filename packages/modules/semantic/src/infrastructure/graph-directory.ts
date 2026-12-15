@@ -6,8 +6,6 @@ export interface GraphDirectoryEntry {
   id: Id;
   orgId: Id;
   namespaceId: Id;
-  /** @deprecated use namespaceId */
-  spaceId: Id;
   ontologyId: Id;
   status: string;
 }
@@ -21,7 +19,7 @@ export interface GraphDirectory {
   findById(id: Id): Promise<GraphDirectoryEntry | undefined>;
   findByNamespace(orgId: Id, namespaceId: Id): Promise<GraphDirectoryEntry | undefined>;
   /** @deprecated use findByNamespace */
-  findBySpace(orgId: Id, spaceId: Id): Promise<GraphDirectoryEntry | undefined>;
+  findBySpace(orgId: Id, namespaceId: Id): Promise<GraphDirectoryEntry | undefined>;
 }
 
 interface GraphRow {
@@ -37,8 +35,7 @@ function toEntry(row: GraphRow): GraphDirectoryEntry {
   return {
     id: Number(row.id),
     orgId: Number(row.org_id),
-    namespaceId,
-    spaceId: namespaceId,
+    namespaceId: namespaceId,
     ontologyId: Number(row.ontology_id),
     status: row.status,
   };
@@ -47,7 +44,7 @@ function toEntry(row: GraphRow): GraphDirectoryEntry {
 export function createGraphDirectory(db: Db): GraphDirectory {
   const query = async (where: RawBuilder<unknown>) => {
     const result = await sql<GraphRow>`
-      select id, org_id, coalesce(namespace_id, space_id) as namespace_id,
+      select id, org_id, namespace_id as namespace_id,
              ontology_id, status
       from knowledge_graphs
       where ${where}
@@ -58,7 +55,7 @@ export function createGraphDirectory(db: Db): GraphDirectory {
   const findByNamespace = (orgId: Id, namespaceId: Id) =>
     query(
       sql`org_id = ${orgId}
-          and coalesce(namespace_id, space_id) = ${namespaceId}
+          and namespace_id = ${namespaceId}
           and status <> 'archived'`,
     );
   return {
