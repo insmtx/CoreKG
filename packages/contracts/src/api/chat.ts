@@ -9,12 +9,19 @@ export const chatModeSchema = z.enum([
   "agent",
 ]);
 
-export const chatSessionCreateSchema = z.object({
-  space_public_ids: z.array(z.string().min(1)).min(1).max(50),
-  mode: chatModeSchema.optional(),
-  title: z.string().max(255).optional(),
-  project_public_id: z.string().min(1).optional(),
-});
+export const chatSessionCreateSchema = z
+  .object({
+    namespace_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
+    /** @deprecated use namespace_ids */
+    space_public_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
+    mode: chatModeSchema.optional(),
+    title: z.string().max(255).optional(),
+    project_public_id: z.string().min(1).optional(),
+  })
+  .refine((value) => value.namespace_ids !== undefined || value.space_public_ids !== undefined, {
+    message: "namespace_ids is required",
+    path: ["namespace_ids"],
+  });
 
 export const chatAskSchema = z.object({
   question: z.string().min(1).max(8000),
@@ -53,6 +60,8 @@ export interface ChatMessageResponse {
 
 export interface ChatSessionResponse {
   public_id: string;
+  namespace_ids: string[];
+  /** @deprecated use namespace_ids */
   space_public_ids: string[];
   mode: string;
   title: string;
@@ -67,6 +76,8 @@ export const chatSessionMoveSchema = z.object({
 export interface ChatProjectResponse {
   public_id: string;
   name: string;
+  namespace_ids: string[];
+  /** @deprecated use namespace_ids */
   space_public_ids: string[];
   created_at: string;
   updated_at: string;
@@ -105,6 +116,8 @@ export const chatCompletionSchema = z.object({
     .min(1)
     .max(200),
   stream: z.boolean().optional(),
+  namespace_ids: z.array(z.string().min(1)).max(50).optional(),
+  /** @deprecated use namespace_ids */
   space_public_ids: z.array(z.string().min(1)).max(50).optional(),
   mode: chatModeSchema.optional(),
   sheet_public_ids: z.array(z.string().min(1)).max(20).optional(),

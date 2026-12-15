@@ -8,7 +8,7 @@ export interface ExtractionRun {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   graphId: Id;
   documentId: Id;
   documentVersionId: Id;
@@ -68,7 +68,7 @@ export interface Candidate {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   runId: Id;
   targetType: CandidateTarget;
   payload: CandidatePayload;

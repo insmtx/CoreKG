@@ -34,7 +34,7 @@ export class CurationService {
     const graph = await this.graph(orgId, graphPublicId);
     return this.candidates.list({
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graphNamespaceId(graph),
       status: "proposed",
       targetType: filters.targetType,
       minConfidence: filters.minConfidence,
@@ -62,7 +62,8 @@ export class CurationService {
     }
     const outcome = await this.writer.publish({
       orgId,
-      spaceId: candidate.spaceId,
+      namespaceId: candidate.namespaceId,
+      spaceId: candidate.namespaceId,
       createdBy: callerId,
       targetType: candidate.targetType,
       payload: asRecord(candidate.payload),
@@ -77,7 +78,7 @@ export class CurationService {
       await this.candidates.setStatus(candidate.id, "conflicted");
       await this.repository.decide({
         orgId,
-        spaceId: candidate.spaceId,
+        namespaceId: candidate.namespaceId,
         candidateId: candidate.id,
         decision: "conflicted",
         reason: `conflicts with ${outcome.existingPublicId}`,
@@ -94,7 +95,7 @@ export class CurationService {
     await this.candidates.setStatus(candidate.id, "accepted");
     await this.repository.decide({
       orgId,
-      spaceId: candidate.spaceId,
+      namespaceId: candidate.namespaceId,
       candidateId: candidate.id,
       decision: "approved",
       reason,
@@ -102,7 +103,7 @@ export class CurationService {
     });
     await this.repository.insertPublishRecord({
       orgId,
-      spaceId: candidate.spaceId,
+      namespaceId: candidate.namespaceId,
       targetType: outcome.targetType,
       targetId: outcome.targetId,
       targetPublicId: outcome.publicId,
@@ -129,7 +130,7 @@ export class CurationService {
     await this.candidates.setStatus(candidate.id, "rejected");
     await this.repository.decide({
       orgId,
-      spaceId: candidate.spaceId,
+      namespaceId: candidate.namespaceId,
       candidateId: candidate.id,
       decision: "rejected",
       reason,
@@ -149,7 +150,7 @@ export class CurationService {
     const results: ApproveResult[] = [];
     for (const publicId of candidatePublicIds) {
       const candidate = await this.getCandidate(orgId, publicId);
-      if (candidate.spaceId !== graph.spaceId) {
+      if (candidate.namespaceId !== graphNamespaceId(graph)) {
         throw new AppError("not_found", 404, "candidate not found");
       }
       results.push(await this.approve(orgId, candidate, callerId, reason));
@@ -176,9 +177,11 @@ export class CurationService {
       );
     }
     const graph = await this.graph(orgId, graphPublicId);
+    const namespaceId = graphNamespaceId(graph);
     const deprecated = await this.writer.deprecate({
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId,
+      spaceId: namespaceId,
       targetType: input.targetType,
       targetPublicId: input.targetPublicId,
     });
@@ -187,7 +190,7 @@ export class CurationService {
     }
     await this.repository.insertPublishRecord({
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId,
       targetType: input.targetType,
       targetId: deprecated.targetId,
       targetPublicId: deprecated.targetPublicId,
@@ -205,7 +208,11 @@ export class CurationService {
     limit: number,
   ): Promise<PublishRecord[]> {
     const graph = await this.graph(orgId, graphPublicId);
-    return this.repository.listPublishRecords({ orgId, spaceId: graph.spaceId, limit });
+    return this.repository.listPublishRecords({
+      orgId,
+      namespaceId: graphNamespaceId(graph),
+      limit,
+    });
   }
 
   private async graph(orgId: Id, publicId: string): Promise<GraphRef> {
@@ -215,6 +222,14 @@ export class CurationService {
     }
     return graph;
   }
+}
+
+function graphNamespaceId(graph: GraphRef): Id {
+  const namespaceId = graph.namespaceId ?? graph.spaceId;
+  if (namespaceId === undefined || namespaceId <= 0) {
+    throw new AppError("internal_error", 500, "graph namespace missing");
+  }
+  return namespaceId;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

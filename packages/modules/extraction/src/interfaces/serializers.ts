@@ -3,6 +3,7 @@ import type { Candidate, ExtractionRun } from "../domain/extraction.js";
 export function runResponse(run: ExtractionRun): Record<string, unknown> {
   return {
     public_id: run.publicId,
+    namespace_id: run.namespaceId,
     status: run.status,
     block_total: run.blockTotal,
     block_done: run.blockDone,
@@ -17,6 +18,7 @@ export function runResponse(run: ExtractionRun): Record<string, unknown> {
 export function candidateResponse(candidate: Candidate): Record<string, unknown> {
   return {
     public_id: candidate.publicId,
+    namespace_id: candidate.namespaceId,
     target_type: candidate.targetType,
     payload: candidate.payload,
     confidence: candidate.confidence,

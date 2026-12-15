@@ -48,7 +48,7 @@ function retrievalItem(): RetrievalItem {
     documentPublicId: "docpub1",
     documentVersionId: 12,
     documentVersionPublicId: "verpub1",
-    spaceId: 5,
+    namespaceId: 5,
     content: "hello",
     contentType: "text",
     createdAt,
@@ -64,6 +64,7 @@ function documentRow(): Document {
     id: 700,
     publicId: "docpub1",
     orgId: ORG,
+    namespaceId: 5,
     spaceId: 5,
     sourceId: null,
     title: "a.txt",
@@ -81,7 +82,7 @@ function session(): ChatSession {
     publicId: "chatpub1",
     orgId: ORG,
     userId: 2,
-    spaceIds: [5],
+    namespaceIds: [5],
     mode: "forest",
     title: "hi",
     status: "active",
@@ -182,7 +183,7 @@ async function seededMappings(): Promise<MemoryMappings> {
 
 describe("legacy keapi adapter", () => {
   it("maps Search onto retrieval and returns the old field names", async () => {
-    const { app } = makeApp({ mappings: await seededMappings() });
+    const { app, retrieval } = makeApp({ mappings: await seededMappings() });
     const response = await post(app, "/v3/keapi.Search", {
       request: { forest_ids: [20001], query: "hello" },
     });
@@ -190,6 +191,9 @@ describe("legacy keapi adapter", () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers.deprecated).toBe("true");
     expect(response.headers.sunset).toBe(SUNSET);
+    expect(retrieval.query).toHaveBeenCalledWith(
+      expect.objectContaining({ namespaceIds: [5] }),
+    );
     expect(response.body).toEqual({
       code: 0,
       message: "",
@@ -277,7 +281,7 @@ describe("legacy keapi adapter", () => {
       response: { forest_file_id: 701 },
     });
     expect(documents.create).toHaveBeenCalledWith(
-      expect.objectContaining({ orgId: ORG, spaceId: 5, title: "up.txt", parentId: null }),
+      expect.objectContaining({ orgId: ORG, namespaceId: 5, title: "up.txt", parentId: null }),
     );
     expect(await mappings.findLegacyId("file", "701", ORG)).toBe(701);
 
@@ -306,7 +310,7 @@ describe("legacy keapi adapter", () => {
     expect(chat.createSession).toHaveBeenCalledWith({
       orgId: ORG,
       userId: 2,
-      spaceIds: [5],
+      namespaceIds: [5],
       mode: "forest",
       title: "hi",
     });

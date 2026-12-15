@@ -58,16 +58,19 @@ type Handler = (
 export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
 
-  const resolveSpace = async (principal: DocumentPrincipal, legacyId: number): Promise<number> => {
-    const spaceId = await deps.mappings.findLegacyId(
+  const resolveNamespace = async (
+    principal: DocumentPrincipal,
+    legacyId: number,
+  ): Promise<number> => {
+    const namespaceId = await deps.mappings.findLegacyId(
       LEGACY_TYPES.forest,
       String(legacyId),
       principal.orgId,
     );
-    if (spaceId === undefined) {
+    if (namespaceId === undefined) {
       throw new LegacyError(404, "legacy_mapping_not_found");
     }
-    return spaceId;
+    return namespaceId;
   };
 
   const reverseFileId = async (principal: DocumentPrincipal, documentId: number) => {
@@ -88,22 +91,24 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
     if (query === undefined) {
       throw new LegacyError(400, "keapi_empty_query");
     }
-    const spaceIds = await Promise.all(
-      forestIds.map((legacyId) => resolveSpace(principal, legacyId)),
+    const namespaceIds = await Promise.all(
+      forestIds.map((legacyId) => resolveNamespace(principal, legacyId)),
     );
     const subject = retrievalSubject(principal);
     const result = await deps.retrieval.query({
       orgId: principal.orgId,
-      spaceIds,
+      namespaceIds,
       query,
       aclSubject: subject,
     });
-    const forestBySpace = new Map(spaceIds.map((spaceId, index) => [spaceId, forestIds[index]!]));
+    const forestByNamespace = new Map(
+      namespaceIds.map((namespaceId, index) => [namespaceId, forestIds[index]!]),
+    );
 
     const docSearchResult = await Promise.all(
       result.items.map(async (item) => ({
         forest_file_id: await reverseFileId(principal, item.documentId),
-        forest_id: forestBySpace.get(item.spaceId) ?? 0,
+        forest_id: forestByNamespace.get(item.namespaceId) ?? 0,
         file_name: item.documentPublicId,
         created_at: item.createdAt?.toISOString() ?? null,
         _score: item.scores.final,
@@ -123,19 +128,19 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
     if (legacyForestId === undefined || legacyForestId <= 0) {
       throw new LegacyError(400, "keapi_invalid_forest_id");
     }
-    const spaceId = await resolveSpace(principal, legacyForestId);
+    const namespaceId = await resolveNamespace(principal, legacyForestId);
     await deps.authorizer.require({
       principal,
       action: "read",
       resourceType: "space",
-      resourceId: spaceId,
-      spaceId,
+      resourceId: namespaceId,
+      namespaceId,
     });
 
     const offset = Math.max(integerOf(request.offset) ?? 0, 0);
     const limit = clamp(integerOf(request.limit) ?? 20, 1, 100);
     const parentId = await resolveParent(principal, request.parent_id);
-    const documents = await deps.documents.list(spaceId, {
+    const documents = await deps.documents.list(namespaceId, {
       parentId,
       limit: Math.min(offset + limit, 200),
     });
@@ -158,18 +163,18 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
     if (!Number.isInteger(legacyForestId) || legacyForestId <= 0) {
       throw new LegacyError(400, "keapi_invalid_forest_id");
     }
-    const spaceId = await resolveSpace(principal, legacyForestId);
+    const namespaceId = await resolveNamespace(principal, legacyForestId);
     await deps.authorizer.require({
       principal,
       action: "write",
       resourceType: "space",
-      resourceId: spaceId,
-      spaceId,
+      resourceId: namespaceId,
+      namespaceId,
     });
     const parentId = await resolveParent(principal, fields.parent_id);
     const result = await deps.documents.create({
       orgId: principal.orgId,
-      namespaceId: spaceId,
+      namespaceId,
       actorId: principal.userId,
       parentId,
       title: basename(file.name),
@@ -194,9 +199,9 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
     if (forestIds.length === 0 && fileIds.length === 0) {
       throw new LegacyError(400, "keapi_chat_scope_required");
     }
-    const spaceIds = new Set<number>();
+    const namespaceIds = new Set<number>();
     for (const legacyId of forestIds) {
-      spaceIds.add(await resolveSpace(principal, legacyId));
+      namespaceIds.add(await resolveNamespace(principal, legacyId));
     }
     for (const legacyId of fileIds) {
       const documentId = await deps.mappings.findLegacyId(
@@ -208,15 +213,15 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
         throw new LegacyError(404, "legacy_mapping_not_found");
       }
       const document = await deps.documents.getById(principal.orgId, documentId);
-      spaceIds.add(document.spaceId);
+      namespaceIds.add(document.namespaceId);
     }
-    for (const spaceId of spaceIds) {
+    for (const namespaceId of namespaceIds) {
       await deps.authorizer.require({
         principal,
         action: "read",
         resourceType: "space",
-        resourceId: spaceId,
-        spaceId,
+        resourceId: namespaceId,
+        namespaceId,
       });
     }
 
@@ -224,7 +229,7 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
     const session = await deps.chat.createSession({
       orgId: principal.orgId,
       userId: principal.userId,
-      spaceIds: [...spaceIds],
+      namespaceIds: [...namespaceIds],
       mode: "forest",
       ...(name === undefined ? {} : { title: name }),
     });

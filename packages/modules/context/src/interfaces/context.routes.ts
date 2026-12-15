@@ -5,12 +5,12 @@ import {
 } from "@corekg/contracts";
 import { AppError, getRequestContext, type AppServer } from "@corekg/framework";
 import type { ContextService } from "../application/context-service.js";
-import type { ContextAuthenticator, SpaceDirectoryLike } from "./excel.routes.js";
+import type { ContextAuthenticator, NamespaceDirectoryLike } from "./excel.routes.js";
 
 export interface ContextRouteDeps {
   service: ContextService;
   authenticator: ContextAuthenticator;
-  spaces: SpaceDirectoryLike;
+  spaces: NamespaceDirectoryLike;
 }
 
 export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): void {
@@ -27,10 +27,13 @@ export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): v
       throw new AppError("unauthenticated", 401, "unauthenticated");
     }
     const body = parsed.data;
-    const spaceIds = await deps.spaces.resolve(principal.orgId, body.space_public_ids);
+    const namespaceIds = await deps.spaces.resolve(
+      principal.orgId,
+      body.namespace_ids ?? body.space_public_ids ?? [],
+    );
     const resolved = await deps.service.resolve({
       orgId: principal.orgId,
-      spaceIds,
+      namespaceIds,
       subject: { type: principal.kind, id: subjectId },
       task: {
         type: body.task.type,
@@ -44,23 +47,27 @@ export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): v
 
     const publicIds = await deps.spaces.publicIds(
       principal.orgId,
-      [...new Set(resolved.items.map((item) => item.spaceId))],
+      [...new Set(resolved.items.map((item) => item.namespaceId))],
     );
-    const items: ContextItemResponse[] = resolved.items.map((item) => ({
-      type: "passage",
-      ref_public_id: item.passagePublicId,
-      space_public_id: publicIds.get(item.spaceId) ?? "",
-      document_public_id: item.documentPublicId,
-      document_version_public_id: item.documentVersionPublicId,
-      content: item.content,
-      score: item.score,
-      evidence: item.evidence.map((evidence) => ({
-        public_id: evidence.publicId,
-        type: evidence.type,
-        page: evidence.page,
-        block_id: evidence.blockId,
-      })),
-    }));
+    const items: ContextItemResponse[] = resolved.items.map((item) => {
+      const namespacePublicId = publicIds.get(item.namespaceId) ?? "";
+      return {
+        type: "passage",
+        ref_public_id: item.passagePublicId,
+        namespace_id: namespacePublicId,
+        space_public_id: namespacePublicId,
+        document_public_id: item.documentPublicId,
+        document_version_public_id: item.documentVersionPublicId,
+        content: item.content,
+        score: item.score,
+        evidence: item.evidence.map((evidence) => ({
+          public_id: evidence.publicId,
+          type: evidence.type,
+          page: evidence.page,
+          block_id: evidence.blockId,
+        })),
+      };
+    });
     const response: ContextResolveResponse = {
       items,
       total_tokens: resolved.totalTokens,

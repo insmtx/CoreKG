@@ -3,15 +3,15 @@ import type { Id } from "@corekg/shared";
 export type GraphStatus = "draft" | "active" | "archived";
 
 /**
- * A graph view over one space. Entities and relations live in `spaceId`; the
+ * A graph view over one namespace. Entities and relations live in `namespaceId`; the
  * customer ontology in `ontologyId` holds the graph's tags and edge types.
  */
 export interface KnowledgeGraph {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
-  spacePublicId: string;
+  namespaceId: Id;
+  namespacePublicId: string;
   ontologyId: Id;
   ontologyPublicId: string;
   ontologyVersion: number;

@@ -10,8 +10,8 @@ function graph(patch: Partial<KnowledgeGraph> = {}): KnowledgeGraph {
     id: 1,
     publicId: "g00000000001",
     orgId: 1,
-    spaceId: 2,
-    spacePublicId: "s00000000001",
+    namespaceId: 2,
+    namespacePublicId: "n00000000001",
     ontologyId: 3,
     ontologyPublicId: "o00000000001",
     ontologyVersion: 1,
@@ -53,18 +53,18 @@ function setup(existing?: KnowledgeGraph) {
     },
   } as unknown as OntologyRepository;
 
-  const spaces = {
+  const namespaces = {
     async create() {
-      order.push("space");
-      return { id: 2, publicId: "s00000000001" };
+      order.push("namespace");
+      return { id: 2, publicId: "n00000000001" };
     },
     async archive() {
-      order.push("archive-space");
+      order.push("archive-namespace");
     },
   };
 
   const transactions: GraphTransactions = {
-    run: (fn) => fn({ graphs: scopeGraphs, spaces, ontologies }),
+    run: (fn) => fn({ graphs: scopeGraphs, namespaces, ontologies }),
   };
 
   const service = new GraphService(scopeGraphs, transactions);
@@ -72,17 +72,16 @@ function setup(existing?: KnowledgeGraph) {
 }
 
 describe("GraphService.create", () => {
-  it("creates space, ontology and graph in order", async () => {
+  it("creates namespace, ontology and graph in order", async () => {
     const { service, order } = setup();
     const created = await service.create({
       orgId: 1,
-      workspacePublicId: "w00000000001",
       name: "demo",
       description: "",
       createdBy: 9,
       template: undefined,
     });
-    expect(order).toEqual(["space", "ontology", "graph"]);
+    expect(order).toEqual(["namespace", "ontology", "graph"]);
     expect(created.name).toBe("demo");
   });
 
@@ -91,7 +90,6 @@ describe("GraphService.create", () => {
     await expect(
       service.create({
         orgId: 1,
-        workspacePublicId: "w00000000001",
         name: "demo",
         description: "",
         createdBy: 9,
@@ -103,9 +101,9 @@ describe("GraphService.create", () => {
 });
 
 describe("GraphService.archive", () => {
-  it("archives the graph and its space", async () => {
+  it("archives the graph and its namespace", async () => {
     const { service, order } = setup(graph({ status: "active" }));
     await service.archive(1, "g00000000001");
-    expect(order).toEqual(["archive-space"]);
+    expect(order).toEqual(["archive-namespace"]);
   });
 });

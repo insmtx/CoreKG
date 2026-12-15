@@ -12,7 +12,7 @@ export interface Fact {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   subjectId: Id;
   /** Public id of the subject entity, resolved by the repository. */
   subjectPublicId: string;

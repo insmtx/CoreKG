@@ -17,7 +17,7 @@ export interface ResolutionCandidateView {
 export interface ResolutionCandidateRecord {
   id: Id;
   publicId: string;
-  spaceId: Id;
+  namespaceId: Id;
   entityA: Id;
   entityB: Id;
   status: CandidateStatus;
@@ -31,7 +31,7 @@ export interface EntityNameHit {
 
 export interface MergeAudit {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   canonicalId: Id;
   mergedId: Id;
   mergedBy: Id;
@@ -40,7 +40,7 @@ export interface MergeAudit {
 
 export interface SplitAudit {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   sourceEntityId: Id;
   splitIds: Id[];
   operator: Id;
@@ -49,10 +49,10 @@ export interface SplitAudit {
 
 /** A transaction-bound repository. Repositories never open transactions themselves. */
 export interface ResolutionRepository {
-  listCandidates(input: { orgId: Id; spaceId: Id; limit: number }): Promise<ResolutionCandidateView[]>;
+  listCandidates(input: { orgId: Id; namespaceId: Id; limit: number }): Promise<ResolutionCandidateView[]>;
   findCandidate(orgId: Id, publicId: string): Promise<ResolutionCandidateRecord | undefined>;
   /** Live/merged pairs with the same normalized name and class; returns rows inserted. */
-  generateCandidates(orgId: Id, spaceId: Id): Promise<number>;
+  generateCandidates(orgId: Id, namespaceId: Id): Promise<number>;
   markCandidate(candidateId: Id, status: CandidateStatus): Promise<void>;
   /** Optimistic: fails when the row's version moved or it is already merged. */
   setMergedInto(input: {
@@ -64,7 +64,7 @@ export interface ResolutionRepository {
   insertMerge(audit: MergeAudit): Promise<void>;
   insertSplit(audit: SplitAudit): Promise<void>;
   findByName(input: {
-    spaceId: Id;
+    namespaceId: Id;
     classId: Id;
     normalizedName: string;
   }): Promise<EntityNameHit[]>;

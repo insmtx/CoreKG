@@ -54,6 +54,7 @@ export type {
   ChatAuthenticator,
   ChatPrincipal,
   ChatRouteDeps,
+  NamespaceDirectoryLike,
   SpaceDirectoryLike,
 } from "./interfaces/chat.routes.js";
 export type {

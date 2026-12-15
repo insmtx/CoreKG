@@ -11,12 +11,12 @@ import {
   registerExcelQaRoutes,
   type AuthorizerLike,
   type ContextAuthenticator,
-  type SpaceDirectoryLike,
+  type NamespaceDirectoryLike,
 } from "./interfaces/excel.routes.js";
 
 export interface ContextModuleDeps {
   authenticator: ContextAuthenticator | ((db: Db) => ContextAuthenticator);
-  spaces: SpaceDirectoryLike | ((db: Db) => SpaceDirectoryLike);
+  spaces: NamespaceDirectoryLike | ((db: Db) => NamespaceDirectoryLike);
   authorizer: AuthorizerLike | ((db: Db) => AuthorizerLike);
   /** Adapt the model gateway's `qa` scene with `createModelChatPort`. */
   gateway: ExcelChatPort | ((db: Db) => ExcelChatPort);

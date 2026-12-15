@@ -24,7 +24,7 @@ export interface ChatServiceDeps {
 export interface CreateSessionInput {
   orgId: number;
   userId: number;
-  spaceIds: number[];
+  namespaceIds: number[];
   mode: ChatMode;
   title?: string;
   projectId?: number | null;
@@ -52,7 +52,7 @@ export interface AnswerOnceInput {
   /** A user id or an api key id, matching `subject.type`. */
   subjectId: number;
   subjectType: "user" | "api_key";
-  spaceIds: number[];
+  namespaceIds: number[];
   question: string;
   mode?: ChatMode;
   sheets?: ExcelSheetRef[];
@@ -81,7 +81,7 @@ interface StartedAsk {
   mode: ChatMode;
   answerInput: {
     orgId: number;
-    spaceIds: number[];
+    namespaceIds: number[];
     subject: { type: "user" | "api_key"; id: number };
     question: string;
   };
@@ -91,13 +91,13 @@ export class ChatService {
   constructor(private readonly deps: ChatServiceDeps) {}
 
   async createSession(input: CreateSessionInput): Promise<ChatSession> {
-    if (input.spaceIds.length === 0) {
-      throw new AppError("invalid_argument", 400, "space_ids_required");
+    if (input.namespaceIds.length === 0) {
+      throw new AppError("invalid_argument", 400, "namespace_ids_required");
     }
     return this.deps.repository.createSession({
       orgId: input.orgId,
       userId: input.userId,
-      spaceIds: input.spaceIds,
+      namespaceIds: input.namespaceIds,
       mode: input.mode,
       title: input.title ?? "",
       ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
@@ -253,7 +253,7 @@ export class ChatService {
       mode,
       answerInput: {
         orgId: input.orgId,
-        spaceIds: session.spaceIds,
+        namespaceIds: session.namespaceIds,
         subject: { type: "user", id: input.userId },
         question: input.question,
       },
@@ -271,7 +271,7 @@ export class ChatService {
       input.mode ?? "forest",
       {
         orgId: input.orgId,
-        spaceIds: input.spaceIds,
+        namespaceIds: input.namespaceIds,
         subject: { type: input.subjectType, id: input.subjectId },
         question: input.question,
       },
@@ -293,7 +293,7 @@ export class ChatService {
     }
     const answerInput = {
       orgId: input.orgId,
-      spaceIds: input.spaceIds,
+      namespaceIds: input.namespaceIds,
       subject: { type: input.subjectType, id: input.subjectId },
       question: input.question,
     };

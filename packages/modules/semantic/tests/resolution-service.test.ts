@@ -14,7 +14,7 @@ function entity(id: number, mergedInto: number | null): Entity {
     id,
     publicId: `ent${id}`,
     orgId: 1,
-    spaceId: 2,
+    namespaceId: 2,
     classId: 10,
     className: "Person",
     canonicalName: `e${id}`,
@@ -70,7 +70,7 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
 const candidate: ResolutionCandidateRecord = {
   id: 100,
   publicId: "res1",
-  spaceId: 2,
+  namespaceId: 2,
   entityA: 2,
   entityB: 3,
   status: "proposed",

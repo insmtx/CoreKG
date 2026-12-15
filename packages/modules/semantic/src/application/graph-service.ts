@@ -10,7 +10,6 @@ import type { OntologyRepository, Page } from "./ports.js";
 
 export interface CreateGraphInput {
   orgId: Id;
-  workspacePublicId: string;
   name: string;
   description: string;
   createdBy: Id;
@@ -23,31 +22,29 @@ export class GraphService {
     private readonly transactions: GraphTransactions,
   ) {}
 
-  /** One transaction: space, customer ontology, template and graph row. */
+  /** One transaction: namespace, customer ontology, template and graph row. */
   create(input: CreateGraphInput): Promise<KnowledgeGraph> {
-    return this.transactions.run(async ({ graphs, spaces, ontologies }) => {
+    return this.transactions.run(async ({ graphs, namespaces, ontologies }) => {
       const duplicate = await graphs.findByOrgName(input.orgId, input.name);
       if (duplicate !== undefined) {
         throw new AppError("conflict", 409, "graph name already exists");
       }
-      const space = await spaces.create({
+      const namespace = await namespaces.create({
         orgId: input.orgId,
-        workspacePublicId: input.workspacePublicId,
         name: input.name,
-        type: "graph",
         createdBy: input.createdBy,
         ...(input.description === "" ? {} : { description: input.description }),
       });
       const ontology = await ontologies.insertCustomerOntology({
         orgId: input.orgId,
-        name: `graph:${space.publicId}`,
+        name: `graph:${namespace.publicId}`,
       });
       if (input.template !== undefined) {
         await applyTemplate(ontologies, ontology.id, input.template);
       }
       return graphs.insert({
         orgId: input.orgId,
-        spaceId: space.id,
+        namespaceId: namespace.id,
         ontologyId: ontology.id,
         name: input.name,
         description: input.description,
@@ -62,15 +59,13 @@ export class GraphService {
 
   list(input: {
     orgId: Id;
-    spaceIds: Id[];
-    workspacePublicId: string | undefined;
+    namespaceIds: Id[];
     cursor: string | undefined;
     limit: number;
   }): Promise<Page<KnowledgeGraph>> {
     return this.graphs.list({
       orgId: input.orgId,
-      spaceIds: input.spaceIds,
-      workspacePublicId: input.workspacePublicId,
+      namespaceIds: input.namespaceIds,
       cursor: input.cursor,
       limit: clampLimit(input.limit),
     });
@@ -102,9 +97,9 @@ export class GraphService {
     });
   }
 
-  /** Archiving hides the graph and its space; documents and knowledge stay. */
+  /** Archiving hides the graph and its namespace; documents and knowledge stay. */
   archive(orgId: Id, publicId: string): Promise<void> {
-    return this.transactions.run(async ({ graphs, spaces }) => {
+    return this.transactions.run(async ({ graphs, namespaces }) => {
       const graph = await requireGraph(graphs, orgId, publicId);
       if (graph.status === "archived") {
         return;
@@ -116,7 +111,7 @@ export class GraphService {
         description: undefined,
         status: "archived",
       });
-      await spaces.archive({ orgId, spaceId: graph.spaceId });
+      await namespaces.archive({ orgId, namespaceId: graph.namespaceId });
     });
   }
 }

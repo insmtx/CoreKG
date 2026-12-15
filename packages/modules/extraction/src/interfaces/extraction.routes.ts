@@ -26,7 +26,7 @@ export interface ExtractionAuthorizer {
     action: AclAction;
     resourceType: ResourceType;
     resourceId: number;
-    spaceId: number;
+    namespaceId: number;
   }): Promise<void>;
 }
 
@@ -40,24 +40,22 @@ export interface ExtractionRouteDeps {
 export function registerExtractionRoutes(app: AppServer, deps: ExtractionRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
 
-  const loadGraphSpace = async (request: FastifyRequest, action: AclAction) => {
+  const loadGraphNamespace = async (request: FastifyRequest, action: AclAction) => {
     const caller = principalOf(request);
     const graph = await deps.directory.find(caller.orgId, pathParam(request.params, "id"));
     if (graph === undefined) {
       throw new AppError("not_found", 404, "graph not found");
     }
-    await deps.authorizer.require({
-      principal: caller,
-      action,
-      resourceType: "space",
-      resourceId: graph.spaceId,
-      spaceId: graph.spaceId,
-    });
+    const namespaceId = graph.namespaceId ?? graph.spaceId;
+    if (namespaceId === undefined || namespaceId <= 0) {
+      throw new AppError("internal_error", 500, "graph namespace missing");
+    }
+    await requireNamespace(deps, caller, namespaceId, action);
     return graph;
   };
 
   app.post("/v3/graphs/:id/extractions", { preHandler: authenticate }, async (request) => {
-    await loadGraphSpace(request, "write");
+    await loadGraphNamespace(request, "write");
     const caller = principalOf(request);
     const body = readTriggerBody(request.body);
     const runs = await deps.service.trigger(caller.orgId, pathParam(request.params, "id"), {
@@ -68,7 +66,7 @@ export function registerExtractionRoutes(app: AppServer, deps: ExtractionRouteDe
   });
 
   app.get("/v3/graphs/:id/extractions", { preHandler: authenticate }, async (request) => {
-    await loadGraphSpace(request, "read");
+    await loadGraphNamespace(request, "read");
     const caller = principalOf(request);
     const runs = await deps.service.list(
       caller.orgId,
@@ -81,31 +79,31 @@ export function registerExtractionRoutes(app: AppServer, deps: ExtractionRouteDe
   app.get("/v3/extractions/:id", { preHandler: authenticate }, async (request) => {
     const caller = principalOf(request);
     const run = await deps.service.get(caller.orgId, pathParam(request.params, "id"));
-    await requireSpace(deps, caller, run.spaceId, "read");
+    await requireNamespace(deps, caller, run.namespaceId, "read");
     return runResponse(run);
   });
 
   app.get("/v3/extractions/:id/candidates", { preHandler: authenticate }, async (request) => {
     const caller = principalOf(request);
     const run = await deps.service.get(caller.orgId, pathParam(request.params, "id"));
-    await requireSpace(deps, caller, run.spaceId, "read");
+    await requireNamespace(deps, caller, run.namespaceId, "read");
     const candidates = await deps.service.candidates(caller.orgId, run.publicId);
     return { items: candidates.map(candidateResponse) };
   });
 }
 
-async function requireSpace(
+async function requireNamespace(
   deps: ExtractionRouteDeps,
   caller: ExtractionCaller,
-  spaceId: number,
+  namespaceId: number,
   action: AclAction,
 ): Promise<void> {
   await deps.authorizer.require({
     principal: caller,
     action,
     resourceType: "space",
-    resourceId: spaceId,
-    spaceId,
+    resourceId: namespaceId,
+    namespaceId,
   });
 }
 

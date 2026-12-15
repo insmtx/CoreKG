@@ -17,7 +17,7 @@ import type {
 interface CandidateRow {
   id: string;
   public_id: string;
-  space_id: string;
+  namespace_id: string;
   entity_a: string;
   entity_b: string;
   status: CandidateStatus;
@@ -33,7 +33,7 @@ export class PostgresResolutionRepository implements ResolutionRepository {
 
   async listCandidates(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     limit: number;
   }): Promise<ResolutionCandidateView[]> {
     const result = await sql<{
@@ -50,7 +50,7 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       join entities a on a.id = rc.entity_a
       join entities b on b.id = rc.entity_b
       where rc.org_id = ${input.orgId}
-        and rc.space_id = ${input.spaceId}
+        and coalesce(rc.namespace_id, rc.space_id) = ${input.namespaceId}
         and rc.status = 'proposed'
       order by rc.score desc, rc.id
       limit ${input.limit}
@@ -70,7 +70,8 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     publicId: string,
   ): Promise<ResolutionCandidateRecord | undefined> {
     const result = await sql<CandidateRow>`
-      select id, public_id, space_id, entity_a, entity_b, status
+      select id, public_id, coalesce(namespace_id, space_id) as namespace_id,
+             entity_a, entity_b, status
       from resolution_candidates
       where org_id = ${orgId} and public_id = ${publicId}
     `.execute(this.db);
@@ -79,24 +80,24 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     return {
       id: Number(row.id),
       publicId: row.public_id,
-      spaceId: Number(row.space_id),
+      namespaceId: Number(row.namespace_id),
       entityA: Number(row.entity_a),
       entityB: Number(row.entity_b),
       status: row.status,
     };
   }
 
-  async generateCandidates(orgId: Id, spaceId: Id): Promise<number> {
+  async generateCandidates(orgId: Id, namespaceId: Id): Promise<number> {
     const pairs = await sql<PairRow>`
       select a.id as entity_a, b.id as entity_b
       from entities a
       join entities b
-        on b.space_id = a.space_id
+        on coalesce(b.namespace_id, b.space_id) = coalesce(a.namespace_id, a.space_id)
        and b.class_id = a.class_id
        and b.normalized_name = a.normalized_name
        and a.id < b.id
       where a.org_id = ${orgId}
-        and a.space_id = ${spaceId}
+        and coalesce(a.namespace_id, a.space_id) = ${namespaceId}
         and (a.merged_into is null or b.merged_into is null)
     `.execute(this.db);
 
@@ -107,10 +108,10 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       // shortcut: single public_id attempt; revisit if ids ever collide in bulk.
       const result = await sql<{ id: string }>`
         insert into resolution_candidates (
-          public_id, org_id, space_id, entity_a, entity_b, score, method
+          public_id, org_id, space_id, namespace_id, entity_a, entity_b, score, method
         )
         values (
-          ${createId()}, ${orgId}, ${spaceId},
+          ${createId()}, ${orgId}, ${namespaceId}, ${namespaceId},
           ${Number(pair.entity_a)}, ${Number(pair.entity_b)}, 1.000, 'exact_name'
         )
         on conflict (space_id, entity_a, entity_b) do nothing
@@ -159,11 +160,11 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     await withPublicIdRetry(async (publicId) => {
       const result = await sql<{ id: string }>`
         insert into entity_merges (
-          public_id, org_id, space_id, canonical_id, merged_id, merged_by, reason
+          public_id, org_id, space_id, namespace_id, canonical_id, merged_id, merged_by, reason
         )
         values (
-          ${publicId}, ${audit.orgId}, ${audit.spaceId}, ${audit.canonicalId},
-          ${audit.mergedId}, ${audit.mergedBy}, ${audit.reason}
+          ${publicId}, ${audit.orgId}, ${audit.namespaceId}, ${audit.namespaceId},
+          ${audit.canonicalId}, ${audit.mergedId}, ${audit.mergedBy}, ${audit.reason}
         )
         on conflict (public_id) do nothing
         returning id
@@ -176,11 +177,12 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     await withPublicIdRetry(async (publicId) => {
       const result = await sql<{ id: string }>`
         insert into entity_splits (
-          public_id, org_id, space_id, source_entity_id, split_ids, operator, reason
+          public_id, org_id, space_id, namespace_id, source_entity_id, split_ids, operator, reason
         )
         values (
-          ${publicId}, ${audit.orgId}, ${audit.spaceId}, ${audit.sourceEntityId},
-          ${sql`${audit.splitIds}`}::bigint[], ${audit.operator}, ${audit.reason}
+          ${publicId}, ${audit.orgId}, ${audit.namespaceId}, ${audit.namespaceId},
+          ${audit.sourceEntityId}, ${sql`${audit.splitIds}`}::bigint[],
+          ${audit.operator}, ${audit.reason}
         )
         on conflict (public_id) do nothing
         returning id
@@ -190,14 +192,14 @@ export class PostgresResolutionRepository implements ResolutionRepository {
   }
 
   async findByName(input: {
-    spaceId: Id;
+    namespaceId: Id;
     classId: Id;
     normalizedName: string;
   }): Promise<EntityNameHit[]> {
     const result = await sql<{ id: string; version: number; merged_into: string | null }>`
       select id, version, merged_into
       from entities
-      where space_id = ${input.spaceId}
+      where coalesce(namespace_id, space_id) = ${input.namespaceId}
         and class_id = ${input.classId}
         and normalized_name = ${input.normalizedName}
       order by id

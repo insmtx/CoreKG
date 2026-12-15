@@ -30,7 +30,9 @@ export interface ConsumeQuotaInput {
 
 export interface NewApiCall {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
+  /** @deprecated use namespaceId */
+  spaceId?: Id;
   apiKeyId: Id;
   method: string;
   path: string;
@@ -46,7 +48,10 @@ export interface GatewayRepository {
   recordCall(input: NewApiCall): Promise<void>;
 }
 
-/** Maps a V2 numeric id to the V3 internal id, in either direction. */
+/**
+ * Maps a V2 numeric id to the V3 internal id, in either direction. V2 `forest`
+ * ids map to V3 namespace ids; other legacy types resolve their own targets.
+ */
 export interface LegacyMappingRepository {
   findLegacyId(legacyType: string, legacyId: string, orgId?: Id): Promise<Id | undefined>;
   findLegacyIdOf(legacyType: string, orgId: Id, newId: Id): Promise<string | undefined>;

@@ -3,12 +3,12 @@ import type { ResolutionService } from "../application/resolution-service.js";
 import {
   parseBody,
   queryLimit,
-  queryString,
-  requireSpace,
-  resolveSpace,
+  queryNamespacePublicId,
+  requireNamespace,
+  resolveNamespace,
   type Authenticator,
   type Authorizer,
-  type SpaceDirectory,
+  type NamespaceDirectory,
 } from "./http.js";
 import { decisionBody, splitBody } from "./schemas.js";
 
@@ -16,7 +16,7 @@ export interface ResolutionRouteDeps {
   resolutions: ResolutionService;
   authenticator: Authenticator;
   authorizer: Authorizer;
-  spaces: SpaceDirectory;
+  namespaceDirectory: NamespaceDirectory;
 }
 
 export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDeps): void {
@@ -25,16 +25,16 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
     { preHandler: deps.authenticator.authenticate },
     async (request) => {
       const caller = deps.authenticator.principalOf(request);
-      const spacePublicId = queryString(request, "space_id");
-      if (spacePublicId === undefined) {
-        throw new AppError("invalid_argument", 400, "space_id is required");
+      const namespacePublicId = queryNamespacePublicId(request);
+      if (namespacePublicId === undefined) {
+        throw new AppError("invalid_argument", 400, "namespace_id is required");
       }
-      const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
-      await requireSpace(deps.authorizer, caller, spaceId, "read");
+      const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
+      await requireNamespace(deps.authorizer, caller, namespaceId, "read");
       const limit = queryLimit(request);
       const items = await deps.resolutions.candidates({
         orgId: caller.orgId,
-        spaceId,
+        namespaceId,
         ...(limit === undefined ? {} : { limit }),
       });
       return {
@@ -58,8 +58,8 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
       const caller = deps.authenticator.principalOf(request);
       const body = parseBody(decisionBody, request.body);
       const { id } = request.params as { id: string };
-      const spaceId = await deps.resolutions.candidateSpace(caller.orgId, id);
-      await requireSpace(deps.authorizer, caller, spaceId, "write");
+      const namespaceId = await deps.resolutions.candidateNamespace(caller.orgId, id);
+      await requireNamespace(deps.authorizer, caller, namespaceId, "write");
       await deps.resolutions.merge({
         orgId: caller.orgId,
         candidatePublicId: id,
@@ -77,8 +77,8 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
       const caller = deps.authenticator.principalOf(request);
       const body = parseBody(decisionBody, request.body);
       const { id } = request.params as { id: string };
-      const spaceId = await deps.resolutions.candidateSpace(caller.orgId, id);
-      await requireSpace(deps.authorizer, caller, spaceId, "write");
+      const namespaceId = await deps.resolutions.candidateNamespace(caller.orgId, id);
+      await requireNamespace(deps.authorizer, caller, namespaceId, "write");
       await deps.resolutions.reject({
         orgId: caller.orgId,
         candidatePublicId: id,
@@ -96,8 +96,8 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
       const caller = deps.authenticator.principalOf(request);
       const body = parseBody(splitBody, request.body);
       const { id } = request.params as { id: string };
-      const spaceId = await deps.resolutions.entitySpace(caller.orgId, id);
-      await requireSpace(deps.authorizer, caller, spaceId, "write");
+      const namespaceId = await deps.resolutions.entityNamespace(caller.orgId, id);
+      await requireNamespace(deps.authorizer, caller, namespaceId, "write");
       await deps.resolutions.split({
         orgId: caller.orgId,
         sourcePublicId: id,

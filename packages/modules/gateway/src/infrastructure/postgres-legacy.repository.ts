@@ -2,6 +2,7 @@ import { sql } from "kysely";
 import type { Db } from "@corekg/framework";
 import type { LegacyMappingRepository } from "../application/ports.js";
 
+/** Legacy V2 forest ids resolve to V3 namespace ids through `id_mappings`. */
 export function createLegacyMappingRepository(db: Db): LegacyMappingRepository {
   return {
     async findLegacyId(legacyType, legacyId, orgId) {

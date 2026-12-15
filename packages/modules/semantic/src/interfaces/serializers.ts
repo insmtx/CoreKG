@@ -15,7 +15,7 @@ export function graphResponse(graph: KnowledgeGraph): Record<string, unknown> {
     name: graph.name,
     description: graph.description,
     status: graph.status,
-    space_id: graph.spacePublicId,
+    namespace_id: graph.namespacePublicId,
     ontology: { public_id: graph.ontologyPublicId, version: graph.ontologyVersion },
     created_at: graph.createdAt.toISOString(),
     updated_at: graph.updatedAt.toISOString(),

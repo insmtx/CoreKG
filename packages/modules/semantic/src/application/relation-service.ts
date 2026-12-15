@@ -6,7 +6,7 @@ import type { EntityRepository, OntologyPort, Page, RelationRepository } from ".
 
 export interface CreateRelationInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   subjectId: Id;
   /** Ontology relation name; resolved to an internal id when `relationTypeId` is absent. */
   relationType?: string;
@@ -50,8 +50,8 @@ export class RelationService {
     if (subject.orgId !== input.orgId || object.orgId !== input.orgId) {
       throw new AppError("not_found", 404, "entity not found");
     }
-    if (subject.spaceId !== input.spaceId || object.spaceId !== input.spaceId) {
-      throw new AppError("invalid_argument", 400, "entities must share the relation's space");
+    if (subject.namespaceId !== input.namespaceId || object.namespaceId !== input.namespaceId) {
+      throw new AppError("invalid_argument", 400, "entities must share the relation's namespace");
     }
 
     const relationTypeId =
@@ -75,7 +75,7 @@ export class RelationService {
 
     return this.repo.insert({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       subjectId: input.subjectId,
       relationTypeId,
       objectId: input.objectId,
@@ -91,7 +91,7 @@ export class RelationService {
 
   async update(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     publicId: string;
     relationTypeId?: Id;
     properties?: Record<string, unknown>;
@@ -99,7 +99,7 @@ export class RelationService {
     validTo?: Date | null;
   }): Promise<Relation> {
     const existing = await this.repo.findByPublicId(input.orgId, input.publicId);
-    if (existing === undefined || existing.spaceId !== input.spaceId) {
+    if (existing === undefined || existing.namespaceId !== input.namespaceId) {
       throw new AppError("not_found", 404, "relation not found");
     }
     const relationTypeId = input.relationTypeId ?? existing.relationTypeId;
@@ -139,7 +139,7 @@ export class RelationService {
 
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId?: Id;
     asOf?: Date;
     cursor?: string;
@@ -147,7 +147,7 @@ export class RelationService {
   }): Promise<Page<Relation>> {
     return this.repo.list({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       subjectId: input.subjectId,
       asOf: input.asOf,
       cursor: input.cursor,

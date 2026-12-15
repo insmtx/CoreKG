@@ -67,6 +67,22 @@ describe("OpenAI compatible completions", () => {
     await app.close();
   });
 
+  it("accepts namespace_ids for a scoped ask", async () => {
+    const app = appWith();
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/chat/completions",
+      headers: { authorization: "Bearer good" },
+      payload: {
+        messages: [{ role: "user", content: "退货政策？" }],
+        namespace_ids: ["Ss1"],
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().references).toHaveLength(1);
+    await app.close();
+  });
+
   it("falls back to direct when no space is given", async () => {
     const model = new FakeChatModel();
     const app = appWith(model);

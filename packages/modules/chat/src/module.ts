@@ -8,7 +8,7 @@ import {
   registerChatRoutes,
   type AuthorizerLike,
   type ChatAuthenticator,
-  type SpaceDirectoryLike,
+  type NamespaceDirectoryLike,
 } from "./interfaces/chat.routes.js";
 import { registerOpenAiRoutes } from "./interfaces/openai.routes.js";
 
@@ -18,7 +18,7 @@ export interface ChatModuleDeps {
   gateway: Resolvable<ChatModelPort>;
   context: Resolvable<ContextPort>;
   authenticator: Resolvable<ChatAuthenticator>;
-  spaces: Resolvable<SpaceDirectoryLike>;
+  spaces: Resolvable<NamespaceDirectoryLike>;
   authorizer: Resolvable<AuthorizerLike>;
   excel: Resolvable<{ tables: ExcelQueryPort; service: ExcelQaService }>;
   /** Lets the backend hand the service to an adapter without a second assembly. */

@@ -29,7 +29,7 @@ export interface GraphSubgraph {
 
 export interface NodeListInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   q: string | undefined;
   tagId: Id | undefined;
   cursor: string | undefined;
@@ -38,7 +38,7 @@ export interface NodeListInput {
 
 export interface RelationListInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   subject: string | undefined;
   object: string | undefined;
   typeId: Id | undefined;
@@ -49,7 +49,7 @@ export interface RelationListInput {
 
 export interface NeighborInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   nodeId: Id;
   depth: number;
   direction: GraphDirection;
@@ -62,18 +62,18 @@ export interface NeighborInput {
 /** Read side of the graph. Every query filters by space and published status in SQL. */
 export interface GraphQueryRepository {
   listNodes(input: NodeListInput): Promise<Page<Entity>>;
-  findNode(orgId: Id, spaceId: Id, publicId: string): Promise<Entity | undefined>;
+  findNode(orgId: Id, namespaceId: Id, publicId: string): Promise<Entity | undefined>;
   listRelations(input: RelationListInput): Promise<Page<Relation>>;
   relationsForNode(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     entityId: Id;
     asOf: Date | null;
   }): Promise<{ outgoing: Relation[]; incoming: Relation[] }>;
   neighbors(input: NeighborInput): Promise<GraphSubgraph>;
   evidenceFor(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     targets: Array<{ type: "entity" | "relation"; id: Id }>;
   }): Promise<GraphEvidenceView[]>;
 }

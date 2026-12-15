@@ -2,15 +2,17 @@ import { AppError, type AppServer } from "@corekg/framework";
 import type { EntityService } from "../application/entity-service.js";
 import type { FactService } from "../application/fact-service.js";
 import {
+  bodyNamespaceId,
   parseBody,
   queryDate,
   queryLimit,
+  queryNamespacePublicId,
   queryString,
-  requireSpace,
-  resolveSpace,
+  requireNamespace,
+  resolveNamespace,
   type Authenticator,
   type Authorizer,
-  type SpaceDirectory,
+  type NamespaceDirectory,
 } from "./http.js";
 import { createFactBody } from "./schemas.js";
 import { factConflictResponse, factResponse } from "./serializers.js";
@@ -20,18 +22,18 @@ export interface FactRouteDeps {
   entities: EntityService;
   authenticator: Authenticator;
   authorizer: Authorizer;
-  spaces: SpaceDirectory;
+  namespaceDirectory: NamespaceDirectory;
 }
 
 export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
   app.get("/v3/facts/conflicts", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const caller = deps.authenticator.principalOf(request);
-    const spacePublicId = queryString(request, "space_id");
-    if (spacePublicId === undefined) {
-      throw new AppError("invalid_argument", 400, "space_id is required");
+    const namespacePublicId = queryNamespacePublicId(request);
+    if (namespacePublicId === undefined) {
+      throw new AppError("invalid_argument", 400, "namespace_id is required");
     }
-    const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
-    await requireSpace(deps.authorizer, caller, spaceId, "read");
+    const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
+    await requireNamespace(deps.authorizer, caller, namespaceId, "read");
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined
@@ -40,7 +42,7 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
     const limit = queryLimit(request);
     const conflicts = await deps.facts.conflicts({
       orgId: caller.orgId,
-      spaceId,
+      namespaceId,
       ...(subjectId === undefined ? {} : { subjectId }),
       ...(limit === undefined ? {} : { limit }),
     });
@@ -50,12 +52,16 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
   app.post("/v3/facts", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const body = parseBody(createFactBody, request.body);
     const caller = deps.authenticator.principalOf(request);
-    const spaceId = await resolveSpace(deps.spaces, caller.orgId, body.space_id);
-    await requireSpace(deps.authorizer, caller, spaceId, "write");
+    const namespaceId = await resolveNamespace(
+      deps.namespaceDirectory,
+      caller.orgId,
+      bodyNamespaceId(body),
+    );
+    await requireNamespace(deps.authorizer, caller, namespaceId, "write");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const fact = await deps.facts.create({
       orgId: caller.orgId,
-      spaceId,
+      namespaceId,
       subjectId: subject.id,
       predicate: body.predicate,
       value: body.value,
@@ -70,12 +76,12 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
 
   app.get("/v3/facts", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const caller = deps.authenticator.principalOf(request);
-    const spacePublicId = queryString(request, "space_id");
-    if (spacePublicId === undefined) {
-      throw new AppError("invalid_argument", 400, "space_id is required");
+    const namespacePublicId = queryNamespacePublicId(request);
+    if (namespacePublicId === undefined) {
+      throw new AppError("invalid_argument", 400, "namespace_id is required");
     }
-    const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
-    await requireSpace(deps.authorizer, caller, spaceId, "read");
+    const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
+    await requireNamespace(deps.authorizer, caller, namespaceId, "read");
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined
@@ -87,7 +93,7 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
     const limit = queryLimit(request);
     const page = await deps.facts.list({
       orgId: caller.orgId,
-      spaceId,
+      namespaceId,
       ...(subjectId === undefined ? {} : { subjectId }),
       ...(predicate === undefined ? {} : { predicate }),
       ...(asOf === undefined ? {} : { asOf }),

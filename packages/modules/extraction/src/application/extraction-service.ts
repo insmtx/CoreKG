@@ -3,7 +3,7 @@ import type { Id } from "@corekg/shared";
 import type { Candidate, ExtractionRun } from "../domain/extraction.js";
 import type { ExtractionEnqueuer } from "./extraction-enqueuer.js";
 import { PIPELINE_VERSION, PROMPT_VERSION } from "./extraction-enqueuer.js";
-import type { ExtractionRepository, GraphDirectory } from "./ports.js";
+import type { ExtractionGraph, ExtractionRepository, GraphDirectory } from "./ports.js";
 
 export class ExtractionService {
   constructor(
@@ -22,16 +22,17 @@ export class ExtractionService {
     if (graph === undefined) {
       throw new AppError("not_found", 404, "graph not found");
     }
+    const namespaceId = graphNamespaceId(graph);
     const targets = await this.repository.resolveVersionTargets({
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId,
       documentPublicIds: input.documentIds,
     });
     const runs: ExtractionRun[] = [];
     for (const target of targets) {
       const { run, created } = await this.repository.createRun({
         orgId,
-        spaceId: graph.spaceId,
+        namespaceId,
         graphId: graph.id,
         documentId: target.documentId,
         documentVersionId: target.versionId,
@@ -52,14 +53,18 @@ export class ExtractionService {
     return runs;
   }
 
-  /** Auto-trigger from `passage.created`: only the graph owning that space is targeted. */
+  /** Auto-trigger from `passage.created`: only the graph owning that namespace is targeted. */
   async triggerVersion(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     versionId: Id;
     createdBy?: Id;
   }): Promise<ExtractionRun | undefined> {
-    const graph = await this.directory.findBySpace(input.orgId, input.spaceId);
+    const graph = await findGraphByNamespace(
+      this.directory,
+      input.orgId,
+      input.namespaceId,
+    );
     if (graph === undefined) {
       return undefined;
     }
@@ -69,7 +74,7 @@ export class ExtractionService {
     }
     const { run, created } = await this.repository.createRun({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       graphId: graph.id,
       documentId: target.documentId,
       documentVersionId: target.versionId,
@@ -108,4 +113,26 @@ export class ExtractionService {
     const run = await this.get(orgId, publicId);
     return this.repository.listCandidates(run.id);
   }
+}
+
+function graphNamespaceId(graph: { namespaceId?: Id; spaceId?: Id }): Id {
+  const namespaceId = graph.namespaceId ?? graph.spaceId;
+  if (namespaceId === undefined || namespaceId <= 0) {
+    throw new AppError("internal_error", 500, "graph namespace missing");
+  }
+  return namespaceId;
+}
+
+async function findGraphByNamespace(
+  directory: GraphDirectory,
+  orgId: Id,
+  namespaceId: Id,
+): Promise<ExtractionGraph | undefined> {
+  if (directory.findByNamespace !== undefined) {
+    return directory.findByNamespace(orgId, namespaceId);
+  }
+  if (directory.findBySpace !== undefined) {
+    return directory.findBySpace(orgId, namespaceId);
+  }
+  throw new Error("graph directory missing namespace lookup");
 }

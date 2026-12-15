@@ -49,17 +49,17 @@ export interface LexiconRepository {
 }
 
 export interface RetrievalAclPort {
-  filterSpaces(input: {
+  filterNamespaces(input: {
     subject: { orgId: number; type: "user" | "api_key"; id: number };
-    spaceIds: number[];
+    namespaceIds: number[];
   }): Promise<{
-    allowedSpaceIds: number[];
-    skippedSpaceIds: number[];
+    allowedNamespaceIds: number[];
+    skippedNamespaceIds: number[];
     deniedDocumentIds: number[];
   }>;
   canReadDocuments(input: {
     subject: { orgId: number; type: "user" | "api_key"; id: number };
-    documents: Array<{ documentId: number; spaceId: number }>;
+    documents: Array<{ documentId: number; namespaceId: number }>;
   }): Promise<Set<number>>;
 }
 
@@ -95,7 +95,7 @@ export interface QueryExpansionPort {
 /** Stored QA answers are retrieved by question match, not by passage. */
 export interface QaHit {
   publicId: string;
-  spaceId: number;
+  namespaceId: number;
   question: string;
   answer: string;
   createdAt: Date;
@@ -105,7 +105,7 @@ export interface QaHit {
 export interface QaSearchPort {
   search(input: {
     orgId: number;
-    spaceIds: number[];
+    namespaceIds: number[];
     query: string;
     limit: number;
   }): Promise<QaHit[]>;

@@ -6,7 +6,7 @@ import type { EntityRepository, FactConflict, FactRepository, Page } from "./por
 
 export interface CreateFactInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   subjectId: Id;
   predicate: string;
   value: FactValue;
@@ -34,14 +34,14 @@ export class FactService {
     if (
       subject === undefined ||
       subject.orgId !== input.orgId ||
-      subject.spaceId !== input.spaceId
+      subject.namespaceId !== input.namespaceId
     ) {
       throw new AppError("not_found", 404, "entity not found");
     }
 
     return this.repo.insert({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       subjectId: input.subjectId,
       predicate: input.predicate,
       value: input.value,
@@ -58,7 +58,7 @@ export class FactService {
 
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId?: Id;
     predicate?: string;
     asOf?: Date;
@@ -67,7 +67,7 @@ export class FactService {
   }): Promise<Page<Fact>> {
     return this.repo.list({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       subjectId: input.subjectId,
       predicate: input.predicate,
       asOf: input.asOf,
@@ -78,13 +78,13 @@ export class FactService {
 
   conflicts(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId?: Id;
     limit?: number;
   }): Promise<FactConflict[]> {
     return this.repo.listConflicts({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       subjectId: input.subjectId,
       limit: clamp(input.limit),
     });

@@ -19,13 +19,18 @@ const authenticator: CurationAuthenticator = {
   authenticate: async () => undefined,
   principalOf: () => caller,
 };
-const authorizer: CurationAuthorizer = { require: async () => undefined };
+const authCalls: Array<Record<string, unknown>> = [];
+const authorizer: CurationAuthorizer = {
+  require: async (input) => {
+    authCalls.push({ ...input });
+  },
+};
 
 const candidate: ReviewCandidate = {
   id: 1,
   publicId: "cand1",
   orgId: 1,
-  spaceId: 2,
+  namespaceId: 2,
   targetType: "relation",
   payload: { subject_name: "Alice" },
   confidence: 0.8,
@@ -60,7 +65,7 @@ function setup() {
   };
   const service = new CurationService(
     store,
-    { find: async () => ({ id: 5, orgId: 1, spaceId: 2, ontologyId: 4, status: "active" }) },
+    { find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }) },
     writer,
     repository,
   );
@@ -74,7 +79,7 @@ function setup() {
   registerCurationRoutes(app, {
     service,
     directory: {
-      find: async () => ({ id: 5, orgId: 1, spaceId: 2, ontologyId: 4, status: "active" }),
+      find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }),
     },
     authenticator,
     authorizer,
@@ -97,6 +102,12 @@ describe("curation review routes", () => {
       limit: 120,
     });
     const body = response.json();
+    expect(body.items[0].namespace_id).toBe(2);
+    expect(authCalls.at(-1)).toMatchObject({
+      resourceType: "space",
+      resourceId: 2,
+      namespaceId: 2,
+    });
     expect(body.items[0].evidence).toEqual([
       { public_id: "ev1", content: "Alice works at Acme", page: 2, document_id: "doc1" },
     ]);
@@ -146,4 +157,45 @@ describe("curation review routes", () => {
     });
     await app.close();
   });
-});
+
+  it("falls back to a legacy graph spaceId for authorization and responses", async () => {
+    const { app } = setup();
+    const directory = {
+      find: async () => ({ id: 5, orgId: 1, spaceId: 2, ontologyId: 4, status: "active" }),
+    };
+    // Re-registering on a fresh app keeps the legacy-shaped directory isolated.
+    const legacyApp = createServer({
+      service: "curation-legacy-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    const listInputs: Parameters<CandidateStore["list"]>[0][] = [];
+    const service = new CurationService(
+      {
+        list: async (input) => {
+          listInputs.push(input);
+          return [candidate];
+        },
+        find: async () => candidate,
+        setStatus: async () => undefined,
+      },
+      directory,
+      { publish: async () => ({ status: "unsupported", reason: "unused" }), deprecate: async () => undefined },
+      { decide: async () => undefined, insertPublishRecord: async () => undefined, listPublishRecords: async () => [] },
+    );
+    registerCurationRoutes(legacyApp, {
+      service,
+      directory,
+      authenticator,
+      authorizer,
+    });
+    const response = await legacyApp.inject({ method: "GET", url: "/v3/graphs/g1/reviews" });
+    expect(response.statusCode).toBe(200);
+    expect(listInputs[0]).toMatchObject({ namespaceId: 2 });
+    expect(authCalls.at(-1)).toMatchObject({ namespaceId: 2, resourceId: 2 });
+    await legacyApp.close();
+    await app.close();
+  });
+ });

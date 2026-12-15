@@ -40,10 +40,12 @@ export interface ChatAuthenticator {
   principalOf(request: FastifyRequest): ChatPrincipal;
 }
 
-export interface SpaceDirectoryLike {
+export interface NamespaceDirectoryLike {
   resolve(orgId: number, publicIds: string[]): Promise<number[]>;
   publicIds(orgId: number, ids: number[]): Promise<Map<number, string>>;
 }
+
+export type SpaceDirectoryLike = NamespaceDirectoryLike;
 
 export interface AuthorizerLike {
   require(input: {
@@ -51,7 +53,9 @@ export interface AuthorizerLike {
     action: AclAction;
     resourceType: ResourceType;
     resourceId: number;
-    spaceId: number;
+    namespaceId: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -59,7 +63,7 @@ export interface ChatRouteDeps {
   service: ChatService;
   repository: ChatRepository;
   authenticator: ChatAuthenticator;
-  spaces: SpaceDirectoryLike;
+  spaces: NamespaceDirectoryLike;
   authorizer: AuthorizerLike;
   tables: ExcelQueryPort;
 }
@@ -73,29 +77,32 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       throw new AppError("invalid_argument", 400, "invalid_request");
     }
     const principal = principalOf(request);
-    const spaceIds = await deps.spaces.resolve(
+    const namespaceIds = await deps.spaces.resolve(
       principal.orgId,
-      parsed.data.space_public_ids,
+      parsed.data.namespace_ids ?? parsed.data.space_public_ids ?? [],
     );
-    for (const spaceId of spaceIds) {
+    for (const namespaceId of namespaceIds) {
       await deps.authorizer.require({
         principal,
         action: "read",
         resourceType: "space",
-        resourceId: spaceId,
-        spaceId,
+        resourceId: namespaceId,
+        namespaceId,
       });
     }
     const project = await projectOf(deps, principal, parsed.data.project_public_id);
     const session = await deps.service.createSession({
       orgId: principal.orgId,
       userId: principal.userId,
-      spaceIds,
+      namespaceIds,
       mode: parsed.data.mode ?? "forest",
       ...(parsed.data.title === undefined ? {} : { title: parsed.data.title }),
       ...(project === undefined ? {} : { projectId: project.id }),
     });
-    return sessionResponse(session, await deps.spaces.publicIds(principal.orgId, spaceIds));
+    return sessionResponse(
+      session,
+      await deps.spaces.publicIds(principal.orgId, namespaceIds),
+    );
   });
 
   app.post(
@@ -160,7 +167,7 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
     });
     const publicIds = await deps.spaces.publicIds(
       principal.orgId,
-      [...new Set(sessions.flatMap((session) => session.spaceIds))],
+      [...new Set(sessions.flatMap((session) => session.namespaceIds))],
     );
     const response: ChatSessionListResponse = {
       items: sessions.map((session) => sessionResponse(session, publicIds)),
@@ -175,7 +182,7 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
     async (request) => {
       const principal = principalOf(request);
       const session = await ownedSession(deps, principal, paramOf(request, "sessionPublicId"));
-      const publicIds = await deps.spaces.publicIds(principal.orgId, session.spaceIds);
+      const publicIds = await deps.spaces.publicIds(principal.orgId, session.namespaceIds);
       return sessionResponse(session, publicIds);
     },
   );
@@ -196,7 +203,7 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       const updated = await deps.repository.findSession(principal.orgId, session.id);
       const publicIds = await deps.spaces.publicIds(
         principal.orgId,
-        updated?.spaceIds ?? session.spaceIds,
+        updated?.namespaceIds ?? session.namespaceIds,
       );
       return sessionResponse(updated ?? { ...session, title: parsed.data.title }, publicIds);
     },
@@ -275,15 +282,17 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       if (project === undefined) {
         throw new AppError("not_found", 404, "chat_project_not_found");
       }
-      const spaceIds = await deps.repository.projectSpaceIds(
+      const namespaceIds = await deps.repository.projectNamespaceIds(
         principal.orgId,
         principal.userId,
         project.id,
       );
-      const publicIds = await deps.spaces.publicIds(principal.orgId, spaceIds);
+      const publicIds = await deps.spaces.publicIds(principal.orgId, namespaceIds);
       return projectResponse(
         project,
-        spaceIds.map((spaceId) => publicIds.get(spaceId) ?? "").filter((id) => id !== ""),
+        namespaceIds
+          .map((namespaceId) => publicIds.get(namespaceId) ?? "")
+          .filter((id) => id !== ""),
       );
     },
   );
@@ -531,7 +540,7 @@ async function excelSheets(
     throw new AppError("not_found", 404, "sheet_not_found");
   }
   for (const sheet of sheets) {
-    if (!session.spaceIds.includes(sheet.spaceId)) {
+    if (!session.namespaceIds.includes(sheet.namespaceId)) {
       throw new AppError("not_found", 404, "sheet_not_found");
     }
     await deps.authorizer.require({
@@ -539,7 +548,7 @@ async function excelSheets(
       action: "read",
       resourceType: "document",
       resourceId: sheet.documentId,
-      spaceId: sheet.spaceId,
+      namespaceId: sheet.namespaceId,
     });
   }
   return sheets;
@@ -663,12 +672,13 @@ function referenceResponse(reference: ChatMessage["references"][number]): ChatRe
 
 function projectResponse(
   project: ChatProject,
-  spacePublicIds: string[],
+  namespacePublicIds: string[],
 ): ChatProjectResponse {
   return {
     public_id: project.publicId,
     name: project.name,
-    space_public_ids: spacePublicIds,
+    namespace_ids: namespacePublicIds,
+    space_public_ids: namespacePublicIds,
     created_at: project.createdAt.toISOString(),
     updated_at: project.updatedAt.toISOString(),
   };
@@ -708,10 +718,17 @@ async function projectFilter(
   return project?.id;
 }
 
-function sessionResponse(session: ChatSession, spacePublicIds: Map<number, string>): ChatSessionResponse {
+function sessionResponse(
+  session: ChatSession,
+  namespacePublicIds: Map<number, string>,
+): ChatSessionResponse {
+  const namespaceIds = session.namespaceIds.map(
+    (namespaceId) => namespacePublicIds.get(namespaceId) ?? "",
+  );
   return {
     public_id: session.publicId,
-    space_public_ids: session.spaceIds.map((spaceId) => spacePublicIds.get(spaceId) ?? ""),
+    namespace_ids: namespaceIds,
+    space_public_ids: namespaceIds,
     mode: session.mode,
     title: session.title,
     created_at: session.createdAt.toISOString(),

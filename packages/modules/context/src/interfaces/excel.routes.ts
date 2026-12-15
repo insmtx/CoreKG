@@ -17,10 +17,12 @@ export interface ContextAuthenticator {
   principalOf(request: FastifyRequest): ContextPrincipal;
 }
 
-export interface SpaceDirectoryLike {
+export interface NamespaceDirectoryLike {
   resolve(orgId: number, publicIds: string[]): Promise<number[]>;
   publicIds(orgId: number, ids: number[]): Promise<Map<number, string>>;
 }
+
+export type SpaceDirectoryLike = NamespaceDirectoryLike;
 
 export interface AuthorizerLike {
   require(input: {
@@ -28,7 +30,9 @@ export interface AuthorizerLike {
     action: AclAction;
     resourceType: ResourceType;
     resourceId: number;
-    spaceId: number;
+    namespaceId: number;
+    /** @deprecated use namespaceId */
+    spaceId?: number;
   }): Promise<void>;
 }
 
@@ -36,7 +40,7 @@ export interface ExcelRouteDeps {
   service: ExcelQaService;
   tables: ExcelQueryPort;
   authenticator: ContextAuthenticator;
-  spaces: SpaceDirectoryLike;
+  spaces: NamespaceDirectoryLike;
   authorizer: AuthorizerLike;
 }
 
@@ -66,9 +70,10 @@ export function registerExcelQaRoutes(app: AppServer, deps: ExcelRouteDeps): voi
   app.post("/v3/excel/ask", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const body = objectOf(request.body);
-    const spacePublicId = stringField(body, "space_id");
-    if (spacePublicId === undefined || spacePublicId === "") {
-      throw invalid("space_id_required");
+    const namespacePublicId =
+      stringField(body, "namespace_id") ?? stringField(body, "space_id");
+    if (namespacePublicId === undefined || namespacePublicId === "") {
+      throw invalid("namespace_id_required");
     }
     const question = stringField(body, "question");
     if (question === undefined || question.trim() === "") {
@@ -78,13 +83,16 @@ export function registerExcelQaRoutes(app: AppServer, deps: ExcelRouteDeps): voi
     if (sheetIds.length === 0) {
       throw invalid("sheet_ids_required");
     }
-    const [spaceId] = await deps.spaces.resolve(principal.orgId, [spacePublicId]);
+    const [namespaceId] = await deps.spaces.resolve(principal.orgId, [namespacePublicId]);
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
+    }
     await deps.authorizer.require({
       principal,
       action: "read",
       resourceType: "space",
-      resourceId: spaceId as number,
-      spaceId: spaceId as number,
+      resourceId: namespaceId,
+      namespaceId,
     });
 
     const sheets = await deps.tables.findSheets(principal.orgId, sheetIds);
@@ -92,15 +100,15 @@ export function registerExcelQaRoutes(app: AppServer, deps: ExcelRouteDeps): voi
       throw notFound();
     }
     for (const sheet of sheets) {
-      if (sheet.spaceId !== spaceId) {
-        throw new AppError("permission_denied", 403, "sheet_outside_space");
+      if (sheet.namespaceId !== namespaceId) {
+        throw new AppError("permission_denied", 403, "sheet_outside_namespace");
       }
       await deps.authorizer.require({
         principal,
         action: "read",
         resourceType: "document",
         resourceId: sheet.documentId,
-        spaceId: sheet.spaceId,
+        namespaceId: sheet.namespaceId,
       });
     }
     return deps.service.ask({ orgId: principal.orgId, sheets, question });

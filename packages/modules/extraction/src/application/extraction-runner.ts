@@ -15,7 +15,9 @@ import type {
 
 export interface PassageEvidenceInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
+  /** @deprecated use namespaceId */
+  spaceId?: Id;
   documentId: Id;
   documentVersionId: Id;
   passageId: Id;
@@ -143,7 +145,7 @@ export class ExtractionRunner {
     const passageIds = batch.map((passage) => passage.id);
     let map = await this.deps.repository.evidenceIdsForPassages({
       orgId: run.orgId,
-      spaceId: run.spaceId,
+      namespaceId: run.namespaceId,
       passageIds,
     });
     const missing = batch.filter((passage) => !map.has(passage.id));
@@ -151,7 +153,8 @@ export class ExtractionRunner {
       await this.deps.evidence.writePassages(
         missing.map((passage) => ({
           orgId: run.orgId,
-          spaceId: run.spaceId,
+          namespaceId: run.namespaceId,
+          spaceId: run.namespaceId,
           documentId: run.documentId,
           documentVersionId: run.documentVersionId,
           passageId: passage.id,
@@ -163,7 +166,7 @@ export class ExtractionRunner {
       );
       map = await this.deps.repository.evidenceIdsForPassages({
         orgId: run.orgId,
-        spaceId: run.spaceId,
+        namespaceId: run.namespaceId,
         passageIds,
       });
     }

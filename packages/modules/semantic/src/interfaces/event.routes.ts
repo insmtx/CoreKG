@@ -2,15 +2,17 @@ import { AppError, type AppServer } from "@corekg/framework";
 import type { EntityService } from "../application/entity-service.js";
 import type { EventService } from "../application/event-service.js";
 import {
+  bodyNamespaceId,
   parseBody,
   queryDate,
   queryLimit,
+  queryNamespacePublicId,
   queryString,
-  requireSpace,
-  resolveSpace,
+  requireNamespace,
+  resolveNamespace,
   type Authenticator,
   type Authorizer,
-  type SpaceDirectory,
+  type NamespaceDirectory,
 } from "./http.js";
 import { createEventBody } from "./schemas.js";
 import { eventResponse } from "./serializers.js";
@@ -20,19 +22,23 @@ export interface EventRouteDeps {
   entities: EntityService;
   authenticator: Authenticator;
   authorizer: Authorizer;
-  spaces: SpaceDirectory;
+  namespaceDirectory: NamespaceDirectory;
 }
 
 export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void {
   app.post("/v3/events", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const body = parseBody(createEventBody, request.body);
     const caller = deps.authenticator.principalOf(request);
-    const spaceId = await resolveSpace(deps.spaces, caller.orgId, body.space_id);
-    await requireSpace(deps.authorizer, caller, spaceId, "write");
+    const namespaceId = await resolveNamespace(
+      deps.namespaceDirectory,
+      caller.orgId,
+      bodyNamespaceId(body),
+    );
+    await requireNamespace(deps.authorizer, caller, namespaceId, "write");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const event = await deps.events.create({
       orgId: caller.orgId,
-      spaceId,
+      namespaceId,
       eventType: body.event_type,
       subjectId: subject.id,
       occurredAt: body.occurred_at,
@@ -46,12 +52,12 @@ export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void 
 
   app.get("/v3/events", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const caller = deps.authenticator.principalOf(request);
-    const spacePublicId = queryString(request, "space_id");
-    if (spacePublicId === undefined) {
-      throw new AppError("invalid_argument", 400, "space_id is required");
+    const namespacePublicId = queryNamespacePublicId(request);
+    if (namespacePublicId === undefined) {
+      throw new AppError("invalid_argument", 400, "namespace_id is required");
     }
-    const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
-    await requireSpace(deps.authorizer, caller, spaceId, "read");
+    const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
+    await requireNamespace(deps.authorizer, caller, namespaceId, "read");
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined
@@ -63,7 +69,7 @@ export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void 
     const limit = queryLimit(request);
     const page = await deps.events.list({
       orgId: caller.orgId,
-      spaceId,
+      namespaceId,
       ...(subjectId === undefined ? {} : { subjectId }),
       ...(from === undefined ? {} : { from }),
       ...(to === undefined ? {} : { to }),

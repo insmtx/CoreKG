@@ -6,7 +6,7 @@ export interface Relation {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   subjectId: Id;
   relationTypeId: Id;
   /** Denormalized names/public ids for API responses. */

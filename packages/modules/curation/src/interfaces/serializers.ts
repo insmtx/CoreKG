@@ -5,6 +5,7 @@ import type { ApproveResult } from "../application/curation-service.js";
 export function reviewCandidateResponse(candidate: ReviewCandidate): Record<string, unknown> {
   return {
     public_id: candidate.publicId,
+    namespace_id: candidate.namespaceId,
     target_type: candidate.targetType,
     payload: candidate.payload,
     confidence: candidate.confidence,
@@ -30,6 +31,7 @@ export function approveResultResponse(result: ApproveResult): Record<string, unk
 export function publishRecordResponse(record: PublishRecord): Record<string, unknown> {
   return {
     public_id: record.publicId,
+    namespace_id: record.namespaceId,
     target_type: record.targetType,
     target_id: record.targetId,
     target_public_id: record.targetPublicId,

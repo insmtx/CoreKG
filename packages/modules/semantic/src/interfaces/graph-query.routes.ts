@@ -39,8 +39,8 @@ export function registerGraphQueryRoutes(app: AppServer, deps: GraphQueryRouteDe
       principal: principalOf(request),
       action,
       resourceType: "space",
-      resourceId: graph.spaceId,
-      spaceId: graph.spaceId,
+      resourceId: graph.namespaceId,
+      namespaceId: graph.namespaceId,
     });
     return graph;
   };

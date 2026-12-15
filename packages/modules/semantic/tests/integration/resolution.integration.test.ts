@@ -11,7 +11,7 @@ import {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,
 } from "../../src/infrastructure/postgres-resolution.repository.js";
-import { createSpace, type SpaceFixture } from "../support/fixtures.js";
+import { createNamespace, type NamespaceFixture } from "../support/fixtures.js";
 import { describeDb, useTestDb } from "../support/db.js";
 
 function setup(db: Db) {
@@ -26,16 +26,16 @@ function setup(db: Db) {
 
 async function candidate(
   db: Db,
-  f: SpaceFixture,
+  f: NamespaceFixture,
   entityA: number,
   entityB: number,
 ): Promise<string> {
   const publicId = createId();
   await sql`
     insert into resolution_candidates (
-      public_id, org_id, space_id, entity_a, entity_b, score, method
+      public_id, org_id, space_id, namespace_id, entity_a, entity_b, score, method
     )
-    values (${publicId}, ${f.orgId}, ${f.spaceId}, ${entityA}, ${entityB}, 0.800, 'manual')
+    values (${publicId}, ${f.orgId}, ${f.namespaceId}, ${f.namespaceId}, ${entityA}, ${entityB}, 0.800, 'manual')
   `.execute(db);
   return publicId;
 }
@@ -52,29 +52,29 @@ describeDb("resolution", () => {
 
   it("generates one candidate per pair and deduplicates regeneration", async () => {
     const db = getDb();
-    const f = await createSpace(db);
+    const f = await createNamespace(db);
     const { entities, resolutions } = setup(db);
-    const keep = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const absorbed = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice duplicate", createdBy: f.userId });
+    const keep = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
+    const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice duplicate", createdBy: f.userId });
     await sql`
       update entities
       set merged_into = ${keep.id}, normalized_name = 'alice'
       where id = ${absorbed.id}
     `.execute(db);
 
-    await expect(resolutions.generate({ orgId: f.orgId, spaceId: f.spaceId })).resolves.toBe(1);
-    await expect(resolutions.generate({ orgId: f.orgId, spaceId: f.spaceId })).resolves.toBe(0);
-    const items = await resolutions.candidates({ orgId: f.orgId, spaceId: f.spaceId });
+    await expect(resolutions.generate({ orgId: f.orgId, namespaceId: f.namespaceId })).resolves.toBe(1);
+    await expect(resolutions.generate({ orgId: f.orgId, namespaceId: f.namespaceId })).resolves.toBe(0);
+    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ entityA: keep.publicId, entityB: absorbed.publicId, method: "exact_name" });
   });
 
   it("merges into the older entity and keeps the old id resolvable", async () => {
     const db = getDb();
-    const f = await createSpace(db);
+    const f = await createNamespace(db);
     const { entities, resolutions } = setup(db);
-    const first = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const second = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alicia", createdBy: f.userId });
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
     const candidateId = await candidate(db, f, first.id, second.id);
 
     await resolutions.merge({
@@ -94,16 +94,16 @@ describeDb("resolution", () => {
 
   it("rolls back the entity update when the merge audit cannot be written", async () => {
     const db = getDb();
-    const f = await createSpace(db);
+    const f = await createNamespace(db);
     const { entities, resolutions } = setup(db);
-    const canonical = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const merged = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alicia", createdBy: f.userId });
+    const canonical = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
+    const merged = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
     const candidateId = await candidate(db, f, canonical.id, merged.id);
     await sql`
       insert into entity_merges (
-        public_id, org_id, space_id, canonical_id, merged_id, merged_by, reason
+        public_id, org_id, space_id, namespace_id, canonical_id, merged_id, merged_by, reason
       )
-      values (${createId()}, ${f.orgId}, ${f.spaceId}, ${canonical.id}, ${merged.id}, ${f.userId}, 'pre-existing')
+      values (${createId()}, ${f.orgId}, ${f.namespaceId}, ${f.namespaceId}, ${canonical.id}, ${merged.id}, ${f.userId}, 'pre-existing')
     `.execute(db);
 
     await expect(
@@ -120,10 +120,10 @@ describeDb("resolution", () => {
 
   it("rejects a merge that would create a cycle", async () => {
     const db = getDb();
-    const f = await createSpace(db);
+    const f = await createNamespace(db);
     const { entities, resolutions } = setup(db);
-    const first = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const second = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alicia", createdBy: f.userId });
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
     await sql`update entities set merged_into = ${second.id} where id = ${first.id}`.execute(db);
     await sql`update entities set merged_into = ${first.id} where id = ${second.id}`.execute(db);
     const candidateId = await candidate(db, f, first.id, second.id);
@@ -140,10 +140,10 @@ describeDb("resolution", () => {
 
   it("keeps a rejected candidate out of the queue", async () => {
     const db = getDb();
-    const f = await createSpace(db);
+    const f = await createNamespace(db);
     const { entities, resolutions } = setup(db);
-    const first = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const second = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alicia", createdBy: f.userId });
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
     const candidateId = await candidate(db, f, first.id, second.id);
 
     await resolutions.reject({
@@ -153,7 +153,7 @@ describeDb("resolution", () => {
       reason: "different people",
     });
 
-    await expect(resolutions.candidates({ orgId: f.orgId, spaceId: f.spaceId })).resolves.toEqual([]);
+    await expect(resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId })).resolves.toEqual([]);
     await expect(
       resolutions.merge({
         orgId: f.orgId,
@@ -166,10 +166,10 @@ describeDb("resolution", () => {
 
   it("splits by restoring a merged entity and creating a new one", async () => {
     const db = getDb();
-    const f = await createSpace(db);
+    const f = await createNamespace(db);
     const { entities, resolutions } = setup(db);
-    const source = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const absorbed = await entities.create({ orgId: f.orgId, spaceId: f.spaceId, class: "Person", name: "Alice Smith", createdBy: f.userId });
+    const source = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
+    const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice Smith", createdBy: f.userId });
     await sql`update entities set merged_into = ${source.id} where id = ${absorbed.id}`.execute(db);
 
     await resolutions.split({
@@ -183,7 +183,7 @@ describeDb("resolution", () => {
     await expect(mergedInto(db, absorbed.id)).resolves.toBeNull();
     const created = await sql<{ count: number }>`
       select count(*)::int as count from entities
-      where space_id = ${f.spaceId} and normalized_name = 'alicia'
+      where namespace_id = ${f.namespaceId} and normalized_name = 'alicia'
     `.execute(db);
     expect(created.rows[0]!.count).toBe(1);
 

@@ -21,34 +21,34 @@ export class ResolutionService {
     private readonly transactions: ResolutionTransactions,
   ) {}
 
-  candidates(input: { orgId: Id; spaceId: Id; limit?: number }): Promise<ResolutionCandidateView[]> {
+  candidates(input: { orgId: Id; namespaceId: Id; limit?: number }): Promise<ResolutionCandidateView[]> {
     return this.repo.listCandidates({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       limit: Math.min(Math.max(input.limit ?? 50, 1), 200),
     });
   }
 
-  /** Blocking is on `(space_id, class_id, normalized_name)`; later matchers add rows here. */
-  generate(input: { orgId: Id; spaceId: Id }): Promise<number> {
-    return this.repo.generateCandidates(input.orgId, input.spaceId);
+  /** Blocking is on `(namespace_id, class_id, normalized_name)`; later matchers add rows here. */
+  generate(input: { orgId: Id; namespaceId: Id }): Promise<number> {
+    return this.repo.generateCandidates(input.orgId, input.namespaceId);
   }
 
-  async candidateSpace(orgId: Id, publicId: string): Promise<Id> {
+  async candidateNamespace(orgId: Id, publicId: string): Promise<Id> {
     const candidate = await this.repo.findCandidate(orgId, publicId);
     if (candidate === undefined) {
       throw new AppError("not_found", 404, "resolution candidate not found");
     }
-    return candidate.spaceId;
+    return candidate.namespaceId;
   }
 
-  entitySpace(orgId: Id, publicId: string): Promise<Id> {
+  entityNamespace(orgId: Id, publicId: string): Promise<Id> {
     return this.transactions.run(async ({ entities }) => {
       const entity = await entities.findByPublicId(orgId, publicId);
       if (entity === undefined) {
         throw new AppError("not_found", 404, "entity not found");
       }
-      return entity.spaceId;
+      return entity.namespaceId;
     });
   }
 
@@ -107,7 +107,7 @@ export class ResolutionService {
       }
       await resolutions.insertMerge({
         orgId: input.orgId,
-        spaceId: candidate.spaceId,
+        namespaceId: candidate.namespaceId,
         canonicalId: canonical.id,
         mergedId: merged.id,
         mergedBy: input.actorId,
@@ -133,7 +133,7 @@ export class ResolutionService {
       const splitIds: Id[] = [];
       for (const { name, normalized } of uniqueNames(input.names)) {
         const hits = await resolutions.findByName({
-          spaceId: source.spaceId,
+          namespaceId: source.namespaceId,
           classId: source.classId,
           normalizedName: normalized,
         });
@@ -159,7 +159,7 @@ export class ResolutionService {
 
         const created = await entities.insert({
           orgId: source.orgId,
-          spaceId: source.spaceId,
+          namespaceId: source.namespaceId,
           classId: source.classId,
           canonicalName: name,
           normalizedName: normalized,
@@ -174,7 +174,7 @@ export class ResolutionService {
 
       await resolutions.insertSplit({
         orgId: input.orgId,
-        spaceId: source.spaceId,
+        namespaceId: source.namespaceId,
         sourceEntityId: source.id,
         splitIds,
         operator: input.actorId,

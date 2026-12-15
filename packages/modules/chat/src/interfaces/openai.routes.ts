@@ -30,30 +30,32 @@ export function registerOpenAiRoutes(app: AppServer, deps: OpenAiRouteDeps): voi
     }
     const principal = principalOf(request);
     const body = parsed.data;
-    const requestedSpaces = body.space_public_ids ?? [];
-    const spaceIds =
-      requestedSpaces.length === 0
+    const requestedNamespaces = body.namespace_ids ?? body.space_public_ids ?? [];
+    const namespaceIds =
+      requestedNamespaces.length === 0
         ? []
-        : await deps.spaces.resolve(principal.orgId, requestedSpaces);
-    for (const spaceId of spaceIds) {
+        : await deps.spaces.resolve(principal.orgId, requestedNamespaces);
+    for (const namespaceId of namespaceIds) {
       await deps.authorizer.require({
         principal,
         action: "read",
         resourceType: "space",
-        resourceId: spaceId,
-        spaceId,
+        resourceId: namespaceId,
+        namespaceId,
       });
     }
 
-    // No space scope means there is nothing to retrieve: answer directly.
-    const mode = spaceIds.length === 0 ? "direct" : (body.mode ?? "forest");
+    // No namespace scope means there is nothing to retrieve: answer directly.
+    const mode = namespaceIds.length === 0 ? "direct" : (body.mode ?? "forest");
     const sheets =
-      mode === "excel" ? await excelSheets(deps, principal, spaceIds, body.sheet_public_ids) : undefined;
+      mode === "excel"
+        ? await excelSheets(deps, principal, namespaceIds, body.sheet_public_ids)
+        : undefined;
     const input = {
       orgId: principal.orgId,
       subjectId: principal.kind === "api_key" ? (principal.apiKeyId ?? 0) : principal.userId,
       subjectType: principal.kind,
-      spaceIds,
+      namespaceIds,
       question: lastUser.content,
       mode,
       ...(sheets === undefined ? {} : { sheets }),
@@ -161,7 +163,7 @@ function writeSse(reply: FastifyReply, data: unknown): void {
 async function excelSheets(
   deps: OpenAiRouteDeps,
   principal: ChatPrincipal,
-  spaceIds: number[],
+  namespaceIds: number[],
   publicIds: string[] | undefined,
 ): Promise<ExcelSheetRef[]> {
   if (publicIds === undefined || publicIds.length === 0) {
@@ -172,7 +174,7 @@ async function excelSheets(
     throw new AppError("not_found", 404, "sheet_not_found");
   }
   for (const sheet of sheets) {
-    if (!spaceIds.includes(sheet.spaceId)) {
+    if (!namespaceIds.includes(sheet.namespaceId)) {
       throw new AppError("not_found", 404, "sheet_not_found");
     }
     await deps.authorizer.require({
@@ -180,7 +182,7 @@ async function excelSheets(
       action: "read",
       resourceType: "document",
       resourceId: sheet.documentId,
-      spaceId: sheet.spaceId,
+      namespaceId: sheet.namespaceId,
     });
   }
   return sheets;

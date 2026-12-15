@@ -13,7 +13,7 @@ function candidate(overrides: Partial<ReviewCandidate> = {}): ReviewCandidate {
     id: 1,
     publicId: "cand1",
     orgId: 1,
-    spaceId: 2,
+    namespaceId: 2,
     targetType: "entity",
     payload: { class_id: 3, name: "Alice", properties: {} },
     confidence: 0.9,
@@ -62,7 +62,7 @@ function build(candidateObj: ReviewCandidate, outcome: "published" | "conflict" 
   };
   const service = new CurationService(
     store,
-    { find: async () => ({ id: 5, orgId: 1, spaceId: 2, ontologyId: 4, status: "active" }) },
+    { find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }) },
     writer,
     repository,
   );
@@ -76,8 +76,19 @@ describe("CurationService.approve", () => {
     expect(result).toMatchObject({ decision: "approved", targetPublicId: "ent10" });
     expect(statuses).toEqual(["accepted"]);
     expect(decisions).toEqual(["approved"]);
-    expect(records[0]).toMatchObject({ action: "publish", evidenceIds: [7], publishedBy: 9 });
-    expect(published[0]).toMatchObject({ evidenceIds: [7], targetType: "entity" });
+    expect(records[0]).toMatchObject({
+      action: "publish",
+      namespaceId: 2,
+      evidenceIds: [7],
+      publishedBy: 9,
+    });
+    expect(decisions).toEqual(["approved"]);
+    expect(published[0]).toMatchObject({
+      namespaceId: 2,
+      spaceId: 2,
+      evidenceIds: [7],
+      targetType: "entity",
+    });
   });
 
   it("marks conflicts without overwriting", async () => {
@@ -140,12 +151,92 @@ describe("CurationService.listReviews", () => {
     });
     expect(listInputs[0]).toMatchObject({
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       status: "proposed",
       targetType: "relation",
       minConfidence: 0.7,
       maxConfidence: 0.9,
       limit: 100,
     });
+  });
+});
+
+describe("CurationService namespace handling", () => {
+  it("accepts a legacy graph response that only carries spaceId", async () => {
+    const listInputs: Parameters<CandidateStore["list"]>[0][] = [];
+    const ref = candidate();
+    const store: CandidateStore = {
+      list: async (input) => {
+        listInputs.push(input);
+        return [ref];
+      },
+      find: async () => ref,
+      setStatus: async () => undefined,
+    };
+    const repository: CurationRepository = {
+      decide: async () => undefined,
+      insertPublishRecord: async () => undefined,
+      listPublishRecords: async () => [],
+    };
+    const writer: PublicationWriter = {
+      publish: async () => ({ status: "unsupported", reason: "unused" }),
+      deprecate: async () => undefined,
+    };
+    const service = new CurationService(
+      store,
+      { find: async () => ({ id: 5, orgId: 1, spaceId: 2, ontologyId: 4, status: "active" }) },
+      writer,
+      repository,
+    );
+
+    await service.listReviews(1, "graph-public", {
+      targetType: undefined,
+      minConfidence: undefined,
+      maxConfidence: undefined,
+      limit: 20,
+    });
+    expect(listInputs[0]).toMatchObject({ namespaceId: 2 });
+  });
+
+  it("rejects batch publishing candidates from another namespace", async () => {
+    const own = candidate({ publicId: "own", namespaceId: 2 });
+    const foreign = candidate({ publicId: "foreign", namespaceId: 3 });
+    const decisions: string[] = [];
+    const records: NewPublishRecord[] = [];
+    const published: string[] = [];
+    const store: CandidateStore = {
+      list: async () => [own],
+      find: async (_orgId, publicId) => (publicId === "foreign" ? foreign : own),
+      setStatus: async () => undefined,
+    };
+    const repository: CurationRepository = {
+      decide: async (input) => {
+        decisions.push(input.decision);
+      },
+      insertPublishRecord: async (input) => {
+        records.push(input);
+      },
+      listPublishRecords: async () => [],
+    };
+    const writer: PublicationWriter = {
+      publish: async (input) => {
+        published.push(input.payload.name as string);
+        return { status: "published", targetType: "entity", targetId: 10, publicId: "ent10" };
+      },
+      deprecate: async () => undefined,
+    };
+    const service = new CurationService(
+      store,
+      { find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }) },
+      writer,
+      repository,
+    );
+
+    await expect(service.batchPublish(1, "graph-public", ["foreign"], 9, "")).rejects.toMatchObject(
+      { status: 404 },
+    );
+    expect(decisions).toEqual([]);
+    expect(records).toEqual([]);
+    expect(published).toEqual([]);
   });
 });

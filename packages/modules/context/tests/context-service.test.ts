@@ -22,7 +22,7 @@ function retrievalOf(
           passagePublicId: item.id,
           documentPublicId: `D${item.id}`,
           documentVersionPublicId: `V${item.id}`,
-          spaceId: 10,
+          namespaceId: 10,
           content: item.content,
           tokenCount: item.tokens ?? 10,
           ...(item.createdAt === undefined ? {} : { createdAt: item.createdAt }),
@@ -47,7 +47,7 @@ describe("context service", () => {
     });
     const result = await service.resolve({
       orgId: 1,
-      spaceIds: [10],
+      namespaceIds: [10],
       subject: { type: "user", id: 2 },
       task: { type: "qa", subjects: [] },
     });
@@ -66,7 +66,7 @@ describe("context service", () => {
     });
     const result = await service.resolve({
       orgId: 1,
-      spaceIds: [10],
+      namespaceIds: [10],
       subject: { type: "user", id: 2 },
       task: { type: "qa", subjects: [] },
       maxTokens: 100,
@@ -89,7 +89,7 @@ describe("context service", () => {
     });
     const result = await service.resolve({
       orgId: 1,
-      spaceIds: [10],
+      namespaceIds: [10],
       subject: { type: "api_key", id: 3 },
       task: {
         type: "after_sales",
@@ -100,12 +100,24 @@ describe("context service", () => {
     expect(result.degraded).toEqual(["rerank_unavailable"]);
   });
 
+  it("requires at least one namespace", async () => {
+    const service = new ContextService({ retrieval: retrievalOf([]) });
+    await expect(
+      service.resolve({
+        orgId: 1,
+        namespaceIds: [],
+        subject: { type: "user", id: 2 },
+        task: { type: "qa", subjects: [] },
+      }),
+    ).rejects.toThrow("namespace_ids_required");
+  });
+
   it("rejects an unknown task type", async () => {
     const service = new ContextService({ retrieval: retrievalOf([]) });
     await expect(
       service.resolve({
         orgId: 1,
-        spaceIds: [10],
+        namespaceIds: [10],
         subject: { type: "user", id: 2 },
         // The route schema only allows qa/after_sales; callers can still bypass it.
         task: { type: "unknown" as "qa", subjects: [] },

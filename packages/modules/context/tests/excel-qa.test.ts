@@ -14,6 +14,7 @@ const sheet: ExcelSheetRef = {
   id: 1,
   publicId: "sheet1",
   orgId: 1,
+  namespaceId: 2,
   spaceId: 2,
   documentId: 3,
   documentVersionId: 4,

@@ -15,7 +15,7 @@ export interface ReviewCandidate {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   targetType: string;
   payload: unknown;
   confidence: number | null;
@@ -39,7 +39,7 @@ interface EvidenceRow {
 export function createReviewCandidateStore(db: Db): {
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     status: string | undefined;
     targetType: string | undefined;
     minConfidence: number | undefined;
@@ -53,7 +53,7 @@ export function createReviewCandidateStore(db: Db): {
 
   const withEvidence = async (
     orgId: Id,
-    spaceId: Id,
+    namespaceId: Id,
     candidates: Candidate[],
   ): Promise<ReviewCandidate[]> => {
     const ids = [...new Set(candidates.flatMap((candidate) => candidate.evidenceIds))];
@@ -64,7 +64,7 @@ export function createReviewCandidateStore(db: Db): {
         from evidences ev
         left join documents d on d.id = ev.document_id
         where ev.org_id = ${orgId}
-          and ev.space_id = ${spaceId}
+          and coalesce(ev.namespace_id, ev.space_id) = ${namespaceId}
           and ev.status = 'active'
           and ev.id = any(${ids}::bigint[])
       `.execute(db);
@@ -88,16 +88,16 @@ export function createReviewCandidateStore(db: Db): {
 
   return {
     list: async (input) => {
-      const candidates = await repository.listCandidatesForSpace({
+      const candidates = await repository.listCandidatesForNamespace({
         ...input,
         status: input.status as Candidate["status"] | undefined,
       });
-      return withEvidence(input.orgId, input.spaceId, candidates);
+      return withEvidence(input.orgId, input.namespaceId, candidates);
     },
     find: async (orgId, publicId) => {
       const candidate = await repository.findCandidateByPublicId(orgId, publicId);
       if (candidate === undefined) return undefined;
-      const [wrapped] = await withEvidence(orgId, candidate.spaceId, [candidate]);
+      const [wrapped] = await withEvidence(orgId, candidate.namespaceId, [candidate]);
       return wrapped;
     },
     setStatus: (id, status) =>

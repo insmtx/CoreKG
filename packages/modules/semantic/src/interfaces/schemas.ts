@@ -17,47 +17,64 @@ export const factValueSchema = z.discriminatedUnion("type", [
 
 export const predicateSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/);
 
+function hasNamespace(value: { namespace_id?: string | undefined; space_id?: string | undefined }): boolean {
+  return value.namespace_id !== undefined || value.space_id !== undefined;
+}
+
+const namespaceRefinement = {
+  message: "namespace_id is required",
+  path: ["namespace_id"],
+};
+
 export const createEntityBody = z.strictObject({
-  space_id: z.string().min(1),
-  class: z.string().min(1).max(64),
-  name: z.string().min(1).max(200),
-  properties: z.record(z.string(), z.unknown()).optional(),
-  visibility: visibilityInput,
-  confidence: confidenceInput,
-});
+    namespace_id: z.string().min(1).optional(),
+    /** @deprecated use namespace_id */
+    space_id: z.string().min(1).optional(),
+    class: z.string().min(1).max(64),
+    name: z.string().min(1).max(200),
+    properties: z.record(z.string(), z.unknown()).optional(),
+    visibility: visibilityInput,
+    confidence: confidenceInput,
+  }).refine(hasNamespace, namespaceRefinement);
 
 export const createRelationBody = z.strictObject({
-  space_id: z.string().min(1),
-  subject_id: z.string().min(1),
-  type: z.string().min(1).max(64),
-  object_id: z.string().min(1),
-  properties: z.record(z.string(), z.unknown()).optional(),
-  valid_from: timestamp.optional(),
-  valid_to: timestamp.nullish(),
-  visibility: visibilityInput,
-  confidence: confidenceInput,
-});
+    namespace_id: z.string().min(1).optional(),
+    /** @deprecated use namespace_id */
+    space_id: z.string().min(1).optional(),
+    subject_id: z.string().min(1),
+    type: z.string().min(1).max(64),
+    object_id: z.string().min(1),
+    properties: z.record(z.string(), z.unknown()).optional(),
+    valid_from: timestamp.optional(),
+    valid_to: timestamp.nullish(),
+    visibility: visibilityInput,
+    confidence: confidenceInput,
+  }).refine(hasNamespace, namespaceRefinement);
 
 export const createFactBody = z.strictObject({
-  space_id: z.string().min(1),
-  subject_id: z.string().min(1),
-  predicate: predicateSchema,
-  value: factValueSchema,
-  valid_from: timestamp.optional(),
-  valid_to: timestamp.nullish(),
-  visibility: visibilityInput,
-  confidence: confidenceInput,
-});
+    namespace_id: z.string().min(1).optional(),
+    /** @deprecated use namespace_id */
+    space_id: z.string().min(1).optional(),
+    subject_id: z.string().min(1),
+    predicate: predicateSchema,
+    value: factValueSchema,
+    valid_from: timestamp.optional(),
+    valid_to: timestamp.nullish(),
+    visibility: visibilityInput,
+    confidence: confidenceInput,
+  }).refine(hasNamespace, namespaceRefinement);
 
 export const createEventBody = z.strictObject({
-  space_id: z.string().min(1),
-  subject_id: z.string().min(1),
-  event_type: z.string().min(1).max(64),
-  occurred_at: timestamp,
-  properties: z.record(z.string(), z.unknown()).optional(),
-  visibility: visibilityInput,
-  confidence: confidenceInput,
-});
+    namespace_id: z.string().min(1).optional(),
+    /** @deprecated use namespace_id */
+    space_id: z.string().min(1).optional(),
+    subject_id: z.string().min(1),
+    event_type: z.string().min(1).max(64),
+    occurred_at: timestamp,
+    properties: z.record(z.string(), z.unknown()).optional(),
+    visibility: visibilityInput,
+    confidence: confidenceInput,
+  }).refine(hasNamespace, namespaceRefinement);
 
 export const decisionBody = z.strictObject({
   reason: z.string().min(1).max(2000),
@@ -129,7 +146,8 @@ export const graphTemplateBody = z.strictObject({
 });
 
 export const createGraphBody = z.strictObject({
-  workspace: z.string().min(1),
+  /** @deprecated graphs own a namespace now; accepted for older clients. */
+  workspace: z.string().min(1).optional(),
   name: z.string().min(1).max(200),
   description: description.optional(),
   template: graphTemplateBody.optional(),

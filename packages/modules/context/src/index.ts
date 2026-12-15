@@ -20,6 +20,7 @@ export type {
   ContextAuthenticator,
   ContextPrincipal,
   ExcelRouteDeps,
+  NamespaceDirectoryLike,
   SpaceDirectoryLike,
 } from "./interfaces/excel.routes.js";
 export { ContextService, DEFAULT_MAX_TOKENS, MAX_MAX_TOKENS } from "./application/context-service.js";

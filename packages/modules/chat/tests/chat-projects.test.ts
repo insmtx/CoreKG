@@ -93,6 +93,21 @@ describe("chat projects", () => {
     await server.close();
   });
 
+  it("accepts namespace_ids when creating a session", async () => {
+    const { server } = serverWith();
+    const response = await server.inject({
+      method: "POST",
+      url: "/v3/chat/sessions",
+      payload: { namespace_ids: ["Ss1"] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      namespace_ids: ["Ss1"],
+      space_public_ids: ["Ss1"],
+    });
+    await server.close();
+  });
+
   it("rejects unknown projects and keeps projects private to their owner", async () => {
     const { server, repository } = serverWith();
 

@@ -10,10 +10,13 @@ import type { KnowledgeGraph } from "../domain/graph.js";
 import {
   type Authenticator,
   type Authorizer,
-  type ReadableSpaces,
+  type NamespaceDirectory,
+  type ReadableNamespaces,
   parseBody,
   queryLimit,
+  queryNamespacePublicId,
   queryString,
+  resolveNamespace,
 } from "./http.js";
 import {
   createEdgeBody,
@@ -37,7 +40,8 @@ export interface GraphRouteDeps {
   relations: RelationService;
   authenticator: Authenticator;
   authorizer: Authorizer;
-  readableSpaces: ReadableSpaces;
+  namespaceDirectory: NamespaceDirectory;
+  readableNamespaces: ReadableNamespaces;
 }
 
 export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void {
@@ -52,8 +56,8 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       principal: principalOf(request),
       action,
       resourceType: "space",
-      resourceId: graph.spaceId,
-      spaceId: graph.spaceId,
+      resourceId: graph.namespaceId,
+      namespaceId: graph.namespaceId,
     });
   };
 
@@ -72,7 +76,6 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
     const caller = principalOf(request);
     const graph = await deps.graphs.create({
       orgId: caller.orgId,
-      workspacePublicId: body.workspace,
       name: body.name,
       description: body.description ?? "",
       createdBy: caller.userId,
@@ -83,10 +86,20 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
 
   app.get("/v3/graphs", { preHandler: authenticate }, async (request) => {
     const caller = principalOf(request);
+    const readable = await deps.readableNamespaces.readNamespaceIds(caller);
+    const namespacePublicId = queryNamespacePublicId(request);
+    const namespaceIds =
+      namespacePublicId === undefined
+        ? readable
+        : await resolveListedNamespace(
+            deps.namespaceDirectory,
+            caller.orgId,
+            namespacePublicId,
+            readable,
+          );
     const page = await deps.graphs.list({
       orgId: caller.orgId,
-      spaceIds: await deps.readableSpaces.readSpaceIds(caller),
-      workspacePublicId: queryString(request, "workspace"),
+      namespaceIds,
       cursor: queryString(request, "cursor"),
       limit: queryLimit(request) ?? 50,
     });
@@ -217,7 +230,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
     const caller = principalOf(request);
     const entity = await deps.entities.create({
       orgId: graph.orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       classId: body.tag_id,
       name: body.name,
       createdBy: caller.userId,
@@ -241,12 +254,12 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       deps.entities.get(graph.orgId, body.subject),
       deps.entities.get(graph.orgId, body.object),
     ]);
-    if (subject.spaceId !== graph.spaceId || object.spaceId !== graph.spaceId) {
+    if (subject.namespaceId !== graph.namespaceId || object.namespaceId !== graph.namespaceId) {
       throw new AppError("not_found", 404, "node not found");
     }
     const relation = await deps.relations.create({
       orgId: graph.orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       subjectId: subject.id,
       relationTypeId: body.type_id,
       objectId: object.id,
@@ -266,7 +279,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
     const body = parseBody(updateNodeBody, request.body);
     const updated = await deps.entities.update({
       orgId: graph.orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       publicId: pathParam(request, "nodeId"),
       ...(body.name === undefined ? {} : { name: body.name }),
       ...(body.properties === undefined ? {} : { properties: body.properties }),
@@ -279,7 +292,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
     const body = parseBody(updateGraphRelationBody, request.body);
     const updated = await deps.relations.update({
       orgId: graph.orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       publicId: pathParam(request, "relationId"),
       ...(body.type_id === undefined ? {} : { relationTypeId: body.type_id }),
       ...(body.properties === undefined ? {} : { properties: body.properties }),
@@ -299,6 +312,16 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
     });
     return { version: (await deps.graphs.get(graph.orgId, graph.publicId)).ontologyVersion };
   });
+}
+
+async function resolveListedNamespace(
+  directory: NamespaceDirectory,
+  orgId: number,
+  publicId: string,
+  readable: number[],
+): Promise<number[]> {
+  const namespaceId = await resolveNamespace(directory, orgId, publicId);
+  return readable.includes(namespaceId) ? [namespaceId] : [];
 }
 
 function normalizeTemplate(template: {

@@ -1,11 +1,12 @@
 import type { ExcelQaService, ExcelQueryPort, ExcelSheetRef } from "@corekg/context";
 
-export function sheetOf(publicId: string, spaceId = 10): ExcelSheetRef {
+export function sheetOf(publicId: string, namespaceId = 10): ExcelSheetRef {
   return {
     id: publicId.length,
     publicId,
     orgId: 1,
-    spaceId,
+    namespaceId,
+    spaceId: namespaceId,
     documentId: 1,
     documentVersionId: 1,
     sheetIndex: 1,

@@ -16,13 +16,13 @@ import {
   createSemanticModule,
 } from "@corekg/semantic";
 import {
+  createNamespaceWriter,
   createSpaceDirectory,
-  createSpaceWriter,
   createTenancyAuthenticator,
   createTenancyModule,
 } from "@corekg/tenancy";
 
-// 图谱 API：权限与空间复用 tenancy / permission，业务只在 semantic。
+// 图谱 API：权限与命名空间复用 tenancy / permission，业务只在 semantic。
 // 外部 provider 在 corekg 注入；这里只做鉴权与图谱路由。
 const modelGateway: { services?: ModelGatewayServices } = {};
 
@@ -39,8 +39,8 @@ export const modules: readonly ModuleDefinition[] = [
   }),
   createSemanticModule({
     authenticator: (db) => createTenancyAuthenticator(db),
-    spaceDirectory: (db) => createSpaceDirectory(db),
-    graphSpaces: (db) => createSpaceWriter(db, createSpaceAclService(db)),
+    namespaceDirectory: (db) => createSpaceDirectory(db),
+    graphNamespaces: (db) => createNamespaceWriter(db, createSpaceAclService(db)),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gateway: () => {
       const services = modelGateway.services;
@@ -49,16 +49,16 @@ export const modules: readonly ModuleDefinition[] = [
       }
       return services.gateway;
     },
-    readableSpaces: (db) => {
+    readableNamespaces: (db) => {
       const service = createPermissionService(db);
       return {
-        async readSpaceIds(caller) {
+        async readNamespaceIds(caller) {
           const type = caller.kind === "api_key" ? "api_key" : "user";
           const subjectId = type === "api_key" ? caller.apiKeyId : caller.userId;
           if (subjectId === undefined) {
             return [];
           }
-          return service.reachableSpaceIds({
+          return service.reachableNamespaceIds({
             orgId: caller.orgId,
             subjectType: type,
             subjectId,

@@ -10,11 +10,18 @@ export const contextTaskSchema = z.object({
 });
 
 /** `POST /v3/context/resolve`; org comes from the credential. */
-export const contextResolveSchema = z.object({
-  space_public_ids: z.array(z.string().min(1)).min(1).max(50),
-  task: contextTaskSchema,
-  max_tokens: z.number().int().min(1).max(32000).optional(),
-});
+export const contextResolveSchema = z
+  .object({
+    namespace_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
+    /** @deprecated use namespace_ids */
+    space_public_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
+    task: contextTaskSchema,
+    max_tokens: z.number().int().min(1).max(32000).optional(),
+  })
+  .refine((value) => value.namespace_ids !== undefined || value.space_public_ids !== undefined, {
+    message: "namespace_ids is required",
+    path: ["namespace_ids"],
+  });
 
 export type ContextResolveRequest = z.infer<typeof contextResolveSchema>;
 
@@ -28,6 +35,8 @@ export interface ContextEvidenceResponse {
 export interface ContextItemResponse {
   type: "passage";
   ref_public_id: string;
+  namespace_id: string;
+  /** @deprecated use namespace_id */
   space_public_id: string;
   document_public_id: string;
   document_version_public_id: string;

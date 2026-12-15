@@ -8,71 +8,75 @@ export interface RetrievalAclSubject {
 }
 
 export interface RetrievalAclPort {
-  filterSpaces(input: {
+  filterNamespaces(input: {
     subject: RetrievalAclSubject;
-    spaceIds: number[];
+    namespaceIds: number[];
   }): Promise<{
-    allowedSpaceIds: number[];
-    skippedSpaceIds: number[];
+    allowedNamespaceIds: number[];
+    skippedNamespaceIds: number[];
     deniedDocumentIds: number[];
   }>;
   /** Returns the subset of candidate documents the subject may read. */
   canReadDocuments(input: {
     subject: RetrievalAclSubject;
-    documents: Array<{ documentId: number; spaceId: number }>;
+    documents: Array<{ documentId: number; namespaceId: number }>;
   }): Promise<Set<number>>;
 }
 
 /**
- * Retrieval-specific ACL adapter. Space filtering uses the normal RBAC check;
- * document denies are pushed into SQL, and only truncated candidates fall back
- * to per-document checks.
+ * Retrieval-specific ACL adapter. Namespace filtering uses the normal RBAC
+ * check; document denies are pushed into SQL, and only truncated candidates
+ * fall back to per-document checks.
  */
 export function createRetrievalAcl(service: PermissionService): RetrievalAclPort {
-  const subjectOf = async (subject: RetrievalAclSubject) => ({
-    type: subject.type,
-    id: subject.id,
-    orgId: subject.orgId,
-    spaceIds: await service.reachableSpaceIds({
+  const subjectOf = async (subject: RetrievalAclSubject) => {
+    const namespaceIds = await service.reachableNamespaceIds({
       orgId: subject.orgId,
       subjectType: subject.type,
       subjectId: subject.id,
       action: "read",
-    }),
-  });
+    });
+    return {
+      type: subject.type,
+      id: subject.id,
+      orgId: subject.orgId,
+      namespaceIds,
+      spaceIds: namespaceIds,
+    };
+  };
 
   return {
-    async filterSpaces({ subject, spaceIds }) {
+    async filterNamespaces({ subject, namespaceIds }) {
       const base = await subjectOf(subject);
-      const reachable = new Set(base.spaceIds);
-      const allowedSpaceIds: number[] = [];
-      const skippedSpaceIds: number[] = [];
-      for (const spaceId of spaceIds) {
-        if (!reachable.has(spaceId)) {
-          skippedSpaceIds.push(spaceId);
+      const reachable = new Set(base.namespaceIds);
+      const allowedNamespaceIds: number[] = [];
+      const skippedNamespaceIds: number[] = [];
+      for (const namespaceId of namespaceIds) {
+        if (!reachable.has(namespaceId)) {
+          skippedNamespaceIds.push(namespaceId);
           continue;
         }
         const decision = await service.check({
-          subject: { ...base, spaceIds: [spaceId] },
-          resource: { type: "space", id: spaceId, spaceId },
+          subject: { ...base, namespaceIds: [namespaceId], spaceIds: [namespaceId] },
+          resource: { type: "space", id: namespaceId, namespaceId, spaceId: namespaceId },
           action: "read",
         });
         if (decision.allowed) {
-          allowedSpaceIds.push(spaceId);
+          allowedNamespaceIds.push(namespaceId);
         } else {
-          skippedSpaceIds.push(spaceId);
+          skippedNamespaceIds.push(namespaceId);
         }
       }
       const deniedDocumentIds =
-        allowedSpaceIds.length === 0
+        allowedNamespaceIds.length === 0
           ? []
           : await service.deniedResourceIds({
-              subject: { ...base, spaceIds: allowedSpaceIds },
-              spaceIds: allowedSpaceIds,
+              subject: { ...base, namespaceIds: allowedNamespaceIds, spaceIds: allowedNamespaceIds },
+              namespaceIds: allowedNamespaceIds,
               resourceType: "document",
               action: "read",
             });
-      return { allowedSpaceIds, skippedSpaceIds, deniedDocumentIds };
+      return { allowedNamespaceIds, skippedNamespaceIds, deniedDocumentIds };
     },
 
     async canReadDocuments({ subject, documents }) {
@@ -80,15 +84,16 @@ export function createRetrievalAcl(service: PermissionService): RetrievalAclPort
       const readable = new Set<Id>();
       const cache = new Map<string, boolean>();
       for (const document of documents) {
-        const key = `${document.spaceId}:${document.documentId}`;
+        const key = `${document.namespaceId}:${document.documentId}`;
         let allowed = cache.get(key);
         if (allowed === undefined) {
           const decision = await service.check({
-            subject: { ...base, spaceIds: [document.spaceId] },
+            subject: { ...base, namespaceIds: [document.namespaceId], spaceIds: [document.namespaceId] },
             resource: {
               type: "document",
               id: document.documentId,
-              spaceId: document.spaceId,
+              namespaceId: document.namespaceId,
+              spaceId: document.namespaceId,
             },
             action: "read",
           });

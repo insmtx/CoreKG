@@ -6,7 +6,7 @@ import type { EntityRepository, OntologyPort, Page } from "./ports.js";
 
 export interface CreateEntityInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   /** Ontology class name; resolved to an internal id when `classId` is absent. */
   class?: string;
   /** Internal class id, used by graph routes that already scoped the tag. */
@@ -41,7 +41,7 @@ export class EntityService {
     }
 
     const existing = await this.repo.findByNaturalKey({
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       classId,
       normalizedName,
     });
@@ -51,7 +51,7 @@ export class EntityService {
 
     const inserted = await this.repo.insert({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       classId,
       canonicalName: input.name.trim(),
       normalizedName,
@@ -66,13 +66,13 @@ export class EntityService {
 
   async update(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     publicId: string;
     name?: string;
     properties?: Record<string, unknown>;
   }): Promise<Entity> {
     const existing = await this.repo.findByPublicId(input.orgId, input.publicId);
-    if (existing === undefined || existing.spaceId !== input.spaceId) {
+    if (existing === undefined || existing.namespaceId !== input.namespaceId) {
       throw new AppError("not_found", 404, "entity not found");
     }
     const canonicalName = (input.name ?? existing.canonicalName).trim();
@@ -81,7 +81,7 @@ export class EntityService {
       throw new AppError("invalid_argument", 400, "name is required");
     }
     const conflict = await this.repo.findByNaturalKey({
-      spaceId: existing.spaceId,
+      namespaceId: existing.namespaceId,
       classId: existing.classId,
       normalizedName,
     });
@@ -110,14 +110,14 @@ export class EntityService {
 
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     q?: string;
     cursor?: string;
     limit?: number;
   }): Promise<Page<Entity>> {
     return this.repo.list({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       q: input.q,
       cursor: input.cursor,
       limit: clampLimit(input.limit),

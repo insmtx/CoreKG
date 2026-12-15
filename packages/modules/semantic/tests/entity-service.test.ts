@@ -15,10 +15,10 @@ function inMemoryRepo(seed: Entity[] = []): { repo: EntityRepository; entities: 
   const entities = [...seed];
   let nextId = 100;
   const repo: EntityRepository = {
-    async findByNaturalKey({ spaceId, classId, normalizedName }) {
+    async findByNaturalKey({ namespaceId, classId, normalizedName }) {
       return entities.find(
         (entity) =>
-          entity.spaceId === spaceId &&
+          entity.namespaceId === namespaceId &&
           entity.classId === classId &&
           entity.normalizedName === normalizedName &&
           entity.mergedInto === null,
@@ -38,7 +38,7 @@ function inMemoryRepo(seed: Entity[] = []): { repo: EntityRepository; entities: 
         id: nextId,
         publicId: `ent${nextId}`,
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         classId: input.classId,
         className: "Person",
         canonicalName: input.canonicalName,
@@ -76,7 +76,7 @@ function inMemoryRepo(seed: Entity[] = []): { repo: EntityRepository; entities: 
 
 const input = {
   orgId: 1,
-  spaceId: 2,
+  namespaceId: 2,
   class: "Person",
   name: "Alice",
   createdBy: 9,
@@ -111,7 +111,7 @@ describe("EntityService.resolve", () => {
         id: index + 1,
         publicId: `ent${index + 1}`,
         orgId: 1,
-        spaceId: 2,
+        namespaceId: 2,
         classId: 10,
         className: "Person",
         canonicalName: `e${index}`,
@@ -159,7 +159,7 @@ describe("EntityService.update", () => {
       id: 1,
       publicId: "ent1",
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       classId: 10,
       className: "Person",
       canonicalName: "Alice",
@@ -176,7 +176,7 @@ describe("EntityService.update", () => {
       id: 2,
       publicId: "ent2",
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       classId: 10,
       className: "Person",
       canonicalName: "Bob",
@@ -196,7 +196,7 @@ describe("EntityService.update", () => {
     const service = new EntityService(repo, ontology);
     const updated = await service.update({
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       publicId: "ent1",
       name: " Alice Chen ",
       properties: { role: "lead" },
@@ -212,7 +212,7 @@ describe("EntityService.update", () => {
     const { repo } = inMemoryRepo(seed());
     const service = new EntityService(repo, ontology);
     await expect(
-      service.update({ orgId: 1, spaceId: 2, publicId: "ent1", name: " bob " }),
+      service.update({ orgId: 1, namespaceId: 2, publicId: "ent1", name: " bob " }),
     ).rejects.toMatchObject({ code: "conflict", status: 409 });
   });
 
@@ -220,7 +220,7 @@ describe("EntityService.update", () => {
     const { repo } = inMemoryRepo(seed());
     const service = new EntityService(repo, ontology);
     await expect(
-      service.update({ orgId: 1, spaceId: 99, publicId: "ent1", name: "Alice" }),
+      service.update({ orgId: 1, namespaceId: 99, publicId: "ent1", name: "Alice" }),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
   });
 });

@@ -6,14 +6,14 @@ import { FactService } from "../src/application/fact-service.js";
 import type { Entity } from "../src/domain/entity.js";
 import { registerEntityRoutes } from "../src/interfaces/entity.routes.js";
 import { registerFactRoutes } from "../src/interfaces/fact.routes.js";
-import type { Authenticator, Authorizer, SpaceDirectory } from "../src/interfaces/http.js";
+import type { Authenticator, Authorizer, NamespaceDirectory } from "../src/interfaces/http.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
   authenticate: async () => undefined,
   principalOf: () => caller,
 };
-const spaces: SpaceDirectory = { resolve: async (_orgId, ids) => ids.map(() => 2) };
+const namespaceDirectory: NamespaceDirectory = { resolve: async (_orgId, ids) => ids.map(() => 2) };
 const allowed: Authorizer = { require: async () => undefined };
 const denied: Authorizer = {
   require: async () => {
@@ -32,10 +32,10 @@ const ontology: OntologyPort = {
 function entityRepository(): EntityRepository {
   const entities: Entity[] = [];
   return {
-    async findByNaturalKey({ spaceId, classId, normalizedName }) {
+    async findByNaturalKey({ namespaceId, classId, normalizedName }) {
       return entities.find(
         (entity) =>
-          entity.spaceId === spaceId &&
+          entity.namespaceId === namespaceId &&
           entity.classId === classId &&
           entity.normalizedName === normalizedName,
       );
@@ -51,7 +51,7 @@ function entityRepository(): EntityRepository {
         id: entities.length + 1,
         publicId: "ent-created",
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         classId: input.classId,
         className: "Person",
         canonicalName: input.canonicalName,
@@ -95,7 +95,7 @@ function factRepository(): FactRepository {
         id: facts.length,
         publicId: "fct-created",
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         subjectId: input.subjectId,
         subjectPublicId: "ent-created",
         predicate: input.predicate,
@@ -131,12 +131,12 @@ describe("semantic routes", () => {
     const app = server();
     const repo = entityRepository();
     const entities = new EntityService(repo, ontology);
-    registerEntityRoutes(app, { entities, authenticator, authorizer: allowed, spaces });
+    registerEntityRoutes(app, { entities, authenticator, authorizer: allowed, namespaceDirectory });
 
     const response = await app.inject({
       method: "POST",
       url: "/v3/entities",
-      payload: { space_id: "sp-public", class: "Person", name: "Alice" },
+      payload: { namespace_id: "sp-public", class: "Person", name: "Alice" },
     });
 
     expect(response.statusCode).toBe(200);
@@ -153,26 +153,26 @@ describe("semantic routes", () => {
       entities: new EntityService(entityRepository(), ontology),
       authenticator,
       authorizer: allowed,
-      spaces,
+      namespaceDirectory,
     });
 
     const response = await app.inject({
       method: "POST",
       url: "/v3/entities",
-      payload: { space_id: "sp-public", class: "Person", name: "Alice", clas: "typo" },
+      payload: { namespace_id: "sp-public", class: "Person", name: "Alice", clas: "typo" },
     });
 
     expect(response.statusCode).toBe(400);
     await app.close();
   });
 
-  it("requires space_id when listing", async () => {
+  it("requires namespace_id when listing", async () => {
     const app = server();
     registerEntityRoutes(app, {
       entities: new EntityService(entityRepository(), ontology),
       authenticator,
       authorizer: allowed,
-      spaces,
+      namespaceDirectory,
     });
 
     const response = await app.inject({ method: "GET", url: "/v3/entities" });
@@ -189,16 +189,16 @@ describe("semantic routes", () => {
       entities,
       authenticator,
       authorizer: allowed,
-      spaces,
+      namespaceDirectory,
     });
 
-    await entities.create({ orgId: 1, spaceId: 2, class: "Person", name: "Alice", createdBy: 9 });
+    await entities.create({ orgId: 1, namespaceId: 2, class: "Person", name: "Alice", createdBy: 9 });
 
     const response = await app.inject({
       method: "POST",
       url: "/v3/facts",
       payload: {
-        space_id: "sp-public",
+        namespace_id: "sp-public",
         subject_id: "ent-created",
         predicate: "age",
         value: { type: "number", value: 42 },
@@ -215,18 +215,37 @@ describe("semantic routes", () => {
     await app.close();
   });
 
-  it("denies direct graph routes without space access", async () => {
+  it("still accepts the deprecated space_id field", async () => {
+    const app = server();
+    registerEntityRoutes(app, {
+      entities: new EntityService(entityRepository(), ontology),
+      authenticator,
+      authorizer: allowed,
+      namespaceDirectory,
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/entities",
+      payload: { space_id: "sp-public", class: "Person", name: "Alice" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    await app.close();
+  });
+
+  it("denies direct graph routes without namespace access", async () => {
     const app = server();
     registerEntityRoutes(app, {
       entities: new EntityService(entityRepository(), ontology),
       authenticator,
       authorizer: denied,
-      spaces,
+      namespaceDirectory,
     });
     const response = await app.inject({
       method: "POST",
       url: "/v3/entities",
-      payload: { space_id: "sp-public", class: "Person", name: "Alice" },
+      payload: { namespace_id: "sp-public", class: "Person", name: "Alice" },
     });
     expect(response.statusCode).toBe(403);
     await app.close();
@@ -240,7 +259,7 @@ describe("semantic routes", () => {
       id: 1,
       publicId: "fct1",
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       subjectId: 1,
       subjectPublicId: "ent-created",
       predicate: "age",
@@ -268,12 +287,12 @@ describe("semantic routes", () => {
       entities,
       authenticator,
       authorizer: allowed,
-      spaces,
+      namespaceDirectory,
     });
 
     const response = await app.inject({
       method: "GET",
-      url: "/v3/facts/conflicts?space_id=sp-public",
+      url: "/v3/facts/conflicts?namespace_id=sp-public",
     });
     expect(response.statusCode).toBe(200);
     expect(response.json().items[0]).toMatchObject({

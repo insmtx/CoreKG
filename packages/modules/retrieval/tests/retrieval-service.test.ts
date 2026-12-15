@@ -32,9 +32,9 @@ function service(overrides: Partial<RetrievalServiceDeps> = {}): RetrievalServic
     },
     qa: { search: async () => [] },
     acl: {
-      filterSpaces: async ({ spaceIds }) => ({
-        allowedSpaceIds: spaceIds,
-        skippedSpaceIds: [],
+      filterNamespaces: async ({ namespaceIds }) => ({
+        allowedNamespaceIds: namespaceIds,
+        skippedNamespaceIds: [],
         deniedDocumentIds: [],
       }),
       canReadDocuments: async () => new Set<number>(),
@@ -55,7 +55,7 @@ function service(overrides: Partial<RetrievalServiceDeps> = {}): RetrievalServic
 
 const input = {
   orgId: 1,
-  spaceIds: [1],
+  namespaceIds: [1],
   query: "hello",
   aclSubject: { type: "user" as const, id: 9 },
 };
@@ -162,9 +162,9 @@ describe("RetrievalService", () => {
   it("marks skipped_spaces and returns empty when nothing is visible", async () => {
     const result = await service({
       acl: {
-        filterSpaces: async ({ spaceIds }) => ({
-          allowedSpaceIds: [],
-          skippedSpaceIds: spaceIds,
+        filterNamespaces: async ({ namespaceIds }) => ({
+          allowedNamespaceIds: [],
+          skippedNamespaceIds: namespaceIds,
           deniedDocumentIds: [],
         }),
         canReadDocuments: async () => new Set(),
@@ -183,9 +183,9 @@ describe("RetrievalService", () => {
         vector: async () => [],
       },
       acl: {
-        filterSpaces: async ({ spaceIds }) => ({
-          allowedSpaceIds: spaceIds,
-          skippedSpaceIds: [],
+        filterNamespaces: async ({ namespaceIds }) => ({
+          allowedNamespaceIds: namespaceIds,
+          skippedNamespaceIds: [],
           deniedDocumentIds: [],
         }),
         canReadDocuments: async () => new Set([999]),
@@ -218,9 +218,9 @@ describe("RetrievalService", () => {
     let seen: PassageSearchFilter | undefined;
     await service({
       acl: {
-        filterSpaces: async ({ spaceIds }) => ({
-          allowedSpaceIds: spaceIds,
-          skippedSpaceIds: [],
+        filterNamespaces: async ({ namespaceIds }) => ({
+          allowedNamespaceIds: namespaceIds,
+          skippedNamespaceIds: [],
           deniedDocumentIds: [4],
         }),
         canReadDocuments: async () => new Set(),
@@ -237,11 +237,39 @@ describe("RetrievalService", () => {
 
     expect(seen).toMatchObject({
       orgId: 1,
-      spaceIds: [1],
+      namespaceIds: [1],
       deniedDocumentIds: [4],
       subjectIds: [9],
       query: "hello",
     });
+  });
+
+  it("searches only allowed namespaces and reports skipped ones", async () => {
+    let seen: PassageSearchFilter | undefined;
+    const result = await service({
+      acl: {
+        filterNamespaces: async () => ({
+          allowedNamespaceIds: [1],
+          skippedNamespaceIds: [2],
+          deniedDocumentIds: [],
+        }),
+        canReadDocuments: async () => new Set(),
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async (filter) => {
+          seen = filter;
+          return filter.namespaceIds?.includes(1)
+            ? [hit(1, 1, { namespaceId: 1, spaceId: 1 })]
+            : [];
+        },
+        vector: async () => [],
+      },
+    }).query({ ...input, namespaceIds: [1, 2] });
+
+    expect(seen?.namespaceIds).toEqual([1]);
+    expect(result.degraded).toContain("skipped_spaces");
+    expect(result.items.map((item) => item.namespaceId)).toEqual([1]);
   });
 
   it("merges stored QA answers ahead of passages", async () => {
@@ -256,7 +284,7 @@ describe("RetrievalService", () => {
         search: async () => [
           {
             publicId: "QA1",
-            spaceId: 1,
+            namespaceId: 1,
             question: "hello?",
             answer: "stored answer",
             createdAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -292,11 +320,20 @@ describe("RetrievalService", () => {
       },
     };
 
-    await service({ expand }).query({ ...input, spaceIds: [11, 12] });
+    const multi = await service({ expand }).query({ ...input, namespaceIds: [11, 12] });
     expect(calls).toEqual([]);
+    expect(multi.items).toHaveLength(0);
 
-    await service({ expand }).query({ ...input, spaceIds: [11] });
+    const single = await service({
+      expand,
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [hit(1, 1, { namespaceId: 11, spaceId: 11 })],
+        vector: async () => [],
+      },
+    }).query({ ...input, namespaceIds: [11] });
     expect(calls).toEqual([{ orgId: 1, namespaceId: 11, query: "hello" }]);
+    expect(single.items[0]!.namespaceId).toBe(11);
   });
 
   it("keeps passage results when the QA store fails", async () => {

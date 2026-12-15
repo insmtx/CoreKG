@@ -9,7 +9,7 @@ interface EventRow {
   id: string;
   public_id: string;
   org_id: string;
-  space_id: string;
+  namespace_id: string;
   event_type: string;
   subject_id: string;
   subject_public_id: string;
@@ -22,7 +22,8 @@ interface EventRow {
 }
 
 const SELECT = sql`
-  ev.id, ev.public_id, ev.org_id, ev.space_id, ev.event_type, ev.subject_id,
+  ev.id, ev.public_id, ev.org_id, coalesce(ev.namespace_id, ev.space_id) as namespace_id,
+  ev.event_type, ev.subject_id,
   e.public_id as subject_public_id, ev.occurred_at, ev.recorded_at,
   ev.properties, ev.confidence, ev.visibility, ev.status
 `;
@@ -37,7 +38,7 @@ function toEvent(row: EventRow): KnowledgeEvent {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id),
     eventType: row.event_type,
     subjectId: Number(row.subject_id),
     subjectPublicId: row.subject_public_id,
@@ -58,11 +59,11 @@ export class PostgresEventRepository implements EventRepository {
       const result = await sql<EventRow>`
         with inserted as (
           insert into events (
-            public_id, org_id, space_id, event_type, subject_id, occurred_at,
+            public_id, org_id, space_id, namespace_id, event_type, subject_id, occurred_at,
             properties, confidence, visibility, created_by, status
           )
           values (
-            ${publicId}, ${input.orgId}, ${input.spaceId}, ${input.eventType},
+            ${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.eventType},
             ${input.subjectId}, ${input.occurredAt}, ${input.properties},
             ${input.confidence}, ${input.visibility}, ${input.createdBy}, ${input.status}
           )
@@ -80,7 +81,7 @@ export class PostgresEventRepository implements EventRepository {
 
   async list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId: Id | undefined;
     from: Date | undefined;
     to: Date | undefined;
@@ -91,7 +92,7 @@ export class PostgresEventRepository implements EventRepository {
     const result = await sql<EventRow>`
       select ${SELECT} ${FROM}
       where ev.org_id = ${input.orgId}
-        and ev.space_id = ${input.spaceId}
+        and coalesce(ev.namespace_id, ev.space_id) = ${input.namespaceId}
         and ev.status = 'published'
         ${input.subjectId === undefined ? sql`` : sql`and ev.subject_id = ${input.subjectId}`}
         ${input.from === undefined ? sql`` : sql`and ev.occurred_at >= ${input.from}`}

@@ -13,7 +13,7 @@ const subject: Entity = {
   id: 1,
   publicId: "ent1",
   orgId: 1,
-  spaceId: 2,
+  namespaceId: 2,
   classId: 10,
   className: "Person",
   canonicalName: "Alice",
@@ -56,7 +56,7 @@ function relationRepo(): { repo: RelationRepository; inserted: Relation[] } {
         id: 1,
         publicId: "rel1",
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         subjectId: input.subjectId,
         relationTypeId: input.relationTypeId,
         relationTypeName: "EMPLOYED_BY",
@@ -89,7 +89,7 @@ function relationRepo(): { repo: RelationRepository; inserted: Relation[] } {
 const validFrom = new Date("2026-01-01T00:00:00Z");
 const base = {
   orgId: 1,
-  spaceId: 2,
+  namespaceId: 2,
   subjectId: 1,
   relationType: "EMPLOYED_BY",
   objectId: 2,
@@ -134,7 +134,7 @@ describe("RelationService.update", () => {
     id: 1,
     publicId: "rel1",
     orgId: 1,
-    spaceId: 2,
+    namespaceId: 2,
     subjectId: 1,
     relationTypeId: 7,
     relationTypeName: "EMPLOYED_BY",
@@ -181,7 +181,7 @@ describe("RelationService.update", () => {
     const service = new RelationService(repo, entities, ontology());
     const updated = await service.update({
       orgId: 1,
-      spaceId: 2,
+      namespaceId: 2,
       publicId: "rel1",
       properties: { since: 2021 },
       validTo: new Date("2030-01-01T00:00:00Z"),
@@ -198,7 +198,7 @@ describe("RelationService.update", () => {
     await expect(
       service.update({
         orgId: 1,
-        spaceId: 2,
+        namespaceId: 2,
         publicId: "rel1",
         validFrom: new Date("2031-01-01T00:00:00Z"),
         validTo: new Date("2030-01-01T00:00:00Z"),
@@ -210,7 +210,7 @@ describe("RelationService.update", () => {
     const { repo } = repoWith([rel]);
     const service = new RelationService(repo, entities, ontology(false));
     await expect(
-      service.update({ orgId: 1, spaceId: 2, publicId: "rel1", relationTypeId: 9 }),
+      service.update({ orgId: 1, namespaceId: 2, publicId: "rel1", relationTypeId: 9 }),
     ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
   });
 });

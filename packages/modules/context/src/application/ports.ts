@@ -10,6 +10,8 @@ export interface ExcelSheetRef {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
+  /** @deprecated use namespaceId */
   spaceId: number;
   documentId: number;
   documentVersionId: number;
@@ -47,7 +49,7 @@ export interface ExcelQaDeps {
 export interface ContextRetrievalPort {
   query(input: {
     orgId: number;
-    spaceIds: number[];
+    namespaceIds: number[];
     query: string;
     mode?: "fast" | "adaptive" | "agentic";
     topK?: number;
@@ -59,7 +61,7 @@ export interface ContextRetrievalPort {
       passagePublicId: string;
       documentPublicId: string;
       documentVersionPublicId: string;
-      spaceId: number;
+      namespaceId: number;
       content: string;
       tokenCount?: number | undefined;
       createdAt?: Date | undefined;

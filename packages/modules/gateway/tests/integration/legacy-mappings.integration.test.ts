@@ -17,7 +17,7 @@ describeDb("postgres legacy id mappings", () => {
     repository = createLegacyMappingRepository(db());
   });
 
-  it("maps a legacy id both ways and keeps tenants apart", async () => {
+  it("maps a legacy forest id to a namespace id both ways and keeps tenants apart", async () => {
     await repository.saveLegacyId("forest", "20001", 5, ORG);
     await repository.saveLegacyId("forest", "20001", 9, OTHER_ORG);
 
@@ -29,9 +29,9 @@ describeDb("postgres legacy id mappings", () => {
   });
 
   it("overwrites the target for the same legacy id", async () => {
-    await repository.saveLegacyId("file", "30001", 700, ORG);
-    await repository.saveLegacyId("file", "30001", 701, ORG);
+    await repository.saveLegacyId("forest", "30001", 700, ORG);
+    await repository.saveLegacyId("forest", "30001", 701, ORG);
 
-    expect(await repository.findLegacyId("file", "30001", ORG)).toBe(701);
+    expect(await repository.findLegacyId("forest", "30001", ORG)).toBe(701);
   });
 });

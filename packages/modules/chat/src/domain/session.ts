@@ -17,7 +17,7 @@ export interface ChatSession {
   publicId: string;
   orgId: number;
   userId: number;
-  spaceIds: number[];
+  namespaceIds: number[];
   /** Null means the session is ungrouped. */
   projectId: number | null;
   mode: ChatMode;

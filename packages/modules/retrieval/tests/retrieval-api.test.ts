@@ -18,7 +18,7 @@ const output = (): RetrievalOutput => ({
       documentPublicId: "Dd8",
       documentVersionId: 9,
       documentVersionPublicId: "Vv9",
-      spaceId: 10,
+      namespaceId: 10,
       content: "policy",
       contentType: "text",
       pageStart: 1,
@@ -55,10 +55,11 @@ function appWith(overrides: { output?: RetrievalOutput; captured?: unknown[] } =
     spaces: {
       resolve: async (_orgId, publicIds) => {
         if (publicIds.includes("missing")) {
-          throw new AppError("not_found", 404, "space_not_found");
+          throw new AppError("not_found", 404, "namespace_not_found");
         }
         return publicIds.map(() => 10);
       },
+      publicIds: async () => new Map([[10, "Ns10"]]),
     },
     token: TOKEN,
   });
@@ -84,14 +85,22 @@ describe("retrieval routes", () => {
       method: "POST",
       url: "/internal/v3/retrieval/query",
       headers: { "x-internal-token": TOKEN },
-      payload: { org_id: 1, space_ids: [10], subject_type: "user", subject_id: 2, query: "x" },
+      payload: {
+        org_id: 1,
+        namespace_ids: [10],
+        subject_type: "user",
+        subject_id: 2,
+        query: "x",
+      },
     });
     expect(response.statusCode).toBe(200);
     const body = response.json() as { items: Array<Record<string, unknown>> };
     expect(body.items[0]!["passage_id"]).toBe(7);
+    expect(body.items[0]!["namespace_id"]).toBe(10);
+    expect(body.items[0]!["space_id"]).toBe(10);
     expect(captured[0]).toMatchObject({
       orgId: 1,
-      spaceIds: [10],
+      namespaceIds: [10],
       query: "x",
       aclSubject: { type: "user", id: 2 },
     });
@@ -128,7 +137,7 @@ describe("retrieval routes", () => {
       method: "POST",
       url: "/v3/retrieval/query",
       headers: { authorization: "Bearer good" },
-      payload: { space_public_ids: ["S1"], query: "x", top_k: 5 },
+      payload: { namespace_ids: ["S1"], query: "x", top_k: 5 },
     });
     expect(response.statusCode).toBe(200);
     const body = response.json() as {
@@ -140,14 +149,43 @@ describe("retrieval routes", () => {
       passage_public_id: "Pp7",
       document_public_id: "Dd8",
       document_version_public_id: "Vv9",
+      namespace_id: "Ns10",
     });
     expect(body.items[0]).not.toHaveProperty("passage_id");
     expect(body.items[0]).not.toHaveProperty("space_id");
-    expect(captured[0]).toMatchObject({ spaceIds: [10], topK: 5 });
+    expect(captured[0]).toMatchObject({ namespaceIds: [10], topK: 5 });
     await app.close();
   });
 
-  it("returns 404 for a space public id outside the org", async () => {
+  it("accepts legacy space_public_ids and internal space_ids payloads", async () => {
+    const captured: unknown[] = [];
+    const app = appWith({ captured });
+    const publicResponse = await app.inject({
+      method: "POST",
+      url: "/v3/retrieval/query",
+      headers: { authorization: "Bearer good" },
+      payload: { space_public_ids: ["S1"], query: "x" },
+    });
+    expect(publicResponse.statusCode).toBe(200);
+    expect(captured[0]).toMatchObject({ namespaceIds: [10] });
+    const internalResponse = await app.inject({
+      method: "POST",
+      url: "/internal/v3/retrieval/query",
+      headers: { "x-internal-token": TOKEN },
+      payload: {
+        org_id: 1,
+        space_ids: [10],
+        subject_type: "user",
+        subject_id: 2,
+        query: "x",
+      },
+    });
+    expect(internalResponse.statusCode).toBe(200);
+    expect(captured[1]).toMatchObject({ namespaceIds: [10] });
+    await app.close();
+  });
+
+  it("returns 404 for a namespace public id outside the org", async () => {
     const app = appWith();
     const response = await app.inject({
       method: "POST",

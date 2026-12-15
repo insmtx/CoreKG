@@ -145,6 +145,8 @@ describe.skipIf(!url)("lexicon namespace isolation", () => {
             if (publicId === nsBPublicId) return nsB;
             throw new AppError("not_found", 404, "namespace_not_found");
           }),
+        publicIds: async (_orgId, ids) =>
+          new Map(ids.map((id) => [id, id === nsA ? nsAPublicId : nsBPublicId])),
       },
       authorizer: {
         require: async (input) => {

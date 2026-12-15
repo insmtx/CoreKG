@@ -36,7 +36,7 @@ function appWith() {
 }
 
 async function sessionOf(service: ReturnType<typeof serviceWith>["service"], title: string) {
-  return service.createSession({ orgId: 1, userId: 2, spaceIds: [10], mode: "forest", title });
+  return service.createSession({ orgId: 1, userId: 2, namespaceIds: [10], mode: "forest", title });
 }
 
 describe("chat history routes", () => {
@@ -45,7 +45,7 @@ describe("chat history routes", () => {
     const first = await sessionOf(service, "First");
     const second = await sessionOf(service, "Second");
     const third = await sessionOf(service, "Third");
-    await service.createSession({ orgId: 1, userId: 9, spaceIds: [10], mode: "forest" });
+    await service.createSession({ orgId: 1, userId: 9, namespaceIds: [10], mode: "forest" });
 
     const page1 = await app.inject({ method: "GET", url: "/v3/chat/sessions?limit=2" });
     const body1 = page1.json() as { items: Array<{ public_id: string }>; next_cursor: string };

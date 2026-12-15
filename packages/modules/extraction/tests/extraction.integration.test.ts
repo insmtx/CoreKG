@@ -105,7 +105,7 @@ describeDb("PostgresExtractionRepository", () => {
 
     const first = await repo.createRun({
       orgId: f.orgId,
-      spaceId: f.spaceId,
+      namespaceId: f.spaceId,
       graphId: f.graphId,
       documentId: f.documentId,
       documentVersionId: f.versionId,
@@ -117,7 +117,7 @@ describeDb("PostgresExtractionRepository", () => {
 
     const replay = await repo.createRun({
       orgId: f.orgId,
-      spaceId: f.spaceId,
+      namespaceId: f.spaceId,
       graphId: f.graphId,
       documentId: f.documentId,
       documentVersionId: f.versionId,
@@ -159,7 +159,7 @@ describeDb("PostgresExtractionRepository", () => {
 
     const targets = await repo.resolveVersionTargets({
       orgId: f.orgId,
-      spaceId: f.spaceId,
+      namespaceId: f.spaceId,
       documentPublicIds: [f.documentPublicId],
     });
     expect(targets).toEqual([
@@ -181,18 +181,22 @@ describeDb("PostgresExtractionRepository", () => {
     const f = await seed(handle);
     const directory = createGraphDirectory(handle);
     const graph = await directory.find(f.orgId, f.graphPublicId);
-    expect(graph).toMatchObject({ spaceId: f.spaceId, ontologyId: f.ontologyId });
+    expect(graph).toMatchObject({
+      namespaceId: f.spaceId,
+      spaceId: f.spaceId,
+      ontologyId: f.ontologyId,
+    });
 
     const byId = await directory.findById(f.graphId);
     expect(byId?.orgId).toBe(f.orgId);
-    const bySpace = await directory.findBySpace(f.orgId, f.spaceId);
-    expect(bySpace?.id).toBe(f.graphId);
+    const byNamespace = await directory.findByNamespace(f.orgId, f.spaceId);
+    expect(byNamespace?.id).toBe(f.graphId);
 
     const vocabulary = await createOntologyReader(handle).read(f.ontologyId);
     expect(vocabulary.classes.map((item) => item.name)).toContain("Person");
   });
 
-  it("auto-triggers one run per passage.created and isolates other spaces", async () => {
+  it("auto-triggers one run per passage.created and isolates other namespaces", async () => {
     const handle = db();
     const f = await seed(handle);
     const repo = new PostgresExtractionRepository(handle);
@@ -207,7 +211,11 @@ describeDb("PostgresExtractionRepository", () => {
     const registry = new ConsumerRegistry();
     registerExtractionConsumers(registry, { trigger: service });
     const handler = registry.consumersFor("passage.created")[0]!.handler;
-    const event = (orgId: number, spaceId: number) => ({
+    const event = (
+      orgId: number,
+      namespaceId: number,
+      legacySpaceId?: number,
+    ) => ({
       event_id: id(),
       event_type: "passage.created",
       event_version: 1,
@@ -215,17 +223,25 @@ describeDb("PostgresExtractionRepository", () => {
       aggregate_id: String(f.documentId),
       aggregate_version: 1,
       org_id: String(orgId),
-      space_id: String(spaceId),
+      namespace_id: String(namespaceId),
+      ...(legacySpaceId === undefined ? {} : { space_id: String(legacySpaceId) }),
       occurred_at: "2026-12-15T00:00:00.000Z",
       trace_id: id(),
       payload: { document_version_id: String(f.versionId), passage_count: 1 },
     });
 
-    await handler(event(f.orgId, f.spaceId) as never);
+    await handler(event(f.orgId, f.spaceId, f.spaceId) as never);
     await handler(event(f.orgId, f.spaceId) as never);
 
     expect(enqueued).toEqual([{ graphId: f.graphId, versionId: f.versionId }]);
     expect(await repo.listRuns({ orgId: f.orgId, graphId: f.graphId, limit: 10 })).toHaveLength(1);
+    const runs = await sql<{ space_id: string; namespace_id: string }>`
+      select space_id, namespace_id from extraction_runs
+      where graph_id = ${f.graphId}
+    `.execute(handle);
+    expect(runs.rows).toEqual([
+      { space_id: String(f.spaceId), namespace_id: String(f.spaceId) },
+    ]);
 
     const otherSpace = await sql<{ id: string }>`
       insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)

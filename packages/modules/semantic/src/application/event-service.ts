@@ -6,7 +6,7 @@ import type { EntityRepository, EventRepository, Page } from "./ports.js";
 
 export interface CreateEventInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   eventType: string;
   subjectId: Id;
   occurredAt: Date;
@@ -27,14 +27,14 @@ export class EventService {
     if (
       subject === undefined ||
       subject.orgId !== input.orgId ||
-      subject.spaceId !== input.spaceId
+      subject.namespaceId !== input.namespaceId
     ) {
       throw new AppError("not_found", 404, "entity not found");
     }
 
     return this.repo.insert({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       eventType: input.eventType,
       subjectId: input.subjectId,
       occurredAt: input.occurredAt,
@@ -48,7 +48,7 @@ export class EventService {
 
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId?: Id;
     from?: Date;
     to?: Date;
@@ -57,7 +57,7 @@ export class EventService {
   }): Promise<Page<KnowledgeEvent>> {
     return this.repo.list({
       orgId: input.orgId,
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       subjectId: input.subjectId,
       from: input.from,
       to: input.to,

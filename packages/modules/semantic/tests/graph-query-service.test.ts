@@ -9,8 +9,8 @@ const graph: KnowledgeGraph = {
   id: 1,
   publicId: "g00000000001",
   orgId: 1,
-  spaceId: 2,
-  spacePublicId: "s00000000001",
+  namespaceId: 2,
+  namespacePublicId: "s00000000001",
   ontologyId: 3,
   ontologyPublicId: "o00000000001",
   ontologyVersion: 1,
@@ -59,7 +59,7 @@ describe("GraphQueryService.neighbors", () => {
     ).rejects.toBeInstanceOf(AppError);
   });
 
-  it("resolves the graph space before traversing", async () => {
+  it("resolves the graph namespace before traversing", async () => {
     const { service, last } = setup();
     await service.neighbors(1, graph.publicId, "n00000000001", {
       ...base,
@@ -67,7 +67,7 @@ describe("GraphQueryService.neighbors", () => {
       direction: "out",
       limit: 10,
     });
-    expect(last()?.spaceId).toBe(graph.spaceId);
+    expect(last()?.namespaceId).toBe(graph.namespaceId);
     expect(last()?.depth).toBe(2);
   });
 

@@ -8,7 +8,7 @@ import { PostgresEntityRepository } from "../../src/infrastructure/postgres-enti
 import { PostgresGraphQueryRepository } from "../../src/infrastructure/postgres-graph-query.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
-import { createSpace } from "../support/fixtures.js";
+import { createNamespace, createNamespaceInOrg } from "../support/fixtures.js";
 import { describeDb, useTestDb } from "../support/db.js";
 
 async function publish(db: Db, table: "entities" | "relations", ids: number[]): Promise<void> {
@@ -18,7 +18,7 @@ async function publish(db: Db, table: "entities" | "relations", ids: number[]): 
 }
 
 async function seedChain(db: Db) {
-  const f = await createSpace(db);
+  const f = await createNamespace(db);
   const ontology = new OntologyService(new PostgresOntologyRepository(db));
   const entities = new EntityService(new PostgresEntityRepository(db), ontology);
   const relations = new RelationService(
@@ -28,28 +28,28 @@ async function seedChain(db: Db) {
   );
   const alice = await entities.create({
     orgId: f.orgId,
-    spaceId: f.spaceId,
+    namespaceId: f.namespaceId,
     class: "Person",
     name: "Alice",
     createdBy: f.userId,
   });
   const acme = await entities.create({
     orgId: f.orgId,
-    spaceId: f.spaceId,
+    namespaceId: f.namespaceId,
     class: "Organization",
     name: "Acme",
     createdBy: f.userId,
   });
   const widget = await entities.create({
     orgId: f.orgId,
-    spaceId: f.spaceId,
+    namespaceId: f.namespaceId,
     class: "Product",
     name: "Widget",
     createdBy: f.userId,
   });
   const worked = await relations.create({
     orgId: f.orgId,
-    spaceId: f.spaceId,
+    namespaceId: f.namespaceId,
     subjectId: alice.id,
     relationType: "EMPLOYED_BY",
     objectId: acme.id,
@@ -59,7 +59,7 @@ async function seedChain(db: Db) {
   });
   const owns = await relations.create({
     orgId: f.orgId,
-    spaceId: f.spaceId,
+    namespaceId: f.namespaceId,
     subjectId: acme.id,
     relationType: "OWNS",
     objectId: widget.id,
@@ -81,7 +81,7 @@ describeDb("graph query", () => {
 
     const one = await query.neighbors({
       orgId: f.orgId,
-      spaceId: f.spaceId,
+      namespaceId: f.namespaceId,
       nodeId: alice.id,
       depth: 1,
       direction: "both",
@@ -95,7 +95,7 @@ describeDb("graph query", () => {
 
     const two = await query.neighbors({
       orgId: f.orgId,
-      spaceId: f.spaceId,
+      namespaceId: f.namespaceId,
       nodeId: alice.id,
       depth: 2,
       direction: "out",
@@ -116,7 +116,7 @@ describeDb("graph query", () => {
     const at = new Date("2026-02-15T00:00:00Z");
     const subgraph = await query.neighbors({
       orgId: f.orgId,
-      spaceId: f.spaceId,
+      namespaceId: f.namespaceId,
       nodeId: alice.id,
       depth: 2,
       direction: "out",
@@ -128,16 +128,16 @@ describeDb("graph query", () => {
     expect(subgraph.edges).toHaveLength(0);
   });
 
-  it("filters the node list by tag and never returns another space", async () => {
+  it("filters the node list by tag and never returns another namespace", async () => {
     const db = getDb();
     const { f, alice, ontology } = await seedChain(db);
-    const other = await createSpace(db);
+    const other = await createNamespace(db);
     const query = new PostgresGraphQueryRepository(db);
     const personId = await ontology.resolveClass(f.orgId, "Person");
 
     const filtered = await query.listNodes({
       orgId: f.orgId,
-      spaceId: f.spaceId,
+      namespaceId: f.namespaceId,
       q: undefined,
       tagId: personId,
       cursor: undefined,
@@ -147,12 +147,88 @@ describeDb("graph query", () => {
 
     const elsewhere = await query.listNodes({
       orgId: other.orgId,
-      spaceId: other.spaceId,
+      namespaceId: other.namespaceId,
       q: undefined,
       tagId: personId,
       cursor: undefined,
       limit: 50,
     });
     expect(elsewhere.items).toHaveLength(0);
+  });
+
+  it("isolates traversal and relation lists when two namespaces share an org", async () => {
+    const db = getDb();
+    const { f, alice, acme } = await seedChain(db);
+    const second = await createNamespaceInOrg(db, f.orgId);
+    const ontology = new OntologyService(new PostgresOntologyRepository(db));
+    const entities = new EntityService(new PostgresEntityRepository(db), ontology);
+    const relations = new RelationService(
+      new PostgresRelationRepository(db),
+      new PostgresEntityRepository(db),
+      ontology,
+    );
+    const otherAlice = await entities.create({
+      orgId: f.orgId,
+      namespaceId: second.namespaceId,
+      class: "Person",
+      name: "Alice",
+      createdBy: f.userId,
+    });
+    const otherAcme = await entities.create({
+      orgId: f.orgId,
+      namespaceId: second.namespaceId,
+      class: "Organization",
+      name: "Acme",
+      createdBy: f.userId,
+    });
+    const otherRelation = await relations.create({
+      orgId: f.orgId,
+      namespaceId: second.namespaceId,
+      subjectId: otherAlice.id,
+      relationType: "EMPLOYED_BY",
+      objectId: otherAcme.id,
+      createdBy: f.userId,
+    });
+    await publish(db, "entities", [otherAlice.id, otherAcme.id]);
+    await publish(db, "relations", [otherRelation.id]);
+
+    const query = new PostgresGraphQueryRepository(db);
+    const traversal = await query.neighbors({
+      orgId: f.orgId,
+      namespaceId: f.namespaceId,
+      nodeId: alice.id,
+      depth: 2,
+      direction: "both",
+      edgeTypeId: null,
+      asOf: null,
+      limit: 200,
+    });
+    expect(traversal.nodes.map((node) => node.publicId)).not.toContain(otherAlice.publicId);
+    expect(traversal.nodes.map((node) => node.publicId)).not.toContain(otherAcme.publicId);
+    expect(traversal.nodes.map((node) => node.publicId)).toContain(acme.publicId);
+
+    const secondTraversal = await query.neighbors({
+      orgId: f.orgId,
+      namespaceId: second.namespaceId,
+      nodeId: otherAlice.id,
+      depth: 1,
+      direction: "both",
+      edgeTypeId: null,
+      asOf: null,
+      limit: 200,
+    });
+    expect(secondTraversal.nodes.map((node) => node.publicId)).not.toContain(alice.publicId);
+
+    const list = await query.listRelations({
+      orgId: f.orgId,
+      namespaceId: second.namespaceId,
+      q: undefined,
+      subject: undefined,
+      object: undefined,
+      typeId: undefined,
+      cursor: undefined,
+      limit: 50,
+    });
+    expect(list.items.map((relation) => relation.publicId)).toEqual([otherRelation.publicId]);
   });
 });

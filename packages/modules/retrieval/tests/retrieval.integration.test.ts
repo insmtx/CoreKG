@@ -199,9 +199,9 @@ describe.skipIf(!url)("retrieval integration", () => {
       search: new PostgresPassageSearch(db),
       qa: new PostgresQaSearch(db),
       acl: {
-        filterSpaces: async ({ spaceIds }) => ({
-          allowedSpaceIds: spaceIds.filter((id) => id === spaceId),
-          skippedSpaceIds: spaceIds.filter((id) => id !== spaceId),
+        filterNamespaces: async ({ namespaceIds }) => ({
+          allowedNamespaceIds: namespaceIds.filter((id) => id === spaceId),
+          skippedNamespaceIds: namespaceIds.filter((id) => id !== spaceId),
           deniedDocumentIds: [],
         }),
         canReadDocuments: async ({ documents: candidates }) =>
@@ -221,7 +221,7 @@ describe.skipIf(!url)("retrieval integration", () => {
 
   const input = () => ({
     orgId,
-    spaceIds: [spaceId],
+    namespaceIds: [spaceId],
     query: "reimbursement",
     aclSubject: { type: "user" as const, id: 9 },
   });
@@ -247,9 +247,9 @@ describe.skipIf(!url)("retrieval integration", () => {
     const denied = await service(
       {
         acl: {
-          filterSpaces: async ({ spaceIds }) => ({
-            allowedSpaceIds: spaceIds,
-            skippedSpaceIds: [],
+          filterNamespaces: async ({ namespaceIds }) => ({
+            allowedNamespaceIds: namespaceIds,
+            skippedNamespaceIds: [],
             deniedDocumentIds: [created.documentId],
           }),
           canReadDocuments: async () => new Set(),
@@ -259,7 +259,7 @@ describe.skipIf(!url)("retrieval integration", () => {
     ).query({ ...input(), query: "denied" });
     expect(denied.items).toEqual([]);
 
-    const skipped = await service({}, "none").query({ ...input(), spaceIds: [spaceId, 999999] });
+    const skipped = await service({}, "none").query({ ...input(), namespaceIds: [spaceId, 999999] });
     expect(skipped.degraded).toContain("skipped_spaces");
   });
 

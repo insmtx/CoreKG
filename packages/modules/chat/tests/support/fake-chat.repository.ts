@@ -34,7 +34,7 @@ export class FakeChatRepository implements ChatRepository {
       publicId: publicId(),
       orgId: input.orgId,
       userId: input.userId,
-      spaceIds: input.spaceIds,
+      namespaceIds: input.namespaceIds,
       projectId: input.projectId ?? null,
       mode: input.mode,
       title: input.title,
@@ -191,7 +191,7 @@ export class FakeChatRepository implements ChatRepository {
     return true;
   }
 
-  async projectSpaceIds(
+  async projectNamespaceIds(
     orgId: number,
     userId: number,
     projectId: number,
@@ -204,7 +204,7 @@ export class FakeChatRepository implements ChatRepository {
         session.projectId === projectId &&
         session.status === "active"
       ) {
-        session.spaceIds.forEach((id) => ids.add(id));
+        session.namespaceIds.forEach((id) => ids.add(id));
       }
     }
     return [...ids];

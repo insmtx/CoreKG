@@ -8,7 +8,7 @@ export interface PublishRecord {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   targetType: PublishTarget;
   targetId: Id;
   targetPublicId: string;

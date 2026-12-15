@@ -17,7 +17,7 @@ import type {
 export interface NewSession {
   orgId: Id;
   userId: Id;
-  spaceIds: Id[];
+  namespaceIds: Id[];
   mode: ChatMode;
   title: string;
   projectId?: Id | null;
@@ -56,8 +56,8 @@ export interface ChatProjectRepository {
     projectId: Id,
     moveToFree: boolean,
   ): Promise<boolean>;
-  /** Spaces used by the project's active sessions. */
-  projectSpaceIds(orgId: Id, userId: Id, projectId: Id): Promise<Id[]>;
+  /** Namespaces used by the project's active sessions. */
+  projectNamespaceIds(orgId: Id, userId: Id, projectId: Id): Promise<Id[]>;
 }
 
 export interface ChatSessionRepository {
@@ -176,7 +176,7 @@ export interface ChatModelPort {
 export interface ContextPort {
   resolve(input: {
     orgId: Id;
-    spaceIds: Id[];
+    namespaceIds: Id[];
     subject: { type: "user" | "api_key"; id: Id };
     task: {
       type: "qa" | "after_sales";
@@ -188,7 +188,7 @@ export interface ContextPort {
     degraded: string[];
     items: Array<{
       passagePublicId: string;
-      spaceId: Id;
+      namespaceId: Id;
       documentPublicId: string;
       documentVersionPublicId: string;
       content: string;

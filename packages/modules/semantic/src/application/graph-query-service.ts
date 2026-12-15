@@ -30,7 +30,7 @@ export class GraphQueryService {
     const graph = await requireGraph(this.graphs, orgId, graphPublicId);
     return this.query.listNodes({
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       q: input.q,
       tagId: input.tagId,
       cursor: input.cursor,
@@ -40,19 +40,19 @@ export class GraphQueryService {
 
   async node(orgId: Id, graphPublicId: string, publicId: string): Promise<GraphNodeDetail> {
     const graph = await requireGraph(this.graphs, orgId, graphPublicId);
-    const node = await this.query.findNode(orgId, graph.spaceId, publicId);
+    const node = await this.query.findNode(orgId, graph.namespaceId, publicId);
     if (node === undefined) {
       throw new AppError("not_found", 404, "node not found");
     }
     const { outgoing, incoming } = await this.query.relationsForNode({
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       entityId: node.id,
       asOf: null,
     });
     const evidence = await this.query.evidenceFor({
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       targets: [
         { type: "entity", id: node.id },
         ...[...outgoing, ...incoming].map((relation) => ({
@@ -79,7 +79,7 @@ export class GraphQueryService {
     const graph = await requireGraph(this.graphs, orgId, graphPublicId);
     return this.query.listRelations({
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       subject: input.subject,
       object: input.object,
       typeId: input.typeId,
@@ -102,7 +102,7 @@ export class GraphQueryService {
     },
   ): Promise<GraphSubgraph> {
     const graph = await requireGraph(this.graphs, orgId, graphPublicId);
-    const node = await this.query.findNode(orgId, graph.spaceId, nodePublicId);
+    const node = await this.query.findNode(orgId, graph.namespaceId, nodePublicId);
     if (node === undefined) {
       throw new AppError("not_found", 404, "node not found");
     }
@@ -113,7 +113,7 @@ export class GraphQueryService {
     const limit = clampLimit(input.limit ?? 200, MAX_TRAVERSAL_NODES);
     const params: NeighborInput = {
       orgId,
-      spaceId: graph.spaceId,
+      namespaceId: graph.namespaceId,
       nodeId: node.id,
       depth,
       direction: input.direction ?? "both",

@@ -20,7 +20,7 @@ interface RunRow {
   id: string;
   public_id: string;
   org_id: string;
-  space_id: string;
+  namespace_id: string;
   graph_id: string;
   document_id: string;
   document_version_id: string;
@@ -40,7 +40,7 @@ interface CandidateRow {
   id: string;
   public_id: string;
   org_id: string;
-  space_id: string;
+  namespace_id: string;
   run_id: string;
   target_type: string;
   payload: Candidate["payload"];
@@ -50,7 +50,8 @@ interface CandidateRow {
 }
 
 const RUN_SELECT = sql`
-  id, public_id, org_id, space_id, graph_id, document_id, document_version_id,
+  id, public_id, org_id, coalesce(namespace_id, space_id) as namespace_id,
+  graph_id, document_id, document_version_id,
   pipeline_version, prompt_version, status, block_total, block_done,
   failed_blocks, failures, error, created_at, updated_at
 `;
@@ -60,7 +61,7 @@ function toRun(row: RunRow): ExtractionRun {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id),
     graphId: Number(row.graph_id),
     documentId: Number(row.document_id),
     documentVersionId: Number(row.document_version_id),
@@ -83,11 +84,12 @@ export class PostgresExtractionRepository implements ExtractionRepository {
   async createRun(input: NewRunInput): Promise<{ run: ExtractionRun; created: boolean }> {
     const inserted = await sql<RunRow>`
       insert into extraction_runs (
-        public_id, org_id, space_id, graph_id, document_id, document_version_id,
+        public_id, org_id, space_id, namespace_id, graph_id, document_id, document_version_id,
         pipeline_version, prompt_version, created_by
       )
       values (
-        ${createId()}, ${input.orgId}, ${input.spaceId}, ${input.graphId},
+        ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+        ${input.graphId},
         ${input.documentId}, ${input.documentVersionId}, ${input.pipelineVersion},
         ${input.promptVersion}, ${input.createdBy ?? null}
       )
@@ -140,7 +142,7 @@ export class PostgresExtractionRepository implements ExtractionRepository {
 
   async resolveVersionTargets(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     documentPublicIds: string[] | undefined;
   }): Promise<VersionTarget[]> {
     const ids = input.documentPublicIds;
@@ -155,7 +157,8 @@ export class PostgresExtractionRepository implements ExtractionRepository {
       from documents d
       join document_versions dv on dv.id = d.current_version_id
       where d.org_id = ${input.orgId}
-        and d.space_id = ${input.spaceId}
+        and coalesce(d.namespace_id, d.space_id) = ${input.namespaceId}
+        and coalesce(dv.namespace_id, dv.space_id) = ${input.namespaceId}
         and d.status = 'active'
         and d.deleted_at is null
         and dv.parse_status = 'parsed'
@@ -173,7 +176,7 @@ export class PostgresExtractionRepository implements ExtractionRepository {
 
   async findVersionTarget(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     versionId: Id;
   }): Promise<VersionTarget | undefined> {
     const result = await sql<{
@@ -188,9 +191,9 @@ export class PostgresExtractionRepository implements ExtractionRepository {
       join documents d on d.id = dv.document_id
       where dv.id = ${input.versionId}
         and d.org_id = ${input.orgId}
-        and d.space_id = ${input.spaceId}
+        and coalesce(d.namespace_id, d.space_id) = ${input.namespaceId}
         and dv.org_id = ${input.orgId}
-        and dv.space_id = ${input.spaceId}
+        and coalesce(dv.namespace_id, dv.space_id) = ${input.namespaceId}
         and d.status = 'active'
         and d.deleted_at is null
         and d.current_version_id = dv.id
@@ -235,7 +238,7 @@ export class PostgresExtractionRepository implements ExtractionRepository {
 
   async evidenceIdsForPassages(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     passageIds: Id[];
   }): Promise<Map<Id, Id>> {
     const map = new Map<Id, Id>();
@@ -245,7 +248,7 @@ export class PostgresExtractionRepository implements ExtractionRepository {
     const result = await sql<{ passage_id: string; id: string }>`
       select passage_id, id from evidences
       where org_id = ${input.orgId}
-        and space_id = ${input.spaceId}
+        and coalesce(namespace_id, space_id) = ${input.namespaceId}
         and evidence_type = 'document_passage'
         and status = 'active'
         and passage_id = any(${input.passageIds}::bigint[])
@@ -279,11 +282,12 @@ export class PostgresExtractionRepository implements ExtractionRepository {
     for (const candidate of candidates) {
       const result = await sql`
         insert into candidates (
-          public_id, org_id, space_id, run_id, target_type, payload,
+          public_id, org_id, space_id, namespace_id, run_id, target_type, payload,
           payload_hash, confidence, evidence_ids
         )
         values (
-          ${createId()}, ${run.orgId}, ${run.spaceId}, ${run.id},
+          ${createId()}, ${run.orgId}, ${run.namespaceId}, ${run.namespaceId},
+          ${run.id},
           ${candidate.targetType}, ${JSON.stringify(candidate.payload)}::jsonb,
           ${candidate.payloadHash}, ${candidate.confidence}, ${candidate.evidenceIds}
         )
@@ -296,8 +300,8 @@ export class PostgresExtractionRepository implements ExtractionRepository {
 
   async listCandidates(runId: Id): Promise<Candidate[]> {
     const result = await sql<CandidateRow>`
-      select id, public_id, org_id, space_id, run_id, target_type, payload,
-             confidence, evidence_ids, status
+      select id, public_id, org_id, coalesce(namespace_id, space_id) as namespace_id,
+             run_id, target_type, payload, confidence, evidence_ids, status
       from candidates
       where run_id = ${runId}
       order by id
@@ -307,8 +311,8 @@ export class PostgresExtractionRepository implements ExtractionRepository {
 
   async findCandidateByPublicId(orgId: Id, publicId: string): Promise<Candidate | undefined> {
     const result = await sql<CandidateRow>`
-      select id, public_id, org_id, space_id, run_id, target_type, payload,
-             confidence, evidence_ids, status
+      select id, public_id, org_id, coalesce(namespace_id, space_id) as namespace_id,
+             run_id, target_type, payload, confidence, evidence_ids, status
       from candidates
       where org_id = ${orgId} and public_id = ${publicId}
     `.execute(this.db);
@@ -316,9 +320,9 @@ export class PostgresExtractionRepository implements ExtractionRepository {
     return row === undefined ? undefined : toCandidate(row);
   }
 
-  async listCandidatesForSpace(input: {
+  async listCandidatesForNamespace(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     status: Candidate["status"] | undefined;
     targetType?: string | undefined;
     minConfidence?: number | undefined;
@@ -326,10 +330,11 @@ export class PostgresExtractionRepository implements ExtractionRepository {
     limit: number;
   }): Promise<Candidate[]> {
     const result = await sql<CandidateRow>`
-      select id, public_id, org_id, space_id, run_id, target_type, payload,
-             confidence, evidence_ids, status
+      select id, public_id, org_id, coalesce(namespace_id, space_id) as namespace_id,
+             run_id, target_type, payload, confidence, evidence_ids, status
       from candidates
-      where org_id = ${input.orgId} and space_id = ${input.spaceId}
+      where org_id = ${input.orgId}
+        and coalesce(namespace_id, space_id) = ${input.namespaceId}
         ${input.status === undefined ? sql`` : sql`and status = ${input.status}`}
         ${input.targetType === undefined ? sql`` : sql`and target_type = ${input.targetType}`}
         ${
@@ -358,7 +363,7 @@ function toCandidate(row: CandidateRow): Candidate {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id),
     runId: Number(row.run_id),
     targetType: row.target_type as CandidateTarget,
     payload: row.payload,

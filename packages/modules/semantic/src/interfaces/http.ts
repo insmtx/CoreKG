@@ -21,17 +21,17 @@ export interface Authorizer {
     action: AclAction;
     resourceType: ResourceType;
     resourceId: Id;
-    spaceId: Id;
+    namespaceId: Id;
   }): Promise<void>;
 }
 
-/** Readable space ids for list endpoints; the filter is pushed into SQL. */
-export interface ReadableSpaces {
-  readSpaceIds(caller: Caller): Promise<Id[]>;
+/** Readable namespace ids for list endpoints; the filter is pushed into SQL. */
+export interface ReadableNamespaces {
+  readNamespaceIds(caller: Caller): Promise<Id[]>;
 }
 
-/** Structural port satisfied by tenancy's `createSpaceDirectory`. */
-export interface SpaceDirectory {
+/** Structural port satisfied by tenancy's namespace directory. */
+export interface NamespaceDirectory {
   /** Returns internal ids in input order; unknown or cross-org ids throw not_found. */
   resolve(orgId: number, publicIds: string[]): Promise<number[]>;
 }
@@ -50,28 +50,40 @@ export function parseBody<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.data;
 }
 
-export async function resolveSpace(
-  spaces: SpaceDirectory,
+export async function resolveNamespace(
+  directory: NamespaceDirectory,
   orgId: number,
   publicId: string,
 ): Promise<number> {
-  const [spaceId] = await spaces.resolve(orgId, [publicId]);
-  return spaceId as number;
+  const [namespaceId] = await directory.resolve(orgId, [publicId]);
+  return namespaceId as number;
 }
 
-export async function requireSpace(
+export async function requireNamespace(
   authorizer: Authorizer,
   caller: Caller,
-  spaceId: Id,
+  namespaceId: Id,
   action: AclAction,
 ): Promise<void> {
   await authorizer.require({
     principal: caller,
     action,
     resourceType: "space",
-    resourceId: spaceId,
-    spaceId,
+    resourceId: namespaceId,
+    namespaceId,
   });
+}
+
+/** Body namespace public id: `namespace_id` wins, with deprecated `space_id` fallback. */
+export function bodyNamespaceId(input: {
+  namespace_id?: string | undefined;
+  space_id?: string | undefined;
+}): string {
+  const publicId = input.namespace_id ?? input.space_id;
+  if (publicId === undefined) {
+    throw new AppError("invalid_argument", 400, "namespace_id is required");
+  }
+  return publicId;
 }
 
 export function queryString(request: FastifyRequest, field: string): string | undefined {
@@ -81,6 +93,11 @@ export function queryString(request: FastifyRequest, field: string): string | un
     throw new AppError("invalid_argument", 400, `${field} must be a string`);
   }
   return value;
+}
+
+/** Query namespace public id: `namespace_id` wins, with deprecated `space_id` fallback. */
+export function queryNamespacePublicId(request: FastifyRequest): string | undefined {
+  return queryString(request, "namespace_id") ?? queryString(request, "space_id");
 }
 
 export function queryLimit(request: FastifyRequest): number | undefined {

@@ -2,15 +2,17 @@ import { AppError, type AppServer } from "@corekg/framework";
 import type { EntityService } from "../application/entity-service.js";
 import type { RelationService } from "../application/relation-service.js";
 import {
+  bodyNamespaceId,
   parseBody,
   queryDate,
   queryLimit,
+  queryNamespacePublicId,
   queryString,
-  requireSpace,
-  resolveSpace,
+  requireNamespace,
+  resolveNamespace,
   type Authenticator,
   type Authorizer,
-  type SpaceDirectory,
+  type NamespaceDirectory,
 } from "./http.js";
 import { createRelationBody } from "./schemas.js";
 import { relationResponse } from "./serializers.js";
@@ -20,20 +22,24 @@ export interface RelationRouteDeps {
   entities: EntityService;
   authenticator: Authenticator;
   authorizer: Authorizer;
-  spaces: SpaceDirectory;
+  namespaceDirectory: NamespaceDirectory;
 }
 
 export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps): void {
   app.post("/v3/relations", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const body = parseBody(createRelationBody, request.body);
     const caller = deps.authenticator.principalOf(request);
-    const spaceId = await resolveSpace(deps.spaces, caller.orgId, body.space_id);
-    await requireSpace(deps.authorizer, caller, spaceId, "write");
+    const namespaceId = await resolveNamespace(
+      deps.namespaceDirectory,
+      caller.orgId,
+      bodyNamespaceId(body),
+    );
+    await requireNamespace(deps.authorizer, caller, namespaceId, "write");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const object = await deps.entities.get(caller.orgId, body.object_id);
     const relation = await deps.relations.create({
       orgId: caller.orgId,
-      spaceId,
+      namespaceId,
       subjectId: subject.id,
       relationType: body.type,
       objectId: object.id,
@@ -49,12 +55,12 @@ export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps):
 
   app.get("/v3/relations", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const caller = deps.authenticator.principalOf(request);
-    const spacePublicId = queryString(request, "space_id");
-    if (spacePublicId === undefined) {
-      throw new AppError("invalid_argument", 400, "space_id is required");
+    const namespacePublicId = queryNamespacePublicId(request);
+    if (namespacePublicId === undefined) {
+      throw new AppError("invalid_argument", 400, "namespace_id is required");
     }
-    const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
-    await requireSpace(deps.authorizer, caller, spaceId, "read");
+    const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
+    await requireNamespace(deps.authorizer, caller, namespaceId, "read");
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined
@@ -65,7 +71,7 @@ export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps):
     const limit = queryLimit(request);
     const page = await deps.relations.list({
       orgId: caller.orgId,
-      spaceId,
+      namespaceId,
       ...(subjectId === undefined ? {} : { subjectId }),
       ...(asOf === undefined ? {} : { asOf }),
       ...(cursor === undefined ? {} : { cursor }),

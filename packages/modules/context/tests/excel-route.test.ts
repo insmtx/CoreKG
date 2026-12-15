@@ -21,6 +21,7 @@ const sheet: ExcelSheetRef = {
   id: 1,
   publicId: "sheet1",
   orgId: 10,
+  namespaceId: 20,
   spaceId: 20,
   documentId: 3,
   documentVersionId: 4,
@@ -116,6 +117,49 @@ describe("excel ask route", () => {
     const response = await ask({});
     expect(response.statusCode).toBe(403);
     expect(denied).toEqual(["3"]);
+  });
+
+  it("accepts namespace_id and rejects sheets outside the namespace", async () => {
+    const outer = sheet;
+    const tablesOutside: ExcelQueryPort = {
+      ...tables,
+      findSheets: async () => [{ ...outer, namespaceId: 21 }],
+    };
+    const server = createServer({
+      service: "context-api-test-outside",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    createContextModule({
+      gateway: { chat: async () => "" },
+      tables: tablesOutside,
+      authenticator: { authenticate: async () => {}, principalOf: () => principal },
+      spaces: {
+        resolve: async (_org, ids) => ids.map(() => 20),
+        publicIds: async () => new Map([[20, spacePublicId]]),
+      },
+      authorizer: { require: async () => {} },
+    }).register?.(server, {
+      config: {
+        service: "context-api-test-outside",
+        host: "127.0.0.1",
+        port: 0,
+        env: "test",
+        logLevel: "silent",
+      },
+      logger: server.log,
+      db: {} as never,
+    });
+    const response = await server.inject({
+      method: "POST",
+      url: "/v3/excel/ask",
+      payload: { namespace_id: spacePublicId, sheet_ids: ["sheet1"], question: "谁" },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ message: "sheet_outside_namespace" });
+    await server.close();
   });
 
   it("answers and returns the generated select when allowed", async () => {

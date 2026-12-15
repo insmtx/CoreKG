@@ -83,6 +83,7 @@ function appWith(captured: { created?: unknown; removed?: unknown } = {}) {
           }
           return 3;
         }),
+      publicIds: async () => new Map([[3, "ns1"]]),
     },
     authorizer: {
       require: async () => {},

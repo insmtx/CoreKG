@@ -12,7 +12,7 @@ const CONTEXT_TOP_K = 50;
 
 export interface ContextResolveInput {
   orgId: number;
-  spaceIds: number[];
+  namespaceIds: number[];
   subject: { type: "user" | "api_key"; id: number };
   task: {
     type: ContextTaskType;
@@ -27,7 +27,7 @@ export interface ContextResolveInput {
 export interface ContextPackageItem {
   type: "passage";
   passagePublicId: string;
-  spaceId: number;
+  namespaceId: number;
   documentPublicId: string;
   documentVersionPublicId: string;
   content: string;
@@ -52,8 +52,8 @@ export class ContextService {
   }
 
   async resolve(input: ContextResolveInput): Promise<ContextPackage> {
-    if (input.spaceIds.length === 0) {
-      throw new AppError("invalid_argument", 400, "space_ids_required");
+    if (input.namespaceIds.length === 0) {
+      throw new AppError("invalid_argument", 400, "namespace_ids_required");
     }
     if (input.task.requirements !== undefined && input.task.requirements.length > 0) {
       // v1 only supports passages; any other requirement is rejected earlier.
@@ -72,7 +72,7 @@ export class ContextService {
 
     const result = await this.deps.retrieval.query({
       orgId: input.orgId,
-      spaceIds: input.spaceIds,
+      namespaceIds: input.namespaceIds,
       query,
       mode: "fast",
       topK: input.topK ?? CONTEXT_TOP_K,
@@ -91,7 +91,7 @@ export class ContextService {
       scored.push({
         type: "passage",
         passagePublicId: item.passagePublicId,
-        spaceId: item.spaceId,
+        namespaceId: item.namespaceId,
         documentPublicId: item.documentPublicId,
         documentVersionPublicId: item.documentVersionPublicId,
         content: item.content,

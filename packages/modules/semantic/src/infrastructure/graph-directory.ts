@@ -5,6 +5,8 @@ import type { Id } from "@corekg/shared";
 export interface GraphDirectoryEntry {
   id: Id;
   orgId: Id;
+  namespaceId: Id;
+  /** @deprecated use namespaceId */
   spaceId: Id;
   ontologyId: Id;
   status: string;
@@ -17,22 +19,26 @@ export interface GraphDirectoryEntry {
 export interface GraphDirectory {
   find(orgId: Id, publicId: string): Promise<GraphDirectoryEntry | undefined>;
   findById(id: Id): Promise<GraphDirectoryEntry | undefined>;
+  findByNamespace(orgId: Id, namespaceId: Id): Promise<GraphDirectoryEntry | undefined>;
+  /** @deprecated use findByNamespace */
   findBySpace(orgId: Id, spaceId: Id): Promise<GraphDirectoryEntry | undefined>;
 }
 
 interface GraphRow {
   id: string;
   org_id: string;
-  space_id: string;
+  namespace_id: string;
   ontology_id: string;
   status: string;
 }
 
 function toEntry(row: GraphRow): GraphDirectoryEntry {
+  const namespaceId = Number(row.namespace_id);
   return {
     id: Number(row.id),
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId,
+    spaceId: namespaceId,
     ontologyId: Number(row.ontology_id),
     status: row.status,
   };
@@ -41,21 +47,26 @@ function toEntry(row: GraphRow): GraphDirectoryEntry {
 export function createGraphDirectory(db: Db): GraphDirectory {
   const query = async (where: RawBuilder<unknown>) => {
     const result = await sql<GraphRow>`
-      select id, org_id, space_id, ontology_id, status
+      select id, org_id, coalesce(namespace_id, space_id) as namespace_id,
+             ontology_id, status
       from knowledge_graphs
       where ${where}
     `.execute(db);
     const row = result.rows[0];
     return row === undefined ? undefined : toEntry(row);
   };
+  const findByNamespace = (orgId: Id, namespaceId: Id) =>
+    query(
+      sql`org_id = ${orgId}
+          and coalesce(namespace_id, space_id) = ${namespaceId}
+          and status <> 'archived'`,
+    );
   return {
     find: (orgId, publicId) =>
       query(sql`org_id = ${orgId} and public_id = ${publicId}`),
     findById: (id) => query(sql`id = ${id}`),
-    findBySpace: (orgId, spaceId) =>
-      query(
-        sql`org_id = ${orgId} and space_id = ${spaceId} and status <> 'archived'`,
-      ),
+    findByNamespace,
+    findBySpace: findByNamespace,
   };
 }
 

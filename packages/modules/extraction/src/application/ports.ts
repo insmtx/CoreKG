@@ -26,7 +26,9 @@ export interface ChatGateway {
 export interface ExtractionGraph {
   id: Id;
   orgId: Id;
-  spaceId: Id;
+  namespaceId?: Id;
+  /** @deprecated use namespaceId */
+  spaceId?: Id;
   ontologyId: Id;
   status: string;
 }
@@ -35,7 +37,9 @@ export interface ExtractionGraph {
 export interface GraphDirectory {
   find(orgId: Id, publicId: string): Promise<ExtractionGraph | undefined>;
   findById(id: Id): Promise<ExtractionGraph | undefined>;
-  findBySpace(orgId: Id, spaceId: Id): Promise<ExtractionGraph | undefined>;
+  findByNamespace?(orgId: Id, namespaceId: Id): Promise<ExtractionGraph | undefined>;
+  /** @deprecated use findByNamespace */
+  findBySpace?(orgId: Id, namespaceId: Id): Promise<ExtractionGraph | undefined>;
 }
 
 export interface VocabularyProperty {
@@ -92,7 +96,7 @@ export interface NewCandidate {
 
 export interface NewRunInput {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   graphId: Id;
   documentId: Id;
   documentVersionId: Id;
@@ -118,28 +122,31 @@ export interface ExtractionRepository {
   listRuns(input: { orgId: Id; graphId: Id; limit: number }): Promise<ExtractionRun[]>;
   resolveVersionTargets(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     documentPublicIds: string[] | undefined;
   }): Promise<VersionTarget[]>;
   findVersionTarget(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     versionId: Id;
   }): Promise<VersionTarget | undefined>;
   passagesForVersion(versionId: Id): Promise<PassageRecord[]>;
   evidenceIdsForPassages(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     passageIds: Id[];
   }): Promise<Map<Id, Id>>;
   updateRun(id: Id, patch: RunPatch): Promise<void>;
   insertCandidates(run: ExtractionRun, candidates: NewCandidate[]): Promise<number>;
   listCandidates(runId: Id): Promise<Candidate[]>;
   findCandidateByPublicId(orgId: Id, publicId: string): Promise<Candidate | undefined>;
-  listCandidatesForSpace(input: {
+  listCandidatesForNamespace(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     status: Candidate["status"] | undefined;
+    targetType?: string | undefined;
+    minConfidence?: number | undefined;
+    maxConfidence?: number | undefined;
     limit: number;
   }): Promise<Candidate[]>;
   setCandidateStatus(id: Id, status: Candidate["status"]): Promise<void>;

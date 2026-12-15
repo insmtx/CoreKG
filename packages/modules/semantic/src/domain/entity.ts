@@ -9,7 +9,7 @@ export interface Entity {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   classId: Id;
   /** Denormalized for API responses; empty when the row was just inserted. */
   className: string;

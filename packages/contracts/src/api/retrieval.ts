@@ -65,7 +65,7 @@ export interface RetrievalItemResponse {
   passage_public_id: string;
   document_public_id: string;
   document_version_public_id: string;
-  namespace_id?: string;
+  namespace_id: string;
   content: string;
   content_type: string;
   page_start: number | null;
@@ -90,7 +90,7 @@ export interface InternalRetrievalItemResponse {
   document_public_id: string;
   document_version_id: number;
   document_version_public_id: string;
-  namespace_id?: number;
+  namespace_id: number;
   /** @deprecated use namespace_id */
   space_id: number;
   content: string;

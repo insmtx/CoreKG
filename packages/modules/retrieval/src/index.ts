@@ -25,6 +25,7 @@ export { registerRetrievalRoutes } from "./interfaces/retrieval.routes.js";
 export type {
   RetrievalAuthenticator,
   RetrievalPrincipal,
+  NamespaceDirectoryLike,
   RetrievalRouteDeps,
   SpaceDirectoryLike,
 } from "./interfaces/retrieval.routes.js";

@@ -14,7 +14,7 @@ export function contextWith(
         degraded,
         items: items.map((item) => ({
           passagePublicId: item.id,
-          spaceId: 10,
+          namespaceId: 10,
           documentPublicId: `D${item.id}`,
           documentVersionPublicId: `V${item.id}`,
           content: item.content,

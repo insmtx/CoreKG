@@ -1,17 +1,41 @@
 import { sql } from "kysely";
-import { createId, type Db } from "@corekg/framework";
+import { AppError, createId, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { normalizeEntityName } from "../domain/entity.js";
 import { formatFactValue, type FactValue } from "../domain/fact.js";
 
-export interface PublishCandidateInput {
+interface PublishCandidateBase {
   orgId: Id;
-  spaceId: Id;
   createdBy: Id;
   targetType: string;
   payload: Record<string, unknown>;
   confidence: number | null;
   evidenceIds?: Id[];
+}
+
+export type PublishCandidateInput = PublishCandidateBase &
+  (
+    | { namespaceId: Id; spaceId?: Id }
+    | { namespaceId?: Id; spaceId: Id }
+  );
+
+type NormalizedPublishInput = PublishCandidateBase & { namespaceId: Id };
+
+type DeprecateInput = {
+  orgId: Id;
+  targetType: string;
+  targetPublicId: string;
+} & (
+  | { namespaceId: Id; spaceId?: Id }
+  | { namespaceId?: Id; spaceId: Id }
+);
+
+function requireNamespaceId(input: { namespaceId?: Id; spaceId?: Id }): Id {
+  const namespaceId = input.namespaceId ?? input.spaceId;
+  if (namespaceId === undefined) {
+    throw new AppError("invalid_argument", 400, "namespace_id_required");
+  }
+  return namespaceId;
 }
 
 export type PublishTarget = "entity" | "relation" | "fact" | "event";
@@ -29,29 +53,31 @@ export type PublishOutcome =
  */
 export function createGraphPublicationWriter(db: Db): {
   publish(input: PublishCandidateInput): Promise<PublishOutcome>;
-  deprecate(input: {
-    orgId: Id;
-    spaceId: Id;
-    targetType: string;
-    targetPublicId: string;
-  }): Promise<{ targetId: Id; targetPublicId: string } | undefined>;
+  deprecate(
+    input: DeprecateInput,
+  ): Promise<{ targetId: Id; targetPublicId: string } | undefined>;
 } {
   return {
     async publish(input) {
-      const outcome = await publishByType(db, input);
+      const normalized: NormalizedPublishInput = {
+        ...input,
+        namespaceId: requireNamespaceId(input),
+      };
+      const outcome = await publishByType(db, normalized);
       if (outcome.status === "published" && (input.evidenceIds ?? []).length > 0) {
-        await bindEvidence(db, input, outcome.targetType, outcome.targetId);
+        await bindEvidence(db, normalized, outcome.targetType, outcome.targetId);
       }
       return outcome;
     },
     async deprecate(input) {
       const table = targetTable(input.targetType);
       if (table === null) return undefined;
+      const namespaceId = requireNamespaceId(input);
       const updated = await sql<{ id: string; public_id: string }>`
         update ${sql.table(table)} set status = 'deprecated', updated_at = now()
         where public_id = ${input.targetPublicId}
           and org_id = ${input.orgId}
-          and space_id = ${input.spaceId}
+          and coalesce(namespace_id, space_id) = ${namespaceId}
         returning id, public_id
       `.execute(db);
       const row = updated.rows[0];
@@ -62,7 +88,7 @@ export function createGraphPublicationWriter(db: Db): {
   };
 }
 
-function publishByType(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
+function publishByType(db: Db, input: NormalizedPublishInput): Promise<PublishOutcome> {
   if (input.targetType === "entity") return publishEntity(db, input);
   if (input.targetType === "relation") return publishRelation(db, input);
   if (input.targetType === "fact") return publishFact(db, input);
@@ -80,7 +106,7 @@ function targetTable(targetType: string): string | null {
 
 async function bindEvidence(
   db: Db,
-  input: PublishCandidateInput,
+  input: NormalizedPublishInput,
   targetType: PublishTarget,
   targetId: Id,
 ): Promise<void> {
@@ -89,13 +115,13 @@ async function bindEvidence(
     select e.id, ${targetType}, ${targetId}, 'supports'
     from evidences e
     where e.org_id = ${input.orgId}
-      and e.space_id = ${input.spaceId}
+      and coalesce(e.namespace_id, e.space_id) = ${input.namespaceId}
       and e.id = any(${input.evidenceIds ?? []}::bigint[])
     on conflict (evidence_id, target_type, target_id, relation) do nothing
   `.execute(db);
 }
 
-async function publishEntity(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
+async function publishEntity(db: Db, input: NormalizedPublishInput): Promise<PublishOutcome> {
   const classId = Number(input.payload.class_id);
   const name = String(input.payload.name ?? "").trim();
   if (!Number.isInteger(classId) || name === "") {
@@ -104,7 +130,7 @@ async function publishEntity(db: Db, input: PublishCandidateInput): Promise<Publ
   const properties = (input.payload.properties as Record<string, unknown> | undefined) ?? {};
   const normalized = normalizeEntityName(name);
 
-  const existing = await findEntity(db, input.spaceId, classId, normalized);
+  const existing = await findEntity(db, input.namespaceId, classId, normalized);
   if (existing !== undefined) {
     if (existing.status !== "published") {
       await sql`
@@ -117,11 +143,11 @@ async function publishEntity(db: Db, input: PublishCandidateInput): Promise<Publ
 
   const inserted = await sql<{ id: string; public_id: string }>`
     insert into entities (
-      public_id, org_id, space_id, class_id, canonical_name, normalized_name,
+      public_id, org_id, space_id, namespace_id, class_id, canonical_name, normalized_name,
       properties, visibility, confidence, created_by, status
     ) values (
-      ${createId()}, ${input.orgId}, ${input.spaceId}, ${classId}, ${name},
-      ${normalized}, ${JSON.stringify(properties)}::jsonb, 'space',
+      ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${classId},
+      ${name}, ${normalized}, ${JSON.stringify(properties)}::jsonb, 'space',
       ${input.confidence}, ${input.createdBy}, 'published'
     )
     on conflict (space_id, class_id, normalized_name) where merged_into is null do nothing
@@ -136,14 +162,14 @@ async function publishEntity(db: Db, input: PublishCandidateInput): Promise<Publ
       publicId: insertedRow.public_id,
     };
   }
-  const raced = await findEntity(db, input.spaceId, classId, normalized);
+  const raced = await findEntity(db, input.namespaceId, classId, normalized);
   if (raced === undefined) {
     return { status: "unsupported", reason: "entity_insert_conflict" };
   }
   return { status: "published", targetType: "entity", targetId: raced.id, publicId: raced.publicId };
 }
 
-async function publishRelation(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
+async function publishRelation(db: Db, input: NormalizedPublishInput): Promise<PublishOutcome> {
   const typeId = Number(input.payload.type_id);
   const subjectName = String(input.payload.subject_name ?? "").trim();
   const objectName = String(input.payload.object_name ?? "").trim();
@@ -163,7 +189,7 @@ async function publishRelation(db: Db, input: PublishCandidateInput): Promise<Pu
 
   const conflicting = await sql<{ public_id: string }>`
     select public_id from relations
-    where space_id = ${input.spaceId}
+    where coalesce(namespace_id, space_id) = ${input.namespaceId}
       and subject_id = ${subject.id}
       and object_id = ${object.id}
       and relation_type_id = ${typeId}
@@ -178,10 +204,11 @@ async function publishRelation(db: Db, input: PublishCandidateInput): Promise<Pu
 
   const inserted = await sql<{ id: string; public_id: string }>`
     insert into relations (
-      public_id, org_id, space_id, subject_id, relation_type_id, object_id,
+      public_id, org_id, space_id, namespace_id, subject_id, relation_type_id, object_id,
       properties, valid_from, valid_to, visibility, confidence, created_by, status
     ) values (
-      ${createId()}, ${input.orgId}, ${input.spaceId}, ${subject.id}, ${typeId},
+      ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+      ${subject.id}, ${typeId},
       ${object.id}, ${JSON.stringify(input.payload.properties ?? {})}::jsonb,
       now(), null, 'space', ${input.confidence}, ${input.createdBy}, 'published'
     )
@@ -199,7 +226,7 @@ async function publishRelation(db: Db, input: PublishCandidateInput): Promise<Pu
   };
 }
 
-async function publishFact(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
+async function publishFact(db: Db, input: NormalizedPublishInput): Promise<PublishOutcome> {
   const predicate = typeof input.payload.predicate === "string" ? input.payload.predicate.trim() : "";
   if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(predicate)) {
     return { status: "unsupported", reason: "fact_payload_invalid" };
@@ -238,7 +265,7 @@ async function publishFact(db: Db, input: PublishCandidateInput): Promise<Publis
     select id, public_id, object_type, object_value
     from facts
     where org_id = ${input.orgId}
-      and space_id = ${input.spaceId}
+      and coalesce(namespace_id, space_id) = ${input.namespaceId}
       and subject_id = ${subject.id}
       and predicate = ${predicate}
       and status = 'published'
@@ -267,11 +294,12 @@ async function publishFact(db: Db, input: PublishCandidateInput): Promise<Publis
   const inserted = await sql<{ id: string; public_id: string }>`
     with inserted as (
       insert into facts (
-        public_id, org_id, space_id, subject_id, predicate, object_type,
+        public_id, org_id, space_id, namespace_id, subject_id, predicate, object_type,
         object_value, valid_from, valid_to, recorded_at, visibility, confidence,
         created_by, status
       ) values (
-        ${createId()}, ${input.orgId}, ${input.spaceId}, ${subject.id}, ${predicate},
+        ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId},
+        ${subject.id}, ${predicate},
         ${value.type}::varchar, ${formatFactValue(value)}::text,
         ${validFrom}, ${validTo}, now(), ${visibility}, ${input.confidence},
         ${input.createdBy}, 'published'
@@ -298,7 +326,7 @@ async function publishFact(db: Db, input: PublishCandidateInput): Promise<Publis
   };
 }
 
-async function publishEvent(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
+async function publishEvent(db: Db, input: NormalizedPublishInput): Promise<PublishOutcome> {
   const eventType =
     typeof input.payload.event_type === "string" ? input.payload.event_type.trim() : "";
   if (eventType === "" || eventType.length > 64) {
@@ -326,10 +354,10 @@ async function publishEvent(db: Db, input: PublishCandidateInput): Promise<Publi
 
   const inserted = await sql<{ id: string; public_id: string }>`
     insert into events (
-      public_id, org_id, space_id, event_type, subject_id, occurred_at,
+      public_id, org_id, space_id, namespace_id, event_type, subject_id, occurred_at,
       properties, confidence, visibility, created_by, status
     ) values (
-      ${createId()}, ${input.orgId}, ${input.spaceId}, ${eventType},
+      ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${eventType},
       ${subject.id}, ${occurredAt}, ${JSON.stringify(properties ?? {})}::jsonb,
       ${input.confidence}, ${visibility}, ${input.createdBy}, 'published'
     )
@@ -349,7 +377,7 @@ async function publishEvent(db: Db, input: PublishCandidateInput): Promise<Publi
 
 async function resolvePayloadSubject(
   db: Db,
-  input: PublishCandidateInput,
+  input: NormalizedPublishInput,
   payload: Record<string, unknown>,
 ): Promise<EntityRef | undefined> {
   const subjectId = toIdOrNull(payload.subject_id);
@@ -358,7 +386,7 @@ async function resolvePayloadSubject(
       select id, public_id, status from entities
       where id = ${subjectId}
         and org_id = ${input.orgId}
-        and space_id = ${input.spaceId}
+        and coalesce(namespace_id, space_id) = ${input.namespaceId}
         and merged_into is null
     `.execute(db);
     const row = result.rows[0];
@@ -443,13 +471,13 @@ interface EntityRef {
 
 async function findEntity(
   db: Db,
-  spaceId: Id,
+  namespaceId: Id,
   classId: Id,
   normalized: string,
 ): Promise<EntityRef | undefined> {
   const result = await sql<{ id: string; public_id: string; status: string }>`
     select id, public_id, status from entities
-    where space_id = ${spaceId} and class_id = ${classId}
+    where coalesce(namespace_id, space_id) = ${namespaceId} and class_id = ${classId}
       and normalized_name = ${normalized} and merged_into is null
   `.execute(db);
   const row = result.rows[0];
@@ -458,14 +486,14 @@ async function findEntity(
 
 async function resolveEntity(
   db: Db,
-  input: PublishCandidateInput,
+  input: NormalizedPublishInput,
   name: string,
   classId: Id | null,
 ): Promise<EntityRef | undefined> {
   const normalized = normalizeEntityName(name);
   const result = await sql<{ id: string; public_id: string; status: string }>`
     select id, public_id, status from entities
-    where space_id = ${input.spaceId} and normalized_name = ${normalized}
+    where coalesce(namespace_id, space_id) = ${input.namespaceId} and normalized_name = ${normalized}
       and merged_into is null
       ${classId === null ? sql`` : sql`and class_id = ${classId}`}
     order by (status = 'published') desc, id

@@ -24,15 +24,18 @@ export interface RetrievalAuthenticator {
   principalOf(request: FastifyRequest): RetrievalPrincipal;
 }
 
-/** Structural copy of tenancy's `SpaceDirectory`; resolved at the boundary. */
-export interface SpaceDirectoryLike {
+/** Structural copy of tenancy's namespace directory; resolved at the boundary. */
+export interface NamespaceDirectoryLike {
   resolve(orgId: number, publicIds: string[]): Promise<number[]>;
+  publicIds(orgId: number, ids: number[]): Promise<Map<number, string>>;
 }
+
+export type SpaceDirectoryLike = NamespaceDirectoryLike;
 
 export interface RetrievalRouteDeps {
   service: RetrievalService;
   authenticator: RetrievalAuthenticator;
-  spaces: SpaceDirectoryLike;
+  spaces: NamespaceDirectoryLike;
   /** Internal routes stay off when empty. */
   token?: string | undefined;
 }
@@ -55,7 +58,7 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
       const body = parsed.data;
       const result = await deps.service.query({
         orgId: body.org_id,
-        spaceIds: body.namespace_ids ?? body.space_ids ?? [],
+        namespaceIds: body.namespace_ids ?? body.space_ids ?? [],
         query: body.query,
         aclSubject: { type: body.subject_type, id: body.subject_id },
         ...(body.mode === undefined ? {} : { mode: body.mode }),
@@ -81,13 +84,13 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
       throw new AppError("unauthenticated", 401, "unauthenticated");
     }
     const body = parsed.data;
-    const spaceIds = await deps.spaces.resolve(
+    const namespaceIds = await deps.spaces.resolve(
       principal.orgId,
       body.namespace_ids ?? body.space_public_ids ?? [],
     );
     const result = await deps.service.query({
       orgId: principal.orgId,
-      spaceIds,
+      namespaceIds,
       query: body.query,
       aclSubject: { type: principal.kind, id: subjectId },
       ...(body.mode === undefined ? {} : { mode: body.mode }),
@@ -96,15 +99,27 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
         ? {}
         : { includeEvidence: body.include_evidence }),
     });
-    return publicResponse(result, getRequestContext()?.traceId ?? "");
+    const namespacePublicIds = await deps.spaces.publicIds(
+      principal.orgId,
+      [...new Set(result.items.map((item) => item.namespaceId))],
+    );
+    return publicResponse(
+      result,
+      getRequestContext()?.traceId ?? "",
+      namespacePublicIds,
+    );
   });
 }
 
-function publicItem(item: RetrievalItem): RetrievalItemResponse {
+function publicItem(
+  item: RetrievalItem,
+  namespacePublicIds: Map<number, string>,
+): RetrievalItemResponse {
   return {
     passage_public_id: item.passagePublicId,
     document_public_id: item.documentPublicId,
     document_version_public_id: item.documentVersionPublicId,
+    namespace_id: namespacePublicIds.get(item.namespaceId) ?? "",
     content: item.content,
     content_type: item.contentType,
     page_start: item.pageStart,
@@ -122,7 +137,8 @@ function internalItem(item: RetrievalItem): InternalRetrievalItemResponse {
     document_public_id: item.documentPublicId,
     document_version_id: item.documentVersionId,
     document_version_public_id: item.documentVersionPublicId,
-    space_id: item.spaceId,
+    namespace_id: item.namespaceId,
+    space_id: item.namespaceId,
     content: item.content,
     content_type: item.contentType,
     page_start: item.pageStart,
@@ -141,13 +157,17 @@ function evidence(items: RetrievalEvidenceRef[]) {
   }));
 }
 
-function publicResponse(result: RetrievalOutput, traceId: string): RetrievalQueryResponse {
+function publicResponse(
+  result: RetrievalOutput,
+  traceId: string,
+  namespacePublicIds: Map<number, string>,
+): RetrievalQueryResponse {
   return {
     mode: result.mode,
     degraded: result.degraded,
     took_ms: result.tookMs,
     trace_id: traceId,
-    items: result.items.map(publicItem),
+    items: result.items.map((item) => publicItem(item, namespacePublicIds)),
   };
 }
 

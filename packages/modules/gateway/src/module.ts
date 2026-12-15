@@ -8,6 +8,7 @@ import { PostgresGatewayRepository } from "./infrastructure/postgres-gateway.rep
 export interface GatewayCaller {
   orgId: number;
   apiKeyId?: number;
+  namespaceId?: number;
 }
 
 export interface GatewayAuthenticator {
@@ -28,6 +29,7 @@ interface CallState {
   startedAt: number;
   orgId: number;
   apiKeyId: number;
+  namespaceId: number;
 }
 
 const SKIP_PREFIXES = ["/v3/auth/", "/v3/bootstrap", "/v3/bootstrap/", "/healthz"];
@@ -41,6 +43,12 @@ function shouldSkip(path: string): boolean {
 function positiveEnv(value: string | undefined, fallback: number): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function contextNamespaceId(): number {
+  const context = getRequestContext();
+  const parsed = Number(context?.namespaceId ?? context?.spaceId);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 
 export function createGatewayModule(deps: GatewayModuleDeps): ModuleDefinition {
@@ -76,6 +84,7 @@ export function createGatewayModule(deps: GatewayModuleDeps): ModuleDefinition {
           startedAt: Date.now(),
           orgId: caller.orgId,
           apiKeyId: caller.apiKeyId,
+          namespaceId: caller.namespaceId ?? contextNamespaceId(),
         };
         calls.set(request, state);
         await service.checkApiKey({
@@ -90,9 +99,10 @@ export function createGatewayModule(deps: GatewayModuleDeps): ModuleDefinition {
         if (state === undefined) return;
         calls.delete(request);
         try {
+          const namespaceId = contextNamespaceId() || state.namespaceId;
           await service.recordCall({
             orgId: state.orgId,
-            spaceId: 0,
+            namespaceId,
             apiKeyId: state.apiKeyId,
             method: request.method,
             path: request.url.split("?")[0] ?? request.url,

@@ -23,6 +23,7 @@ interface SessionRow {
   public_id: string;
   org_id: string;
   user_id: string;
+  namespace_ids: string[] | null;
   space_ids: string[];
   project_id: string | null;
   mode: ChatMode;
@@ -79,7 +80,7 @@ const sessionOf = (row: SessionRow): ChatSession => ({
   publicId: row.public_id,
   orgId: Number(row.org_id),
   userId: Number(row.user_id),
-  spaceIds: row.space_ids.map(Number),
+  namespaceIds: (row.namespace_ids ?? row.space_ids).map(Number),
   projectId: row.project_id === null ? null : Number(row.project_id),
   mode: row.mode,
   title: row.title,
@@ -136,9 +137,11 @@ export class PostgresChatRepository implements ChatRepository {
   async createSession(input: NewSession): Promise<ChatSession> {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<SessionRow>`
-        insert into chat_sessions (public_id, org_id, user_id, space_ids, mode, title, created_by, project_id)
+        insert into chat_sessions (
+          public_id, org_id, user_id, namespace_ids, space_ids, mode, title, created_by, project_id
+        )
         values (
-          ${publicId}, ${input.orgId}, ${input.userId}, ${input.spaceIds},
+          ${publicId}, ${input.orgId}, ${input.userId}, ${input.namespaceIds}, ${input.namespaceIds},
           ${input.mode}, ${input.title}, ${input.userId}, ${input.projectId ?? null}
         )
         on conflict (public_id) do nothing
@@ -325,17 +328,17 @@ export class PostgresChatRepository implements ChatRepository {
     });
   }
 
-  async projectSpaceIds(
+  async projectNamespaceIds(
     orgId: number,
     userId: number,
     projectId: number,
   ): Promise<number[]> {
-    const result = await sql<{ space_id: string }>`
-      select distinct unnest(space_ids) as space_id from chat_sessions
+    const result = await sql<{ namespace_id: string }>`
+      select distinct unnest(coalesce(namespace_ids, space_ids)) as namespace_id from chat_sessions
       where org_id = ${orgId} and user_id = ${userId} and project_id = ${projectId}
         and status = 'active'
     `.execute(this.db);
-    return result.rows.map((row) => Number(row.space_id));
+    return result.rows.map((row) => Number(row.namespace_id));
   }
 
   async appendMessage(input: NewMessage): Promise<ChatMessage> {

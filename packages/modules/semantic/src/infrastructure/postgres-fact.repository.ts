@@ -9,7 +9,7 @@ interface FactRow {
   id: string;
   public_id: string;
   org_id: string;
-  space_id: string;
+  namespace_id: string;
   subject_id: string;
   subject_public_id: string;
   predicate: string;
@@ -28,7 +28,8 @@ interface FactRow {
 }
 
 const SELECT = sql`
-  f.id, f.public_id, f.org_id, f.space_id, f.subject_id,
+  f.id, f.public_id, f.org_id, coalesce(f.namespace_id, f.space_id) as namespace_id,
+  f.subject_id,
   e.public_id as subject_public_id,
   f.predicate, f.object_type, f.object_value, f.valid_from, f.valid_to,
   f.recorded_at, f.visibility, f.status,
@@ -61,7 +62,7 @@ function toFact(row: FactRow): Fact {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id),
     subjectId: Number(row.subject_id),
     subjectPublicId: row.subject_public_id,
     predicate: row.predicate,
@@ -97,12 +98,12 @@ export class PostgresFactRepository implements FactRepository {
       const result = await sql<FactRow>`
         with inserted as (
           insert into facts (
-            public_id, org_id, space_id, subject_id, predicate, object_type,
+            public_id, org_id, space_id, namespace_id, subject_id, predicate, object_type,
             object_value, valid_from, valid_to, recorded_at, visibility,
             confidence, created_by, status
           )
           values (
-            ${publicId}, ${input.orgId}, ${input.spaceId}, ${input.subjectId},
+            ${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.subjectId},
             ${input.predicate}, ${input.value.type}::varchar, ${input.objectValue}::text,
             ${input.validFrom}, ${input.validTo}, ${input.recordedAt},
             ${input.visibility}, ${input.confidence}, ${input.createdBy}, ${input.status}
@@ -128,7 +129,7 @@ export class PostgresFactRepository implements FactRepository {
 
   async list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId: Id | undefined;
     predicate: string | undefined;
     asOf: Date | undefined;
@@ -139,7 +140,7 @@ export class PostgresFactRepository implements FactRepository {
     const result = await sql<FactRow>`
       select ${SELECT} ${FROM}
       where f.org_id = ${input.orgId}
-        and f.space_id = ${input.spaceId}
+        and coalesce(f.namespace_id, f.space_id) = ${input.namespaceId}
         and f.status = 'published'
         ${input.subjectId === undefined ? sql`` : sql`and f.subject_id = ${input.subjectId}`}
         ${input.predicate === undefined ? sql`` : sql`and f.predicate = ${input.predicate}`}
@@ -162,7 +163,7 @@ export class PostgresFactRepository implements FactRepository {
 
   async listConflicts(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId: Id | undefined;
     limit: number;
   }): Promise<FactConflict[]> {
@@ -182,13 +183,13 @@ export class PostgresFactRepository implements FactRepository {
       from facts f1
       join facts f2
         on f2.org_id = f1.org_id
-       and f2.space_id = f1.space_id
+       and coalesce(f2.namespace_id, f2.space_id) = coalesce(f1.namespace_id, f1.space_id)
        and f2.subject_id = f1.subject_id
        and f2.predicate = f1.predicate
        and f2.id > f1.id
        and f2.status = 'published'
       where f1.org_id = ${input.orgId}
-        and f1.space_id = ${input.spaceId}
+        and coalesce(f1.namespace_id, f1.space_id) = ${input.namespaceId}
         and f1.status = 'published'
         ${input.subjectId === undefined ? sql`` : sql`and f1.subject_id = ${input.subjectId}`}
         and f1.valid_from < coalesce(f2.valid_to, 'infinity'::timestamptz)

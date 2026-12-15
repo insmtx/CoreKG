@@ -30,14 +30,15 @@ export class RetrievalService {
     if (query === "") {
       throw INVALID("query_required");
     }
-    const spaceIds = [...new Set(input.spaceIds)];
-    if (spaceIds.length === 0) {
-      throw INVALID("space_ids_required");
+    const namespaceIds = [...new Set(input.namespaceIds)];
+    if (namespaceIds.length === 0) {
+      throw INVALID("namespace_ids_required");
     }
     // Synonym/major-term rewriting is best effort; a lexicon failure must not break search.
+    // Multi-namespace queries skip expansion so one namespace's lexicon never leaks into another.
     const searchQuery = await this.expand(
       input.orgId,
-      spaceIds.length === 1 ? spaceIds[0] : undefined,
+      namespaceIds.length === 1 ? namespaceIds[0] : undefined,
       query,
     );
     const topK = clamp(input.topK ?? DEFAULT_TOP_K, 1, MAX_TOP_K);
@@ -46,14 +47,14 @@ export class RetrievalService {
       degraded.add("mode_fast_fallback");
     }
 
-    const acl = await this.deps.acl.filterSpaces({
+    const acl = await this.deps.acl.filterNamespaces({
       subject: { orgId: input.orgId, ...input.aclSubject },
-      spaceIds,
+      namespaceIds,
     });
-    if (acl.skippedSpaceIds.length > 0) {
+    if (acl.skippedNamespaceIds.length > 0) {
       degraded.add("skipped_spaces");
     }
-    if (acl.allowedSpaceIds.length === 0) {
+    if (acl.allowedNamespaceIds.length === 0) {
       return this.output(degraded, [], started);
     }
 
@@ -74,7 +75,7 @@ export class RetrievalService {
 
     const filter: PassageSearchFilter = {
       orgId: input.orgId,
-      spaceIds: acl.allowedSpaceIds,
+      namespaceIds: acl.allowedNamespaceIds,
       deniedDocumentIds: acl.deniedDocumentIds,
       subjectIds: [input.aclSubject.id],
       query: searchQuery,
@@ -92,7 +93,12 @@ export class RetrievalService {
 
     // QA is additive: a failure there must not fail the passage retrievers.
     const qaHits = this.deps.qa
-      .search({ orgId: input.orgId, spaceIds: acl.allowedSpaceIds, query: searchQuery, limit: topK })
+      .search({
+        orgId: input.orgId,
+        namespaceIds: acl.allowedNamespaceIds,
+        query: searchQuery,
+        limit: topK,
+      })
       .then((hits) => ({ ok: true as const, hits }))
       .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
 
@@ -207,7 +213,7 @@ export class RetrievalService {
         subject: { orgId: input.orgId, ...input.aclSubject },
         documents: truncated.map((item) => ({
           documentId: item.documentId,
-          spaceId: item.spaceId,
+          namespaceId: item.namespaceId,
         })),
       });
     } catch {
@@ -284,7 +290,7 @@ function qaItemOf(hit: QaHit): RankedItem {
     documentPublicId: hit.publicId,
     documentVersionId: 0,
     documentVersionPublicId: "",
-    spaceId: hit.spaceId,
+    namespaceId: hit.namespaceId,
     content: hit.answer,
     contentType: "qa",
     createdAt: hit.createdAt,
@@ -307,7 +313,7 @@ function itemOf(hit: PassageHit, recall: number): RankedItem {
     documentPublicId: hit.documentPublicId,
     documentVersionId: hit.documentVersionId,
     documentVersionPublicId: hit.documentVersionPublicId,
-    spaceId: hit.spaceId,
+    namespaceId: hit.namespaceId,
     content: hit.content,
     contentType: hit.contentType,
     ...(hit.createdAt === undefined ? {} : { createdAt: hit.createdAt }),
@@ -329,7 +335,7 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
     documentPublicId,
     documentVersionId,
     documentVersionPublicId,
-    spaceId,
+    namespaceId,
     content,
     contentType,
     createdAt,
@@ -345,7 +351,7 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
     documentPublicId,
     documentVersionId,
     documentVersionPublicId,
-    spaceId,
+    namespaceId,
     content,
     contentType,
     ...(createdAt === undefined ? {} : { createdAt }),

@@ -27,7 +27,7 @@ export interface CurationAuthorizer {
     action: AclAction;
     resourceType: ResourceType;
     resourceId: number;
-    spaceId: number;
+    namespaceId: number;
   }): Promise<void>;
 }
 
@@ -41,13 +41,13 @@ export interface CurationRouteDeps {
 export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
 
-  const loadGraphSpace = async (request: FastifyRequest, action: AclAction) => {
+  const loadGraphNamespace = async (request: FastifyRequest, action: AclAction) => {
     const caller = principalOf(request);
     const graph = await deps.directory.find(caller.orgId, pathParam(request.params, "id"));
     if (graph === undefined) {
       throw new AppError("not_found", 404, "graph not found");
     }
-    await requireSpace(deps, caller, graph.spaceId, action);
+    await requireNamespace(deps, caller, graphNamespaceId(graph), action);
     return graph;
   };
 
@@ -60,12 +60,12 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
       caller.orgId,
       pathParam(request.params, "id"),
     );
-    await requireSpace(deps, caller, candidate.spaceId, action);
+    await requireNamespace(deps, caller, candidate.namespaceId, action);
     return candidate;
   };
 
   app.get("/v3/graphs/:id/reviews", { preHandler: authenticate }, async (request) => {
-    await loadGraphSpace(request, "read");
+    await loadGraphNamespace(request, "read");
     const caller = principalOf(request);
     const candidates = await deps.service.listReviews(
       caller.orgId,
@@ -92,7 +92,7 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
   });
 
   app.post("/v3/graphs/:id/publish", { preHandler: authenticate }, async (request) => {
-    await loadGraphSpace(request, "write");
+    await loadGraphNamespace(request, "write");
     const caller = principalOf(request);
     const body = readPublishBody(request.body);
     const results = await deps.service.batchPublish(
@@ -106,7 +106,7 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
   });
 
   app.post("/v3/graphs/:id/deprecate", { preHandler: authenticate }, async (request, reply) => {
-    await loadGraphSpace(request, "write");
+    await loadGraphNamespace(request, "write");
     const caller = principalOf(request);
     const body = readDeprecateBody(request.body);
     await deps.service.deprecate(
@@ -119,7 +119,7 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
   });
 
   app.get("/v3/graphs/:id/publish-records", { preHandler: authenticate }, async (request) => {
-    await loadGraphSpace(request, "read");
+    await loadGraphNamespace(request, "read");
     const caller = principalOf(request);
     const records = await deps.service.history(
       caller.orgId,
@@ -130,19 +130,27 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
   });
 }
 
-async function requireSpace(
+async function requireNamespace(
   deps: CurationRouteDeps,
   caller: CurationCaller,
-  spaceId: number,
+  namespaceId: number,
   action: AclAction,
 ): Promise<void> {
   await deps.authorizer.require({
     principal: caller,
     action,
     resourceType: "space",
-    resourceId: spaceId,
-    spaceId,
+    resourceId: namespaceId,
+    namespaceId,
   });
+}
+
+function graphNamespaceId(graph: { namespaceId?: number; spaceId?: number }): number {
+  const namespaceId = graph.namespaceId ?? graph.spaceId;
+  if (namespaceId === undefined || namespaceId <= 0) {
+    throw new AppError("internal_error", 500, "graph namespace missing");
+  }
+  return namespaceId;
 }
 
 function pathParam(params: unknown, field: string): string {

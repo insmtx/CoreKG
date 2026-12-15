@@ -9,7 +9,7 @@ interface RelationRow {
   id: string;
   public_id: string;
   org_id: string;
-  space_id: string;
+  namespace_id: string;
   subject_id: string;
   subject_public_id: string;
   relation_type_id: string;
@@ -25,7 +25,8 @@ interface RelationRow {
 }
 
 const SELECT = sql`
-  r.id, r.public_id, r.org_id, r.space_id, r.subject_id,
+  r.id, r.public_id, r.org_id, coalesce(r.namespace_id, r.space_id) as namespace_id,
+  r.subject_id,
   s.public_id as subject_public_id,
   r.relation_type_id, tr.name as relation_type_name,
   r.object_id, o.public_id as object_public_id,
@@ -44,7 +45,7 @@ function toRelation(row: RelationRow): Relation {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id),
     subjectId: Number(row.subject_id),
     subjectPublicId: row.subject_public_id,
     relationTypeId: Number(row.relation_type_id),
@@ -68,11 +69,11 @@ export class PostgresRelationRepository implements RelationRepository {
       const result = await sql<RelationRow>`
         with inserted as (
           insert into relations (
-            public_id, org_id, space_id, subject_id, relation_type_id, object_id,
+            public_id, org_id, space_id, namespace_id, subject_id, relation_type_id, object_id,
             properties, valid_from, valid_to, visibility, confidence, created_by, status
           )
           values (
-            ${publicId}, ${input.orgId}, ${input.spaceId}, ${input.subjectId},
+            ${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.subjectId},
             ${input.relationTypeId}, ${input.objectId}, ${input.properties},
             ${input.validFrom}, ${input.validTo}, ${input.visibility},
             ${input.confidence}, ${input.createdBy}, ${input.status}
@@ -117,8 +118,8 @@ export class PostgresRelationRepository implements RelationRepository {
             version = version + 1,
             updated_at = now()
         where id = ${input.id}
-        returning id, public_id, org_id, space_id, subject_id, relation_type_id, object_id,
-                  properties, valid_from, valid_to, visibility, version, status
+        returning id, public_id, org_id, space_id, namespace_id, subject_id, relation_type_id,
+                  object_id, properties, valid_from, valid_to, visibility, version, status
       )
       select ${SELECT}
       from updated r
@@ -132,7 +133,7 @@ export class PostgresRelationRepository implements RelationRepository {
 
   async list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId: Id | undefined;
     asOf: Date | undefined;
     cursor: string | undefined;
@@ -142,7 +143,7 @@ export class PostgresRelationRepository implements RelationRepository {
     const result = await sql<RelationRow>`
       select ${SELECT} ${FROM}
       where r.org_id = ${input.orgId}
-        and r.space_id = ${input.spaceId}
+        and coalesce(r.namespace_id, r.space_id) = ${input.namespaceId}
         and r.status = 'published'
         ${input.subjectId === undefined ? sql`` : sql`and r.subject_id = ${input.subjectId}`}
         ${

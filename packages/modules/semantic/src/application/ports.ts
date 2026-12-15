@@ -142,7 +142,7 @@ export interface OntologyRepository {
 
 export interface NewEntity {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   classId: Id;
   canonicalName: string;
   normalizedName: string;
@@ -155,7 +155,7 @@ export interface NewEntity {
 
 export interface EntityRepository {
   findByNaturalKey(key: {
-    spaceId: Id;
+    namespaceId: Id;
     classId: Id;
     normalizedName: string;
   }): Promise<Entity | undefined>;
@@ -170,7 +170,7 @@ export interface EntityRepository {
   }): Promise<Entity | undefined>;
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     q: string | undefined;
     cursor: string | undefined;
     limit: number;
@@ -179,7 +179,7 @@ export interface EntityRepository {
 
 export interface NewRelation {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   subjectId: Id;
   relationTypeId: Id;
   objectId: Id;
@@ -204,7 +204,7 @@ export interface RelationRepository {
   }): Promise<Relation | undefined>;
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId: Id | undefined;
     asOf: Date | undefined;
     cursor: string | undefined;
@@ -214,7 +214,7 @@ export interface RelationRepository {
 
 export interface NewFact {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   subjectId: Id;
   predicate: string;
   value: FactValue;
@@ -239,7 +239,7 @@ export interface FactRepository {
   insert(input: NewFact): Promise<Fact>;
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId: Id | undefined;
     predicate: string | undefined;
     asOf: Date | undefined;
@@ -248,7 +248,7 @@ export interface FactRepository {
   }): Promise<Page<Fact>>;
   listConflicts(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId: Id | undefined;
     limit: number;
   }): Promise<FactConflict[]>;
@@ -256,7 +256,7 @@ export interface FactRepository {
 
 export interface NewEvent {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   eventType: string;
   subjectId: Id;
   occurredAt: Date;
@@ -271,7 +271,7 @@ export interface EventRepository {
   insert(input: NewEvent): Promise<KnowledgeEvent>;
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     subjectId: Id | undefined;
     from: Date | undefined;
     to: Date | undefined;

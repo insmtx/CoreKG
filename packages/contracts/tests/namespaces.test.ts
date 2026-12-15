@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  chatCompletionSchema,
+  chatSessionCreateSchema,
+  contextResolveSchema,
   eventEnvelopeSchema,
   internalRetrievalQuerySchema,
   namespaceCreateSchema,
@@ -50,6 +53,30 @@ describe("namespace contracts", () => {
         query: "revenue",
       }),
     ).toMatchObject({ namespace_ids: [2], query: "revenue" });
+  });
+
+  it("accepts namespace_ids in context and chat requests with legacy aliases", () => {
+    const task = { type: "qa" as const };
+    expect(contextResolveSchema.parse({ namespace_ids: ["ns1"], task })).toMatchObject({
+      namespace_ids: ["ns1"],
+    });
+    expect(contextResolveSchema.parse({ space_public_ids: ["ns1"], task })).toMatchObject({
+      space_public_ids: ["ns1"],
+    });
+    expect(contextResolveSchema.safeParse({ task }).success).toBe(false);
+    expect(chatSessionCreateSchema.parse({ namespace_ids: ["ns1"] })).toMatchObject({
+      namespace_ids: ["ns1"],
+    });
+    expect(chatSessionCreateSchema.parse({ space_public_ids: ["ns1"] })).toMatchObject({
+      space_public_ids: ["ns1"],
+    });
+    expect(chatSessionCreateSchema.safeParse({}).success).toBe(false);
+    expect(
+      chatCompletionSchema.parse({
+        messages: [{ role: "user", content: "hi" }],
+        namespace_ids: ["ns1"],
+      }),
+    ).toMatchObject({ namespace_ids: ["ns1"] });
   });
 
   it("requires namespace_id or legacy space_id on event envelopes", () => {

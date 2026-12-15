@@ -4,7 +4,7 @@ import type { OntologyRepository, OntologyPropertyInput, Page } from "./ports.js
 
 export interface NewGraph {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   ontologyId: Id;
   name: string;
   description: string;
@@ -17,8 +17,7 @@ export interface GraphRepository {
   findByOrgName(orgId: Id, name: string): Promise<KnowledgeGraph | undefined>;
   list(input: {
     orgId: Id;
-    spaceIds: Id[];
-    workspacePublicId: string | undefined;
+    namespaceIds: Id[];
     cursor: string | undefined;
     limit: number;
   }): Promise<Page<KnowledgeGraph>>;
@@ -31,23 +30,21 @@ export interface GraphRepository {
   }): Promise<KnowledgeGraph | undefined>;
 }
 
-/** Structurally satisfied by tenancy's `SpaceWriter`; takes the caller's db handle. */
-export interface GraphSpaceWriter {
+/** Structurally satisfied by tenancy's `NamespaceWriter`; takes the caller's db handle. */
+export interface GraphNamespaceWriter {
   create(input: {
     orgId: Id;
-    workspacePublicId: string;
     name: string;
-    type: "graph";
     description?: string;
     createdBy?: Id;
   }): Promise<{ id: Id; publicId: string }>;
-  archive(input: { orgId: Id; spaceId: Id }): Promise<void>;
+  archive(input: { orgId: Id; namespaceId: Id }): Promise<void>;
 }
 
 /** Repositories bound to one transaction, so a graph is never half created. */
 export interface GraphScope {
   graphs: GraphRepository;
-  spaces: GraphSpaceWriter;
+  namespaces: GraphNamespaceWriter;
   ontologies: OntologyRepository;
 }
 

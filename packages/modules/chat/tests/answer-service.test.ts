@@ -5,7 +5,7 @@ import { FakeChatModel } from "./support/fake-model.js";
 
 const input = {
   orgId: 1,
-  spaceIds: [10],
+  namespaceIds: [10],
   subject: { type: "user" as const, id: 2 },
   question: "退货政策是什么？",
 };
@@ -17,7 +17,7 @@ function contextOf(items: Array<{ id: string; content: string }> = [], degraded:
         degraded,
         items: items.map((item) => ({
           passagePublicId: item.id,
-          spaceId: 10,
+          namespaceId: 10,
           documentPublicId: `D${item.id}`,
           documentVersionPublicId: `V${item.id}`,
           content: item.content,

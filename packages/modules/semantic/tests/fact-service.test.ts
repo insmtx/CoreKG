@@ -9,7 +9,7 @@ const subject: Entity = {
   id: 1,
   publicId: "ent1",
   orgId: 1,
-  spaceId: 2,
+  namespaceId: 2,
   classId: 10,
   className: "Person",
   canonicalName: "Alice",
@@ -40,7 +40,7 @@ function factRepo(): { repo: FactRepository; inserted: Fact[] } {
         id: 1,
         publicId: "fct1",
         orgId: input.orgId,
-        spaceId: input.spaceId,
+        namespaceId: input.namespaceId,
         subjectId: input.subjectId,
         subjectPublicId: "ent1",
         predicate: input.predicate,
@@ -84,7 +84,7 @@ describe("formatFactValue", () => {
 describe("FactService.create", () => {
   const base = {
     orgId: 1,
-    spaceId: 2,
+    namespaceId: 2,
     subjectId: 1,
     predicate: "age",
     createdBy: 9,

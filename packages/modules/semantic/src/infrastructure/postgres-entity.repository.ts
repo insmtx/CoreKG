@@ -9,7 +9,7 @@ interface EntityRow {
   id: string;
   public_id: string;
   org_id: string;
-  space_id: string;
+  namespace_id: string;
   class_id: string;
   class_name: string;
   canonical_name: string;
@@ -24,7 +24,8 @@ interface EntityRow {
 }
 
 const SELECT = sql`
-  e.id, e.public_id, e.org_id, e.space_id, e.class_id, c.name as class_name,
+  e.id, e.public_id, e.org_id, coalesce(e.namespace_id, e.space_id) as namespace_id,
+  e.class_id, c.name as class_name,
   e.canonical_name, e.normalized_name, e.properties, e.visibility, e.merged_into,
   m.public_id as merged_into_public_id, e.version, e.status, e.confidence
 `;
@@ -40,7 +41,7 @@ function toEntity(row: EntityRow): Entity {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    spaceId: Number(row.space_id),
+    namespaceId: Number(row.namespace_id),
     classId: Number(row.class_id),
     className: row.class_name,
     canonicalName: row.canonical_name,
@@ -59,13 +60,13 @@ export class PostgresEntityRepository implements EntityRepository {
   constructor(private readonly db: Db) {}
 
   async findByNaturalKey(key: {
-    spaceId: Id;
+    namespaceId: Id;
     classId: Id;
     normalizedName: string;
   }): Promise<Entity | undefined> {
     const result = await sql<EntityRow>`
       select ${SELECT} ${FROM}
-      where e.space_id = ${key.spaceId}
+      where coalesce(e.namespace_id, e.space_id) = ${key.namespaceId}
         and e.class_id = ${key.classId}
         and e.normalized_name = ${key.normalizedName}
         and e.merged_into is null
@@ -98,11 +99,11 @@ export class PostgresEntityRepository implements EntityRepository {
     const result = await sql<EntityRow>`
       with inserted as (
         insert into entities (
-          public_id, org_id, space_id, class_id, canonical_name, normalized_name,
+          public_id, org_id, space_id, namespace_id, class_id, canonical_name, normalized_name,
           properties, visibility, confidence, created_by, status
         )
         values (
-          ${createId()}, ${input.orgId}, ${input.spaceId}, ${input.classId},
+          ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.namespaceId}, ${input.classId},
           ${input.canonicalName}, ${input.normalizedName}, ${input.properties},
           ${input.visibility}, ${input.confidence}, ${input.createdBy}, ${input.status}
         )
@@ -119,7 +120,7 @@ export class PostgresEntityRepository implements EntityRepository {
     if (row !== undefined) return toEntity(row);
 
     const existing = await this.findByNaturalKey({
-      spaceId: input.spaceId,
+      namespaceId: input.namespaceId,
       classId: input.classId,
       normalizedName: input.normalizedName,
     });
@@ -144,8 +145,8 @@ export class PostgresEntityRepository implements EntityRepository {
             version = version + 1,
             updated_at = now()
         where id = ${input.id}
-        returning id, public_id, org_id, space_id, class_id, canonical_name, normalized_name,
-                  properties, visibility, merged_into, version, status, confidence
+        returning id, public_id, org_id, space_id, namespace_id, class_id, canonical_name,
+                  normalized_name, properties, visibility, merged_into, version, status, confidence
       )
       select ${SELECT}
       from updated e
@@ -158,7 +159,7 @@ export class PostgresEntityRepository implements EntityRepository {
 
   async list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     q: string | undefined;
     cursor: string | undefined;
     limit: number;
@@ -167,7 +168,7 @@ export class PostgresEntityRepository implements EntityRepository {
     const result = await sql<EntityRow>`
       select ${SELECT} ${FROM}
       where e.org_id = ${input.orgId}
-        and e.space_id = ${input.spaceId}
+        and coalesce(e.namespace_id, e.space_id) = ${input.namespaceId}
         and e.status = 'published'
         and e.merged_into is null
         ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}

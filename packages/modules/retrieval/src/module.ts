@@ -12,7 +12,7 @@ import { PostgresPassageSearch } from "@corekg/passage";
 import {
   registerRetrievalRoutes,
   type RetrievalAuthenticator,
-  type SpaceDirectoryLike,
+  type NamespaceDirectoryLike,
 } from "./interfaces/retrieval.routes.js";
 
 /** Structural slice of the model gateway that retrieval needs. */
@@ -42,7 +42,7 @@ export interface RetrievalModuleDeps {
   acl: Resolvable<RetrievalAclPort>;
   evidence: Resolvable<EvidenceLookupPort>;
   authenticator: Resolvable<RetrievalAuthenticator>;
-  spaces: Resolvable<SpaceDirectoryLike>;
+  spaces: Resolvable<NamespaceDirectoryLike>;
   authorizer: Resolvable<LexiconAuthorizerLike>;
   /** Lets the backend hand the same engine to chat/context without a second assembly. */
   onService?: (service: RetrievalService) => void;

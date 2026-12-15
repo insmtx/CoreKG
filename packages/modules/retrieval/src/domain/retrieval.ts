@@ -11,7 +11,7 @@ export type RetrievalDegradation =
 
 export interface RetrievalInput {
   orgId: number;
-  spaceIds: number[];
+  namespaceIds: number[];
   query: string;
   mode?: RetrievalMode | undefined;
   topK?: number | undefined;
@@ -33,7 +33,7 @@ export interface RetrievalItem {
   documentPublicId: string;
   documentVersionId: number;
   documentVersionPublicId: string;
-  spaceId: number;
+  namespaceId: number;
   content: string;
   contentType: string;
   /** Passage creation time; absent on non-search items. */

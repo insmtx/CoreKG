@@ -74,7 +74,7 @@ describe("GatewayService", () => {
 
     await service.recordCall({
       orgId: 1,
-      spaceId: 0,
+      namespaceId: 9,
       apiKeyId: 2,
       method: "POST",
       path: "/v3/retrieval/query",
@@ -84,7 +84,11 @@ describe("GatewayService", () => {
     });
 
     expect(recordCall).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/v3/retrieval/query", apiKeyId: 2 }),
+      expect.objectContaining({
+        path: "/v3/retrieval/query",
+        namespaceId: 9,
+        apiKeyId: 2,
+      }),
     );
   });
 });

@@ -6,7 +6,7 @@ export interface KnowledgeEvent {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   eventType: string;
   subjectId: Id;
   /** Public id of the subject entity, resolved by the repository. */

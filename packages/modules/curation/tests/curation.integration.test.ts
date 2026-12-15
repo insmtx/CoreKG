@@ -135,6 +135,7 @@ async function seed(database: Db) {
     orgId,
     userId,
     spaceId,
+    namespaceId: spaceId,
     graphPublicId,
     personClassId,
     relationTypeId,
@@ -384,5 +385,98 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       targetType: "fact",
       targetPublicId: facts.rows[0]!.public_id,
     });
+  });
+
+  it("isolates reviews and publish history by namespace", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const otherNamespace = await sql<{ id: string }>`
+      insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)
+      values (
+        ${id()}, ${f.orgId},
+        (select workspace_id from knowledge_spaces where id = ${f.spaceId}),
+        ${`other ${id()}`}, 'graph'
+      ) returning id
+    `.execute(database);
+    const otherNamespaceId = Number(otherNamespace.rows[0]!.id);
+    const otherGraphPublicId = id();
+    const otherOntology = await sql<{ id: string }>`
+      insert into ontologies (public_id, layer, org_id, name)
+      values (${id()}, 'customer', ${f.orgId}, ${`graph:${id()}`}) returning id
+    `.execute(database);
+    await sql`
+      insert into knowledge_graphs (public_id, org_id, space_id, namespace_id, ontology_id, name, status)
+      values (
+        ${otherGraphPublicId}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId},
+        ${otherOntology.rows[0]!.id}, ${`graph ${id()}`}, 'active'
+      )
+    `.execute(database);
+    const otherDocument = await sql<{ id: string }>`
+      insert into documents (public_id, org_id, space_id, namespace_id, title)
+      values (${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId}, 'Other Doc')
+      returning id
+    `.execute(database);
+    const otherVersion = await sql<{ id: string }>`
+      insert into document_versions (
+        public_id, org_id, space_id, namespace_id, document_id, version_no,
+        content_hash, storage_uri, parse_status
+      ) values (
+        ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId},
+        ${otherDocument.rows[0]!.id}, 1, ${"d".repeat(64)}, 's3://y', 'parsed'
+      ) returning id
+    `.execute(database);
+    const otherRun = await sql<{ id: string }>`
+      insert into extraction_runs (
+        public_id, org_id, space_id, namespace_id, graph_id, document_id, document_version_id,
+        pipeline_version, prompt_version, status
+      )
+      select ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId},
+             g.id, ${otherDocument.rows[0]!.id}, ${otherVersion.rows[0]!.id},
+             'v1', 'v1', 'succeeded'
+      from knowledge_graphs g
+      where g.public_id = ${otherGraphPublicId}
+      returning id
+    `.execute(database);
+    await sql`
+      insert into candidates (public_id, org_id, space_id, namespace_id, run_id, target_type, payload, payload_hash)
+      values (
+        ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId}, ${otherRun.rows[0]!.id},
+        'entity', ${JSON.stringify({ class_id: f.personClassId, name: "Other", properties: {} })}::jsonb, 'other'
+      )
+    `.execute(database);
+    await sql`
+      insert into publish_records (
+        public_id, org_id, space_id, namespace_id, target_type, target_id, target_public_id,
+        version, action, published_by, evidence_ids, reason
+      ) values (
+        ${id()}, ${f.orgId}, ${otherNamespaceId}, ${otherNamespaceId}, 'entity', 1, 'other',
+        1, 'publish', ${f.userId}, '{}'::bigint[], 'other'
+      )
+    `.execute(database);
+
+    const service = buildService(database);
+    const ownReviews = await service.listReviews(f.orgId, f.graphPublicId, {
+      targetType: undefined,
+      minConfidence: undefined,
+      maxConfidence: undefined,
+      limit: 20,
+    });
+    expect(ownReviews.every((item) => item.namespaceId === f.namespaceId)).toBe(true);
+    expect(ownReviews).toHaveLength(3);
+
+    const otherReviews = await service.listReviews(f.orgId, otherGraphPublicId, {
+      targetType: undefined,
+      minConfidence: undefined,
+      maxConfidence: undefined,
+      limit: 20,
+    });
+    expect(otherReviews).toHaveLength(1);
+    expect(otherReviews[0]?.payload).toMatchObject({ name: "Other" });
+
+    const ownHistory = await service.history(f.orgId, f.graphPublicId, 20);
+    expect(ownHistory).toEqual([]);
+    const otherHistory = await service.history(f.orgId, otherGraphPublicId, 20);
+    expect(otherHistory).toHaveLength(1);
+    expect(otherHistory[0]?.reason).toBe("other");
   });
 });

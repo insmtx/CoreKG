@@ -12,7 +12,7 @@ export interface ReviewCandidate {
   id: Id;
   publicId: string;
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   targetType: string;
   payload: unknown;
   confidence: number | null;
@@ -32,7 +32,7 @@ export interface ReviewFilters {
 export interface CandidateStore {
   list(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     status: string | undefined;
     targetType: string | undefined;
     minConfidence: number | undefined;
@@ -46,7 +46,9 @@ export interface CandidateStore {
 export interface GraphRef {
   id: Id;
   orgId: Id;
-  spaceId: Id;
+  namespaceId?: Id;
+  /** @deprecated use namespaceId */
+  spaceId?: Id;
   ontologyId: Id;
   status: string;
 }
@@ -65,6 +67,8 @@ export type PublishOutcome =
 export interface PublicationWriter {
   publish(input: {
     orgId: Id;
+    namespaceId: Id;
+    /** @deprecated mirrors namespaceId during the namespace expand window */
     spaceId: Id;
     createdBy: Id;
     targetType: string;
@@ -74,6 +78,8 @@ export interface PublicationWriter {
   }): Promise<PublishOutcome>;
   deprecate(input: {
     orgId: Id;
+    namespaceId: Id;
+    /** @deprecated mirrors namespaceId during the namespace expand window */
     spaceId: Id;
     targetType: string;
     targetPublicId: string;
@@ -82,7 +88,7 @@ export interface PublicationWriter {
 
 export interface NewPublishRecord {
   orgId: Id;
-  spaceId: Id;
+  namespaceId: Id;
   targetType: PublishTarget;
   targetId: Id;
   targetPublicId: string;
@@ -96,12 +102,16 @@ export interface NewPublishRecord {
 export interface CurationRepository {
   decide(input: {
     orgId: Id;
-    spaceId: Id;
+    namespaceId: Id;
     candidateId: Id;
     decision: ReviewDecision;
     reason: string;
     decidedBy: Id;
   }): Promise<void>;
   insertPublishRecord(input: NewPublishRecord): Promise<void>;
-  listPublishRecords(input: { orgId: Id; spaceId: Id; limit: number }): Promise<PublishRecord[]>;
+  listPublishRecords(input: {
+    orgId: Id;
+    namespaceId: Id;
+    limit: number;
+  }): Promise<PublishRecord[]>;
 }
