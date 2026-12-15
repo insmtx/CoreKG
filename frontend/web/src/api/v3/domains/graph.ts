@@ -91,13 +91,27 @@ export interface ExtractionRun {
   updated_at: string
 }
 
+export interface ReviewEvidence {
+  public_id: string
+  content: string
+  page: number | null
+  document_id: string | null
+}
+
 export interface ReviewCandidate {
   public_id: string
   target_type: 'entity' | 'relation'
   payload: Record<string, unknown>
   confidence: number | null
-  evidence_ids: number[]
+  evidence: ReviewEvidence[]
   status: string
+}
+
+export interface ReviewFilters {
+  target_type?: 'entity' | 'relation'
+  min_confidence?: number
+  max_confidence?: number
+  limit?: number
 }
 
 export interface PublishRecord {
@@ -276,6 +290,14 @@ export function createNode(
   return rest<GraphNode>('POST', `${base(graphId)}/nodes`, input)
 }
 
+export function updateNode(
+  graphId: string,
+  nodeId: string,
+  input: { name?: string; properties?: Record<string, unknown> },
+): Promise<GraphNode> {
+  return rest<GraphNode>('PATCH', `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}`, input)
+}
+
 export function createRelation(
   graphId: string,
   input: {
@@ -283,9 +305,28 @@ export function createRelation(
     subject: string
     object: string
     properties?: Record<string, unknown>
+    valid_from?: string
+    valid_to?: string | null
   },
 ): Promise<GraphRelation> {
   return rest<GraphRelation>('POST', `${base(graphId)}/relations`, input)
+}
+
+export function updateRelation(
+  graphId: string,
+  relationId: string,
+  input: {
+    type_id?: number
+    properties?: Record<string, unknown>
+    valid_from?: string
+    valid_to?: string | null
+  },
+): Promise<GraphRelation> {
+  return rest<GraphRelation>(
+    'PATCH',
+    `${base(graphId)}/relations/${encodeURIComponent(relationId)}`,
+    input,
+  )
 }
 
 export function triggerExtraction(
@@ -303,8 +344,19 @@ export function listCandidates(runId: string): Promise<{ items: ReviewCandidate[
   return rest('GET', `/v3/extractions/${encodeURIComponent(runId)}/candidates`)
 }
 
-export function listReviews(graphId: string): Promise<{ items: ReviewCandidate[] }> {
-  return rest('GET', `${base(graphId)}/reviews`)
+export function listReviews(
+  graphId: string,
+  filters: ReviewFilters = {},
+): Promise<{ items: ReviewCandidate[] }> {
+  return rest(
+    'GET',
+    `${base(graphId)}/reviews${toQuery({
+      target_type: filters.target_type,
+      min_confidence: filters.min_confidence,
+      max_confidence: filters.max_confidence,
+      limit: filters.limit,
+    })}`,
+  )
 }
 
 export function approveReview(
@@ -333,7 +385,7 @@ export function batchPublish(
 
 export function deprecate(
   graphId: string,
-  input: { target_type: 'entity' | 'relation'; target_id: number; reason?: string },
+  input: { target_type: 'entity' | 'relation'; target_public_id: string; reason?: string },
 ): Promise<void> {
   return rest<void>('POST', `${base(graphId)}/deprecate`, input)
 }
