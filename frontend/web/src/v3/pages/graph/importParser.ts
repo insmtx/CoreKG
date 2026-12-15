@@ -203,15 +203,20 @@ export function buildImportPlan(
     if (row.objectClass === '') itemErrors.push('缺少终点类型')
 
     const subjectExisting =
-      nodes.find(
-        (node) =>
-          node.name === row.subject && (subjectTagId === null || node.tag_id === subjectTagId),
-      ) ?? null
+      subjectTagId !== null || row.subjectClass === ''
+        ? (nodes.find(
+            (node) =>
+              node.name === row.subject &&
+              (subjectTagId === null || node.tag_id === subjectTagId),
+          ) ?? null)
+        : null
     const objectExisting =
-      nodes.find(
-        (node) =>
-          node.name === row.object && (objectTagId === null || node.tag_id === objectTagId),
-      ) ?? null
+      objectTagId !== null || row.objectClass === ''
+        ? (nodes.find(
+            (node) =>
+              node.name === row.object && (objectTagId === null || node.tag_id === objectTagId),
+          ) ?? null)
+        : null
 
     if (row.subjectClass === '' && subjectExisting !== null) {
       itemErrors.splice(itemErrors.indexOf('缺少起点类型'), 1)
@@ -219,10 +224,10 @@ export function buildImportPlan(
     if (row.objectClass === '' && objectExisting !== null) {
       itemErrors.splice(itemErrors.indexOf('缺少终点类型'), 1)
     }
-    if (subjectTagId === null && row.subjectClass !== '' && subjectExisting === null) {
+    if (subjectTagId === null && row.subjectClass !== '') {
       itemErrors.push(`未匹配起点类型：${row.subjectClass}`)
     }
-    if (objectTagId === null && row.objectClass !== '' && objectExisting === null) {
+    if (objectTagId === null && row.objectClass !== '') {
       itemErrors.push(`未匹配终点类型：${row.objectClass}`)
     }
 
