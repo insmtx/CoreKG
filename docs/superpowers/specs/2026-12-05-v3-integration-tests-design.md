@@ -30,16 +30,16 @@
 非目标：
 
 - 不替代单测和模块级集成测试，不统计代码覆盖率。
-- 不内置假模型，不做“离线演示”；没有真实模型配置就跑不了。
+- 除 CI 冒烟复用 `deployment/demo/fake-model.mjs` 外，不内置假模型；没有真实模型配置跑不了完整套件。
 - 不测跨组织（需要第二个组织；由模块级测试覆盖），只测跨空间、成员、API Key 的越权。
 - 不测真实外部 provider（SMTP、微信、GitHub、阿里云短信）。
 - 不做全站 UI 回归与视觉比对；UI 只覆盖主流程可走通。
-- 不接 CI，不改 `.github/workflows/`；真实密钥不进 CI。
+- CI（`.github/workflows/ci.yml` 的 `integration-smoke`）只自动跑冒烟套件，使用 compose 内的离线 fake-model，不接真实模型与密钥；其余套件不进 CI。
 - 不做性能/压测（已有 `deployment/demo/bench.mjs`）。
 
 反目标：
 
-- 不依赖 `deployment/demo/` 的 compose、假模型、seed 或 acceptance 脚本。
+- 不依赖 `deployment/demo/` 的 compose、seed 或 acceptance 脚本；CI 冒烟只复用其 `fake-model.mjs` 作为离线模型服务。
 - 不直接写库造数据、不读库断言。
 - 不把环境常驻；每次运行新项目名、新卷。
 - 不为了“独立”复制业务代码或第二套基础设施实现。
@@ -328,7 +328,7 @@ UI_HEADLESS=true
 
 ## 14. 运行环境
 
-- 不接 CI，不绑定 runner。
+- CI 只跑冒烟套件（`ubuntu-latest` + compose 内 fake-model，无外部密钥）；其余套件由开发者本地执行，不绑定 runner。
 - 仓库根执行：`pnpm test:integration` 或 `node tests/integration/run.mjs`。
 - 前提：Node >= 22、能访问 `registry.yygu.cn` 基础镜像的容器运行时、可用的真实模型与可选 MinerU。
 - 首次运行前在 `tests/integration/` 执行 `pnpm install` 与 `npx playwright install chromium`；后续复用缓存。

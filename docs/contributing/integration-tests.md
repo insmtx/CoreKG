@@ -8,11 +8,11 @@
 
 `tests/integration/` 是一个**独立 Node 项目**，不是 pnpm workspace 成员：
 
-- 自带 `compose.yaml`，在运行期创建并销毁整套 V3 栈（postgres、corekg、insgraph、worker、pipeline、web）。
+- 自带 `compose.yaml`，在运行期创建并销毁整套 V3 栈（postgres、corekg、insgraph、worker、pipeline、web，以及 CI 冒烟用的 fake-model）。
 - 只通过 `web` 发布的 HTTP / SSE / MCP 入口与 Playwright 浏览器接触系统。
 - **禁止** import `packages/*`、`backend/*`、`frontend/*` 的源码或测试工具；禁止直连 PG、S3、ES。
 - 真实模型与 MinerU 由 `.env` 注入，仓库不保存任何凭据。
-- 不接 CI，不改 `.github/workflows/`；由开发者按需执行。
+- CI（`.github/workflows/ci.yml` 的 `integration-smoke`）只自动跑冒烟套件，使用 compose 内的离线 fake-model（`deployment/demo/fake-model.mjs`），不需要外部密钥；其余套件由开发者用真实模型按需执行。
 
 与仓库的唯一耦合是镜像构建：复用 `deployment/build/*.Dockerfile` 与 `backend/workers/pipeline/Dockerfile`。
 
@@ -61,6 +61,16 @@ make integration-test
 | `--keep` | 保留栈并打印 URL 与管理员凭据，便于排查 |
 
 `EFFECT_ENABLED=false`、`UI_ENABLED=false` 分别关闭效果与 UI 套件。
+
+CI 冒烟（无需 `.env`/真实模型，失败时上传 `.artifacts/`）：
+
+```bash
+MODEL_BASE_URL=http://integration-fake-model:8080/v1 MODEL_API_KEY=ci \
+MODEL_QA_MODEL=ci-chat MODEL_EMBEDDING_MODEL=ci-embedding \
+MODEL_RERANK_MODEL=ci-rerank MODEL_EXTRACTION_MODEL=ci-extraction \
+JUDGE_ENABLED=false EFFECT_ENABLED=false UI_ENABLED=false \
+node tests/integration/run.mjs --only=smoke
+```
 
 ## 4. 配置
 

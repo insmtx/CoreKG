@@ -45,7 +45,7 @@ node run.mjs --check          # 只校验配置
 
 - 只访问 `web` 入口；不 import 仓库源码，不直连 PG/S3。
 - 每次运行新项目名、新库、新卷；失败日志与截图写 `.artifacts/<runId>/`。
-- 不接 CI；真实密钥只放 `.env`。
+- CI 自动运行冒烟套件（`--only=smoke`），使用 compose 内的离线 fake-model，不需要外部密钥；其余套件仍由开发者用真实模型在本地按需执行。
 - 效果套件有模型成本；`EFFECT_ENABLED=false`、`UI_ENABLED=false` 可关闭。
 
 ## 清理

@@ -22,6 +22,17 @@ x-extra-hosts: &extra-hosts
   - "host.containers.internal:host-gateway"
 
 services:
+  integration-fake-model:
+    image: ${FAKE_MODEL_IMAGE:-node:24-alpine}
+    restart: "no"
+    working_dir: /app
+    command: ["node", "fake-model.mjs"]
+    environment:
+      PORT: "8080"
+      FAKE_MODEL_DIMENSIONS: "1024"
+    volumes:
+      - ../../deployment/demo/fake-model.mjs:/app/fake-model.mjs:ro
+
   postgres:
     image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}
     restart: "no"

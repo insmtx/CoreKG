@@ -37,3 +37,35 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  integration-smoke:
+    runs-on: ubuntu-latest
+    needs: check
+    timeout-minutes: 45
+    env:
+      # 冒烟用仓库内的离线模型，不依赖外部密钥与网络模型。
+      MODEL_BASE_URL: http://integration-fake-model:8080/v1
+      MODEL_API_KEY: ci
+      MODEL_QA_MODEL: ci-chat
+      MODEL_EMBEDDING_MODEL: ci-embedding
+      MODEL_RERANK_MODEL: ci-rerank
+      MODEL_EXTRACTION_MODEL: ci-extraction
+      MODEL_EMBEDDING_DIMENSIONS: "1024"
+      JUDGE_ENABLED: "false"
+      EFFECT_ENABLED: "false"
+      UI_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run integration smoke
+        run: node tests/integration/run.mjs --only=smoke
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-smoke-artifacts
+          path: tests/integration/.artifacts/
+          if-no-files-found: ignore
+          retention-days: 7

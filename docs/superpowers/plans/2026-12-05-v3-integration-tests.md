@@ -17,7 +17,7 @@
 - 只发布 `web` 一个端口；其余服务仅在 compose 内网。
 - 每次运行独立 compose 项目名、数据库名、卷、随机密钥；结束 `down -v`。
 - 真实模型有成本：冒烟失败默认停止后续；`EFFECT_ENABLED=false`、`UI_ENABLED=false` 可分别关闭。
-- 不接 CI，不改 `.github/workflows/`。
+- CI 仅自动跑冒烟套件（compose 内 fake-model），其余套件不改。
 - 不修改 `deployment/demo/` 的运行行为；只更新其 README 说明。
 - 不提交真实 `.env`、`.artifacts/`。
 - 现有工作区有未提交的 retrieval 改动，不得覆盖或回滚；只新增/修改本计划列出的文件。
