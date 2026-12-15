@@ -13,6 +13,8 @@
     "@corekg/extraction": "workspace:*",
     "@corekg/framework": "workspace:*",
     "@corekg/gateway": "workspace:*",
+    "@corekg/integrations": "workspace:*",
+    "@corekg/model-gateway": "workspace:*",
     "@corekg/permission": "workspace:*",
     "@corekg/semantic": "workspace:*",
     "@corekg/tenancy": "workspace:*"

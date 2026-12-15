@@ -31,6 +31,7 @@ import {
   type GraphSummary,
   type GraphTag,
 } from '@/api/v3/domains/graph'
+import { RecognizeTagsModal } from './RecognizeTagsModal'
 
 const INDUSTRY_TEMPLATES = [
   {
@@ -69,6 +70,7 @@ export function GraphEditPage() {
   const [loading, setLoading] = useState(true)
 
   const [tagModal, setTagModal] = useState<GraphTag | 'new' | null>(null)
+  const [recognizeOpen, setRecognizeOpen] = useState(false)
   const [edgeModal, setEdgeModal] = useState<GraphEdge | 'new' | null>(null)
   const [profileForm] = Form.useForm<{ name: string; description?: string }>()
 
@@ -161,6 +163,7 @@ export function GraphEditPage() {
                 await load()
               }}
             />
+            <Button onClick={() => setRecognizeOpen(true)}>快捷识别</Button>
             <Button onClick={() => setTagModal('new')}>新建类型</Button>
           </Space>
         }
@@ -248,6 +251,13 @@ export function GraphEditPage() {
         />
       </Card>
 
+      <RecognizeTagsModal
+        open={recognizeOpen}
+        graphId={graphId}
+        existingNames={tags.map((tag) => tag.tag_name)}
+        onClose={() => setRecognizeOpen(false)}
+        onImported={load}
+      />
       <TagModal
         graphId={graphId}
         value={tagModal}

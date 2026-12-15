@@ -165,6 +165,16 @@ export function archiveGraph(graphId: string): Promise<void> {
   return rest<void>('DELETE', base(graphId))
 }
 
+export interface RecognizedGraphTag {
+  name: string
+  description: string
+  properties: GraphProperty[]
+}
+
+export function recognizeGraphEntityTypes(input: string): Promise<{ items: RecognizedGraphTag[] }> {
+  return rest('POST', '/v3/recognitions', { scene: 'graph_entity_types', input })
+}
+
 export function listTags(graphId: string): Promise<{ version: number; items: GraphTag[] }> {
   return rest('GET', `${base(graphId)}/tags`)
 }

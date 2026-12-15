@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { createServer } from "@corekg/framework";
+import {
+  RecognitionService,
+  type RecognitionGateway,
+} from "../src/application/recognition-service.js";
+import { registerRecognitionRoutes } from "../src/interfaces/recognition.routes.js";
+import type { Authenticator } from "../src/interfaces/http.js";
+
+const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
+const authenticator: Authenticator = {
+  authenticate: async () => undefined,
+  principalOf: () => caller,
+};
+
+function server(gateway: RecognitionGateway) {
+  const app = createServer({
+    service: "semantic-test",
+    host: "127.0.0.1",
+    port: 0,
+    env: "test",
+    logLevel: "silent",
+  });
+  registerRecognitionRoutes(app, {
+    recognitions: new RecognitionService(gateway),
+    authenticator,
+  });
+  return app;
+}
+
+describe("POST /v3/recognitions", () => {
+  it("returns recognized graph entity types", async () => {
+    const app = server({
+      chat: async () => ({
+        content: JSON.stringify({
+          items: [{ name: "Material", description: "材料", properties: [] }],
+        }),
+      }),
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/recognitions",
+      payload: { scene: "graph_entity_types", input: "Material 材料" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      items: [{ name: "Material", description: "材料", properties: [] }],
+    });
+    await app.close();
+  });
+
+  it("rejects blank input and unknown fields with 400", async () => {
+    const app = server({ chat: async () => ({ content: '{"items":[]}' }) });
+    const blank = await app.inject({
+      method: "POST",
+      url: "/v3/recognitions",
+      payload: { scene: "graph_entity_types", input: "   " },
+    });
+    expect(blank.statusCode).toBe(400);
+    const typo = await app.inject({
+      method: "POST",
+      url: "/v3/recognitions",
+      payload: { scene: "graph_entity_types", input: "x", scence: "y" },
+    });
+    expect(typo.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("surfaces invalid model output as 502", async () => {
+    const app = server({ chat: async () => ({ content: "oops" }) });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/recognitions",
+      payload: { scene: "graph_entity_types", input: "x" },
+    });
+    expect(response.statusCode).toBe(502);
+    expect(response.json()).toMatchObject({ code: "recognition_invalid_output" });
+    await app.close();
+  });
+});

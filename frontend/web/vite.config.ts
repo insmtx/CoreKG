@@ -49,6 +49,7 @@ export default defineConfig({
     proxy: {
       // 图谱相关前缀归 insgraph，其余 /v3 归 corekg；网关生产按同样前缀分流。
       '/v3/graphs': insgraphProxy,
+      '/v3/recognitions': insgraphProxy,
       '/v3/extractions': insgraphProxy,
       '/v3/reviews': insgraphProxy,
       '/v3/entities': insgraphProxy,
