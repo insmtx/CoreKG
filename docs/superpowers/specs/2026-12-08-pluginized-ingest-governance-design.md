@@ -1,7 +1,7 @@
 # 知识化前置处理插件化 + 数据治理模块 设计
 
 - 日期：2026-12-08
-- 状态：待评审（评审通过后进入实施计划）
+- 状态：已评审通过。Plan 1（pipeline core）见 `docs/superpowers/plans/2026-12-08-pluginized-ingest-governance-pipeline.md`；Plan 2（governance）待 Plan 1 契约稳定后另行编写。
 - 范围：M2 CoreKG 的 source → document → processing → passage 知识化前置链路，新增轻量编排与治理能力
 - 依据：`docs/decisions/2026-12-04-v3-baseline.md`、`docs/V3_仓库目录划分.md`、`docs/design/V3_2.1_数据源.md`、`V3_2.2_文档.md`、`V3_2.3_处理.md`、`V3_2.4_语段与索引.md`、`V3_3.4_抽取.md`
 
@@ -74,9 +74,9 @@ profile(versioned) ──compile──> pipeline_run + pipeline_steps(pending, �
         ▼
  dispatcher(PluginHost, 从共享 PluginRegistry 取 handler；今天 in-process)
         │  各阶段用已有机制干活：parser→parse job；index→index job；
-        │  transform→进程内执行；publisher→SwitchCurrent
+        │  transform→进程内执行；publisher→PassageService.publishVersion
         ▼
- 完成方在一事务内写产物 + emit pipeline.step.completed(step_no, outputs)
+ 完成方在一事务内写产物 + emit pipeline.step.completed(step_id, step_no, outputs)
         │
         ▼
  orchestrator 按 steps 顺序推进下一条，或发终态 pipeline.run.completed / .failed
@@ -84,10 +84,10 @@ profile(versioned) ──compile──> pipeline_run + pipeline_steps(pending, �
 
 - **账本是真相源**：`pipeline_runs.status` + `pipeline_steps.status` 决定推进，事件只触发推进。重复投递由 `event_consumer_inbox` + `(run_id, step_no)` 唯一约束吸收。
 - **阶段可异步**：`parser` 的 `step.requested` 处理器只负责提交 `parse` job（Python worker 现行 claim 协议不变），真正的 `step.completed` 由解析回调事务里发出；`index` 同理由 `index` job 完成时发出；`transform` 在进程内直接完成。
-- **幂等**：run 键 `run:{version_id}:{profile_version}`；step 键 `step:{run_id}:{step_no}`；产物写入沿用既有唯一约束 upsert。
-- **失败**：阶段自己负责终态失败事件 `pipeline.step.failed`（见 §4.9），不依赖 `jobs` 的 `dead_letter`（框架不发该事件）。单步重试由 `jobs` 的 `retry/backoff` 负责；handler 在最后一次尝试（`job.attempts >= job.maxAttempts`）失败时发 `step.failed`；解析 Python 回调失败走 `step.failed`。
+- **幂等**：run 键 `run:{version_id}:{profile_version}`，数据库唯一索引 `(document_version_id, profile_version)` 兜底，重复启动返回已有 run；step 键 `step:{run_id}:{step_no}`；各阶段 job 的 `idempotencyKey` 用 `{kind}:{run_id}:{step_no}`（同一版本换 profile 重跑会生成新 run，不能复用旧版本的 job key）；产物写入沿用既有唯一约束 upsert。编排推进只接受当前 run/step 的合法跃迁（`running/pending` 条件更新），重复或乱序事件直接忽略。
+- **失败**：阶段自己负责终态失败事件 `pipeline.step.failed`（见 §4.9），不依赖 `jobs` 的 `dead_letter`（框架不发该事件）。单步重试由 `jobs` 的 `retry/backoff` 负责；进程内 job handler 仅在最后一次尝试（`job.attempts >= job.maxAttempts`）失败时发 `step.failed`；Python 解析回调失败是终态，由 `ParseService.fail` 直接发 `step.failed`；dispatcher 遇到运行期未知插件直接写 `step.failed`，不靠 outbox 重试。`step.failed` 发出即终态，orchestrator 将 run 置 `failed`（`retryable` 仅作排障信息）。
 - **部分**：解析 `metadata.partial=true` 仍算 succeeding，与 2.3 现状一致。
-- **重放**：新 `profile_version` 或插件升级 → 同 version 新开 run，旧 run 与产物保留，按 profile_version 区分。
+- **重放**：新 `profile_version` 或插件升级 → 同 version 新开 run，旧 run 与产物保留，按 profile_version 区分。失败 run 的重试复用该 run（`POST /v3/pipeline-runs/{id}/retry` 重跑失败步），不新开行，避免唯一索引冲突。
 
 ### 4.3 阶段目录与产物
 
@@ -95,12 +95,12 @@ profile(versioned) ──compile──> pipeline_run + pipeline_steps(pending, �
 | --- | --- | --- | --- |
 | `parser` | `parser-router`（config: `chain:[mineru, plaintext]`） | 提交 `parse` / `parse_excel` job | 源文件 → `ir_uri` |
 | `transform` | `governance.pii` / `governance.normalize` / `governance.classify` / `governance.quality` | 进程内（经 `PluginHost`） | IR → findings + 可选 `governed_ir_uri` |
-| `index` | `passage.index`（config: `chunkerVersion`、`modelProfileId`） | 提交 `index` job（复用 `PassageService.buildVersion` 的切块+embedding+证据部分） | IR → `passages`/`chunks`/`chunk_vectors`/证据 |
-| `publisher` | `document.publish` | 进程内 | `SwitchCurrent` + 作废旧版本 + 发 `passage.created` |
+| `index` | `passage.index`（config: `chunkerVersion`、`modelProfileId`） | 提交 `index` job（复用 `PassageService.buildVersion` 的切块+embedding+证据部分，不切当前版本） | IR → `passages`/`chunks`/`chunk_vectors`/证据 |
+| `publisher` | `passage.publish`（由 `passage` 注册） | 进程内 | `PassageService.publishVersion`：text 为 `SwitchCurrent` + 作废旧版本 + 发 `passage.created`；excel 仅切当前版本 |
 
-**解析器按 mime 路由**：`parser` 阶段不是"钉死一个解析器"，而是 `parser-router` 插件按 profile 给的可用链和 mime/后缀选具体解析器；选中的具体解析器名与版本写进 `pipeline_steps.output_ref` 与 `document_versions.parser_version`。这样同一 text profile 里 PDF 走 mineru、`.txt` 走 plaintext，不需要按 mime 各配一份 profile。excel 由 `contentKind='excel'` 决定，profile 只用 `parser-router` 选 excel + `publisher`，不接 transform/index/embedder。
+**解析器按 mime 路由**：`parser` 阶段不是"钉死一个解析器"，而是 `parser-router` 插件按 profile 给的可用链和 mime/后缀选具体解析器；选中的具体解析器名与版本写进 `pipeline_steps.output_ref` 与 `document_versions.parser_version`。这样同一 text profile 里 PDF 走 mineru、`.txt` 走 plaintext，不需要按 mime 各配一份 profile。excel 由 `contentKind='excel'` 决定，profile 只用 `parser-router` 选 excel + `passage.publish`，不接 transform/index/embedder；v1 excel 同样进入 `pipeline_runs` 账本。
 
-**index 是原子的**：现有 `buildVersion` 把切块、embedding、证据写在同一 job；设计不把它拆坏。切块策略与 embedding 模型通过 `index` 插件的 config 选择，而不是拆成两个 step；publisher 只负责切换当前版本与作废旧版本，避免切换发生在 index 内部导致职责混乱。
+**index 是原子的**：现有 `buildVersion` 把切块、embedding、证据写在同一 job；设计不把它拆坏。切块策略与 embedding 模型通过 `index` 插件的 config 选择，而不是拆成两个 step。`passage` 注册 `passage.publish` 插件，publisher 调用 `PassageService.publishVersion` 完成当前版本切换、旧版本失效与 `passage.created`；`document` 不再实现第二套 publish 逻辑，只保留现有 `switchCurrentVersion` 作为 `passage` 的注入 Port（同时发 `index.switched` 与审计）。
 
 ### 4.4 插件契约
 
@@ -113,7 +113,7 @@ interface PluginManifest {
   name: string                // e.g. 'governance.pii'
   version: string             // semver，进 profile 与 step 记录
   kind: PluginKind
-  configSchema: unknown       // JSON Schema（由 Zod 生成），保存 profile 时校验
+  configSchema: ZodType      // v1 直接用 Zod schema，保存 profile 时解析校验
   inputs: string[]            // ['source'|'ir'|'governed_ir'|'passages']
   outputs: string[]
   supports: Array<'text' | 'excel'>  // 与 content_kind 对齐
@@ -150,7 +150,7 @@ interface PluginRegistry {
     { "kind": "parser",   "plugin": "parser-router@1.0.0", "config": { "chain": ["mineru", "plaintext"] } },
     { "kind": "transform","plugin": "governance.rules@1.0.0", "config": { "rules": ["gvr_ab12cd34@3", "gvr_ef56gh78@1"] } },
     { "kind": "index",    "plugin": "passage.index@1.0.0", "config": { "chunkerVersion": "heading-v1", "modelProfileId": 12 } },
-    { "kind": "publisher","plugin": "document.publish@1.0.0", "config": {} }
+    { "kind": "publisher","plugin": "passage.publish@1.0.0", "config": {} }
   ],
   "corpusGovernance": {
     "dedup": { "mode": "near", "threshold": 0.9, "action": "flag" },
@@ -160,8 +160,9 @@ interface PluginRegistry {
 ```
 
 - **版本化**：任何字段变化 → `version+1`，新 run 用新版本；旧 run 保留。profile 行不可变（只增版本），`is_default` 指向当前生效版本。
-- **解析**：`ProfileResolver` 按 space 取 `is_default` 的 profile；找不到则用代码内建 default 并落一行（懒初始化）。
-- **规则引用**：文档级治理的具体配置不放 profile，而是引用 `governance_rules` 的可版本行；编译时把解析后的规则快照写进 `pipeline_steps.config` + `config_hash`，所以 `profile_version + plugin@version + step.config` 足以复现结果（见 §4.7）。
+- **解析**：`ProfileResolver` 按 space 取 `is_default` 的 profile；找不到时由 pipeline 的 `PipelineStarter.start` 用代码内建 default（按 `contentKind` 取 text/excel 阶段，经 registry 校验）懒建一行 `name='default', version=1, is_default=true`；同一 space 并发首启由唯一索引兜底。
+- **规则引用**：文档级治理的具体配置不放 profile，而是引用 `governance_rules` 的可版本行；pipeline 在 `start` 时通过可注入的 `StageConfigResolver` 钩子解析阶段配置（Plan 1 内置 identity/resolver，Plan 2 注入 governance 规则快照解析），解析结果连同 `config_hash` 写入 `pipeline_steps.config`，所以 `profile_version + plugin@version + step.config` 足以复现结果（见 §4.7）。
+- **入口**：`pipeline` 模块提供 `PipelineStarter.start` 实现：事务内解析 profile → 创建 run+steps（按 `(document_version_id, profile_version)` 幂等）→ 写 `document_versions.profile_version` → 发 `pipeline.run.started` 与首个 `pipeline.step.requested`。`document` 只注入 `PipelineStarter` Port，在业务事务提交后调用。
 - **兼容**：内容为 excel 时，`document_versions.content_kind='excel'`，profile 用 excel 档；excel 档不接 transform/index，与 2.3/2.4 现行一致。
 
 ### 4.6 与现有模块的关系
@@ -171,8 +172,8 @@ interface PluginRegistry {
 | `pipeline`（新） | 拥有一切 profile / run / step / 编排 / dispatcher / PluginHost |
 | `governance`（新） | 拥有治理规则、发现、审核；注册文档级 transform handler；注册语料级 consumer |
 | `processing` | 注册 `parser-router` 插件（内部仍用 `routeParser` 选 mineru/plaintext/excel）；把 `ParseService` 包成 handler，提交 `parse`/`parse_excel` job；worker 回调事务里发 `pipeline.step.completed`，并保留 `document.parsed` |
-| `passage` | 注册 `passage.index` 插件；`index` job 完成写 passages/chunks/vectors/证据、置 `index_status='indexed'`、发 `step.completed`；**不再**在 `index` 内切当前版本；移除对 `document.parsed` 自动入队的旧消费 |
-| `document` | 注册 `document.publish` 插件（`SwitchCurrent` + 作废旧版本 + 发 `passage.created`）；ingest 后在事务外通过注入的 `PipelineStarter` Port（与现有 `ParseEnqueuer` 同型）启动 run，不再直接 `parse.Enqueue` |
+| `passage` | 注册 `passage.index` 与 `passage.publish` 插件；`index` job 完成写 passages/chunks/vectors/证据、置 `index_status='indexed'`、发 `step.completed`，**不再**在 `index` 内切当前版本；`publish` 处理器调用 `PassageService.publishVersion`（切换当前版本、失效旧版本、发 `passage.created`）；移除对 `document.parsed` 自动入队的旧消费（开关开启时） |
+| `document` | 不实现 publish 逻辑；ingest 后在事务外通过注入的 `PipelineStarter` Port（与现有 `ParseEnqueuer` 同型）启动 run，不再直接 `parse.Enqueue`；保留 `switchCurrentVersion` 给 `passage` 调用 |
 | `source` | 不变；其产出 document/version 后进入同一链。`SourceConnector` 先映射为 `source` 插件类型，但 v1 不强制走 pipeline 的 source 阶段 |
 | 组合根 | 见下 |
 
@@ -210,7 +211,7 @@ interface PluginRegistry {
 
 ### 4.8 数据模型
 
-新迁移（`database/migrations/`，按 `v3.2_` 序列）：
+新迁移（`database/migrations/`，按 `v3.2_` 序列；Plan 1 落 0001–0002，Plan 2 落 0003）：
 
 `v3.2_0001__create_processing_profiles.sql`
 ```sql
@@ -350,10 +351,10 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 
 | 事件 | 载荷要点 | envelope |
 | --- | --- | --- |
-| `pipeline.run.started` | run_id、version_id、profile_id、profile_version | `aggregate_type='pipeline_run'`、`aggregate_id=run_id`、`aggregate_version=profile_version` |
-| `pipeline.step.requested` | run_id、step_no、kind、plugin@version、config、inputs | `aggregate_type='pipeline_step'`、`aggregate_id=step_id`、`aggregate_version=1` |
-| `pipeline.step.completed` | run_id、step_no、status、outputs、plugin@version | 同上 |
-| `pipeline.step.failed` | run_id、step_no、error、retryable | 同上 |
+| `pipeline.run.started` | run_id、document_version_id、profile_id、profile_version | `aggregate_type='pipeline_run'`、`aggregate_id=run_id`、`aggregate_version=profile_version` |
+| `pipeline.step.requested` | run_id、step_id、step_no、kind、plugin、plugin_version、config、inputs | `aggregate_type='pipeline_step'`、`aggregate_id=step_id`、`aggregate_version=1` |
+| `pipeline.step.completed` | run_id、step_id、step_no、status、outputs、plugin、plugin_version | 同上 |
+| `pipeline.step.failed` | run_id、step_id、step_no、error、retryable | 同上 |
 | `pipeline.run.completed` | run_id、version_id、steps 摘要 | `pipeline_run`、`aggregate_version=total_steps+1` |
 | `pipeline.run.failed` / `.blocked` | run_id、error、blocking findings | 同上 |
 | `governance.finding.raised` | finding_id、rule、document/version、action | `aggregate_type='governance_finding'`、`aggregate_id=finding_id`、`aggregate_version=1` |
@@ -398,7 +399,7 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 
 - 新迁移只增表与一列；无存量回填。`document_versions.profile_version` 默认 0 表示"旧路径产物"。
 - 灰度：`PIPELINE_ENABLED` 开关。关闭时走现有 parse→passage 老路径；开启时新上传（及 source 同步新建版本）走 pipeline。两条路径并存一个版本，避免一次性切换造成回归。
-- excel：不走 transform/index，只 parser(excel)+publisher，与 2.3 现状一致。
+- excel：v1 同样进入 `pipeline_runs` 账本，不走 transform/index，只 parser(excel)+`passage.publish`，与 2.3 现状一致。
 - 事件兼容：`document.parsed`、`passage.created`、`document.deleted` 名称与关键字段不变；`passage` 的旧 `document.parsed` 自动入队消费者在开关开启时不注册。
 - 回滚：关开关 + 不删新表；已产生的 `governed_ir_uri`、findings 保留，旧路径忽略即可。
 
@@ -420,7 +421,7 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 
 1. `framework/src/plugins`：manifest/registry/host 契约 + 单测。
 2. 迁移 0001–0003 + `document_versions.profile_version`；`pipeline` 域与仓储、编译、编排消费者（先只跑 parser→publisher 最小闭环）。
-3. `processing` 注册 `parser-router`、回调发 step.completed / step.failed；`document` 注册 `document.publish`、加 `PipelineStarter` Port；`PIPELINE_ENABLED` 灰度开关。
+3. `processing` 注册 `parser-router`（text+excel）、回调发 step.completed / step.failed；`document` 加 `PipelineStarter` Port；`PIPELINE_ENABLED` 灰度开关。
 4. `passage` 注册 `passage.index`，把 `buildVersion` 拆出"切当前版本"给 publisher，接 step.completed，移除旧自动入队。
 5. `governance` 文档级插件 + 规则版本 + findings + 审核接口。
 6. 语料级治理（dedup/quality）异步 consumer + 撤回逻辑。
@@ -429,13 +430,11 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 
 ## 8. 留给实现者决定的
 
-- `PluginRegistry` 放在 `framework` 还是 `contracts`：倾向 `framework`（有执行语义），最终以目录划分文档为准。
-- dispatcher 用单个 `pipeline.step.requested` 消费者查表，还是各 provider 各自注册消费者：本设计选"单个 dispatcher + 注册表查表"，实现时可评估是否更简单。
 - 语料级去重的相似度算法与索引（simhash + 桶 / pg_trgm）：先用 PG 可实现的方案，量大再换。
 - profile 是否支持按目录/mime 覆盖（v1 只默认档）：表结构已留 `name`，启用时机后定。
 - `governed_ir_uri` 与原始 `ir_uri` 的关系：redact 是否生成新 IR 副本、证据如何回指原 block，需在实现时对齐 1.4 证据定位（本设计假设保留原 IR、治理产物是派生态，证据仍指原 block）。
-- excel profile 是否进入 `pipeline_runs` 账本，还是仅复用 `parse_excel`（倾向后者，保持简单）。
-- `PipelineStarter` Port 是否与 `ParseEnqueuer` 合并成一个 ingest 启动口：倾向新建，语义更清楚。
+
+已拍板（不再留给实现期）：`PluginRegistry` 与 `PluginHost` 契约放 `packages/framework/src/plugins`；dispatcher 用单个 `pipeline.step.requested` 消费者 + 注册表查表；excel v1 进入 `pipeline_runs` 账本（只 parser + publish）；`PipelineStarter` 独立于 `ParseEnqueuer`，由 `pipeline` 模块实现并注入 `document`；配置 schema 用 Zod；publisher 由 `passage.publish` 插件调用 `PassageService.publishVersion`；文档级规则快照通过 `StageConfigResolver` 钩子解析。
 
 ## 9. 决策记录（本设计做出、可被推翻）
 
@@ -459,3 +458,14 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 ## 10. Builder-check 结论（2026-12-08）
 
 评审提出 9 条，全部已归并到正文；其中不需要作者拍板、由本设计直接决定的：解析按 mime 路由、index 原子化、治理配置单一来源、语料 block 撤回语义、死信感知、事件 envelope、进程拓扑、权限资源类型、run 启动方式。仍需产品确认的只剩：**语料级 `block` 是否可接受"发布后撤回"而非发布前拦截**（若必须零暴露，需改成 index 后、publish 前的阻塞式去重，并加一个同步治理阶段）。
+
+### 冲突裁决（2026-12-15）
+
+为让 Plan 1 可直接实施，以下实现期冲突在设计层定稿：
+
+1. **publisher 归属**：`passage` 注册 `passage.publish@1.0.0`，调用 `PassageService.publishVersion`；`document` 不实现 `PublishService`；插件名由 `document.publish` 改为 `passage.publish`。
+2. **excel**：v1 进入 `pipeline_runs` 账本，阶段为 parser + `passage.publish`，`parser-router` manifest `supports: ['text','excel']`，`completeExcel` 同样发 `step.completed`。
+3. **配置校验**：`configSchema` 用 Zod schema；保存 profile 时对每个 stage 的 config 解析校验，非法 400；Plan 1 为三个内置插件提供 schema。
+4. **默认 profile 与入口**：`pipeline` 实现 `PipelineStarter.start`，懒建内建 default profile；`document` 所有 ingest 入口（上传、新版本、source 同步）统一在事务后调用注入的 starter；启用时不再注册旧 `document.parsed → index` 消费者。
+5. **失败与重试**：`step.failed` 只在终态发；job handler 在 `attempts >= maxAttempts` 发，callback 失败直接发，dispatcher 未知插件直接记失败；失败 run 的重试复用原 run，不新开行。
+6. **规则快照 seam**：Plan 1 的 `start` 预留可注入 `StageConfigResolver`，Plan 2 注入治理规则解析；Plan 1 不建 `governance_rules`/findings 表与 API。

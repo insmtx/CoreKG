@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 把写死的 parse→passage 前置链改成由 `ProcessingProfile` 驱动、带持久化 run/step 账本与事件编排的插件流水线；本计划交付可跑通 parser→index→publisher 的核心链路与 profile/run API，治理模块另立计划。
+**Goal:** 把写死的 parse→passage 前置链改成由 `ProcessingProfile` 驱动、带持久化 run/step 账本与事件编排的插件流水线；本计划交付可跑通 parser→index→publish（excel 为 parser→publish）的核心链路、`PipelineStarter` 与 profile/run API，治理模块另立计划。
 
-**Architecture:** 新增 `pipeline` 模块拥有 profile、run/step 账本、编排与 dispatcher；插件契约放 `@corekg/framework`；`processing`/`passage`/`document` 在组合根注册 handler。事件做阶段间传输（`pipeline.step.requested/completed/failed`），账本是顺序/幂等/重放的真相源；重活仍走现有 `jobs`，不新增队列。
+**Architecture:** 新增 `pipeline` 模块拥有 profile、run/step 账本、`PipelineStarter`、编排与 dispatcher；插件契约放 `@corekg/framework`；`processing` 注册 `parser-router`，`passage` 注册 `passage.index` 与 `passage.publish`（调用 `PassageService.publishVersion`），`document` 只注入 `PipelineStarter` 不实现 publish。事件做阶段间传输（`pipeline.step.requested/completed/failed`），账本是顺序/幂等/重放的真相源；重活仍走现有 `jobs`，不新增队列。`StageConfigResolver` 钩子预留给 Plan 2 的治理规则快照。
 
 **Tech Stack:** TypeScript (strict)、Kysely + PostgreSQL、Vitest、fastify、现有 `@corekg/framework` 的 jobs/outbox/storage。
 
@@ -35,7 +35,7 @@
 
 **Files:**
 - Create: `packages/modules/pipeline/package.json`、`tsconfig.json`、`tsconfig.build.json`、`src/index.ts`
-- Modify: `packages/modules/README.md` 或邻近 `AGENTS.md`（登记新包，若存在该文件）
+- Modify: `docs/design/V3_0_模块索引.md`、`docs/V3_仓库目录划分.md`、`packages/modules/README.md` 或邻近 `AGENTS.md`（按仓库约定先登记新包；governance 行可一并登记为 Plan 2 后置）
 
 **Interfaces:**
 - Produces: `@corekg/pipeline` 可被 `pnpm --filter @corekg/pipeline test` 运行
@@ -63,11 +63,12 @@ git commit -m "chore(pipeline): scaffold module from template"
 **Files:**
 - Create: `packages/framework/src/plugins/types.ts`
 - Create: `packages/framework/src/plugins/registry.ts`
+- Create: `packages/framework/src/plugins/host.ts`
 - Modify: `packages/framework/src/index.ts`（在 jobs/outbox 导出附近追加）
 - Test: `packages/framework/tests/plugins-registry.test.ts`
 
 **Interfaces:**
-- Produces: `PluginKind`、`PluginManifest`、`StepRequest`、`PluginHandler`、`PluginRegistry`、`InMemoryPluginRegistry`、`createPluginRegistry()`
+- Produces: `PluginKind`、`PluginManifest`（`configSchema: ZodType`）、`StepRequest`、`PluginHandler`、`PluginRegistry`、`InMemoryPluginRegistry`、`createPluginRegistry()`、`PluginHost`、`InProcessPluginHost`
 
 - [ ] **Step 1: 写失败测试**
 
@@ -78,7 +79,7 @@ import { createPluginRegistry } from "../src/plugins/registry.js";
 
 const manifest = {
   name: "demo", version: "1.0.0", kind: "parser" as const,
-  configSchema: undefined, inputs: ["source"], outputs: ["ir"], supports: ["text" as const],
+  configSchema: z.object({}), inputs: ["source"], outputs: ["ir"], supports: ["text" as const],
 };
 
 describe("InMemoryPluginRegistry", () => {
@@ -103,8 +104,9 @@ Expected: FAIL，找不到 `../src/plugins/registry.js`
 
 - [ ] **Step 3: 实现类型与注册表**
 
-`types.ts` 定义 `PluginKind = 'source'|'parser'|'transform'|'index'|'publisher'`；`PluginManifest` 字段：`name, version, kind, configSchema: unknown, inputs: string[], outputs: string[], supports: Array<'text'|'excel'>`；`StepRequest` 字段：`runId, stepId, stepNo, orgId, spaceId, kind, plugin, pluginVersion, config, inputs`；`PluginHandler.handle(step): Promise<void>`。
-`registry.ts` 用 `Map<string, {manifest, handler}>`，键 `${name}@${version}`，重复注册抛 `duplicate plugin <key>`；`createPluginRegistry()` 返回 `PluginRegistry`。`configSchema` 本 v1 用 Zod schema（`unknown` 承载），JSON Schema 导出后置。
+`types.ts` 定义 `PluginKind = 'source'|'parser'|'transform'|'index'|'publisher'`；`PluginManifest` 字段：`name, version, kind, configSchema: ZodType, inputs: string[], outputs: string[], supports: Array<'text'|'excel'>`；`StepRequest` 字段：`runId, stepId, stepNo, orgId, spaceId, kind, plugin, pluginVersion, config, inputs`；`PluginHandler.handle(step): Promise<void>`。
+`registry.ts` 用 `Map<string, {manifest, handler}>`，键 `${name}@${version}`，重复注册抛 `duplicate plugin <key>`；`createPluginRegistry()` 返回 `PluginRegistry`。
+`host.ts` 定义 `PluginHost.execute(manifest, handler, step)`，v1 `InProcessPluginHost` 直接调用 handler，为后续沙箱/远程实现留接口。`configSchema` 直接使用 Zod schema（不引 ajv/JSON Schema 导出）。
 
 - [ ] **Step 4: 运行测试**
 
@@ -127,7 +129,7 @@ git commit -m "feat(framework): plugin manifest and registry contract"
 - Test: `packages/contracts/tests/events-pipeline.test.ts`（按现有 events 测试位置就近创建）
 
 **Interfaces:**
-- Produces: `parseEvent` 能校验 `pipeline.run.started`、`pipeline.step.requested`、`pipeline.step.completed`、`pipeline.step.failed`、`pipeline.run.completed`、`pipeline.run.failed`、`document.unpublished`
+- Produces: `parseEvent` 能校验 `pipeline.run.started`、`pipeline.step.requested`、`pipeline.step.completed`、`pipeline.step.failed`、`pipeline.run.completed`、`pipeline.run.failed`、`pipeline.run.blocked`、`document.unpublished`（blocked/unpublished 的消费方在 Plan 2 接入）
 
 - [ ] **Step 1: 写失败测试**
 
@@ -160,7 +162,7 @@ Expected: FAIL，未知事件类型
 
 - [ ] **Step 3: 在 `eventRegistry` 追加**
 
-`pipeline.run.started`：`{ run_id, document_version_id, profile_id, profile_version }`；`pipeline.step.requested`：`{ run_id, step_id, step_no, kind, plugin, plugin_version }`；`pipeline.step.completed`：`{ run_id, step_no, outputs }`；`pipeline.step.failed`：`{ run_id, step_no, error, retryable }`；`pipeline.run.completed`：`{ run_id, document_version_id }`；`pipeline.run.failed`：`{ run_id, error }`；`document.unpublished`：`{ document_id, version_id, reason }`。id 用 `internalIdSchema`，计数用 `z.number().int().nonnegative()`。
+`pipeline.run.started`：`{ run_id, document_version_id, profile_id, profile_version }`；`pipeline.step.requested`：`{ run_id, step_id, step_no, kind, plugin, plugin_version }`；`pipeline.step.completed`：`{ run_id, step_id, step_no, outputs, plugin, plugin_version }`；`pipeline.step.failed`：`{ run_id, step_id, step_no, error, retryable }`；`pipeline.run.completed`：`{ run_id, document_version_id }`；`pipeline.run.failed`：`{ run_id, error }`；`pipeline.run.blocked`：`{ run_id, error }`；`document.unpublished`：`{ document_id, version_id, reason }`。id 用 `internalIdSchema`，计数用 `z.number().int().nonnegative()`；step 事件 envelope 的 `aggregate_id` 必须用 `step_id`，run 事件用 `run_id`。
 
 - [ ] **Step 4: 运行测试**
 
@@ -188,20 +190,22 @@ git commit -m "feat(contracts): pipeline pipeline.* event schemas"
 
 - [ ] **Step 1: 写表结构与回滚无关的迁移**
 
-`v3.2_0001` 建 `processing_profiles`（字段与索引照 spec §4.8）。`v3.2_0002` 建 `pipeline_runs`、`pipeline_steps`（`ck_pipeline_steps_kind` 含 `source/parser/transform/index/publisher`），并 `ALTER TABLE document_versions ADD COLUMN profile_version int NOT NULL DEFAULT 0;`。
+`v3.2_0001` 建 `processing_profiles`（字段与索引照 spec §4.8）。`v3.2_0002` 建 `pipeline_runs`、`pipeline_steps`（`ck_pipeline_steps_kind` 含 `source/parser/transform/index/publisher`），并 `ALTER TABLE document_versions ADD COLUMN profile_version int NOT NULL DEFAULT 0;`。`v3.2_0003__create_governance.sql` 属 Plan 2，本计划不建；迁移编号可留空。
 
 - [ ] **Step 2: 写守卫的迁移测试**
 
 ```ts
 import { describe, expect, it } from "vitest";
 import { sql } from "kysely";
+import { fileURLToPath } from "node:url";
 import { createDb, destroyDb, runMigrations } from "@corekg/framework";
 
 const url = process.env.TEST_DATABASE_URL;
+const migrationsDir = fileURLToPath(new URL("../../../../database/migrations", import.meta.url));
 describe.skipIf(!url)("pipeline migrations", () => {
   it("creates tables", async () => {
     const db = createDb(url!);
-    await runMigrations(db, "database/migrations");
+    await runMigrations(db, migrationsDir);
     const rows = await sql<{ table_name: string }>`
       select table_name from information_schema.tables
       where table_schema='public' and table_name in ('processing_profiles','pipeline_runs','pipeline_steps')
@@ -247,31 +251,37 @@ import { compilePlan } from "../src/domain/plan.js";
 
 function registry() {
   const r = createPluginRegistry();
-  r.register({ name: "parser-router", version: "1.0.0", kind: "parser", configSchema: undefined, inputs: ["source"], outputs: ["ir"], supports: ["text"] }, { handle: async () => {} });
-  r.register({ name: "passage.index", version: "1.0.0", kind: "index", configSchema: undefined, inputs: ["ir"], outputs: ["passages"], supports: ["text"] }, { handle: async () => {} });
-  r.register({ name: "document.publish", version: "1.0.0", kind: "publisher", configSchema: undefined, inputs: ["passages"], outputs: [], supports: ["text", "excel"] }, { handle: async () => {} });
+  r.register({ name: "parser-router", version: "1.0.0", kind: "parser", configSchema: z.object({ chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1) }), inputs: ["source"], outputs: ["ir"], supports: ["text", "excel"] }, { handle: async () => {} });
+  r.register({ name: "passage.index", version: "1.0.0", kind: "index", configSchema: z.object({ chunkerVersion: z.string().min(1), modelProfileId: z.number().int().positive().optional() }), inputs: ["ir"], outputs: ["passages"], supports: ["text"] }, { handle: async () => {} });
+  r.register({ name: "passage.publish", version: "1.0.0", kind: "publisher", configSchema: z.object({}), inputs: ["passages"], outputs: [], supports: ["text", "excel"] }, { handle: async () => {} });
   return r;
 }
 
 describe("validateProfileStages", () => {
   it("accepts parser→index→publisher", () => {
     expect(() => validateProfileStages([
-      { kind: "parser", plugin: "parser-router@1.0.0", config: {} },
-      { kind: "index", plugin: "passage.index@1.0.0", config: {} },
-      { kind: "publisher", plugin: "document.publish@1.0.0", config: {} },
+      { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["mineru", "plaintext"] } },
+      { kind: "index", plugin: "passage.index@1.0.0", config: { chunkerVersion: "heading-v1" } },
+      { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
     ], "text", registry())).not.toThrow();
   });
   it("rejects unknown plugin", () => {
     expect(() => validateProfileStages([
       { kind: "parser", plugin: "nope@1", config: {} },
-      { kind: "publisher", plugin: "document.publish@1.0.0", config: {} },
+      { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
     ], "text", registry())).toThrow(/unknown plugin/);
+  });
+  it("rejects invalid plugin config", () => {
+    expect(() => validateProfileStages([
+      { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: [] } },
+      { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
+    ], "text", registry())).toThrow(/invalid config/);
   });
   it("rejects index in excel profile", () => {
     expect(() => validateProfileStages([
-      { kind: "parser", plugin: "parser-router@1.0.0", config: {} },
-      { kind: "index", plugin: "passage.index@1.0.0", config: {} },
-      { kind: "publisher", plugin: "document.publish@1.0.0", config: {} },
+      { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["excel"] } },
+      { kind: "index", plugin: "passage.index@1.0.0", config: { chunkerVersion: "heading-v1" } },
+      { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
     ], "excel", registry())).toThrow(/supports/);
   });
 });
@@ -292,7 +302,7 @@ Expected: FAIL，模块不存在
 
 - [ ] **Step 3: 实现**
 
-`profile.ts`：`validateProfileStages` 规则——`parser` 必须首个且恰好一个；`publisher` 必须末个且恰好一个；`index` 至多一个且只允许 `text`；每个 `plugin@version` 必须能在 registry 找到，`manifest.kind` 与 `kind` 相等，`manifest.supports` 含 `contentKind`；`excel` 只允许 `parser`+`publisher`。违规抛 `profile_invalid: <reason>`。`plan.ts`：`compilePlan` 原样复制 ordered stages 与 `profileVersion`。
+`profile.ts`：`validateProfileStages` 规则——`parser` 必须首个且恰好一个；`publisher` 必须末个且恰好一个；`index` 至多一个且只允许 `text`；每个 `plugin@version` 必须能在 registry 找到，`manifest.kind` 与 `kind` 相等，`manifest.supports` 含 `contentKind`，并且用 `manifest.configSchema.safeParse` 校验每个 stage 的 `config`（失败抛 `profile_invalid: invalid config ...`）；`excel` 只允许 `parser`+`publisher`。违规抛 `profile_invalid: <reason>`。`plan.ts`：`compilePlan` 原样复制 ordered stages 与 `profileVersion`；`StageConfigResolver` 类型放 plan/ports，默认 identity，供 Plan 2 在编译期解析规则快照。
 
 - [ ] **Step 4: 运行测试**
 
@@ -401,7 +411,7 @@ export interface PipelineRepository {
 
 - [ ] **Step 3: 实现仓储**
 
-Kysely 查询映射到 `processing_profiles`/`pipeline_runs`/`pipeline_steps`；`findDefaultProfile` 过滤 `is_default AND status='active'`；`setDefault` 先把同 space/contentKind 的 `is_default` 置 false 再置目标 true（同一事务）。
+Kysely 查询映射到 `processing_profiles`/`pipeline_runs`/`pipeline_steps`；`findDefaultProfile` 过滤 `is_default AND status='active'`；`setDefault` 先把同 space/contentKind 的 `is_default` 置 false 再置目标 true（同一事务）。`markStepRunning/Completed/Failed` 与 `finishRun` 用条件更新（仅允许当前状态跃迁），供编排幂等；`createRun` 冲突 `(document_version_id, profile_version)` 时返回已有 run。
 
 - [ ] **Step 4: 运行测试（无环境则 skip）**
 
@@ -451,7 +461,7 @@ Expected: FAIL
 
 - [ ] **Step 3: 实现**
 
-`create`：`validateProfileStages` → `withTransaction` 内 `nextProfileVersion` → `insertProfile`；首个 profile 或缺默认时自动 `isDefault=true`。`createVersion`：按现有 profile 的 name 生成新 version，`validate` 后插入，不自动切默认。`activate`：`setDefault`。`effective`：`findDefaultProfile`，无则返回 `undefined`（由调用方落内建 default，本任务先返回 undefined）。路由用 fastify，鉴权复用 `space` `read/write`（`authorizer.require`），输入校验非法 400。
+`create`：`validateProfileStages`（含每个 stage config 的 Zod 校验）→ `withTransaction` 内 `nextProfileVersion` → `insertProfile`；首个 profile 或缺默认时自动 `isDefault=true`。`createVersion`：按现有 profile 的 name 生成新 version，`validate` 后插入，不自动切默认（PUT 语义，旧版本不可变）。`activate`：`setDefault`。`effective`：`findDefaultProfile`，无则返回 `undefined`；内建 default 的懒建归 Task 8 `PipelineStarter.start`，不放在 API 读路径。路由用 fastify，鉴权复用 `space` `read/write`（`authorizer.require`），非法输入 400、跨 space 403；测试至少覆盖非法 stage/config 与跨 space 拒绝。
 
 - [ ] **Step 4: 运行测试**
 
@@ -474,8 +484,8 @@ git commit -m "feat(pipeline): profile service and routes"
 - Test: `packages/modules/pipeline/tests/orchestrator.test.ts`
 
 **Interfaces:**
-- Consumes: `PipelineRepository`、`OutboxWriter`
-- Produces: `PipelineOrchestrator.handleCompleted(event)`、`handleFailed(event)`、`start(input)`
+- Consumes: `PipelineRepository`、`OutboxWriter`、`PluginRegistry`、`StageConfigResolver`、`DocumentVersionPort`（写 `document_versions.profile_version` 与查询版本上下文）
+- Produces: `PipelineOrchestrator.handleCompleted(event)`、`handleFailed(event)`、`start(input)`；`PipelineStarter` Port 实现；`StageConfigResolver` 默认 identity
 
 - [ ] **Step 1: 写失败测试**
 
@@ -483,18 +493,21 @@ git commit -m "feat(pipeline): profile service and routes"
 it("emits next requested after completed", async () => {
   const outbox = new FakeOutbox();
   const orch = new PipelineOrchestrator({ repository: fakeRepoWithSteps, outbox });
-  await orch.handleCompleted({ run_id: "1", step_no: 1 });
+  await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1 });
   expect(outbox.events.map((e) => e.event_type)).toContain("pipeline.step.requested");
 });
 it("finishes run when last step completes", async () => {
   const outbox = new FakeOutbox();
-  await new PipelineOrchestrator({ repository: fakeRepoOneStep, outbox }).handleCompleted({ run_id: "1", step_no: 1 });
+  await new PipelineOrchestrator({ repository: fakeRepoOneStep, outbox }).handleCompleted({ run_id: "1", step_id: "11", step_no: 1 });
   expect(outbox.events.map((e) => e.event_type)).toContain("pipeline.run.completed");
 });
 it("fails run on step failed", async () => {
   const outbox = new FakeOutbox();
-  await new PipelineOrchestrator({ repository: fakeRepo, outbox }).handleFailed({ run_id: "1", step_no: 1, error: "boom" });
+  await new PipelineOrchestrator({ repository: fakeRepo, outbox }).handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "boom" });
   expect(outbox.events.map((e) => e.event_type)).toContain("pipeline.run.failed");
+});
+it("start is idempotent for same version+profile", async () => {
+  // 两次 start 只创建一个 run / 一组 steps；第二次返回已有 run
 });
 ```
 
@@ -505,7 +518,8 @@ Expected: FAIL
 
 - [ ] **Step 3: 实现**
 
-`handleCompleted`：事务内 `markStepCompleted` → `findSteps` → `advanceAfterComplete`；有 next 则 `markStepRunning` + append `pipeline.step.requested`（`aggregate_id=nextStep.id`，payload 带 run/step/plugin/config）；无 next 则 `finishRun('succeeded')` + append `pipeline.run.completed`。`handleFailed`：`markStepFailed` + `finishRun('failed')` + `pipeline.run.failed`。`start`：创建 run+steps 后发首个 `requested`。所有事件在业务事务内由 `PostgresOutboxWriter` 追加。
+`start(input)`（`PipelineStarter` 实现，导出给组合根）：按 `contentKind` 找默认 profile；没有则用内建默认 stages 懒建 `processing_profiles` 行；经 `PluginRegistry` 校验并用 `StageConfigResolver.resolve`（默认 identity）生成每个 step 的 config 快照与 `config_hash`（SHA-256）；事务内创建 run+steps、写 `document_versions.profile_version`、append `pipeline.run.started` 与首个 `pipeline.step.requested`，同时将该 step 标 `running`。若 `(document_version_id, profile_version)` 已存在 run，直接返回已有 run，不重复建 steps/发事件。
+`handleCompleted`：事务内只对当前 run/step 的 `pending|running` 条件更新 `markStepCompleted` → `findSteps` → `advanceAfterComplete`；有 next 则 `markStepRunning` + append `pipeline.step.requested`（`aggregate_id=nextStep.id`，payload 带 step_id/plugin/config）；无 next 则 `finishRun('succeeded')` + append `pipeline.run.completed`。`handleFailed`：只对非终态 run 生效；`markStepFailed` + `finishRun('failed')` + `pipeline.run.failed`（`step.failed` 已是终态，不按 retryable 重启）。重复/乱序事件命中已终态或非当前 step 时直接忽略，不重复推进。所有事件在业务事务内由 `PostgresOutboxWriter` 追加。
 
 - [ ] **Step 4: 运行测试**
 
@@ -528,8 +542,8 @@ git commit -m "feat(pipeline): event-driven orchestrator with durable ledger"
 - Test: `packages/modules/pipeline/tests/dispatcher.test.ts`
 
 **Interfaces:**
-- Consumes: `ConsumerRegistry`、`PluginRegistry`
-- Produces: `registerPipelineDispatcher(registry, plugins)`
+- Consumes: `ConsumerRegistry`、`PluginRegistry`、`PluginHost`、`PipelineRepository`、`OutboxWriter`
+- Produces: `registerPipelineDispatcher(consumers, plugins, deps)`
 
 - [ ] **Step 1: 写失败测试**
 
@@ -538,17 +552,18 @@ it("routes to the matching plugin handler", async () => {
   const consumers = new ConsumerRegistry();
   const plugins = createPluginRegistry();
   const seen: string[] = [];
-  plugins.register({ name: "p", version: "1", kind: "parser", configSchema: undefined, inputs: [], outputs: [], supports: ["text"] }, { handle: async (s) => { seen.push(`${s.runId}:${s.stepNo}`); } });
-  registerPipelineDispatcher(consumers, plugins);
+  plugins.register({ name: "p", version: "1", kind: "parser", configSchema: z.object({}), inputs: [], outputs: [], supports: ["text"] }, { handle: async (s) => { seen.push(`${s.runId}:${s.stepNo}`); } });
+  registerPipelineDispatcher(consumers, plugins, deps);
   const handler = consumers.consumersFor("pipeline.step.requested")[0]!.handler;
   await handler({ ...eventBase, event_type: "pipeline.step.requested", payload: { run_id: "1", step_id: "9", step_no: 2, kind: "parser", plugin: "p", plugin_version: "1" } });
   expect(seen).toEqual(["1:2"]);
 });
-it("throws on unknown plugin so outbox retries", async () => {
+it("records terminal failure on unknown plugin instead of retrying forever", async () => {
   const consumers = new ConsumerRegistry();
-  registerPipelineDispatcher(consumers, createPluginRegistry());
+  registerPipelineDispatcher(consumers, createPluginRegistry(), deps);
   const handler = consumers.consumersFor("pipeline.step.requested")[0]!.handler;
-  await expect(handler({ ...eventBase, event_type: "pipeline.step.requested", payload: { run_id: "1", step_id: "9", step_no: 1, kind: "parser", plugin: "x", plugin_version: "1" } })).rejects.toThrow(/unknown plugin/);
+  await handler({ ...eventBase, event_type: "pipeline.step.requested", payload: { run_id: "1", step_id: "9", step_no: 1, kind: "parser", plugin: "x", plugin_version: "1" } });
+  expect(deps.outbox.events.map((e) => e.event_type)).toContain("pipeline.step.failed");
 });
 ```
 
@@ -559,7 +574,7 @@ Expected: FAIL
 
 - [ ] **Step 3: 实现**
 
-`registerPipelineDispatcher(registry, plugins)` 注册 consumer 名 `pipeline-dispatcher` 到 `pipeline.step.requested`；从 payload 拼 `${plugin}@${plugin_version}` 查 registry，找不到抛错（让 outbox 重试/死信）；找到则调 `handler.handle(toStepRequest(event))`。
+`registerPipelineDispatcher(consumers, plugins, deps)` 注册 consumer 名 `pipeline-dispatcher` 到 `pipeline.step.requested`；从 payload 拼 `${plugin}@${plugin_version}` 查 registry，找不到时在事务内标记 step failed 并 append `pipeline.step.failed`（`aggregate_id=step_id`）后正常返回，避免 outbox 无限重试/死信导致 run 永远 `running`；找到则通过 `PluginHost.execute` 调用 handler。handler 自身抛出的瞬时错误继续抛出，由 outbox 重试。
 
 - [ ] **Step 4: 运行测试**
 
@@ -583,7 +598,7 @@ git commit -m "feat(pipeline): step dispatcher"
 
 **Interfaces:**
 - Produces: `PassageService.buildVersion({ versionId, actorId?, publish?: boolean })`，`publish=false` 时只切块/embedding/证据/置 indexed，不 `SwitchCurrent`、不作废旧版本、不发 `passage.created`
-- Produces: `PassageService.publishVersion({ versionId, actorId? })` 切当前版本、作废旧版本、发 `passage.created`
+- Produces: `PassageService.publishVersion({ versionId, actorId? })`：text 版本切当前版本、作废旧版本、发 `passage.created`；excel 版本仅切当前版本（无 passages，不发 `passage.created`）；旧版本失效统一在这里完成，`document` 不再有第二套 publish
 
 - [ ] **Step 1: 写失败测试**
 
@@ -596,7 +611,7 @@ Expected: FAIL，尚无 `publish` 参数与 `publishVersion`
 
 - [ ] **Step 3: 实现**
 
-把 `buildVersion` 中"switch + invalidate previous + emit passage.created"移到新 `publishVersion`；`buildVersion` 增加 `publish?: boolean`（默认 `true` 保持旧行为，pipeline 传 `false`）。`publishVersion` 复用 `findVersionContext` + `switchCurrentVersion` + `invalidateVersion` + `emit('passage.created')`。证据写入留在 `buildVersion`。
+把 `buildVersion` 中"switch + invalidate previous + emit passage.created"移到新 `publishVersion`；`buildVersion` 增加 `publish?: boolean`（默认 `true` 保持旧行为，pipeline 传 `false`）。`publishVersion` 复用 `findVersionContext` + `switchCurrentVersion` + `invalidateVersion` + `emit('passage.created')`（excel 仅走 `switchCurrentVersion`，不写证据/不发 `passage.created`）。证据写入留在 `buildVersion`。
 
 - [ ] **Step 4: 运行测试**
 
@@ -612,21 +627,21 @@ git commit -m "refactor(passage): split index build from publish"
 
 ---
 
-### Task 11: document `PipelineStarter` + publisher
+### Task 11: document `PipelineStarter` 接入
 
 **Files:**
 - Modify: `packages/modules/document/src/application/ports.ts`
 - Modify: `packages/modules/document/src/application/document-service.ts`（`enqueueParse`）
-- Create: `packages/modules/document/src/application/publish-service.ts`
+- Modify: `packages/modules/document/src/module.ts`（`DocumentModuleDeps` 注入 `pipelineStarter`）
 - Test: `packages/modules/document/tests/pipeline-starter.test.ts`
 
 **Interfaces:**
-- Produces: `PipelineStarter.start(input)`，`enqueueParse` 在注入 starter 时改调它
-- Produces: `PublishService.publish({ versionId, actorId })`
+- Produces: `PipelineStarter.start(input)` Port，`enqueueParse` 在注入 starter 时改调它；未注入时沿用 `parseQueue`（老路径）
+- 不新增 `PublishService`：publish 归 `passage.publish`（Task 10/13）
 
 - [ ] **Step 1: 写失败测试**
 
-断言：`DocumentService.create` 在注入 `pipelineStarter` 时调用 `starter.start` 且不再调用 `parseQueue.enqueue`；`PublishService.publish` 调 `switchCurrentVersion` 后发 `passage.created`。
+断言：`DocumentService.create` 与 `addVersion` 在注入 `pipelineStarter` 时调用 `starter.start` 且不再调用 `parseQueue.enqueue`；未注入时仍走 `parseQueue.enqueue`。
 
 - [ ] **Step 2: 运行并确认失败**
 
@@ -635,7 +650,7 @@ Expected: FAIL
 
 - [ ] **Step 3: 实现**
 
-`ports.ts` 加 `PipelineStarter { start(input:{ orgId; spaceId; documentId:number; versionId:number; mimeType:string; fileName:string; contentKind:'text'|'excel' }): Promise<void> }`。`DocumentService` 构造参数加可选 `pipelineStarter`；`enqueueParse` 优先用它。`PublishService` 依赖 `DocumentRepository` + `OutboxWriter`，实现切版本、作废旧版本（复用 passage 的 invalidate 不可跨模块——改为 document 侧 `setCurrentVersion` + 发 `passage.invalidated` 由 passage 消费，或 publisher 直接发 `passage.created`；按 spec 采用后者：`setCurrentVersion` + `passage.created`，旧版本失效由 passage 现有 `document.deleted`/switch 流程处理，本任务先不做旧版本失效，留 TODO 一行标注）。
+`ports.ts` 加 `PipelineStarter { start(input:{ orgId; spaceId; documentId:number; versionId:number; mimeType:string; fileName:string; contentKind:'text'|'excel' }): Promise<void> }`（contentKind 可由 mime/fileName 路由，或由 starter 内部解析）。`DocumentService` 构造参数加可选 `pipelineStarter`；`enqueueParse` 优先用它，覆盖 `create` 与 `addVersion` 两条路径（source 同步经 `addVersion` 复用）。`createDocumentIngest`/`createDocumentModule` 透传该依赖；不给 `document` 加 publish 逻辑。
 
 - [ ] **Step 4: 运行测试**
 
@@ -645,8 +660,8 @@ Expected: PASS
 - [ ] **Step 5: 提交**
 
 ```bash
-git add packages/modules/document/src/application packages/modules/document/tests/pipeline-starter.test.ts
-git commit -m "feat(document): pipeline starter port and publish service"
+git add packages/modules/document/src/application packages/modules/document/src/module.ts packages/modules/document/tests/pipeline-starter.test.ts
+git commit -m "feat(document): accept pipeline starter port for ingest"
 ```
 
 ---
@@ -656,15 +671,15 @@ git commit -m "feat(document): pipeline starter port and publish service"
 **Files:**
 - Create: `packages/modules/processing/src/plugins/parser-router-plugin.ts`
 - Modify: `packages/modules/processing/src/index.ts`
-- Modify: `packages/modules/processing/src/application/parse-service.ts`（回调处发 `pipeline.step.completed`/`failed`）
+- Modify: `packages/modules/processing/src/application/parse-service.ts`（enqueue 接收可选 `pipeline:{runId, stepId, stepNo, chain}`；`complete`/`completeExcel`/`fail` 发 `pipeline.step.completed`/`failed`）
 - Test: `packages/modules/processing/tests/parser-router-plugin.test.ts`
 
 **Interfaces:**
-- Produces: `parserRouterManifest`、`createParserRouterHandler(deps)`；handler 读 `step.config.chain` 与版本 mime，提交 `parse`/`parse_excel` job，payload 带 `runId/stepNo/stepId`
+- Produces: `parserRouterManifest`、`createParserRouterHandler(deps)`；handler 读 `step.config.chain` 与版本 mime，提交 `parse`/`parse_excel` job，payload 带 `runId/stepId/stepNo`；manifest `supports: ['text','excel']`、configSchema 校验 `chain: ('mineru'|'plaintext'|'excel')[]`
 
 - [ ] **Step 1: 写失败测试**
 
-断言：handler 用 pdf mime 时提交 `parse` 且 payload 含 `runId/stepNo`；用 `text/plain` 时同样提交；用 `text/csv` 时提交 `parse_excel`；未知 mime 抛错并置 step failed（由 handler 发 `pipeline.step.failed`）。
+断言：handler 用 pdf mime 时提交 `parse` 且 payload 含 `runId/stepId/stepNo`；用 `text/plain` 时同样提交；用 `text/csv`/excel 时提交 `parse_excel`；chain 不支持该 mime 时直接失败并发 `pipeline.step.failed`；completeExcel 也发 `pipeline.step.completed`。
 
 - [ ] **Step 2: 运行并确认失败**
 
@@ -673,7 +688,19 @@ Expected: FAIL
 
 - [ ] **Step 3: 实现**
 
-`parser-router-plugin.ts` 导出 manifest（`kind:'parser'`、`supports:['text']`）与 handler；内部复用 `routeParser`，但受 `step.config.chain` 限制（不在链内的解析器视为不支持）。`ParseService.complete/fail` 在事务里额外 append `pipeline.step.completed`/`pipeline.step.failed`（payload 用 job payload 里的 run/step 信息）；保留 `document.parsed`。
+`parser-router-plugin.ts` 导出 manifest（`kind:'parser'`、`supports:['text','excel']`、Zod `configSchema`）与 handler；内部复用 `routeParser`，但受 `step.config.chain` 限制（不在链内的解析器视为不支持；mime 路由到 excel 时只接受 `chain` 含 `excel`）。`ParseService.enqueue` 接收 pipeline 元数据并写入 job payload（pipeline 路径 idempotency key 用 `parse:{runId}:{stepNo}`，老路径保留 `parse:{versionId}`）；`complete`/`completeExcel` 在事务里额外 append `pipeline.step.completed`（payload 含 `step_id`、`plugin: 'parser-router'`、`plugin_version`、`outputs:{ir_uri}`），`fail` 直接 append `pipeline.step.failed`（终态），并保留 `document.parsed`/`document.parsed_failed`。Python 回调失败是终态，不发重试。需同步扩展 `ParseJob`/processing repository 的 payload 读取以带回 `runId/stepId/stepNo`。
+
+- [ ] **Step 4: 运行测试**
+
+Run: `pnpm --filter @corekg/processing test -- parser-router-plugin`
+Expected: PASS
+
+- [ ] **Step 5: 提交**
+
+```bash
+git add packages/modules/processing/src/plugins packages/modules/processing/src/application/parse-service.ts packages/modules/processing/src/index.ts packages/modules/processing/tests/parser-router-plugin.test.ts
+git commit -m "feat(processing): parser-router plugin and step events"
+```
 
 - [ ] **Step 4: 运行测试**
 
@@ -689,20 +716,21 @@ git commit -m "feat(processing): parser-router plugin and step events"
 
 ---
 
-### Task 13: passage index 插件 + document publisher 插件注册
+### Task 13: passage index + publish 插件注册
 
 **Files:**
 - Create: `packages/modules/passage/src/plugins/index-plugin.ts`
-- Create: `packages/modules/document/src/plugins/publish-plugin.ts`
-- Modify: `packages/modules/passage/src/index.ts`、`packages/modules/document/src/index.ts`
-- Test: `packages/modules/passage/tests/index-plugin.test.ts`
+- Create: `packages/modules/passage/src/plugins/publish-plugin.ts`
+- Modify: `packages/modules/passage/src/index.ts`
+- Test: `packages/modules/passage/tests/index-plugin.test.ts`、`publish-plugin.test.ts`
 
 **Interfaces:**
-- Produces: `passageIndexManifest` + handler（提交 `index` job，payload 带 run/step）；`documentPublishManifest` + handler（调 `PublishService.publish`）
+- Produces: `passageIndexManifest` + handler（提交 `index` job，payload 带 `versionId/runId/stepId/stepNo`）；`passagePublishManifest` + handler（调 `PassageService.publishVersion` 并发 `pipeline.step.completed`）
+- manifests：`kind` 分别为 `index`/`publisher`，`configSchema` 用 Zod（index 校验 `chunkerVersion`/`modelProfileId`，publish 接受空对象）；publish `supports: ['text','excel']`
 
 - [ ] **Step 1: 写失败测试**
 
-断言：passage index handler 提交 `index` job 且 payload 含 `versionId/runId/stepNo`；`buildVersion` 完成后（job handler）发 `pipeline.step.completed`。document publish handler 调 `publish` 并发 `pipeline.step.completed`。
+断言：passage index handler 提交 `index` job 且 payload 含 `versionId/runId/stepId/stepNo`；`buildVersion({publish:false})` 完成后（job handler）发 `pipeline.step.completed`（`aggregate_id=stepId`）；publish handler 调 `publishVersion` 后发 `pipeline.step.completed`，失败时发 `pipeline.step.failed`。
 
 - [ ] **Step 2: 运行并确认失败**
 
@@ -711,7 +739,7 @@ Expected: FAIL
 
 - [ ] **Step 3: 实现**
 
-passage index handler：`PostgresJobQueue.submit({ queue:'index', jobType:'document.index', idempotencyKey:`index:${versionId}:v2`, payload:{ versionId, runId, stepNo } })`；`INDEX_JOB_TYPE` 的 worker handler 在完成后发 `pipeline.step.completed`（`aggregate_id=stepId`）。document publish handler 调 `PublishService.publish` 后发 `pipeline.step.completed`。两个 manifest 的 `kind` 分别为 `index`/`publisher`。
+passage index handler：`PostgresJobQueue.submit({ queue:'index', jobType:'document.index', idempotencyKey:`index:${runId}:${stepNo}`, payload:{ versionId, runId, stepId, stepNo } })`（同一版本换 profile 生成新 run 时 key 不同，不会命中旧成功 job）；老路径 `PassageIndexEnqueuer` 保持 `index:${versionId}:v1`；`INDEX_JOB_TYPE` 的 worker handler 在 `buildVersion({publish:false})` 完成后发 `pipeline.step.completed`（带 `step_id`），只在 `job.attempts >= job.maxAttempts` 的失败分支发 `pipeline.step.failed`（中间重试不终结 run）。publish handler：调用 `PassageService.publishVersion({versionId, actorId})` 后在同一事务/紧随事务写 `outputs` 并 append `pipeline.step.completed`；报错发 `pipeline.step.failed`。两个 manifest 的 `kind` 分别为 `index`/`publisher`。
 
 - [ ] **Step 4: 运行测试**
 
@@ -721,8 +749,8 @@ Expected: PASS
 - [ ] **Step 5: 提交**
 
 ```bash
-git add packages/modules/passage/src/plugins packages/modules/passage/src/index.ts packages/modules/document/src/plugins packages/modules/document/src/index.ts packages/modules/passage/tests/index-plugin.test.ts
-git commit -m "feat(pipeline): passage index and document publish plugins"
+git add packages/modules/passage/src/plugins packages/modules/passage/src/index.ts packages/modules/passage/tests/index-plugin.test.ts packages/modules/passage/tests/publish-plugin.test.ts
+git commit -m "feat(passage): index and publish plugins"
 ```
 
 ---
@@ -732,16 +760,18 @@ git commit -m "feat(pipeline): passage index and document publish plugins"
 **Files:**
 - Modify: `backend/corekg/src/modules.ts`
 - Modify: `backend/workers/ts/src/handlers.ts`
+- Modify: `backend/workers/ts/src/main.ts`（如默认队列需覆盖 parse/index）
 - Modify: `packages/modules/pipeline/src/module.ts`
+- Modify: `packages/modules/passage/src/application/consumers.ts`（旧 `document.parsed → index` 消费按开关注册）
 - Test: `backend/workers/ts/tests/assembly.test.ts`
 
 **Interfaces:**
 - Consumes: 各模块导出的 manifest 与 handler 工厂
-- Produces: `createPipelineModule({ registry, ... })`；`PIPELINE_ENABLED` 决定 register 路由/consumer
+- Produces: `createPipelineModule({ registry, ... })`；`PIPELINE_ENABLED` 决定 register 路由/consumer 与 `PipelineStarter` 注入
 
 - [ ] **Step 1: 写失败测试**
 
-断言：`createPluginRegistry()` 在装配后包含 `parser-router@1.0.0`、`passage.index@1.0.0`、`document.publish@1.0.0`；`PIPELINE_ENABLED=false` 时不注册 pipeline consumer。
+断言：`createPluginRegistry()` 在装配后包含 `parser-router@1.0.0`、`passage.index@1.0.0`、`passage.publish@1.0.0`；`PIPELINE_ENABLED=true` 时 `document` 使用 `PipelineStarter` 且旧 `document.parsed → index` 消费未注册；`PIPELINE_ENABLED=false` 时回退旧 `parseQueue` 与旧消费、不注册 pipeline consumer。
 
 - [ ] **Step 2: 运行并确认失败**
 
@@ -750,7 +780,7 @@ Expected: FAIL
 
 - [ ] **Step 3: 实现**
 
-corekg：用 `createPluginRegistry()` 只注册 manifests（`parserRouterManifest`/`passageIndexManifest`/`documentPublishManifest`），传给 pipeline 模块供保存期校验；不注册 consumers/handlers。workers：注册 manifests + handlers，`registerPipelineDispatcher` + `PipelineOrchestrator` 消费者，传给 pipeline 模块；`PIPELINE_ENABLED` 关时跳过 pipeline consumer 注册、document 回退 `parseQueue`。两者都从组合根注入，避免模块互相 import。
+corekg：用 `createPluginRegistry()` 只注册 manifests（`parserRouterManifest`/`passageIndexManifest`/`passagePublishManifest`），传给 pipeline 模块供保存期校验；不注册 consumers/handlers；但需构造 `PipelineStarter` 注入到所有 `DocumentService`/`createDocumentIngest` 构造点（`backend/corekg/src/modules.ts` 现有两处 + document module 一处），使 API 上传也能创建 run。workers：注册 manifests + handlers（parser/index/publish），`registerPipelineDispatcher` + `PipelineOrchestrator` 消费者，传给 pipeline 模块；同样注入 `PipelineStarter` 到其 document ingest；`PIPELINE_ENABLED=false` 时跳过 pipeline consumer 注册、document 回退 `parseQueue`、passage 注册旧 `document.parsed` 消费；开启时跳过旧消费。两者的 `JOB_QUEUES` 需包含 `parse`/`parse_excel`/`index`（或部署配置明确覆盖），默认值变更需同步部署文档。两者都从组合根注入，避免模块互相 import。
 
 - [ ] **Step 4: 运行测试**
 
@@ -769,24 +799,25 @@ git commit -m "feat: wire pipeline registry and orchestrator with feature flag"
 ### Task 15: 端到端（守卫）集成测试
 
 **Files:**
-- Test: `tests/integration/pipeline-ingest.test.ts`
+- Create: `tests/integration/tests/pipeline.test.mjs`（按现有黑盒测试格式）
+- Modify: `tests/integration/run.mjs`（在 `ORDER`/名称映射登记 `pipeline`）
 
 **Interfaces:**
-- Consumes: 已装配的 corekg + workers 组件（按 `tests/integration/` 现有方式启动）
+- Consumes: 通过 `tests/integration` 的 compose 启动的 corekg + workers；`PIPELINE_ENABLED=true` 与相应 `JOB_QUEUES`
 
 - [ ] **Step 1: 写 e2e**
 
-上传一个 `text/plain` 文档 → 等待 `pipeline_run` `succeeded` → 断言 `pipeline_steps` 顺序为 parser→index→publisher 且均 `succeeded` → `document_versions.index_status='indexed'` → 检索能命中该内容。
+上传一个 `text/plain` 文档 → 轮询直到 `pipeline_run` `succeeded` → 断言 `pipeline_steps` 顺序为 parser→index→publish 且均 `succeeded` → `document_versions.index_status='indexed'` → 检索能命中该内容。再上传一个 excel 文件 → 断言 run 阶段为 parser→publish（无 index）且成功后当前版本切换。必要时直接查 PG 断言账本（沿用 integration 现有 SQL 辅助方式）。
 
 - [ ] **Step 2: 运行（需 `tests/integration/.env`）**
 
-Run: `pnpm test:integration -- pipeline-ingest`
+Run: `pnpm test:integration -- --only=pipeline`
 Expected: PASS（无环境时按现有约定 skip）
 
 - [ ] **Step 3: 提交**
 
 ```bash
-git add tests/integration/pipeline-ingest.test.ts
+git add tests/integration/tests/pipeline.test.mjs tests/integration/run.mjs
 git commit -m "test: pipeline ingest end-to-end"
 ```
 
@@ -794,11 +825,11 @@ git commit -m "test: pipeline ingest end-to-end"
 
 ## 后续计划（不在本计划内）
 
-- **Plan 2：governance 模块**——`governance_rules`/`governance_findings` 迁移、文档级 transform 插件（PII/normalize/classify/quality）、findings 审核接口、语料级 dedup/quality consumer 与发布后撤回（`document.unpublished`）。等本计划落地、契约稳定后再写。
+- **Plan 2：governance 模块**——`v3.2_0003__create_governance.sql`（`governance_rules`/`governance_findings`）、`pipelines` 的 `StageConfigResolver` 注入治理规则快照解析、文档级 transform 插件（PII/normalize/classify/quality）与配置校验、findings 审核接口、语料级 dedup/quality consumer 与发布后撤回（`document.unpublished`）、`pipeline.run.blocked` 终态。等本计划落地、契约稳定后再写。
 - 观测、`/v3/pipeline-runs/{id}/retry`、profile 按目录/mime 覆盖、沙箱 `PluginHost`：各自后续。
 
 ## 自审记录
 
-- Spec 覆盖：插件契约、profile、run/step、编排、dispatcher、parser/index/publisher、灰度、权限（space）、事件 envelope 均有任务。
-- 已知偏离：`configSchema` v1 用 Zod schema 而非 JSON Schema（避免新增 ajv 依赖，spec §8 已把 registry 细节留给实现者）；`config_hash` 在 Task 6 只存列，计算放在 Task 8 编译期（自审发现需补：Task 8 `start` 时对 `step.config` 做 SHA-256 写 `config_hash`）。
-- TODO 标注：Task 11 的"旧版本失效"跨模块处理需在 Plan 2 或后续补全，当前只切当前版本。
+- Spec 覆盖：插件契约、profile、run/step、编排、dispatcher、parser/index/publish、灰度、权限（space）、事件 envelope 均有任务。
+- 已裁决：`configSchema` v1 用 Zod schema（不引 ajv/JSON Schema）；`config_hash` 在 Task 8 `start` 时对 `step.config` 做 SHA-256 写入；publisher 统一由 `passage.publish` 调用 `PassageService.publishVersion`（Task 10/11/13），`document` 不实现 PublishService；excel v1 进入账本（parser + publish，Task 12/13/15）；`PipelineStarter` 由 Task 8 实现并由 Task 11/14 注入。
+- 已知后置：`/v3/pipeline-runs/{id}/retry` 接口与重跑失败步逻辑 Plan 1 暂不暴露 HTTP，但账本复用语义已固定（同 run 重跑）；语料级治理与 `pipeline.run.blocked` 属 Plan 2。
