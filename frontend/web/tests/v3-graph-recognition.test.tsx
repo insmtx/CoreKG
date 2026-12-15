@@ -60,7 +60,13 @@ function stubMatchMedia() {
   }))
 }
 
-afterEach(() => {
+let roots: Array<{ unmount: () => void }> = []
+
+afterEach(async () => {
+  await act(async () => {
+    for (const root of roots) root.unmount()
+  })
+  roots = []
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
   importTemplate.mockClear()
@@ -87,6 +93,7 @@ async function renderPage() {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
+  roots.push(root)
   await act(async () => {
     root.render(
       createElement(
