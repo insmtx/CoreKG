@@ -7,6 +7,7 @@ import type { LexiconRepository } from "../src/application/ports.js";
 const entry = (overrides: Partial<LexiconEntry> & Pick<LexiconEntry, "id" | "word">): LexiconEntry => ({
   publicId: `x${overrides.id}`,
   orgId: 1,
+  namespaceId: 1,
   kind: "synonym",
   description: "",
   parentId: null,
@@ -39,15 +40,17 @@ describe("lexicon expansion", () => {
 
   it("replaces synonyms with their root word", async () => {
     const service = serviceWith(entries);
-    expect(await service.expand({ orgId: 1, query: "查一下文档库" })).toBe("查一下知识库");
+    expect(
+      await service.expand({ orgId: 1, namespaceId: 1, query: "查一下文档库" }),
+    ).toBe("查一下知识库");
   });
 
   it("appends industry term definitions", async () => {
     const service = serviceWith(entries);
-    expect(await service.expand({ orgId: 1, query: "RAG 是什么" })).toBe(
-      "RAG(检索增强生成) 是什么",
-    );
-    expect(await service.expand({ orgId: 1, query: "LLM" })).toBe("LLM");
+    expect(
+      await service.expand({ orgId: 1, namespaceId: 1, query: "RAG 是什么" }),
+    ).toBe("RAG(检索增强生成) 是什么");
+    expect(await service.expand({ orgId: 1, namespaceId: 1, query: "LLM" })).toBe("LLM");
   });
 
   it("prefers the longest matching word", async () => {
@@ -56,12 +59,14 @@ describe("lexicon expansion", () => {
       entry({ id: 2, word: "雷达", parentId: 1 }),
       entry({ id: 3, word: "倒车雷达", parentId: 1 }),
     ]);
-    expect(await service.expand({ orgId: 1, query: "倒车雷达坏了" })).toBe("汽车坏了");
+    expect(
+      await service.expand({ orgId: 1, namespaceId: 1, query: "倒车雷达坏了" }),
+    ).toBe("汽车坏了");
   });
 
   it("returns the query unchanged when the org has no words", async () => {
     const service = serviceWith([]);
-    expect(await service.expand({ orgId: 1, query: "原问题" })).toBe("原问题");
+    expect(await service.expand({ orgId: 1, namespaceId: 1, query: "原问题" })).toBe("原问题");
   });
 });
 
@@ -69,7 +74,7 @@ describe("lexicon validation", () => {
   it("rejects blank words before touching the repository", async () => {
     const service = serviceWith([]);
     await expect(
-      service.create({ orgId: 1, kind: "synonym", createdBy: 1, word: "   " }),
+      service.create({ orgId: 1, namespaceId: 1, kind: "synonym", createdBy: 1, word: "   " }),
     ).rejects.toMatchObject({ status: 400 });
   });
 
@@ -78,7 +83,7 @@ describe("lexicon validation", () => {
       throw Object.assign(new Error("duplicate"), { code: "23505" });
     });
     const error = await service
-      .create({ orgId: 1, kind: "synonym", createdBy: 1, word: "知识库" })
+      .create({ orgId: 1, namespaceId: 1, kind: "synonym", createdBy: 1, word: "知识库" })
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ status: 409 });
@@ -87,7 +92,7 @@ describe("lexicon validation", () => {
   it("requires a description for industry terms", async () => {
     const service = serviceWith([]);
     await expect(
-      service.create({ orgId: 1, kind: "major", createdBy: 1, word: "RAG" }),
+      service.create({ orgId: 1, namespaceId: 1, kind: "major", createdBy: 1, word: "RAG" }),
     ).rejects.toMatchObject({ status: 400 });
   });
 });

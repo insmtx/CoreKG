@@ -99,6 +99,20 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
     return { id, publicId: publicIds.get(id) ?? publicId };
   };
 
+  const authorize = async (
+    request: FastifyRequest,
+    action: "read" | "write",
+    namespace: { id: number; publicId: string },
+  ): Promise<void> => {
+    await deps.authorizer.require({
+      principal: principalOf(request),
+      action,
+      resourceType: "space",
+      resourceId: namespace.id,
+      namespaceId: namespace.id,
+    });
+  };
+
   app.get("/v3/tag-groups", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const query = objectOf(request.query);
@@ -106,6 +120,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       principal.orgId,
       namespacePublicIdOf(query),
     );
+    await authorize(request, "read", namespace);
     const name = stringField(query.name);
     const limit = limitOf(query.limit);
     const offset = offsetOf(query.offset);
@@ -136,6 +151,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       principal.orgId,
       namespacePublicIdOf(objectOf(request.body)),
     );
+    await authorize(request, "write", namespace);
     return groupDto(
       await deps.service.createGroup(
         principal.orgId,
@@ -160,6 +176,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
         ...objectOf(request.body),
       }),
     );
+    await authorize(request, "write", namespace);
     return groupDto(
       await deps.service.renameGroup(
         principal.orgId,
@@ -180,6 +197,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
         ...objectOf(request.body),
       }),
     );
+    await authorize(request, "write", namespace);
     await deps.service.deleteGroup(
       principal.orgId,
       namespace.id,
@@ -195,6 +213,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       principal.orgId,
       namespacePublicIdOf(query),
     );
+    await authorize(request, "read", namespace);
     const nodes = await deps.service.tree(principal.orgId, namespace.id);
     const response: TagTreeResponse = {
       groups: nodes.map((node) => ({
@@ -213,6 +232,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       principal.orgId,
       namespacePublicIdOf(query),
     );
+    await authorize(request, "read", namespace);
     const name = stringField(query.name);
     const groupPublicId = stringField(query.group_id);
     const group =
@@ -249,6 +269,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       principal.orgId,
       namespacePublicIdOf(objectOf(request.body)),
     );
+    await authorize(request, "write", namespace);
     return tagDto(
       await deps.service.createTag({
         orgId: principal.orgId,
@@ -274,6 +295,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
         ...objectOf(request.body),
       }),
     );
+    await authorize(request, "write", namespace);
     return tagDto(
       await deps.service.updateTag({
         orgId: principal.orgId,
@@ -295,6 +317,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
         ...objectOf(request.body),
       }),
     );
+    await authorize(request, "write", namespace);
     await deps.service.deleteTag(
       principal.orgId,
       namespace.id,

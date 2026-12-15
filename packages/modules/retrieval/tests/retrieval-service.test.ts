@@ -283,6 +283,22 @@ describe("RetrievalService", () => {
     expect(evidenceIds[0]).toEqual([1]);
   });
 
+  it("expands only when exactly one namespace is selected", async () => {
+    const calls: Array<{ orgId: number; namespaceId: number; query: string }> = [];
+    const expand = {
+      expand: async (input: { orgId: number; namespaceId: number; query: string }) => {
+        calls.push(input);
+        return "expanded";
+      },
+    };
+
+    await service({ expand }).query({ ...input, spaceIds: [11, 12] });
+    expect(calls).toEqual([]);
+
+    await service({ expand }).query({ ...input, spaceIds: [11] });
+    expect(calls).toEqual([{ orgId: 1, namespaceId: 11, query: "hello" }]);
+  });
+
   it("keeps passage results when the QA store fails", async () => {
     const result = await service({
       search: {

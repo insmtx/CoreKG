@@ -12,6 +12,7 @@ interface EntryRow {
   id: string;
   public_id: string;
   org_id: string;
+  namespace_id: string;
   kind: LexiconKind;
   word: string;
   description: string;
@@ -24,6 +25,7 @@ const entryOf = (row: EntryRow): LexiconEntry => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
+  namespaceId: Number(row.namespace_id),
   kind: row.kind,
   word: row.word,
   description: row.description,
@@ -32,14 +34,19 @@ const entryOf = (row: EntryRow): LexiconEntry => ({
   updatedAt: row.updated_at,
 });
 
-async function childrenOf(db: Db, parentIds: number[]): Promise<Map<number, LexiconEntry[]>> {
+async function childrenOf(
+  db: Db,
+  namespaceId: number,
+  parentIds: number[],
+): Promise<Map<number, LexiconEntry[]>> {
   const grouped = new Map<number, LexiconEntry[]>();
   if (parentIds.length === 0) {
     return grouped;
   }
   const result = await sql<EntryRow>`
     select * from lexicon_entries
-    where parent_id = any(${parentIds}) and status = 'active'
+    where namespace_id = ${namespaceId}
+      and parent_id = any(${parentIds}) and status = 'active'
     order by word asc
   `.execute(db);
   for (const row of result.rows) {
@@ -51,9 +58,14 @@ async function childrenOf(db: Db, parentIds: number[]): Promise<Map<number, Lexi
   return grouped;
 }
 
-async function groupsOf(db: Db, rows: EntryRow[]): Promise<SynonymGroup[]> {
+async function groupsOf(
+  db: Db,
+  namespaceId: number,
+  rows: EntryRow[],
+): Promise<SynonymGroup[]> {
   const children = await childrenOf(
     db,
+    namespaceId,
     rows.map((row) => Number(row.id)),
   );
   return rows.map((row) => ({
@@ -69,20 +81,26 @@ export class PostgresLexiconRepository implements LexiconRepository {
     const keyword = input.word?.trim() ?? "";
     const result = await sql<EntryRow>`
       select * from lexicon_entries
-      where org_id = ${input.orgId} and kind = ${input.kind}
+      where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+        and kind = ${input.kind}
         and parent_id is null and status = 'active'
         ${keyword === "" ? sql`` : sql`and word ilike ${`%${keyword}%`}`}
       order by updated_at desc, id desc
       limit ${input.limit} offset ${input.offset}
     `.execute(this.db);
-    return groupsOf(this.db, result.rows);
+    return groupsOf(this.db, input.namespaceId, result.rows);
   }
 
-  async count(orgId: number, kind: LexiconKind, word?: string): Promise<number> {
+  async count(
+    orgId: number,
+    namespaceId: number,
+    kind: LexiconKind,
+    word?: string,
+  ): Promise<number> {
     const keyword = word?.trim() ?? "";
     const result = await sql<{ total: string }>`
       select count(*)::text as total from lexicon_entries
-      where org_id = ${orgId} and kind = ${kind}
+      where org_id = ${orgId} and namespace_id = ${namespaceId} and kind = ${kind}
         and parent_id is null and status = 'active'
         ${keyword === "" ? sql`` : sql`and word ilike ${`%${keyword}%`}`}
     `.execute(this.db);
@@ -91,19 +109,21 @@ export class PostgresLexiconRepository implements LexiconRepository {
 
   async findGroup(
     orgId: number,
+    namespaceId: number,
     kind: LexiconKind,
     publicId: string,
   ): Promise<SynonymGroup | undefined> {
     const result = await sql<EntryRow>`
       select * from lexicon_entries
-      where org_id = ${orgId} and kind = ${kind} and public_id = ${publicId}
+      where org_id = ${orgId} and namespace_id = ${namespaceId}
+        and kind = ${kind} and public_id = ${publicId}
         and parent_id is null and status = 'active'
     `.execute(this.db);
     const row = result.rows[0];
     if (row === undefined) {
       return undefined;
     }
-    return (await groupsOf(this.db, [row]))[0];
+    return (await groupsOf(this.db, namespaceId, [row]))[0];
   }
 
   async create(input: NewLexiconGroup): Promise<SynonymGroup> {
@@ -111,10 +131,10 @@ export class PostgresLexiconRepository implements LexiconRepository {
       const root = await withPublicIdRetry(async (publicId) => {
         const result = await sql<EntryRow>`
           insert into lexicon_entries
-            (public_id, org_id, kind, word, description, created_by)
+            (public_id, org_id, namespace_id, kind, word, description, created_by)
           values
-            (${publicId}, ${input.orgId}, ${input.kind}, ${input.word},
-             ${input.description}, ${input.createdBy})
+            (${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.kind},
+             ${input.word}, ${input.description}, ${input.createdBy})
           on conflict (public_id) do nothing
           returning *
         `.execute(trx);
@@ -125,10 +145,10 @@ export class PostgresLexiconRepository implements LexiconRepository {
         const child = await withPublicIdRetry(async (publicId) => {
           const result = await sql<EntryRow>`
             insert into lexicon_entries
-              (public_id, org_id, kind, word, description, parent_id, created_by)
+              (public_id, org_id, namespace_id, kind, word, description, parent_id, created_by)
             values
-              (${publicId}, ${input.orgId}, ${input.kind}, ${word}, '',
-               ${root.id}, ${input.createdBy})
+              (${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.kind},
+               ${word}, '', ${root.id}, ${input.createdBy})
             on conflict (public_id) do nothing
             returning *
           `.execute(trx);
@@ -142,6 +162,7 @@ export class PostgresLexiconRepository implements LexiconRepository {
 
   async update(
     orgId: number,
+    namespaceId: number,
     kind: LexiconKind,
     id: number,
     patch: UpdateLexiconGroup,
@@ -149,12 +170,14 @@ export class PostgresLexiconRepository implements LexiconRepository {
     return this.db.transaction().execute(async (trx) => {
       await sql`
         update lexicon_entries set status = 'deleted', updated_at = now()
-        where parent_id = ${id} and status = 'active'
+        where namespace_id = ${namespaceId}
+          and parent_id = ${id} and status = 'active'
       `.execute(trx);
       const updated = await sql<EntryRow>`
         update lexicon_entries
         set word = ${patch.word}, description = ${patch.description}, updated_at = now()
-        where id = ${id} and org_id = ${orgId} and kind = ${kind}
+        where id = ${id} and org_id = ${orgId} and namespace_id = ${namespaceId}
+          and kind = ${kind}
           and parent_id is null and status = 'active'
         returning *
       `.execute(trx);
@@ -166,8 +189,9 @@ export class PostgresLexiconRepository implements LexiconRepository {
         await withPublicIdRetry(async (publicId) => {
           const result = await sql<EntryRow>`
             insert into lexicon_entries
-              (public_id, org_id, kind, word, description, parent_id)
-            values (${publicId}, ${orgId}, ${kind}, ${word}, '', ${id})
+              (public_id, org_id, namespace_id, kind, word, description, parent_id)
+            values
+              (${publicId}, ${orgId}, ${namespaceId}, ${kind}, ${word}, '', ${id})
             on conflict (public_id) do nothing
             returning *
           `.execute(trx);
@@ -178,11 +202,17 @@ export class PostgresLexiconRepository implements LexiconRepository {
     });
   }
 
-  async remove(orgId: number, kind: LexiconKind, id: number): Promise<boolean> {
+  async remove(
+    orgId: number,
+    namespaceId: number,
+    kind: LexiconKind,
+    id: number,
+  ): Promise<boolean> {
     return this.db.transaction().execute(async (trx) => {
       const removed = await sql<{ id: string }>`
         update lexicon_entries set status = 'deleted', updated_at = now()
-        where id = ${id} and org_id = ${orgId} and kind = ${kind}
+        where id = ${id} and org_id = ${orgId} and namespace_id = ${namespaceId}
+          and kind = ${kind}
           and parent_id is null and status = 'active'
         returning id
       `.execute(trx);
@@ -191,17 +221,18 @@ export class PostgresLexiconRepository implements LexiconRepository {
       }
       await sql`
         update lexicon_entries set status = 'deleted', updated_at = now()
-        where parent_id = ${id} and status = 'active'
+        where namespace_id = ${namespaceId}
+          and parent_id = ${id} and status = 'active'
       `.execute(trx);
       return true;
     });
   }
 
-  /** Every active entry, so one query can rewrite a whole question. */
-  async allActive(orgId: number): Promise<LexiconEntry[]> {
+  /** Every active entry in one namespace, so one query can rewrite a whole question. */
+  async allActive(orgId: number, namespaceId: number): Promise<LexiconEntry[]> {
     const result = await sql<EntryRow>`
       select * from lexicon_entries
-      where org_id = ${orgId} and status = 'active'
+      where org_id = ${orgId} and namespace_id = ${namespaceId} and status = 'active'
       order by length(word) desc
     `.execute(this.db);
     return result.rows.map(entryOf);

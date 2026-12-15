@@ -7,6 +7,7 @@ const group = {
   id: 1,
   publicId: "Lx1",
   orgId: 7,
+  namespaceId: 3,
   kind: "synonym" as const,
   word: "知识库",
   description: "",
@@ -18,6 +19,7 @@ const group = {
       id: 2,
       publicId: "Lx2",
       orgId: 7,
+      namespaceId: 3,
       kind: "synonym" as const,
       word: "文档库",
       description: "",
@@ -40,7 +42,12 @@ function appWith(captured: { created?: unknown; removed?: unknown } = {}) {
     service: {
       list: async () => [group],
       count: async () => 1,
-      get: async (_orgId: number, _kind: string, publicId: string) => {
+      get: async (
+        _orgId: number,
+        _namespaceId: number,
+        _kind: string,
+        publicId: string,
+      ) => {
         if (publicId !== group.publicId) {
           throw new AppError("not_found", 404, "lexicon_entry_not_found");
         }
@@ -51,7 +58,12 @@ function appWith(captured: { created?: unknown; removed?: unknown } = {}) {
         return group;
       },
       update: async () => group,
-      remove: async (_orgId: number, _kind: string, publicId: string) => {
+      remove: async (
+        _orgId: number,
+        _namespaceId: number,
+        _kind: string,
+        publicId: string,
+      ) => {
         captured.removed = publicId;
       },
     } as unknown as LexiconService,
@@ -62,6 +74,18 @@ function appWith(captured: { created?: unknown; removed?: unknown } = {}) {
         }
       },
       principalOf: () => ({ kind: "user", userId: 42, orgId: 7 }),
+    },
+    spaces: {
+      resolve: async (_orgId, publicIds) =>
+        publicIds.map((publicId) => {
+          if (publicId !== "ns1") {
+            throw new AppError("not_found", 404, "namespace_not_found");
+          }
+          return 3;
+        }),
+    },
+    authorizer: {
+      require: async () => {},
     },
   });
   return app;
@@ -79,7 +103,7 @@ describe("lexicon routes", () => {
     const app = appWith();
     const response = await app.inject({
       method: "GET",
-      url: "/v3/lexicon/synonyms?word=知",
+      url: "/v3/lexicon/synonyms?word=知&namespace_id=ns1",
       headers: { authorization: "Bearer good" },
     });
     expect(response.statusCode).toBe(200);
@@ -91,6 +115,7 @@ describe("lexicon routes", () => {
           word: "知识库",
           description: "",
           children: [{ id: "Lx2", word: "文档库" }],
+          namespace_id: "ns1",
           created_at: "2026-01-02T03:04:05.000Z",
           updated_at: "2026-01-02T03:04:05.000Z",
         },
@@ -99,18 +124,19 @@ describe("lexicon routes", () => {
     await app.close();
   });
 
-  it("creates inside the caller's org and rejects unknown ids", async () => {
+  it("creates inside the caller's namespace and rejects unknown ids", async () => {
     const captured: { created?: unknown } = {};
     const app = appWith(captured);
     const created = await app.inject({
       method: "POST",
       url: "/v3/lexicon/terms",
       headers: { authorization: "Bearer good" },
-      payload: { word: "RAG", description: "检索增强生成" },
+      payload: { word: "RAG", description: "检索增强生成", namespace_id: "ns1" },
     });
     expect(created.statusCode).toBe(200);
     expect(captured.created).toMatchObject({
       orgId: 7,
+      namespaceId: 3,
       kind: "major",
       createdBy: 42,
       word: "RAG",
@@ -119,7 +145,7 @@ describe("lexicon routes", () => {
 
     const missing = await app.inject({
       method: "GET",
-      url: "/v3/lexicon/synonyms/nope",
+      url: "/v3/lexicon/synonyms/nope?namespace_id=ns1",
       headers: { authorization: "Bearer good" },
     });
     expect(missing.statusCode).toBe(404);
@@ -128,9 +154,20 @@ describe("lexicon routes", () => {
       method: "POST",
       url: "/v3/lexicon/synonyms",
       headers: { authorization: "Bearer good" },
-      payload: { word: "" },
+      payload: { word: "", namespace_id: "ns1" },
     });
     expect(invalid.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("rejects a missing namespace context", async () => {
+    const app = appWith();
+    const response = await app.inject({
+      method: "GET",
+      url: "/v3/lexicon/synonyms",
+      headers: { authorization: "Bearer good" },
+    });
+    expect(response.statusCode).toBe(400);
     await app.close();
   });
 
@@ -139,7 +176,7 @@ describe("lexicon routes", () => {
     const app = appWith(captured);
     const response = await app.inject({
       method: "DELETE",
-      url: `/v3/lexicon/synonyms/${group.publicId}`,
+      url: `/v3/lexicon/synonyms/${group.publicId}?namespace_id=ns1`,
       headers: { authorization: "Bearer good" },
     });
     expect(response.statusCode).toBe(204);

@@ -44,4 +44,7 @@ export type {
   UpdateLexiconGroup,
 } from "./application/ports.js";
 export { registerLexiconRoutes } from "./interfaces/lexicon.routes.js";
-export type { LexiconRouteDeps } from "./interfaces/lexicon.routes.js";
+export type {
+  LexiconAuthorizerLike,
+  LexiconRouteDeps,
+} from "./interfaces/lexicon.routes.js";

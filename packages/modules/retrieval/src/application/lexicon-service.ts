@@ -40,7 +40,7 @@ function normalizeChildren(raw: unknown, parent: string): string[] {
   return words;
 }
 
-/** Unique (org, kind, word) violations mean the vocabulary already uses that word. */
+/** Unique (namespace, kind, word) violations mean the vocabulary already uses that word. */
 function translate(error: unknown): never {
   if (
     typeof error === "object" &&
@@ -59,12 +59,22 @@ export class LexiconService {
     return this.repository.list(input);
   }
 
-  count(orgId: number, kind: ListLexiconInput["kind"], word?: string): Promise<number> {
-    return this.repository.count(orgId, kind, word);
+  count(
+    orgId: number,
+    namespaceId: number,
+    kind: ListLexiconInput["kind"],
+    word?: string,
+  ): Promise<number> {
+    return this.repository.count(orgId, namespaceId, kind, word);
   }
 
-  async get(orgId: number, kind: ListLexiconInput["kind"], publicId: string): Promise<SynonymGroup> {
-    const group = await this.repository.findGroup(orgId, kind, publicId);
+  async get(
+    orgId: number,
+    namespaceId: number,
+    kind: ListLexiconInput["kind"],
+    publicId: string,
+  ): Promise<SynonymGroup> {
+    const group = await this.repository.findGroup(orgId, namespaceId, kind, publicId);
     if (group === undefined) {
       throw new AppError("not_found", 404, "lexicon_entry_not_found");
     }
@@ -73,6 +83,7 @@ export class LexiconService {
 
   async create(input: {
     orgId: number;
+    namespaceId: number;
     kind: ListLexiconInput["kind"];
     createdBy: number;
     word: unknown;
@@ -83,6 +94,7 @@ export class LexiconService {
     try {
       return await this.createEntry({
         orgId: input.orgId,
+        namespaceId: input.namespaceId,
         kind: input.kind,
         word,
         createdBy: input.createdBy,
@@ -97,13 +109,19 @@ export class LexiconService {
 
   async update(input: {
     orgId: number;
+    namespaceId: number;
     kind: ListLexiconInput["kind"];
     publicId: string;
     word: unknown;
     childWords?: unknown;
     description?: unknown;
   }): Promise<SynonymGroup> {
-    const group = await this.get(input.orgId, input.kind, input.publicId);
+    const group = await this.get(
+      input.orgId,
+      input.namespaceId,
+      input.kind,
+      input.publicId,
+    );
     const word = normalizeWord(input.word);
     const patch: UpdateLexiconGroup = {
       word,
@@ -111,23 +129,30 @@ export class LexiconService {
       children: input.kind === "synonym" ? normalizeChildren(input.childWords, word) : [],
     };
     try {
-      const changed = await this.repository.update(input.orgId, input.kind, group.id, patch);
+      const changed = await this.repository.update(
+        input.orgId,
+        input.namespaceId,
+        input.kind,
+        group.id,
+        patch,
+      );
       if (!changed) {
         throw new AppError("not_found", 404, "lexicon_entry_not_found");
       }
     } catch (error) {
       return translate(error);
     }
-    return this.get(input.orgId, input.kind, input.publicId);
+    return this.get(input.orgId, input.namespaceId, input.kind, input.publicId);
   }
 
   async remove(
     orgId: number,
+    namespaceId: number,
     kind: ListLexiconInput["kind"],
     publicId: string,
   ): Promise<void> {
-    const group = await this.get(orgId, kind, publicId);
-    if (!(await this.repository.remove(orgId, kind, group.id))) {
+    const group = await this.get(orgId, namespaceId, kind, publicId);
+    if (!(await this.repository.remove(orgId, namespaceId, kind, group.id))) {
       throw new AppError("not_found", 404, "lexicon_entry_not_found");
     }
   }
@@ -135,10 +160,10 @@ export class LexiconService {
   /**
    * V2 let a model choose which words to replace; here every known word in the
    * question is rewritten, which is deterministic and needs no model call.
-   * shortcut: loads the org lexicon per query, add a cache when QPS matters.
+   * shortcut: loads the namespace lexicon per query, add a cache when QPS matters.
    */
-  async expand(input: { orgId: number; query: string }): Promise<string> {
-    const entries = await this.repository.allActive(input.orgId);
+  async expand(input: { orgId: number; namespaceId: number; query: string }): Promise<string> {
+    const entries = await this.repository.allActive(input.orgId, input.namespaceId);
     const roots = new Map(entries.filter((entry) => entry.parentId === null).map((entry) => [entry.id, entry]));
     const synonyms: Array<[string, string]> = [];
     for (const entry of entries) {

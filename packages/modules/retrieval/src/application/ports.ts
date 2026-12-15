@@ -4,6 +4,7 @@ import type { RetrievalEvidenceRef } from "../domain/retrieval.js";
 
 export interface NewLexiconGroup {
   orgId: number;
+  namespaceId: number;
   kind: LexiconKind;
   word: string;
   description: string;
@@ -13,6 +14,7 @@ export interface NewLexiconGroup {
 
 export interface ListLexiconInput {
   orgId: number;
+  namespaceId: number;
   kind: LexiconKind;
   word?: string;
   limit: number;
@@ -27,12 +29,23 @@ export interface UpdateLexiconGroup {
 
 export interface LexiconRepository {
   list(input: ListLexiconInput): Promise<SynonymGroup[]>;
-  count(orgId: number, kind: LexiconKind, word?: string): Promise<number>;
-  findGroup(orgId: number, kind: LexiconKind, publicId: string): Promise<SynonymGroup | undefined>;
+  count(orgId: number, namespaceId: number, kind: LexiconKind, word?: string): Promise<number>;
+  findGroup(
+    orgId: number,
+    namespaceId: number,
+    kind: LexiconKind,
+    publicId: string,
+  ): Promise<SynonymGroup | undefined>;
   create(input: NewLexiconGroup): Promise<SynonymGroup>;
-  update(orgId: number, kind: LexiconKind, id: number, patch: UpdateLexiconGroup): Promise<boolean>;
-  remove(orgId: number, kind: LexiconKind, id: number): Promise<boolean>;
-  allActive(orgId: number): Promise<LexiconEntry[]>;
+  update(
+    orgId: number,
+    namespaceId: number,
+    kind: LexiconKind,
+    id: number,
+    patch: UpdateLexiconGroup,
+  ): Promise<boolean>;
+  remove(orgId: number, namespaceId: number, kind: LexiconKind, id: number): Promise<boolean>;
+  allActive(orgId: number, namespaceId: number): Promise<LexiconEntry[]>;
 }
 
 export interface RetrievalAclPort {
@@ -74,9 +87,9 @@ export interface EvidenceLookupPort {
   }): Promise<Map<number, RetrievalEvidenceRef[]>>;
 }
 
-/** Rewrites a query through the org's synonyms and industry terms before search. */
+/** Rewrites a query through the namespace's synonyms and industry terms before search. */
 export interface QueryExpansionPort {
-  expand(input: { orgId: number; query: string }): Promise<string>;
+  expand(input: { orgId: number; namespaceId: number; query: string }): Promise<string>;
 }
 
 /** Stored QA answers are retrieved by question match, not by passage. */

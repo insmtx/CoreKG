@@ -8,14 +8,31 @@ import { AppError, type AppServer } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { LexiconService } from "../application/lexicon-service.js";
 import type { LexiconKind, SynonymGroup } from "../domain/lexicon.js";
-import type { RetrievalAuthenticator } from "./retrieval.routes.js";
+import type {
+  RetrievalAuthenticator,
+  RetrievalPrincipal,
+  SpaceDirectoryLike,
+} from "./retrieval.routes.js";
+
+export interface LexiconAuthorizerLike {
+  require(input: {
+    principal: RetrievalPrincipal;
+    action: "read" | "write";
+    resourceType: "space";
+    resourceId: number;
+    namespaceId: number;
+  }): Promise<void>;
+}
 
 export interface LexiconRouteDeps {
   service: LexiconService;
   authenticator: RetrievalAuthenticator;
+  spaces: SpaceDirectoryLike;
+  authorizer: LexiconAuthorizerLike;
 }
 
-const invalid = (): AppError => new AppError("invalid_argument", 400, "invalid_request");
+const invalid = (message = "invalid_request"): AppError =>
+  new AppError("invalid_argument", 400, message);
 
 function limitOf(raw: unknown): number {
   const value = Number(raw ?? 20);
@@ -28,12 +45,16 @@ function offsetOf(raw: unknown): number {
   return Number.isInteger(value) && value > 0 ? value : 0;
 }
 
-function entryResponse(entry: SynonymGroup): LexiconEntryResponse {
+function entryResponse(
+  entry: SynonymGroup,
+  namespacePublicId: string,
+): LexiconEntryResponse {
   return {
     id: entry.publicId,
     word: entry.word,
     description: entry.description,
     children: entry.children.map((child) => ({ id: child.publicId, word: child.word })),
+    namespace_id: namespacePublicId,
     created_at: entry.createdAt.toISOString(),
     updated_at: entry.updatedAt.toISOString(),
   };
@@ -47,21 +68,79 @@ function paramOf(request: FastifyRequest, name: string): string {
   return value;
 }
 
+function objectOf(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return value as Record<string, unknown>;
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function namespacePublicIdOf(value: Record<string, unknown>): string | undefined {
+  return stringField(value.namespace_id) ?? stringField(value.space_id);
+}
+
 export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
+
+  const resolveNamespace = async (
+    orgId: number,
+    publicId: string | undefined,
+  ): Promise<{ id: number; publicId: string }> => {
+    if (publicId === undefined) {
+      throw invalid("namespace_id_required");
+    }
+    const [id] = await deps.spaces.resolve(orgId, [publicId]);
+    if (id === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
+    }
+    return { id, publicId };
+  };
+
+  const authorize = async (
+    principal: RetrievalPrincipal,
+    action: "read" | "write",
+    namespaceId: number,
+  ): Promise<void> => {
+    await deps.authorizer.require({
+      principal,
+      action,
+      resourceType: "space",
+      resourceId: namespaceId,
+      namespaceId,
+    });
+  };
 
   const register = (path: string, kind: LexiconKind): void => {
     app.get(`${path}`, { preHandler: authenticate }, async (request) => {
       const principal = principalOf(request);
       const query = request.query as Record<string, unknown>;
+      const namespace = await resolveNamespace(
+        principal.orgId,
+        namespacePublicIdOf(query),
+      );
+      await authorize(principal, "read", namespace.id);
       const word = typeof query.word === "string" ? query.word : undefined;
       const limit = limitOf(query.limit);
       const offset = offsetOf(query.offset);
       const [items, total] = await Promise.all([
-        deps.service.list({ orgId: principal.orgId, kind, word: word ?? "", limit, offset }),
-        deps.service.count(principal.orgId, kind, word),
+        deps.service.list({
+          orgId: principal.orgId,
+          namespaceId: namespace.id,
+          kind,
+          word: word ?? "",
+          limit,
+          offset,
+        }),
+        deps.service.count(principal.orgId, namespace.id, kind, word),
       ]);
-      const response: LexiconListResponse = { items: items.map(entryResponse), total };
+      const response: LexiconListResponse = {
+        items: items.map((item) => entryResponse(item, namespace.publicId)),
+        total,
+      };
       return response;
     });
 
@@ -71,21 +150,38 @@ export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): v
         throw invalid();
       }
       const principal = principalOf(request);
+      const namespace = await resolveNamespace(
+        principal.orgId,
+        namespacePublicIdOf(objectOf(request.body)),
+      );
+      await authorize(principal, "write", namespace.id);
       const entry = await deps.service.create({
         orgId: principal.orgId,
+        namespaceId: namespace.id,
         kind,
         createdBy: principal.userId,
         word: parsed.data.word,
         childWords: parsed.data.child_words,
         description: parsed.data.description,
       });
-      return entryResponse(entry);
+      return entryResponse(entry, namespace.publicId);
     });
 
     app.get(`${path}/:id`, { preHandler: authenticate }, async (request) => {
       const principal = principalOf(request);
+      const namespace = await resolveNamespace(
+        principal.orgId,
+        namespacePublicIdOf(objectOf(request.query)),
+      );
+      await authorize(principal, "read", namespace.id);
       return entryResponse(
-        await deps.service.get(principal.orgId, kind, paramOf(request, "id")),
+        await deps.service.get(
+          principal.orgId,
+          namespace.id,
+          kind,
+          paramOf(request, "id"),
+        ),
+        namespace.publicId,
       );
     });
 
@@ -95,21 +191,44 @@ export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): v
         throw invalid();
       }
       const principal = principalOf(request);
+      const namespace = await resolveNamespace(
+        principal.orgId,
+        namespacePublicIdOf({
+          ...objectOf(request.query),
+          ...objectOf(request.body),
+        }),
+      );
+      await authorize(principal, "write", namespace.id);
       return entryResponse(
         await deps.service.update({
           orgId: principal.orgId,
+          namespaceId: namespace.id,
           kind,
           publicId: paramOf(request, "id"),
           word: parsed.data.word,
           childWords: parsed.data.child_words,
           description: parsed.data.description,
         }),
+        namespace.publicId,
       );
     });
 
     app.delete(`${path}/:id`, { preHandler: authenticate }, async (request, reply) => {
       const principal = principalOf(request);
-      await deps.service.remove(principal.orgId, kind, paramOf(request, "id"));
+      const namespace = await resolveNamespace(
+        principal.orgId,
+        namespacePublicIdOf({
+          ...objectOf(request.query),
+          ...objectOf(request.body),
+        }),
+      );
+      await authorize(principal, "write", namespace.id);
+      await deps.service.remove(
+        principal.orgId,
+        namespace.id,
+        kind,
+        paramOf(request, "id"),
+      );
       return reply.code(204).send();
     });
   };

@@ -33,16 +33,18 @@ describe.skipIf(!url)("tag namespace isolation", () => {
   let docBPublicId: string;
 
   const admin: DocumentPrincipal = { kind: "user", userId: 1, orgId: 0, sysRole: "sys_admin" };
+  const viewer: DocumentPrincipal = { kind: "user", userId: 2, orgId: 0 };
 
   const request = async (
     method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
     path: string,
     payload?: unknown,
+    token = "Bearer admin",
   ) => {
     const response = await app.inject({
       method,
       url: path,
-      headers: { authorization: "Bearer admin" },
+      headers: { authorization: token },
       ...(payload === undefined ? {} : { payload: payload as never }),
     });
     const text = response.body;
@@ -97,6 +99,7 @@ describe.skipIf(!url)("tag namespace isolation", () => {
     `.execute(db);
     orgId = Number(org.rows[0]!.id);
     admin.orgId = orgId;
+    viewer.orgId = orgId;
 
     const a = await addNamespace("Alpha");
     const b = await addNamespace("Beta");
@@ -117,6 +120,14 @@ describe.skipIf(!url)("tag namespace isolation", () => {
         (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
       values (${pid()}, ${orgId}, 0, 0, 'user', ${admin.userId}, ${Number(owner.rows[0]!.id)})
     `.execute(db);
+    const viewerRole = await sql<{ id: string }>`
+      select id from roles where org_id = ${orgId} and name = 'viewer'
+    `.execute(db);
+    await sql`
+      insert into role_bindings
+        (public_id, org_id, space_id, namespace_id, subject_type, subject_id, role_id)
+      values (${pid()}, ${orgId}, ${nsA}, ${nsA}, 'user', ${viewer.userId}, ${Number(viewerRole.rows[0]!.id)})
+    `.execute(db);
 
     const config: ServerConfig = {
       service: "tag-namespace-test",
@@ -130,11 +141,12 @@ describe.skipIf(!url)("tag namespace isolation", () => {
       storage: createObjectStorage({ STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: "/tmp" }),
       authenticator: {
         authenticate: async (req) => {
-          if (req.headers.authorization !== "Bearer admin") {
+          const token = req.headers.authorization;
+          if (token !== "Bearer admin" && token !== "Bearer viewer") {
             throw new AppError("unauthenticated", 401, "unauthenticated");
           }
         },
-        principalOf: () => admin,
+        principalOf: (req) => (req.headers.authorization === "Bearer viewer" ? viewer : admin),
       },
       spaces: {
         resolve: async (_org, publicIds) =>
@@ -259,5 +271,31 @@ describe.skipIf(!url)("tag namespace isolation", () => {
     expect(treeA.body.items[0].tags).toEqual([
       { id: tagsA.body.items[0].id, name: "Important" },
     ]);
+  });
+
+  it("requires namespace write permission for tag management", async () => {
+    const denied = await request(
+      "POST",
+      "/v3/tag-groups",
+      { name: "Viewer group", namespace_id: nsAPublicId },
+      "Bearer viewer",
+    );
+    expect(denied.status).toBe(403);
+
+    const allowed = await request("GET", `/v3/tag-groups?namespace_id=${nsAPublicId}`, undefined, "Bearer viewer");
+    expect(allowed.status).toBe(200);
+
+    const group = await request("POST", "/v3/tag-groups", {
+      name: "Permission group",
+      namespace_id: nsAPublicId,
+    });
+    expect(group.status).toBe(200);
+    const deniedTag = await request(
+      "POST",
+      "/v3/tags",
+      { name: "Viewer tag", group_id: group.body.id, namespace_id: nsAPublicId },
+      "Bearer viewer",
+    );
+    expect(deniedTag.status).toBe(403);
   });
 });

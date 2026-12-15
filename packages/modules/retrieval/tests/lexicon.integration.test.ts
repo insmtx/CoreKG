@@ -16,6 +16,8 @@ describe.skipIf(!url)("lexicon repository", () => {
   let service: LexiconService;
   let orgId: number;
   let otherOrgId: number;
+  let namespaceId: number;
+  let otherNamespaceId: number;
 
   beforeAll(async () => {
     const root = createDb(url as string);
@@ -35,6 +37,17 @@ describe.skipIf(!url)("lexicon repository", () => {
       insert into organizations (public_id, name) values (${pid()}, 'Other') returning id
     `.execute(db);
     otherOrgId = Number(other.rows[0]!.id);
+    const namespaces = await sql<{ id: string; org_id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values
+        (${pid()}, ${orgId}, 'Main'),
+        (${pid()}, ${otherOrgId}, 'Other')
+      returning id, org_id
+    `.execute(db);
+    namespaceId = Number(namespaces.rows.find((row) => Number(row.org_id) === orgId)!.id);
+    otherNamespaceId = Number(
+      namespaces.rows.find((row) => Number(row.org_id) === otherOrgId)!.id,
+    );
     service = new LexiconService(new PostgresLexiconRepository(db));
   });
 
@@ -50,6 +63,7 @@ describe.skipIf(!url)("lexicon repository", () => {
   it("stores synonym groups with children and expands queries", async () => {
     const group = await service.create({
       orgId,
+      namespaceId,
       kind: "synonym",
       createdBy: 1,
       word: "知识库",
@@ -57,25 +71,40 @@ describe.skipIf(!url)("lexicon repository", () => {
     });
     expect(group.children.map((child) => child.word)).toEqual(["语料库", "文档库"]);
 
-    const listed = await service.list({ orgId, kind: "synonym", limit: 10, offset: 0 });
+    const listed = await service.list({
+      orgId,
+      namespaceId,
+      kind: "synonym",
+      limit: 10,
+      offset: 0,
+    });
     expect(listed.map((item) => item.word)).toEqual(["知识库"]);
-    expect(await service.count(orgId, "synonym")).toBe(1);
+    expect(await service.count(orgId, namespaceId, "synonym")).toBe(1);
 
-    expect(await service.expand({ orgId, query: "文档库怎么用" })).toBe("知识库怎么用");
+    expect(await service.expand({ orgId, namespaceId, query: "文档库怎么用" })).toBe(
+      "知识库怎么用",
+    );
   });
 
   it("rejects duplicates and keeps orgs apart", async () => {
     await expect(
-      service.create({ orgId, kind: "synonym", createdBy: 1, word: "知识库" }),
+      service.create({ orgId, namespaceId, kind: "synonym", createdBy: 1, word: "知识库" }),
     ).rejects.toMatchObject({ status: 409 });
 
-    const other = await service.list({ orgId: otherOrgId, kind: "synonym", limit: 10, offset: 0 });
+    const other = await service.list({
+      orgId: otherOrgId,
+      namespaceId: otherNamespaceId,
+      kind: "synonym",
+      limit: 10,
+      offset: 0,
+    });
     expect(other).toEqual([]);
   });
 
   it("replaces children on update and hides removed groups", async () => {
     const group = await service.create({
       orgId,
+      namespaceId,
       kind: "synonym",
       createdBy: 1,
       word: "汽车",
@@ -83,33 +112,35 @@ describe.skipIf(!url)("lexicon repository", () => {
     });
     const updated = await service.update({
       orgId,
+      namespaceId,
       kind: "synonym",
       publicId: group.publicId,
       word: "汽车",
       childWords: ["轿车", "车辆"],
     });
     expect(updated.children.map((child) => child.word)).toEqual(["车辆", "轿车"]);
-    expect(await service.expand({ orgId, query: "车辆" })).toBe("汽车");
+    expect(await service.expand({ orgId, namespaceId, query: "车辆" })).toBe("汽车");
 
-    await service.remove(orgId, "synonym", group.publicId);
-    expect(await service.count(orgId, "synonym")).toBe(1);
-    expect(await service.expand({ orgId, query: "车辆" })).toBe("车辆");
+    await service.remove(orgId, namespaceId, "synonym", group.publicId);
+    expect(await service.count(orgId, namespaceId, "synonym")).toBe(1);
+    expect(await service.expand({ orgId, namespaceId, query: "车辆" })).toBe("车辆");
   });
 
   it("keeps industry terms with descriptions and expands them", async () => {
     const term = await service.create({
       orgId,
+      namespaceId,
       kind: "major",
       createdBy: 1,
       word: "RAG",
       description: "检索增强生成",
     });
     expect(term.description).toBe("检索增强生成");
-    expect(await service.expand({ orgId, query: "RAG 是什么" })).toBe(
+    expect(await service.expand({ orgId, namespaceId, query: "RAG 是什么" })).toBe(
       "RAG(检索增强生成) 是什么",
     );
     await expect(
-      service.create({ orgId, kind: "major", createdBy: 1, word: "LLM" }),
+      service.create({ orgId, namespaceId, kind: "major", createdBy: 1, word: "LLM" }),
     ).rejects.toMatchObject({ status: 400 });
   });
 });

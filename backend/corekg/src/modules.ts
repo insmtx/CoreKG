@@ -196,6 +196,7 @@ export const modules: readonly ModuleDefinition[] = [
     evidence: (db) => createPassageEvidenceLookup(db),
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
     onService: (service) => {
       retrieval.service = service;
     },

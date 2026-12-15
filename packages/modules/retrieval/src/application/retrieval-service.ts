@@ -35,7 +35,11 @@ export class RetrievalService {
       throw INVALID("space_ids_required");
     }
     // Synonym/major-term rewriting is best effort; a lexicon failure must not break search.
-    const searchQuery = await this.expand(input.orgId, query);
+    const searchQuery = await this.expand(
+      input.orgId,
+      spaceIds.length === 1 ? spaceIds[0] : undefined,
+      query,
+    );
     const topK = clamp(input.topK ?? DEFAULT_TOP_K, 1, MAX_TOP_K);
     const degraded = new Set<RetrievalDegradation>();
     if (input.mode !== undefined && input.mode !== "fast") {
@@ -153,12 +157,18 @@ export class RetrievalService {
     return this.output(degraded, items, started);
   }
 
-  private async expand(orgId: number, query: string): Promise<string> {
-    if (this.deps.expand === undefined) {
+  private async expand(
+    orgId: number,
+    namespaceId: number | undefined,
+    query: string,
+  ): Promise<string> {
+    if (this.deps.expand === undefined || namespaceId === undefined) {
       return query;
     }
     try {
-      const expanded = (await this.deps.expand.expand({ orgId, query })).trim();
+      const expanded = (
+        await this.deps.expand.expand({ orgId, namespaceId, query })
+      ).trim();
       return expanded === "" ? query : expanded;
     } catch {
       return query;

@@ -4,7 +4,10 @@ import { RetrievalService } from "./application/retrieval-service.js";
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
 import { PostgresLexiconRepository } from "./infrastructure/postgres-lexicon.repository.js";
 import { PostgresQaSearch } from "./infrastructure/postgres-qa-search.js";
-import { registerLexiconRoutes } from "./interfaces/lexicon.routes.js";
+import {
+  registerLexiconRoutes,
+  type LexiconAuthorizerLike,
+} from "./interfaces/lexicon.routes.js";
 import { PostgresPassageSearch } from "@corekg/passage";
 import {
   registerRetrievalRoutes,
@@ -40,6 +43,7 @@ export interface RetrievalModuleDeps {
   evidence: Resolvable<EvidenceLookupPort>;
   authenticator: Resolvable<RetrievalAuthenticator>;
   spaces: Resolvable<SpaceDirectoryLike>;
+  authorizer: Resolvable<LexiconAuthorizerLike>;
   /** Lets the backend hand the same engine to chat/context without a second assembly. */
   onService?: (service: RetrievalService) => void;
   /** Defaults to `INTERNAL_API_TOKEN`; without it internal routes stay off. */
@@ -104,6 +108,8 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
       registerLexiconRoutes(app, {
         service: lexicon,
         authenticator: resolve(deps.authenticator, db),
+        spaces: resolve(deps.spaces, db),
+        authorizer: resolve(deps.authorizer, db),
       });
 
       registerRetrievalRoutes(app, {

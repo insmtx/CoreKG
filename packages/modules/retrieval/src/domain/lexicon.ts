@@ -6,6 +6,7 @@ export interface LexiconEntry {
   id: number;
   publicId: string;
   orgId: number;
+  namespaceId: number;
   kind: LexiconKind;
   word: string;
   description: string;
