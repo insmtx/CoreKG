@@ -5,13 +5,11 @@ import type { TenancyRepository } from "../application/ports.js";
 import {
   apiKeyPrefix,
   hashApiKey,
+  type Namespace,
   type Organization,
   type Principal,
-  type Space,
-  type SpaceType,
   type SysRole,
   type User,
-  type Workspace,
 } from "../domain/tenancy.js";
 
 interface OrganizationRow {
@@ -36,24 +34,12 @@ interface UserRow {
   status: string;
 }
 
-interface WorkspaceRow {
+interface NamespaceRow {
   id: string;
   public_id: string;
   org_id: string;
-  name: string;
-  status: string;
-}
-
-interface SpaceRow {
-  id: string;
-  public_id: string;
-  org_id: string;
-  workspace_id: string;
   name: string;
   description: string;
-  data_source_type: string;
-  data_source_subtype: string;
-  type: string;
   status: string;
   created_at: Date;
 }
@@ -68,6 +54,8 @@ interface PrincipalRow {
   org_public_id: string;
   user_public_id: string;
 }
+
+const NAMESPACE_COLUMNS = sql`id, public_id, org_id, name, description, status, created_at`;
 
 export class PostgresTenancyRepository implements TenancyRepository {
   constructor(private readonly db: Db) {}
@@ -127,91 +115,48 @@ export class PostgresTenancyRepository implements TenancyRepository {
     return row === undefined ? undefined : toUser(row);
   }
 
-  async listWorkspaces(orgId: Id): Promise<Workspace[]> {
-    const result = await sql<WorkspaceRow>`
-      select id, public_id, org_id, name, status
-      from knowledge_workspaces
-      where org_id = ${orgId} and status = 'active'
-      order by name
+  async listNamespaces(orgId: Id): Promise<Namespace[]> {
+    const result = await sql<NamespaceRow>`
+      select ${NAMESPACE_COLUMNS}
+      from namespaces
+      where org_id = ${orgId} and status <> 'archived'
+      order by name, id
     `.execute(this.db);
-    return result.rows.map(toWorkspace);
+    return result.rows.map(toNamespace);
   }
 
-  async findWorkspaceByPublicId(orgId: Id, publicId: string): Promise<Workspace | undefined> {
-    const result = await sql<WorkspaceRow>`
-      select id, public_id, org_id, name, status
-      from knowledge_workspaces
-      where org_id = ${orgId} and public_id = ${publicId} and status = 'active'
-    `.execute(this.db);
-    const row = result.rows[0];
-    return row === undefined ? undefined : toWorkspace(row);
-  }
-
-  async createWorkspace(orgId: Id, name: string): Promise<Workspace> {
-    return withPublicIdRetry(async (publicId) => {
-      const result = await sql<WorkspaceRow>`
-        insert into knowledge_workspaces (public_id, org_id, name)
-        values (${publicId}, ${orgId}, ${name})
-        on conflict (public_id) do nothing
-        returning id, public_id, org_id, name, status
-      `.execute(this.db);
-      const row = result.rows[0];
-      return row === undefined ? undefined : toWorkspace(row);
-    });
-  }
-
-  async listSpaces(orgId: Id, workspaceId?: Id): Promise<Space[]> {
-    const query =
-      workspaceId === undefined
-        ? sql<SpaceRow>`
-            select id, public_id, org_id, workspace_id, name, description, data_source_type, data_source_subtype, type, status, created_at
-            from knowledge_spaces
-            where org_id = ${orgId} and status <> 'archived'
-            order by name
-          `
-        : sql<SpaceRow>`
-            select id, public_id, org_id, workspace_id, name, description, data_source_type, data_source_subtype, type, status, created_at
-            from knowledge_spaces
-            where org_id = ${orgId} and workspace_id = ${workspaceId} and status <> 'archived'
-            order by name
-          `;
-    const result = await query.execute(this.db);
-    return result.rows.map(toSpace);
-  }
-
-  async findSpaceByPublicId(orgId: Id, publicId: string): Promise<Space | undefined> {
-    const result = await sql<SpaceRow>`
-      select id, public_id, org_id, workspace_id, name, description, data_source_type,
-             data_source_subtype, type, status, created_at
-      from knowledge_spaces
+  async findNamespaceByPublicId(orgId: Id, publicId: string): Promise<Namespace | undefined> {
+    const result = await sql<NamespaceRow>`
+      select ${NAMESPACE_COLUMNS}
+      from namespaces
       where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
     `.execute(this.db);
     const row = result.rows[0];
-    return row === undefined ? undefined : toSpace(row);
+    return row === undefined ? undefined : toNamespace(row);
   }
 
-  async findSpacesByPublicIds(orgId: Id, publicIds: string[]): Promise<Space[]> {
+  async findNamespacesByPublicIds(orgId: Id, publicIds: string[]): Promise<Namespace[]> {
     if (publicIds.length === 0) {
       return [];
     }
-    const result = await sql<SpaceRow>`
-      select id, public_id, org_id, workspace_id, name, description, data_source_type, data_source_subtype, type, status, created_at
-      from knowledge_spaces
+    const result = await sql<NamespaceRow>`
+      select ${NAMESPACE_COLUMNS}
+      from namespaces
       where org_id = ${orgId} and public_id = any(${publicIds}) and status <> 'archived'
     `.execute(this.db);
-    return result.rows.map(toSpace);
+    return result.rows.map(toNamespace);
   }
 
-  async findSpacesByIds(orgId: Id, ids: Id[]): Promise<Space[]> {
+  async findNamespacesByIds(orgId: Id, ids: Id[]): Promise<Namespace[]> {
     if (ids.length === 0) {
       return [];
     }
-    const result = await sql<SpaceRow>`
-      select id, public_id, org_id, workspace_id, name, description, data_source_type, data_source_subtype, type, status, created_at
-      from knowledge_spaces
+    const result = await sql<NamespaceRow>`
+      select ${NAMESPACE_COLUMNS}
+      from namespaces
       where org_id = ${orgId} and id = any(${ids})
     `.execute(this.db);
-    return result.rows.map(toSpace);
+    return result.rows.map(toNamespace);
   }
 
   async findUserIdsByEmployeePublicIds(
@@ -242,69 +187,115 @@ export class PostgresTenancyRepository implements TenancyRepository {
     return new Map(result.rows.map((row) => [Number(row.user_id), row.public_id]));
   }
 
-  async createSpace(input: {
+  async createNamespace(input: {
     orgId: Id;
-    workspaceId: Id;
     name: string;
-    type: SpaceType;
     description?: string;
-    dataSourceType?: string;
-    dataSourceSubtype?: string;
-  }): Promise<Space> {
+    createdBy?: Id;
+  }): Promise<Namespace> {
     return withPublicIdRetry(async (publicId) => {
-      const result = await sql<SpaceRow>`
-        insert into knowledge_spaces (
-          public_id, org_id, workspace_id, name, type, description,
-          data_source_type, data_source_subtype
+      // Dual-write the legacy knowledge_spaces row until the contract migration.
+      // A hidden compat workspace satisfies its old NOT NULL workspace_id FK.
+      const result = await sql<NamespaceRow>`
+        with compat_ws as (
+          insert into knowledge_workspaces (public_id, org_id, name)
+          values (
+            substr(md5(${`namespace-compat:${input.orgId}`}), 1, 16),
+            ${input.orgId},
+            '__namespace_compat__'
+          )
+          on conflict (org_id, name)
+          do update set updated_at = knowledge_workspaces.updated_at
+          returning id
+        ), inserted as (
+          insert into namespaces (public_id, org_id, name, description, created_by)
+          values (
+            ${publicId}, ${input.orgId}, ${input.name}, ${input.description ?? ""},
+            ${input.createdBy ?? 0}
+          )
+          on conflict (public_id) do nothing
+          returning id, public_id, org_id, name, description, status, created_at
+        ), legacy as (
+          insert into knowledge_spaces (
+            id, public_id, org_id, workspace_id, name, type, description,
+            data_source_type, data_source_subtype
+          )
+          select inserted.id, inserted.public_id, inserted.org_id, compat_ws.id,
+                 inserted.name, 'team', inserted.description, 'standard', 'standard'
+          from inserted cross join compat_ws
+          returning id
         )
-        values (
-          ${publicId}, ${input.orgId}, ${input.workspaceId}, ${input.name}, ${input.type},
-          ${input.description ?? ""}, ${input.dataSourceType ?? "standard"},
-          ${input.dataSourceSubtype ?? "standard"}
-        )
-        on conflict (public_id) do nothing
-        returning id, public_id, org_id, workspace_id, name, description,
-                  data_source_type, data_source_subtype, type, status, created_at
+        select id, public_id, org_id, name, description, status, created_at from inserted
       `.execute(this.db);
       const row = result.rows[0];
-      return row === undefined ? undefined : toSpace(row);
+      return row === undefined ? undefined : toNamespace(row);
     });
   }
 
-  async updateSpace(
+  async updateNamespace(
     orgId: Id,
     publicId: string,
     patch: { name?: string; description?: string },
-  ): Promise<Space | undefined> {
-    const result = await sql<SpaceRow>`
-      update knowledge_spaces
-      set name = coalesce(${patch.name ?? null}, name),
-          description = coalesce(${patch.description ?? null}, description),
-          updated_at = now()
-      where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
-      returning id, public_id, org_id, workspace_id, name, description,
-                data_source_type, data_source_subtype, type, status, created_at
+  ): Promise<Namespace | undefined> {
+    const result = await sql<NamespaceRow>`
+      with updated as (
+        update namespaces
+        set name = coalesce(${patch.name ?? null}, name),
+            description = coalesce(${patch.description ?? null}, description),
+            updated_at = now()
+        where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+        returning id, public_id, org_id, name, description, status, created_at
+      ), legacy as (
+        update knowledge_spaces s
+        set name = updated.name,
+            description = updated.description,
+            updated_at = now()
+        from updated
+        where s.id = updated.id
+        returning s.id
+      )
+      select id, public_id, org_id, name, description, status, created_at from updated
     `.execute(this.db);
     const row = result.rows[0];
-    return row === undefined ? undefined : toSpace(row);
+    return row === undefined ? undefined : toNamespace(row);
   }
 
-  async archiveSpace(orgId: Id, publicId: string): Promise<boolean> {
-    const result = await sql`
-      update knowledge_spaces
-      set status = 'archived', updated_at = now()
-      where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+  async archiveNamespace(orgId: Id, publicId: string): Promise<boolean> {
+    const result = await sql<{ id: string }>`
+      with archived as (
+        update namespaces
+        set status = 'archived', updated_at = now()
+        where org_id = ${orgId} and public_id = ${publicId} and status <> 'archived'
+        returning id
+      ), legacy as (
+        update knowledge_spaces s
+        set status = 'archived', updated_at = now()
+        from archived a
+        where s.id = a.id
+        returning s.id
+      )
+      select id from archived
     `.execute(this.db);
-    return Number(result.numAffectedRows ?? 0) > 0;
+    return result.rows.length > 0;
   }
 
-  async archiveSpaceById(orgId: Id, spaceId: Id): Promise<boolean> {
-    const result = await sql`
-      update knowledge_spaces
-      set status = 'archived', updated_at = now()
-      where org_id = ${orgId} and id = ${spaceId} and status <> 'archived'
+  async archiveNamespaceById(orgId: Id, namespaceId: Id): Promise<boolean> {
+    const result = await sql<{ id: string }>`
+      with archived as (
+        update namespaces
+        set status = 'archived', updated_at = now()
+        where org_id = ${orgId} and id = ${namespaceId} and status <> 'archived'
+        returning id
+      ), legacy as (
+        update knowledge_spaces s
+        set status = 'archived', updated_at = now()
+        from archived a
+        where s.id = a.id
+        returning s.id
+      )
+      select id from archived
     `.execute(this.db);
-    return Number(result.numAffectedRows ?? 0) > 0;
+    return result.rows.length > 0;
   }
 
   async hasOrganizations(): Promise<boolean> {
@@ -400,27 +391,13 @@ function toUser(row: UserRow): User {
   };
 }
 
-function toWorkspace(row: WorkspaceRow): Workspace {
+function toNamespace(row: NamespaceRow): Namespace {
   return {
     id: Number(row.id),
     publicId: row.public_id,
     orgId: Number(row.org_id),
-    name: row.name,
-    status: row.status,
-  };
-}
-
-function toSpace(row: SpaceRow): Space {
-  return {
-    id: Number(row.id),
-    publicId: row.public_id,
-    orgId: Number(row.org_id),
-    workspaceId: Number(row.workspace_id),
     name: row.name,
     description: row.description,
-    dataSourceType: row.data_source_type,
-    dataSourceSubtype: row.data_source_subtype,
-    type: row.type as SpaceType,
     status: row.status,
     createdAt: row.created_at,
   };

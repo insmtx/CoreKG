@@ -23,7 +23,6 @@ import type {
   LoginSetting,
 } from "../src/domain/login-setting.js";
 import type { Department, Employee, Organization } from "../src/domain/organization.js";
-import type { Workspace } from "../src/domain/tenancy.js";
 
 export interface Fakes {
   deps: AuthDeps;
@@ -38,7 +37,6 @@ export interface Fakes {
     user?: User;
     org?: Organization;
     employee?: Employee;
-    workspace?: Workspace;
   };
 }
 
@@ -666,21 +664,6 @@ export function createFakes(): Fakes {
     },
   };
 
-  const workspaces = {
-    async createWorkspace(orgId: number, name: string): Promise<Workspace> {
-      const id = nextId();
-      const workspace: Workspace = {
-        id,
-        publicId: `ws${id}`,
-        orgId,
-        name,
-        status: "active",
-      };
-      created.workspace = workspace;
-      return workspace;
-    },
-  };
-
   return {
     deps: {
       identity,
@@ -698,7 +681,6 @@ export function createFakes(): Fakes {
             organizations: organizationRepository,
             auth,
             loginSettings: loginSettingRepository,
-            workspaces,
           }),
       },
     },

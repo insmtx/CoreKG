@@ -485,7 +485,6 @@ export class AuthService {
         ...(input.passwordHash === undefined ? {} : { passwordHash: input.passwordHash }),
       });
       const org = await tx.organizations.createOrganization(input.organizationName);
-      await tx.workspaces.createWorkspace(org.id, "default");
       const name = input.displayName ?? input.email ?? input.phone ?? org.name;
       const company = await tx.identity.createUin({
         userId: user.id,

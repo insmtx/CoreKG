@@ -2,21 +2,20 @@ import type { Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { TenancyService } from "./application/tenancy-service.js";
 import type { SpaceAccessPort } from "./application/space-access.js";
-import type { SpaceType } from "./domain/tenancy.js";
 import { PostgresTenancyRepository } from "./infrastructure/postgres-tenancy.repository.js";
 
 /**
- * Space writer for aggregates that own their space (graphs). Methods take the
- * caller's db handle so they can join that caller's transaction.
+ * Compatibility writer for aggregates that still own their legacy space row.
+ * Takes the caller's db handle so it can join that caller's transaction.
  */
 export interface SpaceWriter {
   create(input: {
     orgId: Id;
-    workspacePublicId: string;
+    workspacePublicId?: string;
     name: string;
-    type: SpaceType;
+    type?: "graph";
     description?: string;
-    /** Binds this user as space manager so the creator keeps access. */
+    /** Binds this user as namespace manager so the creator keeps access. */
     createdBy?: Id;
   }): Promise<{ id: Id; publicId: string }>;
   archive(input: { orgId: Id; spaceId: Id }): Promise<void>;
@@ -26,18 +25,16 @@ export function createSpaceWriter(db: Db, access?: SpaceAccessPort): SpaceWriter
   const service = new TenancyService(new PostgresTenancyRepository(db), access);
   return {
     async create(input) {
-      const space = await service.createSpace(
+      const namespace = await service.createNamespaceFor(
         input.orgId,
         {
-          workspacePublicId: input.workspacePublicId,
           name: input.name,
-          type: input.type,
           ...(input.description === undefined ? {} : { description: input.description }),
         },
         input.createdBy,
       );
-      return { id: space.id, publicId: space.publicId };
+      return { id: namespace.id, publicId: namespace.publicId };
     },
-    archive: (input) => service.archiveSpaceById(input.orgId, input.spaceId),
+    archive: (input) => service.archiveNamespaceById(input.orgId, input.spaceId),
   };
 }

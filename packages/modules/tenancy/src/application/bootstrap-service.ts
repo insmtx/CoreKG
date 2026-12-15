@@ -66,7 +66,6 @@ export class BootstrapService {
         passwordHash,
       });
       const org = await tx.organizations.createOrganization(orgName);
-      await tx.workspaces.createWorkspace(org.id, "default");
       const company = await tx.identity.createUin({
         userId: user.id,
         orgId: org.id,

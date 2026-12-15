@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TenancyRepository } from "../src/application/ports.js";
 import type { SpaceAccessPort } from "../src/application/space-access.js";
 import { TenancyService } from "../src/application/tenancy-service.js";
-import type { Organization, Space, User, Workspace } from "../src/domain/tenancy.js";
+import type { Namespace, Organization, User } from "../src/domain/tenancy.js";
 
 const org: Organization = { id: 1, publicId: "org000000001", name: "Acme", status: "active" };
 const user: User = {
@@ -19,23 +19,12 @@ const user: User = {
   lastLoginAt: null,
   status: "active",
 };
-const workspace: Workspace = {
-  id: 3,
-  publicId: "ws0000000001",
-  orgId: 1,
-  name: "default",
-  status: "active",
-};
-const space: Space = {
+const namespace: Namespace = {
   id: 4,
-  publicId: "sp0000000001",
+  publicId: "nsp0000000001",
   orgId: 1,
-  workspaceId: 3,
   name: "Team",
   description: "",
-  dataSourceType: "standard",
-  dataSourceSubtype: "standard",
-  type: "team",
   status: "active",
   createdAt: new Date(0),
 };
@@ -52,12 +41,12 @@ describe("TenancyService", () => {
     const result = await service({
       getUser: async () => user,
       getOrganization: async () => org,
-      listSpaces: async () => [space],
+      listNamespaces: async () => [namespace],
     }).whoami({ kind: "api_key", orgId: 1, userId: 2, uinId: 5, employeeId: 6, apiKeyId: 9 });
 
     expect(result.user).toBe(user);
     expect(result.org).toBe(org);
-    expect(result.spaces).toEqual([space]);
+    expect(result.namespaces).toEqual([namespace]);
     expect(result.roles).toEqual([]);
   });
 
@@ -66,42 +55,41 @@ describe("TenancyService", () => {
       service({
         getUser: async () => undefined,
         getOrganization: async () => org,
-        listSpaces: async () => [],
+        listNamespaces: async () => [],
       }).whoami({ kind: "api_key", orgId: 1, userId: 2, uinId: 5, employeeId: 6, apiKeyId: 9 }),
     ).rejects.toMatchObject({ code: "unauthenticated", status: 401 });
   });
 
-  it("resolves a space's workspace inside the caller's org", async () => {
-    const createSpace = vi.fn(
-      async (input: {
-        orgId: number;
-        workspaceId: number;
-        name: string;
-        type: "team" | "personal" | "company";
-      }): Promise<Space> => ({ ...space, ...input }),
+  it("creates a namespace from name and description", async () => {
+    const createNamespace = vi.fn(
+      async (input: { orgId: number; name: string; description?: string }): Promise<Namespace> => ({
+        ...namespace,
+        ...input,
+        description: input.description ?? "",
+      }),
     );
-    const result = await service({
-      findWorkspaceByPublicId: vi.fn(async () => workspace),
-      createSpace,
-    }).createSpace(1, { workspacePublicId: workspace.publicId, name: "Team", type: "team" });
+    const result = await service({ createNamespace }).createNamespace(
+      { kind: "user", orgId: 1, userId: 2, uinId: 5, employeeId: 6, sysRole: "sys_admin" },
+      { name: "Team", description: "Docs" },
+    );
 
-    expect(createSpace).toHaveBeenCalledWith({
+    expect(createNamespace).toHaveBeenCalledWith({
       orgId: 1,
-      workspaceId: 3,
       name: "Team",
-      type: "team",
+      description: "Docs",
+      createdBy: 2,
     });
-    expect(result.workspaceId).toBe(3);
+    expect(result.name).toBe("Team");
   });
 
-  it("rejects a space in an unknown workspace", async () => {
+  it("maps duplicate namespace names to 409", async () => {
+    const error = Object.assign(new Error("duplicate"), { code: "23505" });
     await expect(
-      service({ findWorkspaceByPublicId: async () => undefined }).createSpace(1, {
-        workspacePublicId: "missing00000",
-        name: "Team",
-        type: "team",
-      }),
-    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+      service({ createNamespace: async () => Promise.reject(error) }).createNamespace(
+        { kind: "user", orgId: 1, userId: 2, uinId: 5, employeeId: 6, sysRole: "sys_admin" },
+        { name: "Team" },
+      ),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
   });
 
   it("renames the caller's organization for admins only", async () => {
@@ -122,13 +110,13 @@ describe("TenancyService", () => {
   });
 });
 
-describe("TenancyService space access", () => {
+describe("TenancyService namespace access", () => {
   const member = { kind: "user" as const, orgId: 1, userId: 2, uinId: 5, employeeId: 6 };
 
   function access(overrides: Partial<SpaceAccessPort> = {}): SpaceAccessPort {
     return {
-      visibleSpaceIds: async () => [space.id],
-      writableSpaceIds: async () => [space.id],
+      visibleSpaceIds: async () => [namespace.id],
+      writableSpaceIds: async () => [namespace.id],
       bindCreator: async () => undefined,
       read: async () => ({ scope: "custom", managerUserIds: [], viewerUserIds: [] }),
       write: async (input) => ({
@@ -140,18 +128,18 @@ describe("TenancyService space access", () => {
     };
   }
 
-  it("hides spaces the caller cannot reach", async () => {
+  it("hides namespaces the caller cannot reach", async () => {
     const hidden = await service(
-      { listSpaces: async () => [space], findSpaceByPublicId: async () => space },
+      { listNamespaces: async () => [namespace], findNamespaceByPublicId: async () => namespace },
       access({ visibleSpaceIds: async () => [] }),
     )
-      .listSpaces(member, undefined)
-      .then((spaces) => spaces.length);
+      .listNamespaces(member)
+      .then((namespaces) => namespaces.length);
     expect(hidden).toBe(0);
 
     await expect(
-      service({ findSpaceByPublicId: async () => space }, access({ visibleSpaceIds: async () => [] }))
-        .getSpace(member, space.publicId),
+      service({ findNamespaceByPublicId: async () => namespace }, access({ visibleSpaceIds: async () => [] }))
+        .getNamespace(member, namespace.publicId),
     ).rejects.toMatchObject({ status: 404 });
   });
 
@@ -159,7 +147,7 @@ describe("TenancyService space access", () => {
     const write = vi.fn(access().write);
     const result = await service(
       {
-        findSpaceByPublicId: async () => space,
+        findNamespaceByPublicId: async () => namespace,
         findUserIdsByEmployeePublicIds: async () =>
           new Map([
             ["emp_owner", 2],
@@ -172,7 +160,7 @@ describe("TenancyService space access", () => {
           ]),
       },
       access({ write }),
-    ).updateSpaceAcl(member, space.publicId, {
+    ).updateNamespaceAcl(member, namespace.publicId, {
       scope: "custom",
       managerIds: ["emp_owner"],
       viewerIds: ["emp_viewer"],
@@ -180,7 +168,7 @@ describe("TenancyService space access", () => {
 
     expect(write).toHaveBeenCalledWith({
       orgId: 1,
-      spaceId: space.id,
+      spaceId: namespace.id,
       actor: { kind: "user", userId: 2 },
       scope: "custom",
       managerUserIds: [2],
@@ -196,9 +184,9 @@ describe("TenancyService space access", () => {
   it("rejects an unknown member id and a write the caller cannot perform", async () => {
     await expect(
       service(
-        { findSpaceByPublicId: async () => space, findUserIdsByEmployeePublicIds: async () => new Map() },
+        { findNamespaceByPublicId: async () => namespace, findUserIdsByEmployeePublicIds: async () => new Map() },
         access(),
-      ).updateSpaceAcl(member, space.publicId, {
+      ).updateNamespaceAcl(member, namespace.publicId, {
         scope: "custom",
         managerIds: ["emp_missing"],
         viewerIds: [],
@@ -207,20 +195,20 @@ describe("TenancyService space access", () => {
 
     await expect(
       service(
-        { findSpaceByPublicId: async () => space },
+        { findNamespaceByPublicId: async () => namespace },
         access({ writableSpaceIds: async () => [] }),
-      ).updateSpace(member, space.publicId, { name: "Hijack" }),
+      ).updateNamespace(member, namespace.publicId, { name: "Hijack" }),
     ).rejects.toMatchObject({ status: 403 });
   });
 
-  it("binds the creator when a space is created", async () => {
+  it("binds the creator when a namespace is created", async () => {
     const bindCreator = vi.fn(async () => undefined);
-    const createSpace = vi.fn(async () => space);
-    await service(
-      { findWorkspaceByPublicId: async () => workspace, createSpace },
-      access({ bindCreator }),
-    ).createSpace(1, { workspacePublicId: workspace.publicId, name: "Team", type: "team" }, 2);
+    const createNamespace = vi.fn(async () => namespace);
+    await service({ createNamespace }, access({ bindCreator })).createNamespace(
+      { ...member, sysRole: "sys_employee" },
+      { name: "Team" },
+    );
 
-    expect(bindCreator).toHaveBeenCalledWith({ orgId: 1, spaceId: space.id, userId: 2 });
+    expect(bindCreator).toHaveBeenCalledWith({ orgId: 1, spaceId: namespace.id, userId: 2 });
   });
 });

@@ -1,6 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { Organization, Principal, Space, SpaceType, User, Workspace } from "../domain/tenancy.js";
+import type { Namespace, Organization, Principal, User } from "../domain/tenancy.js";
 import { requireSysAdmin } from "./admin-policy.js";
 import type { TenancyRepository } from "./ports.js";
 import type { SpaceAccessActor, SpaceAccessPort } from "./space-access.js";
@@ -9,13 +9,18 @@ export interface Whoami {
   user: User;
   org: Organization;
   roles: string[];
-  spaces: Space[];
+  namespaces: Namespace[];
 }
 
-export interface SpaceAclDto {
+export interface NamespaceAclDto {
   public_scope: "company" | "custom";
   manager_ids: string[];
   scope_ids: string[];
+}
+
+export interface CreateNamespaceInput {
+  name: string;
+  description?: string;
 }
 
 export class TenancyService {
@@ -29,10 +34,10 @@ export class TenancyService {
   }
 
   async whoami(principal: Principal): Promise<Whoami> {
-    const [user, org, allSpaces] = await Promise.all([
+    const [user, org, allNamespaces] = await Promise.all([
       this.repo.getUser(principal.userId),
       this.repo.getOrganization(principal.orgId),
-      this.repo.listSpaces(principal.orgId),
+      this.repo.listNamespaces(principal.orgId),
     ]);
     if (user === undefined) {
       throw new AppError("unauthenticated", 401, "user not found");
@@ -41,7 +46,12 @@ export class TenancyService {
       throw new AppError("unauthenticated", 401, "organization not found");
     }
     // Roles arrive with the permission module (task 4); v1 has none yet.
-    return { user, org, roles: [], spaces: await this.filterVisible(principal, allSpaces) };
+    return {
+      user,
+      org,
+      roles: [],
+      namespaces: await this.filterVisible(principal, allNamespaces),
+    };
   }
 
   async renameOrganization(principal: Principal, name: string): Promise<Organization> {
@@ -53,31 +63,29 @@ export class TenancyService {
     return org;
   }
 
-  listWorkspaces(orgId: Id): Promise<Workspace[]> {
-    return this.repo.listWorkspaces(orgId);
+  async listNamespaces(principal: Principal): Promise<Namespace[]> {
+    const namespaces = await this.repo.listNamespaces(principal.orgId);
+    return this.filterVisible(principal, namespaces);
   }
 
-  createWorkspace(orgId: Id, name: string): Promise<Workspace> {
-    return this.repo.createWorkspace(orgId, name);
+  async createNamespace(
+    principal: Principal,
+    input: CreateNamespaceInput,
+  ): Promise<Namespace> {
+    return this.insertNamespace(principal.orgId, input, principal.userId);
   }
 
-  async listSpaces(principal: Principal, workspacePublicId: string | undefined): Promise<Space[]> {
-    const spaces =
-      workspacePublicId === undefined
-        ? await this.repo.listSpaces(principal.orgId)
-        : await this.repo
-            .findWorkspaceByPublicId(principal.orgId, workspacePublicId)
-            .then((workspace) => {
-              if (workspace === undefined) {
-                throw new AppError("not_found", 404, "workspace not found");
-              }
-              return this.repo.listSpaces(principal.orgId, workspace.id);
-            });
-    return this.filterVisible(principal, spaces);
+  /** Used by compatibility writers that have internal ids rather than a principal. */
+  async createNamespaceFor(
+    orgId: Id,
+    input: CreateNamespaceInput,
+    creatorUserId?: Id,
+  ): Promise<Namespace> {
+    return this.insertNamespace(orgId, input, creatorUserId);
   }
 
-  /** Internal ids the caller may write, for `is_admin` on space DTOs. */
-  async writableSpaceIds(principal: Principal): Promise<Id[]> {
+  /** Internal ids the caller may write, for `is_admin` on namespace DTOs. */
+  async writableNamespaceIds(principal: Principal): Promise<Id[]> {
     if (this.access === undefined) {
       return [];
     }
@@ -85,83 +93,54 @@ export class TenancyService {
   }
 
   /**
-   * Resolves space public ids to internal ids in input order. Unknown or
+   * Resolves namespace public ids to internal ids in input order. Unknown or
    * cross-org ids fail as one not_found, so callers cannot probe existence.
    */
-  async resolveSpaces(orgId: Id, publicIds: string[]): Promise<Id[]> {
+  async resolveNamespaces(orgId: Id, publicIds: string[]): Promise<Id[]> {
     if (publicIds.length === 0) {
       return [];
     }
     const unique = [...new Set(publicIds)];
-    const spaces = await this.repo.findSpacesByPublicIds(orgId, unique);
-    if (spaces.length !== unique.length) {
-      throw new AppError("not_found", 404, "space not found");
+    const namespaces = await this.repo.findNamespacesByPublicIds(orgId, unique);
+    if (namespaces.length !== unique.length) {
+      throw new AppError("not_found", 404, "namespace not found");
     }
-    const byPublicId = new Map(spaces.map((space) => [space.publicId, space.id]));
+    const byPublicId = new Map(namespaces.map((namespace) => [namespace.publicId, namespace.id]));
     return unique.map((publicId) => byPublicId.get(publicId) as Id);
   }
 
   async publicIdsOf(orgId: Id, ids: Id[]): Promise<Map<Id, string>> {
-    const spaces = await this.repo.findSpacesByIds(orgId, ids);
-    return new Map(spaces.map((space) => [space.id, space.publicId]));
+    const namespaces = await this.repo.findNamespacesByIds(orgId, ids);
+    return new Map(namespaces.map((namespace) => [namespace.id, namespace.publicId]));
   }
 
-  async createSpace(
-    orgId: Id,
-    input: {
-      workspacePublicId: string;
-      name: string;
-      type: SpaceType;
-      description?: string;
-      dataSourceType?: string;
-      dataSourceSubtype?: string;
-    },
-    creatorUserId?: Id,
-  ): Promise<Space> {
-    const workspace = await this.requireWorkspace(orgId, input.workspacePublicId);
-    const space = await this.repo.createSpace({
-      orgId,
-      workspaceId: workspace.id,
-      name: input.name,
-      type: input.type,
-      ...(input.description === undefined ? {} : { description: input.description }),
-      ...(input.dataSourceType === undefined ? {} : { dataSourceType: input.dataSourceType }),
-      ...(input.dataSourceSubtype === undefined
-        ? {}
-        : { dataSourceSubtype: input.dataSourceSubtype }),
-    });
-    if (this.access !== undefined && creatorUserId !== undefined) {
-      await this.access.bindCreator({ orgId, spaceId: space.id, userId: creatorUserId });
+  async getNamespace(principal: Principal, publicId: string): Promise<Namespace> {
+    const namespace = await this.repo.findNamespaceByPublicId(principal.orgId, publicId);
+    if (namespace === undefined || !(await this.canRead(principal, namespace.id))) {
+      throw new AppError("not_found", 404, "namespace not found");
     }
-    return space;
+    return namespace;
   }
 
-  async getSpace(principal: Principal, publicId: string): Promise<Space> {
-    const space = await this.repo.findSpaceByPublicId(principal.orgId, publicId);
-    if (space === undefined || !(await this.canRead(principal, space.id))) {
-      throw new AppError("not_found", 404, "space not found");
-    }
-    return space;
-  }
-
-  async getSpaceAcl(principal: Principal, publicId: string): Promise<SpaceAclDto> {
-    const space = await this.getSpace(principal, publicId);
+  async getNamespaceAcl(principal: Principal, publicId: string): Promise<NamespaceAclDto> {
+    const namespace = await this.getNamespace(principal, publicId);
     if (this.access === undefined) {
       return { public_scope: "custom", manager_ids: [], scope_ids: [] };
     }
-    const acl = await this.access.read({ orgId: principal.orgId, spaceId: space.id });
+    const acl = await this.access.read({ orgId: principal.orgId, spaceId: namespace.id });
     return this.aclDto(principal.orgId, acl);
   }
 
-  async updateSpaceAcl(
+  async updateNamespaceAcl(
     principal: Principal,
     publicId: string,
     input: { scope: "company" | "custom"; managerIds: string[]; viewerIds: string[] },
-  ): Promise<SpaceAclDto> {
-    const space = await this.getSpace(principal, publicId);
+  ): Promise<NamespaceAclDto> {
+    const namespace = await this.getNamespace(principal, publicId);
     if (this.access === undefined) {
-      throw new AppError("not_implemented", 501, "space_acl_unavailable");
+      throw new AppError("not_implemented", 501, "namespace_acl_unavailable");
     }
+    await this.assertWritable(principal, namespace.id);
     const publicIds = [...new Set([...input.managerIds, ...input.viewerIds])];
     const userIds = await this.repo.findUserIdsByEmployeePublicIds(principal.orgId, publicIds);
     if (userIds.size !== publicIds.length) {
@@ -169,7 +148,7 @@ export class TenancyService {
     }
     const acl = await this.access.write({
       orgId: principal.orgId,
-      spaceId: space.id,
+      spaceId: namespace.id,
       actor: actorOf(principal),
       scope: input.scope,
       managerUserIds: [...new Set(input.managerIds)].map((id) => userIds.get(id) as Id),
@@ -178,47 +157,74 @@ export class TenancyService {
     return this.aclDto(principal.orgId, acl);
   }
 
-  async updateSpace(
+  async updateNamespace(
     principal: Principal,
     publicId: string,
     patch: { name?: string; description?: string },
-  ): Promise<Space> {
-    const existing = await this.getSpace(principal, publicId);
+  ): Promise<Namespace> {
+    const existing = await this.getNamespace(principal, publicId);
     await this.assertWritable(principal, existing.id);
-    const space = await this.repo.updateSpace(principal.orgId, publicId, patch);
-    if (space === undefined) {
-      throw new AppError("not_found", 404, "space not found");
+    let namespace: Namespace | undefined;
+    try {
+      namespace = await this.repo.updateNamespace(principal.orgId, publicId, patch);
+    } catch (error) {
+      throw mapUniqueViolation(error);
     }
-    return space;
+    if (namespace === undefined) {
+      throw new AppError("not_found", 404, "namespace not found");
+    }
+    return namespace;
   }
 
-  async archiveSpace(principal: Principal, publicId: string): Promise<void> {
-    const existing = await this.getSpace(principal, publicId);
+  async archiveNamespace(principal: Principal, publicId: string): Promise<void> {
+    const existing = await this.getNamespace(principal, publicId);
     await this.assertWritable(principal, existing.id);
-    const archived = await this.repo.archiveSpace(principal.orgId, publicId);
+    const archived = await this.repo.archiveNamespace(principal.orgId, publicId);
     if (!archived) {
-      throw new AppError("not_found", 404, "space not found");
+      throw new AppError("not_found", 404, "namespace not found");
     }
   }
 
-  async archiveSpaceById(orgId: Id, spaceId: Id): Promise<void> {
-    const archived = await this.repo.archiveSpaceById(orgId, spaceId);
+  async archiveNamespaceById(orgId: Id, namespaceId: Id): Promise<void> {
+    const archived = await this.repo.archiveNamespaceById(orgId, namespaceId);
     if (!archived) {
-      throw new AppError("not_found", 404, "space not found");
+      throw new AppError("not_found", 404, "namespace not found");
     }
   }
 
-  private async filterVisible(principal: Principal, spaces: Space[]): Promise<Space[]> {
+  private async insertNamespace(
+    orgId: Id,
+    input: CreateNamespaceInput,
+    creatorUserId?: Id,
+  ): Promise<Namespace> {
+    let namespace: Namespace;
+    try {
+      namespace = await this.repo.createNamespace({
+        orgId,
+        name: input.name,
+        ...(input.description === undefined ? {} : { description: input.description }),
+        ...(creatorUserId === undefined ? {} : { createdBy: creatorUserId }),
+      });
+    } catch (error) {
+      throw mapUniqueViolation(error);
+    }
+    if (this.access !== undefined && creatorUserId !== undefined) {
+      await this.access.bindCreator({ orgId, spaceId: namespace.id, userId: creatorUserId });
+    }
+    return namespace;
+  }
+
+  private async filterVisible(principal: Principal, namespaces: Namespace[]): Promise<Namespace[]> {
     if (this.access === undefined) {
-      return spaces;
+      return namespaces;
     }
     const visible = new Set(
       await this.access.visibleSpaceIds({ orgId: principal.orgId, actor: actorOf(principal) }),
     );
-    return spaces.filter((space) => visible.has(space.id));
+    return namespaces.filter((namespace) => visible.has(namespace.id));
   }
 
-  private async canRead(principal: Principal, spaceId: Id): Promise<boolean> {
+  private async canRead(principal: Principal, namespaceId: Id): Promise<boolean> {
     if (this.access === undefined) {
       return true;
     }
@@ -226,10 +232,10 @@ export class TenancyService {
       orgId: principal.orgId,
       actor: actorOf(principal),
     });
-    return visible.includes(spaceId);
+    return visible.includes(namespaceId);
   }
 
-  private async assertWritable(principal: Principal, spaceId: Id): Promise<void> {
+  private async assertWritable(principal: Principal, namespaceId: Id): Promise<void> {
     if (this.access === undefined) {
       return;
     }
@@ -237,15 +243,15 @@ export class TenancyService {
       orgId: principal.orgId,
       actor: actorOf(principal),
     });
-    if (!writable.includes(spaceId)) {
-      throw new AppError("forbidden", 403, "space_write_denied");
+    if (!writable.includes(namespaceId)) {
+      throw new AppError("forbidden", 403, "namespace_write_denied");
     }
   }
 
   private async aclDto(
     orgId: Id,
     acl: { scope: "company" | "custom"; managerUserIds: Id[]; viewerUserIds: Id[] },
-  ): Promise<SpaceAclDto> {
+  ): Promise<NamespaceAclDto> {
     const employeeIds = await this.repo.findEmployeePublicIdsByUserIds(orgId, [
       ...acl.managerUserIds,
       ...acl.viewerUserIds,
@@ -260,14 +266,6 @@ export class TenancyService {
         .filter((id): id is string => id !== undefined),
     };
   }
-
-  private async requireWorkspace(orgId: Id, publicId: string): Promise<Workspace> {
-    const workspace = await this.repo.findWorkspaceByPublicId(orgId, publicId);
-    if (workspace === undefined) {
-      throw new AppError("not_found", 404, "workspace not found");
-    }
-    return workspace;
-  }
 }
 
 function actorOf(principal: Principal): SpaceAccessActor {
@@ -276,4 +274,12 @@ function actorOf(principal: Principal): SpaceAccessActor {
     userId: principal.userId,
     ...(principal.apiKeyId === undefined ? {} : { apiKeyId: principal.apiKeyId }),
   };
+}
+
+function mapUniqueViolation(error: unknown): unknown {
+  // The namespace name indexes are the source of truth for duplicates.
+  if ((error as { code?: string }).code === "23505") {
+    return new AppError("conflict", 409, "namespace name already exists");
+  }
+  return error;
 }

@@ -18,7 +18,7 @@ export interface SpaceDirectory {
 export function createSpaceDirectory(db: Db): SpaceDirectory {
   const service = new TenancyService(new PostgresTenancyRepository(db));
   return {
-    resolve: (orgId, publicIds) => service.resolveSpaces(orgId, publicIds),
+    resolve: (orgId, publicIds) => service.resolveNamespaces(orgId, publicIds),
     publicIds: (orgId, ids) => service.publicIdsOf(orgId, ids),
   };
 }

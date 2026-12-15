@@ -95,7 +95,7 @@ function principalFor(account: Account) {
 }
 
 describe("AuthService account lifecycle", () => {
-  it("registers a user, a new org, its default workspace and a sys_admin employee", async () => {
+  it("registers a user, a new org and a sys_admin employee", async () => {
     const fakes = await baseFakes();
     const service = new AuthService(fakes.deps);
 
@@ -107,7 +107,6 @@ describe("AuthService account lifecycle", () => {
     }
     expect(fakes.created.org?.name).toBe("new@example.com");
     expect(fakes.created.employee?.sysRole).toBe("sys_admin");
-    expect(fakes.created.workspace?.name).toBe("default");
     expect(result.org.name).toBe("new@example.com");
     expect(decodePayload(result.token)).toMatchObject({ a: "user", i: "corekg" });
   });

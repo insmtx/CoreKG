@@ -1,5 +1,3 @@
-import type { Id } from "@corekg/shared";
-import type { Workspace } from "../../domain/tenancy.js";
 import type { AuthRepository } from "./auth-repository.js";
 import type { IdentityRepository } from "./identity-repository.js";
 import type { LoginSettingRepository } from "./login-setting-repository.js";
@@ -11,7 +9,6 @@ export interface TransactionScope {
   organizations: OrganizationRepository;
   auth: AuthRepository;
   loginSettings: LoginSettingRepository;
-  workspaces: { createWorkspace(orgId: Id, name: string): Promise<Workspace> };
 }
 
 /** One business use case per transaction; opened by the application layer. */
