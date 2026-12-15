@@ -39,7 +39,7 @@ export interface GraphDirectory {
 }
 
 export type PublishOutcome =
-  | { status: "published"; targetType: "entity" | "relation"; targetId: Id; publicId: string }
+  | { status: "published"; targetType: PublishTarget; targetId: Id; publicId: string }
   | { status: "conflict"; existingPublicId: string }
   | { status: "unsupported"; reason: string };
 
@@ -52,13 +52,14 @@ export interface PublicationWriter {
     targetType: string;
     payload: Record<string, unknown>;
     confidence: number | null;
+    evidenceIds: Id[];
   }): Promise<PublishOutcome>;
   deprecate(input: {
     orgId: Id;
     spaceId: Id;
     targetType: string;
     targetId: Id;
-  }): Promise<void>;
+  }): Promise<{ targetPublicId: string } | undefined>;
 }
 
 export interface NewPublishRecord {

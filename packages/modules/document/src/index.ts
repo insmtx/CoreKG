@@ -49,6 +49,7 @@ export type {
   DocumentTreeNode,
   ListDocumentsFilter,
   ParseEnqueuer,
+  PipelineStarter,
   QaPairListFilter,
   QaPairRepository,
   ListGroupsInput,

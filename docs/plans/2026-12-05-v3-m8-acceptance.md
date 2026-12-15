@@ -305,7 +305,9 @@ git commit -m "docs(acceptance): record the M8 verification matrix"
 
 ## M8 验收报告（2026-12-05）
 
-**结论：** M8 自身交付项全部 PASS；外部条件 6 项 BLOCKED；M6 图谱产品前端与 M7 产品模块不在本分支，单列为未合入/未交付，不冒充通过。
+**结论（2026-12-05 验收时点）：** M8 自身交付项全部 PASS；外部条件 6 项 BLOCKED；M6 图谱产品前端与 M7 产品模块不在本分支，单列为未合入/未交付，不冒充通过。
+
+> **2026-12-15 核对更新：** M6 图谱产品已合入 main（PR #18 / merge commit `1cfaa04c9`，当前 HEAD `07f285ca5` 已包含），`graph` feature flag 为 `true`；§2/§6 中“未合入/flag=false”已过时。本次为静态核对与文档更新，**未重跑 M8 验收脚本、四项门禁或真实环境测试**；原 2026-12-05 验收证据仍只代表当时镜像/代码，图谱行级 ACL 等实现缺口见 `docs/design/V3_3.*` 与 baseline §12。
 
 **环境：** worktree `m1-foundation`；验收镜像 `v3.0.0-131-g04907e07b`，源码 `9ca8e65d8` + `435d1f8e0`；4 vCPU；podman 4.9 + podman-compose 1.6；PostgreSQL + pgvector 0.8.2；`make demo` 起栈，Web `8088`，demo PG 宿主端口 `5435`；测试库 `postgres://corekg:123456@127.0.0.1:5434/corekg_v3`。
 
@@ -340,7 +342,7 @@ git commit -m "docs(acceptance): record the M8 verification matrix"
 | **M3 索引与检索** | 仅 PG 向量+关键词；结果带版本与证据；软删搜不到；降级标记 | `@corekg/passage` 38、`@corekg/retrieval` 27 passed；验收 retrieval/evidence；100k `EXPLAIN` 命中 `idx_chunk_vectors_hnsw`（0.263 ms） | **PASS** |
 | **M4 问答与会话** | OpenAI 兼容流式；带出处；forest/direct/excel/agent 模式；历史可查；断连不落半条 | `@corekg/chat` 41、`@corekg/context` 20 passed；验收非流式+SSE；`graph`/`agent` 按裁决返回 501 | **PASS** |
 | **M5 前端迁移** | V2 路由全部注册；核心页面可用；未落地页面由开关隐藏 | `@corekg/web` 62 passed；M5 记录 `docs/plans/2026-12-04-v3-m5-frontend.md`；demo web `/healthz` | **PASS** |
-| **M6 图谱** | 实体/关系/事实/事件可写可审；发布校验；图查询权限过滤；GraphRAG；前端图谱页 | `@corekg/semantic` 70、`@corekg/extraction` 23、`@corekg/curation` 12、`@corekg/insgraph` 1 passed；验收 graph routing；集成测试证明抽取→发布→查询与跨组织不可见 | **后端 PASS**；产品前端/图谱容器 **BLOCKED**（`feat/v3-graph-product` 未合入，见 §6）；GraphRAG 未交付（M6 计划明确“不交付”） |
+| **M6 图谱** | 实体/关系/事实/事件可写可审；发布校验；图查询权限过滤；GraphRAG；前端图谱页 | `@corekg/semantic` 70、`@corekg/extraction` 23、`@corekg/curation` 12、`@corekg/insgraph` 1 passed；验收 graph routing；集成测试证明抽取→发布→查询与跨组织不可见 | 2026-12-05 时点：**后端 PASS**；产品前端/图谱容器 **BLOCKED**（未合入）；GraphRAG 未交付。2026-12-15 更新：M6 已合入 main（`1cfaa04c9`，`graph: true`），但本次未重跑 M8，且图查询行级 ACL/facts-events 审发等仍有缺口（见 baseline §12） |
 | **M7 接入与运营** | 21+ 工具；旧客户端无感；超限 429；产品模块闭环 | `@corekg/corekg` 19 passed（含 access e2e）；验收 MCP 26、OpenAI 兼容、旧信封、限流；`@corekg/gateway` 12、`@corekg/permission` 16 passed | **接入层 PASS**；agents/应用/订单/支付/公告/邀请按 M8 设计 §Ruling **不在本期范围** |
 | **M8 验收与部署** | 验收矩阵、compose 一键起、压测/权限负向、发布与回滚文档 | 本报告 §1–§5；`make demo`/`make up`/`make down` 可用；`deployment/ops/` 备份恢复脚本与 runbook | **PASS**（仓库登录/推送与降级演练 **BLOCKED**） |
 
@@ -388,11 +390,11 @@ pnpm build                                                                    ex
 
 `@corekg/web` 仅保留两条既有 `react-refresh` warning。测试期间修了一个真实缺陷：`gateway` 的 429 用例在 `inject()` 返回后立刻数 `api_call_logs`，而 `onResponse` 落库更晚，负载下偶发少一条；改为 `expect.poll`（提交 `435d1f8e0`）。
 
-### 6. 未合入 / 未交付（不冒充通过）
+### 6. 未合入 / 未交付（2026-12-05 时点；2026-12-15 更新见 M6 行）
 
 | 项 | 现状 | 下一步 |
 | --- | --- | --- |
-| M6 图谱产品前端与 `/v3/graphs` 容器 CRUD | `feat/v3-graph-product` 有 9 个提交（容器、节点/关系查询、审核发布、原生前端、G6 记录），与本分支无共同实现；本次栈只含 `semantic` 的图遍历、实体/关系/事实/事件与抽取/审核。`graph` feature flag 仍为 `false`。 | 合入该分支：`git merge feat/v3-graph-product`（约 30 处冲突，主要在同名迁移 `v3.1_0004/0005`、`curation`/`extraction` 与 `features.ts`），把 `graph` 置 `true`，按 `docs/plans/2026-12-04-v3-graph-product.md` G6 重跑 |
+| M6 图谱产品前端与 `/v3/graphs` 容器 CRUD | **已在 main 合入**（2026-12-15 核对）：PR #18 / merge commit `1cfaa04c9`，当前 HEAD `07f285ca5` 包含 `semantic`/`extraction`/`curation`、`backend/insgraph` 装配及 `frontend/web/src/v3/pages/graph/`；`frontend/web/src/config/features.ts` 中 `graph: true`。2026-12-05 M8 验收时点该分支尚未合入，本次未重跑 M8。 | 后续按 `docs/plans/2026-12-04-v3-graph-product.md` G6 在当前 main 重跑；并补齐 baseline §12 记录的缺口（图查询 `ReadFilter`/visibility 行级过滤、facts/events 审发、直接实体/关系路由 ACL 等） |
 | GraphRAG 问答 | M6 计划明确“不交付：GraphRAG”；`chat` 的 `graph` 模式按 M4 裁决返回 501，`agent` 同 | 另立 GraphRAG 设计；在此之前不把 `graph` 模式标为可用 |
 | M7 产品模块（agents/应用/studios/订单/支付/公告/邀请等） | M8 设计 §Ruling 明确“不做……另立设计”；前端开关默认关闭 | 另立产品模块计划；M8 只验收接入层 |
 

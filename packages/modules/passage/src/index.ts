@@ -46,3 +46,19 @@ export type {
   ReembedCandidate,
   StoredChunk,
 } from "./application/ports.js";
+export {
+  PASSAGE_INDEX_VERSION,
+  createIndexJobHandler,
+  createPassageIndexHandler,
+  passageIndexManifest,
+} from "./plugins/index-plugin.js";
+export type {
+  IndexJobHandlerDeps,
+  PassageIndexHandlerDeps,
+} from "./plugins/index-plugin.js";
+export {
+  PASSAGE_PUBLISH_VERSION,
+  createPassagePublishHandler,
+  passagePublishManifest,
+} from "./plugins/publish-plugin.js";
+export type { PassagePublishHandlerDeps } from "./plugins/publish-plugin.js";

@@ -12,6 +12,7 @@
 - `contributing/`：贡献规范；`migration-spec.md` 是迁移规则的唯一出处，`integration-tests.md` 是独立集成测试的唯一出处。
 - `plans/`：实施计划，按 `YYYY-MM-DD-<topic>.md` 命名；现行计划是 `2026-12-04-v3-implementation.md`。
 - `roadmap/`：能力与接口规划（目标态）。
+- `product/`：面向客户的产品宣讲与介绍文档，突出定位、价值与落地路径，不写实现细节。
 - `workflow/`：V2 工作流引擎历史文档，只读参考。
 - `troubleshooting/`：可复现的问题分析与结论。
 - `V2/`、`superpowers/`、`plans/2026-07-*`、`plans/2026-08-18-*`、`plans/2026-12-02-*`：历史文档，只读参考，不改写结论。

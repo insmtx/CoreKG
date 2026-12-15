@@ -233,5 +233,13 @@ export class PostgresPassageRepository implements PassageRepository {
     `.execute(this.db);
     return result.rows.map((row) => Number(row.id));
   }
+
+  async countPassages(versionId: number): Promise<number> {
+    const result = await sql<{ count: string }>`
+      select count(*) as count from passages
+      where document_version_id = ${versionId} and status = 'active'
+    `.execute(this.db);
+    return Number(result.rows[0]?.count ?? 0);
+  }
 }
 

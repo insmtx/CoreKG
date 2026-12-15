@@ -35,6 +35,7 @@ export interface ExtractionGraph {
 export interface GraphDirectory {
   find(orgId: Id, publicId: string): Promise<ExtractionGraph | undefined>;
   findById(id: Id): Promise<ExtractionGraph | undefined>;
+  findBySpace(orgId: Id, spaceId: Id): Promise<ExtractionGraph | undefined>;
 }
 
 export interface VocabularyProperty {
@@ -97,7 +98,7 @@ export interface NewRunInput {
   documentVersionId: Id;
   pipelineVersion: string;
   promptVersion: string;
-  createdBy: Id;
+  createdBy?: Id;
 }
 
 export interface RunPatch {
@@ -120,6 +121,11 @@ export interface ExtractionRepository {
     spaceId: Id;
     documentPublicIds: string[] | undefined;
   }): Promise<VersionTarget[]>;
+  findVersionTarget(input: {
+    orgId: Id;
+    spaceId: Id;
+    versionId: Id;
+  }): Promise<VersionTarget | undefined>;
   passagesForVersion(versionId: Id): Promise<PassageRecord[]>;
   evidenceIdsForPassages(input: {
     orgId: Id;

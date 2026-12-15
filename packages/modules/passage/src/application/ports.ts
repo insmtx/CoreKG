@@ -101,6 +101,7 @@ export interface PassageRepository {
   invalidateVersion(trx: Trx, versionId: number): Promise<number>;
   /** All non-invalid versions for a document, used when the document is deleted. */
   versionIdsForDocument(documentId: number): Promise<number[]>;
+  countPassages(versionId: number): Promise<number>;
 }
 
 export interface PassageServiceDeps {

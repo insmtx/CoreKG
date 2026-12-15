@@ -6,25 +6,52 @@ import {
   queryDate,
   queryLimit,
   queryString,
+  requireSpace,
   resolveSpace,
   type Authenticator,
+  type Authorizer,
   type SpaceDirectory,
 } from "./http.js";
 import { createFactBody } from "./schemas.js";
-import { factResponse } from "./serializers.js";
+import { factConflictResponse, factResponse } from "./serializers.js";
 
 export interface FactRouteDeps {
   facts: FactService;
   entities: EntityService;
   authenticator: Authenticator;
+  authorizer: Authorizer;
   spaces: SpaceDirectory;
 }
 
 export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
+  app.get("/v3/facts/conflicts", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const caller = deps.authenticator.principalOf(request);
+    const spacePublicId = queryString(request, "space_id");
+    if (spacePublicId === undefined) {
+      throw new AppError("invalid_argument", 400, "space_id is required");
+    }
+    const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
+    await requireSpace(deps.authorizer, caller, spaceId, "read");
+    const subjectPublicId = queryString(request, "subject_id");
+    const subjectId =
+      subjectPublicId === undefined
+        ? undefined
+        : (await deps.entities.get(caller.orgId, subjectPublicId)).id;
+    const limit = queryLimit(request);
+    const conflicts = await deps.facts.conflicts({
+      orgId: caller.orgId,
+      spaceId,
+      ...(subjectId === undefined ? {} : { subjectId }),
+      ...(limit === undefined ? {} : { limit }),
+    });
+    return { items: conflicts.map(factConflictResponse) };
+  });
+
   app.post("/v3/facts", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const body = parseBody(createFactBody, request.body);
     const caller = deps.authenticator.principalOf(request);
     const spaceId = await resolveSpace(deps.spaces, caller.orgId, body.space_id);
+    await requireSpace(deps.authorizer, caller, spaceId, "write");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const fact = await deps.facts.create({
       orgId: caller.orgId,
@@ -48,6 +75,7 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
       throw new AppError("invalid_argument", 400, "space_id is required");
     }
     const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
+    await requireSpace(deps.authorizer, caller, spaceId, "read");
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined

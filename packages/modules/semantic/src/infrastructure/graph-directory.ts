@@ -17,6 +17,7 @@ export interface GraphDirectoryEntry {
 export interface GraphDirectory {
   find(orgId: Id, publicId: string): Promise<GraphDirectoryEntry | undefined>;
   findById(id: Id): Promise<GraphDirectoryEntry | undefined>;
+  findBySpace(orgId: Id, spaceId: Id): Promise<GraphDirectoryEntry | undefined>;
 }
 
 interface GraphRow {
@@ -51,6 +52,10 @@ export function createGraphDirectory(db: Db): GraphDirectory {
     find: (orgId, publicId) =>
       query(sql`org_id = ${orgId} and public_id = ${publicId}`),
     findById: (id) => query(sql`id = ${id}`),
+    findBySpace: (orgId, spaceId) =>
+      query(
+        sql`org_id = ${orgId} and space_id = ${spaceId} and status <> 'archived'`,
+      ),
   };
 }
 

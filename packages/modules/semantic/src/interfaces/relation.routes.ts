@@ -6,8 +6,10 @@ import {
   queryDate,
   queryLimit,
   queryString,
+  requireSpace,
   resolveSpace,
   type Authenticator,
+  type Authorizer,
   type SpaceDirectory,
 } from "./http.js";
 import { createRelationBody } from "./schemas.js";
@@ -17,6 +19,7 @@ export interface RelationRouteDeps {
   relations: RelationService;
   entities: EntityService;
   authenticator: Authenticator;
+  authorizer: Authorizer;
   spaces: SpaceDirectory;
 }
 
@@ -25,6 +28,7 @@ export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps):
     const body = parseBody(createRelationBody, request.body);
     const caller = deps.authenticator.principalOf(request);
     const spaceId = await resolveSpace(deps.spaces, caller.orgId, body.space_id);
+    await requireSpace(deps.authorizer, caller, spaceId, "write");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const object = await deps.entities.get(caller.orgId, body.object_id);
     const relation = await deps.relations.create({
@@ -50,6 +54,7 @@ export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps):
       throw new AppError("invalid_argument", 400, "space_id is required");
     }
     const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
+    await requireSpace(deps.authorizer, caller, spaceId, "read");
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined

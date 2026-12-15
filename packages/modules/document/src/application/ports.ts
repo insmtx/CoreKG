@@ -113,6 +113,19 @@ export interface ParseEnqueuer {
   }): Promise<unknown>;
 }
 
+/** Implemented by the pipeline module; starts a run instead of enqueuing parse directly. */
+export interface PipelineStarter {
+  start(input: {
+    orgId: number;
+    spaceId: number;
+    documentId: number;
+    versionId: number;
+    mimeType: string;
+    fileName: string;
+    contentKind: "text" | "excel";
+  }): Promise<void>;
+}
+
 export interface ExcelVersionRef {
   documentId: number;
   documentVersionId: number;
@@ -150,6 +163,7 @@ export interface DocumentServiceDeps {
   storage: ObjectStoragePort;
   outbox: OutboxWriter;
   parseQueue: ParseEnqueuer;
+  pipelineStarter?: PipelineStarter;
   /** Present on deployments that accept Excel uploads; purge needs it to drop data tables. */
   excel?: ExcelTableRepository;
   now?: () => Date;

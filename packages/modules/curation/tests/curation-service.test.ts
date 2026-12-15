@@ -43,14 +43,17 @@ function build(candidateObj: ReviewCandidate, outcome: "published" | "conflict" 
     },
     listPublishRecords: async () => [],
   };
+  const published: Array<Parameters<PublicationWriter["publish"]>[0]> = [];
   const writer: PublicationWriter = {
-    publish: async () =>
-      outcome === "published"
+    publish: async (input) => {
+      published.push(input);
+      return outcome === "published"
         ? { status: "published", targetType: "entity", targetId: 10, publicId: "ent10" }
         : outcome === "conflict"
           ? { status: "conflict", existingPublicId: "ent9" }
-          : { status: "unsupported", reason: "entity_payload_invalid" },
-    deprecate: async () => {},
+          : { status: "unsupported", reason: "entity_payload_invalid" };
+    },
+    deprecate: async () => ({ targetPublicId: "ent9" }),
   };
   const service = new CurationService(
     store,
@@ -58,17 +61,18 @@ function build(candidateObj: ReviewCandidate, outcome: "published" | "conflict" 
     writer,
     repository,
   );
-  return { service, statuses, decisions, records };
+  return { service, statuses, decisions, records, published };
 }
 
 describe("CurationService.approve", () => {
   it("publishes the candidate and writes a publish record", async () => {
-    const { service, statuses, decisions, records } = build(candidate(), "published");
+    const { service, statuses, decisions, records, published } = build(candidate(), "published");
     const result = await service.approve(1, candidate(), 9, "ok");
     expect(result).toMatchObject({ decision: "approved", targetPublicId: "ent10" });
     expect(statuses).toEqual(["accepted"]);
     expect(decisions).toEqual(["approved"]);
     expect(records[0]).toMatchObject({ action: "publish", evidenceIds: [7], publishedBy: 9 });
+    expect(published[0]).toMatchObject({ evidenceIds: [7], targetType: "entity" });
   });
 
   it("marks conflicts without overwriting", async () => {
@@ -101,5 +105,20 @@ describe("CurationService.reject", () => {
     expect(result.decision).toBe("rejected");
     expect(statuses).toEqual(["rejected"]);
     expect(records).toHaveLength(0);
+  });
+
+  it("deprecates facts and records the target public id", async () => {
+    const { service, records } = build(candidate({ targetType: "fact" }), "published");
+    await service.deprecate(
+      1,
+      "graph-public",
+      { targetType: "fact", targetId: 10, reason: "superseded" },
+      9,
+    );
+    expect(records[0]).toMatchObject({
+      action: "deprecate",
+      targetType: "fact",
+      targetPublicId: "ent9",
+    });
   });
 });

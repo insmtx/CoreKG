@@ -4,8 +4,10 @@ import {
   parseBody,
   queryLimit,
   queryString,
+  requireSpace,
   resolveSpace,
   type Authenticator,
+  type Authorizer,
   type SpaceDirectory,
 } from "./http.js";
 import { createEntityBody } from "./schemas.js";
@@ -14,6 +16,7 @@ import { entityResponse } from "./serializers.js";
 export interface EntityRouteDeps {
   entities: EntityService;
   authenticator: Authenticator;
+  authorizer: Authorizer;
   spaces: SpaceDirectory;
 }
 
@@ -22,6 +25,7 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
     const body = parseBody(createEntityBody, request.body);
     const caller = deps.authenticator.principalOf(request);
     const spaceId = await resolveSpace(deps.spaces, caller.orgId, body.space_id);
+    await requireSpace(deps.authorizer, caller, spaceId, "write");
     const entity = await deps.entities.create({
       orgId: caller.orgId,
       spaceId,
@@ -42,6 +46,7 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
       throw new AppError("invalid_argument", 400, "space_id is required");
     }
     const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
+    await requireSpace(deps.authorizer, caller, spaceId, "read");
     const q = queryString(request, "q");
     const cursor = queryString(request, "cursor");
     const limit = queryLimit(request);

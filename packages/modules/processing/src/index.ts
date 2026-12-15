@@ -36,3 +36,10 @@ export type {
 } from "./application/ports.js";
 export { parseWorkbook, parseXlsx } from "./infrastructure/excel-parser.js";
 export { parseCsv } from "./infrastructure/csv-parser.js";
+export {
+  PARSER_ROUTER_VERSION,
+  createParserRouterHandler,
+  parserRouterManifest,
+} from "./plugins/parser-router-plugin.js";
+export type { ParserRouterHandlerDeps } from "./plugins/parser-router-plugin.js";
+export type { ParsePipelineMeta } from "./application/parse-service.js";

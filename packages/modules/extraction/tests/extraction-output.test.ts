@@ -114,3 +114,85 @@ describe("buildExtractionMessages", () => {
     expect(messages[1]?.content).toContain("Alice works at Acme");
   });
 });
+
+describe("parseExtractionOutput facts and events", () => {
+  it("parses fact and event candidates with subject class tags", () => {
+    const result = parseExtractionOutput({
+      vocabulary,
+      content: JSON.stringify({
+        entities: [{ name: "Alice", class: "Person" }],
+        relations: [],
+        facts: [
+          {
+            subject: "Alice",
+            predicate: "age",
+            value: { type: "number", value: 30 },
+            valid_from: "2026-01-01T00:00:00Z",
+            confidence: 0.9,
+          },
+        ],
+        events: [
+          {
+            event_type: "joined",
+            subject: "Alice",
+            occurred_at: "2026-02-01T00:00:00Z",
+            properties: { team: "core" },
+          },
+        ],
+      }),
+    });
+
+    expect(result.failures).toEqual([]);
+    expect(result.candidates.map((item) => item.targetType)).toEqual([
+      "entity",
+      "fact",
+      "event",
+    ]);
+    expect(result.candidates[1]?.payload).toMatchObject({
+      subject_name: "Alice",
+      subject_tag_id: 1,
+      predicate: "age",
+      value: { type: "number", value: 30 },
+      valid_from: "2026-01-01T00:00:00Z",
+    });
+    expect(result.candidates[2]?.payload).toMatchObject({
+      subject_name: "Alice",
+      subject_tag_id: 1,
+      event_type: "joined",
+      occurred_at: "2026-02-01T00:00:00Z",
+      properties: { team: "core" },
+    });
+  });
+
+  it("keeps unknown subject names unlinked and rejects malformed facts", () => {
+    const unlinked = parseExtractionOutput({
+      vocabulary,
+      content: JSON.stringify({
+        entities: [],
+        relations: [],
+        facts: [
+          {
+            subject: "Ghost",
+            predicate: "age",
+            value: { type: "number", value: 1 },
+          },
+        ],
+      }),
+    });
+    expect(unlinked.candidates[0]?.payload).toMatchObject({
+      subject_name: "Ghost",
+      subject_tag_id: null,
+    });
+
+    const malformed = parseExtractionOutput({
+      vocabulary,
+      content: JSON.stringify({
+        entities: [],
+        relations: [],
+        facts: [{ subject: "Ghost", predicate: "1bad", value: { type: "string", value: "x" } }],
+      }),
+    });
+    expect(malformed.candidates).toEqual([]);
+    expect(malformed.failures[0]).toContain("output schema mismatch");
+  });
+});

@@ -28,7 +28,9 @@ if (existsSync(migrationsDir)) {
 const components = createWorkerComponents(db);
 components.start();
 const handlers = components.handlers;
-const queues = (process.env.JOB_QUEUES ?? "default")
+// `parse` is claimed by the Python pipeline via the internal parse API; the TS
+// worker owns excel parsing, indexing and the other queues.
+const queues = (process.env.JOB_QUEUES ?? "parse_excel,source_sync,index,extract")
   .split(",")
   .map((queue) => queue.trim())
   .filter(Boolean);

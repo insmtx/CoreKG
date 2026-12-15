@@ -25,7 +25,8 @@
     "@corekg/tenancy": "workspace:*",
     "@corekg/retrieval": "workspace:*",
     "@corekg/chat": "workspace:*",
-    "@corekg/sdk": "workspace:*"
+    "@corekg/sdk": "workspace:*",
+    "@corekg/pipeline": "workspace:*"
   },
   "devDependencies": {
     "kysely": "^0.29.9",

@@ -39,7 +39,30 @@ export interface RelationPayload {
   properties: Record<string, unknown>;
 }
 
-export type CandidatePayload = EntityPayload | RelationPayload;
+export type FactCandidateValue =
+  | { type: "string"; value: string }
+  | { type: "number"; value: number }
+  | { type: "time"; value: string }
+  | { type: "bool"; value: boolean };
+
+export interface FactPayload {
+  subject_name: string;
+  subject_tag_id: Id | null;
+  predicate: string;
+  value: FactCandidateValue;
+  valid_from?: string;
+  valid_to?: string | null;
+}
+
+export interface EventPayload {
+  subject_name: string;
+  subject_tag_id: Id | null;
+  event_type: string;
+  occurred_at: string;
+  properties: Record<string, unknown>;
+}
+
+export type CandidatePayload = EntityPayload | RelationPayload | FactPayload | EventPayload;
 
 export interface Candidate {
   id: Id;

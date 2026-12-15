@@ -1,0 +1,126 @@
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb, destroyDb, runMigrations, withTransaction, type Db } from "@corekg/framework";
+import { PostgresPipelineRepository } from "../src/infrastructure/postgres-pipeline.repository.js";
+
+const url = process.env.TEST_DATABASE_URL;
+const schema = `pipeline_repo_${randomBytes(4).toString("hex")}`;
+const repoRoot = join(import.meta.dirname, "../../../..");
+const pid = (): string => randomBytes(6).toString("hex");
+
+describe.skipIf(!url)("postgres pipeline repository", () => {
+  let db: Db;
+  let repo: PostgresPipelineRepository;
+  let orgId: number;
+  let spaceId: number;
+
+  beforeAll(async () => {
+    const admin = createDb(url as string);
+    await sql`create schema ${sql.id(schema)}`.execute(admin);
+    await destroyDb(admin);
+    const scoped = new URL(url as string);
+    scoped.searchParams.set("options", `-c search_path=${schema}`);
+    db = createDb(scoped.toString());
+    await runMigrations(db, join(repoRoot, "database/migrations"));
+    const org = await sql<{ id: string }>`
+      insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
+    `.execute(db);
+    orgId = Number(org.rows[0]!.id);
+    const workspace = await sql<{ id: string }>`
+      insert into knowledge_workspaces (public_id, org_id, name)
+      values (${pid()}, ${orgId}, 'Main') returning id
+    `.execute(db);
+    const space = await sql<{ id: string }>`
+      insert into knowledge_spaces (public_id, org_id, workspace_id, name)
+      values (${pid()}, ${orgId}, ${Number(workspace.rows[0]!.id)}, 'Team') returning id
+    `.execute(db);
+    spaceId = Number(space.rows[0]!.id);
+    repo = new PostgresPipelineRepository(db);
+  });
+
+  afterAll(async () => {
+    if (db !== undefined) {
+      await destroyDb(db);
+    }
+    const admin = createDb(url as string);
+    await sql`drop schema ${sql.id(schema)} cascade`.execute(admin);
+    await destroyDb(admin);
+  });
+
+  it("inserts profiles, finds default, and orders steps", async () => {
+    const profile = await withTransaction(db, (trx) =>
+      repo.insertProfile(trx, {
+        publicId: pid(),
+        orgId,
+        spaceId,
+        name: "default",
+        version: 1,
+        contentKind: "text",
+        stages: [
+          { kind: "parser", plugin: "parser-router@1.0.0", config: {} },
+          { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
+        ],
+        isDefault: true,
+        createdBy: 0,
+      }),
+    );
+    expect((await repo.findDefaultProfile(spaceId, "text"))?.id).toBe(profile.id);
+    expect((await repo.listProfiles(spaceId)).map((p) => p.id)).toEqual([profile.id]);
+
+    const document = await sql<{ id: string }>`
+      insert into documents (public_id, org_id, space_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${spaceId}, 'a.txt', 'text/plain') returning id
+    `.execute(db);
+    const version = await sql<{ id: string }>`
+      insert into document_versions (
+        public_id, org_id, space_id, document_id, version_no, content_hash,
+        mime_type, storage_uri
+      ) values (
+        ${pid()}, ${orgId}, ${spaceId}, ${Number(document.rows[0]!.id)}, 1,
+        ${pid()}, 'text/plain', 'file:///tmp/a.txt'
+      ) returning id
+    `.execute(db);
+    const documentVersionId = Number(version.rows[0]!.id);
+    const run = await withTransaction(db, (trx) =>
+      repo.createRun(trx, {
+        publicId: pid(),
+        orgId,
+        spaceId,
+        documentId: Number(document.rows[0]!.id),
+        documentVersionId,
+        profileId: profile.id,
+        profileVersion: profile.version,
+      }),
+    );
+    const again = await withTransaction(db, (trx) =>
+      repo.createRun(trx, {
+        publicId: pid(),
+        orgId,
+        spaceId,
+        documentId: Number(document.rows[0]!.id),
+        documentVersionId,
+        profileId: profile.id,
+        profileVersion: profile.version,
+      }),
+    );
+    expect(again.id).toBe(run.id);
+
+    const steps = await withTransaction(db, (trx) =>
+      repo.createSteps(trx, run.id, [
+        { kind: "parser", plugin: "parser-router@1.0.0", config: {} },
+        { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
+      ]),
+    );
+    expect(steps.map((s) => s.stepNo)).toEqual([1, 2]);
+    expect((await repo.findSteps(run.id)).map((s) => s.stepNo)).toEqual([1, 2]);
+
+    await withTransaction(db, (trx) =>
+      repo.markStepCompleted(trx, steps[0]!.id, { ir_uri: "file:///ir.json" }),
+    );
+    const updated = (await repo.findSteps(run.id))[0]!;
+    expect(updated.status).toBe("succeeded");
+    expect(updated.output).toEqual({ ir_uri: "file:///ir.json" });
+  });
+});

@@ -7,6 +7,28 @@
 
 > **For agentic workers:** 按任务顺序执行，每个任务先写测试再写实现。提交前跑该任务列出的命令；全部任务完成后跑 `pnpm lint && pnpm typecheck && pnpm test && pnpm build`。
 
+## 实施核对状态（2026-12-15，基于 main `07f285ca5`）
+
+> 本计划保留 2026-12-04 原始任务清单；下方为对照当前代码的静态核对结果，未运行测试/集成验收。完整差异见各 `docs/design/V3_3.*` 的“当前实现状态”。
+
+| 任务 | 状态 | 实际落地 | 与计划的偏差 / 后置 |
+| --- | --- | --- | --- |
+| 1 跨服务鉴权 | 部分完成 | `createTenancyAuthenticator` 支持 JWT + API Key，`insgraph` 复用 tenancy | `backend/insgraph/src/modules.ts` 还注册了完整 `createTenancyModule`，因此会暴露 tenancy 登录/成员路由，未满足“只装配 authenticator、不暴露登录路由”判据 |
+| 2 权限读条件下推 | 部分完成 | `permission` 有 `createPostgresReadFilter` | 未见 semantic 实体/关系/事实/事件/图查询仓储调用 `ReadFilter`；`visibility=restricted` 行级过滤未实现 |
+| 3 空间目录 | 完成 | `SpaceDirectory.resolve` 按 org + public_id，跨 org 404 | — |
+| 4 迁移 `v3.1_0001` | 完成并演进 | 本体/实体/别名/关系/事实/事件表与最小平台本体；后续新增 `v3.1_0002`–`0005` | 本体 Tag/Edge 按 baseline §11 不补 `public_id`，版本按 §11 就地 bump |
+| 5 semantic 骨架 | 完成 | `@corekg/semantic` 领域/应用/基础设施/接口分层 | — |
+| 6 实体/关系/事实/事件 | 部分完成 | CRUD 服务与路由、归一化/合并解析/关系类型校验、space ACL；facts/events 经 curation 审核发布/撤销 | 直接创建仍落 `proposed`，无 `PATCH`/`DELETE` 路由；列表尚未接入 `ReadFilter`/`visibility=restricted` 行级过滤 |
+| 7 本体校验 | 部分完成 | `OntologyService` 校验 entity/relation/fact，平台最小本体与图谱 Tag/Edge 服务 | 无 `/v3/ontologies*` 通用路由、`/validate`、`/publish`；校验器已内部使用 |
+| 8 消歧 | 部分完成 | 候选表/合并/拒绝/拆分/只追加审计；`/v3/resolutions/*`、`/v3/entities/:id/split`；直接路由已补 space ACL | 仅 `exact_name` blocking 的 `generate` 且无路由；无 7 级级联、自动合并、后台重指向 |
+| 9 发布审核 | 部分完成 | `review_tasks`/`publish_records`、人工 approve/reject、批量发布、撤销、发布记录；entity/relation/fact/event 四类发布/撤销、facts 冲突检测、`evidence_links` 绑定；图谱作用域路由 | 全部人工无置信度策略/manager 自审限制；无 `fact.deprecated` 事件 |
+| 10 图查询端口 | 部分完成 | `GraphQueryService` + PG 递归 CTE；`/v3/graphs/:id/{nodes,relations,query}` 与节点详情/邻居；depth≤3、limit≤500、as_of 过滤 relations | 仓储 SQL 未接 `ReadFilter`/`visibility=restricted`；无 `statement_timeout`；响应 `{nodes,edges}` 无 `truncated`/`trace_id`；超 limit 返回 400 |
+| 11 insgraph 路由与装配 | 完成（有偏差） | 装配 gateway/tenancy/permission/semantic/extraction/curation；图谱/事实接口与 corekg 分离 | 路由前缀按图谱改为 `/v3/graphs/:id/...`，无 `/v3/graph/query`；insgraph 暴露完整 tenancy 路由；通用本体路由缺失 |
+| 12 抽取批次与候选 | 部分完成 | `extraction_runs`/`candidates`、`ExtractionService`/runner、`passage.created` 自动触发与显式补抽、job `graph.extract`、Zod 严格校验、证据补写、幂等重跑、entity/relation/fact/event 四类候选 | 无 `/v3/extractions/{id}/retry`、无 prompt/model 入参、无 `max_input_chars`/`budget_exceeded` 中止逻辑；路由为 `/v3/graphs/:id/extractions` 与只读 `/v3/extractions/:id[/candidates]` |
+| 13 worker 消费者 | 完成 | TS worker 注册 `graph.extract`（queue `extract`）并执行 runner；注册 `passage.created` 的 extraction 消费者，按事件 org/space 定位非归档图谱、幂等建 run 并入队，跨 space/无图谱忽略 | 事件消费者复用 outbox inbox 幂等，失败按 outbox 重试/dead letter |
+| 14 契约/SDK/MCP | 完成（有偏差） | contracts `graph/fact/entity`、SDK `CoreKgClient` + `queryGraph`/`listFacts`/`listEntities`/`getEvidence`/`retrieve`/`resolveContext`/`createMcpTools`；MCP 26 工具含 5 个新工具 | `query_graph` 参数为 `{graph,start,...}` 走 `/v3/graphs/{id}/query`；`listEntities` 仅 SDK；响应无 `trace_id` |
+| 15 端到端验收 | 部分完成 | M6 G6 记录（2026-12-05）用假模型跑通纯文本/扫描件单文档闭环与权限负向；facts/events 审发与自动抽取已有单测/集成测试 | 未覆盖自动发布、restricted 行级 ACL；M6 浏览器/端到端本轮未重跑；知识库插件化 pipeline 已按 Plan 1 落地 |
+
 ## 一、范围与前置
 
 本计划只做知识图谱。以下能力不属于本计划，按现行计划在其他条目落地：
@@ -83,6 +105,8 @@ export function useTestDb(): () => Db {
 
 ### 任务 1 跨服务鉴权
 
+> **2026-12-15 核对**：`createTenancyAuthenticator` 已复用；但 `insgraph` 当前还注册了 `createTenancyModule`，会暴露登录/成员路由，与本任务“只装配 authenticator”判据不符。
+
 **目标**：`insgraph` 复用 `tenancy` 已有的 JWT / API Key 鉴权，不复制第二份校验逻辑，也不暴露 tenancy 的登录与成员路由。
 
 **依赖**：第 3.1 条（`AuthService.authenticate` 已实现）。
@@ -129,12 +153,14 @@ export function createTenancyAuthenticator(db: Db, deps?: TenancyModuleDeps): Au
 
 **完成判据**
 
-- [ ] `backend/insgraph` 只装配 `createTenancyAuthenticator` 时，`/v3/auth/login/*`、`/v3/members` 等路由不存在。
-- [ ] `corekg` 现有鉴权测试仍通过。
+- [ ] `backend/insgraph` 只装配 `createTenancyAuthenticator` 时，`/v3/auth/login/*`、`/v3/members` 等路由不存在（当前不满足：装配了完整 `createTenancyModule`）。
+- [ ] `corekg` 现有鉴权测试仍通过（本轮未重跑，不能据此判通过）。
 
 ---
 
 ### 任务 2 权限读条件下推
+
+> **2026-12-15 核对**：`permission` 的 `createPostgresReadFilter` 已存在；semantic 的实体/关系/事实/事件/图查询仓储尚未接入它。
 
 **目标**：给 `semantic` 一个可复用的 SQL 读条件，避免在图查询里重写 ACL 规则。
 
@@ -185,7 +211,7 @@ export function createPostgresReadFilter(): ReadFilter;
 
 **完成判据**
 
-- [ ] 同一条件被文档、Passage、实体、事实复用，没有第二份 ACL 规则。
+- [ ] 同一条件被文档、Passage、实体、事实复用，没有第二份 ACL 规则（`ReadFilter` 已实现但 semantic 查询未接入）。
 
 ---
 
@@ -219,8 +245,8 @@ export function createSpaceDirectory(db: Db): SpaceDirectory;
 
 **完成判据**
 
-- [ ] 别的 org 的 space public_id → 404。
-- [ ] 输入顺序保持，供查询日志对照。
+- [x] 别的 org 的 space public_id → 404。
+- [x] 输入顺序保持，供查询日志对照。
 
 ---
 
@@ -496,8 +522,8 @@ LEFT JOIN ontology_classes t ON t.ontology_id = o.id AND t.name = v.object_class
 
 **完成判据**
 
-- [ ] 迁移脚本只含 forward-only DDL，不含 `DROP` / `ALTER TYPE` / `RENAME`。
-- [ ] 所有对外表都有 `public_id` 唯一索引与 `(space_id, status)` 索引。
+- [x] 迁移脚本只含 forward-only DDL，不含 `DROP` / `ALTER TYPE` / `RENAME`。
+- [x] 所有对外表都有 `public_id` 唯一索引与 `(space_id, status)` 索引（本体 Tag/Edge 按 baseline §11 例外）。
 
 ---
 
@@ -590,8 +616,8 @@ export function intervalsOverlap(
 
 **完成判据**
 
-- [ ] `pnpm --filter @corekg/semantic typecheck` 通过。
-- [ ] 领域层没有任何 `framework` / `kysely` / `fastify` import。
+- [ ] `pnpm --filter @corekg/semantic typecheck` 通过（本轮未重跑，不能据此判通过）。
+- [x] 领域层没有任何 `framework` / `kysely` / `fastify` import。
 
 ---
 
@@ -691,12 +717,14 @@ export interface PublishTargets {
 
 **完成判据**
 
-- [ ] 写入路径没有第二条直接 SQL 入口；所有写都过 application 服务。
-- [ ] 响应不含内部自增主键。
+- [x] 写入路径没有第二条直接 SQL 入口；所有写都过 application 服务。
+- [x] 响应不含内部自增主键。
 
 ---
 
 ### 任务 7 本体校验
+
+> **2026-12-15 核对**：校验服务已落地并被实体/关系服务调用；`/v3/ontologies*` 通用路由与 `/validate`、`/publish` 未实现，本体维护改为图谱作用域 tags/edges 路由，版本按 baseline §11 就地 bump。
 
 **目标**：实体/关系/事实在发布前按本体校验，未命中进入审核而不是静默写入。
 
@@ -746,12 +774,14 @@ export interface ValidationResult {
 
 **完成判据**
 
-- [ ] 每类校验至少一个正例与一个负例。
-- [ ] 平台本体不需要 `org_id` 也能被所有组织引用。
+- [ ] 每类校验至少一个正例与一个负例（本轮未核对测试覆盖/未重跑）。
+- [x] 平台本体不需要 `org_id` 也能被所有组织引用。
 
 ---
 
 ### 任务 8 消歧（3.5）
+
+> **2026-12-15 核对**：候选/合并/拒绝/拆分与审计已落地；`generate` 只有 `exact_name` blocking 且未暴露路由，无级联匹配与自动合并。
 
 **目标**：候选对生成、人工合并/拒绝、拆分与只追加审计。
 
@@ -850,12 +880,14 @@ export class ResolutionService {
 
 **完成判据**
 
-- [ ] 自动合并只发生在一个精确匹配分支。
-- [ ] 合并/拆分审计只追加，不更新既有行。
+- [ ] 自动合并只发生在一个精确匹配分支（当前无自动合并路径，仅人工确认）。
+- [x] 合并/拆分审计只追加，不更新既有行。
 
 ---
 
 ### 任务 9 发布与审核（3.6）
+
+> **2026-12-15 核对**：已落地 entity/relation/fact/event 人工审核、批量发布、撤销与发布记录，facts 冲突检测与 evidence_links 绑定已补齐；仍无自动发布策略、manager/禁自审与 `fact.deprecated` 事件。
 
 **目标**：四类对象共用一套状态机、审核队列与发布记录；冲突不自动覆盖。
 
@@ -971,12 +1003,14 @@ export class ReviewService {
 
 **完成判据**
 
-- [ ] 正式图谱中不存在 `proposed` 对象。
-- [ ] 四类对象都能发布与撤销。
+- [ ] 正式图谱中不存在 `proposed` 对象（图查询只读 published；但 `/v3/entities` 与 `/v3/relations` 创建默认落 `proposed` 且无发布路径）。
+- [ ] 四类对象都能发布与撤销（当前仅 entity/relation）。
 
 ---
 
 ### 任务 10 图查询端口与递归 CTE（3.7）
+
+> **2026-12-15 核对**：PG 递归 CTE 查询与 depth/limit/as_of 已实现；SQL 未接 `ReadFilter`/`visibility=restricted`，无 `statement_timeout`，响应为 `{nodes,edges}`。
 
 **目标**：v1 不依赖 AGE / Nebula，直接在 PG 上做带权限的邻域与多跳查询。
 
@@ -1086,12 +1120,14 @@ SELECT DISTINCT entity_id FROM walk LIMIT $limit + 1;
 
 **完成判据**
 
-- [ ] 不装 AGE / Nebula / Neo4j，查询与权限过滤完全可用。
-- [ ] 只替换 `GraphQueryPort` 实现即可切换后端，路由与模块代码不改。
+- [ ] 不装 AGE / Nebula / Neo4j，查询与权限过滤完全可用（查询可用，行级 ReadFilter/restricted 未实现）。
+- [x] 只替换 `GraphQueryPort` 实现即可切换后端，路由与模块代码不改。
 
 ---
 
 ### 任务 11 `insgraph` 路由与装配
+
+> **2026-12-15 核对**：`modules.ts` 实际装配 `gateway, tenancy, permission, semantic, extraction, curation`；接口路径以 3.0/3.x 当前实现状态为准，不再有 `/v3/graph/query`。
 
 **目标**：让 `insgraph` 独立对外提供图谱/事实接口，`corekg` 不再保留占位。
 
@@ -1170,12 +1206,14 @@ export interface GraphQueryResponse {
 
 **完成判据**
 
-- [ ] 两个服务共用 `/v3` 前缀，路由不重叠。
-- [ ] `pnpm --filter @corekg/insgraph typecheck` 通过。
+- [ ] 两个服务共用 `/v3` 前缀，路由不重叠（图谱接口在 insgraph；但 insgraph 另挂了完整 tenancy 路由，需确认网关边界）。
+- [ ] `pnpm --filter @corekg/insgraph typecheck` 通过（本轮未重跑，不能据此判通过）。
 
 ---
 
 ### 任务 12 抽取批次与候选（3.4）
+
+> **2026-12-15 核对**：已落地 `passage.created` 自动触发与图谱显式补抽、entity/relation/fact/event 四类候选、严格 Zod、证据补写与幂等重跑；无 retry、无 `max_input_chars`/`budget_exceeded` 中止逻辑。
 
 **目标**：一轮抽取产出 entity/relation/fact/event 四类候选，附证据，不直接写正式图谱。
 
@@ -1314,13 +1352,15 @@ export class ExtractionService {
 
 **完成判据**
 
-- [ ] `createExtractionModule` 已在 `insgraph` 注册，`/v3/extractions` 可用。
-- [ ] 没有从抽取直接写 `entities` / `relations` / `facts` 的路径。
-- [ ] 每条候选至少一个 `evidence_id`；为空直接失败。
+- [x] `createExtractionModule` 已在 `insgraph` 注册，图谱抽取与查询路由可用（触发为 `/v3/graphs/:id/extractions`）。
+- [x] 没有从抽取直接写 `entities` / `relations` / `facts` 的路径。
+- [x] 每条候选至少一个 `evidence_id`；为空直接失败（runner 会补写 Passage 证据）。
 
 ---
 
 ### 任务 13 抽取 worker 消费者
+
+> **2026-12-15 核对**：TS worker 消费 `graph.extract` job，并注册 `passage.created` 事件消费者（`packages/modules/extraction/src/application/consumers.ts`，注册名为 `extraction`）：按事件 `org_id/space_id` 定位非归档图谱，仅对当前 parsed 版本幂等建 run 并入队；非图谱 space/跨 space 版本忽略；显式触发保留补抽。
 
 **目标**：`passage.created` 触发抽取，失败重试与幂等由 jobs/outbox 保证。
 
@@ -1354,12 +1394,14 @@ export const PassageCreatedConsumer: EventConsumer = {
 
 **完成判据**
 
-- [ ] 不启 `insgraph` 也能消费事件并入队。
-- [ ] 消费位点不因单条失败停住。
+- [x] 不启 `insgraph` 也能消费事件并入队（TS worker 的 `passage.created` 消费者完成，单测与真实 PG 集成测试覆盖幂等与跨 space 隔离）。
+- [x] 消费位点不因单条失败停住（outbox publisher 按事件/消费者记录 inbox 并重试，超限进 dead letter；job 由 TS worker 重试）。
 
 ---
 
 ### 任务 14 契约、SDK 与 MCP（4.2）
+
+> **2026-12-15 核对**：契约/SDK/MCP 已落地；`query_graph` 参数与路径按图谱容器调整，`listEntities` 仅 SDK 导出。
 
 **目标**：图谱与事实工具进 MCP/SDK，地址指向 `insgraph`；不复制 DTO。
 
@@ -1395,12 +1437,14 @@ export const PassageCreatedConsumer: EventConsumer = {
 
 **完成判据**
 
-- [ ] 没有第二套图谱 DTO。
-- [ ] MCP 工具不直连数据库。
+- [x] 没有第二套图谱 DTO（图谱契约在 `packages/contracts/src/api`）。
+- [x] MCP 工具不直连数据库。
 
 ---
 
 ### 任务 15 端到端验收
+
+> **2026-12-15 核对**：M6 G6 已跑通 entity/relation 闭环与扫描件；四类候选、自动抽取、facts/events 审发已有单测/PG 集成测试；自动发布与 restricted ACL 未覆盖，本轮 M6 端到端未重跑。
 
 **目标**：证明“抽取 → 审核 → 发布 → 带权限与时间的图查询”闭环成立。
 
@@ -1431,9 +1475,9 @@ TEST_DATABASE_URL=postgres://corekg:123456@localhost:5433/corekg_v3 pnpm test
 
 **完成判据**
 
-- [ ] 四项门禁全绿，且集成测试在真实 PG 16 上通过。
-- [ ] 负向测试覆盖：无授权、显式 deny、跨空间、Key 越 scope、跨 org public_id。
-- [ ] 文档 `docs/design/V3_3.*` 与实际字段、接口、状态名一致。
+- [ ] 四项门禁全绿，且集成测试在真实 PG 16 上通过（本轮仅文档核对，未重跑）。
+- [ ] 负向测试覆盖：无授权、显式 deny、跨空间、Key 越 scope、跨 org public_id（权限/读过滤存在测试，但尚未覆盖图查询行级 restricted/deny）。
+- [x] 文档 `docs/design/V3_3.*` 与实际字段、接口、状态名一致（2026-12-15 已补当前实现状态与偏差）。
 
 ## 五、验收矩阵
 

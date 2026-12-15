@@ -48,6 +48,7 @@ export class PassageService {
   async buildVersion(input: {
     versionId: number;
     actorId?: number;
+    publish?: boolean;
   }): Promise<BuildResult> {
     const version = await this.deps.repository.findVersionContext(input.versionId);
     if (version === undefined) {
@@ -99,22 +100,10 @@ export class PassageService {
         versionId: version.versionId,
         status: "indexed",
       });
-      const switched = await this.deps.documents.switchCurrentVersion({
-        orgId: version.orgId,
-        spaceId: version.spaceId,
-        actorId: input.actorId ?? 0,
-        documentId: version.documentId,
-        versionId: version.versionId,
-        embeddingProfileId: profileId,
-      });
-      if (switched.previousVersionId !== null) {
-        await this.invalidateVersion({ versionId: switched.previousVersionId });
-      }
       await this.writeEvidence(version, saved.passageIds, passages);
-      await this.emit(version, "passage.created", {
-        document_version_id: String(version.versionId),
-        passage_count: passages.length,
-      });
+      if (input.publish !== false) {
+        await this.publishBuilt(version, input.actorId ?? 0, profileId, passages.length);
+      }
       indexed = true;
       return {
         passageCount: passages.length,
@@ -128,6 +117,62 @@ export class PassageService {
         await this.fail(version.versionId, messageOf(error));
       }
       throw error;
+    }
+  }
+
+  /**
+   * Publishes a built version: switches the document's current version,
+   * invalidates the previous one and emits `passage.created` for text versions.
+   * Excel versions only switch the current version.
+   */
+  async publishVersion(input: { versionId: number; actorId?: number }): Promise<void> {
+    const version = await this.deps.repository.findVersionContext(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    if (version.versionStatus !== "active") {
+      return;
+    }
+    if (version.contentKind === "excel") {
+      if (version.parseStatus !== "parsed") {
+        return;
+      }
+      await this.deps.documents.setIndexStatus({
+        versionId: version.versionId,
+        status: "indexed",
+      });
+      await this.publishBuilt(version, input.actorId ?? 0, null);
+      return;
+    }
+    if (version.parseStatus !== "parsed") {
+      return;
+    }
+    const passageCount = await this.deps.repository.countPassages(version.versionId);
+    await this.publishBuilt(version, input.actorId ?? 0, null, passageCount);
+  }
+
+  private async publishBuilt(
+    version: PassageVersionContext,
+    actorId: number,
+    embeddingProfileId: number | null,
+    passageCount?: number,
+  ): Promise<void> {
+    const switched = await this.deps.documents.switchCurrentVersion({
+      orgId: version.orgId,
+      spaceId: version.spaceId,
+      actorId,
+      documentId: version.documentId,
+      versionId: version.versionId,
+      embeddingProfileId,
+    });
+    if (switched.previousVersionId !== null) {
+      await this.invalidateVersion({ versionId: switched.previousVersionId });
+    }
+    if (version.contentKind === "text") {
+      await this.emit(version, "passage.created", {
+        document_version_id: String(version.versionId),
+        passage_count: passageCount ?? 0,
+      });
     }
   }
 

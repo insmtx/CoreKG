@@ -89,7 +89,7 @@ export class PostgresExtractionRepository implements ExtractionRepository {
       values (
         ${createId()}, ${input.orgId}, ${input.spaceId}, ${input.graphId},
         ${input.documentId}, ${input.documentVersionId}, ${input.pipelineVersion},
-        ${input.promptVersion}, ${input.createdBy}
+        ${input.promptVersion}, ${input.createdBy ?? null}
       )
       on conflict (document_version_id, pipeline_version, prompt_version) do nothing
       returning ${RUN_SELECT}
@@ -169,6 +169,44 @@ export class PostgresExtractionRepository implements ExtractionRepository {
       versionId: Number(row.version_id),
       versionPublicId: row.version_public_id,
     }));
+  }
+
+  async findVersionTarget(input: {
+    orgId: Id;
+    spaceId: Id;
+    versionId: Id;
+  }): Promise<VersionTarget | undefined> {
+    const result = await sql<{
+      document_id: string;
+      document_public_id: string;
+      version_id: string;
+      version_public_id: string;
+    }>`
+      select d.id as document_id, d.public_id as document_public_id,
+             dv.id as version_id, dv.public_id as version_public_id
+      from document_versions dv
+      join documents d on d.id = dv.document_id
+      where dv.id = ${input.versionId}
+        and d.org_id = ${input.orgId}
+        and d.space_id = ${input.spaceId}
+        and dv.org_id = ${input.orgId}
+        and dv.space_id = ${input.spaceId}
+        and d.status = 'active'
+        and d.deleted_at is null
+        and d.current_version_id = dv.id
+        and dv.parse_status = 'parsed'
+        and dv.status = 'active'
+      limit 1
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          documentId: Number(row.document_id),
+          documentPublicId: row.document_public_id,
+          versionId: Number(row.version_id),
+          versionPublicId: row.version_public_id,
+        };
   }
 
   async passagesForVersion(versionId: Id): Promise<PassageRecord[]> {

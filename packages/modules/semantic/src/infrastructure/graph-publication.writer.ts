@@ -2,6 +2,7 @@ import { sql } from "kysely";
 import { createId, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { normalizeEntityName } from "../domain/entity.js";
+import { formatFactValue, type FactValue } from "../domain/fact.js";
 
 export interface PublishCandidateInput {
   orgId: Id;
@@ -10,37 +11,86 @@ export interface PublishCandidateInput {
   targetType: string;
   payload: Record<string, unknown>;
   confidence: number | null;
+  evidenceIds?: Id[];
 }
 
+export type PublishTarget = "entity" | "relation" | "fact" | "event";
+
 export type PublishOutcome =
-  | { status: "published"; targetType: "entity" | "relation"; targetId: Id; publicId: string }
+  | { status: "published"; targetType: PublishTarget; targetId: Id; publicId: string }
   | { status: "conflict"; existingPublicId: string }
   | { status: "unsupported"; reason: string };
 
 /**
- * Authoritative publish path for candidates: writes `entities` / `relations`
- * as `published` and detects conflicting live relations. Curation calls this
- * through a port so it never touches semantic tables itself.
+ * Authoritative publish path for candidates: writes knowledge objects as
+ * `published`, binds evidence links and detects conflicting live relations /
+ * facts. Curation calls this through a port so it never touches semantic
+ * tables itself.
  */
 export function createGraphPublicationWriter(db: Db): {
   publish(input: PublishCandidateInput): Promise<PublishOutcome>;
-  deprecate(input: { orgId: Id; spaceId: Id; targetType: string; targetId: Id }): Promise<void>;
+  deprecate(input: {
+    orgId: Id;
+    spaceId: Id;
+    targetType: string;
+    targetId: Id;
+  }): Promise<{ targetPublicId: string } | undefined>;
 } {
   return {
-    publish(input) {
-      if (input.targetType === "entity") return publishEntity(db, input);
-      if (input.targetType === "relation") return publishRelation(db, input);
-      return Promise.resolve({ status: "unsupported", reason: "target_type_unsupported" });
+    async publish(input) {
+      const outcome = await publishByType(db, input);
+      if (outcome.status === "published" && (input.evidenceIds ?? []).length > 0) {
+        await bindEvidence(db, input, outcome.targetType, outcome.targetId);
+      }
+      return outcome;
     },
     async deprecate(input) {
-      const table = input.targetType === "entity" ? "entities" : input.targetType === "relation" ? "relations" : null;
-      if (table === null) return;
-      await sql`
+      const table = targetTable(input.targetType);
+      if (table === null) return undefined;
+      const updated = await sql<{ public_id: string }>`
         update ${sql.table(table)} set status = 'deprecated', updated_at = now()
-        where id = ${input.targetId} and space_id = ${input.spaceId}
+        where id = ${input.targetId}
+          and org_id = ${input.orgId}
+          and space_id = ${input.spaceId}
+        returning public_id
       `.execute(db);
+      const row = updated.rows[0];
+      return row === undefined ? undefined : { targetPublicId: row.public_id };
     },
   };
+}
+
+function publishByType(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
+  if (input.targetType === "entity") return publishEntity(db, input);
+  if (input.targetType === "relation") return publishRelation(db, input);
+  if (input.targetType === "fact") return publishFact(db, input);
+  if (input.targetType === "event") return publishEvent(db, input);
+  return Promise.resolve({ status: "unsupported", reason: "target_type_unsupported" });
+}
+
+function targetTable(targetType: string): string | null {
+  if (targetType === "entity") return "entities";
+  if (targetType === "relation") return "relations";
+  if (targetType === "fact") return "facts";
+  if (targetType === "event") return "events";
+  return null;
+}
+
+async function bindEvidence(
+  db: Db,
+  input: PublishCandidateInput,
+  targetType: PublishTarget,
+  targetId: Id,
+): Promise<void> {
+  await sql`
+    insert into evidence_links (evidence_id, target_type, target_id, relation)
+    select e.id, ${targetType}, ${targetId}, 'supports'
+    from evidences e
+    where e.org_id = ${input.orgId}
+      and e.space_id = ${input.spaceId}
+      and e.id = any(${input.evidenceIds ?? []}::bigint[])
+    on conflict (evidence_id, target_type, target_id, relation) do nothing
+  `.execute(db);
 }
 
 async function publishEntity(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
@@ -145,6 +195,242 @@ async function publishRelation(db: Db, input: PublishCandidateInput): Promise<Pu
     targetId: Number(row.id),
     publicId: row.public_id,
   };
+}
+
+async function publishFact(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
+  const predicate = typeof input.payload.predicate === "string" ? input.payload.predicate.trim() : "";
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(predicate)) {
+    return { status: "unsupported", reason: "fact_payload_invalid" };
+  }
+  const value = parseFactValue(input.payload.value);
+  if (value === undefined) {
+    return { status: "unsupported", reason: "fact_payload_invalid" };
+  }
+  const validFrom =
+    input.payload.valid_from === undefined ? new Date() : parseDate(input.payload.valid_from);
+  const validTo =
+    input.payload.valid_to === undefined || input.payload.valid_to === null
+      ? null
+      : parseDate(input.payload.valid_to);
+  if (validFrom === undefined || validTo === undefined) {
+    return { status: "unsupported", reason: "fact_payload_invalid" };
+  }
+  if (validTo !== null && validTo.getTime() <= validFrom.getTime()) {
+    return { status: "unsupported", reason: "fact_payload_invalid" };
+  }
+  const visibility = parseVisibility(input.payload.visibility);
+  if (visibility === undefined) {
+    return { status: "unsupported", reason: "fact_payload_invalid" };
+  }
+  const subject = await resolvePayloadSubject(db, input, input.payload);
+  if (subject === undefined) {
+    return { status: "unsupported", reason: "fact_subject_unresolved" };
+  }
+
+  const overlaps = await sql<{
+    id: string;
+    public_id: string;
+    object_type: string;
+    object_value: string;
+  }>`
+    select id, public_id, object_type, object_value
+    from facts
+    where org_id = ${input.orgId}
+      and space_id = ${input.spaceId}
+      and subject_id = ${subject.id}
+      and predicate = ${predicate}
+      and status = 'published'
+      ${validTo === null ? sql`` : sql`and valid_from < ${validTo}`}
+      and (valid_to is null or valid_to > ${validFrom})
+    order by id
+  `.execute(db);
+  if (overlaps.rows.length > 0) {
+    const objectValue = formatFactValue(value);
+    const conflict = overlaps.rows.find(
+      (row) => row.object_type !== value.type || row.object_value !== objectValue,
+    );
+    if (conflict !== undefined) {
+      return { status: "conflict", existingPublicId: conflict.public_id };
+    }
+    const same = overlaps.rows[0]!;
+    return {
+      status: "published",
+      targetType: "fact",
+      targetId: Number(same.id),
+      publicId: same.public_id,
+    };
+  }
+
+  const typed = factColumns(value);
+  const inserted = await sql<{ id: string; public_id: string }>`
+    with inserted as (
+      insert into facts (
+        public_id, org_id, space_id, subject_id, predicate, object_type,
+        object_value, valid_from, valid_to, recorded_at, visibility, confidence,
+        created_by, status
+      ) values (
+        ${createId()}, ${input.orgId}, ${input.spaceId}, ${subject.id}, ${predicate},
+        ${value.type}::varchar, ${formatFactValue(value)}::text,
+        ${validFrom}, ${validTo}, now(), ${visibility}, ${input.confidence},
+        ${input.createdBy}, 'published'
+      )
+      returning id, public_id
+    ), stored_value as (
+      insert into fact_values (fact_id, value_type, text_value, number_value, time_value, bool_value)
+      select inserted.id, ${value.type}::varchar, ${typed.text}::text,
+             ${typed.number}::numeric, ${typed.time}::timestamptz, ${typed.bool}::boolean
+      from inserted
+      returning fact_id
+    )
+    select id, public_id from inserted
+  `.execute(db);
+  const row = inserted.rows[0];
+  if (row === undefined) {
+    return { status: "unsupported", reason: "fact_insert_failed" };
+  }
+  return {
+    status: "published",
+    targetType: "fact",
+    targetId: Number(row.id),
+    publicId: row.public_id,
+  };
+}
+
+async function publishEvent(db: Db, input: PublishCandidateInput): Promise<PublishOutcome> {
+  const eventType =
+    typeof input.payload.event_type === "string" ? input.payload.event_type.trim() : "";
+  if (eventType === "" || eventType.length > 64) {
+    return { status: "unsupported", reason: "event_payload_invalid" };
+  }
+  const occurredAt = parseDate(input.payload.occurred_at);
+  if (occurredAt === undefined) {
+    return { status: "unsupported", reason: "event_payload_invalid" };
+  }
+  const properties = input.payload.properties;
+  if (
+    properties !== undefined &&
+    (properties === null || typeof properties !== "object" || Array.isArray(properties))
+  ) {
+    return { status: "unsupported", reason: "event_payload_invalid" };
+  }
+  const visibility = parseVisibility(input.payload.visibility);
+  if (visibility === undefined) {
+    return { status: "unsupported", reason: "event_payload_invalid" };
+  }
+  const subject = await resolvePayloadSubject(db, input, input.payload);
+  if (subject === undefined) {
+    return { status: "unsupported", reason: "event_subject_unresolved" };
+  }
+
+  const inserted = await sql<{ id: string; public_id: string }>`
+    insert into events (
+      public_id, org_id, space_id, event_type, subject_id, occurred_at,
+      properties, confidence, visibility, created_by, status
+    ) values (
+      ${createId()}, ${input.orgId}, ${input.spaceId}, ${eventType},
+      ${subject.id}, ${occurredAt}, ${JSON.stringify(properties ?? {})}::jsonb,
+      ${input.confidence}, ${visibility}, ${input.createdBy}, 'published'
+    )
+    returning id, public_id
+  `.execute(db);
+  const row = inserted.rows[0];
+  if (row === undefined) {
+    return { status: "unsupported", reason: "event_insert_failed" };
+  }
+  return {
+    status: "published",
+    targetType: "event",
+    targetId: Number(row.id),
+    publicId: row.public_id,
+  };
+}
+
+async function resolvePayloadSubject(
+  db: Db,
+  input: PublishCandidateInput,
+  payload: Record<string, unknown>,
+): Promise<EntityRef | undefined> {
+  const subjectId = toIdOrNull(payload.subject_id);
+  if (subjectId !== null) {
+    const result = await sql<{ id: string; public_id: string; status: string }>`
+      select id, public_id, status from entities
+      where id = ${subjectId}
+        and org_id = ${input.orgId}
+        and space_id = ${input.spaceId}
+        and merged_into is null
+    `.execute(db);
+    const row = result.rows[0];
+    if (row === undefined) return undefined;
+    if (row.status !== "published") {
+      await sql`
+        update entities set status = 'published', updated_at = now()
+        where id = ${row.id}
+      `.execute(db);
+    }
+    return { id: Number(row.id), publicId: row.public_id, status: "published" };
+  }
+  const subjectName =
+    typeof payload.subject_name === "string" ? payload.subject_name.trim() : "";
+  if (subjectName === "") return undefined;
+  return resolveEntity(db, input, subjectName, toIdOrNull(payload.subject_tag_id));
+}
+
+function parseFactValue(raw: unknown): FactValue | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return undefined;
+  }
+  const record = raw as Record<string, unknown>;
+  if (record.type === "string") {
+    return typeof record.value === "string"
+      ? { type: "string", value: record.value }
+      : undefined;
+  }
+  if (record.type === "number") {
+    return typeof record.value === "number" && Number.isFinite(record.value)
+      ? { type: "number", value: record.value }
+      : undefined;
+  }
+  if (record.type === "time") {
+    const value = parseDate(record.value);
+    return value === undefined ? undefined : { type: "time", value };
+  }
+  if (record.type === "bool") {
+    return typeof record.value === "boolean"
+      ? { type: "bool", value: record.value }
+      : undefined;
+  }
+  return undefined;
+}
+
+function factColumns(value: FactValue): {
+  text: string | null;
+  number: number | null;
+  time: Date | null;
+  bool: boolean | null;
+} {
+  return {
+    text: value.type === "string" ? value.value : null,
+    number: value.type === "number" ? value.value : null,
+    time: value.type === "time" ? value.value : null,
+    bool: value.type === "bool" ? value.value : null,
+  };
+}
+
+function parseDate(value: unknown): Date | undefined {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? undefined : value;
+  }
+  if (typeof value !== "string" || value.trim() === "") {
+    return undefined;
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
+function parseVisibility(value: unknown): "space" | "restricted" | undefined {
+  if (value === undefined || value === null) return "space";
+  if (value === "space" || value === "restricted") return value;
+  return undefined;
 }
 
 interface EntityRef {

@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { withPublicIdRetry, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { FactRepository, NewFact } from "../application/ports.js";
+import type { FactConflict, FactRepository, NewFact } from "../application/ports.js";
 import type { Fact, FactValue } from "../domain/fact.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 
@@ -158,5 +158,77 @@ export class PostgresFactRepository implements FactRepository {
         ? String(rows[rows.length - 1]!.id)
         : null;
     return { items: rows, nextCursor };
+  }
+
+  async listConflicts(input: {
+    orgId: Id;
+    spaceId: Id;
+    subjectId: Id | undefined;
+    limit: number;
+  }): Promise<FactConflict[]> {
+    const pairs = await sql<{
+      first_id: string;
+      second_id: string;
+      overlap_from: Date;
+      overlap_to: Date | null;
+    }>`
+      select f1.id as first_id, f2.id as second_id,
+             greatest(f1.valid_from, f2.valid_from) as overlap_from,
+             case
+               when f1.valid_to is null then f2.valid_to
+               when f2.valid_to is null then f1.valid_to
+               else least(f1.valid_to, f2.valid_to)
+             end as overlap_to
+      from facts f1
+      join facts f2
+        on f2.org_id = f1.org_id
+       and f2.space_id = f1.space_id
+       and f2.subject_id = f1.subject_id
+       and f2.predicate = f1.predicate
+       and f2.id > f1.id
+       and f2.status = 'published'
+      where f1.org_id = ${input.orgId}
+        and f1.space_id = ${input.spaceId}
+        and f1.status = 'published'
+        ${input.subjectId === undefined ? sql`` : sql`and f1.subject_id = ${input.subjectId}`}
+        and f1.valid_from < coalesce(f2.valid_to, 'infinity'::timestamptz)
+        and f2.valid_from < coalesce(f1.valid_to, 'infinity'::timestamptz)
+        and (
+          f1.object_type <> f2.object_type
+          or f1.object_value <> f2.object_value
+        )
+      order by f1.id, f2.id
+      limit ${input.limit}
+    `.execute(this.db);
+    if (pairs.rows.length === 0) {
+      return [];
+    }
+    const ids = new Set<number>();
+    for (const pair of pairs.rows) {
+      ids.add(Number(pair.first_id));
+      ids.add(Number(pair.second_id));
+    }
+    const facts = await sql<FactRow>`
+      select ${SELECT} ${FROM}
+      where f.id = any(${[...ids]}::bigint[])
+    `.execute(this.db);
+    const byId = new Map(facts.rows.map((row) => {
+      const fact = toFact(row);
+      return [fact.id, fact] as const;
+    }));
+    const conflicts: FactConflict[] = [];
+    for (const pair of pairs.rows) {
+      const existing = byId.get(Number(pair.first_id));
+      const conflicting = byId.get(Number(pair.second_id));
+      if (existing !== undefined && conflicting !== undefined) {
+        conflicts.push({
+          existing,
+          conflicting,
+          overlapFrom: pair.overlap_from,
+          overlapTo: pair.overlap_to,
+        });
+      }
+    }
+    return conflicts;
   }
 }

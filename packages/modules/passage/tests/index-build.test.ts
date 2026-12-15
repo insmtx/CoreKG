@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import type { EventEnvelope } from "@corekg/contracts";
+import type { Db, OutboxWriter } from "@corekg/framework";
+import type { DocumentIr } from "@corekg/contracts";
+import type { ModelGatewayService } from "@corekg/model-gateway";
+import { PassageService } from "../src/application/passage-service.js";
+import type {
+  DocumentIndexPort,
+  EvidenceWriter,
+  PassageRepository,
+  PassageVersionContext,
+  Trx,
+} from "../src/application/ports.js";
+
+const fakeDb = {
+  transaction: () => ({
+    execute: <T>(fn: (trx: Trx) => Promise<T>) => fn({} as Trx),
+  }),
+} as unknown as Db;
+
+const irOf = (versionId: number): DocumentIr => ({
+  ir_version: "1.0",
+  document_version_id: versionId,
+  metadata: {
+    title: "Doc",
+    language: "en",
+    page_count: 1,
+    parser: "plaintext",
+    parser_version: "1",
+    partial: false,
+  },
+  blocks: [
+    {
+      id: "b1",
+      order: 1,
+      type: "paragraph",
+      text: "reimbursement policy text",
+      location: { page: 1, bbox: [0, 0, 10, 10] },
+    },
+  ],
+});
+
+describe("PassageService index/publish split", () => {
+  it("builds without publishing, then publish switches and emits passage.created", async () => {
+    const statuses: string[] = [];
+    const switches: Array<{ versionId: number; embeddingProfileId: number | null }> = [];
+    const events: EventEnvelope[] = [];
+    const version: PassageVersionContext = {
+      versionId: 4,
+      documentId: 3,
+      orgId: 1,
+      spaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "pending",
+    };
+    const repository = {
+      findVersionContext: async (id: number) => (id === version.versionId ? version : undefined),
+      saveVersion: async () => ({
+        passageIds: [10],
+        chunks: [{ chunkId: 20, passageId: 10, content: "reimbursement policy text" }],
+      }),
+      countPassages: async () => 1,
+    } as unknown as PassageRepository;
+    const storage = {
+      get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
+      keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
+    };
+    const documents: DocumentIndexPort = {
+      setIndexStatus: async ({ status }) => {
+        statuses.push(status);
+      },
+      switchCurrentVersion: async (input) => {
+        switches.push({
+          versionId: input.versionId,
+          embeddingProfileId: input.embeddingProfileId,
+        });
+        return { previousVersionId: null };
+      },
+    };
+    const outbox: OutboxWriter = {
+      append: async (_trx, event) => {
+        events.push(event);
+      },
+    };
+    const service = new PassageService({
+      db: fakeDb,
+      storage: storage as never,
+      repository,
+      outbox,
+      documents,
+      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
+      evidence: { writePassages: async () => {} } as EvidenceWriter,
+    });
+
+    const built = await service.buildVersion({ versionId: version.versionId, publish: false });
+    expect(built.passageCount).toBe(1);
+    expect(statuses).toEqual(["indexing", "indexed"]);
+    expect(switches).toEqual([]);
+    expect(events).toEqual([]);
+
+    await service.publishVersion({ versionId: version.versionId, actorId: 9 });
+    expect(switches).toEqual([{ versionId: version.versionId, embeddingProfileId: null }]);
+    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
+    expect(events[0]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
+  });
+
+  it("publishes excel by switching current without passage.created", async () => {
+    const statuses: string[] = [];
+    const switches: number[] = [];
+    const events: EventEnvelope[] = [];
+    const version: PassageVersionContext = {
+      versionId: 7,
+      documentId: 3,
+      orgId: 1,
+      spaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "",
+      contentKind: "excel",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "pending",
+    };
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {} as never,
+      repository: {
+        findVersionContext: async () => version,
+      } as unknown as PassageRepository,
+      outbox: {
+        append: async (_trx, event) => {
+          events.push(event);
+        },
+      },
+      documents: {
+        setIndexStatus: async ({ status }) => {
+          statuses.push(status);
+        },
+        switchCurrentVersion: async (input) => {
+          switches.push(input.versionId);
+          return { previousVersionId: null };
+        },
+      },
+      gateway: {} as ModelGatewayService,
+      evidence: {} as EvidenceWriter,
+    });
+    await service.publishVersion({ versionId: version.versionId });
+    expect(statuses).toEqual(["indexed"]);
+    expect(switches).toEqual([7]);
+    expect(events).toEqual([]);
+  });
+});

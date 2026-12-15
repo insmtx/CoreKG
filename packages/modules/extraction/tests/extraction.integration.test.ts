@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { expect, it } from "vitest";
-import type { Db } from "@corekg/framework";
+import { ConsumerRegistry, type Db } from "@corekg/framework";
 import { PostgresExtractionRepository } from "../src/infrastructure/postgres-extraction.repository.js";
+import { ExtractionService } from "../src/application/extraction-service.js";
+import { registerExtractionConsumers } from "../src/application/consumers.js";
 import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
 import { describeDb, useTestDb } from "./support/db.js";
 
@@ -183,8 +185,73 @@ describeDb("PostgresExtractionRepository", () => {
 
     const byId = await directory.findById(f.graphId);
     expect(byId?.orgId).toBe(f.orgId);
+    const bySpace = await directory.findBySpace(f.orgId, f.spaceId);
+    expect(bySpace?.id).toBe(f.graphId);
 
     const vocabulary = await createOntologyReader(handle).read(f.ontologyId);
     expect(vocabulary.classes.map((item) => item.name)).toContain("Person");
+  });
+
+  it("auto-triggers one run per passage.created and isolates other spaces", async () => {
+    const handle = db();
+    const f = await seed(handle);
+    const repo = new PostgresExtractionRepository(handle);
+    const directory = createGraphDirectory(handle);
+    const enqueued: Array<{ graphId: number; versionId: number }> = [];
+    const service = new ExtractionService(repo, directory, {
+      async submit(input) {
+        enqueued.push({ graphId: input.graphId, versionId: input.versionId });
+        return { created: true };
+      },
+    });
+    const registry = new ConsumerRegistry();
+    registerExtractionConsumers(registry, { trigger: service });
+    const handler = registry.consumersFor("passage.created")[0]!.handler;
+    const event = (orgId: number, spaceId: number) => ({
+      event_id: id(),
+      event_type: "passage.created",
+      event_version: 1,
+      aggregate_type: "document",
+      aggregate_id: String(f.documentId),
+      aggregate_version: 1,
+      org_id: String(orgId),
+      space_id: String(spaceId),
+      occurred_at: "2026-12-15T00:00:00.000Z",
+      trace_id: id(),
+      payload: { document_version_id: String(f.versionId), passage_count: 1 },
+    });
+
+    await handler(event(f.orgId, f.spaceId) as never);
+    await handler(event(f.orgId, f.spaceId) as never);
+
+    expect(enqueued).toEqual([{ graphId: f.graphId, versionId: f.versionId }]);
+    expect(await repo.listRuns({ orgId: f.orgId, graphId: f.graphId, limit: 10 })).toHaveLength(1);
+
+    const otherSpace = await sql<{ id: string }>`
+      insert into knowledge_spaces (public_id, org_id, workspace_id, name, type)
+      values (
+        ${id()}, ${f.orgId},
+        (select workspace_id from knowledge_spaces where id = ${f.spaceId}),
+        ${`other ${id()}`}, 'graph'
+      ) returning id
+    `.execute(handle);
+    const otherSpaceId = Number(otherSpace.rows[0]!.id);
+    const otherOntology = await sql<{ id: string }>`
+      insert into ontologies (public_id, layer, org_id, name)
+      values (${id()}, 'customer', ${f.orgId}, ${`graph:${id()}`}) returning id
+    `.execute(handle);
+    const otherGraphId = Number(
+      (
+        await sql<{ id: string }>`
+          insert into knowledge_graphs (public_id, org_id, space_id, ontology_id, name, status)
+          values (${id()}, ${f.orgId}, ${otherSpaceId}, ${otherOntology.rows[0]!.id}, ${`graph ${id()}`}, 'active')
+          returning id
+        `.execute(handle)
+      ).rows[0]!.id,
+    );
+
+    await handler(event(f.orgId, otherSpaceId) as never);
+    expect(await repo.listRuns({ orgId: f.orgId, graphId: otherGraphId, limit: 10 })).toEqual([]);
+    expect(enqueued).toHaveLength(1);
   });
 });

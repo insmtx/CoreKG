@@ -1,4 +1,4 @@
-import { AppError, type ModuleDefinition } from "@corekg/framework";
+import { AppError, createPluginRegistry, type Db, type ModuleDefinition } from "@corekg/framework";
 import {
   createContextModule,
   createModelChatPort,
@@ -18,10 +18,25 @@ import {
   createPassageEvidenceLookup,
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
-import { createPassageList, createPassageModule } from "@corekg/passage";
+import {
+  createPassageList,
+  createPassageModule,
+  passageIndexManifest,
+  passagePublishManifest,
+} from "@corekg/passage";
 import { createRetrievalModule } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
-import { createParseEnqueuer, createProcessingModule } from "@corekg/processing";
+import {
+  createParseEnqueuer,
+  createProcessingModule,
+  parserRouterManifest,
+} from "@corekg/processing";
+import {
+  createPipelineModule,
+  createPipelineRuntime,
+  pipelineEnabled,
+  type PipelineRuntime,
+} from "@corekg/pipeline";
 import {
   createAliyunSmsSender,
   createGithubOAuthProvider,
@@ -62,6 +77,18 @@ const modelGateway: { services?: ModelGatewayServices } = {};
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
+
+const pipelineRegistry = createPluginRegistry();
+for (const manifest of [parserRouterManifest, passageIndexManifest, passagePublishManifest]) {
+  // API process only validates profiles; workers own the real handlers.
+  pipelineRegistry.register(manifest, { handle: async () => {} });
+}
+const pipelineRuntime: { runtime?: PipelineRuntime } = {};
+const pipelineStarter = (db: Db) => {
+  pipelineRuntime.runtime ??= createPipelineRuntime({ db, registry: pipelineRegistry });
+  return pipelineRuntime.runtime.starter;
+};
+const pipelineOn = pipelineEnabled();
 
 export const modules: readonly ModuleDefinition[] = [
   createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
@@ -111,9 +138,16 @@ export const modules: readonly ModuleDefinition[] = [
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
   }),
+  createPipelineModule({
+    registry: pipelineRegistry,
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+  }),
   createDocumentModule({
     storage,
     parseQueue: (db) => createParseEnqueuer(db, { storage }),
+    ...(pipelineOn ? { pipelineStarter } : {}),
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
@@ -139,6 +173,7 @@ export const modules: readonly ModuleDefinition[] = [
         db,
         storage,
         parseQueue: createParseEnqueuer(db, { storage }),
+        ...(pipelineOn ? { pipelineStarter: pipelineStarter(db) } : {}),
       }),
     gateway: () => {
       const services = modelGateway.services;

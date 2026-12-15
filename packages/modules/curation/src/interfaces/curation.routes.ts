@@ -205,8 +205,17 @@ function readDeprecateBody(value: unknown): {
   const record = value as Record<string, unknown>;
   const targetType = record.target_type;
   const targetId = Number(record.target_id);
-  if (targetType !== "entity" && targetType !== "relation") {
-    throw new AppError("invalid_argument", 400, "target_type must be entity or relation");
+  if (
+    targetType !== "entity" &&
+    targetType !== "relation" &&
+    targetType !== "fact" &&
+    targetType !== "event"
+  ) {
+    throw new AppError(
+      "invalid_argument",
+      400,
+      "target_type must be entity, relation, fact or event",
+    );
   }
   if (!Number.isInteger(targetId) || targetId <= 0) {
     throw new AppError("invalid_argument", 400, "target_id must be a positive integer");

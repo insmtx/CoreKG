@@ -1,0 +1,381 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import type { EventEnvelope } from "@corekg/contracts";
+import {
+  createPluginRegistry,
+  type Db,
+  type OutboxWriter,
+  type PluginKind,
+  type PluginRegistry,
+} from "@corekg/framework";
+import { PipelineOrchestrator } from "../src/application/orchestrator.js";
+import type {
+  DocumentVersionPort,
+  PipelineRepository,
+  Trx,
+} from "../src/application/ports.js";
+import type { ProcessingProfile, StageSpec } from "../src/domain/profile.js";
+import type { PipelineRun, PipelineStep, RunStatus } from "../src/domain/run.js";
+
+class FakeOutbox implements OutboxWriter {
+  readonly events: EventEnvelope[] = [];
+  async append(_trx: Trx, event: EventEnvelope): Promise<void> {
+    this.events.push(event);
+  }
+}
+
+const fakeDb = {
+  transaction: () => ({
+    execute: <T>(fn: (trx: never) => Promise<T>) => fn({} as never),
+  }),
+} as unknown as Db;
+
+function registryWithHandlers(): PluginRegistry {
+  const r = createPluginRegistry();
+  const manifest = (name: string, kind: PluginKind, supports: Array<"text" | "excel">, schema: z.ZodType) => {
+    r.register(
+      { name, version: "1.0.0", kind, configSchema: schema, inputs: [], outputs: [], supports },
+      { handle: async () => {} },
+    );
+  };
+  manifest(
+    "parser-router",
+    "parser",
+    ["text", "excel"],
+    z.object({ chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1) }),
+  );
+  manifest(
+    "passage.index",
+    "index",
+    ["text"],
+    z.object({ chunkerVersion: z.string().min(1) }),
+  );
+  manifest("passage.publish", "publisher", ["text", "excel"], z.object({}));
+  return r;
+}
+
+function makeRepo(initialSteps: PipelineStep[] = []) {
+  let profile: ProcessingProfile | undefined;
+  const runs: PipelineRun[] = [];
+  let steps: PipelineStep[] = initialSteps;
+  const repo: PipelineRepository = {
+    insertProfile: async (_trx, input) => {
+      profile = {
+        id: 1,
+        publicId: input.publicId,
+        orgId: input.orgId,
+        spaceId: input.spaceId,
+        name: input.name,
+        version: input.version,
+        contentKind: input.contentKind,
+        stages: input.stages,
+        isDefault: input.isDefault,
+      };
+      return profile;
+    },
+    findDefaultProfile: async () => profile,
+    findProfileByPublicId: async () => profile,
+    listProfiles: async () => (profile === undefined ? [] : [profile]),
+    nextProfileVersion: async () => 1,
+    setDefault: async () => {},
+    createRun: async (_trx, input) => {
+      const existing = runs.find(
+        (run) =>
+          run.documentVersionId === input.documentVersionId &&
+          run.profileVersion === input.profileVersion,
+      );
+      if (existing !== undefined) return existing;
+      const run: PipelineRun = {
+        id: 1,
+        publicId: input.publicId,
+        orgId: input.orgId,
+        spaceId: input.spaceId,
+        documentId: input.documentId,
+        documentVersionId: input.documentVersionId,
+        profileId: input.profileId,
+        profileVersion: input.profileVersion,
+        status: "running",
+        currentStep: 0,
+        error: "",
+      };
+      runs.push(run);
+      return run;
+    },
+    createSteps: async (_trx, _runId, stages: StageSpec[]) => {
+      steps = stages.map((stage, index) => ({
+        id: index + 10,
+        stepNo: index + 1,
+        kind: stage.kind,
+        plugin: stage.plugin.split("@")[0]!,
+        pluginVersion: stage.plugin.split("@")[1]!,
+        config: stage.config,
+        configHash: stage.configHash ?? "",
+        status: "pending" as const,
+      }));
+      return steps;
+    },
+    findRunByPublicId: async () => runs[0],
+    findRunByVersion: async (versionId, profileVersion) =>
+      runs.find(
+        (run) => run.documentVersionId === versionId && run.profileVersion === profileVersion,
+      ),
+    findRunById: async () => runs[0],
+    findSteps: async () => steps,
+    markStepRunning: async (_trx, stepId) => {
+      const step = steps.find((item) => item.id === stepId);
+      if (step !== undefined) step.status = "running";
+    },
+    markStepCompleted: async (_trx, stepId, output) => {
+      const step = steps.find((item) => item.id === stepId);
+      if (step === undefined || (step.status !== "pending" && step.status !== "running")) {
+        return false;
+      }
+      step.status = "succeeded";
+      step.output = output;
+      return true;
+    },
+    markStepFailed: async (_trx, stepId, error) => {
+      const step = steps.find((item) => item.id === stepId);
+      if (step === undefined || (step.status !== "pending" && step.status !== "running")) {
+        return false;
+      }
+      step.status = "failed";
+      step.error = error;
+      return true;
+    },
+    markStepBlocked: async () => false,
+    finishRun: async (_trx, runId, status: RunStatus, error) => {
+      const run = runs.find((item) => item.id === runId);
+      if (run === undefined || run.status !== "running") return false;
+      run.status = status;
+      run.error = error;
+      return true;
+    },
+  };
+  return { repo, runs, stepsOf: () => steps, profileOf: () => profile };
+}
+
+const documentVersions: DocumentVersionPort = {
+  setProfileVersion: async () => {},
+  findVersionContext: async () => undefined,
+};
+
+const startInput = {
+  orgId: 1,
+  spaceId: 2,
+  documentId: 3,
+  versionId: 4,
+  mimeType: "text/plain",
+  fileName: "a.txt",
+  contentKind: "text" as const,
+};
+
+describe("PipelineOrchestrator", () => {
+  it("starts a run, emits started+requested, and is idempotent", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = new PipelineOrchestrator({
+      db: fakeDb,
+      repository: state.repo,
+      outbox,
+      registry: registryWithHandlers(),
+      documentVersions,
+    });
+    const first = await orch.start(startInput);
+    const second = await orch.start(startInput);
+    expect(second.id).toBe(first.id);
+    expect(state.runs).toHaveLength(1);
+    expect(outbox.events.map((event) => event.event_type)).toEqual([
+      "pipeline.run.started",
+      "pipeline.step.requested",
+    ]);
+    const requested = outbox.events[1]!;
+    expect(requested.aggregate_type).toBe("pipeline_step");
+    expect(requested.aggregate_id).toBe("10");
+    expect(requested.payload).toMatchObject({ plugin: "parser-router", step_no: 1 });
+    expect(state.stepsOf().every((step) => step.configHash?.length === 64 || step.configHash === "")).toBe(true);
+    expect(state.profileOf()?.isDefault).toBe(true);
+  });
+
+  it("emits next requested after completed", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = new PipelineOrchestrator({
+      db: fakeDb,
+      repository: state.repo,
+      outbox,
+      registry: registryWithHandlers(),
+      documentVersions,
+    });
+    await orch.start(startInput);
+    outbox.events.length = 0;
+    await orch.handleCompleted({ run_id: "1", step_id: "10", step_no: 1 });
+    expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.step.requested"]);
+    expect(outbox.events[0]!.payload).toMatchObject({ step_no: 2, plugin: "passage.index" });
+  });
+
+  it("finishes run when last step completes and ignores repeats", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([
+      {
+        id: 11,
+        stepNo: 1,
+        kind: "parser",
+        plugin: "p",
+        pluginVersion: "1",
+        config: {},
+        status: "running",
+      },
+    ]);
+    state.runs.push({
+      id: 1,
+      publicId: "run",
+      orgId: 1,
+      spaceId: 2,
+      documentId: 3,
+      documentVersionId: 4,
+      profileId: 1,
+      profileVersion: 1,
+      status: "running",
+      currentStep: 1,
+      error: "",
+    });
+    const orch = new PipelineOrchestrator({
+      db: fakeDb,
+      repository: state.repo,
+      outbox,
+      registry: registryWithHandlers(),
+      documentVersions,
+    });
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1 });
+    expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.run.completed"]);
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1 });
+    expect(outbox.events).toHaveLength(1);
+  });
+
+  it("fails run on step failed and ignores later failures", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([
+      {
+        id: 11,
+        stepNo: 1,
+        kind: "parser",
+        plugin: "p",
+        pluginVersion: "1",
+        config: {},
+        status: "running",
+      },
+    ]);
+    state.runs.push({
+      id: 1,
+      publicId: "run",
+      orgId: 1,
+      spaceId: 2,
+      documentId: 3,
+      documentVersionId: 4,
+      profileId: 1,
+      profileVersion: 1,
+      status: "running",
+      currentStep: 1,
+      error: "",
+    });
+    const orch = new PipelineOrchestrator({
+      db: fakeDb,
+      repository: state.repo,
+      outbox,
+      registry: registryWithHandlers(),
+      documentVersions,
+    });
+    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "boom" });
+    expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.run.failed"]);
+    expect(state.runs[0]!.status).toBe("failed");
+    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "again" });
+    expect(outbox.events).toHaveLength(1);
+  });
+
+  it("finishes the run when the step was already marked failed by the dispatcher", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([
+      {
+        id: 11,
+        stepNo: 1,
+        kind: "parser",
+        plugin: "p",
+        pluginVersion: "1",
+        config: {},
+        status: "failed",
+        error: "unknown plugin",
+      },
+    ]);
+    state.runs.push({
+      id: 1,
+      publicId: "run",
+      orgId: 1,
+      spaceId: 2,
+      documentId: 3,
+      documentVersionId: 4,
+      profileId: 1,
+      profileVersion: 1,
+      status: "running",
+      currentStep: 1,
+      error: "",
+    });
+    const orch = new PipelineOrchestrator({
+      db: fakeDb,
+      repository: state.repo,
+      outbox,
+      registry: registryWithHandlers(),
+      documentVersions,
+    });
+    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "unknown plugin" });
+    expect(state.runs[0]!.status).toBe("failed");
+    expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.run.failed"]);
+  });
+
+  it("ignores completed events for pending or non-running steps", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([
+      {
+        id: 10,
+        stepNo: 1,
+        kind: "parser",
+        plugin: "p",
+        pluginVersion: "1",
+        config: {},
+        status: "running",
+      },
+      {
+        id: 11,
+        stepNo: 2,
+        kind: "index",
+        plugin: "p",
+        pluginVersion: "1",
+        config: {},
+        status: "pending",
+      },
+    ]);
+    state.runs.push({
+      id: 1,
+      publicId: "run",
+      orgId: 1,
+      spaceId: 2,
+      documentId: 3,
+      documentVersionId: 4,
+      profileId: 1,
+      profileVersion: 1,
+      status: "running",
+      currentStep: 1,
+      error: "",
+    });
+    const orch = new PipelineOrchestrator({
+      db: fakeDb,
+      repository: state.repo,
+      outbox,
+      registry: registryWithHandlers(),
+      documentVersions,
+    });
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 2 });
+    expect(outbox.events).toEqual([]);
+    expect(state.stepsOf()[1]!.status).toBe("pending");
+  });
+});

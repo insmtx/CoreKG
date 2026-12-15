@@ -17,13 +17,43 @@ const relationSchema = z.strictObject({
   confidence: z.number().min(0).max(1).optional(),
 });
 
+const timestamp = z
+  .string()
+  .refine((value) => !Number.isNaN(Date.parse(value)), "invalid timestamp");
+
+const factValueSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("string"), value: z.string() }),
+  z.strictObject({ type: z.literal("number"), value: z.number().finite() }),
+  z.strictObject({ type: z.literal("time"), value: timestamp }),
+  z.strictObject({ type: z.literal("bool"), value: z.boolean() }),
+]);
+
+const factSchema = z.strictObject({
+  subject: z.string().min(1).max(200),
+  predicate: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/),
+  value: factValueSchema,
+  valid_from: timestamp.optional(),
+  valid_to: timestamp.nullish(),
+  confidence: z.number().min(0).max(1).optional(),
+});
+
+const eventSchema = z.strictObject({
+  event_type: z.string().min(1).max(64),
+  subject: z.string().min(1).max(200),
+  occurred_at: timestamp,
+  properties: z.record(z.string(), z.unknown()).optional(),
+  confidence: z.number().min(0).max(1).optional(),
+});
+
 const outputSchema = z.strictObject({
   entities: z.array(entitySchema).max(200),
   relations: z.array(relationSchema).max(400),
+  facts: z.array(factSchema).max(200).optional(),
+  events: z.array(eventSchema).max(200).optional(),
 });
 
 export interface CandidateDraft {
-  targetType: "entity" | "relation";
+  targetType: "entity" | "relation" | "fact" | "event";
   payload: CandidatePayload;
   confidence: number | null;
 }
@@ -56,14 +86,18 @@ export function buildExtractionMessages(
     `实体类型: ${JSON.stringify(classes)}`,
     `关系类型: ${JSON.stringify(relations)}`,
     '输出形状: {"entities":[{"name":"...","class":"实体类型名","properties":{},"confidence":0.0}],',
-    '"relations":[{"subject":"实体名","type":"关系类型名","object":"实体名","confidence":0.0}]}',
+    '"relations":[{"subject":"实体名","type":"关系类型名","object":"实体名","confidence":0.0}],',
+    '"facts":[{"subject":"实体名","predicate":"属性名","value":{"type":"string|number|time|bool","value":...},',
+    '"valid_from":"ISO-8601","valid_to":"ISO-8601","confidence":0.0}],',
+    '"events":[{"event_type":"事件类型","subject":"实体名","occurred_at":"ISO-8601","properties":{},"confidence":0.0}]}',
+    "事实的 predicate 优先使用实体类型上声明的属性名；事实/事件的 subject 必须是已抽取实体名。",
   ].join("\n");
   const body = passages
     .map((passage) => `[passage:${passage.publicId}]\n${passage.content}`)
     .join("\n\n");
   return [
     { role: "system", content: system },
-    { role: "user", content: `从下列文本抽取实体与关系。\n\n${body}` },
+    { role: "user", content: `从下列文本抽取实体、关系、事实与事件。\n\n${body}` },
   ];
 }
 
@@ -149,6 +183,58 @@ export function parseExtractionOutput(input: {
         properties: {},
       },
       confidence: relation.confidence ?? null,
+    });
+  }
+
+  const seenFacts = new Set<string>();
+  for (const fact of parsed.data.facts ?? []) {
+    const subjectKey = normalize(fact.subject);
+    const key = [
+      subjectKey,
+      fact.predicate,
+      fact.value.type,
+      String(fact.value.value),
+      fact.valid_from ?? "",
+      fact.valid_to ?? "",
+    ].join(":");
+    if (seenFacts.has(key)) {
+      continue;
+    }
+    seenFacts.add(key);
+    const payload: CandidatePayload = {
+      subject_name: fact.subject.trim(),
+      subject_tag_id: entityClass.get(subjectKey) ?? null,
+      predicate: fact.predicate,
+      value: fact.value,
+      ...(fact.valid_from === undefined ? {} : { valid_from: fact.valid_from }),
+      ...(fact.valid_to === undefined ? {} : { valid_to: fact.valid_to }),
+    };
+    candidates.push({
+      targetType: "fact",
+      payload,
+      confidence: fact.confidence ?? null,
+    });
+  }
+
+  const seenEvents = new Set<string>();
+  for (const event of parsed.data.events ?? []) {
+    const subjectKey = normalize(event.subject);
+    const key = `${normalize(event.subject)}:${normalize(event.event_type)}:${event.occurred_at}`;
+    if (seenEvents.has(key)) {
+      continue;
+    }
+    seenEvents.add(key);
+    const payload: CandidatePayload = {
+      subject_name: event.subject.trim(),
+      subject_tag_id: entityClass.get(subjectKey) ?? null,
+      event_type: event.event_type.trim(),
+      occurred_at: event.occurred_at,
+      properties: event.properties ?? {},
+    };
+    candidates.push({
+      targetType: "event",
+      payload,
+      confidence: event.confidence ?? null,
     });
   }
 

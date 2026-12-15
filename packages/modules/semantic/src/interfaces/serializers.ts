@@ -108,6 +108,22 @@ export function factResponse(fact: Fact): Record<string, unknown> {
   };
 }
 
+export function factConflictResponse(conflict: {
+  existing: Fact;
+  conflicting: Fact;
+  overlapFrom: Date;
+  overlapTo: Date | null;
+}): Record<string, unknown> {
+  return {
+    subject: conflict.existing.subjectPublicId,
+    predicate: conflict.existing.predicate,
+    overlap_from: conflict.overlapFrom.toISOString(),
+    overlap_to: conflict.overlapTo === null ? null : conflict.overlapTo.toISOString(),
+    existing: factResponse(conflict.existing),
+    conflicting: factResponse(conflict.conflicting),
+  };
+}
+
 export function eventResponse(event: KnowledgeEvent): Record<string, unknown> {
   return {
     public_id: event.publicId,

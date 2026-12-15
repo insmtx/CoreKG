@@ -95,6 +95,45 @@ describeDb("semantic repositories", () => {
     expect(afterBoundary.items.map((fact) => fact.publicId)).toEqual([newFact.publicId]);
   });
 
+  it("detects overlapping facts with different values and ignores adjacent windows", async () => {
+    const db = getDb();
+    const f = await createSpace(db);
+    const { entities, facts } = services(db);
+    const alice = await entities.create({
+      orgId: f.orgId,
+      spaceId: f.spaceId,
+      class: "Person",
+      name: "Alice",
+      createdBy: f.userId,
+    });
+    const options = { orgId: f.orgId, spaceId: f.spaceId, subjectId: alice.id, predicate: "age", createdBy: f.userId };
+    const first = await facts.create({
+      ...options,
+      value: { type: "number", value: 42 },
+      validFrom: new Date("2026-01-01T00:00:00Z"),
+      validTo: new Date("2026-02-01T00:00:00Z"),
+    });
+    const conflicting = await facts.create({
+      ...options,
+      value: { type: "number", value: 43 },
+      validFrom: new Date("2026-01-15T00:00:00Z"),
+      validTo: null,
+    });
+    await facts.create({
+      ...options,
+      value: { type: "number", value: 44 },
+      validFrom: new Date("2026-02-01T00:00:00Z"),
+    });
+    await publish(db, "facts", [first.id, conflicting.id]);
+
+    const found = await facts.conflicts({ orgId: f.orgId, spaceId: f.spaceId });
+    expect(found).toHaveLength(1);
+    expect(found[0]?.existing.publicId).toBe(first.publicId);
+    expect(found[0]?.conflicting.publicId).toBe(conflicting.publicId);
+    expect(found[0]?.overlapFrom.toISOString()).toBe("2026-01-15T00:00:00.000Z");
+    expect(found[0]?.overlapTo?.toISOString()).toBe("2026-02-01T00:00:00.000Z");
+  });
+
   it("filters relations by as_of and never returns proposed rows", async () => {
     const db = getDb();
     const f = await createSpace(db);

@@ -23,7 +23,13 @@ export interface ParseJob {
   publicId: string;
   workerId: string;
   status: "running" | "succeeded";
-  payload: { documentVersionId: number; parser: ParserName };
+  payload: {
+    documentVersionId: number;
+    parser: ParserName;
+    runId?: string;
+    stepId?: string;
+    stepNo?: number;
+  };
 }
 
 export interface ExcelImportedSheet {

@@ -63,6 +63,7 @@ export class CurationService {
       targetType: candidate.targetType,
       payload: asRecord(candidate.payload),
       confidence: candidate.confidence,
+      evidenceIds: candidate.evidenceIds,
     });
 
     if (outcome.status === "unsupported") {
@@ -158,22 +159,34 @@ export class CurationService {
     input: { targetType: string; targetId: Id; reason: string },
     callerId: Id,
   ): Promise<void> {
-    if (input.targetType !== "entity" && input.targetType !== "relation") {
-      throw new AppError("invalid_argument", 400, "target_type must be entity or relation");
+    if (
+      input.targetType !== "entity" &&
+      input.targetType !== "relation" &&
+      input.targetType !== "fact" &&
+      input.targetType !== "event"
+    ) {
+      throw new AppError(
+        "invalid_argument",
+        400,
+        "target_type must be entity, relation, fact or event",
+      );
     }
     const graph = await this.graph(orgId, graphPublicId);
-    await this.writer.deprecate({
+    const deprecated = await this.writer.deprecate({
       orgId,
       spaceId: graph.spaceId,
       targetType: input.targetType,
       targetId: input.targetId,
     });
+    if (deprecated === undefined) {
+      throw new AppError("not_found", 404, "target not found");
+    }
     await this.repository.insertPublishRecord({
       orgId,
       spaceId: graph.spaceId,
       targetType: input.targetType,
       targetId: input.targetId,
-      targetPublicId: "",
+      targetPublicId: deprecated.targetPublicId,
       version: 1,
       action: "deprecate",
       publishedBy: callerId,

@@ -6,8 +6,10 @@ import {
   queryDate,
   queryLimit,
   queryString,
+  requireSpace,
   resolveSpace,
   type Authenticator,
+  type Authorizer,
   type SpaceDirectory,
 } from "./http.js";
 import { createEventBody } from "./schemas.js";
@@ -17,6 +19,7 @@ export interface EventRouteDeps {
   events: EventService;
   entities: EntityService;
   authenticator: Authenticator;
+  authorizer: Authorizer;
   spaces: SpaceDirectory;
 }
 
@@ -25,6 +28,7 @@ export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void 
     const body = parseBody(createEventBody, request.body);
     const caller = deps.authenticator.principalOf(request);
     const spaceId = await resolveSpace(deps.spaces, caller.orgId, body.space_id);
+    await requireSpace(deps.authorizer, caller, spaceId, "write");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const event = await deps.events.create({
       orgId: caller.orgId,
@@ -47,6 +51,7 @@ export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void 
       throw new AppError("invalid_argument", 400, "space_id is required");
     }
     const spaceId = await resolveSpace(deps.spaces, caller.orgId, spacePublicId);
+    await requireSpace(deps.authorizer, caller, spaceId, "read");
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined

@@ -8,7 +8,7 @@ import {
   type ObjectStoragePort,
   type OutboxWriter,
 } from "@corekg/framework";
-import type { DocumentIr } from "@corekg/contracts";
+import type { DocumentIr, EventEnvelope, EventType } from "@corekg/contracts";
 import { validateIr } from "./ir-validator.js";
 import { routeParser, type ParserName } from "../domain/parser-router.js";
 import type { ParsedSheet } from "../domain/excel.js";
@@ -24,6 +24,14 @@ export const PARSE_JOB_TYPE = "document.parse";
 export const PARSE_EXCEL_QUEUE = "parse_excel";
 export const PARSE_EXCEL_JOB_TYPE = "document.parse_excel";
 const DEFAULT_LEASE_MS = 30 * 60 * 1000;
+export const PARSER_ROUTER_VERSION = "1.0.0";
+
+export interface ParsePipelineMeta {
+  runId: string;
+  stepId: string;
+  stepNo: number;
+  chain?: readonly ParserName[];
+}
 
 export interface ParseServiceDeps {
   db: Db;
@@ -63,6 +71,7 @@ export class ParseService {
     versionId: number;
     mimeType: string;
     fileName: string;
+    pipeline?: ParsePipelineMeta;
   }): Promise<{ enqueued: boolean; parser?: ParserName; error?: string }> {
     const version = await this.deps.repository.findVersion(input.versionId);
     if (version === undefined) {
@@ -74,14 +83,33 @@ export class ParseService {
       await this.deps.repository.markUnsupported(input.versionId, error);
       return { enqueued: false, error };
     }
+    if (input.pipeline?.chain !== undefined && !input.pipeline.chain.includes(route)) {
+      const error = `unsupported parser for chain: ${route}`;
+      await this.deps.repository.markUnsupported(input.versionId, error);
+      return { enqueued: false, error };
+    }
     const isExcel = route === "excel";
+    const pipeline = input.pipeline;
     const result = await this.deps.jobs.submit({
       queue: isExcel ? PARSE_EXCEL_QUEUE : PARSE_QUEUE,
       jobType: isExcel ? PARSE_EXCEL_JOB_TYPE : PARSE_JOB_TYPE,
       orgId: input.orgId,
       spaceId: input.spaceId,
-      idempotencyKey: `parse:${input.versionId}`,
-      payload: { documentVersionId: input.versionId, parser: route },
+      idempotencyKey:
+        pipeline === undefined
+          ? `parse:${input.versionId}`
+          : `parse:${pipeline.runId}:${pipeline.stepNo}`,
+      payload: {
+        documentVersionId: input.versionId,
+        parser: route,
+        ...(pipeline === undefined
+          ? {}
+          : {
+              runId: pipeline.runId,
+              stepId: pipeline.stepId,
+              stepNo: pipeline.stepNo,
+            }),
+      },
       maxAttempts: 5,
     });
     return { enqueued: result.created, parser: route };
@@ -174,6 +202,9 @@ export class ParseService {
           block_count: documentIr.blocks.length,
         },
       });
+      await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
+        outputs: { ir_uri: irUri },
+      });
     });
     await this.deps.jobs.succeed(job.id, workerId);
   }
@@ -229,6 +260,12 @@ export class ParseService {
           })),
         },
       });
+      await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
+        outputs: {
+          kind: "excel",
+          sheets: imported.map((sheet) => ({ id: String(sheet.id), name: sheet.name })),
+        },
+      });
     });
     await this.deps.jobs.succeed(job.id, workerId);
   }
@@ -257,9 +294,50 @@ export class ParseService {
             error: message,
           },
         });
+        await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.failed", {
+          error: message,
+          retryable: false,
+        });
       });
     }
     await this.deps.jobs.fail(job.id, message, workerId);
+  }
+
+  private async appendPipelineStep(
+    trx: Parameters<Parameters<typeof withTransaction>[1]>[0],
+    version: VersionContext,
+    payload: ParseJob["payload"],
+    eventType: Extract<EventType, "pipeline.step.completed" | "pipeline.step.failed">,
+    extra: Record<string, unknown>,
+  ): Promise<void> {
+    const runId = idOf(payload.runId);
+    const stepId = idOf(payload.stepId);
+    const stepNo = payload.stepNo;
+    if (runId === undefined || stepId === undefined || !Number.isInteger(stepNo) || (stepNo as number) <= 0) {
+      return;
+    }
+    const event: EventEnvelope = {
+      event_id: createId(),
+      event_type: eventType,
+      event_version: 1,
+      aggregate_type: "pipeline_step",
+      aggregate_id: stepId,
+      aggregate_version: 1,
+      org_id: String(version.orgId),
+      space_id: String(version.spaceId),
+      occurred_at: new Date().toISOString(),
+      trace_id: createId(),
+      payload: {
+        run_id: runId,
+        step_id: stepId,
+        step_no: stepNo as number,
+        ...(eventType === "pipeline.step.completed"
+          ? { plugin: "parser-router", plugin_version: PARSER_ROUTER_VERSION }
+          : {}),
+        ...extra,
+      },
+    };
+    await this.outbox.append(trx, event);
   }
 
   private async versionOfTask(taskId: string, workerId: string): Promise<VersionContext> {
@@ -291,4 +369,14 @@ export class ParseService {
     });
     return stored.uri;
   }
+}
+
+function idOf(value: unknown): string | undefined {
+  if (typeof value === "string" && value !== "") {
+    return value;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+  return undefined;
 }

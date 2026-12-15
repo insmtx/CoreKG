@@ -1,21 +1,62 @@
-import type { ConsumerRegistry, Db, JobHandler } from "@corekg/framework";
+import {
+  ConsumerRegistry,
+  PostgresJobQueue,
+  PostgresOutboxWriter,
+  createPluginRegistry,
+  type Db,
+  type JobHandler,
+  type PluginRegistry,
+} from "@corekg/framework";
 import { createDocumentIngest } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
-import { createExtractionRunner, EXTRACT_JOB_TYPE } from "@corekg/extraction";
+import {
+  createExtractionEnqueuer,
+  createExtractionRunner,
+  EXTRACT_JOB_TYPE,
+  ExtractionService,
+  PostgresExtractionRepository,
+  registerExtractionConsumers,
+} from "@corekg/extraction";
 import {
   createObjectStorage,
   createSourceConnectors,
   OpenAiCompatibleDriver,
 } from "@corekg/integrations";
 import { createModelGatewayServices } from "@corekg/model-gateway";
-import { PARSE_EXCEL_JOB_TYPE, createParseEnqueuer } from "@corekg/processing";
-import { createPassageServices, INDEX_JOB_TYPE, REEMBED_JOB_TYPE, registerPassageConsumers } from "@corekg/passage";
+import {
+  createPipelineRuntime,
+  pipelineEnabled,
+  registerPipelineDispatcher,
+  type PipelineStarter,
+} from "@corekg/pipeline";
+import {
+  PARSE_EXCEL_JOB_TYPE,
+  PostgresProcessingRepository,
+  createParseEnqueuer,
+  createParserRouterHandler,
+  parserRouterManifest,
+} from "@corekg/processing";
+import {
+  INDEX_JOB_TYPE,
+  REEMBED_JOB_TYPE,
+  createIndexJobHandler,
+  createPassageIndexHandler,
+  createPassagePublishHandler,
+  createPassageServices,
+  passageIndexManifest,
+  passagePublishManifest,
+  registerPassageConsumers,
+} from "@corekg/passage";
 import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
 import { createSourceSyncService, SYNC_JOB_TYPE } from "@corekg/source";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
 export interface WorkerComponents {
   handlers: Record<string, JobHandler>;
+  plugins: PluginRegistry;
+  pipelineEnabled: boolean;
+  /** Present only when pipeline mode is on and document ingest uses it. */
+  pipelineStarter?: PipelineStarter;
   /** Registers outbox consumers; called before the publisher starts. */
   registerConsumers(registry: ConsumerRegistry): void;
   start(): void;
@@ -23,12 +64,22 @@ export interface WorkerComponents {
 }
 
 /** Job handlers need the module db, so they are built after startup connects. */
-export function createWorkerComponents(db: Db): WorkerComponents {
+export function createWorkerComponents(
+  db: Db,
+  env: NodeJS.ProcessEnv = process.env,
+): WorkerComponents {
+  const enabled = pipelineEnabled(env);
   const storage = createObjectStorage();
+  const outbox = new PostgresOutboxWriter();
+  const plugins = createPluginRegistry();
+  const pipeline = createPipelineRuntime({ db, registry: plugins });
+  const pipelineStarter = enabled ? pipeline.starter : undefined;
+  const parseQueue = createParseEnqueuer(db, { storage });
   const documents = createDocumentIngest({
     db,
     storage,
-    parseQueue: createParseEnqueuer(db, { storage }),
+    parseQueue,
+    ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
   });
   const sync = createSourceSyncService(db, documents, createSourceConnectors());
   const gateway = createModelGatewayServices(db, {
@@ -41,13 +92,39 @@ export function createWorkerComponents(db: Db): WorkerComponents {
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
   });
+  const graphDirectory = createGraphDirectory(db);
+  const extractionRepository = new PostgresExtractionRepository(db);
+  const extractionService = new ExtractionService(
+    extractionRepository,
+    graphDirectory,
+    createExtractionEnqueuer(db),
+  );
   const extraction = createExtractionRunner({
     db,
+    repository: extractionRepository,
     gateway: gateway.gateway,
-    directory: createGraphDirectory(db),
+    directory: graphDirectory,
     ontology: createOntologyReader(db),
     evidence: createPassageEvidenceWriter(db),
   });
+
+  plugins.register(
+    parserRouterManifest,
+    createParserRouterHandler({
+      db,
+      outbox,
+      repository: new PostgresProcessingRepository(db),
+      enqueue: (input) => parseQueue.enqueue(input),
+    }),
+  );
+  plugins.register(
+    passageIndexManifest,
+    createPassageIndexHandler({ jobs: new PostgresJobQueue(db) }),
+  );
+  plugins.register(
+    passagePublishManifest,
+    createPassagePublishHandler({ db, outbox, service: passage.service }),
+  );
 
   const handlers: Record<string, JobHandler> = {
     [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage),
@@ -58,16 +135,11 @@ export function createWorkerComponents(db: Db): WorkerComponents {
       }
       await sync.run(payload.syncRecordId as number);
     },
-    [INDEX_JOB_TYPE]: async (job) => {
-      const payload = job.payload as { versionId?: number; actorId?: number };
-      if (!Number.isInteger(payload.versionId)) {
-        throw new Error("version_id_required");
-      }
-      await passage.service.buildVersion({
-        versionId: payload.versionId as number,
-        actorId: Number.isInteger(payload.actorId) ? (payload.actorId as number) : 0,
-      });
-    },
+    [INDEX_JOB_TYPE]: createIndexJobHandler({
+      db,
+      outbox,
+      service: passage.service,
+    }),
     [EXTRACT_JOB_TYPE]: async (job) => {
       const payload = job.payload as { runId?: number };
       if (!Number.isInteger(payload.runId)) {
@@ -96,10 +168,51 @@ export function createWorkerComponents(db: Db): WorkerComponents {
 
   return {
     handlers,
+    plugins,
+    pipelineEnabled: enabled,
+    ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
     registerConsumers(registry) {
       registerPassageConsumers(registry, {
         enqueuer: passage.enqueuer,
         service: passage.service,
+        pipelineEnabled: enabled,
+      });
+      registerExtractionConsumers(registry, { trigger: extractionService });
+      if (!enabled) {
+        return;
+      }
+      registerPipelineDispatcher(registry, plugins, {
+        db,
+        repository: pipeline.repository,
+        outbox,
+      });
+      registry.register("pipeline.step.completed", "pipeline-orchestrator", async (event) => {
+        const payload = event.payload as {
+          run_id?: string;
+          step_id?: string;
+          step_no?: number;
+          outputs?: unknown;
+        };
+        await pipeline.orchestrator.handleCompleted({
+          run_id: String(payload.run_id ?? ""),
+          step_id: String(payload.step_id ?? ""),
+          step_no: Number(payload.step_no),
+          outputs: payload.outputs,
+        });
+      });
+      registry.register("pipeline.step.failed", "pipeline-orchestrator", async (event) => {
+        const payload = event.payload as {
+          run_id?: string;
+          step_id?: string;
+          step_no?: number;
+          error?: string;
+        };
+        await pipeline.orchestrator.handleFailed({
+          run_id: String(payload.run_id ?? ""),
+          step_id: String(payload.step_id ?? ""),
+          step_no: Number(payload.step_no),
+          error: String(payload.error ?? ""),
+        });
       });
     },
     start() {

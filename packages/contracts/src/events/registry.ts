@@ -99,6 +99,52 @@ export const eventRegistry = {
   "evidence.invalidated": z.looseObject({
     evidence_ids: z.array(internalIdSchema).min(1),
   }),
+  "pipeline.run.started": z.looseObject({
+    run_id: internalIdSchema,
+    document_version_id: internalIdSchema,
+    profile_id: internalIdSchema,
+    profile_version: z.number().int().nonnegative(),
+  }),
+  "pipeline.step.requested": z.looseObject({
+    run_id: internalIdSchema,
+    step_id: internalIdSchema,
+    step_no: z.number().int().positive(),
+    kind: z.string().min(1),
+    plugin: z.string().min(1),
+    plugin_version: z.string().min(1),
+  }),
+  "pipeline.step.completed": z.looseObject({
+    run_id: internalIdSchema,
+    step_id: internalIdSchema,
+    step_no: z.number().int().positive(),
+    outputs: z.unknown(),
+    plugin: z.string().min(1),
+    plugin_version: z.string().min(1),
+  }),
+  "pipeline.step.failed": z.looseObject({
+    run_id: internalIdSchema,
+    step_id: internalIdSchema,
+    step_no: z.number().int().positive(),
+    error: z.string().min(1),
+    retryable: z.boolean(),
+  }),
+  "pipeline.run.completed": z.looseObject({
+    run_id: internalIdSchema,
+    document_version_id: internalIdSchema,
+  }),
+  "pipeline.run.failed": z.looseObject({
+    run_id: internalIdSchema,
+    error: z.string().min(1),
+  }),
+  "pipeline.run.blocked": z.looseObject({
+    run_id: internalIdSchema,
+    error: z.string().min(1),
+  }),
+  "document.unpublished": z.looseObject({
+    document_id: internalIdSchema,
+    version_id: internalIdSchema,
+    reason: z.string().min(1),
+  }),
 } satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventRegistry;
@@ -149,6 +195,39 @@ export const eventSamples: Record<EventType, unknown> = {
   "review.decided": { review_id: "1", decision: "approved" },
   "evidence.created": { evidence_id: "1", target_type: "passage", target_id: "9" },
   "evidence.invalidated": { evidence_ids: ["1"] },
+  "pipeline.run.started": {
+    run_id: "1",
+    document_version_id: "2",
+    profile_id: "3",
+    profile_version: 1,
+  },
+  "pipeline.step.requested": {
+    run_id: "1",
+    step_id: "4",
+    step_no: 1,
+    kind: "parser",
+    plugin: "parser-router",
+    plugin_version: "1.0.0",
+  },
+  "pipeline.step.completed": {
+    run_id: "1",
+    step_id: "4",
+    step_no: 1,
+    outputs: { ir_uri: "file:///ir.json" },
+    plugin: "parser-router",
+    plugin_version: "1.0.0",
+  },
+  "pipeline.step.failed": {
+    run_id: "1",
+    step_id: "4",
+    step_no: 1,
+    error: "boom",
+    retryable: false,
+  },
+  "pipeline.run.completed": { run_id: "1", document_version_id: "2" },
+  "pipeline.run.failed": { run_id: "1", error: "boom" },
+  "pipeline.run.blocked": { run_id: "1", error: "blocked" },
+  "document.unpublished": { document_id: "1", version_id: "2", reason: "duplicate" },
 };
 
 /** Validates the envelope, then the payload against the type's schema. */

@@ -214,6 +214,13 @@ export interface NewFact {
   status: KnowledgeStatus;
 }
 
+export interface FactConflict {
+  existing: Fact;
+  conflicting: Fact;
+  overlapFrom: Date;
+  overlapTo: Date | null;
+}
+
 export interface FactRepository {
   insert(input: NewFact): Promise<Fact>;
   list(input: {
@@ -225,6 +232,12 @@ export interface FactRepository {
     cursor: string | undefined;
     limit: number;
   }): Promise<Page<Fact>>;
+  listConflicts(input: {
+    orgId: Id;
+    spaceId: Id;
+    subjectId: Id | undefined;
+    limit: number;
+  }): Promise<FactConflict[]>;
 }
 
 export interface NewEvent {

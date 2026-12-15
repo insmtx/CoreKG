@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createServer } from "@corekg/framework";
+import { AppError, createServer } from "@corekg/framework";
 import type { EntityRepository, FactRepository, OntologyPort } from "../src/application/ports.js";
 import { EntityService } from "../src/application/entity-service.js";
 import { FactService } from "../src/application/fact-service.js";
 import type { Entity } from "../src/domain/entity.js";
 import { registerEntityRoutes } from "../src/interfaces/entity.routes.js";
 import { registerFactRoutes } from "../src/interfaces/fact.routes.js";
-import type { Authenticator, SpaceDirectory } from "../src/interfaces/http.js";
+import type { Authenticator, Authorizer, SpaceDirectory } from "../src/interfaces/http.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -14,6 +14,12 @@ const authenticator: Authenticator = {
   principalOf: () => caller,
 };
 const spaces: SpaceDirectory = { resolve: async (_orgId, ids) => ids.map(() => 2) };
+const allowed: Authorizer = { require: async () => undefined };
+const denied: Authorizer = {
+  require: async () => {
+    throw new AppError("forbidden", 403, "denied");
+  },
+};
 
 const ontology: OntologyPort = {
   resolveClass: async (_orgId, name) => (name === "Person" ? 10 : undefined),
@@ -91,6 +97,9 @@ function factRepository(): FactRepository {
     async list() {
       return { items: [], nextCursor: null };
     },
+    async listConflicts() {
+      return [];
+    },
   };
 }
 
@@ -109,7 +118,7 @@ describe("semantic routes", () => {
     const app = server();
     const repo = entityRepository();
     const entities = new EntityService(repo, ontology);
-    registerEntityRoutes(app, { entities, authenticator, spaces });
+    registerEntityRoutes(app, { entities, authenticator, authorizer: allowed, spaces });
 
     const response = await app.inject({
       method: "POST",
@@ -130,6 +139,7 @@ describe("semantic routes", () => {
     registerEntityRoutes(app, {
       entities: new EntityService(entityRepository(), ontology),
       authenticator,
+      authorizer: allowed,
       spaces,
     });
 
@@ -148,6 +158,7 @@ describe("semantic routes", () => {
     registerEntityRoutes(app, {
       entities: new EntityService(entityRepository(), ontology),
       authenticator,
+      authorizer: allowed,
       spaces,
     });
 
@@ -164,6 +175,7 @@ describe("semantic routes", () => {
       facts: new FactService(factRepository(), repo),
       entities,
       authenticator,
+      authorizer: allowed,
       spaces,
     });
 
@@ -187,6 +199,76 @@ describe("semantic routes", () => {
       value: { type: "number", value: 42 },
     });
     expect(response.json()).not.toHaveProperty("id");
+    await app.close();
+  });
+
+  it("denies direct graph routes without space access", async () => {
+    const app = server();
+    registerEntityRoutes(app, {
+      entities: new EntityService(entityRepository(), ontology),
+      authenticator,
+      authorizer: denied,
+      spaces,
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/entities",
+      payload: { space_id: "sp-public", class: "Person", name: "Alice" },
+    });
+    expect(response.statusCode).toBe(403);
+    await app.close();
+  });
+
+  it("lists fact conflicts before the facts collection route", async () => {
+    const app = server();
+    const repo = entityRepository();
+    const entities = new EntityService(repo, ontology);
+    const fact = {
+      id: 1,
+      publicId: "fct1",
+      orgId: 1,
+      spaceId: 2,
+      subjectId: 1,
+      subjectPublicId: "ent-created",
+      predicate: "age",
+      value: { type: "number" as const, value: 42 },
+      validFrom: new Date("2026-01-01T00:00:00Z"),
+      validTo: null,
+      recordedAt: new Date("2026-01-01T00:00:00Z"),
+      visibility: "space" as const,
+      status: "published" as const,
+    };
+    const other = { ...fact, id: 2, publicId: "fct2", value: { type: "number" as const, value: 43 } };
+    const factsRepo: FactRepository = {
+      ...factRepository(),
+      async listConflicts() {
+        return [{
+          existing: fact,
+          conflicting: other,
+          overlapFrom: new Date("2026-01-01T00:00:00Z"),
+          overlapTo: null,
+        }];
+      },
+    };
+    registerFactRoutes(app, {
+      facts: new FactService(factsRepo, repo),
+      entities,
+      authenticator,
+      authorizer: allowed,
+      spaces,
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/v3/facts/conflicts?space_id=sp-public",
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().items[0]).toMatchObject({
+      subject: "ent-created",
+      predicate: "age",
+      existing: { public_id: "fct1" },
+      conflicting: { public_id: "fct2" },
+    });
     await app.close();
   });
 });

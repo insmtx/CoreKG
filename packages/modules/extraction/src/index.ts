@@ -4,8 +4,11 @@ export type {
   CandidateStatus,
   CandidateTarget,
   EntityPayload,
+  EventPayload,
   ExtractionRun,
   ExtractionStatus,
+  FactCandidateValue,
+  FactPayload,
   RelationPayload,
 } from "./domain/extraction.js";
 
@@ -36,6 +39,8 @@ export {
 } from "./application/extraction-enqueuer.js";
 export type { ExtractionEnqueuer } from "./application/extraction-enqueuer.js";
 export { ExtractionService } from "./application/extraction-service.js";
+export { registerExtractionConsumers } from "./application/consumers.js";
+export type { PassageCreatedTrigger } from "./application/consumers.js";
 export {
   batchPassages,
   ExtractionRunner,

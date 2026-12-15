@@ -673,6 +673,18 @@ export class DocumentService {
     version: DocumentVersion,
     fileName: string,
   ): Promise<void> {
+    if (this.deps.pipelineStarter !== undefined) {
+      await this.deps.pipelineStarter.start({
+        orgId: document.orgId,
+        spaceId: document.spaceId,
+        documentId: document.id,
+        versionId: version.id,
+        mimeType: version.mimeType,
+        fileName,
+        contentKind: contentKindOf(version.mimeType, fileName),
+      });
+      return;
+    }
     await this.deps.parseQueue.enqueue({
       orgId: document.orgId,
       spaceId: document.spaceId,
@@ -704,6 +716,18 @@ export class DocumentService {
     };
     await this.deps.outbox.append(trx, event);
   }
+}
+
+function contentKindOf(mimeType: string, fileName: string): "text" | "excel" {
+  const mime = mimeType.split(";")[0]!.trim().toLowerCase();
+  if (
+    mime === "text/csv" ||
+    mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  ) {
+    return "excel";
+  }
+  const extension = fileName.slice(fileName.lastIndexOf(".") + 1).toLowerCase();
+  return extension === "csv" || extension === "xlsx" ? "excel" : "text";
 }
 
 function sha256(body: Buffer): string {

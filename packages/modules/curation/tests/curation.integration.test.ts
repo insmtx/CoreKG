@@ -254,4 +254,131 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     const records = await service.history(f.orgId, f.graphPublicId, 20);
     expect(records.some((record) => record.action === "deprecate")).toBe(true);
   });
+
+  it("publishes fact and event candidates with evidence, flags conflicts and deprecates", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const service = buildService(database);
+    const [aliceId] = f.candidateIds as [string, string, string];
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
+
+    const evidence = await sql<{ id: string }>`
+      insert into evidences (public_id, org_id, space_id, evidence_type, content, content_hash)
+      values (${id()}, ${f.orgId}, ${f.spaceId}, 'document_passage', 'Alice is 42', ${"c".repeat(64)})
+      returning id
+    `.execute(database);
+    const evidenceId = Number(evidence.rows[0]!.id);
+    const insertCandidate = async (targetType: string, payload: unknown, hash: string) => {
+      const row = await sql<{ public_id: string }>`
+        insert into candidates (
+          public_id, org_id, space_id, run_id, target_type, payload, payload_hash, evidence_ids
+        ) values (
+          ${id()}, ${f.orgId}, ${f.spaceId}, ${f.runId}, ${targetType},
+          ${JSON.stringify(payload)}::jsonb, ${hash}, ${[evidenceId]}::bigint[]
+        ) returning public_id
+      `.execute(database);
+      return row.rows[0]!.public_id;
+    };
+
+    const factCandidate = await insertCandidate(
+      "fact",
+      {
+        subject_name: "Alice",
+        subject_tag_id: f.personClassId,
+        predicate: "age",
+        value: { type: "number", value: 42 },
+        valid_from: "2026-01-01T00:00:00Z",
+      },
+      "h5",
+    );
+    const factResult = await service.approve(
+      f.orgId,
+      await service.getCandidate(f.orgId, factCandidate),
+      f.userId,
+      "seed",
+    );
+    expect(factResult).toMatchObject({ decision: "approved", targetType: "fact" });
+
+    const eventCandidate = await insertCandidate(
+      "event",
+      {
+        subject_name: "Alice",
+        subject_tag_id: f.personClassId,
+        event_type: "joined",
+        occurred_at: "2026-02-01T00:00:00Z",
+        properties: { team: "core" },
+      },
+      "h6",
+    );
+    const eventResult = await service.approve(
+      f.orgId,
+      await service.getCandidate(f.orgId, eventCandidate),
+      f.userId,
+      "seed",
+    );
+    expect(eventResult).toMatchObject({ decision: "approved", targetType: "event" });
+
+    const facts = await sql<{ id: string; public_id: string; status: string; object_value: string }>`
+      select id, public_id, status, object_value from facts where space_id = ${f.spaceId}
+    `.execute(database);
+    expect(facts.rows).toHaveLength(1);
+    expect(facts.rows[0]).toMatchObject({ status: "published", object_value: "42" });
+    const factValues = await sql<{ number_value: string }>`
+      select number_value from fact_values where fact_id = ${facts.rows[0]!.id}
+    `.execute(database);
+    expect(Number(factValues.rows[0]?.number_value)).toBe(42);
+    const events = await sql<{ status: string; properties: unknown }>`
+      select status, properties from events where space_id = ${f.spaceId}
+    `.execute(database);
+    expect(events.rows).toHaveLength(1);
+    expect(events.rows[0]).toMatchObject({ status: "published", properties: { team: "core" } });
+    const links = await sql<{ target_type: string; count: number }>`
+      select target_type, count(*)::int as count from evidence_links
+      where evidence_id = ${evidenceId} and target_id is not null
+      group by target_type order by target_type
+    `.execute(database);
+    expect(links.rows).toEqual([
+      { target_type: "event", count: 1 },
+      { target_type: "fact", count: 1 },
+    ]);
+
+    const duplicate = await insertCandidate(
+      "fact",
+      {
+        subject_name: "Alice",
+        subject_tag_id: f.personClassId,
+        predicate: "age",
+        value: { type: "number", value: 43 },
+        valid_from: "2026-06-01T00:00:00Z",
+      },
+      "h7",
+    );
+    const conflict = await service.approve(
+      f.orgId,
+      await service.getCandidate(f.orgId, duplicate),
+      f.userId,
+      "",
+    );
+    expect(conflict.decision).toBe("conflicted");
+    const stillOne = await sql<{ count: number }>`
+      select count(*)::int as count from facts where space_id = ${f.spaceId} and status = 'published'
+    `.execute(database);
+    expect(stillOne.rows[0]!.count).toBe(1);
+
+    await service.deprecate(
+      f.orgId,
+      f.graphPublicId,
+      { targetType: "fact", targetId: Number(facts.rows[0]!.id), reason: "superseded" },
+      f.userId,
+    );
+    const deprecated = await sql<{ status: string }>`
+      select status from facts where id = ${facts.rows[0]!.id}
+    `.execute(database);
+    expect(deprecated.rows[0]?.status).toBe("deprecated");
+    const history = await service.history(f.orgId, f.graphPublicId, 20);
+    expect(history.find((record) => record.action === "deprecate")).toMatchObject({
+      targetType: "fact",
+      targetPublicId: facts.rows[0]!.public_id,
+    });
+  });
 });

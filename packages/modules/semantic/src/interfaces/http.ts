@@ -59,6 +59,21 @@ export async function resolveSpace(
   return spaceId as number;
 }
 
+export async function requireSpace(
+  authorizer: Authorizer,
+  caller: Caller,
+  spaceId: Id,
+  action: AclAction,
+): Promise<void> {
+  await authorizer.require({
+    principal: caller,
+    action,
+    resourceType: "space",
+    resourceId: spaceId,
+    spaceId,
+  });
+}
+
 export function queryString(request: FastifyRequest, field: string): string | undefined {
   const value = ((request.query as Record<string, unknown> | undefined) ?? {})[field];
   if (value === undefined || value === null || value === "") return undefined;

@@ -70,6 +70,17 @@ export type { EventHandler, RegisteredConsumer } from "./event-bus/consumer-regi
 export { OutboxPublisher, PostgresOutboxWriter } from "./event-bus/outbox-publisher.js";
 export type { OutboxPublisherOptions, OutboxWriter } from "./event-bus/outbox-publisher.js";
 
+export { InMemoryPluginRegistry, createPluginRegistry } from "./plugins/registry.js";
+export type { PluginRegistry, RegisteredPlugin } from "./plugins/registry.js";
+export { InProcessPluginHost } from "./plugins/host.js";
+export type { PluginHost } from "./plugins/host.js";
+export type {
+  PluginHandler,
+  PluginKind,
+  PluginManifest,
+  StepRequest,
+} from "./plugins/types.js";
+
 export type {
   ObjectStoragePort,
   PutObjectInput,

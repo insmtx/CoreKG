@@ -12,11 +12,12 @@ const ENV_FILE = join(ROOT, ".env");
 const SUITES = {
   smoke: "tests/smoke.test.mjs",
   edge: "tests/edge.test.mjs",
+  pipeline: "tests/pipeline.test.mjs",
   effect: "tests/effect.test.mjs",
   interaction: "tests/interaction.test.mjs",
   ui: "tests/ui.test.mjs",
 };
-const ORDER = ["smoke", "edge", "effect", "interaction", "ui"];
+const ORDER = ["smoke", "edge", "pipeline", "effect", "interaction", "ui"];
 
 function parseArgs(argv) {
   const options = { check: false, keep: false, all: false, only: null, help: false };

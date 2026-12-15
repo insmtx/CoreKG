@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "test": "vitest run"
   },
   "dependencies": {
     "@corekg/document": "workspace:*",
@@ -18,9 +19,12 @@
     "@corekg/passage": "workspace:*",
     "@corekg/processing": "workspace:*",
     "@corekg/semantic": "workspace:*",
-    "@corekg/source": "workspace:*"
+    "@corekg/source": "workspace:*",
+    "@corekg/pipeline": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

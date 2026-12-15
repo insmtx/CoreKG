@@ -2,7 +2,7 @@ import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { formatFactValue, type Fact, type FactValue } from "../domain/fact.js";
 import type { Visibility } from "../domain/status.js";
-import type { EntityRepository, FactRepository, Page } from "./ports.js";
+import type { EntityRepository, FactConflict, FactRepository, Page } from "./ports.js";
 
 export interface CreateFactInput {
   orgId: Id;
@@ -72,6 +72,20 @@ export class FactService {
       predicate: input.predicate,
       asOf: input.asOf,
       cursor: input.cursor,
+      limit: clamp(input.limit),
+    });
+  }
+
+  conflicts(input: {
+    orgId: Id;
+    spaceId: Id;
+    subjectId?: Id;
+    limit?: number;
+  }): Promise<FactConflict[]> {
+    return this.repo.listConflicts({
+      orgId: input.orgId,
+      spaceId: input.spaceId,
+      subjectId: input.subjectId,
       limit: clamp(input.limit),
     });
   }

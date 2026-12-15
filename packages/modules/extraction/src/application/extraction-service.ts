@@ -52,6 +52,42 @@ export class ExtractionService {
     return runs;
   }
 
+  /** Auto-trigger from `passage.created`: only the graph owning that space is targeted. */
+  async triggerVersion(input: {
+    orgId: Id;
+    spaceId: Id;
+    versionId: Id;
+    createdBy?: Id;
+  }): Promise<ExtractionRun | undefined> {
+    const graph = await this.directory.findBySpace(input.orgId, input.spaceId);
+    if (graph === undefined) {
+      return undefined;
+    }
+    const target = await this.repository.findVersionTarget(input);
+    if (target === undefined) {
+      return undefined;
+    }
+    const { run, created } = await this.repository.createRun({
+      orgId: input.orgId,
+      spaceId: input.spaceId,
+      graphId: graph.id,
+      documentId: target.documentId,
+      documentVersionId: target.versionId,
+      pipelineVersion: PIPELINE_VERSION,
+      promptVersion: PROMPT_VERSION,
+      ...(input.createdBy === undefined ? {} : { createdBy: input.createdBy }),
+    });
+    if (created) {
+      await this.enqueuer.submit({
+        orgId: input.orgId,
+        graphId: graph.id,
+        versionId: target.versionId,
+        runId: run.id,
+      });
+    }
+    return run;
+  }
+
   async list(orgId: Id, graphPublicId: string, limit: number): Promise<ExtractionRun[]> {
     const graph = await this.directory.find(orgId, graphPublicId);
     if (graph === undefined) {

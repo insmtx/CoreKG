@@ -56,6 +56,9 @@ function factRepo(): { repo: FactRepository; inserted: Fact[] } {
     async list() {
       return { items: inserted, nextCursor: null };
     },
+    async listConflicts() {
+      return [];
+    },
   };
   return { repo, inserted };
 }

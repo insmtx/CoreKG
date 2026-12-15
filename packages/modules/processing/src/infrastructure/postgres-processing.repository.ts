@@ -90,7 +90,13 @@ export class PostgresProcessingRepository implements ProcessingRepository {
       id: string;
       public_id: string;
       locked_by: string;
-      payload: { documentVersionId: number; parser: ParserName };
+      payload: {
+        documentVersionId: number;
+        parser: ParserName;
+        runId?: string;
+        stepId?: string;
+        stepNo?: number;
+      };
       status: "running" | "succeeded";
     }>`
       select id, public_id, locked_by, payload, status from jobs

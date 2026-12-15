@@ -61,11 +61,13 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       const entities = new EntityService(entityRepository, ontology);
       const authenticator = deps.authenticator(db);
       const spaces = deps.spaceDirectory(db);
+      const authorizer = deps.authorizer(db);
 
       const relationDeps = {
         relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology),
         entities,
         authenticator,
+        authorizer,
         spaces,
       };
       const graphRepository = new PostgresGraphRepository(db);
@@ -86,27 +88,29 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         entities,
         relations: relationDeps.relations,
         authenticator,
-        authorizer: deps.authorizer(db),
+        authorizer,
         readableSpaces: deps.readableSpaces(db),
       });
       registerGraphQueryRoutes(app, {
         graphs: new GraphService(graphRepository, graphTransactions),
         query: new GraphQueryService(graphRepository, new PostgresGraphQueryRepository(db)),
         authenticator,
-        authorizer: deps.authorizer(db),
+        authorizer,
       });
-      registerEntityRoutes(app, { entities, authenticator, spaces });
+      registerEntityRoutes(app, { entities, authenticator, authorizer, spaces });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {
         facts: new FactService(new PostgresFactRepository(db), entityRepository),
         entities,
         authenticator,
+        authorizer,
         spaces,
       });
       registerEventRoutes(app, {
         events: new EventService(new PostgresEventRepository(db), entityRepository),
         entities,
         authenticator,
+        authorizer,
         spaces,
       });
       registerResolutionRoutes(app, {
@@ -115,6 +119,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           new PostgresResolutionTransactions(db),
         ),
         authenticator,
+        authorizer,
         spaces,
       });
     },

@@ -34,6 +34,24 @@ export class ResolutionService {
     return this.repo.generateCandidates(input.orgId, input.spaceId);
   }
 
+  async candidateSpace(orgId: Id, publicId: string): Promise<Id> {
+    const candidate = await this.repo.findCandidate(orgId, publicId);
+    if (candidate === undefined) {
+      throw new AppError("not_found", 404, "resolution candidate not found");
+    }
+    return candidate.spaceId;
+  }
+
+  entitySpace(orgId: Id, publicId: string): Promise<Id> {
+    return this.transactions.run(async ({ entities }) => {
+      const entity = await entities.findByPublicId(orgId, publicId);
+      if (entity === undefined) {
+        throw new AppError("not_found", 404, "entity not found");
+      }
+      return entity.spaceId;
+    });
+  }
+
   reject(input: ResolutionServiceInput): Promise<void> {
     return this.transactions.run(async ({ resolutions }) => {
       const candidate = await resolutions.findCandidate(input.orgId, input.candidatePublicId);
