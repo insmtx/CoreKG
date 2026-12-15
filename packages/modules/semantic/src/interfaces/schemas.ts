@@ -161,3 +161,15 @@ export const createGraphRelationBody = z.strictObject({
   visibility: visibilityInput,
   confidence: confidenceInput,
 });
+
+export const updateNodeBody = z.strictObject({
+  name: z.string().min(1).max(200).optional(),
+  properties: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const updateGraphRelationBody = z.strictObject({
+  type_id: z.number().int().positive().optional(),
+  properties: z.record(z.string(), z.unknown()).optional(),
+  valid_from: timestamp.optional(),
+  valid_to: timestamp.nullish(),
+});

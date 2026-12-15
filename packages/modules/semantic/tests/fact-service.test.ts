@@ -28,6 +28,7 @@ const entities: EntityRepository = {
   findById: async (id) => (id === 1 ? subject : undefined),
   findByPublicId: async () => undefined,
   insert: async () => subject,
+  update: async () => undefined,
   list: async () => ({ items: [], nextCursor: null }),
 };
 

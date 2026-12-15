@@ -129,6 +129,33 @@ export class PostgresEntityRepository implements EntityRepository {
     return existing;
   }
 
+  async update(input: {
+    id: Id;
+    canonicalName: string;
+    normalizedName: string;
+    properties: Record<string, unknown>;
+  }): Promise<Entity | undefined> {
+    const result = await sql<EntityRow>`
+      with updated as (
+        update entities
+        set canonical_name = ${input.canonicalName},
+            normalized_name = ${input.normalizedName},
+            properties = ${input.properties},
+            version = version + 1,
+            updated_at = now()
+        where id = ${input.id}
+        returning id, public_id, org_id, space_id, class_id, canonical_name, normalized_name,
+                  properties, visibility, merged_into, version, status, confidence
+      )
+      select ${SELECT}
+      from updated e
+      join ontology_classes c on c.id = e.class_id
+      left join entities m on m.id = e.merged_into
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toEntity(row);
+  }
+
   async list(input: {
     orgId: Id;
     spaceId: Id;

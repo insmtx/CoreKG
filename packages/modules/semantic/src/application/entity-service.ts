@@ -64,6 +64,42 @@ export class EntityService {
     return this.resolveEntity(inserted.id);
   }
 
+  async update(input: {
+    orgId: Id;
+    spaceId: Id;
+    publicId: string;
+    name?: string;
+    properties?: Record<string, unknown>;
+  }): Promise<Entity> {
+    const existing = await this.repo.findByPublicId(input.orgId, input.publicId);
+    if (existing === undefined || existing.spaceId !== input.spaceId) {
+      throw new AppError("not_found", 404, "entity not found");
+    }
+    const canonicalName = (input.name ?? existing.canonicalName).trim();
+    const normalizedName = normalizeEntityName(canonicalName);
+    if (normalizedName === "") {
+      throw new AppError("invalid_argument", 400, "name is required");
+    }
+    const conflict = await this.repo.findByNaturalKey({
+      spaceId: existing.spaceId,
+      classId: existing.classId,
+      normalizedName,
+    });
+    if (conflict !== undefined && conflict.id !== existing.id) {
+      throw new AppError("conflict", 409, "entity name already exists");
+    }
+    const updated = await this.repo.update({
+      id: existing.id,
+      canonicalName,
+      normalizedName,
+      properties: input.properties ?? existing.properties,
+    });
+    if (updated === undefined) {
+      throw new AppError("not_found", 404, "entity not found");
+    }
+    return updated;
+  }
+
   async get(orgId: Id, publicId: string): Promise<Entity> {
     const entity = await this.repo.findByPublicId(orgId, publicId);
     if (entity === undefined) {

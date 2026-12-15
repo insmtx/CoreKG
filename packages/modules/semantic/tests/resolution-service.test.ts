@@ -39,6 +39,7 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
     findById: async (id) => entities.find((row) => row.id === id),
     findByPublicId: async (_orgId, publicId) => entities.find((row) => row.publicId === publicId),
     insert: async () => entities[0]!,
+    update: async () => undefined,
     list: async () => ({ items: [], nextCursor: null }),
   };
   const repository: ResolutionRepository = {

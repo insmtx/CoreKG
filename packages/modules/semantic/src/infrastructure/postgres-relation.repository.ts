@@ -91,6 +91,45 @@ export class PostgresRelationRepository implements RelationRepository {
     });
   }
 
+  async findByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined> {
+    const result = await sql<RelationRow>`
+      select ${SELECT} ${FROM}
+      where r.org_id = ${orgId} and r.public_id = ${publicId}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toRelation(row);
+  }
+
+  async update(input: {
+    id: Id;
+    relationTypeId: Id;
+    properties: Record<string, unknown>;
+    validFrom: Date;
+    validTo: Date | null;
+  }): Promise<Relation | undefined> {
+    const result = await sql<RelationRow>`
+      with updated as (
+        update relations
+        set relation_type_id = ${input.relationTypeId},
+            properties = ${input.properties},
+            valid_from = ${input.validFrom},
+            valid_to = ${input.validTo},
+            version = version + 1,
+            updated_at = now()
+        where id = ${input.id}
+        returning id, public_id, org_id, space_id, subject_id, relation_type_id, object_id,
+                  properties, valid_from, valid_to, visibility, version, status
+      )
+      select ${SELECT}
+      from updated r
+      join entities s on s.id = r.subject_id
+      join entities o on o.id = r.object_id
+      join ontology_relations tr on tr.id = r.relation_type_id
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toRelation(row);
+  }
+
   async list(input: {
     orgId: Id;
     spaceId: Id;

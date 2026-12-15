@@ -89,6 +89,54 @@ export class RelationService {
     });
   }
 
+  async update(input: {
+    orgId: Id;
+    spaceId: Id;
+    publicId: string;
+    relationTypeId?: Id;
+    properties?: Record<string, unknown>;
+    validFrom?: Date;
+    validTo?: Date | null;
+  }): Promise<Relation> {
+    const existing = await this.repo.findByPublicId(input.orgId, input.publicId);
+    if (existing === undefined || existing.spaceId !== input.spaceId) {
+      throw new AppError("not_found", 404, "relation not found");
+    }
+    const relationTypeId = input.relationTypeId ?? existing.relationTypeId;
+    const validFrom = input.validFrom ?? existing.validFrom;
+    const validTo = input.validTo === undefined ? existing.validTo : input.validTo;
+    if (validTo !== null && validTo.getTime() <= validFrom.getTime()) {
+      throw new AppError("invalid_argument", 400, "valid_to must be after valid_from");
+    }
+    const [subject, object] = await Promise.all([
+      this.entities.findById(existing.subjectId),
+      this.entities.findById(existing.objectId),
+    ]);
+    if (subject === undefined || object === undefined) {
+      throw new AppError("not_found", 404, "entity not found");
+    }
+    const validation = await this.ontology.validateRelation({
+      orgId: input.orgId,
+      relationTypeId,
+      subjectClassId: subject.classId,
+      objectClassId: object.classId,
+    });
+    if (!validation.ok) {
+      throw new AppError("invalid_argument", 400, "relation failed ontology validation");
+    }
+    const updated = await this.repo.update({
+      id: existing.id,
+      relationTypeId,
+      properties: input.properties ?? existing.properties,
+      validFrom,
+      validTo,
+    });
+    if (updated === undefined) {
+      throw new AppError("not_found", 404, "relation not found");
+    }
+    return updated;
+  }
+
   list(input: {
     orgId: Id;
     spaceId: Id;

@@ -67,6 +67,19 @@ function entityRepository(): EntityRepository {
       entities.push(entity);
       return entity;
     },
+    async update(input) {
+      const index = entities.findIndex((entity) => entity.id === input.id);
+      if (index === -1) return undefined;
+      const next: Entity = {
+        ...entities[index]!,
+        canonicalName: input.canonicalName,
+        normalizedName: input.normalizedName,
+        properties: input.properties,
+        version: entities[index]!.version + 1,
+      };
+      entities[index] = next;
+      return next;
+    },
     async list() {
       return { items: entities, nextCursor: null };
     },

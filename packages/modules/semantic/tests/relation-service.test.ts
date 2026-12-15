@@ -33,6 +33,7 @@ const entities: EntityRepository = {
   findById: async (id) => (id === 1 ? subject : id === 2 ? object : undefined),
   findByPublicId: async () => undefined,
   insert: async () => subject,
+  update: async () => undefined,
   list: async () => ({ items: [], nextCursor: null }),
 };
 
@@ -71,6 +72,12 @@ function relationRepo(): { repo: RelationRepository; inserted: Relation[] } {
       };
       inserted.push(relation);
       return relation;
+    },
+    async findByPublicId() {
+      return undefined;
+    },
+    async update() {
+      return undefined;
     },
     async list() {
       return { items: inserted, nextCursor: null };
@@ -119,5 +126,91 @@ describe("RelationService.create", () => {
       code: "invalid_argument",
       status: 400,
     });
+  });
+});
+
+describe("RelationService.update", () => {
+  const rel: Relation = {
+    id: 1,
+    publicId: "rel1",
+    orgId: 1,
+    spaceId: 2,
+    subjectId: 1,
+    relationTypeId: 7,
+    relationTypeName: "EMPLOYED_BY",
+    subjectPublicId: "ent1",
+    objectId: 2,
+    objectPublicId: "ent2",
+    properties: { since: 2020 },
+    validFrom: new Date("2020-01-01T00:00:00Z"),
+    validTo: null,
+    visibility: "space",
+    version: 1,
+    status: "published",
+  };
+
+  function repoWith(seed: Relation[]) {
+    const items = [...seed];
+    const repo: RelationRepository = {
+      insert: async () => {
+        throw new Error("unused");
+      },
+      list: async () => ({ items, nextCursor: null }),
+      findByPublicId: async (orgId, publicId) =>
+        items.find((item) => item.orgId === orgId && item.publicId === publicId),
+      update: async (input) => {
+        const index = items.findIndex((item) => item.id === input.id);
+        if (index === -1) return undefined;
+        const next: Relation = {
+          ...items[index]!,
+          relationTypeId: input.relationTypeId,
+          properties: input.properties,
+          validFrom: input.validFrom,
+          validTo: input.validTo,
+          version: items[index]!.version + 1,
+        };
+        items[index] = next;
+        return next;
+      },
+    };
+    return { repo, items };
+  }
+
+  it("updates properties and validity with version increment", async () => {
+    const { repo } = repoWith([rel]);
+    const service = new RelationService(repo, entities, ontology());
+    const updated = await service.update({
+      orgId: 1,
+      spaceId: 2,
+      publicId: "rel1",
+      properties: { since: 2021 },
+      validTo: new Date("2030-01-01T00:00:00Z"),
+    });
+    expect(updated.properties).toEqual({ since: 2021 });
+    expect(updated.validTo?.toISOString()).toBe("2030-01-01T00:00:00.000Z");
+    expect(updated.version).toBe(2);
+    expect(updated.status).toBe("published");
+  });
+
+  it("rejects an inverted validity window", async () => {
+    const { repo } = repoWith([rel]);
+    const service = new RelationService(repo, entities, ontology());
+    await expect(
+      service.update({
+        orgId: 1,
+        spaceId: 2,
+        publicId: "rel1",
+        validFrom: new Date("2031-01-01T00:00:00Z"),
+        validTo: new Date("2030-01-01T00:00:00Z"),
+      }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
+  });
+
+  it("rejects a relation type incompatible with endpoints", async () => {
+    const { repo } = repoWith([rel]);
+    const service = new RelationService(repo, entities, ontology(false));
+    await expect(
+      service.update({ orgId: 1, spaceId: 2, publicId: "rel1", relationTypeId: 9 }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
   });
 });

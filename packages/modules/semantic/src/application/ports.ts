@@ -162,6 +162,12 @@ export interface EntityRepository {
   findById(id: Id): Promise<Entity | undefined>;
   findByPublicId(orgId: Id, publicId: string): Promise<Entity | undefined>;
   insert(input: NewEntity): Promise<Entity>;
+  update(input: {
+    id: Id;
+    canonicalName: string;
+    normalizedName: string;
+    properties: Record<string, unknown>;
+  }): Promise<Entity | undefined>;
   list(input: {
     orgId: Id;
     spaceId: Id;
@@ -188,6 +194,14 @@ export interface NewRelation {
 
 export interface RelationRepository {
   insert(input: NewRelation): Promise<Relation>;
+  findByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined>;
+  update(input: {
+    id: Id;
+    relationTypeId: Id;
+    properties: Record<string, unknown>;
+    validFrom: Date;
+    validTo: Date | null;
+  }): Promise<Relation | undefined>;
   list(input: {
     orgId: Id;
     spaceId: Id;

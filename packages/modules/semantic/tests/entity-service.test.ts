@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRepository, OntologyPort } from "../src/application/ports.js";
 import { EntityService } from "../src/application/entity-service.js";
-import type { Entity } from "../src/domain/entity.js";
+import { normalizeEntityName, type Entity } from "../src/domain/entity.js";
 
 const ontology: OntologyPort = {
   resolveClass: async (_orgId, name) => (name === "Person" ? 10 : undefined),
@@ -53,6 +53,19 @@ function inMemoryRepo(seed: Entity[] = []): { repo: EntityRepository; entities: 
       };
       entities.push(entity);
       return entity;
+    },
+    async update(input) {
+      const index = entities.findIndex((entity) => entity.id === input.id);
+      if (index === -1) return undefined;
+      const next: Entity = {
+        ...entities[index]!,
+        canonicalName: input.canonicalName,
+        normalizedName: input.normalizedName,
+        properties: input.properties,
+        version: entities[index]!.version + 1,
+      };
+      entities[index] = next;
+      return next;
     },
     async list() {
       return { items: entities, nextCursor: null };
@@ -137,5 +150,77 @@ describe("EntityService.resolve", () => {
       code: "conflict",
       status: 409,
     });
+  });
+});
+
+describe("EntityService.update", () => {
+  const seed = (): Entity[] => [
+    {
+      id: 1,
+      publicId: "ent1",
+      orgId: 1,
+      spaceId: 2,
+      classId: 10,
+      className: "Person",
+      canonicalName: "Alice",
+      normalizedName: normalizeEntityName("Alice"),
+      properties: { role: "dev" },
+      visibility: "space",
+      mergedInto: null,
+      mergedIntoPublicId: null,
+      version: 2,
+      status: "published",
+      confidence: null,
+    },
+    {
+      id: 2,
+      publicId: "ent2",
+      orgId: 1,
+      spaceId: 2,
+      classId: 10,
+      className: "Person",
+      canonicalName: "Bob",
+      normalizedName: normalizeEntityName("Bob"),
+      properties: {},
+      visibility: "space",
+      mergedInto: null,
+      mergedIntoPublicId: null,
+      version: 1,
+      status: "published",
+      confidence: null,
+    },
+  ];
+
+  it("renames and replaces properties in place with version increment", async () => {
+    const { repo, entities } = inMemoryRepo(seed());
+    const service = new EntityService(repo, ontology);
+    const updated = await service.update({
+      orgId: 1,
+      spaceId: 2,
+      publicId: "ent1",
+      name: " Alice Chen ",
+      properties: { role: "lead" },
+    });
+    expect(updated.canonicalName).toBe("Alice Chen");
+    expect(updated.normalizedName).toBe(normalizeEntityName("Alice Chen"));
+    expect(updated.properties).toEqual({ role: "lead" });
+    expect(updated.version).toBe(3);
+    expect(entities[0]?.status).toBe("published");
+  });
+
+  it("rejects renaming onto another entity's normalized name", async () => {
+    const { repo } = inMemoryRepo(seed());
+    const service = new EntityService(repo, ontology);
+    await expect(
+      service.update({ orgId: 1, spaceId: 2, publicId: "ent1", name: " bob " }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+  });
+
+  it("rejects an entity from another space", async () => {
+    const { repo } = inMemoryRepo(seed());
+    const service = new EntityService(repo, ontology);
+    await expect(
+      service.update({ orgId: 1, spaceId: 99, publicId: "ent1", name: "Alice" }),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
   });
 });

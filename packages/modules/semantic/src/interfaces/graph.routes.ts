@@ -24,6 +24,8 @@ import {
   graphTemplateBody,
   updateEdgeBody,
   updateGraphBody,
+  updateGraphRelationBody,
+  updateNodeBody,
   updateTagBody,
 } from "./schemas.js";
 import { edgeResponse, entityResponse, graphResponse, relationResponse, tagResponse } from "./serializers.js";
@@ -259,6 +261,34 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
     return relationResponse(relation);
   });
 
+  app.patch("/v3/graphs/:id/nodes/:nodeId", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(updateNodeBody, request.body);
+    const updated = await deps.entities.update({
+      orgId: graph.orgId,
+      spaceId: graph.spaceId,
+      publicId: pathParam(request, "nodeId"),
+      ...(body.name === undefined ? {} : { name: body.name }),
+      ...(body.properties === undefined ? {} : { properties: body.properties }),
+    });
+    return entityResponse(updated);
+  });
+
+  app.patch("/v3/graphs/:id/relations/:relationId", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(updateGraphRelationBody, request.body);
+    const updated = await deps.relations.update({
+      orgId: graph.orgId,
+      spaceId: graph.spaceId,
+      publicId: pathParam(request, "relationId"),
+      ...(body.type_id === undefined ? {} : { relationTypeId: body.type_id }),
+      ...(body.properties === undefined ? {} : { properties: body.properties }),
+      ...(body.valid_from === undefined ? {} : { validFrom: body.valid_from }),
+      ...(body.valid_to === undefined ? {} : { validTo: body.valid_to }),
+    });
+    return relationResponse(updated);
+  });
+
   app.post("/v3/graphs/:id/template", { preHandler: authenticate }, async (request) => {
     const graph = await loadGraph(request, "write");
     const body = parseBody(graphTemplateBody, request.body);
@@ -307,6 +337,14 @@ function normalizeProperties(
     type: property.type,
     required: property.required ?? false,
   }));
+}
+
+function pathParam(request: { params: unknown }, field: string): string {
+  const value = (request.params as Record<string, unknown>)[field];
+  if (typeof value !== "string" || value === "") {
+    throw new AppError("invalid_argument", 400, `${field} is required`);
+  }
+  return value;
 }
 
 function pathId(request: { params: unknown }, field: string): number {
