@@ -2,7 +2,7 @@
 
 知识库后端服务（HTTP）。只做组装：`src/main.ts` 启动、`src/modules.ts` 注册模块、`src/config/` 配置、`src/bootstrap/` 初始化依赖。
 
-业务实现见 `../../packages/modules/`；当前登记 `tenancy`（登录、初始化、成员、部门、登录配置、API Key），provider 适配器在本服务注入。
+业务实现见 `../../packages/modules/`；本服务装配知识库主链路模块（tenancy、permission、source、document、processing、passage、retrieval、context、chat、model-gateway、gateway、evidence、pipeline 及 MCP / 旧接口适配），provider 适配器在本服务注入。完整说明与开发文档见 [docs/README.md](../../docs/README.md)。
 
 ```bash
 pnpm --filter @corekg/corekg build

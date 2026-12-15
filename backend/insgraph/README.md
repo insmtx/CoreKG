@@ -2,7 +2,7 @@
 
 语义图谱后端服务（HTTP）。只做组装：`src/main.ts` 启动、`src/modules.ts` 注册模块、`src/config/` 配置、`src/bootstrap/` 初始化依赖。
 
-业务实现见 `../../packages/modules/`。当前 `modules` 为空，等业务模块落地后登记。
+业务实现见 `../../packages/modules/`；本服务装配图谱相关模块（gateway、tenancy、permission、semantic、extraction、curation）。完整说明与开发文档见 [docs/README.md](../../docs/README.md)。
 
 ```bash
 pnpm --filter @corekg/insgraph build
