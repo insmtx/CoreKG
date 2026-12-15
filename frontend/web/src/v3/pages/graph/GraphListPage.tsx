@@ -25,6 +25,7 @@ export function GraphListPage() {
   const { message } = App.useApp()
   const [graphs, setGraphs] = useState<GraphSummary[]>([])
   const [loading, setLoading] = useState(true)
+  const [modalOpen, setModalOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [form] = Form.useForm<{ name: string; description?: string }>()
 
@@ -51,6 +52,7 @@ export function GraphListPage() {
       await createGraph(values)
       message.success('图谱已创建')
       form.resetFields()
+      setModalOpen(false)
       setCreating(false)
       await load()
     } catch (error) {
@@ -63,7 +65,7 @@ export function GraphListPage() {
     <div className="p-6 flex flex-col gap-4 h-full overflow-auto">
       <div className="flex items-center">
         <h1 className="text-xl font-semibold">知识图谱</h1>
-        <Button type="primary" className="ml-auto" onClick={() => setCreating(true)}>
+        <Button type="primary" className="ml-auto" onClick={() => setModalOpen(true)}>
           新建知识图谱
         </Button>
       </div>
@@ -110,8 +112,8 @@ export function GraphListPage() {
 
       <Modal
         title="新建知识图谱"
-        open={creating}
-        onCancel={() => setCreating(false)}
+        open={modalOpen}
+        onCancel={() => setModalOpen(false)}
         onOk={submit}
         confirmLoading={creating}
         destroyOnHidden
