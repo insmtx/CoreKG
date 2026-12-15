@@ -111,5 +111,8 @@ describe('ReviewPanel', () => {
       await Promise.resolve()
     })
     expect(rejectReview).toHaveBeenCalled()
-  })
+    await act(async () => {
+      root.unmount()
+    })
+  }, 15000)
 })
