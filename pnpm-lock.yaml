@@ -153,6 +153,12 @@ importers:
       '@corekg/gateway':
         specifier: workspace:*
         version: link:../../packages/modules/gateway
+      '@corekg/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
+      '@corekg/model-gateway':
+        specifier: workspace:*
+        version: link:../../packages/modules/model-gateway
       '@corekg/permission':
         specifier: workspace:*
         version: link:../../packages/modules/permission

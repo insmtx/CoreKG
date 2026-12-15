@@ -90,6 +90,12 @@ export const updateTagBody = z.strictObject({
   properties: z.array(graphPropertyBody).max(50).optional(),
 });
 
+export const recognizeBody = z.strictObject({
+  scene: z.enum(["graph_entity_types"]),
+  input: z.string().trim().min(1).max(20000),
+  context: z.record(z.string(), z.unknown()).optional(),
+});
+
 export const createEdgeBody = z.strictObject({
   name: vocabularyName,
   source_tag_id: z.number().int().positive().nullish(),

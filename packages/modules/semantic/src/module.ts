@@ -7,6 +7,10 @@ import type { GraphSpaceWriter, GraphTransactions } from "./application/graph-po
 import { GraphQueryService } from "./application/graph-query-service.js";
 import { GraphService } from "./application/graph-service.js";
 import { OntologyService } from "./application/ontology-service.js";
+import {
+  RecognitionService,
+  type RecognitionGateway,
+} from "./application/recognition-service.js";
 import { ResolutionService } from "./application/resolution-service.js";
 import { RelationService } from "./application/relation-service.js";
 import { PostgresEntityRepository } from "./infrastructure/postgres-entity.repository.js";
@@ -25,6 +29,7 @@ import { registerEventRoutes } from "./interfaces/event.routes.js";
 import { registerFactRoutes } from "./interfaces/fact.routes.js";
 import { registerGraphRoutes } from "./interfaces/graph.routes.js";
 import { registerGraphQueryRoutes } from "./interfaces/graph-query.routes.js";
+import { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 import { registerRelationRoutes } from "./interfaces/relation.routes.js";
 import { registerResolutionRoutes } from "./interfaces/resolution.routes.js";
 import type {
@@ -41,6 +46,7 @@ export interface SemanticModuleDeps {
   graphSpaces: (db: Db) => GraphSpaceWriter;
   authorizer: (db: Db) => Authorizer;
   readableSpaces: (db: Db) => ReadableSpaces;
+  gateway: () => RecognitionGateway;
 }
 
 /**
@@ -62,6 +68,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       const authenticator = deps.authenticator(db);
       const spaces = deps.spaceDirectory(db);
       const authorizer = deps.authorizer(db);
+      const recognitions = new RecognitionService(deps.gateway());
 
       const relationDeps = {
         relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology),
@@ -97,6 +104,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authorizer,
       });
+      registerRecognitionRoutes(app, { recognitions, authenticator });
       registerEntityRoutes(app, { entities, authenticator, authorizer, spaces });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {

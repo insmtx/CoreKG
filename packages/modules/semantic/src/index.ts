@@ -46,6 +46,13 @@ export type {
   NewGraph,
 } from "./application/graph-ports.js";
 export { RelationService } from "./application/relation-service.js";
+export { RecognitionService } from "./application/recognition-service.js";
+export type {
+  RecognitionGateway,
+  RecognitionResult,
+  RecognizedGraphProperty,
+  RecognizedGraphTag,
+} from "./application/recognition-service.js";
 export type { CreateRelationInput } from "./application/relation-service.js";
 export { ResolutionService } from "./application/resolution-service.js";
 export type {
@@ -102,4 +109,6 @@ export {
 
 export { createSemanticModule } from "./module.js";
 export type { SemanticModuleDeps } from "./module.js";
+export { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
+export type { RecognitionRouteDeps } from "./interfaces/recognition.routes.js";
 export type { Authenticator, SpaceDirectory } from "./interfaces/http.js";
