@@ -11,7 +11,7 @@ export interface RecognitionChatMessage {
 export interface RecognitionGateway {
   chat(input: {
     orgId: Id;
-    scene: "extraction";
+    scene: "qa";
     messages: RecognitionChatMessage[];
     temperature?: number;
     maxTokens?: number;
@@ -126,7 +126,7 @@ export class RecognitionService {
     }
     const result = await this.gateway.chat({
       orgId: input.orgId,
-      scene: "extraction",
+      scene: "qa",
       messages: scene.buildMessages(text, input.context),
       temperature: 0,
       maxTokens: 2000,

@@ -26,7 +26,7 @@ describe("RecognitionService", () => {
       input: "Material 材料",
     });
     expect(result.items).toEqual([{ name: "Material", description: "材料", properties: [] }]);
-    expect(calls[0]).toMatchObject({ orgId: 1, scene: "extraction", temperature: 0 });
+    expect(calls[0]).toMatchObject({ orgId: 1, scene: "qa", temperature: 0 });
     expect(JSON.stringify(calls[0]?.messages)).toContain("Material 材料");
   });
 
