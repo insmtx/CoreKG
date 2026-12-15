@@ -168,7 +168,8 @@ async function main() {
   const baseUrl = `http://127.0.0.1:${port}`;
   const adminEmail = "admin@corekg.local";
   const adminPassword = randomBytes(18).toString("base64url");
-  const adminDomain = "localhost";
+  // The UI and API are reached at 127.0.0.1, so the seeded login setting must use that host.
+  const adminDomain = new URL(baseUrl).hostname;
   const runDir = join(ARTIFACTS, runId);
   mkdirSync(runDir, { recursive: true });
 

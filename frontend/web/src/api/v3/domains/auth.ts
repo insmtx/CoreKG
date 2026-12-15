@@ -1,3 +1,4 @@
+import type { PublicLoginSettingsResponse } from '@corekg/contracts'
 import { rest } from '../client'
 import { numericId, publicIdOf } from '../legacy-ids'
 import { decryptPassword } from '@/utils/crypto'
@@ -111,16 +112,39 @@ function toV2LoginResponse(body: any): any {
   return body
 }
 
-const loginSetting = (data: any) =>
-  rest(
+/** V2 login pages read the flat `settingData` shape (`wechat.enable`, `image_url`). */
+const loginSetting = async (data: any) => {
+  const res = await rest<PublicLoginSettingsResponse>(
     'GET',
     `/v3/auth/settings?domain_name=${encodeURIComponent(
       normalizeDomain(data?.domain_name),
     )}`,
   )
+  return {
+    wechat: { enable: res.isEnableWechat, appid: res.appId ?? '' },
+    wechat_com: {
+      enable: res.isEnableWechatcom,
+      appid_com: res.appIdCom ?? '',
+      agentid: res.agentId ?? '',
+    },
+    phone: { enable: res.isEnablePhone },
+    email: { enable: res.isEnableEmail },
+    password: { enable: res.isEnablePassword },
+    title: res.title ?? '',
+    image_url: res.imageUrl ?? '',
+    allow_register: res.allowRegister,
+    login_url: res.loginUrl ?? '',
+  }
+}
 
 const loginPassword = async (data: any) =>
-  toV2LoginResponse(await rest('POST', '/v3/auth/login/password', data))
+  toV2LoginResponse(
+    await rest('POST', '/v3/auth/login/password', {
+      username: data?.username,
+      password: decryptPassword(String(data?.password ?? '')),
+      domain_name: normalizeDomain(data?.domain_name),
+    }),
+  )
 
 const chooseUin = async (data: any) => {
   const uinId =
@@ -218,6 +242,13 @@ export const authCommands = {
     }),
   'account.UpdateAccountPassword': (data: any) =>
     rest('POST', '/v3/auth/password/change', {
+      old_password: decryptPassword(String(data?.old_password ?? '')),
+      new_password: decryptPassword(String(data?.new_password ?? '')),
+    }),
+  'account.ChangeDefaultPassword': (data: any) =>
+    rest('POST', '/v3/auth/password/change-by-refresh-token', {
+      user_id: String(data?.user_id ?? ''),
+      refresh_token: String(data?.refresh_token ?? ''),
       old_password: decryptPassword(String(data?.old_password ?? '')),
       new_password: decryptPassword(String(data?.new_password ?? '')),
     }),

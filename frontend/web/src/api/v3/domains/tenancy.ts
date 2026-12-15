@@ -279,6 +279,12 @@ const deleteApiKey = async (data: any) => {
 /** Knowledge features with no V3 endpoint yet; reads stay empty so pages render. */
 const emptyReads = {
   'account.ListEmployeeNickID': listEmployee,
+  // External data sources are not in V3 yet; an empty binding list keeps the
+  // home page from showing the generic "not available" toast on every load.
+  'account.Bindings': async () => ({ bindings: [], supported: [] }),
+  // V3 tracks the default-password state, not a "never remind me" flag, so the
+  // acknowledgement is accepted without persisting it.
+  'account.ChangePasswordNotice': async () => ({}),
   'forest.ListAnnouncement': async () => ({ data: [] }),
   'forest.ListMessage': async () => ({ data: [], total: 0 }),
 }

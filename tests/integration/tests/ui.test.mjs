@@ -43,6 +43,50 @@ async function run(t, name, fn, { checkErrors = true } = {}) {
   }
 }
 
+test("the login page renders the enabled login methods", async (t) => {
+  await run(t, "login-form", async (page) => {
+    await page.goto(`${config.baseUrl}/login`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("tab", { name: "账号密码登录" }).waitFor({ timeout: 30_000 });
+    await page.getByPlaceholder("请输入手机号或邮箱").waitFor({ timeout: 30_000 });
+  });
+});
+
+test("the login form signs in and reaches the workspace", async (t) => {
+  await run(t, "login-flow", async (page) => {
+    await page.goto(`${config.baseUrl}/login`, { waitUntil: "domcontentloaded" });
+    await page.getByPlaceholder("请输入手机号或邮箱").fill(config.email);
+    await page.getByPlaceholder("请输入密码").fill(config.password);
+    await page.getByRole("button", { name: /登\s*录/ }).click();
+
+    const reminder = page.getByRole("heading", { name: "温馨提示" });
+    const chooser = page.getByText("创建新组织/企业");
+    await Promise.race([
+      reminder.waitFor({ timeout: 30_000 }).catch(() => undefined),
+      chooser.waitFor({ timeout: 30_000 }).catch(() => undefined),
+    ]);
+    if (await reminder.isVisible().catch(() => false)) {
+      await page.getByRole("button", { name: /跳\s*过/ }).click();
+    }
+    if (await chooser.isVisible().catch(() => false)) {
+      await page.getByRole("button").filter({ hasText: "管理员" }).first().click();
+    }
+
+    await page.waitForURL(/\/global/, { timeout: 30_000 });
+    await page.getByText("知识库").first().waitFor({ timeout: 30_000 });
+  });
+});
+
+test("the personnel directory shows the seeded root department", async (t) => {
+  await run(t, "personnel", async (page) => {
+    await loginUi(page, { token });
+    await page.goto(`${config.baseUrl}/personnel`, { waitUntil: "domcontentloaded" });
+    // Bootstrap must seed a root department named after the org, otherwise the
+    // tree is empty and the page shows "暂无数据".
+    await page.getByText("Integration Org", { exact: true }).first().waitFor({ timeout: 30_000 });
+    await page.getByText(/当前组织有\s*\d+\s*人/).first().waitFor({ timeout: 30_000 });
+  });
+});
+
 test("the admin UI redirects unauthenticated visitors to login", async (t) => {
   await run(t, "redirect", async (page) => {
     await page.goto(`${config.baseUrl}/admin/models`, { waitUntil: "domcontentloaded" });

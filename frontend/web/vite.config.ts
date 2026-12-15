@@ -22,12 +22,13 @@ export default defineConfig({
       dts: './src/auto-imports.d.ts',
     }),
     {
-      // 为 script 标签引入查询参数
+      // 为 script 标签引入查询参数；module 入口不能加，否则浏览器按两个 URL
+      // 各执行一次入口 chunk，React 变成两份，hooks 直接报 invalid hook call。
       name: 'js-query',
       transformIndexHtml: (html) => {
         const ts = Date.now()
         return html.replace(
-          /<script\s+[^>]*src=["'](\/[^"']+\.js(\?[^"'])*)["'][^>]*><\/script>/g,
+          /<script\s+(?![^>]*\btype=["']module["'])[^>]*src=["'](\/[^"']+\.js(\?[^"'])*)["'][^>]*><\/script>/g,
           (match, src, query) => {
             return match.replace(src, `${src}${query ? '&' : '?'}${ts}`)
           },
