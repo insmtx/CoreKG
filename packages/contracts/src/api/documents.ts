@@ -8,6 +8,8 @@ export type ContentKind = "text" | "excel";
 
 export interface DocumentResponse {
   id: string;
+  namespace_id?: string;
+  /** @deprecated use namespace_id */
   space_id: string;
   source_id: string | null;
   title: string;

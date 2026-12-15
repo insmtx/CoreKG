@@ -2,11 +2,13 @@ import { z } from "zod";
 
 export const tagGroupCreateSchema = z.object({
   name: z.string().min(1).max(64),
+  namespace_id: z.string().min(1).optional(),
 });
 
 export const tagCreateSchema = z.object({
   name: z.string().min(1).max(64),
   group_id: z.string().min(1),
+  namespace_id: z.string().min(1).optional(),
 });
 
 export const documentTagsSchema = z.object({
@@ -20,6 +22,7 @@ export type DocumentTagsRequest = z.infer<typeof documentTagsSchema>;
 export interface TagGroupResponse {
   id: string;
   name: string;
+  namespace_id?: string;
   created_at: string;
 }
 
@@ -33,6 +36,7 @@ export interface TagResponse {
   name: string;
   group_id: string;
   group_name: string;
+  namespace_id?: string;
   created_at: string;
 }
 

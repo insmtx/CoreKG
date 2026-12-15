@@ -3,6 +3,18 @@ export type PublicId = string;
 
 export type { ApiError } from "../errors.js";
 export type { CursorPage, CursorQuery } from "../pagination.js";
+export {
+  namespaceCreateSchema,
+  namespaceListResponseSchema,
+  namespaceResponseSchema,
+  namespaceUpdateSchema,
+} from "./namespaces.js";
+export type {
+  NamespaceCreateRequest,
+  NamespaceListResponse,
+  NamespaceResponse,
+  NamespaceUpdateRequest,
+} from "./namespaces.js";
 export type {
   BootstrapRequest,
   BootstrapStatusResponse,

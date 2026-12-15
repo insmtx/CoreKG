@@ -25,6 +25,8 @@ export interface EntityListResponse {
 }
 
 export interface EntityListQuery {
+  namespace_id?: string;
+  /** @deprecated use namespace_id */
   space_id: string;
   q?: string;
   cursor?: string;

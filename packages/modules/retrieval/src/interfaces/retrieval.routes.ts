@@ -55,7 +55,7 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
       const body = parsed.data;
       const result = await deps.service.query({
         orgId: body.org_id,
-        spaceIds: body.space_ids,
+        spaceIds: body.namespace_ids ?? body.space_ids ?? [],
         query: body.query,
         aclSubject: { type: body.subject_type, id: body.subject_id },
         ...(body.mode === undefined ? {} : { mode: body.mode }),
@@ -81,7 +81,10 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
       throw new AppError("unauthenticated", 401, "unauthenticated");
     }
     const body = parsed.data;
-    const spaceIds = await deps.spaces.resolve(principal.orgId, body.space_public_ids);
+    const spaceIds = await deps.spaces.resolve(
+      principal.orgId,
+      body.namespace_ids ?? body.space_public_ids ?? [],
+    );
     const result = await deps.service.query({
       orgId: principal.orgId,
       spaceIds,

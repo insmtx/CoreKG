@@ -23,6 +23,8 @@ export interface FactListResponse {
 
 /** `GET /v3/facts`; `space_id` is required, the rest narrow the window. */
 export interface FactListQuery {
+  namespace_id?: string;
+  /** @deprecated use namespace_id */
   space_id: string;
   subject_id?: string;
   predicate?: string;

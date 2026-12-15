@@ -2,6 +2,18 @@ export { ERROR_STATUS, statusOf } from "./errors.js";
 export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";
+export {
+  namespaceCreateSchema,
+  namespaceListResponseSchema,
+  namespaceResponseSchema,
+  namespaceUpdateSchema,
+} from "./api/namespaces.js";
+export type {
+  NamespaceCreateRequest,
+  NamespaceListResponse,
+  NamespaceResponse,
+  NamespaceUpdateRequest,
+} from "./api/namespaces.js";
 export type { EvidenceResponse } from "./api/evidence.js";
 export type {
   EmbeddingDatum,
