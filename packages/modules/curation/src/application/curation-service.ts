@@ -8,6 +8,7 @@ import type {
   GraphRef,
   PublicationWriter,
   ReviewCandidate,
+  ReviewFilters,
 } from "./ports.js";
 
 export interface ApproveResult {
@@ -28,14 +29,17 @@ export class CurationService {
   async listReviews(
     orgId: Id,
     graphPublicId: string,
-    limit: number,
+    filters: ReviewFilters,
   ): Promise<ReviewCandidate[]> {
     const graph = await this.graph(orgId, graphPublicId);
     return this.candidates.list({
       orgId,
       spaceId: graph.spaceId,
       status: "proposed",
-      limit,
+      targetType: filters.targetType,
+      minConfidence: filters.minConfidence,
+      maxConfidence: filters.maxConfidence,
+      limit: filters.limit,
     });
   }
 
@@ -156,7 +160,7 @@ export class CurationService {
   async deprecate(
     orgId: Id,
     graphPublicId: string,
-    input: { targetType: string; targetId: Id; reason: string },
+    input: { targetType: string; targetPublicId: string; reason: string },
     callerId: Id,
   ): Promise<void> {
     if (
@@ -176,7 +180,7 @@ export class CurationService {
       orgId,
       spaceId: graph.spaceId,
       targetType: input.targetType,
-      targetId: input.targetId,
+      targetPublicId: input.targetPublicId,
     });
     if (deprecated === undefined) {
       throw new AppError("not_found", 404, "target not found");
@@ -185,7 +189,7 @@ export class CurationService {
       orgId,
       spaceId: graph.spaceId,
       targetType: input.targetType,
-      targetId: input.targetId,
+      targetId: deprecated.targetId,
       targetPublicId: deprecated.targetPublicId,
       version: 1,
       action: "deprecate",

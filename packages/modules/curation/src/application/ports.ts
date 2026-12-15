@@ -1,6 +1,13 @@
 import type { Id } from "@corekg/shared";
 import type { PublishAction, PublishRecord, PublishTarget, ReviewDecision } from "../domain/curation.js";
 
+export interface ReviewEvidence {
+  publicId: string;
+  content: string;
+  page: number | null;
+  documentId: string | null;
+}
+
 export interface ReviewCandidate {
   id: Id;
   publicId: string;
@@ -10,7 +17,15 @@ export interface ReviewCandidate {
   payload: unknown;
   confidence: number | null;
   evidenceIds: Id[];
+  evidence: ReviewEvidence[];
   status: string;
+}
+
+export interface ReviewFilters {
+  targetType: string | undefined;
+  minConfidence: number | undefined;
+  maxConfidence: number | undefined;
+  limit: number;
 }
 
 /** Implemented by extraction; curation never imports its tables. */
@@ -19,6 +34,9 @@ export interface CandidateStore {
     orgId: Id;
     spaceId: Id;
     status: string | undefined;
+    targetType: string | undefined;
+    minConfidence: number | undefined;
+    maxConfidence: number | undefined;
     limit: number;
   }): Promise<ReviewCandidate[]>;
   find(orgId: Id, publicId: string): Promise<ReviewCandidate | undefined>;
@@ -58,8 +76,8 @@ export interface PublicationWriter {
     orgId: Id;
     spaceId: Id;
     targetType: string;
-    targetId: Id;
-  }): Promise<{ targetPublicId: string } | undefined>;
+    targetPublicId: string;
+  }): Promise<{ targetId: Id; targetPublicId: string } | undefined>;
 }
 
 export interface NewPublishRecord {

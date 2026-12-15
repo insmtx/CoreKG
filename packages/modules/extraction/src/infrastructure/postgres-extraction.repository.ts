@@ -320,6 +320,9 @@ export class PostgresExtractionRepository implements ExtractionRepository {
     orgId: Id;
     spaceId: Id;
     status: Candidate["status"] | undefined;
+    targetType?: string | undefined;
+    minConfidence?: number | undefined;
+    maxConfidence?: number | undefined;
     limit: number;
   }): Promise<Candidate[]> {
     const result = await sql<CandidateRow>`
@@ -328,6 +331,17 @@ export class PostgresExtractionRepository implements ExtractionRepository {
       from candidates
       where org_id = ${input.orgId} and space_id = ${input.spaceId}
         ${input.status === undefined ? sql`` : sql`and status = ${input.status}`}
+        ${input.targetType === undefined ? sql`` : sql`and target_type = ${input.targetType}`}
+        ${
+          input.minConfidence === undefined
+            ? sql``
+            : sql`and confidence >= ${input.minConfidence}`
+        }
+        ${
+          input.maxConfidence === undefined
+            ? sql``
+            : sql`and confidence <= ${input.maxConfidence}`
+        }
       order by id
       limit ${input.limit}
     `.execute(this.db);

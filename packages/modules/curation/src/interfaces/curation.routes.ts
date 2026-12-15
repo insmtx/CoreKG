@@ -70,7 +70,7 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
     const candidates = await deps.service.listReviews(
       caller.orgId,
       pathParam(request.params, "id"),
-      readLimit(request.query),
+      readReviewFilters(request.query),
     );
     return { items: candidates.map(reviewCandidateResponse) };
   });
@@ -112,7 +112,7 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
     await deps.service.deprecate(
       caller.orgId,
       pathParam(request.params, "id"),
-      { targetType: body.targetType, targetId: body.targetId, reason: body.reason },
+      { targetType: body.targetType, targetPublicId: body.targetPublicId, reason: body.reason },
       caller.userId,
     );
     return reply.status(204).send();
@@ -165,6 +165,47 @@ function readLimit(query: unknown): number {
   return limit;
 }
 
+function readReviewFilters(query: unknown): {
+  targetType: string | undefined;
+  minConfidence: number | undefined;
+  maxConfidence: number | undefined;
+  limit: number;
+} {
+  const record = (query ?? {}) as Record<string, unknown>;
+  const rawType = record.target_type;
+  let targetType: string | undefined;
+  if (rawType !== undefined && rawType !== "") {
+    if (rawType !== "entity" && rawType !== "relation") {
+      throw new AppError("invalid_argument", 400, "target_type must be entity or relation");
+    }
+    targetType = rawType;
+  }
+  const minConfidence = readConfidence(record.min_confidence, "min_confidence");
+  const maxConfidence = readConfidence(record.max_confidence, "max_confidence");
+  if (minConfidence !== undefined && maxConfidence !== undefined && minConfidence > maxConfidence) {
+    throw new AppError("invalid_argument", 400, "min_confidence must not exceed max_confidence");
+  }
+  const rawLimit = record.limit;
+  let limit = 100;
+  if (rawLimit !== undefined && rawLimit !== null && rawLimit !== "") {
+    const parsed = Number(rawLimit);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 200) {
+      throw new AppError("invalid_argument", 400, "limit must be 1..200");
+    }
+    limit = parsed;
+  }
+  return { targetType, minConfidence, maxConfidence, limit };
+}
+
+function readConfidence(raw: unknown, field: string): number | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 1) {
+    throw new AppError("invalid_argument", 400, `${field} must be 0..1`);
+  }
+  return value;
+}
+
 function readDecisionBody(value: unknown): { reason: string } {
   if (value === undefined || value === null) {
     return { reason: "" };
@@ -196,7 +237,7 @@ function readPublishBody(value: unknown): { candidateIds: string[]; reason: stri
 
 function readDeprecateBody(value: unknown): {
   targetType: string;
-  targetId: number;
+  targetPublicId: string;
   reason: string;
 } {
   if (value === null || typeof value !== "object") {
@@ -204,7 +245,7 @@ function readDeprecateBody(value: unknown): {
   }
   const record = value as Record<string, unknown>;
   const targetType = record.target_type;
-  const targetId = Number(record.target_id);
+  const targetPublicId = record.target_public_id;
   if (
     targetType !== "entity" &&
     targetType !== "relation" &&
@@ -217,8 +258,8 @@ function readDeprecateBody(value: unknown): {
       "target_type must be entity, relation, fact or event",
     );
   }
-  if (!Number.isInteger(targetId) || targetId <= 0) {
-    throw new AppError("invalid_argument", 400, "target_id must be a positive integer");
+  if (typeof targetPublicId !== "string" || targetPublicId === "") {
+    throw new AppError("invalid_argument", 400, "target_public_id is required");
   }
-  return { targetType, targetId, reason: readDecisionBody(value).reason };
+  return { targetType, targetPublicId, reason: readDecisionBody(value).reason };
 }

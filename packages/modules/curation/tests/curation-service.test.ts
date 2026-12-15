@@ -18,6 +18,7 @@ function candidate(overrides: Partial<ReviewCandidate> = {}): ReviewCandidate {
     payload: { class_id: 3, name: "Alice", properties: {} },
     confidence: 0.9,
     evidenceIds: [7],
+    evidence: [],
     status: "proposed",
     ...overrides,
   };
@@ -27,8 +28,12 @@ function build(candidateObj: ReviewCandidate, outcome: "published" | "conflict" 
   const statuses: string[] = [];
   const decisions: string[] = [];
   const records: NewPublishRecord[] = [];
+  const listInputs: Parameters<CandidateStore["list"]>[0][] = [];
   const store: CandidateStore = {
-    list: async () => [candidateObj],
+    list: async (input) => {
+      listInputs.push(input);
+      return [candidateObj];
+    },
     find: async () => candidateObj,
     setStatus: async (_id, status) => {
       statuses.push(status);
@@ -53,7 +58,7 @@ function build(candidateObj: ReviewCandidate, outcome: "published" | "conflict" 
           ? { status: "conflict", existingPublicId: "ent9" }
           : { status: "unsupported", reason: "entity_payload_invalid" };
     },
-    deprecate: async () => ({ targetPublicId: "ent9" }),
+    deprecate: async () => ({ targetId: 10, targetPublicId: "ent9" }),
   };
   const service = new CurationService(
     store,
@@ -61,7 +66,7 @@ function build(candidateObj: ReviewCandidate, outcome: "published" | "conflict" 
     writer,
     repository,
   );
-  return { service, statuses, decisions, records, published };
+  return { service, statuses, decisions, records, published, listInputs };
 }
 
 describe("CurationService.approve", () => {
@@ -107,18 +112,40 @@ describe("CurationService.reject", () => {
     expect(records).toHaveLength(0);
   });
 
-  it("deprecates facts and records the target public id", async () => {
+  it("deprecates facts by public id and records the resolved target id", async () => {
     const { service, records } = build(candidate({ targetType: "fact" }), "published");
     await service.deprecate(
       1,
       "graph-public",
-      { targetType: "fact", targetId: 10, reason: "superseded" },
+      { targetType: "fact", targetPublicId: "ent9", reason: "superseded" },
       9,
     );
     expect(records[0]).toMatchObject({
       action: "deprecate",
       targetType: "fact",
+      targetId: 10,
       targetPublicId: "ent9",
+    });
+  });
+});
+
+describe("CurationService.listReviews", () => {
+  it("passes filters and limit through to the candidate store", async () => {
+    const { service, listInputs } = build(candidate(), "published");
+    await service.listReviews(1, "graph-public", {
+      targetType: "relation",
+      minConfidence: 0.7,
+      maxConfidence: 0.9,
+      limit: 100,
+    });
+    expect(listInputs[0]).toMatchObject({
+      orgId: 1,
+      spaceId: 2,
+      status: "proposed",
+      targetType: "relation",
+      minConfidence: 0.7,
+      maxConfidence: 0.9,
+      limit: 100,
     });
   });
 });

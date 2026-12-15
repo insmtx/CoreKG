@@ -232,8 +232,8 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
         "seed",
       );
     }
-    const relation = await sql<{ id: string; status: string }>`
-      select id, status from relations where space_id = ${f.spaceId}
+    const relation = await sql<{ id: string; public_id: string; status: string }>`
+      select id, public_id, status from relations where space_id = ${f.spaceId}
     `.execute(database);
     expect(relation.rows[0]?.status).toBe("published");
 
@@ -242,7 +242,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       f.graphPublicId,
       {
         targetType: "relation",
-        targetId: Number(relation.rows[0]!.id),
+        targetPublicId: relation.rows[0]!.public_id,
         reason: "superseded",
       },
       f.userId,
@@ -368,7 +368,11 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     await service.deprecate(
       f.orgId,
       f.graphPublicId,
-      { targetType: "fact", targetId: Number(facts.rows[0]!.id), reason: "superseded" },
+      {
+        targetType: "fact",
+        targetPublicId: facts.rows[0]!.public_id,
+        reason: "superseded",
+      },
       f.userId,
     );
     const deprecated = await sql<{ status: string }>`

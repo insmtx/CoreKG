@@ -33,8 +33,8 @@ export function createGraphPublicationWriter(db: Db): {
     orgId: Id;
     spaceId: Id;
     targetType: string;
-    targetId: Id;
-  }): Promise<{ targetPublicId: string } | undefined>;
+    targetPublicId: string;
+  }): Promise<{ targetId: Id; targetPublicId: string } | undefined>;
 } {
   return {
     async publish(input) {
@@ -47,15 +47,17 @@ export function createGraphPublicationWriter(db: Db): {
     async deprecate(input) {
       const table = targetTable(input.targetType);
       if (table === null) return undefined;
-      const updated = await sql<{ public_id: string }>`
+      const updated = await sql<{ id: string; public_id: string }>`
         update ${sql.table(table)} set status = 'deprecated', updated_at = now()
-        where id = ${input.targetId}
+        where public_id = ${input.targetPublicId}
           and org_id = ${input.orgId}
           and space_id = ${input.spaceId}
-        returning public_id
+        returning id, public_id
       `.execute(db);
       const row = updated.rows[0];
-      return row === undefined ? undefined : { targetPublicId: row.public_id };
+      return row === undefined
+        ? undefined
+        : { targetId: Number(row.id), targetPublicId: row.public_id };
     },
   };
 }

@@ -8,8 +8,13 @@ export function reviewCandidateResponse(candidate: ReviewCandidate): Record<stri
     target_type: candidate.targetType,
     payload: candidate.payload,
     confidence: candidate.confidence,
-    evidence_ids: candidate.evidenceIds,
     status: candidate.status,
+    evidence: candidate.evidence.map((item) => ({
+      public_id: item.publicId,
+      content: item.content,
+      page: item.page,
+      document_id: item.documentId,
+    })),
   };
 }
 
