@@ -28,7 +28,7 @@ export function refOf(reference: ChatReferenceResponse): RefInfo {
   const documentId = reference.document_public_id
   const info = documentId === undefined ? undefined : documents.get(documentId)
   return {
-    forest_id: info === undefined ? 0 : numericId(info.spaceId),
+    forest_id: info === undefined || info.spaceId === '' ? 0 : numericId(info.spaceId),
     file_id: documentId === undefined ? 0 : numericId(documentId),
     file_name: info?.title ?? '',
   }
@@ -40,11 +40,11 @@ export async function resolveRef(reference: ChatReferenceResponse): Promise<RefI
   if (documentId !== undefined && !documents.has(documentId)) {
     try {
       const body = await rest<{
-        document: { title: string; space_id: string }
+        document: { title: string; namespace_id?: string; space_id?: string }
       }>('GET', `/v3/documents/${encodeURIComponent(documentId)}`)
       rememberDocument(documentId, {
         title: body.document.title,
-        spaceId: body.document.space_id,
+        spaceId: body.document.namespace_id ?? body.document.space_id ?? '',
       })
     } catch {
       // A missing title must not break the answer stream.

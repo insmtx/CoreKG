@@ -33,7 +33,7 @@ function stubFetch(routes: Route[]) {
 const document = (id: string, spaceId: string, title: string) => ({
   document: {
     id,
-    space_id: spaceId,
+    namespace_id: spaceId,
     title,
     mime_type: 'text/plain',
     current_version_id: 1,
@@ -95,7 +95,7 @@ describe('search commands', () => {
 
     const request = calls.find((call) => call.url === '/v3/retrieval/query')!
     expect(JSON.parse(String(request.init.body))).toMatchObject({
-      space_public_ids: ['spc_s'],
+      namespace_ids: ['spc_s'],
       query: '预算',
     })
   })
@@ -127,11 +127,11 @@ describe('search commands', () => {
     expect(image.image_search_result).toEqual([])
   })
 
-  it('searches every space for a global query', async () => {
+  it('searches every namespace for a global query', async () => {
     stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/spaces',
+        match: (url) => url === '/v3/namespaces',
         body: { items: [{ id: 'spc_g1' }, { id: 'spc_g2' }] },
       },
       {

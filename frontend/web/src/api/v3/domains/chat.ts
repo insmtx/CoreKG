@@ -7,7 +7,8 @@ import { spaceOf } from './docs'
 
 interface SessionDto {
   public_id: string
-  space_public_ids: string[]
+  namespace_ids?: string[]
+  space_public_ids?: string[]
   mode: string
   title: string
   created_at: string
@@ -17,7 +18,8 @@ interface SessionDto {
 interface ProjectDto {
   public_id: string
   name: string
-  space_public_ids: string[]
+  namespace_ids?: string[]
+  space_public_ids?: string[]
   created_at: string
   updated_at: string
 }
@@ -96,20 +98,20 @@ async function resolveScope(body: any): Promise<SessionScope> {
         () => undefined,
       )
       if (node?.document_id === null || node === undefined) continue
-      const document = await rest<{ document: { space_id: string } }>(
-        'GET',
-        `/v3/documents/${encodeURIComponent(node.document_id)}`,
-      ).catch(() => undefined)
-      if (document !== undefined) spaces.push(document.document.space_id)
+      const document = await rest<{
+        document: { namespace_id?: string; space_id?: string }
+      }>('GET', `/v3/documents/${encodeURIComponent(node.document_id)}`).catch(() => undefined)
+      const namespaceId = document?.document.namespace_id ?? document?.document.space_id
+      if (namespaceId !== undefined) spaces.push(namespaceId)
     } else if (isExcel) {
-      const document = await rest<{ document: { space_id: string } }>(
-        'GET',
-        `/v3/documents/${encodeURIComponent(publicIdOf(id))}`,
-      ).catch(() => undefined)
+      const document = await rest<{
+        document: { namespace_id?: string; space_id?: string }
+      }>('GET', `/v3/documents/${encodeURIComponent(publicIdOf(id))}`).catch(() => undefined)
       if (document === undefined) {
         spaces.push(publicIdOf(id))
       } else {
-        spaces.push(document.document.space_id)
+        const namespaceId = document.document.namespace_id ?? document.document.space_id ?? publicIdOf(id)
+        spaces.push(namespaceId)
         sheets.push(publicIdOf(id))
       }
     } else {
@@ -123,7 +125,7 @@ async function resolveScope(body: any): Promise<SessionScope> {
 async function titleOf(scope: SessionScope, resourceType: string): Promise<string> {
   const first = scope.spaces[0]
   if (first === undefined) return ''
-  const space = await rest<SpaceDto>('GET', `/v3/spaces/${encodeURIComponent(first)}`).catch(
+  const space = await rest<SpaceDto>('GET', `/v3/namespaces/${encodeURIComponent(first)}`).catch(
     () => undefined,
   )
   const name = space?.name ?? ''
@@ -139,7 +141,7 @@ async function newSession(data: any): Promise<{ ID: number; id: number }> {
     throw new UnsupportedCommandError('chat.NewChatSession: no space scope')
   }
   const session = await rest<SessionDto>('POST', '/v3/chat/sessions', {
-    space_public_ids: scope.spaces,
+    namespace_ids: scope.spaces,
     mode: scope.mode,
     title: await titleOf(scope, resourceType),
     ...(idOf(data?.project_id) > 0
@@ -281,10 +283,10 @@ async function getChatProject(data: any): Promise<Record<string, unknown>> {
     `/v3/chat/projects/${encodeURIComponent(publicId)}`,
   )
   const forest = await Promise.all(
-    project.space_public_ids.map(async (spaceId) => {
+    (project.namespace_ids ?? project.space_public_ids ?? []).map(async (spaceId) => {
       const space = await rest<ForestSpaceDto>(
         'GET',
-        `/v3/spaces/${encodeURIComponent(spaceId)}`,
+        `/v3/namespaces/${encodeURIComponent(spaceId)}`,
       ).catch(() => undefined)
       if (space === undefined) return undefined
       return {
@@ -397,8 +399,8 @@ async function sessionInfo(data: any): Promise<Record<string, unknown>> {
     `/v3/chat/sessions/${encodeURIComponent(publicIdOf(id))}`,
   )
   const spaces = await Promise.all(
-    session.space_public_ids.map((spaceId) =>
-      rest<SpaceDto>('GET', `/v3/spaces/${encodeURIComponent(spaceId)}`).catch(() => undefined),
+    (session.namespace_ids ?? session.space_public_ids ?? []).map((spaceId) =>
+      rest<SpaceDto>('GET', `/v3/namespaces/${encodeURIComponent(spaceId)}`).catch(() => undefined),
     ),
   )
   const names = spaces

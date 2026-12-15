@@ -1,12 +1,11 @@
 import { rest, uploadWithProgress } from '../client'
-import { ensureDefaultWorkspace } from './workspace'
 
 export interface GraphSummary {
   public_id: string
   name: string
   description: string
   status: 'draft' | 'active' | 'archived'
-  space_id: string
+  namespace_id: string
   ontology: { public_id: string; version: number }
   created_at: string
   updated_at: string
@@ -142,9 +141,7 @@ export async function createGraph(input: {
   name: string
   description?: string
 }): Promise<GraphSummary> {
-  const workspace = await ensureDefaultWorkspace()
   return rest<GraphSummary>('POST', '/v3/graphs', {
-    workspace,
     name: input.name,
     ...(input.description === undefined ? {} : { description: input.description }),
   })
@@ -425,17 +422,17 @@ export interface GraphDocumentNode {
 }
 
 /** Documents of a graph live in the graph's own knowledge space. */
-export function listGraphDocuments(spaceId: string): Promise<{ items: GraphDocumentNode[] }> {
-  return rest('GET', `/v3/documents/tree${toQuery({ space_id: spaceId })}`)
+export function listGraphDocuments(namespaceId: string): Promise<{ items: GraphDocumentNode[] }> {
+  return rest('GET', `/v3/documents/tree${toQuery({ namespace_id: namespaceId })}`)
 }
 
 export function uploadGraphDocument(
-  spaceId: string,
+  namespaceId: string,
   file: File,
   onProgress?: (progress: { loaded: number; total: number }) => void,
 ): Promise<{ document: { id: string; title: string }; parse_status: string }> {
   const form = new FormData()
-  form.append('space_id', spaceId)
+  form.append('namespace_id', namespaceId)
   form.append('title', file.name)
   form.append('file', file)
   return uploadWithProgress('/v3/documents', form, onProgress)

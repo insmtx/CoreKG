@@ -18,7 +18,7 @@ const upload = (kind: Kind) => async (form: FormData, config?: any) => {
   const purpose = form.get('purpose')
   if (typeof purpose === 'string' && purpose) out.append('purpose', purpose)
   const space = spaceRef(form.get('space_id') ?? form.get('forest_id'))
-  if (space !== undefined) out.append('space_id', space)
+  if (space !== undefined) out.append('namespace_id', space)
   out.append('file', file)
   return uploadWithProgress<{ id: string; url: string; filename: string; size: number }>(
     '/v3/uploads',

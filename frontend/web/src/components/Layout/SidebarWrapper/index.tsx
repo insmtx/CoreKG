@@ -30,7 +30,6 @@ import FoldIcon from './images/fold.svg?react'
 import HelpIcon from './images/help.svg?react'
 import MessageIcon from './images/messge.svg?react'
 import ReleaseAnnouncementIcon from './images/release-announcement.svg?react'
-import TagIcon from './images/tag.svg?react'
 import styles from './index.module.scss'
 import { EExpandableStatus, ISidebarWrapperProps } from './types'
 
@@ -356,23 +355,6 @@ export default function SidebarWrapper({
             navigate('/announcement')
           },
         ),
-      )
-    }
-
-    // 环境判断：只在本地环境、测试环境、生产环境、或 custom 版本且 mode 为 cimc/h3c 时显示基础配置
-    const isDevEnv = import.meta.env.MODE === 'development'
-    const isTestEnv = import.meta.env.MODE === 'test'
-    const isProdEnv = import.meta.env.MODE === 'production'
-    const shouldShowBasicConfig =
-      isDevEnv ||
-      isTestEnv ||
-      isProdEnv ||
-      (version === 'custom' && (mode === 'cimc' || mode === 'h3c'))
-    if (shouldShowBasicConfig) {
-      menuItems.push(
-        buildMenuItem('tag-management', '基础配置', <TagIcon />, () => {
-          navigate('/settings/tag-group')
-        }),
       )
     }
 

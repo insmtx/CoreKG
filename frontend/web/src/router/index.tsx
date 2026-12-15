@@ -114,6 +114,63 @@ const GraphSearchRelationship = withSuspense(
   ),
 )
 
+const NamespaceList = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+      default: module.NamespaceListPage,
+    })),
+  ),
+)
+const NamespaceLayout = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+      default: module.NamespaceLayout,
+    })),
+  ),
+)
+const NamespaceOverview = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+      default: module.NamespaceOverviewPage,
+    })),
+  ),
+)
+const NamespaceSources = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+      default: module.NamespaceSourcesPage,
+    })),
+  ),
+)
+const NamespaceDocs = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+      default: module.NamespaceDocsPage,
+    })),
+  ),
+)
+const NamespaceWorkflows = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+      default: module.NamespaceWorkflowsPage,
+    })),
+  ),
+)
+const NamespaceCapabilities = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+      default: module.NamespaceCapabilitiesPage,
+    })),
+  ),
+)
+const NamespaceSettings = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+      default: module.NamespaceSettingsPage,
+    })),
+  ),
+)
+
 const Auth = withSuspense(lazy(() => import('@/pages/auth')))
 const Global = withSuspense(lazy(() => import('@/pages/global')))
 const Project = withSuspense(lazy(() => import('@/pages/project')))
@@ -253,6 +310,20 @@ export const routeObjects: RouteObject[] = [
               ],
             },
             { path: 'studios', element: gated('studios', <Studios />) },
+            { path: 'namespaces', element: <NamespaceList /> },
+            {
+              path: 'namespaces/:id',
+              element: <NamespaceLayout />,
+              children: [
+                { index: true, element: <NamespaceOverview /> },
+                { path: 'overview', element: <NamespaceOverview /> },
+                { path: 'sources', element: <NamespaceSources /> },
+                { path: 'docs', element: <NamespaceDocs /> },
+                { path: 'workflows', element: <NamespaceWorkflows /> },
+                { path: 'capabilities', element: <NamespaceCapabilities /> },
+                { path: 'settings', element: <NamespaceSettings /> },
+              ],
+            },
             {
               path: 'graph',
               children: [

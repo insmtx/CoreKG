@@ -66,7 +66,7 @@ describe('upload commands', () => {
 
     const form = FakeXhr.sent as FormData
     expect(form.get('kind')).toBe('attachment')
-    expect(form.get('space_id')).toBe(spacePublicId)
+    expect(form.get('namespace_id')).toBe(spacePublicId)
   })
 
   it('fails on a missing file before calling the server', async () => {

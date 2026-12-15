@@ -56,7 +56,7 @@ describe('qa knowledge base', () => {
     const calls = stubFetch([
       {
         method: 'GET',
-        match: (url) => url.startsWith('/v3/qa-pairs?') && url.includes('space_id=spc_qa'),
+        match: (url) => url.startsWith('/v3/qa-pairs?') && url.includes('namespace_id=spc_qa'),
         body: { items: [pair('qa_1', 'SLA')], total: 1 },
       },
     ])
@@ -98,7 +98,7 @@ describe('qa knowledge base', () => {
 
     const body = JSON.parse(String(calls[0]!.init.body))
     expect(body).toEqual({
-      space_id: 'spc_qa',
+      namespace_id: 'spc_qa',
       question: 'Price',
       answer: 'Price answer',
       sub_questions: ['cost'],
@@ -176,7 +176,7 @@ describe('qa knowledge base', () => {
     })
 
     const body = JSON.parse(String(calls[0]!.init.body))
-    expect(body).toEqual({ space_id: 'spc_qa', ids: ['qa_toggle'], enabled: false })
+    expect(body).toEqual({ namespace_id: 'spc_qa', ids: ['qa_toggle'], enabled: false })
   })
 
   it('still reports file enable as unsupported', async () => {

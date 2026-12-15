@@ -75,7 +75,7 @@ describe('database source commands', () => {
     expect(publicIdOf(result.forest_db_instance_id)).toBe('src_1')
     const post = calls.find((call) => call.init.method === 'POST')!
     expect(JSON.parse(String(post.init.body))).toMatchObject({
-      space_id: 'spc_db',
+      namespace_id: 'spc_db',
       source_type: 'database',
       name: 'orders',
       config: {
@@ -92,7 +92,7 @@ describe('database source commands', () => {
     const calls = stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/sources?space_id=spc_db',
+        match: (url) => url === '/v3/sources?namespace_id=spc_db',
         body: { items: [source] },
       },
       { method: 'PATCH', match: (url) => url === '/v3/sources/src_1', body: source },
@@ -137,7 +137,7 @@ describe('database source commands', () => {
     expect(result.connection_status).toBe('valid')
     const post = calls.find((call) => call.init.method === 'POST')!
     expect(JSON.parse(String(post.init.body))).toMatchObject({
-      space_id: 'spc_db',
+      namespace_id: 'spc_db',
       config: { dsn_ref: 'SOURCE_MYSQL_ORDERS', schema: 'public' },
     })
   })
@@ -147,7 +147,7 @@ describe('database source commands', () => {
     stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/sources?space_id=spc_db',
+        match: (url) => url === '/v3/sources?namespace_id=spc_db',
         body: { items: [source] },
       },
     ])

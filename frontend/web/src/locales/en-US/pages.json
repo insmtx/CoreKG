@@ -247,7 +247,8 @@
       "defaultCheckedHint": "Default selected, supports user operation as needed",
       "moveToUncategorized": "Automatically move historical records within the current group to \"Ungrouped\" chat",
       "confirmDelete": "Confirm Delete",
-      "deleteSuccess": "Deleted successfully"
+      "deleteSuccess": "Deleted successfully",
+      "namespace": "Namespaces"
     }
   },
   "version": {

@@ -12,6 +12,7 @@ import { useLoginGlobalData } from '@/utils/useLoginGlobalData'
 import CozeIcon from '../images/coze.svg?react'
 import GraphIcon from '../images/graph.svg?react'
 import KnowledgeBaseIcon from '../images/knowledgeBase.svg?react'
+import NamespaceIcon from '@/pages/settings/SettingsSidebar/images/member-setting.svg?react'
 import { EExpandableStatus } from '../types'
 import styles from './index.module.scss'
 
@@ -51,6 +52,11 @@ export default function MainSidebar(props: IMainSidebarProps) {
 
   const menuList = useMemo(() => {
     const items: MenuItem[] = [
+      {
+        name: t('app.sidebar.namespace'),
+        path: '/namespaces',
+        icon: <NamespaceIcon />,
+      },
       {
         name: t('app.sidebar.knowledgeBase'),
         path: '/docs',

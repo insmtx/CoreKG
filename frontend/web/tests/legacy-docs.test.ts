@@ -65,7 +65,7 @@ describe('knowledge base commands', () => {
   })
 
   it('lists knowledge bases with numeric ids that map back', async () => {
-    stubFetch([{ method: 'GET', match: (url) => url === '/v3/spaces', body: { items: [space] } }])
+    stubFetch([{ method: 'GET', match: (url) => url === '/v3/namespaces', body: { items: [space] } }])
 
     const result = (await send('forest.ListForest', { limit: 20, offset: 0 })) as any
 
@@ -80,7 +80,7 @@ describe('knowledge base commands', () => {
     stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/spaces',
+        match: (url) => url === '/v3/namespaces',
         body: { items: [space, { ...space, id: 'spc_b', name: 'Sheets', data_source_type: 'excel' }] },
       },
     ])
@@ -96,7 +96,7 @@ describe('knowledge base commands', () => {
     stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/spaces',
+        match: (url) => url === '/v3/namespaces',
         body: {
           items: [
             space,
@@ -106,7 +106,7 @@ describe('knowledge base commands', () => {
       },
       {
         method: 'GET',
-        match: (url) => url.startsWith('/v3/documents/tree?space_id=spc_a'),
+        match: (url) => url.startsWith('/v3/documents/tree?namespace_id=spc_a'),
         body: {
           items: [node(), node({ id: 'nod_dir', name: 'folder', is_dir: true })],
         },
@@ -133,14 +133,9 @@ describe('knowledge base commands', () => {
     })
   })
 
-  it('treats a private knowledge base as the creator-only custom scope', async () => {
+  it('creates a namespace without workspace lookup even for private scope', async () => {
     const calls = stubFetch([
-      {
-        method: 'GET',
-        match: (url) => url === '/v3/workspaces',
-        body: { items: [{ id: 'ws_1', name: 'Main', status: 'active' }] },
-      },
-      { method: 'POST', match: (url) => url === '/v3/spaces', body: { ...space, id: 'spc_new' } },
+      { method: 'POST', match: (url) => url === '/v3/namespaces', body: { ...space, id: 'spc_new' } },
     ])
 
     const result = (await send('forest.CreateForest', {
@@ -149,17 +144,13 @@ describe('knowledge base commands', () => {
     })) as any
 
     expect(publicIdOf(result.forest_id)).toBe('spc_new')
-    expect(calls.some((call) => call.url === '/v3/spaces' && call.init.method === 'POST')).toBe(true)
+    expect(calls).toHaveLength(1)
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ name: 'Private' })
   })
 
-  it('creates a knowledge base in the default workspace', async () => {
+  it('creates a namespace with only the name in the request body', async () => {
     const calls = stubFetch([
-      {
-        method: 'GET',
-        match: (url) => url === '/v3/workspaces',
-        body: { items: [{ id: 'ws_1', name: 'Main', status: 'active' }] },
-      },
-      { method: 'POST', match: (url) => url === '/v3/spaces', body: { ...space, id: 'spc_new' } },
+      { method: 'POST', match: (url) => url === '/v3/namespaces', body: { ...space, id: 'spc_new' } },
     ])
 
     const result = (await send('forest.CreateForest', {
@@ -172,13 +163,7 @@ describe('knowledge base commands', () => {
 
     expect(publicIdOf(result.forest_id)).toBe('spc_new')
     const post = calls.find((call) => call.init.method === 'POST')!
-    expect(JSON.parse(String(post.init.body))).toMatchObject({
-      workspace: 'ws_1',
-      name: 'New',
-      description: 'desc',
-      data_source_type: 'db',
-      data_source_subtype: 'mysql',
-    })
+    expect(JSON.parse(String(post.init.body))).toEqual({ name: 'New' })
   })
 
   it('pages the tree and passes the parent folder through', async () => {
@@ -206,7 +191,7 @@ describe('knowledge base commands', () => {
     })) as any
 
     const url = new URL(calls[0]!.url, 'http://localhost')
-    expect(url.searchParams.get('space_id')).toBe('spc_lf')
+    expect(url.searchParams.get('namespace_id')).toBe('spc_lf')
     expect(url.searchParams.get('parent_id')).toBe('fld_1')
     expect(result.total).toBe(3)
     expect(result.data).toHaveLength(2)
@@ -355,7 +340,7 @@ describe('knowledge tag commands', () => {
     stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/spaces',
+        match: (url) => url === '/v3/namespaces',
         body: {
           items: [
             space,
@@ -365,7 +350,7 @@ describe('knowledge tag commands', () => {
       },
       {
         method: 'GET',
-        match: (url) => url === '/v3/documents/tree?space_id=spc_a',
+        match: (url) => url === '/v3/documents/tree?namespace_id=spc_a',
         body: {
           items: [
             node({ id: 'nod_tagged', document_id: 'doc_1', tags: [{ id: 'tag_a', name: '研发' }] }),
@@ -390,7 +375,7 @@ describe('knowledge tag commands', () => {
     stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/spaces',
+        match: (url) => url === '/v3/namespaces',
         body: { items: [space] },
       },
       {

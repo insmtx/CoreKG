@@ -4,7 +4,8 @@ import { UnsupportedCommandError } from '../legacy'
 
 interface SourceDto {
   id: string
-  space_id: string
+  namespace_id?: string
+  space_id?: string
   source_type: string
   name: string
   config: unknown
@@ -43,7 +44,7 @@ function keywordOf(data: any, field: string): string {
 async function sourcesOf(spacePublicId: string): Promise<SourceDto[]> {
   const body = await rest<{ items: SourceDto[] }>(
     'GET',
-    `/v3/sources?space_id=${encodeURIComponent(spacePublicId)}`,
+    `/v3/sources?namespace_id=${encodeURIComponent(spacePublicId)}`,
   )
   return body.items.filter((source) => source.source_type === 'database')
 }
@@ -70,7 +71,7 @@ const getNameByModuleIDs = async (data: any) => {
   for (const id of ids) {
     const space = await rest<{ name: string }>(
       'GET',
-      `/v3/spaces/${encodeURIComponent(publicIdOf(idOf(id)))}`,
+      `/v3/namespaces/${encodeURIComponent(publicIdOf(idOf(id)))}`,
     )
     nameList.push({ id: idOf(id), name: space.name })
   }
@@ -206,7 +207,7 @@ function databaseConfigOf(data: any): Record<string, unknown> {
 
 const createForestDBInstance = async (data: any) => {
   const source = await rest<SourceDto>('POST', '/v3/sources', {
-    space_id: publicIdOf(idOf(data?.forest_id)),
+    namespace_id: publicIdOf(idOf(data?.forest_id)),
     source_type: 'database',
     name: String(data?.name ?? ''),
     config: databaseConfigOf(data),
@@ -228,7 +229,7 @@ const modifyForestDBInstance = async (data: any) => {
 
 const testForestDBInstanceConnection = async (data: any) =>
   rest('POST', '/v3/sources/db/test', {
-    space_id: publicIdOf(idOf(data?.forest_id)),
+    namespace_id: publicIdOf(idOf(data?.forest_id)),
     config: databaseConfigOf(data),
   })
 

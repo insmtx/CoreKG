@@ -44,7 +44,7 @@ function sseText(...events: Array<[string, unknown]>): string {
 
 const session = (id: string, title = '会话') => ({
   public_id: id,
-  space_public_ids: ['spc_1'],
+  namespace_ids: ['spc_1'],
   mode: 'forest',
   title,
   created_at: '2026-12-04T00:00:00.000Z',
@@ -65,7 +65,7 @@ describe('chat commands', () => {
     const { calls } = stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/spaces/spc_1',
+        match: (url) => url === '/v3/namespaces/spc_1',
         body: { id: 'spc_1', name: '产品文档', description: '', type: 'team' },
       },
       {
@@ -84,7 +84,7 @@ describe('chat commands', () => {
     expect(publicIdOf(result.ID)).toBe('ses_1')
     const post = calls.find((call) => call.init.method === 'POST')!
     expect(JSON.parse(String(post.init.body))).toMatchObject({
-      space_public_ids: ['spc_1'],
+      namespace_ids: ['spc_1'],
       mode: 'forest',
       title: '产品文档',
     })
@@ -220,7 +220,7 @@ describe('chat projects', () => {
     const project = {
       public_id: 'prj_1',
       name: '续费',
-      space_public_ids: ['spc_1'],
+      namespace_ids: ['spc_1'],
       created_at: '2026-12-04T00:00:00.000Z',
       updated_at: '2026-12-04T00:00:00.000Z',
     }
@@ -234,7 +234,7 @@ describe('chat projects', () => {
       { method: 'GET', match: (url) => url === '/v3/chat/projects/prj_1', body: project },
       {
         method: 'GET',
-        match: (url) => url === '/v3/spaces/spc_1',
+        match: (url) => url === '/v3/namespaces/spc_1',
         body: {
           id: 'spc_1',
           name: '产品文档',

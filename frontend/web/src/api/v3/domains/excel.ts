@@ -51,7 +51,7 @@ const fileChat = async (data: any) => {
     throw new UnsupportedCommandError('chat.FileChat: not an excel file')
   }
   const answer = await rest<ExcelAskResponse>('POST', '/v3/excel/ask', {
-    space_id: publicIdOf(idOf(data?.forest_id)),
+    namespace_id: publicIdOf(idOf(data?.forest_id)),
     sheet_ids: sheets.map((sheet) => sheet.id),
     question: String(data?.question ?? ''),
   })

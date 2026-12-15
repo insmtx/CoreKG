@@ -1,7 +1,7 @@
 import { rest, uploadWithProgress } from '../client'
 import { numericId, publicIdOf } from '../legacy-ids'
 import { UnsupportedCommandError } from '../legacy'
-import { ensureDefaultWorkspace } from './workspace'
+import { currentNamespaceId } from '@/v3/namespace/store'
 
 interface SpaceDto {
   id: string
@@ -50,7 +50,8 @@ const unixSeconds = (iso: string): number => Math.floor(Date.parse(iso) / 1000)
 
 interface DocumentDto {
   id: string
-  space_id: string
+  namespace_id?: string
+  space_id?: string
   title: string
   mime_type: string
   current_version_id: number | null
@@ -94,7 +95,7 @@ interface PassageDto {
 const PAGE_SIZE = 100
 
 async function fetchSpace(publicId: string): Promise<SpaceDto> {
-  return rest<SpaceDto>('GET', `/v3/spaces/${encodeURIComponent(publicId)}`)
+  return rest<SpaceDto>('GET', `/v3/namespaces/${encodeURIComponent(publicId)}`)
 }
 
 async function fetchNode(publicId: string): Promise<NodeDto> {
@@ -164,6 +165,24 @@ export function spaceOf(space: SpaceDto): Record<string, unknown> {
   }
 }
 
+function namespaceScopedQuery(query: URLSearchParams): URLSearchParams {
+  const namespaceId = currentNamespaceId()
+  if (namespaceId !== undefined) query.set('namespace_id', namespaceId)
+  return query
+}
+
+function namespaceScopedBody(body: Record<string, unknown>): Record<string, unknown> {
+  const namespaceId = currentNamespaceId()
+  return namespaceId === undefined ? body : { ...body, namespace_id: namespaceId }
+}
+
+function namespaceScopedPath(path: string): string {
+  const namespaceId = currentNamespaceId()
+  if (namespaceId === undefined) return path
+  const separator = path.includes('?') ? '&' : '?'
+  return `${path}${separator}namespace_id=${encodeURIComponent(namespaceId)}`
+}
+
 function idOf(value: unknown): number {
   const parsed = typeof value === 'number' ? value : Number(value)
   return Number.isFinite(parsed) ? parsed : 0
@@ -226,7 +245,7 @@ function indexStatusOf(version: VersionDto | undefined): string {
 }
 
 const listForest = async (data: any) => {
-  const body = await rest<{ items: SpaceDto[] }>('GET', '/v3/spaces')
+  const body = await rest<{ items: SpaceDto[] }>('GET', '/v3/namespaces')
   const filters: Array<{ field: string; value: string[] }> = data?.filters ?? []
   const forestType = filters.find((item) => item.field === 'forest_type')?.value?.[0]
   const keyword = filters.find((item) => item.field === 'name')?.value?.[0]?.trim().toLowerCase()
@@ -247,7 +266,7 @@ const listForest = async (data: any) => {
 
 /** V2 knowledge tree: each space is a forest node, its files are children. */
 const getResourceBaseInfo = async () => {
-  const body = await rest<{ items: SpaceDto[] }>('GET', '/v3/spaces')
+  const body = await rest<{ items: SpaceDto[] }>('GET', '/v3/namespaces')
   const tree = await Promise.all(
     body.items.map(async (space) => {
       const id = numericId(space.id)
@@ -260,7 +279,7 @@ const getResourceBaseInfo = async () => {
       if (space.data_source_type !== 'qa') {
         const docs = await rest<{ items: NodeDto[] }>(
           'GET',
-          `/v3/documents/tree?space_id=${encodeURIComponent(space.id)}`,
+          `/v3/documents/tree?namespace_id=${encodeURIComponent(space.id)}`,
         )
         forest.children = docs.items
           .filter((node) => !node.is_dir)
@@ -277,15 +296,8 @@ const getResourceBaseInfo = async () => {
 }
 
 const createForest = async (data: any) => {
-  const workspace = await ensureDefaultWorkspace()
-  const isQa = data?.forest_type === 'qa'
-  const space = await rest<SpaceDto>('POST', '/v3/spaces', {
-    workspace,
+  const space = await rest<SpaceDto>('POST', '/v3/namespaces', {
     name: data?.name,
-    type: 'team',
-    description: data?.description ?? '',
-    data_source_type: isQa ? 'qa' : (data?.data_source_type ?? 'standard'),
-    data_source_subtype: isQa ? 'standard' : (data?.data_source_subtype ?? 'standard'),
   })
   const id = numericId(space.id)
   return { ID: id, forest_id: id }
@@ -296,7 +308,7 @@ const getForest = async (data: any) => {
   const info = spaceOf(space)
   const acl = await rest<SpaceAclDto>(
     'GET',
-    `/v3/spaces/${encodeURIComponent(space.id)}/acl`,
+    `/v3/namespaces/${encodeURIComponent(space.id)}/acl`,
   )
   info.public_scope = acl.public_scope
   info.manager_ids = acl.manager_ids.map((id) => numericId(id))
@@ -304,7 +316,7 @@ const getForest = async (data: any) => {
   if (info.forest_type === 'qa') {
     const page = await rest<{ total: number }>(
       'GET',
-      `/v3/qa-pairs?space_id=${encodeURIComponent(space.id)}&limit=1`,
+      `/v3/qa-pairs?namespace_id=${encodeURIComponent(space.id)}&limit=1`,
     )
     info.file_count = page.total
   }
@@ -313,12 +325,12 @@ const getForest = async (data: any) => {
 
 const updateForest = async (data: any) => {
   const id = publicIdOf(idOf(data?.id ?? data?.forest_id))
-  await rest('PATCH', `/v3/spaces/${encodeURIComponent(id)}`, {
+  await rest('PATCH', `/v3/namespaces/${encodeURIComponent(id)}`, {
     ...(data?.name === undefined ? {} : { name: data.name }),
     ...(data?.description === undefined ? {} : { description: data.description }),
   })
   if (data?.public_scope !== undefined || data?.manager_ids !== undefined) {
-    await rest('PUT', `/v3/spaces/${encodeURIComponent(id)}/acl`, {
+    await rest('PUT', `/v3/namespaces/${encodeURIComponent(id)}/acl`, {
       public_scope: data.public_scope ?? 'custom',
       manager_ids: (data.manager_ids ?? []).map((value: number) => publicIdOf(value)),
       scope_ids: (data.scope_ids ?? []).map((value: number) => publicIdOf(value)),
@@ -329,19 +341,19 @@ const updateForest = async (data: any) => {
 
 const deleteForest = async (data: any) => {
   const id = publicIdOf(idOf(data?.id ?? data?.forest_id))
-  await rest('DELETE', `/v3/spaces/${encodeURIComponent(id)}`)
+  await rest('DELETE', `/v3/namespaces/${encodeURIComponent(id)}`)
   return {}
 }
 
 /** `forest_id = 0` is the V2 global lookup used by the tag filter. */
 async function taggedEntries(): Promise<Array<{ node: NodeDto; spacePublicId: string }>> {
-  const spaces = await rest<{ items: SpaceDto[] }>('GET', '/v3/spaces')
+  const spaces = await rest<{ items: SpaceDto[] }>('GET', '/v3/namespaces')
   const entries: Array<{ node: NodeDto; spacePublicId: string }> = []
   for (const space of spaces.items) {
     if (space.data_source_type === 'qa') continue
     const body = await rest<{ items: NodeDto[] }>(
       'GET',
-      `/v3/documents/tree?space_id=${encodeURIComponent(space.id)}`,
+      `/v3/documents/tree?namespace_id=${encodeURIComponent(space.id)}`,
     )
     entries.push(...body.items.map((node) => ({ node, spacePublicId: space.id })))
   }
@@ -355,11 +367,23 @@ const listFile = async (data: any) => {
   const nameFilter = filters.find((item) => item.field === 'name')
   const parentId = parentFilter?.value?.[0]
   let entries: Array<{ node: NodeDto; spacePublicId: string }>
-  if (forestId <= 0) {
+  if (forestId <= 0 && currentNamespaceId() !== undefined) {
+    const namespaceId = currentNamespaceId()!
+    const query = new URLSearchParams({ namespace_id: namespaceId })
+    const parentId = parentFilter?.value?.[0]
+    if (parentId !== undefined && parentId !== '' && parentId !== '0') {
+      query.set('parent_id', publicIdOf(idOf(parentId)))
+    }
+    const body = await rest<{ items: NodeDto[] }>(
+      'GET',
+      `/v3/documents/tree?${query.toString()}`,
+    )
+    entries = body.items.map((node) => ({ node, spacePublicId: namespaceId }))
+  } else if (forestId <= 0) {
     entries = await taggedEntries()
   } else {
     const spacePublicId = publicIdOf(forestId)
-    const query = new URLSearchParams({ space_id: spacePublicId })
+    const query = new URLSearchParams({ namespace_id: spacePublicId })
     if (parentId !== undefined && parentId !== '' && parentId !== '0') {
       query.set('parent_id', publicIdOf(idOf(parentId)))
     }
@@ -392,7 +416,7 @@ const listFile = async (data: any) => {
 
 const createDir = async (data: any) => {
   const node = await rest<NodeDto>('POST', '/v3/nodes', {
-    space_id: publicIdOf(idOf(data?.forest_id)),
+    namespace_id: publicIdOf(idOf(data?.forest_id)),
     name: data?.name,
     is_dir: true,
     ...(idOf(data?.parent_id) > 0 ? { parent_id: publicIdOf(idOf(data.parent_id)) } : {}),
@@ -462,7 +486,7 @@ const getFileInfo = async (data: any) => {
   }
   const details = await fetchDocument(node.document_id)
   const version = details.versions[0]
-  const space = await fetchSpace(details.document.space_id)
+  const space = await fetchSpace(details.document.namespace_id ?? details.document.space_id ?? '')
   return {
     ...base,
     size: version?.size ?? 0,
@@ -572,7 +596,7 @@ const listQaPairs = async (data: any) => {
   const filters: Array<{ field: string; value: string[] }> = data?.filters ?? []
   const keyword = filters.find((item) => item.field === 'qa_question')?.value?.[0]?.trim()
   const query = new URLSearchParams({
-    space_id: spacePublicId,
+    namespace_id: spacePublicId,
     offset: String(Math.max(idOf(data?.offset), 0)),
     limit: String(idOf(data?.limit) || PAGE_SIZE),
   })
@@ -588,7 +612,7 @@ const listQaPairs = async (data: any) => {
 
 const createQaPair = async (data: any) => {
   const pair = await rest<QaPairDto>('POST', '/v3/qa-pairs', {
-    space_id: publicIdOf(idOf(data?.forest_id)),
+    namespace_id: publicIdOf(idOf(data?.forest_id)),
     question: data?.question,
     answer: data?.answer,
     sub_questions: data?.sub_question ?? [],
@@ -625,7 +649,7 @@ const uploadQaPairs = async (form: FormData) => {
     throw new Error('file is required')
   }
   const out = new FormData()
-  out.append('space_id', publicIdOf(idOf(form.get('forest_id'))))
+  out.append('namespace_id', publicIdOf(idOf(form.get('forest_id'))))
   out.append('file', file)
   const result = await uploadWithProgress<{
     items: Array<{ question: string; answer: string }>
@@ -636,7 +660,7 @@ const uploadQaPairs = async (form: FormData) => {
 
 const commitQaPairs = async (data: any) => {
   await rest('POST', '/v3/qa-pairs/bulk', {
-    space_id: publicIdOf(idOf(data?.forest_id)),
+    namespace_id: publicIdOf(idOf(data?.forest_id)),
     items: data?.qa_list ?? [],
   })
   return {}
@@ -649,7 +673,7 @@ const setResourceEnable = async (data: any) => {
   }
   const ids: string[] = (data?.resource_ids ?? []).map((id: any) => publicIdOf(idOf(id)))
   await rest('POST', '/v3/qa-pairs/enabled', {
-    space_id: publicIdOf(idOf(data?.forest_id)),
+    namespace_id: publicIdOf(idOf(data?.forest_id)),
     ids,
     enabled,
   })
@@ -694,7 +718,7 @@ const uploadFile = async (form: FormData, config?: any) => {
     throw new Error('file is required')
   }
   const out = new FormData()
-  out.append('space_id', publicIdOf(spaceId))
+  out.append('namespace_id', publicIdOf(spaceId))
   if (parentId > 0) {
     out.append('parent_id', publicIdOf(parentId))
   }
@@ -716,7 +740,7 @@ const listTagGroup = async (data: any) => {
   })
   const body = await rest<{ items: TagGroupDto[]; total: number }>(
     'GET',
-    `/v3/tag-groups?${query.toString()}`,
+    `/v3/tag-groups?${namespaceScopedQuery(query).toString()}`,
   )
   return {
     list: body.items.map((group) => ({
@@ -729,19 +753,23 @@ const listTagGroup = async (data: any) => {
 }
 
 const createTagGroup = async (data: any) => {
-  const body = await rest<TagGroupDto>('POST', '/v3/tag-groups', { name: data?.name })
+  const body = await rest<TagGroupDto>(
+    'POST',
+    '/v3/tag-groups',
+    namespaceScopedBody({ name: data?.name }),
+  )
   return { tag_group_id: numericId(body.id) }
 }
 
 const modifyTagGroup = async (data: any) => {
-  await rest('PATCH', `/v3/tag-groups/${encodeURIComponent(publicIdOf(idOf(data?.tag_group_id)))}`, {
+  await rest('PATCH', `/v3/tag-groups/${encodeURIComponent(publicIdOf(idOf(data?.tag_group_id)))}`, namespaceScopedBody({
     name: data?.name,
-  })
+  }))
   return {}
 }
 
 const deleteTagGroup = async (data: any) => {
-  await rest('DELETE', `/v3/tag-groups/${encodeURIComponent(publicIdOf(idOf(data?.tag_group_id)))}`)
+  await rest('DELETE', namespaceScopedPath(`/v3/tag-groups/${encodeURIComponent(publicIdOf(idOf(data?.tag_group_id)))}`))
   return {}
 }
 
@@ -755,7 +783,7 @@ const listResourceTag = async (data: any) => {
   }
   const body = await rest<{ items: TagDto[]; total: number }>(
     'GET',
-    `/v3/tags?${query.toString()}`,
+    `/v3/tags?${namespaceScopedQuery(query).toString()}`,
   )
   return {
     list: body.items.map((tag) => ({
@@ -770,30 +798,30 @@ const listResourceTag = async (data: any) => {
 }
 
 const createResourceTag = async (data: any) => {
-  const body = await rest<TagDto>('POST', '/v3/tags', {
+  const body = await rest<TagDto>('POST', '/v3/tags', namespaceScopedBody({
     name: data?.name,
     group_id: publicIdOf(idOf(data?.tag_group_id)),
-  })
+  }))
   return { tag_id: numericId(body.id) }
 }
 
 const modifyResourceTag = async (data: any) => {
-  await rest('PATCH', `/v3/tags/${encodeURIComponent(publicIdOf(idOf(data?.tag_id)))}`, {
+  await rest('PATCH', `/v3/tags/${encodeURIComponent(publicIdOf(idOf(data?.tag_id)))}`, namespaceScopedBody({
     name: data?.name,
     group_id: publicIdOf(idOf(data?.tag_group_id)),
-  })
+  }))
   return {}
 }
 
 const deleteResourceTag = async (data: any) => {
-  await rest('DELETE', `/v3/tags/${encodeURIComponent(publicIdOf(idOf(data?.tag_id)))}`)
+  await rest('DELETE', namespaceScopedPath(`/v3/tags/${encodeURIComponent(publicIdOf(idOf(data?.tag_id)))}`))
   return {}
 }
 
 const getTagTree = async () => {
   const body = await rest<{
     groups: Array<{ id: string; name: string; tags: Array<{ id: string; name: string }> }>
-  }>('GET', '/v3/tags/tree')
+  }>('GET', namespaceScopedPath('/v3/tags/tree'))
   return {
     group_list: body.groups.map((group) => ({
       tag_group_id: numericId(group.id),

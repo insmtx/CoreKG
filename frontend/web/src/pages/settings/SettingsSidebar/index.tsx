@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import globalConfig from '@/config'
@@ -15,6 +15,7 @@ import TagIcon from '@/components/Layout/SidebarWrapper/images/tag.svg?react'
 import { useMatchRoute } from '@/hooks/useMatchRoute'
 import useLocalStore from '@/stores/local'
 import { useDeployConfig } from '@/utils/useDeployConfig'
+import { useNamespaceStore } from '@/v3/namespace/store'
 import CollectIcon from './images/collect.svg?react'
 import ExternalDataIcon from './images/external-data.svg?react'
 import LikeIcon from './images/like.svg?react'
@@ -40,14 +41,21 @@ type GroupItem = {
   /** 关闭时隐藏入口 */
   feature?: FeatureKey
   hidden?: boolean
+  namespaceOnly?: boolean
 }
 
 export default function SettingsSidebar() {
   const { t } = useTranslation('pages')
   const { version, mode } = useDeployConfig()
   const { equalPathActive } = useMatchRoute()
-  const { uinList, userInfo } = useLocalStore()
+  const { uinList, userInfo, token } = useLocalStore()
   const location = useLocation()
+  const namespaces = useNamespaceStore((state) => state.namespaces)
+  const currentNamespaceId = useNamespaceStore((state) => state.currentId)
+  const namespacesLoaded = useNamespaceStore((state) => state.loaded)
+  const loadNamespaces = useNamespaceStore((state) => state.load)
+  const isNamespaceAdmin =
+    namespaces.find((item) => item.id === currentNamespaceId)?.is_admin === true
   const currentUin = useMemo(() => {
     return uinList.find((item) => String(item.id) === String(userInfo.uinId))
   }, [uinList, userInfo.uinId])
@@ -55,6 +63,10 @@ export default function SettingsSidebar() {
   const [expandableStatus, setExpandableStatus] = useState<EExpandableStatus>(
     EExpandableStatus.EXPAND,
   )
+
+  useEffect(() => {
+    if (token && !namespacesLoaded) void loadNamespaces()
+  }, [token, namespacesLoaded, loadNamespaces])
 
   const groups = useMemo(() => {
     // 环境判断：统一使用 import.meta.env.MODE
@@ -169,6 +181,7 @@ export default function SettingsSidebar() {
         {
           key: 'tag',
           feature: 'tags',
+          namespaceOnly: true,
           item: {
             name: '标签分类管理',
             path: '/settings/tag-group',
@@ -179,6 +192,7 @@ export default function SettingsSidebar() {
         {
           key: 'tag',
           feature: 'tags',
+          namespaceOnly: true,
           item: {
             name: '标签管理',
             path: '/settings/tag',
@@ -192,6 +206,7 @@ export default function SettingsSidebar() {
         {
           key: 'synonym',
           feature: 'synonyms',
+          namespaceOnly: true,
           item: {
             name: '同义词管理',
             path: '/settings/synonym',
@@ -202,6 +217,7 @@ export default function SettingsSidebar() {
         {
           key: 'industry-term',
           feature: 'industryTerms',
+          namespaceOnly: true,
           item: {
             name: '行业名词管理',
             path: '/settings/industry-term',
@@ -216,42 +232,23 @@ export default function SettingsSidebar() {
   }, [t, version, mode])
 
   const items: SettingsItem[] = useMemo(() => {
-    // 基础配置相关的路径：标签、同义词、行业名词
-    const basicConfigKeys = ['tag', 'synonym', 'industry-term']
-    const isBasicConfigPath = basicConfigKeys.some((key) =>
-      location.pathname.includes(key),
+    const targetGroup = groups.find((group) =>
+      group.some((item) => location.pathname.includes(item.key)),
     )
-
-    // 如果当前路径是基础配置相关路径，需要合并多个组
-    let targetGroups: GroupItem[][] = []
-    if (isBasicConfigPath) {
-      // 找到所有基础配置相关的组（标签组 + 同义词/行业名词组）
-      targetGroups = groups.filter((g) =>
-        g.some((item) => basicConfigKeys.includes(item.key)),
-      )
-    } else {
-      // 其他路径，只显示匹配的组
-      const matchedGroup = groups.find((g) =>
-        g.some((item) => location.pathname.includes(item.key)),
-      )
-      if (matchedGroup) {
-        targetGroups = [matchedGroup]
-      }
-    }
-
-    // 合并所有匹配组中的菜单项
-    const allItems = targetGroups.flat().filter((item) => {
-      const { adminOnly, versions, hidden, feature } = item
-      return (
-        !hidden &&
-        (feature === undefined || isEnabled(feature)) &&
-        (!adminOnly || currentUin?.role === 'sys_admin') &&
-        (!versions || versions.includes(version))
-      )
-    })
-
-    return allItems.map((v) => v.item)
-  }, [groups, location.pathname, currentUin?.role, version])
+    if (targetGroup === undefined) return []
+    return targetGroup
+      .filter((item) => {
+        const { adminOnly, versions, hidden, feature, namespaceOnly } = item
+        return (
+          !hidden &&
+          (feature === undefined || isEnabled(feature)) &&
+          (!adminOnly || currentUin?.role === 'sys_admin') &&
+          (!namespaceOnly || isNamespaceAdmin) &&
+          (!versions || versions.includes(version))
+        )
+      })
+      .map((v) => v.item)
+  }, [groups, location.pathname, currentUin?.role, version, isNamespaceAdmin])
   const renderItem = (item: SettingsItem) => {
     return (
       <Link key={item.path} to={item.path}>

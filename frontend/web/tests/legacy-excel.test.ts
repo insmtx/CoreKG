@@ -97,7 +97,7 @@ describe('excel and database knowledge', () => {
     stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/sources?space_id=spc_excel',
+        match: (url) => url === '/v3/sources?namespace_id=spc_excel',
         body: { items: [source('src_1', 'crm'), source('src_2', 'erp')] },
       },
     ])
@@ -119,7 +119,7 @@ describe('excel and database knowledge', () => {
     stubFetch([
       {
         method: 'GET',
-        match: (url) => url === '/v3/sources?space_id=spc_excel',
+        match: (url) => url === '/v3/sources?namespace_id=spc_excel',
         body: { items: [source('src_1', 'crm')] },
       },
       {

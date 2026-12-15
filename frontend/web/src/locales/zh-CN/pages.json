@@ -252,7 +252,8 @@
       "defaultCheckedHint": "默认勾选,支持用户按需操作",
       "moveToUncategorized": "将当前分组内的历史记录自动移动至\"未分组\"聊天中",
       "confirmDelete": "确认删除",
-      "deleteSuccess": "删除成功"
+      "deleteSuccess": "删除成功",
+      "namespace": "命名空间"
     }
   },
   "version": {

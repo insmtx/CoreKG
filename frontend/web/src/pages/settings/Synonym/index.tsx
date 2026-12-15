@@ -1,4 +1,5 @@
 import { FC, useState } from 'react'
+import { NamespaceAdminGuard } from '@/v3/NamespaceAdminGuard'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Table,
@@ -288,4 +289,10 @@ const Synonym: FC = () => {
   )
 }
 
-export default Synonym
+const GuardedSynonym: FC = () => (
+  <NamespaceAdminGuard>
+    <Synonym />
+  </NamespaceAdminGuard>
+)
+
+export default GuardedSynonym

@@ -1,4 +1,5 @@
 import { FC, useState } from 'react'
+import { NamespaceAdminGuard } from '@/v3/NamespaceAdminGuard'
 import { useNavigate } from 'react-router-dom'
 import {
   Table,
@@ -283,4 +284,10 @@ const IndustryTerm: FC = () => {
   )
 }
 
-export default IndustryTerm
+const GuardedIndustryTerm: FC = () => (
+  <NamespaceAdminGuard>
+    <IndustryTerm />
+  </NamespaceAdminGuard>
+)
+
+export default GuardedIndustryTerm

@@ -1,4 +1,5 @@
 import { FC, useState } from 'react'
+import { NamespaceAdminGuard } from '@/v3/NamespaceAdminGuard'
 import {
   Table,
   Button,
@@ -267,4 +268,10 @@ const Tag: FC = () => {
   )
 }
 
-export default Tag
+const GuardedTag: FC = () => (
+  <NamespaceAdminGuard>
+    <Tag />
+  </NamespaceAdminGuard>
+)
+
+export default GuardedTag
