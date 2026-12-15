@@ -24,6 +24,7 @@ export interface AuthRepository {
   disableApiKey(orgId: Id, publicId: string): Promise<boolean>;
   upsertRefreshToken(userId: Id, tokenHash: string, expiresAt: Date): Promise<void>;
   consumeRefreshToken(userId: Id, tokenHash: string): Promise<boolean>;
+  hasRefreshToken(userId: Id, tokenHash: string): Promise<boolean>;
   insertVerificationCode(input: {
     scene: string;
     channel: "email" | "phone";

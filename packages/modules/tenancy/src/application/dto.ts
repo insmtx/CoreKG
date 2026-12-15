@@ -119,6 +119,12 @@ export interface ChangePasswordInput {
   newPassword: string;
 }
 
+/** Pre-login flow: the client still holds the refresh token, not a JWT. */
+export interface ChangePasswordByRefreshInput extends ChangePasswordInput {
+  userId: string;
+  refreshToken: string;
+}
+
 export interface MemberDto {
   id: string;
   userId: string;

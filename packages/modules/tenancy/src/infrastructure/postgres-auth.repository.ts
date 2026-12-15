@@ -190,6 +190,14 @@ export class PostgresAuthRepository implements AuthRepository {
     `.execute(this.db);
   }
 
+  async hasRefreshToken(userId: Id, tokenHash: string): Promise<boolean> {
+    const result = await sql<{ id: string }>`
+      select id from refresh_tokens
+      where user_id = ${userId} and token_hash = ${tokenHash} and expires_at > now()
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
+
   async consumeRefreshToken(userId: Id, tokenHash: string): Promise<boolean> {
     const result = await sql<{ id: string }>`
       delete from refresh_tokens

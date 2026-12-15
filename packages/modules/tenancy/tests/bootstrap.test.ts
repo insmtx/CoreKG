@@ -107,6 +107,14 @@ describe("BootstrapService", () => {
 
     expect(fakes.created.employee?.sysRole).toBe("sys_admin");
     expect(fakes.created.workspace?.name).toBe("default");
+    // V2 parity: a root department named after the org holds the admin.
+    const departments = await fakes.organizations.listDepartments(fakes.created.org!.id);
+    expect(departments).toHaveLength(1);
+    expect(departments[0]).toMatchObject({ name: "Acme", parentId: null, sort: 1000 });
+    expect(await fakes.organizations.listEmployeeDepartments(fakes.created.org!.id)).toContainEqual({
+      employeeId: fakes.created.employee!.id,
+      departmentId: departments[0]!.id,
+    });
     const jwt = await fakes.loginSettings.findJwtSetting("corekg");
     expect(jwt?.secret).toHaveLength(64);
 

@@ -7,6 +7,7 @@ import type { LoginSetting } from "../domain/login-setting.js";
 import type { Organization, SysRole } from "../domain/organization.js";
 import type { EmailSender, SmsSender } from "./external-ports.js";
 import type {
+  ChangePasswordByRefreshInput,
   ChangePasswordInput,
   ChooseUinInput,
   CodeChannel,
@@ -166,6 +167,26 @@ export class AuthService {
     const user = await this.deps.identity.findUserById(principal.userId);
     if (user === undefined || user.passwordHash === null) {
       throw invalidCredentials();
+    }
+    if (!(await this.deps.passwords.verify(input.oldPassword, user.passwordHash))) {
+      throw invalidCredentials();
+    }
+    await this.deps.identity.updateUserPassword(user.id, await this.deps.passwords.hash(input.newPassword));
+  }
+
+  /** Changes the initial password before the client holds a JWT (V2 login flow). */
+  async changePasswordByRefreshToken(input: ChangePasswordByRefreshInput): Promise<void> {
+    requirePasswordPolicy(input.newPassword);
+    const user = await this.deps.identity.findUserByPublicId(input.userId);
+    if (user === undefined || user.passwordHash === null) {
+      throw invalidCredentials();
+    }
+    const valid = await this.deps.auth.hasRefreshToken(
+      user.id,
+      this.deps.tokens.hashToken(input.refreshToken),
+    );
+    if (!valid) {
+      throw invalidRefresh();
     }
     if (!(await this.deps.passwords.verify(input.oldPassword, user.passwordHash))) {
       throw invalidCredentials();

@@ -81,12 +81,21 @@ export class BootstrapService {
         issuer: ISSUER,
         name,
       });
-      await tx.organizations.createEmployee({
+      const employee = await tx.organizations.createEmployee({
         orgId: org.id,
         userId: user.id,
         uinId: company.id,
         sysRole: "sys_admin",
       });
+      // V2 seeds a root department named after the org and puts the admin in it;
+      // the org roster and department tree rely on that root existing.
+      const rootDepartment = await tx.organizations.createDepartment({
+        orgId: org.id,
+        parentId: null,
+        name: org.name,
+        sort: 1000,
+      });
+      await tx.organizations.setEmployeeDepartments(employee.id, [rootDepartment.id]);
 
       if ((await tx.loginSettings.findLoginSetting(domainName, undefined)) === undefined) {
         await tx.loginSettings.createLoginSetting({

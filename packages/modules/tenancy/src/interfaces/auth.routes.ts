@@ -201,6 +201,17 @@ export function registerAuthRoutes(app: AppServer, deps: AuthRouteDeps): void {
     return { status: "ok" };
   });
 
+  app.post("/v3/auth/password/change-by-refresh-token", async (request) => {
+    const body = requireObject(request.body);
+    await deps.accounts.changePasswordByRefreshToken({
+      userId: requireString(body, "user_id"),
+      refreshToken: requireString(body, "refresh_token"),
+      oldPassword: requireString(body, "old_password"),
+      newPassword: requireString(body, "new_password"),
+    });
+    return { status: "ok" };
+  });
+
   app.get("/v3/auth/uins", { preHandler: authenticate }, async (request) => {
     return { items: await deps.accounts.listUins(principalOf(request)) };
   });

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { AuthService } from "../src/application/auth-service.js";
 import type { JwtClaims } from "../src/domain/auth.js";
+import { hashToken } from "../src/domain/auth.js";
 import { hashOtp } from "../src/infrastructure/tokens.js";
 import { hashPassword } from "../src/infrastructure/password-hasher.js";
 import { createFakes, type Fakes } from "./fakes.js";
@@ -254,6 +255,44 @@ describe("AuthService", () => {
     ).rejects.toMatchObject({ status: 401 });
 
     await seeded.service.changePassword(principal, {
+      oldPassword: "correct horse",
+      newPassword: "another password",
+    });
+    const result = await seeded.service.loginWithPassword({
+      username: "a@example.com",
+      password: "another password",
+    });
+    expect(result.status).toBe("success");
+  });
+
+  it("changes the initial password with a valid refresh token", async () => {
+    await seeded.fakes.auth.upsertRefreshToken(
+      seeded.user.id,
+      hashToken("refresh-token"),
+      new Date(Date.now() + 60_000),
+    );
+
+    await expect(
+      seeded.service.changePasswordByRefreshToken({
+        userId: seeded.user.publicId,
+        refreshToken: "wrong-token",
+        oldPassword: "correct horse",
+        newPassword: "another password",
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+
+    await expect(
+      seeded.service.changePasswordByRefreshToken({
+        userId: seeded.user.publicId,
+        refreshToken: "refresh-token",
+        oldPassword: "wrong",
+        newPassword: "another password",
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+
+    await seeded.service.changePasswordByRefreshToken({
+      userId: seeded.user.publicId,
+      refreshToken: "refresh-token",
       oldPassword: "correct horse",
       newPassword: "another password",
     });

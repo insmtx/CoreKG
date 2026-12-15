@@ -442,6 +442,14 @@ export function createFakes(): Fakes {
     async upsertRefreshToken(userId, tokenHash, expiresAt) {
       refreshTokens.set(userId, { tokenHash, expiresAt });
     },
+    async hasRefreshToken(userId, tokenHash) {
+      const row = refreshTokens.get(userId);
+      return (
+        row !== undefined &&
+        row.tokenHash === tokenHash &&
+        row.expiresAt.getTime() > Date.now()
+      );
+    },
     async consumeRefreshToken(userId, tokenHash) {
       const row = refreshTokens.get(userId);
       if (row === undefined || row.tokenHash !== tokenHash || row.expiresAt.getTime() <= Date.now()) {
