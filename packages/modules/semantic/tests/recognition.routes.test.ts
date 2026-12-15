@@ -63,6 +63,18 @@ describe("POST /v3/recognitions", () => {
       payload: { scene: "graph_entity_types", input: "x", scence: "y" },
     });
     expect(typo.statusCode).toBe(400);
+    const unknownScene = await app.inject({
+      method: "POST",
+      url: "/v3/recognitions",
+      payload: { scene: "other", input: "x" },
+    });
+    expect(unknownScene.statusCode).toBe(400);
+    const tooLong = await app.inject({
+      method: "POST",
+      url: "/v3/recognitions",
+      payload: { scene: "graph_entity_types", input: "x".repeat(20_001) },
+    });
+    expect(tooLong.statusCode).toBe(400);
     await app.close();
   });
 

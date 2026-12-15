@@ -41,14 +41,22 @@ describe("RecognitionService", () => {
   });
 
   it("rejects invalid model output", async () => {
-    const { gateway } = gatewayOf("not json");
-    await expect(
-      new RecognitionService(gateway).recognize({
-        orgId: 1,
-        scene: "graph_entity_types",
-        input: "x",
-      }),
-    ).rejects.toMatchObject({ code: "recognition_invalid_output", status: 502 });
+    for (const content of [
+      "not json",
+      '{"items":[{"name":""}]}',
+      '{"items":[{"name":"Material","properties":[{"name":"p","type":"object"}]}]}',
+      '{"items":[{"description":"missing name"}]}',
+      "{}",
+    ]) {
+      const { gateway } = gatewayOf(content);
+      await expect(
+        new RecognitionService(gateway).recognize({
+          orgId: 1,
+          scene: "graph_entity_types",
+          input: "x",
+        }),
+      ).rejects.toMatchObject({ code: "recognition_invalid_output", status: 502 });
+    }
   });
 
   it("rejects blank input and unknown scene without calling the model", async () => {
