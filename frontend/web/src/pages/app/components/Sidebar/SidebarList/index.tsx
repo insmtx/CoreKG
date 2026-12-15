@@ -17,7 +17,6 @@ import { isFeatureEnabled } from '@/config/features'
 import useSidebarList from './hook'
 import CreateGroupModal from './CreateGroupModal'
 import DeleteGroupModal from './DeleteGroupModal'
-import AgentListPopover from './AgentListPopover'
 import ProjectListPopover from './ProjectListPopover'
 import styles from './index.module.scss'
 
@@ -52,7 +51,6 @@ export default function SidebarList(props: ISidebarListProps) {
     pushProjectPage,
     projectList,
     disabledIds,
-    agentProjectId,
     ungroupedSessions,
     loadingUngrouped,
     reloadUngroupedSessions,
@@ -130,8 +128,6 @@ export default function SidebarList(props: ISidebarListProps) {
   // 删除分组弹窗状态
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [deleteProjectId, setDeleteProjectId] = useState<number | null>(null)
-  // 智能体列表弹窗状态
-  const [agentListPopoverOpen, setAgentListPopoverOpen] = useState(false)
   // 会话分组弹窗状态（key为sessionId）
   const [projectPopoverOpenMap, setProjectPopoverOpenMap] = useState<
     Record<number, boolean>
@@ -233,7 +229,6 @@ export default function SidebarList(props: ISidebarListProps) {
                   onSelect={(projectId) =>
                     handleMoveSession(sessionId, projectId)
                   }
-                  excludeProjectId={agentProjectId}
                 >
                   <span />
                 </ProjectListPopover>
@@ -292,53 +287,25 @@ export default function SidebarList(props: ISidebarListProps) {
     setEditSessionId(-1)
   }
 
-  const renderProjectItem = (item: any) => {
-    const isAgentProject = agentProjectId !== null && item.id === agentProjectId
-
-    const handleAgentProjectClick = () => {
-      // 直接打开弹窗，由弹窗内部处理数据加载和空状态显示
-      setAgentListPopoverOpen(true)
-    }
-
-    const itemContent = (
-      <Item<MenuItem>
-        style={{
-          marginBottom: '2px',
-        }}
-        status={props.expandableStatus}
-        text={item.name}
-        icon={<HomeGroupIcon />}
-        key={item.id}
-        isEdit={editId === item.id}
-        active={isPathActive('project', item.id)}
-        onMenuClick={(menuItem) => handleMenuClick(menuItem, item.id)}
-        menuList={!disabledIds.includes(item.id) ? menuList : []}
-        onClick={() => {
-          if (isAgentProject) {
-            handleAgentProjectClick()
-          } else {
-            pushProjectPage(item.id)
-          }
-        }}
-        onEditClose={(isChange: boolean, newText: string) =>
-          handleEditClose(item.id, isChange, newText)
-        }
-      />
-    )
-
-    if (isAgentProject) {
-      return (
-        <AgentListPopover
-          open={agentListPopoverOpen}
-          onOpenChange={setAgentListPopoverOpen}
-        >
-          {itemContent}
-        </AgentListPopover>
-      )
-    }
-
-    return itemContent
-  }
+  const renderProjectItem = (item: any) => (
+    <Item<MenuItem>
+      style={{
+        marginBottom: '2px',
+      }}
+      status={props.expandableStatus}
+      text={item.name}
+      icon={<HomeGroupIcon />}
+      key={item.id}
+      isEdit={editId === item.id}
+      active={isPathActive('project', item.id)}
+      onMenuClick={(menuItem) => handleMenuClick(menuItem, item.id)}
+      menuList={!disabledIds.includes(item.id) ? menuList : []}
+      onClick={() => pushProjectPage(item.id)}
+      onEditClose={(isChange: boolean, newText: string) =>
+        handleEditClose(item.id, isChange, newText)
+      }
+    />
+  )
 
   const handleUngroupedSessionClick = (sessionId: number) => {
     // 未分组会话使用特殊的项目ID 0 来进入项目问答页面

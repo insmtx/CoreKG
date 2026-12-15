@@ -18,14 +18,11 @@ describe('feature flags', () => {
 
   it('keeps backend-pending areas closed by default', () => {
     for (const key of [
-      'agents',
       'studios',
-      'applications',
       'orders',
       'purchase',
       'accountBindings',
       'cad',
-      'embed',
       'license',
       'globalPilot',
       'invite',
@@ -60,29 +57,29 @@ describe('feature flags', () => {
 
     expect(isEnabled('graph')).toBe(false)
     expect(isEnabled('docs')).toBe(false)
-    expect(isEnabled('agents')).toBe(false)
+    expect(isEnabled('studios')).toBe(false)
   })
 
   it('honours the Vite environment override', () => {
     vi.stubEnv('VITE_FEATURE_GRAPH', 'false')
     expect(isFeatureEnabled('graph')).toBe(false)
-    vi.stubEnv('VITE_FEATURE_AGENTS', 'true')
-    expect(isFeatureEnabled('agents')).toBe(true)
+    vi.stubEnv('VITE_FEATURE_STUDIOS', 'true')
+    expect(isFeatureEnabled('studios')).toBe(true)
   })
 
   it('renders the fallback page for a closed area and the page once open', () => {
-    const page = createElement('div', null, 'agents-page')
+    const page = createElement('div', null, 'studios-page')
 
     const closed = renderToStaticMarkup(
-      createElement(FeatureGate, { feature: 'agents' }, page),
+      createElement(FeatureGate, { feature: 'studios' }, page),
     )
     expect(closed).toContain('该功能将在后续版本开放')
-    expect(closed).not.toContain('agents-page')
+    expect(closed).not.toContain('studios-page')
 
-    window.__FEATURES = { agents: true }
+    window.__FEATURES = { studios: true }
     const open = renderToStaticMarkup(
-      createElement(FeatureGate, { feature: 'agents' }, page),
+      createElement(FeatureGate, { feature: 'studios' }, page),
     )
-    expect(open).toContain('agents-page')
+    expect(open).toContain('studios-page')
   })
 })

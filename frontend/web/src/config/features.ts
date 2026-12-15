@@ -1,11 +1,8 @@
 export type FeatureKey =
   | 'graph'
-  | 'agents'
   | 'studios'
-  | 'applications'
   | 'announcement'
   | 'projects'
-  | 'embed'
   | 'orders'
   | 'purchase'
   | 'tags'
@@ -48,12 +45,9 @@ export type FeatureFlag = FeatureKey
 /** Areas backed by V3 are on; product modules still awaiting a backend stay off. */
 export const features: Record<FeatureKey, boolean> = {
   graph: true,
-  agents: false,
   studios: false,
-  applications: false,
   announcement: false,
   projects: true,
-  embed: false,
   orders: false,
   purchase: false,
   tags: true,

@@ -3,14 +3,14 @@ import { App } from 'antd'
 import { match } from 'ts-pattern'
 import { useLoginGlobalData } from '@/utils/useLoginGlobalData'
 
-export type QuotaLimitType = 'knowledge' | 'agent' | 'member'
+export type QuotaLimitType = 'knowledge' | 'member'
 
 /**
  * 显示额度受限弹窗
  * @example
  * const { show } = useQuotaLimitModal()
  * show({ type: 'knowledge' })
- * show({ type: 'agent', content: '自定义内容' })
+ * show({ type: 'knowledge', content: '自定义内容' })
  */
 export const useQuotaLimitModal = () => {
   const { modal } = App.useApp()
@@ -23,7 +23,6 @@ export const useQuotaLimitModal = () => {
     const defaultContent = (() => {
       const actionText = match(type)
         .with('knowledge', () => '知识库容量已达上限')
-        .with('agent', () => '无法创建新的智能体')
         .with('member', () => '无法创建新的成员')
         .otherwise(() => '')
       return `${actionText}，具体使用情况可前往「个人信息」页面查看,如需扩容可继续续费。`

@@ -156,10 +156,6 @@ export const LoginGlobalProvider: FC<PropsWithChildren> = (props) => {
         used: company_quota.qa_quota_used,
         quota: company_quota.qa_quota,
       },
-      agent: {
-        used: company_quota.agent_quota_used,
-        quota: company_quota.agent_quota,
-      },
       disk: {
         used: formatFileSize(company_quota.disk_quota_used),
         quota: formatFileSize(company_quota.disk_quota),

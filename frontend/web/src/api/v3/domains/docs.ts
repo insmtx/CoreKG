@@ -541,7 +541,6 @@ const getDocContent = async (data: any) => {
 // V3 has no per-file QA project; the sidebar only uses this to hide those groups.
 const defaultProject = async () => ({
   file: { project_id: 0 },
-  agent: { project_id: 0 },
 })
 
 function qaPairOf(pair: QaPairDto): Record<string, unknown> {

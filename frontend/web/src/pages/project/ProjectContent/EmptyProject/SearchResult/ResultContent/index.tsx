@@ -51,7 +51,6 @@ export const ResultContent: FC<{
         switch (type) {
           case 'forest':
           case 'doc':
-          case 'agent':
           case 'connect_app': {
             return (
               <Fragment key={type}>

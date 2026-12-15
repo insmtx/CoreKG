@@ -11,7 +11,6 @@ export type ResultType =
   | 'table'
   /** 外部数据源 */
   | 'connect_app'
-  | 'agent'
   | 'pic'
   | 'video'
 
@@ -26,7 +25,6 @@ export const SearchResult: FC<SearchResult> = (props) => {
       const {
         forest_search_result,
         doc_search_result,
-        agent_search_result,
         video_search_result,
         image_search_result,
         external_search_result,
@@ -98,12 +96,6 @@ export const SearchResult: FC<SearchResult> = (props) => {
         })
       }
 
-      if (agent_search_result) {
-        _result.push({
-          type: 'agent',
-          values: agent_search_result,
-        })
-      }
       if (video_search_result) {
         _result.push({
           type: 'video',

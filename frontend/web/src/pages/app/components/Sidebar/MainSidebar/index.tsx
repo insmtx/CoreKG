@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode, type MouseEvent } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { message } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { getCoze } from '@/api'
@@ -9,16 +9,11 @@ import { useMatchRoute } from '@/hooks/useMatchRoute'
 import useLocalStore from '@/stores/local'
 import { resolveDeployUrl, useDeployConfig } from '@/utils/useDeployConfig'
 import { useLoginGlobalData } from '@/utils/useLoginGlobalData'
-import ApplicationIcon from '../images/application.svg?react'
-import AgentIcon from '../images/agent.svg?react'
 import CozeIcon from '../images/coze.svg?react'
 import GraphIcon from '../images/graph.svg?react'
 import KnowledgeBaseIcon from '../images/knowledgeBase.svg?react'
 import { EExpandableStatus } from '../types'
 import styles from './index.module.scss'
-
-const AGENT_HOME_STATUS_KEY = 'agent_resources_is_home'
-const AGENT_NAVIGATE_HOME_EVENT = 'agent-resources-navigate-home'
 
 interface IMainSidebarProps {
   expandableStatus: EExpandableStatus
@@ -36,7 +31,6 @@ export default function MainSidebar(props: IMainSidebarProps) {
   const { t: tM } = useTranslation('messages')
   const { t } = useTranslation('pages')
   const { isPathActive } = useMatchRoute()
-  const location = useLocation()
   const { coze_url, version } = useDeployConfig()
   const { license } = useLoginGlobalData()
   const baseUrl = useMemo(() => {
@@ -58,40 +52,20 @@ export default function MainSidebar(props: IMainSidebarProps) {
   const menuList = useMemo(() => {
     const items: MenuItem[] = [
       {
-        name: t('app.sidebar.applications'),
-        path: '/apps',
-        icon: <ApplicationIcon />,
-      },
-      {
         name: t('app.sidebar.knowledgeBase'),
         path: '/docs',
         icon: <KnowledgeBaseIcon />,
       },
     ]
     if (version !== 'international') {
-      const baseMenu = [
-        {
-          name: t('app.sidebar.lightApplication'),
-          path: '/agents',
-          icon: <AgentIcon />,
-        },
-        // {
-        //   name: t('app.sidebar.coze'),
-        //   icon: <CozeIcon />,
-        //   path: '/coze',
-        //   external: true,
-        // },
-      ]
       // graph 模块权限检查
       if (hasModulePermission(license, 'graph')) {
-        baseMenu.unshift({
+        items.push({
           name: t('app.sidebar.knowledgeGraph'),
           path: '/graph',
           icon: <GraphIcon />,
         })
       }
-
-      items.push(...baseMenu)
     }
 
     return items
@@ -157,37 +131,6 @@ export default function MainSidebar(props: IMainSidebarProps) {
             path={item.path}
             icon={item.icon}
             active={false}
-          />
-        </Link>
-      )
-    }
-
-    if (item.path === '/agents') {
-      return (
-        <Link
-          to={item.path}
-          key={item.path}
-          onClick={(event) => {
-            if (location.pathname !== '/agents') return
-
-            event.preventDefault()
-            const isAgentHome = sessionStorage.getItem(AGENT_HOME_STATUS_KEY)
-
-            // coze 已上报当前就在首页时，点击左侧菜单不做任何刷新动作
-            if (isAgentHome === 'true') {
-              return
-            }
-
-            // 已经在智能体页但不在首页时，让资源页转发一条“回首页”消息给 coze iframe
-            window.dispatchEvent(new CustomEvent(AGENT_NAVIGATE_HOME_EVENT))
-          }}
-        >
-          <Item
-            status={props.expandableStatus}
-            text={item.name}
-            path={item.path}
-            icon={item.icon}
-            active={isPathActive(item.path!)}
           />
         </Link>
       )

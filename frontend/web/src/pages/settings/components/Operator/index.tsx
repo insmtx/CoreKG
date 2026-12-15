@@ -7,7 +7,6 @@ import { editEmployee } from '@/api/apiKey'
 import {
   deleteEmployee,
   deleteEmployeePrivate,
-  modifyChatPermSet,
   modifyForestPermSet,
 } from '@/api/perm'
 import useLocalStore from '@/stores/local'
@@ -100,46 +99,25 @@ export const Operator: FC<Operator> = (props) => {
         close={togglePerm}
         okText={tC('button.confirm')}
         onSubmit={async (val) => {
-          const { chatPs, forestPs } = val
-          const forestPermHandle =
-            forestPs.length === 0
-              ? null
-              : modifyForestPermSet({
-                  uin,
-                  perm_set: forestPs.map((item) => {
-                    const {
-                      manage_perm,
-                      use_perm,
-                      forest: { ID },
-                    } = item
-                    return {
-                      manage_perm,
-                      use_perm,
-                      forest: { ID },
-                      act_option: 'update',
-                    }
-                  }),
-                })
-          const chatPermHandle =
-            chatPs.length === 0
-              ? null
-              : modifyChatPermSet({
-                  uin,
-                  perm_set: chatPs.map((item) => {
-                    const {
-                      manage_perm,
-                      use_perm,
-                      agent: { ID },
-                    } = item
-                    return {
-                      manage_perm,
-                      use_perm,
-                      agent: { ID },
-                      act_option: 'update',
-                    }
-                  }),
-                })
-          await Promise.all([forestPermHandle, chatPermHandle])
+          const { forestPs } = val
+          if (forestPs.length > 0) {
+            await modifyForestPermSet({
+              uin,
+              perm_set: forestPs.map((item) => {
+                const {
+                  manage_perm,
+                  use_perm,
+                  forest: { ID },
+                } = item
+                return {
+                  manage_perm,
+                  use_perm,
+                  forest: { ID },
+                  act_option: 'update',
+                }
+              }),
+            })
+          }
           message.success(tM('permissionUpdateSuccess'))
           reload()
         }}

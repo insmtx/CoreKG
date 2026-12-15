@@ -262,7 +262,6 @@ describe('knowledge base commands', () => {
     const calls = stubFetch([])
     await expect(send('forest.GetDefaultProject', {})).resolves.toEqual({
       file: { project_id: 0 },
-      agent: { project_id: 0 },
     })
     expect(calls).toHaveLength(0)
   })

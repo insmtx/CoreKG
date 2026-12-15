@@ -257,15 +257,6 @@ export const globalSearch = (data: {
 }) => send('kesearch.GlobalSearch', data)
 
 /**
- * 全局搜索智能体类型
- */
-export const globalSearchAgent = (data: {
-  text: string
-  is_semantics?: boolean
-  image_url?: string
-}) => send('kesearch.GlobalSearchAgent', data)
-
-/**
  * 全局搜索文档类型
  */
 export const globalSearchDoc = (data: {

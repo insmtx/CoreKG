@@ -62,7 +62,7 @@ export const UsageManagement: FC = () => {
     return null
   }
 
-  const { qa, agent, disk: knowledge, employee: team } = version
+  const { qa, disk: knowledge, employee: team } = version
 
   return (
     <>
@@ -105,12 +105,6 @@ export const UsageManagement: FC = () => {
 
         {/* 用量列表 */}
         <div className='flex flex-col gap-4 mb-5'>
-          <UsageItem
-            title='智能体数量'
-            current={agent.used}
-            limit={agent.quota + '个'}
-            rate={agent.quota ? agent.used / agent.quota : 0}
-          />
           <UsageItem
             title='知识库容量'
             limit={knowledge.quota}

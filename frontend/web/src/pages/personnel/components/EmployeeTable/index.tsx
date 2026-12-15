@@ -5,7 +5,7 @@ import dayjs from 'dayjs'
 import { cn, useOpen } from '@/utils'
 import { isFeatureEnabled } from '@/config/features'
 import { resetPassword } from '@/api/account'
-import { modifyChatPermSet, modifyForestPermSet } from '@/api/perm'
+import { modifyForestPermSet } from '@/api/perm'
 import useLocalStore from '@/stores/local'
 import { useDeployConfig } from '@/utils/useDeployConfig'
 import { EmployeeDrawer } from '../EmployeeDrawer'
@@ -153,46 +153,25 @@ const EmployeeOperator: FC<Style & { value: Employee }> = (props) => {
           open={permOpen}
           onCancel={togPerm}
           onSubmit={async (val) => {
-          const { chatPs, forestPs } = val
-          const forestPermHandle =
-            forestPs.length === 0
-              ? null
-              : modifyForestPermSet({
-                  uin: value.uin,
-                  perm_set: forestPs.map((item) => {
-                    const {
-                      manage_perm,
-                      use_perm,
-                      forest: { ID },
-                    } = item
-                    return {
-                      manage_perm,
-                      use_perm,
-                      forest: { ID },
-                      act_option: 'update',
-                    }
-                  }),
-                })
-          const chatPermHandle =
-            chatPs.length === 0
-              ? null
-              : modifyChatPermSet({
-                  uin: value.uin,
-                  perm_set: chatPs.map((item) => {
-                    const {
-                      manage_perm,
-                      use_perm,
-                      agent: { ID },
-                    } = item
-                    return {
-                      manage_perm,
-                      use_perm,
-                      agent: { ID },
-                      act_option: 'update',
-                    }
-                  }),
-                })
-          await Promise.all([forestPermHandle, chatPermHandle])
+            const { forestPs } = val
+            if (forestPs.length > 0) {
+              await modifyForestPermSet({
+                uin: value.uin,
+                perm_set: forestPs.map((item) => {
+                  const {
+                    manage_perm,
+                    use_perm,
+                    forest: { ID },
+                  } = item
+                  return {
+                    manage_perm,
+                    use_perm,
+                    forest: { ID },
+                    act_option: 'update',
+                  }
+                }),
+              })
+            }
           }}
         />
       )}

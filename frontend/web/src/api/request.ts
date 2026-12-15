@@ -65,34 +65,4 @@ export const upload = (url: string, data: any, currentConfig?: any) => {
   return invoke(url, formData, currentConfig)
 }
 
-// coze iframe
-export const getExternalStatus = ({
-  space_id,
-  bot_id,
-}: {
-  space_id: string
-  bot_id: string
-}): Promise<any> => {
-  return request.post('/coze/api/internal/agent/external_info', {
-    space_id,
-    bot_id,
-  })
-}
-
-export const setExternalStatus = ({
-  space_id,
-  bot_id,
-  status,
-}: {
-  space_id: string
-  bot_id: string
-  status: string
-}): Promise<any> => {
-  return request.post('/coze/api/internal/agent/set_external_status', {
-    space_id,
-    bot_id,
-    status,
-  })
-}
-
 export { uploadWithProgress }

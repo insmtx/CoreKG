@@ -5,7 +5,6 @@ export type ContextValue = {
     is_purchased: boolean
     name: string
     qa: { used: number; quota: number }
-    agent: { used: number; quota: number }
     // 知识库
     disk: { used: string; quota: string; use_ratio: number }
     // 团队

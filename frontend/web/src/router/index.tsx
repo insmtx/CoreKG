@@ -4,7 +4,6 @@ import { adminRoutes } from '@/v3/router'
 import { FeatureGate } from '@/v3/FeatureGate'
 import type { FeatureKey } from '@/config/features'
 import AppLayout from '@/pages/app/layout'
-import EmbedLayout from '@/pages/embed/layout'
 import { LoginGlobalProvider } from '@/utils/useLoginGlobalData'
 import { withSuspense } from '@/utils/withSuspense'
 import AuthRouter from './AuthRouter'
@@ -17,42 +16,8 @@ const CADDetailView = withSuspense(
 const CADBaseDetail = withSuspense(
   lazy(() => import('@/pages/app/docs/cad/index')),
 )
-const DetailPromptAgent = withSuspense(
-  lazy(() => import('@/pages/app/agents/detail/prompt/index')),
-)
 const Excel = withSuspense(lazy(() => import('@/pages/app/docs/excel/index')))
 const DB = withSuspense(lazy(() => import('@/pages/app/docs/db/index')))
-const DetailQuestionAgent = withSuspense(
-  lazy(() => import('@/pages/app/agents/detail/question/index')),
-)
-const DetailRoleAgent = withSuspense(
-  lazy(() => import('@/pages/app/agents/detail/role/index')),
-)
-
-const DetailPromptEmbed = withSuspense(
-  lazy(() => import('@/pages/embed/detail/prompt/index')),
-)
-const DetailQuestionEmbed = withSuspense(
-  lazy(() => import('@/pages/embed/detail/question/index')),
-)
-const DetailRoleEmbed = withSuspense(
-  lazy(() => import('@/pages/embed/detail/role/index')),
-)
-
-const EmbedWidget = withSuspense(
-  lazy(() => import('@/pages/embed/widget/index.tsx')),
-)
-
-const AgentSettings = withSuspense(
-  lazy(() => import('@/pages/app/agents/settings')),
-)
-const AgentEdit = withSuspense(lazy(() => import('@/pages/app/agents/edit')))
-const AgentAccess = withSuspense(
-  lazy(() => import('@/pages/app/agents/access')),
-)
-const Agents = withSuspense(
-  lazy(() => import('@/pages/app/agents/index/index')),
-)
 const WordCloudPage = withSuspense(
   lazy(() => import('@/pages/app/docs/detail/WordCloudPage')),
 )
@@ -77,15 +42,6 @@ const GlobalHome = withSuspense(
 )
 const Search = withSuspense(lazy(() => import('@/pages/app/home/search')))
 const Studios = withSuspense(lazy(() => import('@/pages/app/studios/index')))
-const ApplicationList = withSuspense(
-  lazy(() => import('@/pages/app/applications/index')),
-)
-const ApplicationDetail = withSuspense(
-  lazy(() => import('@/pages/app/applications/detail')),
-)
-const ApplicationCreate = withSuspense(
-  lazy(() => import('@/pages/app/applications/create')),
-)
 const Announcement = withSuspense(
   lazy(() => import('@/pages/app/announcement')),
 )
@@ -181,10 +137,6 @@ const IndustryTermManagement = withSuspense(
   lazy(() => import('@/pages/settings/IndustryTerm')),
 )
 
-const AgentResources = withSuspense(
-  lazy(() => import('@/pages/app/agents/resources')),
-)
-
 const Personnel = withSuspense(lazy(() => import('@/pages/personnel')))
 
 const gated = (feature: FeatureKey, element: ReactNode) => (
@@ -232,41 +184,6 @@ export const routeObjects: RouteObject[] = [
             { path: 'search', element: <Search /> },
             { path: 'QA', element: <QA /> },
             { path: 'announcement/:id?', element: gated('announcement', <Announcement />) },
-            // {
-            //   path: 'agents/:id',
-            //   element: <AgentSettings />,
-            //   children: [
-            //     { index: true, element: <Navigate to='edit' replace /> }, // 默认重定向到应用配置
-            //     { path: 'edit', element: <AgentEdit /> },
-            //     { path: 'access', element: <AgentAccess /> },
-            //   ],
-            // },
-            { path: 'agents', element: gated('agents', <AgentResources />) },
-            {
-              path: 'agents/resources',
-              element: gated('agents', <AgentResources />),
-            },
-            {
-              path: 'agents/edit/:id',
-              element: gated('agents', <AgentEdit />),
-            },
-            {
-              path: 'agents/detail/role/:id',
-              element: gated('agents', <DetailRoleAgent />),
-            },
-            {
-              path: 'agents/detail/prompt/:id',
-              element: gated('agents', <DetailPromptAgent />),
-            },
-            {
-              // 工作流和指令型的用法一样
-              path: 'agents/detail/workflow/:id',
-              element: gated('agents', <DetailPromptAgent workflow />),
-            },
-            {
-              path: 'agents/detail/question/:id',
-              element: gated('agents', <DetailQuestionAgent />),
-            },
             {
               path: 'docs',
               index: true,
@@ -336,15 +253,6 @@ export const routeObjects: RouteObject[] = [
               ],
             },
             { path: 'studios', element: gated('studios', <Studios />) },
-            { path: 'apps', element: gated('applications', <ApplicationList />) },
-            {
-              path: 'apps/create',
-              element: gated('applications', <ApplicationCreate />),
-            },
-            {
-              path: 'apps/:id',
-              element: gated('applications', <ApplicationDetail />),
-            },
             {
               path: 'graph',
               children: [
@@ -448,45 +356,6 @@ export const routeObjects: RouteObject[] = [
       path: 'invite',
       element: gated('invite', <Invite />),
       errorElement: <ErrorPage />,
-    },
-    {
-      path: 'iframe',
-      element: <EmbedLayout />,
-      errorElement: <ErrorPage />,
-      children: [
-        {
-          path: 'detail/role/:id',
-          element: gated('embed', <DetailRoleEmbed />),
-        },
-        {
-          path: 'detail/prompt/:id',
-          element: gated('embed', <DetailPromptEmbed />),
-        },
-        {
-          path: 'detail/workflow/:id',
-          element: gated('embed', <DetailPromptEmbed workflow />),
-        },
-        {
-          path: 'detail/question/:id',
-          element: gated('embed', <DetailQuestionEmbed />),
-        },
-        {
-          path: 'widget/role/:id',
-          element: gated('embed', <EmbedWidget />),
-        },
-        {
-          path: 'widget/prompt/:id',
-          element: gated('embed', <EmbedWidget />),
-        },
-        {
-          path: 'widget/workflow/:id',
-          element: gated('embed', <EmbedWidget workflow />),
-        },
-        {
-          path: 'widget/question/:id',
-          element: gated('embed', <EmbedWidget />),
-        },
-      ],
     },
     ...adminRoutes,
     { path: '*', element: <ErrorPage /> },

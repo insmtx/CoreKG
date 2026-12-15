@@ -20,7 +20,6 @@ import { getLanguageConfig, setDayjsLocale } from '@/utils/locale'
 import { useDeployConfig, SAASConfig, H3CConfig } from '@/utils/useDeployConfig'
 import { buildAntdTheme, feedbackConfig } from '@/v3/design/theme'
 import { fontFamily } from '@/v3/design/tokens'
-import { Agent } from './components/Agent'
 import ErrorBoundary from './router/ErrorBoundary'
 import ErrorFallback from './router/ErrorFallback'
 
@@ -34,12 +33,7 @@ function App() {
     // 同步Day.js语言设置
     setDayjsLocale(currentLang)
   }, [currentLang])
-  const content = (
-    <>
-      <RouterProvider router={router} />
-      <Agent />
-    </>
-  )
+  const content = <RouterProvider router={router} />
   return (
     <StyleProvider layer>
       <ConfigProvider locale={langConfig.antd} theme={buildAntdTheme()}>

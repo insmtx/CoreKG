@@ -67,7 +67,6 @@ const SearchResult: FC<{ search: SearchValue }> = (props) => {
       case 'doc':
       case 'image':
       case 'video':
-      case 'agent':
       case 'forest':
         return search.type
       default:

@@ -46,19 +46,7 @@ export const InviteBtn: FC<InviteBtn> = (props) => {
         onSubmit={async (val) => {
           const { key } = await getBindCompanyKeyWithPermSet({
             perm_set: {
-              chatPs: val.chatPs.map((item) => {
-                const {
-                  use_perm,
-                  manage_perm,
-                  agent: { ID },
-                } = item
-                return {
-                  use_perm,
-                  manage_perm,
-                  agent: { ID },
-                  act_option: 'update',
-                }
-              }),
+              chatPs: [],
               forestPs: val.forestPs.map((item) => {
                 const {
                   use_perm,

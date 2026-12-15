@@ -53,8 +53,8 @@ export const LinkRes: FC<LinkResProps> = (props) => {
   const items = SearchTypeOrder.map((type) => {
     const data = result.data[SearchType_ResultKeyMap[type]]
     if (!Array.isArray(data) || data.length === 0) return null
-    // 只对智能体、知识库、文档限制显示数量为3个，图片和视频保持原状
-    const shouldLimit = ['agent', 'forest', 'doc'].includes(type)
+    // 只对知识库、文档限制显示数量为3个，图片和视频保持原状
+    const shouldLimit = ['forest', 'doc'].includes(type)
     return {
       type,
       data: shouldLimit

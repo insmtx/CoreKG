@@ -15,7 +15,7 @@ import { useDeployConfig } from '@/utils/useDeployConfig'
  *
  * URL 参数：
  * - token: 用户认证 token
- * - path: 目标页面路径（global/docs/agents）
+ * - path: 目标页面路径（global/docs）
  */
 const DotpenWeb = () => {
   const navigate = useNavigate()
@@ -58,7 +58,7 @@ const DotpenWeb = () => {
     }
 
     // 校验 path 是否为有效值
-    const validPaths = ['global', 'docs', 'agents']
+    const validPaths = ['global', 'docs']
     if (!validPaths.includes(path)) {
       setStatus('error')
       setErrorMessage(

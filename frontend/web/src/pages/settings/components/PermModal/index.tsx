@@ -1,24 +1,14 @@
 import { FC } from 'react'
-import { Modal, ModalProps, Tabs } from 'antd'
+import { Modal, ModalProps } from 'antd'
 import { useBoolean, useRequest } from 'ahooks'
 import { useTranslation } from 'react-i18next'
-import { cn } from '@/utils'
-import {
-  getForestPermSet,
-  getAgentPermSet,
-  AgentPermItem,
-  ForestPermItem,
-} from '@/api/perm'
-import { Agent } from './Agent'
+import { getForestPermSet, ForestPermItem } from '@/api/perm'
 import { Forest } from './Forest'
 
 export type PermModal = {
   /** 有uin会自动获取权限内容 */
   uin?: number
-  onSubmit: (val: {
-    chatPs: AgentPermItem[]
-    forestPs: ForestPermItem[]
-  }) => any
+  onSubmit: (val: { forestPs: ForestPermItem[] }) => any
   close: () => void
 } & Pick<ModalProps, 'open' | 'okText' | 'title'>
 export const PermModal: FC<PermModal> = (props) => {
@@ -42,18 +32,6 @@ export const PermModal: FC<PermModal> = (props) => {
     },
     { refreshDeps: [uin, open] },
   )
-  const agentPerm = useRequest(
-    async () => {
-      if (!open) return undefined
-      const { perm_set } = await getAgentPermSet({ uin })
-      return (perm_set ?? []).map((item) => {
-        if (item.agent.public_scope !== 'company') return item
-        return { ...item, use_perm: true }
-      })
-    },
-    { refreshDeps: [uin, open] },
-  )
-  const [type, setType] = useState<'forest' | 'agent'>('forest')
   const [submitLoading, { toggle }] = useBoolean(false)
 
   return (
@@ -64,15 +42,15 @@ export const PermModal: FC<PermModal> = (props) => {
       onCancel={close}
       okButtonProps={{
         loading: submitLoading,
-        disabled: !(agentPerm.data && forestPerm.data),
+        disabled: !forestPerm.data,
       }}
       onOk={async () => {
-        if (!agentPerm.data || !forestPerm.data) {
+        if (!forestPerm.data) {
           return
         }
         toggle()
         try {
-          await onSubmit({ chatPs: agentPerm.data, forestPs: forestPerm.data })
+          await onSubmit({ forestPs: forestPerm.data })
           close()
         } finally {
           toggle()
@@ -83,28 +61,8 @@ export const PermModal: FC<PermModal> = (props) => {
       maskClosable={false}
       keyboard={false}
     >
-      <div className='w-full max-h-[70vh] overflow-hidden flex flex-col'>
-        <Tabs
-          activeKey={type}
-          onChange={(val) => setType(val as any)}
-          items={[
-            { label: t('settings.knowledgeBase'), key: 'forest' },
-            { label: t('settings.agent'), key: 'agent' },
-          ]}
-        />
-
-        <div className='flex-1 overflow-auto'>
-          <Forest
-            value={forestPerm.data}
-            onChange={forestPerm.mutate}
-            className={cn({ hidden: type !== 'forest' })}
-          />
-          <Agent
-            value={agentPerm.data!}
-            onChange={agentPerm.mutate}
-            className={cn({ hidden: type !== 'agent' })}
-          />
-        </div>
+      <div className='w-full max-h-[70vh] overflow-auto'>
+        <Forest value={forestPerm.data} onChange={forestPerm.mutate} />
       </div>
     </Modal>
   )

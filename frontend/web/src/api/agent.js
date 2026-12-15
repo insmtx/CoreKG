@@ -35,6 +35,3 @@ export const submitUpgradeForm = (body) =>
 
 export const getQuestionInfo = (question_id) =>
   send('chat.GetQuestionInfo', { question_id })
-
-// 获取最近使用的智能体
-export const getLatestAgents = (body) => send('chat.GetLatestAgents', body)

@@ -13,7 +13,7 @@ interface Style {
 export const VersionBtn: FC<Style & { children?: ReactNode }> = (props) => {
   const { version } = useVersion()
   if (!version) return props.children
-  const { qa, agent, disk: knowledge, employee: team } = version
+  const { qa, disk: knowledge, employee: team } = version
   return (
     <Popover
       arrow={false}
@@ -40,12 +40,6 @@ export const VersionBtn: FC<Style & { children?: ReactNode }> = (props) => {
               current={qa.used}
               limit={qa.quota + '次'}
               rate={qa.used / qa.quota}
-            />
-            <Item
-              title='智能体数量'
-              current={agent.used}
-              limit={agent.quota + '个'}
-              rate={agent.used / agent.quota}
             />
             <Item
               title='知识库容量'

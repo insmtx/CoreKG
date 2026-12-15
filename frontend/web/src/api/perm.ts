@@ -21,16 +21,6 @@ export type ForestPermItem = {
   manage_perm: boolean
   use_perm: boolean
 }
-/** 单个智能体的权限信息 */
-export type AgentPermItem = {
-  agent: {
-    ID: number
-    public_scope?: 'public' | 'private' | 'company' | 'custom'
-  }
-  manage_perm: boolean
-  use_perm: boolean
-}
-
 /** 获取知识库权限 */
 export const getForestPermSet = (data: {
   uin?: number
@@ -47,28 +37,10 @@ export const modifyForestPermSet = (data: {
   })[]
 }): Promise<unknown> => send('forest.ModifyForestPermSet', data)
 
-/** 获取智能体权限 */
-export const getAgentPermSet = (data: {
-  uin?: number
-}): Promise<{
-  perm_set?: (AgentPermItem & {
-    agent: { show_name: string }
-  })[]
-}> => send('chat.GetAgentPermSet', data) as any
-/** 修改智能体权限 */
-export const modifyChatPermSet = (data: {
-  uin: number
-  perm_set: (AgentPermItem & {
-    act_option: 'update'
-  })[]
-}): Promise<unknown> => send('chat.ModifyChatPermSet', data)
-
 /** 根据权限获取key 用于邀请链接 */
 export const getBindCompanyKeyWithPermSet = (data: {
   perm_set: {
-    chatPs: (AgentPermItem & {
-      act_option: 'update'
-    })[]
+    chatPs: unknown[]
     forestPs: (ForestPermItem & {
       act_option: 'update'
     })[]

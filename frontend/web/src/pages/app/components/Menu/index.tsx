@@ -9,8 +9,6 @@ import useLocalStore from '@/stores/local'
 import { resolveDeployUrl, useDeployConfig } from '@/utils/useDeployConfig'
 import { Item } from './Item'
 import { SessionHistory } from './SessionHistory'
-import AgentActive from './images/agent-active.svg?react'
-import Agent from './images/agent.svg?react'
 import Coze from './images/coze.svg?react'
 import ForestActive from './images/forest-active.svg?react'
 import Forest from './images/forest.svg?react'
@@ -32,7 +30,7 @@ export const Menu: FC = () => {
 
   useEffect(() => {
     // 如果当前页面不是这些pages或主页 则自动收起
-    const pages = ['/docs', '/agents', '/QA']
+    const pages = ['/docs', '/QA']
     if (pathname === '/' || pages.includes(pathname)) return
     setSidebarCollapsed(true)
   }, [pathname, setSidebarCollapsed])
@@ -52,13 +50,6 @@ export const Menu: FC = () => {
       icon: <Forest />,
       iconActive: <Forest />,
       feature: 'docs',
-    },
-    {
-      name: '智能体',
-      path: '/agents',
-      icon: <Agent />,
-      iconActive: <Agent />,
-      feature: 'agents',
     },
     {
       name: '知识图谱',

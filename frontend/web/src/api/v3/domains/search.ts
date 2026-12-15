@@ -199,7 +199,6 @@ export const searchCommands = {
   'kesearch.GlobalSearchForest': emptyMedia('forest_search_result'),
   'kesearch.GlobalSearchImage': emptyMedia('image_search_result'),
   'kesearch.GlobalSearchVideo': emptyMedia('video_search_result'),
-  'kesearch.GlobalSearchAgent': emptyMedia('agent_search_result'),
   'forest.ListSynonymKeywords': (data: any) => lexiconList('synonyms', data),
   'forest.CreateSynonymKeyword': (data: any) => lexiconCreate('synonyms', data),
   'forest.UpdateSynonymKeyword': (data: any) => lexiconUpdate('synonyms', data),

@@ -31,7 +31,6 @@ export default function useSidebarList() {
   const [loadingUngrouped, setLoadingUngrouped] = useState(false)
 
   const [disabledIds, setDisabledIds] = useState<string[]>([])
-  const [agentProjectId, setAgentProjectId] = useState<number | null>(null)
 
   const pushProjectPage = useCallback(
     (id: number) => {
@@ -89,9 +88,8 @@ export default function useSidebarList() {
 
   const loadList = useCallback(
     async function () {
-      const { file, agent } = await getFileQaProject()
-      setDisabledIds([file.project_id, agent.project_id])
-      setAgentProjectId(agent.project_id)
+      const { file } = await getFileQaProject()
+      setDisabledIds([file.project_id])
       load()
       loadUngroupedSessions()
     },
@@ -174,7 +172,6 @@ export default function useSidebarList() {
     handleChangeExpend: () => setExpend(!expend),
     pushProjectPage,
     disabledIds,
-    agentProjectId,
     ungroupedSessions,
     loadingUngrouped,
     reloadUngroupedSessions: loadUngroupedSessions,

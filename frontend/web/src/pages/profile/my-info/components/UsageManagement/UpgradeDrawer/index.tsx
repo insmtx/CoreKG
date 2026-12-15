@@ -74,7 +74,6 @@ export const UpgradeDrawer: FC<{ open?: boolean; onClose?: () => void }> = (
                     }}
                     features={[
                       `${p.qa_quota}次/日问答`,
-                      `${p.agent_quota}个智能体`,
                       `不限知识库数量`,
                       `${formatFileSize(p.disk_quota)}知识库容量`,
                       `${p.employee_quota}个团队成员`,

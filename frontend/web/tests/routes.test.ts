@@ -28,8 +28,6 @@ describe('router', () => {
       '/search',
       '/QA',
       '/global',
-      '/agents',
-      '/agents/edit/:id',
       '/docs',
       '/docs/detail/:id',
       '/docs/detail/:id/file/:fileId',
