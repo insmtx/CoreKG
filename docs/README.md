@@ -38,6 +38,7 @@
 ## 设计文档
 
 - 总索引与统一约定：[docs/design/V3_0_模块索引.md](./design/V3_0_模块索引.md)（包清单、模块边界、ID、隔离列与全部子模块文档）。
+- 目标态架构：[docs/design/V3_0_命名空间与插件架构.md](./design/V3_0_命名空间与插件架构.md)（Organization → Namespace、插件资源与处理工作流，待实施）。
 - 决策日志：[docs/design/V3_0_核对报告.md](./design/V3_0_核对报告.md)。
 - 子模块方案按 `V3_<模块号>_<主题>.md` 放在 `docs/design/`，覆盖：
   - M1 Knowledge Core：`V3_1.1`–`V3_1.8`
