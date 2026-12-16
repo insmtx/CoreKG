@@ -194,6 +194,7 @@ export const modules: readonly ModuleDefinition[] = [
         storage,
         parseQueue: createParseEnqueuer(db, { storage }),
         ...(pipelineOn ? { pipelineStarter: pipelineStarter(db) } : {}),
+        gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
       }),
     gateway: () => {
       const services = modelGateway.services;

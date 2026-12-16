@@ -99,6 +99,7 @@ export function createWorkerComponents(
     storage,
     parseQueue,
     ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
+    gate,
   });
   const sync = createSourceSyncService(db, documents, createSourceConnectors(), gate);
   const gateway = createModelGatewayServices(db, {

@@ -21,6 +21,7 @@ import { QaPairService } from "../src/application/qa-pair-service.js";
 import { TagService } from "../src/application/tag-service.js";
 import { PostgresQaPairRepository } from "../src/infrastructure/postgres-qa-pair.repository.js";
 import { PostgresTagRepository } from "../src/infrastructure/postgres-tag.repository.js";
+import { createDocumentIngest } from "../src/document-ingest.js";
 import { createDocumentModule } from "../src/module.js";
 import {
   documentExcelManifest,
@@ -154,6 +155,62 @@ describe("DocumentService content gating", () => {
       }),
     ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:document.excel" });
     expect(spy.createDocument).toBe(0);
+  });
+});
+
+describe("createDocumentIngest content gating", () => {
+  const fakeDb = {
+    transaction: () => ({ execute: async (fn: (trx: unknown) => Promise<unknown>) => fn({}) }),
+  } as unknown as Db;
+  const excelMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+  const makeIngest = () => {
+    let put = 0;
+    const ingest = createDocumentIngest({
+      db: fakeDb,
+      storage: {
+        async put() {
+          put += 1;
+          return { uri: "s3://x" };
+        },
+      } as never,
+      parseQueue: { async enqueue() {} },
+      gate: disabledGate,
+    });
+    return { ingest, putCalls: () => put };
+  };
+
+  it("rejects an excel sync ingest with plugin_disabled:document.excel before writing", async () => {
+    const { ingest, putCalls } = makeIngest();
+    await expect(
+      ingest.create({
+        orgId: 1,
+        namespaceId: 100,
+        sourceId: 5,
+        title: "sheet.xlsx",
+        fileName: "sheet.xlsx",
+        mimeType: excelMime,
+        body: Buffer.from("x"),
+        actorId: 1,
+      }),
+    ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:document.excel" });
+    expect(putCalls()).toBe(0);
+  });
+
+  it("rejects a text sync ingest with plugin_disabled:source.file before writing", async () => {
+    const { ingest, putCalls } = makeIngest();
+    await expect(
+      ingest.addVersion({
+        orgId: 1,
+        namespaceId: 100,
+        documentPublicId: "doc_1",
+        fileName: "note.txt",
+        mimeType: "text/plain",
+        body: Buffer.from("x"),
+        actorId: 1,
+      }),
+    ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:source.file" });
+    expect(putCalls()).toBe(0);
   });
 });
 

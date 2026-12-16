@@ -1,4 +1,4 @@
-import type { Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
+import type { Db, NamespacePluginGate, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
 import { PostgresOutboxWriter } from "@corekg/framework";
 import { DocumentService } from "./application/document-service.js";
 import type { ParseEnqueuer, PipelineStarter } from "./application/ports.js";
@@ -57,6 +57,7 @@ export function createDocumentIngest(deps: {
   parseQueue: ParseEnqueuer;
   pipelineStarter?: PipelineStarter;
   outbox?: OutboxWriter;
+  gate?: NamespacePluginGate;
 }): DocumentIngest {
   const service = new DocumentService({
     db: deps.db,
@@ -65,6 +66,7 @@ export function createDocumentIngest(deps: {
     outbox: deps.outbox ?? new PostgresOutboxWriter(),
     parseQueue: deps.parseQueue,
     ...(deps.pipelineStarter === undefined ? {} : { pipelineStarter: deps.pipelineStarter }),
+    ...(deps.gate === undefined ? {} : { gate: deps.gate }),
   });
   const resultOf = (result: {
     document: { id: number; publicId: string };
