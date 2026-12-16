@@ -1,6 +1,6 @@
 # Namespace 插件体系与数据库能力实施方案（按 CoreKG 现状改造）
 
-> 状态：方案已确认（2026-12-16 确认四项决策），待拆任务实施（对应 M1 计划中的 M2/M3，并扩展为“所有资源以插件挂载进 Namespace”）。
+> 状态：已实施（2026-12-16，Task 1–14 落地于分支 `feat/namespace-plugin-database`；四项决策于 2026-12-16 确认，对应 M1 计划中的 M2/M3）。实际实现差异见 §7。
 > 依据：`docs/design/V3_0_命名空间与插件架构.md`、`docs/design/V3_0_产品与交互方案.md`、`docs/design/V3_0_模块索引.md`、`docs/decisions/2026-12-04-v3-baseline.md` §13、`docs/contributing/migration-spec.md`，以及当前代码（M1 已落地）。
 > 前置：`docs/plans/2026-12-15-namespace-m1.md` 的 Namespace 底座与 `v3.2_0004__contract_namespace.sql` 已实现；本方案不再处理旧 Workspace/Space 迁移。
 
@@ -303,3 +303,42 @@ src/
 2. 数据库连接权限 v1 只做 Namespace 级 read/write，暂不接 `resource_acl` 连接级授权。
 3. 数据库来源本期支持可选 `connection_id` 复用连接，旧内联配置保留兼容。
 4. `namespace.plugin.*` 事件写入 outbox，与现有事件体系一致。
+
+## 7. 实施差异（2026-12-16 Task 1–14 落地后回写）
+
+按代码与测试实况记录，与上文设计不一致处以本节为准；历史设计与迁移脚本不改。
+
+**迁移与模块**
+
+1. 迁移序号按原计划落地：`v3.3_0001__create_namespace_plugins.sql`、`v3.3_0002__create_database_connections.sql`。
+2. 未建 `backend/corekg/src/plugin-catalog.ts`：15 个 manifest 由各模块 `src/plugins/*.ts` 导出并经 `src/index.ts` 暴露，组合根汇总（`backend/corekg` `pipelineCatalog` 14 个、`backend/workers/ts` 追加 `semantic.graph`、`backend/insgraph` 只挂 `semantic.graph`）。
+3. `packages/modules/plugin` 仅依赖 contracts/framework/shared；`tests/turn-off-each.test.ts` 为矩阵断言增加对各业务包的 workspace devDependencies。
+
+**契约与响应**
+
+4. `NamespacePluginResponse.name` 即 manifest `key`（v1 无独立展示名）；v1 每 key 单版本——catalog 拒绝重复 key，`namespace_plugins` 以 `(namespace_id, plugin_key)` 唯一。
+5. 门控以内部 `namespace_id` 为键：路由层先 authenticate + 解析/鉴权 org/namespace，再调 `gate.requireEnabled(namespaceId, key)`；`gate` 每次查 `namespace_plugins` 现行 enabled（无缓存）。
+6. `service.update` 只传 `enabled` 时保留已存 `config` 与 `config_hash`；`PUT` 未知 key 404，配置非法或明文密钥 400，与 §3.2 一致。
+7. 插件事件 key 为 `namespace.plugin.enabled / disabled / configured`（同事务 outbox，payload 见 §3.2 与设计文档），`db.query.executed` 仅在查询成功后写入；审计 append 失败则整个查询请求失败（fail-closed），重试会重新执行查询。
+
+**数据库能力**
+
+8. `database_connections.allowed_tables` 为表描述对象数组（`{name, primary_key?, columns[], where?}`，snake_case JSON），与旧内联 `sources.config.tables` 同形；`primary_key` 必须属于 `columns`，`where` 拒绝 `;`/`--`/`/*`/`*/`。
+9. `source.database` 只读语义：浏览/列表/详情/受控只读查询（`POST .../query`）只需 Namespace `read`，**不受**插件启停门控；写路由（POST/PATCH/DELETE/test）要求 `write` 并受 `source.database` 门控，停用返回 409 `plugin_disabled:source.database`。
+10. `PATCH /connections/:id` 携带 `driver` 直接 400（driver 不可变；contracts `.partial()` 允许字段出现，由路由层拒绝）。连接重名（大小写不敏感、非 deleted）409；删除为软删，名字可复用。
+11. Repository `list(namespaceId)` 不带 org 参数，跨租户由路由层 `spaces.resolve` + `Authorizer.require` 先行拦截。
+12. `DatabaseConnector` port 在 `source` 模块侧以结构化类型声明（ESLint boundaries 禁止 module→integrations import）；`listTables?/readRows?/queryReadonly?` 为可选方法，缺失时返回 400 `database_browsing_unavailable` / `database_query_unavailable`，`asDatabaseConnector` 只窄化 `testConnection`。
+13. 只读 SQL 校验为词法级 fail-closed 扫描（`packages/integrations/src/source-connectors/database-query.ts`）：字符串字面量先置 opaque，逗号多表/括号表引用/子查询/MySQL 提示词/`straight_join` 都会走到白名单比较；无条件拒绝 `;`、`--`、`/*`、`*/`（含字面量内）、反斜杠、任何非占位符 `$`（dollar-quote）、`into/outfile/dumpfile`；嵌套深度 >16 或未知 token 拒绝。已知假拒（MySQL `#` 注释、hint 词作别名等）列在文件头 `shortcut:` 注释；完整 SQL parser 为后续任务。“只读 SQL 不是数据库权限边界”的结论不变，生产账号必须只读。
+14. MySQL 的 `testConnection/queryReadonly` 实连路径无可用服务器，相关用例按环境守卫 skip，未经真实验证。
+15. `sources.config.connection_id` 指向连接 `public_id`，存在且可解析时优先于内联 `dsn_ref/schema/tables`；连接缺失/不可用报 `db_connection_unavailable`；旧内联来源不迁移。
+16. 旧 `/v3/sources/:id/db/*` 浏览改为经 `effectiveConfig` 解析（支持 `connection_id` 来源），读路由不门控；`POST /v3/sources/db/test` 门控且 dead reference 返回 `{connection_status:"invalid", failure_reason:"db_connection_unavailable"}`（200），不泄漏 DSN。
+
+**门控与挂载点补充**
+
+17. `source.file` 门控覆盖所有文本类文档内容进入（含 web/database/manual 同步产生的摄取），`document.excel` 门控 Excel 摄取（含 `createDocumentIngest` 入口），key 复用为有意设计；停用后列表/详情/检索可读。
+18. `POST /v3/graphs` 与 `POST /v3/recognitions` 已要求 `namespace_id` 并无条件门控 `semantic.graph`（接口变更，前端与集成流程已同步）；停用图谱插件只归档图谱（graph 置 archived），不归档 Namespace，归档图谱继续占用每 Namespace 单图约束。
+19. 前端：`NamespaceCapabilitiesPage` 渲染 catalog 全部插件（非仅 capability kind），按 `ui.entry` 映射页面（含 `database → /namespaces/:id/database`）；`DatabaseConnectionsPage` 覆盖连接 CRUD/测试/表浏览/只读查询与截断提示。`NamespacePages` 集群沿用硬编码中文文案（i18n 例外已在任务记录中登记，属全局欠账）。
+
+**验证方式**
+
+20. 全量检查 `pnpm lint && pnpm typecheck && pnpm test && pnpm build`；DB 守卫测试（含 `turn-off-each.test.ts`）缺 `TEST_DATABASE_URL` 时 skip，有环境时 15 个插件 key 逐一停用/隔离/恢复全过。

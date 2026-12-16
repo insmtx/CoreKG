@@ -27,6 +27,13 @@
     "kysely": "^0.29.9"
   },
   "devDependencies": {
+    "@corekg/document": "workspace:*",
+    "@corekg/passage": "workspace:*",
+    "@corekg/pipeline": "workspace:*",
+    "@corekg/processing": "workspace:*",
+    "@corekg/retrieval": "workspace:*",
+    "@corekg/semantic": "workspace:*",
+    "@corekg/source": "workspace:*",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2",
