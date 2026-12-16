@@ -235,6 +235,7 @@ export function DatabaseConnectionsPage() {
   const [rows, setRows] = useState<{ columns: string[]; rows: string[][] } | null>(null)
   const [rowsLoading, setRowsLoading] = useState(false)
   const browserSeq = useRef(0)
+  const rowsSeq = useRef(0)
 
   const [sql, setSql] = useState('')
   const [querying, setQuerying] = useState(false)
@@ -280,6 +281,7 @@ export function DatabaseConnectionsPage() {
 
   const closeBrowser = useCallback(() => {
     browserSeq.current += 1
+    rowsSeq.current += 1
     setSelected(null)
     setTables([])
     setActiveTable(null)
@@ -287,6 +289,7 @@ export function DatabaseConnectionsPage() {
     setTablesLoading(false)
     setTablesError(null)
     setSql('')
+    setQuerying(false)
     setResult(null)
     setQueryError(null)
   }, [])
@@ -298,11 +301,13 @@ export function DatabaseConnectionsPage() {
 
   async function browse(connection: DatabaseConnectionResponse) {
     const seq = (browserSeq.current += 1)
+    rowsSeq.current += 1
     setSelected(connection)
     setTables([])
     setActiveTable(null)
     setRows(null)
     setSql('')
+    setQuerying(false)
     setResult(null)
     setQueryError(null)
     setTablesLoading(true)
@@ -322,20 +327,20 @@ export function DatabaseConnectionsPage() {
   async function openTable(table: string) {
     const connection = selected
     if (connection === null) return
-    const seq = browserSeq.current
+    const seq = (rowsSeq.current += 1)
     setActiveTable(table)
     setRows(null)
     setRowsLoading(true)
     try {
       const body = await listDatabaseRows(id, connection.id, table, 0, 50)
-      if (seq === browserSeq.current) setRows({ columns: body.columns, rows: body.rows })
+      if (seq === rowsSeq.current) setRows({ columns: body.columns, rows: body.rows })
     } catch (caught) {
-      if (seq === browserSeq.current) {
+      if (seq === rowsSeq.current) {
         message.error(caught instanceof Error ? caught.message : '加载数据失败')
         setActiveTable(null)
       }
     } finally {
-      if (seq === browserSeq.current) setRowsLoading(false)
+      if (seq === rowsSeq.current) setRowsLoading(false)
     }
   }
 

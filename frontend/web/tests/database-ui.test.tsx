@@ -21,6 +21,15 @@ type RouteStub = {
   match: (url: string) => boolean
   body?: unknown
   status?: number
+  /** 自定义响应（如延迟 resolve 的 Promise），优先于 body/status。 */
+  respond?: () => Response | Promise<Response>
+}
+
+function jsonRoute(status: number, body: unknown): Response {
+  return new Response(status === 204 ? null : JSON.stringify(body ?? {}), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
 function stubFetch(routes: RouteStub[]) {
@@ -35,10 +44,10 @@ function stubFetch(routes: RouteStub[]) {
       if (route === undefined) {
         throw new Error(`unexpected request: ${init.method} ${url}`)
       }
-      return new Response(route.status === 204 ? null : JSON.stringify(route.body ?? {}), {
-        status: route.status ?? 200,
-        headers: { 'content-type': 'application/json' },
-      })
+      if (route.respond !== undefined) {
+        return await route.respond()
+      }
+      return jsonRoute(route.status ?? 200, route.body)
     }),
   )
   return calls
@@ -375,5 +384,137 @@ describe('namespace database page UI', () => {
     expect(container.textContent).toContain('erp')
     expect(findButton(container, '新建连接')).toBeUndefined()
     expect(findButton(container, '编辑')).toBeUndefined()
+  })
+
+  it('a query in flight when the browse panel closes does not wedge the query flow', async () => {
+    setupNamespace(true)
+    const queryUrl = '/v3/namespaces/ns1/database/connections/conn1/query'
+    let releaseQuery: ((response: Response) => void) | undefined
+    const routes = connectionRoutes().filter(
+      (route) => !(route.method === 'POST' && route.match(queryUrl)),
+    )
+    routes.push({
+      method: 'POST',
+      match: (url) => url === queryUrl,
+      respond: () =>
+        new Promise<Response>((resolve) => {
+          releaseQuery = resolve
+        }),
+    })
+    const calls = stubFetch(routes)
+
+    const container = await renderPage()
+    await click(findButton(container, '浏览')!)
+    const sqlInput = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="只读 SQL 查询"]',
+    )!
+    await act(() => {
+      setNativeValue(sqlInput, 'select 1')
+      sqlInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await flush()
+    await click(findButton(container, '执行查询')!)
+
+    // 旧查询仍在途中时关闭浏览面板，随后旧响应才返回
+    await click(findButton(container, '关闭浏览')!)
+    await act(async () => {
+      releaseQuery?.(
+        jsonRoute(200, {
+          columns: ['id'],
+          rows: [['1']],
+          truncated: true,
+          row_count: 1,
+          elapsed_ms: 1,
+        }),
+      )
+    })
+    await flush()
+
+    // 重新浏览后可以再次发起查询（querying 未被卡死）
+    await click(findButton(container, '浏览')!)
+    const sqlAgain = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="只读 SQL 查询"]',
+    )!
+    await act(() => {
+      setNativeValue(sqlAgain, 'select 2')
+      sqlAgain.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await flush()
+    const runAgain = findButton(container, '执行查询')!
+    expect(runAgain.disabled).toBe(false)
+    await click(runAgain)
+    const queryCalls = calls.filter((call) => call.url === queryUrl)
+    expect(queryCalls.length).toBe(2)
+    expect(JSON.parse(String(queryCalls[1]?.init.body))).toEqual({ sql: 'select 2' })
+  })
+
+  it('discards stale row pages when tables are clicked out of order', async () => {
+    setupNamespace(true)
+    const tablesUrl = '/v3/namespaces/ns1/database/connections/conn1/tables'
+    const ordersRowsUrl = `${tablesUrl}/orders/rows?offset=0&limit=50`
+    const itemsRowsUrl = `${tablesUrl}/items/rows?offset=0&limit=50`
+    let releaseOrders: ((response: Response) => void) | undefined
+    let releaseItems: ((response: Response) => void) | undefined
+    const routes = connectionRoutes().filter(
+      (route) =>
+        !(
+          route.method === 'GET' &&
+          (route.match(tablesUrl) || route.match(ordersRowsUrl))
+        ),
+    )
+    routes.push(
+      {
+        method: 'GET',
+        match: (url) => url === tablesUrl,
+        body: {
+          items: [
+            { name: 'orders', primary_key: 'id', columns: ['id', 'name'] },
+            { name: 'items', primary_key: 'id', columns: ['id', 'title'] },
+          ],
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url === ordersRowsUrl,
+        respond: () =>
+          new Promise<Response>((resolve) => {
+            releaseOrders = resolve
+          }),
+      },
+      {
+        method: 'GET',
+        match: (url) => url === itemsRowsUrl,
+        respond: () =>
+          new Promise<Response>((resolve) => {
+            releaseItems = resolve
+          }),
+      },
+    )
+    stubFetch(routes)
+
+    const container = await renderPage()
+    await click(findButton(container, '浏览')!)
+    const viewButtons = () =>
+      Array.from(container.querySelectorAll('button')).filter((button) =>
+        button.textContent?.includes('查看'),
+      )
+    // 先点 orders（慢响应），再点 items（快响应）：orders 的过期响应必须被丢弃
+    await click(viewButtons()[0]!)
+    await click(viewButtons()[1]!)
+    await act(async () => {
+      releaseItems?.(
+        jsonRoute(200, { columns: ['id', 'title'], rows: [['9', '商品乙']], offset: 0, limit: 50 }),
+      )
+    })
+    await flush()
+    await act(async () => {
+      releaseOrders?.(
+        jsonRoute(200, { columns: ['id', 'name'], rows: [['1', '订单甲']], offset: 0, limit: 50 }),
+      )
+    })
+    await flush()
+
+    expect(container.textContent).toContain('商品乙')
+    expect(container.textContent).not.toContain('订单甲')
   })
 })
