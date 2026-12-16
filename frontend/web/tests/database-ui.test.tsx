@@ -323,6 +323,9 @@ describe('namespace database page UI', () => {
     const container = await renderPage()
     expect(container.textContent).toContain('erp')
     expect(container.textContent).toContain('SOURCE_ERP')
+    expect(container.textContent).toContain(
+      '只读 SQL 不是数据库权限边界，生产连接必须使用只读数据库账号。',
+    )
     expect(findButton(container, '新建连接')).toBeDefined()
 
     const browse = findButton(container, '浏览')

@@ -43,7 +43,10 @@ describe("source db browser routes", () => {
       type: "database",
       validateConfig: (config) => {
         if ((config as { bad?: boolean }).bad === true) {
-          throw new Error("bad_config");
+          throw new AppError("invalid_argument", 400, "bad_config");
+        }
+        if ((config as { leaky?: boolean }).leaky === true) {
+          throw new Error('connect ECONNREFUSED db.internal:5432 password authentication failed for user "erp"');
         }
       },
       list: async () => ({ items: [], nextCursor: null, exhausted: true }),
@@ -170,6 +173,20 @@ describe("source db browser routes", () => {
       connection_status: "invalid",
       failure_reason: "bad_config",
     });
+  });
+
+  it("never echoes raw driver errors, only a generic failure_reason", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/sources/db/test",
+      payload: { namespace_id: "space1", config: { leaky: true } },
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { connection_status: string; failure_reason: string };
+    expect(body).toEqual({ connection_status: "invalid", failure_reason: "connection_failed" });
+    for (const leak of ["db.internal", "ECONNREFUSED", "password", "erp"]) {
+      expect(body.failure_reason).not.toContain(leak);
+    }
   });
 });
 

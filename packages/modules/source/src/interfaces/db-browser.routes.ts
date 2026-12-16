@@ -141,7 +141,8 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
     } catch (error) {
       return {
         connection_status: "invalid",
-        failure_reason: error instanceof Error ? error.message : "connection_failed",
+        // Raw driver errors carry DSN-derived host/user text; only AppError messages are safe.
+        failure_reason: error instanceof AppError ? error.message : "connection_failed",
       };
     }
   });

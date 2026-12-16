@@ -33,6 +33,12 @@ describe("validateDatabaseQuery", () => {
     expect(() => validateDatabaseQuery("select set_col from orders", ["orders"])).not.toThrow();
   });
 
+  it("rejects set_config side effects that persist across pooled sessions", () => {
+    expect(() =>
+      validateDatabaseQuery("select set_config('search_path', 'x', false)", ["orders"]),
+    ).toThrow(/read_only/);
+  });
+
   it("rejects writes and comments with read_only", () => {
     expect(() => validateDatabaseQuery("delete from orders", ["orders"])).toThrow(/read_only/);
     expect(() =>

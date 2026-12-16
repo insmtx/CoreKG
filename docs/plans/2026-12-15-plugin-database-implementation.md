@@ -328,7 +328,7 @@ src/
 10. `PATCH /connections/:id` 携带 `driver` 直接 400（driver 不可变；contracts `.partial()` 允许字段出现，由路由层拒绝）。连接重名（大小写不敏感、非 deleted）409；删除为软删，名字可复用。
 11. Repository `list(namespaceId)` 不带 org 参数，跨租户由路由层 `spaces.resolve` + `Authorizer.require` 先行拦截。
 12. `DatabaseConnector` port 在 `source` 模块侧以结构化类型声明（ESLint boundaries 禁止 module→integrations import）；`listTables?/readRows?/queryReadonly?` 为可选方法，缺失时返回 400 `database_browsing_unavailable` / `database_query_unavailable`，`asDatabaseConnector` 只窄化 `testConnection`。
-13. 只读 SQL 校验为词法级 fail-closed 扫描（`packages/integrations/src/source-connectors/database-query.ts`）：字符串字面量先置 opaque，逗号多表/括号表引用/子查询/MySQL 提示词/`straight_join` 都会走到白名单比较；无条件拒绝 `;`、`--`、`/*`、`*/`（含字面量内）、反斜杠、任何非占位符 `$`（dollar-quote）、`into/outfile/dumpfile`；嵌套深度 >16 或未知 token 拒绝。已知假拒（MySQL `#` 注释、hint 词作别名等）列在文件头 `shortcut:` 注释；完整 SQL parser 为后续任务。“只读 SQL 不是数据库权限边界”的结论不变，生产账号必须只读。
+13. 只读 SQL 校验为词法级 fail-closed 扫描（`packages/integrations/src/source-connectors/database-query.ts`）：字符串字面量先置 opaque，逗号多表/括号表引用/子查询/MySQL 提示词/`straight_join` 都会走到白名单比较；无条件拒绝 `;`、`--`、`/*`、`*/`（含字面量内）、反斜杠、任何非占位符 `$`（dollar-quote）、`into/outfile/dumpfile`、`set_config`（会话配置会跨连接池残留，列入禁止词）；嵌套深度 >16 或未知 token 拒绝。已知假拒（`WITH RECURSIVE`、引号别名 `as "x"`、`FROM ONLY t`、MySQL `#` 注释等）列在文件头 `shortcut:` 注释；完整 SQL parser 为后续任务。“只读 SQL 不是数据库权限边界”的结论不变，生产账号必须只读。
 14. MySQL 的 `testConnection/queryReadonly` 实连路径无可用服务器，相关用例按环境守卫 skip，未经真实验证。
 15. `sources.config.connection_id` 指向连接 `public_id`，存在且可解析时优先于内联 `dsn_ref/schema/tables`；连接缺失/不可用报 `db_connection_unavailable`；旧内联来源不迁移。
 16. 旧 `/v3/sources/:id/db/*` 浏览改为经 `effectiveConfig` 解析（支持 `connection_id` 来源），读路由不门控；`POST /v3/sources/db/test` 门控且 dead reference 返回 `{connection_status:"invalid", failure_reason:"db_connection_unavailable"}`（200），不泄漏 DSN。

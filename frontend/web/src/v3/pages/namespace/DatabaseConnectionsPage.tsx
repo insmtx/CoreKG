@@ -538,6 +538,11 @@ export function DatabaseConnectionsPage() {
       <Typography.Text style={{ color: color.textSecondary }}>
         连接只保存环境变量引用（DSN 引用），不保存明文连接串；浏览与只读查询对所有成员开放。
       </Typography.Text>
+      <Alert
+        type="warning"
+        showIcon
+        message="只读 SQL 不是数据库权限边界，生产连接必须使用只读数据库账号。"
+      />
       {connections.length === 0 ? (
         <PageState
           kind="empty"

@@ -4,7 +4,9 @@
 // 连同 `;`/`--`/`/*`/`*/`（即使在字符串字面量内）与 into/outfile/dumpfile 关键字；字符串内容不参与关键字/CTE/表名扫描（`''` 双写支持，
 // 占位符 `$1` 允许）；引用标识符内的点属于名字本身（"a.b" ≠ schema a 下的表 b）；
 // FROM 表引用后的未知 token、未闭合引号/括号、超过 16 层括号嵌套一律 invalid_query。
-// 已知误杀：确需反斜杠或美元引用的合法查询（正则/路径字面量、E''）须改用参数占位符。
+// 已知误杀：确需反斜杠或美元引用的合法查询（正则/路径字面量、E''）须改用参数占位符；
+// 其余已知误拒：`WITH RECURSIVE`（CTE 正则漏名）、引号别名（`as "x"`）、`FROM ONLY t`、
+// MySQL `#` 注释、`set_config` 函数（列入禁止词以防会话配置跨连接池残留）。
 import { AppError } from "@corekg/framework";
 
 export const DEFAULT_READONLY_LIMITS = {
@@ -19,7 +21,7 @@ const READ_ONLY = (message: string): AppError => new AppError("invalid_argument"
 const INVALID = (): AppError => READ_ONLY("invalid_query");
 
 const FORBIDDEN_WORDS =
-  /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|merge|replace|lock|vacuum|analyze|refresh|set|reset|into|outfile|dumpfile)\b/;
+  /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|merge|replace|lock|vacuum|analyze|refresh|set_config|set|reset|into|outfile|dumpfile)\b/;
 const CTE_NAME = /(\bwith|,)\s*([a-z_][a-z0-9_]*)\s+as\s*\(/g;
 /** Only `$1`-style positional placeholders are safe; any other `$` fails closed. */
 const UNSAFE_DOLLAR = /\$(?!\d)/;
