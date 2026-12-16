@@ -50,14 +50,14 @@ v3.<minor>_<seq>__<action>.sql
 | 删字段 | 先停止读写，至少保留一个发布窗口，再删 |
 | 重命名 | 视为“加新列 + 迁移 + 删旧列”，不 `ALTER ... RENAME` |
 | 枚举 | 只追加值，不复用、不删除；消费端必须容忍未知值 |
-| 主键 / 外键 | `bigint` 主键；`public_id`、`org_id`、`space_id` 创建后不可变 |
+| 主键 / 外键 | `bigint` 主键；`public_id`、`org_id`、`namespace_id` 创建后不可变 |
 | JSONB | 只放扩展属性，带 `schema_version`；核心查询/过滤字段必须是真实列 |
 | 版本化数据 | 文档、Passage、`model_profiles(scene='embedding')`、本体用版本行 + 别名切换，不原地覆盖 |
 | 索引 | 大表先 `CREATE INDEX CONCURRENTLY`，再 `ALTER TABLE ... VALIDATE`；单独事务，不能与其它语句混在一个脚本里 |
 
 ## 权限与命名
 
-索引统一前缀：`uk_` 唯一索引，`idx_` 普通索引；外键 `fk_<table>_<ref>`。所有业务表带 `org_id`、`space_id`（或可推导父外键），并建 `(space_id, status)` 索引。
+索引统一前缀：`uk_` 唯一索引，`idx_` 普通索引；外键 `fk_<table>_<ref>`。所有业务表带 `org_id`、`namespace_id`（或可推导父外键），并建 `(namespace_id, status)` 索引；插件资源表同样遵守。
 
 ## 编写注意事项
 

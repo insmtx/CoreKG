@@ -227,8 +227,8 @@ const app = await createApplication({ name: 'corekg-api', modules: CoreKGModules
 await app.listen();
 
 // modules.ts
-export const CoreKGModules = [OrganizationModule, WorkspaceModule, KnowledgeSpaceModule, DocumentModule, RetrievalModule];
-export const InsGraphModules = [OrganizationModule, WorkspaceModule, KnowledgeSpaceModule, EntityModule, RelationModule, FactModule, EvidenceModule];
+export const CoreKGModules = [OrganizationModule, NamespaceModule, PluginModule, DocumentModule, RetrievalModule];
+export const InsGraphModules = [OrganizationModule, NamespaceModule, PluginModule, EntityModule, RelationModule, FactModule, EvidenceModule];
 ```
 
 应用之间共享领域能力，不共享应用入口。
@@ -342,8 +342,7 @@ interface RequestContext {
   traceId: string;
   userId: string;
   organizationId: string;
-  workspaceId?: string;
-  knowledgeSpaceId?: string;
+  namespaceId?: string;
   permissions: string[];
   startedAt: Date;
 }
@@ -412,7 +411,7 @@ docs/decisions/ADR-00x-*.md
 | 一 | Monorepo、TS Strict、ESLint/Prettier/Vitest、模块目录模板、生成器、依赖边界检查 | 任何人按同一规范创建模块 |
 | 二 | Kernel、Container、Lifecycle、Config、Logging、Errors、Validation、HTTP | 具备统一启动与模块装配能力 |
 | 三 | PostgreSQL/Kysely、Transaction、PG 适配的 cache/messaging、对象存储、OpenTelemetry；ES/NATS/Redis 作为可选适配器 | 所有应用共享基础设施实现 |
-| 四 | Organization、Workspace、Permission、Document、Indexing、Retrieval、Entity、Fact、Evidence、Agent Harness、MCP | 用框架承载 CoreKG、InsGraph 与 Runtime |
+| 四 | Organization、Namespace、Plugin、Permission、Document、Indexing、Retrieval、Entity、Fact、Evidence、Agent Harness、MCP | 用框架承载 CoreKG、InsGraph 与 Runtime |
 
 不推荐先造完整框架。优先交付 **Singer Framework Starter**：一个包含 Fastify、DI、PostgreSQL、事务、NATS、日志、配置、测试的可运行示例，用真实代码和自动化检查验证约束，再抽象为正式框架。
 

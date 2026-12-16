@@ -102,7 +102,7 @@ UI 只使用可见文本与 accessibility role，不依赖源码 CSS/DOM。失�
 
 - 每次运行独立 compose 项目名、数据库名、卷、随机 JWT / 内部 token / 模型加密密钥。
 - 仅 `web` 发布随机端口；其余服务只在 compose 内网。
-- 测试数据按套件使用独立 space；图谱自建独立 space。
+- 测试数据按套件使用独立 Namespace；图谱使用独立 Namespace（当前建图接口会创建 Namespace，插件化后改为在已有 Namespace 内启用/建图）。
 - 结束执行 `down -v --remove-orphans`；`--keep` 时打印清理命令。
 - 测试连真实中间件，缺环境时必须在配置阶段失败或对可选能力 `skip`，不得依赖本机残留数据。
 
@@ -114,7 +114,7 @@ UI 只使用可见文本与 accessibility role，不依赖源码 CSS/DOM。失�
 | 模型探活失败 | seed 输出中的场景、模型名、主机；容器到模型端点的网络 |
 | 解析卡住 | 文档版本的 `parse_status` / `index_status`；`pipeline` 日志 |
 | 效果不达标 | `effect-report.json` 的 recall / MRR / facts / citations / judge |
-| 抽取无候选 | `extraction` 运行状态、`error`、fixtures 本体与文档是否同 space |
+| 抽取无候选 | `extraction` 运行状态、`error`、fixtures 本体与文档是否同 Namespace |
 | UI 失败 | `.artifacts/<runId>/ui/*.png` 与控制台错误 |
 
 轮询统一有超时并保留现场，不会无限等待。

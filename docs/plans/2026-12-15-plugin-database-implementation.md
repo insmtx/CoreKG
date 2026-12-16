@@ -1,99 +1,91 @@
-# 插件体系与数据库能力实施方案（按 CoreKG 现状改造，参考 Duolo）
+# Namespace 插件体系与数据库能力实施方案（按 CoreKG 现状改造）
 
-> 状态：建议方案，待确认后拆任务执行。
-> 依据：`docs/design/V3_0_命名空间与插件架构.md`、`docs/decisions/2026-12-04-v3-baseline.md` §13、`docs/design/V3_2.1_数据源.md`、`docs/contributing/migration-spec.md`，以及对当前代码的核对。
-> 关系：承接 Namespace M1（`docs/plans/2026-12-15-namespace-m1.md`）；只覆盖插件契约、Namespace 启停与数据库能力，不重做 Namespace 改造。
+> 状态：方案已确认（2026-12-16 确认四项决策），待拆任务实施（对应 M1 计划中的 M2/M3，并扩展为“所有资源以插件挂载进 Namespace”）。
+> 依据：`docs/design/V3_0_命名空间与插件架构.md`、`docs/design/V3_0_产品与交互方案.md`、`docs/design/V3_0_模块索引.md`、`docs/decisions/2026-12-04-v3-baseline.md` §13、`docs/contributing/migration-spec.md`，以及当前代码（M1 已落地）。
+> 前置：`docs/plans/2026-12-15-namespace-m1.md` 的 Namespace 底座与 `v3.2_0004__contract_namespace.sql` 已实现；本方案不再处理旧 Workspace/Space 迁移。
 
-**目标：** 在现有 Singer/TypeScript 多租户服务端架构上补最小插件契约与 Namespace 级启停配置；把现有的数据库来源浏览能力升级为可声明、可校验、可审计的只读数据库能力，不做独立插件运行时，也不推翻现有 `source` 模块。
+**目标：** 把 Namespace 定为所有资源的唯一归属与权限/配置边界；核心只保留平台内核与 Namespace 容器，其余来源、处理阶段、能力资源、工作流入口统一以插件清单声明，按 Namespace 安装/启用/配置，资源表物理独立。
 
-**架构一句话：** 借 Duolo 的“清单契约 + 注册表 + Namespace 启停 + 停用只读 + 边界测试”和数据库能力的参数/限额/审计思路；落点全部复用现有 `framework/plugins`、`source` 模块、`integrations` 数据库连接器与 `permission` 授权。
+**架构一句话：** Namespace 是核心容器；一切可启停的业务资源和能力通过 `PluginManifest` 声明、由 `namespace_plugins` 挂载进 Namespace；不引入独立插件进程/市场，不推翻现有 Singer 模块。
 
 **技术栈：** TypeScript、Fastify、Kysely、PostgreSQL、Zod、React、Vite、Vitest、pnpm/turbo。
 
 ---
 
-## 0. 先看当前项目事实（避免照搬）
+## 1. 当前项目事实（已重新核对）
 
-已核对代码：
+M1 已落地，不能再按旧假设写：
 
-- `packages/framework/src/plugins/` 已有 `PluginManifest { name, version, kind, configSchema, inputs, outputs, supports }`、`InMemoryPluginRegistry`、`InProcessPluginHost`；`kind` 为单值 `source | parser | transform | index | publisher`。
-- 处理链已有三个 manifest：`parser-router`、`passage.index`、`passage.publish`；`backend/corekg/src/modules.ts` 为校验 profile 注册了空 handler，`backend/workers/ts/src/handlers.ts` 注册真实 handler。**清单与处理器当前混在同一个 registry，API 进程持有假插件。**
-- `source` 模块已经支持 `database` 来源：`packages/integrations/src/source-connectors/database.ts` 已实现 postgres/mysql 连接、`SOURCE_*` 引用解析、表/列/where 白名单校验、分页读取和连接池复用；`/v3/sources/:id/db/tables`、`/v3/sources/:id/db/tables/:table/rows`、`/v3/sources/db/test` 已存在（`packages/modules/source/src/interfaces/db-browser.routes.ts`）。
-- `source` 已有密钥规则 `configSecretError` / `isAllowedSourceRef`（只允许 `SOURCE_*` 引用），但不允许明文密码。
-- `AppError(code, status, message)` 的 code 是任意 string；模块已在使用 `source_conflict`、`tag_name_exists` 等领域错误码，不需要改 `packages/contracts/src/errors.ts` 的 `ErrorCode`。
-- `namespaces` 与部分表的 `namespace_id` 已由 `database/migrations/v3.2_0003__expand_namespace.sql` 引入；当前最新迁移就是 `v3.2_0003`，尚无 `namespace_plugins`。
-- 事件中心 `packages/contracts/src/events/registry.ts` 已有 registry；outbox 由 framework 提供。
-- 数据库没有所谓“数据库库”或独立数据库模块；Namespace M1 目标是 Namespace 下的平级插件资源。
+- 数据库已删除 `knowledge_spaces`、`knowledge_workspaces`、`space_grants` 及所有 `space_id` 列；`namespaces`、`namespace_grants` 已存在，业务表已有 `namespace_id` 并在 `v3.2_0004__contract_namespace.sql` 补了非空、外键和 `(namespace_id, ...)` 索引。**最新迁移是 `v3.2_0004`。**
+- 租户与权限已切 Namespace：`/v3/namespaces` CRUD/ACL 在 `tenancy`；`Authorizer` 只收 `namespaceId`，现有代码用 `resourceType: "space"` + `resourceId: namespaceId` 做 Namespace 级校验；涉及命名空间的接口都要求显式 `namespace_id` / `namespace_ids`。
+- 标签、词表、来源、文档、处理链、图谱等模块与 contracts 已切到 `namespace_id`；前端已有 `/namespaces`、`/namespaces/:id/*` 布局（概览/来源/文档/工作流/能力/设置）和 `v3/namespace/store.ts`；`NamespaceCapabilitiesPage` 当前只是静态链接到标签/词表设置页，`NamespaceWorkflowsPage` 还是空状态。
+- 插件脚手架仍是旧形态：`packages/framework/src/plugins/types.ts` 只有 `name/version/kind/configSchema/inputs/outputs/supports`，`kind` 单值且无 `capability`；`PluginRegistry` 把 manifest 和 handler 混在一起；API 进程注册空 handler，Worker 注册真实 handler；尚无 `namespace_plugins` 表和插件模块。
+- `source` 已支持六种来源 connector：file、manual、web、api、business_record、database（`packages/integrations/src/source-connectors/`）；数据库已有 `SOURCE_*` 密钥引用、postgres/mysql 连接池复用、表白名单、分页浏览和 `/v3/sources/:id/db/*`、`/v3/sources/db/test`。
+- 已有事件 registry 和 outbox；`AppError(code, status, message)` 的 code 是任意字符串，可继续用 `plugin_disabled`、`source_conflict` 等领域错误码，不改 `contracts/errors.ts` 的公开 `ErrorCode`。
 
-因此本文对 Duolo 的取舍：
+因此“所有资源以插件形式装进 Namespace”在 CoreKG 里应落为：
 
-| Duolo 机制 | CoreKG 处理 | 原因 |
+| 层 | 内容 | 是否插件 |
 |---|---|---|
-| 内核极小，内置功能也走插件接口 | 只把处理链、来源类型、能力资源登记 manifest；权限/审计/事件/任务/检索核心不动 | 多租户核心一致性不能下放插件 |
-| 进程隔离、JS runner、第三方安装、启动器/激活事件、崩溃退避 | 不做 | v1 只支持随仓库发布的内置插件 |
-| `capabilities` 审批同意框 | 暂不做运行时审批；manifest 仅保留可选的声明字段 | 无第三方进程，审批无安全收益 |
-| `storage:own` / `secrets:own` / 系统钥匙串 | 不照搬：插件资源各自建表；密钥继续用现有 `SOURCE_*` 环境引用 | 复用现有密钥规则，不建第二套密钥存储 |
-| `grants:own` 按任务授权 | 不照搬：沿用 `permission` 的用户/API Key + Namespace ACL | 授权主体模型不同 |
-| agent_tools + 每 Agent 令牌 + MCP 桥 + 写审批 | 不做；数据库能力只读，不接 Agent/MCP | CoreKG 无本机 Agent 进程；避免再造令牌/审批队列 |
-| 通用插件 UI iframe/组件树 | 不做；前端直接调用 contracts/API | 现有 Web 前端模型 |
-| 清单单一事实、Namespace 启停、停用只读、边界测试、逐个停用测试 | 借 | 维护成本低、直接对应目标架构 |
-| 数据库只读边界、表白名单、行/字节上限、SQL 哈希审计、limits 诚实说明 | 借并接入现有 database connector/db-browser | 当前缺只读查询、连接复用与审计 |
+| 平台内核（跨 Namespace 共享基础设施） | tenancy 认证、permission、framework 的 job/event/outbox/DI、model-gateway、evidence 主数据、retrieval/context/chat 执行引擎、audit | 否，稳定内核 |
+| Namespace 内核（每个 Namespace 必有） | `namespaces` 记录与生命周期、成员/角色/ACL、插件目录与 `namespace_plugins` 安装状态、统一内容对象（source/document/version/IR/passage/evidence） | 否，容器本身 |
+| Namespace 插件（可安装、可停用、可配置） | 来源插件、处理阶段插件、处理工作流入口、标签/词表/表格/QA/图谱/数据库能力 | 是，全部走 manifest + `namespace_plugins` |
+| 组织级 | 插件目录（v1 为代码内置目录）、成员、模型服务、登录配置、审计用量 | 组织管理，不归属 Namespace |
+
+Duolo 机制的取舍保持上次结论：借“清单单一事实、注册表、Namespace 启停、停用只读、逐个停用/边界测试、数据库只读边界与限额审计”；不做第三方加载/进程隔离/沙箱/同意框/系统钥匙串/Agent 工具令牌/MCP 写库/插件 iframe。
 
 ---
 
-## 1. 核心原则
+## 2. 核心原则
 
-1. **插件只扩展，不接管核心**：编排、权限、事件、审计、任务、检索、证据继续由现有模块负责；插件经 manifest 和现有 Port 接入。
-2. **Namespace 是唯一启停/配置边界**：组织不维护隐式插件状态；每个 Namespace 独立启用/配置。缺省值来自 manifest `defaultEnabled`，不需要为历史 Namespace 批量插行。
-3. **清单是唯一事实**：处理链、来源、能力资源声明都进 manifest；未注册/未启用的插件不得进入新保存的 profile 或新运行的步骤。
-4. **停用不等于删数据**：停用后写接口返回明确错误、入口隐藏、依赖它的 profile 不能保存/运行；已有数据仍可读。
-5. **资源物理独立**：标签、词表、表格、QA、图谱继续用各自表；只新增 `namespace_plugins` 与 `database_connections`，不建通用 JSON 资源大表。
-6. **权限和密钥不下放**：所有接口沿用现有 `authorizer`；数据库连接不落 DSN/密码，只存 `dsn_ref`；日志/响应/事件不输出解析后的密钥或查询结果原文。
-7. **v1 只支持内置插件，契约按可扩展写但不写未使用的动态加载代码**。
+1. **Namespace 是唯一资源归属**：所有可安装资源表必须带 `org_id` + `namespace_id`，所有查询/写操作按 `namespace_id` 下推过滤；跨 Namespace 只通过 `namespace_grants` 或显式授权。
+2. **插件只挂载进 Namespace，不拥有独立租户模型**：插件没有自己的 ACL、任务队列、事件总线、连接池或租户边界；一律使用现有 authorizer、jobs、outbox、模型网关。
+3. **平台内核不插件化**：权限、任务、事件、检索执行、证据主数据始终可用；插件只提供资源和入口，避免“停用权限插件导致越权/不可用”。
+4. **清单是唯一事实**：插件能做什么、支持哪些来源/内容类型、声明哪些资源类型与入口、配置 schema、是否默认启用，全部在 manifest 校验。
+5. **按 Namespace 安装/启停**：组织只维护插件目录；Namespace 通过 `namespace_plugins` 启用、停用、配置。缺省值由 `defaultEnabled` 决定，历史 Namespace 不需要批量补行。
+6. **停用不等于删数据**：停止后入口隐藏、写操作和新任务返回明确 `plugin_disabled`，已有数据可读；依赖它的处理工作流不可保存/运行，不静默降级为空结果。
+7. **插件资源物理独立**：标签、词表、表格、QA、图谱、数据库连接各自建表/保留原表，不塞通用 JSON 大表；只新增 `namespace_plugins` 与 `database_connections`。
+8. **v1 只支持内置插件**，但契约按可扩展写；不预留未使用的动态加载代码。
 
 ---
 
-## 2. 相关机制设计
+## 3. 插件契约与内核机制
 
-### 2.1 清单与处理器分离（贴合当前代码）
+### 3.1 统一 PluginManifest（对齐目标文档 §4.3）
 
-当前问题：API 进程注册空 handler，Worker 注册真 handler，同一 registry 承担两件事。
+把现有 `PluginManifest` 从单值 `kind` 调整为 `key + kinds[]`；目前只有 3 个 manifest，改动面小，避免之后再迁移：
 
-改动：
+```ts
+export type PluginKind =
+  | "source" | "parser" | "transform" | "index" | "publisher" | "capability";
 
-- `packages/framework/src/plugins/types.ts`
-  - **保留**现有 `name`、`version`、单值 `kind`（`kind` 增加 `"capability"`），不改成 `kinds[]`/`key`，避免动 `processing_profiles.stages`、`PluginRegistry.get(name@version)` 和现有三个 manifest/测试；与目标文档 §4.3 的字段差异写回文档登记。
-  - 新增可选字段：
-    ```ts
-    export type PluginKind =
-      | "source" | "parser" | "transform" | "index" | "publisher" | "capability";
+export interface PluginManifest {
+  key: string;                        // 稳定键，如 parser-router / source.database
+  version: string;                    // 与 key 组成 key@version
+  kinds: PluginKind[];
+  configSchema: ZodType;              // 必须 strict object
+  inputs: string[];
+  outputs: string[];
+  supports?: Array<"text" | "excel">; // workflow 类插件必填
+  resourceTypes?: string[];           // capability/source 插件声明的资源类型
+  ui?: { entry?: string; settingsPage?: string }; // Namespace 导航/设置入口标识
+  secretRefs?: string[];
+  defaultEnabled?: boolean;           // 缺省 true
+}
+```
 
-    export interface PluginManifest {
-      name: string;
-      version: string;
-      kind: PluginKind;
-      configSchema: ZodType;
-      inputs: string[];
-      outputs: string[];
-      supports: Array<"text" | "excel">;
-      defaultEnabled?: boolean;          // 缺省 true
-      resourceTypes?: string[];          // capability/source 插件可用，如 ["db_connection"]
-      ui?: { settingsPage?: string };
-      secretRefs?: string[];
-    }
-    ```
-    `source` 类型插件（如 `source.database`）用 `kind: "source"` + `resourceTypes` 声明能力资源，不需要多 kind。
-- 新增 `packages/framework/src/plugins/catalog.ts`
-  - `PluginCatalog` 接口：`get(nameAtVersion)`、`list()`；`InMemoryPluginCatalog` 校验重复 `name@version`、`kind` 合法、`source/parser/...` 的 `supports` 非空（`capability` 的 `resourceTypes` 非空）、`configSchema.safeParse({})` 能返回结构结果。
-- `registry.ts`/`host.ts` 不动接口；新增的 `PluginCatalog` 只服务 API 校验与列表。
-- 组合根：
-  - 新增 `backend/corekg/src/plugin-catalog.ts`（或 `packages/modules/pipeline/src/plugins.ts` 导出 `builtinPluginManifests`，供 API 和 Worker 共用）；API 只建 catalog，不再注册空 handler。
-  - `backend/workers/ts/src/handlers.ts` 注册真实 handler 时同时从同一 manifest 列表构造 registry；`packages/modules/pipeline` 的 profile 校验改为接收 `PluginCatalog`（或现有 `ProfilePluginRegistry` 接口保持兼容，仅由 catalog 实现）。
-- 现有三个 manifest 只补 `defaultEnabled: true`，保持 `name/version/kind` 不变。
+- `packages/framework/src/plugins/types.ts` 更新类型；`registry.ts` 的 map key 改用 `${manifest.key}@${manifest.version}`；`StepRequest` 保留现有 `plugin/pluginVersion` 字段值（key 作为值），不改 `pipeline_steps` 表。
+- 新增 `packages/framework/src/plugins/validate.ts`：校验 key/version 非空、`kinds` 非空且合法、workflow kind 声明 `supports`、`capability` 声明 `resourceTypes`、`kinds` 含 `source`/`capability` 时声明对应资源、`configSchema` 可解析、`ui.entry` 只允许已知入口标识；`defaultEnabled` 缺省 true。
+- 新增 `packages/framework/src/plugins/catalog.ts`：`PluginCatalog { get(keyAtVersion); list(); }`；`InMemoryPluginCatalog` 注册重复 key@version 启动报错。
+- 保持 `PluginRegistry`（handler）与 `PluginCatalog`（清单）分离：
+  - API 进程只创建 catalog，不再注册空 handler；
+  - Worker 用同一份内置 manifest 列表构造 registry（`createPluginRegistry` 仍持有真实 handler）。
+- 修改现有三个 manifest（`parser-router`、`passage.index`、`passage.publish`）为 `key` + `kinds: ["parser"|"index"|"publisher"]` + `defaultEnabled: true`；同步改 `packages/modules/pipeline/src/domain/profile.ts` 的 stage 校验为 `manifest.kinds.includes(stage.kind)`，以及 `dispatcher.ts`、相关测试与事件样例（事件里的 plugin 字段值不变）。
+- 密钥引用校验上移：把 `packages/modules/source/src/domain/source.ts` 的 `SOURCE_REF_PATTERN`、`isAllowedSourceRef`、`configSecretError` 移到 `packages/framework/src/config/secret-ref.ts`，`source` 原导出保留转发，不复制实现。
 
-### 2.2 Namespace 插件启停与配置
+### 3.2 Namespace 插件安装/启停
 
-迁移新增表（当前最新 `v3.2_0003`；实施时取最新序号，若 M1 Contract 已合入则顺延）：
+新增迁移（当前最新 `v3.2_0004`，取下一个未用序号，例如 `v3.3_0001__create_namespace_plugins.sql`）：
 
 ```sql
 CREATE TABLE namespace_plugins (
@@ -119,184 +111,195 @@ CREATE INDEX idx_namespace_plugins_namespace_status
   ON namespace_plugins(namespace_id, status);
 ```
 
-- `plugin_key` 用现有 manifest `name`（如 `parser-router`、`source.database`）；`plugin_version` 存 manifest 版本。
-- 缺省规则：无行时按 manifest `defaultEnabled`（default true）生效；只在显式启停/改配置时写行。
-- 配置校验：
-  - `manifest.configSchema.safeParse(config)`；
-  - 递归检查所有 `*_ref` 只能是 `SOURCE_*`、拒绝 `password/secret/token/api_key/...` 明文字段。把 `packages/modules/source/src/domain/source.ts` 的 `isAllowedSourceRef` / `configSecretError` / `SOURCE_REF_PATTERN` 上移到 `packages/framework/src/config/secret-ref.ts`，`source` 原导出保留转发，避免复制实现。
-  - 保存成功计算 `config_hash`；敏感字段不回显，只返回引用名。
-- 权限：沿用 `authorizer.require` + `resourceType: "space"`（Namespace 改造后跟现有目录解析一致），读列表 `read`，启停/配置 `write`；不建新 ACL。
-- 事件：在 `packages/contracts/src/events/registry.ts` 加 `namespace.plugin.enabled` / `disabled` / `configured`（looseObject，字段 `namespace_id`、`plugin_key`、`plugin_version`、可选 `config_hash`），由服务层通过 `PostgresOutboxWriter` 写入。
-- 错误：用 `AppError("plugin_disabled", 409, ...)`、`AppError("invalid_argument", 400, ...)` 等既有模式；不改 `errors.ts` 公开错误码。
-- 新模块 `packages/modules/plugin`（先更新 `docs/design/V3_0_模块索引.md` 包清单）：
-  ```text
-  src/
-  ├── domain/namespace-plugin.ts
-  ├── application/plugin-service.ts
-  ├── application/ports.ts
-  ├── infrastructure/postgres-plugin.repository.ts
-  ├── interfaces/plugin.routes.ts
-  ├── module.ts
-  └── index.ts
-  ```
-- 契约 `packages/contracts/src/api/plugins.ts`：
-  - `NamespacePluginResponse { key, name, version, kind, enabled, default_enabled, config, resource_types, ui }`（`key` 对外即 manifest.name）；
-  - `GET /v3/namespaces/:namespaceId/plugins`：合并内置 catalog 与 Namespace 行；
-  - `PUT /v3/namespaces/:namespaceId/plugins/:key`：body `{ enabled?: boolean, config?: unknown }`；
-  - 未注册插件 `404 not_found`；非法配置 `400 invalid_argument`；停用后依赖功能 `409 plugin_disabled`。
+- `plugin_key` 存 manifest `key`，`plugin_version` 存 manifest `version`。
+- 解析生效状态 = catalog 内置清单 + Namespace 行合并；无行按 `defaultEnabled`。首次启停/配置写入行。
+- 配置保存前用 `manifest.configSchema` 校验 + `configSecretError` 校验；计算 `config_hash`；敏感引用名可不回显解析值。
+- 权限：复用 `authorizer.require({ resourceType: "space", resourceId: namespaceId, namespaceId, action })`；列表/详情 `read`，启停/配置 `write`。不新增资源类型名，保持与 M1 代码一致。
+- 事件写入 `packages/contracts/src/events/registry.ts`：`namespace.plugin.enabled`、`namespace.plugin.disabled`、`namespace.plugin.configured`（looseObject，字段 `namespace_id`、`plugin_key`、`plugin_version`、可选 `config_hash`），由服务层通过 `PostgresOutboxWriter` 写。
+- 错误用现有 `AppError`：未注册 `404 not_found`，配置非法 `400 invalid_argument`，停用依赖 `409 plugin_disabled`。
 
-### 2.3 运行期检查（保存、启动、执行三次）
+新增模块 `packages/modules/plugin`（先更新 `docs/design/V3_0_模块索引.md` 包清单）：
 
-- `packages/modules/pipeline/src/application/ports.ts` 定义 Port：
-  ```ts
-  export interface NamespacePluginGate {
-    isEnabled(namespaceId: number, pluginName: string): Promise<boolean>;
-  }
-  ```
-- 注入点：`createPipelineModule` / `createPipelineRuntime` / `registerPipelineDispatcher` 的依赖增加该 Port，由 `backend/corekg/src/modules.ts` 与 `backend/workers/ts/src/handlers.ts` 用 `plugin` 模块服务实现。
-- `profile-service.ts`：保存/新版本处理 profile 时检查每阶段 `kind` 与 `name@version` 已注册且该 Namespace 启用；否则 `invalid_argument` / `profile_invalid: plugin_disabled:<name>`。
-- `PipelineOrchestrator.start`：启动前再检查，防止保存后停用；`dispatcher.ts` 执行前检查，命中停用则 step 标失败且 `retryable: false`，错误 `plugin_disabled:<name>`，不静默跳过。
-- 处理链允许停用 `parser-router`、`passage.index`、`passage.publish` 与能力插件；逐个停用测试覆盖。
-- 能力插件：标签、词表、Excel、QA、图谱及数据库写接口前置 `NamespacePluginGate`（或 `plugin` 模块提供的 `assertPluginEnabled`），停用时写返回 `409 plugin_disabled`，读/列表保留只读（是否允许读由能力决定，数据库连接与资源列表可读）。
-- 测试：`packages/modules/plugin/tests/turn-off-each.test.ts` 逐个停用 catalog 插件验证其写入口/处理链失败、其他插件不受影响；边界测试检查 `packages/framework/src/plugins` 不 import `packages/modules/*`、模块只从包入口导入（复用现有 ESLint boundaries / dependency-cruiser）。
-
-### 2.4 内置插件目录（v1）
-
-| manifest name | kind | 归属模块 | 资源/说明 |
-|---|---|---|---|
-| `parser-router` | parser | `processing` | 现有 |
-| `passage.index` | index | `passage` | 现有 |
-| `passage.publish` | publisher | `passage` | 现有 |
-| `document.tags` | capability | `document` | `resourceTypes: ["tag_group", "tag"]` |
-| `retrieval.lexicon` | capability | `retrieval` | `resourceTypes: ["lexicon_entry"]` |
-| `document.excel` | capability | `document` | `resourceTypes: ["excel_sheet"]` |
-| `document.qa` | capability | `document` | `resourceTypes: ["qa_pair"]` |
-| `semantic.graph` | capability | `semantic` | `resourceTypes: ["graph", "entity", "relation", "fact", "event"]` |
-| `source.database` | source | `source` | `resourceTypes: ["db_connection"]`；来源同步与只读数据库能力共用 |
-
-说明：file/web/api 等来源类型 v1 继续留在 `source` 模块内置支持，不强行拆插件；后续按来源逐个声明。标签、词表、Excel、QA、图谱已有表和服务，本方案只补 manifest、目录注册与启停校验，不做数据迁移。
-
----
-
-## 3. 数据库能力改造（在现有 source 模块内完成）
-
-### 3.1 现状与目标
-
-现有 `database` source 已具备：
-
-- postgres/mysql DSN 由 `SOURCE_*` 引用解析；连接池按 DSN 复用；
-- 配置固定 schema + 表清单（name / primary_key / columns / where 白名单）；`configSecretError` 拒绝明文密钥；
-- 只读浏览表结构和单页行（≤200 行）；`/v3/sources/db/test` 试连校验。
-
-缺口（对 Duolo 数据库模式的合理吸收）：
-
-1. 数据库连接不是 Namespace 级可复用资源，每个 source 各存一份 config，无法在多个来源/查询间共享与单独授权；
-2. 只有白名单单表浏览，没有受控只读 SQL 查询；
-3. 缺查询审计与结果截断字节上限；
-4. 没有插件启停门控。
-
-**不新建 `packages/modules/database`**：所有能力由现有 `packages/modules/source` 负责，连接执行复用 `packages/integrations/src/source-connectors/database.ts`。
-
-### 3.2 数据模型
-
-新增 `database_connections` 表（与 `namespace_plugins` 同一迁移序号或紧随其后，实施时按最新号）：
-
-```sql
-CREATE TABLE database_connections (
-  id bigserial PRIMARY KEY,
-  public_id varchar(16) NOT NULL,
-  org_id bigint NOT NULL REFERENCES organizations(id),
-  namespace_id bigint NOT NULL REFERENCES namespaces(id),
-  name varchar(128) NOT NULL,
-  driver varchar(16) NOT NULL,
-  dsn_ref varchar(64) NOT NULL,
-  schema_name varchar(128) NOT NULL DEFAULT '',
-  allowed_tables jsonb NOT NULL DEFAULT '[]'::jsonb,
-  status varchar(16) NOT NULL DEFAULT 'active',
-  created_by bigint NOT NULL DEFAULT 0,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT ck_database_connections_driver CHECK (driver IN ('postgres', 'mysql')),
-  CONSTRAINT ck_database_connections_status CHECK (status IN ('active', 'disabled', 'deleted'))
-);
-CREATE UNIQUE INDEX uk_database_connections_public_id ON database_connections(public_id);
-CREATE UNIQUE INDEX uk_database_connections_namespace_name
-  ON database_connections(namespace_id, lower(name)) WHERE status <> 'deleted';
-CREATE INDEX idx_database_connections_namespace_status
-  ON database_connections(namespace_id, status);
+```text
+src/
+├── domain/namespace-plugin.ts
+├── application/plugin-service.ts
+├── application/ports.ts
+├── infrastructure/postgres-plugin.repository.ts
+├── interfaces/plugin.routes.ts
+├── module.ts
+└── index.ts
 ```
 
-不存 DSN/密码；`dsn_ref` 仅允许 `SOURCE_*`。`allowed_tables` 为只读浏览/查询表（含待查询列/主键可选），空数组时拒绝浏览/查询并提示显式配置。
+契约 `packages/contracts/src/api/plugins.ts`：
 
-### 3.3 代码落点
+- `NamespacePluginResponse { key, name, version, kinds, enabled, default_enabled, config, resource_types, ui }`；
+- `GET /v3/namespaces/:namespaceId/plugins`：catalog 与当前 Namespace 合并结果；
+- `PUT /v3/namespaces/:namespaceId/plugins/:key`：body `{ enabled?: boolean, config?: unknown }`，返回更新后状态。
 
-- `packages/modules/source/src/domain/connection.ts`：`DatabaseConnection` 实体、`allowed_tables` 校验、查询限额常量（max 128KiB SQL、参数 ≤256、超时 15s、返回 ≤200 行/512KiB、`truncated`）。
-- `packages/modules/source/src/application/connection-service.ts`：列表/创建/修改/软删/test/tables/rows/query。创建/修改前 `configSecretError` 校验并用 connector 试连；表必须在白名单。
-- `source/src/application/ports.ts` 增加 `DatabaseConnectionRepository`；`source/src/infrastructure/postgres-connection.repository.ts` 实现（`org_id` + `namespace_id` + `status` 条件查询，权限过滤下推 SQL，不先取后滤）。
-- `packages/integrations/src/source-connectors/database.ts` 抽出/扩展 `DatabaseConnector`：
-  - 保留现有 `list`/`fetch`/`listTables`/`readRows` 与 source 配置解析；
-  - 新增 `testConnection({ dsnRef, schema }): Promise<void>` 与 `queryReadonly({ dsnRef, driver, schema, sql, params, timeoutMs, maxRows, maxBytes })`；
-  - PG 用 `BEGIN READ ONLY` + `statement_timeout`；MySQL 用 `START TRANSACTION READ ONLY` + 查询超时；单条语句、拒绝多语句/DDL/DML 前缀，并在文档说明这不是数据库权限边界，生产连接必须用只读账号；
-  - 查询结果限制行数与字节数，超限截断并返回 `truncated: true`；失败只抛用户可读错误，不泄露 DSN/堆栈；不记录 SQL 原文与结果数据。
-- `packages/modules/source/src/application/source-service.ts`：database source 配置新增可选 `connection_id`（public_id）指向同 Namespace 的连接；存在时从 connection 读取 `dsn_ref`/`schema`/表配置，取消内联重复配置的优先级按“显式 connection_id 为准”；旧内联 config 保持兼容，不迁移旧数据。连接停用/删除后同步任务返回 `db_connection_unavailable`。
-- 路由：
-  - 新增 `source/src/interfaces/database.routes.ts`：
-    - `GET /v3/namespaces/:ns/database/connections`
-    - `POST /v3/namespaces/:ns/database/connections`
-    - `PATCH /v3/namespaces/:ns/database/connections/:id`
-    - `DELETE /v3/namespaces/:ns/database/connections/:id`
-    - `POST /v3/namespaces/:ns/database/connections/:id/test`
-    - `GET /v3/namespaces/:ns/database/connections/:id/tables`
-    - `GET /v3/namespaces/:ns/database/connections/:id/tables/:table/rows?offset=&limit=`
-    - `POST /v3/namespaces/:ns/database/connections/:id/query`
-  - 认证/权限复用 `TenancyAuthenticator` + `Authorizer`；写/测试 `action=write`，列表/浏览/查询 `action=read`，`resourceType` 沿用 Namespace 体系；`requirePluginEnabled("source.database")` 于写接口，只读接口停用后仍可读。
-  - 旧 `/v3/sources/:id/db/*` 与 `/v3/sources/db/test` 保留兼容，内部可复用同一 service；前端 legacy `frontend/web/src/api/v3/domains/db.ts` 暂不改，新增 `frontend/web/src/api/v3/domains/connections.ts` 供新页面使用。
-- 审计事件：`contracts/src/events/registry.ts` 增加 `db.query.executed`：`connection_id`、`actor_id`、`row_count`、`elapsed_ms`、`sql_sha256`、`truncated`；不落 SQL 原文、结果数据或 DSN。服务层用 outbox 写。
-- 契约：`packages/contracts/src/api/database-connections.ts` 定义 DTO、query 请求/响应、错误码；导出到 `api/index.ts`。
-- 模块装配：`createSourceModule` 依赖增加 `pluginGate`（可选，缺省视为启用）并注册新路由与 repository；`backend/corekg/src/modules.ts` 注入 `plugin` 服务；worker 的 `createSourceSyncService` 不依赖 HTTP gate，但同步解析 `connection_id` 时通过 repository 查询连接并检查连接状态。
+### 3.3 运行期门控
 
-### 3.4 前端最小落点
+- 新增公开 Port（放 `packages/framework/src/plugins/gate.ts` 或 `plugin` 模块接口）：
+  ```ts
+  export interface NamespacePluginGate {
+    isEnabled(namespaceId: number, pluginKey: string): Promise<boolean>;
+    isAnyEnabled(namespaceId: number, pluginKeys: readonly string[]): Promise<boolean>;
+    requireEnabled(namespaceId: number, pluginKey: string): Promise<void>; // 抛 409 plugin_disabled
+  }
+  ```
+- 所有插件模块通过 DI 注入该 Port，不直接查 `namespace_plugins` 表。
+- 写路径在 application 层校验（路由层可辅助）；读路径停用后保留可读。处理链在保存 profile、启动 run、执行 step 三处校验（见 4.2）。
+- 测试：
+  - `packages/modules/plugin/tests/turn-off-each.test.ts`：遍历 catalog 每个插件，停用后对应写入口/任务失败、其他插件与只读不受影响；
+  - 边界测试：`packages/framework/src/plugins` 不 import `packages/modules/*`；模块只从包入口导入；禁止插件自建连接池/事件通道/ACL（复用现有 ESLint boundaries / dependency-cruiser，缺则补脚本）。
 
-- Namespace 详情页「能力与插件」页签：`GET /v3/namespaces/:id/plugins` 渲染插件卡片与启停开关；v1 内置插件数量少，配置表单手写（或复用现有页面入口），不做通用 JSON Schema 表单引擎。
-- 数据库页：连接列表、新建/编辑、测试连接、表清单、行预览、只读 SQL 查询结果与截断提示；不展示 `dsn_ref` 解析值。
-- 停用 `source.database` 后隐藏新建/编辑/查询入口，只读列表保留；停用其他能力插件后隐藏对应写入口并提示“插件已停用”。
-- 更新前端测试覆盖开关请求、停用处只读、查询结果/截断展示。
+### 3.4 内置插件目录（v1 全量挂载清单）
+
+| key | kinds | 归属模块 | resourceTypes / 入口 | defaultEnabled |
+|---|---|---|---|---|
+| `source.file` | source | `source` | 上传文件 | true |
+| `source.manual` | source | `source` | 人工录入 | true |
+| `source.web` | source | `source` | 网页抓取 | true |
+| `source.api` | source | `source` | API 接入 | true |
+| `source.business_record` | source | `source` | 业务记录 | true |
+| `source.database` | source, capability | `source` | `db_connection`；`ui.entry: database` | true |
+| `parser-router` | parser | `processing` | 现有 | true |
+| `passage.index` | index | `passage` | 现有 | true |
+| `passage.publish` | publisher | `passage` | 现有 | true |
+| `processing.workflow` | capability | `pipeline` | `processing_profile`；`ui.entry: workflows` | true |
+| `document.tags` | capability | `document` | `tag_group`, `tag`；`ui.entry: tags` | true |
+| `retrieval.lexicon` | capability | `retrieval` | `lexicon_entry`；`ui.entry: lexicon` | true |
+| `document.excel` | capability | `document` | `excel_sheet`；`ui.entry: excel` | true |
+| `document.qa` | capability | `document` | `qa_pair`；`ui.entry: qa` | true |
+| `semantic.graph` | capability | `semantic`（+ extraction/curation） | `graph`, `entity`, `relation`, `fact`, `event`, `ontology`, `candidate`, `review`；`ui.entry: graph` | true |
+
+说明：
+- 平台内核（permission/evidence/audit/model-gateway/retrieval 执行/chat 执行）不列入插件目录；它们始终存在，但只消费已启用插件提供的资源（如只使用启用的词表、标签、图谱）。
+- 标签、词表等已有表和数据已经在 Namespace 下，无需数据迁移；`defaultEnabled: true` 保证升级后默认行为不变。
+- 6 个来源插件在 `source` 模块内按 `source_type` 声明，共用现有 connector；不为每个来源拆包。`source.database` 同时声明 `db_connection` 能力资源。
 
 ---
 
-## 4. 实施顺序与验收
+## 4. 具体业务实现
+
+### 4.1 阶段 1：插件内核（Task 1–3）
+
+**Task 1：文档与契约**
+- 更新 `docs/design/V3_0_模块索引.md`：包清单新增 `plugin`（不新增 `database`）；说明插件目录/安装表职责。
+- 更新 `docs/design/V3_0_命名空间与插件架构.md`：记录实施采用的 manifest 字段（`key/kinds/ui.entry/defaultEnabled`）及 M1 已完成状态。
+- 新增 `packages/contracts/src/api/plugins.ts` 并从 `api/index.ts` 导出；事件 registry 加 `namespace.plugin.*`。
+- 测试：`packages/contracts/tests/plugins.test.ts`。
+
+**Task 2：framework 插件 catalog/registry 分离**
+- 修改 `packages/framework/src/plugins/{types,registry,host}.ts`；新增 `validate.ts`、`catalog.ts`、`config/secret-ref.ts`。
+- 新增内置目录源文件（如 `packages/framework/src/plugins/builtin.ts` 不能依赖模块 → 实际放 `backend/corekg/src/plugin-catalog.ts` 导出清单由 API/Worker 共用，或由各模块 `src/plugins/*.ts` 导出后在各组合根汇总）。API 只建 catalog；Worker 构造 registry。
+- 改造三个现有 manifest、`pipeline/domain/profile.ts`、`dispatcher.ts` 与测试。
+- 验收：现有 pipeline/profile/contracts 测试通过。
+
+**Task 3：`plugin` 模块 + `namespace_plugins`**
+- 新增迁移脚本；新增 `packages/modules/plugin` 上述文件；更新 `backend/corekg/src/modules.ts`、`backend/insgraph/src/modules.ts` 装配 `plugin` 模块并注入各业务模块。
+- 测试：两个 Namespace 启停/配置互不影响；配置非法/明文密钥 400；停用后列表仍返回 enabled=false；缺省启用规则；越权读写 403；事件写 outbox。
+- 验收：`GET/PUT /v3/namespaces/:id/plugins` 可用。
+
+### 4.2 阶段 2：所有现有能力以插件挂载（Task 4–5）
+
+**Task 4：处理链与工作流插件化**
+- `processing.workflow` manifest 声明 `processing_profile` 与 `ui.entry: workflows`；`pipeline` profile 保存/版本、run 启动接口需 `processing.workflow` 启用；`pipeline` 编排入口增加 `NamespacePluginGate` 依赖。
+- `ProfileService`：每阶段检查 manifest 已注册且已在该 Namespace 启用；否则 `invalid_argument`/`profile_invalid: plugin_disabled:<key>`。
+- `PipelineOrchestrator.start` 与 `dispatcher` 再检查；停用时 step 标失败且 `retryable: false`，不重试、不静默跳过。`backend/corekg/src/modules.ts` 与 `backend/workers/ts/src/handlers.ts` 注入门控（worker 直接查 plugin repository 或通过注入服务）。
+- 测试：保存引用未启用插件的 profile → 400；保存后停用插件 → 启动失败或 step 失败且不可重试；重新启用恢复；`processing.workflow` 停用后 profile 不可写、run 不可启动。
+
+**Task 5：来源与能力资源插件化**
+- 来源：`source` 模块为 6 个 `source_type` 导出 manifest；创建/更新/触发同步前校验对应来源插件启用（停用后既有来源列表/详情可读，触发同步返回 `plugin_disabled`）；`backend/workers/ts` 同步任务执行前检查，停用明确报错。
+- 标签/词表/表格/QA/图谱：在各模块 `src/plugins/*.ts` 导出 manifest 并经 `src/index.ts` 导出；在各模块写路由/服务入口前置 `NamespacePluginGate`：
+  - `document/src/interfaces/tag.routes.ts`、`excel.routes.ts`、`qa-pair.routes.ts`；
+  - `retrieval/src/interfaces/retrieval.routes.ts` 的词表接口；
+  - `semantic`（含 extraction/curation）图谱/实体/事实/审核写接口。
+  - 停用后：写/导入/审核接口 409 `plugin_disabled`，读/列表保持可用。
+- 前端：`NamespaceCapabilitiesPage` 改为读取 `/v3/namespaces/:id/plugins`，按启用插件和 `ui.entry` 渲染能力卡片/入口；停用隐藏写入口；`NamespaceLayout` 导航中的「工作流」等入口由启用插件决定；把当前 `SettingsSidebar` 里标签/词表入口只保留在 Namespace 能力页内，组织设置不再展示（旧路由过渡保留）。
+- 测试：`turn-off-each`；现有标签/词表/Excel/QA/归档/图谱测试在默认启用下全部通过；前端 `namespace-ui.test.tsx` 覆盖插件开关、停用隐藏入口与只读保留。
+
+### 4.3 阶段 3：数据库能力（`source.database`）
+
+当前已有 `source` 数据库连接、`/v3/sources/:id/db/*` 浏览、`/v3/sources/db/test`、`SOURCE_*` 引用、pg/mysql 池复用。增量：
+
+1. **连接资源表**（迁移例如 `v3.3_0002__create_database_connections.sql`）：
+   ```sql
+   CREATE TABLE database_connections (
+     id bigserial PRIMARY KEY,
+     public_id varchar(16) NOT NULL,
+     org_id bigint NOT NULL REFERENCES organizations(id),
+     namespace_id bigint NOT NULL REFERENCES namespaces(id),
+     name varchar(128) NOT NULL,
+     driver varchar(16) NOT NULL,
+     dsn_ref varchar(64) NOT NULL,
+     schema_name varchar(128) NOT NULL DEFAULT '',
+     allowed_tables jsonb NOT NULL DEFAULT '[]'::jsonb,
+     status varchar(16) NOT NULL DEFAULT 'active',
+     created_by bigint NOT NULL DEFAULT 0,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now(),
+     CONSTRAINT ck_database_connections_driver CHECK (driver IN ('postgres', 'mysql')),
+     CONSTRAINT ck_database_connections_status CHECK (status IN ('active', 'disabled', 'deleted'))
+   );
+   CREATE UNIQUE INDEX uk_database_connections_public_id ON database_connections(public_id);
+   CREATE UNIQUE INDEX uk_database_connections_namespace_name
+     ON database_connections(namespace_id, lower(name)) WHERE status <> 'deleted';
+   CREATE INDEX idx_database_connections_namespace_status
+     ON database_connections(namespace_id, status);
+   ```
+   不存 DSN/密码，`dsn_ref` 仅允许 `SOURCE_*`。
+2. **仍放在 `source` 模块内**，不新建 `database` 包：
+   - `domain/connection.ts`、`application/connection-service.ts`、`infrastructure/postgres-connection.repository.ts`；
+   - `application/ports.ts` 增 `DatabaseConnectionRepository`；
+   - `integrations/src/source-connectors/database.ts` 扩展现有 connector 增加 `testConnection` 与 `queryReadonly`（PG `BEGIN READ ONLY` + `statement_timeout`；MySQL `START TRANSACTION READ ONLY`；拒绝多语句/DDL/DML；≤128KiB SQL、参数 ≤256、超时 15s、返回 ≤200 行/512KiB、截断标记 `truncated`）；不另建连接池/驱动。
+   - `source-service` 的 database 配置新增可选 `connection_id`（public_id）引用同 Namespace 连接，旧内联 `dsn_ref/schema/tables` 保持兼容，不迁移旧来源；连接不可用时报 `db_connection_unavailable`。
+3. **路由**（`source/src/interfaces/database.routes.ts`）：
+   - `GET/POST /v3/namespaces/:ns/database/connections`，`PATCH/DELETE .../:id`，`POST .../:id/test`，`GET .../:id/tables`，`GET .../:id/tables/:table/rows`，`POST .../:id/query`；
+   - 权限沿用 `Authenticator` + `Authorizer`（`resourceType: "space"`, `resourceId: namespaceId`, `namespaceId`）；写/测试要求 `write`，浏览/查询 `read`；写接口校验 `source.database` 启用，只读接口停用后仍可读。
+   - 旧 `/v3/sources/:id/db/*` 与 `/v3/sources/db/test` 保留兼容。
+4. **契约与审计**：`contracts/src/api/database-connections.ts`；新增事件 `db.query.executed`（`connection_id`、`actor_id`、`row_count`、`elapsed_ms`、`sql_sha256`、`truncated`），不写 SQL 原文/结果/DSN；日志同样不打印。
+5. **前端**：`NamespaceCapabilitiesPage` 中数据库入口管理连接/表清单/行预览/只读查询与截断提示；不展示 `dsn_ref` 解析值；`frontend/web/src/api/v3/domains/db.ts` 旧映射保留兼容。
+6. **测试**：跨 Namespace 访问被拒；非法 `dsn_ref`/明文密钥被拒；白名单外表 400；多语句/写语句被拒；行/字节截断；审计事件只含哈希；插件停用写 409、读 200；旧 `/v3/sources/:id/db/*` 回归通过；真实数据库集成用例缺环境时按 `docs/contributing/integration-tests.md` skip。
+
+### 4.4 阶段 4：前端收口与文档回写
+
+- Namespace「能力与插件」统一展示所有插件（来源、工作流、标签、词表、表格、QA、图谱、数据库）及启停；`ui.entry` 映射现有页面；不实现通用 JSON Schema 表单引擎，v1 手写配置表单。
+- 移除用户全局设置里的标签/词表/旧能力入口；旧页面可路由到 Namespace 上下文过渡；移除旧 `/settings/tag*` 等全局入口在 M3 完成。
+- 更新 `docs/design/V3_0_命名空间与插件架构.md` 实施状态、模块索引和事件/接口文档，记录实际实现差异与“只读 SQL 不是数据库权限边界”的提示。
+
+---
+
+## 5. 实施顺序与验收
 
 | 顺序 | 内容 | 产出 | 验收 |
 |---|---|---|---|
-| 0 | 文档/契约先行 | 更新 `V3_0_模块索引.md` 模块清单（只新增 `plugin`，不新增 `database`）、`V3_0_命名空间与插件架构.md` 字段差异；`contracts` 插件与数据库 DTO/事件 | 相关 contracts 测试通过 |
-| 1 | framework 插件目录与校验 | `catalog.ts`、`types.ts` 扩展、`secret-ref.ts` 上移；API/Worker 拆 catalog/registry | 现有 pipeline/profile 测试通过 |
-| 2 | `plugin` 模块 + `namespace_plugins` 迁移 | 启停/配置 API、默认启用合并、事件、权限 | 双 Namespace 隔离、非法配置/越权、缺省启用测试通过 |
-| 3 | pipeline/能力插件 gate | 保存/启动/执行三处检查、逐个停用测试、边界测试 | 现有 pipeline/标签/词表/图谱等测试默认启用下全过；逐个停用测试通过 |
-| 4 | `source` 数据库连接资源 + 只读查询 | `database_connections` 迁移、connection service/routes、connector 扩展、审计事件 | 只读/白名单/限额/权限/密钥/截断/审计测试通过；旧 `/v3/sources/:id/db/*` 回归通过 |
-| 5 | 来源复用连接 + 前端入口 | database source 可选 `connection_id`；Namespace 插件/数据库 UI | 旧来源兼容、连接停用报错、前端测试通过 |
-| 6 | 全量检查与文档回写 | 实际实现差异、只读边界说明、迁移清单 | `pnpm lint && pnpm typecheck && pnpm test && pnpm build` |
+| 0 | 文档/契约 | 插件 manifest 契约、`namespace.plugin.*` 事件、数据库 DTO/事件 | contracts 测试通过 |
+| 1 | framework catalog/registry 分离 + manifest 迁移 | `key/kinds`、catalog、API/Worker 拆分、三个现有 manifest | 现有 pipeline/profile 测试通过 |
+| 2 | `plugin` 模块 + `namespace_plugins` | Namespace 插件列表/启停/配置 API、门控 Port | 隔离/权限/缺省启用/事件测试通过 |
+| 3 | 全部现有能力挂载 | 来源 6 插件、3 阶段插件、工作流插件、标签/词表/Excel/QA/图谱插件；pipeline 三处门控；前端能力页 | 现有能力测试默认启用全过；turn-off-each、边界测试通过 |
+| 4 | 数据库能力插件 | `database_connections`、连接 CRUD/test/浏览/只读查询、连接复用、审计 | 只读/白名单/限额/权限/密钥/截断/审计/旧路由回归通过 |
+| 5 | 前端收口 + 全量检查 | 所有入口归 Namespace 插件页，旧全局入口下线 | `pnpm lint && pnpm typecheck && pnpm test && pnpm build` |
 
 **全局约束（每个任务都适用）**
-
-- 严格 TypeScript，禁用 `any`；跨模块只从包名 `src/index.ts` 导入。
-- 迁移 forward-only、不改历史脚本；新表带 `org_id`、`namespace_id`（或可推导父外键）、`public_id`、`(namespace_id, status)` 索引；不手改生成的 Kysely 类型，走仓库生成流程。
+- 严格 TypeScript，禁用 `any`；跨模块只从包名 `src/index.ts` 导入；不改 `V2/`。
+- 迁移 forward-only、不改历史脚本；新表带 `org_id`、`namespace_id`、`public_id` 和 `(namespace_id, status)` 索引；不手改生成的 Kysely 类型。
 - 对外只暴露 `public_id`；域服务不接受 `public_id`。
-- 任何返回知识/计数/聚合/检索/插件/数据库资源的接口都必须在 SQL/权限层下推 Namespace 与权限过滤，禁止先取后滤。
+- 所有返回知识/计数/聚合/检索/插件/数据库资源的接口必须下推 `namespace_id` 与权限过滤，禁止先取后滤。
 - 配置中只允许 `SOURCE_*` 密钥引用；日志/响应/事件不得出现解析后的密钥值、SQL 原文或查询结果原文。
-- 不改 `V2/`；不引入新基础设施；新增包先更新 `docs/design/V3_0_模块索引.md`。
+- 插件只能经统一 Port 访问 DB/任务/事件/权限/模型网关，禁止直接写其他模块的表或自建基础设施。
 
-## 5. 依赖与风险
+## 6. 依赖、风险与待确认
 
-- 依赖 M1 的 `namespaces` 表与 `namespace_id` 已可用；当前 `v3.2_0003__expand_namespace.sql` 已存在。实施前确认 M1 是否已合入 Contract 脚本，按 migration-spec 取下一个未用序号，不复用旧号。
-- 保留旧数据库来源配置与 `/v3/sources/:id/db/*` 兼容窗口；新连接资源落地后不要删除旧路由，直到前端 legacy 页迁移完成。
-- 只读 SQL 不是数据库权限边界（只读事务内可能仍有副作用函数、共享凭据可能被其他进程复用）；文档、UI 提示与上线说明必须要求生产连接使用只读数据库账号。
-- `plugin` 启停检查在热路径；`(namespace_id, plugin_key)` 有唯一索引，v1 直接查库即可，若后续成为瓶颈再加短 TTL 缓存，写路径以库为准。
-- 当前 manifest 单值 `kind` 与目标文档 `kinds[]`/`key` 有差异；本方案选择保留现有字段以避免 profile/registry 大改，需同步更新目标文档或在后续版本统一。若确认要改成 `kinds[]`/`key`，需单独迁移 `processing_profiles` 插件标识与前端/事件字段。
-- 外部插件、沙箱、Agent 工具、MCP 数据库访问不在本期；将来引入时必须重新评估审批、隔离与密钥模型，不能外推当前内置信任模型。
+- 依赖 M1 已落地的 `namespaces`/`namespace_id`（`v3.2_0004` 已执行）；新迁移取 `v3.3_0001` 起，实施时确认无并行迁移占用序号。
+- 把 manifest 从 `name/kind` 迁到 `key/kinds` 会同步改三个 manifest、pipeline 校验、注册表 key 与部分测试；不改数据库 profile 字段值，风险可控，但需一次任务内改完避免半迁移。
+- 插件门控在写路径与 workflow 热路径查库；`(namespace_id, plugin_key)` 有唯一索引，v1 不加跨进程缓存，避免停用后仍可写。
+- 停用数据库插件后旧来源只读保留；同步/新查询需明确报错，不能静默产出空文档。
+- 只读 SQL 不是数据库权限边界（只读事务内仍可能有副作用函数、共享凭据可被其他进程复用），产品提示与上线说明必须要求生产连接使用只读数据库账号。
+- 平台内核（权限/任务/事件/检索执行/证据/模型网关）不插件化，这是刻意的边界；如后续要求连检索/问答也按插件启停，需另行设计降级与默认可用性，不能直接套用当前门控。
 
-## 6. 需确认的决策（可改后再执行）
-
-1. 插件 manifest 是否接受本方案保留 `name` + 单值 `kind`（最小改动），还是按目标文档改为 `key` + `kinds[]`（需额外迁移面）？建议保留现有字段并在目标文档登记差异。
-2. 数据库连接权限 v1 只做 Namespace 级 read/write，还是同时接 `resource_acl` 做连接级授权？建议先 Namespace 级，有明确需求再接。
-3. 数据库来源是否本期就支持 `connection_id` 复用连接？建议同阶段做最小复用，避免长期两套配置并存。
-4. `namespace.plugin.*` 事件是否必须进 outbox？建议进 outbox，与现有事件体系一致；若只需审计日志可降级但需产品确认。
+**已确认的决策（2026-12-16）**
+1. 采用目标文档的 `key + kinds[]` manifest 字段，同步迁移三个现有 manifest 与 pipeline 校验。
+2. 数据库连接权限 v1 只做 Namespace 级 read/write，暂不接 `resource_acl` 连接级授权。
+3. 数据库来源本期支持可选 `connection_id` 复用连接，旧内联配置保留兼容。
+4. `namespace.plugin.*` 事件写入 outbox，与现有事件体系一致。
