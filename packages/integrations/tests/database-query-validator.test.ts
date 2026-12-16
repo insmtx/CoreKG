@@ -68,9 +68,59 @@ describe("validateDatabaseQuery", () => {
     ).toThrow(/table_not_allowed/);
   });
 
+  it("validates every table in comma-separated FROM lists", () => {
+    expect(() =>
+      validateDatabaseQuery("select * from orders, secret_table", ["orders"]),
+    ).toThrow(/table_not_allowed/);
+    expect(() =>
+      validateDatabaseQuery("select * from orders o, orders o2", ["orders"]),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery(
+        "select * from orders, users u join accounts a on a.id = u.id",
+        ["orders", "users", "accounts"],
+      ),
+    ).not.toThrow();
+  });
+
+  it("treats string literals as opaque so they cannot poison parsing", () => {
+    expect(() =>
+      validateDatabaseQuery("select * from secret_table where 'with secret_table as (' is not null", [
+        "orders",
+      ]),
+    ).toThrow(/table_not_allowed/);
+    expect(() =>
+      validateDatabaseQuery("select * from orders where name = 'with secret_table as ('", [
+        "orders",
+      ]),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("select * from orders where note = 'delete from x'", ["orders"]),
+    ).not.toThrow();
+    expect(() => validateDatabaseQuery("select * from orders where a = 'it''s'", ["orders"])).not.toThrow();
+  });
+
+  it("handles parenthesized table refs and subqueries", () => {
+    expect(() => validateDatabaseQuery("select * from (secret_table)", ["orders"])).toThrow(
+      /table_not_allowed/,
+    );
+    expect(() => validateDatabaseQuery("select * from(secret_table)", ["orders"])).toThrow(
+      /table_not_allowed/,
+    );
+    expect(() =>
+      validateDatabaseQuery("select * from (select * from orders) x", ["orders"]),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("select * from (select * from secret_table) x", ["orders"]),
+    ).toThrow(/table_not_allowed/);
+  });
+
   it("rejects malformed queries", () => {
     expect(() => validateDatabaseQuery("", ["orders"])).toThrow(/invalid_query/);
     expect(() => validateDatabaseQuery("   ", ["orders"])).toThrow(/invalid_query/);
+    expect(() => validateDatabaseQuery("select * from orders where a = 'oops", ["orders"])).toThrow(
+      /invalid_query/,
+    );
     expect(() =>
       validateDatabaseQuery(`select * from orders where a = '${"x".repeat(128 * 1024)}'`, [
         "orders",
