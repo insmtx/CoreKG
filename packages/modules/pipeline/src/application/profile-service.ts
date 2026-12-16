@@ -3,7 +3,7 @@ import {
   createId,
   withTransaction,
   type Db,
-  type PluginRegistry,
+  type PluginCatalog,
 } from "@corekg/framework";
 import { validateProfileStages, type ContentKind, type StageSpec } from "../domain/profile.js";
 import type { PipelineRepository } from "./ports.js";
@@ -14,7 +14,7 @@ const INVALID = (message: string): AppError => new AppError("invalid_argument", 
 export interface ProfileServiceDeps {
   db: Db;
   repository: PipelineRepository;
-  registry: PluginRegistry;
+  catalog: PluginCatalog;
 }
 
 export interface CreateProfileInput {
@@ -132,7 +132,7 @@ export class ProfileService {
 
   private validate(stages: StageSpec[], contentKind: ContentKind): void {
     try {
-      validateProfileStages(stages, contentKind, this.deps.registry);
+      validateProfileStages(stages, contentKind, this.deps.catalog);
     } catch (error) {
       throw INVALID(error instanceof Error ? error.message : String(error));
     }

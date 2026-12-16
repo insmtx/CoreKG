@@ -6,7 +6,7 @@ import {
   withTransaction,
   type Db,
   type OutboxWriter,
-  type PluginRegistry,
+  type PluginCatalog,
 } from "@corekg/framework";
 import { compilePlan } from "../domain/plan.js";
 import { validateProfileStages, type ContentKind, type ProcessingProfile, type StageSpec } from "../domain/profile.js";
@@ -23,7 +23,7 @@ export interface PipelineOrchestratorDeps {
   db: Db;
   repository: PipelineRepository;
   outbox: OutboxWriter;
-  registry: PluginRegistry;
+  catalog: PluginCatalog;
   documentVersions: DocumentVersionPort;
   stageConfigResolver?: StageConfigResolver;
   now?: () => Date;
@@ -202,7 +202,7 @@ export class PipelineOrchestrator {
       return existing;
     }
     const stages = builtInDefaultStages(input.contentKind);
-    validateProfileStages(stages, input.contentKind, this.deps.registry);
+    validateProfileStages(stages, input.contentKind, this.deps.catalog);
     try {
       return await withTransaction(this.deps.db, (trx) =>
         this.deps.repository.insertProfile(trx, {
@@ -233,16 +233,16 @@ export class PipelineOrchestrator {
     const resolved: StageSpec[] = [];
     for (const stage of plan.stages) {
       const { plugin, pluginVersion } = splitPlugin(stage.plugin);
-      const registered = this.deps.registry.get(`${plugin}@${pluginVersion}`);
-      if (registered === undefined) {
+      const manifest = this.deps.catalog.get(`${plugin}@${pluginVersion}`);
+      if (manifest === undefined) {
         throw new Error(`profile_invalid: unknown plugin ${stage.plugin}`);
       }
       const config = await this.resolver.resolve({
         profile,
         stage,
-        registry: this.deps.registry,
+        catalog: this.deps.catalog,
       });
-      const parsed = registered.manifest.configSchema.safeParse(config);
+      const parsed = manifest.configSchema.safeParse(config);
       if (!parsed.success) {
         throw new Error(`profile_invalid: invalid config for ${stage.plugin}: ${parsed.error.message}`);
       }

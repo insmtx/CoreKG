@@ -1,31 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createPluginRegistry } from "@corekg/framework";
+import { createPluginCatalog } from "@corekg/framework";
 import { validateProfileStages } from "../src/domain/profile.js";
 import { compilePlan } from "../src/domain/plan.js";
 
-function registry() {
-  const r = createPluginRegistry();
-  r.register(
+function catalog() {
+  return createPluginCatalog([
     {
-      name: "parser-router",
+      key: "parser-router",
       version: "1.0.0",
-      kind: "parser",
-      configSchema: z.object({
+      kinds: ["parser"],
+      configSchema: z.strictObject({
         chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1),
       }),
       inputs: ["source"],
       outputs: ["ir"],
       supports: ["text", "excel"],
     },
-    { handle: async () => {} },
-  );
-  r.register(
     {
-      name: "passage.index",
+      key: "passage.index",
       version: "1.0.0",
-      kind: "index",
-      configSchema: z.object({
+      kinds: ["index"],
+      configSchema: z.strictObject({
         chunkerVersion: z.string().min(1),
         modelProfileId: z.number().int().positive().optional(),
       }),
@@ -33,21 +29,16 @@ function registry() {
       outputs: ["passages"],
       supports: ["text"],
     },
-    { handle: async () => {} },
-  );
-  r.register(
     {
-      name: "passage.publish",
+      key: "passage.publish",
       version: "1.0.0",
-      kind: "publisher",
-      configSchema: z.object({}),
+      kinds: ["publisher"],
+      configSchema: z.strictObject({}),
       inputs: ["passages"],
       outputs: [],
       supports: ["text", "excel"],
     },
-    { handle: async () => {} },
-  );
-  return r;
+  ]);
 }
 
 describe("validateProfileStages", () => {
@@ -60,7 +51,7 @@ describe("validateProfileStages", () => {
           { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
         ],
         "text",
-        registry(),
+        catalog(),
       ),
     ).not.toThrow();
   });
@@ -72,7 +63,7 @@ describe("validateProfileStages", () => {
           { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
         ],
         "text",
-        registry(),
+        catalog(),
       ),
     ).toThrow(/unknown plugin/);
   });
@@ -84,7 +75,7 @@ describe("validateProfileStages", () => {
           { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
         ],
         "text",
-        registry(),
+        catalog(),
       ),
     ).toThrow(/invalid config/);
   });
@@ -97,7 +88,7 @@ describe("validateProfileStages", () => {
           { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
         ],
         "excel",
-        registry(),
+        catalog(),
       ),
     ).toThrow(/supports/);
   });
@@ -109,7 +100,7 @@ describe("validateProfileStages", () => {
           { kind: "index", plugin: "passage.publish@1.0.0", config: {} },
         ],
         "text",
-        registry(),
+        catalog(),
       ),
     ).toThrow(/profile_invalid/);
     expect(() =>
@@ -119,7 +110,7 @@ describe("validateProfileStages", () => {
           { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
         ],
         "text",
-        registry(),
+        catalog(),
       ),
     ).toThrow(/kind mismatch/);
   });

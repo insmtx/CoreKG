@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { EventEnvelope } from "@corekg/contracts";
 import {
-  createPluginRegistry,
+  createPluginCatalog,
   type Db,
   type OutboxWriter,
-  type PluginKind,
-  type PluginRegistry,
+  type PluginCatalog,
 } from "@corekg/framework";
 import { PipelineOrchestrator } from "../src/application/orchestrator.js";
 import type {
@@ -30,28 +29,28 @@ const fakeDb = {
   }),
 } as unknown as Db;
 
-function registryWithHandlers(): PluginRegistry {
-  const r = createPluginRegistry();
-  const manifest = (name: string, kind: PluginKind, supports: Array<"text" | "excel">, schema: z.ZodType) => {
-    r.register(
-      { name, version: "1.0.0", kind, configSchema: schema, inputs: [], outputs: [], supports },
-      { handle: async () => {} },
-    );
-  };
-  manifest(
-    "parser-router",
-    "parser",
-    ["text", "excel"],
-    z.object({ chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1) }),
-  );
-  manifest(
-    "passage.index",
-    "index",
-    ["text"],
-    z.object({ chunkerVersion: z.string().min(1) }),
-  );
-  manifest("passage.publish", "publisher", ["text", "excel"], z.object({}));
-  return r;
+function catalog(): PluginCatalog {
+  const manifest = (
+    key: string,
+    kinds: ("parser" | "index" | "publisher")[],
+    supports: Array<"text" | "excel">,
+    schema: z.ZodType,
+  ) => ({ key, version: "1.0.0", kinds, configSchema: schema, inputs: [], outputs: [], supports });
+  return createPluginCatalog([
+    manifest(
+      "parser-router",
+      ["parser"],
+      ["text", "excel"],
+      z.strictObject({ chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1) }),
+    ),
+    manifest(
+      "passage.index",
+      ["index"],
+      ["text"],
+      z.strictObject({ chunkerVersion: z.string().min(1) }),
+    ),
+    manifest("passage.publish", ["publisher"], ["text", "excel"], z.strictObject({})),
+  ]);
 }
 
 function makeRepo(initialSteps: PipelineStep[] = []) {
@@ -178,7 +177,7 @@ describe("PipelineOrchestrator", () => {
       db: fakeDb,
       repository: state.repo,
       outbox,
-      registry: registryWithHandlers(),
+      catalog: catalog(),
       documentVersions,
     });
     const first = await orch.start(startInput);
@@ -204,7 +203,7 @@ describe("PipelineOrchestrator", () => {
       db: fakeDb,
       repository: state.repo,
       outbox,
-      registry: registryWithHandlers(),
+      catalog: catalog(),
       documentVersions,
     });
     await orch.start(startInput);
@@ -244,7 +243,7 @@ describe("PipelineOrchestrator", () => {
       db: fakeDb,
       repository: state.repo,
       outbox,
-      registry: registryWithHandlers(),
+      catalog: catalog(),
       documentVersions,
     });
     await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1 });
@@ -283,7 +282,7 @@ describe("PipelineOrchestrator", () => {
       db: fakeDb,
       repository: state.repo,
       outbox,
-      registry: registryWithHandlers(),
+      catalog: catalog(),
       documentVersions,
     });
     await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "boom" });
@@ -324,7 +323,7 @@ describe("PipelineOrchestrator", () => {
       db: fakeDb,
       repository: state.repo,
       outbox,
-      registry: registryWithHandlers(),
+      catalog: catalog(),
       documentVersions,
     });
     await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "unknown plugin" });
@@ -371,7 +370,7 @@ describe("PipelineOrchestrator", () => {
       db: fakeDb,
       repository: state.repo,
       outbox,
-      registry: registryWithHandlers(),
+      catalog: catalog(),
       documentVersions,
     });
     await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 2 });

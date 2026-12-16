@@ -5,7 +5,7 @@ import { createWorkerComponents } from "../src/handlers.js";
 const fakeDb = { transaction: () => ({ execute: async () => undefined }) } as unknown as Db;
 
 const pluginKeys = (components: ReturnType<typeof createWorkerComponents>): string[] =>
-  components.plugins.list().map((manifest) => `${manifest.name}@${manifest.version}`).sort();
+  components.plugins.list().map((manifest) => `${manifest.key}@${manifest.version}`).sort();
 
 describe("worker pipeline assembly", () => {
   it("registers the three built-in plugins", () => {
@@ -14,6 +14,11 @@ describe("worker pipeline assembly", () => {
       "parser-router@1.0.0",
       "passage.index@1.0.0",
       "passage.publish@1.0.0",
+    ]);
+    expect(components.catalog.list().map((manifest) => manifest.key).sort()).toEqual([
+      "parser-router",
+      "passage.index",
+      "passage.publish",
     ]);
     expect(components.handlers["document.index"]).toBeTypeOf("function");
     expect(components.handlers["document.parse_excel"]).toBeTypeOf("function");

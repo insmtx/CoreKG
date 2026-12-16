@@ -2,9 +2,11 @@ import {
   ConsumerRegistry,
   PostgresJobQueue,
   PostgresOutboxWriter,
+  createPluginCatalog,
   createPluginRegistry,
   type Db,
   type JobHandler,
+  type PluginCatalog,
   type PluginRegistry,
 } from "@corekg/framework";
 import { createDocumentIngest } from "@corekg/document";
@@ -53,6 +55,7 @@ import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
 export interface WorkerComponents {
   handlers: Record<string, JobHandler>;
+  catalog: PluginCatalog;
   plugins: PluginRegistry;
   pipelineEnabled: boolean;
   /** Present only when pipeline mode is on and document ingest uses it. */
@@ -71,8 +74,13 @@ export function createWorkerComponents(
   const enabled = pipelineEnabled(env);
   const storage = createObjectStorage();
   const outbox = new PostgresOutboxWriter();
+  const catalog = createPluginCatalog([
+    parserRouterManifest,
+    passageIndexManifest,
+    passagePublishManifest,
+  ]);
   const plugins = createPluginRegistry();
-  const pipeline = createPipelineRuntime({ db, registry: plugins });
+  const pipeline = createPipelineRuntime({ db, catalog });
   const pipelineStarter = enabled ? pipeline.starter : undefined;
   const parseQueue = createParseEnqueuer(db, { storage });
   const documents = createDocumentIngest({
@@ -168,6 +176,7 @@ export function createWorkerComponents(
 
   return {
     handlers,
+    catalog,
     plugins,
     pipelineEnabled: enabled,
     ...(pipelineStarter === undefined ? {} : { pipelineStarter }),

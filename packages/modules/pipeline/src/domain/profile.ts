@@ -1,20 +1,6 @@
-import type { PluginKind } from "@corekg/framework";
+import type { PluginCatalog, PluginKind } from "@corekg/framework";
 
 export type { PluginKind };
-
-export interface ProfilePluginRegistry {
-  get(keyAtVersion: string):
-    | {
-        manifest: {
-          kinds: readonly PluginKind[];
-          supports?: readonly ("text" | "excel")[];
-          configSchema: {
-            safeParse(value: unknown): { success: boolean; error?: { message: string } };
-          };
-        };
-      }
-    | undefined;
-}
 
 export type ContentKind = "text" | "excel";
 
@@ -44,11 +30,11 @@ function invalid(reason: string): Error {
   return new Error(`profile_invalid: ${reason}`);
 }
 
-/** Validates a profile's stages against registered plugin manifests. */
+/** Validates a profile's stages against catalog plugin manifests. */
 export function validateProfileStages(
   stages: StageSpec[],
   contentKind: ContentKind,
-  registry: ProfilePluginRegistry,
+  catalog: PluginCatalog,
 ): void {
   const parsers = stages.filter((stage) => stage.kind === "parser");
   const publishers = stages.filter((stage) => stage.kind === "publisher");
@@ -64,11 +50,10 @@ export function validateProfileStages(
     throw invalid("at most one index stage is allowed");
   }
   for (const stage of stages) {
-    const registered = registry.get(stage.plugin);
-    if (registered === undefined) {
+    const manifest = catalog.get(stage.plugin);
+    if (manifest === undefined) {
       throw invalid(`unknown plugin ${stage.plugin}`);
     }
-    const { manifest } = registered;
     if (!manifest.kinds.includes(stage.kind)) {
       throw invalid(
         `kind mismatch for ${stage.plugin}: expected ${manifest.kinds.join(",")}, got ${stage.kind}`,

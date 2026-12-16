@@ -1,4 +1,4 @@
-import { AppError, createPluginRegistry, type Db, type ModuleDefinition } from "@corekg/framework";
+import { AppError, createPluginCatalog, type Db, type ModuleDefinition } from "@corekg/framework";
 import {
   createContextModule,
   createModelChatPort,
@@ -78,14 +78,14 @@ const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
 
-const pipelineRegistry = createPluginRegistry();
-for (const manifest of [parserRouterManifest, passageIndexManifest, passagePublishManifest]) {
-  // API process only validates profiles; workers own the real handlers.
-  pipelineRegistry.register(manifest, { handle: async () => {} });
-}
+const pipelineCatalog = createPluginCatalog([
+  parserRouterManifest,
+  passageIndexManifest,
+  passagePublishManifest,
+]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
 const pipelineStarter = (db: Db) => {
-  pipelineRuntime.runtime ??= createPipelineRuntime({ db, registry: pipelineRegistry });
+  pipelineRuntime.runtime ??= createPipelineRuntime({ db, catalog: pipelineCatalog });
   return pipelineRuntime.runtime.starter;
 };
 const pipelineOn = pipelineEnabled();
@@ -139,7 +139,7 @@ export const modules: readonly ModuleDefinition[] = [
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
   }),
   createPipelineModule({
-    registry: pipelineRegistry,
+    catalog: pipelineCatalog,
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),

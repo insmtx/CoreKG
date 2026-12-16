@@ -1,4 +1,4 @@
-import type { Db, ModuleDefinition, PluginRegistry } from "@corekg/framework";
+import type { Db, ModuleDefinition, PluginCatalog } from "@corekg/framework";
 import { ProfileService } from "./application/profile-service.js";
 import { RunService } from "./application/run-service.js";
 import { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
@@ -15,7 +15,7 @@ export function pipelineEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 export interface PipelineModuleDeps {
-  registry: PluginRegistry;
+  catalog: PluginCatalog;
   authenticator: ProfileAuthenticator | ((db: Db) => ProfileAuthenticator);
   spaces: ProfileSpaceDirectoryLike | ((db: Db) => ProfileSpaceDirectoryLike);
   authorizer: ProfileAuthorizerLike | ((db: Db) => ProfileAuthorizerLike);
@@ -42,7 +42,7 @@ export function createPipelineModule(deps: PipelineModuleDeps): ModuleDefinition
       const service = new ProfileService({
         db: context.db,
         repository,
-        registry: deps.registry,
+        catalog: deps.catalog,
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);

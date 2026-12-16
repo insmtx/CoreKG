@@ -1,5 +1,5 @@
 import type { Transaction } from "kysely";
-import type { Database, Db, PluginRegistry } from "@corekg/framework";
+import type { Database, Db, PluginCatalog } from "@corekg/framework";
 import type { ContentKind, ProcessingProfile, StageSpec } from "../domain/profile.js";
 import type { PipelineRun, PipelineStep, RunStatus } from "../domain/run.js";
 
@@ -80,7 +80,7 @@ export interface StageConfigResolver {
   resolve(input: {
     profile: ProcessingProfile;
     stage: StageSpec;
-    registry: PluginRegistry;
+    catalog: PluginCatalog;
   }): Promise<Record<string, unknown>> | Record<string, unknown>;
 }
 
@@ -101,5 +101,5 @@ export interface PipelineStartInput {
 export interface PipelineServiceDeps {
   db: Db;
   repository: PipelineRepository;
-  registry: PluginRegistry;
+  catalog: PluginCatalog;
 }
