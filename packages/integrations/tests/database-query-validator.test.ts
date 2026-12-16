@@ -53,6 +53,18 @@ describe("validateDatabaseQuery", () => {
     expect(() => validateDatabaseQuery("insert into orders values (1)", ["orders"])).toThrow(
       /read_only/,
     );
+    expect(() =>
+      validateDatabaseQuery("select * from orders into outfile '/tmp/x'", ["orders"]),
+    ).toThrow(/read_only/);
+    expect(() =>
+      validateDatabaseQuery("select * into new_table from orders", ["orders"]),
+    ).toThrow(/read_only/);
+    expect(() =>
+      validateDatabaseQuery("select * from orders into dumpfile '/tmp/y'", ["orders"]),
+    ).toThrow(/read_only/);
+    expect(() =>
+      validateDatabaseQuery("select * from orders where note = 'into outfile'", ["orders"]),
+    ).not.toThrow();
   });
 
   it("rejects tables outside the whitelist", () => {

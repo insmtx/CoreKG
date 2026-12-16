@@ -18,7 +18,7 @@ const READ_ONLY = (message: string): AppError => new AppError("invalid_argument"
 const INVALID = (): AppError => READ_ONLY("invalid_query");
 
 const FORBIDDEN_WORDS =
-  /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|merge|replace|lock|vacuum|analyze|refresh|set|reset)\b/;
+  /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|merge|replace|lock|vacuum|analyze|refresh|set|reset|into|outfile|dumpfile)\b/;
 const CTE_NAME = /(\bwith|,)\s*([a-z_][a-z0-9_]*)\s+as\s*\(/g;
 const FROM_JOIN = /\b(?:from|join|straight_join)\b/g;
 const WORD = /[a-z_][a-z0-9_]*/y;
@@ -40,7 +40,6 @@ const NON_ALIAS = new Set([
   "having",
   "inner",
   "intersect",
-  "into",
   "join",
   "left",
   "limit",
