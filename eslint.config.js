@@ -60,7 +60,7 @@ export default tseslint.config(
             },
             {
               from: { element: { type: "module-domain" } },
-              allow: { to: { element: { types: ["module-domain", "shared"] } } },
+              allow: { to: { element: { types: ["module-domain", "shared", "framework"] } } },
             },
             {
               from: { element: { type: "module-application" } },

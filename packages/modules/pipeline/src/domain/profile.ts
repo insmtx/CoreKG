@@ -1,10 +1,6 @@
-export type PluginKind =
-  | "source"
-  | "parser"
-  | "transform"
-  | "index"
-  | "publisher"
-  | "capability";
+import type { PluginKind } from "@corekg/framework";
+
+export type { PluginKind };
 
 export interface ProfilePluginRegistry {
   get(keyAtVersion: string):
