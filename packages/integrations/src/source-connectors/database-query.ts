@@ -1,7 +1,9 @@
 // shortcut: 词法级 SQL 校验，不做完整 SQL 解析；需要完整语法覆盖时引入 SQL parser。
-// Remaining lexical limits (fail closed, never bypass the whitelist): `;` and comment
-// markers are rejected even inside string literals, and MySQL-style `\'` escapes are not
-// recognized, so queries using them are rejected rather than under-scanned.
+// 白名单边界 fail-closed：字符串字面量与引号内容不参与关键字/CTE 扫描（双引号段按
+// MySQL 字符串语义视为不透明，仅供表名扫描还原）；FROM 表引用后的未知 token、未闭合
+// 引号或括号、超过 16 层嵌套一律抛 invalid_query，宁可误杀不可放行。
+// 剩余误杀：PG 美元引用字符串（$$…$$）、E''/反斜杠转义、带引号或点号怪癖的引用标识符、
+// hint 词做别名；`;`、`--`、`/*`、`*/` 即使在字符串字面量内也一律拒绝。
 import { AppError } from "@corekg/framework";
 
 export const DEFAULT_READONLY_LIMITS = {
@@ -13,53 +15,66 @@ export const DEFAULT_READONLY_LIMITS = {
 } as const;
 
 const READ_ONLY = (message: string): AppError => new AppError("invalid_argument", 400, message);
+const INVALID = (): AppError => READ_ONLY("invalid_query");
 
 const FORBIDDEN_WORDS =
   /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|merge|replace|lock|vacuum|analyze|refresh|set|reset)\b/;
 const CTE_NAME = /(\bwith|,)\s*([a-z_][a-z0-9_]*)\s+as\s*\(/g;
-const FROM_JOIN = /\b(?:from|join)\b/g;
+const FROM_JOIN = /\b(?:from|join|straight_join)\b/g;
 const WORD = /[a-z_][a-z0-9_]*/y;
-const TABLE_TOKEN =
-  /(?:"[^"]*"|`[^`]+`|[a-z_][a-z0-9_]*)(?:\.(?:"[^"]*"|`[^`]+`|[a-z_][a-z0-9_]*))?/y;
-/** Words that can never be a table alias, so scanning the FROM list stops there. */
+const IDENT_PART = '(?:"[^"]*"|`[^`]+`|[a-z_][a-z0-9_]*)';
+const TABLE_TOKEN = new RegExp(`${IDENT_PART}(?:\\.${IDENT_PART}){0,2}`, "y");
+const MAX_REF_DEPTH = 16;
+
+/** Words after a table ref that end the FROM list; the global scan keeps checking. */
 const NON_ALIAS = new Set([
-  "and",
   "all",
+  "and",
+  "cross",
   "except",
   "fetch",
   "for",
+  "from",
   "full",
   "group",
   "having",
   "inner",
   "intersect",
+  "into",
   "join",
   "left",
+  "limit",
   "natural",
   "not",
+  "offset",
   "on",
-  "or",
   "order",
+  "or",
   "returning",
   "right",
   "select",
   "semi",
+  "straight_join",
   "tablesample",
   "union",
   "using",
   "values",
   "where",
   "window",
+  "with",
 ]);
+
+/** MySQL index/partition hints: consume words up to the parenthesized list. */
+const HINT_WORDS = new Set(["use", "force", "ignore", "partition"]);
 
 /** Rejects anything that is not a single readonly SELECT over whitelisted tables. */
 export function validateDatabaseQuery(sql: string, allowedTables: readonly string[]): void {
   if (typeof sql !== "string") {
-    throw READ_ONLY("invalid_query");
+    throw INVALID();
   }
   const trimmed = sql.trim();
   if (trimmed === "" || Buffer.byteLength(trimmed) > DEFAULT_READONLY_LIMITS.maxSqlBytes) {
-    throw READ_ONLY("invalid_query");
+    throw INVALID();
   }
   if (
     trimmed.includes(";") ||
@@ -69,105 +84,178 @@ export function validateDatabaseQuery(sql: string, allowedTables: readonly strin
   ) {
     throw READ_ONLY("read_only_statement");
   }
-  // Literals are opaque values: strip them before keyword/CTE/table scanning.
-  const lowered = stripLiterals(trimmed).toLowerCase();
-  if (!/^(select|with)\b/.test(lowered)) {
+  // Quoted segments never act as code: keyword/CTE scanning uses the fully opaque
+  // form; table scanning uses the form that restores "quoted"/`quoted` identifiers.
+  const lowered = stripQuoted(trimmed, false).toLowerCase();
+  const opaque = stripQuoted(trimmed, true).toLowerCase();
+  if (!/^(select|with)\b/.test(opaque)) {
     throw READ_ONLY("read_only_statement");
   }
-  if (FORBIDDEN_WORDS.test(lowered)) {
+  if (FORBIDDEN_WORDS.test(opaque)) {
     throw READ_ONLY("read_only_statement");
   }
   const allowed = new Set(allowedTables.map((name) => name.toLowerCase()));
-  for (const match of lowered.matchAll(CTE_NAME)) {
+  for (const match of opaque.matchAll(CTE_NAME)) {
     allowed.add(match[2] as string);
   }
   for (const match of lowered.matchAll(FROM_JOIN)) {
-    parseTableList(lowered, (match.index ?? 0) + match[0].length, allowed);
+    parseTableList(lowered, (match.index ?? 0) + match[0].length, allowed, 0);
   }
 }
 
-function stripLiterals(sql: string): string {
+/** `'literal'` always becomes a space; when opaque, `"x"`/`` `x` `` too. */
+function stripQuoted(sql: string, opaque: boolean): string {
   let out = "";
   let i = 0;
-  for (;;) {
-    const quote = sql.indexOf("'", i);
-    if (quote === -1) {
-      return out + sql.slice(i);
+  while (i < sql.length) {
+    const quote = sql[i];
+    if (quote === "'" || quote === '"' || quote === "`") {
+      const end = closingQuote(sql, i, quote);
+      out += quote === "'" || opaque ? " " : sql.slice(i, end);
+      i = end;
+    } else {
+      out += quote;
+      i += 1;
     }
-    out += sql.slice(i, quote);
-    let j = quote + 1;
-    for (;;) {
-      if (j >= sql.length) {
-        throw READ_ONLY("invalid_query");
-      }
-      if (sql[j] !== "'") {
-        j += 1;
-      } else if (sql[j + 1] === "'") {
+  }
+  return out;
+}
+
+/** Index just past the closing quote; doubled quotes are content, unterminated fails. */
+function closingQuote(sql: string, start: number, quote: string): number {
+  let j = start + 1;
+  for (;;) {
+    if (j >= sql.length) {
+      throw INVALID();
+    }
+    if (sql[j] === quote) {
+      if (sql[j + 1] === quote) {
         j += 2;
-      } else {
-        j += 1;
-        break;
+        continue;
       }
+      return j + 1;
     }
-    out += " ";
-    i = j;
+    j += 1;
   }
 }
 
-function parseTableList(text: string, start: number, allowed: ReadonlySet<string>): void {
-  let i = parseTableRef(text, start, allowed);
+/** Walks one FROM list: comma-separated refs with aliases/hints; unknown tokens fail. */
+function parseTableList(
+  text: string,
+  start: number,
+  allowed: ReadonlySet<string>,
+  depth: number,
+): void {
+  let i = parseTableRef(text, start, allowed, depth);
+  let aliasSeen = false;
   for (;;) {
-    const comma = skipSpace(text, i);
-    if (text[comma] !== ",") {
+    const j = skipSpace(text, i);
+    if (j >= text.length) {
       return;
     }
-    const next = parseTableRef(text, comma + 1, allowed);
-    if (next <= comma) {
+    if (text[j] === ",") {
+      i = parseTableRef(text, j + 1, allowed, depth);
+      aliasSeen = false;
+      continue;
+    }
+    if (text[j] === "(") {
+      throw INVALID(); // function table after FROM, or malformed list
+    }
+    if (text[j] === ")") {
+      return; // inner ref of a parenthesized group; parseGroup validated the head
+    }
+    const word = wordAt(text, j);
+    if (word === null) {
+      throw INVALID(); // digits, operators, stray punctuation: fail closed
+    }
+    if (HINT_WORDS.has(word.word)) {
+      i = skipHint(text, j, word.word);
+      continue;
+    }
+    if (word.word === "as") {
+      const alias = wordAt(text, skipSpace(text, word.end));
+      if (alias === null) {
+        throw INVALID();
+      }
+      i = alias.end;
+      aliasSeen = true;
+      continue;
+    }
+    if (NON_ALIAS.has(word.word)) {
       return;
     }
-    i = next;
+    if (aliasSeen) {
+      throw INVALID(); // two bare words after one ref cannot both be aliases
+    }
+    aliasSeen = true;
+    i = word.end;
   }
 }
 
-/** Consumes one table reference (name, group or subquery) plus its alias. */
+/** Consumes one table reference (name, group or subquery), returns the end index. */
 function parseTableRef(
   text: string,
   index: number,
   allowed: ReadonlySet<string>,
+  depth: number,
 ): number {
   const i = skipSpace(text, index);
   if (text[i] === "(") {
-    const end = matchingParen(text, i);
-    const inner = text.slice(i + 1, end === -1 ? text.length : end).trim();
-    // Subqueries are covered by the global from|join scan of their own text;
-    // anything else in parens is a table reference or join group: scan its head.
-    if (!/^(select|with)\b/.test(inner)) {
-      parseTableList(inner, 0, allowed);
-    }
-    return end === -1 ? text.length : end + 1;
+    return parseGroup(text, i, allowed, depth);
   }
   TABLE_TOKEN.lastIndex = i;
   const token = TABLE_TOKEN.exec(text);
   if (token === null) {
-    return i;
+    throw INVALID();
+  }
+  const afterToken = skipSpace(text, i + token[0].length);
+  if (token[0] === "lateral" && text[afterToken] === "(") {
+    return parseGroup(text, afterToken, allowed, depth);
   }
   const table = lastSegment(token[0]);
-  if (table !== "" && !allowed.has(table)) {
+  if (!allowed.has(table)) {
     throw READ_ONLY("table_not_allowed");
   }
-  let next = i + token[0].length;
-  const after = wordAt(text, skipSpace(text, next));
-  if (after !== null) {
-    if (after.word === "as") {
-      const alias = wordAt(text, skipSpace(text, after.end));
-      if (alias !== null) {
-        next = alias.end;
-      }
-    } else if (!NON_ALIAS.has(after.word)) {
-      next = after.end;
-    }
+  return i + token[0].length;
+}
+
+function parseGroup(
+  text: string,
+  start: number,
+  allowed: ReadonlySet<string>,
+  depth: number,
+): number {
+  if (depth >= MAX_REF_DEPTH) {
+    throw INVALID();
   }
-  return next;
+  const end = matchingParen(text, start);
+  if (end === -1) {
+    throw INVALID();
+  }
+  const inner = text.slice(start + 1, end).trim();
+  // Subqueries/values are covered by the global from|join scan of their own text;
+  // anything else in parens is a table reference or join group: scan its head.
+  if (!/^(select|with|values)\b/.test(inner)) {
+    parseTableList(inner, 0, allowed, depth + 1);
+  }
+  return end + 1;
+}
+
+/** `use index for group (x)` style hint: consume words, skip one parenthesized list. */
+function skipHint(text: string, start: number, word: string): number {
+  let k = skipSpace(text, start + word.length);
+  while (text[k] !== "(") {
+    const part = wordAt(text, k);
+    if (part === null) {
+      throw INVALID();
+    }
+    k = skipSpace(text, part.end);
+  }
+  const end = matchingParen(text, k);
+  if (end === -1) {
+    throw INVALID();
+  }
+  return end + 1;
 }
 
 function matchingParen(text: string, start: number): number {

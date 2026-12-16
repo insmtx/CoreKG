@@ -1,3 +1,4 @@
+import { AppError } from "@corekg/framework";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_READONLY_LIMITS,
@@ -113,6 +114,68 @@ describe("validateDatabaseQuery", () => {
     expect(() =>
       validateDatabaseQuery("select * from (select * from secret_table) x", ["orders"]),
     ).toThrow(/table_not_allowed/);
+  });
+
+  it("rejects MySQL join/hint constructs that would hide extra tables", () => {
+    expect(() =>
+      validateDatabaseQuery("select * from orders straight_join secret_table", ["orders"]),
+    ).toThrow(/table_not_allowed/);
+    expect(() =>
+      validateDatabaseQuery("select * from orders use index (i), secret_table", ["orders"]),
+    ).toThrow(/table_not_allowed/);
+    expect(() =>
+      validateDatabaseQuery("select * from orders partition (p1), secret_table", ["orders"]),
+    ).toThrow(/table_not_allowed/);
+    expect(() =>
+      validateDatabaseQuery("select * from orders ignore index for order (i), secret_table", [
+        "orders",
+      ]),
+    ).toThrow(/table_not_allowed/);
+  });
+
+  it("accepts legitimate aliases, hints, joins and mixed comma lists", () => {
+    expect(() =>
+      validateDatabaseQuery("select * from orders o use index (i), users u", ["orders", "users"]),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery(
+        "select * from orders partition (p1) o join users u on u.id = o.id",
+        ["orders", "users"],
+      ),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery(
+        "select * from orders straight_join users on users.id = orders.id",
+        ["orders", "users"],
+      ),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("select * from orders as o, orders b where o.id = b.id", ["orders"]),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("select * from orders o where o.a = 1 order by 1 limit 10", [
+        "orders",
+      ]),
+    ).not.toThrow();
+  });
+
+  it("parses quoted identifiers with apostrophes and 3-part names", () => {
+    expect(() =>
+      validateDatabaseQuery("select * from orders where \"it's\" = 1", ["orders"]),
+    ).not.toThrow();
+    expect(() => validateDatabaseQuery("select * from db.public.orders", ["orders"])).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("select * from db.orders.secret_table", ["orders"]),
+    ).toThrow(/table_not_allowed/);
+  });
+
+  it("fails cheaply on absurd nesting instead of overflowing", () => {
+    const deep = `select * from ${"(".repeat(5000)}orders${")".repeat(5000)}`;
+    const run = () => validateDatabaseQuery(deep, ["orders"]);
+    expect(run).toThrow(/invalid_query/);
+    expect(run).toThrow(AppError);
+    const unclosed = `select * from ${"(".repeat(5000)}orders`;
+    expect(() => validateDatabaseQuery(unclosed, ["orders"])).toThrow(/invalid_query/);
   });
 
   it("rejects malformed queries", () => {
