@@ -24,6 +24,7 @@ import {
   passageIndexManifest,
   passagePublishManifest,
 } from "@corekg/passage";
+import { createPluginModule } from "@corekg/plugin";
 import { createRetrievalModule } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
 import {
@@ -139,6 +140,12 @@ export const modules: readonly ModuleDefinition[] = [
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
   }),
   createPipelineModule({
+    catalog: pipelineCatalog,
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+  }),
+  createPluginModule({
     catalog: pipelineCatalog,
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),

@@ -16,6 +16,7 @@
     "@corekg/integrations": "workspace:*",
     "@corekg/model-gateway": "workspace:*",
     "@corekg/permission": "workspace:*",
+    "@corekg/plugin": "workspace:*",
     "@corekg/semantic": "workspace:*",
     "@corekg/tenancy": "workspace:*"
   },

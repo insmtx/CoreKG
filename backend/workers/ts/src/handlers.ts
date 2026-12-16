@@ -6,9 +6,11 @@ import {
   createPluginRegistry,
   type Db,
   type JobHandler,
+  type NamespacePluginGate,
   type PluginCatalog,
   type PluginRegistry,
 } from "@corekg/framework";
+import { createNamespacePluginGate } from "@corekg/plugin";
 import { createDocumentIngest } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
 import {
@@ -57,6 +59,8 @@ export interface WorkerComponents {
   handlers: Record<string, JobHandler>;
   catalog: PluginCatalog;
   plugins: PluginRegistry;
+  /** Per-namespace plugin enable/disable checks for job handlers. */
+  gate: NamespacePluginGate;
   pipelineEnabled: boolean;
   /** Present only when pipeline mode is on and document ingest uses it. */
   pipelineStarter?: PipelineStarter;
@@ -80,6 +84,7 @@ export function createWorkerComponents(
     passagePublishManifest,
   ]);
   const plugins = createPluginRegistry();
+  const gate = createNamespacePluginGate({ db, catalog });
   const pipeline = createPipelineRuntime({ db, catalog });
   const pipelineStarter = enabled ? pipeline.starter : undefined;
   const parseQueue = createParseEnqueuer(db, { storage });
@@ -178,6 +183,7 @@ export function createWorkerComponents(
     handlers,
     catalog,
     plugins,
+    gate,
     pipelineEnabled: enabled,
     ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
     registerConsumers(registry) {

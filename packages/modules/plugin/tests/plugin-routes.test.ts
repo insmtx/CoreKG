@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { AppError, createPluginCatalog, createServer, type Db } from "@corekg/framework";
+import { NamespacePluginService } from "../src/application/plugin-service.js";
+import type { NamespacePluginRepository, Trx } from "../src/application/ports.js";
+import { registerPluginRoutes } from "../src/interfaces/plugin.routes.js";
+import type { NamespacePluginRecord } from "../src/domain/namespace-plugin.js";
+
+const catalog = createPluginCatalog([
+  {
+    key: "document.tags",
+    version: "1.0.0",
+    kinds: ["capability"],
+    configSchema: z.strictObject({ limit: z.number().int().positive().optional() }),
+    inputs: [],
+    outputs: [],
+    resourceTypes: ["tag_group", "tag"],
+    ui: { entry: "tags", settingsPage: "tags-settings" },
+    defaultEnabled: true,
+  },
+]);
+
+interface Harness {
+  rows: Map<string, NamespacePluginRecord>;
+  events: { event_type: string; payload: Record<string, unknown> }[];
+  app: ReturnType<typeof createServer>;
+}
+
+function harness(options: { deny?: boolean } = {}): Harness {
+  const rows = new Map<string, NamespacePluginRecord>();
+  const events: Harness["events"] = [];
+  const repository: NamespacePluginRepository = {
+    listActive: async ({ orgId, namespaceId }) =>
+      [...rows.values()].filter((r) => r.orgId === orgId && r.namespaceId === namespaceId),
+    findActive: async ({ orgId, namespaceId, pluginKey }) =>
+      rows.get(`${orgId}:${namespaceId}:${pluginKey}`),
+    upsert: async (_trx: Trx, input) => {
+      const record: NamespacePluginRecord = {
+        id: rows.size + 1,
+        status: "active",
+        publicId: input.publicId,
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        pluginKey: input.pluginKey,
+        pluginVersion: input.pluginVersion,
+        enabled: input.enabled,
+        config: input.config,
+        configHash: input.configHash,
+      };
+      rows.set(`${record.orgId}:${record.namespaceId}:${record.pluginKey}`, record);
+      return record;
+    },
+  };
+  const db = {
+    transaction: () => ({
+      execute: async <T>(fn: (trx: Trx) => Promise<T>) => fn({} as unknown as Trx),
+    }),
+  } as unknown as Db;
+  const service = new NamespacePluginService({
+    db,
+    repository,
+    catalog,
+    outbox: {
+      append: async (_trx, event) => {
+        events.push(event as unknown as Harness["events"][number]);
+      },
+    },
+  });
+  const app = createServer({
+    service: "plugin-routes-test",
+    host: "127.0.0.1",
+    port: 0,
+    env: "test",
+    logLevel: "silent",
+  });
+  registerPluginRoutes(app, {
+    service,
+    authenticator: {
+      authenticate: async (request) => {
+        if (request.headers.authorization !== "Bearer tok") {
+          throw new AppError("unauthenticated", 401, "unauthenticated");
+        }
+      },
+      principalOf: () => ({ kind: "user", userId: 7, orgId: 1 }),
+    },
+    spaces: {
+      resolve: async (_orgId, publicIds) => (publicIds[0] === "sp1" ? [2] : []),
+    },
+    authorizer: {
+      require: async () => {
+        if (options.deny === true) {
+          throw new AppError("forbidden", 403, "forbidden");
+        }
+      },
+    },
+  });
+  return { rows, events, app };
+}
+
+describe("plugin routes", () => {
+  it("rejects unauthenticated requests with 401", async () => {
+    const { app } = harness();
+    const response = await app.inject({ method: "GET", url: "/v3/namespaces/sp1/plugins" });
+    expect(response.statusCode).toBe(401);
+    await app.close();
+  });
+
+  it("rejects unauthorized callers with 403", async () => {
+    const { app } = harness({ deny: true });
+    const response = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/sp1/plugins",
+      headers: { authorization: "Bearer tok" },
+    });
+    expect(response.statusCode).toBe(403);
+    await app.close();
+  });
+
+  it("returns 404 for an unknown namespace public id", async () => {
+    const { app } = harness();
+    const response = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/nope/plugins",
+      headers: { authorization: "Bearer tok" },
+    });
+    expect(response.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("maps manifest fields onto the list response", async () => {
+    const { app } = harness();
+    const response = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/sp1/plugins",
+      headers: { authorization: "Bearer tok" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().items[0]).toEqual({
+      key: "document.tags",
+      name: "document.tags",
+      version: "1.0.0",
+      kinds: ["capability"],
+      enabled: true,
+      default_enabled: true,
+      config: {},
+      resource_types: ["tag_group", "tag"],
+      ui: { entry: "tags", settings_page: "tags-settings" },
+    });
+    await app.close();
+  });
+
+  it("rejects an empty update body with 400 and toggles on valid body", async () => {
+    const { rows, events, app } = harness();
+    const empty = await app.inject({
+      method: "PUT",
+      url: "/v3/namespaces/sp1/plugins/document.tags",
+      headers: { authorization: "Bearer tok" },
+    });
+    expect(empty.statusCode).toBe(400);
+
+    const updated = await app.inject({
+      method: "PUT",
+      url: "/v3/namespaces/sp1/plugins/document.tags",
+      headers: { authorization: "Bearer tok" },
+      payload: { enabled: false },
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json()).toMatchObject({ key: "document.tags", enabled: false });
+    expect(rows.size).toBe(1);
+    expect(events.map((event) => event.event_type)).toEqual(["namespace.plugin.disabled"]);
+
+    const missing = await app.inject({
+      method: "PUT",
+      url: "/v3/namespaces/sp1/plugins/unknown.key",
+      headers: { authorization: "Bearer tok" },
+      payload: { enabled: false },
+    });
+    expect(missing.statusCode).toBe(404);
+    await app.close();
+  });
+});
