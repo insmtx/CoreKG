@@ -163,6 +163,13 @@ const NamespaceCapabilities = withSuspense(
     })),
   ),
 )
+const NamespaceDatabase = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/DatabaseConnectionsPage').then((module) => ({
+      default: module.DatabaseConnectionsPage,
+    })),
+  ),
+)
 const NamespaceSettings = withSuspense(
   lazy(() =>
     import('@/v3/pages/namespace/NamespacePages').then((module) => ({
@@ -321,6 +328,7 @@ export const routeObjects: RouteObject[] = [
                 { path: 'docs', element: <NamespaceDocs /> },
                 { path: 'workflows', element: <NamespaceWorkflows /> },
                 { path: 'capabilities', element: <NamespaceCapabilities /> },
+                { path: 'database', element: <NamespaceDatabase /> },
                 { path: 'settings', element: <NamespaceSettings /> },
               ],
             },
