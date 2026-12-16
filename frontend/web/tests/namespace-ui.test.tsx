@@ -329,11 +329,45 @@ describe('namespace UI', () => {
     expect(container.querySelector('a[href="/settings/industry-term"]')).toBeNull()
   })
 
-  it('shows namespace settings entries to namespace admins', async () => {
+  it('removes tag and lexicon entries from the settings sidebar for admins', async () => {
     setupNamespace([{ id: 'ns_1', name: '一', is_admin: true }])
     const container = await render(createElement(SettingsSidebar), '/settings/tag')
-    expect(container.querySelector('a[href="/settings/tag-group"]')).not.toBeNull()
-    expect(container.querySelector('a[href="/settings/tag"]')).not.toBeNull()
+    expect(container.querySelector('a[href="/settings/tag-group"]')).toBeNull()
+    expect(container.querySelector('a[href="/settings/tag"]')).toBeNull()
+    expect(container.querySelector('a[href="/settings/synonym"]')).toBeNull()
+    expect(container.querySelector('a[href="/settings/industry-term"]')).toBeNull()
+  })
+
+  it('shows the empty state when the namespace has no plugins', async () => {
+    setupNamespace([{ id: 'ns_1', name: '一', is_admin: true }])
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/namespaces/ns_1/plugins',
+        body: { items: [] },
+      },
+    ])
+    const { NamespaceCapabilitiesPage } = await import(
+      '../src/v3/pages/namespace/NamespacePages'
+    )
+    const { Routes, Route } = await import('react-router-dom')
+    const container = await render(
+      createElement(
+        Routes,
+        null,
+        createElement(Route, {
+          path: '/namespaces/:id/capabilities',
+          element: createElement(NamespaceCapabilitiesPage),
+        }),
+      ),
+      '/namespaces/ns_1/capabilities',
+    )
+    for (let index = 0; index < 8; index += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+    }
+    expect(container.textContent).toContain('暂无能力插件')
   })
 
   it('denies direct legacy tag settings routes to ordinary members', async () => {

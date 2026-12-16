@@ -19,12 +19,13 @@ import {
   Popconfirm,
   Select,
   Space,
+  Switch,
   Table,
   Tag,
   Typography,
 } from 'antd'
 import type { TableProps } from 'antd'
-import type { NamespaceResponse } from '@corekg/contracts'
+import type { NamespacePluginResponse, NamespaceResponse } from '@corekg/contracts'
 import { PageState } from '../../components/PageState'
 import { color, fontSize, space } from '../../design/tokens'
 import { useNamespaceStore } from '../../namespace/store'
@@ -38,6 +39,10 @@ import {
   type NamespaceDocumentNode,
   type NamespaceSourceRow,
 } from '@/api/v3/domains/namespaces'
+import {
+  listNamespacePlugins,
+  updateNamespacePlugin,
+} from '@/api/v3/domains/plugins'
 import { HttpError } from '@/api/v3/client'
 
 type Failure = { kind: 'forbidden' } | { kind: 'error'; message: string }
@@ -262,6 +267,25 @@ export function NamespaceLayout() {
     return rest === '' ? '/overview' : rest
   }, [id, location.pathname])
 
+  const [workflowHidden, setWorkflowHidden] = useState(false)
+  useEffect(() => {
+    if (id === '') return
+    let cancelled = false
+    setWorkflowHidden(false)
+    listNamespacePlugins(id)
+      .then((body) => {
+        const workflow = body.items.find((item) => item.key === 'processing.workflow')
+        if (!cancelled) setWorkflowHidden(workflow?.enabled === false)
+      })
+      .catch(() => {
+        // 后备加载失败时不隐藏入口，避免误伤
+        if (!cancelled) setWorkflowHidden(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
   if (loading) {
     return (
       <Shell>
@@ -324,7 +348,9 @@ export function NamespaceLayout() {
         </div>
       </div>
       <nav aria-label="命名空间导航" className="v3-tabs">
-        {SECTIONS.map(([segment, label]) => (
+        {SECTIONS.filter(
+          ([segment]) => !(segment === 'workflows' && workflowHidden),
+        ).map(([segment, label]) => (
           <NavLink
             key={segment}
             to={`/namespaces/${encodeURIComponent(namespace.id)}/${segment}`}
@@ -490,25 +516,139 @@ export function NamespaceWorkflowsPage() {
   return <PageState kind="empty" title="还没有工作流" />
 }
 
+/** ui.entry 到前端路由的映射；未识别的 entry 不渲染链接。 */
+const ENTRY_LINKS: Record<string, { label: string; path: (id: string) => string }> = {
+  tags: { label: '标签分类管理', path: () => '/settings/tag-group' },
+  lexicon: { label: '同义词管理', path: () => '/settings/synonym' },
+  qa: { label: '问答知识', path: (id) => `/namespaces/${encodeURIComponent(id)}/docs` },
+  excel: { label: 'Excel 数据', path: (id) => `/namespaces/${encodeURIComponent(id)}/docs` },
+  graph: { label: '语义图谱', path: () => '/graphs' },
+  workflows: {
+    label: '工作流',
+    path: (id) => `/namespaces/${encodeURIComponent(id)}/workflows`,
+  },
+  database: {
+    label: '数据源管理',
+    path: (id) => `/namespaces/${encodeURIComponent(id)}/database`,
+  },
+}
+
 export function NamespaceCapabilitiesPage() {
-  const { namespace } = useActiveNamespace()
+  const { id, namespace } = useActiveNamespace()
+  const { message } = App.useApp()
+  const [plugins, setPlugins] = useState<NamespacePluginResponse[]>([])
+  const [loading, setLoading] = useState(true)
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const [savingKey, setSavingKey] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    if (id === '') return
+    setLoading(true)
+    setFailure(null)
+    try {
+      const body = await listNamespacePlugins(id)
+      setPlugins(body.items)
+    } catch (caught) {
+      setFailure(classify(caught, '加载能力插件失败'))
+    } finally {
+      setLoading(false)
+    }
+  }, [id])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  async function toggle(target: NamespacePluginResponse, enabled: boolean) {
+    setSavingKey(target.key)
+    try {
+      const updated = await updateNamespacePlugin(id, target.key, { enabled })
+      setPlugins((prev) => prev.map((item) => (item.key === updated.key ? updated : item)))
+    } catch (caught) {
+      message.error(caught instanceof Error ? caught.message : '更新插件失败，请重试')
+    } finally {
+      setSavingKey(null)
+    }
+  }
+
   if (namespace === undefined) {
     return <PageState kind="forbidden" message="命名空间不存在或你没有访问权限" />
   }
-  if (!namespace.is_admin) {
-    return <PageState kind="forbidden" message="仅命名空间管理员可以管理能力配置" />
+  if (failure?.kind === 'forbidden') {
+    return <PageState kind="forbidden" message="无权查看能力配置" />
   }
+  if (failure?.kind === 'error') {
+    return <PageState kind="error" message={failure.message} onRetry={() => void refresh()} />
+  }
+  if (loading) return <PageState kind="loading" />
+  if (plugins.length === 0) {
+    return <PageState kind="empty" title="该命名空间暂无能力插件" />
+  }
+
+  const isAdmin = namespace.is_admin
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: space.lg }}>
       <Typography.Text style={{ color: color.textSecondary }}>
-        标签与词表配置按当前命名空间隔离管理。
+        能力插件按命名空间启停；停用后对应写入口关闭，已有数据保持只读。
       </Typography.Text>
-      <Space wrap>
-        <Link to="/settings/tag-group">标签分类管理</Link>
-        <Link to="/settings/tag">标签管理</Link>
-        <Link to="/settings/synonym">同义词管理</Link>
-        <Link to="/settings/industry-term">行业名词管理</Link>
-      </Space>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))',
+          gap: space.lg,
+        }}
+      >
+        {plugins.map((plugin) => {
+          const entry =
+            plugin.ui?.entry === undefined ? undefined : ENTRY_LINKS[plugin.ui.entry]
+          return (
+            <Card
+              key={plugin.key}
+              size="small"
+              title={plugin.key}
+              extra={
+                isAdmin ? (
+                  <Switch
+                    size="small"
+                    checked={plugin.enabled}
+                    loading={savingKey === plugin.key}
+                    aria-label={`切换 ${plugin.key}`}
+                    onChange={(next) => void toggle(plugin, next)}
+                  />
+                ) : (
+                  <Tag color={plugin.enabled ? 'green' : 'default'}>
+                    {plugin.enabled ? '已启用' : '已停用'}
+                  </Tag>
+                )
+              }
+            >
+              <Typography.Text style={{ color: color.textTertiary, fontSize: fontSize.small }}>
+                版本 {plugin.version}
+              </Typography.Text>
+              <div
+                style={{
+                  marginTop: space.sm,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  gap: space.xs,
+                }}
+              >
+                {plugin.enabled && entry !== undefined && (
+                  <Link to={entry.path(id)}>{entry.label}</Link>
+                )}
+                {!plugin.enabled && (
+                  <Typography.Text
+                    style={{ color: color.textTertiary, fontSize: fontSize.small }}
+                  >
+                    已停用（数据只读）
+                  </Typography.Text>
+                )}
+              </div>
+            </Card>
+          )
+        })}
+      </div>
     </div>
   )
 }
