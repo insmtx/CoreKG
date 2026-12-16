@@ -1,4 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { AclAction } from "@corekg/shared";
 import type { GraphOntologyService } from "../application/graph-ontology-service.js";
 import type { GraphService } from "../application/graph-service.js";
@@ -42,10 +47,13 @@ export interface GraphRouteDeps {
   authorizer: Authorizer;
   namespaceDirectory: NamespaceDirectory;
   readableNamespaces: ReadableNamespaces;
+  /** Capability gate for every graph write; reads stay open. */
+  gate?: NamespacePluginGate;
 }
 
 export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
+  const gate = deps.gate ?? allowAllPluginGate;
 
   const authorize = async (
     request: Parameters<typeof principalOf>[0],
@@ -59,6 +67,9 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       resourceId: graph.namespaceId,
       namespaceId: graph.namespaceId,
     });
+    if (action !== "read") {
+      await gate.requireEnabled(graph.namespaceId, "semantic.graph");
+    }
   };
 
   const loadGraph = async (
@@ -74,8 +85,23 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
   app.post("/v3/graphs", { preHandler: authenticate }, async (request) => {
     const body = parseBody(createGraphBody, request.body);
     const caller = principalOf(request);
+    const namespaceId = await resolveNamespace(
+      deps.namespaceDirectory,
+      caller.orgId,
+      body.namespace_id,
+    );
+    await deps.authorizer.require({
+      principal: caller,
+      action: "write",
+      resourceType: "space",
+      resourceId: namespaceId,
+      namespaceId,
+    });
+    await gate.requireEnabled(namespaceId, "semantic.graph");
     const graph = await deps.graphs.create({
       orgId: caller.orgId,
+      namespaceId,
+      namespacePublicId: body.namespace_id,
       name: body.name,
       description: body.description ?? "",
       createdBy: caller.userId,

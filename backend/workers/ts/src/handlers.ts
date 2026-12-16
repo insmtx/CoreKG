@@ -52,7 +52,11 @@ import {
   passagePublishManifest,
   registerPassageConsumers,
 } from "@corekg/passage";
-import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
+import {
+  createGraphDirectory,
+  createOntologyReader,
+  semanticGraphManifest,
+} from "@corekg/semantic";
 import { createSourceSyncService, sourceManifests, SYNC_JOB_TYPE } from "@corekg/source";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
@@ -88,6 +92,7 @@ export function createWorkerComponents(
     ...sourceManifests,
     ...documentManifests,
     retrievalLexiconManifest,
+    semanticGraphManifest,
   ]);
   const plugins = createPluginRegistry();
   const gate = createNamespacePluginGate({ db, catalog });
@@ -199,7 +204,7 @@ export function createWorkerComponents(
         service: passage.service,
         pipelineEnabled: enabled,
       });
-      registerExtractionConsumers(registry, { trigger: extractionService });
+      registerExtractionConsumers(registry, { trigger: extractionService, gate });
       if (!enabled) {
         return;
       }

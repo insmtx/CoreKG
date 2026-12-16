@@ -1,4 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { EntityService } from "../application/entity-service.js";
 import type { EventService } from "../application/event-service.js";
 import {
@@ -23,9 +28,11 @@ export interface EventRouteDeps {
   authenticator: Authenticator;
   authorizer: Authorizer;
   namespaceDirectory: NamespaceDirectory;
+  gate?: NamespacePluginGate;
 }
 
 export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void {
+  const gate = deps.gate ?? allowAllPluginGate;
   app.post("/v3/events", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const body = parseBody(createEventBody, request.body);
     const caller = deps.authenticator.principalOf(request);
@@ -35,6 +42,7 @@ export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void 
       bodyNamespaceId(body),
     );
     await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+    await gate.requireEnabled(namespaceId, "semantic.graph");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const event = await deps.events.create({
       orgId: caller.orgId,

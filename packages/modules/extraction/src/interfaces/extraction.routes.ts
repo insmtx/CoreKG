@@ -1,4 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { AclAction, ResourceType } from "@corekg/shared";
 import type { FastifyRequest } from "fastify";
 import type { ExtractionService } from "../application/extraction-service.js";
@@ -35,12 +40,14 @@ export interface ExtractionRouteDeps {
   directory: GraphDirectory;
   authenticator: ExtractionAuthenticator;
   authorizer: ExtractionAuthorizer;
+  gate?: NamespacePluginGate;
 }
 
 export function registerExtractionRoutes(app: AppServer, deps: ExtractionRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
+  const gate = deps.gate ?? allowAllPluginGate;
 
-  const loadGraphNamespace = async (request: FastifyRequest, action: AclAction) => {
+  const loadGraphNamespace = async (request: FastifyRequest, action: AclAction): Promise<number> => {
     const caller = principalOf(request);
     const graph = await deps.directory.find(caller.orgId, pathParam(request.params, "id"));
     if (graph === undefined) {
@@ -51,11 +58,12 @@ export function registerExtractionRoutes(app: AppServer, deps: ExtractionRouteDe
       throw new AppError("internal_error", 500, "graph namespace missing");
     }
     await requireNamespace(deps, caller, namespaceId, action);
-    return graph;
+    return namespaceId;
   };
 
   app.post("/v3/graphs/:id/extractions", { preHandler: authenticate }, async (request) => {
-    await loadGraphNamespace(request, "write");
+    const namespaceId = await loadGraphNamespace(request, "write");
+    await gate.requireEnabled(namespaceId, "semantic.graph");
     const caller = principalOf(request);
     const body = readTriggerBody(request.body);
     const runs = await deps.service.trigger(caller.orgId, pathParam(request.params, "id"), {

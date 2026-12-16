@@ -7,6 +7,8 @@ describe("insgraph assembly", () => {
       "gateway",
       "tenancy",
       "permission",
+      "plugin",
+      "model-gateway",
       "semantic",
       "extraction",
       "curation",

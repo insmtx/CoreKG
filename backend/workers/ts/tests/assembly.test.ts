@@ -24,6 +24,7 @@ describe("worker pipeline assembly", () => {
       "passage.publish",
       "processing.workflow",
       "retrieval.lexicon",
+      "semantic.graph",
       "source.api",
       "source.business_record",
       "source.database",

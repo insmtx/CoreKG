@@ -98,6 +98,16 @@ export class PostgresGraphRepository implements GraphRepository {
     return row === undefined ? undefined : toGraph(row);
   }
 
+  async findByNamespaceId(namespaceId: Id): Promise<KnowledgeGraph | undefined> {
+    const result = await sql<GraphRow>`
+      select ${SELECT} ${FROM}
+      where g.namespace_id = ${namespaceId}
+      limit 1
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toGraph(row);
+  }
+
   async list(input: {
     orgId: Id;
     namespaceIds: Id[];

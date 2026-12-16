@@ -1,9 +1,15 @@
-import { withTransaction, type Db, type ModuleDefinition } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  withTransaction,
+  type Db,
+  type ModuleDefinition,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import { EntityService } from "./application/entity-service.js";
 import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
 import { GraphOntologyService } from "./application/graph-ontology-service.js";
-import type { GraphNamespaceWriter, GraphTransactions } from "./application/graph-ports.js";
+import type { GraphTransactions } from "./application/graph-ports.js";
 import { GraphQueryService } from "./application/graph-query-service.js";
 import { GraphService } from "./application/graph-service.js";
 import { OntologyService } from "./application/ontology-service.js";
@@ -42,11 +48,11 @@ import type {
 export interface SemanticModuleDeps {
   authenticator: (db: Db) => Authenticator;
   namespaceDirectory: (db: Db) => NamespaceDirectory;
-  /** Writes graph namespaces through tenancy; only used inside a graph transaction. */
-  graphNamespaces: (db: Db) => GraphNamespaceWriter;
   authorizer: (db: Db) => Authorizer;
   readableNamespaces: (db: Db) => ReadableNamespaces;
   gateway: () => RecognitionGateway;
+  /** Capability gate for semantic writes; defaults to allow-all. */
+  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
 }
 
 /**
@@ -62,6 +68,12 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         return;
       }
       const db = context.db;
+      const gate =
+        deps.gate === undefined
+          ? allowAllPluginGate
+          : typeof deps.gate === "function"
+            ? deps.gate(db)
+            : deps.gate;
       const ontology = new OntologyService(new PostgresOntologyRepository(db));
       const entityRepository = new PostgresEntityRepository(db);
       const entities = new EntityService(entityRepository, ontology);
@@ -76,6 +88,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authorizer,
         namespaceDirectory,
+        gate,
       };
       const graphRepository = new PostgresGraphRepository(db);
       const graphTransactions: GraphTransactions = {
@@ -83,7 +96,6 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           withTransaction(db, (trx) =>
             fn({
               graphs: new PostgresGraphRepository(trx),
-              namespaces: deps.graphNamespaces(trx),
               ontologies: new PostgresOntologyRepository(trx),
             }),
           ),
@@ -98,6 +110,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authorizer,
         namespaceDirectory,
         readableNamespaces: deps.readableNamespaces(db),
+        gate,
       });
       registerGraphQueryRoutes(app, {
         graphs: new GraphService(graphRepository, graphTransactions),
@@ -105,8 +118,8 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authorizer,
       });
-      registerRecognitionRoutes(app, { recognitions, authenticator });
-      registerEntityRoutes(app, { entities, authenticator, authorizer, namespaceDirectory });
+      registerRecognitionRoutes(app, { recognitions, authenticator, namespaceDirectory, gate });
+      registerEntityRoutes(app, { entities, authenticator, authorizer, namespaceDirectory, gate });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {
         facts: new FactService(new PostgresFactRepository(db), entityRepository),
@@ -114,6 +127,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authorizer,
         namespaceDirectory,
+        gate,
       });
       registerEventRoutes(app, {
         events: new EventService(new PostgresEventRepository(db), entityRepository),
@@ -121,6 +135,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authorizer,
         namespaceDirectory,
+        gate,
       });
       registerResolutionRoutes(app, {
         resolutions: new ResolutionService(
@@ -130,6 +145,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authorizer,
         namespaceDirectory,
+        gate,
       });
     },
   };

@@ -103,6 +103,7 @@ export const recognizeBody = z.strictObject({
   scene: z.enum(["graph_entity_types"]),
   input: z.string().trim().min(1).max(20000),
   context: z.record(z.string(), z.unknown()).optional(),
+  namespace_id: z.string().min(1).optional(),
 });
 
 export const createEdgeBody = z.strictObject({
@@ -138,6 +139,7 @@ export const graphTemplateBody = z.strictObject({
 });
 
 export const createGraphBody = z.strictObject({
+  namespace_id: z.string().min(1),
   name: z.string().min(1).max(200),
   description: description.optional(),
   template: graphTemplateBody.optional(),

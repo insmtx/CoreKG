@@ -39,7 +39,6 @@ export { GraphQueryService } from "./application/graph-query-service.js";export 
 } from "./application/graph-query-ports.js";
 export type {
   GraphRepository,
-  GraphNamespaceWriter,
   GraphScope,
   GraphTemplate,
   GraphTransactions,
@@ -109,6 +108,7 @@ export {
 
 export { createSemanticModule } from "./module.js";
 export type { SemanticModuleDeps } from "./module.js";
+export { semanticGraphManifest } from "./plugins/semantic-graph-plugin.js";
 export { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 export type { RecognitionRouteDeps } from "./interfaces/recognition.routes.js";
 export type {
