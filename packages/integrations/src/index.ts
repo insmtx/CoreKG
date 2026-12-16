@@ -34,15 +34,21 @@ export {
   createSourceConnectors,
   databaseConfigOf,
   databaseSourceConnector,
+  DEFAULT_READONLY_LIMITS,
   fetchPublicUrl,
   fileSourceConnector,
   manualSourceConnector,
+  truncateRows,
+  validateDatabaseConfigShape,
+  validateDatabaseQuery,
   webSourceConnector,
 } from "./source-connectors/index.js";
 export type {
   DatabaseConfig,
   DatabaseConnector,
+  DatabaseSourceSpec,
   DatabaseTableConfig,
+  ReadonlyQueryResult,
 } from "./source-connectors/database.js";
 export type {
   SourceConnector,

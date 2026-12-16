@@ -31,8 +31,18 @@ export {
   createDatabaseConnector,
   databaseConfigOf,
   databaseSourceConnector,
+  DEFAULT_READONLY_LIMITS,
+  truncateRows,
+  validateDatabaseConfigShape,
 } from "./database.js";
-export type { DatabaseConfig, DatabaseConnector, DatabaseTableConfig } from "./database.js";
+export { validateDatabaseQuery } from "./database-query.js";
+export type {
+  DatabaseConfig,
+  DatabaseConnector,
+  DatabaseSourceSpec,
+  DatabaseTableConfig,
+  ReadonlyQueryResult,
+} from "./database.js";
 export { fileSourceConnector } from "./file.js";
 export { manualSourceConnector } from "./manual.js";
 export { fetchPublicUrl, webSourceConnector } from "./web.js";

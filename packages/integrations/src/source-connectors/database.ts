@@ -1,6 +1,7 @@
 import { Pool as PgPool } from "pg";
 import mysql from "mysql2/promise";
 import { AppError } from "@corekg/framework";
+import { DEFAULT_READONLY_LIMITS, validateDatabaseQuery } from "./database-query.js";
 import { readSecret } from "./http.js";
 import {
   INVALID_CONFIG,
@@ -9,6 +10,8 @@ import {
   type SourceConnector,
   type SourceItem,
 } from "./types.js";
+
+export { DEFAULT_READONLY_LIMITS };
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const MAX_BATCH = 1000;
@@ -37,18 +40,30 @@ export interface TableCursor {
 const pgPools = new Map<string, PgPool>();
 const mysqlPools = new Map<string, mysql.Pool>();
 
-export function databaseConfigOf(config: unknown): DatabaseConfig {
+export interface DatabaseSourceSpec {
+  dsnRef: string;
+  schema: string;
+  tables: DatabaseTableConfig[];
+  batchSize: number;
+}
+
+/** Validates config shape only; never touches env or secrets. */
+export function validateDatabaseConfigShape(config: unknown): DatabaseSourceSpec {
   const value = configObject(config);
   const dsnRef = requiredString(value, "dsn_ref");
   if (!/^SOURCE_[A-Z0-9_]+$/.test(dsnRef)) {
     throw INVALID_CONFIG("dsn_ref_must_start_with_SOURCE_");
   }
-  const dsn = readSecret(dsnRef);
-  const driver = driverOf(dsn);
   const schema = identifierOf(requiredString(value, "schema"), "schema");
   const tables = tablesOf(value.tables);
   const batchSize = value.batch_size === undefined ? 200 : batchSizeOf(value.batch_size);
-  return { dsnRef, driver, schema, tables, batchSize };
+  return { dsnRef, schema, tables, batchSize };
+}
+
+export function databaseConfigOf(config: unknown): DatabaseConfig {
+  const spec = validateDatabaseConfigShape(config);
+  const dsn = readSecret(spec.dsnRef);
+  return { ...spec, driver: driverOf(dsn) };
 }
 
 function driverOf(dsn: string): "postgres" | "mysql" {
@@ -113,7 +128,12 @@ function tablesOf(value: unknown): DatabaseTableConfig[] {
 
 /** Only one generated SELECT runs per call, so config can't smuggle a second. */
 function rejectUnsafeFragment(fragment: string): void {
-  if (fragment.includes(";") || fragment.includes("--") || fragment.includes("/*")) {
+  if (
+    fragment.includes(";") ||
+    fragment.includes("--") ||
+    fragment.includes("/*") ||
+    fragment.includes("*/")
+  ) {
     throw INVALID_CONFIG("where_must_be_a_single_condition");
   }
 }
@@ -125,6 +145,12 @@ function batchSizeOf(value: unknown): number {
   return value;
 }
 
+export interface ReadonlyQueryResult {
+  columns: string[];
+  rows: string[][];
+  truncated: boolean;
+}
+
 export interface DatabaseConnector extends SourceConnector {
   listTables(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
   readRows(
@@ -133,6 +159,8 @@ export interface DatabaseConnector extends SourceConnector {
     offset: number,
     limit: number,
   ): Promise<{ columns: string[]; rows: string[][] }>;
+  testConnection(config: unknown): Promise<void>;
+  queryReadonly(config: unknown, sql: string, params?: unknown[]): Promise<ReadonlyQueryResult>;
 }
 
 export function createDatabaseConnector(): DatabaseConnector {
@@ -207,7 +235,113 @@ export function createDatabaseConnector(): DatabaseConnector {
         rows: rows.map((values) => values.map(cellText)),
       };
     },
+    async testConnection(config: unknown): Promise<void> {
+      const spec = validateDatabaseConfigShape(config);
+      const dsn = readSecret(spec.dsnRef);
+      const driver = driverOf(dsn);
+      try {
+        if (driver === "postgres") {
+          await pgPoolOf(dsn).query("select 1");
+        } else {
+          await mysqlPoolOf(dsn).query("select 1");
+        }
+      } catch {
+        // No driver error text: DSN and upstream details must not leak.
+        throw new AppError("connection_failed", 400, "connection_failed");
+      }
+    },
+    async queryReadonly(
+      config: unknown,
+      sql: string,
+      params: unknown[] = [],
+    ): Promise<ReadonlyQueryResult> {
+      const parsed = databaseConfigOf(config);
+      if (params.length > DEFAULT_READONLY_LIMITS.maxParams) {
+        throw new AppError("invalid_argument", 400, "too_many_parameters");
+      }
+      validateDatabaseQuery(
+        sql,
+        parsed.tables.map((table) => table.name),
+      );
+      const dsn = readSecret(parsed.dsnRef);
+      const timeout = String(DEFAULT_READONLY_LIMITS.timeoutMs);
+      if (parsed.driver === "postgres") {
+        const client = await pgPoolOf(dsn).connect();
+        try {
+          await client.query("begin read only");
+          await client.query(`set local statement_timeout = ${timeout}`);
+          const result = await client.query({ text: sql, values: params, rowMode: "array" });
+          await client.query("commit");
+          return truncateRows(
+            (result.fields ?? []).map((field) => field.name),
+            result.rows as unknown[][],
+          );
+        } catch (error) {
+          await client.query("rollback").catch(() => undefined);
+          throw readonlyError(error);
+        } finally {
+          client.release();
+        }
+      }
+      const connection = await mysqlPoolOf(dsn).getConnection();
+      try {
+        await connection.query("set session transaction read only");
+        await connection.query(`set session max_execution_time = ${timeout}`);
+        await connection.query("start transaction read only");
+        const [rows, fields] = (await connection.query({
+          sql,
+          values: params,
+          rowsAsArray: true,
+        })) as [unknown[][], { name: string }[]];
+        await connection.commit();
+        return truncateRows(
+          fields.map((field) => field.name),
+          rows,
+        );
+      } catch (error) {
+        await connection.rollback().catch(() => undefined);
+        throw readonlyError(error);
+      } finally {
+        connection.release();
+      }
+    },
   };
+}
+
+/** Keeps whole rows only, cutting off when the row or byte budget would be exceeded. */
+export function truncateRows(
+  columns: string[],
+  rows: readonly (readonly unknown[])[],
+  limits: { maxRows: number; maxBytes: number } = DEFAULT_READONLY_LIMITS,
+): ReadonlyQueryResult {
+  const kept: string[][] = [];
+  let bytes = 0;
+  for (const row of rows) {
+    if (kept.length >= limits.maxRows) {
+      return { columns, rows: kept, truncated: true };
+    }
+    const cells = row.map(cellText);
+    const size = Buffer.byteLength(JSON.stringify(cells));
+    if (bytes + size > limits.maxBytes) {
+      return { columns, rows: kept, truncated: true };
+    }
+    bytes += size;
+    kept.push(cells);
+  }
+  return { columns, rows: kept, truncated: false };
+}
+
+/** Maps driver errors to codes; never carries SQL, results, DSN or driver text. */
+function readonlyError(error: unknown): AppError {
+  const code =
+    typeof error === "object" && error !== null
+      ? (error as { code?: unknown }).code
+      : undefined;
+  const message = error instanceof Error ? error.message : "";
+  if (code === "57014" || code === "ER_QUERY_TIMEOUT" || /timeout/i.test(message)) {
+    return new AppError("query_timeout", 408, "query_timeout");
+  }
+  return new AppError("query_failed", 400, "query_failed");
 }
 
 export const databaseSourceConnector: DatabaseConnector = createDatabaseConnector();

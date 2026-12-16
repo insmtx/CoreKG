@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_READONLY_LIMITS,
+  truncateRows,
+  validateDatabaseConfigShape,
+  validateDatabaseQuery,
+} from "../src/source-connectors/index.js";
+
+describe("validateDatabaseQuery", () => {
+  it("accepts whitelisted readonly shapes", () => {
+    expect(() =>
+      validateDatabaseQuery("select * from orders where id = $1", ["orders"]),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("with x as (select * from orders) select * from x", ["orders"]),
+    ).not.toThrow();
+    expect(() => validateDatabaseQuery('select * from public."orders"', ["orders"])).not.toThrow();
+    expect(() => validateDatabaseQuery("select * from `orders`", ["orders"])).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("select o.id from orders o where o.id = 1", ["orders"]),
+    ).not.toThrow();
+    expect(() => validateDatabaseQuery("SELECT * FROM ORDERS", ["orders"])).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery(
+        "with a as (select * from orders), b as (select * from a) select * from b",
+        ["orders"],
+      ),
+    ).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("select t.id from (select id from orders) t", ["orders"]),
+    ).not.toThrow();
+    expect(() => validateDatabaseQuery("select set_col from orders", ["orders"])).not.toThrow();
+  });
+
+  it("rejects writes and comments with read_only", () => {
+    expect(() => validateDatabaseQuery("delete from orders", ["orders"])).toThrow(/read_only/);
+    expect(() =>
+      validateDatabaseQuery("select * from orders; drop table orders", ["orders"]),
+    ).toThrow(/read_only/);
+    expect(() => validateDatabaseQuery("select * from orders -- note", ["orders"])).toThrow(
+      /read_only/,
+    );
+    expect(() => validateDatabaseQuery("select /* hidden */ id from orders", ["orders"])).toThrow(
+      /read_only/,
+    );
+    expect(() => validateDatabaseQuery("select id from orders */", ["orders"])).toThrow(
+      /read_only/,
+    );
+    expect(() =>
+      validateDatabaseQuery("select id from orders union select 1; update t set a=1", ["orders"]),
+    ).toThrow(/read_only/);
+    expect(() => validateDatabaseQuery("insert into orders values (1)", ["orders"])).toThrow(
+      /read_only/,
+    );
+  });
+
+  it("rejects tables outside the whitelist", () => {
+    expect(() => validateDatabaseQuery("select * from secret_table", ["orders"])).toThrow(
+      /table_not_allowed/,
+    );
+    expect(() =>
+      validateDatabaseQuery("select * from orders join users on users.id = orders.uid", [
+        "orders",
+      ]),
+    ).toThrow(/table_not_allowed/);
+    expect(() =>
+      validateDatabaseQuery("with x as (select * from secret) select * from x", ["orders"]),
+    ).toThrow(/table_not_allowed/);
+  });
+
+  it("rejects malformed queries", () => {
+    expect(() => validateDatabaseQuery("", ["orders"])).toThrow(/invalid_query/);
+    expect(() => validateDatabaseQuery("   ", ["orders"])).toThrow(/invalid_query/);
+    expect(() =>
+      validateDatabaseQuery(`select * from orders where a = '${"x".repeat(128 * 1024)}'`, [
+        "orders",
+      ]),
+    ).toThrow(/invalid_query/);
+  });
+});
+
+describe("validateDatabaseConfigShape", () => {
+  const base = {
+    dsn_ref: "SOURCE_X",
+    schema: "public",
+    tables: [{ name: "orders", primary_key: "id", columns: ["id"] }],
+  };
+
+  it("applies defaults without touching env", () => {
+    expect(validateDatabaseConfigShape(base)).toMatchObject({
+      dsnRef: "SOURCE_X",
+      schema: "public",
+      batchSize: 200,
+    });
+    expect(validateDatabaseConfigShape({ ...base, batch_size: 1 })).toMatchObject({
+      batchSize: 1,
+    });
+  });
+
+  it("rejects invalid shapes", () => {
+    expect(() =>
+      validateDatabaseConfigShape({ ...base, dsn_ref: "DATABASE_URL" }),
+    ).toThrow(/dsn_ref_must_start_with_SOURCE_/);
+    expect(() =>
+      validateDatabaseConfigShape({ ...base, schema: "pub lic" }),
+    ).toThrow(/schema_must_be_an_identifier/);
+    expect(() => validateDatabaseConfigShape({ ...base, tables: [] })).toThrow(/tables_required/);
+    expect(() =>
+      validateDatabaseConfigShape({
+        ...base,
+        tables: [{ name: "orders", primary_key: "id", columns: ["name"] }],
+      }),
+    ).toThrow(/primary_key_must_be_listed/);
+    for (const where of ["1=1; drop table t", "1=1 -- x", "1=1 /* x */"]) {
+      expect(() => validateDatabaseConfigShape({ ...base, tables: [{ ...base.tables[0], where }] })).toThrow(
+        /where_must_be_a_single_condition/,
+      );
+    }
+    expect(() => validateDatabaseConfigShape({ ...base, batch_size: 0 })).toThrow(
+      /batch_size_must_be_1_to_1000/,
+    );
+    expect(() => validateDatabaseConfigShape({ ...base, batch_size: 1001 })).toThrow(
+      /batch_size_must_be_1_to_1000/,
+    );
+  });
+});
+
+describe("truncateRows", () => {
+  it("keeps small results intact", () => {
+    expect(truncateRows(["id"], [[1], [2]])).toEqual({
+      columns: ["id"],
+      rows: [["1"], ["2"]],
+      truncated: false,
+    });
+    expect(truncateRows(["id"], [])).toEqual({ columns: ["id"], rows: [], truncated: false });
+  });
+
+  it("stops at the row limit and flags truncation", () => {
+    const rows = Array.from({ length: DEFAULT_READONLY_LIMITS.maxRows + 5 }, (_, i) => [i]);
+    const result = truncateRows(["id"], rows);
+    expect(result.rows).toHaveLength(DEFAULT_READONLY_LIMITS.maxRows);
+    expect(result.rows[0]).toEqual(["0"]);
+    expect(result.truncated).toBe(true);
+  });
+
+  it("stops before exceeding the byte budget and keeps only whole rows", () => {
+    const rows = [["x".repeat(60)], ["x".repeat(60)], ["x".repeat(60)]];
+    const result = truncateRows(["blob"], rows, { maxRows: 100, maxBytes: 150 });
+    expect(result.rows).toHaveLength(2);
+    expect(result.truncated).toBe(true);
+  });
+
+  it("returns nothing when a single row exceeds the byte budget", () => {
+    const result = truncateRows(["blob"], [["x".repeat(200)]], { maxRows: 100, maxBytes: 10 });
+    expect(result.rows).toEqual([]);
+    expect(result.truncated).toBe(true);
+  });
+
+  it("converts cells with cellText rules", () => {
+    const date = new Date("2026-12-16T00:00:00.000Z");
+    expect(truncateRows(["a", "b"], [[null, date]])).toEqual({
+      columns: ["a", "b"],
+      rows: [["", "2026-12-16T00:00:00.000Z"]],
+      truncated: false,
+    });
+  });
+});

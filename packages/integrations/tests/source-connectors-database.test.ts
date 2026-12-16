@@ -6,12 +6,14 @@ import {
   closeDatabaseConnectionPools,
   databaseSourceConnector,
   databaseConfigOf,
+  DEFAULT_READONLY_LIMITS,
 } from "../src/source-connectors/index.js";
 
 const pgUrl = process.env.TEST_DATABASE_URL;
 const mysqlUrl = process.env.TEST_SOURCE_MYSQL_URL;
 const suffix = randomBytes(4).toString("hex");
 const pgTable = `source_conn_test_${suffix}`;
+const pgBigTable = `source_conn_big_${suffix}`;
 const mysqlTable = `source_conn_test_${suffix}`;
 
 const pgConfig = {
@@ -33,10 +35,17 @@ describe.skipIf(!pgUrl)("database connector (postgres)", () => {
     await pool.query(
       `insert into public."${pgTable}" (id, name) values (1, 'a'), (2, 'b'), (3, 'c')`,
     );
+    await pool.query(
+      `create table public."${pgBigTable}" (id integer primary key, name text not null)`,
+    );
+    await pool.query(
+      `insert into public."${pgBigTable}" select g, 'name-' || g from generate_series(1, 250) as g`,
+    );
   });
 
   afterAll(async () => {
     await pool.query(`drop table if exists public."${pgTable}"`);
+    await pool.query(`drop table if exists public."${pgBigTable}"`);
     await pool.end();
     delete process.env.SOURCE_TEST_DATABASE;
     await closeDatabaseConnectionPools();
@@ -90,10 +99,79 @@ describe.skipIf(!pgUrl)("database connector (postgres)", () => {
       }),
     ).toThrow(/where_must_be_a_single_condition/);
   });
+
+  it("tests the connection and runs whitelisted readonly queries", async () => {
+    await expect(databaseSourceConnector.testConnection(pgConfig)).resolves.toBeUndefined();
+    const result = await databaseSourceConnector.queryReadonly(
+      pgConfig,
+      `select id, name from ${pgTable} order by id`,
+      [],
+    );
+    expect(result).toEqual({
+      columns: ["id", "name"],
+      rows: [
+        ["1", "a"],
+        ["2", "b"],
+        ["3", "c"],
+      ],
+      truncated: false,
+    });
+    const filtered = await databaseSourceConnector.queryReadonly(
+      pgConfig,
+      `select name from ${pgTable} where id = $1`,
+      [2],
+    );
+    expect(filtered.rows).toEqual([["b"]]);
+    await expect(
+      databaseSourceConnector.testConnection({
+        ...pgConfig,
+        dsn_ref: "SOURCE_TEST_DATABASE",
+        schema: "not an identifier",
+      }),
+    ).rejects.toThrow(/schema_must_be_an_identifier/);
+  });
+
+  it("rejects writes, non-whitelisted tables and oversized params", async () => {
+    await expect(
+      databaseSourceConnector.queryReadonly(pgConfig, `delete from ${pgTable}`, []),
+    ).rejects.toThrow(/read_only/);
+    await expect(
+      databaseSourceConnector.queryReadonly(pgConfig, "select * from documents", []),
+    ).rejects.toThrow(/table_not_allowed/);
+    const params = Array.from({ length: DEFAULT_READONLY_LIMITS.maxParams + 1 }, (_, i) => i);
+    await expect(
+      databaseSourceConnector.queryReadonly(
+        pgConfig,
+        `select id from ${pgTable} where id = $1`,
+        params,
+      ),
+    ).rejects.toThrow(/too_many_parameters/);
+  });
+
+  it("truncates results at the row limit", async () => {
+    const bigConfig = {
+      dsn_ref: "SOURCE_TEST_DATABASE",
+      schema: "public",
+      tables: [{ name: pgBigTable, primary_key: "id", columns: ["id"] }],
+    };
+    const result = await databaseSourceConnector.queryReadonly(
+      bigConfig,
+      `select id from ${pgBigTable} order by id`,
+      [],
+    );
+    expect(result.rows).toHaveLength(DEFAULT_READONLY_LIMITS.maxRows);
+    expect(result.truncated).toBe(true);
+  });
 });
 
 describe.skipIf(!mysqlUrl)("database connector (mysql)", () => {
   let pool: mysql.Pool;
+  const mysqlConfig = {
+    dsn_ref: "SOURCE_TEST_MYSQL",
+    schema: mysqlUrl ? new URL(mysqlUrl).pathname.replace("/", "") : "",
+    tables: [{ name: mysqlTable, primary_key: "id", columns: ["id", "name"] }],
+    batch_size: 10,
+  };
 
   beforeAll(async () => {
     process.env.SOURCE_TEST_MYSQL = mysqlUrl as string;
@@ -112,15 +190,9 @@ describe.skipIf(!mysqlUrl)("database connector (mysql)", () => {
   });
 
   it("reads mysql rows through a read-only transaction", async () => {
-    const config = {
-      dsn_ref: "SOURCE_TEST_MYSQL",
-      schema: new URL(mysqlUrl as string).pathname.replace("/", ""),
-      tables: [{ name: mysqlTable, primary_key: "id", columns: ["id", "name"] }],
-      batch_size: 10,
-    };
     const page = await databaseSourceConnector.list({
       sourceId: 1,
-      config,
+      config: mysqlConfig,
       cursor: null,
       limit: 10,
     });
@@ -129,5 +201,27 @@ describe.skipIf(!mysqlUrl)("database connector (mysql)", () => {
       { id: "2", name: "b" },
     ]);
     expect(page.exhausted).toBe(true);
+  });
+
+  it("tests the connection and runs readonly queries with guards", async () => {
+    await expect(databaseSourceConnector.testConnection(mysqlConfig)).resolves.toBeUndefined();
+    const result = await databaseSourceConnector.queryReadonly(
+      mysqlConfig,
+      `select id, name from ${mysqlTable} order by id`,
+    );
+    expect(result).toEqual({
+      columns: ["id", "name"],
+      rows: [
+        ["1", "a"],
+        ["2", "b"],
+      ],
+      truncated: false,
+    });
+    await expect(
+      databaseSourceConnector.queryReadonly(mysqlConfig, `drop table ${mysqlTable}`, []),
+    ).rejects.toThrow(/read_only/);
+    await expect(
+      databaseSourceConnector.queryReadonly(mysqlConfig, "select * from other_table", []),
+    ).rejects.toThrow(/table_not_allowed/);
   });
 });
