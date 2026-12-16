@@ -186,11 +186,16 @@ describe("validateDatabaseQuery", () => {
       "select $$x'$$ from secret_table where a = $$y'$$",
       "select E'a\\'' from secret_table where x = E'b\\''",
       "select 'a\\'b' from secret_table where x = 'c\\'d'",
+      "select $é$x'$é$ from secret_table where a = $é$y'$é$",
+      "select $中$x'$中$ from secret_table where a = $中$y'$中$",
     ];
     for (const sql of vectors) {
       expect(() => validateDatabaseQuery(sql, ["orders"])).toThrow(AppError);
       expect(() => validateDatabaseQuery(sql, ["orders"])).toThrow(/invalid_query/);
     }
+    expect(() => validateDatabaseQuery("select * from orders where note = 'a$b$c'", ["orders"])).toThrow(
+      /invalid_query/,
+    );
   });
 
   it("keeps positional placeholders and doubled quotes working", () => {
@@ -198,6 +203,7 @@ describe("validateDatabaseQuery", () => {
     expect(() =>
       validateDatabaseQuery("select * from orders where note = 'a''b' and x = $2", ["orders"]),
     ).not.toThrow();
+    expect(() => validateDatabaseQuery("select * from orders where id = $12", ["orders"])).not.toThrow();
   });
 
   it("treats dots inside quoted identifiers as part of the name", () => {

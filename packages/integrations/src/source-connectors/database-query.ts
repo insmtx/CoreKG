@@ -1,7 +1,7 @@
 // shortcut: 词法级 SQL 校验，不做完整 SQL 解析；需要完整语法覆盖时引入 SQL parser。
 // 白名单边界 fail-closed：跨方言无法可靠词法配对的结构一律 invalid_query——反斜杠、
-// 美元引用（$$/$tag$），连同 `;`/`--`/`/*`/`*/`（即使在字符串字面量内）与
-// into/outfile/dumpfile 关键字；字符串内容不参与关键字/CTE/表名扫描（`''` 双写支持，
+// 非 `$<数字>` 形式的任意 `$`（含 $$、$tag$、非 ASCII 标签及字面量文本中的 $），
+// 连同 `;`/`--`/`/*`/`*/`（即使在字符串字面量内）与 into/outfile/dumpfile 关键字；字符串内容不参与关键字/CTE/表名扫描（`''` 双写支持，
 // 占位符 `$1` 允许）；引用标识符内的点属于名字本身（"a.b" ≠ schema a 下的表 b）；
 // FROM 表引用后的未知 token、未闭合引号/括号、超过 16 层括号嵌套一律 invalid_query。
 // 已知误杀：确需反斜杠或美元引用的合法查询（正则/路径字面量、E''）须改用参数占位符。
@@ -21,7 +21,8 @@ const INVALID = (): AppError => READ_ONLY("invalid_query");
 const FORBIDDEN_WORDS =
   /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|merge|replace|lock|vacuum|analyze|refresh|set|reset|into|outfile|dumpfile)\b/;
 const CTE_NAME = /(\bwith|,)\s*([a-z_][a-z0-9_]*)\s+as\s*\(/g;
-const DOLLAR_TAG = /\$[A-Za-z0-9_]*\$/;
+/** Only `$1`-style positional placeholders are safe; any other `$` fails closed. */
+const UNSAFE_DOLLAR = /\$(?!\d)/;
 const FROM_JOIN = /\b(?:from|join|straight_join)\b/g;
 const WORD = /[a-z_][a-z0-9_]*/y;
 const IDENT_PART = '(?:"[^"]*"|`[^`]+`|[a-z_][a-z0-9_]*)';
@@ -85,8 +86,9 @@ export function validateDatabaseQuery(sql: string, allowedTables: readonly strin
   ) {
     throw READ_ONLY("read_only_statement");
   }
-  // Backslashes and dollar-quoted strings cannot be lexed safely across dialects.
-  if (trimmed.includes("\\") || DOLLAR_TAG.test(trimmed)) {
+  // Backslashes and dollar quotes cannot be lexed safely across dialects; only
+  // positional `$<digit>` placeholders stay allowed.
+  if (trimmed.includes("\\") || UNSAFE_DOLLAR.test(trimmed)) {
     throw INVALID();
   }
   // Quoted segments never act as code: keyword/CTE scanning uses the fully opaque
