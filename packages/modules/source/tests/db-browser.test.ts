@@ -3,12 +3,17 @@ import {
   AppError,
   createServer,
   type AppServer,
+  type NamespacePluginGate,
   type ServerConfig,
 } from "@corekg/framework";
 import { registerDbBrowserRoutes } from "../src/interfaces/db-browser.routes.js";
+import {
+  effectiveSourceConfig,
+  type SourceService,
+} from "../src/application/source-service.js";
+import type { DatabaseConnectionResolver } from "../src/application/connection-ports.js";
 import type { SourceConnector } from "../src/application/ports.js";
 import type { Source } from "../src/domain/source.js";
-import type { SourceService } from "../src/application/source-service.js";
 
 const source: Source = {
   id: 7,
@@ -67,6 +72,7 @@ describe("source db browser routes", () => {
         }
         return source;
       },
+      effectiveConfig: async (value: Source) => value.config,
     } as unknown as SourceService;
     registerDbBrowserRoutes(app, {
       service,
@@ -163,6 +169,141 @@ describe("source db browser routes", () => {
     expect(response.json()).toEqual({
       connection_status: "invalid",
       failure_reason: "bad_config",
+    });
+  });
+});
+
+describe("db browser plugin gate and connection-backed sources", () => {
+  let app: AppServer;
+  const gateState = { enabled: false };
+  const validateConfigs: unknown[] = [];
+  const listConfigs: unknown[] = [];
+  const rowConfigs: unknown[] = [];
+
+  const connections: DatabaseConnectionResolver = {
+    resolveForSource: async ({ publicId }) =>
+      publicId === "conn1"
+        ? {
+            dsnRef: "SOURCE_LINKED",
+            schema: "public",
+            tables: [{ name: "linked", primaryKey: "id", columns: ["id"] }],
+          }
+        : undefined,
+  };
+
+  beforeAll(async () => {
+    const connector: SourceConnector = {
+      type: "database",
+      validateConfig: (config) => {
+        validateConfigs.push(config);
+      },
+      list: async () => ({ items: [], nextCursor: null, exhausted: true }),
+      fetch: async () => ({ bytes: Buffer.from(""), mime: "text/plain" }),
+      listTables: (config) => {
+        listConfigs.push(config);
+        return [{ name: "linked", primaryKey: "id", columns: ["id"] }];
+      },
+      readRows: async (config) => {
+        rowConfigs.push(config);
+        return { columns: ["id"], rows: [["1"]] };
+      },
+    };
+    const service = {
+      get: async (_orgId: number, publicId: string) =>
+        publicId === "src3"
+          ? { ...source, publicId: "src3", config: { connection_id: "conn1" } }
+          : source,
+      effectiveConfig: async (value: Source) => effectiveSourceConfig(value, connections),
+    } as unknown as SourceService;
+    const gate: NamespacePluginGate = {
+      isEnabled: async () => gateState.enabled,
+      isAnyEnabled: async () => gateState.enabled,
+      requireEnabled: async (_namespaceId, key) => {
+        if (!gateState.enabled) {
+          throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+        }
+      },
+    };
+    app = createServer({
+      service: "db-browser-gate-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    registerDbBrowserRoutes(app, {
+      service,
+      connectors: new Map([["database", connector]]),
+      authenticator: {
+        authenticate: async () => {},
+        principalOf: () => ({ kind: "user", userId: 1, orgId: 1 }),
+      },
+      spaces: {
+        resolve: async (_org, ids) => ids.map(() => 2),
+        publicIds: async () => new Map([[2, "space1"]]),
+      },
+      authorizer: { require: async () => {} },
+      gate,
+      connections,
+    });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("keeps browsing readable while source.database is disabled", async () => {
+    gateState.enabled = false;
+    const response = await app.inject({ method: "GET", url: "/v3/sources/src3/db/tables" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      items: [{ name: "linked", primary_key: "id", columns: ["id"] }],
+    });
+    expect(listConfigs.at(-1)).toEqual({
+      dsn_ref: "SOURCE_LINKED",
+      schema: "public",
+      tables: [{ name: "linked", primary_key: "id", columns: ["id"] }],
+    });
+  });
+
+  it("blocks the legacy test route when the plugin is disabled", async () => {
+    gateState.enabled = false;
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/sources/db/test",
+      payload: { namespace_id: "space1", config: { dsn_ref: "SOURCE_ORDERS" } },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ message: "plugin_disabled:source.database" });
+  });
+
+  it("resolves connection_id when testing with the plugin enabled", async () => {
+    gateState.enabled = true;
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/sources/db/test",
+      payload: { namespace_id: "space1", config: { connection_id: "conn1" } },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ connection_status: "valid", failure_reason: "" });
+    expect(validateConfigs.at(-1)).toEqual({
+      dsn_ref: "SOURCE_LINKED",
+      schema: "public",
+      tables: [{ name: "linked", primary_key: "id", columns: ["id"] }],
+    });
+  });
+
+  it("reports an invalid test when the referenced connection is gone", async () => {
+    gateState.enabled = true;
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/sources/db/test",
+      payload: { namespace_id: "space1", config: { connection_id: "gone" } },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      connection_status: "invalid",
+      failure_reason: "db_connection_unavailable",
     });
   });
 });

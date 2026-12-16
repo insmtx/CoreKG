@@ -1,4 +1,13 @@
-import { AppError, createId, withTransaction } from "@corekg/framework";
+import { createHash } from "node:crypto";
+import {
+  AppError,
+  PostgresOutboxWriter,
+  createId,
+  withTransaction,
+  type Db,
+  type OutboxWriter,
+} from "@corekg/framework";
+import type { EventEnvelope } from "@corekg/contracts";
 import {
   DATABASE_DRIVERS,
   toTableRows,
@@ -13,7 +22,6 @@ import type {
   ResolvedDatabaseConnection,
 } from "./connection-ports.js";
 import type { DatabaseConnector } from "./connection-ports.js";
-import type { Db } from "@corekg/framework";
 
 const NOT_FOUND = (): AppError =>
   new AppError("database_connection_not_found", 404, "database_connection_not_found");
@@ -35,6 +43,7 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       db: Db;
       repository: DatabaseConnectionRepository;
       connector: DatabaseConnector;
+      outbox?: OutboxWriter;
     },
   ) {}
 
@@ -142,6 +151,97 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
         failureReason: error instanceof AppError ? error.message : "connection_failed",
       };
     }
+  }
+
+  async listTables(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+  ): Promise<Array<{ name: string; primaryKey: string; columns: string[] }>> {
+    const connection = await this.getByPublicId(orgId, namespaceId, publicId);
+    const connector = this.deps.connector;
+    if (connector.listTables === undefined) {
+      throw INVALID("database_browsing_unavailable");
+    }
+    return connector.listTables(this.connectorConfig(connection));
+  }
+
+  async readRows(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+    table: string,
+    offset: number,
+    limit: number,
+  ): Promise<{ columns: string[]; rows: string[][] }> {
+    const connection = await this.getByPublicId(orgId, namespaceId, publicId);
+    const connector = this.deps.connector;
+    if (connector.readRows === undefined) {
+      throw INVALID("database_browsing_unavailable");
+    }
+    return connector.readRows(this.connectorConfig(connection), table, offset, limit);
+  }
+
+  /**
+   * Executes a readonly query and audits it on success only: the outbox row
+   * carries a SQL hash, never the statement, the results or the DSN.
+   */
+  async queryReadonly(input: {
+    orgId: number;
+    namespaceId: number;
+    actorId: number;
+    publicId: string;
+    sql: string;
+    params?: unknown[];
+  }): Promise<{
+    columns: string[];
+    rows: string[][];
+    truncated: boolean;
+    rowCount: number;
+    elapsedMs: number;
+  }> {
+    const connection = await this.getByPublicId(input.orgId, input.namespaceId, input.publicId);
+    const connector = this.deps.connector;
+    if (connector.queryReadonly === undefined) {
+      throw INVALID("database_query_unavailable");
+    }
+    const startedAt = Date.now();
+    const result = await connector.queryReadonly(
+      this.connectorConfig(connection),
+      input.sql,
+      input.params ?? [],
+    );
+    const elapsedMs = Math.max(0, Date.now() - startedAt);
+    const rowCount = result.rows.length;
+    const event: EventEnvelope = {
+      event_id: createId(),
+      event_type: "db.query.executed",
+      event_version: 1,
+      aggregate_type: "database_connection",
+      aggregate_id: String(connection.id),
+      aggregate_version: 1,
+      org_id: String(input.orgId),
+      namespace_id: String(input.namespaceId),
+      occurred_at: new Date().toISOString(),
+      trace_id: createId(),
+      payload: {
+        connection_id: String(connection.id),
+        actor_id: String(input.actorId),
+        row_count: rowCount,
+        elapsed_ms: elapsedMs,
+        sql_sha256: createHash("sha256").update(input.sql).digest("hex"),
+        truncated: result.truncated,
+      },
+    };
+    const outbox = this.deps.outbox ?? new PostgresOutboxWriter();
+    await withTransaction(this.deps.db, (trx) => outbox.append(trx, event));
+    return {
+      columns: result.columns,
+      rows: result.rows,
+      truncated: result.truncated,
+      rowCount,
+      elapsedMs,
+    };
   }
 
   async resolveForSource(input: {

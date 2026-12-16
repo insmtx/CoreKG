@@ -12,6 +12,18 @@ import type { SourceConnector, Trx } from "./ports.js";
  */
 export interface DatabaseConnector {
   testConnection(config: unknown): Promise<void>;
+  listTables?(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+  readRows?(
+    config: unknown,
+    table: string,
+    offset: number,
+    limit: number,
+  ): Promise<{ columns: string[]; rows: string[][] }>;
+  queryReadonly?(
+    config: unknown,
+    sql: string,
+    params?: unknown[],
+  ): Promise<{ columns: string[]; rows: string[][]; truncated: boolean }>;
 }
 
 export interface DatabaseConnectionRepository {

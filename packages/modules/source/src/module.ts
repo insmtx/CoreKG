@@ -14,6 +14,7 @@ import { SyncService } from "./application/sync-service.js";
 import { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
 import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 import { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
+import { registerDatabaseRoutes } from "./interfaces/database.routes.js";
 import {
   registerSourceRoutes,
   type AuthorizerLike,
@@ -45,6 +46,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
       }
       const connectors = resolve(deps.connectors, context.db);
       const databaseConnector = asDatabaseConnector(connectors.get("database"));
+      const gate = deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db);
       const connections =
         databaseConnector === undefined
           ? undefined
@@ -52,6 +54,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
               db: context.db,
               repository: new PostgresDatabaseConnectionRepository(context.db),
               connector: databaseConnector,
+              outbox: new PostgresOutboxWriter(),
             });
       const service = new SourceService({
         db: context.db,
@@ -61,7 +64,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
           deps.jobs === undefined
             ? new PostgresJobQueue(context.db)
             : resolve(deps.jobs, context.db),
-        ...(deps.gate === undefined ? {} : { gate: resolve(deps.gate, context.db) }),
+        gate,
         ...(connections === undefined ? {} : { connections }),
       });
       const authenticator = resolve(deps.authenticator, context.db);
@@ -74,7 +77,12 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
         authenticator,
         spaces,
         authorizer,
+        gate,
+        ...(connections === undefined ? {} : { connections }),
       });
+      if (connections !== undefined) {
+        registerDatabaseRoutes(app, { connections, authenticator, spaces, authorizer, gate });
+      }
     },
   };
 }
