@@ -18,16 +18,17 @@ import type { PassageService } from "../application/passage-service.js";
 export const PASSAGE_INDEX_VERSION = "1.0.0";
 
 export const passageIndexManifest: PluginManifest = {
-  name: "passage.index",
+  key: "passage.index",
   version: PASSAGE_INDEX_VERSION,
-  kind: "index",
-  configSchema: z.object({
+  kinds: ["index"],
+  configSchema: z.strictObject({
     chunkerVersion: z.string().min(1).default("v1"),
     modelProfileId: z.number().int().positive().optional(),
   }),
   inputs: ["ir_uri"],
   outputs: ["passages"],
   supports: ["text"],
+  defaultEnabled: true,
 };
 
 export interface PassageIndexHandlerDeps {

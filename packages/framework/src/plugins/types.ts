@@ -1,15 +1,34 @@
 import type { ZodType } from "zod";
 
-export type PluginKind = "source" | "parser" | "transform" | "index" | "publisher";
+export type PluginKind =
+  | "source"
+  | "parser"
+  | "transform"
+  | "index"
+  | "publisher"
+  | "capability";
+
+export type PluginUiEntry =
+  | "database"
+  | "workflows"
+  | "tags"
+  | "lexicon"
+  | "excel"
+  | "qa"
+  | "graph";
 
 export interface PluginManifest {
-  name: string;
+  key: string;
   version: string;
-  kind: PluginKind;
+  kinds: PluginKind[];
   configSchema: ZodType;
   inputs: string[];
   outputs: string[];
-  supports: Array<"text" | "excel">;
+  supports?: Array<"text" | "excel">;
+  resourceTypes?: string[];
+  ui?: { entry?: PluginUiEntry; settingsPage?: string };
+  secretRefs?: string[];
+  defaultEnabled?: boolean;
 }
 
 export interface StepRequest {

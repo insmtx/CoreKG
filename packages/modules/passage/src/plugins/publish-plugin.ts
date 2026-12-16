@@ -15,13 +15,14 @@ import type { PassageService } from "../application/passage-service.js";
 export const PASSAGE_PUBLISH_VERSION = "1.0.0";
 
 export const passagePublishManifest: PluginManifest = {
-  name: "passage.publish",
+  key: "passage.publish",
   version: PASSAGE_PUBLISH_VERSION,
-  kind: "publisher",
-  configSchema: z.object({}),
+  kinds: ["publisher"],
+  configSchema: z.strictObject({}),
   inputs: ["passages"],
   outputs: ["published_version"],
   supports: ["text", "excel"],
+  defaultEnabled: true,
 };
 
 export interface PassagePublishHandlerDeps {

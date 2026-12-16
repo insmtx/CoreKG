@@ -1,28 +1,39 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createPluginRegistry } from "../src/plugins/registry.js";
+import type { PluginManifest } from "../src/plugins/types.js";
 
-const manifest = {
-  name: "demo",
+const manifest: PluginManifest = {
+  key: "demo",
   version: "1.0.0",
-  kind: "parser" as const,
-  configSchema: z.object({}),
+  kinds: ["parser"],
+  configSchema: z.strictObject({}),
   inputs: ["source"],
   outputs: ["ir"],
-  supports: ["text" as const],
+  supports: ["text"],
+  defaultEnabled: true,
 };
 
 describe("InMemoryPluginRegistry", () => {
-  it("registers and resolves by name@version", () => {
+  it("registers and resolves by key@version", () => {
     const registry = createPluginRegistry();
     registry.register(manifest, { handle: async () => {} });
-    expect(registry.get("demo@1.0.0")?.manifest.name).toBe("demo");
+    expect(registry.get("demo@1.0.0")?.manifest.key).toBe("demo");
     expect(registry.get("demo@2.0.0")).toBeUndefined();
     expect(registry.list()).toEqual([manifest]);
   });
-  it("rejects duplicate name@version", () => {
+  it("rejects duplicate key@version", () => {
     const registry = createPluginRegistry();
     registry.register(manifest, { handle: async () => {} });
     expect(() => registry.register(manifest, { handle: async () => {} })).toThrow(/duplicate/);
+  });
+  it("rejects non-strict manifests", () => {
+    const registry = createPluginRegistry();
+    expect(() =>
+      registry.register(
+        { ...manifest, configSchema: z.object({}) },
+        { handle: async () => {} },
+      ),
+    ).toThrow(/strict/);
   });
 });

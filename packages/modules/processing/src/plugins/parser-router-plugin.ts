@@ -13,15 +13,16 @@ import { PARSER_ROUTER_VERSION } from "../application/parse-service.js";
 import type { ProcessingRepository } from "../application/ports.js";
 
 export const parserRouterManifest: PluginManifest = {
-  name: "parser-router",
+  key: "parser-router",
   version: "1.0.0",
-  kind: "parser",
-  configSchema: z.object({
+  kinds: ["parser"],
+  configSchema: z.strictObject({
     chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1),
   }),
   inputs: ["document_version"],
   outputs: ["ir_uri"],
   supports: ["text", "excel"],
+  defaultEnabled: true,
 };
 
 export interface ParserRouterHandlerDeps {

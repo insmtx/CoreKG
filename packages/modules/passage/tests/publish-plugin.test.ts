@@ -43,9 +43,12 @@ const step: StepRequest = {
 
 describe("passage.publish plugin", () => {
   it("declares a publisher manifest supporting text and excel", () => {
-    expect(passagePublishManifest.kind).toBe("publisher");
+    expect(passagePublishManifest.key).toBe("passage.publish");
+    expect(passagePublishManifest.kinds).toEqual(["publisher"]);
+    expect(passagePublishManifest.defaultEnabled).toBe(true);
     expect(passagePublishManifest.supports).toEqual(["text", "excel"]);
     expect(passagePublishManifest.configSchema.safeParse({}).success).toBe(true);
+    expect(passagePublishManifest.configSchema.safeParse({ extra: true }).success).toBe(false);
   });
 
   it("publishes and emits step.completed", async () => {

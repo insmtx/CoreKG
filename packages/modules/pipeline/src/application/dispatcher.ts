@@ -83,7 +83,7 @@ export function registerPipelineDispatcher(
       stepNo,
       orgId: Number(event.org_id),
       namespaceId: Number(event.namespace_id),
-      kind: (payload.kind ?? registered.manifest.kind) as StepRequest["kind"],
+      kind: (payload.kind ?? registered.manifest.kinds[0]) as StepRequest["kind"],
       plugin: pluginName,
       pluginVersion,
       config: payload.config ?? {},

@@ -1,4 +1,5 @@
 import type { PluginHandler, PluginManifest } from "./types.js";
+import { validatePluginManifest } from "./validate.js";
 
 export interface RegisteredPlugin {
   manifest: PluginManifest;
@@ -7,7 +8,7 @@ export interface RegisteredPlugin {
 
 export interface PluginRegistry {
   register(manifest: PluginManifest, handler: PluginHandler): void;
-  get(nameAtVersion: string): RegisteredPlugin | undefined;
+  get(keyAtVersion: string): RegisteredPlugin | undefined;
   list(): readonly PluginManifest[];
 }
 
@@ -15,15 +16,16 @@ export class InMemoryPluginRegistry implements PluginRegistry {
   private readonly plugins = new Map<string, RegisteredPlugin>();
 
   register(manifest: PluginManifest, handler: PluginHandler): void {
-    const key = `${manifest.name}@${manifest.version}`;
+    validatePluginManifest(manifest);
+    const key = `${manifest.key}@${manifest.version}`;
     if (this.plugins.has(key)) {
       throw new Error(`duplicate plugin ${key}`);
     }
     this.plugins.set(key, { manifest, handler });
   }
 
-  get(nameAtVersion: string): RegisteredPlugin | undefined {
-    return this.plugins.get(nameAtVersion);
+  get(keyAtVersion: string): RegisteredPlugin | undefined {
+    return this.plugins.get(keyAtVersion);
   }
 
   list(): readonly PluginManifest[] {

@@ -1,11 +1,17 @@
-export type PluginKind = "source" | "parser" | "transform" | "index" | "publisher";
+export type PluginKind =
+  | "source"
+  | "parser"
+  | "transform"
+  | "index"
+  | "publisher"
+  | "capability";
 
 export interface ProfilePluginRegistry {
-  get(nameAtVersion: string):
+  get(keyAtVersion: string):
     | {
         manifest: {
-          kind: PluginKind;
-          supports: readonly ("text" | "excel")[];
+          kinds: readonly PluginKind[];
+          supports?: readonly ("text" | "excel")[];
           configSchema: {
             safeParse(value: unknown): { success: boolean; error?: { message: string } };
           };
@@ -67,12 +73,12 @@ export function validateProfileStages(
       throw invalid(`unknown plugin ${stage.plugin}`);
     }
     const { manifest } = registered;
-    if (manifest.kind !== stage.kind) {
+    if (!manifest.kinds.includes(stage.kind)) {
       throw invalid(
-        `kind mismatch for ${stage.plugin}: expected ${manifest.kind}, got ${stage.kind}`,
+        `kind mismatch for ${stage.plugin}: expected ${manifest.kinds.join(",")}, got ${stage.kind}`,
       );
     }
-    if (!manifest.supports.includes(contentKind)) {
+    if (manifest.supports?.includes(contentKind) !== true) {
       throw invalid(`supports check failed: plugin ${stage.plugin} does not support ${contentKind}`);
     }
     const parsed = manifest.configSchema.safeParse(stage.config);

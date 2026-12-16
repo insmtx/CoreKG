@@ -74,9 +74,14 @@ const jobOf = (overrides: Partial<Job>): Job =>
 
 describe("passage.index plugin", () => {
   it("declares index manifest with config validation", () => {
-    expect(passageIndexManifest.kind).toBe("index");
+    expect(passageIndexManifest.key).toBe("passage.index");
+    expect(passageIndexManifest.kinds).toEqual(["index"]);
+    expect(passageIndexManifest.defaultEnabled).toBe(true);
     expect(passageIndexManifest.supports).toEqual(["text"]);
     expect(passageIndexManifest.configSchema.safeParse({ chunkerVersion: "" }).success).toBe(false);
+    expect(
+      passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v1", extra: true }).success,
+    ).toBe(false);
     expect(
       passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v1", modelProfileId: 3 })
         .success,

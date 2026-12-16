@@ -72,14 +72,26 @@ export type { OutboxPublisherOptions, OutboxWriter } from "./event-bus/outbox-pu
 
 export { InMemoryPluginRegistry, createPluginRegistry } from "./plugins/registry.js";
 export type { PluginRegistry, RegisteredPlugin } from "./plugins/registry.js";
+export { createPluginCatalog } from "./plugins/catalog.js";
+export type { PluginCatalog } from "./plugins/catalog.js";
+export { validatePluginManifest } from "./plugins/validate.js";
+export { allowAllPluginGate } from "./plugins/gate.js";
+export type { NamespacePluginGate } from "./plugins/gate.js";
 export { InProcessPluginHost } from "./plugins/host.js";
 export type { PluginHost } from "./plugins/host.js";
 export type {
   PluginHandler,
   PluginKind,
   PluginManifest,
+  PluginUiEntry,
   StepRequest,
 } from "./plugins/types.js";
+
+export {
+  SOURCE_REF_PATTERN,
+  configSecretError,
+  isAllowedSourceRef,
+} from "./config/secret-ref.js";
 
 export type {
   ObjectStoragePort,

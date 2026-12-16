@@ -63,9 +63,14 @@ const stepOf = (config: unknown): StepRequest => ({
 
 describe("parser-router plugin", () => {
   it("declares a validating manifest", () => {
-    expect(parserRouterManifest.kind).toBe("parser");
+    expect(parserRouterManifest.key).toBe("parser-router");
+    expect(parserRouterManifest.kinds).toEqual(["parser"]);
+    expect(parserRouterManifest.defaultEnabled).toBe(true);
     expect(parserRouterManifest.supports).toEqual(["text", "excel"]);
     expect(parserRouterManifest.configSchema.safeParse({ chain: [] }).success).toBe(false);
+    expect(
+      parserRouterManifest.configSchema.safeParse({ chain: ["mineru"], extra: true }).success,
+    ).toBe(false);
     expect(parserRouterManifest.configSchema.safeParse({ chain: ["mineru"] }).success).toBe(true);
   });
 
