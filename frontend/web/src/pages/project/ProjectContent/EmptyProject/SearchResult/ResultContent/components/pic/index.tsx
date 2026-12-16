@@ -23,7 +23,7 @@ const PicItem: FC<{ value?: any }> = (props) => {
         className='rounded w-53 h-16 object-contain object-center'
       />
       <div
-        className='text-[#3C4149] line-clamp-3 text-ellipsis h-16'
+        className='text-[var(--color-text-primary)] line-clamp-3 text-ellipsis h-16'
         dangerouslySetInnerHTML={{ __html: highlighted_file_name }}
       ></div>
     </Link>

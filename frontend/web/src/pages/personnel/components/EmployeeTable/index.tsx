@@ -92,7 +92,7 @@ const EmployeeRole: FC<Style & Pick<Employee, 'role'>> = (props) => {
         'inline-flex items-center justify-center font-medium px-4 py-0.5 rounded-full w-[75px]',
         {
           'bg-[#F2F4F6] text-[#576275]': role === 'sys_employee',
-          'bg-[#0C99FF]/20 text-[#0C99FF]': role === 'sys_admin',
+          'bg-[var(--color-primary-bg)] text-[var(--color-primary)]': role === 'sys_admin',
         },
         className,
       )}

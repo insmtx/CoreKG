@@ -181,7 +181,7 @@ export default function QuestionsModal({
       extra={
         <Space className='absolute bottom-4 right-4'>
           <Button onClick={onCancel}>{tC('button.cancel')}</Button>
-          <Button loading={loading} onClick={handleSubmit} className='bg-[#0C99FF] hover:bg-[#0C99FF] text-white'>
+          <Button loading={loading} onClick={handleSubmit} className='bg-[var(--color-primary)] hover:bg-[var(--color-primary)] text-white'>
             {tC('button.save')}
           </Button>
         </Space>

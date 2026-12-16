@@ -19,7 +19,7 @@ export default function ProfileLayout() {
             {
               title: (
                 <span
-                  className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
                   onClick={() => {
                     navigate(`/`)
                   }}
@@ -30,7 +30,7 @@ export default function ProfileLayout() {
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[#3C4149]'>
+                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
                   {t('app.sidebar.personalCenter')}
                 </span>
               ),

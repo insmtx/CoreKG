@@ -12,7 +12,7 @@
   .teamItem {
     &.active,
     &:hover {
-      background-color: #e6e8f0;
+      background-color: var(--color-bg-page);
     }
   }
 }
@@ -25,12 +25,12 @@
       .ant-dropdown-menu-submenu > .ant-dropdown-menu-submenu-title
     )
   ) {
-    color: #4e5969;
+    color: var(--color-text-secondary);
     height: 45px;
     align-items: center;
     &:global(.ant-dropdown-menu-item-danger):hover {
-      background: #e6e8f0;
-      color: red;
+      background: var(--color-primary-bg);
+      color: var(--color-danger);
     }
   }
 }

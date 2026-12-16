@@ -37,7 +37,7 @@
   :global(h6) {
     margin: 1em 0 0.5em 0;
     font-weight: 500;
-    color: #165dff;
+    color: var(--color-primary);
   }
 
   :global(h1) {
@@ -71,7 +71,7 @@
 
   // 链接样式
   :global(a) {
-    color: #0c99ff;
+    color: var(--color-primary);
     text-decoration: none;
 
     &:hover {

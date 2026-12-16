@@ -91,6 +91,15 @@ export function LoginPage() {
   if (choice !== null) {
     return (
       <main className='panel'>
+        <div className='auth-brand'>
+          <span className='brand-mark' aria-hidden='true'>
+            K
+          </span>
+          <div>
+            <p className='auth-brand-title'>CoreKG</p>
+            <p className='auth-brand-subtitle'>知识库与语义图谱平台</p>
+          </div>
+        </div>
         <Typography.Title level={3}>选择组织</Typography.Title>
         {error !== null && (
           <Alert type='error' showIcon message={error} style={{ marginBottom: space.lg }} />
@@ -108,6 +117,15 @@ export function LoginPage() {
 
   return (
     <main className='panel'>
+      <div className='auth-brand'>
+        <span className='brand-mark' aria-hidden='true'>
+          K
+        </span>
+        <div>
+          <p className='auth-brand-title'>CoreKG</p>
+          <p className='auth-brand-subtitle'>知识库与语义图谱平台</p>
+        </div>
+      </div>
       <Typography.Title level={3}>登录</Typography.Title>
       <Form<Credentials> layout='vertical' onFinish={(values) => void submit(values)}>
         <Form.Item label='登录方式'>

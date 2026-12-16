@@ -139,7 +139,7 @@ export function IntegrationsPage() {
 
   if (forbidden) {
     return (
-      <div className='flex flex-col gap-4'>
+      <div className='v3-page'>
         <Typography.Title level={3}>集成配置</Typography.Title>
         <PageState kind='forbidden' />
       </div>
@@ -148,7 +148,7 @@ export function IntegrationsPage() {
 
   if (loadError !== null) {
     return (
-      <div className='flex flex-col gap-4'>
+      <div className='v3-page'>
         <Typography.Title level={3}>集成配置</Typography.Title>
         <PageState kind='error' message={loadError} onRetry={() => void refresh()} />
       </div>
@@ -156,7 +156,7 @@ export function IntegrationsPage() {
   }
 
   return (
-    <div className='flex flex-col gap-4'>
+    <div className='v3-page'>
       <Typography.Title level={3}>集成配置</Typography.Title>
 
       <Card title='已接入服务'>

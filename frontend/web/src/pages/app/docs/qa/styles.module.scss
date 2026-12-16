@@ -4,12 +4,12 @@
   gap: 5px;
 
   &Icon {
-    color: #0C99FF;
+    color: var(--color-primary);
     transition: 0.3s all ease-out;
   }
 
   &:active &Icon {
-    color: #0C99FF;
+    color: var(--color-primary);
   }
 
   &Disabled {
@@ -24,7 +24,7 @@
 
   &:global(.ant-input-affix-wrapper-focused) {
     width: 200px;
-    border-color: #0C99FF;
+    border-color: var(--color-primary);
   }
 
   &.searchInputWrapSearching {
@@ -34,7 +34,7 @@
   :global {
     .ant-input {
       &::placeholder {
-        color: #0C99FF;
+        color: var(--color-primary);
         font-weight: 500;
       }
     }

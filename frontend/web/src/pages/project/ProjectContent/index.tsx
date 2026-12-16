@@ -451,7 +451,7 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
             </>
           )}
           <span
-            className={cn('text-[#0C99FF] text-sm font-[400] leading-none', {
+            className={cn('text-[var(--color-primary)] text-sm font-[400] leading-none', {
               hidden: sessionStatus === 'new',
             })}
           >

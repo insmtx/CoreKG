@@ -239,7 +239,7 @@ export default function Home() {
       okText: tC('button.confirmDelete'),
       okButtonProps: {
         className:
-          'bg-[#0C99FF] hover:bg-[#0C99FF] !w-26 !h-[42px] !rounded-lg !text-base !px-4 !py-1',
+          'bg-[var(--color-primary)] hover:bg-[var(--color-primary)] !w-26 !h-[42px] !rounded-lg !text-base !px-4 !py-1',
         danger: false,
       },
       cancelButtonProps: {
@@ -513,10 +513,10 @@ export default function Home() {
                         !inputValue?.trim?.() && setSearchValue(inputValue)
                       }
                       onPressEnter={() => setSearchValue(inputValue)}
-                      className={`w-[70px] h-[30px] border-[#0C99FF] shadow-none  ${styles.searchInputWrap} ${inputValue?.trim?.() ? styles.searchInputWrapSearching : ''}`}
+                      className={`w-[70px] h-[30px] border-[var(--color-primary)] shadow-none  ${styles.searchInputWrap} ${inputValue?.trim?.() ? styles.searchInputWrapSearching : ''}`}
                     />
                     <Button
-                      className={`text-sm font-medium rounded-[6px] border border-[#0C99FF] hover:border-[#0C99FF] text-[#0C99FF] active:text-[#0C99FF] shadow-none ${styles.createBtn}`}
+                      className={`text-sm font-medium rounded-[6px] border border-[var(--color-primary)] hover:border-[var(--color-primary)] text-[var(--color-primary)] active:text-[var(--color-primary)] shadow-none ${styles.createBtn}`}
                       onClick={() => setShowCreateModal(true)}
                     >
                       <AddIcon className={styles.createBtnIcon} />{' '}

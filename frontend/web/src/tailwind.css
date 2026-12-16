@@ -1,6 +1,42 @@
 @layer theme, base, antd, components, utilities;
 @import 'tailwindcss';
 
+@theme {
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+
+  /* 设计令牌：与 src/v3/design/tokens.ts 保持一致，见前端交互设计规范 §3。 */
+  --color-bg-page: #f2f3f5;
+  --color-bg-surface: #ffffff;
+  --color-border: #e5e6eb;
+  --color-text-primary: #1d2129;
+  --color-text-secondary: #4e5969;
+  --color-text-tertiary: #616373;
+  --color-primary: #0073c7;
+  --color-primary-hover: #006bb8;
+  --color-primary-bg: #e8f3ff;
+  --color-success: #1a7f37;
+  --color-warning: #9a6700;
+  --color-danger: #cf222e;
+
+  /* 兼容旧页面的语义别名。 */
+  --color-title: #1d2129;
+  --color-content: #4e5969;
+  --color-description: #616373;
+
+  --text-small: 12px;
+  --text-small--line-height: 18px;
+  --text-body: 14px;
+  --text-body--line-height: 22px;
+  --text-section: 16px;
+  --text-section--line-height: 24px;
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+  --text-display: 28px;
+  --text-display--line-height: 36px;
+}
+
 @layer base {
   :root {
     --spacing-4\.5: 1.125rem;
@@ -25,12 +61,9 @@
 
     --tracking-1: '.01em';
     --tracking-2: '.02em';
-  }
-}
 
-@theme {
-  --color-primary: #0C99FF;
-  --color-title: #1d2129;
-  --color-content: #4e5969;
-  --color-description: #86909c;
+    --radius-control: 6px;
+    --radius-card: 8px;
+    --radius-pill: 999px;
+  }
 }

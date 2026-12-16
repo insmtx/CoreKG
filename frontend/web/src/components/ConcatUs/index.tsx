@@ -61,7 +61,7 @@ export const ConcatUs: FC<Style & PropsWithChildren> = (props) => {
         onClick={toggle}
       >
         {children ?? (
-          <span className='flex items-center text-[#0C99FF] gap-1'>
+          <span className='flex items-center text-[var(--color-primary)] gap-1'>
             <ConcatIcon />
             联系人工客服
           </span>

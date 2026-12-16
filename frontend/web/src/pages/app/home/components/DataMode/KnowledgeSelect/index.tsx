@@ -193,11 +193,11 @@ export const KnowledgeSelect: FC<KnowledgeSelectProps> = (props) => {
                                   <Typography.Paragraph
                                     key={tag.tag_id}
                                     className={cn(
-                                      'cursor-pointer bg-[#0C99FF1A] text-[#0C99FF] rounded-full',
+                                      'cursor-pointer bg-[var(--color-primary-bg)] text-[var(--color-primary)] rounded-full',
                                       'px-2.5 py-0.5 m-0 text-xs transition-colors',
                                       selectedTags.includes(tag.tag_id)
-                                        ? 'bg-[#0C99FF] text-white'
-                                        : 'hover:bg-[#0C99FF33]',
+                                        ? 'bg-[var(--color-primary)] text-white'
+                                        : 'hover:bg-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]',
                                     )}
                                     onClick={() => {
                                       const isSelected = selectedTags.includes(

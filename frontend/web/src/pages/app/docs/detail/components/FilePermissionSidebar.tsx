@@ -15,7 +15,7 @@ const LoadingIcon = (
     spin
     style={{
       fontSize: '16px',
-      color: '#0C99FF',
+      color: 'var(--color-primary)',
     }}
   />
 )
@@ -155,11 +155,11 @@ export default function FilePermissionSidebar({
           >
             <div>
               <div className='flex items-center justify-between mb-3'>
-                <label className='text-base font-medium text-[#3C4149]'>
+                <label className='text-base font-medium text-[var(--color-text-primary)]'>
                   不可查看
                 </label>
                 <button
-                  className='flex items-center gap-1 text-[#0C99FF] text-base font-medium rounded px-[2px] cursor-pointer'
+                  className='flex items-center gap-1 text-[var(--color-primary)] text-base font-medium rounded px-[2px] cursor-pointer'
                   onClick={() => setShowAddModal(true)}
                 >
                   <PlusOutlined />
@@ -194,8 +194,8 @@ export default function FilePermissionSidebar({
             <button
               className={`px-6 py-2 rounded-md text-sm font-medium flex items-center cursor-pointer gap-2 ${
                 loading
-                  ? 'bg-[#0C99FF] text-[#ffffff] opacity-50 cursor-not-allowed'
-                  : 'bg-[#0C99FF] text-[#ffffff] hover:bg-[#0C99FF]'
+                  ? 'bg-[var(--color-primary)] text-[#ffffff] opacity-50 cursor-not-allowed'
+                  : 'bg-[var(--color-primary)] text-[#ffffff] hover:bg-[var(--color-primary)]'
               }`}
               onClick={handleSave}
               disabled={loading || fetching}

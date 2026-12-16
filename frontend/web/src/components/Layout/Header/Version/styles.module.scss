@@ -1,9 +1,9 @@
 .versionBtn {
   background: linear-gradient(96.48deg,
-      #165dff -1.4%,
+      var(--color-primary) -1.4%,
       rgba(22, 93, 255, 0.66) 34.6%,
-      #165dff 56.44%,
-      #165dff 100.31%);
+      var(--color-primary) 56.44%,
+      var(--color-primary) 100.31%);
   font-weight: 500;
 }
 

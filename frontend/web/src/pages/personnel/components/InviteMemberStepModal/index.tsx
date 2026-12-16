@@ -88,7 +88,7 @@ export const InviteMemberStepModal: FC<InviteMemberStepModalProps> = ({
       okText='下一步'
       cancelText='取消'
       okButtonProps={{
-        className: 'bg-[#0C99FF] text-white',
+        className: 'bg-[var(--color-primary)] text-white',
         disabled: !role,
       }}
       cancelButtonProps={{
@@ -287,7 +287,7 @@ const DepartmentSelectModal: FC<{
       open={open}
       onCancel={onClose}
       onOk={() => onOk((checkedDepartment ?? []).map((item) => item.id))}
-      okButtonProps={{ className: 'bg-[#0C99FF] text-[#ffffff]' }}
+      okButtonProps={{ className: 'bg-[var(--color-primary)] text-[#ffffff]' }}
       width={700}
       className='top-10'
     >

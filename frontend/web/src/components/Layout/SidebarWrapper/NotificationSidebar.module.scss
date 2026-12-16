@@ -46,7 +46,7 @@
       }
 
       &.active {
-        color: #165dff;
+        color: var(--color-primary);
       }
     }
 
@@ -87,11 +87,11 @@
   &:hover,
   &.selected {
     background-color: #f3f6ff;
-    border-color: #0C99FF;
+    border-color: var(--color-primary);
 
     .deleteBtn {
       display: block;
-      color: #0C99FF; // hover或选中时显示为蓝色
+      color: var(--color-primary); // hover或选中时显示为蓝色
     }
   }
 
@@ -109,7 +109,7 @@
       .title {
         font-size: 16px;
         font-weight: 400;
-        color: #3C4149;
+        color: var(--color-text-primary);
         line-height: 22px;
       }
     }
@@ -157,7 +157,7 @@
     transition: color 0.2s;
 
     &:hover {
-      color: #0C99FF; // hover时变蓝
+      color: var(--color-primary); // hover时变蓝
     }
   }
 
@@ -180,7 +180,7 @@
     margin-right: 4px;
 
     &:hover {
-      color: #0C99FF; // hover时变蓝
+      color: var(--color-primary); // hover时变蓝
     }
 
     // 展开/收起图标样式
@@ -203,7 +203,7 @@
     margin-right: 4px;
 
     &:hover {
-      color: #0C99FF; // hover时变蓝
+      color: var(--color-primary); // hover时变蓝
     }
 
     // 箭头图标样式
@@ -243,5 +243,5 @@
 .loading {
   text-align: center;
   padding: 16px;
-  color: #86909c;
+  color: var(--color-text-tertiary);
 }

@@ -103,7 +103,7 @@ export const WeChat: FC<WeChat> = (props) => {
           >
             <Input.Password
               placeholder={t('profile.pleaseEnterOriginalPassword')}
-              className='h-[32px] border  border-[#E3E6ED]  hover:border-[#0C99FF] focus:border-[#0C99FF] !rounded-[4px] placeholder:text-[#0C1F17]'
+              className='h-[32px] border  border-[#E3E6ED]  hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#0C1F17]'
               // prefix={<UserOutlined style={iconStyle} />}
               iconRender={(visible) => (visible ? <EyeIcon /> : <EyeOutIcon />)}
             />

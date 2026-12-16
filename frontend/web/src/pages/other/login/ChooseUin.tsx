@@ -130,7 +130,7 @@ const ChooseUin: React.FC<ChooseUinProps> = ({
                 'text-sm font-normal transition-colors',
                 isCompanyQuotaReached
                   ? 'text-[#6E757F]'
-                  : 'text-[#6E757F] group-hover:text-[#0C99FF]',
+                  : 'text-[#6E757F] group-hover:text-[var(--color-primary)]',
               )}
             >
               {t('other.createNewOrganization')}

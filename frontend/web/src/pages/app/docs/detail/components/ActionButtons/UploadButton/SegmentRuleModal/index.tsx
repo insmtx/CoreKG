@@ -161,7 +161,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
   return (
     <Modal
       title={
-        <span className='text-[18px] text-[#1E1F28] font-medium'>分段规则</span>
+        <span className='text-[18px] text-[var(--color-text-primary)] font-medium'>分段规则</span>
       }
       open={open}
       onOk={handleOk}
@@ -198,7 +198,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
           <div className='w-4 h-4 mt-[3px] rounded-full flex items-center justify-center flex-shrink-0'>
             <WarningIcon className='w-4 h-4' />
           </div>
-          <div className='text-[13px] text-[#1E1F28] leading-[22px] font-normal fontFamily-pingFangSC'>
+          <div className='text-[13px] text-[var(--color-text-primary)] leading-[22px] font-normal fontFamily-pingFangSC'>
             推荐使用"默认规则"：系统基于自研多模态解析与层级语义自适应分段，自动识别表格/公式/图表及跨页内容并完成预处理，保证上下文连续可用。
           </div>
         </div>
@@ -230,13 +230,13 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
                 aria-label='选择默认规则'
               >
                 {
-                  <div className='absolute top-0 left-0 bg-[#0C99FF] shadow-[0px_4px_5px_0px_rgba(125,168,248,0.4)] rounded-tl-[10px] rounded-br-[10px] px-1 py-0.5 w-[55px] flex items-center justify-center'>
+                  <div className='absolute top-0 left-0 bg-[var(--color-primary)] shadow-[0px_4px_5px_0px_rgba(125,168,248,0.4)] rounded-tl-[10px] rounded-br-[10px] px-1 py-0.5 w-[55px] flex items-center justify-center'>
                     <span className='text-xs text-white leading-4'>推荐</span>
                   </div>
                 }
                 <div className='flex gap-3 items-center mb-2.5'>
                   <Radio value='auto' />
-                  <div className='text-[18px] text-[#1E1F28] font-medium leading-normal'>
+                  <div className='text-[18px] text-[var(--color-text-primary)] font-medium leading-normal'>
                     默认规则
                   </div>
                 </div>
@@ -252,7 +252,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
               <div
                 className={`py-5 px-8 rounded-[10px] border h-[100px] flex flex-col justify-center cursor-pointer ${
                   ruleType === 'rule'
-                    ? 'bg-[#eaf2ff] border-[#0C99FF] shadow-[0px_0px_21.8px_0px_rgba(125,168,248,0.29)]'
+                    ? 'bg-[#eaf2ff] border-[var(--color-primary)] shadow-[0px_0px_21.8px_0px_rgba(125,168,248,0.29)]'
                     : 'bg-white border-[#d7d9e5]'
                 }`}
                 onClick={() => setRuleType('rule')}
@@ -268,7 +268,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
               >
                 <div className='flex gap-3 items-center mb-2.5'>
                   <Radio value='rule' />
-                  <div className='text-[18px] text-[#1E1F28] font-medium leading-normal'>
+                  <div className='text-[18px] text-[var(--color-text-primary)] font-medium leading-normal'>
                     自定义规则
                   </div>
                 </div>
@@ -297,10 +297,10 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
             <div className='flex flex-col gap-2'>
               <div className='flex items-center pb-2'>
                 <span className='text-[#D54941] mr-1'>*</span>
-                <span className='text-sm text-[#1E1F28] font-normal'>
+                <span className='text-sm text-[var(--color-text-primary)] font-normal'>
                   分段长度
                 </span>
-                <span className='text-sm text-[#86909C] font-normal'>
+                <span className='text-sm text-[var(--color-text-tertiary)] font-normal'>
                   （请输入256~1024之间的数值）
                 </span>
               </div>
@@ -321,7 +321,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
                       boxSizing: 'border-box',
                     }}
                   />
-                  <span className='absolute right-[1px] top-[1px] transform w-[38px] h-[30px] rounded-r border-l border-0 border-[#D7D9E5] flex items-center justify-center bg-[#F7F8FA] text-sm text-[#1E1F28] pointer-events-none'>
+                  <span className='absolute right-[1px] top-[1px] transform w-[38px] h-[30px] rounded-r border-l border-0 border-[#D7D9E5] flex items-center justify-center bg-[#F7F8FA] text-sm text-[var(--color-text-primary)] pointer-events-none'>
                     字
                   </span>
                 </div>
@@ -332,10 +332,10 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
             <div className='flex flex-col gap-2'>
               <div className='flex items-center pb-2'>
                 <span className='text-[#D54941] mr-1'>*</span>
-                <span className='text-sm text-[#1E1F28] font-normal'>
+                <span className='text-sm text-[var(--color-text-primary)] font-normal'>
                   分段标识符
                 </span>
-                <span className='text-sm text-[#86909C] font-normal'>
+                <span className='text-sm text-[var(--color-text-tertiary)] font-normal'>
                   （系统未识别到标识符时，将按照设置的分段长度来分割文本）
                 </span>
               </div>
@@ -352,10 +352,10 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
             <div className='flex flex-col gap-2'>
               <div className='flex items-center pb-2'>
                 <span className='text-[#D54941] mr-1'>*</span>
-                <span className='text-sm text-[#1E1F28] font-normal'>
+                <span className='text-sm text-[var(--color-text-primary)] font-normal'>
                   分段重叠度%
                 </span>
-                <span className='text-sm text-[#86909C] font-normal'>
+                <span className='text-sm text-[var(--color-text-tertiary)] font-normal'>
                   （设置相邻两个chunk之间重叠部分所占比例，提升召回效果）
                 </span>
                 <Tooltip
@@ -367,7 +367,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
               </div>
               <div className='w-full'>
                 {/* <div className='flex justify-between items-center mb-2'>
-                  <span className='text-sm text-[#1E1F28] font-normal'>
+                  <span className='text-sm text-[var(--color-text-primary)] font-normal'>
                     分段重叠度
                   </span>
                 </div> */}
@@ -407,7 +407,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
                       e.target.checked,
                     )
                   }
-                  className='text-sm text-[#1E1F28]'
+                  className='text-sm text-[var(--color-text-primary)]'
                 >
                   替换掉连续的空格、换行符和制表符
                 </Checkbox>
@@ -418,7 +418,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
                       e.target.checked,
                     )
                   }
-                  className='text-sm text-[#1E1F28]'
+                  className='text-sm text-[var(--color-text-primary)]'
                 >
                   删除所有URL
                 </Checkbox>
@@ -429,7 +429,7 @@ export const SegmentRuleModal: FC<SegmentRuleModalProps> = ({
                       e.target.checked,
                     )
                   }
-                  className='text-sm text-[#1E1F28]'
+                  className='text-sm text-[var(--color-text-primary)]'
                 >
                   删除所有电子邮箱地址
                 </Checkbox>

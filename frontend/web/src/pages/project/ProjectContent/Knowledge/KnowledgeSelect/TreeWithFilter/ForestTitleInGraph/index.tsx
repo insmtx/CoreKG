@@ -45,7 +45,7 @@ export const ForestTitleInGraph: FC<ForestTitleInGraph> = (props) => {
       cancelText: '取消',
       okButtonProps: {
         className:
-          'bg-[#0C99FF] hover:!bg-[#0C99FF] !w-[77px] !h-[32px] !rounded-md !text-sm !px-[10.5] !py-[9px] !font-medium text-[#ffffff]',
+          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-[10.5] !py-[9px] !font-medium text-[#ffffff]',
         danger: false,
       },
       cancelButtonProps: {
@@ -108,7 +108,7 @@ export const ForestTitleInGraph: FC<ForestTitleInGraph> = (props) => {
     <div className='flex items-center gap-1'>
       {title}
       <InfoCircleOutlined
-        className={cn('text-[#0C99FF]', {
+        className={cn('text-[var(--color-primary)]', {
           'cursor-pointer': isAdmin,
           'cursor-not-allowed': !isAdmin,
         })}

@@ -198,7 +198,7 @@ export const NodeDrawer: FC<NodeDrawerProps> = (props) => {
         nextContent = nextContent
           .split(nodeNameText)
           .join(
-            `<span style="background-color:#0C99FF80;">${nodeNameText}</span>`,
+            `<span style="background-color:color-mix(in srgb, var(--color-primary) 50%, transparent);">${nodeNameText}</span>`,
           )
       }
 
@@ -240,7 +240,7 @@ export const NodeDrawer: FC<NodeDrawerProps> = (props) => {
           {/* 左侧：Markdown 预览 */}
           <div className='w-[520px] flex flex-col gap-3 border-r border-[#E5E7EB] pr-4'>
             <div className='flex items-center justify-between gap-3'>
-              <div className='text-[#1E1F28] font-medium truncate'>
+              <div className='text-[var(--color-text-primary)] font-medium truncate'>
                 实体类型-{tags.find((item) => item.tag_id === tag_id)?.tag_name}{' '}
                 原文对照（共{fileOptions.length}篇）
               </div>
@@ -662,7 +662,7 @@ const NodeContent: FC<
       />
       {!editing ? (
         <Button
-          className={`absolute right-0 top-0 border-[#0C99FF] text-[#0C99FF] ${
+          className={`absolute right-0 top-0 border-[var(--color-primary)] text-[var(--color-primary)] ${
             isReadOnly ? 'cursor-not-allowed !text-[#C0C4CC] !border-[#C0C4CC]' : ''
           }`}
           disabled={isReadOnly}

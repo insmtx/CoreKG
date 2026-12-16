@@ -260,7 +260,7 @@ export default function KnowledgeBaseInfo({
                 knowledgeBaseType === 'excel') && (
                 <Button
                   type='text'
-                  className='flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[#0C1F17] hover:text-[#0C99FF] group'
+                  className='flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[#0C1F17] hover:text-[var(--color-primary)] group'
                   onClick={() => setUploadRecordsSidebarVisible(true)}
                 >
                   <UploadRecordIcon className='w-4 h-4 mt-[2px] group-hover:hidden' />
@@ -274,7 +274,7 @@ export default function KnowledgeBaseInfo({
               {isAdmin && isFeatureEnabled('kbPermissions') && (
                 <Button
                   type='text'
-                  className=' flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[#0C1F17] hover:text-[#0C99FF] group'
+                  className=' flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[#0C1F17] hover:text-[var(--color-primary)] group'
                   onClick={() => setPermissionDrawerVisible(true)}
                 >
                   <PermissionIcon className='w-4 h-4 mt-[2px] group-hover:hidden' />

@@ -177,13 +177,13 @@ export function GraphDetailPage() {
   if (!graph) return <div className="p-6">图谱不存在或无权访问</div>
 
   return (
-    <div className="flex h-full flex-col overflow-hidden p-6">
-      <div className="mb-3 flex flex-wrap items-center gap-3">
+    <div className="v3-page v3-page--wide v3-page--canvas">
+      <div className="v3-page-header">
         <Link to="/graph">← 返回图谱列表</Link>
         <h1 className="text-xl font-semibold">{graph.name}</h1>
         <Tag color={graph.status === 'active' ? 'green' : 'default'}>{graph.status}</Tag>
-        <span className="text-xs text-gray-400">本体版本 v{graph.ontology.version}</span>
-        <Space className="ml-auto" wrap>
+        <span className="text-small text-[var(--color-text-tertiary)]">本体版本 v{graph.ontology.version}</span>
+        <Space className="v3-page-actions" wrap>
           <Button type="primary" onClick={() => setImportOpen(true)}>
             快速添加
           </Button>
@@ -195,7 +195,7 @@ export function GraphDetailPage() {
         </Space>
       </div>
       {graph.description ? (
-        <p className="mb-3 text-sm text-gray-600">{graph.description}</p>
+        <p className="v3-page-subtitle">{graph.description}</p>
       ) : null}
 
       {view === 'table' ? (
@@ -217,7 +217,7 @@ export function GraphDetailPage() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 gap-4">
-          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-gray-200 bg-white">
+          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
             <GraphCanvas
               nodes={nodes}
               edges={relations}
@@ -241,10 +241,10 @@ export function GraphDetailPage() {
               }}
             />
             {nodes.length === 0 && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/85 p-6">
+              <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-bg-surface)]/85 p-6">
                 <div className="flex max-w-lg flex-col items-center gap-3 text-center">
                   <Empty description="这个图谱还是空的，从模板或一批数据快速开始" />
-                  <div className="text-xs text-gray-500">从模板开始</div>
+                  <div className="text-small text-[var(--color-text-tertiary)]">从模板开始</div>
                   <Space wrap>
                     {V3_GRAPH_TEMPLATES.map((template) => (
                       <Button
@@ -267,7 +267,7 @@ export function GraphDetailPage() {
               </div>
             )}
           </div>
-          <div className="w-[380px] shrink-0 overflow-auto rounded-lg border border-gray-200 bg-white">
+          <div className="w-[380px] shrink-0 overflow-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
             <GraphInspector
               graphId={graphId}
               nodes={nodes}
@@ -354,7 +354,7 @@ export function GraphDetailPage() {
           </p>
         ) : (
           <div className="mt-4">
-            <div className="mb-1 text-xs text-gray-500">关系类型</div>
+            <div className="mb-1 text-small text-[var(--color-text-tertiary)]">关系类型</div>
             <Select
               className="w-full"
               value={connectTypeId}
@@ -415,7 +415,7 @@ function CreateNodeModal(props: {
       destroyOnHidden
     >
       <div className="mt-4 flex flex-col gap-3">
-        <label className="text-xs text-gray-500">
+        <label className="text-small text-[var(--color-text-tertiary)]">
           节点类型
           <Select
             className="mt-1 w-full"
@@ -426,7 +426,7 @@ function CreateNodeModal(props: {
             options={props.tags.map((tag) => ({ value: tag.tag_id, label: tag.tag_name }))}
           />
         </label>
-        <label className="text-xs text-gray-500">
+        <label className="text-small text-[var(--color-text-tertiary)]">
           名称
           <Input
             className="mt-1"

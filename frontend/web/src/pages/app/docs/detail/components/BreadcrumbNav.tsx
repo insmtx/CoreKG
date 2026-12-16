@@ -38,7 +38,7 @@ export default function BreadcrumbNav({
       {
         title: (
           <span
-            className='flex items-center gap-2 text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+            className='flex items-center gap-2 text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
             onClick={() => {
               onNavigateAway?.()
               navigate('/docs')
@@ -56,7 +56,7 @@ export default function BreadcrumbNav({
       if (folderInfo.name) {
         items.push({
           title: (
-            <span className='text-sm font-medium text-[#3C4149]'>
+            <span className='text-sm font-medium text-[var(--color-text-primary)]'>
               {folderInfo.name}
             </span>
           ),
@@ -68,7 +68,7 @@ export default function BreadcrumbNav({
         items.push({
           title: (
             <span
-              className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+              className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
               onClick={() => {
                 onNavigateAway?.()
                 navigate(`/docs/detail/${knowledgeBaseId}`)
@@ -89,7 +89,7 @@ export default function BreadcrumbNav({
         items.push({
           title: (
             <span
-              className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+              className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
               onClick={() => {
                 onNavigateAway?.()
                 navigate(
@@ -106,7 +106,7 @@ export default function BreadcrumbNav({
       // 添加当前文件夹作为最后一级
       items.push({
         title: (
-          <span className='text-sm font-medium text-[#3C4149]'>
+          <span className='text-sm font-medium text-[var(--color-text-primary)]'>
             {folderInfo.name}
           </span>
         ),

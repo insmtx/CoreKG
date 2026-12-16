@@ -535,7 +535,7 @@ export default function AddMembersModal({
             {t('app.docs.detail.cancel')}
           </button>
           <button
-            className={`px-6 py-2 rounded-md text-sm font-medium flex items-center gap-2 cursor-pointer ${!loading && selectedIds.length > 0 ? 'bg-[#0C99FF] text-[#ffffff] hover:bg-[#0C99FF]' : 'bg-[#0C99FF] text-[#ffffff] opacity-50 cursor-not-allowed'}`}
+            className={`px-6 py-2 rounded-md text-sm font-medium flex items-center gap-2 cursor-pointer ${!loading && selectedIds.length > 0 ? 'bg-[var(--color-primary)] text-[#ffffff] hover:bg-[var(--color-primary)]' : 'bg-[var(--color-primary)] text-[#ffffff] opacity-50 cursor-not-allowed'}`}
             onClick={handleConfirm}
             disabled={selectedIds.length === 0}
           >

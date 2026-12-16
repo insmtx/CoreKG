@@ -31,7 +31,7 @@ const ConnectApp: FC<{ value: any }> = (props) => {
           title_html={subject}
           to={webLink}
         >
-          <div className='text-[#3C4149]'>{snippet}</div>
+          <div className='text-[var(--color-text-primary)]'>{snippet}</div>
         </CommonResultItem>
       )
     }
@@ -71,7 +71,7 @@ const ConnectApp: FC<{ value: any }> = (props) => {
           title_html={title}
           to={webLink}
         >
-          <div className='text-[#3C4149]'>{excerpt}</div>
+          <div className='text-[var(--color-text-primary)]'>{excerpt}</div>
         </CommonResultItem>
       )
     }
@@ -86,7 +86,7 @@ const ConnectApp: FC<{ value: any }> = (props) => {
           title_html={title}
           to={webLink}
         >
-          <div className='text-[#0C99FF] underline'>
+          <div className='text-[var(--color-primary)] underline'>
             {t('project.clickToJumpAndView')}
           </div>
         </CommonResultItem>

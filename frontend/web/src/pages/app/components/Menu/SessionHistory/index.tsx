@@ -41,8 +41,8 @@ export const SessionHistory: FC<SessionHistory> = (props) => {
         <div
           className={cn(
             'h-10 w-10 rounded flex items-center justify-center cursor-pointer',
-            'bg-transparent text-[#1E1F28]',
-            'hover:bg-[#F0F2F7] transition-colors duration-200',
+            'bg-transparent text-[var(--color-text-primary)]',
+            'hover:bg-[var(--color-bg-page)] transition-colors duration-200',
             { hidden: !collapsed },
           )}
           onClick={toggle}
@@ -52,8 +52,8 @@ export const SessionHistory: FC<SessionHistory> = (props) => {
         <div
           className={cn(
             'w-50 h-10 rounded pl-3 flex items-center gap-3 cursor-pointer',
-            'bg-transparent text-[#1E1F28]',
-            'hover:bg-[#E6E8F0] transition-colors duration-200',
+            'bg-transparent text-[var(--color-text-primary)]',
+            'hover:bg-[var(--color-primary-bg)] transition-colors duration-200',
             ' font-normal',
             { hidden: collapsed },
           )}

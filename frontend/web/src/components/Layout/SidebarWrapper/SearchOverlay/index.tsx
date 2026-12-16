@@ -173,7 +173,7 @@ const KnowledgeSelectWithConfirm: FC<{
                 size='small'
                 type='primary'
                 onClick={handleConfirm}
-                className='bg-[#0C99FF]'
+                className='bg-[var(--color-primary)]'
               >
                 确定
               </Button>

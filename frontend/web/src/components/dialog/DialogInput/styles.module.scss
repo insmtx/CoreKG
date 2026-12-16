@@ -6,6 +6,6 @@
     rgba(178, 24, 255, 0.18) 109.52%
   );
   &:hover {
-    box-shadow: 0px 0px 20.6px 0px #165dff26;
+    box-shadow: 0px 0px 20.6px 0px var(--color-primary-bg);
   }
 }

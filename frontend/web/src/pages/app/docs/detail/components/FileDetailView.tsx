@@ -468,7 +468,7 @@ const FileDetailView: React.FC = () => {
       {
         title: (
           <span
-            className='flex items-center gap-2 text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+            className='flex items-center gap-2 text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
             onClick={() => navigate('/docs')}
           >
             <KnowledgeBaseIcon className='w-4 h-4' />
@@ -479,7 +479,7 @@ const FileDetailView: React.FC = () => {
       {
         title: (
           <span
-            className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+            className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
             onClick={() => navigate(`/docs/detail/${id}`)}
           >
             {fileInfo.knowledgeBaseName}
@@ -500,7 +500,7 @@ const FileDetailView: React.FC = () => {
           items.push({
             title: (
               <span
-                className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
                 onClick={() =>
                   navigate(
                     `/docs/detail/${id}/folder/${pathItem.id}?path=${pathParam}`,
@@ -520,7 +520,7 @@ const FileDetailView: React.FC = () => {
     // 最后添加文件名
     items.push({
       title: (
-        <span className='text-sm font-medium text-[#3C4149]'>
+        <span className='text-sm font-medium text-[var(--color-text-primary)]'>
           {fileInfo.name}
         </span>
       ),

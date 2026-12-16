@@ -18,7 +18,7 @@
 }
 
 .search-tabs-custom .ant-tabs-tab .ant-tabs-tab-btn {
-  font-family: 'Inter ' !important;
+  font-family: var(--font-sans) !important;
   font-size: 18px !important;
   line-height: 26px !important;
   font-weight: 400 !important; /* Regular */
@@ -28,7 +28,7 @@
 }
 
 .search-tabs-custom .ant-tabs-tab .ant-tabs-tab-btn:hover {
-  color: #1e1f28 !important;
+  color: var(--color-text-primary) !important;
 }
 
 /* 移除默认的激活状态下边框 */
@@ -39,7 +39,7 @@
 /* 选中状态 */
 .search-tabs-custom .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
   font-weight: 400 !important; /* Medium */
-  color: #1e1f28 !important; /* 选中颜色 */
+  color: var(--color-text-primary) !important; /* 选中颜色 */
 }
 
 /* 自定义下划线 */

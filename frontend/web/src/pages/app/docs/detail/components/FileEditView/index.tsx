@@ -160,7 +160,7 @@ const FileEditView: React.FC = () => {
       {
         title: (
           <span
-            className="font-['PingFang_SC'] text-[#616373] text-[16px] leading-[24px] cursor-pointer hover:text-[#0C99FF]"
+            className="font-['PingFang_SC'] text-[#616373] text-[16px] leading-[24px] cursor-pointer hover:text-[var(--color-primary)]"
             onClick={() => navigate('/docs')}
           >
             知识库
@@ -170,7 +170,7 @@ const FileEditView: React.FC = () => {
       {
         title: (
           <span
-            className="font-['PingFang_SC'] text-[#616373] text-[16px] leading-[24px] cursor-pointer hover:text-[#0C99FF]"
+            className="font-['PingFang_SC'] text-[#616373] text-[16px] leading-[24px] cursor-pointer hover:text-[var(--color-primary)]"
             onClick={() => navigate(`/docs/detail/${id}`)}
           >
             {fileInfo.knowledgeBaseName}

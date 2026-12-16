@@ -26,7 +26,7 @@ import {
 import type { TableProps } from 'antd'
 import type { NamespaceResponse } from '@corekg/contracts'
 import { PageState } from '../../components/PageState'
-import { color, fontSize, radius, space } from '../../design/tokens'
+import { color, fontSize, space } from '../../design/tokens'
 import { useNamespaceStore } from '../../namespace/store'
 import {
   createNamespace,
@@ -56,29 +56,16 @@ function classify(caught: unknown, fallback: string): Failure {
 }
 
 function Shell({ children }: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: space.lg,
-        padding: space.xl,
-        background: color.bgPage,
-        minHeight: '100%',
-      }}
-    >
-      {children}
-    </div>
-  )
+  return <div className="v3-page">{children}</div>
 }
 
 function PageHeader({ title, extra }: { title: string; extra?: ReactNode }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: space.md }}>
+    <div className="v3-page-header">
       <Typography.Title level={3} style={{ margin: 0, fontSize: fontSize.title }}>
         {title}
       </Typography.Title>
-      <div style={{ marginLeft: 'auto' }}>{extra}</div>
+      <div className="v3-page-actions">{extra}</div>
     </div>
   )
 }
@@ -188,7 +175,7 @@ export function NamespaceListPage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))',
             gap: space.lg,
           }}
         >
@@ -313,7 +300,7 @@ export function NamespaceLayout() {
 
   return (
     <Shell>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space.md }}>
+      <div className="v3-page-header">
         <Typography.Title level={3} style={{ margin: 0, fontSize: fontSize.title }}>
           {namespace.name}
         </Typography.Title>
@@ -336,43 +323,18 @@ export function NamespaceLayout() {
           />
         </div>
       </div>
-      <nav
-        aria-label="命名空间导航"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: space.xs,
-          padding: space.xs,
-          background: color.bgSurface,
-          border: `1px solid ${color.border}`,
-          borderRadius: radius.card,
-        }}
-      >
+      <nav aria-label="命名空间导航" className="v3-tabs">
         {SECTIONS.map(([segment, label]) => (
           <NavLink
             key={segment}
             to={`/namespaces/${encodeURIComponent(namespace.id)}/${segment}`}
-            style={({ isActive }) => ({
-              padding: `${space.sm}px ${space.md}px`,
-              borderRadius: radius.control,
-              textDecoration: 'none',
-              color: isActive ? color.primary : color.textSecondary,
-              background: isActive ? color.primaryBg : 'transparent',
-              fontSize: fontSize.body,
-            })}
+            className={({ isActive }) => (isActive ? 'active' : undefined)}
           >
             {label}
           </NavLink>
         ))}
       </nav>
-      <div
-        style={{
-          background: color.bgSurface,
-          border: `1px solid ${color.border}`,
-          borderRadius: radius.card,
-          padding: space.lg,
-        }}
-      >
+      <div className="v3-surface">
         <NamespaceOutlet />
       </div>
     </Shell>

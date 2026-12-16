@@ -184,7 +184,7 @@ export default function SegmentList() {
   return (
     <div className='h-full overflow-auto' ref={listRef}>
       <div className='flex items-center gap-[10px] mb-[10px]'>
-        <div className='text-[14px] font-[500] text-[#3C4149]'>
+        <div className='text-[14px] font-[500] text-[var(--color-text-primary)]'>
           分段数：{segmentTotal}
         </div>
         {showEditAndDelete && (
@@ -242,7 +242,7 @@ export default function SegmentList() {
                       }
                     : {
                         'border-gray-200 bg-white': !isActive,
-                        'border-[#165DFF] bg-[#165DFF]/5': isActive,
+                        'border-[var(--color-primary)] bg-[var(--color-primary)]/5': isActive,
                       },
                   styles.textWrap,
                 )}

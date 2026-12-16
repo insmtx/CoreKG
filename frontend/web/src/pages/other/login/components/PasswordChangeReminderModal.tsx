@@ -77,7 +77,7 @@ const PasswordChangeReminderModal: React.FC<PasswordChangeReminderModalProps> = 
       {/* Footer */}
       <div className="flex gap-[6px] h-[44px] items-center justify-end py-[6px]">
         <Button
-          className="w-[77px] h-8 rounded-md bg-[#F5F5F5] border-[#F5F5F5] text-[#0c1f17] hover:bg-[#F5F5F5] hover:text-[#0C99FF] hover:border-[#F5F5F5]"
+          className="w-[77px] h-8 rounded-md bg-[#F5F5F5] border-[#F5F5F5] text-[#0c1f17] hover:bg-[#F5F5F5] hover:text-[var(--color-primary)] hover:border-[#F5F5F5]"
           onClick={handleSkip}
           disabled={loading}
           style={{
@@ -102,8 +102,8 @@ const PasswordChangeReminderModal: React.FC<PasswordChangeReminderModalProps> = 
             borderRadius: '6px',
             fontSize: '14px',
             fontWeight: 500,
-            backgroundColor: '#0C99FF',
-            borderColor: '#0C99FF',
+            backgroundColor: 'var(--color-primary)',
+            borderColor: 'var(--color-primary)',
             color: '#ffffff',
             padding: '9px 24.5px'
           }}

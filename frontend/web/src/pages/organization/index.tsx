@@ -217,7 +217,7 @@ export default function OrganizationManagement() {
             {
               title: (
                 <span
-                  className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
                   onClick={() => {
                     navigate(`/`)
                   }}
@@ -228,7 +228,7 @@ export default function OrganizationManagement() {
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[#3C4149]'>
+                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
                   组织管理
                 </span>
               ),
@@ -265,7 +265,7 @@ export default function OrganizationManagement() {
                   </div>
 
                   <div className='flex flex-col gap-[6px]'>
-                    <label className='text-base font-medium text-[#3C4149]'>
+                    <label className='text-base font-medium text-[var(--color-text-primary)]'>
                       {t('organization.nameLabel')}
                     </label>
                     <div className='border border-[#E3E6ED] h-8 rounded-md w-96'>
@@ -295,8 +295,8 @@ export default function OrganizationManagement() {
             <button
               className={`px-6 py-2 rounded-md text-sm font-medium ${
                 canSubmit
-                  ? 'bg-[#0C99FF] text-[#ffffff] hover:bg-[#0C99FF]'
-                  : 'bg-[#0C99FF] text-[#ffffff]'
+                  ? 'bg-[var(--color-primary)] text-[#ffffff] hover:bg-[var(--color-primary)]'
+                  : 'bg-[var(--color-primary)] text-[#ffffff]'
               }`}
               onClick={handleSave}
               disabled={!canSubmit || saving}

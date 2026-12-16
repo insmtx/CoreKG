@@ -94,7 +94,7 @@ export const InviteBtn: FC<InviteBtn> = (props) => {
         }
       >
         <div className='flex flex-col'>
-          <span className='text-[#4E5969] text-base'>
+          <span className='text-[var(--color-text-secondary)] text-base'>
             {t('settings.invitationLinkGeneratedCopySend')}
           </span>
           <div className='bg-[#F0F2F7] text-[#0E42D2] text-base rounded p-6'>

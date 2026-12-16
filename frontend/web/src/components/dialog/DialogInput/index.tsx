@@ -118,7 +118,7 @@ export const DialogInput = forwardRef<
               style={{
                 resize: 'none',
                 background: 'transparent',
-                fontFamily: 'Inter , sans-serif',
+                fontFamily: 'var(--font-sans)',
                 fontSize: '16px',
                 lineHeight: '24px',
                 border: 'none',
@@ -142,7 +142,7 @@ export const DialogInput = forwardRef<
             <div
               className='absolute left-[6px] top-0 pointer-events-none text-[#7445e0] text-[16px] font-medium z-10'
               style={{
-                fontFamily: 'Inter , sans-serif',
+                fontFamily: 'var(--font-sans)',
                 lineHeight: '24px',
                 transform: `translateY(-${scrollTop}px)`, // 跟随滚动移动
               }}

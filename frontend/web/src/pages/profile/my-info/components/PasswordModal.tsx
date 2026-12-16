@@ -98,7 +98,7 @@ const PasswordModal = ({
           >
             <Input.Password
               placeholder={t('profile.pleaseEnterOriginalPassword')}
-              className='h-[32px] border !shadow-none border-[#E3E6ED]  hover:border-[#0C99FF] focus:border-[#0C99FF] !rounded-[4px] placeholder:text-[#C4C8CC]'
+              className='h-[32px] border !shadow-none border-[#E3E6ED]  hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#C4C8CC]'
               readOnly={!!initialPassword} // 如果有预设密码则为只读
               iconRender={(visible) =>
                 visible ? <EyeTwoTone /> : <EyeInvisibleOutlined />
@@ -122,7 +122,7 @@ const PasswordModal = ({
         >
           <Input.Password
             placeholder={t('profile.pleaseEnterNewPassword')}
-            className='h-[32px] border !shadow-none border-[#E3E6ED]  hover:border-[#0C99FF] focus:border-[#0C99FF] !rounded-[4px] placeholder:text-[#C4C8CC]'
+            className='h-[32px] border !shadow-none border-[#E3E6ED]  hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#C4C8CC]'
             iconRender={(visible) =>
               visible ? <EyeTwoTone /> : <EyeInvisibleOutlined />
             }
@@ -155,7 +155,7 @@ const PasswordModal = ({
         >
           <Input.Password
             placeholder={t('profile.pleaseConfirmNewPassword')}
-            className='h-[32px] border !shadow-none border-[#E3E6ED]  hover:border-[#0C99FF] focus:border-[#0C99FF] !rounded-[4px] placeholder:text-[#C4C8CC]'
+            className='h-[32px] border !shadow-none border-[#E3E6ED]  hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#C4C8CC]'
             iconRender={(visible) =>
               visible ? <EyeTwoTone /> : <EyeInvisibleOutlined />
             }
@@ -172,7 +172,7 @@ const PasswordModal = ({
             type='primary'
             onClick={handleOk}
             loading={loading}
-            className='h-[30px] !py-[12px] !px-[15px] text-[#ffffff] bg-[#0C99FF] !border-0 !text-[14px]'
+            className='h-[30px] !py-[12px] !px-[15px] text-[#ffffff] bg-[var(--color-primary)] !border-0 !text-[14px]'
           >
             {tC('button.confirm')}
           </Button>

@@ -116,13 +116,13 @@ const PurchaseModalInner: FC<PurchaseModal> = (props) => {
         .with({ status: 'success' }, () => <PurchaseSuccess />)
         .with({ data: P.nonNullable, loading: false }, ({ data, status }) => (
           <div className='mx-auto flex flex-col gap-1 justify-center items-center text-[#6E757F]'>
-            <div className='mb-6 px-2.5 py-1 bg-[#0C99FF1A] text-[#0C99FF]'>
+            <div className='mb-6 px-2.5 py-1 bg-[var(--color-primary-bg)] text-[var(--color-primary)]'>
               您购买的套餐等级高于当前套餐，该套餐将即时生效，当前套餐将延后生效。您可在「个人中心」中，查看套餐使用情况。
             </div>
             {typeof amount === 'number' && amount >= 0 ? (
               <span className='text-base'>
                 应付金额
-                <span className='text-lg ml-1 text-[#0C99FF]'>
+                <span className='text-lg ml-1 text-[var(--color-primary)]'>
                   ￥{(amount / 100).toFixed(2)}
                 </span>
               </span>
@@ -173,7 +173,7 @@ const PurchaseSuccess: FC = () => {
   })
   const { seconds } = formattedRes
   return (
-    <div className='mx-auto flex flex-col items-center justify-center text-[#0C99FF]'>
+    <div className='mx-auto flex flex-col items-center justify-center text-[var(--color-primary)]'>
       <img src={success} className='mb-5' />
       <span className='text-lg font-medium mb-2'>支付成功</span>
       <span>{seconds}s后将自动返回「个人中心」页</span>

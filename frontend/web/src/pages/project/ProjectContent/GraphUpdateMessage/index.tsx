@@ -53,7 +53,7 @@ export const GraphUpdateMessage: FC<
       <Link
         to={`/graph/edit?graphId=${data?.graph_id}`}
         target='_blank'
-        className='flex items-center gap-1 text-[#0C99FF]'
+        className='flex items-center gap-1 text-[var(--color-primary)]'
       >
         立即更新
         <ArrowRight />

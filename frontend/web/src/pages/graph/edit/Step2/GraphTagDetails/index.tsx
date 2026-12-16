@@ -129,7 +129,7 @@ const CreateBtn: FC<{ type: ContentType; reloadRelationship: () => void }> = (
       <Button
         onClick={toggle}
         icon={<AddCircleIcon />}
-        className='text-[#0C99FF] border-[#0C99FF]'
+        className='text-[var(--color-primary)] border-[var(--color-primary)]'
       >
         {text}
       </Button>

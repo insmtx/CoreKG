@@ -59,7 +59,7 @@ export const ModeSelect: FC<ModeSelect> = (props) => {
                 ? 'border-[#a895fc] text-[#653ec4] bg-[#f9f7ff]'
                 : 'border-[#e6e8f0] text-[#616373] hover:border-[#a895fc]',
             )}
-            style={{ fontFamily: 'Inter , sans-serif' }}
+            style={{ fontFamily: 'var(--font-sans)' }}
             onClick={() => onChange(optionValue)}
           >
             <img

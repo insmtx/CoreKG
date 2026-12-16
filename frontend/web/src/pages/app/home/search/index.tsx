@@ -135,7 +135,7 @@ const SearchResult: FC<{ search: SearchValue }> = (props) => {
           <img
             src={backIcon}
             alt='back'
-            className='w-6 h-6 hover:bg-[#E6E8F0] rounded'
+            className='w-6 h-6 hover:bg-[var(--color-primary-bg)] rounded'
           />
         </button>
         <div className='flex-1 max-w-lg'>

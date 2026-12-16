@@ -260,7 +260,7 @@ export function LoginSettingsPage() {
 
   if (forbidden) {
     return (
-      <div className='flex flex-col gap-4'>
+      <div className='v3-page'>
         <Typography.Title level={3}>登录配置</Typography.Title>
         <PageState kind='forbidden' />
       </div>
@@ -269,7 +269,7 @@ export function LoginSettingsPage() {
 
   if (loadError !== null) {
     return (
-      <div className='flex flex-col gap-4'>
+      <div className='v3-page'>
         <Typography.Title level={3}>登录配置</Typography.Title>
         <PageState kind='error' message={loadError} onRetry={() => void refresh()} />
       </div>
@@ -277,7 +277,7 @@ export function LoginSettingsPage() {
   }
 
   return (
-    <div className='flex flex-col gap-4'>
+    <div className='v3-page'>
       <Typography.Title level={3}>登录配置</Typography.Title>
 
       {tableError !== null && <Alert type='error' showIcon message={tableError} />}

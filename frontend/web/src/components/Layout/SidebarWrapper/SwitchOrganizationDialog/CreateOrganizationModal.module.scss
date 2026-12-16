@@ -43,14 +43,14 @@
       color: #fff;
       font-weight: 500;
       border: none;
-      background-color: #0C99FF;
+      background-color: var(--color-primary);
       margin-right: 6px;
       font-size: 14px;
       border-radius: 6px;
       margin: 0px;
 
       &:disabled {
-        background-color: #0C99FF;
+        background-color: var(--color-primary);
         color: #ffffff;
         cursor: not-allowed;
         opacity: 0.5;

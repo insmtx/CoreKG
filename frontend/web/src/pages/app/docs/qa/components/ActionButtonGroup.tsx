@@ -49,7 +49,7 @@ export default function ActionButtonGroup({
           }
         >
           <Button
-            className={`h-[30px] text-sm font-medium rounded-[6px] border-[#0C99FF] hover:border-[#0C99FF] text-[#0C99FF] active:text-[#0C99FF] shadow-none ${styles.createBtn} ${!isAdmin ? styles.createBtnDisabled : ''}`}
+            className={`h-[30px] text-sm font-medium rounded-[6px] border-[var(--color-primary)] hover:border-[var(--color-primary)] text-[var(--color-primary)] active:text-[var(--color-primary)] shadow-none ${styles.createBtn} ${!isAdmin ? styles.createBtnDisabled : ''}`}
             onClick={() => {
               if (!isAdmin) {
                 message.error(tM('noPermissionContactKbAdmin'))
@@ -62,7 +62,7 @@ export default function ActionButtonGroup({
           </Button>
         </Tooltip>
         <Button
-          className={`h-[30px] text-sm font-medium rounded-[6px] border-[#0C99FF] hover:border-[#0C99FF] text-[#0C99FF] active:text-[#0C99FF] shadow-none ${styles.createBtn} ${!isAdmin ? styles.createBtnDisabled : ''}`}
+          className={`h-[30px] text-sm font-medium rounded-[6px] border-[var(--color-primary)] hover:border-[var(--color-primary)] text-[var(--color-primary)] active:text-[var(--color-primary)] shadow-none ${styles.createBtn} ${!isAdmin ? styles.createBtnDisabled : ''}`}
           onClick={handleAdd}
         >
           <AddIcon className={`${styles.createBtnIcon}`} /> 新建问答对

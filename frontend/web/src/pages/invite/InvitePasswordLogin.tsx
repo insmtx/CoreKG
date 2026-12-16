@@ -84,7 +84,7 @@ const InvitePasswordLogin: React.FC<InvitePasswordLoginProps> = ({
         {showForgotPassword && (
           <div className='flex justify-end'>
             <span
-              className='text-sm font-medium text-[#0C99FF] cursor-pointer hover:opacity-80'
+              className='text-sm font-medium text-[var(--color-primary)] cursor-pointer hover:opacity-80'
               onClick={() => setShowForgotModal(true)}
             >
               忘记密码

@@ -166,7 +166,7 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
                         <Typography.Paragraph
                           key={item.id}
                           className={cn(
-                            'cursor-pointer bg-[#0C99FF1A] text-[#0C99FF] rounded-full',
+                            'cursor-pointer bg-[var(--color-primary-bg)] text-[var(--color-primary)] rounded-full',
                             'px-1.5 py-0.5 m-0 max-w-25',
                             { 'ml-2': i !== 0 },
                           )}

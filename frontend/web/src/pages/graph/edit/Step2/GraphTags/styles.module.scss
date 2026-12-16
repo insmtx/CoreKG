@@ -3,7 +3,7 @@
     visibility: hidden;
   }
   &:hover {
-    background-color: #f8f9fd;
+    background-color: var(--color-bg-surface);
     .operator {
       visibility: visible;
     }

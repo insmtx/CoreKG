@@ -32,7 +32,7 @@ export default function BreadcrumbNav({
       {
         title: (
           <span
-            className='text-base cursor-pointer hover:text-[#0C99FF] font-medium'
+            className='text-base cursor-pointer hover:text-[var(--color-primary)] font-medium'
             onClick={() => navigate('/docs')}
           >
             知识库
@@ -56,7 +56,7 @@ export default function BreadcrumbNav({
         items.push({
           title: (
             <span
-              className='text-base cursor-pointer hover:text-[#0C99FF] font-medium'
+              className='text-base cursor-pointer hover:text-[var(--color-primary)] font-medium'
               onClick={() => navigate(`/docs/cad/${knowledgeBaseId}`)}
             >
               {knowledgeBaseName}
@@ -74,7 +74,7 @@ export default function BreadcrumbNav({
         items.push({
           title: (
             <span
-              className='text-base cursor-pointer hover:text-[#0C99FF] font-medium'
+              className='text-base cursor-pointer hover:text-[var(--color-primary)] font-medium'
               onClick={() =>
                 navigate(
                   `/docs/cad/${knowledgeBaseId}/folder/${item.id}?path=${pathParam}`,

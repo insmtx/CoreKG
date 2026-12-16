@@ -237,7 +237,7 @@ const arrayToTreeSimple = (
             return (
               <span key={i}>
                 {s}
-                <span className='bg-[#0C99FF]/20'>{search}</span>
+                <span className='bg-[var(--color-primary-bg)]'>{search}</span>
               </span>
             )
           })}
@@ -316,7 +316,7 @@ const arrayToTree = (nodes: Knowledge[], search?: string, graph?: boolean) => {
               return (
                 <span key={i}>
                   {s}
-                  <span className='bg-[#0C99FF]/20'>{search}</span>
+                  <span className='bg-[var(--color-primary-bg)]'>{search}</span>
                 </span>
               )
             })}
@@ -410,7 +410,7 @@ const arrayToTree = (nodes: Knowledge[], search?: string, graph?: boolean) => {
 //           return (
 //             <>
 //               {s}
-//               <span className='bg-[#0C99FF]/20'>{search}</span>
+//               <span className='bg-[var(--color-primary-bg)]'>{search}</span>
 //             </>
 //           )
 //         })}

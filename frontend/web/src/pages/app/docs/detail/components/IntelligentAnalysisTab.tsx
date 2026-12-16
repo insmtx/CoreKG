@@ -71,7 +71,7 @@ export default function IntelligentAnalysisTab() {
                 <span>摘要生成失败，</span>
                 <span
                   onClick={handleRetry}
-                  className='text-[#0c99ff] cursor-pointer hover:underline'
+                  className='text-[var(--color-primary)] cursor-pointer hover:underline'
                 >
                   点击重试
                 </span>

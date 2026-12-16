@@ -150,7 +150,7 @@ export const DBs: FC<{ forest_id: number; search: string }> = (props) => {
             <span className='flex gap-4'>
               {/* <QABtn name={db_name} forest_id={forest_id} /> */}
               <Button
-                className='!border-0 !shadow-none !bg-[transparent] font-[500] hover:text-[#0C99FF]'
+                className='!border-0 !shadow-none !bg-[transparent] font-[500] hover:text-[var(--color-primary)]'
                 onClick={(e) => {
                   e.stopPropagation()
                   navigate(db_name)

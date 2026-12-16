@@ -28,17 +28,17 @@ export const ReferenceFiles: FC<ReferenceFiles> = (props) => {
           <Spin indicator={<LoadingOutlined spin />} size='small' />
         ) : null}
         {files.length === 0 ? (
-          <span className='text-[#1E1F28] text-base font-normal leading-[22px] ml-[10px]'>
+          <span className='text-[var(--color-text-primary)] text-base font-normal leading-[22px] ml-[10px]'>
             正在搜索知识库资料...
           </span>
         ) : (
           <Button
             type='text'
             size='small'
-            className='p-0 text-[#1E1F28] text-base font-normal leading-[22px]'
+            className='p-0 text-[var(--color-text-primary)] text-base font-normal leading-[22px]'
             style={{
               marginLeft: loading ? '10px' : '0',
-              fontFamily: 'Inter , sans-serif',
+              fontFamily: 'var(--font-sans)',
             }}
             onClick={toggle}
             icon={expanded ? <UpIcon /> : <DownIcon />}
@@ -67,7 +67,7 @@ const FileTitle: FC<FileTitle> = (props) => {
     <Link
       className={cn(
         'pl-[6px] text-[#616373] text-base font-medium leading-[22px] py-1 px-1.5',
-        'hover:text-[#1E1F28] hover:bg-[#EFF0F6]',
+        'hover:text-[var(--color-text-primary)] hover:bg-[#EFF0F6]',
       )}
       to={`/docs/detail/${forest_id}/file/${file_id}`}
       target='_blank'

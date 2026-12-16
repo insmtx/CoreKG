@@ -159,7 +159,7 @@ export default function RightPanel(props: { activeKey: string }) {
             {isFeatureEnabled('parseRetry') ? (
               <span
                 onClick={handleReload}
-                className='text-[#0c99ff] cursor-pointer'
+                className='text-[var(--color-primary)] cursor-pointer'
               >
                 点击重试
               </span>
@@ -229,7 +229,7 @@ export default function RightPanel(props: { activeKey: string }) {
                 key={item.key}
                 onClick={() => handleTabChange(item.key)}
                 className={`h-8 px-4 text-sm font-medium !rounded-none transition-all duration-200 !border-none flex-shrink-0
-                ${isActive ? '!bg-[#4080FF] !text-white' : ' !text-[#606266] hover:!text-[#0C99FF]'}
+                ${isActive ? '!bg-[#4080FF] !text-white' : ' !text-[#606266] hover:!text-[var(--color-primary)]'}
                 ${isFirst ? '!rounded-l-md' : ''}
                 ${isLast ? '!rounded-r-md' : ''}
               `}

@@ -383,7 +383,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
           <Button
             type='primary'
             onClick={handleOk}
-            className='!bg-[#0C99FF] hover:!bg-[#0C99FF] text-[#fff] text-sm font-medium border-none'
+            className='!bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] text-[#fff] text-sm font-medium border-none'
           >
             {t('app.docs.fileDetail.done')}
           </Button>

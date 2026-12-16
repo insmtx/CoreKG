@@ -75,7 +75,7 @@ const Edge: FC<{
           ------
           <ChevronRightIcon />
         </span>
-        <span className='bg-[#DDF1FF] text-[#0C99FF] rounded px-1.5 py-0.5'>
+        <span className='bg-[#DDF1FF] text-[var(--color-primary)] rounded px-1.5 py-0.5'>
           {name}
         </span>
         <span className='text-[#A895FC]'>

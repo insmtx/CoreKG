@@ -400,7 +400,7 @@ const MyInfo = withBindWX(() => {
                     <Input
                       ref={nameInputRef}
                       autoFocus
-                      className='h-[22px] w-[8em] md:w-[10em] hover:border-[#0C99FF] !shadow-none focus:border-[#0C99FF]'
+                      className='h-[22px] w-[8em] md:w-[10em] hover:border-[var(--color-primary)] !shadow-none focus:border-[var(--color-primary)]'
                       maxLength={20}
                       defaultValue={nickname}
                       onPressEnter={() => nameInputRef.current?.blur?.()}
@@ -455,7 +455,7 @@ const MyInfo = withBindWX(() => {
               <Input
                 placeholder='请输入邮箱'
                 readOnly
-                className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[#d9d9d9] rounded-[6px] text-[#3C4149] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[#0C99FF]'
+                className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[#d9d9d9] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[var(--color-primary)]'
               />
             </Form.Item>
             <Form.Item
@@ -472,7 +472,7 @@ const MyInfo = withBindWX(() => {
                 <Input
                   type='password'
                   value={hasPassword ? '******' : ''}
-                  className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[#d9d9d9] rounded-[6px] text-[#3C4149] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[#0C99FF] placeholder:text-[#3C4149]'
+                  className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[#d9d9d9] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
                   readOnly
                 />
                 {showPasswordEdit && (
@@ -499,7 +499,7 @@ const MyInfo = withBindWX(() => {
               <div className='relative w-full'>
                 <Input
                   value={personalData?.user_info?.phone || ''}
-                  className='h-[40px] md:h-[44px] bg-white !shadow-none border border-[#d9d9d9] rounded-[6px] text-[#3C4149] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[#0C99FF] placeholder:text-[#3C4149]'
+                  className='h-[40px] md:h-[44px] bg-white !shadow-none border border-[#d9d9d9] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
                   readOnly
                   disabled={version === 'custom'}
                 />
@@ -532,7 +532,7 @@ const MyInfo = withBindWX(() => {
               <Button
                 onClick={handleSave}
                 loading={loading}
-                className='h-[32px] bg-[#0C99FF] !border-0 hover:border-[#0C99FF] items-center !text-[#ffffff] font-[500] text-[13px] md:text-[14px] leading-[1] px-[12px] md:px-[15px] rounded-[6px]'
+                className='h-[32px] bg-[var(--color-primary)] !border-0 hover:border-[var(--color-primary)] items-center !text-[#ffffff] font-[500] text-[13px] md:text-[14px] leading-[1] px-[12px] md:px-[15px] rounded-[6px]'
                 style={{
                   lineHeight: '24px',
                 }}

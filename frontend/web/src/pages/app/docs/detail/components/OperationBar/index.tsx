@@ -225,7 +225,7 @@ export default function OperationBar({
             {!isSearchFocused ? (
               <Button
                 type='text'
-                className='flex items-center gap-1 h-[30px] border border-[#0C99FF] px-3 py-2 text-[#0C99FF] bg-white hover:bg-white'
+                className='flex items-center gap-1 h-[30px] border border-[var(--color-primary)] px-3 py-2 text-[var(--color-primary)] bg-white hover:bg-white'
                 onClick={handleSearchClick}
               >
                 <SearchIcon className='w-4 h-4' />
@@ -239,7 +239,7 @@ export default function OperationBar({
                 onBlur={handleSearchBlur}
                 onKeyDown={handleSearchKeyDown}
                 placeholder={t('app.docs.detail.searchPlaceholder')}
-                className='w-64 border border-[#0C99FF]'
+                className='w-64 border border-[var(--color-primary)]'
                 maxLength={50}
               />
             )}
@@ -257,7 +257,7 @@ export default function OperationBar({
           {/* 新建文件夹按钮 */}
           <Button
             className={cn(
-              'flex items-center h-[30px] font-medium bg-white gap-2 px-2.5 py-2 border-[#0C99FF] text-[#0C99FF] hover:border-[#0C99FF]',
+              'flex items-center h-[30px] font-medium bg-white gap-2 px-2.5 py-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:border-[var(--color-primary)]',
               {
                 'opacity-40 cursor-not-allowed grayscale': disabled,
               },

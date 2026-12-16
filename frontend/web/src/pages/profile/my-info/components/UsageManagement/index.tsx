@@ -20,18 +20,18 @@ const UsageItem: FC<UsageItemProps> = ({ title, current, limit, rate }) => {
   return (
     <div className='flex flex-col gap-[6px] w-full'>
       <div className='flex items-center justify-between w-full'>
-        <span className='text-base text-[#4E5969] font-normal leading-[24.7px]'>
+        <span className='text-base text-[var(--color-text-secondary)] font-normal leading-[24.7px]'>
           {title}
         </span>
         <span className='text-base font-normal leading-[24.7px]'>
           {current !== undefined ? (
             <>
-              <span className='text-[#86909C]'>{current}</span>
-              <span className='text-[#86909C]'>/</span>
-              <span className='text-[#86909C]'>{limit}</span>
+              <span className='text-[var(--color-text-tertiary)]'>{current}</span>
+              <span className='text-[var(--color-text-tertiary)]'>/</span>
+              <span className='text-[var(--color-text-tertiary)]'>{limit}</span>
             </>
           ) : (
-            <span className='text-[#86909C]'>{limit}</span>
+            <span className='text-[var(--color-text-tertiary)]'>{limit}</span>
           )}
         </span>
       </div>
@@ -76,17 +76,17 @@ export const UsageManagement: FC = () => {
       >
         <div className='flex '>
           <div className='flex flex-col gap-1 leading-[19.759px] mb-3'>
-            <span className='text-[#0C99FF] text-lg font-medium'>
+            <span className='text-[var(--color-primary)] text-lg font-medium'>
               {version.name}
             </span>
-            <span className='text-[#3C4149] text-lg font-normal'>
+            <span className='text-[var(--color-text-primary)] text-lg font-normal'>
               今日可用问答共{qa.quota}次，当前剩余{qa.quota - qa.used}次
             </span>
           </div>
           <Button
             className={cn(
               'ml-auto',
-              'border-[#0C99FF] border-2 text-[#0C99FF] font-medium bg-transparent',
+              'border-[var(--color-primary)] border-2 text-[var(--color-primary)] font-medium bg-transparent',
               {
                 'opacity-50': !isAdmin,
               },

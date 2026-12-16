@@ -96,7 +96,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
               <Link
                 to={previewUrl}
                 target='_blank'
-                className='flex-1 min-w-0 truncate text-[#0C99FF] hover:underline font-medium'
+                className='flex-1 min-w-0 truncate text-[var(--color-primary)] hover:underline font-medium'
               >
                 {text}
               </Link>
@@ -135,7 +135,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
         } else if (config?.split_config?.split_mode === 'rule') {
           typeText = '自定义分段'
         }
-        return <div className='text-[#3C4149]'>{typeText}</div>
+        return <div className='text-[var(--color-text-primary)]'>{typeText}</div>
       },
     },
     {
@@ -153,7 +153,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
         const tagText = tagNames.join('、')
         return (
           <Tooltip title={tagText}>
-            <div className='max-w-[180px] truncate text-[#3C4149]'>
+            <div className='max-w-[180px] truncate text-[var(--color-text-primary)]'>
               {tagText}
             </div>
           </Tooltip>
@@ -166,7 +166,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
       key: 'forest_name',
       width: 180,
       render: (text: string) => (
-        <span className='text-[#3C4149] truncate block max-w-[160px]'>
+        <span className='text-[var(--color-text-primary)] truncate block max-w-[160px]'>
           {text || '-'}
         </span>
       ),
@@ -191,7 +191,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
       render: (_: any, record: any) => (
         <Button
           type='link'
-          className='p-0 h-auto text-[#0C99FF] hover:text-[#38b2ff]'
+          className='p-0 h-auto text-[var(--color-primary)] hover:text-[var(--color-primary-hover)]'
           onClick={() => handleToggleStatus(record)}
         >
           {type === 'like' ? '取消点赞' : '取消收藏'}
@@ -210,7 +210,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
             {
               title: (
                 <span
-                  className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
                   onClick={() => navigate('/')}
                 >
                   问答
@@ -219,7 +219,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
             },
             {
               title: (
-                <span className='text-sm font-medium text-[#3C4149]'>
+                <span className='text-sm font-medium text-[var(--color-text-primary)]'>
                   {title}
                 </span>
               ),

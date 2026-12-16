@@ -314,7 +314,7 @@ const SwitchOrganizationDialog = ({
                 'text-sm font-normal transition-colors',
                 isCompanyQuotaReached
                   ? 'text-[#6E757F]'
-                  : 'text-[#6E757F] group-hover:text-[#0C99FF]',
+                  : 'text-[#6E757F] group-hover:text-[var(--color-primary)]',
               )}
             >
               {t('other.createNewOrganization')}
@@ -373,7 +373,7 @@ const SwitchOrganizationDialog = ({
                       {org.companyName}
                     </span>
                     {roleText && (
-                      <span className='flex-shrink-0 px-2 py-0.5 text-xs font-normal text-[#0C99FF] bg-[#0C99FF1A] rounded-xl'>
+                      <span className='flex-shrink-0 px-2 py-0.5 text-xs font-normal text-[var(--color-primary)] bg-[var(--color-primary-bg)] rounded-xl'>
                         {roleText}
                       </span>
                     )}
@@ -383,7 +383,7 @@ const SwitchOrganizationDialog = ({
                       {org.uinName}
                     </span>
                     {isCurrent && (
-                      <span className='flex-shrink-0 text-xs font-normal text-[#0C99FF]'>
+                      <span className='flex-shrink-0 text-xs font-normal text-[var(--color-primary)]'>
                         当前登录
                       </span>
                     )}
@@ -393,7 +393,7 @@ const SwitchOrganizationDialog = ({
                 {/* 右侧操作区域 - 当前组织不显示 */}
                 {!isCurrent && (
                   <div className='flex-shrink-0 flex items-center gap-1'>
-                    <span className='text-sm font-normal text-[#0C99FF] opacity-0 group-hover:opacity-100 transition-opacity'>
+                    <span className='text-sm font-normal text-[var(--color-primary)] opacity-0 group-hover:opacity-100 transition-opacity'>
                       立即进入
                     </span>
                     <div className='relative w-[14px] h-[14px] cursor-pointer'>

@@ -1,6 +1,6 @@
 /* 自定义表格样式 */
 .custom-table .ant-table {
-  font-family: 'Inter ' !important;
+  font-family: var(--font-sans) !important;
 }
 
 .custom-table .ant-table-thead > tr > th {
@@ -35,7 +35,7 @@
   font-size: 14px;
   font-weight: 500;
   text-align: justify;
-  color: #1e1f28;
+  color: var(--color-text-primary);
 }
 
 /* 空状态时，隐藏 Antd 插入的占位行，避免表头下方出现多余分割线 */
@@ -67,7 +67,7 @@
 
 /* 鼠标悬停行背景色 */
 .custom-table .ant-table-tbody > tr:hover > td {
-  /* background-color: #f8f9fd !important; */
+  /* background-color: var(--color-bg-surface) !important; */
 }
 
 /* 页面大小选择器样式 */
@@ -131,8 +131,8 @@
 
 /* 调整选择框样式 - 半选状态 */
 .custom-table .ant-checkbox-indeterminate .ant-checkbox-inner {
-  background-color: #165dff !important;
-  border-color: #165dff !important;
+  background-color: var(--color-primary) !important;
+  border-color: var(--color-primary) !important;
 }
 
 .custom-table .ant-checkbox-indeterminate .ant-checkbox-inner::after {
@@ -167,7 +167,7 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #86909c;
+  background: var(--color-text-tertiary);
 }
 
 /* 只在悬停时显示滚动条 */
@@ -262,14 +262,14 @@
 /* 悬停效果 */
 .custom-clean-pagination
   .ant-pagination-item:hover:not(.ant-pagination-item-active) {
-  border-color: #0c99ff !important;
+  border-color: var(--color-primary) !important;
 }
 
 .custom-clean-pagination
   .ant-pagination-item:hover:not(.ant-pagination-item-active)
   a {
-  color: #0c99ff !important;
-  border-color: #0c99ff !important;
+  color: var(--color-primary) !important;
+  border-color: var(--color-primary) !important;
 }
 
 /* 前后翻页按钮样式 */
@@ -292,5 +292,5 @@
 
 .custom-clean-pagination .ant-pagination-jump-prev:hover,
 .custom-clean-pagination .ant-pagination-jump-next:hover {
-  color: #0c99ff !important;
+  color: var(--color-primary) !important;
 }

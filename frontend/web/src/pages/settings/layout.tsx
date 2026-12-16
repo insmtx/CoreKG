@@ -45,12 +45,12 @@ const Menu: FC = () => {
               key={path}
               to={path}
               className={cn(
-                'w-full rounded px-3 py-[9px]',
+                'w-full rounded-md px-3 py-2.5',
                 'flex items-center gap-2',
-                'bg-transparent text-base text-[#1E1F28] font-medium leading-[26px]',
+                'text-body font-medium transition-colors duration-150 ease-out',
                 {
-                  'bg-[#E6E8F0]': active,
-                  'hover:bg-[#fcfcfe] hover:shadow-[0_1px_3px_rgba(29,33,41,0.1)]':
+                  'bg-[var(--color-primary-bg)] text-[var(--color-primary)]': active,
+                  'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-page)] hover:text-[var(--color-text-primary)]':
                     !active,
                 },
               )}

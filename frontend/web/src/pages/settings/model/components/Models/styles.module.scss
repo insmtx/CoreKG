@@ -9,7 +9,7 @@
 .operatorBtn {
   color: #4e5969;
   &:hover {
-    background-color: #f0f2f7;
+    background-color: var(--color-bg-page);
     color: black;
   }
 }

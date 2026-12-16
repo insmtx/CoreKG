@@ -367,7 +367,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
                     style={{
                       fontSize: '16px',
                       lineHeight: '24px',
-                      fontFamily: 'Inter ',
+                      fontFamily: 'var(--font-sans)',
                       padding: '0 4px 0 0',
                       minHeight: '100%',
                       fontWeight: 'normal',
@@ -408,7 +408,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
             onClick={handleCancel}
             disabled={loading}
             style={{
-              fontFamily: 'Inter ',
+              fontFamily: 'var(--font-sans)',
               fontSize: '16px',
               lineHeight: '24px',
               width: '64px',
@@ -427,7 +427,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
             onClick={handleConfirm}
             disabled={loading || isEmpty || currentChars > MAX_CHARS}
             style={{
-              fontFamily: 'Inter ',
+              fontFamily: 'var(--font-sans)',
               fontSize: '16px',
               lineHeight: '24px',
               width: '64px',
@@ -435,7 +435,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
               padding: '5px 16px',
               fontWeight: 'medium',
               backgroundColor:
-                isEmpty || currentChars > MAX_CHARS ? '#EFF0F6' : '#0C99FF',
+                isEmpty || currentChars > MAX_CHARS ? '#EFF0F6' : 'var(--color-primary)',
               color:
                 isEmpty || currentChars > MAX_CHARS ? '#FFFFFF' : '#FFFFFF',
             }}

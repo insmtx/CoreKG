@@ -77,7 +77,7 @@ function RenderStep({
       {stepItem.id === 0 && (
         <div className='flex items-center'>
           <span className='text-[#616373]'>设备ID：</span>
-          <span className='text-[#1E1F28]'>{device}</span>
+          <span className='text-[var(--color-text-primary)]'>{device}</span>
           <Copy
             onClick={() => {
               copyText(device)
@@ -280,7 +280,7 @@ export default function ApplyAuth({
 
   return (
     <div className=' p-6 rounded-lg bg-[#FCFCFE] border-[#D7D9E5] border-1'>
-      <div className='flex items-center mb-8 py-3 pl-9 bg-[#165DFF12]'>
+      <div className='flex items-center mb-8 py-3 pl-9 bg-[var(--color-primary-bg)]'>
         <Notice className='w-4 h-4 mr-1' />
         设备ID仅用于授权，不包含隐私信息。
       </div>

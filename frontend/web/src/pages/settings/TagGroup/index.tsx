@@ -137,7 +137,7 @@ const TagGroup: FC = () => {
         <Space size='middle'>
           <Button
             type='link'
-            className='p-0 h-auto text-[#0C99FF] hover:text-[#38b2ff]'
+            className='p-0 h-auto text-[var(--color-primary)] hover:text-[var(--color-primary-hover)]'
             onClick={() => handleEdit(record)}
           >
             编辑
@@ -162,7 +162,7 @@ const TagGroup: FC = () => {
           type='primary'
           icon={<PlusOutlined />}
           onClick={handleAdd}
-          className='bg-[#0C99FF]'
+          className='bg-[var(--color-primary)]'
         >
           创建标签分类
         </Button>

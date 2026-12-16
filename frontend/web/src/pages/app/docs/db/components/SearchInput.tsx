@@ -20,7 +20,7 @@ export default function SearchInput({ onSearch }: SearchInputProps) {
         placeholder={t('button.search')}
         onBlur={() => !searchValue?.trim?.() && onSearch(searchValue)}
         onPressEnter={() => onSearch(searchValue)}
-        className={`w-[70px] h-[30px] border-[#0C99FF] shadow-none  ${styles.searchInputWrap} ${searchValue?.trim?.() ? styles.searchInputWrapSearching : ''}`}
+        className={`w-[70px] h-[30px] border-[var(--color-primary)] shadow-none  ${styles.searchInputWrap} ${searchValue?.trim?.() ? styles.searchInputWrapSearching : ''}`}
       />
     </div>
   )

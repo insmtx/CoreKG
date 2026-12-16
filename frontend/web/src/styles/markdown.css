@@ -156,7 +156,7 @@ body .custom-preview-scroll {
 }
 
 .custom-markdown .markdown-body h1 {
-  color: #165dff;
+  color: var(--color-primary);
   font-size: 18px;
   font-weight: 500;
   border: none;
@@ -217,7 +217,7 @@ body .custom-preview-scroll {
   max-width: 100%;
   overflow-wrap: break-word;
   hyphens: auto;
-  color: #165dff;
+  color: var(--color-primary);
   border: none;
   font-weight: 500;
 }

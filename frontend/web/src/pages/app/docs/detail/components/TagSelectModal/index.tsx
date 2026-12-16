@@ -199,7 +199,7 @@ export default function TagSelectModal({
             取消
           </button>
           <button
-            className='px-6 py-2 bg-[#0C99FF] text-white rounded-md text-sm cursor-pointer font-medium hover:bg-[#0C99FF]'
+            className='px-6 py-2 bg-[var(--color-primary)] text-white rounded-md text-sm cursor-pointer font-medium hover:bg-[var(--color-primary)]'
             onClick={handleConfirm}
           >
             确定

@@ -68,8 +68,8 @@ export function SearchRelationshipPage() {
   const names = new Map((subgraph?.nodes ?? []).map((node) => [node.public_id, node.name]))
 
   return (
-    <div className="h-full overflow-auto p-6">
-      <div className="mb-4 flex items-center gap-4">
+    <div className="v3-page v3-page--wide">
+      <div className="v3-page-header">
         <Link to="/graph">← 返回图谱列表</Link>
         <h1 className="text-xl font-semibold">{graph.name} · 实体找关联</h1>
         <Link className="ml-auto" to={`/graph/detail?id=${graphId}`}>

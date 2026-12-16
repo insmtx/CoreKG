@@ -42,7 +42,7 @@ export const PricingCard: FC<PricingCardProps> = (props) => {
         'w-78 pt-9 px-8 pb-12 relative flex flex-col gap-1',
         'rounded-md bg-white',
         {
-          'border-[#0C99FFCC] border-2': inUse,
+          'border-[var(--color-primary)] border-2': inUse,
         },
         styles.card,
         className,
@@ -57,13 +57,13 @@ export const PricingCard: FC<PricingCardProps> = (props) => {
         className={cn(
           'px-2 py-1',
           'absolute right-0 top-0',
-          'rounded-bl bg-[#0C99FF0D] font-medium text-base text-[#0C99FF]',
+          'rounded-bl bg-[var(--color-primary-bg)] font-medium text-base text-[var(--color-primary)]',
           { hidden: !inUse },
         )}
       >
         正在使用
       </div>
-      <div className='text-xl font-medium text-[#0C99FF] flex items-center gap-1'>
+      <div className='text-xl font-medium text-[var(--color-primary)] flex items-center gap-1'>
         {title}
         {discount ? (
           <div
@@ -90,7 +90,7 @@ export const PricingCard: FC<PricingCardProps> = (props) => {
         <Button
           {...btn}
           className={cn({
-            'border-2 border-[#0C99FF] text-[#0C99FF] bg-[#0C99FF0D]':
+            'border-2 border-[var(--color-primary)] text-[var(--color-primary)] bg-[var(--color-primary-bg)]':
               !btn.disabled,
           })}
           block
@@ -109,7 +109,7 @@ export const PricingCard: FC<PricingCardProps> = (props) => {
       </div>
       <div className='flex flex-col gap-3'>
         {features?.map((f) => (
-          <div key={f} className='flex items-center gap-1.5 text-[#4E5969]'>
+          <div key={f} className='flex items-center gap-1.5 text-[var(--color-text-secondary)]'>
             <img src={Ok} />
             {f}
           </div>

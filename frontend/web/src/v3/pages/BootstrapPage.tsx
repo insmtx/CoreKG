@@ -129,6 +129,15 @@ export function BootstrapPage() {
 
   return (
     <main className='panel'>
+      <div className='auth-brand'>
+        <span className='brand-mark' aria-hidden='true'>
+          K
+        </span>
+        <div>
+          <p className='auth-brand-title'>CoreKG</p>
+          <p className='auth-brand-subtitle'>首次部署初始化向导</p>
+        </div>
+      </div>
       <Typography.Title level={3}>初始化</Typography.Title>
       <BootstrapForm onSubmit={(values) => void submit(values)} error={error} saving={saving} />
     </main>

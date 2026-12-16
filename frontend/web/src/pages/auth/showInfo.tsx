@@ -38,7 +38,7 @@ function RenderImpower({ info }: { info: LicenseInfo | null }) {
       className='flex justify-between items-center w-sm h-12 p-3 my-4 rounded-lg border-1 border-[#EDEDEF]'
     >
       <div className='text-[#616373]'>{impower.title}</div>
-      <div className='text-[#1E1F28]'>{impower.content}</div>
+      <div className='text-[var(--color-text-primary)]'>{impower.content}</div>
     </div>
   ))
   return impowerList
@@ -97,11 +97,11 @@ export default function ShowInfo({
   const statusText = isActivated ? '已激活' : '未激活'
   const statusStyle = isActivated
     ? 'w-sm mt-3 h-36 px-5 py-6 border-0 rounded-xl text-[#E6E8F0] bg-[#00C2B3]'
-    : 'w-sm mt-3 h-36 px-5 py-6 border-0 rounded-xl text-[#1E1F28] bg-[#E6E8F0]'
+    : 'w-sm mt-3 h-36 px-5 py-6 border-0 rounded-xl text-[var(--color-text-primary)] bg-[var(--color-primary-bg)]'
 
   return (
     <div className=' p-6 rounded-lg bg-[#FCFCFE] border-[#D7D9E5] border-1'>
-      <div className='flex items-center mb-8 py-3 pl-9 bg-[#165DFF12]'>
+      <div className='flex items-center mb-8 py-3 pl-9 bg-[var(--color-primary-bg)]'>
         <Notice className='w-4 h-4 mr-1' />
         成功授权后，信息会在此实时更新。
       </div>

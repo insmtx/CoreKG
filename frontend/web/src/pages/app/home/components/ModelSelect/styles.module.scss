@@ -23,11 +23,11 @@
 
 .listItem {
   .desc {
-    color: #86909c;
+    color: var(--color-text-tertiary);
   }
   &:hover,
   &.active {
-    background-color: #e6e8f0;
+    background-color: var(--color-bg-page);
     .title {
       color: #341f68;
     }

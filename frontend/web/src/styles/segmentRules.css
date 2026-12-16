@@ -10,11 +10,11 @@
 }
 
 .segment-rules-modal .ant-modal-title {
-  font-family: 'Inter ';
+  font-family: var(--font-sans);
   font-weight: 500;
   font-size: 16px;
   line-height: 24px;
-  color: #1e1f28;
+  color: var(--color-text-primary);
 }
 
 .segment-rules-modal .ant-modal-body {
@@ -55,8 +55,8 @@
 }
 
 .segment-rules-modal .ant-modal-footer .ant-btn-primary {
-  background-color: #0C99FF;
-  border-color: #0C99FF;
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
 }
 
 .segment-rules-modal .ant-input-number {
@@ -64,17 +64,17 @@
 }
 
 .segment-rules-modal .ant-input-number-group-addon {
-  color: #1e1f28;
+  color: var(--color-text-primary);
   background-color: transparent;
   border-left: none;
 }
 
 .segment-rules-modal .ant-slider-track {
-  background-color: #0C99FF;
+  background-color: var(--color-primary);
 }
 
 .segment-rules-modal .ant-slider-handle::after {
-  box-shadow: 0 0 0 2px #0C99FF;
+  box-shadow: 0 0 0 2px var(--color-primary);
 }
 
 .segment-rules-modal .ant-radio-wrapper {
@@ -88,7 +88,7 @@
 .segment-rules-modal .ant-checkbox-wrapper {
   font-size: 14px;
   line-height: 22px;
-  color: #1e1f28;
+  color: var(--color-text-primary);
 }
 
 .segment-rules-modal .ant-tooltip {

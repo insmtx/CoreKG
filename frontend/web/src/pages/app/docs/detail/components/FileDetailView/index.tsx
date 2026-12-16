@@ -34,7 +34,7 @@ export default function FileDetailView() {
     if (!fileDetail) return []
     const { file_name, forest_name, parent_ids, parent_paths } = fileDetail
     const className =
-      'text-[#86909C] font-medium text-base cursor-pointer hover:text-[#0C99FF]'
+      'text-[var(--color-text-tertiary)] font-medium text-base cursor-pointer hover:text-[var(--color-primary)]'
     const titles = [
       <Link className={className} to={'/docs'}>
         知识库

@@ -83,8 +83,8 @@ const IndustryTermModal: FC<IndustryTermModalProps> = ({
         disabled: isSaveDisabled,
         className: `h-8 px-[15px] rounded-[6px] w-[77px] ${
           isSaveDisabled
-            ? '!bg-[#0c99ff] !opacity-50 !text-white'
-            : '!bg-[#0c99ff] !text-white hover:!bg-[#0a8ae6]'
+            ? '!bg-[var(--color-primary)] !opacity-50 !text-white'
+            : '!bg-[var(--color-primary)] !text-white hover:!bg-[var(--color-primary-hover)]'
         }`,
       }}
       cancelButtonProps={{

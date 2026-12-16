@@ -69,7 +69,7 @@ const Detail: FC = withGraphProvider(() => {
       {
         title: (
           <span
-            className='flex items-center gap-2 text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+            className='flex items-center gap-2 text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
             onClick={() => navigate('/graph')}
           >
             <GraphIcon className='w-4 h-4' />
@@ -79,7 +79,7 @@ const Detail: FC = withGraphProvider(() => {
       },
       {
         title: (
-          <span className='text-sm font-medium text-[#3C4149]'>{name}</span>
+          <span className='text-sm font-medium text-[var(--color-text-primary)]'>{name}</span>
         ),
       },
     ]

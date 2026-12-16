@@ -84,7 +84,7 @@ const InnerImportModal: FC<ImportModal> = (props) => {
         >
           <div className='w-full min-h-[300px] flex flex-col items-center justify-center gap-2 py-10'>
             <UploadOutlined className='text-[20px] text-[#8B9099]' />
-            <span className='text-sm font-medium text-[#0C99FF]'>
+            <span className='text-sm font-medium text-[var(--color-primary)]'>
               {t('app.docs.dragOrClickUpload')}
             </span>
             <span className='text-sm text-[#ABAFB2] font-normal'>

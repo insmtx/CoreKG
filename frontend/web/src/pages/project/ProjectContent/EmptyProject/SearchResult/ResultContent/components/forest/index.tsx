@@ -30,7 +30,7 @@ const ForestItem: FC<{ value?: any }> = (props) => {
       to={`/docs/${url_gap}/${id}`}
     >
       <div
-        className='text-[#3C4149]'
+        className='text-[var(--color-text-primary)]'
         dangerouslySetInnerHTML={{ __html: highlighted_description }}
       ></div>
     </CommonResultItem>

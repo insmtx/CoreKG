@@ -334,7 +334,7 @@ export const getColumns = ({
       if (record.isFolder) return <div className='text-[20px]'>-</div>
 
       return (
-        <div className='flex items-center text-[14px] font-[500] text-[#3C4149]'>
+        <div className='flex items-center text-[14px] font-[500] text-[var(--color-text-primary)]'>
           {typeText}
         </div>
       )
@@ -368,7 +368,7 @@ export const getColumns = ({
         return (
           <Tooltip title={tagText}>
             <div
-              className='max-w-full truncate text-[14px] text-[#3C4149]'
+              className='max-w-full truncate text-[14px] text-[var(--color-text-primary)]'
               style={{ maxWidth: '150px' }}
             >
               {tagText}

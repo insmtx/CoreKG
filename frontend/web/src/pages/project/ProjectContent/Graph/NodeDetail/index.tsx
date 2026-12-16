@@ -87,7 +87,7 @@ const Properties: FC<
             className='flex items-baseline whitespace-nowrap text-[#616373]'
           >
             {name}：
-            <span className='text-[#1E1F28]  break-all whitespace-pre-wrap'>
+            <span className='text-[var(--color-text-primary)]  break-all whitespace-pre-wrap'>
               {value}
             </span>
           </span>

@@ -164,13 +164,13 @@ const Graph: FC = () => {
                             !inputValue?.trim?.() && setSearchValue(inputValue)
                           }
                           onPressEnter={() => setSearchValue(inputValue)}
-                          className={`w-[70px] h-[30px] border-[#0C99FF] shadow-none  ${styles.searchInputWrap} ${inputValue?.trim?.() ? styles.searchInputWrapSearching : ''}`}
+                          className={`w-[70px] h-[30px] border-[var(--color-primary)] shadow-none  ${styles.searchInputWrap} ${inputValue?.trim?.() ? styles.searchInputWrapSearching : ''}`}
                         />
                         <Link to={`/graph/edit`}>
                           <Button
                             className={cn(
                               styles.createBtn,
-                              'h-[30px] text-sm font-medium rounded-[6px] border-[#0C99FF] hover:border-[#0C99FF] text-[#0C99FF] active:text-[#0C99FF] shadow-none',
+                              'h-[30px] text-sm font-medium rounded-[6px] border-[var(--color-primary)] hover:border-[var(--color-primary)] text-[var(--color-primary)] active:text-[var(--color-primary)] shadow-none',
                             )}
                           >
                             <AddIcon /> 新建知识图谱

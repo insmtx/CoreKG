@@ -399,7 +399,7 @@ export const CombinedUploaderWithMenu: FC<UploaderProps> = (props) => {
       <Button
         type='default'
         className={cn(
-          'flex items-center rounded-md h-[30px] gap-1 bg-white text-[#0C99FF] text-sm font-medium border-[#0C99FF] hover:border-[#0C99FF] px-2.5 py-2',
+          'flex items-center rounded-md h-[30px] gap-1 bg-white text-[var(--color-primary)] text-sm font-medium border-[var(--color-primary)] hover:border-[var(--color-primary)] px-2.5 py-2',
           {
             'opacity-40 cursor-not-allowed grayscale': disabled,
           },

@@ -25,7 +25,7 @@ export const Title: FC<Title> = (props) => {
         style={isDocument ? { minHeight: '52px' } : { minHeight: '52px' }}
       >
         <span
-          className='text-lg font-medium text-[#1E1F28] line-clamp-1 leading-[26px] py-2'
+          className='text-lg font-medium text-[var(--color-text-primary)] line-clamp-1 leading-[26px] py-2'
           dangerouslySetInnerHTML={{ __html: name }}
         ></span>
         {desc ? (

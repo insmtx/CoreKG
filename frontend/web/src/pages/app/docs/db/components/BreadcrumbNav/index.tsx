@@ -31,7 +31,7 @@ export default function BreadcrumbNav(props: Style & { id_info: IDInfo }) {
   )
   const items = useMemo(() => {
     const itemClassName =
-      'text-base  hover:text-[#0C99FF] font-medium bg-transparent'
+      'text-base  hover:text-[var(--color-primary)] font-medium bg-transparent'
     const _items: BreadcrumbProps['items'] = [
       {
         title: (
@@ -39,7 +39,7 @@ export default function BreadcrumbNav(props: Style & { id_info: IDInfo }) {
             onClick={() => {
               navigate(`/docs`)
             }}
-            className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+            className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
           >
             {t('app.docs.knowledgeBase')}
           </span>
@@ -73,8 +73,8 @@ export default function BreadcrumbNav(props: Style & { id_info: IDInfo }) {
             }}
             className={
               i === name_id_list.length - 1
-                ? 'text-sm font-medium text-[#3C4149]'
-                : 'text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                ? 'text-sm font-medium text-[var(--color-text-primary)]'
+                : 'text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
             }
           >
             {name}

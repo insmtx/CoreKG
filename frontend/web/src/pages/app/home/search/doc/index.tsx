@@ -124,7 +124,7 @@ const DocItem: FC<{ value: FileInSearchResult }> = (props) => {
         <div>
           <Link to={url} target='_blank' className={cn('text-[unset]')}>
             <h3
-              className='text-lg font-medium text-[#1E1F28] hover:text-[#0C99FF] line-clamp-2 leading-[26px] py-2'
+              className='text-lg font-medium text-[var(--color-text-primary)] hover:text-[var(--color-primary)] line-clamp-2 leading-[26px] py-2'
               dangerouslySetInnerHTML={{
                 __html: highlighted_file_name!,
               }}

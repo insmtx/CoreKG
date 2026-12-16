@@ -615,7 +615,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
             }
           >
             <KnowledgeFiles
-              className={`w-5 h-5 mr-2 ${canMove ? 'text-[#165DFF]' : 'text-gray-400'}`}
+              className={`w-5 h-5 mr-2 ${canMove ? 'text-[var(--color-primary)]' : 'text-gray-400'}`}
             />
             {editingId === folder.id ? (
               <Input
@@ -631,7 +631,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
               />
             ) : (
               <span
-                className={`flex-1 truncate font-normal text-base ${canMove ? 'text-[#4E5969]' : 'text-gray-400'}`}
+                className={`flex-1 truncate font-normal text-base ${canMove ? 'text-[var(--color-text-secondary)]' : 'text-gray-400'}`}
               >
                 {folder.name}
                 {!canMove && selectedItem?.isFolder && (
@@ -666,8 +666,8 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
         {/* 提示信息区域 */}
         <div className='bg-[#F7F8FA] rounded-lg p-4 mt-4 mb-4'>
           <div className='flex items-center gap-2'>
-            <div className='w-2 h-2 bg-[#165DFF] rounded-full'></div>
-            <span className='text-[#4E5969] text-sm'>
+            <div className='w-2 h-2 bg-[var(--color-primary)] rounded-full'></div>
+            <span className='text-[var(--color-text-secondary)] text-sm'>
               {selectedFolder ? (
                 <>
                   将移动到{' '}
@@ -688,7 +688,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
           {selectedItem?.isFolder && (
             <div className='flex items-center gap-2 mt-2'>
               <div className='w-2 h-2 bg-[#FF7D00] rounded-full'></div>
-              <span className='text-[#4E5969] text-xs'>
+              <span className='text-[var(--color-text-secondary)] text-xs'>
                 注意：移动文件夹时需确保不超过最大嵌套深度（5层），灰色文件夹表示层级过深无法选择
                 {!canCreateFolderAtCurrentLocation() &&
                   '，当前位置无法新建文件夹'}
@@ -740,7 +740,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
         {/* 底部按钮 */}
         <div className='flex justify-between border-t border-[#E5E6EB] pt-4'>
           <Button
-            className={`flex items-center gap-1 !px-6 !py-4 !h-13 !border-none !rounded-full !font-medium !text-lg ${canCreateFolderAtCurrentLocation() ? '!bg-[#E8F3FF] hover:!bg-[#E8F3FF] !text-[#165DFF]' : '!bg-gray-100 !text-gray-400 cursor-not-allowed'}`}
+            className={`flex items-center gap-1 !px-6 !py-4 !h-13 !border-none !rounded-full !font-medium !text-lg ${canCreateFolderAtCurrentLocation() ? '!bg-[#E8F3FF] hover:!bg-[#E8F3FF] !text-[var(--color-primary)]' : '!bg-gray-100 !text-gray-400 cursor-not-allowed'}`}
             disabled={!canCreateFolderAtCurrentLocation()}
             onClick={handleCreateFolder}
           >
@@ -750,7 +750,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
           <div className='flex gap-3'>
             {/* 取消 */}
             <Button
-              className='!h-13 !px-10 !py-4 !bg-[#E8F3FF] hover:!bg-[#E8F3FF] !border-none !rounded-lg !text-[#165DFF] !font-medium !text-lg'
+              className='!h-13 !px-10 !py-4 !bg-[#E8F3FF] hover:!bg-[#E8F3FF] !border-none !rounded-lg !text-[var(--color-primary)] !font-medium !text-lg'
               onClick={onCancel}
             >
               取消
@@ -759,7 +759,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
             {/* 移动至此 */}
             <Button
               type='primary'
-              className='!h-13 !px-8 !py-4 !bg-[#165DFF] hover:!bg-[#165DFF] !rounded-lg !min-w-[88px] !text-lg !font-medium !text-white'
+              className='!h-13 !px-8 !py-4 !bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !rounded-lg !min-w-[88px] !text-lg !font-medium !text-white'
               onClick={handleMove}
               loading={loading}
             >

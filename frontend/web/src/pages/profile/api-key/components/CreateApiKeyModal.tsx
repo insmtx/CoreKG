@@ -95,7 +95,7 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
       width={460}
       className='create-api-key-modal'
       centered
-      closeIcon={<span className='text-[#86909C] text-3xl'>×</span>}
+      closeIcon={<span className='text-[var(--color-text-tertiary)] text-3xl'>×</span>}
     >
       <Form
         form={form}

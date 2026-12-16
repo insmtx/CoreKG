@@ -41,7 +41,7 @@ export const GraphTags: FC<Style> = (props) => {
           <Button
             onClick={toggle}
             icon={<AddCircleIcon />}
-            className='text-[#0C99FF] border-[#0C99FF]'
+            className='text-[var(--color-primary)] border-[var(--color-primary)]'
           >
             新建类型
           </Button>

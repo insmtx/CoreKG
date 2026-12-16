@@ -19,10 +19,10 @@
 .inputWrap {
   box-shadow: none !important;
   &:hover {
-    border-color: #0c99ff;
+    border-color: var(--color-primary);
   }
   &:focus {
-    border-color: #0c99ff;
+    border-color: var(--color-primary);
   }
   :global {
     .ant-input {
@@ -37,7 +37,7 @@
 
 .submit {
   border: none;
-  background-color: #0c99ff;
+  background-color: var(--color-primary);
   color: #fff;
   font-size: 14px;
   font-weight: 500;

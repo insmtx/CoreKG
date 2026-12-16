@@ -57,7 +57,7 @@ export default memo(function References() {
       >
         {!['image', 'video'].includes(chunk.type) && (
           <div
-            className='overflow-auto   line-clamp-3 text-[#3C4149]'
+            className='overflow-auto   line-clamp-3 text-[var(--color-text-primary)]'
             style={{
               maxHeight: chunk.type !== 'table' ? '200px' : 'auto',
             }}
@@ -119,7 +119,7 @@ export default memo(function References() {
                 <div className='flex items-center '>
                   <div className='h-[30px] items-center flex overflow-hidden'>
                     {getFileIcon(reference.file_name)}
-                    <div className='text-[#3C4149] text-base font-medium whitespace-nowrap flex-1 overflow-hidden text-ellipsis'>
+                    <div className='text-[var(--color-text-primary)] text-base font-medium whitespace-nowrap flex-1 overflow-hidden text-ellipsis'>
                       {reference.file_name}
                     </div>
                   </div>

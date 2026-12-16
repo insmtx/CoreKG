@@ -19,7 +19,7 @@ interface ForgotPasswordModalProps {
 
 // 公共样式常量
 const INPUT_CLASS_NAME =
-  'h-[32px] border !shadow-none border-[#E3E6ED] hover:border-[#0C99FF] focus:border-[#0C99FF] !rounded-[4px] placeholder:text-[#C4C8CC] placeholder:text-[14px]'
+  'h-[32px] border !shadow-none border-[#E3E6ED] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#C4C8CC] placeholder:text-[14px]'
 
 // 密码校验规则
 const getPasswordRules = (t: any) => [
@@ -149,11 +149,11 @@ const ForgotPasswordModal = ({
 
     // 没有输入手机号
     if (!hasPhone) {
-      return `${baseClass} !border-[#0C99FF] bg-white text-[#0C99FF] !opacity-50 cursor-not-allowed hover:!border-[#0C99FF] hover:!text-[#0C99FF] hover:!bg-white hover:!opacity-50`
+      return `${baseClass} !border-[var(--color-primary)] bg-white text-[var(--color-primary)] !opacity-50 cursor-not-allowed hover:!border-[var(--color-primary)] hover:!text-[var(--color-primary)] hover:!bg-white hover:!opacity-50`
     }
 
     // 正常状态
-    return `${baseClass} !border-[#0C99FF] bg-white text-[#0C99FF] hover:!border-[#0C99FF] hover:!text-[#0C99FF]`
+    return `${baseClass} !border-[var(--color-primary)] bg-white text-[var(--color-primary)] hover:!border-[var(--color-primary)] hover:!text-[var(--color-primary)]`
   }, [countdown, values?.phone])
 
   return (
@@ -284,7 +284,7 @@ const ForgotPasswordModal = ({
               htmlType='submit'
               loading={loading}
               disabled={!submittable}
-              className='h-[32px] !py-[9px] !px-[24.5px] text-[#ffffff] bg-[#0C99FF] !border-0 !text-[14px] font-medium rounded-[6px] disabled:!bg-[#0C99FF] disabled:!text-[#ffffff] disabled:!opacity-50 disabled:cursor-not-allowed'
+              className='h-[32px] !py-[9px] !px-[24.5px] text-[#ffffff] bg-[var(--color-primary)] !border-0 !text-[14px] font-medium rounded-[6px] disabled:!bg-[var(--color-primary)] disabled:!text-[#ffffff] disabled:!opacity-50 disabled:cursor-not-allowed'
             >
               {tC('button.confirm')}
             </Button>

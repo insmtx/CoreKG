@@ -39,7 +39,7 @@ const Edit: FC = withGraphProvider(() => {
       {
         title: (
           <span
-            className='flex items-center gap-2 text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+            className='flex items-center gap-2 text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
             onClick={() => navigate('/graph')}
           >
             <GraphIcon className='w-4 h-4' />
@@ -50,7 +50,7 @@ const Edit: FC = withGraphProvider(() => {
       {
         title: (
           <span
-            className='text-sm font-medium text-[#3C4149]'
+            className='text-sm font-medium text-[var(--color-text-primary)]'
             onClick={() => navigate(`/graph/detail?graphId=${data!.id}`)}
           >
             {data?.name}
@@ -59,7 +59,7 @@ const Edit: FC = withGraphProvider(() => {
       },
       {
         title: (
-          <span className='text-sm font-medium text-[#3C4149]'>编辑规则</span>
+          <span className='text-sm font-medium text-[var(--color-text-primary)]'>编辑规则</span>
         ),
       },
     ]

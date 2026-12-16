@@ -20,7 +20,7 @@ export default function Nav() {
                 onClick={() => {
                   navigate(`/docs`)
                 }}
-                className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
               >
                 {t('app.docs.knowledgeBase')}
               </span>
@@ -28,7 +28,7 @@ export default function Nav() {
           },
           {
             title: (
-              <span className='text-sm font-medium text-[#3C4149]'>
+              <span className='text-sm font-medium text-[var(--color-text-primary)]'>
                 {t('app.docs.qaPair')}
               </span>
             ),

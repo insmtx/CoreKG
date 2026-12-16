@@ -142,7 +142,7 @@ const DocItem: FC<{ value?: any }> = (props) => {
       to={url}
     >
       <div
-        className='text-[#3C4149]'
+        className='text-[var(--color-text-primary)]'
         dangerouslySetInnerHTML={{ __html: highlighted_description }}
       ></div>
     </CommonResultItem>

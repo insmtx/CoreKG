@@ -102,7 +102,7 @@ const Announcement: FC = () => {
             {
               title: (
                 <span
-                  className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
                   onClick={() => {
                     navigate('/global')
                   }}
@@ -113,7 +113,7 @@ const Announcement: FC = () => {
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[#3C4149]'>
+                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
                   发版公告
                 </span>
               ),
@@ -135,8 +135,8 @@ const Announcement: FC = () => {
                   className={cn(
                     'px-3 py-2 mb-2 rounded cursor-pointer transition-colors',
                     {
-                      'bg-[#E6F7FF] text-[#0C99FF]': isSelected,
-                      'hover:bg-[#F5F5F5] text-[#3C4149]': !isSelected,
+                      'bg-[#E6F7FF] text-[var(--color-primary)]': isSelected,
+                      'hover:bg-[#F5F5F5] text-[var(--color-text-primary)]': !isSelected,
                     },
                   )}
                   onClick={() => {

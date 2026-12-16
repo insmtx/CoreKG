@@ -105,7 +105,7 @@ export default function ReferencePreviewModal(props: {
       <div key={file.chunk.chunk_id} className='rounded-[6px] p-[8px]'>
         {!['image', 'video'].includes(file.chunk.type) && (
           <div
-            className='overflow-auto line-clamp-3 text-[#3C4149]'
+            className='overflow-auto line-clamp-3 text-[var(--color-text-primary)]'
             style={{
               maxHeight: file.chunk.type !== 'table' ? '200px' : 'auto',
               overflowX: file.chunk.type === 'table' ? 'auto' : 'hidden',

@@ -14,7 +14,7 @@ const GreenLoadingIcon = (
     spin
     style={{
       fontSize: '16px',
-      color: '#0C99FF'
+      color: 'var(--color-primary)'
     }}
   />
 )
@@ -149,13 +149,13 @@ export default function PermissionSection({
       {isEdit && (
         <div className="mb-6">
           <div className='flex items-center justify-between mb-3'>
-            <label className='text-base font-medium text-[#3C4149]'>
+            <label className='text-base font-medium text-[var(--color-text-primary)]'>
               {t('app.docs.detail.manageable')}
             </label>
             <Button
               type="text"
               icon={<PlusOutlined />}
-              className='text-[#0C99FF] text-base font-medium p-0 h-auto'
+              className='text-[var(--color-primary)] text-base font-medium p-0 h-auto'
               onClick={() => setShowAddManagerModal(true)}
             >
               {t('app.docs.detail.add')}
@@ -191,14 +191,14 @@ export default function PermissionSection({
       {/* 仅查看部分 */}
       <div>
         <div className='flex items-center justify-between mb-3'>
-          <label className='text-base font-medium text-[#3C4149]'>
+          <label className='text-base font-medium text-[var(--color-text-primary)]'>
             {isEdit ? t('app.docs.detail.viewOnly') : '权限设置'}
           </label>
           {publicScope === 'custom' && (
             <Button
               type="text"
               icon={<PlusOutlined />}
-              className='text-[#0C99FF] text-base font-medium p-0 h-auto'
+              className='text-[var(--color-primary)] text-base font-medium p-0 h-auto'
               onClick={() => setShowAddViewerModal(true)}
             >
               {t('app.docs.detail.add')}

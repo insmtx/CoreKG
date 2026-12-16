@@ -144,24 +144,15 @@ export const MenuWrapper: FC<MenuWrapper> = (props) => {
         <div className='flex flex-col gap-6 mb-4'>
           <div className='flex flex-col items-center py-1 w-full max-w-[198px] mx-auto'>
             <div className='flex flex-col gap-4 items-center w-full'>
-              <VersionBtn
-                className='bg-[#EAF2FF] border-[#E6E8F0] text-[#1E1F28] hover:bg-[#E6E8F0] hover:border-[#E6E8F0] hover:text-[#1E1F28] h-10 w-full rounded font-medium text-[14px] leading-[19.759px]'
-                style={{
-                  fontFamily: 'Inter ',
-                  background: '#EAF2FF',
-                  border: '1px solid #EAF2FF',
-                  color: '#1E1F28',
-                  fontWeight: 500,
-                }}
-              />
+              <VersionBtn className='bg-[var(--color-primary-bg)] border border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-primary-bg)] hover:border-[var(--color-border)] hover:text-[var(--color-text-primary)] h-10 w-full rounded-md font-medium text-body' />
               {/* API市场按钮暂时注释掉 */}
               {/* <Button
                 className={cn(
                   'w-full h-10',
-                  'border-2 border-[#165DFF] text-[#165DFF] font-medium bg-transparent hover:bg-transparent hover:border-[#165DFF] hover:text-[#165DFF]',
-                  'rounded text-[14px]',
+                  'border border-[var(--color-primary)] text-[var(--color-primary)] font-medium bg-transparent hover:bg-[var(--color-primary-bg)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]',
+                  'rounded-md text-body',
                 )}
-                style={{ fontFamily: 'Inter ' }}
+
                 onClick={() => {
                   message.info('API市场正在开发中，敬请期待')
                 }}
@@ -171,10 +162,10 @@ export const MenuWrapper: FC<MenuWrapper> = (props) => {
               <Button
                 className={cn(
                   'w-full h-10',
-                  'border-2 border-[#165DFF] text-[#165DFF] font-medium bg-transparent hover:bg-transparent hover:border-[#165DFF] hover:text-[#165DFF]',
-                  'rounded text-[14px]',
+                  'border border-[var(--color-primary)] text-[var(--color-primary)] font-medium bg-transparent hover:bg-[var(--color-primary-bg)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]',
+                  'rounded-md text-body',
                 )}
-                style={{ fontFamily: 'Inter ' }}
+
                 onClick={() => {
                   const { protocol, hostname, port } = window.location
                   window.open(
@@ -195,7 +186,7 @@ export const MenuWrapper: FC<MenuWrapper> = (props) => {
             rootClassName={styles.menu}
             placement='topRight'
           >
-            <div className='flex items-center justify-between p-2 hover:bg-[#F0F2F7] rounded cursor-pointer'>
+            <div className='flex items-center justify-between p-2 hover:bg-[var(--color-bg-page)] rounded cursor-pointer'>
               <div className='flex items-center gap-1.5'>
                 <img
                   src={userInfo.avatar}
@@ -203,10 +194,7 @@ export const MenuWrapper: FC<MenuWrapper> = (props) => {
                   className='w-6 h-6 rounded-full'
                 />
                 <div className='flex flex-col justify-center'>
-                  <div
-                    className='text-[10.286px] font-medium text-[#1E1F28] leading-normal'
-                    style={{ fontFamily: 'Inter ' }}
-                  >
+                  <div className='text-xs font-medium text-[var(--color-text-primary)] leading-normal'>
                     {currentUin?.uinName}
                   </div>
                 </div>
@@ -239,8 +227,8 @@ export const MenuWrapper: FC<MenuWrapper> = (props) => {
     <div
       className={cn(
         'flex flex-col',
-        'bg-[#F8F9FD]',
-        'transition-all duration-200',
+        'bg-[var(--color-bg-surface)] border-r border-[var(--color-border)]',
+        'transition-[width] duration-150 ease-out',
         collapsed ? 'w-16' : 'w-57.5',
         className,
       )}

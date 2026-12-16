@@ -197,8 +197,8 @@ const TableWithPagination = <T extends object>({
                         className={`flex items-center justify-center w-8 h-8 cursor-pointer transition-all duration-200 text-sm font-normal mx-[2px] rounded-sm border
                         ${
                           page === current
-                            ? 'text-[#0C99FF] border-[#0C99FF]'
-                            : 'border-none text-[#333333] hover:border-[#0C99FF] hover:text-[#0C99FF]'
+                            ? 'text-[var(--color-primary)] border-[var(--color-primary)]'
+                            : 'border-none text-[#333333] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'
                         }`}
                       >
                         {page}
@@ -207,7 +207,7 @@ const TableWithPagination = <T extends object>({
                   }
                   if (type === 'jump-prev' || type === 'jump-next') {
                     return (
-                      <span className='flex items-center justify-center w-8 h-8 text-sm text-[#cccccc] cursor-pointer hover:text-[#0C99FF] transition-colors duration-200 mx-[2px]'>
+                      <span className='flex items-center justify-center w-8 h-8 text-sm text-[#cccccc] cursor-pointer hover:text-[var(--color-primary)] transition-colors duration-200 mx-[2px]'>
                         •••
                       </span>
                     )

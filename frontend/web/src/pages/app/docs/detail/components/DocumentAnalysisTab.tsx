@@ -109,7 +109,7 @@ export default function DocumentAnalysisTab() {
       <div className='flex items-center justify-end pb-[10px]'>
         <Button
           onClick={handleCopy}
-          className='text-[#0c99ff] border-[#0c99ff] flex gap-[4px] '
+          className='text-[var(--color-primary)] border-[var(--color-primary)] flex gap-[4px] '
         >
           <CopyIcon />
           复制

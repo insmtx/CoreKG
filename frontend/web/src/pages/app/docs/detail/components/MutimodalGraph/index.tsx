@@ -295,7 +295,7 @@ const useGraphOperator = (
       cancelText: '取消',
       okButtonProps: {
         className:
-          'bg-[#0C99FF] hover:!bg-[#0C99FF] !w-[77px] !h-[32px] !rounded-md !text-sm !px-[10.5] !py-[9px] !font-medium text-[#ffffff]',
+          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-[10.5] !py-[9px] !font-medium text-[#ffffff]',
         danger: false,
       },
       cancelButtonProps: {

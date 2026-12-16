@@ -120,7 +120,7 @@ export const CustomDialogInput = forwardRef<any, CustomDialogInputProps>(
                 style={{
                   resize: 'none',
                   background: 'transparent',
-                  fontFamily: 'Inter , sans-serif',
+                  fontFamily: 'var(--font-sans)',
                   fontSize: '16px',
                   lineHeight: '24px',
                   border: 'none',
@@ -146,7 +146,7 @@ export const CustomDialogInput = forwardRef<any, CustomDialogInputProps>(
               <div
                 className='absolute left-0 top-0 pointer-events-none text-[#7445e0] text-[16px] font-medium z-10'
                 style={{
-                  fontFamily: 'Inter , sans-serif',
+                  fontFamily: 'var(--font-sans)',
                   lineHeight: '24px',
                   transform: `translateY(-${scrollTop}px)`, // 跟随滚动移动
                 }}

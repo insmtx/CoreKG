@@ -14,19 +14,15 @@ export const Item: FC<Item> = (props) => {
   const { collapsed, active, icon, iconActive, title, className } = props
   if (collapsed) {
     return (
-      <Tooltip title={title} placement='right' arrow color='#1E1F28'>
+      <Tooltip title={title} placement='right' arrow>
         <div
           className={cn(
-            'h-10 w-10 rounded',
+            'h-10 w-10 rounded-md',
             'flex items-center justify-center',
-            'bg-transparent text-[#1E1F28]',
-            {
-              'hover:bg-[#F0F2F7]': !active,
-            },
-            'transition-colors duration-200',
-            {
-              'bg-[#E6E8F0]': active,
-            },
+            'transition-colors duration-150 ease-out',
+            active
+              ? 'bg-[var(--color-primary-bg)] text-[var(--color-primary)]'
+              : 'bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-page)] hover:text-[var(--color-text-primary)]',
             className,
           )}
         >
@@ -38,17 +34,12 @@ export const Item: FC<Item> = (props) => {
   return (
     <div
       className={cn(
-        'w-50 h-10 rounded pl-3',
+        'w-50 h-10 rounded-md pl-3 pr-2',
         'flex items-center gap-3',
-        'bg-transparent text-[#1E1F28]',
-        {
-          'hover:bg-[#fcfcfe] hover:shadow-[0_1px_3px_rgba(29,33,41,0.1)]':
-            !active,
-        },
-        'font-medium',
-        {
-          'bg-[#E6E8F0]': active,
-        },
+        'font-medium transition-colors duration-150 ease-out',
+        active
+          ? 'bg-[var(--color-primary-bg)] text-[var(--color-primary)]'
+          : 'bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-page)] hover:text-[var(--color-text-primary)]',
       )}
     >
       {active && iconActive ? iconActive : icon}

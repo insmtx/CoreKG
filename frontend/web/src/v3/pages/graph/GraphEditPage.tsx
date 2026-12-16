@@ -110,7 +110,7 @@ export function GraphEditPage() {
   const tagName = (id: number | null) => tags.find((tag) => tag.tag_id === id)?.tag_name ?? '-'
 
   return (
-    <div className="p-6 flex flex-col gap-4 overflow-auto h-full">
+    <div className="v3-page v3-page--wide">
       <div className="flex items-center gap-4">
         <Link to="/graph">← 返回图谱列表</Link>
         <Link className="ml-auto" to={`/graph/detail?id=${graphId}`}>
@@ -204,7 +204,7 @@ export function GraphEditPage() {
                       }
                     }}
                   >
-                    <a className="text-red-500">删除</a>
+                    <a className="text-[var(--color-danger)]">删除</a>
                   </Popconfirm>
                 </Space>
               ),
@@ -242,7 +242,7 @@ export function GraphEditPage() {
                       }
                     }}
                   >
-                    <a className="text-red-500">删除</a>
+                    <a className="text-[var(--color-danger)]">删除</a>
                   </Popconfirm>
                 </Space>
               ),

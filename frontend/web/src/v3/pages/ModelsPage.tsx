@@ -341,7 +341,7 @@ export function ModelsPage() {
 
   if (forbidden) {
     return (
-      <div className='flex flex-col gap-4'>
+      <div className='v3-page'>
         <Typography.Title level={3}>模型管理</Typography.Title>
         <PageState kind='forbidden' />
       </div>
@@ -350,7 +350,7 @@ export function ModelsPage() {
 
   if (loadError !== null) {
     return (
-      <div className='flex flex-col gap-4'>
+      <div className='v3-page'>
         <Typography.Title level={3}>模型管理</Typography.Title>
         <PageState kind='error' message={loadError} onRetry={() => void refresh()} />
       </div>
@@ -358,7 +358,7 @@ export function ModelsPage() {
   }
 
   return (
-    <div className='flex flex-col gap-4'>
+    <div className='v3-page'>
       <Typography.Title level={3}>模型管理</Typography.Title>
 
       {tableError !== null && <Alert type='error' showIcon message={tableError} />}

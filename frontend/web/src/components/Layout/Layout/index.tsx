@@ -14,7 +14,7 @@ export const Layout: FC<Layout> = (props) => {
       <div
         className='flex-1 overflow-hidden'
         style={{
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--color-bg-page)',
         }}
       >
         {/* <div className='w-full h-full overflow-hidden relative rounded'> */}

@@ -118,14 +118,14 @@ export default function ActionButtons({
         {/* 词云和知识图谱按钮 - 位于右侧，改为类似knownow项目的Tab样式 */}
         <div className='flex items-center overflow-hidden rounded-md border border-black/10 text-[rgba(0,0,0,0.88)]'>
           <button
-            className='cursor-pointer px-4 py-2 text-sm transition-colors duration-300 text-[#165DFF] font-medium hover:text-white hover:bg-[#165DFF] border-none bg-black/[0.02] font-medium'
+            className='cursor-pointer px-4 py-2 text-sm transition-colors duration-300 text-[var(--color-primary)] font-medium hover:text-white hover:bg-[var(--color-primary)] border-none bg-black/[0.02] font-medium'
             onClick={onWordCloud}
           >
             词云
           </button>
           <div className='h-[22px] w-[2px] bg-black/10'></div>
           <button
-            className='cursor-pointer px-4 py-2 text-sm transition-colors duration-300 text-[#165DFF] font-medium hover:text-white hover:bg-[#165DFF] border-none bg-black/[0.02] font-medium'
+            className='cursor-pointer px-4 py-2 text-sm transition-colors duration-300 text-[var(--color-primary)] font-medium hover:text-white hover:bg-[var(--color-primary)] border-none bg-black/[0.02] font-medium'
             onClick={onKnowledgeGraph}
           >
             知识图谱

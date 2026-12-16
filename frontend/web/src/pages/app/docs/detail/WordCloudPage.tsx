@@ -111,7 +111,7 @@ const WordCloudPage: React.FC<WordCloudPageProps> = ({
       {
         title: (
           <span
-            className='text-[#86909C] font-medium text-base cursor-pointer hover:text-[#0C99FF]'
+            className='text-[var(--color-text-tertiary)] font-medium text-base cursor-pointer hover:text-[var(--color-primary)]'
             onClick={() => navigate('/docs')}
           >
             知识库
@@ -125,7 +125,7 @@ const WordCloudPage: React.FC<WordCloudPageProps> = ({
       items.push({
         title: (
           <span
-            className='text-[#86909C] font-medium text-base cursor-pointer hover:text-[#0C99FF]'
+            className='text-[var(--color-text-tertiary)] font-medium text-base cursor-pointer hover:text-[var(--color-primary)]'
             onClick={handleBackToFileList}
           >
             {knowledgeBaseName}
@@ -168,13 +168,13 @@ const WordCloudPage: React.FC<WordCloudPageProps> = ({
           {/* Tab 切换按钮 - 参考knownow项目样式，位置在右上角 */}
           <div className='flex overflow-hidden rounded-md border border-black/10'>
             <button
-              className={`cursor-pointer w-15 h-9 px-4 font-medium text-sm transition-colors duration-300 !border-none ${activeTab === 'wordcloud' ? 'bg-[#165DFF] font-medium text-white' : 'text-[#165DFF] bg-black/[0.02] hover:text-[#1677ff]'}`}
+              className={`cursor-pointer w-15 h-9 px-4 font-medium text-sm transition-colors duration-300 !border-none ${activeTab === 'wordcloud' ? 'bg-[var(--color-primary)] font-medium text-white' : 'text-[var(--color-primary)] bg-black/[0.02] hover:text-[#1677ff]'}`}
               onClick={() => handleTabChange('wordcloud')}
             >
               词云
             </button>
             <button
-              className={`cursor-pointer w-26 h-9 px-4 text-sm font-medium transition-colors duration-300 !border-none ${activeTab === 'graph' ? 'bg-[#165DFF] font-medium text-white' : 'text-[#165DFF] bg-black/[0.02] hover:text-[#1677ff]'}`}
+              className={`cursor-pointer w-26 h-9 px-4 text-sm font-medium transition-colors duration-300 !border-none ${activeTab === 'graph' ? 'bg-[var(--color-primary)] font-medium text-white' : 'text-[var(--color-primary)] bg-black/[0.02] hover:text-[#1677ff]'}`}
               onClick={() => handleTabChange('graph')}
             >
               知识图谱

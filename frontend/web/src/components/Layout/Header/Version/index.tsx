@@ -30,7 +30,7 @@ export const VersionBtn: FC<Style & { children?: ReactNode }> = (props) => {
             <span className='text-[#1e1f28] text-sm'>
               今日问答次数{qa.quota}次
             </span>
-            <span className='text-[#165dff] text-base font-medium'>
+            <span className='text-[var(--color-primary)] text-base font-medium'>
               {version.name}
             </span>
           </div>
@@ -56,7 +56,7 @@ export const VersionBtn: FC<Style & { children?: ReactNode }> = (props) => {
           <Link to={'/version?type=upgrade'} target='_blank'>
             <Button
               block
-              className='font-medium text-white border-0 text-base bg-[#165dff] h-auto py-1 px-0 rounded-[2px]'
+              className='font-medium text-white border-0 text-base bg-[var(--color-primary)] h-auto py-1 px-0 rounded-[2px]'
             >
               升级版本
             </Button>

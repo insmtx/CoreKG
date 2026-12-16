@@ -3,7 +3,7 @@
     display: none;
   }
   &:hover {
-    background-color: #f8f9fd;
+    background-color: var(--color-bg-surface);
     .operator {
       display: block;
     }

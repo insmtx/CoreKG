@@ -9,15 +9,15 @@ const CheckboxStyleProvider: FC<PropsWithChildren> = (props) => {
       theme={{
         components: {
           Checkbox: {
-            colorPrimary: '#0C99FF',
-            colorPrimaryHover: '#0C99FF',
-            colorPrimaryBorder: '#0C99FF',
+            colorPrimary: '#0073C7',
+            colorPrimaryHover: '#0073C7',
+            colorPrimaryBorder: '#0073C7',
             controlInteractiveSize: 14,
           },
           Tree: {
-            colorPrimary: '#0C99FF',
-            colorPrimaryHover: '#0C99FF',
-            colorPrimaryBorder: '#0C99FF',
+            colorPrimary: '#0073C7',
+            colorPrimaryHover: '#0073C7',
+            colorPrimaryBorder: '#0073C7',
             controlInteractiveSize: 14,
           },
         },

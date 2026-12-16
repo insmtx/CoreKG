@@ -1,5 +1,25 @@
-.login-tabs {
+.loginPage {
+  min-height: 100vh;
+  background-color: var(--color-bg-page);
+}
+
+.loginCard {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  padding: 32px;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.loginTabs {
   :global(.ant-tabs-tab-btn) {
-    outline: none
+    outline: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .loginCard {
+    padding: 24px 20px;
   }
 }

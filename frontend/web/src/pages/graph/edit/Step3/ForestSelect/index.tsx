@@ -63,11 +63,11 @@ export const ForestSelect: FC<
             <Input
               value={search}
               placeholder={'搜索'}
-              prefix={<SearchIcon className='text-[#0C99FF]' />}
+              prefix={<SearchIcon className='text-[var(--color-primary)]' />}
               onChange={(e) => setSearch(e.target.value)}
               onBlur={() => !search?.trim?.() && setSearch(search)}
               onPressEnter={() => setSearch(search)}
-              className={`w-[70px] h-[30px] border-[#0C99FF] shadow-none  ${styles.searchInputWrap} ${search?.trim?.() ? styles.searchInputWrapSearching : ''}`}
+              className={`w-[70px] h-[30px] border-[var(--color-primary)] shadow-none  ${styles.searchInputWrap} ${search?.trim?.() ? styles.searchInputWrapSearching : ''}`}
             />
           </div>
         </div>

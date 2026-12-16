@@ -65,8 +65,8 @@ const ParseModeBtn: FC<
   return (
     <div
       className={cn(
-        'px-2.5 py-3 bg-[#FFFFFF] border border-[#0C99FF] rounded-xl cursor-pointer',
-        active && '[&_.ant-radio-wrapper]:text-[#0C99FF]',
+        'px-2.5 py-3 bg-[#FFFFFF] border border-[var(--color-primary)] rounded-xl cursor-pointer',
+        active && '[&_.ant-radio-wrapper]:text-[var(--color-primary)]',
       )}
       onClick={onClick}
     >

@@ -19,7 +19,7 @@ export default function Alert({ message, className, onClose }: AlertProps) {
   return (
     <div
       className={cn(
-        'w-full bg-[#165DFF1F] border border-[#165DFF] rounded-md flex items-center px-4 py-5 gap-2',
+        'w-full bg-[var(--color-primary-bg)] border border-[var(--color-primary)] rounded-md flex items-center px-4 py-5 gap-2',
         className,
         isClose && 'hidden',
       )}

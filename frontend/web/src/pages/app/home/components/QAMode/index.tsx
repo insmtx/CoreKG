@@ -143,7 +143,7 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
                     type='text'
                     size='small'
                     className={cn(
-                      'ml-[8px] justify-start px-2 py-1 h-8 text-[#000000E5]/90 font-normal text-base leading-[22px] hover:bg-[#F8F9FD] hover:text-[#1E1F28] hover:font-medium',
+                      'ml-[8px] justify-start px-2 py-1 h-8 text-[#000000E5]/90 font-normal text-base leading-[22px] hover:bg-[#F8F9FD] hover:text-[var(--color-text-primary)] hover:font-medium',
                     )}
                     onClick={() => selectKnowledgeType('forest')}
                   >
@@ -152,7 +152,7 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
                   <Button
                     type='text'
                     size='small'
-                    className='ml-[8px] justify-start px-2 py-1 h-8 text-[#000000E5]/90 font-normal text-base leading-[22px] hover:bg-[##F8F9FD] hover:text-[#1E1F28] hover:font-medium'
+                    className='ml-[8px] justify-start px-2 py-1 h-8 text-[#000000E5]/90 font-normal text-base leading-[22px] hover:bg-[##F8F9FD] hover:text-[var(--color-text-primary)] hover:font-medium'
                     onClick={() => selectKnowledgeType('file_list')}
                   >
                     {t('app.home.file')}

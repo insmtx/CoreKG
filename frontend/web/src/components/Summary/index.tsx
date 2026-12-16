@@ -171,9 +171,9 @@ const Summary: React.FC<{
           width: 8px;
         }
         .yg-chunk-marker.active-highlight {
-          background-color: #0c99ff;
+          background-color: var(--color-primary);
           width: 8px;
-          box-shadow: 0 0 8px #0c99ff;
+          box-shadow: 0 0 8px var(--color-primary);
         }
         /* 针对高亮块的样式 */
         .active-highlight + * {

@@ -50,7 +50,7 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
       okText={okText}
       okButtonProps={{
         className:
-          'bg-[#0C99FF] hover:!bg-[#0C99FF] !w-[77px] !h-[32px] !rounded-md !text-sm !px-5 !py-2 !font-medium text-[#ffffff]',
+          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-5 !py-2 !font-medium text-[#ffffff]',
         danger: false,
       }}
       cancelButtonProps={{

@@ -115,52 +115,64 @@ const LoginPage: React.FC = () => {
 
   return (
     <div
-      className='w-full h-screen flex bg-gray-50'
-      style={{
-        background: `url(${loginConfig.bg}) no-repeat center center / cover`,
-      }}
+      className={cn(
+        'w-full min-h-screen flex items-center justify-center p-4',
+        styles.loginPage,
+      )}
+      style={
+        loginConfig.bg
+          ? {
+              background: `url(${loginConfig.bg}) no-repeat center center / cover`,
+            }
+          : undefined
+      }
     >
-      <div className='flex-1 h-full'>&nbsp;</div>
-      <div className='flex-1 h-full flex items-center justify-center'>
-        <div className='w-100 p-10 bg-white rounded-lg shadow-md'>
-          <div className='text-center'>
-            <h2 className='text-3xl font-bold text-gray-900 mb-2'>
-              {modelType === 'login' && t('other.welcomeToLogin')}
-              {modelType === 'chooseUin' && t('other.pleaseSelectYourTeam')}
-              {modelType === 'createCompany' && t('other.createOrganization')}
-            </h2>
-          </div>
-          {modelType === 'login' && (
-            <div className='w-full h-90 relative'>
-              <Tabs
-                activeKey={activeTab}
-                onChange={setActiveTab}
-                centered
-                items={tabItems}
-                className={cn('login-tabs', styles['login-tabs'])}
-              />
-
-              <LoadingCover loading={initLoading} />
-            </div>
-          )}
-          {modelType === 'chooseUin' && (
-            <div className='w-full h-90 relative'>
-              <ChooseUin
-                info={chooseUinInfo}
-                onLogin={handleLoginSuccess}
-                onCreateClick={() => setModelType('createCompany')}
-              />
-            </div>
-          )}
-          {modelType === 'createCompany' && (
-            <div className='w-full h-90 relative'>
-              <CreateCompany
-                info={chooseUinInfo}
-                onLogin={handleLoginSuccess}
-              />
-            </div>
-          )}
+      <div className={styles.loginCard}>
+        <div className='flex items-center justify-center gap-3 mb-6'>
+          <span className='w-9 h-9 rounded-lg bg-[var(--color-primary)] text-[var(--color-bg-surface)] flex items-center justify-center text-body font-semibold'>
+            K
+          </span>
+          <span className='text-section font-semibold text-[var(--color-text-primary)]'>
+            CoreKG
+          </span>
         </div>
+        <div className='text-center'>
+          <h2 className='text-title font-semibold text-[var(--color-text-primary)] mb-2'>
+            {modelType === 'login' && t('other.welcomeToLogin')}
+            {modelType === 'chooseUin' && t('other.pleaseSelectYourTeam')}
+            {modelType === 'createCompany' && t('other.createOrganization')}
+          </h2>
+        </div>
+        {modelType === 'login' && (
+          <div className='w-full h-90 relative'>
+            <Tabs
+              activeKey={activeTab}
+              onChange={setActiveTab}
+              centered
+              items={tabItems}
+              className={cn('login-tabs', styles.loginTabs)}
+            />
+
+            <LoadingCover loading={initLoading} />
+          </div>
+        )}
+        {modelType === 'chooseUin' && (
+          <div className='w-full h-90 relative'>
+            <ChooseUin
+              info={chooseUinInfo}
+              onLogin={handleLoginSuccess}
+              onCreateClick={() => setModelType('createCompany')}
+            />
+          </div>
+        )}
+        {modelType === 'createCompany' && (
+          <div className='w-full h-90 relative'>
+            <CreateCompany
+              info={chooseUinInfo}
+              onLogin={handleLoginSuccess}
+            />
+          </div>
+        )}
       </div>
     </div>
   )

@@ -307,7 +307,7 @@ export default function ApiKeyManagement() {
       okText: tC('button.confirmDelete'),
       okButtonProps: {
         className:
-          'bg-[#165DFF] hover:bg-[#165DFF] !w-26 !h-[42px] !rounded-lg !text-base !px-4 !py-1',
+          'bg-[var(--color-primary)] hover:bg-[var(--color-primary)] !w-26 !h-[42px] !rounded-lg !text-base !px-4 !py-1',
         danger: false,
       },
       cancelButtonProps: {
@@ -433,7 +433,7 @@ export default function ApiKeyManagement() {
         <div className='flex justify-between mb-8'>
           <Button
             onClick={handleCreateApiKey}
-            className='w-28 !h-10 !bg-[#165DFF] !text-white flex items-center justify-center !font-500 !text-base !rounded'
+            className='w-28 !h-10 !bg-[var(--color-primary)] !text-white flex items-center justify-center !font-500 !text-base !rounded'
           >
             {tC('button.create', { target: t('profile.apiKey') })}
           </Button>

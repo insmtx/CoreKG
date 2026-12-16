@@ -274,7 +274,7 @@ function KnowledgeBaseModal({
                 relative py-4 px-3 border-[1.5px] rounded-lg transition-all
                 ${
                   isSelected
-                    ? 'border-[#0C99FF]'
+                    ? 'border-[var(--color-primary)]'
                     : isComingSoon
                       ? 'border-gray-200 bg-gray-50 cursor-not-allowed opacity-60'
                       : 'border-gray-200 hover:border-gray-300 cursor-pointer'

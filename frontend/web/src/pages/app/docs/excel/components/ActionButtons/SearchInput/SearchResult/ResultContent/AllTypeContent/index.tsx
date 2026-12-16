@@ -29,7 +29,7 @@ export const AllTypeContent: FC<ResultContent> = (props) => {
         if (!Comp || !Array.isArray(value) || !value.length) return null
         return (
           <Fragment key={type}>
-            <span className='text-[#165DFF]'>{title}</span>
+            <span className='text-[var(--color-primary)]'>{title}</span>
             <Comp value={value}>
               <Button
                 type='text'

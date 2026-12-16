@@ -43,12 +43,12 @@
 :where(.css-dev-only-do-not-override-1u5blvf).ant-select-outlined:not(.ant-select-customize-input) .ant-select-selector:hover,
 :where(.css-dev-only-do-not-override-1u5blvf).ant-select-outlined:not(.ant-select-customize-input) .ant-select-selector:focus,
 .ant-select-focused:where(.css-dev-only-do-not-override-1u5blvf).ant-select-outlined:not(.ant-select-disabled):not(.ant-select-customize-input):not(.ant-pagination-size-changer) .ant-select-selector {
-  border-color: #bedaff !important;
+  border-color: var(--color-primary-bg) !important;
   box-shadow: none;
 }
 
 :where(.css-dev-only-do-not-override-1u5blvf).ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
-  background-color: #e8f3ff;
+  background-color: var(--color-primary-bg);
 }
 
 :where(.css-dev-only-do-not-override-1u5blvf).ant-select-dropdown {
@@ -84,16 +84,16 @@
   }
 
   .ant-input.ant-input-status-success {
-    border-color: #bedaff !important;
+    border-color: var(--color-primary-bg) !important;
   }
 
   .ant-select-status-success .ant-select-selector {
-    border-color: #bedaff !important;
+    border-color: var(--color-primary-bg) !important;
   }
 }
 
 :where(.css-dev-only-do-not-override-1u5blvf).ant-input-outlined:focus-within {
-  border-color: #40a9ff;
+  border-color: var(--color-primary);
 }
 
 .custom-table .ant-table-column-sorters {
@@ -143,7 +143,7 @@
 :where(.css-dev-only-do-not-override-2ug2yc).ant-popover,
 :where(.css-2ug2yc).ant-popover {
   margin-top: 20px;
-  font-family: 'Inter ';
+  font-family: var(--font-sans);
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-table-wrapper .ant-table-thead>tr>th:not(:last-child):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell):not([colspan])::before,
@@ -153,7 +153,7 @@
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-btn-variant-text,
 :where(.css-2ug2yc).ant-btn-variant-text {
-  font-family: 'Inter ' !important;
+  font-family: var(--font-sans) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-pagination .ant-pagination-item,
@@ -179,7 +179,7 @@
 .ant-modal-body,
 .ant-modal-footer,
 button {
-  font-family: 'Inter ';
+  font-family: var(--font-sans);
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-modal .ant-modal-footer>.ant-btn+.ant-btn,
@@ -199,12 +199,12 @@ button {
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-typography,
 :where(.css-2ug2yc).ant-typography {
-  font-family: 'Inter ' !important;
+  font-family: var(--font-sans) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) .ant-select-item-option-state,
 :where(.css-2ug2yc).ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) .ant-select-item-option-state {
-  color: #0C99FF;
+  color: var(--color-primary);
 }
 
 .ant-picker-panel-layout,
@@ -230,7 +230,7 @@ button {
 :where(.css-2ug2yc).ant-switch.ant-switch-checked,
 :where(.css-dev-only-do-not-override-2ug2yc).ant-tree .ant-tree-checkbox-indeterminate .ant-tree-checkbox-inner:after,
 :where(.css-2ug2yc).ant-tree .ant-tree-checkbox-indeterminate .ant-tree-checkbox-inner:after {
-  background-color: #0C99FF;
+  background-color: var(--color-primary);
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled),
@@ -239,12 +239,12 @@ button {
 }
 
 :where(.css-dev-only-do-not-override-vrrzze).ant-btn-variant-solid {
-  background-color: #0C99FF;
+  background-color: var(--color-primary);
   color: #ffffff;
 }
 
 :where(.css-dev-only-do-not-override-vrrzze).ant-btn-variant-solid:not( :disabled):not(.ant-btn-disabled):hover {
-  background-color: #0C99FF;
+  background-color: var(--color-primary);
   color: #ffffff;
 }
 
@@ -257,11 +257,11 @@ button {
 :where(.css-2ug2yc).ant-tree .ant-tree-checkbox:not(.ant-tree-checkbox-disabled):hover .ant-tree-checkbox-inner,
 :where(.css-dev-only-do-not-override-2ug2yc).ant-tree .ant-tree-checkbox-checked .ant-tree-checkbox-inner,
 :where(.css-2ug2yc).ant-tree .ant-tree-checkbox-checked .ant-tree-checkbox-inner {
-  border-color: #0C99FF !important;
+  border-color: var(--color-primary) !important;
 }
 
 :where(.css-2ug2yc).ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) .ant-select-item-option-state {
-  color: #0C99FF !important;
+  color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-input-number-outlined:hover,
@@ -270,7 +270,7 @@ button {
 :where(.css-2ug2yc).ant-input-number-outlined:hover,
 :where(.css-2ug2yc).ant-input-number-outlined:focus,
 :where(.css-2ug2yc).ant-input-number-outlined:focus-within {
-  border-color: #0C99FF !important;
+  border-color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-select-dropdown,
@@ -301,12 +301,12 @@ button {
 :where(.css-dev-only-do-not-override-2ug2yc).ant-checkbox:not(.ant-checkbox-disabled):hover .ant-checkbox-inner,
 :where(.css-2ug2yc).ant-checkbox-wrapper:not(.ant-checkbox-wrapper-disabled):hover .ant-checkbox-inner,
 :where(.css-2ug2yc).ant-checkbox:not(.ant-checkbox-disabled):hover .ant-checkbox-inner {
-  border-color: #0C99FF !important;
+  border-color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-radio-wrapper .ant-radio-checked .ant-radio-inner,
 :where(.css-2ug2yc).ant-radio-wrapper:hover .ant-radio-inner {
-  border-color: #0C99FF !important;
+  border-color: var(--color-primary) !important;
   background-color: #ffffff !important;
 }
 
@@ -314,7 +314,7 @@ button {
 :where(.css-2ug2yc).ant-radio-wrapper .ant-radio-checked .ant-radio-inner::after,
 :where(.css-dev-only-do-not-override-2ug2yc).ant-tree .ant-tree-checkbox-checked .ant-tree-checkbox-inner,
 :where(.css-2ug2yc).ant-tree .ant-tree-checkbox-checked .ant-tree-checkbox-inner {
-  background-color: #0C99FF !important;
+  background-color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-radio-wrapper .ant-radio:not(.ant-radio-checked) .ant-radio-inner::after,
@@ -328,7 +328,7 @@ button {
 :where(.css-2ug2yc).ant-radio-wrapper .ant-radio-inner::after,
 :where(.css-dev-only-do-not-override-2ug2yc).ant-checkbox-checked .ant-checkbox-inner,
 :where(.css-2ug2yc).ant-checkbox-checked .ant-checkbox-inner {
-  background-color: #0C99FF !important;
+  background-color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-tree .ant-tree-checkbox-checked .ant-tree-checkbox-inner:after,
@@ -366,12 +366,12 @@ button {
 :where(.css-dev-only-do-not-override-2ug2yc).ant-checkbox:not(.ant-checkbox-disabled):hover .ant-checkbox-inner,
 :where(.css-2ug2yc).ant-checkbox-wrapper:not(.ant-checkbox-wrapper-disabled):hover .ant-checkbox-inner,
 :where(.css-2ug2yc).ant-checkbox:not(.ant-checkbox-disabled):hover .ant-checkbox-inner {
-  border-color: #0C99FF !important;
+  border-color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-radio-wrapper .ant-radio-checked .ant-radio-inner,
 :where(.css-2ug2yc).ant-radio-wrapper:hover .ant-radio-inner {
-  border-color: #0C99FF !important;
+  border-color: var(--color-primary) !important;
   background-color: #ffffff !important;
 }
 
@@ -379,7 +379,7 @@ button {
 :where(.css-2ug2yc).ant-radio-wrapper .ant-radio-checked .ant-radio-inner::after,
 :where(.css-dev-only-do-not-override-2ug2yc).ant-tree .ant-tree-checkbox-checked .ant-tree-checkbox-inner,
 :where(.css-2ug2yc).ant-tree .ant-tree-checkbox-checked .ant-tree-checkbox-inner {
-  background-color: #0C99FF !important;
+  background-color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-radio-wrapper .ant-radio:not(.ant-radio-checked) .ant-radio-inner::after,
@@ -394,7 +394,7 @@ button {
 :where(.css-dev-only-do-not-override-2ug2yc).ant-checkbox-checked .ant-checkbox-inner,
 :where(.css-2ug2yc).ant-checkbox-checked .ant-checkbox-inner,
 ._slider_1ty3h_1 .ant-slider-track {
-  background-color: #0C99FF !important;
+  background-color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-tree .ant-tree-checkbox-checked .ant-tree-checkbox-inner:after,
@@ -415,7 +415,7 @@ button {
 
 :where(.css-2ug2yc).ant-radio-wrapper .ant-radio-checked .ant-radio-inner {
   background-color: #ffffff !important;
-  border-color: #0C99FF !important;
+  border-color: var(--color-primary) !important;
 }
 
 .ant-breadcrumb-link {
@@ -424,11 +424,11 @@ button {
 
 :where(.css-dev-only-do-not-override-1v22rhm).ant-btn-color-link.ant-btn-variant-link,
 :where(.css-1v22rhm).ant-btn-color-link.ant-btn-variant-link {
-  color: #0C99FF
+  color: var(--color-primary)
 }
 
 ._slider_1ty3h_1 .ant-slider-handle::after {
-  box-shadow: 0 0 0 2px #0C99FF !important;
+  box-shadow: 0 0 0 2px var(--color-primary) !important;
 }
 
 // tree
@@ -576,7 +576,7 @@ button {
 }
 
 :where(.css-vrrzze).ant-btn-variant-solid {
-  background-color: #0C99FF !important;
+  background-color: var(--color-primary) !important;
 }
 
 :where(.css-dev-only-do-not-override-znr220).ant-input-outlined:focus,

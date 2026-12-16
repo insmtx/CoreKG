@@ -46,7 +46,7 @@ export const UploadButton: FC<UploadButtonProps> = (props) => {
       <Button
         type='default'
         className={cn(
-          'flex gap-1 rounded-md items-center bg-white text-[#0C99FF] text-sm font-medium border-[#0C99FF] hover:border-[#0C99FF] px-2.5 py-2.5',
+          'flex gap-1 rounded-md items-center bg-white text-[var(--color-primary)] text-sm font-medium border-[var(--color-primary)] hover:border-[var(--color-primary)] px-2.5 py-2.5',
           {
             'opacity-40 cursor-not-allowed grayscale':
               isQuotaLimited || disabled,

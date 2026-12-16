@@ -96,7 +96,7 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
         {/* 余额和卡片信息 */}
         <div className='mb-3 text-base font-medium text-[#1D2129] flex items-center bg-no-repeat bg-center bg-cover'>
           {t('profile.balance', { target: ':' })}
-          <span className='text-[#165DFF] text-2xl font-bold align-middle mr-2'>
+          <span className='text-[var(--color-primary)] text-2xl font-bold align-middle mr-2'>
             {balance}
           </span>{' '}
           <span className='text-base font-normal'>{t('profile.usage')}</span>
@@ -121,11 +121,11 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   alt={t('profile.balance')}
                   className='w-5 h-5'
                 />
-                <span className='text-[#165DFF] text-base font-normal'>
+                <span className='text-[var(--color-primary)] text-base font-normal'>
                   {item.amount} {t('profile.balance')}
                 </span>
               </div>
-              <div className='text-[#165DFF] text-3xl font-bold'>
+              <div className='text-[var(--color-primary)] text-3xl font-bold'>
                 ￥{item.price}
               </div>
             </div>
@@ -141,7 +141,7 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
           />
           {/* 支付信息 */}
           <div className='flex flex-col justify-center gap-2'>
-            <div className='text-lg font-medium text-[#165DFF] mb-2'>
+            <div className='text-lg font-medium text-[var(--color-primary)] mb-2'>
               <span className='text-base font-medium mr-4'>
                 {t('profile.payment', { target: ':' })}
               </span>
@@ -154,11 +154,11 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
                 alt={t('profile.wechatPayment')}
                 className='w-8 h-8 cursor-pointer'
               />
-              <span className='text-[#4E5969] text-base font-normal'>
+              <span className='text-[var(--color-text-secondary)] text-base font-normal'>
                 {t('profile.pleaseUseWechatPayment')}
               </span>
             </div>
-            <div className='text-sm text-[#4E5969] font-normal'>
+            <div className='text-sm text-[var(--color-text-secondary)] font-normal'>
               {t('profile.activateImpliesAgreement')}{' '}
               <a href='#' className='text-[#1D2129] font-normal text-base'>
                 {t('profile.knowledgeEngineMembershipAgreement')}

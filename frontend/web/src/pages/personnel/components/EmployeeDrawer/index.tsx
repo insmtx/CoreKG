@@ -166,7 +166,7 @@ export const EmployeeDrawer: FC<{
                         size='small'
                         icon={<PlusOutlined />}
                         type='text'
-                        className='text-[#0C99FF]'
+                        className='text-[var(--color-primary)]'
                         onClick={toggle}
                       >
                         添加
@@ -220,7 +220,7 @@ export const EmployeeDrawer: FC<{
           <Button
             onClick={submit}
             loading={submitting}
-            className='bg-[#0C99FF] text-[#ffffff]'
+            className='bg-[var(--color-primary)] text-[#ffffff]'
           >
             确定
           </Button>
@@ -272,7 +272,7 @@ const DepartmentInput: FC<
           >
             <div
               className={cn(
-                'bg-[#0C99FF] text-xs pointer-events-auto select-none',
+                'bg-[var(--color-primary)] text-xs pointer-events-auto select-none',
                 'w-5 h-5 flex items-center justify-center text-[#ffffff]',
               )}
             >
@@ -335,7 +335,7 @@ const DepartmentSelectModal: FC<{
       open={open}
       onCancel={onClose}
       onOk={() => onOk((checkedDepartment ?? []).map((item) => item.id))}
-      okButtonProps={{ className: 'bg-[#0C99FF] text-[#ffffff]' }}
+      okButtonProps={{ className: 'bg-[var(--color-primary)] text-[#ffffff]' }}
       width={700}
       className='top-10'
     >

@@ -27,7 +27,7 @@ export const LinkItem: FC<LinkItem> = (props) => {
 
   return (
     <div className='flex flex-col p-2'>
-      <span className='text-[#165DFF]'>{tC(ResultType_TitleMap[type])}</span>
+      <span className='text-[var(--color-primary)]'>{tC(ResultType_TitleMap[type])}</span>
       {value.map((file) => {
         const { forest_id, id, highlighted_file_name, highlights } = file
         const { highlighted_description, image_url = word } = highlights[0]

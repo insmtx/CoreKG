@@ -19,7 +19,7 @@ export function FeatureGate({
   }
   return (
     fallback ?? (
-      <div className='p-12 text-center text-[#86909C]'>该功能将在后续版本开放</div>
+      <div className='p-12 text-center text-[var(--color-text-tertiary)]'>该功能将在后续版本开放</div>
     )
   )
 }

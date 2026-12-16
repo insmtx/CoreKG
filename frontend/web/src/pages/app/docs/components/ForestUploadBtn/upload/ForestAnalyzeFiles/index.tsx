@@ -136,7 +136,7 @@ const AnalyzeFileItem: FC = () => {
   return (
     <div className='p-2.5 flex flex-col gap-1.5 hover:bg-[#F8F9FD]'>
       <div className='flex mr-16 items-center'>
-        <span className='text-[#1E1F28] text-base'>{name}</span>
+        <span className='text-[var(--color-text-primary)] text-base'>{name}</span>
         <span className='ml-auto text-[#616373]'>{formatFileSize(size)}</span>
       </div>
       <div className='flex items-center'>

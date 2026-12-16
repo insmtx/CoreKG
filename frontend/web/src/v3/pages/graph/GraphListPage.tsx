@@ -63,9 +63,12 @@ export function GraphListPage() {
   }
 
   return (
-    <div className="p-6 flex flex-col gap-4 h-full overflow-auto">
-      <div className="flex items-center">
-        <h1 className="text-xl font-semibold">知识图谱</h1>
+    <div className="v3-page v3-page--wide">
+      <div className="v3-page-header">
+        <div>
+          <h1 className="text-title font-semibold">知识图谱</h1>
+          <p className="v3-page-subtitle">管理知识图谱的实体类型、关系与文档抽取</p>
+        </div>
         <Button type="primary" className="ml-auto" onClick={() => setModalOpen(true)}>
           新建知识图谱
         </Button>
@@ -76,7 +79,7 @@ export function GraphListPage() {
       ) : graphs.length === 0 ? (
         <Empty description="还没有图谱，先创建一个" />
       ) : (
-        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))' }}>
           {graphs.map((graph) => (
             <Card
               key={graph.public_id}
@@ -98,12 +101,12 @@ export function GraphListPage() {
                     await load()
                   }}
                 >
-                  <span className="text-red-500">归档</span>
+                  <span className="text-[var(--color-danger)]">归档</span>
                 </Popconfirm>,
               ]}
             >
-              <p className="text-sm text-gray-600 min-h-[40px]">{graph.description || '暂无描述'}</p>
-              <p className="text-xs text-gray-400 mt-2">
+              <p className="text-body text-[var(--color-text-secondary)] min-h-[40px]">{graph.description || '暂无描述'}</p>
+              <p className="text-small text-[var(--color-text-tertiary)] mt-2">
                 更新于 {dayjs(graph.updated_at).format('YYYY-MM-DD HH:mm')}
               </p>
             </Card>

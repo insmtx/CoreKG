@@ -42,7 +42,7 @@ const Personnel: FC = () => {
             {
               title: (
                 <span
-                  className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
                   onClick={() => {
                     navigate(`/`)
                   }}
@@ -53,7 +53,7 @@ const Personnel: FC = () => {
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[#3C4149]'>
+                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
                   通讯录
                 </span>
               ),
@@ -171,7 +171,7 @@ const PersonnelInner: FC<Style> = (props) => {
                   togInviteStep()
                 }}
                 icon={<EmployeeIcon />}
-                className={cn('hover:text-[#0C99FF]', {
+                className={cn('hover:text-[var(--color-primary)]', {
                   'opacity-50': isQuotaLimited,
                 })}
               >
@@ -187,7 +187,7 @@ const PersonnelInner: FC<Style> = (props) => {
                 togDrawer()
               }}
               icon={<PlusOutlined />}
-              className={cn('text-[#0C99FF] border-[#0C99FF]', {
+              className={cn('text-[var(--color-primary)] border-[var(--color-primary)]', {
                 'opacity-50': isQuotaLimited,
               })}
             >
@@ -310,7 +310,7 @@ const InviteUrlModal: FC<{ url?: string; onClose: () => void }> = (props) => {
       }
     >
       <div className='flex flex-col'>
-        <span className='text-[#4E5969] text-base'>
+        <span className='text-[var(--color-text-secondary)] text-base'>
           {t('settings.invitationLinkGeneratedCopySend')}
         </span>
         <div className='bg-[#F0F2F7] text-[#0E42D2] text-base rounded p-6'>

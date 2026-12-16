@@ -100,8 +100,8 @@ const SynonymModal: FC<SynonymModalProps> = ({
         disabled: isSaveDisabled,
         className: `h-8 px-[15px] rounded-[6px] w-[77px] ${
           isSaveDisabled
-            ? '!bg-[#0c99ff] !opacity-50 !text-white'
-            : '!bg-[#0c99ff] !text-white hover:!bg-[#0a8ae6]'
+            ? '!bg-[var(--color-primary)] !opacity-50 !text-white'
+            : '!bg-[var(--color-primary)] !text-white hover:!bg-[var(--color-primary-hover)]'
         }`,
       }}
       cancelButtonProps={{
@@ -187,7 +187,7 @@ const SynonymModal: FC<SynonymModalProps> = ({
                           <Button
                             type='link'
                             onClick={() => add()}
-                            className='p-0 h-auto text-[#0C99FF] flex items-center'
+                            className='p-0 h-auto text-[var(--color-primary)] flex items-center'
                           >
                             添加
                           </Button>

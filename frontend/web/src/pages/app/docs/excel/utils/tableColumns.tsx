@@ -148,7 +148,7 @@ export const getColumns = ({
           )
         case 'running':
           return (
-            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[#EAF2FF] text-[#3D7FFF]'>
+            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[var(--color-primary-bg)] text-[#3D7FFF]'>
               {file_progress ? `${file_progress}` : '解析中'}
             </span>
           )

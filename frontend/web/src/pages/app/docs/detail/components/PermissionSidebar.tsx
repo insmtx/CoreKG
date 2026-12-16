@@ -18,7 +18,7 @@ const GreenLoadingIcon = (
     spin
     style={{
       fontSize: '16px',
-      color: '#0C99FF'
+      color: 'var(--color-primary)'
     }}
   />
 )
@@ -253,11 +253,11 @@ export default function PermissionSidebar({
             {/* 可管理部分 */}
             <div>
               <div className='flex items-center justify-between mb-3'>
-                <label className='text-base font-medium text-[#3C4149]'>
+                <label className='text-base font-medium text-[var(--color-text-primary)]'>
                   {t('app.docs.detail.manageable')}
                 </label>
                 <button
-                  className='flex items-center gap-1 text-[#0C99FF] text-base font-medium rounded px-[2px] cursor-pointer'
+                  className='flex items-center gap-1 text-[var(--color-primary)] text-base font-medium rounded px-[2px] cursor-pointer'
                   onClick={() => setShowAddManagerModal(true)}
                 >
                   <PlusOutlined />
@@ -293,12 +293,12 @@ export default function PermissionSidebar({
             {/* 仅查看部分 */}
             <div>
               <div className='flex items-center justify-between mb-3'>
-                <label className='text-base font-medium text-[#3C4149]'>
+                <label className='text-base font-medium text-[var(--color-text-primary)]'>
                   {t('app.docs.detail.viewOnly')}
                 </label>
                 {tempPublicScope === 'custom' && (
                   <button
-                    className='flex items-center gap-1 text-[#0C99FF] text-base font-medium rounded px-[2px] cursor-pointer'
+                    className='flex items-center gap-1 text-[var(--color-primary)] text-base font-medium rounded px-[2px] cursor-pointer'
                     onClick={() => setShowAddViewerModal(true)}
                   >
                     <PlusOutlined />
@@ -367,7 +367,7 @@ export default function PermissionSidebar({
               {t('app.docs.detail.cancel')}
             </button>
             <button
-              className={`px-6 py-2 rounded-md text-sm font-medium flex items-center cursor-pointer gap-2 ${loading ? 'bg-[#0C99FF] text-[#ffffff] opacity-50 cursor-not-allowed' : 'bg-[#0C99FF] text-[#ffffff] hover:bg-[#0C99FF]'}`}
+              className={`px-6 py-2 rounded-md text-sm font-medium flex items-center cursor-pointer gap-2 ${loading ? 'bg-[var(--color-primary)] text-[#ffffff] opacity-50 cursor-not-allowed' : 'bg-[var(--color-primary)] text-[#ffffff] hover:bg-[var(--color-primary)]'}`}
               onClick={handleSavePermissions}
               disabled={loading}
             >

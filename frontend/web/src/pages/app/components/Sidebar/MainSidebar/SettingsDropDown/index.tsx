@@ -41,10 +41,10 @@ export default function SettingsDropDown(props: ISettingsDropDown) {
       okText: tCommon('button.confirm'),
       cancelText: tCommon('button.cancel'),
       cancelButtonProps: {
-        className: 'hover:!text-[#0C99FF] hover:!border-[#0C99FF]',
+        className: 'hover:!text-[var(--color-primary)] hover:!border-[var(--color-primary)]',
       },
       okButtonProps: {
-        className: '!bg-[#0C99FF] !text-[#ffffff]',
+        className: '!bg-[var(--color-primary)] !text-[#ffffff]',
       },
       onOk: () => {
         setLogout()

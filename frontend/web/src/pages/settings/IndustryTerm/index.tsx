@@ -152,7 +152,7 @@ const IndustryTerm: FC = () => {
         <Space size='middle'>
           <Button
             type='link'
-            className='p-0 h-auto text-[#0C99FF] hover:text-[#38b2ff] flex items-center gap-1'
+            className='p-0 h-auto text-[var(--color-primary)] hover:text-[var(--color-primary-hover)] flex items-center gap-1'
             onClick={() => handleEdit(record)}
           >
             编辑
@@ -180,7 +180,7 @@ const IndustryTerm: FC = () => {
             {
               title: (
                 <span
-                  className='text-sm cursor-pointer hover:text-[#0C99FF] font-medium text-[#3C4149]'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
                   onClick={() => {
                     navigate('/')
                   }}
@@ -191,7 +191,7 @@ const IndustryTerm: FC = () => {
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[#3C4149]'>
+                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
                   行业名词管理
                 </span>
               ),
@@ -229,7 +229,7 @@ const IndustryTerm: FC = () => {
                 type='primary'
                 icon={<PlusOutlined />}
                 onClick={handleAdd}
-                className='bg-[#0C99FF]'
+                className='bg-[var(--color-primary)]'
               >
                 创建行业术语
               </Button>

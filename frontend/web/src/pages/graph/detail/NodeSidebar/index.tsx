@@ -74,7 +74,7 @@ const NodeSidebar: FC<NodeSidebarProps> = (props) => {
         {/* 垂直文字 */}
         <div className='flex-1 flex items-center justify-center py-4'>
           <span
-            className='text-sm font-medium text-[#3C4149]'
+            className='text-sm font-medium text-[var(--color-text-primary)]'
             style={{
               writingMode: 'vertical-rl',
               textOrientation: 'upright',
@@ -98,7 +98,7 @@ const NodeSidebar: FC<NodeSidebarProps> = (props) => {
             onClick={toggle}
             className='text-xs text-[#616373] cursor-pointer'
           />
-          <span className='text-sm font-medium text-[#3C4149]'>实体列表</span>
+          <span className='text-sm font-medium text-[var(--color-text-primary)]'>实体列表</span>
         </div>
         {/* 可折叠面板列表 */}
         <div className='flex-1 overflow-y-auto'>
@@ -113,7 +113,7 @@ const NodeSidebar: FC<NodeSidebarProps> = (props) => {
                     {nodes.map((node) => (
                       <div
                         key={node.id}
-                        className='text-[#3C4149] py-1 px-2 hover:bg-[#F5F7FA] rounded cursor-pointer'
+                        className='text-[var(--color-text-primary)] py-1 px-2 hover:bg-[#F5F7FA] rounded cursor-pointer'
                         onClick={() => onClickNode?.(tag_name, node)}
                       >
                         {node.name}
@@ -157,7 +157,7 @@ const CollapsiblePanel: FC<CollapsiblePanelProps> = ({
         className='flex items-center px-2 py-2 cursor-pointer hover:bg-[#F5F7FA]'
         onClick={handleToggle}
       >
-        <span className='text-base font-medium text-[#3C4149]'>{label}</span>
+        <span className='text-base font-medium text-[var(--color-text-primary)]'>{label}</span>
         <ArrowDown
           className={cn('text-xs text-[#919497]', { 'rotate-180': isExpanded })}
         />

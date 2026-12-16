@@ -77,8 +77,8 @@ export const GraphModal: FC<GraphModal> = (props) => {
             <button
               className={`px-6 py-2 rounded-md text-sm font-medium flex items-center gap-2 cursor-pointer ${
                 !modalDisabled
-                  ? 'bg-[#0C99FF] text-[#ffffff] hover:bg-[#0C99FF]'
-                  : 'bg-[#0C99FF] text-[#ffffff] opacity-50 cursor-not-allowed'
+                  ? 'bg-[var(--color-primary)] text-[#ffffff] hover:bg-[var(--color-primary)]'
+                  : 'bg-[var(--color-primary)] text-[#ffffff] opacity-50 cursor-not-allowed'
               }`}
               onClick={onOk}
               disabled={modalDisabled}

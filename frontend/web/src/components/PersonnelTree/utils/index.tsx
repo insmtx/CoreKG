@@ -330,7 +330,7 @@ export const useTreeMap = (
                   return (
                     <>
                       {s}
-                      <span className='bg-[#0C99FF]/20'>{search}</span>
+                      <span className='bg-[var(--color-primary-bg)]'>{search}</span>
                     </>
                   )
                 })}

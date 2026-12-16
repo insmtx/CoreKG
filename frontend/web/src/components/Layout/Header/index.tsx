@@ -60,18 +60,18 @@ const Header: React.FC = () => {
     //         }}
     //       >
     //         <span className='flex gap-1.5 items-center'>
-    //           <span className='text-sm text-[#303133]'>{item.uinName}</span>
+    //           <span className='text-sm text-[var(--color-text-primary)]'>{item.uinName}</span>
     //           {item.role === 'sys_admin' ? (
-    //             <span className=' text-[12px] text-[#165DFF]'>管理员</span>
+    //             <span className=' text-[12px] text-[var(--color-primary)]'>管理员</span>
     //           ) : (
-    //             <span className='text-[#86909C] text-[12px] '>普通成员</span>
+    //             <span className='text-[var(--color-text-tertiary)] text-[12px] '>普通成员</span>
     //           )}
     //         </span>
-    //         <span className='text-[#4E5969] text-sm'>{item.companyName}</span>
+    //         <span className='text-[var(--color-text-secondary)] text-sm'>{item.companyName}</span>
     //         <CheckOutlined
     //           className={cn(
     //             ' absolute top-4 bottom-4 right-5',
-    //             ' text-[#165DFF]!',
+    //             ' text-[var(--color-primary)]!',
     //             { 'hidden!': !active },
     //           )}
     //         />
@@ -113,8 +113,8 @@ const Header: React.FC = () => {
   return (
     <div
       className={cn(
-        'w-full h-13 flex-none',
-        'bg-[#FFFFFF]',
+        'w-full h-13 flex-none px-4',
+        'bg-[var(--color-bg-surface)] border-b border-[var(--color-border)]',
         'flex items-center justify-end',
       )}
     >
@@ -122,10 +122,9 @@ const Header: React.FC = () => {
       <Button
         className={cn(
           'ml-4 w-21 h-8',
-          'border-2 border-[#165DFF] text-[#165DFF] font-bold!',
-          'rounded',
+          'border border-[var(--color-primary)] text-[var(--color-primary)] font-medium',
+          'rounded-md',
         )}
-        style={{ fontFamily: 'Inter ' }}
         onClick={() => {
           message.info('API市场正在开发中，敬请期待')
         }}
@@ -136,8 +135,8 @@ const Header: React.FC = () => {
       <Dropdown menu={{ items }} rootClassName={styles.menu}>
         <img
           src={userInfo.avatar}
-          alt='avatar'
-          className='w-8 h-8 mx-8 rounded-full'
+          alt={userInfo.name || '用户头像'}
+          className='w-8 h-8 mx-4 rounded-full cursor-pointer'
         />
       </Dropdown>
     </div>

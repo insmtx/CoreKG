@@ -78,7 +78,7 @@ export const Graph: FC = () => {
         color: '#AAA',
       },
       'node.highlight': {
-        color: '#0C99FF',
+        color: 'var(--color-primary)',
       },
       relationship: {
         color: '#A5ABB6',
@@ -90,7 +90,7 @@ export const Graph: FC = () => {
         caption: '{name}',
       },
       'relationship.highlight': {
-        color: '#0C99FF',
+        color: 'var(--color-primary)',
       },
     })
     return _style
