@@ -14,6 +14,22 @@ export type {
   NamespaceResponse,
   NamespaceUpdateRequest,
 } from "./api/namespaces.js";
+export {
+  namespacePluginListResponseSchema,
+  namespacePluginResponseSchema,
+  namespacePluginUpdateSchema,
+  pluginKindSchema,
+} from "./api/plugins.js";
+export type { NamespacePluginResponse } from "./api/plugins.js";
+export {
+  databaseConnectionCreateSchema,
+  databaseConnectionResponseSchema,
+  databaseConnectionTestResponseSchema,
+  databaseConnectionUpdateSchema,
+  databaseQueryResponseSchema,
+  databaseTableSchema,
+} from "./api/database-connections.js";
+export type { DatabaseConnectionResponse } from "./api/database-connections.js";
 export type { EvidenceResponse } from "./api/evidence.js";
 export type {
   EmbeddingDatum,

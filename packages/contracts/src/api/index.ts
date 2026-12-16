@@ -9,6 +9,22 @@ export {
   namespaceResponseSchema,
   namespaceUpdateSchema,
 } from "./namespaces.js";
+export {
+  namespacePluginListResponseSchema,
+  namespacePluginResponseSchema,
+  namespacePluginUpdateSchema,
+  pluginKindSchema,
+} from "./plugins.js";
+export type { NamespacePluginResponse } from "./plugins.js";
+export {
+  databaseConnectionCreateSchema,
+  databaseConnectionResponseSchema,
+  databaseConnectionTestResponseSchema,
+  databaseConnectionUpdateSchema,
+  databaseQueryResponseSchema,
+  databaseTableSchema,
+} from "./database-connections.js";
+export type { DatabaseConnectionResponse } from "./database-connections.js";
 export type {
   NamespaceCreateRequest,
   NamespaceListResponse,

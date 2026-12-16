@@ -43,6 +43,10 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "pipeline.run.failed",
   "pipeline.run.blocked",
   "document.unpublished",
+  "namespace.plugin.enabled",
+  "namespace.plugin.disabled",
+  "namespace.plugin.configured",
+  "db.query.executed",
 ] as const;
 
 const envelope = {

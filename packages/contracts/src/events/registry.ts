@@ -145,6 +145,30 @@ export const eventRegistry = {
     version_id: internalIdSchema,
     reason: z.string().min(1),
   }),
+  "namespace.plugin.enabled": z.looseObject({
+    namespace_id: internalIdSchema,
+    plugin_key: z.string().min(1),
+    plugin_version: z.string().min(1),
+  }),
+  "namespace.plugin.disabled": z.looseObject({
+    namespace_id: internalIdSchema,
+    plugin_key: z.string().min(1),
+    plugin_version: z.string().min(1),
+  }),
+  "namespace.plugin.configured": z.looseObject({
+    namespace_id: internalIdSchema,
+    plugin_key: z.string().min(1),
+    plugin_version: z.string().min(1),
+    config_hash: z.string().min(1),
+  }),
+  "db.query.executed": z.looseObject({
+    connection_id: internalIdSchema,
+    actor_id: internalIdSchema,
+    row_count: count,
+    elapsed_ms: count,
+    sql_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    truncated: z.boolean(),
+  }),
 } satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventRegistry;
@@ -228,6 +252,30 @@ export const eventSamples: Record<EventType, unknown> = {
   "pipeline.run.failed": { run_id: "1", error: "boom" },
   "pipeline.run.blocked": { run_id: "1", error: "blocked" },
   "document.unpublished": { document_id: "1", version_id: "2", reason: "duplicate" },
+  "namespace.plugin.enabled": {
+    namespace_id: "2",
+    plugin_key: "document.tags",
+    plugin_version: "1.0.0",
+  },
+  "namespace.plugin.disabled": {
+    namespace_id: "2",
+    plugin_key: "document.tags",
+    plugin_version: "1.0.0",
+  },
+  "namespace.plugin.configured": {
+    namespace_id: "2",
+    plugin_key: "document.tags",
+    plugin_version: "1.0.0",
+    config_hash: "abc123",
+  },
+  "db.query.executed": {
+    connection_id: "1",
+    actor_id: "2",
+    row_count: 1,
+    elapsed_ms: 4,
+    sql_sha256: "a".repeat(64),
+    truncated: false,
+  },
 };
 
 /** Validates the envelope, then the payload against the type's schema. */
