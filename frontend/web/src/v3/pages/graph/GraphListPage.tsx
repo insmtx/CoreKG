@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   App,
   Button,
@@ -22,6 +22,7 @@ const STATUS_COLOR: Record<string, string> = {
 }
 
 export function GraphListPage() {
+  const navigate = useNavigate()
   const { message } = App.useApp()
   const [graphs, setGraphs] = useState<GraphSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -49,12 +50,12 @@ export function GraphListPage() {
     const values = await form.validateFields()
     setCreating(true)
     try {
-      await createGraph(values)
+      const created = await createGraph(values)
       message.success('图谱已创建')
       form.resetFields()
       setModalOpen(false)
       setCreating(false)
-      await load()
+      navigate(`/graph/detail?id=${created.public_id}`)
     } catch (error) {
       message.error(error instanceof Error ? error.message : '创建失败')
       setCreating(false)
