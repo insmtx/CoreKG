@@ -522,7 +522,7 @@ const ENTRY_LINKS: Record<string, { label: string; path: (id: string) => string 
   lexicon: { label: '同义词管理', path: () => '/settings/synonym' },
   qa: { label: '问答知识', path: (id) => `/namespaces/${encodeURIComponent(id)}/docs` },
   excel: { label: 'Excel 数据', path: (id) => `/namespaces/${encodeURIComponent(id)}/docs` },
-  graph: { label: '语义图谱', path: () => '/graphs' },
+  graph: { label: '语义图谱', path: () => '/graph' },
   workflows: {
     label: '工作流',
     path: (id) => `/namespaces/${encodeURIComponent(id)}/workflows`,

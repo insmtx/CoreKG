@@ -237,6 +237,11 @@ describe('namespace plugins UI', () => {
               enabled: false,
               ui: { entry: 'qa' },
             }),
+            plugin({
+              key: 'semantic.graph',
+              name: 'semantic.graph',
+              ui: { entry: 'graph' },
+            }),
           ],
         },
       },
@@ -253,6 +258,8 @@ describe('namespace plugins UI', () => {
     expect(container.textContent).toContain('已停用（数据只读）')
     expect(container.querySelector('a[href="/settings/tag-group"]')).not.toBeNull()
     expect(container.querySelector('a[href="/namespaces/ns1/docs"]')).toBeNull()
+    expect(container.querySelector('a[href="/graph"]')).not.toBeNull()
+    expect(container.querySelector('a[href="/graphs"]')).toBeNull()
 
     const toggle = container.querySelector('[role="switch"][aria-label="切换 document.tags"]')
     expect(toggle).not.toBeNull()
@@ -290,6 +297,30 @@ describe('namespace plugins UI', () => {
     expect(container.textContent).toContain('document.tags')
     expect(container.textContent).toContain('已停用（数据只读）')
     expect(container.querySelector('[role="switch"]')).toBeNull()
+  })
+
+  it('hides the graph entry link when the graph plugin is disabled', async () => {
+    setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/namespaces/ns1/plugins',
+        body: {
+          items: [
+            plugin({
+              key: 'semantic.graph',
+              name: 'semantic.graph',
+              enabled: false,
+              ui: { entry: 'graph' },
+            }),
+          ],
+        },
+      },
+    ])
+
+    const container = await renderCapabilities()
+    expect(container.textContent).toContain('已停用（数据只读）')
+    expect(container.querySelector('a[href="/graph"]')).toBeNull()
   })
 
   it('hides the workflow nav when processing.workflow is disabled', async () => {
