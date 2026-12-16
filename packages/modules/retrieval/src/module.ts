@@ -1,4 +1,9 @@
-import type { Db, ModuleDefinition } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  type Db,
+  type ModuleDefinition,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import { LexiconService } from "./application/lexicon-service.js";
 import { RetrievalService } from "./application/retrieval-service.js";
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
@@ -44,6 +49,8 @@ export interface RetrievalModuleDeps {
   authenticator: Resolvable<RetrievalAuthenticator>;
   spaces: Resolvable<NamespaceDirectoryLike>;
   authorizer: Resolvable<LexiconAuthorizerLike>;
+  /** Namespace plugin gate for lexicon writes; defaults to allow-all. */
+  gate?: Resolvable<NamespacePluginGate>;
   /** Lets the backend hand the same engine to chat/context without a second assembly. */
   onService?: (service: RetrievalService) => void;
   /** Defaults to `INTERNAL_API_TOKEN`; without it internal routes stay off. */
@@ -110,6 +117,7 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
         authenticator: resolve(deps.authenticator, db),
         spaces: resolve(deps.spaces, db),
         authorizer: resolve(deps.authorizer, db),
+        gate: deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db),
       });
 
       registerRetrievalRoutes(app, {

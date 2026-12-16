@@ -1,8 +1,10 @@
 import multipart from "@fastify/multipart";
 import {
   PostgresOutboxWriter,
+  allowAllPluginGate,
   type Db,
   type ModuleDefinition,
+  type NamespacePluginGate,
   type ObjectStoragePort,
 } from "@corekg/framework";
 import { DocumentService } from "./application/document-service.js";
@@ -50,6 +52,8 @@ export interface DocumentModuleDeps {
   /** Document ACL admin and member lookup; both must be injected for the ACL routes. */
   acl?: ResourceAclAdminLike | ((db: Db) => ResourceAclAdminLike);
   members?: MemberDirectoryLike | ((db: Db) => MemberDirectoryLike);
+  /** Namespace plugin gate for content/tag/qa write paths; defaults to allow-all. */
+  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: DocumentService) => void;
   env?: NodeJS.ProcessEnv;
@@ -73,6 +77,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         Number.isSafeInteger(maxBytes) && maxBytes > 0 ? maxBytes : DEFAULT_UPLOAD_MAX_BYTES;
       app.register(multipart, { limits: { fileSize, files: 1, fields: 10 } });
 
+      const gate = deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db);
       const service = new DocumentService({
         db: context.db,
         repository: new PostgresDocumentRepository(context.db),
@@ -86,13 +91,21 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
           ? {}
           : { pipelineStarter: resolve(deps.pipelineStarter, context.db) }),
         excel: new PostgresExcelRepository(context.db),
+        gate,
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
       const authorizer = resolve(deps.authorizer, context.db);
       const tags = new TagService(context.db, new PostgresTagRepository(context.db));
       registerDocumentRoutes(app, { service, authenticator, spaces, authorizer, tags });
-      registerTagRoutes(app, { service: tags, documents: service, authenticator, authorizer, spaces });
+      registerTagRoutes(app, {
+        service: tags,
+        documents: service,
+        authenticator,
+        authorizer,
+        spaces,
+        gate,
+      });
       if (deps.passages !== undefined) {
         registerPassagesRoutes(app, {
           service,
@@ -117,6 +130,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         authenticator,
         spaces,
         authorizer,
+        gate,
       });
       registerUploadRoutes(app, {
         service: new UploadService({

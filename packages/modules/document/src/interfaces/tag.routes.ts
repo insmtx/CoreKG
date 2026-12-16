@@ -9,7 +9,7 @@ import {
   type TagResponse,
   type TagTreeResponse,
 } from "@corekg/contracts";
-import { AppError, type AppServer } from "@corekg/framework";
+import { AppError, allowAllPluginGate, type AppServer, type NamespacePluginGate } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { DocumentService } from "../application/document-service.js";
 import type { TagService } from "../application/tag-service.js";
@@ -26,6 +26,7 @@ export interface TagRouteDeps {
   authenticator: DocumentAuthenticator;
   authorizer: AuthorizerLike;
   spaces: SpaceDirectoryLike;
+  gate?: NamespacePluginGate;
 }
 
 const invalid = (message = "invalid_request"): AppError =>
@@ -113,6 +114,11 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
     });
   };
 
+  // Tag writes need the `document.tags` capability; reads stay available.
+  const gate = deps.gate ?? allowAllPluginGate;
+  const requireTagsEnabled = (namespaceId: number): Promise<void> =>
+    gate.requireEnabled(namespaceId, "document.tags");
+
   app.get("/v3/tag-groups", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const query = objectOf(request.query);
@@ -152,6 +158,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       namespacePublicIdOf(objectOf(request.body)),
     );
     await authorize(request, "write", namespace);
+    await requireTagsEnabled(namespace.id);
     return groupDto(
       await deps.service.createGroup(
         principal.orgId,
@@ -177,6 +184,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       }),
     );
     await authorize(request, "write", namespace);
+    await requireTagsEnabled(namespace.id);
     return groupDto(
       await deps.service.renameGroup(
         principal.orgId,
@@ -198,6 +206,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       }),
     );
     await authorize(request, "write", namespace);
+    await requireTagsEnabled(namespace.id);
     await deps.service.deleteGroup(
       principal.orgId,
       namespace.id,
@@ -270,6 +279,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       namespacePublicIdOf(objectOf(request.body)),
     );
     await authorize(request, "write", namespace);
+    await requireTagsEnabled(namespace.id);
     return tagDto(
       await deps.service.createTag({
         orgId: principal.orgId,
@@ -296,6 +306,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       }),
     );
     await authorize(request, "write", namespace);
+    await requireTagsEnabled(namespace.id);
     return tagDto(
       await deps.service.updateTag({
         orgId: principal.orgId,
@@ -318,6 +329,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       }),
     );
     await authorize(request, "write", namespace);
+    await requireTagsEnabled(namespace.id);
     await deps.service.deleteTag(
       principal.orgId,
       namespace.id,
@@ -343,6 +355,7 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       resourceId: document.id,
       namespaceId: document.namespaceId,
     });
+    await requireTagsEnabled(document.namespaceId);
     const tags = await deps.service.setDocumentTags({
       orgId: principal.orgId,
       namespaceId: document.namespaceId,

@@ -211,6 +211,9 @@ importers:
       '@corekg/processing':
         specifier: workspace:*
         version: link:../../../packages/modules/processing
+      '@corekg/retrieval':
+        specifier: workspace:*
+        version: link:../../../packages/modules/retrieval
       '@corekg/semantic':
         specifier: workspace:*
         version: link:../../../packages/modules/semantic
@@ -799,6 +802,9 @@ importers:
       kysely:
         specifier: ^0.29.9
         version: 0.29.9
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@corekg/integrations':
         specifier: workspace:*
@@ -1106,6 +1112,9 @@ importers:
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@corekg/document':
         specifier: workspace:*

@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { Readable } from "node:stream";
 import type { AclAction, ResourceType } from "@corekg/shared";
-import { AppError, type AppServer } from "@corekg/framework";
+import { AppError, allowAllPluginGate, type AppServer, type NamespacePluginGate } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { QaPairService } from "../application/qa-pair-service.js";
 import type { QaPair, QaPairWithChildren } from "../domain/qa-pair.js";
@@ -16,6 +16,7 @@ export interface QaPairRouteDeps {
   authenticator: DocumentAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: AuthorizerLike;
+  gate?: NamespacePluginGate;
 }
 
 const DEFAULT_LIMIT = 20;
@@ -42,6 +43,11 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
       namespaceId,
     });
   };
+
+  // QA writes need the `document.qa` capability; GET stays available.
+  const gate = deps.gate ?? allowAllPluginGate;
+  const requireQaEnabled = (namespaceId: number): Promise<void> =>
+    gate.requireEnabled(namespaceId, "document.qa");
 
   const resolveNamespace = async (
     orgId: number,
@@ -103,6 +109,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     const body = objectOf(request.body);
     const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
     await authorize(request, "write", "space", namespaceId, namespaceId);
+    await requireQaEnabled(namespaceId);
     const pair = await deps.service.create({
       orgId: principal.orgId,
       namespaceId,
@@ -121,6 +128,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     const body = objectOf(request.body);
     const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
     await authorize(request, "write", "space", namespaceId, namespaceId);
+    await requireQaEnabled(namespaceId);
     const items = Array.isArray(body.items) ? body.items : [];
     const created = await deps.service.bulkCreate({
       orgId: principal.orgId,
@@ -136,6 +144,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     const { file, fields } = await readMultipart(request);
     const namespaceId = await resolveNamespace(principal.orgId, namespaceField(fields));
     await authorize(request, "write", "space", namespaceId, namespaceId);
+    await requireQaEnabled(namespaceId);
     const rows = await parseQaWorkbook(file.name, file.body);
     return { items: rows, total: rows.length };
   });
@@ -145,6 +154,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     const body = objectOf(request.body);
     const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
     await authorize(request, "write", "space", namespaceId, namespaceId);
+    await requireQaEnabled(namespaceId);
     const ids = Array.isArray(body.ids) ? body.ids.filter((id) => typeof id === "string") : [];
     const changed = await deps.service.setEnabled({
       orgId: principal.orgId,
@@ -159,6 +169,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     const { id } = request.params as { id: string };
     const pair = await pairOf(principal.orgId, id);
     await authorize(request, "write", "space", pair.namespaceId, pair.namespaceId);
+    await requireQaEnabled(pair.namespaceId);
     const body = objectOf(request.body);
     return pairDto(
       await deps.service.update({
@@ -186,6 +197,7 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     const { id } = request.params as { id: string };
     const pair = await pairOf(principal.orgId, id);
     await authorize(request, "write", "space", pair.namespaceId, pair.namespaceId);
+    await requireQaEnabled(pair.namespaceId);
     await deps.service.delete({ orgId: principal.orgId, publicId: id });
     return reply.status(204).send();
   });

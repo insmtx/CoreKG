@@ -1,5 +1,11 @@
 export { createDocumentModule } from "./module.js";
 export type { DocumentModuleDeps } from "./module.js";
+export {
+  documentExcelManifest,
+  documentManifests,
+  documentQaManifest,
+  documentTagsManifest,
+} from "./plugins/document-plugins.js";
 export { DocumentService } from "./application/document-service.js";
 export { QaPairService } from "./application/qa-pair-service.js";
 export type { QaPairInput, QaPairPatch } from "./application/qa-pair-service.js";

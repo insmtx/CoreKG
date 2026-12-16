@@ -10,6 +10,7 @@ import {
   createDocumentModule,
   createExcelQueryPort,
   createDocumentIngest,
+  documentManifests,
   type DocumentService,
 } from "@corekg/document";
 import { createGatewayModule } from "@corekg/gateway";
@@ -25,7 +26,7 @@ import {
   passagePublishManifest,
 } from "@corekg/passage";
 import { createNamespacePluginGate, createPluginModule } from "@corekg/plugin";
-import { createRetrievalModule } from "@corekg/retrieval";
+import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
 import {
   createParseEnqueuer,
@@ -86,6 +87,8 @@ const pipelineCatalog = createPluginCatalog([
   passageIndexManifest,
   passagePublishManifest,
   ...sourceManifests,
+  ...documentManifests,
+  retrievalLexiconManifest,
 ]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
 const pipelineStarter = (db: Db) => {
@@ -170,6 +173,7 @@ export const modules: readonly ModuleDefinition[] = [
     passages: (db) => createPassageList(db),
     acl: (db) => createResourceAclService(db),
     members: (db) => createMemberDirectory(db),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     onService: (service) => {
       accessServices.documents = service;
     },
@@ -213,6 +217,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     onService: (service) => {
       retrieval.service = service;
     },

@@ -11,7 +11,7 @@ import {
   type PluginRegistry,
 } from "@corekg/framework";
 import { createNamespacePluginGate } from "@corekg/plugin";
-import { createDocumentIngest } from "@corekg/document";
+import { createDocumentIngest, documentManifests } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
 import {
   createExtractionEnqueuer,
@@ -54,6 +54,7 @@ import {
 } from "@corekg/passage";
 import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
 import { createSourceSyncService, sourceManifests, SYNC_JOB_TYPE } from "@corekg/source";
+import { retrievalLexiconManifest } from "@corekg/retrieval";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
 export interface WorkerComponents {
@@ -85,6 +86,8 @@ export function createWorkerComponents(
     passageIndexManifest,
     passagePublishManifest,
     ...sourceManifests,
+    ...documentManifests,
+    retrievalLexiconManifest,
   ]);
   const plugins = createPluginRegistry();
   const gate = createNamespacePluginGate({ db, catalog });

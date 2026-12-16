@@ -1,5 +1,11 @@
 import type { Transaction } from "kysely";
-import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
+import type {
+  Database,
+  Db,
+  NamespacePluginGate,
+  ObjectStoragePort,
+  OutboxWriter,
+} from "@corekg/framework";
 import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
 import type { ExcelColumn, ExcelSheet, ExcelSheetInput } from "../domain/excel.js";
 import type { QaPair } from "../domain/qa-pair.js";
@@ -166,6 +172,8 @@ export interface DocumentServiceDeps {
   pipelineStarter?: PipelineStarter;
   /** Present on deployments that accept Excel uploads; purge needs it to drop data tables. */
   excel?: ExcelTableRepository;
+  /** Namespace plugin gate; excel uploads need `document.excel`, text needs `source.file`. */
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 

@@ -4,7 +4,12 @@ import {
   type LexiconEntryResponse,
   type LexiconListResponse,
 } from "@corekg/contracts";
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  AppError,
+  allowAllPluginGate,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { LexiconService } from "../application/lexicon-service.js";
 import type { LexiconKind, SynonymGroup } from "../domain/lexicon.js";
@@ -29,6 +34,7 @@ export interface LexiconRouteDeps {
   authenticator: RetrievalAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: LexiconAuthorizerLike;
+  gate?: NamespacePluginGate;
 }
 
 const invalid = (message = "invalid_request"): AppError =>
@@ -114,6 +120,11 @@ export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): v
     });
   };
 
+  // Lexicon writes need the `retrieval.lexicon` capability; GET stays available.
+  const gate = deps.gate ?? allowAllPluginGate;
+  const requireLexiconEnabled = (namespaceId: number): Promise<void> =>
+    gate.requireEnabled(namespaceId, "retrieval.lexicon");
+
   const register = (path: string, kind: LexiconKind): void => {
     app.get(`${path}`, { preHandler: authenticate }, async (request) => {
       const principal = principalOf(request);
@@ -155,6 +166,7 @@ export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): v
         namespacePublicIdOf(objectOf(request.body)),
       );
       await authorize(principal, "write", namespace.id);
+      await requireLexiconEnabled(namespace.id);
       const entry = await deps.service.create({
         orgId: principal.orgId,
         namespaceId: namespace.id,
@@ -199,6 +211,7 @@ export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): v
         }),
       );
       await authorize(principal, "write", namespace.id);
+      await requireLexiconEnabled(namespace.id);
       return entryResponse(
         await deps.service.update({
           orgId: principal.orgId,
@@ -223,6 +236,7 @@ export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): v
         }),
       );
       await authorize(principal, "write", namespace.id);
+      await requireLexiconEnabled(namespace.id);
       await deps.service.remove(
         principal.orgId,
         namespace.id,

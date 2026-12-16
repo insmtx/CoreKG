@@ -19,6 +19,7 @@
     "@corekg/passage": "workspace:*",
     "@corekg/plugin": "workspace:*",
     "@corekg/processing": "workspace:*",
+    "@corekg/retrieval": "workspace:*",
     "@corekg/semantic": "workspace:*",
     "@corekg/source": "workspace:*",
     "@corekg/pipeline": "workspace:*"

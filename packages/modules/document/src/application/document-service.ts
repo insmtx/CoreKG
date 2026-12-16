@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { EventEnvelope, EventType } from "@corekg/contracts";
 import {
   AppError,
+  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
@@ -36,7 +37,18 @@ export class DocumentService {
     this.now = deps.now ?? (() => new Date());
   }
 
+  /** Excel uploads need `document.excel`, text uploads need `source.file`; both fail before any write. */
+  private async requireContentEnabled(
+    namespaceId: number,
+    mimeType: string,
+    fileName: string,
+  ): Promise<void> {
+    const key = contentKindOf(mimeType, fileName) === "excel" ? "document.excel" : "source.file";
+    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(namespaceId, key);
+  }
+
   async create(input: CreateDocumentInput): Promise<CreateDocumentResult> {
+    await this.requireContentEnabled(input.namespaceId, input.mimeType, input.fileName);
     const existingNode = await this.deps.repository.findNodeByName(
       input.namespaceId,
       input.parentId,
@@ -141,6 +153,7 @@ export class DocumentService {
     documentPublicId: string,
     input: VersionUpload,
   ): Promise<CreateDocumentResult> {
+    await this.requireContentEnabled(namespaceId, input.mimeType, input.fileName);
     const document = await this.deps.repository.findDocumentAnyStatus(
       orgId,
       namespaceId,

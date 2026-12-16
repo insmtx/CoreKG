@@ -16,10 +16,14 @@ describe("worker pipeline assembly", () => {
       "passage.publish@1.0.0",
     ]);
     expect(components.catalog.list().map((manifest) => manifest.key).sort()).toEqual([
+      "document.excel",
+      "document.qa",
+      "document.tags",
       "parser-router",
       "passage.index",
       "passage.publish",
       "processing.workflow",
+      "retrieval.lexicon",
       "source.api",
       "source.business_record",
       "source.database",
