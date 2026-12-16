@@ -181,6 +181,39 @@ describe("validateDatabaseQuery", () => {
     ).toThrow(/table_not_allowed/);
   });
 
+  it("rejects quote constructs that break lexical pairing (fail closed)", () => {
+    const vectors = [
+      "select $$x'$$ from secret_table where a = $$y'$$",
+      "select E'a\\'' from secret_table where x = E'b\\''",
+      "select 'a\\'b' from secret_table where x = 'c\\'d'",
+    ];
+    for (const sql of vectors) {
+      expect(() => validateDatabaseQuery(sql, ["orders"])).toThrow(AppError);
+      expect(() => validateDatabaseQuery(sql, ["orders"])).toThrow(/invalid_query/);
+    }
+  });
+
+  it("keeps positional placeholders and doubled quotes working", () => {
+    expect(() => validateDatabaseQuery("select * from orders where id = $1", ["orders"])).not.toThrow();
+    expect(() =>
+      validateDatabaseQuery("select * from orders where note = 'a''b' and x = $2", ["orders"]),
+    ).not.toThrow();
+  });
+
+  it("treats dots inside quoted identifiers as part of the name", () => {
+    expect(() => validateDatabaseQuery('select * from "secret.orders"', ["orders"])).toThrow(
+      /table_not_allowed/,
+    );
+    expect(() =>
+      validateDatabaseQuery('select * from "secret.orders"', ["secret.orders"]),
+    ).not.toThrow();
+    expect(() => validateDatabaseQuery('select * from "public"."orders"', ["orders"])).not.toThrow();
+    expect(() => validateDatabaseQuery("select * from `public`.`orders`", ["orders"])).not.toThrow();
+    expect(() => validateDatabaseQuery("select E'plain' from secret_table", ["orders"])).toThrow(
+      /table_not_allowed/,
+    );
+  });
+
   it("fails cheaply on absurd nesting instead of overflowing", () => {
     const deep = `select * from ${"(".repeat(5000)}orders${")".repeat(5000)}`;
     const run = () => validateDatabaseQuery(deep, ["orders"]);

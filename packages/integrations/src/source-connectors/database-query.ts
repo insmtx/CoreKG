@@ -1,9 +1,10 @@
 // shortcut: 词法级 SQL 校验，不做完整 SQL 解析；需要完整语法覆盖时引入 SQL parser。
-// 白名单边界 fail-closed：字符串字面量与引号内容不参与关键字/CTE 扫描（双引号段按
-// MySQL 字符串语义视为不透明，仅供表名扫描还原）；FROM 表引用后的未知 token、未闭合
-// 引号或括号、超过 16 层嵌套一律抛 invalid_query，宁可误杀不可放行。
-// 剩余误杀：PG 美元引用字符串（$$…$$）、E''/反斜杠转义、带引号或点号怪癖的引用标识符、
-// hint 词做别名；`;`、`--`、`/*`、`*/` 即使在字符串字面量内也一律拒绝。
+// 白名单边界 fail-closed：跨方言无法可靠词法配对的结构一律 invalid_query——反斜杠、
+// 美元引用（$$/$tag$），连同 `;`/`--`/`/*`/`*/`（即使在字符串字面量内）与
+// into/outfile/dumpfile 关键字；字符串内容不参与关键字/CTE/表名扫描（`''` 双写支持，
+// 占位符 `$1` 允许）；引用标识符内的点属于名字本身（"a.b" ≠ schema a 下的表 b）；
+// FROM 表引用后的未知 token、未闭合引号/括号、超过 16 层括号嵌套一律 invalid_query。
+// 已知误杀：确需反斜杠或美元引用的合法查询（正则/路径字面量、E''）须改用参数占位符。
 import { AppError } from "@corekg/framework";
 
 export const DEFAULT_READONLY_LIMITS = {
@@ -20,6 +21,7 @@ const INVALID = (): AppError => READ_ONLY("invalid_query");
 const FORBIDDEN_WORDS =
   /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|merge|replace|lock|vacuum|analyze|refresh|set|reset|into|outfile|dumpfile)\b/;
 const CTE_NAME = /(\bwith|,)\s*([a-z_][a-z0-9_]*)\s+as\s*\(/g;
+const DOLLAR_TAG = /\$[A-Za-z0-9_]*\$/;
 const FROM_JOIN = /\b(?:from|join|straight_join)\b/g;
 const WORD = /[a-z_][a-z0-9_]*/y;
 const IDENT_PART = '(?:"[^"]*"|`[^`]+`|[a-z_][a-z0-9_]*)';
@@ -82,6 +84,10 @@ export function validateDatabaseQuery(sql: string, allowedTables: readonly strin
     trimmed.includes("*/")
   ) {
     throw READ_ONLY("read_only_statement");
+  }
+  // Backslashes and dollar-quoted strings cannot be lexed safely across dialects.
+  if (trimmed.includes("\\") || DOLLAR_TAG.test(trimmed)) {
+    throw INVALID();
   }
   // Quoted segments never act as code: keyword/CTE scanning uses the fully opaque
   // form; table scanning uses the form that restores "quoted"/`quoted` identifiers.
@@ -286,7 +292,32 @@ function skipSpace(text: string, index: number): number {
   return i;
 }
 
+/** Last dot-separated part, where dots inside `"…"`/`` `…` `` belong to the name. */
 function lastSegment(token: string): string {
-  const last = token.split(".").at(-1) ?? "";
+  const parts: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  for (const ch of token) {
+    if (quote !== null) {
+      current += ch;
+      if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "`") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === ".") {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current);
+  const last = parts.at(-1) ?? "";
   return last.replace(/^["`]/, "").replace(/["`]$/, "");
 }
