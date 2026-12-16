@@ -19,6 +19,7 @@ describe("worker pipeline assembly", () => {
       "parser-router",
       "passage.index",
       "passage.publish",
+      "processing.workflow",
     ]);
     expect(components.handlers["document.index"]).toBeTypeOf("function");
     expect(components.handlers["document.parse_excel"]).toBeTypeOf("function");

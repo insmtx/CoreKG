@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import type { EventEnvelope, EventType } from "@corekg/contracts";
 import {
+  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
   type Db,
+  type NamespacePluginGate,
   type OutboxWriter,
   type PluginCatalog,
 } from "@corekg/framework";
@@ -26,11 +28,14 @@ export interface PipelineOrchestratorDeps {
   catalog: PluginCatalog;
   documentVersions: DocumentVersionPort;
   stageConfigResolver?: StageConfigResolver;
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 
 const sha256 = (value: unknown): string =>
   createHash("sha256").update(JSON.stringify(value ?? {})).digest("hex");
+
+const pluginKeyOf = (plugin: string): string => plugin.split("@")[0] ?? plugin;
 
 function splitPlugin(value: string): { plugin: string; pluginVersion: string } {
   const at = value.lastIndexOf("@");
@@ -57,20 +62,26 @@ export function builtInDefaultStages(contentKind: ContentKind): StageSpec[] {
 export class PipelineOrchestrator {
   private readonly now: () => Date;
   private readonly resolver: StageConfigResolver;
+  private readonly gate: NamespacePluginGate;
 
   constructor(private readonly deps: PipelineOrchestratorDeps) {
     this.now = deps.now ?? (() => new Date());
     this.resolver = deps.stageConfigResolver ?? identityStageConfigResolver;
+    this.gate = deps.gate ?? allowAllPluginGate;
   }
 
   /** Lazily creates the built-in default profile and starts one run per version+profile version. */
   async start(input: PipelineStartInput): Promise<PipelineRun> {
+    await this.gate.requireEnabled(input.namespaceId, "processing.workflow");
     const profile = await this.resolveProfile(input);
     const existing = await this.deps.repository.findRunByVersion(input.versionId, profile.version);
     if (existing !== undefined) {
       return existing;
     }
 
+    for (const stage of profile.stages) {
+      await this.gate.requireEnabled(input.namespaceId, pluginKeyOf(stage.plugin));
+    }
     const resolvedStages = await this.resolveStages(profile, input.versionId);
     const runPublicId = createId();
     const run = await withTransaction(this.deps.db, async (trx) => {

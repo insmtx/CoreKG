@@ -30,6 +30,7 @@ import { createModelGatewayServices } from "@corekg/model-gateway";
 import {
   createPipelineRuntime,
   pipelineEnabled,
+  processingWorkflowManifest,
   registerPipelineDispatcher,
   type PipelineStarter,
 } from "@corekg/pipeline";
@@ -79,13 +80,14 @@ export function createWorkerComponents(
   const storage = createObjectStorage();
   const outbox = new PostgresOutboxWriter();
   const catalog = createPluginCatalog([
+    processingWorkflowManifest,
     parserRouterManifest,
     passageIndexManifest,
     passagePublishManifest,
   ]);
   const plugins = createPluginRegistry();
   const gate = createNamespacePluginGate({ db, catalog });
-  const pipeline = createPipelineRuntime({ db, catalog });
+  const pipeline = createPipelineRuntime({ db, catalog, gate });
   const pipelineStarter = enabled ? pipeline.starter : undefined;
   const parseQueue = createParseEnqueuer(db, { storage });
   const documents = createDocumentIngest({
@@ -200,6 +202,7 @@ export function createWorkerComponents(
         db,
         repository: pipeline.repository,
         outbox,
+        gate,
       });
       registry.register("pipeline.step.completed", "pipeline-orchestrator", async (event) => {
         const payload = event.payload as {

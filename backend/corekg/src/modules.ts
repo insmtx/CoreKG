@@ -24,7 +24,7 @@ import {
   passageIndexManifest,
   passagePublishManifest,
 } from "@corekg/passage";
-import { createPluginModule } from "@corekg/plugin";
+import { createNamespacePluginGate, createPluginModule } from "@corekg/plugin";
 import { createRetrievalModule } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
 import {
@@ -36,6 +36,7 @@ import {
   createPipelineModule,
   createPipelineRuntime,
   pipelineEnabled,
+  processingWorkflowManifest,
   type PipelineRuntime,
 } from "@corekg/pipeline";
 import {
@@ -80,13 +81,18 @@ const contextServices: { context?: ContextService; excel?: ExcelQaService } = {}
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
 
 const pipelineCatalog = createPluginCatalog([
+  processingWorkflowManifest,
   parserRouterManifest,
   passageIndexManifest,
   passagePublishManifest,
 ]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
 const pipelineStarter = (db: Db) => {
-  pipelineRuntime.runtime ??= createPipelineRuntime({ db, catalog: pipelineCatalog });
+  pipelineRuntime.runtime ??= createPipelineRuntime({
+    db,
+    catalog: pipelineCatalog,
+    gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+  });
   return pipelineRuntime.runtime.starter;
 };
 const pipelineOn = pipelineEnabled();
@@ -144,6 +150,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
   }),
   createPluginModule({
     catalog: pipelineCatalog,
