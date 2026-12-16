@@ -52,7 +52,7 @@ import {
   createModelGatewayModule,
   type ModelGatewayServices,
 } from "@corekg/model-gateway";
-import { createSourceModule } from "@corekg/source";
+import { createSourceModule, sourceManifests } from "@corekg/source";
 import {
   createAuthorizer,
   createPermissionModule,
@@ -85,6 +85,7 @@ const pipelineCatalog = createPluginCatalog([
   parserRouterManifest,
   passageIndexManifest,
   passagePublishManifest,
+  ...sourceManifests,
 ]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
 const pipelineStarter = (db: Db) => {
@@ -144,6 +145,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
   }),
   createPipelineModule({
     catalog: pipelineCatalog,

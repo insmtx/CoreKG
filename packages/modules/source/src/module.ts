@@ -1,8 +1,10 @@
 import {
   PostgresJobQueue,
   PostgresOutboxWriter,
+  allowAllPluginGate,
   type Db,
   type ModuleDefinition,
+  type NamespacePluginGate,
 } from "@corekg/framework";
 import { SourceService } from "./application/source-service.js";
 import type { DocumentIngestPort, SourceConnector, SyncJobQueue } from "./application/ports.js";
@@ -23,6 +25,7 @@ export interface SourceModuleDeps {
   authorizer: AuthorizerLike | ((db: Db) => AuthorizerLike);
   connectors: Map<SourceType, SourceConnector> | ((db: Db) => Map<SourceType, SourceConnector>);
   jobs?: SyncJobQueue | ((db: Db) => SyncJobQueue);
+  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
 }
 
 function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
@@ -46,6 +49,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
           deps.jobs === undefined
             ? new PostgresJobQueue(context.db)
             : resolve(deps.jobs, context.db),
+        ...(deps.gate === undefined ? {} : { gate: resolve(deps.gate, context.db) }),
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
@@ -67,6 +71,7 @@ export function createSourceSyncService(
   db: Db,
   documents: DocumentIngestPort,
   connectors: Map<SourceType, SourceConnector>,
+  gate: NamespacePluginGate = allowAllPluginGate,
 ): SyncService {
   return new SyncService({
     db,
@@ -74,5 +79,6 @@ export function createSourceSyncService(
     connectors,
     documents,
     outbox: new PostgresOutboxWriter(),
+    gate,
   });
 }

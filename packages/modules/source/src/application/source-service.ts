@@ -1,8 +1,9 @@
-import { AppError, createId } from "@corekg/framework";
+import { AppError, allowAllPluginGate, createId } from "@corekg/framework";
 import {
   SOURCE_TYPES,
   SYNC_MODES,
   configSecretError,
+  sourcePluginKey,
   type Source,
   type SourceType,
   type SyncMode,
@@ -37,6 +38,10 @@ export interface UpdateSourceValues {
 export class SourceService {
   constructor(private readonly deps: SourceServiceDeps) {}
 
+  private async requireEnabled(namespaceId: number, type: SourceType): Promise<void> {
+    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(namespaceId, sourcePluginKey(type));
+  }
+
   async create(actor: {
     orgId: number;
     userId: number;
@@ -50,6 +55,7 @@ export class SourceService {
       throw INVALID("namespace_id_required");
     }
     const sourceType = this.sourceTypeOf(values.sourceType);
+    await this.requireEnabled(namespaceId, sourceType);
     const connector = this.connectorOf(sourceType);
     const name = this.nameOf(values.name);
     const config = values.config ?? {};
@@ -90,6 +96,7 @@ export class SourceService {
     values: UpdateSourceValues,
   ): Promise<Source> {
     const source = await this.get(orgId, publicId);
+    await this.requireEnabled(source.namespaceId, source.sourceType);
     const change: Parameters<SourceRepository["update"]>[1] = {};
     if (values.name !== undefined) {
       change.name = this.nameOf(values.name);
@@ -125,6 +132,7 @@ export class SourceService {
 
   async softDelete(orgId: number, publicId: string): Promise<void> {
     const source = await this.get(orgId, publicId);
+    await this.requireEnabled(source.namespaceId, source.sourceType);
     await this.deps.repository.softDelete(source.id);
   }
 
@@ -136,6 +144,7 @@ export class SourceService {
     if (source.status !== "active") {
       throw CONFLICT("source_disabled");
     }
+    await this.requireEnabled(source.namespaceId, source.sourceType);
     const connector = this.connectorOf(source.sourceType);
     if (source.sourceType === "file") {
       throw INVALID("file_sources_have_nothing_to_sync");

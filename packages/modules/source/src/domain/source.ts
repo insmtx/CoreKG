@@ -8,6 +8,11 @@ export const SOURCE_TYPES = [
 ] as const;
 export type SourceType = (typeof SOURCE_TYPES)[number];
 
+/** Plugin key a source type is gated on; single source of truth for the manifest keys. */
+export function sourcePluginKey(type: SourceType): string {
+  return `source.${type}`;
+}
+
 export const SYNC_MODES = ["manual", "schedule"] as const;
 export type SyncMode = (typeof SYNC_MODES)[number];
 

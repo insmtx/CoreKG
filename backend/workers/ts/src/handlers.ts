@@ -53,7 +53,7 @@ import {
   registerPassageConsumers,
 } from "@corekg/passage";
 import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
-import { createSourceSyncService, SYNC_JOB_TYPE } from "@corekg/source";
+import { createSourceSyncService, sourceManifests, SYNC_JOB_TYPE } from "@corekg/source";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
 export interface WorkerComponents {
@@ -84,6 +84,7 @@ export function createWorkerComponents(
     parserRouterManifest,
     passageIndexManifest,
     passagePublishManifest,
+    ...sourceManifests,
   ]);
   const plugins = createPluginRegistry();
   const gate = createNamespacePluginGate({ db, catalog });
@@ -96,7 +97,7 @@ export function createWorkerComponents(
     parseQueue,
     ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
   });
-  const sync = createSourceSyncService(db, documents, createSourceConnectors());
+  const sync = createSourceSyncService(db, documents, createSourceConnectors(), gate);
   const gateway = createModelGatewayServices(db, {
     driver: new OpenAiCompatibleDriver(),
   });

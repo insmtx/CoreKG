@@ -10,7 +10,17 @@ export {
   configSecretError,
   isAllowedSourceRef,
   isFullSyncCursor,
+  sourcePluginKey,
 } from "./domain/source.js";
+export {
+  sourceApiManifest,
+  sourceBusinessRecordManifest,
+  sourceDatabaseManifest,
+  sourceFileManifest,
+  sourceManualManifest,
+  sourceManifests,
+  sourceWebManifest,
+} from "./plugins/source-plugins.js";
 export type {
   Source,
   SourceStatus,

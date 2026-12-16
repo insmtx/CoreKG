@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { createId, withTransaction } from "@corekg/framework";
+import { allowAllPluginGate, createId, withTransaction } from "@corekg/framework";
 import type { OutboxWriter } from "@corekg/framework";
-import { isFullSyncCursor, type Source } from "../domain/source.js";
+import { isFullSyncCursor, sourcePluginKey, type Source } from "../domain/source.js";
 import type {
   ExternalItem,
   IngestResult,
@@ -33,6 +33,19 @@ export class SyncService {
         result: "failed",
         counts: { created: 0, updated: 0, deleted: 0, failed: 0 },
         error: source.status !== "active" ? "source_disabled" : "connector_missing",
+        cursor: record.cursorBefore,
+      });
+      return;
+    }
+
+    // Source plugin disabled: fail the record without touching the connector.
+    const gate = this.deps.gate ?? allowAllPluginGate;
+    const pluginKey = sourcePluginKey(source.sourceType);
+    if (!(await gate.isEnabled(source.namespaceId, pluginKey))) {
+      await this.finish(record.id, {
+        result: "failed",
+        counts: { created: 0, updated: 0, deleted: 0, failed: 0 },
+        error: `plugin_disabled:${pluginKey}`,
         cursor: record.cursorBefore,
       });
       return;

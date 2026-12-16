@@ -1,5 +1,5 @@
 import type { Transaction } from "kysely";
-import type { Database, Db } from "@corekg/framework";
+import type { Database, Db, NamespacePluginGate } from "@corekg/framework";
 import type { Source, SourceStatus, SourceType, SyncMode, SyncRecord } from "../domain/source.js";
 
 export type Trx = Transaction<Database>;
@@ -181,6 +181,7 @@ export interface SourceServiceDeps {
   repository: SourceRepository;
   connectors: Map<SourceType, SourceConnector>;
   jobs: SyncJobQueue;
+  gate?: NamespacePluginGate;
 }
 
 export interface SyncServiceDeps {
@@ -189,5 +190,6 @@ export interface SyncServiceDeps {
   connectors: Map<SourceType, SourceConnector>;
   documents: DocumentIngestPort;
   outbox: import("@corekg/framework").OutboxWriter;
+  gate?: NamespacePluginGate;
   pageSize?: number;
 }
