@@ -1,6 +1,7 @@
 import type { Transaction } from "kysely";
 import type { Database, Db, NamespacePluginGate } from "@corekg/framework";
 import type { Source, SourceStatus, SourceType, SyncMode, SyncRecord } from "../domain/source.js";
+import type { DatabaseConnectionResolver } from "./connection-ports.js";
 
 export type Trx = Transaction<Database>;
 
@@ -182,6 +183,7 @@ export interface SourceServiceDeps {
   connectors: Map<SourceType, SourceConnector>;
   jobs: SyncJobQueue;
   gate?: NamespacePluginGate;
+  connections?: DatabaseConnectionResolver;
 }
 
 export interface SyncServiceDeps {
@@ -192,4 +194,6 @@ export interface SyncServiceDeps {
   outbox: import("@corekg/framework").OutboxWriter;
   gate?: NamespacePluginGate;
   pageSize?: number;
+  /** Resolves connection-backed configs once per run (see SourceService.effectiveConfig). */
+  configResolver?: (source: Source) => Promise<unknown>;
 }

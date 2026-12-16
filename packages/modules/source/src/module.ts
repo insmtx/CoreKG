@@ -7,8 +7,11 @@ import {
   type NamespacePluginGate,
 } from "@corekg/framework";
 import { SourceService } from "./application/source-service.js";
+import { DatabaseConnectionService } from "./application/connection-service.js";
+import { asDatabaseConnector } from "./application/connection-ports.js";
 import type { DocumentIngestPort, SourceConnector, SyncJobQueue } from "./application/ports.js";
 import { SyncService } from "./application/sync-service.js";
+import { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
 import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 import { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
 import {
@@ -17,7 +20,7 @@ import {
   type SourceAuthenticator,
   type SpaceDirectoryLike,
 } from "./interfaces/source.routes.js";
-import type { SourceType } from "./domain/source.js";
+import type { Source, SourceType } from "./domain/source.js";
 
 export interface SourceModuleDeps {
   authenticator: SourceAuthenticator | ((db: Db) => SourceAuthenticator);
@@ -41,6 +44,15 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
         return;
       }
       const connectors = resolve(deps.connectors, context.db);
+      const databaseConnector = asDatabaseConnector(connectors.get("database"));
+      const connections =
+        databaseConnector === undefined
+          ? undefined
+          : new DatabaseConnectionService({
+              db: context.db,
+              repository: new PostgresDatabaseConnectionRepository(context.db),
+              connector: databaseConnector,
+            });
       const service = new SourceService({
         db: context.db,
         repository: new PostgresSourceRepository(context.db),
@@ -50,6 +62,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
             ? new PostgresJobQueue(context.db)
             : resolve(deps.jobs, context.db),
         ...(deps.gate === undefined ? {} : { gate: resolve(deps.gate, context.db) }),
+        ...(connections === undefined ? {} : { connections }),
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
@@ -72,6 +85,7 @@ export function createSourceSyncService(
   documents: DocumentIngestPort,
   connectors: Map<SourceType, SourceConnector>,
   gate: NamespacePluginGate = allowAllPluginGate,
+  configResolver?: (source: Source) => Promise<unknown>,
 ): SyncService {
   return new SyncService({
     db,
@@ -80,5 +94,6 @@ export function createSourceSyncService(
     documents,
     outbox: new PostgresOutboxWriter(),
     gate,
+    ...(configResolver === undefined ? {} : { configResolver }),
   });
 }

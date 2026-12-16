@@ -1,0 +1,45 @@
+export const DATABASE_DRIVERS = ["postgres", "mysql"] as const;
+export type DatabaseDriver = (typeof DATABASE_DRIVERS)[number];
+
+export const DATABASE_CONNECTION_STATUSES = ["active", "disabled", "deleted"] as const;
+export type DatabaseConnectionStatus = (typeof DATABASE_CONNECTION_STATUSES)[number];
+
+export interface DatabaseTableSpec {
+  name: string;
+  primaryKey: string;
+  columns: string[];
+  where?: string;
+}
+
+export interface DatabaseConnection {
+  id: number;
+  publicId: string;
+  orgId: number;
+  namespaceId: number;
+  name: string;
+  driver: DatabaseDriver;
+  dsnRef: string;
+  schemaName: string;
+  allowedTables: DatabaseTableSpec[];
+  status: DatabaseConnectionStatus;
+  createdBy: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Storage/connector shape: jsonb rows and Task 10 configs use snake_case keys. */
+export interface DatabaseTableRow {
+  name: string;
+  primary_key: string;
+  columns: string[];
+  where?: string;
+}
+
+export function toTableRows(tables: readonly DatabaseTableSpec[]): DatabaseTableRow[] {
+  return tables.map((table) => ({
+    name: table.name,
+    primary_key: table.primaryKey,
+    columns: table.columns,
+    ...(table.where === undefined ? {} : { where: table.where }),
+  }));
+}

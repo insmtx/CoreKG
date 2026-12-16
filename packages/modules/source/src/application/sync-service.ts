@@ -58,10 +58,14 @@ export class SyncService {
     let cursor = cursorBefore;
     let exhausted = false;
     try {
+      const config =
+        this.deps.configResolver === undefined
+          ? source.config
+          : await this.deps.configResolver(source);
       while (!exhausted) {
         const page = await connector.list({
           sourceId: source.id,
-          config: source.config,
+          config,
           cursor,
           limit: this.deps.pageSize ?? 50,
         });

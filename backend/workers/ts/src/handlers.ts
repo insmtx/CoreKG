@@ -57,7 +57,15 @@ import {
   createOntologyReader,
   semanticGraphManifest,
 } from "@corekg/semantic";
-import { createSourceSyncService, sourceManifests, SYNC_JOB_TYPE } from "@corekg/source";
+import {
+  asDatabaseConnector,
+  createSourceSyncService,
+  DatabaseConnectionService,
+  effectiveSourceConfig,
+  PostgresDatabaseConnectionRepository,
+  sourceManifests,
+  SYNC_JOB_TYPE,
+} from "@corekg/source";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
@@ -106,7 +114,25 @@ export function createWorkerComponents(
     ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
     gate,
   });
-  const sync = createSourceSyncService(db, documents, createSourceConnectors(), gate);
+  const connectors = createSourceConnectors();
+  const databaseConnector = asDatabaseConnector(connectors.get("database"));
+  const connections =
+    databaseConnector === undefined
+      ? undefined
+      : new DatabaseConnectionService({
+          db,
+          repository: new PostgresDatabaseConnectionRepository(db),
+          connector: databaseConnector,
+        });
+  const sync = createSourceSyncService(
+    db,
+    documents,
+    connectors,
+    gate,
+    connections === undefined
+      ? undefined
+      : (source) => effectiveSourceConfig(source, connections),
+  );
   const gateway = createModelGatewayServices(db, {
     driver: new OpenAiCompatibleDriver(),
   });

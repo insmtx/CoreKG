@@ -1,7 +1,20 @@
 export { createSourceModule, createSourceSyncService } from "./module.js";
-export { SourceService, SYNC_JOB_TYPE, SYNC_QUEUE } from "./application/source-service.js";
+export {
+  SourceService,
+  SYNC_JOB_TYPE,
+  SYNC_QUEUE,
+  effectiveSourceConfig,
+} from "./application/source-service.js";
 export { SyncService } from "./application/sync-service.js";
+export { DatabaseConnectionService } from "./application/connection-service.js";
+export { asDatabaseConnector } from "./application/connection-ports.js";
+export { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
 export { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
+export {
+  DATABASE_CONNECTION_STATUSES,
+  DATABASE_DRIVERS,
+  toTableRows,
+} from "./domain/connection.js";
 export {
   SOURCE_STATUSES,
   SOURCE_TYPES,
@@ -29,6 +42,19 @@ export type {
   SyncRecord,
   SyncResult,
 } from "./domain/source.js";
+export type {
+  DatabaseConnection,
+  DatabaseConnectionStatus,
+  DatabaseDriver,
+  DatabaseTableSpec,
+  DatabaseTableRow,
+} from "./domain/connection.js";
+export type {
+  DatabaseConnectionRepository,
+  DatabaseConnectionResolver,
+  DatabaseConnector,
+  ResolvedDatabaseConnection,
+} from "./application/connection-ports.js";
 export type {
   DocumentIngestPort,
   ExternalItem,
