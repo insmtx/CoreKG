@@ -45,7 +45,7 @@ describe("POST /v3/recognitions", () => {
     const response = await app.inject({
       method: "POST",
       url: "/v3/recognitions",
-      payload: { scene: "graph_entity_types", input: "Material 材料" },
+      payload: { scene: "graph_entity_types", input: "Material 材料", namespace_id: "ns1" },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
@@ -59,27 +59,45 @@ describe("POST /v3/recognitions", () => {
     const blank = await app.inject({
       method: "POST",
       url: "/v3/recognitions",
-      payload: { scene: "graph_entity_types", input: "   " },
+      payload: { scene: "graph_entity_types", input: "   ", namespace_id: "ns1" },
     });
     expect(blank.statusCode).toBe(400);
     const typo = await app.inject({
       method: "POST",
       url: "/v3/recognitions",
-      payload: { scene: "graph_entity_types", input: "x", scence: "y" },
+      payload: { scene: "graph_entity_types", input: "x", namespace_id: "ns1", scence: "y" },
     });
     expect(typo.statusCode).toBe(400);
     const unknownScene = await app.inject({
       method: "POST",
       url: "/v3/recognitions",
-      payload: { scene: "other", input: "x" },
+      payload: { scene: "other", input: "x", namespace_id: "ns1" },
     });
     expect(unknownScene.statusCode).toBe(400);
     const tooLong = await app.inject({
       method: "POST",
       url: "/v3/recognitions",
-      payload: { scene: "graph_entity_types", input: "x".repeat(20_001) },
+      payload: { scene: "graph_entity_types", input: "x".repeat(20_001), namespace_id: "ns1" },
     });
     expect(tooLong.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("rejects a missing namespace_id with 400 before calling the model", async () => {
+    let chats = 0;
+    const app = server({
+      chat: async () => {
+        chats += 1;
+        return { content: '{"items":[]}' };
+      },
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/recognitions",
+      payload: { scene: "graph_entity_types", input: "x" },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(chats).toBe(0);
     await app.close();
   });
 
@@ -88,7 +106,7 @@ describe("POST /v3/recognitions", () => {
     const response = await app.inject({
       method: "POST",
       url: "/v3/recognitions",
-      payload: { scene: "graph_entity_types", input: "x" },
+      payload: { scene: "graph_entity_types", input: "x", namespace_id: "ns1" },
     });
     expect(response.statusCode).toBe(502);
     expect(response.json()).toMatchObject({ code: "recognition_invalid_output" });

@@ -399,7 +399,7 @@ describe("semantic route gating with semantic.graph disabled", () => {
     await app.close();
   });
 
-  it("blocks resolution writes and recognitions with a namespace", async () => {
+  it("blocks resolution writes and always gates recognitions", async () => {
     const { app, calls } = server(disabledGate);
     const merge = await app.inject({
       method: "POST",
@@ -424,6 +424,12 @@ describe("semantic route gating with semantic.graph disabled", () => {
       payload: { scene: "graph_entity_types", input: "Material", namespace_id: "ns1" },
     });
     expect(recognize.statusCode).toBe(409);
+    const recognizeNoNamespace = await app.inject({
+      method: "POST",
+      url: "/v3/recognitions",
+      payload: { scene: "graph_entity_types", input: "Material" },
+    });
+    expect(recognizeNoNamespace.statusCode).toBe(400);
     expect(calls).toEqual([]);
     await app.close();
   });

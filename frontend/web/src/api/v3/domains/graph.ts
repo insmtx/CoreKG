@@ -168,8 +168,11 @@ export interface RecognizedGraphTag {
   properties: GraphProperty[]
 }
 
-export function recognizeGraphEntityTypes(input: string): Promise<{ items: RecognizedGraphTag[] }> {
-  return rest('POST', '/v3/recognitions', { scene: 'graph_entity_types', input })
+export function recognizeGraphEntityTypes(
+  input: string,
+  namespaceId: string,
+): Promise<{ items: RecognizedGraphTag[] }> {
+  return rest('POST', '/v3/recognitions', { scene: 'graph_entity_types', input, namespace_id: namespaceId })
 }
 
 export function listTags(graphId: string): Promise<{ version: number; items: GraphTag[] }> {

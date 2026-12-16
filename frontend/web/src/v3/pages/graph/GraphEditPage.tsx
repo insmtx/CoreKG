@@ -254,6 +254,7 @@ export function GraphEditPage() {
       <RecognizeTagsModal
         open={recognizeOpen}
         graphId={graphId}
+        namespaceId={graph.namespace_id}
         existingNames={tags.map((tag) => tag.tag_name)}
         onClose={() => setRecognizeOpen(false)}
         onImported={load}

@@ -25,15 +25,12 @@ export function registerRecognitionRoutes(app: AppServer, deps: RecognitionRoute
 
   app.post("/v3/recognitions", { preHandler: authenticate }, async (request) => {
     const body = parseBody(recognizeBody, request.body);
-    // shortcut: namespace_id is optional so the current graph editor keeps working; always gate once callers send it.
-    if (body.namespace_id !== undefined) {
-      const namespaceId = await resolveNamespace(
-        deps.namespaceDirectory,
-        principalOf(request).orgId,
-        body.namespace_id,
-      );
-      await gate.requireEnabled(namespaceId, "semantic.graph");
-    }
+    const namespaceId = await resolveNamespace(
+      deps.namespaceDirectory,
+      principalOf(request).orgId,
+      body.namespace_id,
+    );
+    await gate.requireEnabled(namespaceId, "semantic.graph");
     return deps.recognitions.recognize({
       orgId: principalOf(request).orgId,
       scene: body.scene,

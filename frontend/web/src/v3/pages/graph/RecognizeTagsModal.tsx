@@ -17,11 +17,12 @@ interface Row {
 export function RecognizeTagsModal(props: {
   open: boolean
   graphId: string
+  namespaceId: string
   existingNames: string[]
   onClose: () => void
   onImported: () => Promise<void>
 }) {
-  const { open, graphId, existingNames, onClose, onImported } = props
+  const { open, graphId, namespaceId, existingNames, onClose, onImported } = props
   const { message } = App.useApp()
   const [step, setStep] = useState<'input' | 'preview'>('input')
   const [input, setInput] = useState('')
@@ -49,7 +50,7 @@ export function RecognizeTagsModal(props: {
     if (text === '') return
     setRecognizing(true)
     try {
-      const result = await recognizeGraphEntityTypes(text)
+      const result = await recognizeGraphEntityTypes(text, namespaceId)
       setRows(
         result.items.map((item, index) => ({
           key: `${index}-${item.name}`,

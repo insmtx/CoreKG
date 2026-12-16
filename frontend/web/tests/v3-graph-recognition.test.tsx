@@ -143,7 +143,7 @@ describe('GraphEditPage smart recognition', () => {
     const container = await renderPage()
     await recognize(container)
 
-    expect(recognizeGraphEntityTypes).toHaveBeenCalledWith('Material 材料\nProcess 工艺')
+    expect(recognizeGraphEntityTypes).toHaveBeenCalledWith('Material 材料\nProcess 工艺', 's1')
     const rows = Array.from(document.querySelectorAll('.ant-modal tbody tr'))
     const rowValue = (row: Element) =>
       Array.from(row.querySelectorAll<HTMLInputElement>('input')).find(
