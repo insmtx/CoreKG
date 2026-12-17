@@ -4,6 +4,12 @@ import { adminRoutes } from '@/v3/router'
 import { FeatureGate } from '@/v3/FeatureGate'
 import type { FeatureKey } from '@/config/features'
 import AppLayout from '@/pages/app/layout'
+import {
+  LegacyGraphRedirect,
+  LegacyHomeRedirect,
+  LegacyNamespacePathRedirect,
+  LegacyNamespaceRedirect,
+} from '@/v3/shell/LegacyRedirects'
 import { LoginGlobalProvider } from '@/utils/useLoginGlobalData'
 import { withSuspense } from '@/utils/withSuspense'
 import AuthRouter from './AuthRouter'
@@ -31,16 +37,9 @@ const KnowledgeBaseDetail = withSuspense(
   lazy(() => import('@/pages/app/docs/detail/index')),
 )
 
-const Docs = withSuspense(lazy(() => import('@/pages/app/docs/index')))
 const QALibraryDetail = withSuspense(
   lazy(() => import('@/pages/app/docs/qa/index')),
 )
-const QA = withSuspense(lazy(() => import('@/pages/app/home/QA')))
-const Home = withSuspense(lazy(() => import('@/pages/app/home/index')))
-const GlobalHome = withSuspense(
-  lazy(() => import('@/pages/app/home/GlobalHome')),
-)
-const Search = withSuspense(lazy(() => import('@/pages/app/home/search')))
 const Studios = withSuspense(lazy(() => import('@/pages/app/studios/index')))
 const Announcement = withSuspense(
   lazy(() => import('@/pages/app/announcement')),
@@ -89,31 +88,6 @@ const MyCollections = withSuspense(
   lazy(() => import('@/pages/settings/MyCollections')),
 )
 
-const Graph = withSuspense(
-  lazy(() =>
-    import('@/v3/pages/graph/GraphListPage').then((module) => ({ default: module.GraphListPage })),
-  ),
-)
-const GraphDetail = withSuspense(
-  lazy(() =>
-    import('@/v3/pages/graph/GraphDetailPage').then((module) => ({
-      default: module.GraphDetailPage,
-    })),
-  ),
-)
-const GraphEdit = withSuspense(
-  lazy(() =>
-    import('@/v3/pages/graph/GraphEditPage').then((module) => ({ default: module.GraphEditPage })),
-  ),
-)
-const GraphSearchRelationship = withSuspense(
-  lazy(() =>
-    import('@/v3/pages/graph/SearchRelationshipPage').then((module) => ({
-      default: module.SearchRelationshipPage,
-    })),
-  ),
-)
-
 const NamespaceList = withSuspense(
   lazy(() =>
     import('@/v3/pages/namespace/NamespacePages').then((module) => ({
@@ -151,8 +125,71 @@ const NamespaceDocs = withSuspense(
 )
 const NamespaceWorkflows = withSuspense(
   lazy(() =>
-    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
       default: module.NamespaceWorkflowsPage,
+    })),
+  ),
+)
+const NamespaceTags = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceTagsPage,
+    })),
+  ),
+)
+const NamespaceLexicon = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceLexiconPage,
+    })),
+  ),
+)
+const NamespaceGraphList = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceGraphListPage,
+    })),
+  ),
+)
+const NamespaceGraphDetail = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceGraphDetailPage,
+    })),
+  ),
+)
+const NamespaceGraphEdit = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceGraphEditPage,
+    })),
+  ),
+)
+const NamespaceGraphSearch = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceGraphSearchPage,
+    })),
+  ),
+)
+const NamespaceExcel = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceExcelPage,
+    })),
+  ),
+)
+const NamespaceQa = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceQaPage,
+    })),
+  ),
+)
+const NamespaceSearch = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/NamespaceAdapters').then((module) => ({
+      default: module.NamespaceSearchPage,
     })),
   ),
 )
@@ -188,17 +225,6 @@ const AccountBindings = withSuspense(
 
 const DotpenWeb = withSuspense(
   lazy(() => import('@/pages/other/dotpen-web/index')),
-)
-
-const TagGroupManagement = withSuspense(
-  lazy(() => import('@/pages/settings/TagGroup')),
-)
-const TagManagement = withSuspense(lazy(() => import('@/pages/settings/Tag')))
-const SynonymManagement = withSuspense(
-  lazy(() => import('@/pages/settings/Synonym')),
-)
-const IndustryTermManagement = withSuspense(
-  lazy(() => import('@/pages/settings/IndustryTerm')),
 )
 
 const Personnel = withSuspense(lazy(() => import('@/pages/personnel')))
@@ -243,15 +269,21 @@ export const routeObjects: RouteObject[] = [
           element: <AppLayout />,
           errorElement: <ErrorPage />,
           children: [
-            // { index: true, element: <Home /> },
-            { path: 'global', element: <GlobalHome /> },
-            { path: 'search', element: <Search /> },
-            { path: 'QA', element: <QA /> },
+            { index: true, element: <LegacyHomeRedirect /> },
+            { path: 'global', element: <LegacyHomeRedirect /> },
+            {
+              path: 'search',
+              element: <LegacyNamespacePathRedirect section="search" preserveQuery />,
+            },
+            {
+              path: 'QA',
+              element: <LegacyNamespacePathRedirect section="search" preserveQuery />,
+            },
             { path: 'announcement/:id?', element: gated('announcement', <Announcement />) },
             {
               path: 'docs',
               index: true,
-              element: <Docs />,
+              element: <LegacyNamespaceRedirect section="docs" />,
             },
             {
               path: 'docs',
@@ -326,37 +358,26 @@ export const routeObjects: RouteObject[] = [
                 { path: 'overview', element: <NamespaceOverview /> },
                 { path: 'sources', element: <NamespaceSources /> },
                 { path: 'docs', element: <NamespaceDocs /> },
+                { path: 'search', element: <NamespaceSearch /> },
                 { path: 'workflows', element: <NamespaceWorkflows /> },
+                { path: 'tags', element: <NamespaceTags /> },
+                { path: 'lexicon', element: <NamespaceLexicon /> },
+                { path: 'graph', element: <NamespaceGraphList /> },
+                { path: 'graph/detail', element: <NamespaceGraphDetail /> },
+                { path: 'graph/edit', element: <NamespaceGraphEdit /> },
+                {
+                  path: 'graph/search-relationship',
+                  element: <NamespaceGraphSearch />,
+                },
+                { path: 'excel', element: <NamespaceExcel /> },
+                { path: 'qa', element: <NamespaceQa /> },
                 { path: 'capabilities', element: <NamespaceCapabilities /> },
                 { path: 'database', element: <NamespaceDatabase /> },
                 { path: 'settings', element: <NamespaceSettings /> },
               ],
             },
-            {
-              path: 'graph',
-              children: [
-                {
-                  index: true,
-                  element: gated('graph', <Graph />),
-                },
-                {
-                  children: [
-                    {
-                      path: 'detail',
-                      element: gated('graph', <GraphDetail />),
-                    },
-                    {
-                      path: 'edit',
-                      element: gated('graph', <GraphEdit />),
-                    },
-                    {
-                      path: 'search-relationship',
-                      element: gated('graph', <GraphSearchRelationship />),
-                    },
-                  ],
-                },
-              ],
-            },
+            { path: 'graph', element: gated('graph', <LegacyGraphRedirect />) },
+            { path: 'graph/*', element: gated('graph', <LegacyGraphRedirect />) },
             {
               path: 'personnel',
               element: <PersonnelDirectory />,
@@ -409,23 +430,35 @@ export const routeObjects: RouteObject[] = [
               path: 'personnel',
               element: <Personnel />,
             },
-            {
-              path: 'tag-group',
-              element: gated('tags', <TagGroupManagement />),
-            },
-            {
-              path: 'tag',
-              element: gated('tags', <TagManagement />),
-            },
-            {
-              path: 'synonym',
-              element: gated('synonyms', <SynonymManagement />),
-            },
-            {
-              path: 'industry-term',
-              element: gated('industryTerms', <IndustryTermManagement />),
-            },
           ],
+        },
+        {
+          path: 'settings/tag-group',
+          element: gated(
+            'tags',
+            <LegacyNamespaceRedirect section="tags" tab="groups" />,
+          ),
+        },
+        {
+          path: 'settings/tag',
+          element: gated(
+            'tags',
+            <LegacyNamespaceRedirect section="tags" tab="tags" />,
+          ),
+        },
+        {
+          path: 'settings/synonym',
+          element: gated(
+            'synonyms',
+            <LegacyNamespaceRedirect section="lexicon" tab="synonyms" />,
+          ),
+        },
+        {
+          path: 'settings/industry-term',
+          element: gated(
+            'industryTerms',
+            <LegacyNamespaceRedirect section="lexicon" tab="terms" />,
+          ),
         },
       ],
     },

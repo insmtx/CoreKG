@@ -8,7 +8,6 @@ import { Layout } from '@/components/Layout/Layout'
 import { MenuWrapper } from '@/components/Layout/MenuWrapper'
 import { useMatchRoute } from '@/hooks/useMatchRoute'
 import useLocalStore from '@/stores/local'
-import { useNamespaceStore } from '@/v3/namespace/store'
 import SettingsSidebar from './SettingsSidebar'
 // 知识精灵
 import Elf from './images/elf.svg?react'
@@ -72,28 +71,10 @@ const SettingLayout: FC = () => {
   const navigate = useNavigate()
   const uinList = useLocalStore((state) => state.uinList)
   const userInfo = useLocalStore((state) => state.userInfo)
-  const token = useLocalStore((state) => state.token)
-  const namespaces = useNamespaceStore((state) => state.namespaces)
-  const currentNamespaceId = useNamespaceStore((state) => state.currentId)
-  const namespacesLoaded = useNamespaceStore((state) => state.loaded)
-  const loadNamespaces = useNamespaceStore((state) => state.load)
   const currentUin = useMemo(() => {
     return uinList.find((item) => '' + item.id === '' + userInfo.uinId)
   }, [uinList, userInfo.uinId])
-  const isNamespaceAdmin =
-    namespaces.find((item) => item.id === currentNamespaceId)?.is_admin === true
-  const namespaceSettingPaths = [
-    '/settings/tag-group',
-    '/settings/tag',
-    '/settings/synonym',
-    '/settings/industry-term',
-  ]
-  const isNamespaceSetting = namespaceSettingPaths.includes(pathname)
   const isSysAdmin = currentUin?.role === 'sys_admin'
-
-  useEffect(() => {
-    if (token && !namespacesLoaded) void loadNamespaces()
-  }, [token, namespacesLoaded, loadNamespaces])
 
   // 使用useEffect代替useMount，并添加pathname作为依赖
   useEffect(() => {
@@ -107,21 +88,9 @@ const SettingLayout: FC = () => {
       navigate('/', { replace: true })
       message.warning(tM('adminOnlySystemSettingsAccess'))
     }
-    if (
-      isNamespaceSetting &&
-      (namespacesLoaded || !token) &&
-      !isNamespaceAdmin
-    ) {
-      navigate('/', { replace: true })
-      message.warning('只有命名空间管理员可以管理标签与词表')
-    }
   }, [
     pathname,
     isSysAdmin,
-    isNamespaceSetting,
-    namespacesLoaded,
-    token,
-    isNamespaceAdmin,
     navigate,
     message,
     tM,
@@ -131,9 +100,6 @@ const SettingLayout: FC = () => {
     !isSysAdmin &&
     ['/settings/organization', '/settings/personnel'].includes(pathname)
   ) {
-    return null
-  }
-  if (isNamespaceSetting && !isNamespaceAdmin) {
     return null
   }
   return (
