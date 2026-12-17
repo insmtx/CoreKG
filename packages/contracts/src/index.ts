@@ -27,14 +27,36 @@ export type {
   PluginConfigSchema,
 } from "./api/plugins.js";
 export {
+  DATABASE_DRIVERS,
+  DATABASE_GRANT_LEVELS,
+  DATABASE_REQUEST_STATUSES,
+  databaseAccessRequestCreateSchema,
+  databaseColumnInfoSchema,
   databaseConnectionCreateSchema,
   databaseConnectionResponseSchema,
   databaseConnectionTestResponseSchema,
   databaseConnectionUpdateSchema,
+  databaseDriverSchema,
+  databaseGrantLevelSchema,
+  databaseGrantListResponseSchema,
+  databaseGrantSetSchema,
+  databaseParamSchema,
   databaseQueryResponseSchema,
+  databaseRecordResponseSchema,
+  databaseRequestResolveSchema,
+  databaseRequestResponseSchema,
+  databaseRequestStatusSchema,
+  databaseSavedQueryCreateSchema,
+  databaseSavedQuerySchema,
+  databaseTableInfoSchema,
   databaseTableSchema,
 } from "./api/database-connections.js";
-export type { DatabaseConnectionResponse } from "./api/database-connections.js";
+export type {
+  DatabaseConnectionResponse,
+  DatabaseDriver,
+  DatabaseGrantLevel,
+  DatabaseRequestStatus,
+} from "./api/database-connections.js";
 export type { EvidenceResponse } from "./api/evidence.js";
 export type {
   EmbeddingDatum,

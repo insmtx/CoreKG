@@ -47,6 +47,10 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "namespace.plugin.disabled",
   "namespace.plugin.configured",
   "db.query.executed",
+  "db.statement.executed",
+  "db.request.queued",
+  "db.request.resolved",
+  "database.grant.changed",
 ] as const;
 
 const envelope = {
@@ -73,6 +77,26 @@ describe("event contracts", () => {
       expect(eventSamples[type], type).toBeDefined();
       expect(() => eventRegistry[type].parse(eventSamples[type]), type).not.toThrow();
     }
+  });
+
+  it("keeps sensitive database fields out of new event samples", () => {
+    const forbidden = ["sql", "params", "result", "reason", "dsn", "rows"];
+    for (const type of [
+      "db.query.executed",
+      "db.statement.executed",
+      "db.request.queued",
+      "db.request.resolved",
+      "database.grant.changed",
+    ]) {
+      const sample = eventSamples[type as keyof typeof eventSamples] as Record<string, unknown>;
+      for (const key of forbidden) {
+        expect(Object.keys(sample), type).not.toContain(key);
+      }
+    }
+    expect(() => parseEvent({ ...envelope, event_type: "db.statement.executed", payload: eventSamples["db.statement.executed"] })).not.toThrow();
+    expect(() => parseEvent({ ...envelope, event_type: "db.request.queued", payload: eventSamples["db.request.queued"] })).not.toThrow();
+    expect(() => parseEvent({ ...envelope, event_type: "db.request.resolved", payload: eventSamples["db.request.resolved"] })).not.toThrow();
+    expect(() => parseEvent({ ...envelope, event_type: "database.grant.changed", payload: eventSamples["database.grant.changed"] })).not.toThrow();
   });
 
   it("validates an envelope and its typed payload", () => {
