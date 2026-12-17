@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Alert, Button, Skeleton, Space } from 'antd'
+import { Alert, Button, Space } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { PageState } from '../components/PageState'
 import { space } from '../design/tokens'
