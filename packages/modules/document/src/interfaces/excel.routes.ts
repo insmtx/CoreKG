@@ -48,15 +48,29 @@ export function registerExcelRoutes(app: AppServer, deps: ExcelRouteDeps): void 
     const principal = principalOf(request);
     const query = objectOf(request.query);
     const documentId = stringField(query, "document_id");
-    if (documentId === undefined || documentId === "") {
-      throw invalid("document_id_required");
+    const namespaceId = stringField(query, "namespace_id");
+    if (documentId !== undefined && documentId !== "") {
+      const document = await deps.service.getByPublicId(principal.orgId, documentId);
+      await authorize(request, "read", "document", document.id, document.namespaceId);
+      const sheets = await deps.sheets.listSheets(document.id);
+      return {
+        items: sheets.map((sheet) => sheetDto(sheet, document.publicId, document.title)),
+      };
     }
-    const document = await deps.service.getByPublicId(principal.orgId, documentId);
-    await authorize(request, "read", "document", document.id, document.namespaceId);
-    const sheets = await deps.sheets.listSheets(document.id);
-    return {
-      items: sheets.map((sheet) => sheetDto(sheet, document.publicId)),
-    };
+    if (namespaceId !== undefined && namespaceId !== "") {
+      const [resolved] = await deps.spaces.resolve(principal.orgId, [namespaceId]);
+      if (resolved === undefined) {
+        throw new AppError("not_found", 404, "namespace_not_found");
+      }
+      await authorize(request, "read", "space", resolved, resolved);
+      const rows = await deps.sheets.listSheetsByNamespace(principal.orgId, resolved);
+      return {
+        items: rows.map((row) =>
+          sheetDto(row.sheet, row.documentPublicId, row.documentTitle),
+        ),
+      };
+    }
+    throw invalid("document_id_or_namespace_id_required");
   });
 
   app.get("/v3/excel/sheets/:id/rows", { preHandler: authenticate }, async (request) => {
@@ -81,10 +95,15 @@ export function registerExcelRoutes(app: AppServer, deps: ExcelRouteDeps): void 
   });
 }
 
-function sheetDto(sheet: ExcelSheet, documentPublicId: string): Record<string, unknown> {
+function sheetDto(
+  sheet: ExcelSheet,
+  documentPublicId: string,
+  documentTitle: string,
+): Record<string, unknown> {
   return {
     id: sheet.publicId,
     document_id: documentPublicId,
+    document_title: documentTitle,
     sheet_index: sheet.sheetIndex,
     name: sheet.sheetName,
     header_row: sheet.headerRow,

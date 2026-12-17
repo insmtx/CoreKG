@@ -134,6 +134,25 @@ export class PostgresExcelRepository implements ExcelTableRepository {
     return result.rows.map(sheetOf);
   }
 
+  async listSheetsByNamespace(
+    orgId: number,
+    namespaceId: number,
+  ): Promise<Array<{ sheet: ExcelSheet; documentPublicId: string; documentTitle: string }>> {
+    const result = await sql<SheetRow & { document_public_id: string; document_title: string }>`
+      select s.*, d.public_id as document_public_id, d.title as document_title
+      from excel_sheets s
+      join documents d on d.id = s.document_id
+      where s.org_id = ${orgId} and s.namespace_id = ${namespaceId}
+        and s.status = 'active' and d.status = 'active'
+      order by d.id, s.sheet_index
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      sheet: sheetOf(row),
+      documentPublicId: row.document_public_id,
+      documentTitle: row.document_title,
+    }));
+  }
+
   async findSheet(orgId: number, publicId: string): Promise<ExcelSheet | undefined> {
     const result = await sql<SheetRow>`
       select * from excel_sheets

@@ -2,6 +2,8 @@ import {
   documentTagsSchema,
   tagCreateSchema,
   tagGroupCreateSchema,
+  tagGroupUpdateSchema,
+  tagUpdateSchema,
   type DocumentTagsResponse,
   type TagGroupListResponse,
   type TagGroupResponse,
@@ -171,18 +173,13 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
   });
 
   app.patch("/v3/tag-groups/:id", { preHandler: authenticate }, async (request) => {
-    const parsed = tagGroupCreateSchema.safeParse(request.body);
+    const merged = { ...objectOf(request.query), ...objectOf(request.body) };
+    const parsed = tagGroupUpdateSchema.safeParse(merged);
     if (!parsed.success) {
       throw invalid();
     }
     const principal = principalOf(request);
-    const namespace = await resolveNamespace(
-      principal.orgId,
-      namespacePublicIdOf({
-        ...objectOf(request.query),
-        ...objectOf(request.body),
-      }),
-    );
+    const namespace = await resolveNamespace(principal.orgId, parsed.data.namespace_id);
     await authorize(request, "write", namespace);
     await requireTagsEnabled(namespace.id);
     return groupDto(
@@ -293,18 +290,13 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
   });
 
   app.patch("/v3/tags/:id", { preHandler: authenticate }, async (request) => {
-    const parsed = tagCreateSchema.safeParse(request.body);
+    const merged = { ...objectOf(request.query), ...objectOf(request.body) };
+    const parsed = tagUpdateSchema.safeParse(merged);
     if (!parsed.success) {
       throw invalid();
     }
     const principal = principalOf(request);
-    const namespace = await resolveNamespace(
-      principal.orgId,
-      namespacePublicIdOf({
-        ...objectOf(request.query),
-        ...objectOf(request.body),
-      }),
-    );
+    const namespace = await resolveNamespace(principal.orgId, parsed.data.namespace_id);
     await authorize(request, "write", namespace);
     await requireTagsEnabled(namespace.id);
     return tagDto(
@@ -336,6 +328,26 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
       paramOf(request, "id"),
     );
     return reply.code(204).send();
+  });
+
+  app.get("/v3/documents/:id/tags", { preHandler: authenticate }, async (request) => {
+    const principal = principalOf(request);
+    const document = await deps.documents.getByPublicId(
+      principal.orgId,
+      paramOf(request, "id"),
+    );
+    await deps.authorizer.require({
+      principal,
+      action: "read",
+      resourceType: "document",
+      resourceId: document.id,
+      namespaceId: document.namespaceId,
+    });
+    const tags = (await deps.service.tagsOfDocuments(principal.orgId, [document.id])).get(
+      document.id,
+    );
+    const response: DocumentTagsResponse = { tag_ids: (tags ?? []).map((tag) => tag.publicId) };
+    return response;
   });
 
   app.put("/v3/documents/:id/tags", { preHandler: authenticate }, async (request) => {

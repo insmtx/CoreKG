@@ -147,6 +147,10 @@ export interface ExcelTableRepository {
     sheets: ExcelSheetInput[],
   ): Promise<ExcelSheet[]>;
   listSheets(documentId: number): Promise<ExcelSheet[]>;
+  listSheetsByNamespace(
+    orgId: number,
+    namespaceId: number,
+  ): Promise<Array<{ sheet: ExcelSheet; documentPublicId: string; documentTitle: string }>>;
   findSheet(orgId: number, publicId: string): Promise<ExcelSheet | undefined>;
   findSheets(orgId: number, publicIds: string[]): Promise<ExcelSheet[]>;
   readRows(

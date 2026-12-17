@@ -242,6 +242,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     onServices: (services) => {
       if (services.context !== undefined) {
         contextServices.context = services.context;

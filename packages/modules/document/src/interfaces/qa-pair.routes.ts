@@ -1,5 +1,14 @@
 import ExcelJS from "exceljs";
 import { Readable } from "node:stream";
+import {
+  qaPairBulkCreateSchema,
+  qaPairCreateSchema,
+  qaPairSetEnabledSchema,
+  qaPairUpdateSchema,
+  type QaPairImportResponse,
+  type QaPairListResponse,
+  type QaPairResponse,
+} from "@corekg/contracts";
 import type { AclAction, ResourceType } from "@corekg/shared";
 import { AppError, allowAllPluginGate, type AppServer, type NamespacePluginGate } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
@@ -67,18 +76,18 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     return deps.service.get({ orgId, publicId });
   };
 
-  const pairDto = (pair: QaPairWithChildren): Record<string, unknown> => ({
+  const pairDto = (pair: QaPairWithChildren): QaPairResponse => ({
     id: pair.publicId,
     question: pair.question,
     answer: pair.answer,
     source_from: pair.sourceFrom,
     enabled: pair.status === "active",
-    created_at: pair.createdAt,
-    updated_at: pair.updatedAt,
+    created_at: pair.createdAt.toISOString(),
+    updated_at: pair.updatedAt.toISOString(),
     sub_questions: pair.subQuestions.map((child) => ({
       id: child.publicId,
       question: child.question,
-      created_at: child.createdAt,
+      created_at: child.createdAt.toISOString(),
     })),
   });
 
@@ -96,45 +105,51 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
       limit,
       ...(stringField(query.q) === undefined ? {} : { q: stringField(query.q) as string }),
     });
-    return {
+    const response: QaPairListResponse = {
       items: page.items.map(pairDto),
       total: page.total,
       offset,
       limit,
     };
+    return response;
   });
 
   app.post("/v3/qa-pairs", { preHandler: authenticate }, async (request, reply) => {
+    const parsed = qaPairCreateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalid("invalid_request");
+    }
     const principal = principalOf(request);
-    const body = objectOf(request.body);
-    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
+    const namespaceId = await resolveNamespace(principal.orgId, parsed.data.namespace_id);
     await authorize(request, "write", "space", namespaceId, namespaceId);
     await requireQaEnabled(namespaceId);
     const pair = await deps.service.create({
       orgId: principal.orgId,
       namespaceId,
       actorId: principal.userId,
-      question: body.question as string,
-      answer: body.answer as string,
-      ...(Array.isArray(body.sub_questions)
-        ? { subQuestions: body.sub_questions as string[] }
-        : {}),
+      question: parsed.data.question,
+      answer: parsed.data.answer,
+      ...(parsed.data.sub_questions === undefined
+        ? {}
+        : { subQuestions: parsed.data.sub_questions }),
     });
     return reply.status(201).send(pairDto(pair));
   });
 
   app.post("/v3/qa-pairs/bulk", { preHandler: authenticate }, async (request, reply) => {
+    const parsed = qaPairBulkCreateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalid("invalid_request");
+    }
     const principal = principalOf(request);
-    const body = objectOf(request.body);
-    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
+    const namespaceId = await resolveNamespace(principal.orgId, parsed.data.namespace_id);
     await authorize(request, "write", "space", namespaceId, namespaceId);
     await requireQaEnabled(namespaceId);
-    const items = Array.isArray(body.items) ? body.items : [];
     const created = await deps.service.bulkCreate({
       orgId: principal.orgId,
       namespaceId,
       actorId: principal.userId,
-      items: items as Array<{ question: string; answer: string }>,
+      items: parsed.data.items,
     });
     return reply.status(201).send({ created });
   });
@@ -146,48 +161,55 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     await authorize(request, "write", "space", namespaceId, namespaceId);
     await requireQaEnabled(namespaceId);
     const rows = await parseQaWorkbook(file.name, file.body);
-    return { items: rows, total: rows.length };
+    const response: QaPairImportResponse = { items: rows, total: rows.length };
+    return response;
   });
 
   app.post("/v3/qa-pairs/enabled", { preHandler: authenticate }, async (request) => {
+    const parsed = qaPairSetEnabledSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalid("invalid_request");
+    }
     const principal = principalOf(request);
-    const body = objectOf(request.body);
-    const namespaceId = await resolveNamespace(principal.orgId, namespaceField(body));
+    const namespaceId = await resolveNamespace(principal.orgId, parsed.data.namespace_id);
     await authorize(request, "write", "space", namespaceId, namespaceId);
     await requireQaEnabled(namespaceId);
-    const ids = Array.isArray(body.ids) ? body.ids.filter((id) => typeof id === "string") : [];
     const changed = await deps.service.setEnabled({
       orgId: principal.orgId,
-      publicIds: ids as string[],
-      enabled: body.enabled === true,
+      publicIds: parsed.data.ids,
+      enabled: parsed.data.enabled,
     });
     return { changed };
   });
 
   app.patch("/v3/qa-pairs/:id", { preHandler: authenticate }, async (request) => {
+    const parsed = qaPairUpdateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalid("invalid_request");
+    }
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
     const pair = await pairOf(principal.orgId, id);
     await authorize(request, "write", "space", pair.namespaceId, pair.namespaceId);
     await requireQaEnabled(pair.namespaceId);
-    const body = objectOf(request.body);
+    const body = parsed.data;
     return pairDto(
       await deps.service.update({
         orgId: principal.orgId,
         actorId: principal.userId,
         publicId: id,
-        ...(typeof body.question === "string" ? { question: body.question } : {}),
-        ...(typeof body.answer === "string" ? { answer: body.answer } : {}),
-        ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
-        ...(Array.isArray(body.sub_questions)
-          ? {
-              subQuestions: body.sub_questions as Array<{
-                id?: string;
-                question: string;
-                deleted?: boolean;
-              }>,
-            }
-          : {}),
+        ...(body.question === undefined ? {} : { question: body.question }),
+        ...(body.answer === undefined ? {} : { answer: body.answer }),
+        ...(body.enabled === undefined ? {} : { enabled: body.enabled }),
+        ...(body.sub_questions === undefined
+          ? {}
+          : {
+              subQuestions: body.sub_questions.map((item) => ({
+                ...(item.id === undefined ? {} : { id: item.id }),
+                question: item.question,
+                ...(item.deleted === undefined ? {} : { deleted: item.deleted }),
+              })),
+            }),
       }),
     );
   });
