@@ -51,10 +51,14 @@ export {
 export {
   sourceApiManifest,
   sourceBusinessRecordManifest,
+  sourceConfluenceManifest,
   sourceDatabaseManifest,
   sourceFileManifest,
+  sourceGmailManifest,
+  sourceGoogleDriveManifest,
   sourceManualManifest,
   sourceManifests,
+  sourceSlackManifest,
   sourceWebManifest,
 } from "./plugins/source-plugins.js";
 export type {
@@ -140,6 +144,7 @@ export type {
 export type {
   DocumentIngestPort,
   ExternalItem,
+  ExternalItemDetail,
   SourceConnector,
   SourceRepository,
   SourceServiceDeps,

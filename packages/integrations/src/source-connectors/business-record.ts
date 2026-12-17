@@ -139,6 +139,7 @@ export const businessRecordSourceConnector: SourceConnector = {
           ? {}
           : {
               detail: {
+                kind: "field" as const,
                 url: new URL(expand(detailBase, String(id)), config.baseUrl).toString(),
                 contentField: config.contentField,
                 ...(config.authRef === undefined ? {} : { authRef: config.authRef }),
@@ -161,7 +162,7 @@ export const businessRecordSourceConnector: SourceConnector = {
     if (item.content !== undefined) {
       return { bytes: Buffer.from(item.content, "utf8"), mime: item.mimeType ?? "text/plain" };
     }
-    if (item.detail === undefined) {
+    if (item.detail === undefined || item.detail.kind !== "field") {
       throw INVALID_CONFIG("business_record_item_content_required");
     }
     const json = await getJson(item.detail.url, {

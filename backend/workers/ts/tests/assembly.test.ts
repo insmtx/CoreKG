@@ -36,9 +36,13 @@ describe("worker pipeline assembly", () => {
       "semantic.graph",
       "source.api",
       "source.business_record",
+      "source.confluence",
       "source.database",
       "source.file",
+      "source.gmail",
+      "source.google_drive",
       "source.manual",
+      "source.slack",
       "source.web",
     ]);
     expect(components.handlers["document.index"]).toBeTypeOf("function");

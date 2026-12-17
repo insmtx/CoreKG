@@ -5,6 +5,18 @@ import type { DatabaseConnectionResolver } from "./connection-ports.js";
 
 export type Trx = Transaction<Database>;
 
+export type ExternalItemDetail =
+  | { url: string; contentField: string; authRef?: string; kind?: "field" }
+  | { kind: "gmail_message"; url: string; authRef: string }
+  | {
+      kind: "google_drive";
+      downloadUrl: string;
+      exportUrl?: string;
+      mimeType: string;
+      exportMimeType?: string;
+      authRef: string;
+    };
+
 export interface ExternalItem {
   externalId: string;
   title?: string;
@@ -13,6 +25,8 @@ export interface ExternalItem {
   /** Connectors that carry the payload inline (manual) use this instead of url. */
   content?: string;
   url?: string;
+  /** Set by list-time connectors that resolve the body through a detail call. */
+  detail?: ExternalItemDetail;
 }
 
 export interface SourceConnector {
