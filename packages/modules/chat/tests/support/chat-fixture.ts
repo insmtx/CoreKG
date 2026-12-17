@@ -1,4 +1,4 @@
-import { AgentAnswer, AnswerService, ChatService } from "../../src/index.js";
+import { AgentAnswer, AnswerService, ChatService, PiAgentAnswer } from "../../src/index.js";
 import type { ContextPort } from "../../src/application/ports.js";
 import { fakeExcel } from "./fake-excel.js";
 import { FakeChatRepository } from "./fake-chat.repository.js";
@@ -36,6 +36,7 @@ export function serviceWith(model: FakeChatModel, context: ContextPort = context
       repository,
       answers: new AnswerService({ context, model }),
       agent: new AgentAnswer({ context, model }),
+      piAgent: new PiAgentAnswer({ context, model }),
       model,
       excel: fakeExcel,
     }),

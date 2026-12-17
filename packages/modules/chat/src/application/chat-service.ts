@@ -9,6 +9,7 @@ import type {
   AnswerService,
   PreparedAnswer,
 } from "./answer-service.js";
+import type { PiAgentAnswer } from "./pi-agent.js";
 import type { ChatModelPort, ChatRepository } from "./ports.js";
 
 export const TITLE_MAX_LENGTH = 30;
@@ -18,6 +19,7 @@ export interface ChatServiceDeps {
   answers: AnswerService;
   model: ChatModelPort;
   agent: AgentAnswer;
+  piAgent?: PiAgentAnswer;
   excel: { tables: ExcelQueryPort; service: ExcelQaService };
 }
 
@@ -136,12 +138,20 @@ export class ChatService {
    */
   async *askStream(input: AskInput & { signal?: AbortSignal }): AsyncGenerator<ChatStreamEvent> {
     const started = await this.start(input);
-    if (started.mode === "excel" || started.mode === "forest_agent") {
-      // Excel and the agent are not incremental; one delta keeps the contract.
+    if (
+      started.mode === "excel" ||
+      started.mode === "forest_agent" ||
+      started.mode === "agent"
+    ) {
+      // Excel and both agent modes are not incremental; one delta keeps the contract.
       let result: AnswerResult;
       try {
-        result = (await this.compute(started, input.sheets)).answer;
+        result = (await this.compute(started, input.sheets, input.signal)).answer;
       } catch (error) {
+        if (input.signal?.aborted === true) {
+          await this.updateMessage(started, { content: "", status: "aborted" });
+          return;
+        }
         await this.fail(started, error);
         throw error;
       }
@@ -297,8 +307,8 @@ export class ChatService {
       subject: { type: input.subjectType, id: input.subjectId },
       question: input.question,
     };
-    if (mode === "excel" || mode === "forest_agent") {
-      const result = await this.runMode(mode, answerInput, input.sheets);
+    if (mode === "excel" || mode === "forest_agent" || mode === "agent") {
+      const result = await this.runMode(mode, answerInput, input.sheets, input.signal);
       yield { type: "delta", content: result.answer.content };
       yield { type: "references", references: result.answer.references };
       yield {
@@ -341,6 +351,7 @@ export class ChatService {
     mode: ChatMode,
     answerInput: StartedAsk["answerInput"],
     sheets: ExcelSheetRef[] | undefined,
+    signal?: AbortSignal,
   ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
     if (!isModeAvailable(mode)) {
       throw new AppError("not_implemented", 501, "capability_unavailable", {
@@ -380,6 +391,13 @@ export class ChatService {
     if (mode === "forest_agent") {
       return { answer: await this.deps.agent.run(answerInput) };
     }
+    if (mode === "agent") {
+      const piAgent = this.deps.piAgent;
+      if (piAgent === undefined) {
+        throw new AppError("not_implemented", 501, "agent_runtime_unavailable");
+      }
+      return { answer: await piAgent.run(answerInput, signal) };
+    }
     const prepared =
       mode === "direct"
         ? await this.deps.answers.prepareDirect(answerInput)
@@ -401,8 +419,9 @@ export class ChatService {
   private async compute(
     started: StartedAsk,
     sheets: ExcelSheetRef[] | undefined,
+    signal?: AbortSignal,
   ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
-    return this.runMode(started.mode, started.answerInput, sheets);
+    return this.runMode(started.mode, started.answerInput, sheets, signal);
   }
 
   private async prepareOrFail(started: StartedAsk): Promise<PreparedAnswer> {

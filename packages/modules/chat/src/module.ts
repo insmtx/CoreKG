@@ -2,6 +2,7 @@ import type { Db, ModuleDefinition } from "@corekg/framework";
 import type { ExcelQaService, ExcelQueryPort } from "@corekg/context";
 import { AgentAnswer, AnswerService } from "./application/answer-service.js";
 import { ChatService } from "./application/chat-service.js";
+import { PiAgentAnswer } from "./application/pi-agent.js";
 import type { ChatModelPort, ContextPort } from "./application/ports.js";
 import { PostgresChatRepository } from "./infrastructure/postgres-chat.repository.js";
 import {
@@ -42,6 +43,7 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
         repository,
         answers: new AnswerService({ context: contextPort, model }),
         agent: new AgentAnswer({ context: contextPort, model }),
+        piAgent: new PiAgentAnswer({ context: contextPort, model }),
         model,
         excel,
       });

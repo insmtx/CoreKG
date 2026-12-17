@@ -20,12 +20,14 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@corekg/context": "workspace:*",
     "@corekg/contracts": "workspace:*",
     "@corekg/framework": "workspace:*",
     "@corekg/shared": "workspace:*",
+    "@mariozechner/pi-agent-core": "0.73.1",
+    "@mariozechner/pi-ai": "0.73.1",
     "fastify": "^5.12.8",
-    "kysely": "^0.29.9",
-    "@corekg/context": "workspace:*"
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

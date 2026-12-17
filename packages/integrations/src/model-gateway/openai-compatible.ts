@@ -4,6 +4,10 @@ import type {
   ChatStreamChunk,
   ModelDriver,
   RankedDocument,
+  ToolCall,
+  ToolChatMessage,
+  ToolChatResult,
+  ToolSpec,
 } from "./types.js";
 
 export interface OpenAiCompatibleOptions {
@@ -29,6 +33,19 @@ interface ChatResponse {
 interface ChatStreamResponse {
   choices?: Array<{ delta?: { content?: string } }>;
   usage?: { completion_tokens?: number };
+}
+
+interface ChatToolsResponse {
+  choices?: Array<{
+    message?: {
+      content?: string | null;
+      tool_calls?: Array<{
+        id?: string;
+        function?: { name?: string; arguments?: unknown };
+      }>;
+    };
+  }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
 interface EmbeddingsResponse {
@@ -77,6 +94,60 @@ export class OpenAiCompatibleDriver implements ModelDriver {
     }
     return {
       content: choice.message?.content ?? "",
+      tokensIn: data.usage?.prompt_tokens ?? 0,
+      tokensOut: data.usage?.completion_tokens ?? 0,
+    };
+  }
+
+  async chatTools(input: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    messages: ToolChatMessage[];
+    tools: ToolSpec[];
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): Promise<ToolChatResult> {
+    const data = await this.post<ChatToolsResponse>(
+      input.baseUrl,
+      "/chat/completions",
+      input.apiKey,
+      {
+        model: input.model,
+        messages: input.messages.map(toolMessageBody),
+        tools: input.tools.map((tool) => ({
+          type: "function",
+          function: {
+            name: tool.name,
+            description: tool.description,
+            parameters: tool.parameters,
+          },
+        })),
+        tool_choice: "auto",
+        ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
+        ...(input.maxTokens === undefined ? {} : { max_tokens: input.maxTokens }),
+      },
+      input.signal,
+    );
+    const message = data.choices?.[0]?.message;
+    if (message === undefined) {
+      throw new ModelDriverError("model returned no choices", true);
+    }
+    const toolCalls: ToolCall[] = (message.tool_calls ?? []).map((call, index) => {
+      const name = call.function?.name;
+      if (typeof name !== "string" || name === "") {
+        throw new ModelDriverError("model returned a tool call without a name", true);
+      }
+      return {
+        id: call.id ?? `call_${index}`,
+        name,
+        arguments: parseToolArguments(call.function?.arguments),
+      };
+    });
+    return {
+      content: typeof message.content === "string" ? message.content : "",
+      toolCalls,
       tokensIn: data.usage?.prompt_tokens ?? 0,
       tokensOut: data.usage?.completion_tokens ?? 0,
     };
@@ -260,4 +331,45 @@ export class OpenAiCompatibleDriver implements ModelDriver {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function toolMessageBody(message: ToolChatMessage): Record<string, unknown> {
+  if (message.role === "tool") {
+    return {
+      role: "tool",
+      tool_call_id: message.toolCallId ?? "",
+      content: message.content,
+      ...(message.toolName === undefined ? {} : { name: message.toolName }),
+    };
+  }
+  if (message.role === "assistant" && message.toolCalls !== undefined && message.toolCalls.length > 0) {
+    return {
+      role: "assistant",
+      content: message.content === "" ? null : message.content,
+      tool_calls: message.toolCalls.map((call) => ({
+        id: call.id,
+        type: "function",
+        function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+      })),
+    };
+  }
+  return { role: message.role, content: message.content };
+}
+
+function parseToolArguments(raw: unknown): Record<string, unknown> {
+  if (raw === undefined || raw === null || raw === "") {
+    return {};
+  }
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new ModelDriverError("model returned invalid tool arguments", true);
+    }
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new ModelDriverError("model returned invalid tool arguments", true);
+  }
+  return parsed as Record<string, unknown>;
 }

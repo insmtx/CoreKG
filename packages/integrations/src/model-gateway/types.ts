@@ -14,6 +14,33 @@ export interface ChatStreamChunk {
   tokensOut: number | null;
 }
 
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolChatMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  toolCalls?: ToolCall[];
+  toolCallId?: string;
+  toolName?: string;
+}
+
+export interface ToolChatResult {
+  content: string;
+  toolCalls: ToolCall[];
+  tokensIn: number;
+  tokensOut: number;
+}
+
 export interface RankedDocument {
   index: number;
   score: number;
@@ -40,6 +67,17 @@ export interface ModelDriver {
     maxTokens?: number;
     signal?: AbortSignal;
   }): AsyncGenerator<ChatStreamChunk>;
+
+  chatTools?(input: {
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    messages: ToolChatMessage[];
+    tools: ToolSpec[];
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): Promise<ToolChatResult>;
 
   embed(input: {
     baseUrl: string;

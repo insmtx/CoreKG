@@ -153,6 +153,33 @@ export interface PromptMessage {
   content: string;
 }
 
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolChatMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  toolCalls?: ToolCall[];
+  toolCallId?: string;
+  toolName?: string;
+}
+
+export interface ToolChatResult {
+  content: string;
+  toolCalls: ToolCall[];
+  tokensIn: number;
+  tokensOut: number;
+}
+
 /** Structural slice of `@corekg/model-gateway`; the backend injects the real one. */
 export interface ChatModelPort {
   chat(input: {
@@ -171,6 +198,17 @@ export interface ChatModelPort {
     maxTokens?: number;
     signal?: AbortSignal;
   }): AsyncGenerator<{ delta: string; tokensOut: number | null }>;
+
+  chatTools?(input: {
+    orgId: Id;
+    scene: "qa";
+    systemPrompt: string;
+    messages: ToolChatMessage[];
+    tools: ToolSpec[];
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): Promise<ToolChatResult>;
 }
 
 /** Structural slice of `@corekg/context`; keeps chat off the Excel surface. */

@@ -11,6 +11,7 @@ minimumReleaseAgeExclude:
   - '@opentelemetry/instrumentation-pg@0.79.1'
 
 allowBuilds:
+  '@google/genai': false
   '@parcel/watcher': false
   '@swc/core': true
   canvas: false

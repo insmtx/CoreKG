@@ -43,9 +43,19 @@ export type {
   AnswerResult,
   PreparedAnswer,
 } from "./application/answer-service.js";
+export { PiAgentAnswer } from "./application/pi-agent.js";
+export type { PiAgentDeps } from "./application/pi-agent.js";
 export { buildSystemPrompt } from "./application/prompt.js";
 export { isModeAvailable } from "./domain/mode.js";
-export type { ChatModelPort, ContextPort, PromptMessage } from "./application/ports.js";
+export type {
+  ChatModelPort,
+  ContextPort,
+  PromptMessage,
+  ToolCall,
+  ToolChatMessage,
+  ToolChatResult,
+  ToolSpec,
+} from "./application/ports.js";
 export { createChatModule } from "./module.js";
 export type { ChatModuleDeps } from "./module.js";
 export { registerChatRoutes } from "./interfaces/chat.routes.js";

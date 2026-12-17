@@ -10,6 +10,10 @@ export type {
   ChatResult,
   ModelDriver,
   RankedDocument,
+  ToolCall,
+  ToolChatMessage,
+  ToolChatResult,
+  ToolSpec,
 } from "./model-gateway/types.js";
 export { createGithubOAuthProvider } from "./oauth/github.js";
 export { createWechatOAuthProvider } from "./oauth/wechat.js";

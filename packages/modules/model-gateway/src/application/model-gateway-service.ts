@@ -16,6 +16,9 @@ import type {
   ModelRepository,
   RankedDocument,
   SecretCipher,
+  ToolChatMessage,
+  ToolChatResult,
+  ToolSpec,
 } from "./ports.js";
 import type { UsageService } from "./usage-service.js";
 
@@ -36,6 +39,17 @@ export interface ChatRequest {
   messages: ChatMessage[];
   temperature?: number;
   maxTokens?: number;
+}
+
+export interface ToolChatRequest {
+  orgId: Id;
+  scene: ModelScene;
+  systemPrompt: string;
+  messages: ToolChatMessage[];
+  tools: ToolSpec[];
+  temperature?: number;
+  maxTokens?: number;
+  signal?: AbortSignal;
 }
 
 export interface EmbedRequest {
@@ -85,6 +99,13 @@ export class ModelGatewayService {
     const profile = await this.primaryOf(request.orgId, request.scene);
     await this.assertWithinQuota(request.orgId, request.scene);
     yield* this.streamWith(profile, request, false);
+  }
+
+  /** Tool-calling chat used by agent loops; same profile, quota and fallback rules as `chat`. */
+  async chatTools(request: ToolChatRequest): Promise<ToolChatResult> {
+    const profile = await this.primaryOf(request.orgId, request.scene);
+    await this.assertWithinQuota(request.orgId, request.scene);
+    return this.chatToolsWith(profile, request, false);
   }
 
   /** Public lookup for callers that own the surrounding workflow (indexing, retrieval). */
@@ -291,6 +312,44 @@ export class ModelGatewayService {
     }
   }
 
+  private async chatToolsWith(
+    profile: ModelProfile,
+    request: ToolChatRequest,
+    fallback: boolean,
+  ): Promise<ToolChatResult> {
+    const started = Date.now();
+    try {
+      const result = await this.callChatTools(profile, request);
+      await this.options.usage.recordCall(profile, {
+        tokensIn: result.tokensIn,
+        tokensOut: result.tokensOut,
+        latencyMs: Date.now() - started,
+        status: "succeeded",
+        fallback,
+      });
+      return result;
+    } catch (error) {
+      await this.options.usage.recordCall(profile, {
+        tokensIn: 0,
+        tokensOut: 0,
+        latencyMs: Date.now() - started,
+        status: "failed",
+        fallback,
+        error: messageOf(error),
+      });
+      if (!fallback && profile.fallbackProfileId !== null) {
+        const next = await this.options.repository.getProfileById(
+          request.orgId,
+          profile.fallbackProfileId,
+        );
+        if (next !== undefined && next.status === "active") {
+          return this.chatToolsWith(next, request, true);
+        }
+      }
+      throw toModelError(error);
+    }
+  }
+
   private async *streamWith(
     profile: ModelProfile,
     request: ChatRequest & { signal?: AbortSignal },
@@ -373,6 +432,31 @@ export class ModelGatewayService {
       messages: input.messages,
       ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
       ...(input.maxTokens === undefined ? {} : { maxTokens: input.maxTokens }),
+    });
+  }
+
+  private async callChatTools(
+    profile: ModelProfile,
+    request: ToolChatRequest,
+  ): Promise<ToolChatResult> {
+    const driver = this.options.driver;
+    const chatTools = driver.chatTools;
+    if (chatTools === undefined) {
+      throw new AppError("model_tool_calling_unavailable", 501, "model_tool_calling_not_configured");
+    }
+    const { baseUrl, apiKey } = await this.connectionOf(profile);
+    return chatTools.call(driver, {
+      baseUrl,
+      apiKey,
+      model: profile.model,
+      messages: [
+        { role: "system", content: request.systemPrompt },
+        ...request.messages.map((message) => ({ ...message })),
+      ],
+      tools: request.tools,
+      ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
+      ...(request.maxTokens === undefined ? {} : { maxTokens: request.maxTokens }),
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
   }
 
