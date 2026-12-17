@@ -27,7 +27,15 @@ export { GraphService } from "./application/graph-service.js";
 export type { CreateGraphInput } from "./application/graph-service.js";
 export { GraphOntologyService } from "./application/graph-ontology-service.js";
 export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
-export { GraphQueryService } from "./application/graph-query-service.js";export type {
+export { GraphQueryService } from "./application/graph-query-service.js";
+export { GraphChatReader } from "./application/graph-chat-reader.js";
+export type {
+  GraphChatBundle,
+  GraphChatEvidence,
+  GraphChatNode,
+  GraphChatReaderInput,
+  GraphChatRelation,
+} from "./application/graph-chat-reader.js";export type {
   GraphDirection,
   GraphEvidenceView,
   GraphNodeDetail,
@@ -97,6 +105,7 @@ export type {
   VocabularyRelation,
 } from "./infrastructure/graph-directory.js";
 export { createGraphPublicationWriter } from "./infrastructure/graph-publication.writer.js";
+export { createGraphChatReader } from "./infrastructure/graph-chat.reader.js";
 export type {
   PublishCandidateInput,
   PublishOutcome,

@@ -37,6 +37,8 @@ export type {
   CreateSessionInput,
 } from "./application/chat-service.js";
 export { AgentAnswer, AnswerService } from "./application/answer-service.js";
+export { GraphAnswer } from "./application/graph-answer.js";
+export type { GraphAnswerDeps } from "./application/graph-answer.js";
 export type {
   AnswerDeps,
   AnswerInput,
@@ -75,6 +77,11 @@ export type {
   AgentWebToolsPort,
   ChatModelPort,
   ContextPort,
+  GraphChatBundle,
+  GraphChatEvidence,
+  GraphChatNode,
+  GraphChatPort,
+  GraphChatRelation,
   PromptMessage,
   ToolCall,
   ToolChatMessage,

@@ -277,3 +277,44 @@ export interface ContextPort {
     }>;
   }>;
 }
+
+/** Structural slice of the semantic graph query port; keeps chat off semantic internals. */
+export interface GraphChatNode {
+  publicId: string;
+  name: string;
+  className: string;
+  properties: Record<string, unknown>;
+}
+
+export interface GraphChatRelation {
+  publicId: string;
+  type: string;
+  subjectPublicId: string;
+  objectPublicId: string;
+  subjectName: string;
+  objectName: string;
+}
+
+export interface GraphChatEvidence {
+  publicId: string;
+  content: string;
+  page: number | null;
+  targetType: "entity" | "relation";
+}
+
+export interface GraphChatBundle {
+  graphPublicId: string;
+  graphName: string;
+  nodes: GraphChatNode[];
+  relations: GraphChatRelation[];
+  evidence: GraphChatEvidence[];
+}
+
+export interface GraphChatPort {
+  collect(input: {
+    orgId: Id;
+    namespaceIds: Id[];
+    subject: { type: "user" | "api_key"; id: Id };
+    question: string;
+  }): Promise<GraphChatBundle[]>;
+}

@@ -7,6 +7,7 @@ import {
 } from "../src/plugins/chat-plugins.js";
 import { FakeChatModel } from "./support/fake-model.js";
 import { serviceWith } from "./support/chat-fixture.js";
+import { graphWith } from "./support/fake-graph.js";
 
 function mutableGate(disabled: string[] = []) {
   const keys = new Set(disabled);
@@ -68,9 +69,14 @@ describe("chat mode plugin gating", () => {
     });
   });
 
-  it("blocks an existing graph session before writing messages, then keeps 501 when enabled", async () => {
+  it("blocks an existing graph session before writing messages, then answers when enabled", async () => {
     const control = mutableGate();
-    const { service, repository } = serviceWith(new FakeChatModel(), undefined, control.gate);
+    const { service, repository } = serviceWith(
+      new FakeChatModel({ reply: "14 天[1]" }),
+      undefined,
+      control.gate,
+      graphWith(),
+    );
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
@@ -89,9 +95,14 @@ describe("chat mode plugin gating", () => {
     expect(repository.messages).toHaveLength(0);
 
     control.enable(10, "semantic.graph");
-    await expect(
-      service.ask({ orgId: 1, userId: 2, sessionId: session.id, question: "hi" }),
-    ).rejects.toMatchObject({ status: 501 });
+    const { answer } = await service.ask({
+      orgId: 1,
+      userId: 2,
+      sessionId: session.id,
+      question: "hi",
+    });
+    expect(answer.status).toBe("completed");
+    expect(answer.references.map((reference) => reference.refPublicId)).toContain("ev1");
   });
 
   it("blocks forest_agent when chat.forest_agent is disabled and allows it when enabled", async () => {

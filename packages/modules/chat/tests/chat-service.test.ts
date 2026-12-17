@@ -136,7 +136,7 @@ describe("chat service", () => {
     expect(messages[1]!.content).toBe("");
   });
 
-  it("answers 501 for modes that are not implemented yet", async () => {
+  it("reports graph_query_unavailable when the graph port is not configured", async () => {
     const { service } = serviceOf();
     const session = await service.createSession({
       orgId: 1,
@@ -146,6 +146,6 @@ describe("chat service", () => {
     });
     await expect(
       service.ask({ orgId: 1, userId: 2, sessionId: session.id, question: "hi" }),
-    ).rejects.toMatchObject({ status: 501 });
+    ).rejects.toMatchObject({ status: 501, message: "graph_query_unavailable" });
   });
 });

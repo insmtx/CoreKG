@@ -19,6 +19,7 @@ import type {
   AgentWebToolsPort,
   ChatModelPort,
   ContextPort,
+  GraphChatPort,
 } from "./application/ports.js";
 import { PostgresChatRepository } from "./infrastructure/postgres-chat.repository.js";
 import {
@@ -44,6 +45,8 @@ export interface ChatModuleDeps {
   spaces: Resolvable<NamespaceDirectoryLike>;
   authorizer: Resolvable<AuthorizerLike>;
   excel: Resolvable<{ tables: ExcelQueryPort; service: ExcelQaService }>;
+  /** Graph query capability for graph mode. */
+  graph?: Resolvable<GraphChatPort>;
   /** Namespace plugin gate for non-baseline chat modes; defaults to allow-all. */
   gate?: Resolvable<NamespacePluginGate>;
   /** Optional web tool extensions; gated per namespace by the plugin manifest. */
@@ -65,6 +68,7 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
       const contextPort = resolve(deps.context, db);
       const model = resolve(deps.gateway, db);
       const excel = resolve(deps.excel, db);
+      const graph = deps.graph === undefined ? undefined : resolve(deps.graph, db);
       const audit: AgentToolAudit = async (event) => {
         context.logger.info(
           {
@@ -124,6 +128,7 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
         piAgent,
         model,
         excel,
+        ...(graph === undefined ? {} : { graph }),
         gate:
           deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db),
       });
