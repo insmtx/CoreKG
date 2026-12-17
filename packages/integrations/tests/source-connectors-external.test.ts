@@ -296,9 +296,12 @@ describe("google drive connector", () => {
 describe("gmail connector", () => {
   const config = { token_ref: "SOURCE_GMAIL_TEST_TOKEN", query: "is:unread" };
 
-  it("pages message ids and resolves headers plus decoded body on fetch", async () => {
+  it("pages message ids, returns the profile historyId cursor and resolves headers plus body on fetch", async () => {
     process.env.SOURCE_GMAIL_TEST_TOKEN = "gmail-access-token";
     const { transport, calls } = transportOf((url) => {
+      if (url.pathname.endsWith("/profile")) {
+        return json({ emailAddress: "bot@example.test", historyId: "500" });
+      }
       if (url.pathname.endsWith("/messages") && url.searchParams.get("pageToken") === null) {
         return json({
           messages: [
@@ -337,10 +340,11 @@ describe("gmail connector", () => {
     const first = await connector.list({ sourceId: 1, config, cursor: null, limit: 2 });
     expect(first.items.map((item) => item.externalId)).toEqual(["m1", "m2"]);
     expect(first.exhausted).toBe(false);
-    expect(first.nextCursor).toEqual({ pageToken: "page-2" });
-    expect(calls[0]!.url.pathname).toBe("/gmail/v1/users/me/messages");
-    expect(calls[0]!.url.searchParams.get("q")).toBe("is:unread");
-    expect(calls[0]!.headers.get("authorization")).toBe("Bearer gmail-access-token");
+    expect(first.nextCursor).toEqual({ pageToken: "page-2", historyId: "500" });
+    expect(calls[0]!.url.pathname).toBe("/gmail/v1/users/me/profile");
+    expect(calls[1]!.url.pathname).toBe("/gmail/v1/users/me/messages");
+    expect(calls[1]!.url.searchParams.get("q")).toBe("is:unread");
+    expect(calls[1]!.headers.get("authorization")).toBe("Bearer gmail-access-token");
 
     const second = await connector.list({
       sourceId: 1,
@@ -350,7 +354,8 @@ describe("gmail connector", () => {
     });
     expect(second.items.map((item) => item.externalId)).toEqual(["m3"]);
     expect(second.exhausted).toBe(true);
-    expect(second.nextCursor).toBeNull();
+    expect(second.nextCursor).toEqual({ historyId: "500" });
+    expect(calls).toHaveLength(3);
 
     const fetched = await connector.fetch(first.items[0]!);
     expect(fetched.mime).toBe("text/plain");
@@ -359,6 +364,172 @@ describe("gmail connector", () => {
     expect(text).toContain("Subject: Hello");
     expect(text).toContain("From: a@example.test");
     expect(text).toContain("Mail body");
+  });
+
+  it("incrementally lists added, updated and deleted/trashed messages from history", async () => {
+    process.env.SOURCE_GMAIL_TEST_TOKEN = "gmail-access-token";
+    const { transport, calls } = transportOf((url) => {
+      if (url.pathname.endsWith("/history")) {
+        return json({
+          history: [
+            {
+              id: "501",
+              messagesAdded: [
+                { message: { id: "m-new", threadId: "t-new", labelIds: ["INBOX"] } },
+                { message: { id: "m-updated", threadId: "t-updated", labelIds: ["INBOX"] } },
+                { message: { id: "m-trashed", threadId: "t-trashed", labelIds: ["TRASH"] } },
+              ],
+              labelsAdded: [
+                { message: { id: "m-labelled-trash", threadId: "t-trash" }, labelIds: ["TRASH"] },
+              ],
+              messagesDeleted: [{ message: { id: "m-deleted", threadId: "t-deleted" } }],
+            },
+          ],
+          historyId: "600",
+        });
+      }
+      return json({}, 404);
+    });
+    const connector = createGmailSourceConnector(transport);
+    const page = await connector.list({
+      sourceId: 1,
+      config,
+      cursor: { historyId: "500" },
+      limit: 10,
+    });
+    expect(page.items).toContainEqual({ externalId: "m-deleted", deleted: true });
+    expect(page.items).toContainEqual({ externalId: "m-trashed", deleted: true });
+    expect(page.items).toContainEqual({ externalId: "m-labelled-trash", deleted: true });
+    const updated = page.items.find((item) => item.externalId === "m-updated");
+    expect(updated?.deleted).toBeUndefined();
+    expect(updated?.detail).toMatchObject({
+      kind: "gmail_message",
+      authRef: "SOURCE_GMAIL_TEST_TOKEN",
+    });
+    expect(page.items.find((item) => item.externalId === "m-new")?.detail).toBeDefined();
+    expect(page.exhausted).toBe(true);
+    expect(page.nextCursor).toEqual({ historyId: "600" });
+    expect(calls[0]!.url.pathname).toBe("/gmail/v1/users/me/history");
+    expect(calls[0]!.url.searchParams.get("startHistoryId")).toBe("500");
+    expect(calls[0]!.url.searchParams.get("maxResults")).toBe("10");
+    expect(calls[0]!.headers.get("authorization")).toBe("Bearer gmail-access-token");
+  });
+
+  it("pages history results and carries the latest historyId", async () => {
+    process.env.SOURCE_GMAIL_TEST_TOKEN = "gmail-access-token";
+    const { transport, calls } = transportOf((url) => {
+      if (url.pathname.endsWith("/history") && url.searchParams.get("pageToken") === null) {
+        return json({
+          history: [
+            {
+              id: "510",
+              messagesAdded: [{ message: { id: "m1", threadId: "t1" } }],
+            },
+          ],
+          nextPageToken: "history-page-2",
+          historyId: "610",
+        });
+      }
+      if (
+        url.pathname.endsWith("/history") &&
+        url.searchParams.get("pageToken") === "history-page-2"
+      ) {
+        return json({
+          history: [
+            {
+              id: "511",
+              messagesAdded: [{ message: { id: "m2", threadId: "t2" } }],
+            },
+          ],
+        });
+      }
+      return json({}, 404);
+    });
+    const connector = createGmailSourceConnector(transport);
+    const first = await connector.list({
+      sourceId: 1,
+      config,
+      cursor: { historyId: "500" },
+      limit: 1,
+    });
+    expect(first.items.map((item) => item.externalId)).toEqual(["m1"]);
+    expect(first.exhausted).toBe(false);
+    expect(first.nextCursor).toEqual({
+      startHistoryId: "500",
+      pageToken: "history-page-2",
+      historyId: "610",
+    });
+
+    const second = await connector.list({
+      sourceId: 1,
+      config,
+      cursor: first.nextCursor,
+      limit: 1,
+    });
+    expect(second.items.map((item) => item.externalId)).toEqual(["m2"]);
+    expect(second.exhausted).toBe(true);
+    expect(second.nextCursor).toEqual({ historyId: "610" });
+    expect(calls[1]!.url.searchParams.get("startHistoryId")).toBe("500");
+    expect(calls[1]!.url.searchParams.get("pageToken")).toBe("history-page-2");
+  });
+
+  it("falls back to profile historyId when history omits it", async () => {
+    process.env.SOURCE_GMAIL_TEST_TOKEN = "gmail-access-token";
+    const { transport, calls } = transportOf((url) => {
+      if (url.pathname.endsWith("/history")) {
+        return json({ history: [] });
+      }
+      if (url.pathname.endsWith("/profile")) {
+        return json({ historyId: "700" });
+      }
+      return json({}, 404);
+    });
+    const connector = createGmailSourceConnector(transport);
+    const page = await connector.list({
+      sourceId: 1,
+      config,
+      cursor: { historyId: "650" },
+      limit: 10,
+    });
+    expect(page.items).toEqual([]);
+    expect(page.exhausted).toBe(true);
+    expect(page.nextCursor).toEqual({ historyId: "700" });
+    expect(calls.map((call) => call.url.pathname)).toEqual([
+      "/gmail/v1/users/me/history",
+      "/gmail/v1/users/me/profile",
+    ]);
+  });
+
+  it("falls back to a full sync with a fresh cursor when historyId has expired", async () => {
+    process.env.SOURCE_GMAIL_TEST_TOKEN = "gmail-access-token";
+    const { transport, calls } = transportOf((url) => {
+      if (url.pathname.endsWith("/history")) {
+        return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
+      }
+      if (url.pathname.endsWith("/profile")) {
+        return json({ historyId: "900" });
+      }
+      if (url.pathname.endsWith("/messages")) {
+        return json({ messages: [{ id: "m1", threadId: "t1" }] });
+      }
+      return json({}, 404);
+    });
+    const connector = createGmailSourceConnector(transport);
+    const page = await connector.list({
+      sourceId: 1,
+      config,
+      cursor: { historyId: "old-expired" },
+      limit: 10,
+    });
+    expect(page.items.map((item) => item.externalId)).toEqual(["m1"]);
+    expect(page.exhausted).toBe(true);
+    expect(page.nextCursor).toEqual({ historyId: "900" });
+    expect(calls.map((call) => call.url.pathname)).toEqual([
+      "/gmail/v1/users/me/history",
+      "/gmail/v1/users/me/profile",
+      "/gmail/v1/users/me/messages",
+    ]);
+    expect(calls[0]!.url.searchParams.get("startHistoryId")).toBe("old-expired");
   });
 
   it("rejects non-SOURCE refs, missing secrets and upstream errors", async () => {

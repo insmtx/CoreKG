@@ -32,6 +32,8 @@ export interface SourceItem {
   revision?: string;
   content?: string;
   url?: string;
+  /** Marks an item removed at the source; sync soft-deletes its document. */
+  deleted?: boolean;
   /** Set by list-time connectors that resolve the body through a detail call. */
   detail?: SourceItemDetail;
 }
