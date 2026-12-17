@@ -10,7 +10,9 @@ import {
   listDatabaseConnections,
   listDatabaseRows,
   queryDatabase,
+  testDatabaseDraft,
 } from '../src/api/v3/domains/database'
+import { resultCsv } from '../src/v3/pages/namespace/database/SqlWorkspace'
 import { DatabaseConnectionsPage } from '../src/v3/pages/namespace/DatabaseConnectionsPage'
 import { useNamespaceStore } from '../src/v3/namespace/store'
 import { useNamespacePluginsStore } from '../src/v3/namespace/plugins'
@@ -63,8 +65,30 @@ const CONNECTION = {
   schema_name: 'public',
   allowed_tables: [{ name: 'orders', primary_key: 'id', columns: ['id', 'name'] }],
   status: 'active' as const,
+  last_test_ok: true,
+  last_tested_at: '2026-12-15T00:00:00.000Z',
   created_at: '2026-12-15T00:00:00.000Z',
   updated_at: '2026-12-15T00:00:00.000Z',
+}
+
+const HISTORY_RECORD = {
+  id: 'rec1',
+  connection_id: 'conn1',
+  principal_kind: 'user' as const,
+  principal_id: '42',
+  action: 'query' as const,
+  sql: 'select id from orders where id = $1',
+  sql_complete: false,
+  parameterized: true,
+  sql_sha256: 'a'.repeat(64),
+  success: false,
+  error_code: 'permission_denied',
+  row_count: 1,
+  affected_rows: null,
+  elapsed_ms: 5,
+  truncated: false,
+  has_result: true,
+  created_at: '2026-12-15T00:00:00.000Z',
 }
 
 function databasePlugin(enabled: boolean): NamespacePluginResponse {
@@ -76,7 +100,7 @@ function databasePlugin(enabled: boolean): NamespacePluginResponse {
     enabled,
     default_enabled: true,
     config: {},
-    config_schema: { type: "object", properties: {}, additionalProperties: false },
+    config_schema: { type: 'object', properties: {}, additionalProperties: false },
     resource_types: [],
     ui: { entry: 'database' },
   }
@@ -84,6 +108,7 @@ function databasePlugin(enabled: boolean): NamespacePluginResponse {
 
 function connectionRoutes(overrides: RouteStub[] = []): RouteStub[] {
   return [
+    ...overrides,
     {
       method: 'GET',
       match: (url) => url === '/v3/namespaces/ns1/plugins',
@@ -97,8 +122,14 @@ function connectionRoutes(overrides: RouteStub[] = []): RouteStub[] {
     {
       method: 'GET',
       match: (url) => url === '/v3/namespaces/ns1/database/connections/conn1/tables',
+      body: { items: [{ name: 'orders' }], truncated: true, offset: 0 },
+    },
+    {
+      method: 'GET',
+      match: (url) =>
+        url === '/v3/namespaces/ns1/database/connections/conn1/tables/orders/columns',
       body: {
-        items: [{ name: 'orders', primary_key: 'id', columns: ['id', 'name'] }],
+        items: [{ name: 'id', data_type: 'integer', nullable: false, primary_key: true }],
       },
     },
     {
@@ -107,6 +138,18 @@ function connectionRoutes(overrides: RouteStub[] = []): RouteStub[] {
         url ===
         '/v3/namespaces/ns1/database/connections/conn1/tables/orders/rows?offset=0&limit=50',
       body: { columns: ['id', 'name'], rows: [['1', '订单甲']], offset: 0, limit: 50 },
+    },
+    {
+      method: 'GET',
+      match: (url) =>
+        url === '/v3/namespaces/ns1/database/connections/conn1/history?limit=100',
+      body: { items: [HISTORY_RECORD] },
+    },
+    {
+      method: 'GET',
+      match: (url) =>
+        url === '/v3/namespaces/ns1/database/connections/conn1/saved-queries',
+      body: { items: [] },
     },
     {
       method: 'POST',
@@ -119,7 +162,6 @@ function connectionRoutes(overrides: RouteStub[] = []): RouteStub[] {
         elapsed_ms: 2,
       },
     },
-    ...overrides,
   ]
 }
 
@@ -228,12 +270,14 @@ async function click(element: Element) {
   await flush()
 }
 
-function setNativeValue(element: HTMLTextAreaElement, value: string) {
-  const setValue = Object.getOwnPropertyDescriptor(
-    HTMLTextAreaElement.prototype,
-    'value',
-  )?.set
+function setNativeTextValue(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const prototype =
+    element instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype
+  const setValue = Object.getOwnPropertyDescriptor(prototype, 'value')?.set
   setValue?.call(element, value)
+  element.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
 beforeEach(() => {
@@ -283,6 +327,18 @@ describe('database connections API', () => {
         body: { columns: [], rows: [], truncated: false, row_count: 0, elapsed_ms: 0 },
       },
       {
+        method: 'POST',
+        match: (url) => url === '/v3/namespaces/ns1/database/connections/test',
+        body: {
+          connection_status: 'valid',
+          failure_reason: '',
+          version: '16',
+          table_count: 1,
+          tables_truncated: false,
+          elapsed_ms: 3,
+        },
+      },
+      {
         method: 'DELETE',
         match: (url) => url === '/v3/namespaces/ns1/database/connections/c%201',
         status: 204,
@@ -299,9 +355,16 @@ describe('database connections API', () => {
     })
     await listDatabaseRows('ns1', 'c 1', 'orders 1', 0, 50)
     await queryDatabase('ns1', 'conn1', { sql: 'select 1' })
+    await testDatabaseDraft('ns1', {
+      driver: 'sqlite',
+      dsn_ref: 'SOURCE_SQLITE',
+      allowed_tables: [],
+    })
     expect(await deleteDatabaseConnection('ns1', 'c 1')).toBeUndefined()
 
-    const create = calls.find((call) => call.init.method === 'POST' && call.url.endsWith('/connections'))
+    const create = calls.find(
+      (call) => call.init.method === 'POST' && call.url.endsWith('/connections'),
+    )
     expect(JSON.parse(String(create?.init.body))).toEqual({
       name: 'erp',
       driver: 'postgres',
@@ -313,6 +376,14 @@ describe('database connections API', () => {
       (call) => call.init.method === 'POST' && call.url.endsWith('/query'),
     )
     expect(JSON.parse(String(query?.init.body))).toEqual({ sql: 'select 1' })
+    const draft = calls.find(
+      (call) => call.init.method === 'POST' && call.url.endsWith('/connections/test'),
+    )
+    expect(JSON.parse(String(draft?.init.body))).toEqual({
+      driver: 'sqlite',
+      dsn_ref: 'SOURCE_SQLITE',
+      allowed_tables: [],
+    })
     const del = calls.find((call) => call.init.method === 'DELETE')
     expect(del?.url).toBe('/v3/namespaces/ns1/database/connections/c%201')
   })
@@ -326,6 +397,7 @@ describe('namespace database page UI', () => {
     const container = await renderPage()
     expect(container.textContent).toContain('erp')
     expect(container.textContent).toContain('SOURCE_ERP')
+    expect(container.textContent).toContain('成功')
     expect(container.textContent).toContain(
       '只读 SQL 不是数据库权限边界，生产连接必须使用只读数据库账号。',
     )
@@ -336,7 +408,7 @@ describe('namespace database page UI', () => {
     await click(browse!)
     expect(container.textContent).toContain('orders')
 
-    const viewRows = findButton(container, '查看')
+    const viewRows = findButton(container, '查看列与数据')
     expect(viewRows).toBeDefined()
     await click(viewRows!)
     expect(container.textContent).toContain('订单甲')
@@ -346,8 +418,7 @@ describe('namespace database page UI', () => {
     )
     expect(sqlInput).not.toBeNull()
     await act(() => {
-      setNativeValue(sqlInput!, 'select id from orders')
-      sqlInput!.dispatchEvent(new Event('input', { bubbles: true }))
+      setNativeTextValue(sqlInput!, 'select id from orders')
     })
     await flush()
     await click(findButton(container, '执行查询')!)
@@ -373,11 +444,7 @@ describe('namespace database page UI', () => {
     const container = await renderPage()
     expect(container.textContent).toContain('erp')
     expect(container.textContent).toContain('SOURCE_ERP')
-    expect(
-      Array.from(container.querySelectorAll('button')).some((button) =>
-        button.textContent?.includes('新建连接'),
-      ),
-    ).toBe(false)
+    expect(findButton(container, '新建连接')).toBeUndefined()
     expect(findButton(container, '测试')).toBeUndefined()
     expect(findButton(container, '删除')).toBeUndefined()
   })
@@ -390,6 +457,285 @@ describe('namespace database page UI', () => {
     expect(container.textContent).toContain('erp')
     expect(findButton(container, '新建连接')).toBeUndefined()
     expect(findButton(container, '编辑')).toBeUndefined()
+  })
+
+  it('shows all four drivers and tests unsaved drafts through the draft API', async () => {
+    setupNamespace(true)
+    const calls = stubFetch(
+      connectionRoutes([
+        {
+          method: 'POST',
+          match: (url) => url === '/v3/namespaces/ns1/database/connections/test',
+          body: {
+            connection_status: 'valid',
+            failure_reason: '',
+            version: '16',
+            table_count: 1,
+            tables_truncated: false,
+            elapsed_ms: 4,
+          },
+        },
+      ]),
+    )
+
+    const container = await renderPage()
+    await click(findButton(container, '新建连接')!)
+
+    const modal = document.querySelector('.ant-modal') as HTMLElement | null
+    expect(modal).not.toBeNull()
+    const select = modal!.querySelector('.ant-select-selector')
+    expect(select).not.toBeNull()
+    await act(() => {
+      select!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    })
+    await flush()
+    const options = Array.from(
+      document.querySelectorAll('.ant-select-item-option-content'),
+    ).map((node) => node.textContent)
+    expect(options).toEqual(expect.arrayContaining(['PostgreSQL', 'MySQL', 'MariaDB', 'SQLite']))
+
+    const dsnInput = modal!.querySelector<HTMLInputElement>('input[aria-label="DSN 引用"]')
+    expect(dsnInput).not.toBeNull()
+    await act(() => {
+      setNativeTextValue(dsnInput!, 'SOURCE_DRAFT')
+    })
+    await flush()
+    const testButton = Array.from(modal!.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('测试连接'),
+    )
+    expect(testButton).toBeDefined()
+    await click(testButton!)
+    expect(document.body.textContent).toContain('连接测试通过')
+    const draft = calls.find(
+      (call) => call.init.method === 'POST' && call.url.endsWith('/connections/test'),
+    )
+    expect(draft).toBeDefined()
+    expect(JSON.parse(String(draft?.init.body))).toMatchObject({
+      driver: 'postgres',
+      dsn_ref: 'SOURCE_DRAFT',
+      allowed_tables: [],
+    })
+  })
+
+  it('shows an empty table whitelist as whole schema', async () => {
+    setupNamespace(true)
+    const emptyWhitelist = { ...CONNECTION, allowed_tables: [] }
+    stubFetch(
+      connectionRoutes().map((route) =>
+        route.match('/v3/namespaces/ns1/database/connections')
+          ? { ...route, body: { items: [emptyWhitelist] } }
+          : route,
+      ),
+    )
+
+    const container = await renderPage()
+    expect(container.textContent).toContain('整 Schema（不限制）')
+  })
+
+  it('searches and paginates schema tables', async () => {
+    setupNamespace(true)
+    const calls = stubFetch(
+      connectionRoutes([
+        {
+          method: 'GET',
+          match: (url) =>
+            url ===
+            '/v3/namespaces/ns1/database/connections/conn1/tables?search=ord',
+          body: { items: [{ name: 'orders' }], truncated: true, offset: 0 },
+        },
+        {
+          method: 'GET',
+          match: (url) =>
+            url === '/v3/namespaces/ns1/database/connections/conn1/tables?offset=200',
+          body: { items: [{ name: 'items' }], truncated: false, offset: 200 },
+        },
+      ]),
+    )
+
+    const container = await renderPage()
+    await click(findButton(container, '浏览')!)
+    const searchInput = container.querySelector<HTMLInputElement>('input[aria-label="搜索表"]')
+    expect(searchInput).not.toBeNull()
+    await act(() => {
+      setNativeTextValue(searchInput!, 'ord')
+    })
+    await flush()
+    await click(container.querySelector('button.ant-input-search-button')!)
+    expect(
+      calls.some((call) =>
+        call.url.endsWith('/connections/conn1/tables?search=ord'),
+      ),
+    ).toBe(true)
+
+    // 清除搜索后翻页（默认第一页无搜索）
+    await act(() => {
+      setNativeTextValue(searchInput!, '')
+    })
+    await flush()
+    await click(container.querySelector('button.ant-input-search-button')!)
+    await click(findButton(container, '下一页')!)
+    expect(
+      calls.some((call) => call.url.endsWith('/connections/conn1/tables?offset=200')),
+    ).toBe(true)
+    expect(container.textContent).toContain('items')
+  })
+
+  it('submits parameters, gates write execution, distinguishes null from empty and exports CSV', async () => {
+    setupNamespace(true)
+    const calls = stubFetch(
+      connectionRoutes([
+        {
+          method: 'POST',
+          match: (url) => url === '/v3/namespaces/ns1/database/connections/conn1/query',
+          body: {
+            columns: ['id', 'missing', 'blank'],
+            rows: [['1', null, '']],
+            truncated: false,
+            row_count: 1,
+            elapsed_ms: 2,
+          },
+        },
+      ]),
+    )
+
+    const container = await renderPage()
+    await click(findButton(container, '浏览')!)
+    const sqlInput = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="只读 SQL 查询"]',
+    )!
+    await act(() => {
+      setNativeTextValue(sqlInput, 'select id, missing, blank from orders where id = $1')
+    })
+    const paramsInput = container.querySelector<HTMLInputElement>(
+      'input[aria-label="SQL 参数（JSON 数组）"]',
+    )!
+    await act(() => {
+      setNativeTextValue(paramsInput, '[1, "abc"]')
+    })
+    await flush()
+    await click(findButton(container, '执行查询')!)
+
+    const query = calls.find(
+      (call) => call.init.method === 'POST' && call.url.endsWith('/query'),
+    )
+    expect(JSON.parse(String(query?.init.body))).toEqual({
+      sql: 'select id, missing, blank from orders where id = $1',
+      params: [1, 'abc'],
+    })
+    expect(container.textContent).toContain('NULL')
+    expect(container.textContent).toContain('""')
+    expect(findButton(container, '导出 CSV')).toBeDefined()
+    expect(findButton(container, '执行写入')).toBeDefined()
+
+    const csv = resultCsv(['id', 'name'], [['1', null], ['2', 'a,"b"']])
+    expect(csv).toBe('id,name\n1,\n2,"a,""b"""')
+  })
+
+  it('hides write execution for non-admin members', async () => {
+    setupNamespace(false)
+    stubFetch(connectionRoutes())
+
+    const container = await renderPage()
+    await click(findButton(container, '浏览')!)
+    expect(findButton(container, '执行查询')).toBeDefined()
+    expect(findButton(container, '执行写入')).toBeUndefined()
+  })
+
+  it('shows history tags, opens result snapshots and manages saved queries', async () => {
+    setupNamespace(true)
+    const calls = stubFetch(
+      connectionRoutes([
+        {
+          method: 'GET',
+          match: (url) => url === '/v3/namespaces/ns1/database/records/rec1/result',
+          body: {
+            record_id: 'rec1',
+            columns: ['id'],
+            rows: [['7']],
+            truncated: false,
+            row_count: 1,
+            elapsed_ms: 5,
+          },
+        },
+        {
+          method: 'POST',
+          match: (url) =>
+            url === '/v3/namespaces/ns1/database/connections/conn1/saved-queries',
+          status: 201,
+          body: {
+            id: 'saved1',
+            connection_id: 'conn1',
+            sql: 'select 1',
+            sql_sha256: 'b'.repeat(64),
+            created_at: '2026-12-15T00:00:00.000Z',
+            updated_at: '2026-12-15T00:00:00.000Z',
+          },
+        },
+        {
+          method: 'DELETE',
+          match: (url) =>
+            url ===
+            '/v3/namespaces/ns1/database/connections/conn1/saved-queries/saved1',
+          status: 204,
+        },
+      ]),
+    )
+
+    const container = await renderPage()
+    await click(findButton(container, '浏览')!)
+    expect(container.textContent).toContain('SQL 已截断')
+    expect(container.textContent).toContain('参数化')
+    expect(container.textContent).toContain('permission_denied')
+
+    await click(findButton(container, '打开快照')!)
+    expect(container.textContent).toContain('历史结果快照（rec1）')
+    expect(container.textContent).toContain('7')
+
+    const sqlInput = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="只读 SQL 查询"]',
+    )!
+    await act(() => {
+      setNativeTextValue(sqlInput, 'select 1')
+    })
+    await flush()
+    await click(findButton(container, '收藏 SQL')!)
+    const save = calls.find(
+      (call) => call.init.method === 'POST' && call.url.endsWith('/saved-queries'),
+    )
+    expect(JSON.parse(String(save?.init.body))).toEqual({ sql: 'select 1' })
+    expect(container.textContent).toContain('select 1')
+
+    await click(findButton(container, '取消收藏')!)
+    const remove = calls.find((call) => call.init.method === 'DELETE')
+    expect(remove?.url).toBe(
+      '/v3/namespaces/ns1/database/connections/conn1/saved-queries/saved1',
+    )
+  })
+
+  it('shows a plugin_disabled hint when the plugin is disabled during execution', async () => {
+    setupNamespace(true)
+    stubFetch(
+      connectionRoutes([
+        {
+          method: 'POST',
+          match: (url) => url === '/v3/namespaces/ns1/database/connections/conn1/query',
+          status: 409,
+          body: { code: 'plugin_disabled', message: 'plugin_disabled' },
+        },
+      ]),
+    )
+
+    const container = await renderPage()
+    await click(findButton(container, '浏览')!)
+    const sqlInput = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="只读 SQL 查询"]',
+    )!
+    await act(() => {
+      setNativeTextValue(sqlInput, 'select 1')
+    })
+    await flush()
+    await click(findButton(container, '执行查询')!)
+    expect(container.textContent).toContain('plugin_disabled')
   })
 
   it('a query in flight when the browse panel closes does not wedge the query flow', async () => {
@@ -415,8 +761,7 @@ describe('namespace database page UI', () => {
       'textarea[aria-label="只读 SQL 查询"]',
     )!
     await act(() => {
-      setNativeValue(sqlInput, 'select 1')
-      sqlInput.dispatchEvent(new Event('input', { bubbles: true }))
+      setNativeTextValue(sqlInput, 'select 1')
     })
     await flush()
     await click(findButton(container, '执行查询')!)
@@ -442,8 +787,7 @@ describe('namespace database page UI', () => {
       'textarea[aria-label="只读 SQL 查询"]',
     )!
     await act(() => {
-      setNativeValue(sqlAgain, 'select 2')
-      sqlAgain.dispatchEvent(new Event('input', { bubbles: true }))
+      setNativeTextValue(sqlAgain, 'select 2')
     })
     await flush()
     const runAgain = findButton(container, '执行查询')!
@@ -465,7 +809,9 @@ describe('namespace database page UI', () => {
       (route) =>
         !(
           route.method === 'GET' &&
-          (route.match(tablesUrl) || route.match(ordersRowsUrl))
+          (route.match(tablesUrl) ||
+            route.match(ordersRowsUrl) ||
+            route.match(`${tablesUrl}/orders/columns`))
         ),
     )
     routes.push(
@@ -473,11 +819,20 @@ describe('namespace database page UI', () => {
         method: 'GET',
         match: (url) => url === tablesUrl,
         body: {
-          items: [
-            { name: 'orders', primary_key: 'id', columns: ['id', 'name'] },
-            { name: 'items', primary_key: 'id', columns: ['id', 'title'] },
-          ],
+          items: [{ name: 'orders' }, { name: 'items' }],
+          truncated: false,
+          offset: 0,
         },
+      },
+      {
+        method: 'GET',
+        match: (url) => url === `${tablesUrl}/orders/columns`,
+        body: { items: [] },
+      },
+      {
+        method: 'GET',
+        match: (url) => url === `${tablesUrl}/items/columns`,
+        body: { items: [] },
       },
       {
         method: 'GET',
@@ -502,7 +857,7 @@ describe('namespace database page UI', () => {
     await click(findButton(container, '浏览')!)
     const viewButtons = () =>
       Array.from(container.querySelectorAll('button')).filter((button) =>
-        button.textContent?.includes('查看'),
+        button.textContent?.includes('查看列与数据'),
       )
     // 先点 orders（慢响应），再点 items（快响应）：orders 的过期响应必须被丢弃
     await click(viewButtons()[0]!)
