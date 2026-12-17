@@ -1,3 +1,4 @@
+import { initReactI18next } from 'react-i18next'
 import i18n from '../src/locales'
 import zhCommon from '../src/locales/zh-CN/common.json'
 import zhMessages from '../src/locales/zh-CN/messages.json'
@@ -13,6 +14,7 @@ export async function initTestI18n(): Promise<void> {
     initialized = true
     return
   }
+  i18n.use(initReactI18next)
   await i18n.init({
     lng: 'zh-CN',
     fallbackLng: 'zh-CN',
