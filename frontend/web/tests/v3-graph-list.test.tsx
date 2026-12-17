@@ -2,7 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { App } from 'antd'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { createGraph, listGraphs } = vi.hoisted(() => ({
   createGraph: vi.fn(async () => ({ public_id: 'g1' })),
@@ -11,6 +11,7 @@ const { createGraph, listGraphs } = vi.hoisted(() => ({
 vi.mock('../src/api/v3/domains/graph', () => ({ createGraph, listGraphs, archiveGraph: vi.fn() }))
 
 import { GraphListPage } from '../src/v3/pages/graph/GraphListPage'
+import { useNamespaceStore } from '../src/v3/namespace/store'
 
 function stubMatchMedia() {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -24,6 +25,11 @@ function stubMatchMedia() {
     dispatchEvent: () => false,
   }))
 }
+
+beforeEach(() => {
+  localStorage.clear()
+  useNamespaceStore.setState({ currentId: 'ns1' })
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -106,7 +112,12 @@ describe('GraphListPage', () => {
     })
     await act(async () => {})
 
-    expect(createGraph).toHaveBeenCalledWith({ name: '供应链图谱' })
-    expect(document.querySelector('#location')?.textContent).toBe('/graph/detail?id=g1')
+    expect(createGraph).toHaveBeenCalledWith({
+      name: '供应链图谱',
+      namespaceId: 'ns1',
+    })
+    expect(document.querySelector('#location')?.textContent).toBe(
+      '/namespaces/ns1/graph/detail?id=g1',
+    )
   })
 })

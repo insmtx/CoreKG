@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { App, Button, Card, Empty, Select, Skeleton, Space, Table, Tag } from 'antd'
 import {
   getGraph,
@@ -10,13 +10,18 @@ import {
   type GraphSubgraph,
   type GraphSummary,
 } from '@/api/v3/domains/graph'
+import { currentNamespaceId } from '@/v3/namespace/store'
+import { graphPath } from './paths'
 import { GraphCanvas } from './GraphCanvas'
 
 export function SearchRelationshipPage() {
   const [params] = useSearchParams()
+  const routeParams = useParams<{ id: string }>()
   const graphId = params.get('id') ?? ''
   const { message } = App.useApp()
   const [graph, setGraph] = useState<GraphSummary | null>(null)
+  const namespaceId =
+    routeParams.id ?? currentNamespaceId() ?? graph?.namespace_id ?? ''
   const [nodes, setNodes] = useState<GraphNode[]>([])
   const [start, setStart] = useState<string | undefined>()
   const [depth, setDepth] = useState(1)
@@ -70,9 +75,9 @@ export function SearchRelationshipPage() {
   return (
     <div className="v3-page v3-page--wide">
       <div className="v3-page-header">
-        <Link to="/graph">← 返回图谱列表</Link>
+        <Link to={graphPath(namespaceId, 'list')}>← 返回图谱列表</Link>
         <h1 className="text-xl font-semibold">{graph.name} · 实体找关联</h1>
-        <Link className="ml-auto" to={`/graph/detail?id=${graphId}`}>
+        <Link className="ml-auto" to={graphPath(namespaceId, 'detail', graphId)}>
           查看图谱
         </Link>
       </div>

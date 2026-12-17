@@ -133,17 +133,21 @@ export interface Page<T> {
 
 const base = (graphId: string) => `/v3/graphs/${encodeURIComponent(graphId)}`
 
-export function listGraphs(): Promise<Page<GraphSummary>> {
-  return rest<Page<GraphSummary>>('GET', '/v3/graphs')
+export function listGraphs(namespaceId?: string): Promise<Page<GraphSummary>> {
+  const query =
+    namespaceId === undefined ? '' : `?namespace_id=${encodeURIComponent(namespaceId)}`
+  return rest<Page<GraphSummary>>('GET', `/v3/graphs${query}`)
 }
 
 export async function createGraph(input: {
   name: string
   description?: string
+  namespaceId?: string
 }): Promise<GraphSummary> {
   return rest<GraphSummary>('POST', '/v3/graphs', {
     name: input.name,
     ...(input.description === undefined ? {} : { description: input.description }),
+    ...(input.namespaceId === undefined ? {} : { namespace_id: input.namespaceId }),
   })
 }
 

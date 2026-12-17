@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   App,
   Button,
@@ -31,6 +31,8 @@ import {
   type GraphSummary,
   type GraphTag,
 } from '@/api/v3/domains/graph'
+import { currentNamespaceId } from '@/v3/namespace/store'
+import { graphPath } from './paths'
 import { RecognizeTagsModal } from './RecognizeTagsModal'
 
 const INDUSTRY_TEMPLATES = [
@@ -62,9 +64,12 @@ const PROPERTY_TYPES = [
 
 export function GraphEditPage() {
   const [params] = useSearchParams()
+  const routeParams = useParams<{ id: string }>()
   const graphId = params.get('id') ?? ''
   const { message } = App.useApp()
   const [graph, setGraph] = useState<GraphSummary | null>(null)
+  const namespaceId =
+    routeParams.id ?? currentNamespaceId() ?? graph?.namespace_id ?? ''
   const [tags, setTags] = useState<GraphTag[]>([])
   const [edges, setEdges] = useState<GraphEdge[]>([])
   const [loading, setLoading] = useState(true)
@@ -112,8 +117,8 @@ export function GraphEditPage() {
   return (
     <div className="v3-page v3-page--wide">
       <div className="flex items-center gap-4">
-        <Link to="/graph">← 返回图谱列表</Link>
-        <Link className="ml-auto" to={`/graph/detail?id=${graphId}`}>
+        <Link to={graphPath(namespaceId, 'list')}>← 返回图谱列表</Link>
+        <Link className="ml-auto" to={graphPath(namespaceId, 'detail', graphId)}>
           查看图谱
         </Link>
       </div>

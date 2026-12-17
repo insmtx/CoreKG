@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   App,
   Button,
@@ -14,6 +14,8 @@ import {
 } from 'antd'
 import dayjs from 'dayjs'
 import { archiveGraph, createGraph, listGraphs, type GraphSummary } from '@/api/v3/domains/graph'
+import { currentNamespaceId } from '@/v3/namespace/store'
+import { graphPath } from './paths'
 
 const STATUS_COLOR: Record<string, string> = {
   draft: 'default',
@@ -23,6 +25,8 @@ const STATUS_COLOR: Record<string, string> = {
 
 export function GraphListPage() {
   const navigate = useNavigate()
+  const params = useParams<{ id: string }>()
+  const namespaceId = params.id ?? currentNamespaceId() ?? ''
   const { message } = App.useApp()
   const [graphs, setGraphs] = useState<GraphSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -31,16 +35,20 @@ export function GraphListPage() {
   const [form] = Form.useForm<{ name: string; description?: string }>()
 
   const load = useCallback(async () => {
+    if (namespaceId === '') {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
-      const page = await listGraphs()
+      const page = await listGraphs(namespaceId)
       setGraphs(page.items)
     } catch (error) {
       message.error(error instanceof Error ? error.message : '加载图谱失败')
     } finally {
       setLoading(false)
     }
-  }, [message])
+  }, [message, namespaceId])
 
   useEffect(() => {
     void load()
@@ -50,16 +58,24 @@ export function GraphListPage() {
     const values = await form.validateFields()
     setCreating(true)
     try {
-      const created = await createGraph(values)
+      const created = await createGraph({ ...values, namespaceId })
       message.success('图谱已创建')
       form.resetFields()
       setModalOpen(false)
       setCreating(false)
-      navigate(`/graph/detail?id=${created.public_id}`)
+      navigate(graphPath(namespaceId, 'detail', created.public_id))
     } catch (error) {
       message.error(error instanceof Error ? error.message : '创建失败')
       setCreating(false)
     }
+  }
+
+  if (namespaceId === '') {
+    return (
+      <div className="v3-page v3-page--wide">
+        <Empty description="请先选择一个命名空间" />
+      </div>
+    )
   }
 
   return (
@@ -83,13 +99,17 @@ export function GraphListPage() {
           {graphs.map((graph) => (
             <Card
               key={graph.public_id}
-              title={<Link to={`/graph/detail?id=${graph.public_id}`}>{graph.name}</Link>}
+              title={
+                <Link to={graphPath(namespaceId, 'detail', graph.public_id)}>
+                  {graph.name}
+                </Link>
+              }
               extra={<Tag color={STATUS_COLOR[graph.status] ?? 'default'}>{graph.status}</Tag>}
               actions={[
-                <Link key="edit" to={`/graph/edit?id=${graph.public_id}`}>
+                <Link key="edit" to={graphPath(namespaceId, 'edit', graph.public_id)}>
                   编辑规则
                 </Link>,
-                <Link key="search" to={`/graph/search-relationship?id=${graph.public_id}`}>
+                <Link key="search" to={graphPath(namespaceId, 'search', graph.public_id)}>
                   实体找关联
                 </Link>,
                 <Popconfirm

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   App,
   Button,
@@ -31,6 +31,8 @@ import {
   type GraphSummary,
   type GraphTag,
 } from '@/api/v3/domains/graph'
+import { currentNamespaceId } from '@/v3/namespace/store'
+import { graphPath } from './paths'
 import { GraphCanvas } from './GraphCanvas'
 import { GraphInspector } from './GraphInspector'
 import { NodeExplorer } from './NodeExplorer'
@@ -40,9 +42,12 @@ import { V3_GRAPH_TEMPLATES, type GraphTemplate } from './templates'
 
 export function GraphDetailPage() {
   const [params] = useSearchParams()
+  const routeParams = useParams<{ id: string }>()
   const graphId = params.get('id') ?? ''
   const { message } = App.useApp()
   const [graph, setGraph] = useState<GraphSummary | null>(null)
+  const namespaceId =
+    routeParams.id ?? currentNamespaceId() ?? graph?.namespace_id ?? ''
   const [nodes, setNodes] = useState<GraphNode[]>([])
   const [relations, setRelations] = useState<GraphRelation[]>([])
   const [tags, setTags] = useState<GraphTag[]>([])
@@ -179,7 +184,7 @@ export function GraphDetailPage() {
   return (
     <div className="v3-page v3-page--wide v3-page--canvas">
       <div className="v3-page-header">
-        <Link to="/graph">← 返回图谱列表</Link>
+        <Link to={graphPath(namespaceId, 'list')}>← 返回图谱列表</Link>
         <h1 className="text-xl font-semibold">{graph.name}</h1>
         <Tag color={graph.status === 'active' ? 'green' : 'default'}>{graph.status}</Tag>
         <span className="text-small text-[var(--color-text-tertiary)]">本体版本 v{graph.ontology.version}</span>
@@ -191,7 +196,7 @@ export function GraphDetailPage() {
           <Button onClick={() => setView(view === 'canvas' ? 'table' : 'canvas')}>
             {view === 'canvas' ? '表格视图' : '返回画布'}
           </Button>
-          <Link to={`/graph/edit?id=${graphId}`}>编辑类型与关系类型</Link>
+          <Link to={graphPath(namespaceId, 'edit', graphId)}>编辑类型与关系类型</Link>
         </Space>
       </div>
       {graph.description ? (
