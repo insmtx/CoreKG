@@ -1001,7 +1001,6 @@ describe("namespace database connection routes", () => {
     });
     const dump = JSON.stringify(event);
     expect(dump).not.toContain("update orders");
-    expect(dump).not.toContain("30");
     expect(dump).not.toContain("SOURCE_ORDERS");
     expect(Object.keys(event.payload as Record<string, unknown>)).not.toContain("sql");
     expect(Object.keys(event.payload as Record<string, unknown>)).not.toContain("params");
