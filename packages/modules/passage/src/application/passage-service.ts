@@ -1,5 +1,6 @@
 import {
   AppError,
+  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
@@ -53,13 +54,18 @@ export class PassageService {
     chunkerVersion?: string;
   }): Promise<BuildResult> {
     const chunkerVersion = input.chunkerVersion ?? CHUNKER_VERSION;
-    if (resolveChunkerStrategy(chunkerVersion) === undefined) {
+    const strategy = resolveChunkerStrategy(chunkerVersion);
+    if (strategy === undefined) {
       throw new AppError("invalid_argument", 400, "chunker_version_invalid");
     }
     const version = await this.deps.repository.findVersionContext(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND();
     }
+    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(
+      version.namespaceId,
+      strategy.manifest.key,
+    );
     if (
       version.contentKind !== "text" ||
       version.parseStatus !== "parsed" ||

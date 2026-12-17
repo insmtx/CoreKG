@@ -258,6 +258,7 @@ export const modules: readonly ModuleDefinition[] = [
       return services.gateway;
     },
     evidence: (db) => createPassageEvidenceWriter(db),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
   }),
   createRetrievalModule({
     gateway: () => {

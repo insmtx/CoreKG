@@ -148,6 +148,7 @@ export function createWorkerComponents(
     documents,
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
+    gate,
   });
   const graphDirectory = createGraphDirectory(db);
   const extractionRepository = new PostgresExtractionRepository(db);

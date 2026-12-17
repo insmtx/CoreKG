@@ -1,5 +1,11 @@
 import type { Transaction } from "kysely";
-import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
+import type {
+  Database,
+  Db,
+  NamespacePluginGate,
+  ObjectStoragePort,
+  OutboxWriter,
+} from "@corekg/framework";
 import type { ModelGatewayService } from "@corekg/model-gateway";
 import type { ChunkDraft, PassageDraft } from "../domain/passage.js";
 
@@ -113,6 +119,8 @@ export interface PassageServiceDeps {
   documents: DocumentIndexPort;
   gateway: ModelGatewayService;
   evidence: EvidenceWriter;
+  /** Namespace plugin gate for the selected chunker strategy; defaults to allow-all. */
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 
