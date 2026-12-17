@@ -1,3 +1,4 @@
+import type { NamespacePluginGate } from "@corekg/framework";
 import type { PassageSearchPort } from "@corekg/passage";
 import type { LexiconEntry, LexiconKind, SynonymGroup } from "../domain/lexicon.js";
 import type { RetrievalEvidenceRef } from "../domain/retrieval.js";
@@ -120,5 +121,7 @@ export interface RetrievalServiceDeps {
   evidence: EvidenceLookupPort;
   /** Optional: without it queries reach the retrievers unchanged. */
   expand?: QueryExpansionPort;
+  /** Gates lexicon expansion and QA retrieval per namespace; defaults to allow-all. */
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }

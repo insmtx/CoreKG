@@ -54,7 +54,9 @@
         "documentExcel": "Excel tables",
         "documentQa": "Q&A pairs",
         "retrievalLexicon": "Lexicon",
-        "semanticGraph": "Semantic graph"
+        "semanticGraph": "Semantic graph",
+        "chatForestAgent": "Forest agent mode",
+        "chatAgent": "Agent mode"
       },
       "pluginDescriptions": {
         "sourceFile": "Upload local files and parse them into the namespace.",
@@ -71,7 +73,9 @@
         "documentExcel": "Manage Excel sheets and table Q&A; also exposes the Excel sidebar entry.",
         "documentQa": "Manage Q&A pairs; also exposes the Q&A pairs sidebar entry.",
         "retrievalLexicon": "Manage synonyms and industry terms to improve recall; also exposes the lexicon sidebar entry.",
-        "semanticGraph": "Extract entities and relations from documents and manage the graph; also exposes the graph sidebar entry."
+        "semanticGraph": "Extract entities and relations from documents and manage the graph; also exposes the graph sidebar entry.",
+        "chatForestAgent": "Allow the multi-round forest agent chat mode in this namespace.",
+        "chatAgent": "Allow the agent chat mode with the knowledge search tool in this namespace."
       },
       "pluginState": {
         "enabled": "Enabled",

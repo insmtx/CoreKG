@@ -1,4 +1,8 @@
-import { AppError } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
 import { estimateTokens } from "@corekg/passage";
 import {
@@ -19,9 +23,11 @@ const INVALID = (message: string): AppError => new AppError("invalid_argument", 
 
 export class RetrievalService {
   private readonly now: () => Date;
+  private readonly gate: NamespacePluginGate;
 
   constructor(private readonly deps: RetrievalServiceDeps) {
     this.now = deps.now ?? (() => new Date());
+    this.gate = deps.gate ?? allowAllPluginGate;
   }
 
   async query(input: RetrievalInput): Promise<RetrievalOutput> {
@@ -92,15 +98,23 @@ export class RetrievalService {
     }
 
     // QA is additive: a failure there must not fail the passage retrievers.
-    const qaHits = this.deps.qa
-      .search({
-        orgId: input.orgId,
-        namespaceIds: acl.allowedNamespaceIds,
-        query: searchQuery,
-        limit: topK,
-      })
-      .then((hits) => ({ ok: true as const, hits }))
-      .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
+    // Namespaces with document.qa disabled keep their QA rows read-only and skip them here.
+    const qaNamespaceIds = await this.enabledNamespaces(
+      acl.allowedNamespaceIds,
+      "document.qa",
+    );
+    const qaHits =
+      qaNamespaceIds.length === 0
+        ? Promise.resolve({ ok: true as const, hits: [] as QaHit[] })
+        : this.deps.qa
+            .search({
+              orgId: input.orgId,
+              namespaceIds: qaNamespaceIds,
+              query: searchQuery,
+              limit: topK,
+            })
+            .then((hits) => ({ ok: true as const, hits }))
+            .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
 
     const settled = await Promise.allSettled(retrievers.map((retriever) => retriever.run()));
     const hitsById = new Map<number, PassageHit>();
@@ -172,6 +186,9 @@ export class RetrievalService {
       return query;
     }
     try {
+      if (!(await this.gate.isEnabled(namespaceId, "retrieval.lexicon"))) {
+        return query;
+      }
       const expanded = (
         await this.deps.expand.expand({ orgId, namespaceId, query })
       ).trim();
@@ -179,6 +196,23 @@ export class RetrievalService {
     } catch {
       return query;
     }
+  }
+
+  private async enabledNamespaces(
+    namespaceIds: number[],
+    pluginKey: string,
+  ): Promise<number[]> {
+    const enabled: number[] = [];
+    for (const namespaceId of namespaceIds) {
+      try {
+        if (await this.gate.isEnabled(namespaceId, pluginKey)) {
+          enabled.push(namespaceId);
+        }
+      } catch {
+        // Fail closed per namespace: a gate failure must not re-enable the feature.
+      }
+    }
+    return enabled;
   }
 
   private aggregate(

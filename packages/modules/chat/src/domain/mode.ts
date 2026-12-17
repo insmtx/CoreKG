@@ -6,3 +6,15 @@ const available = new Set<ChatMode>(["forest", "forest_agent", "direct", "excel"
 export function isModeAvailable(mode: ChatMode): boolean {
   return available.has(mode);
 }
+
+/** Non-baseline modes require the matching namespace capability plugin. */
+const modePluginKeys: Partial<Record<ChatMode, string>> = {
+  forest_agent: "chat.forest_agent",
+  graph: "semantic.graph",
+  excel: "document.excel",
+  agent: "chat.agent",
+};
+
+export function modePluginKey(mode: ChatMode): string | undefined {
+  return modePluginKeys[mode];
+}

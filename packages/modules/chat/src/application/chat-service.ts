@@ -1,7 +1,11 @@
 import type { ExcelQaService, ExcelQueryPort, ExcelSheetRef } from "@corekg/context";
-import { AppError } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { ChatMessage, ChatReference } from "../domain/message.js";
-import { isModeAvailable } from "../domain/mode.js";
+import { isModeAvailable, modePluginKey } from "../domain/mode.js";
 import type { ChatMode, ChatSession } from "../domain/session.js";
 import type {
   AgentAnswer,
@@ -21,6 +25,8 @@ export interface ChatServiceDeps {
   agent: AgentAnswer;
   piAgent?: PiAgentAnswer;
   excel: { tables: ExcelQueryPort; service: ExcelQaService };
+  /** Namespace plugin gate for non-baseline chat modes; defaults to allow-all. */
+  gate?: NamespacePluginGate;
 }
 
 export interface CreateSessionInput {
@@ -96,6 +102,7 @@ export class ChatService {
     if (input.namespaceIds.length === 0) {
       throw new AppError("invalid_argument", 400, "namespace_ids_required");
     }
+    await this.requireModeCapability(input.mode, input.namespaceIds);
     return this.deps.repository.createSession({
       orgId: input.orgId,
       userId: input.userId,
@@ -230,11 +237,7 @@ export class ChatService {
   private async start(input: AskInput): Promise<StartedAsk> {
     const session = await this.sessionOf(input.orgId, input.userId, input.sessionId);
     const mode = input.mode ?? session.mode;
-    if (!isModeAvailable(mode)) {
-      throw new AppError("not_implemented", 501, "capability_unavailable", {
-        capability: `chat_mode:${mode}`,
-      });
-    }
+    await this.assertModeUsable(mode, session.namespaceIds);
 
     const userMessage = await this.deps.repository.appendMessage({
       orgId: input.orgId,
@@ -296,11 +299,7 @@ export class ChatService {
     input: AnswerOnceInput & { signal?: AbortSignal },
   ): AsyncGenerator<AnswerOnceEvent> {
     const mode = input.mode ?? "forest";
-    if (!isModeAvailable(mode)) {
-      throw new AppError("not_implemented", 501, "capability_unavailable", {
-        capability: `chat_mode:${mode}`,
-      });
-    }
+    await this.assertModeUsable(mode, input.namespaceIds);
     const answerInput = {
       orgId: input.orgId,
       namespaceIds: input.namespaceIds,
@@ -308,7 +307,7 @@ export class ChatService {
       question: input.question,
     };
     if (mode === "excel" || mode === "forest_agent" || mode === "agent") {
-      const result = await this.runMode(mode, answerInput, input.sheets, input.signal);
+      const result = await this.executeMode(mode, answerInput, input.sheets, input.signal);
       yield { type: "delta", content: result.answer.content };
       yield { type: "references", references: result.answer.references };
       yield {
@@ -353,11 +352,48 @@ export class ChatService {
     sheets: ExcelSheetRef[] | undefined,
     signal?: AbortSignal,
   ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
+    await this.assertModeUsable(mode, answerInput.namespaceIds);
+    return this.executeMode(mode, answerInput, sheets, signal);
+  }
+
+  /** Routes check this before resolving mode-specific inputs such as sheets. */
+  async assertModeEnabled(mode: ChatMode, namespaceIds: number[]): Promise<void> {
+    await this.requireModeCapability(mode, namespaceIds);
+  }
+
+  /** Gate first so a disabled graph capability is explicit 409, not 501. */
+  private async assertModeUsable(
+    mode: ChatMode,
+    namespaceIds: number[],
+  ): Promise<void> {
+    await this.requireModeCapability(mode, namespaceIds);
     if (!isModeAvailable(mode)) {
       throw new AppError("not_implemented", 501, "capability_unavailable", {
         capability: `chat_mode:${mode}`,
       });
     }
+  }
+
+  private async requireModeCapability(
+    mode: ChatMode,
+    namespaceIds: number[],
+  ): Promise<void> {
+    const pluginKey = modePluginKey(mode);
+    if (pluginKey === undefined) {
+      return;
+    }
+    const gate = this.deps.gate ?? allowAllPluginGate;
+    for (const namespaceId of new Set(namespaceIds)) {
+      await gate.requireEnabled(namespaceId, pluginKey);
+    }
+  }
+
+  private async executeMode(
+    mode: ChatMode,
+    answerInput: StartedAsk["answerInput"],
+    sheets: ExcelSheetRef[] | undefined,
+    signal?: AbortSignal,
+  ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
     if (mode === "excel") {
       if (sheets === undefined || sheets.length === 0) {
         throw new AppError("invalid_argument", 400, "sheet_ids_required");
@@ -421,7 +457,7 @@ export class ChatService {
     sheets: ExcelSheetRef[] | undefined,
     signal?: AbortSignal,
   ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
-    return this.runMode(started.mode, started.answerInput, sheets, signal);
+    return this.executeMode(started.mode, started.answerInput, sheets, signal);
   }
 
   private async prepareOrFail(started: StartedAsk): Promise<PreparedAnswer> {

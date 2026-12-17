@@ -25,6 +25,8 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.documentQa'
   | 'v3.namespace.pluginNames.retrievalLexicon'
   | 'v3.namespace.pluginNames.semanticGraph'
+  | 'v3.namespace.pluginNames.chatForestAgent'
+  | 'v3.namespace.pluginNames.chatAgent'
 
 export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.sourceFile'
@@ -42,6 +44,8 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.documentQa'
   | 'v3.namespace.pluginDescriptions.retrievalLexicon'
   | 'v3.namespace.pluginDescriptions.semanticGraph'
+  | 'v3.namespace.pluginDescriptions.chatForestAgent'
+  | 'v3.namespace.pluginDescriptions.chatAgent'
 
 export interface PluginCatalogEntry {
   key: string
@@ -172,6 +176,18 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.semanticGraph`,
     entry: 'graph',
   },
+  {
+    key: 'chat.forest_agent',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.chatForestAgent`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chatForestAgent`,
+  },
+  {
+    key: 'chat.agent',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.chatAgent`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chatAgent`,
+  },
 ]
 
 export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
@@ -201,6 +217,8 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'document.qa',
       'retrieval.lexicon',
       'semantic.graph',
+      'chat.forest_agent',
+      'chat.agent',
     ],
   },
 ]
