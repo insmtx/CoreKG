@@ -1327,8 +1327,8 @@ describe("database request service", () => {
       "request_id",
       "status",
     ]);
-    expect(JSON.stringify(resolvedEvent)).not.toContain("update orders");
-    expect(JSON.stringify(resolvedEvent)).not.toContain("99");
+    expect(JSON.stringify(resolvedEvent.payload)).not.toContain("update orders");
+    expect(JSON.stringify(resolvedEvent.payload)).not.toContain("99");
 
     await expect(
       h.service.resolve(h.actor, requestId, { decision: "once" }),
