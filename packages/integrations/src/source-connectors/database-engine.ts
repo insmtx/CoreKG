@@ -87,11 +87,12 @@ function readonlyWhitelist(target: DatabaseEngineTarget): readonly string[] | nu
 export async function runDatabaseQuery(
   target: DatabaseEngineTarget,
   input: { sql: string; params?: unknown },
+  limits?: { maxRows: number; maxBytes: number },
 ): Promise<DatabaseQueryResult> {
-  if (target.driver === "sqlite") return runSqliteQuery(target, input);
+  if (target.driver === "sqlite") return runSqliteQuery(target, input, limits);
   validateDatabaseQuery(input.sql, readonlyWhitelist(target));
-  if (target.driver === "postgres") return runPgQuery(target, input);
-  return runMysqlQuery(target, input);
+  if (target.driver === "postgres") return runPgQuery(target, input, limits);
+  return runMysqlQuery(target, input, limits);
 }
 
 export async function runDatabaseExecute(

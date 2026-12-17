@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isAbsolute, basename } from "node:path";
 import { AppError } from "@corekg/framework";
-import { closeMysqlPools, mysqlPoolOf } from "./database-mysql.js";
+import { closeMysqlPools } from "./database-mysql.js";
 import {
   describeDatabaseColumns,
   describeDatabaseTables,
@@ -11,9 +11,9 @@ import {
   runDatabaseQuery,
   testDatabaseEngine,
 } from "./database-engine.js";
-import { closePgPools, pgPoolOf } from "./database-pg.js";
+import { closePgPools } from "./database-pg.js";
 import { DEFAULT_READONLY_LIMITS, validateDatabaseQuery } from "./database-query.js";
-import { resolveSqlitePath, runSqliteQuery } from "./database-sqlite.js";
+import { resolveSqlitePath } from "./database-sqlite.js";
 import type {
   DatabaseColumnInfo,
   DatabaseDriver,
@@ -310,7 +310,15 @@ export function createDatabaseConnector(): DatabaseConnector {
           : await selectRows(config, table, {
               mode: "all",
               orderColumns: table.columns,
+              limit: MAX_TABLE_SYNC_ROWS + 1,
             });
+      if ((!resolution.keyset || resolution.keyColumns === null) && page.truncated) {
+        throw new AppError(
+          "keyless_table_exceeds_sync_limit",
+          400,
+          `keyless_table_exceeds_sync_limit:${table.name}`,
+        );
+      }
       const rows = page.rows;
       const items: SourceItem[] = [];
       const seenIds = new Set<string>();
@@ -764,88 +772,18 @@ async function selectRows(
     table.name,
   )}${where} order by ${orderBy} asc${page}`;
 
-  if (config.driver === "sqlite") {
-    const target: DatabaseEngineTarget = {
-      driver: "sqlite",
-      dsn,
-      schema: config.schema,
-      allowedTables: config.tables.map((entry) => entry.name),
-    };
-    const result =
-      query.mode === "all"
-        ? await runSqliteQuery(
-            target,
-            { sql: text, params: values },
-            {
-              maxRows: query.limit ?? Number.MAX_SAFE_INTEGER,
-              maxBytes: Number.MAX_SAFE_INTEGER,
-            },
-          )
-        : await runDatabaseQuery(target, { sql: text, params: values });
-    return { rows: result.rows, truncated: result.truncated };
-  }
-
-  if (config.driver === "postgres") {
-    const client = await pgPoolOf(dsn).connect();
-    try {
-      await client.query("begin read only");
-      await client.query("set local statement_timeout = 30000");
-      const result = await client.query({ text, values, rowMode: "array" });
-      await client.query("commit");
-      return { rows: result.rows as unknown[][], truncated: false };
-    } catch (error) {
-      await client.query("rollback").catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
-  }
-
-  const connection = await mysqlPoolOf(dsn).getConnection();
-  let broken = false;
-  try {
-    await setMysqlSessionTimeout(connection, config.driver, true);
-    await connection.query("start transaction read only");
-    const [rows] = await connection.query({ sql: text, values, rowsAsArray: true });
-    await connection.commit();
-    return { rows: rows as unknown[][], truncated: false };
-  } catch (error) {
-    try {
-      await connection.rollback();
-    } catch {
-      broken = true;
-    }
-    throw error;
-  } finally {
-    if (!broken) {
-      try {
-        await setMysqlSessionTimeout(connection, config.driver, false);
-      } catch {
-        broken = true;
-      }
-    }
-    if (broken) {
-      connection.destroy();
-    } else {
-      connection.release();
-    }
-  }
-}
-
-async function setMysqlSessionTimeout(
-  connection: Awaited<ReturnType<ReturnType<typeof mysqlPoolOf>["getConnection"]>>,
-  driver: DatabaseDriver,
-  enabled: boolean,
-): Promise<void> {
-  if (driver === "mariadb") {
-    await connection.query(
-      enabled ? "set session max_statement_time = 30" : "set session max_statement_time = 0",
-    );
-  } else {
-    await connection.query(
-      enabled ? "set session max_execution_time = 30000" : "set session max_execution_time = 0",
-    );
-  }
+  const target: DatabaseEngineTarget = {
+    driver: config.driver,
+    dsn,
+    schema: config.schema,
+    allowedTables: config.tables.map((entry) => entry.name),
+  };
+  const limits =
+    query.mode === "keyset"
+      ? { maxRows: query.limit, maxBytes: MAX_TABLE_SYNC_BYTES }
+      : { maxRows: MAX_TABLE_SYNC_ROWS, maxBytes: MAX_TABLE_SYNC_BYTES };
+  const result = await runDatabaseQuery(target, { sql: text, params: values }, limits);
+  return { rows: result.rows, truncated: result.truncated };
 }
 
 function quoteOf(driver: DatabaseDriver, identifier: string): string {

@@ -158,6 +158,7 @@ async function withMysqlConnection<T>(
 export async function runMysqlQuery(
   target: DatabaseEngineTarget,
   input: { sql: string; params?: unknown },
+  limits?: { maxRows: number; maxBytes: number },
 ): Promise<DatabaseQueryResult> {
   const start = performance.now();
   const params = validateDatabaseParams(input.params);
@@ -177,7 +178,7 @@ export async function runMysqlQuery(
       throw new AppError("read_only_statement", 400, "read_only_statement");
     }
     const rawRows = Array.isArray(rows) ? (rows as unknown[][]) : [];
-    const formatted = formatDatabaseRows(rawRows, target.driver);
+    const formatted = formatDatabaseRows(rawRows, target.driver, limits);
     return {
       columns,
       rows: formatted.rows,

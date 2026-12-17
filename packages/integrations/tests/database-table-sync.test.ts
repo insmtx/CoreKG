@@ -454,4 +454,65 @@ describe("database table sync connector", () => {
     expect(doc.content?.match(/\| label-/g)).toHaveLength(250);
   });
 
+  it("lists all keyless rows up to the sync row limit past the readonly cap", async () => {
+    const db = new DatabaseSync(sqlitePath);
+    db.exec("create table keyless_250 (id integer, label text); begin;");
+    const insert = db.prepare("insert into keyless_250 (id, label) values (?, ?)");
+    for (let id = 1; id <= 250; id += 1) {
+      insert.run(id, `label-${id}`);
+    }
+    db.exec("commit");
+    db.close();
+    const page = await databaseSourceConnector.list({
+      sourceId: 1,
+      config: {
+        dsn_ref: sqliteRef,
+        schema: "main",
+        tables: [{ name: "keyless_250", columns: ["id", "label"] }],
+        batch_size: 50,
+      },
+      cursor: null,
+      limit: 10,
+    });
+    expect(page.items).toHaveLength(250);
+    expect(page.nextCursor).toBeNull();
+    expect(page.exhausted).toBe(true);
+  });
+
+  it("reports truncation instead of silently dropping keyless rows beyond the sync budget", async () => {
+    const db = new DatabaseSync(sqlitePath);
+    db.exec("create table keyless_1001 (id integer, label text); begin;");
+    const insert = db.prepare("insert into keyless_1001 (id, label) values (?, ?)");
+    for (let id = 1; id <= 1001; id += 1) {
+      insert.run(id, `label-${id}`);
+    }
+    db.exec("commit");
+    db.close();
+    const base = {
+      dsn_ref: sqliteRef,
+      schema: "main",
+      tables: [{ name: "keyless_1001", columns: ["id", "label"] }],
+      batch_size: 100,
+    };
+    await expect(
+      databaseSourceConnector.list({
+        sourceId: 1,
+        config: base,
+        cursor: null,
+        limit: 10,
+      }),
+    ).rejects.toThrow(/keyless_table_exceeds_sync_limit/);
+
+    const tablePage = await databaseSourceConnector.list({
+      sourceId: 1,
+      config: { ...base, sync_mode: "table" },
+      cursor: null,
+      limit: 10,
+    });
+    const content = tablePage.items[0]!.content ?? "";
+    expect(content).toContain("| 1000 | label-1000 |");
+    expect(content).not.toContain("| 1001 |");
+    expect(content).toContain("Truncated: row or size limit reached.");
+  });
+
 });

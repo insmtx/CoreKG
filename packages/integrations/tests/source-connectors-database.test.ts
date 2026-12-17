@@ -14,7 +14,10 @@ const mysqlUrl = process.env.TEST_SOURCE_MYSQL_URL;
 const suffix = randomBytes(4).toString("hex");
 const pgTable = `source_conn_test_${suffix}`;
 const pgBigTable = `source_conn_big_${suffix}`;
+const pgBigView = `${pgBigTable}_view`;
 const mysqlTable = `source_conn_test_${suffix}`;
+const mysqlBigTable = `source_conn_big_${suffix}`;
+const mysqlBigView = `${mysqlBigTable}_view`;
 
 const pgConfig = {
   dsn_ref: "SOURCE_TEST_DATABASE",
@@ -41,9 +44,13 @@ describe.skipIf(!pgUrl)("database connector (postgres)", () => {
     await pool.query(
       `insert into public."${pgBigTable}" select g, 'name-' || g from generate_series(1, 250) as g`,
     );
+    await pool.query(
+      `create view public."${pgBigView}" as select id, name from public."${pgBigTable}"`,
+    );
   });
 
   afterAll(async () => {
+    await pool.query(`drop view if exists public."${pgBigView}"`);
     await pool.query(`drop table if exists public."${pgTable}"`);
     await pool.query(`drop table if exists public."${pgBigTable}"`);
     await pool.end();
@@ -155,6 +162,33 @@ describe.skipIf(!pgUrl)("database connector (postgres)", () => {
     ).rejects.toThrow(/too_many_parameters/);
   });
 
+  it("syncs keyless views past the readonly row cap in rows and table modes", async () => {
+    const viewConfig = {
+      dsn_ref: "SOURCE_TEST_DATABASE",
+      schema: "public",
+      tables: [{ name: pgBigView, columns: ["id", "name"] }],
+      batch_size: 50,
+    };
+    const rowsPage = await databaseSourceConnector.list({
+      sourceId: 1,
+      config: viewConfig,
+      cursor: null,
+      limit: 10,
+    });
+    expect(rowsPage.items).toHaveLength(250);
+    expect(rowsPage.nextCursor).toBeNull();
+    expect(rowsPage.exhausted).toBe(true);
+    const tablePage = await databaseSourceConnector.list({
+      sourceId: 1,
+      config: { ...viewConfig, sync_mode: "table" },
+      cursor: null,
+      limit: 10,
+    });
+    const content = tablePage.items[0]?.content ?? "";
+    expect(content).toContain("| 250 | name-250 |");
+    expect(content).not.toContain("Truncated:");
+  });
+
   it("truncates results at the row limit", async () => {
     const bigConfig = {
       dsn_ref: "SOURCE_TEST_DATABASE",
@@ -187,9 +221,22 @@ describe.skipIf(!mysqlUrl)("database connector (mysql)", () => {
       `create table \`${mysqlTable}\` (id int primary key, name varchar(32) not null)`,
     );
     await pool.query(`insert into \`${mysqlTable}\` (id, name) values (1, 'a'), (2, 'b')`);
+    await pool.query(
+      `create table \`${mysqlBigTable}\` (id int, name varchar(32) not null)`,
+    );
+    const values = Array.from({ length: 250 }, (_, index) => [index + 1, `name-${index + 1}`]);
+    await pool.query(
+      `insert into \`${mysqlBigTable}\` (id, name) values ${values.map(() => "(?, ?)").join(",")}`,
+      values.flat(),
+    );
+    await pool.query(
+      `create view \`${mysqlBigView}\` as select id, name from \`${mysqlBigTable}\``,
+    );
   });
 
   afterAll(async () => {
+    await pool.query(`drop view if exists \`${mysqlBigView}\``);
+    await pool.query(`drop table if exists \`${mysqlBigTable}\``);
     await pool.query(`drop table if exists \`${mysqlTable}\``);
     await pool.end();
     delete process.env.SOURCE_TEST_MYSQL;
@@ -208,6 +255,33 @@ describe.skipIf(!mysqlUrl)("database connector (mysql)", () => {
       { id: "2", name: "b" },
     ]);
     expect(page.exhausted).toBe(true);
+  });
+
+  it("syncs keyless views past the readonly row cap in rows and table modes", async () => {
+    const viewConfig = {
+      dsn_ref: "SOURCE_TEST_MYSQL",
+      schema: mysqlConfig.schema,
+      tables: [{ name: mysqlBigView, columns: ["id", "name"] }],
+      batch_size: 50,
+    };
+    const rowsPage = await databaseSourceConnector.list({
+      sourceId: 1,
+      config: viewConfig,
+      cursor: null,
+      limit: 10,
+    });
+    expect(rowsPage.items).toHaveLength(250);
+    expect(rowsPage.nextCursor).toBeNull();
+    expect(rowsPage.exhausted).toBe(true);
+    const tablePage = await databaseSourceConnector.list({
+      sourceId: 1,
+      config: { ...viewConfig, sync_mode: "table" },
+      cursor: null,
+      limit: 10,
+    });
+    const content = tablePage.items[0]?.content ?? "";
+    expect(content).toContain("| 250 | name-250 |");
+    expect(content).not.toContain("Truncated:");
   });
 
   it("tests the connection and runs readonly queries with guards", async () => {
