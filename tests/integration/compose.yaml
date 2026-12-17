@@ -126,7 +126,7 @@ services:
     environment:
       <<: [*db-env, *storage-env, *model-env]
       MIGRATIONS_DIR: /app/database/migrations
-      JOB_QUEUES: parse_excel,source_sync,index,extract
+      JOB_QUEUES: parse_excel,parse_document,source_sync,index,extract
       JOB_CONCURRENCY: "2"
       PIPELINE_ENABLED: "true"
     volumes:

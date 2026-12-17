@@ -54,7 +54,13 @@
         "documentExcel": "Excel tables",
         "documentQa": "Q&A pairs",
         "retrievalLexicon": "Lexicon",
-        "semanticGraph": "Semantic graph"
+        "semanticGraph": "Semantic graph",
+        "parserMineru": "MinerU PDF",
+        "parserPlaintext": "Plain text",
+        "parserExcel": "Spreadsheet",
+        "parserDocx": "Word document",
+        "parserPptx": "Presentation",
+        "parserHtml": "HTML page"
       },
       "pluginDescriptions": {
         "sourceFile": "Upload local files and parse them into the namespace.",
@@ -71,7 +77,13 @@
         "documentExcel": "Manage Excel sheets and table Q&A; also exposes the Excel sidebar entry.",
         "documentQa": "Manage Q&A pairs; also exposes the Q&A pairs sidebar entry.",
         "retrievalLexicon": "Manage synonyms and industry terms to improve recall; also exposes the lexicon sidebar entry.",
-        "semanticGraph": "Extract entities and relations from documents and manage the graph; also exposes the graph sidebar entry."
+        "semanticGraph": "Extract entities and relations from documents and manage the graph; also exposes the graph sidebar entry.",
+        "parserMineru": "Parse PDF files into structured document content.",
+        "parserPlaintext": "Parse plain text and Markdown files.",
+        "parserExcel": "Parse Excel and CSV tabular data.",
+        "parserDocx": "Parse Word DOCX document content.",
+        "parserPptx": "Parse PowerPoint PPTX presentations.",
+        "parserHtml": "Parse HTML page content."
       },
       "pluginState": {
         "enabled": "Enabled",

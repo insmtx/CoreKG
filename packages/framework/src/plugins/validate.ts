@@ -73,6 +73,18 @@ export function validatePluginManifest(manifest: PluginManifest): void {
   if (manifest.ui?.entry !== undefined && !UI_ENTRIES.has(manifest.ui.entry as PluginUiEntry)) {
     throw manifestError(manifest, "ui.entry must be a valid plugin UI entry");
   }
+  if (manifest.parser !== undefined) {
+    const { mimeTypes, extensions, execution } = manifest.parser;
+    if (
+      !Array.isArray(mimeTypes) ||
+      mimeTypes.some((item) => typeof item !== "string" || item === "") ||
+      !Array.isArray(extensions) ||
+      extensions.some((item) => typeof item !== "string" || item === "") ||
+      !["pipeline", "excel", "document"].includes(execution)
+    ) {
+      throw manifestError(manifest, "parser routing metadata is invalid");
+    }
+  }
   const probe = manifest.configSchema.safeParse({ __corekg_unknown_probe__: true });
   if (probe.success) {
     throw manifestError(manifest, "configSchema must be a strict object rejecting unknown keys");

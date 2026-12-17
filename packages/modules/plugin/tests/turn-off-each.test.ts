@@ -13,7 +13,7 @@ import {
 } from "@corekg/framework";
 // Aggregated from each module's public entry; this union is exactly what the
 // backends build (corekg pipelineCatalog + workers semantic + insgraph semantic).
-import { parserRouterManifest } from "@corekg/processing";
+import { parserPluginManifests, parserRouterManifest } from "@corekg/processing";
 import { processingWorkflowManifest } from "@corekg/pipeline";
 import { passageIndexManifest, passagePublishManifest } from "@corekg/passage";
 import { sourceManifests } from "@corekg/source";
@@ -32,6 +32,7 @@ const pid = (): string => randomBytes(6).toString("hex");
 const builtInManifests: PluginManifest[] = [
   processingWorkflowManifest,
   parserRouterManifest,
+  ...parserPluginManifests,
   passageIndexManifest,
   passagePublishManifest,
   ...sourceManifests,
@@ -44,6 +45,12 @@ const builtInManifests: PluginManifest[] = [
 const expectedKeys = [
   "processing.workflow",
   "parser-router",
+  "parser.mineru",
+  "parser.plaintext",
+  "parser.excel",
+  "parser.docx",
+  "parser.pptx",
+  "parser.html",
   "passage.index",
   "passage.publish",
   "source.file",

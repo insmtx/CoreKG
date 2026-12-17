@@ -17,6 +17,14 @@ export type PluginUiEntry =
   | "qa"
   | "graph";
 
+export type ParserExecution = "pipeline" | "excel" | "document";
+
+export interface ParserPluginRouting {
+  mimeTypes: string[];
+  extensions: string[];
+  execution: ParserExecution;
+}
+
 export interface PluginManifest {
   key: string;
   version: string;
@@ -29,6 +37,8 @@ export interface PluginManifest {
   ui?: { entry?: PluginUiEntry; settingsPage?: string };
   secretRefs?: string[];
   defaultEnabled?: boolean;
+  /** Present on concrete parser plugins selected by parser-router. */
+  parser?: ParserPluginRouting;
 }
 
 export interface StepRequest {

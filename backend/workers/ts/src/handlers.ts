@@ -35,10 +35,12 @@ import {
   type PipelineStarter,
 } from "@corekg/pipeline";
 import {
+  PARSE_DOCUMENT_JOB_TYPE,
   PARSE_EXCEL_JOB_TYPE,
   PostgresProcessingRepository,
   createParseEnqueuer,
   createParserRouterHandler,
+  parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
 import {
@@ -67,6 +69,7 @@ import {
   SYNC_JOB_TYPE,
 } from "@corekg/source";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
+import { createDocumentParseHandler } from "./handlers/document-parse-document.js";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
 export interface WorkerComponents {
@@ -95,6 +98,7 @@ export function createWorkerComponents(
   const catalog = createPluginCatalog([
     processingWorkflowManifest,
     parserRouterManifest,
+    ...parserPluginManifests,
     passageIndexManifest,
     passagePublishManifest,
     ...sourceManifests,
@@ -106,7 +110,7 @@ export function createWorkerComponents(
   const gate = createNamespacePluginGate({ db, catalog });
   const pipeline = createPipelineRuntime({ db, catalog, gate });
   const pipelineStarter = enabled ? pipeline.starter : undefined;
-  const parseQueue = createParseEnqueuer(db, { storage });
+  const parseQueue = createParseEnqueuer(db, { storage, parserCatalog: catalog });
   const documents = createDocumentIngest({
     db,
     storage,
@@ -165,6 +169,8 @@ export function createWorkerComponents(
       db,
       outbox,
       repository: new PostgresProcessingRepository(db),
+      catalog,
+      gate,
       enqueue: (input) => parseQueue.enqueue(input),
     }),
   );
@@ -178,6 +184,7 @@ export function createWorkerComponents(
   );
 
   const handlers: Record<string, JobHandler> = {
+    [PARSE_DOCUMENT_JOB_TYPE]: createDocumentParseHandler(db, storage),
     [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage),
     [SYNC_JOB_TYPE]: async (job) => {
       const payload = job.payload as { syncRecordId?: number };

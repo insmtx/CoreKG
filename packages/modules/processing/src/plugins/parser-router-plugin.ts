@@ -1,14 +1,22 @@
 import type { EventEnvelope } from "@corekg/contracts";
 import type {
   Db,
+  NamespacePluginGate,
   OutboxWriter,
+  PluginCatalog,
   PluginHandler,
   PluginManifest,
   StepRequest,
 } from "@corekg/framework";
 import { createId, getRequestContext, withTransaction } from "@corekg/framework";
 import { z } from "zod";
-import { routeParser, type ParserName } from "../domain/parser-router.js";
+import {
+  PARSERS,
+  createParserResolver,
+  parserPluginKey,
+  type ParserName,
+  type ParserResolver,
+} from "../domain/parser-router.js";
 import { PARSER_ROUTER_VERSION } from "../application/parse-service.js";
 import type { ProcessingRepository } from "../application/ports.js";
 
@@ -17,7 +25,7 @@ export const parserRouterManifest: PluginManifest = {
   version: "1.0.0",
   kinds: ["parser"],
   configSchema: z.strictObject({
-    chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1),
+    chain: z.array(z.enum(PARSERS)).min(1),
   }),
   inputs: ["document_version"],
   outputs: ["ir_uri"],
@@ -29,6 +37,10 @@ export interface ParserRouterHandlerDeps {
   db: Db;
   outbox: OutboxWriter;
   repository: Pick<ProcessingRepository, "findVersion" | "markUnsupported">;
+  /** Custom catalog/resolver; defaults to the built-in parser plugin manifests. */
+  catalog?: PluginCatalog;
+  parserResolver?: ParserResolver;
+  gate?: NamespacePluginGate;
   enqueue: (input: {
     orgId: number;
     namespaceId?: number;
@@ -47,6 +59,9 @@ export interface ParserRouterHandlerDeps {
 
 export function createParserRouterHandler(deps: ParserRouterHandlerDeps): PluginHandler {
   const now = deps.now ?? (() => new Date());
+  const resolver =
+    deps.parserResolver ??
+    createParserResolver(deps.catalog ?? undefined);
   return {
     async handle(step: StepRequest): Promise<void> {
       const config = parserRouterManifest.configSchema.safeParse(step.config);
@@ -65,15 +80,23 @@ export function createParserRouterHandler(deps: ParserRouterHandlerDeps): Plugin
         await recordFailed(deps, step, "version_not_found", now);
         return;
       }
-      const route = routeParser({ mimeType: version.mimeType, fileName: version.fileName });
-      if (typeof route === "object") {
-        const error = `unsupported ${route.unsupported}`;
+      const resolved = resolver.resolve({ mimeType: version.mimeType, fileName: version.fileName });
+      if ("unsupported" in resolved) {
+        const error = `unsupported ${resolved.unsupported}`;
         await deps.repository.markUnsupported(versionId, error);
         await recordFailed(deps, step, error, now);
         return;
       }
+      const route = resolved.name;
       if (!chain.includes(route)) {
         const error = `unsupported parser for chain: ${route}`;
+        await deps.repository.markUnsupported(versionId, error);
+        await recordFailed(deps, step, error, now);
+        return;
+      }
+      const parserKey = parserPluginKey(route);
+      if (deps.gate !== undefined && !(await deps.gate.isEnabled(step.namespaceId, parserKey))) {
+        const error = `plugin_disabled:${parserKey}`;
         await deps.repository.markUnsupported(versionId, error);
         await recordFailed(deps, step, error, now);
         return;

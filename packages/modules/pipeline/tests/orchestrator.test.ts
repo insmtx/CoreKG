@@ -41,7 +41,9 @@ function catalog(): PluginCatalog {
       "parser-router",
       ["parser"],
       ["text", "excel"],
-      z.strictObject({ chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1) }),
+      z.strictObject({
+        chain: z.array(z.enum(["mineru", "plaintext", "excel", "docx", "pptx", "html"])).min(1),
+      }),
     ),
     manifest(
       "passage.index",

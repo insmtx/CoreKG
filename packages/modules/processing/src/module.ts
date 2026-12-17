@@ -3,8 +3,10 @@ import {
   type Db,
   type ModuleDefinition,
   type ObjectStoragePort,
+  type PluginCatalog,
 } from "@corekg/framework";
 import { ParseService } from "./application/parse-service.js";
+import { createParserResolver } from "./domain/parser-router.js";
 
 export { PARSE_QUEUE as PARSE_QUEUE_NAME } from "./application/parse-service.js";
 import { PostgresProcessingRepository } from "./infrastructure/postgres-processing.repository.js";
@@ -16,10 +18,12 @@ export interface ProcessingModuleDeps {
   token?: string;
   env?: NodeJS.ProcessEnv;
   leaseMs?: number;
+  parserCatalog?: PluginCatalog;
 }
 
 export interface ProcessingExtraDeps {
   excelImporter?: import("./application/ports.js").ExcelImportPort;
+  parserCatalog?: PluginCatalog;
 }
 
 export interface ProcessingServices {
@@ -49,6 +53,9 @@ export function createProcessingServices(
       internalBaseUrl,
       ...(Number.isSafeInteger(leaseMs) && leaseMs > 0 ? { leaseMs } : {}),
       ...(deps.excelImporter === undefined ? {} : { excelImporter: deps.excelImporter }),
+      ...(deps.parserCatalog === undefined
+        ? {}
+        : { parserResolver: createParserResolver(deps.parserCatalog) }),
     }),
   };
 }
@@ -86,6 +93,7 @@ export function createProcessingModule(deps: ProcessingModuleDeps): ModuleDefini
         storage: deps.storage,
         ...(deps.env === undefined ? {} : { env: deps.env }),
         ...(deps.leaseMs === undefined ? {} : { leaseMs: deps.leaseMs }),
+        ...(deps.parserCatalog === undefined ? {} : { parserCatalog: deps.parserCatalog }),
       });
       registerParseRoutes(app, { service: services.parse, token });
     },

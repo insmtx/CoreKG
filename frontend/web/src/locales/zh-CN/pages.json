@@ -643,7 +643,13 @@
         "documentExcel": "Excel 表格",
         "documentQa": "问答对",
         "retrievalLexicon": "词表",
-        "semanticGraph": "语义图谱"
+        "semanticGraph": "语义图谱",
+        "parserMineru": "MinerU PDF",
+        "parserPlaintext": "纯文本",
+        "parserExcel": "表格",
+        "parserDocx": "Word 文档",
+        "parserPptx": "演示文稿",
+        "parserHtml": "HTML 网页"
       },
       "pluginDescriptions": {
         "sourceFile": "上传本地文件并解析入库。",
@@ -660,7 +666,13 @@
         "documentExcel": "管理 Excel 表格数据与表格问答；同时开放侧栏 Excel 入口。",
         "documentQa": "管理问答对知识；同时开放侧栏问答对入口。",
         "retrievalLexicon": "管理同义词与行业名词，提升检索召回；同时开放侧栏词表入口。",
-        "semanticGraph": "从文档抽取实体与关系并管理语义图谱；同时开放侧栏图谱入口。"
+        "semanticGraph": "从文档抽取实体与关系并管理语义图谱；同时开放侧栏图谱入口。",
+        "parserMineru": "解析 PDF 文件并生成文档结构。",
+        "parserPlaintext": "解析纯文本与 Markdown 文件。",
+        "parserExcel": "解析 Excel 与 CSV 表格数据。",
+        "parserDocx": "解析 Word DOCX 文档内容。",
+        "parserPptx": "解析 PowerPoint PPTX 演示文稿。",
+        "parserHtml": "解析 HTML 网页正文。"
       },
       "pluginState": {
         "enabled": "已启用",

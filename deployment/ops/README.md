@@ -45,7 +45,7 @@ V2 与 V3 共用 PG 实例但数据库分离；不要把 V3 备份导入 `corekg
 | --- | --- |
 | 启动报迁移 checksum 不符 | 有人手改了已发布迁移；恢复原文件，新增迁移放新文件 |
 | 检索报 `vector` 类型不存在 | PG 镜像缺 pgvector；换 `POSTGRES_IMAGE` 为带 vector 的镜像（迁移会跳过 `chunk_vectors`，检索降级为全文） |
-| worker 不消费 | 检查 `JOB_QUEUES` 与 `INTERNAL_API_TOKEN`；pipeline 只领 `parse`，其余队列由 TS worker 领 |
+| worker 不消费 | 检查 `JOB_QUEUES` 与 `INTERNAL_API_TOKEN`；pipeline 只领 `parse`，其余队列（含 `parse_document`）由 TS worker 领 |
 | 扫描件一直 `parse_status=failed` | 未配置 `MINERU_ENDPOINT`；配置后重试该文档版本 |
 | 旧接口 501 | `LEGACY_ENDPOINTS` 被设为 `none` 或未包含该方法 |
 | 集成测试报 `schema "ag_catalog" does not exist` | PG 镜像 `shared_preload_libraries` 含 `age`，但 `TEST_DATABASE_URL` 指向的库没装扩展；对该库执行 `CREATE EXTENSION age` |

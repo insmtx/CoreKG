@@ -9,8 +9,22 @@ export {
   sheetFromMatrix,
 } from "./domain/excel.js";
 export type { ParsedColumn, ParsedSheet } from "./domain/excel.js";
-export { PARSERS, routeParser } from "./domain/parser-router.js";
-export type { ParserName, ParserRoute } from "./domain/parser-router.js";
+export {
+  PARSERS,
+  createBuiltInParserCatalog,
+  createParserResolver,
+  parserPluginKey,
+  parserPluginManifestOf,
+  parserPluginManifests,
+  routeParser,
+} from "./domain/parser-router.js";
+export type {
+  ParserExecution,
+  ParserName,
+  ParserResolution,
+  ParserResolver,
+  ParserRoute,
+} from "./domain/parser-router.js";
 export {
   createParseEnqueuer,
   createProcessingModule,
@@ -18,6 +32,8 @@ export {
   PARSE_QUEUE_NAME,
 } from "./module.js";
 export {
+  PARSE_DOCUMENT_JOB_TYPE,
+  PARSE_DOCUMENT_QUEUE,
   PARSE_EXCEL_JOB_TYPE,
   PARSE_EXCEL_QUEUE,
   PARSE_JOB_TYPE,
@@ -36,6 +52,13 @@ export type {
 } from "./application/ports.js";
 export { parseWorkbook, parseXlsx } from "./infrastructure/excel-parser.js";
 export { parseCsv } from "./infrastructure/csv-parser.js";
+export { parseDocx } from "./infrastructure/docx-parser.js";
+export { parsePptx } from "./infrastructure/pptx-parser.js";
+export { parseHtml } from "./infrastructure/html-parser.js";
+export { ParserError, buildDocumentIr } from "./domain/document-ir.js";
+export type { IrBlockInput, IrLocation } from "./domain/document-ir.js";
+export { runParserHandler } from "./plugins/parser-handlers.js";
+export type { ParserExtractHandler, ParserExtractInput } from "./plugins/parser-handlers.js";
 export {
   PARSER_ROUTER_VERSION,
   createParserRouterHandler,

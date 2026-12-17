@@ -20,6 +20,12 @@ describe("worker pipeline assembly", () => {
       "document.qa",
       "document.tags",
       "parser-router",
+      "parser.docx",
+      "parser.excel",
+      "parser.html",
+      "parser.mineru",
+      "parser.plaintext",
+      "parser.pptx",
       "passage.index",
       "passage.publish",
       "processing.workflow",
@@ -34,6 +40,7 @@ describe("worker pipeline assembly", () => {
     ]);
     expect(components.handlers["document.index"]).toBeTypeOf("function");
     expect(components.handlers["document.parse_excel"]).toBeTypeOf("function");
+    expect(components.handlers["document.parse_document"]).toBeTypeOf("function");
   });
 
   it("enables the starter and pipeline consumers when PIPELINE_ENABLED=true", () => {
