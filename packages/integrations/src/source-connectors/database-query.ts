@@ -122,6 +122,21 @@ export function validateDatabaseQuery(
   }
 }
 
+/** Validates a single write/DDL statement for execution (driver protocol enforces the rest). */
+export function assertSingleSqlStatement(sql: string): void {
+  if (typeof sql !== "string") {
+    throw INVALID();
+  }
+  const trimmed = sql.trim();
+  if (trimmed === "" || Buffer.byteLength(trimmed) > DEFAULT_READONLY_LIMITS.maxSqlBytes) {
+    throw INVALID();
+  }
+  const body = trimmed.replace(/;\s*$/, "");
+  if (body.includes(";")) {
+    throw INVALID();
+  }
+}
+
 /** `'literal'` always becomes a space; when opaque, `"x"`/`` `x` `` too. */
 function stripQuoted(sql: string, opaque: boolean): string {
   let out = "";

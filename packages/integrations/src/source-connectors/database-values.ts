@@ -29,6 +29,29 @@ export function validateDatabaseParams(params: unknown): unknown[] {
   });
 }
 
+/** Formats raw rows and truncates at the shared row/byte budget. */
+export function formatDatabaseRows(
+  rawRows: readonly (readonly unknown[])[],
+  driver: DatabaseDriver,
+  limits: { maxRows: number; maxBytes: number } = DEFAULT_READONLY_LIMITS,
+): { rows: (string | null)[][]; truncated: boolean } {
+  const rows: (string | null)[][] = [];
+  let bytes = 0;
+  for (const raw of rawRows) {
+    if (rows.length >= limits.maxRows) {
+      return { rows, truncated: true };
+    }
+    const cells = raw.map((value) => formatDatabaseCell(value, driver));
+    const size = Buffer.byteLength(JSON.stringify(cells));
+    if (bytes + size > limits.maxBytes) {
+      return { rows, truncated: true };
+    }
+    bytes += size;
+    rows.push(cells);
+  }
+  return { rows, truncated: false };
+}
+
 /** Formats a database cell as text while preserving nulls and exact numerics. */
 export function formatDatabaseCell(value: unknown, _driver: DatabaseDriver): string | null {
   if (value === null || value === undefined) {

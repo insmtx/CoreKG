@@ -101,7 +101,12 @@ describe.skipIf(!pgUrl)("database connector (postgres)", () => {
   });
 
   it("tests the connection and runs whitelisted readonly queries", async () => {
-    await expect(databaseSourceConnector.testConnection(pgConfig)).resolves.toBeUndefined();
+    await expect(databaseSourceConnector.testConnection(pgConfig)).resolves.toMatchObject({
+      tableCount: 1,
+      tablesTruncated: false,
+      version: expect.any(String),
+      elapsedMs: expect.any(Number),
+    });
     const result = await databaseSourceConnector.queryReadonly(
       pgConfig,
       `select id, name from ${pgTable} order by id`,
@@ -115,6 +120,8 @@ describe.skipIf(!pgUrl)("database connector (postgres)", () => {
         ["3", "c"],
       ],
       truncated: false,
+      rowCount: 3,
+      elapsedMs: expect.any(Number),
     });
     const filtered = await databaseSourceConnector.queryReadonly(
       pgConfig,
@@ -204,7 +211,12 @@ describe.skipIf(!mysqlUrl)("database connector (mysql)", () => {
   });
 
   it("tests the connection and runs readonly queries with guards", async () => {
-    await expect(databaseSourceConnector.testConnection(mysqlConfig)).resolves.toBeUndefined();
+    await expect(databaseSourceConnector.testConnection(mysqlConfig)).resolves.toMatchObject({
+      tableCount: 1,
+      tablesTruncated: false,
+      version: expect.any(String),
+      elapsedMs: expect.any(Number),
+    });
     const result = await databaseSourceConnector.queryReadonly(
       mysqlConfig,
       `select id, name from ${mysqlTable} order by id`,
@@ -216,6 +228,8 @@ describe.skipIf(!mysqlUrl)("database connector (mysql)", () => {
         ["2", "b"],
       ],
       truncated: false,
+      rowCount: 2,
+      elapsedMs: expect.any(Number),
     });
     await expect(
       databaseSourceConnector.queryReadonly(mysqlConfig, `drop table ${mysqlTable}`, []),
