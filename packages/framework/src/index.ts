@@ -101,6 +101,6 @@ export type {
   PutObjectResult,
 } from "./storage/object-storage.js";
 
-export { writeAuditLog } from "./audit/audit-log.js";
+export { writeAuditLog, redactAuditValue, isSensitiveAuditKey } from "./audit/audit-log.js";
 export type { AuditEntry } from "./audit/audit-log.js";
 export { assertPublicHttpUrl, isHttpUrl, isPrivateHost } from "./net/url-safety.js";

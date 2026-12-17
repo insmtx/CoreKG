@@ -177,6 +177,16 @@ export class PassageService {
       documentId: version.documentId,
       versionId: version.versionId,
       embeddingProfileId,
+      audit: {
+        action: "passage.publish",
+        reason: "passage.publish",
+        after: {
+          version_no: version.versionNo,
+          content_kind: version.contentKind,
+          passage_count: passageCount ?? 0,
+          embedding_profile_id: embeddingProfileId,
+        },
+      },
     });
     if (switched.previousVersionId !== null) {
       await this.invalidateVersion({ versionId: switched.previousVersionId });

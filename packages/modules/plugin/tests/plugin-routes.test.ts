@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PostgresQueryCompiler, createQueryId } from "kysely";
 import { z } from "zod";
 import { AppError, createPluginCatalog, createServer, type Db } from "@corekg/framework";
 import { NamespacePluginService } from "../src/application/plugin-service.js";
@@ -20,9 +21,15 @@ const catalog = createPluginCatalog([
   },
 ]);
 
+interface CompiledQuery {
+  sql: string;
+  parameters: readonly unknown[];
+}
+
 interface Harness {
   rows: Map<string, NamespacePluginRecord>;
   events: { event_type: string; payload: Record<string, unknown> }[];
+  queries: CompiledQuery[];
   app: ReturnType<typeof createServer>;
 }
 
@@ -51,9 +58,28 @@ function harness(options: { deny?: boolean } = {}): Harness {
       return record;
     },
   };
+  const queries: CompiledQuery[] = [];
+  const fakeTrx = {
+    getExecutor() {
+      return this;
+    },
+    withPlugins() {
+      return this;
+    },
+    transformQuery(node: unknown) {
+      return node;
+    },
+    compileQuery(node: Parameters<PostgresQueryCompiler["compileQuery"]>[0]) {
+      return new PostgresQueryCompiler().compileQuery(node, createQueryId());
+    },
+    executeQuery: async (query: CompiledQuery) => {
+      queries.push(query);
+      return { rows: [], numAffectedRows: 0n };
+    },
+  };
   const db = {
     transaction: () => ({
-      execute: async <T>(fn: (trx: Trx) => Promise<T>) => fn({} as unknown as Trx),
+      execute: async <T>(fn: (trx: Trx) => Promise<T>) => fn(fakeTrx as unknown as Trx),
     }),
   } as unknown as Db;
   const service = new NamespacePluginService({
@@ -94,7 +120,7 @@ function harness(options: { deny?: boolean } = {}): Harness {
       },
     },
   });
-  return { rows, events, app };
+  return { rows, events, queries, app };
 }
 
 describe("plugin routes", () => {
@@ -183,6 +209,33 @@ describe("plugin routes", () => {
       payload: { enabled: false },
     });
     expect(missing.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("writes an audit row during plugin update without storing raw config", async () => {
+    const { queries, app } = harness();
+    const response = await app.inject({
+      method: "PUT",
+      url: "/v3/namespaces/sp1/plugins/document.tags",
+      headers: { authorization: "Bearer tok" },
+      payload: { enabled: true, config: { limit: 5 } },
+    });
+    expect(response.statusCode).toBe(200);
+    const audit = queries.find((query) => query.sql.includes("insert into audit_logs"));
+    expect(audit).toBeDefined();
+    expect(audit?.parameters).toContain("namespace.plugin.configured");
+    expect(audit?.parameters).toContain("namespace_plugin");
+    const after = audit?.parameters.find(
+      (value): value is string => typeof value === "string" && value.includes("config_hash"),
+    );
+    expect(after).toBeDefined();
+    expect(after).not.toContain("limit");
+    expect(JSON.parse(after as string)).toMatchObject({
+      plugin_key: "document.tags",
+      plugin_version: "1.0.0",
+      enabled: true,
+      config_hash: expect.any(String),
+    });
     await app.close();
   });
 });

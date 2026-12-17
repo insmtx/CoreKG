@@ -4,6 +4,7 @@ import {
   PostgresOutboxWriter,
   createId,
   withTransaction,
+  writeAuditLog,
   type Db,
   type OutboxWriter,
 } from "@corekg/framework";
@@ -420,6 +421,29 @@ export class DatabaseExecutionService {
         trx,
       );
       await outbox.append(trx, event);
+      await writeAuditLog(trx, {
+        orgId: actor.orgId,
+        namespaceId: actor.namespaceId,
+        actorId: actor.actorId,
+        action: input.action === "execute" ? "db.statement.executed" : "db.query.executed",
+        resourceType: "database_connection",
+        resourceId: connectionId,
+        after: {
+          connection_id: String(connectionId),
+          actor_id: String(actor.actorId),
+          principal_kind: actor.principalKind,
+          principal_id: String(actor.principalId),
+          action: input.action,
+          success: input.success,
+          error_code: input.errorCode,
+          sql_sha256: sqlSha256,
+          row_count: input.rowCount,
+          affected_rows: input.affectedRows,
+          elapsed_ms: input.elapsedMs,
+          truncated: input.truncated,
+        },
+        traceId: event.trace_id,
+      });
       return recordId;
     });
   }
@@ -461,6 +485,28 @@ export class DatabaseExecutionService {
     await withTransaction(this.deps.db, async (trx) => {
       await this.deps.history.record(record, trx);
       await outbox.append(trx, event);
+      await writeAuditLog(trx, {
+        orgId: actor.orgId,
+        namespaceId: actor.namespaceId,
+        actorId: actor.actorId,
+        action: "db.query.executed",
+        resourceType: "database_connection",
+        resourceId: connection.id,
+        after: {
+          connection_id: String(connection.id),
+          actor_id: String(actor.actorId),
+          principal_kind: actor.principalKind,
+          principal_id: String(actor.principalId),
+          action: "schema",
+          success: input.success,
+          error_code: input.errorCode,
+          sql_sha256: sqlSha256,
+          row_count: input.rowCount,
+          elapsed_ms: elapsedMs,
+          truncated: input.truncated,
+        },
+        traceId: event.trace_id,
+      });
     });
   }
 

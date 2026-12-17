@@ -379,6 +379,12 @@ export class DocumentService {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    /** Extra audit row written in the same transaction (e.g. passage publish). */
+    audit?: {
+      action: string;
+      reason?: string;
+      after?: Record<string, unknown>;
+    };
   }): Promise<{ previousVersionId: number | null }> {
     const document = await this.deps.repository.findDocumentById(input.documentId);
     if (
@@ -411,6 +417,25 @@ export class DocumentService {
         before: { current_version_id: previous.previousVersionId },
         after: { current_version_id: version.id },
       });
+      if (input.audit !== undefined) {
+        await writeAuditLog(trx, {
+          orgId: input.orgId,
+          namespaceId: input.namespaceId,
+          actorId: input.actorId,
+          action: input.audit.action,
+          resourceType: "document",
+          resourceId: document.id,
+          before: { current_version_id: previous.previousVersionId },
+          after: {
+            current_version_id: version.id,
+            ...(input.audit.reason === undefined ? {} : { reason: input.audit.reason }),
+            ...(input.audit.after ?? {}),
+          },
+          ...(input.audit.reason === undefined
+            ? {}
+            : { decision: { reason: input.audit.reason } }),
+        });
+      }
       await this.appendEvent(trx, "index.switched", document, version.versionNo, {
         document_id: String(document.id),
         from_version_id:

@@ -41,6 +41,11 @@ export interface DocumentIndexPort {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    audit?: {
+      action: string;
+      reason?: string;
+      after?: Record<string, unknown>;
+    };
   }): Promise<{ previousVersionId: number | null }>;
 }
 

@@ -43,6 +43,22 @@ import type { DatabaseConnectionGrant } from "../src/domain/database-grant.js";
 import { registerDatabaseRoutes } from "../src/interfaces/database.routes.js";
 import type { SourcePrincipal } from "../src/interfaces/source.routes.js";
 
+const fakeTrx = {
+  getExecutor() {
+    return this;
+  },
+  withPlugins() {
+    return this;
+  },
+  transformQuery(node: unknown) {
+    return node;
+  },
+  compileQuery(node: unknown) {
+    return node;
+  },
+  executeQuery: async () => ({ rows: [], numAffectedRows: 0n }),
+};
+
 const TTL_MS = 5 * 60 * 1000;
 const keys: ApiKeyDirectoryEntry[] = [
   { id: 11, publicId: "kp1", name: "alpha" },
@@ -731,7 +747,7 @@ function harness(options: { pluginEnabled?: boolean; principal?: SourcePrincipal
     transaction: () => ({
       execute: async <T>(fn: (trx: Trx) => Promise<T>): Promise<T> => {
         transactions += 1;
-        return fn({} as Trx);
+        return fn(fakeTrx as unknown as Trx);
       },
     }),
   } as unknown as Db;

@@ -1,4 +1,5 @@
-import { createId, type Db } from "@corekg/framework";
+import { createId, type Db, type Database } from "@corekg/framework";
+import type { Transaction } from "kysely";
 import { sql } from "kysely";
 import type { AclAction, Id, ResourceType } from "@corekg/shared";
 import type {
@@ -60,7 +61,21 @@ function targetNamespaceId(target: ResourceAclTarget): Id {
 }
 
 export class PostgresPermissionRepository implements PermissionRepository {
-  constructor(private readonly db: Db) {}
+  constructor(private readonly db: Db | Transaction<Database>) {}
+
+  async runInTransaction<T>(
+    fn: (
+      repo: PermissionRepository,
+      trx: Transaction<Database>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    if (this.db.isTransaction) {
+      return fn(this, this.db as unknown as Transaction<Database>);
+    }
+    return (this.db as Db).transaction().execute((trx) =>
+      fn(new PostgresPermissionRepository(trx), trx),
+    );
+  }
 
   async listOrgIds(): Promise<Id[]> {
     const result = await sql<{ id: string }>`

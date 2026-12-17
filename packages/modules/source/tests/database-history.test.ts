@@ -16,6 +16,22 @@ import type {
 import type { Trx } from "../src/application/ports.js";
 import { PostgresDatabaseHistoryRepository } from "../src/infrastructure/postgres-database-history.repository.js";
 
+
+const fakeTrx = {
+  getExecutor() {
+    return this;
+  },
+  withPlugins() {
+    return this;
+  },
+  transformQuery(node: unknown) {
+    return node;
+  },
+  compileQuery(node: unknown) {
+    return node;
+  },
+  executeQuery: async () => ({ rows: [], numAffectedRows: 0n }),
+};
 const connection: DatabaseConnection = {
   id: 5,
   publicId: "conn1",
@@ -215,7 +231,7 @@ function harness() {
     transaction: () => ({
       execute: async <T>(fn: (trx: Trx) => Promise<T>): Promise<T> => {
         transactionState.count += 1;
-        return fn({} as Trx);
+        return fn(fakeTrx as unknown as Trx);
       },
     }),
   } as unknown as Db;

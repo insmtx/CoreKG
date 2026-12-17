@@ -4,6 +4,7 @@ import {
   PostgresOutboxWriter,
   createId,
   withTransaction,
+  writeAuditLog,
   type Db,
   type OutboxWriter,
 } from "@corekg/framework";
@@ -395,7 +396,29 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       },
     };
     const outbox = this.deps.outbox ?? new PostgresOutboxWriter();
-    await withTransaction(this.deps.db, (trx) => outbox.append(trx, event));
+    await withTransaction(this.deps.db, async (trx) => {
+      await outbox.append(trx, event);
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId,
+        action: "db.query.executed",
+        resourceType: "database_connection",
+        resourceId: connection.id,
+        after: {
+          connection_id: String(connection.id),
+          actor_id: String(input.actorId),
+          action: "query",
+          success: true,
+          error_code: null,
+          sql_sha256: createHash("sha256").update(input.sql).digest("hex"),
+          row_count: rowCount,
+          elapsed_ms: elapsedMs,
+          truncated: result.truncated,
+        },
+        traceId: event.trace_id,
+      });
+    });
     return {
       columns: result.columns,
       rows: result.rows,
