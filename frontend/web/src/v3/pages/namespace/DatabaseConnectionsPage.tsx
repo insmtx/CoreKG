@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Alert, App, Button, Popconfirm, Space, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { TableProps } from 'antd'
 import type { DatabaseConnectionResponse } from '@corekg/contracts'
 import { useTranslation } from 'react-i18next'
@@ -17,6 +17,8 @@ import { color, fontSize, space } from '../../design/tokens'
 import { useNamespacePlugin, useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 import { ConnectionFormModal, createRequestFromForm, type ConnectionFormValues } from './database/ConnectionFormModal'
+import { GrantsPanel } from './database/GrantsPanel'
+import { RequestsPanel } from './database/RequestsPanel'
 import { SchemaBrowser } from './database/SchemaBrowser'
 import { SqlWorkspace } from './database/SqlWorkspace'
 
@@ -299,46 +301,89 @@ export function DatabaseConnectionsPage() {
         showIcon
         message="只读 SQL 不是数据库权限边界，生产连接必须使用只读数据库账号。"
       />
-      {connections.length === 0 ? (
-        <PageState
-          kind="empty"
-          title={canManage ? '还没有数据库连接，先新建一个' : '该命名空间还没有数据库连接'}
-          action={
-            canManage ? (
-              <Button
-                type="primary"
-                onClick={() => {
-                  setEditing(null)
-                  setModalOpen(true)
-                }}
-              >
-                新建连接
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <Table<DatabaseConnectionResponse>
-          rowKey="id"
-          columns={connectionColumns}
-          dataSource={connections}
-          pagination={false}
-          locale={{ emptyText: '还没有数据库连接' }}
-        />
-      )}
+      <Tabs
+        items={[
+          {
+            key: 'connections',
+            label: '连接管理',
+            children: (
+              <>
+                {connections.length === 0 ? (
+                  <PageState
+                    kind="empty"
+                    title={
+                      canManage ? '还没有数据库连接，先新建一个' : '该命名空间还没有数据库连接'
+                    }
+                    action={
+                      canManage ? (
+                        <Button
+                          type="primary"
+                          onClick={() => {
+                            setEditing(null)
+                            setModalOpen(true)
+                          }}
+                        >
+                          新建连接
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                  <Table<DatabaseConnectionResponse>
+                    rowKey="id"
+                    columns={connectionColumns}
+                    dataSource={connections}
+                    pagination={false}
+                    locale={{ emptyText: '还没有数据库连接' }}
+                  />
+                )}
 
-      {selected !== null && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
-          <Space>
-            <Typography.Text strong>当前连接：{selected.name}</Typography.Text>
-            <Button size="small" onClick={() => setSelectedId(null)}>
-              关闭浏览
-            </Button>
-          </Space>
-          <SchemaBrowser namespaceId={id} connection={selected} />
-          <SqlWorkspace namespaceId={id} connection={selected} canWrite={canManage} />
-        </div>
-      )}
+                {selected !== null && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: space.md,
+                      marginTop: space.lg,
+                    }}
+                  >
+                    <Space>
+                      <Typography.Text strong>当前连接：{selected.name}</Typography.Text>
+                      <Button size="small" onClick={() => setSelectedId(null)}>
+                        关闭浏览
+                      </Button>
+                    </Space>
+                    <SchemaBrowser namespaceId={id} connection={selected} />
+                    <SqlWorkspace
+                      namespaceId={id}
+                      connection={selected}
+                      canWrite={canManage}
+                    />
+                  </div>
+                )}
+              </>
+            ),
+          },
+          {
+            key: 'requests',
+            label: '审批请求',
+            children: (
+              <RequestsPanel
+                namespaceId={id}
+                connections={connections}
+                canManage={canManage}
+              />
+            ),
+          },
+          {
+            key: 'grants',
+            label: '授权管理',
+            children: (
+              <GrantsPanel namespaceId={id} connections={connections} canManage={canManage} />
+            ),
+          },
+        ]}
+      />
 
       <ConnectionFormModal
         open={modalOpen && canManage}

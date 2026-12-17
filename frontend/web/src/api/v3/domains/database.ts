@@ -118,6 +118,11 @@ export interface DatabaseGrantListResponse {
   }>
 }
 
+export interface DatabaseApiKeySummary {
+  id: string
+  name: string
+}
+
 export interface DatabaseRequest {
   id: string
   request_kind: 'access' | 'execute'
@@ -323,6 +328,10 @@ export function setApiKeyDatabaseGrant(
     ),
     input,
   )
+}
+
+export function listDatabaseApiKeys(): Promise<{ items: DatabaseApiKeySummary[] }> {
+  return rest('GET', '/v3/api-keys')
 }
 
 export function listDatabaseRequests(
