@@ -9,6 +9,7 @@ import {
   chatManifests,
   createChatModule,
   type ChatService,
+  type GraphChatPort,
 } from "@corekg/chat";
 import {
   createDocumentModule,
@@ -37,7 +38,7 @@ import {
 } from "@corekg/plugin";
 import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
-import { semanticGraphManifest } from "@corekg/semantic";
+import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
 import {
   createParseEnqueuer,
   createProcessingModule,
@@ -147,6 +148,30 @@ function namespaceAccessFor(db: Db): NamespaceAccess {
         subjectType: "user",
         subjectId: principal.userId,
         action: "read",
+      });
+    },
+  };
+}
+
+function graphChatPortFor(db: Db): GraphChatPort {
+  const reader = createGraphChatReader(db);
+  const permission = createPermissionService(db);
+  return {
+    async collect(input) {
+      const readable = await permission.readableNamespaceIds({
+        orgId: input.orgId,
+        subjectType: input.subject.type,
+        subjectId: input.subject.id,
+        action: "read",
+      });
+      const namespaceIds = input.namespaceIds.filter((id) => readable.includes(id));
+      if (namespaceIds.length === 0) {
+        return [];
+      }
+      return reader.collect({
+        orgId: input.orgId,
+        namespaceIds,
+        question: input.question,
       });
     },
   };
@@ -327,6 +352,7 @@ export const modules: readonly ModuleDefinition[] = [
       }
       return { tables: createExcelQueryPort(db), service: excel };
     },
+    graph: (db) => graphChatPortFor(db),
     agentTools: {
       gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
       configs: (db) => new PostgresNamespacePluginRepository(db),

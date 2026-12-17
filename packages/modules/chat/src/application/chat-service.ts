@@ -13,8 +13,9 @@ import type {
   AnswerService,
   PreparedAnswer,
 } from "./answer-service.js";
+import { GraphAnswer } from "./graph-answer.js";
 import type { PiAgentAnswer } from "./pi-agent.js";
-import type { ChatModelPort, ChatRepository } from "./ports.js";
+import type { ChatModelPort, ChatRepository, GraphChatPort } from "./ports.js";
 
 export const TITLE_MAX_LENGTH = 30;
 
@@ -25,6 +26,8 @@ export interface ChatServiceDeps {
   agent: AgentAnswer;
   piAgent?: PiAgentAnswer;
   excel: { tables: ExcelQueryPort; service: ExcelQaService };
+  /** Graph query capability for graph mode; absent only in partial assemblies. */
+  graph?: GraphChatPort;
   /** Namespace plugin gate for non-baseline chat modes; defaults to allow-all. */
   gate?: NamespacePluginGate;
 }
@@ -148,9 +151,10 @@ export class ChatService {
     if (
       started.mode === "excel" ||
       started.mode === "forest_agent" ||
-      started.mode === "agent"
+      started.mode === "agent" ||
+      started.mode === "graph"
     ) {
-      // Excel and both agent modes are not incremental; one delta keeps the contract.
+      // Excel, graph and both agent modes are not incremental; one delta keeps the contract.
       let result: AnswerResult;
       try {
         result = (await this.compute(started, input.sheets, input.signal)).answer;
@@ -306,7 +310,12 @@ export class ChatService {
       subject: { type: input.subjectType, id: input.subjectId },
       question: input.question,
     };
-    if (mode === "excel" || mode === "forest_agent" || mode === "agent") {
+    if (
+      mode === "excel" ||
+      mode === "forest_agent" ||
+      mode === "agent" ||
+      mode === "graph"
+    ) {
       const result = await this.executeMode(mode, answerInput, input.sheets, input.signal);
       yield { type: "delta", content: result.answer.content };
       yield { type: "references", references: result.answer.references };
@@ -433,6 +442,13 @@ export class ChatService {
         throw new AppError("not_implemented", 501, "agent_runtime_unavailable");
       }
       return { answer: await piAgent.run(answerInput, signal) };
+    }
+    if (mode === "graph") {
+      const graph = this.deps.graph;
+      if (graph === undefined) {
+        throw new AppError("not_implemented", 501, "graph_query_unavailable");
+      }
+      return { answer: await new GraphAnswer({ graph, model: this.deps.model }).run(answerInput) };
     }
     const prepared =
       mode === "direct"
