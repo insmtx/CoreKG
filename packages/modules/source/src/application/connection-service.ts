@@ -34,6 +34,20 @@ const CONNECTION_FAILED = (): AppError =>
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+export function databaseConnectorConfig(
+  connection: Pick<DatabaseConnection, "dsnRef" | "schemaName" | "allowedTables">,
+): {
+  dsn_ref: string;
+  schema: string;
+  tables: ReturnType<typeof toTableRows>;
+} {
+  return {
+    dsn_ref: connection.dsnRef,
+    schema: connection.schemaName,
+    tables: toTableRows(connection.allowedTables),
+  };
+}
+
 export interface ConnectionValues {
   name?: string;
   driver: DatabaseDriver;
@@ -78,6 +92,18 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     publicId: string,
   ): Promise<DatabaseConnection> {
     const connection = await this.deps.repository.findByPublicId(orgId, namespaceId, publicId);
+    if (connection === undefined) {
+      throw NOT_FOUND();
+    }
+    return connection;
+  }
+
+  async getById(
+    orgId: number,
+    namespaceId: number,
+    id: number,
+  ): Promise<DatabaseConnection> {
+    const connection = await this.deps.repository.findById(orgId, namespaceId, id);
     if (connection === undefined) {
       throw NOT_FOUND();
     }
@@ -400,11 +426,7 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     schema: string;
     tables: ReturnType<typeof toTableRows>;
   } {
-    return {
-      dsn_ref: connection.dsnRef,
-      schema: connection.schemaName,
-      tables: toTableRows(connection.allowedTables),
-    };
+    return databaseConnectorConfig(connection);
   }
 
   private assertTableAllowed(connection: DatabaseConnection, table: string): void {

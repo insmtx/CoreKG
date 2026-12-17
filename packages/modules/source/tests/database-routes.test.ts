@@ -17,6 +17,14 @@ import type {
   DatabaseConnectionRepository,
   DatabaseConnector,
 } from "../src/application/connection-ports.js";
+import { DatabaseExecutionService } from "../src/application/database-execution-service.js";
+import { DatabaseHistoryService } from "../src/application/database-history-service.js";
+import type {
+  DatabaseHistoryRepository,
+  DatabaseRecordRow,
+  DatabaseRecordSummary,
+  DatabaseSavedQuery,
+} from "../src/application/database-history-ports.js";
 import type { Trx } from "../src/application/ports.js";
 import type { DatabaseConnection } from "../src/domain/connection.js";
 import { registerDatabaseRoutes } from "../src/interfaces/database.routes.js";
@@ -144,6 +152,7 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
   const describeCalls: { config: unknown; table: string }[] = [];
   const rowArgs: { table: string; offset: number; limit: number }[] = [];
   const queryCalls: { config: unknown; sql: string; params: unknown[] }[] = [];
+  const executeCalls: string[] = [];
   const connector: DatabaseConnector = {
     async testConnection(config) {
       testConfigs.push(config);
@@ -193,13 +202,14 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
       }
       return {
         columns: ["id", "amount"],
-        rows: [["1", "10"], ["2", "20"]],
+        rows: [["1", null], ["2", "20"]],
         truncated: false,
         rowCount: 2,
         elapsedMs: 2,
       };
     },
-    async execute() {
+    async execute(_config, sql) {
+      executeCalls.push(sql);
       return {
         columns: [],
         rows: [],
@@ -237,6 +247,20 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
   };
 
   const service = new DatabaseConnectionService({ db, repository, connector, outbox });
+  const historyRepository = fakeHistoryRepository();
+  const history = new DatabaseHistoryService({
+    db,
+    repository: historyRepository,
+    connections: service,
+    connector,
+  });
+  const execution = new DatabaseExecutionService({
+    db,
+    connections: service,
+    connector,
+    history,
+    outbox,
+  });
   const app = createServer({
     service: "database-routes-test",
     host: "127.0.0.1",
@@ -246,6 +270,8 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
   });
   registerDatabaseRoutes(app, {
     connections: service,
+    execution,
+    history,
     authenticator: {
       authenticate: async () => {},
       principalOf: () => ({ kind: "user", userId: 7, orgId: 1 }),
@@ -264,7 +290,167 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
     },
     gate,
   });
-  return { app, rows, events, authorized, gateCalls, testConfigs, tableConfigs, rowArgs, queryCalls };
+  return {
+    app,
+    rows,
+    events,
+    authorized,
+    gateCalls,
+    testConfigs,
+    tableConfigs,
+    rowArgs,
+    queryCalls,
+    executeCalls,
+    records: historyRepository.records,
+    saved: historyRepository.saved,
+    execution,
+  };
+}
+
+function fakeHistoryRepository(): DatabaseHistoryRepository & {
+  records: DatabaseRecordRow[];
+  saved: DatabaseSavedQuery[];
+} {
+  const records: DatabaseRecordRow[] = [];
+  const saved: DatabaseSavedQuery[] = [];
+  let nextId = 1;
+  let nextSavedId = 1;
+  const now = new Date("2026-01-03T00:00:00.000Z");
+  const summary = (row: DatabaseRecordRow): DatabaseRecordSummary => {
+    const { result, requestPublicId: _requestPublicId, status: _status, ...rest } = row;
+    void result;
+    void _requestPublicId;
+    void _status;
+    return { ...rest, hasResult: row.result !== null };
+  };
+  return {
+    records,
+    saved,
+    async insertRecord(_trx, input) {
+      const row: DatabaseRecordRow = {
+        id: nextId,
+        publicId: input.publicId,
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        connectionId: input.connectionId,
+        principalKind: input.principalKind,
+        principalId: input.principalId,
+        action: input.action,
+        sql: input.sql,
+        sqlComplete: input.sqlComplete,
+        parameterized: input.parameterized,
+        sqlSha256: input.sqlSha256,
+        success: input.success,
+        errorCode: input.errorCode ?? null,
+        rowCount: input.rowCount,
+        affectedRows: input.affectedRows ?? null,
+        elapsedMs: input.elapsedMs,
+        truncated: input.truncated,
+        targetHash: input.targetHash,
+        hasResult: input.result !== undefined && input.result !== null,
+        createdAt: now,
+        result: input.result ?? null,
+        requestPublicId: input.requestPublicId ?? null,
+        status: "active",
+      };
+      nextId += 1;
+      records.push(row);
+      return summary(row);
+    },
+    async trimRecords(_trx, connectionId, keep) {
+      const active = records
+        .filter((row) => row.connectionId === connectionId && row.status === "active")
+        .sort((a, b) => b.id - a.id);
+      for (const row of active.slice(keep)) {
+        row.status = "archived";
+        row.result = null;
+        row.hasResult = false;
+      }
+    },
+    async trimSnapshots(_trx, connectionId, keep) {
+      const withResult = records
+        .filter(
+          (row) =>
+            row.connectionId === connectionId && row.status === "active" && row.result !== null,
+        )
+        .sort((a, b) => b.id - a.id);
+      for (const row of withResult.slice(keep)) {
+        row.result = null;
+        row.hasResult = false;
+      }
+    },
+    async listRecords(orgId, namespaceId, connectionId, targetHash, limit) {
+      return records
+        .filter(
+          (row) =>
+            row.orgId === orgId &&
+            row.namespaceId === namespaceId &&
+            row.connectionId === connectionId &&
+            row.targetHash === targetHash &&
+            row.status === "active",
+        )
+        .sort((a, b) => b.id - a.id)
+        .slice(0, limit)
+        .map(summary);
+    },
+    async findRecordByPublicId(orgId, namespaceId, publicId) {
+      return records.find(
+        (row) =>
+          row.orgId === orgId && row.namespaceId === namespaceId && row.publicId === publicId,
+      );
+    },
+    async insertSavedQuery(_trx, input) {
+      const existing = saved.find(
+        (row) =>
+          row.connectionId === input.connectionId &&
+          row.sqlSha256 === input.sqlSha256 &&
+          row.status === "active",
+      );
+      if (existing !== undefined) {
+        existing.updatedAt = now;
+        return existing;
+      }
+      const row: DatabaseSavedQuery = {
+        id: nextSavedId,
+        publicId: input.publicId,
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        connectionId: input.connectionId,
+        createdBy: input.actorId,
+        sql: input.sql,
+        sqlSha256: input.sqlSha256,
+        status: "active",
+        createdAt: now,
+        updatedAt: now,
+      };
+      nextSavedId += 1;
+      saved.push(row);
+      return row;
+    },
+    async listSavedQueries(orgId, namespaceId, connectionId) {
+      return saved.filter(
+        (row) =>
+          row.orgId === orgId &&
+          row.namespaceId === namespaceId &&
+          row.connectionId === connectionId &&
+          row.status === "active",
+      );
+    },
+    async archiveSavedQuery(orgId, namespaceId, connectionId, publicId) {
+      for (const row of saved) {
+        if (
+          row.orgId === orgId &&
+          row.namespaceId === namespaceId &&
+          row.connectionId === connectionId &&
+          row.publicId === publicId &&
+          row.status === "active"
+        ) {
+          row.status = "archived";
+          row.updatedAt = now;
+        }
+      }
+    },
+  };
 }
 
 const baseCreate = () => ({
@@ -649,12 +835,13 @@ describe("namespace database connection routes", () => {
     expect(response.json()).toEqual({
       columns: ["id", "amount"],
       rows: [
-        ["1", "10"],
+        ["1", null],
         ["2", "20"],
       ],
       truncated: false,
       row_count: 2,
       elapsed_ms: expect.any(Number),
+      record_id: expect.any(String),
     });
     expect(h.gateCalls).toEqual([]);
     expect(h.queryCalls[0]?.params).toEqual([1, 2]);
@@ -682,11 +869,15 @@ describe("namespace database connection routes", () => {
 
     const payload = event.payload as Record<string, unknown>;
     expect(Object.keys(payload).toSorted()).toEqual([
+      "action",
       "actor_id",
       "connection_id",
       "elapsed_ms",
+      "error_code",
+      "principal_kind",
       "row_count",
       "sql_sha256",
+      "success",
       "truncated",
     ]);
     expect(payload).toEqual({
@@ -696,6 +887,10 @@ describe("namespace database connection routes", () => {
       elapsed_ms: expect.any(Number),
       sql_sha256: createHash("sha256").update(sqlText).digest("hex"),
       truncated: false,
+      principal_kind: "user",
+      action: "query",
+      success: true,
+      error_code: null,
     });
     expect(Number.isInteger(payload.elapsed_ms)).toBe(true);
     expect(Number(payload.elapsed_ms)).toBeGreaterThanOrEqual(0);
@@ -705,17 +900,39 @@ describe("namespace database connection routes", () => {
     expect(dump).not.toContain("rows");
   });
 
-  it("does not audit or leak SQL when a query fails validation", async () => {
+  it("records failed queries without leaking SQL in the response or event", async () => {
     const h = harness();
     const response = await h.app.inject({
       method: "POST",
       url: "/v3/namespaces/ns1/database/connections/conn1/query",
-      payload: { sql: "DROP TABLE orders" },
+      payload: { sql: "DROP TABLE orders", params: ["secret"] },
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ message: "query_failed" });
     expect(response.body).not.toContain("DROP TABLE");
-    expect(h.events).toEqual([]);
+    expect(h.records).toHaveLength(1);
+    expect(h.records[0]).toMatchObject({
+      action: "query",
+      success: false,
+      errorCode: "query_failed",
+      parameterized: true,
+      rowCount: 0,
+      sqlComplete: true,
+    });
+    expect(h.events).toHaveLength(1);
+    const event = h.events[0]!;
+    expect(() => parseEvent(event)).not.toThrow();
+    expect(event.payload).toMatchObject({
+      success: false,
+      error_code: "query_failed",
+      principal_kind: "user",
+      action: "query",
+      row_count: 0,
+    });
+    const dump = JSON.stringify(event);
+    expect(dump).not.toContain("DROP TABLE");
+    expect(dump).not.toContain("secret");
+    expect(dump).not.toContain("SOURCE_ORDERS");
   });
 
   it("rejects malformed query bodies", async () => {
@@ -733,6 +950,208 @@ describe("namespace database connection routes", () => {
       payload: { sql: "select 1", params: "x" },
     });
     expect(badParams.statusCode).toBe(400);
+    expect(h.records).toEqual([]);
+    expect(h.events).toEqual([]);
+  });
+
+  it("executes writes behind write and plugin gate with audit records", async () => {
+    const h = harness();
+    const response = await h.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections/conn1/execute",
+      payload: { sql: "update orders set amount = $1 where id = $2", params: [30, 1] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      columns: [],
+      rows: [],
+      truncated: false,
+      row_count: 0,
+      elapsed_ms: expect.any(Number),
+      affected: 1,
+      record_id: expect.any(String),
+    });
+    expect(h.authorized).toContain("write:space:2:2");
+    expect(h.gateCalls).toEqual(["2:source.database"]);
+    expect(h.executeCalls).toEqual(["update orders set amount = $1 where id = $2"]);
+    expect(h.records).toHaveLength(1);
+    expect(h.records[0]).toMatchObject({
+      action: "execute",
+      success: true,
+      affectedRows: 1,
+      parameterized: true,
+    });
+    expect(h.events).toHaveLength(1);
+    const event = h.events[0]!;
+    expect(() => parseEvent(event)).not.toThrow();
+    expect(event.event_type).toBe("db.statement.executed");
+    expect(event.payload).toEqual({
+      connection_id: "5",
+      actor_id: "7",
+      principal_kind: "user",
+      affected_rows: 1,
+      row_count: 0,
+      elapsed_ms: expect.any(Number),
+      sql_sha256: createHash("sha256")
+        .update("update orders set amount = $1 where id = $2")
+        .digest("hex"),
+      success: true,
+      error_code: null,
+      truncated: false,
+    });
+    const dump = JSON.stringify(event);
+    expect(dump).not.toContain("update orders");
+    expect(dump).not.toContain("30");
+    expect(dump).not.toContain("SOURCE_ORDERS");
+    expect(Object.keys(event.payload as Record<string, unknown>)).not.toContain("sql");
+    expect(Object.keys(event.payload as Record<string, unknown>)).not.toContain("params");
+
+    const off = harness({ pluginEnabled: false });
+    const blocked = await off.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections/conn1/execute",
+      payload: { sql: "delete from orders" },
+    });
+    expect(blocked.statusCode).toBe(409);
+    expect(off.executeCalls).toEqual([]);
+    expect(off.records).toEqual([]);
+    expect(off.events).toEqual([]);
+  });
+
+  it("serves history, snapshots and saved queries with read/write gates", async () => {
+    const h = harness();
+    const query = await h.execution.query(
+      {
+        orgId: 1,
+        namespaceId: 2,
+        principalKind: "api_key",
+        principalId: 11,
+        actorId: 0,
+      },
+      "conn1",
+      "select id, amount from orders",
+      [],
+    );
+    const history = await h.app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/conn1/history?limit=10",
+    });
+    expect(history.statusCode).toBe(200);
+    expect(history.json()).toEqual({
+      items: [
+        {
+          id: query.recordId,
+          connection_id: "conn1",
+          principal_kind: "api_key",
+          principal_id: "11",
+          action: "query",
+          sql: "select id, amount from orders",
+          sql_complete: true,
+          parameterized: false,
+          sql_sha256: createHash("sha256")
+            .update("select id, amount from orders")
+            .digest("hex"),
+          success: true,
+          error_code: null,
+          row_count: 2,
+          affected_rows: null,
+          elapsed_ms: expect.any(Number),
+          truncated: false,
+          has_result: true,
+          created_at: expect.any(String),
+        },
+      ],
+    });
+    const snapshot = await h.app.inject({
+      method: "GET",
+      url: `/v3/namespaces/ns1/database/records/${query.recordId}/result`,
+    });
+    expect(snapshot.statusCode).toBe(200);
+    expect(snapshot.json()).toEqual({
+      record_id: query.recordId,
+      columns: ["id", "amount"],
+      rows: [
+        ["1", null],
+        ["2", "20"],
+      ],
+      truncated: false,
+      row_count: 2,
+      elapsed_ms: expect.any(Number),
+    });
+    expect(
+      (
+        await h.app.inject({
+          method: "GET",
+          url: `/v3/namespaces/ns2/database/records/${query.recordId}/result`,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await h.app.inject({
+          method: "GET",
+          url: "/v3/namespaces/ns1/database/connections/conn1/history?limit=101",
+        })
+      ).statusCode,
+    ).toBe(400);
+
+    const payload = { sql: "select id from orders" };
+    const saved = await h.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections/conn1/saved-queries",
+      payload,
+    });
+    expect(saved.statusCode).toBe(201);
+    const savedBody = saved.json() as Record<string, unknown>;
+    expect(savedBody).toMatchObject({
+      id: expect.any(String),
+      connection_id: "conn1",
+      sql: payload.sql,
+      sql_sha256: createHash("sha256").update(payload.sql).digest("hex"),
+    });
+    const duplicate = await h.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections/conn1/saved-queries",
+      payload,
+    });
+    expect(duplicate.statusCode).toBe(201);
+    expect(duplicate.json()).toMatchObject({ id: savedBody.id });
+    const listed = await h.app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/conn1/saved-queries",
+    });
+    expect(listed.statusCode).toBe(200);
+    expect((listed.json() as { items: unknown[] }).items).toHaveLength(1);
+    expect(h.gateCalls).toEqual(["2:source.database", "2:source.database"]);
+    const removed = await h.app.inject({
+      method: "DELETE",
+      url: `/v3/namespaces/ns1/database/connections/conn1/saved-queries/${String(savedBody.id)}`,
+    });
+    expect(removed.statusCode).toBe(204);
+    const after = await h.app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/conn1/saved-queries",
+    });
+    expect((after.json() as { items: unknown[] }).items).toEqual([]);
+
+    const off = harness({ pluginEnabled: false });
+    expect(
+      (
+        await off.app.inject({
+          method: "GET",
+          url: "/v3/namespaces/ns1/database/connections/conn1/saved-queries",
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await off.app.inject({
+          method: "POST",
+          url: "/v3/namespaces/ns1/database/connections/conn1/saved-queries",
+          payload,
+        })
+      ).statusCode,
+    ).toBe(409);
   });
 });
 

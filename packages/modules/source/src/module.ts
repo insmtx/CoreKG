@@ -10,11 +10,14 @@ import { SourceService } from "./application/source-service.js";
 import { DatabaseConnectionService } from "./application/connection-service.js";
 import { asDatabaseConnector } from "./application/connection-ports.js";
 import type { ApiKeyDirectory } from "./application/database-grant-ports.js";
+import { DatabaseExecutionService } from "./application/database-execution-service.js";
 import { DatabaseGrantService } from "./application/database-grant-service.js";
+import { DatabaseHistoryService } from "./application/database-history-service.js";
 import type { DocumentIngestPort, SourceConnector, SyncJobQueue } from "./application/ports.js";
 import { SyncService } from "./application/sync-service.js";
 import { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
 import { PostgresDatabaseGrantRepository } from "./infrastructure/postgres-database-grant.repository.js";
+import { PostgresDatabaseHistoryRepository } from "./infrastructure/postgres-database-history.repository.js";
 import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 import { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
 import { registerDatabaseRoutes } from "./interfaces/database.routes.js";
@@ -51,6 +54,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
       const connectors = resolve(deps.connectors, context.db);
       const databaseConnector = asDatabaseConnector(connectors.get("database"));
       const gate = deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db);
+      const outbox = new PostgresOutboxWriter();
       const connections =
         databaseConnector === undefined
           ? undefined
@@ -58,7 +62,26 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
               db: context.db,
               repository: new PostgresDatabaseConnectionRepository(context.db),
               connector: databaseConnector,
-              outbox: new PostgresOutboxWriter(),
+              outbox,
+            });
+      const history =
+        connections === undefined || databaseConnector === undefined
+          ? undefined
+          : new DatabaseHistoryService({
+              db: context.db,
+              repository: new PostgresDatabaseHistoryRepository(context.db),
+              connections,
+              connector: databaseConnector,
+            });
+      const execution =
+        connections === undefined || databaseConnector === undefined || history === undefined
+          ? undefined
+          : new DatabaseExecutionService({
+              db: context.db,
+              connections,
+              connector: databaseConnector,
+              history,
+              outbox,
             });
       const service = new SourceService({
         db: context.db,
@@ -93,11 +116,13 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
                 repository: new PostgresDatabaseGrantRepository(context.db),
                 connections,
                 apiKeys: resolve(deps.apiKeyDirectory, context.db),
-                outbox: new PostgresOutboxWriter(),
+                outbox,
               });
         registerDatabaseRoutes(app, {
           connections,
           ...(grants === undefined ? {} : { grants }),
+          ...(execution === undefined ? {} : { execution }),
+          ...(history === undefined ? {} : { history }),
           authenticator,
           spaces,
           authorizer,

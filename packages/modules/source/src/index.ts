@@ -8,9 +8,13 @@ export {
 export { SyncService } from "./application/sync-service.js";
 export { DatabaseConnectionService } from "./application/connection-service.js";
 export { DatabaseGrantService } from "./application/database-grant-service.js";
+export { DatabaseHistoryService } from "./application/database-history-service.js";
+export { DatabaseExecutionService } from "./application/database-execution-service.js";
+export { databaseConnectorConfig } from "./application/connection-service.js";
 export { asDatabaseConnector } from "./application/connection-ports.js";
 export { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
 export { PostgresDatabaseGrantRepository } from "./infrastructure/postgres-database-grant.repository.js";
+export { PostgresDatabaseHistoryRepository } from "./infrastructure/postgres-database-history.repository.js";
 export { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 export {
   DATABASE_CONNECTION_STATUSES,
@@ -70,6 +74,22 @@ export type {
   DatabaseGrantRepository,
   DatabaseGrantSummary,
 } from "./application/database-grant-ports.js";
+export type {
+  DatabaseHistoryRepository,
+  DatabasePrincipalKind,
+  DatabaseRecordAction,
+  DatabaseRecordInput,
+  DatabaseRecordRow,
+  DatabaseRecordSummary,
+  DatabaseResultSnapshot,
+  DatabaseSavedQuery,
+} from "./application/database-history-ports.js";
+export type {
+  DatabaseExecutionActor,
+  DatabaseExecutionDeps,
+  DatabaseQueryResultWithRecord,
+} from "./application/database-execution-service.js";
+export type { DatabaseHistoryRecordView } from "./application/database-history-service.js";
 export type {
   NamespaceAccess,
   NamespacePrincipal,
