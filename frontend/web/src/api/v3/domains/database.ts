@@ -11,7 +11,8 @@ export type { DatabaseConnectionResponse, DatabaseDriver, DatabaseGrantLevel, Da
 /** 对应 contracts 的 databaseTableSchema（snake_case API DTO）。 */
 export interface DatabaseTableRequest {
   name: string
-  primary_key: string
+  primary_key?: string
+  key_columns?: string[]
   columns: string[]
   where?: string
 }

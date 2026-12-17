@@ -6,7 +6,8 @@ export type DatabaseConnectionStatus = (typeof DATABASE_CONNECTION_STATUSES)[num
 
 export interface DatabaseTableSpec {
   name: string;
-  primaryKey: string;
+  primaryKey?: string;
+  keyColumns?: string[];
   columns: string[];
   where?: string;
 }
@@ -32,7 +33,8 @@ export interface DatabaseConnection {
 /** Storage/connector shape: jsonb rows and Task 10 configs use snake_case keys. */
 export interface DatabaseTableRow {
   name: string;
-  primary_key: string;
+  primary_key?: string;
+  key_columns?: string[];
   columns: string[];
   where?: string;
 }
@@ -40,7 +42,8 @@ export interface DatabaseTableRow {
 export function toTableRows(tables: readonly DatabaseTableSpec[]): DatabaseTableRow[] {
   return tables.map((table) => ({
     name: table.name,
-    primary_key: table.primaryKey,
+    ...(table.primaryKey === undefined ? {} : { primary_key: table.primaryKey }),
+    ...(table.keyColumns === undefined ? {} : { key_columns: table.keyColumns }),
     columns: table.columns,
     ...(table.where === undefined ? {} : { where: table.where }),
   }));

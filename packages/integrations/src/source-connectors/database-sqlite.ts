@@ -104,7 +104,7 @@ function collectRows(
   stmt: StatementSync,
   params: SQLInputValue[],
   driver: DatabaseEngineTarget["driver"],
-  limits = DEFAULT_READONLY_LIMITS,
+  limits: { maxRows: number; maxBytes: number } = DEFAULT_READONLY_LIMITS,
 ): { rows: (string | null)[][]; truncated: boolean } {
   const rows: (string | null)[][] = [];
   let bytes = 0;
@@ -143,6 +143,7 @@ function prepare(db: DatabaseSync, sql: string): StatementSync {
 export async function runSqliteQuery(
   target: DatabaseEngineTarget,
   input: { sql: string; params?: unknown },
+  limits: { maxRows: number; maxBytes: number } = DEFAULT_READONLY_LIMITS,
 ): Promise<DatabaseQueryResult> {
   const start = performance.now();
   const sql = assertSingleStatement(input.sql);
@@ -155,7 +156,7 @@ export async function runSqliteQuery(
     if (columns.length === 0) {
       fail("read_only_statement", "read_only_statement");
     }
-    const { rows, truncated } = collectRows(stmt, params, target.driver);
+    const { rows, truncated } = collectRows(stmt, params, target.driver, limits);
     return {
       columns,
       rows,

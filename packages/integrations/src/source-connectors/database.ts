@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isAbsolute, basename } from "node:path";
 import { AppError } from "@corekg/framework";
-import { closeMysqlPools, mysqlPoolOf } from "./database-mysql.js";
+import { closeMysqlPools } from "./database-mysql.js";
 import {
   describeDatabaseColumns,
   describeDatabaseTables,
@@ -11,7 +11,7 @@ import {
   runDatabaseQuery,
   testDatabaseEngine,
 } from "./database-engine.js";
-import { closePgPools, pgPoolOf } from "./database-pg.js";
+import { closePgPools } from "./database-pg.js";
 import { DEFAULT_READONLY_LIMITS, validateDatabaseQuery } from "./database-query.js";
 import { resolveSqlitePath } from "./database-sqlite.js";
 import type {
@@ -44,7 +44,8 @@ const MAX_BATCH = 1000;
 
 export interface DatabaseTableConfig {
   name: string;
-  primaryKey: string;
+  primaryKey?: string;
+  keyColumns?: string[];
   columns: string[];
   where: string | undefined;
 }
@@ -142,10 +143,13 @@ function tablesOf(value: unknown, allowEmpty: boolean): DatabaseTableConfig[] {
     }
     const table = entry as Record<string, unknown>;
     const name = identifierOf(requiredString(table, "name"), `table_${index}_name`);
-    const primaryKey = identifierOf(
-      requiredString(table, "primary_key"),
-      `table_${index}_primary_key`,
-    );
+    let primaryKey: string | undefined;
+    if (table.primary_key !== undefined) {
+      primaryKey = identifierOf(
+        requiredString(table, "primary_key"),
+        `table_${index}_primary_key`,
+      );
+    }
     if (!Array.isArray(table.columns) || table.columns.length === 0) {
       throw INVALID_CONFIG(`table_${index}_columns_required`);
     }
@@ -155,8 +159,16 @@ function tablesOf(value: unknown, allowEmpty: boolean): DatabaseTableConfig[] {
       }
       return identifierOf(column, `table_${index}_column_${columnIndex}`);
     });
-    if (!columns.includes(primaryKey)) {
+    const keyColumns = keyColumnsOf(table, index);
+    if (primaryKey !== undefined && !columns.includes(primaryKey)) {
       throw INVALID_CONFIG(`table_${index}_primary_key_must_be_listed`);
+    }
+    if (keyColumns !== undefined) {
+      for (const column of keyColumns) {
+        if (!columns.includes(column)) {
+          throw INVALID_CONFIG(`table_${index}_key_columns_must_be_listed`);
+        }
+      }
     }
     const where = table.where;
     if (where !== undefined && (typeof where !== "string" || where.trim() === "")) {
@@ -165,7 +177,32 @@ function tablesOf(value: unknown, allowEmpty: boolean): DatabaseTableConfig[] {
     if (typeof where === "string") {
       rejectUnsafeFragment(where);
     }
-    return { name, primaryKey, columns, where: where as string | undefined };
+    return {
+      name,
+      ...(primaryKey === undefined ? {} : { primaryKey }),
+      ...(keyColumns === undefined ? {} : { keyColumns }),
+      columns,
+      where: where as string | undefined,
+    };
+  });
+}
+
+function keyColumnsOf(
+  table: Record<string, unknown>,
+  index: number,
+): string[] | undefined {
+  const raw = table.key_columns;
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw INVALID_CONFIG(`table_${index}_key_columns_required`);
+  }
+  return raw.map((column, columnIndex) => {
+    if (typeof column !== "string") {
+      throw INVALID_CONFIG(`table_${index}_key_column_${columnIndex}_must_be_string`);
+    }
+    return identifierOf(column, `table_${index}_key_column_${columnIndex}`);
   });
 }
 
@@ -202,7 +239,9 @@ function batchSizeOf(value: unknown): number {
 export type ReadonlyQueryResult = DatabaseQueryResult;
 
 export interface DatabaseConnector extends SourceConnector {
-  listTables(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+  listTables(
+    config: unknown,
+  ): Array<{ name: string; primaryKey?: string; keyColumns?: string[]; columns: string[] }>;
   readRows(
     config: unknown,
     table: string,
@@ -255,25 +294,49 @@ export function createDatabaseConnector(): DatabaseConnector {
       if (table === undefined) {
         return { items: [], nextCursor: null, exhausted: true };
       }
-      const page = await selectRows(config, table, cursor.after, config.batchSize);
+      const target = engineTargetOf(config);
+      const resolution = resolveTableKey(
+        table,
+        await describeDatabaseColumns(target, table.name),
+      );
+      const page =
+        resolution.keyset && resolution.keyColumns !== null
+          ? await selectRows(config, table, {
+              mode: "keyset",
+              keyColumns: resolution.keyColumns,
+              after: cursor.after,
+              limit: config.batchSize,
+            })
+          : await selectRows(config, table, {
+              mode: "all",
+              orderColumns: table.columns,
+              limit: MAX_TABLE_SYNC_ROWS + 1,
+            });
+      if ((!resolution.keyset || resolution.keyColumns === null) && page.truncated) {
+        throw new AppError(
+          "keyless_table_exceeds_sync_limit",
+          400,
+          `keyless_table_exceeds_sync_limit:${table.name}`,
+        );
+      }
       const rows = page.rows;
-      const items: SourceItem[] = rows.map((values) => {
-        const record: Record<string, string> = {};
-        table.columns.forEach((column, index) => {
-          record[column] = cellText(values[index]);
-        });
-        const key = cellText(values[table.columns.indexOf(table.primaryKey)]);
-        return {
-          externalId: `${table.name}:${key}`,
-          title: `${table.name} ${key}`,
-          content: JSON.stringify(record),
-          revision: key,
-          mimeType: "application/json",
-        };
-      });
-      const lastKey = rows.at(-1) === undefined ? null : lastKeyOf(table, rows.at(-1)!);
+      const items: SourceItem[] = [];
+      const seenIds = new Set<string>();
+      for (const values of rows) {
+        const item = rowItem(table, resolution, values);
+        if (!seenIds.has(item.externalId)) {
+          seenIds.add(item.externalId);
+          items.push(item);
+        }
+      }
+      const lastKey =
+        resolution.keyset && resolution.keyColumns !== null && rows.at(-1) !== undefined
+          ? lastKeyOf(resolution.keyColumns, table.columns, rows.at(-1)!)
+          : null;
       const finishedTable =
-        (!page.truncated && rows.length < config.batchSize) || lastKey === null;
+        !resolution.keyset ||
+        (!page.truncated && rows.length < config.batchSize) ||
+        lastKey === null;
       const nextTable = cursor.table + 1;
       const nextCursor: TableCursor | null = finishedTable
         ? nextTable >= config.tables.length
@@ -295,7 +358,8 @@ export function createDatabaseConnector(): DatabaseConnector {
     listTables(config: unknown) {
       return databaseConfigOf(config).tables.map((table) => ({
         name: table.name,
-        primaryKey: table.primaryKey,
+        ...(table.primaryKey === undefined ? {} : { primaryKey: table.primaryKey }),
+        ...(table.keyColumns === undefined ? {} : { keyColumns: table.keyColumns }),
         columns: table.columns,
       }));
     },
@@ -418,14 +482,18 @@ async function listTableDocuments(
       }
       throw error;
     }
-    const rows = await fetchTableRows(config, table);
+    const resolution = resolveTableKey(table, metadata);
+    const rows = await fetchTableRows(config, table, resolution);
     const columns: TableDocumentColumn[] = table.columns.map((name) => {
       const info = metadata.find((column) => column.name === name);
       return {
         name,
         dataType: info?.dataType ?? "",
         nullable: info?.nullable ?? true,
-        primaryKey: name === table.primaryKey || info?.primaryKey === true,
+        primaryKey:
+          name === table.primaryKey ||
+          table.keyColumns?.includes(name) === true ||
+          info?.primaryKey === true,
       };
     });
     const content = renderTableDocument({
@@ -447,33 +515,97 @@ async function listTableDocuments(
   return { items, nextCursor, exhausted: nextCursor === null };
 }
 
+interface TableKeyResolution {
+  keyColumns: string[] | null;
+  keyset: boolean;
+}
+
+function resolveTableKey(
+  table: DatabaseTableConfig,
+  metadata: readonly DatabaseColumnInfo[],
+): TableKeyResolution {
+  const actualPk = metadata.filter((column) => column.primaryKey).map((column) => column.name);
+  const configured =
+    table.keyColumns ??
+    (table.primaryKey === undefined ? undefined : [table.primaryKey]);
+  if (configured !== undefined && configured.length > 0) {
+    for (const column of configured) {
+      if (!metadata.some((entry) => entry.name === column)) {
+        throw INVALID_CONFIG(`key_column_not_found:${table.name}.${column}`);
+      }
+    }
+    const keyset =
+      actualPk.length > 0 &&
+      sameColumnSet(configured, actualPk) &&
+      actualPk.every((column) => table.columns.includes(column));
+    return { keyColumns: configured, keyset };
+  }
+  if (actualPk.length > 0 && actualPk.every((column) => table.columns.includes(column))) {
+    return { keyColumns: actualPk, keyset: true };
+  }
+  return { keyColumns: null, keyset: false };
+}
+
+function sameColumnSet(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((column) => right.includes(column));
+}
+
 async function fetchTableRows(
   config: DatabaseConfig,
   table: DatabaseTableConfig,
+  resolution: TableKeyResolution,
 ): Promise<{ rows: string[][]; truncated: boolean }> {
   const rows: string[][] = [];
   let bytes = 0;
+  const append = (raw: readonly unknown[]): boolean => {
+    if (rows.length >= MAX_TABLE_SYNC_ROWS) {
+      return false;
+    }
+    const cells = table.columns.map((_, columnIndex) => cellText(raw[columnIndex]));
+    const size = Buffer.byteLength(JSON.stringify(cells));
+    if (bytes + size > MAX_TABLE_SYNC_BYTES) {
+      return false;
+    }
+    bytes += size;
+    rows.push(cells);
+    return true;
+  };
+  if (!resolution.keyset || resolution.keyColumns === null) {
+    // Keyless sources have no safe keyset; fetch one deterministic page and let
+    // the row/byte budget mark truncation.
+    const batch = await selectRows(config, table, {
+      mode: "all",
+      orderColumns: table.columns,
+      limit: MAX_TABLE_SYNC_ROWS + 1,
+    });
+    for (const raw of batch.rows) {
+      if (!append(raw)) {
+        return { rows, truncated: true };
+      }
+    }
+    return { rows, truncated: batch.truncated };
+  }
   let after: unknown = null;
   while (true) {
-    const batch = await selectRows(config, table, after, config.batchSize);
+    const batch = await selectRows(config, table, {
+      mode: "keyset",
+      keyColumns: resolution.keyColumns,
+      after,
+      limit: config.batchSize,
+    });
     for (const raw of batch.rows) {
-      if (rows.length >= MAX_TABLE_SYNC_ROWS) {
+      if (!append(raw)) {
         return { rows, truncated: true };
       }
-      const cells = table.columns.map((_, columnIndex) => cellText(raw[columnIndex]));
-      const size = Buffer.byteLength(JSON.stringify(cells));
-      if (bytes + size > MAX_TABLE_SYNC_BYTES) {
-        return { rows, truncated: true };
-      }
-      bytes += size;
-      rows.push(cells);
     }
     if (!batch.truncated && batch.rows.length < config.batchSize) {
       return { rows, truncated: false };
     }
     const last =
-      batch.rows.length === 0 ? null : lastKeyOf(table, batch.rows.at(-1)!);
-    if (last === null || last === undefined || last === after) {
+      batch.rows.length === 0
+        ? null
+        : lastKeyOf(resolution.keyColumns, table.columns, batch.rows.at(-1)!);
+    if (last === null || last === undefined || keyEquals(last, after)) {
       return { rows, truncated: true };
     }
     after = last;
@@ -499,8 +631,82 @@ function cursorOf(cursor: unknown, tableCount: number): TableCursor {
   return { table: 0, after: null };
 }
 
-function lastKeyOf(table: DatabaseTableConfig, values: unknown[]): unknown {
-  return values[table.columns.indexOf(table.primaryKey)] ?? null;
+function lastKeyOf(
+  keyColumns: readonly string[],
+  columns: readonly string[],
+  values: readonly unknown[],
+): unknown {
+  const key = keyColumns.map((column) => values[columns.indexOf(column)]);
+  if (key.length === 1) {
+    return key[0] ?? null;
+  }
+  return key;
+}
+
+function keyEquals(left: unknown, right: unknown): boolean {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((value, index) => Object.is(value, right[index]));
+  }
+  return Object.is(left, right);
+}
+
+interface RowItemKeyResolution {
+  keyColumns: string[] | null;
+}
+
+function rowItem(
+  table: DatabaseTableConfig,
+  resolution: RowItemKeyResolution,
+  values: readonly unknown[],
+): SourceItem {
+  const record: Record<string, string> = {};
+  table.columns.forEach((column, index) => {
+    record[column] = cellText(values[index]);
+  });
+  const rowHash = hashRow(table.columns, values);
+  const identity =
+    resolution.keyColumns === null
+      ? rowHash
+      : resolution.keyColumns
+          .map((column) => cellText(values[table.columns.indexOf(column)]))
+          .join(":");
+  return {
+    externalId: `${table.name}:${identity}`,
+    title: `${table.name} ${identity}`,
+    content: JSON.stringify(record),
+    revision: rowHash,
+    mimeType: "application/json",
+  };
+}
+
+function hashRow(columns: readonly string[], values: readonly unknown[]): string {
+  const canonical = columns.map((column, index) => [column, canonicalCell(values[index])]);
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+
+function canonicalCell(value: unknown): unknown {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (Buffer.isBuffer(value)) {
+    return value.toString("base64");
+  }
+  if (value instanceof Uint8Array) {
+    return Buffer.from(value).toString("base64");
+  }
+  if (Array.isArray(value)) {
+    return value.map(canonicalCell);
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return Object.keys(record)
+      .sort()
+      .map((key) => [key, canonicalCell(record[key])]);
+  }
+  return cellText(value);
 }
 
 function cellText(value: unknown): string {
@@ -516,12 +722,14 @@ function cellText(value: unknown): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+type RowQuery =
+  | { mode: "keyset"; keyColumns: string[]; after: unknown; limit: number }
+  | { mode: "all"; orderColumns: string[]; limit?: number };
+
 async function selectRows(
   config: DatabaseConfig,
   table: DatabaseTableConfig,
-  after: unknown,
-  limit: number,
-  offset?: number,
+  query: RowQuery,
 ): Promise<{ rows: unknown[][]; truncated: boolean }> {
   const dsn = readSecret(config.dsnRef);
   const columns = table.columns.map((column) => quoteOf(config.driver, column)).join(", ");
@@ -530,94 +738,52 @@ async function selectRows(
   if (table.where !== undefined) {
     conditions.push(`(${table.where})`);
   }
-  if (after !== null && offset === undefined) {
-    values.push(after);
-    conditions.push(
-      `${quoteOf(config.driver, table.primaryKey)} > ${placeholderOf(config.driver, values.length)}`,
-    );
+  if (query.mode === "keyset" && query.after !== null && query.after !== undefined) {
+    if (query.keyColumns.length === 1) {
+      values.push(query.after);
+      conditions.push(
+        `${quoteOf(config.driver, query.keyColumns[0]!)} > ${placeholderOf(config.driver, values.length)}`,
+      );
+    } else {
+      const afterValues = Array.isArray(query.after)
+        ? query.after
+        : query.keyColumns.map(() => query.after);
+      const placeholders = query.keyColumns.map((_, index) => {
+        values.push(afterValues[index]);
+        return placeholderOf(config.driver, values.length);
+      });
+      conditions.push(
+        `(${query.keyColumns.map((column) => quoteOf(config.driver, column)).join(", ")}) > (${placeholders.join(", ")})`,
+      );
+    }
   }
   const where = conditions.length === 0 ? "" : ` where ${conditions.join(" and ")}`;
+  const orderColumns =
+    query.mode === "keyset" ? query.keyColumns : query.orderColumns;
+  const orderBy = orderColumns.map((column) => quoteOf(config.driver, column)).join(", ");
   const page =
-    offset === undefined ? ` limit ${limit}` : ` limit ${limit} offset ${offset}`;
+    query.mode === "keyset"
+      ? ` limit ${query.limit}`
+      : query.limit === undefined
+        ? ""
+        : ` limit ${query.limit}`;
   const text = `select ${columns} from ${quoteOf(config.driver, config.schema)}.${quoteOf(
     config.driver,
     table.name,
-  )}${where} order by ${quoteOf(config.driver, table.primaryKey)} asc${page}`;
+  )}${where} order by ${orderBy} asc${page}`;
 
-  if (config.driver === "sqlite") {
-    const result = await runDatabaseQuery(
-      {
-        driver: "sqlite",
-        dsn,
-        schema: config.schema,
-        allowedTables: config.tables.map((entry) => entry.name),
-      },
-      { sql: text, params: values },
-    );
-    return { rows: result.rows, truncated: result.truncated };
-  }
-
-  if (config.driver === "postgres") {
-    const client = await pgPoolOf(dsn).connect();
-    try {
-      await client.query("begin read only");
-      await client.query("set local statement_timeout = 30000");
-      const result = await client.query({ text, values, rowMode: "array" });
-      await client.query("commit");
-      return { rows: result.rows as unknown[][], truncated: false };
-    } catch (error) {
-      await client.query("rollback").catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
-  }
-
-  const connection = await mysqlPoolOf(dsn).getConnection();
-  let broken = false;
-  try {
-    await setMysqlSessionTimeout(connection, config.driver, true);
-    await connection.query("start transaction read only");
-    const [rows] = await connection.query({ sql: text, values, rowsAsArray: true });
-    await connection.commit();
-    return { rows: rows as unknown[][], truncated: false };
-  } catch (error) {
-    try {
-      await connection.rollback();
-    } catch {
-      broken = true;
-    }
-    throw error;
-  } finally {
-    if (!broken) {
-      try {
-        await setMysqlSessionTimeout(connection, config.driver, false);
-      } catch {
-        broken = true;
-      }
-    }
-    if (broken) {
-      connection.destroy();
-    } else {
-      connection.release();
-    }
-  }
-}
-
-async function setMysqlSessionTimeout(
-  connection: Awaited<ReturnType<ReturnType<typeof mysqlPoolOf>["getConnection"]>>,
-  driver: DatabaseDriver,
-  enabled: boolean,
-): Promise<void> {
-  if (driver === "mariadb") {
-    await connection.query(
-      enabled ? "set session max_statement_time = 30" : "set session max_statement_time = 0",
-    );
-  } else {
-    await connection.query(
-      enabled ? "set session max_execution_time = 30000" : "set session max_execution_time = 0",
-    );
-  }
+  const target: DatabaseEngineTarget = {
+    driver: config.driver,
+    dsn,
+    schema: config.schema,
+    allowedTables: config.tables.map((entry) => entry.name),
+  };
+  const limits =
+    query.mode === "keyset"
+      ? { maxRows: query.limit, maxBytes: MAX_TABLE_SYNC_BYTES }
+      : { maxRows: MAX_TABLE_SYNC_ROWS, maxBytes: MAX_TABLE_SYNC_BYTES };
+  const result = await runDatabaseQuery(target, { sql: text, params: values }, limits);
+  return { rows: result.rows, truncated: result.truncated };
 }
 
 function quoteOf(driver: DatabaseDriver, identifier: string): string {

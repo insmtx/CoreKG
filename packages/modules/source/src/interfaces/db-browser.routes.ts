@@ -53,7 +53,9 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
   };
 
   const databaseConnectorOf = (): SourceConnector & {
-    listTables(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+    listTables(
+      config: unknown,
+    ): Array<{ name: string; primaryKey?: string; keyColumns?: string[]; columns: string[] }>;
     readRows(
       config: unknown,
       table: string,
@@ -66,7 +68,9 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
       throw invalid("database_browsing_unavailable");
     }
     return connector as SourceConnector & {
-      listTables(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+      listTables(
+        config: unknown,
+      ): Array<{ name: string; primaryKey?: string; keyColumns?: string[]; columns: string[] }>;
       readRows(
         config: unknown,
         table: string,
@@ -82,7 +86,8 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
     return {
       items: items.map((table) => ({
         name: table.name,
-        primary_key: table.primaryKey,
+        ...(table.primaryKey === undefined ? {} : { primary_key: table.primaryKey }),
+        ...(table.keyColumns === undefined ? {} : { key_columns: table.keyColumns }),
         columns: table.columns,
       })),
     };

@@ -29,21 +29,30 @@ export function parseTablesJson(text: string | undefined): DatabaseTableRequest[
     }
     const table = item as Record<string, unknown>
     const columns = Array.isArray(table.columns) ? (table.columns as unknown[]) : undefined
+    const keyColumns = Array.isArray(table.key_columns) ? (table.key_columns as unknown[]) : undefined
     if (
       typeof table.name !== 'string' ||
       table.name === '' ||
-      typeof table.primary_key !== 'string' ||
-      table.primary_key === '' ||
       columns === undefined ||
       columns.length === 0 ||
-      !columns.every((column) => typeof column === 'string')
+      !columns.every((column) => typeof column === 'string') ||
+      (table.primary_key !== undefined &&
+        (typeof table.primary_key !== 'string' || table.primary_key === '')) ||
+      (table.key_columns !== undefined &&
+        (keyColumns === undefined ||
+          keyColumns.length === 0 ||
+          !keyColumns.every((column) => typeof column === 'string' && column !== '')))
     ) {
-      throw new Error('每张表需要 name、primary_key 与非空字符串数组 columns')
+      throw new Error('每张表需要 name 与非空字符串数组 columns；可选 primary_key 或 key_columns')
     }
     const names = columns as string[]
-    return typeof table.where === 'string' && table.where !== ''
-      ? { name: table.name, primary_key: table.primary_key, columns: names, where: table.where }
-      : { name: table.name, primary_key: table.primary_key, columns: names }
+    return {
+      name: table.name,
+      ...(typeof table.primary_key === 'string' ? { primary_key: table.primary_key } : {}),
+      ...(keyColumns === undefined ? {} : { key_columns: keyColumns as string[] }),
+      columns: names,
+      ...(typeof table.where === 'string' && table.where !== '' ? { where: table.where } : {}),
+    }
   })
 }
 

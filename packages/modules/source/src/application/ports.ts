@@ -42,7 +42,9 @@ export interface SourceConnector {
   }): Promise<{ items: ExternalItem[]; nextCursor: unknown; exhausted: boolean }>;
   fetch(item: ExternalItem): Promise<{ bytes: Buffer; mime: string; revision?: string }>;
   /** Database sources only: allowlisted tables and read-only paged browsing. */
-  listTables?(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+  listTables?(
+    config: unknown,
+  ): Array<{ name: string; primaryKey?: string; keyColumns?: string[]; columns: string[] }>;
   readRows?(
     config: unknown,
     table: string,

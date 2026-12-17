@@ -13,7 +13,8 @@ interface SourceDto {
 
 interface DbTableDto {
   name: string
-  primary_key: string
+  primary_key?: string
+  key_columns?: string[]
   columns: string[]
 }
 
@@ -109,7 +110,8 @@ const listForestTable = async (data: any) => {
     .filter((table) => !keyword || table.name.toLowerCase().includes(keyword))
     .map((table) => ({
       forest_table_name: table.name,
-      primary_key: table.primary_key,
+      primary_key: table.primary_key ?? '',
+      key_columns: table.key_columns ?? [],
       columns: table.columns,
       data_rows: 0,
       data_size: 0,

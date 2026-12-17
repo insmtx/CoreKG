@@ -504,8 +504,12 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       if (typeof table.name !== "string" || !IDENTIFIER.test(table.name)) {
         throw INVALID(`table_${index}_name_must_be_an_identifier`);
       }
-      if (typeof table.primaryKey !== "string" || !IDENTIFIER.test(table.primaryKey)) {
-        throw INVALID(`table_${index}_primary_key_must_be_an_identifier`);
+      let primaryKey: string | undefined;
+      if (table.primaryKey !== undefined) {
+        if (typeof table.primaryKey !== "string" || !IDENTIFIER.test(table.primaryKey)) {
+          throw INVALID(`table_${index}_primary_key_must_be_an_identifier`);
+        }
+        primaryKey = table.primaryKey;
       }
       if (!Array.isArray(table.columns) || table.columns.length === 0) {
         throw INVALID(`table_${index}_columns_required`);
@@ -516,8 +520,23 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
         }
         return column;
       });
-      if (!columns.includes(table.primaryKey)) {
+      let keyColumns: string[] | undefined;
+      if (table.keyColumns !== undefined) {
+        if (!Array.isArray(table.keyColumns) || table.keyColumns.length === 0) {
+          throw INVALID(`table_${index}_key_columns_required`);
+        }
+        keyColumns = table.keyColumns.map((column, columnIndex) => {
+          if (typeof column !== "string" || !IDENTIFIER.test(column)) {
+            throw INVALID(`table_${index}_key_column_${columnIndex}_must_be_an_identifier`);
+          }
+          return column;
+        });
+      }
+      if (primaryKey !== undefined && !columns.includes(primaryKey)) {
         throw INVALID(`table_${index}_primary_key_must_be_listed`);
+      }
+      if (keyColumns !== undefined && !keyColumns.every((column) => columns.includes(column))) {
+        throw INVALID(`table_${index}_key_columns_must_be_listed`);
       }
       const where = table.where;
       if (where !== undefined && (typeof where !== "string" || where.trim() === "")) {
@@ -534,7 +553,8 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       }
       return {
         name: table.name,
-        primaryKey: table.primaryKey,
+        ...(primaryKey === undefined ? {} : { primaryKey }),
+        ...(keyColumns === undefined ? {} : { keyColumns }),
         columns,
         ...(where === undefined ? {} : { where }),
       };

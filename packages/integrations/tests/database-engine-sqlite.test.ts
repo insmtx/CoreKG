@@ -159,6 +159,13 @@ describe("sqlite database engine", () => {
     const bytes = await runDatabaseQuery(target(), { sql: "select body from big where id = 999" });
     expect(bytes.rows).toHaveLength(0);
     expect(bytes.truncated).toBe(true);
+    const adjusted = await runDatabaseQuery(
+      target(),
+      { sql: "select id from big where id <= 250 order by id" },
+      { maxRows: 250, maxBytes: 512 * 1024 },
+    );
+    expect(adjusted.rows).toHaveLength(250);
+    expect(adjusted.truncated).toBe(false);
   });
 
   it("tests the connection and returns version and table count", async () => {

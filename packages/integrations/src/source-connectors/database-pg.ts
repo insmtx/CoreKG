@@ -102,6 +102,7 @@ async function withPgConnection<T>(
 export async function runPgQuery(
   target: DatabaseEngineTarget,
   input: { sql: string; params?: unknown },
+  limits?: { maxRows: number; maxBytes: number },
 ): Promise<DatabaseQueryResult> {
   const start = performance.now();
   const params = validateDatabaseParams(input.params);
@@ -120,7 +121,7 @@ export async function runPgQuery(
     if (columns.length === 0) {
       throw new AppError("read_only_statement", 400, "read_only_statement");
     }
-    const formatted = formatDatabaseRows(result.rows as unknown[][], target.driver);
+    const formatted = formatDatabaseRows(result.rows as unknown[][], target.driver, limits);
     return {
       columns,
       rows: formatted.rows,

@@ -71,7 +71,8 @@ export interface SyncStartResponse {
 
 export interface DbTableResponse {
   name: string;
-  primary_key: string;
+  primary_key?: string;
+  key_columns?: string[];
   columns: string[];
 }
 

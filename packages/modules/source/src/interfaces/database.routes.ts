@@ -48,11 +48,18 @@ const invalid = (message: string): AppError => new AppError("invalid_argument", 
 
 /** snake_case DTO rows to the service's camelCase table specs. */
 function tableSpecs(
-  tables: { name: string; primary_key: string; columns: string[]; where?: string | undefined }[],
+  tables: {
+    name: string;
+    primary_key?: string | undefined;
+    key_columns?: string[] | undefined;
+    columns: string[];
+    where?: string | undefined;
+  }[],
 ): DatabaseTableSpec[] {
   return tables.map((table) => ({
     name: table.name,
-    primaryKey: table.primary_key,
+    ...(table.primary_key === undefined ? {} : { primaryKey: table.primary_key }),
+    ...(table.key_columns === undefined ? {} : { keyColumns: table.key_columns }),
     columns: table.columns,
     ...(table.where === undefined ? {} : { where: table.where }),
   }));
