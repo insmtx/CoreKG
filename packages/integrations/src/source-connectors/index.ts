@@ -36,6 +36,16 @@ export {
   validateDatabaseConfigShape,
 } from "./database.js";
 export { validateDatabaseQuery } from "./database-query.js";
+export {
+  databaseTargetFingerprint,
+  describeDatabaseColumns,
+  describeDatabaseTables,
+  readDatabaseTableRows,
+  runDatabaseExecute,
+  runDatabaseQuery,
+  testDatabaseEngine,
+} from "./database-engine.js";
+export { formatDatabaseCell, validateDatabaseParams } from "./database-values.js";
 export type {
   DatabaseConfig,
   DatabaseConnector,
@@ -43,6 +53,15 @@ export type {
   DatabaseTableConfig,
   ReadonlyQueryResult,
 } from "./database.js";
+export type {
+  DatabaseColumnInfo,
+  DatabaseDriver,
+  DatabaseEngineTarget,
+  DatabaseQueryResult,
+  DatabaseSchemaPage,
+  DatabaseTableInfo,
+  DatabaseTestResult,
+} from "./database-types.js";
 export { fileSourceConnector } from "./file.js";
 export { manualSourceConnector } from "./manual.js";
 export { fetchPublicUrl, webSourceConnector } from "./web.js";

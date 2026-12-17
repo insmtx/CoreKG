@@ -71,8 +71,15 @@ const NON_ALIAS = new Set([
 /** MySQL index/partition hints: consume words up to the parenthesized list. */
 const HINT_WORDS = new Set(["use", "force", "ignore", "partition"]);
 
-/** Rejects anything that is not a single readonly SELECT over whitelisted tables. */
-export function validateDatabaseQuery(sql: string, allowedTables: readonly string[]): void {
+/**
+ * Rejects anything that is not a single readonly SELECT.
+ * `allowedTables === null` skips table whitelist checks (interactive connection
+ * with an empty whitelist), while still enforcing the read-only lexical rules.
+ */
+export function validateDatabaseQuery(
+  sql: string,
+  allowedTables: readonly string[] | null,
+): void {
   if (typeof sql !== "string") {
     throw INVALID();
   }
@@ -102,6 +109,9 @@ export function validateDatabaseQuery(sql: string, allowedTables: readonly strin
   }
   if (FORBIDDEN_WORDS.test(opaque)) {
     throw READ_ONLY("read_only_statement");
+  }
+  if (allowedTables === null) {
+    return;
   }
   const allowed = new Set(allowedTables.map((name) => name.toLowerCase()));
   for (const match of opaque.matchAll(CTE_NAME)) {
