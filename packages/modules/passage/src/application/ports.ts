@@ -79,6 +79,7 @@ export interface PassageRepository {
     input: {
       version: PassageVersionContext;
       passages: PassageDraft[];
+      chunkerVersion: string;
       profileId: number | null;
       chunkStatus: "pending" | "lexical";
     },

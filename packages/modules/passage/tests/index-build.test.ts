@@ -59,12 +59,22 @@ describe("PassageService index/publish split", () => {
       versionStatus: "active",
       indexStatus: "pending",
     };
+    const saved: Array<{
+      chunkerVersion: string;
+      passages: Array<{ chunkerVersion: string }>;
+    }> = [];
     const repository = {
       findVersionContext: async (id: number) => (id === version.versionId ? version : undefined),
-      saveVersion: async () => ({
-        passageIds: [10],
-        chunks: [{ chunkId: 20, passageId: 10, content: "reimbursement policy text" }],
-      }),
+      saveVersion: async (
+        _trx: Trx,
+        input: { chunkerVersion: string; passages: Array<{ chunkerVersion: string }> },
+      ) => {
+        saved.push({ chunkerVersion: input.chunkerVersion, passages: input.passages });
+        return {
+          passageIds: [10],
+          chunks: [{ chunkId: 20, passageId: 10, content: "reimbursement policy text" }],
+        };
+      },
       countPassages: async () => 1,
     } as unknown as PassageRepository;
     const storage = {
@@ -108,6 +118,19 @@ describe("PassageService index/publish split", () => {
     expect(switches).toEqual([{ versionId: version.versionId, embeddingProfileId: null }]);
     expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
     expect(events[0]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
+    expect(saved[0]?.chunkerVersion).toBe("v1");
+    expect(saved[0]?.passages[0]?.chunkerVersion).toBe("v1");
+
+    await service.buildVersion({
+      versionId: version.versionId,
+      publish: false,
+      chunkerVersion: "heading-v1",
+    });
+    expect(saved[1]?.chunkerVersion).toBe("heading-v1");
+    expect(saved[1]?.passages[0]?.chunkerVersion).toBe("heading-v1");
+    await expect(
+      service.buildVersion({ versionId: version.versionId, chunkerVersion: "nope" }),
+    ).rejects.toMatchObject({ code: "invalid_argument", message: "chunker_version_invalid" });
   });
 
   it("publishes excel by switching current without passage.created", async () => {

@@ -6,8 +6,9 @@ import {
   type OutboxWriter,
 } from "@corekg/framework";
 import { documentIrSchema } from "@corekg/contracts";
-import { buildPassages } from "./chunker.js";
+import { chunkPassages, resolveChunkerStrategy } from "./chunker-strategy.js";
 import {
+  CHUNKER_VERSION,
   EMBED_DIMENSIONS,
   type PassageDraft,
 } from "../domain/passage.js";
@@ -49,7 +50,12 @@ export class PassageService {
     versionId: number;
     actorId?: number;
     publish?: boolean;
+    chunkerVersion?: string;
   }): Promise<BuildResult> {
+    const chunkerVersion = input.chunkerVersion ?? CHUNKER_VERSION;
+    if (resolveChunkerStrategy(chunkerVersion) === undefined) {
+      throw new AppError("invalid_argument", 400, "chunker_version_invalid");
+    }
     const version = await this.deps.repository.findVersionContext(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND();
@@ -79,7 +85,7 @@ export class PassageService {
         status: "indexing",
       });
 
-      const passages = buildPassages(ir);
+      const passages = chunkPassages(ir, chunkerVersion);
       const useVectors =
         profile !== undefined && (await this.deps.repository.vectorsAvailable());
       const profileId = useVectors ? (profile?.id ?? null) : null;
@@ -87,6 +93,7 @@ export class PassageService {
         this.deps.repository.saveVersion(trx, {
           version,
           passages,
+          chunkerVersion,
           profileId,
           chunkStatus: useVectors ? "pending" : "lexical",
         }),

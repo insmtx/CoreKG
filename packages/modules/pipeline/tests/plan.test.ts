@@ -22,7 +22,7 @@ function catalog() {
       version: "1.0.0",
       kinds: ["index"],
       configSchema: z.strictObject({
-        chunkerVersion: z.string().min(1),
+        chunkerVersion: z.enum(["v1", "heading-v1", "window-v1"]).default("v1"),
         modelProfileId: z.number().int().positive().optional(),
       }),
       inputs: ["ir"],
@@ -72,6 +72,19 @@ describe("validateProfileStages", () => {
       validateProfileStages(
         [
           { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: [] } },
+          { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
+        ],
+        "text",
+        catalog(),
+      ),
+    ).toThrow(/invalid config/);
+  });
+  it("rejects an unsupported chunker strategy", () => {
+    expect(() =>
+      validateProfileStages(
+        [
+          { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["mineru"] } },
+          { kind: "index", plugin: "passage.index@1.0.0", config: { chunkerVersion: "v9" } },
           { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
         ],
         "text",
