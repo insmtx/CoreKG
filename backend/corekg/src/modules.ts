@@ -5,7 +5,7 @@ import {
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
-import { createChatModule, type ChatService } from "@corekg/chat";
+import { chatManifests, createChatModule, type ChatService } from "@corekg/chat";
 import {
   createDocumentModule,
   createExcelQueryPort,
@@ -25,7 +25,11 @@ import {
   passageIndexManifest,
   passagePublishManifest,
 } from "@corekg/passage";
-import { createNamespacePluginGate, createPluginModule } from "@corekg/plugin";
+import {
+  createNamespacePluginGate,
+  createPluginModule,
+  PostgresNamespacePluginRepository,
+} from "@corekg/plugin";
 import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
 import {
@@ -47,6 +51,7 @@ import {
   createSourceConnectors,
   createSmtpEmailSender,
   createWechatOAuthProvider,
+  createWebTools,
   OpenAiCompatibleDriver,
 } from "@corekg/integrations";
 import {
@@ -90,6 +95,7 @@ const pipelineCatalog = createPluginCatalog([
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,
+  ...chatManifests,
 ]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
 const pipelineStarter = (db: Db) => {
@@ -308,6 +314,11 @@ export const modules: readonly ModuleDefinition[] = [
         throw new AppError("internal_error", 500, "context_not_ready");
       }
       return { tables: createExcelQueryPort(db), service: excel };
+    },
+    agentTools: {
+      gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+      configs: (db) => new PostgresNamespacePluginRepository(db),
+      web: createWebTools(),
     },
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),

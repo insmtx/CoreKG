@@ -25,6 +25,8 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.documentQa'
   | 'v3.namespace.pluginNames.retrievalLexicon'
   | 'v3.namespace.pluginNames.semanticGraph'
+  | 'v3.namespace.pluginNames.toolWebSearch'
+  | 'v3.namespace.pluginNames.toolWebFetch'
 
 export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.sourceFile'
@@ -42,6 +44,8 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.documentQa'
   | 'v3.namespace.pluginDescriptions.retrievalLexicon'
   | 'v3.namespace.pluginDescriptions.semanticGraph'
+  | 'v3.namespace.pluginDescriptions.toolWebSearch'
+  | 'v3.namespace.pluginDescriptions.toolWebFetch'
 
 export interface PluginCatalogEntry {
   key: string
@@ -172,6 +176,18 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.semanticGraph`,
     entry: 'graph',
   },
+  {
+    key: 'tool.web_search',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.toolWebSearch`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.toolWebSearch`,
+  },
+  {
+    key: 'tool.web_fetch',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.toolWebFetch`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.toolWebFetch`,
+  },
 ]
 
 export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
@@ -201,6 +217,8 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'document.qa',
       'retrieval.lexicon',
       'semantic.graph',
+      'tool.web_search',
+      'tool.web_fetch',
     ],
   },
 ]

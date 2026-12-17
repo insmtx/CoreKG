@@ -721,6 +721,9 @@ importers:
       kysely:
         specifier: ^0.29.9
         version: 0.29.9
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       typescript:
         specifier: ^5.9.3
@@ -1048,6 +1051,9 @@ importers:
         specifier: ^0.29.9
         version: 0.29.9
     devDependencies:
+      '@corekg/chat':
+        specifier: workspace:*
+        version: link:../chat
       '@corekg/document':
         specifier: workspace:*
         version: link:../document

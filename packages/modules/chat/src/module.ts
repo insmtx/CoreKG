@@ -1,9 +1,24 @@
-import type { Db, ModuleDefinition } from "@corekg/framework";
+import {
+  withTransaction,
+  writeAuditLog,
+  type Db,
+  type ModuleDefinition,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { ExcelQaService, ExcelQueryPort } from "@corekg/context";
+import {
+  createDefaultAgentToolRegistry,
+  type AgentToolAudit,
+} from "./application/agent-tools.js";
 import { AgentAnswer, AnswerService } from "./application/answer-service.js";
 import { ChatService } from "./application/chat-service.js";
 import { PiAgentAnswer } from "./application/pi-agent.js";
-import type { ChatModelPort, ContextPort } from "./application/ports.js";
+import type {
+  AgentPluginConfigPort,
+  AgentWebToolsPort,
+  ChatModelPort,
+  ContextPort,
+} from "./application/ports.js";
 import { PostgresChatRepository } from "./infrastructure/postgres-chat.repository.js";
 import {
   registerChatRoutes,
@@ -15,6 +30,12 @@ import { registerOpenAiRoutes } from "./interfaces/openai.routes.js";
 
 type Resolvable<T> = T | ((db: Db) => T);
 
+export interface ChatModuleAgentToolsDeps {
+  gate: Resolvable<NamespacePluginGate>;
+  configs: Resolvable<AgentPluginConfigPort>;
+  web: Resolvable<AgentWebToolsPort>;
+}
+
 export interface ChatModuleDeps {
   gateway: Resolvable<ChatModelPort>;
   context: Resolvable<ContextPort>;
@@ -22,6 +43,8 @@ export interface ChatModuleDeps {
   spaces: Resolvable<NamespaceDirectoryLike>;
   authorizer: Resolvable<AuthorizerLike>;
   excel: Resolvable<{ tables: ExcelQueryPort; service: ExcelQaService }>;
+  /** Optional web tool extensions; gated per namespace by the plugin manifest. */
+  agentTools?: ChatModuleAgentToolsDeps;
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: ChatService) => void;
 }
@@ -39,11 +62,63 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
       const contextPort = resolve(deps.context, db);
       const model = resolve(deps.gateway, db);
       const excel = resolve(deps.excel, db);
+      const audit: AgentToolAudit = async (event) => {
+        context.logger.info(
+          {
+            audit: "chat.agent_tool",
+            tool: event.tool,
+            plugin_key: event.pluginKey,
+            outcome: event.outcome,
+            ...(event.errorCode === undefined ? {} : { error_code: event.errorCode }),
+            subject_type: event.subject.type,
+            subject_id: event.subject.id,
+            namespace_ids: event.namespaceIds,
+          },
+          "chat agent tool call",
+        );
+        try {
+          await withTransaction(db, async (trx) => {
+            await writeAuditLog(trx, {
+              orgId: event.orgId,
+              namespaceId: event.namespaceIds[0] ?? null,
+              actorId: event.subject.id,
+              action: `agent.tool.${event.tool}`,
+              resourceType: "agent_tool",
+              decision: {
+                plugin_key: event.pluginKey,
+                outcome: event.outcome,
+                ...(event.errorCode === undefined ? {} : { error_code: event.errorCode }),
+                subject_type: event.subject.type,
+                namespace_ids: event.namespaceIds,
+              },
+            });
+          });
+        } catch (error) {
+          context.logger.warn({ err: error, tool: event.tool }, "chat agent tool audit failed");
+        }
+      };
+      const agentTools = deps.agentTools;
+      const toolRegistry =
+        agentTools === undefined
+          ? undefined
+          : createDefaultAgentToolRegistry(resolve(agentTools.web, db));
+      const piAgent = new PiAgentAnswer({
+        context: contextPort,
+        model,
+        audit,
+        ...(toolRegistry === undefined ? {} : { toolRegistry }),
+        ...(agentTools === undefined
+          ? {}
+          : {
+              pluginGate: resolve(agentTools.gate, db),
+              pluginConfigs: resolve(agentTools.configs, db),
+            }),
+      });
       const service = new ChatService({
         repository,
         answers: new AnswerService({ context: contextPort, model }),
         agent: new AgentAnswer({ context: contextPort, model }),
-        piAgent: new PiAgentAnswer({ context: contextPort, model }),
+        piAgent,
         model,
         excel,
       });

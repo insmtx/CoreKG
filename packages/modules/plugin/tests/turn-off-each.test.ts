@@ -20,6 +20,7 @@ import { sourceManifests } from "@corekg/source";
 import { documentManifests } from "@corekg/document";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
 import { semanticGraphManifest } from "@corekg/semantic";
+import { chatManifests } from "@corekg/chat";
 import { NamespacePluginService } from "../src/application/plugin-service.js";
 import { createNamespacePluginGate } from "../src/application/gate.js";
 import { PostgresNamespacePluginRepository } from "../src/infrastructure/postgres-plugin.repository.js";
@@ -38,6 +39,7 @@ const builtInManifests: PluginManifest[] = [
   ...documentManifests,
   retrievalLexiconManifest,
   semanticGraphManifest,
+  ...chatManifests,
 ];
 
 // Locks the plugin inventory: adding a manifest without extending this matrix fails here.
@@ -57,6 +59,8 @@ const expectedKeys = [
   "document.qa",
   "retrieval.lexicon",
   "semantic.graph",
+  "tool.web_search",
+  "tool.web_fetch",
 ];
 
 describe("built-in manifest aggregation", () => {
@@ -125,9 +129,8 @@ describe.skipIf(!url)("turn-off matrix", () => {
   for (const manifest of builtInManifests) {
     it(`disabling ${manifest.key} gates ns1 only and restores on re-enable`, async () => {
       const key = manifest.key;
+      const baseline = manifest.defaultEnabled ?? true;
       if (!(await gate.isEnabled(ns1, key))) {
-        // No v1 built-in defaults off; enable first so the turn-off steps apply
-        // uniformly to the ns2 isolation check if a future default flips.
         await service.update({ orgId, namespaceId: ns1, actorId: 1, key, enabled: true });
       }
       expect(await gate.isEnabled(ns1, key)).toBe(true);
@@ -138,10 +141,12 @@ describe.skipIf(!url)("turn-off matrix", () => {
         code: "plugin_disabled",
         message: `plugin_disabled:${key}`,
       });
-      expect(await gate.isEnabled(ns2, key)).toBe(true);
+      expect(await gate.isEnabled(ns2, key)).toBe(baseline);
       await service.update({ orgId, namespaceId: ns1, actorId: 1, key, enabled: true });
       expect(await gate.isEnabled(ns1, key)).toBe(true);
       await expect(gate.requireEnabled(ns1, key)).resolves.toBeUndefined();
+      await service.update({ orgId, namespaceId: ns1, actorId: 1, key, enabled: baseline });
+      expect(await gate.isEnabled(ns1, key)).toBe(baseline);
     });
   }
 });

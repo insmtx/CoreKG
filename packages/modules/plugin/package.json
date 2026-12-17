@@ -27,6 +27,7 @@
     "kysely": "^0.29.9"
   },
   "devDependencies": {
+    "@corekg/chat": "workspace:*",
     "@corekg/document": "workspace:*",
     "@corekg/passage": "workspace:*",
     "@corekg/pipeline": "workspace:*",

@@ -643,7 +643,9 @@
         "documentExcel": "Excel 表格",
         "documentQa": "问答对",
         "retrievalLexicon": "词表",
-        "semanticGraph": "语义图谱"
+        "semanticGraph": "语义图谱",
+        "toolWebSearch": "网页搜索",
+        "toolWebFetch": "抓取网页"
       },
       "pluginDescriptions": {
         "sourceFile": "上传本地文件并解析入库。",
@@ -660,7 +662,9 @@
         "documentExcel": "管理 Excel 表格数据与表格问答；同时开放侧栏 Excel 入口。",
         "documentQa": "管理问答对知识；同时开放侧栏问答对入口。",
         "retrievalLexicon": "管理同义词与行业名词，提升检索召回；同时开放侧栏词表入口。",
-        "semanticGraph": "从文档抽取实体与关系并管理语义图谱；同时开放侧栏图谱入口。"
+        "semanticGraph": "从文档抽取实体与关系并管理语义图谱；同时开放侧栏图谱入口。",
+        "toolWebSearch": "在 Agent 对话中启用网页搜索工具，使用命名空间配置的搜索服务。",
+        "toolWebFetch": "在 Agent 对话中启用网页抓取工具，仅允许公开 http(s) 地址并限制大小与时间。"
       },
       "pluginState": {
         "enabled": "已启用",

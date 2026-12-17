@@ -54,7 +54,9 @@
         "documentExcel": "Excel tables",
         "documentQa": "Q&A pairs",
         "retrievalLexicon": "Lexicon",
-        "semanticGraph": "Semantic graph"
+        "semanticGraph": "Semantic graph",
+        "toolWebSearch": "Web search",
+        "toolWebFetch": "Web fetch"
       },
       "pluginDescriptions": {
         "sourceFile": "Upload local files and parse them into the namespace.",
@@ -71,7 +73,9 @@
         "documentExcel": "Manage Excel sheets and table Q&A; also exposes the Excel sidebar entry.",
         "documentQa": "Manage Q&A pairs; also exposes the Q&A pairs sidebar entry.",
         "retrievalLexicon": "Manage synonyms and industry terms to improve recall; also exposes the lexicon sidebar entry.",
-        "semanticGraph": "Extract entities and relations from documents and manage the graph; also exposes the graph sidebar entry."
+        "semanticGraph": "Extract entities and relations from documents and manage the graph; also exposes the graph sidebar entry.",
+        "toolWebSearch": "Enable the web search tool in agent chat, using the search provider configured for the namespace.",
+        "toolWebFetch": "Enable the web fetch tool in agent chat for public http(s) pages only, with size and time limits."
       },
       "pluginState": {
         "enabled": "Enabled",
