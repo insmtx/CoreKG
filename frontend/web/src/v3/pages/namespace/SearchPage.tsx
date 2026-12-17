@@ -1,0 +1,1034 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Drawer,
+  Empty,
+  Input,
+  Modal,
+  Popconfirm,
+  Skeleton,
+  Space,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd'
+import {
+  DeleteOutlined,
+  EditOutlined,
+  HistoryOutlined,
+  LoadingOutlined,
+  PlusOutlined,
+  SearchOutlined,
+  SendOutlined,
+} from '@ant-design/icons'
+import type {
+  ChatMessageResponse,
+  ChatSessionResponse,
+  RetrievalDegradationName,
+  RetrievalItemResponse,
+} from '@corekg/contracts'
+import { useTranslation } from 'react-i18next'
+import { color, fontSize, radius, space } from '../../design/tokens'
+import { HttpError } from '@/api/v3/client'
+import { getDocument } from '@/api/v3/domains/documents'
+import { queryRetrieval } from '@/api/v3/domains/retrieval'
+import {
+  askChatMessage,
+  createChatSession,
+  deleteChatSession,
+  getChatProject,
+  listChatMessages,
+  listChatSessions,
+  renameChatSession,
+} from '@/api/v3/domains/chat-v3'
+
+const DEGRADED_REASONS: readonly RetrievalDegradationName[] = [
+  'rerank_unavailable',
+  'vector_unavailable',
+  'timeout_partial',
+  'all_retrievers_failed',
+  'skipped_spaces',
+  'mode_fast_fallback',
+  'qa_unavailable',
+]
+
+function reasonOf(caught: unknown, fallback: string): string {
+  return caught instanceof Error && caught.message !== '' ? caught.message : fallback
+}
+
+function shortId(id: string): string {
+  return id.length > 8 ? id.slice(0, 8) : id
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString()
+}
+
+function isNarrowViewport(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false
+  }
+  return window.matchMedia('(max-width: 1024px)').matches
+}
+
+function parseLegacySearch(raw: string): string {
+  const parse = (value: string): unknown => {
+    try {
+      return JSON.parse(value)
+    } catch {
+      return null
+    }
+  }
+  let parsed = parse(raw)
+  if (parsed === null) {
+    try {
+      parsed = parse(decodeURIComponent(raw))
+    } catch {
+      parsed = null
+    }
+  }
+  if (parsed !== null && typeof parsed === 'object') {
+    const text = (parsed as { text?: unknown }).text
+    if (typeof text === 'string') return text.trim()
+  }
+  return ''
+}
+
+export function SearchPage(): ReactNode {
+  const { id = '' } = useParams<{ id: string }>()
+  const { t } = useTranslation('pages')
+  const { message } = App.useApp()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const tab: 'search' | 'ask' = tabParam === 'ask' ? 'ask' : 'search'
+  const qParam = searchParams.get('q') ?? ''
+  const projectParam = searchParams.get('project') ?? ''
+
+  const [searchInput, setSearchInput] = useState(qParam)
+  const lastSearchQuery = useRef(qParam)
+  const [items, setItems] = useState<RetrievalItemResponse[]>([])
+  const [degraded, setDegraded] = useState<RetrievalDegradationName[]>([])
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchToken, setSearchToken] = useState(0)
+  const searchSeq = useRef(0)
+
+  const titleCache = useRef<Map<string, string>>(new Map())
+  const [titles, setTitles] = useState<Record<string, string>>({})
+
+  const [sessions, setSessions] = useState<ChatSessionResponse[]>([])
+  const [sessionsLoading, setSessionsLoading] = useState(false)
+  const [sessionsError, setSessionsError] = useState<string | null>(null)
+  const [sessionsToken, setSessionsToken] = useState(0)
+  const [projectFilter, setProjectFilter] = useState<string | undefined>(undefined)
+  const [projectResolved, setProjectResolved] = useState(projectParam === '')
+
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [messages, setMessages] = useState<ChatMessageResponse[]>([])
+  const [messagesLoading, setMessagesLoading] = useState(false)
+  const [messagesError, setMessagesError] = useState<string | null>(null)
+  const [messagesToken, setMessagesToken] = useState(0)
+  const skipMessagesFetch = useRef<string | null>(null)
+
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [askError, setAskError] = useState<{ message: string; question: string } | null>(
+    null,
+  )
+
+  const [renameTarget, setRenameTarget] = useState<ChatSessionResponse | null>(null)
+  const [renameTitle, setRenameTitle] = useState('')
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState(false)
+
+  const [narrow, setNarrow] = useState(() => isNarrowViewport())
+  const [historyOpen, setHistoryOpen] = useState(false)
+
+  const degradedLabel = (reason: string): string =>
+    DEGRADED_REASONS.includes(reason as RetrievalDegradationName)
+      ? t(`v3.namespace.pages.search.degraded.${reason}`)
+      : reason
+
+  useEffect(() => {
+    const legacy = searchParams.get('search')
+    if (legacy === null) return
+    const text = parseLegacySearch(legacy)
+    const next = new URLSearchParams()
+    next.set('tab', 'search')
+    if (text !== '') next.set('q', text)
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    setSearchInput(qParam)
+    if (qParam !== '') lastSearchQuery.current = qParam
+  }, [qParam])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(max-width: 1024px)')
+    const onChange = () => setNarrow(query.matches)
+    onChange()
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', onChange)
+      return () => query.removeEventListener('change', onChange)
+    }
+    query.addListener(onChange)
+    return () => query.removeListener(onChange)
+  }, [])
+
+  useEffect(() => {
+    if (tab !== 'search' || id === '') return
+    const query = qParam.trim()
+    const seq = searchSeq.current + 1
+    searchSeq.current = seq
+    if (query === '') {
+      setItems([])
+      setDegraded([])
+      setSearchError(null)
+      setSearchLoading(false)
+      return
+    }
+    let cancelled = false
+    setSearchLoading(true)
+    setSearchError(null)
+    void queryRetrieval({ namespace_ids: [id], query, top_k: 20 })
+      .then((res) => {
+        if (cancelled || seq !== searchSeq.current) return
+        setItems(res.items)
+        setDegraded(res.degraded)
+      })
+      .catch((caught: unknown) => {
+        if (cancelled || seq !== searchSeq.current) return
+        setItems([])
+        setDegraded([])
+        setSearchError(reasonOf(caught, t('v3.namespace.pages.search.unknownError')))
+      })
+      .finally(() => {
+        if (!cancelled && seq === searchSeq.current) setSearchLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id, qParam, searchToken, tab, t])
+
+  useEffect(() => {
+    const missing = Array.from(
+      new Set(
+        items
+          .map((item) => item.document_public_id)
+          .filter((docId) => docId !== '' && !titleCache.current.has(docId)),
+      ),
+    )
+    if (missing.length === 0) return
+    let cancelled = false
+    for (const docId of missing) {
+      void getDocument(docId)
+        .then((res) => {
+          if (cancelled) return
+          const title = res.document.title.trim()
+          titleCache.current.set(docId, title)
+          setTitles((previous) => ({ ...previous, [docId]: title }))
+        })
+        .catch(() => {
+          // Fall back to the short document id when the title cannot be loaded.
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [items])
+
+  useEffect(() => {
+    if (tab !== 'ask' || projectParam === '') {
+      setProjectFilter(undefined)
+      setProjectResolved(true)
+      return
+    }
+    let cancelled = false
+    setProjectResolved(false)
+    void getChatProject(projectParam)
+      .then((project) => {
+        if (cancelled) return
+        setProjectFilter(project.namespace_ids.includes(id) ? projectParam : undefined)
+      })
+      .catch(() => {
+        if (!cancelled) setProjectFilter(undefined)
+      })
+      .finally(() => {
+        if (!cancelled) setProjectResolved(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id, projectParam, tab])
+
+  useEffect(() => {
+    if (tab !== 'ask' || id === '' || !projectResolved) return
+    let cancelled = false
+    setSessionsLoading(true)
+    setSessionsError(null)
+    void listChatSessions({
+      namespace_id: id,
+      ...(projectFilter === undefined ? {} : { project_id: projectFilter }),
+      limit: 50,
+    })
+      .then((res) => {
+        if (!cancelled) setSessions(res.items)
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setSessionsError(reasonOf(caught, t('v3.namespace.pages.search.unknownError')))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSessionsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id, projectFilter, projectResolved, sessionsToken, tab, t])
+
+  useEffect(() => {
+    if (tab !== 'ask' || sessionId === null) {
+      setMessages([])
+      setMessagesLoading(false)
+      setMessagesError(null)
+      return
+    }
+    if (skipMessagesFetch.current === sessionId) {
+      skipMessagesFetch.current = null
+      return
+    }
+    let cancelled = false
+    setMessagesLoading(true)
+    setMessagesError(null)
+    void listChatMessages(sessionId, 50)
+      .then((res) => {
+        if (!cancelled) setMessages(res.items)
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setMessagesError(reasonOf(caught, t('v3.namespace.pages.search.unknownError')))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setMessagesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [messagesToken, sessionId, tab, t])
+
+  const submitSearch = () => {
+    const trimmed = searchInput.trim()
+    if (trimmed === '') return
+    const next = new URLSearchParams()
+    next.set('tab', 'search')
+    next.set('q', trimmed)
+    setSearchParams(next)
+  }
+
+  const switchTab = (next: string) => {
+    const params = new URLSearchParams()
+    params.set('tab', next === 'ask' ? 'ask' : 'search')
+    if (next === 'ask') {
+      if (qParam !== '') lastSearchQuery.current = qParam
+      if (projectParam !== '') params.set('project', projectParam)
+    } else {
+      const query = qParam !== '' ? qParam : lastSearchQuery.current
+      if (query !== '') params.set('q', query)
+    }
+    setSearchParams(params)
+  }
+
+  const startNewSession = () => {
+    if (sending) return
+    setSessionId(null)
+    setMessages([])
+    setMessagesError(null)
+    setAskError(null)
+    setHistoryOpen(false)
+  }
+
+  const selectSession = (publicId: string) => {
+    if (sending) return
+    setSessionId(publicId)
+    setAskError(null)
+    setHistoryOpen(false)
+  }
+
+  const sendQuestion = async (questionOverride?: string) => {
+    const question = (questionOverride ?? draft).trim()
+    if (question === '' || sending || id === '') return
+    setSending(true)
+    setAskError(null)
+    let activeSessionId = sessionId
+    try {
+      if (activeSessionId === null) {
+        const created = await createChatSession({
+          namespace_ids: [id],
+          mode: 'forest',
+          title: question.slice(0, 60),
+        })
+        activeSessionId = created.public_id
+        skipMessagesFetch.current = activeSessionId
+        setSessionId(activeSessionId)
+      }
+      const res = await askChatMessage(activeSessionId, question)
+      const references =
+        res.message.references.length > 0 ? res.message.references : res.references
+      setDraft('')
+      setMessages((previous) => {
+        const base = previous.filter(
+          (item) =>
+            item.public_id !== res.user_message.public_id &&
+            item.public_id !== res.message.public_id,
+        )
+        return [...base, res.user_message, { ...res.message, references }]
+      })
+      setSessionsToken((value) => value + 1)
+    } catch (caught) {
+      if (caught instanceof HttpError && caught.status === 404) {
+        setSessionId(null)
+        setMessages([])
+      }
+      setAskError({
+        question,
+        message: t('v3.namespace.pages.search.askError', {
+          reason: reasonOf(caught, t('v3.namespace.pages.search.unknownError')),
+        }),
+      })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const onInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey) return
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    void sendQuestion()
+  }
+
+  const openRename = (session: ChatSessionResponse) => {
+    setRenameTarget(session)
+    setRenameTitle(session.title)
+    setRenameError(null)
+  }
+
+  const closeRename = () => {
+    if (renaming) return
+    setRenameTarget(null)
+    setRenameError(null)
+  }
+
+  const submitRename = async () => {
+    if (renameTarget === null || renaming) return
+    const trimmed = renameTitle.trim()
+    if (trimmed === '') {
+      setRenameError(t('v3.namespace.pages.search.titleRequired'))
+      return
+    }
+    setRenaming(true)
+    setRenameError(null)
+    try {
+      const updated = await renameChatSession(renameTarget.public_id, trimmed)
+      setSessions((previous) =>
+        previous.map((item) =>
+          item.public_id === updated.public_id ? updated : item,
+        ),
+      )
+      setSessionsToken((value) => value + 1)
+      setRenameTarget(null)
+      message.success(t('v3.namespace.pages.search.renameSuccess'))
+    } catch (caught) {
+      setRenameError(reasonOf(caught, t('v3.namespace.pages.search.unknownError')))
+    } finally {
+      setRenaming(false)
+    }
+  }
+
+  const removeSession = async (session: ChatSessionResponse) => {
+    try {
+      await deleteChatSession(session.public_id)
+      setSessions((previous) =>
+        previous.filter((item) => item.public_id !== session.public_id),
+      )
+      if (sessionId === session.public_id) {
+        setSessionId(null)
+        setMessages([])
+        setAskError(null)
+      }
+      setSessionsToken((value) => value + 1)
+      message.success(t('v3.namespace.pages.search.deleteSuccess'))
+    } catch (caught) {
+      message.error(reasonOf(caught, t('v3.namespace.pages.search.unknownError')))
+    }
+  }
+
+  const renderSessionList = () => {
+    const loading = sessionsLoading || !projectResolved
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: space.sm,
+          }}
+        >
+          <Typography.Text strong>
+            {t('v3.namespace.pages.search.historyTitle')}
+          </Typography.Text>
+          <Button
+            size="small"
+            icon={<PlusOutlined />}
+            onClick={startNewSession}
+            disabled={sending}
+          >
+            {t('v3.namespace.pages.search.newSession')}
+          </Button>
+        </div>
+        {loading && sessions.length === 0 ? (
+          <Skeleton active paragraph={{ rows: 3 }} />
+        ) : sessionsError !== null ? (
+          <Alert
+            type="error"
+            showIcon
+            message={t('v3.namespace.pages.search.sessionsLoadError', {
+              reason: sessionsError,
+            })}
+            action={
+              <Button
+                size="small"
+                onClick={() => setSessionsToken((value) => value + 1)}
+              >
+                {t('v3.namespace.pages.search.retry')}
+              </Button>
+            }
+          />
+        ) : sessions.length === 0 ? (
+          <Typography.Text type="secondary">
+            {t('v3.namespace.pages.search.sessionsEmpty')}
+          </Typography.Text>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: space.xs }}>
+            {sessions.map((session) => {
+              const selected = session.public_id === sessionId
+              const title =
+                session.title.trim() === ''
+                  ? t('v3.namespace.pages.search.untitledSession')
+                  : session.title
+              return (
+                <div
+                  key={session.public_id}
+                  data-session-id={session.public_id}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: space.xs,
+                    padding: space.sm,
+                    border: `1px solid ${selected ? color.primary : color.border}`,
+                    borderRadius: radius.control,
+                    background: selected ? color.primaryBg : color.bgSurface,
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => selectSession(session.public_id)}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      padding: 0,
+                      textAlign: 'left',
+                      cursor: sending ? 'default' : 'pointer',
+                      color: color.textPrimary,
+                      fontSize: fontSize.body,
+                      fontWeight: selected ? 600 : 400,
+                    }}
+                  >
+                    {title}
+                  </button>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: space.xs,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <Typography.Text type="secondary">
+                      {formatTime(session.updated_at)}
+                    </Typography.Text>
+                    <Space size={0}>
+                      <Button
+                        size="small"
+                        type="link"
+                        icon={<EditOutlined />}
+                        disabled={sending}
+                        onClick={() => openRename(session)}
+                      >
+                        {t('v3.namespace.pages.search.rename')}
+                      </Button>
+                      <Popconfirm
+                        title={t('v3.namespace.pages.search.deleteConfirm')}
+                        okText={t('v3.namespace.pages.search.delete')}
+                        cancelText={t('v3.namespace.pages.search.cancel')}
+                        onConfirm={() => removeSession(session)}
+                      >
+                        <Button
+                          size="small"
+                          type="link"
+                          danger
+                          icon={<DeleteOutlined />}
+                          disabled={sending}
+                        >
+                          {t('v3.namespace.pages.search.delete')}
+                        </Button>
+                      </Popconfirm>
+                    </Space>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const renderMessage = (item: ChatMessageResponse) => {
+    const isUser = item.role === 'user'
+    const references = item.references.filter(
+      (ref) => ref.document_public_id !== undefined && ref.document_public_id !== '',
+    )
+    return (
+      <div
+        key={item.public_id}
+        data-role={item.role}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: space.xs,
+          alignItems: isUser ? 'flex-end' : 'stretch',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: isUser ? '85%' : '100%',
+            padding: space.sm,
+            borderRadius: radius.card,
+            border: `1px solid ${color.border}`,
+            background: isUser ? color.primaryBg : color.bgPage,
+            color: color.textPrimary,
+            whiteSpace: 'pre-wrap',
+          }}
+        >
+          {item.content}
+        </div>
+        <Typography.Text type="secondary">{formatTime(item.created_at)}</Typography.Text>
+        {item.degraded.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            message={item.degraded.map(degradedLabel).join('; ')}
+          />
+        )}
+        {(item.status === 'failed' || item.error !== '') && (
+          <Alert
+            type="error"
+            showIcon
+            message={t('v3.namespace.pages.search.messageFailed', {
+              reason:
+                item.error !== ''
+                  ? item.error
+                  : t('v3.namespace.pages.search.unknownError'),
+            })}
+          />
+        )}
+        {references.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: space.xs }}>
+            <Typography.Text type="secondary">
+              {t('v3.namespace.pages.search.references')}
+            </Typography.Text>
+            <Space size="small" wrap>
+              {references.map((ref) => {
+                const docId = ref.document_public_id ?? ''
+                return (
+                  <Link
+                    key={ref.ref_public_id}
+                    to={`/namespaces/${encodeURIComponent(id)}/docs?doc=${encodeURIComponent(docId)}`}
+                  >
+                    {t('v3.namespace.pages.search.documentReference', {
+                      id: shortId(docId),
+                    })}
+                  </Link>
+                )
+              })}
+            </Space>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const renderConversation = () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
+        {messagesLoading ? (
+          <Skeleton active paragraph={{ rows: 4 }} />
+        ) : messagesError !== null ? (
+          <Alert
+            type="error"
+            showIcon
+            message={t('v3.namespace.pages.search.messagesLoadError', {
+              reason: messagesError,
+            })}
+            action={
+              <Button
+                size="small"
+                onClick={() => setMessagesToken((value) => value + 1)}
+              >
+                {t('v3.namespace.pages.search.retry')}
+              </Button>
+            }
+          />
+        ) : messages.length === 0 ? (
+          <Empty description={t('v3.namespace.pages.search.messagesEmptyTitle')}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: space.sm,
+              }}
+            >
+              <Typography.Text type="secondary">
+                {t('v3.namespace.pages.search.explanation')}
+              </Typography.Text>
+              <Space wrap>
+                {[
+                  t('v3.namespace.pages.search.suggestion1'),
+                  t('v3.namespace.pages.search.suggestion2'),
+                  t('v3.namespace.pages.search.suggestion3'),
+                ].map((suggestion) => (
+                  <Button
+                    key={suggestion}
+                    size="small"
+                    disabled={sending}
+                    onClick={() => setDraft(suggestion)}
+                  >
+                    {suggestion}
+                  </Button>
+                ))}
+              </Space>
+            </div>
+          </Empty>
+        ) : (
+          messages.map(renderMessage)
+        )}
+        {askError !== null && (
+          <Alert
+            type="error"
+            showIcon
+            message={askError.message}
+            action={
+              <Button
+                size="small"
+                disabled={sending}
+                onClick={() => void sendQuestion(askError.question)}
+              >
+                {t('v3.namespace.pages.search.retry')}
+              </Button>
+            }
+          />
+        )}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
+        <Input.TextArea
+          aria-label={t('v3.namespace.pages.search.inputLabel')}
+          placeholder={t('v3.namespace.pages.search.inputPlaceholder')}
+          value={draft}
+          disabled={sending}
+          autoSize={{ minRows: 2, maxRows: 6 }}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onInputKeyDown}
+        />
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <Button
+            type="primary"
+            icon={<SendOutlined />}
+            loading={sending}
+            disabled={sending || draft.trim() === ''}
+            onClick={() => void sendQuestion()}
+          >
+            {t('v3.namespace.pages.search.send')}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+
+  const renderSearchResults = () => {
+    if (searchLoading) return <Skeleton active paragraph={{ rows: 4 }} />
+    if (searchError !== null) {
+      return (
+        <Alert
+          type="error"
+          showIcon
+          message={t('v3.namespace.pages.search.loadError', { reason: searchError })}
+          action={
+            <Button
+              size="small"
+              onClick={() => setSearchToken((value) => value + 1)}
+            >
+              {t('v3.namespace.pages.search.retry')}
+            </Button>
+          }
+        />
+      )
+    }
+    if (qParam.trim() === '') {
+      return (
+        <Typography.Text type="secondary">
+          {t('v3.namespace.pages.search.initialResults')}
+        </Typography.Text>
+      )
+    }
+    if (items.length === 0) {
+      return <Empty description={t('v3.namespace.pages.search.emptyResults')} />
+    }
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
+        {items.map((item, index) => {
+          const docId = item.document_public_id
+          const title = titles[docId] ?? (titleCache.current.get(docId) || shortId(docId))
+          const page =
+            item.page_start === null
+              ? null
+              : item.page_end !== null && item.page_end !== item.page_start
+                ? t('v3.namespace.pages.search.pageRange', {
+                    start: item.page_start,
+                    end: item.page_end,
+                  })
+                : t('v3.namespace.pages.search.pageSingle', {
+                    page: item.page_start,
+                  })
+          return (
+            <Card
+              key={`${item.passage_public_id}-${index}`}
+              size="small"
+              title={
+                <Link
+                  to={`/namespaces/${encodeURIComponent(id)}/docs?doc=${encodeURIComponent(docId)}`}
+                >
+                  {title}
+                </Link>
+              }
+              extra={
+                <Typography.Text type="secondary">
+                  {t('v3.namespace.pages.search.score', {
+                    score: item.scores.final.toFixed(2),
+                  })}
+                </Typography.Text>
+              }
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: space.sm,
+                }}
+              >
+                <div style={{ whiteSpace: 'pre-wrap' }}>{item.content}</div>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: space.sm,
+                  }}
+                >
+                  {page !== null && (
+                    <Typography.Text type="secondary">{page}</Typography.Text>
+                  )}
+                  {item.evidence.length > 0 && (
+                    <Space size="small" wrap>
+                      <Typography.Text type="secondary">
+                        {t('v3.namespace.pages.search.evidence')}
+                      </Typography.Text>
+                      {item.evidence.map((evidence) => (
+                        <Tag key={evidence.public_id}>{evidence.type}</Tag>
+                      ))}
+                    </Space>
+                  )}
+                </div>
+              </div>
+            </Card>
+          )
+        })}
+      </div>
+    )
+  }
+
+  const renderSearch = () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: space.lg }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: space.sm,
+        }}
+      >
+        <Input
+          aria-label={t('v3.namespace.pages.search.searchLabel')}
+          placeholder={t('v3.namespace.pages.search.searchPlaceholder')}
+          value={searchInput}
+          prefix={<SearchOutlined />}
+          allowClear
+          onChange={(event) => setSearchInput(event.target.value)}
+          onPressEnter={(event) => {
+            event.preventDefault()
+            submitSearch()
+          }}
+          style={{ flex: '1 1 260px' }}
+        />
+        <Button
+          type="primary"
+          icon={searchLoading ? <LoadingOutlined spin /> : <SearchOutlined />}
+          aria-busy={searchLoading}
+          onClick={submitSearch}
+        >
+          {t('v3.namespace.pages.search.submit')}
+        </Button>
+      </div>
+      {degraded.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          message={t('v3.namespace.pages.search.degradedTitle')}
+          description={degraded.map((reason) => (
+            <div key={reason}>{degradedLabel(reason)}</div>
+          ))}
+        />
+      )}
+      {renderSearchResults()}
+    </div>
+  )
+
+  const renderAsk = () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
+      {narrow && (
+        <div>
+          <Button
+            icon={<HistoryOutlined />}
+            onClick={() => setHistoryOpen(true)}
+          >
+            {t('v3.namespace.pages.search.openHistory')}
+          </Button>
+        </div>
+      )}
+      <div
+        style={{
+          display: narrow ? 'block' : 'grid',
+          gridTemplateColumns: narrow ? undefined : '280px minmax(0, 1fr)',
+          gap: space.lg,
+          alignItems: 'start',
+        }}
+      >
+        {!narrow && (
+          <aside
+            style={{
+              padding: space.md,
+              border: `1px solid ${color.border}`,
+              borderRadius: radius.card,
+              background: color.bgSurface,
+            }}
+          >
+            {renderSessionList()}
+          </aside>
+        )}
+        <section
+          style={{
+            padding: space.md,
+            border: `1px solid ${color.border}`,
+            borderRadius: radius.card,
+            background: color.bgSurface,
+            minWidth: 0,
+          }}
+        >
+          {renderConversation()}
+        </section>
+      </div>
+      <Drawer
+        open={historyOpen}
+        placement="left"
+        width={300}
+        title={t('v3.namespace.pages.search.historyTitle')}
+        onClose={() => setHistoryOpen(false)}
+        destroyOnHidden
+      >
+        {renderSessionList()}
+      </Drawer>
+      <Modal
+        open={renameTarget !== null}
+        title={t('v3.namespace.pages.search.renameTitle')}
+        okText={t('v3.namespace.pages.search.save')}
+        cancelText={t('v3.namespace.pages.search.cancel')}
+        confirmLoading={renaming}
+        onOk={() => void submitRename()}
+        onCancel={closeRename}
+        destroyOnHidden
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: space.xs }}>
+          <Input
+            aria-label={t('v3.namespace.pages.search.titleLabel')}
+            placeholder={t('v3.namespace.pages.search.titleLabel')}
+            value={renameTitle}
+            disabled={renaming}
+            onChange={(event) => setRenameTitle(event.target.value)}
+            onPressEnter={() => void submitRename()}
+          />
+          {renameError !== null && (
+            <Typography.Text type="danger">{renameError}</Typography.Text>
+          )}
+        </div>
+      </Modal>
+    </div>
+  )
+
+  return (
+    <div className="v3-page">
+      <div className="v3-page-header">
+        <div>
+          <Typography.Title level={3}>
+            {t('v3.namespace.pages.search.title')}
+          </Typography.Title>
+          <p className="v3-page-subtitle">
+            {t('v3.namespace.pages.search.subtitle')}
+          </p>
+        </div>
+      </div>
+      <Tabs
+        activeKey={tab}
+        onChange={switchTab}
+        items={[
+          { key: 'search', label: t('v3.namespace.pages.search.tabSearch') },
+          { key: 'ask', label: t('v3.namespace.pages.search.tabAsk') },
+        ]}
+      />
+      {tab === 'search' ? renderSearch() : renderAsk()}
+    </div>
+  )
+}

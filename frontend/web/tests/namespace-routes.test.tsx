@@ -13,7 +13,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { routeObjects } from '../src/router'
 import { useNamespacePluginsStore } from '../src/v3/namespace/plugins'
 import { useNamespaceStore } from '../src/v3/namespace/store'
-import { LegacyGraphRedirect, LegacyNamespaceRedirect } from '../src/v3/shell/LegacyRedirects'
+import {
+  LegacyGraphRedirect,
+  LegacyNamespaceRedirect,
+  LegacyProjectRedirect,
+} from '../src/v3/shell/LegacyRedirects'
 import { NamespaceTagsPage } from '../src/v3/pages/namespace/NamespaceAdapters'
 import SettingLayout from '../src/pages/settings/layout'
 import { LoginGlobalContext } from '../src/utils/useLoginGlobalData/context'
@@ -419,6 +423,102 @@ describe('namespace routes and legacy redirects', () => {
     )
     expect(container.textContent).toContain('已停用')
     expect(container.textContent).not.toContain('创建标签分类')
+  })
+
+  it('resolves a legacy project id to its namespace search Q&A page', async () => {
+    setupNamespace()
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/chat/projects/p1',
+        body: {
+          public_id: 'p1',
+          name: '项目',
+          namespace_ids: ['ns2'],
+          created_at: '2026-12-17T00:00:00.000Z',
+          updated_at: '2026-12-17T00:00:00.000Z',
+        },
+      },
+    ])
+    await render(
+      createElement(
+        Routes,
+        null,
+        createElement(Route, {
+          path: '/project/:id/*',
+          element: createElement(LegacyProjectRedirect),
+        }),
+        createElement(Route, {
+          path: '/namespaces/:id/search',
+          element: createElement(LocationProbe),
+        }),
+        createElement(Route, { path: '/namespaces', element: createElement(LocationProbe) }),
+      ),
+      '/project/p1/files',
+    )
+    expect(locationText()).toBe('/namespaces/ns2/search?tab=ask&project=p1')
+  })
+
+  it('falls back to the current namespace search Q&A page with a warning when a legacy project is missing', async () => {
+    setupNamespace()
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/chat/projects/p1',
+        status: 404,
+        body: { message: 'not found' },
+      },
+    ])
+    await render(
+      createElement(
+        Routes,
+        null,
+        createElement(Route, {
+          path: '/project/:id/*',
+          element: createElement(LegacyProjectRedirect),
+        }),
+        createElement(Route, {
+          path: '/namespaces/:id/search',
+          element: createElement(LocationProbe),
+        }),
+        createElement(Route, { path: '/namespaces', element: createElement(LocationProbe) }),
+      ),
+      '/project/p1',
+    )
+    expect(locationText()).toBe('/namespaces/ns1/search?tab=ask')
+    expect(document.body.textContent).toContain(
+      '未找到原项目，已进入当前命名空间的检索问答',
+    )
+  })
+
+  it('redirects a legacy project without a current namespace to the namespace list', async () => {
+    setupNamespace({ currentId: null })
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/chat/projects/p1',
+        status: 404,
+        body: { message: 'not found' },
+      },
+    ])
+    await render(
+      createElement(
+        Routes,
+        null,
+        createElement(Route, {
+          path: '/project/:id/*',
+          element: createElement(LegacyProjectRedirect),
+        }),
+        createElement(Route, {
+          path: '/namespaces/:id/search',
+          element: createElement(LocationProbe),
+        }),
+        createElement(Route, { path: '/namespaces', element: createElement(LocationProbe) }),
+      ),
+      '/project/p1',
+    )
+    expect(locationText()).toBe('/namespaces')
+    expect(document.body.textContent).toContain('请先选择一个命名空间')
   })
 
   it('does not apply namespace admin handling to legacy paths in SettingLayout', async () => {

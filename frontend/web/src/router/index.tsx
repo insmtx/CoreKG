@@ -9,6 +9,7 @@ import {
   LegacyHomeRedirect,
   LegacyNamespacePathRedirect,
   LegacyNamespaceRedirect,
+  LegacyProjectRedirect,
 } from '@/v3/shell/LegacyRedirects'
 import { LoginGlobalProvider } from '@/utils/useLoginGlobalData'
 import { withSuspense } from '@/utils/withSuspense'
@@ -217,7 +218,6 @@ const NamespaceSettings = withSuspense(
 
 const Auth = withSuspense(lazy(() => import('@/pages/auth')))
 const Global = withSuspense(lazy(() => import('@/pages/global')))
-const Project = withSuspense(lazy(() => import('@/pages/project')))
 
 const AccountBindings = withSuspense(
   lazy(() => import('@/pages/settings/AccountBindings')),
@@ -384,7 +384,7 @@ export const routeObjects: RouteObject[] = [
             },
             {
               path: 'project/:id/*',
-              element: gated('history', <Project />),
+              element: <LegacyProjectRedirect />,
             },
           ],
         },

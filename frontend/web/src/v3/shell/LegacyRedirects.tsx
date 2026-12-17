@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { App } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { getChatProject } from '@/api/v3/domains/chat-v3'
 import { getGraph } from '@/api/v3/domains/graph'
 import { PageState } from '../components/PageState'
 import { pluginEntryPath, type PluginEntry } from '../plugins/catalog'
@@ -116,6 +117,76 @@ export function LegacyHomeRedirect(): ReactNode {
     }
     setTarget(`${namespacePath(currentId, 'overview')}`)
   }, [currentId, load, loaded, message, t])
+
+  if (target === null) return <PageState kind="loading" />
+  return <Navigate replace to={target} />
+}
+
+export function LegacyProjectRedirect(): ReactNode {
+  const { id = '' } = useParams<{ id: string }>()
+  const { t } = useTranslation('pages')
+  const { message } = App.useApp()
+  const loaded = useNamespaceStore((state) => state.loaded)
+  const currentId = useNamespaceStore((state) => state.currentId)
+  const load = useNamespaceStore((state) => state.load)
+  const [target, setTarget] = useState<string | null>(null)
+  const [projectState, setProjectState] = useState<
+    { status: 'loading' } | { status: 'success'; namespaceId: string } | { status: 'failed' }
+  >({ status: 'loading' })
+  const notified = useRef(false)
+
+  useEffect(() => {
+    if (id === '') {
+      setProjectState({ status: 'failed' })
+      return
+    }
+    let cancelled = false
+    setProjectState({ status: 'loading' })
+    void getChatProject(id)
+      .then((project) => {
+        if (cancelled) return
+        const namespaceId = project.namespace_ids[0]
+        if (namespaceId !== undefined && namespaceId !== '') {
+          setProjectState({ status: 'success', namespaceId })
+        } else {
+          setProjectState({ status: 'failed' })
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setProjectState({ status: 'failed' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  useEffect(() => {
+    if (!loaded) void load()
+  }, [load, loaded])
+
+  useEffect(() => {
+    if (target !== null) return
+    if (projectState.status === 'success') {
+      setTarget(
+        `/namespaces/${encodeURIComponent(projectState.namespaceId)}/search?tab=ask&project=${encodeURIComponent(id)}`,
+      )
+      return
+    }
+    if (projectState.status === 'loading' || !loaded) return
+    if (currentId === null) {
+      if (!notified.current) {
+        notified.current = true
+        message.info(t('v3.namespace.redirect.selectNamespace'))
+      }
+      setTarget('/namespaces')
+      return
+    }
+    if (!notified.current) {
+      notified.current = true
+      message.warning(t('v3.namespace.redirect.projectNotFound'))
+    }
+    setTarget(`${namespacePath(currentId, 'search')}?tab=ask`)
+  }, [currentId, id, loaded, message, projectState, t, target])
 
   if (target === null) return <PageState kind="loading" />
   return <Navigate replace to={target} />
