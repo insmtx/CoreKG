@@ -41,16 +41,23 @@ function tablesOf(value: unknown): DatabaseTableSpec[] {
     const row = entry as Record<string, unknown>;
     if (
       typeof row.name !== "string" ||
-      typeof row.primary_key !== "string" ||
-      !Array.isArray(row.columns)
+      !Array.isArray(row.columns) ||
+      (row.primary_key !== undefined && typeof row.primary_key !== "string") ||
+      (row.key_columns !== undefined &&
+        (!Array.isArray(row.key_columns) ||
+          !row.key_columns.every((column) => typeof column === "string")))
     ) {
       continue;
     }
     const columns = row.columns.filter((column): column is string => typeof column === "string");
     const where = typeof row.where === "string" ? row.where : undefined;
+    const keyColumns = Array.isArray(row.key_columns)
+      ? (row.key_columns as string[])
+      : undefined;
     tables.push({
       name: row.name,
-      primaryKey: row.primary_key,
+      ...(typeof row.primary_key === "string" ? { primaryKey: row.primary_key } : {}),
+      ...(keyColumns === undefined || keyColumns.length === 0 ? {} : { keyColumns }),
       columns,
       ...(where === undefined ? {} : { where }),
     });

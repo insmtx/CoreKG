@@ -554,6 +554,44 @@ describe("namespace database connection routes", () => {
     expect(suggested.json()).toMatchObject({ name: "suggested", allowed_tables: [] });
   });
 
+  it("accepts keyless tables and configured key columns in connections", async () => {
+    const h = harness();
+    const response = await h.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections",
+      payload: {
+        ...baseCreate(),
+        allowed_tables: [
+          { name: "v_orders", columns: ["tenant", "amount"] },
+          { name: "v_keyed", key_columns: ["tenant", "code"], columns: ["tenant", "code", "amount"] },
+        ],
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({
+      allowed_tables: [
+        { name: "v_orders", columns: ["tenant", "amount"] },
+        { name: "v_keyed", key_columns: ["tenant", "code"], columns: ["tenant", "code", "amount"] },
+      ],
+    });
+    const stored = [...h.rows.values()].find((c) => c.name === "items");
+    expect(stored?.allowedTables).toEqual([
+      { name: "v_orders", columns: ["tenant", "amount"] },
+      { name: "v_keyed", keyColumns: ["tenant", "code"], columns: ["tenant", "code", "amount"] },
+    ]);
+
+    const missing = await h.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections",
+      payload: {
+        ...baseCreate(),
+        allowed_tables: [{ name: "v_bad", key_columns: ["missing"], columns: ["id"] }],
+      },
+    });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json()).toMatchObject({ message: "table_0_key_columns_must_be_listed" });
+  });
+
   it("rejects invalid create bodies and blocked plugin writes", async () => {
     const h = harness();
     expect(

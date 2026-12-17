@@ -23,7 +23,8 @@ export const databaseParamSchema = z.union([z.null(), z.boolean(), z.number(), z
 
 export const databaseTableSchema = z.object({
   name: identifier,
-  primary_key: identifier,
+  primary_key: identifier.optional(),
+  key_columns: z.array(identifier).min(1).optional(),
   columns: z.array(identifier).min(1),
   where: z.string().min(1).optional(),
 });

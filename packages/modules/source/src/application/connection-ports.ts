@@ -61,7 +61,9 @@ export interface DatabaseConnector {
   queryReadonly(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
   execute(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
   validateReadonlyQuery?(sql: string): void;
-  listTables?(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+  listTables?(
+    config: unknown,
+  ): Array<{ name: string; primaryKey?: string; keyColumns?: string[]; columns: string[] }>;
 }
 
 export interface DatabaseConnectionRepository {
