@@ -17,15 +17,17 @@ export type SidebarItemId =
   | 'capabilities'
   | 'settings'
 
+export type SidebarSectionId = 'workbench' | 'capabilities' | 'management'
+
 export interface SidebarItem {
   id: SidebarItemId
-  labelKey: string
+  labelKey: `v3.namespace.nav.${SidebarItemId}`
   path: string
 }
 
 export interface SidebarSection {
-  id: 'workbench' | 'capabilities' | 'management'
-  titleKey: string
+  id: SidebarSectionId
+  titleKey: `v3.namespace.groups.${SidebarSectionId}`
   items: SidebarItem[]
 }
 
@@ -38,7 +40,8 @@ export function sidebarSections(input: {
   const { namespaceId, isAdmin, plugins, pluginsFailed } = input
   const encoded = encodeURIComponent(namespaceId)
   const kernelPath = (segment: string) => `/namespaces/${encoded}/${segment}`
-  const labelKey = (id: SidebarItemId) => `v3.namespace.nav.${id}`
+  const labelKey = (id: SidebarItemId): `v3.namespace.nav.${SidebarItemId}` =>
+    `v3.namespace.nav.${id}`
   const kernelItem = (id: 'overview' | 'sources' | 'docs' | 'search'): SidebarItem => ({
     id,
     labelKey: labelKey(id),

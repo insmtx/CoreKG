@@ -18,7 +18,7 @@ import {
   LegacyNamespaceRedirect,
   LegacyProjectRedirect,
 } from '../src/v3/shell/LegacyRedirects'
-import { NamespaceTagsPage } from '../src/v3/pages/namespace/NamespaceAdapters'
+import { TagsPage } from '../src/v3/pages/namespace/TagsPage'
 import SettingLayout from '../src/pages/settings/layout'
 import { LoginGlobalContext } from '../src/utils/useLoginGlobalData/context'
 import useLocalStore from '../src/stores/local'
@@ -230,6 +230,8 @@ describe('namespace routes and legacy redirects', () => {
       '/namespaces/:id/excel',
       '/namespaces/:id/qa',
       '/namespaces/:id/search',
+      '/docs',
+      '/docs/*',
       '/settings/tag-group',
       '/settings/tag',
       '/settings/synonym',
@@ -384,7 +386,7 @@ describe('namespace routes and legacy redirects', () => {
           element: createElement(
             'div',
             null,
-            createElement(NamespaceTagsPage),
+            createElement(TagsPage),
             createElement(LocationProbe),
           ),
         }),
@@ -392,7 +394,7 @@ describe('namespace routes and legacy redirects', () => {
       '/namespaces/ns1/tags',
     )
     expect(container.textContent).toContain('标签分类')
-    expect(container.textContent).toContain('创建标签分类')
+    expect(container.textContent).toContain('新建分类')
     const tagsTab = Array.from(container.querySelectorAll('[role="tab"]')).find(
       (tab) => tab.textContent?.trim() === '标签',
     )
@@ -416,13 +418,13 @@ describe('namespace routes and legacy redirects', () => {
         null,
         createElement(Route, {
           path: '/namespaces/:id/tags',
-          element: createElement(NamespaceTagsPage),
+          element: createElement(TagsPage),
         }),
       ),
       '/namespaces/ns1/tags',
     )
     expect(container.textContent).toContain('已停用')
-    expect(container.textContent).not.toContain('创建标签分类')
+    expect(container.textContent).not.toContain('新建分类')
   })
 
   it('resolves a legacy project id to its namespace search Q&A page', async () => {
@@ -516,6 +518,49 @@ describe('namespace routes and legacy redirects', () => {
         createElement(Route, { path: '/namespaces', element: createElement(LocationProbe) }),
       ),
       '/project/p1',
+    )
+    expect(locationText()).toBe('/namespaces')
+    expect(document.body.textContent).toContain('请先选择一个命名空间')
+  })
+
+  it('redirects legacy docs routes to the current namespace documents page', async () => {
+    setupNamespace()
+    await render(
+      createElement(
+        Routes,
+        null,
+        createElement(Route, {
+          path: '/docs/*',
+          element: createElement(LegacyNamespaceRedirect, { section: 'docs' }),
+        }),
+        createElement(Route, {
+          path: '/namespaces/:id/docs',
+          element: createElement(LocationProbe),
+        }),
+        createElement(Route, { path: '/namespaces', element: createElement(LocationProbe) }),
+      ),
+      '/docs/detail/123/file/456',
+    )
+    expect(locationText()).toBe('/namespaces/ns1/docs')
+  })
+
+  it('redirects legacy docs routes to the namespace list with notice when no namespace is selected', async () => {
+    setupNamespace({ currentId: null })
+    await render(
+      createElement(
+        Routes,
+        null,
+        createElement(Route, {
+          path: '/docs/detail/:id',
+          element: createElement(LegacyNamespaceRedirect, { section: 'docs' }),
+        }),
+        createElement(Route, {
+          path: '/namespaces/:id/docs',
+          element: createElement(LocationProbe),
+        }),
+        createElement(Route, { path: '/namespaces', element: createElement(LocationProbe) }),
+      ),
+      '/docs/detail/123',
     )
     expect(locationText()).toBe('/namespaces')
     expect(document.body.textContent).toContain('请先选择一个命名空间')

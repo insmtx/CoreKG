@@ -152,7 +152,9 @@ export function SearchPage(): ReactNode {
 
   const degradedLabel = (reason: string): string =>
     DEGRADED_REASONS.includes(reason as RetrievalDegradationName)
-      ? t(`v3.namespace.pages.search.degraded.${reason}`)
+      ? t(
+          `v3.namespace.pages.search.degraded.${reason as RetrievalDegradationName}`,
+        )
       : reason
 
   useEffect(() => {

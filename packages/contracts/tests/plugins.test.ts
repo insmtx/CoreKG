@@ -31,7 +31,8 @@ describe("namespace plugin contracts", () => {
     expect(namespacePluginResponseSchema.safeParse({ ...item, kinds: ["unknown"] }).success).toBe(
       false,
     );
-    const { config_schema: _dropped, ...withoutSchema } = item;
+    const withoutSchema: Record<string, unknown> = { ...item };
+    delete withoutSchema.config_schema;
     expect(namespacePluginResponseSchema.safeParse(withoutSchema).success).toBe(false);
   });
 

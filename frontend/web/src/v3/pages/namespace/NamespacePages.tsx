@@ -25,11 +25,9 @@ import { getPluginCatalogEntry } from '../../plugins/catalog'
 import { CreateNamespaceModal } from '../../shell/CreateNamespaceModal'
 import {
   deleteNamespace,
-  listNamespaceDocuments,
   listNamespaceSources,
   listNamespaces,
   updateNamespace,
-  type NamespaceDocumentNode,
   type NamespaceSourceRow,
 } from '@/api/v3/domains/namespaces'
 import { HttpError } from '@/api/v3/client'
@@ -498,86 +496,6 @@ function NamespaceSourcesPageContent() {
 
 export function NamespaceSourcesPage() {
   return <NamespaceSourcesPageContent />
-}
-
-function NamespaceDocsPageContent() {
-  const { t } = useTranslation('pages')
-  const { id } = useParams()
-  const [items, setItems] = useState<NamespaceDocumentNode[]>([])
-  const [loading, setLoading] = useState(true)
-  const [failure, setFailure] = useState<Failure | null>(null)
-  const refresh = useCallback(async () => {
-    if (id === undefined) return
-    setLoading(true)
-    setFailure(null)
-    try {
-      const body = await listNamespaceDocuments(id)
-      setItems(body.items)
-    } catch (caught) {
-      setFailure(classify(caught, ''))
-    } finally {
-      setLoading(false)
-    }
-  }, [id])
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-  if (failure?.kind === 'forbidden') {
-    return (
-      <Shell>
-        <PageHeader title={t('v3.namespace.pages.docs.title')} />
-        <PageState kind="forbidden" message={t('v3.namespace.pages.docs.forbidden')} />
-      </Shell>
-    )
-  }
-  if (failure?.kind === 'error') {
-    return (
-      <Shell>
-        <PageHeader title={t('v3.namespace.pages.docs.title')} />
-        <PageState
-          kind="error"
-          message={t('v3.namespace.pages.docs.loadError', { reason: failure.reason })}
-          onRetry={() => void refresh()}
-        />
-      </Shell>
-    )
-  }
-  if (loading) return <PageState kind="loading" />
-  if (items.length === 0) {
-    return (
-      <Shell>
-        <PageHeader title={t('v3.namespace.pages.docs.title')} />
-        <PageState kind="empty" title={t('v3.namespace.pages.docs.empty')} />
-      </Shell>
-    )
-  }
-  const columns: NonNullable<TableProps<NamespaceDocumentNode>['columns']> = [
-    { title: t('v3.namespace.pages.docs.name'), dataIndex: 'name' },
-    {
-      title: t('v3.namespace.pages.docs.type'),
-      render: (_, row) =>
-        row.is_dir
-          ? t('v3.namespace.pages.docs.folder')
-          : t('v3.namespace.pages.docs.document'),
-    },
-  ]
-  return (
-    <Shell>
-      <PageHeader title={t('v3.namespace.pages.docs.title')} />
-      <Table<NamespaceDocumentNode>
-        rowKey="id"
-        columns={columns}
-        dataSource={items}
-        pagination={false}
-        scroll={{ x: 'max-content' }}
-        locale={{ emptyText: t('v3.namespace.pages.docs.empty') }}
-      />
-    </Shell>
-  )
-}
-
-export function NamespaceDocsPage() {
-  return <NamespaceDocsPageContent />
 }
 
 export { CapabilitiesPage as NamespaceCapabilitiesPage } from './CapabilitiesPage'

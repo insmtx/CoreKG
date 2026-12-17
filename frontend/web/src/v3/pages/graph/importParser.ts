@@ -69,7 +69,21 @@ export interface ImportPlan {
 
 export const IMPORT_ROW_LIMIT = 200
 
-function parserMessage(key: string, options?: Record<string, unknown>): string {
+type ParserMessageKey =
+  | 'invalidCsvHeader'
+  | 'csvColumns'
+  | 'missingFields'
+  | 'invalidFormat'
+  | 'rowLimit'
+  | 'missingSourceType'
+  | 'missingTargetType'
+  | 'unmatchedSourceType'
+  | 'unmatchedTargetType'
+  | 'unmatchedRelation'
+  | 'missingRelation'
+  | 'relationMismatch'
+
+function parserMessage(key: ParserMessageKey, options?: Record<string, unknown>): string {
   return i18n.t(`v3.namespace.pages.graph.import.parser.${key}`, { ns: 'pages', ...options })
 }
 
