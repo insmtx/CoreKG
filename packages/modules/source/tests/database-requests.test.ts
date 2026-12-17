@@ -9,6 +9,7 @@ import {
 import { parseEvent, type EventEnvelope } from "@corekg/contracts";
 import { describe, expect, it } from "vitest";
 import { DatabaseConnectionService } from "../src/application/connection-service.js";
+import { DatabaseAgentService } from "../src/application/database-agent-service.js";
 import type {
   DatabaseConnectionCleanup,
   DatabaseConnectionRepository,
@@ -872,6 +873,7 @@ function harness(options: { pluginEnabled?: boolean; principal?: SourcePrincipal
     connections,
     grants,
     execution,
+    history,
     requestRepo: requestRepository,
     connectionRepo: connectionRepository,
     grantRepo: grantRepository,
@@ -882,6 +884,7 @@ function harness(options: { pluginEnabled?: boolean; principal?: SourcePrincipal
     cleanupCalls,
     authorized,
     readableChecks,
+    namespaceAccess,
     namespaceState,
     gateCalls,
     actor,
@@ -919,6 +922,118 @@ async function grantAsk(
   });
   h.clearEvents();
 }
+
+describe("database capability workflow", () => {
+  it("covers connect, browse, query, write, saved query, grant, agent ask, approval and one-time claim", async () => {
+    const h = harness();
+    const connection = await h.connections.create({
+      orgId: 1,
+      namespaceId: 2,
+      actorId: 7,
+      values: { name: "workflow", driver: "postgres", dsnRef: "SOURCE_WORKFLOW", allowedTables: [] },
+    });
+
+    const tables = await h.connections.listSchemaTables(1, 2, connection.publicId, { search: "ord" });
+    expect(tables.items).toEqual([{ name: "orders" }]);
+    const columns = await h.connections.describeTable(1, 2, connection.publicId, "orders");
+    expect(columns[0]?.primaryKey).toBe(true);
+
+    const workflowActor = { orgId: 1, namespaceId: 2, actorId: 7, principalKind: "user" as const, principalId: 7 };
+    const queried = await h.execution.query(workflowActor, connection.publicId, "select id from orders", []);
+    expect(queried.rows).toEqual([["1", "10"]]);
+    expect(queried.recordId).not.toBe("");
+
+    const written = await h.execution.execute(
+      workflowActor,
+      connection.publicId,
+      "update orders set amount = $1 where id = $2",
+      [10, 1],
+    );
+    expect(written.affected).toBe(1);
+
+    const saved = await h.history.saveQuery(
+      1,
+      2,
+      connection.publicId,
+      7,
+      "select id, amount from orders",
+    );
+    expect((await h.history.listSaved(1, 2, connection.publicId)).map((row) => row.publicId)).toEqual([
+      saved.publicId,
+    ]);
+    await h.history.removeSaved(1, 2, connection.publicId, saved.publicId);
+    expect(await h.history.listSaved(1, 2, connection.publicId)).toEqual([]);
+
+    await h.grants.setApiKeyLevel({
+      orgId: 1,
+      namespaceId: 2,
+      connection: connection.publicId,
+      apiKeyPublicId: "kp1",
+      level: "ask",
+      actorId: 7,
+    });
+    h.clearEvents();
+
+    const agent = new DatabaseAgentService({
+      connections: h.connections,
+      grants: h.grants,
+      execution: h.execution,
+      requests: h.service,
+      namespaceAccess: h.namespaceAccess,
+      namespacePublicIds: async (_orgId, ids) => new Map(ids.map((id) => [id, `ns${id}`])),
+    });
+    const apiKeyActor: NamespacePrincipal = {
+      kind: "api_key",
+      userId: 7,
+      orgId: 1,
+      apiKeyId: 11,
+    };
+    expect(await agent.listConnections(apiKeyActor)).toEqual([
+      {
+        id: connection.publicId,
+        name: "workflow",
+        namespace_id: "ns2",
+        kind: "postgres",
+        parameter: "$1",
+        access: "ask",
+      },
+    ]);
+
+    const ask = await agent.execute(apiKeyActor, {
+      connection: connection.publicId,
+      sql: "update orders set amount = $1 where id = $2",
+      params: [20, 1],
+    });
+    expect(ask).toMatchObject({ status: "pending", executed: false });
+    const requestId = (ask as { request: string }).request;
+    expect((await agent.requestStatus(apiKeyActor, requestId)).status).toBe("pending");
+    expect(h.queryCalls.length + h.executeCalls.length).toBe(0);
+
+    const resolved = await h.service.resolve(
+      { orgId: 1, namespaceId: 2, actorId: 8 },
+      requestId,
+      { decision: "once" },
+    );
+    expect(resolved.status).toBe("completed");
+    expect(h.executeCalls).toEqual([
+      { sql: "update orders set amount = $1 where id = $2", params: [20, 1] },
+    ]);
+
+    const claim = await agent.requestStatus(apiKeyActor, requestId);
+    expect(claim).toMatchObject({
+      status: "completed",
+      request: requestId,
+      result: { affected: 1, rows: [], row_count: 0 },
+    });
+    expect((await agent.requestStatus(apiKeyActor, requestId)).status).toBe("unavailable");
+
+    for (const event of h.events) {
+      expect(() => parseEvent(event)).not.toThrow();
+      expect(JSON.stringify(event.payload)).not.toContain("update orders");
+      expect(JSON.stringify(event.payload)).not.toContain("SOURCE_WORKFLOW");
+    }
+  });
+});
 
 describe("database request service", () => {
   it("enqueues an ask execute without running SQL and emits a whitelisted event", async () => {

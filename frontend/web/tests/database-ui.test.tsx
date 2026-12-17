@@ -405,17 +405,6 @@ async function clickTab(container: HTMLElement, label: string) {
   await click(tab!)
 }
 
-function openAntdSelect(container: HTMLElement, ariaLabel: string): Element {
-  const input = container.querySelector(`[aria-label="${ariaLabel}"]`)
-  expect(input).not.toBeNull()
-  const root = input!.closest('.ant-select') ?? input!
-  const selector = root.querySelector('.ant-select-selector') ?? root
-  void act(() => {
-    selector.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-  })
-  return selector
-}
-
 async function chooseAntdOptionIn(selectRoot: ParentNode, label: string) {
   const input = selectRoot.querySelector('[role="combobox"]')
   const root = input?.closest('.ant-select') ?? selectRoot
