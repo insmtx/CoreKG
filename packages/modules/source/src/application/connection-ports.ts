@@ -60,6 +60,7 @@ export interface DatabaseConnector {
   ): Promise<{ columns: string[]; rows: (string | null)[][] }>;
   queryReadonly(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
   execute(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
+  validateReadonlyQuery?(sql: string): void;
   listTables?(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
 }
 
@@ -115,7 +116,11 @@ export interface DatabaseConnectionRepository {
       createdBy: number;
     },
   ): Promise<DatabaseConnection>;
-  softDelete(orgId: number, namespaceId: number, id: number): Promise<void>;
+  softDelete(orgId: number, namespaceId: number, id: number, trx?: Trx): Promise<void>;
+}
+
+export interface DatabaseConnectionCleanup {
+  cleanupConnection(trx: Trx, connectionId: number): Promise<void>;
 }
 
 export interface ResolvedDatabaseConnection {

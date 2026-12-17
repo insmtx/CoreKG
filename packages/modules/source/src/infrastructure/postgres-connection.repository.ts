@@ -239,12 +239,17 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
     });
   }
 
-  async softDelete(orgId: number, namespaceId: number, id: number): Promise<void> {
+  async softDelete(
+    orgId: number,
+    namespaceId: number,
+    id: number,
+    trx?: Trx,
+  ): Promise<void> {
     await sql`
       update database_connections
       set status = 'deleted', updated_at = now()
       where id = ${id} and org_id = ${orgId} and namespace_id = ${namespaceId}
-    `.execute(this.db);
+    `.execute(trx ?? this.db);
   }
 }
 

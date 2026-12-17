@@ -8,6 +8,7 @@ import {
   databaseConnectionCreateSchema,
   databaseConnectionUpdateSchema,
   databaseGrantSetSchema,
+  databaseRequestResolveSchema,
   databaseSavedQueryCreateSchema,
 } from "@corekg/contracts";
 import type { AclAction } from "@corekg/shared";
@@ -23,6 +24,9 @@ import type {
 } from "../application/database-execution-service.js";
 import type { DatabaseHistoryService } from "../application/database-history-service.js";
 import type { DatabaseRecordSummary } from "../application/database-history-ports.js";
+import type { DatabaseRequestService } from "../application/database-request-service.js";
+import type { DatabaseRequestView } from "../application/database-request-ports.js";
+import type { DatabaseRequestStatus } from "../domain/database-request.js";
 import { sourcePluginKey } from "../domain/source.js";
 import { toTableRows, type DatabaseConnection, type DatabaseTableSpec } from "../domain/connection.js";
 import type { AuthorizerLike, SourceAuthenticator, SpaceDirectoryLike } from "./source.routes.js";
@@ -33,6 +37,7 @@ export interface DatabaseRoutesDeps {
   grants?: DatabaseGrantService;
   execution?: DatabaseExecutionService;
   history?: DatabaseHistoryService;
+  requests?: DatabaseRequestService;
   authenticator: SourceAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: AuthorizerLike;
@@ -100,6 +105,26 @@ function historyDto(record: DatabaseRecordSummary & { connectionPublicId: string
     truncated: record.truncated,
     has_result: record.hasResult,
     created_at: record.createdAt.toISOString(),
+  };
+}
+
+function requestDto(view: DatabaseRequestView): Record<string, unknown> {
+  return {
+    id: view.publicId,
+    request_kind: view.requestKind,
+    action: view.action,
+    api_key: { id: view.apiKeyPublicId, name: view.apiKeyName },
+    connection:
+      view.connectionPublicId === null
+        ? null
+        : { id: view.connectionPublicId, name: view.connectionName ?? "" },
+    reason: view.reason,
+    sql: view.sql,
+    params_text: view.paramsText,
+    status: view.status,
+    expires_at: view.expiresAt.toISOString(),
+    created_at: view.createdAt.toISOString(),
+    ...(view.answer === null ? {} : { answer: view.answer }),
   };
 }
 
@@ -614,6 +639,50 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
         const { id, savedId } = request.params as { id: string; savedId: string };
         await history.removeSaved(principal.orgId, namespaceId, id, savedId);
         return reply.status(204).send();
+      },
+    );
+  }
+
+  if (deps.requests !== undefined) {
+    const requests = deps.requests;
+    app.get(
+      "/v3/namespaces/:ns/database/requests",
+      { preHandler: authenticate },
+      async (request) => {
+        const principal = principalOf(request);
+        const { namespaceId } = await guard(request, "read", false);
+        const query = objectOf(request.query);
+        const status =
+          query.status === undefined || query.status === ""
+            ? "pending"
+            : (String(query.status) as DatabaseRequestStatus);
+        const items = await requests.list(principal.orgId, namespaceId, status);
+        return { items: items.map(requestDto) };
+      },
+    );
+
+    app.post(
+      "/v3/namespaces/:ns/database/requests/:id/resolve",
+      { preHandler: authenticate },
+      async (request) => {
+        const principal = principalOf(request);
+        const { namespaceId } = await guard(request, "write", true);
+        const parsed = databaseRequestResolveSchema.safeParse(request.body ?? {});
+        if (!parsed.success) {
+          throw invalid("invalid_request");
+        }
+        const { id } = request.params as { id: string };
+        const view = await requests.resolve(
+          { orgId: principal.orgId, namespaceId, actorId: principal.userId },
+          id,
+          {
+            decision: parsed.data.decision,
+            ...(parsed.data.connection_id === undefined
+              ? {}
+              : { connectionPublicId: parsed.data.connection_id }),
+          },
+        );
+        return requestDto(view);
       },
     );
   }

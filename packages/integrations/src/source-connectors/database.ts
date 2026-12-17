@@ -10,7 +10,7 @@ import {
   testDatabaseEngine,
 } from "./database-engine.js";
 import { closePgPools, pgPoolOf } from "./database-pg.js";
-import { DEFAULT_READONLY_LIMITS } from "./database-query.js";
+import { DEFAULT_READONLY_LIMITS, validateDatabaseQuery } from "./database-query.js";
 import { resolveSqlitePath } from "./database-sqlite.js";
 import type {
   DatabaseColumnInfo,
@@ -194,6 +194,7 @@ export interface DatabaseConnector extends SourceConnector {
   ): Promise<DatabaseSchemaPage>;
   describeTable(config: unknown, table: string): Promise<DatabaseColumnInfo[]>;
   queryReadonly(config: unknown, sql: string, params?: unknown[]): Promise<ReadonlyQueryResult>;
+  validateReadonlyQuery?(sql: string): void;
   execute(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
 }
 
@@ -312,6 +313,9 @@ export function createDatabaseConnector(): DatabaseConnector {
     async execute(config: unknown, sql: string, params: unknown[] = []) {
       const { target } = interactionTargetOf(config);
       return runDatabaseExecute(target, { sql, params });
+    },
+    validateReadonlyQuery(sql: string): void {
+      validateDatabaseQuery(sql, null);
     },
   };
 }

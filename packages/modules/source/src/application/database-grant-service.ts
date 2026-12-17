@@ -19,6 +19,7 @@ import type {
   DatabaseGrantRepository,
   DatabaseGrantSummary,
 } from "./database-grant-ports.js";
+import type { Trx } from "./ports.js";
 
 export interface DatabaseConnectionLookup {
   getByPublicId(
@@ -77,6 +78,59 @@ export class DatabaseGrantService {
           ];
     });
     return { defaultLevel, overrides };
+  }
+
+  /** Resolves the effective level of one API key on a connection. */
+  async effectiveLevelForConnection(
+    connection: Pick<DatabaseConnection, "id" | "orgId" | "namespaceId" | "status">,
+    apiKeyId: number,
+  ): Promise<DatabaseGrantLevel> {
+    const rows = await this.deps.repository.listActiveByConnection(
+      connection.orgId,
+      connection.namespaceId,
+      connection.id,
+    );
+    const defaultLevel = rows.find((row) => row.apiKeyId === null)?.level ?? "none";
+    const override = rows.find((row) => row.apiKeyId === apiKeyId)?.level;
+    return effectiveGrantLevel(connection.status, override, defaultLevel);
+  }
+
+  /** Used when resolving an access request into a read override. */
+  async grantReadInTransaction(
+    trx: Trx,
+    input: {
+      orgId: number;
+      namespaceId: number;
+      connectionId: number;
+      apiKeyId: number;
+      actorId: number;
+      before: DatabaseGrantLevel;
+      after: DatabaseGrantLevel;
+    },
+  ): Promise<void> {
+    await this.deps.repository.upsertOverride(trx, {
+      orgId: input.orgId,
+      namespaceId: input.namespaceId,
+      connectionId: input.connectionId,
+      apiKeyId: input.apiKeyId,
+      level: "read",
+      actorId: input.actorId,
+    });
+    if (
+      this.deps.effects !== undefined &&
+      input.before !== input.after
+    ) {
+      await this.deps.effects.applyLevelChange(trx, {
+        connectionId: input.connectionId,
+        apiKeyId: input.apiKeyId,
+        before: input.before,
+        after: input.after,
+      });
+    }
+    await this.outbox().append(
+      trx,
+      this.grantEvent(input.orgId, input.namespaceId, input.connectionId, input.apiKeyId, "read"),
+    );
   }
 
   async setDefault(input: {

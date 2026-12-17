@@ -18,6 +18,7 @@ import {
 import { configSecretError, isAllowedSourceRef } from "../domain/source.js";
 import type {
   DatabaseColumnInfo,
+  DatabaseConnectionCleanup,
   DatabaseConnectionRepository,
   DatabaseConnectionResolver,
   DatabaseConnector,
@@ -78,6 +79,7 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       db: Db;
       repository: DatabaseConnectionRepository;
       connector: DatabaseConnector;
+      cleanup?: DatabaseConnectionCleanup;
       outbox?: OutboxWriter;
     },
   ) {}
@@ -206,8 +208,9 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
         newFingerprint === null ||
         oldFingerprint !== newFingerprint;
       if (rotates) {
-        return withTransaction(this.deps.db, (trx) =>
-          this.deps.repository.replaceIdentity(trx, current.id, {
+        return withTransaction(this.deps.db, async (trx) => {
+          await this.deps.cleanup?.cleanupConnection(trx, current.id);
+          return this.deps.repository.replaceIdentity(trx, current.id, {
             publicId: createId(),
             name,
             driver: target.driver,
@@ -215,8 +218,8 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
             schemaName: target.schemaName,
             allowedTables: target.allowedTables,
             createdBy: input.actorId ?? current.createdBy,
-          }),
-        );
+          });
+        });
       }
       patch.driver = target.driver;
       patch.dsnRef = target.dsnRef;
@@ -239,7 +242,10 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
 
   async softDelete(orgId: number, namespaceId: number, publicId: string): Promise<void> {
     const connection = await this.getByPublicId(orgId, namespaceId, publicId);
-    await this.deps.repository.softDelete(orgId, namespaceId, connection.id);
+    await withTransaction(this.deps.db, async (trx) => {
+      await this.deps.cleanup?.cleanupConnection(trx, connection.id);
+      await this.deps.repository.softDelete(orgId, namespaceId, connection.id, trx);
+    });
   }
 
   /** Reports only stable codes: never DSN contents or driver error text. */

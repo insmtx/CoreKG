@@ -10,11 +10,15 @@ export { DatabaseConnectionService } from "./application/connection-service.js";
 export { DatabaseGrantService } from "./application/database-grant-service.js";
 export { DatabaseHistoryService } from "./application/database-history-service.js";
 export { DatabaseExecutionService } from "./application/database-execution-service.js";
+export { DatabaseRequestService } from "./application/database-request-service.js";
+export { DatabaseRequestGrantEffects } from "./application/database-request-effects.js";
 export { databaseConnectorConfig } from "./application/connection-service.js";
 export { asDatabaseConnector } from "./application/connection-ports.js";
 export { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
 export { PostgresDatabaseGrantRepository } from "./infrastructure/postgres-database-grant.repository.js";
 export { PostgresDatabaseHistoryRepository } from "./infrastructure/postgres-database-history.repository.js";
+export { PostgresDatabaseRequestRepository } from "./infrastructure/postgres-database-request.repository.js";
+export { PostgresDatabaseConnectionCleanupRepository } from "./infrastructure/postgres-database-cleanup.repository.js";
 export { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 export {
   DATABASE_CONNECTION_STATUSES,
@@ -26,6 +30,13 @@ export {
   effectiveGrantLevel,
   isDatabaseGrantLevel,
 } from "./domain/database-grant.js";
+export {
+  DATABASE_REQUEST_ACTIONS,
+  DATABASE_REQUEST_DECISIONS,
+  DATABASE_REQUEST_KINDS,
+  DATABASE_REQUEST_STATUSES,
+  isDatabaseRequestStatus,
+} from "./domain/database-request.js";
 export {
   SOURCE_STATUSES,
   SOURCE_TYPES,
@@ -67,6 +78,12 @@ export type {
   DatabaseGrantStatus,
 } from "./domain/database-grant.js";
 export type {
+  DatabaseRequestAction,
+  DatabaseRequestDecision,
+  DatabaseRequestKind,
+  DatabaseRequestStatus,
+} from "./domain/database-request.js";
+export type {
   ApiKeyDirectory,
   ApiKeyDirectoryEntry,
   DatabaseGrantEffects,
@@ -91,11 +108,25 @@ export type {
 } from "./application/database-execution-service.js";
 export type { DatabaseHistoryRecordView } from "./application/database-history-service.js";
 export type {
+  DatabaseEnqueueResult,
+  DatabaseRequestApiKeyActor,
+  DatabaseRequestServiceDeps,
+  DatabaseRequestStatusResult,
+  DatabaseRequestUserActor,
+} from "./application/database-request-service.js";
+export type {
+  DatabaseQueryRequest,
+  DatabaseRequestInsertInput,
+  DatabaseRequestRepository,
+  DatabaseRequestView,
+} from "./application/database-request-ports.js";
+export type {
   NamespaceAccess,
   NamespacePrincipal,
 } from "./application/namespace-access.js";
 export type {
   DatabaseColumnInfo,
+  DatabaseConnectionCleanup,
   DatabaseConnectionRepository,
   DatabaseConnectionResolver,
   DatabaseConnector,

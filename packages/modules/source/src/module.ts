@@ -13,11 +13,16 @@ import type { ApiKeyDirectory } from "./application/database-grant-ports.js";
 import { DatabaseExecutionService } from "./application/database-execution-service.js";
 import { DatabaseGrantService } from "./application/database-grant-service.js";
 import { DatabaseHistoryService } from "./application/database-history-service.js";
+import type { NamespaceAccess } from "./application/namespace-access.js";
+import { DatabaseRequestGrantEffects } from "./application/database-request-effects.js";
+import { DatabaseRequestService } from "./application/database-request-service.js";
 import type { DocumentIngestPort, SourceConnector, SyncJobQueue } from "./application/ports.js";
 import { SyncService } from "./application/sync-service.js";
 import { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
 import { PostgresDatabaseGrantRepository } from "./infrastructure/postgres-database-grant.repository.js";
+import { PostgresDatabaseConnectionCleanupRepository } from "./infrastructure/postgres-database-cleanup.repository.js";
 import { PostgresDatabaseHistoryRepository } from "./infrastructure/postgres-database-history.repository.js";
+import { PostgresDatabaseRequestRepository } from "./infrastructure/postgres-database-request.repository.js";
 import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 import { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
 import { registerDatabaseRoutes } from "./interfaces/database.routes.js";
@@ -37,6 +42,7 @@ export interface SourceModuleDeps {
   jobs?: SyncJobQueue | ((db: Db) => SyncJobQueue);
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
   apiKeyDirectory?: ApiKeyDirectory | ((db: Db) => ApiKeyDirectory);
+  namespaceAccess?: NamespaceAccess | ((db: Db) => NamespaceAccess);
 }
 
 function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
@@ -55,6 +61,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
       const databaseConnector = asDatabaseConnector(connectors.get("database"));
       const gate = deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db);
       const outbox = new PostgresOutboxWriter();
+      const requestRepository = new PostgresDatabaseRequestRepository(context.db);
       const connections =
         databaseConnector === undefined
           ? undefined
@@ -62,6 +69,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
               db: context.db,
               repository: new PostgresDatabaseConnectionRepository(context.db),
               connector: databaseConnector,
+              cleanup: new PostgresDatabaseConnectionCleanupRepository(),
               outbox,
             });
       const history =
@@ -116,6 +124,23 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
                 repository: new PostgresDatabaseGrantRepository(context.db),
                 connections,
                 apiKeys: resolve(deps.apiKeyDirectory, context.db),
+                effects: new DatabaseRequestGrantEffects(requestRepository),
+                outbox,
+              });
+        const requests =
+          grants === undefined ||
+          execution === undefined ||
+          databaseConnector === undefined ||
+          deps.namespaceAccess === undefined
+            ? undefined
+            : new DatabaseRequestService({
+                db: context.db,
+                repository: requestRepository,
+                connections,
+                grants,
+                execution,
+                connector: databaseConnector,
+                namespaceAccess: resolve(deps.namespaceAccess, context.db),
                 outbox,
               });
         registerDatabaseRoutes(app, {
@@ -123,6 +148,7 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
           ...(grants === undefined ? {} : { grants }),
           ...(execution === undefined ? {} : { execution }),
           ...(history === undefined ? {} : { history }),
+          ...(requests === undefined ? {} : { requests }),
           authenticator,
           spaces,
           authorizer,
