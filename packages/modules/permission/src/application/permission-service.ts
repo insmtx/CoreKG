@@ -95,6 +95,37 @@ export class PermissionService {
     );
   }
 
+  /**
+   * Candidate visible spaces filtered through `check`, so API key scopes and
+   * explicit denies still apply to list-style reads.
+   */
+  async readableNamespaceIds(input: {
+    orgId: Id;
+    subjectType: "user" | "api_key" | "service_account";
+    subjectId: Id;
+    action: AclAction;
+  }): Promise<Id[]> {
+    const candidates = await this.reachableNamespaceIds(input);
+    const subject: Subject = {
+      type: input.subjectType,
+      id: input.subjectId,
+      orgId: input.orgId,
+      namespaceIds: candidates,
+    };
+    const readable: Id[] = [];
+    for (const namespaceId of candidates) {
+      const decision = await this.check({
+        subject,
+        resource: { type: "space", id: namespaceId, namespaceId },
+        action: input.action,
+      });
+      if (decision.allowed) {
+        readable.push(namespaceId);
+      }
+    }
+    return readable;
+  }
+
   async reachableSpaceIds(input: {
     orgId: Id;
     subjectType: "user" | "api_key" | "service_account";

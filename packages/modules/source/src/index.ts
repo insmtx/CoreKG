@@ -7,14 +7,21 @@ export {
 } from "./application/source-service.js";
 export { SyncService } from "./application/sync-service.js";
 export { DatabaseConnectionService } from "./application/connection-service.js";
+export { DatabaseGrantService } from "./application/database-grant-service.js";
 export { asDatabaseConnector } from "./application/connection-ports.js";
 export { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
+export { PostgresDatabaseGrantRepository } from "./infrastructure/postgres-database-grant.repository.js";
 export { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 export {
   DATABASE_CONNECTION_STATUSES,
   DATABASE_DRIVERS,
   toTableRows,
 } from "./domain/connection.js";
+export {
+  DATABASE_GRANT_LEVELS,
+  effectiveGrantLevel,
+  isDatabaseGrantLevel,
+} from "./domain/database-grant.js";
 export {
   SOURCE_STATUSES,
   SOURCE_TYPES,
@@ -49,6 +56,24 @@ export type {
   DatabaseTableSpec,
   DatabaseTableRow,
 } from "./domain/connection.js";
+export type {
+  DatabaseConnectionGrant,
+  DatabaseDefaultGrantLevel,
+  DatabaseGrantLevel,
+  DatabaseGrantStatus,
+} from "./domain/database-grant.js";
+export type {
+  ApiKeyDirectory,
+  ApiKeyDirectoryEntry,
+  DatabaseGrantEffects,
+  DatabaseGrantOverrideView,
+  DatabaseGrantRepository,
+  DatabaseGrantSummary,
+} from "./application/database-grant-ports.js";
+export type {
+  NamespaceAccess,
+  NamespacePrincipal,
+} from "./application/namespace-access.js";
 export type {
   DatabaseColumnInfo,
   DatabaseConnectionRepository,

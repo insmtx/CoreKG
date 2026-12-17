@@ -53,7 +53,8 @@ export function formatDatabaseRows(
 }
 
 /** Formats a database cell as text while preserving nulls and exact numerics. */
-export function formatDatabaseCell(value: unknown, _driver: DatabaseDriver): string | null {
+export function formatDatabaseCell(value: unknown, driver: DatabaseDriver): string | null {
+  void driver;
   if (value === null || value === undefined) {
     return null;
   }

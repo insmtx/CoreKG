@@ -260,6 +260,62 @@ describe.skipIf(!url)("permission", () => {
     expect(write.allowed).toBe(false);
   });
 
+  it("lists readable namespaces for api keys only when scope and access both allow", async () => {
+    const createKey = async (name: string): Promise<number> => {
+      const key = await sql<{ id: string }>`
+        insert into api_keys (public_id, org_id, name, key_prefix, key_hash)
+        values (${createId()}, ${orgId}, ${name}, 'ke_v3_test2', ${`hash-${name}`})
+        returning id
+      `.execute(db);
+      return Number(key.rows[0]?.id);
+    };
+
+    const noScope = await createKey("no-scope");
+    await bind(spaceA, "api_key", noScope, "viewer");
+    expect(
+      await service.readableNamespaceIds({
+        orgId,
+        subjectType: "api_key",
+        subjectId: noScope,
+        action: "read",
+      }),
+    ).toEqual([]);
+
+    const withRole = await createKey("with-role");
+    await bind(spaceA, "api_key", withRole, "viewer");
+    await sql`
+      insert into api_key_scopes (key_id, namespace_id, action)
+      values (${withRole}, ${spaceA}, 'read')
+    `.execute(db);
+    expect(
+      await service.readableNamespaceIds({
+        orgId,
+        subjectType: "api_key",
+        subjectId: withRole,
+        action: "read",
+      }),
+    ).toContain(spaceA);
+
+    const companySpace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name, public_scope)
+      values (${createId()}, ${orgId}, 'company', 'company') returning id
+    `.execute(db);
+    const companyId = Number(companySpace.rows[0]?.id);
+    const companyKey = await createKey("company-scope");
+    await sql`
+      insert into api_key_scopes (key_id, namespace_id, action)
+      values (${companyKey}, ${companyId}, 'read')
+    `.execute(db);
+    expect(
+      await service.readableNamespaceIds({
+        orgId,
+        subjectType: "api_key",
+        subjectId: companyKey,
+        action: "read",
+      }),
+    ).toContain(companyId);
+  });
+
   it("keeps an explicit deny above company scope", async () => {
     const member = await sql<{ id: string }>`
       insert into users (public_id, email) values (${createId()}, 'denied@example.com') returning id

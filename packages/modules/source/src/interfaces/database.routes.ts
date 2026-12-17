@@ -7,6 +7,7 @@ import {
 import {
   databaseConnectionCreateSchema,
   databaseConnectionUpdateSchema,
+  databaseGrantSetSchema,
 } from "@corekg/contracts";
 import type { AclAction } from "@corekg/shared";
 import type { FastifyRequest } from "fastify";
@@ -14,6 +15,7 @@ import type {
   ConnectionTestResult,
   DatabaseConnectionService,
 } from "../application/connection-service.js";
+import type { DatabaseGrantService } from "../application/database-grant-service.js";
 import { sourcePluginKey } from "../domain/source.js";
 import { toTableRows, type DatabaseConnection, type DatabaseTableSpec } from "../domain/connection.js";
 import type { AuthorizerLike, SourceAuthenticator, SpaceDirectoryLike } from "./source.routes.js";
@@ -21,6 +23,7 @@ import { limitOf, objectOf, offsetOf } from "./db-browser.routes.js";
 
 export interface DatabaseRoutesDeps {
   connections: DatabaseConnectionService;
+  grants?: DatabaseGrantService;
   authenticator: SourceAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: AuthorizerLike;
@@ -295,6 +298,76 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
       return { columns: page.columns, rows: page.rows, offset, limit };
     },
   );
+
+  if (deps.grants !== undefined) {
+    const grants = deps.grants;
+    app.get(
+      "/v3/namespaces/:ns/database/connections/:id/grants",
+      { preHandler: authenticate },
+      async (request) => {
+        const principal = principalOf(request);
+        const { namespaceId } = await guard(request, "read", false);
+        const { id } = request.params as { id: string };
+        const summary = await grants.list(principal.orgId, namespaceId, id);
+        return {
+          default_level: summary.defaultLevel,
+          overrides: summary.overrides.map((override) => ({
+            api_key_id: override.apiKeyPublicId,
+            api_key_name: override.apiKeyName,
+            level: override.level,
+          })),
+        };
+      },
+    );
+
+    app.put(
+      "/v3/namespaces/:ns/database/connections/:id/grants/default",
+      { preHandler: authenticate },
+      async (request) => {
+        const principal = principalOf(request);
+        const { namespaceId } = await guard(request, "write", true);
+        const parsed = databaseGrantSetSchema.safeParse(request.body ?? {});
+        if (!parsed.success || parsed.data.level === null) {
+          throw invalid("invalid_request");
+        }
+        const { id } = request.params as { id: string };
+        const level = await grants.setDefault({
+          orgId: principal.orgId,
+          namespaceId,
+          connection: id,
+          actorId: principal.userId,
+          level: parsed.data.level,
+        });
+        return { default_level: level };
+      },
+    );
+
+    app.put(
+      "/v3/namespaces/:ns/database/connections/:id/grants/api-keys/:apiKeyId",
+      { preHandler: authenticate },
+      async (request) => {
+        const principal = principalOf(request);
+        const { namespaceId } = await guard(request, "write", true);
+        const parsed = databaseGrantSetSchema.safeParse(request.body ?? {});
+        if (!parsed.success) {
+          throw invalid("invalid_request");
+        }
+        const { id, apiKeyId } = request.params as { id: string; apiKeyId: string };
+        const level = await grants.setApiKeyLevel({
+          orgId: principal.orgId,
+          namespaceId,
+          connection: id,
+          apiKeyPublicId: apiKeyId,
+          level: parsed.data.level,
+          ...(parsed.data.request === undefined
+            ? {}
+            : { requestPublicId: parsed.data.request }),
+          actorId: principal.userId,
+        });
+        return { level };
+      },
+    );
+  }
 
   app.post(
     "/v3/namespaces/:ns/database/connections/:id/query",

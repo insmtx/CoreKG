@@ -9,9 +9,12 @@ import {
 import { SourceService } from "./application/source-service.js";
 import { DatabaseConnectionService } from "./application/connection-service.js";
 import { asDatabaseConnector } from "./application/connection-ports.js";
+import type { ApiKeyDirectory } from "./application/database-grant-ports.js";
+import { DatabaseGrantService } from "./application/database-grant-service.js";
 import type { DocumentIngestPort, SourceConnector, SyncJobQueue } from "./application/ports.js";
 import { SyncService } from "./application/sync-service.js";
 import { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
+import { PostgresDatabaseGrantRepository } from "./infrastructure/postgres-database-grant.repository.js";
 import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 import { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
 import { registerDatabaseRoutes } from "./interfaces/database.routes.js";
@@ -30,6 +33,7 @@ export interface SourceModuleDeps {
   connectors: Map<SourceType, SourceConnector> | ((db: Db) => Map<SourceType, SourceConnector>);
   jobs?: SyncJobQueue | ((db: Db) => SyncJobQueue);
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
+  apiKeyDirectory?: ApiKeyDirectory | ((db: Db) => ApiKeyDirectory);
 }
 
 function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
@@ -81,7 +85,24 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
         ...(connections === undefined ? {} : { connections }),
       });
       if (connections !== undefined) {
-        registerDatabaseRoutes(app, { connections, authenticator, spaces, authorizer, gate });
+        const grants =
+          deps.apiKeyDirectory === undefined
+            ? undefined
+            : new DatabaseGrantService({
+                db: context.db,
+                repository: new PostgresDatabaseGrantRepository(context.db),
+                connections,
+                apiKeys: resolve(deps.apiKeyDirectory, context.db),
+                outbox: new PostgresOutboxWriter(),
+              });
+        registerDatabaseRoutes(app, {
+          connections,
+          ...(grants === undefined ? {} : { grants }),
+          authenticator,
+          spaces,
+          authorizer,
+          gate,
+        });
       }
     },
   };
