@@ -6,12 +6,19 @@ import {
   Button,
   Descriptions,
   Drawer,
+  Space,
   Switch,
   Tag,
   Typography,
 } from 'antd'
 import type { NamespacePluginResponse } from '@corekg/contracts'
 import { PageState } from '../../components/PageState'
+import { SchemaForm } from '../../components/SchemaForm'
+import {
+  initialSchemaValue,
+  schemaHasUnsupported,
+  validateSchemaValue,
+} from '../../components/schemaForm'
 import {
   getPluginCatalogEntry,
   PLUGIN_CATALOG,
@@ -23,7 +30,16 @@ import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 import { useTranslation } from 'react-i18next'
 
-const ENTRY_LABEL_KEYS: Record<PluginEntry, string> = {
+const ENTRY_LABEL_KEYS: Record<
+  PluginEntry,
+  | 'v3.namespace.nav.tags'
+  | 'v3.namespace.nav.lexicon'
+  | 'v3.namespace.nav.qa'
+  | 'v3.namespace.nav.excel'
+  | 'v3.namespace.nav.graph'
+  | 'v3.namespace.nav.workflows'
+  | 'v3.namespace.nav.database'
+> = {
   tags: 'v3.namespace.nav.tags',
   lexicon: 'v3.namespace.nav.lexicon',
   qa: 'v3.namespace.nav.qa',
@@ -48,6 +64,18 @@ function entryOf(plugin: NamespacePluginResponse): PluginEntry | undefined {
 
 function canAccessEntry(entry: PluginEntry, isAdmin: boolean): boolean {
   return entry === 'tags' || entry === 'lexicon' ? isAdmin : true
+}
+
+function configDraftOf(plugin: NamespacePluginResponse): Record<string, unknown> {
+  const draft = initialSchemaValue(plugin.config_schema)
+  const config = plugin.config
+  if (typeof config === 'object' && config !== null && !Array.isArray(config)) {
+    const record = config as Record<string, unknown>
+    for (const key of Object.keys(plugin.config_schema.properties)) {
+      if (key in record) draft[key] = record[key]
+    }
+  }
+  return draft
 }
 
 function hasConfig(config: unknown): boolean {
@@ -157,7 +185,12 @@ export function CapabilitiesPage(): ReactNode {
   const load = useNamespacePluginsStore((state) => state.load)
   const reload = useNamespacePluginsStore((state) => state.reload)
   const toggle = useNamespacePluginsStore((state) => state.toggle)
+  const saveConfig = useNamespacePluginsStore((state) => state.saveConfig)
   const [detailKey, setDetailKey] = useState<string | null>(null)
+  const [editingConfig, setEditingConfig] = useState(false)
+  const [configDraft, setConfigDraft] = useState<Record<string, unknown>>({})
+  const [configErrors, setConfigErrors] = useState<Record<string, string>>({})
+  const [configSaveError, setConfigSaveError] = useState<string | null>(null)
 
   useEffect(() => {
     if (id === '') return
@@ -167,6 +200,15 @@ export function CapabilitiesPage(): ReactNode {
   }, [entry, id, load])
 
   const isAdmin = namespace?.is_admin === true
+  const selectedPlugin =
+    detailKey === null ? undefined : entry?.items.find((item) => item.key === detailKey)
+
+  useEffect(() => {
+    setEditingConfig(false)
+    setConfigErrors({})
+    setConfigSaveError(null)
+    setConfigDraft(selectedPlugin === undefined ? {} : configDraftOf(selectedPlugin))
+  }, [selectedPlugin])
 
   async function handleToggle(plugin: NamespacePluginResponse, next: boolean): Promise<void> {
     const catalog = getPluginCatalogEntry(plugin.key)
@@ -221,8 +263,6 @@ export function CapabilitiesPage(): ReactNode {
     }
   }
 
-  const selectedPlugin =
-    detailKey === null ? undefined : entry.items.find((item) => item.key === detailKey)
   const selectedCatalog =
     selectedPlugin === undefined ? undefined : getPluginCatalogEntry(selectedPlugin.key)
   const selectedName =
@@ -239,6 +279,37 @@ export function CapabilitiesPage(): ReactNode {
     canAccessEntry(selectedEntry, isAdmin)
       ? pluginEntryPath(id, selectedEntry)
       : undefined
+  const selectedHasProperties =
+    selectedPlugin !== undefined &&
+    Object.keys(selectedPlugin.config_schema.properties).length > 0
+  const selectedUnsupported =
+    selectedPlugin !== undefined && schemaHasUnsupported(selectedPlugin.config_schema)
+  const canEditConfig =
+    selectedPlugin !== undefined &&
+    isAdmin &&
+    selectedHasProperties &&
+    !selectedUnsupported
+  const selectedConfigSaving =
+    selectedPlugin !== undefined && entry.configSaving[selectedPlugin.key] === true
+
+  async function handleSaveConfig(): Promise<void> {
+    if (selectedPlugin === undefined) return
+    const errors = validateSchemaValue(selectedPlugin.config_schema, configDraft)
+    setConfigErrors(errors)
+    if (Object.keys(errors).length > 0) return
+    setConfigSaveError(null)
+    const ok = await saveConfig(id, selectedPlugin.key, configDraft)
+    if (ok) {
+      message.success(t('v3.namespace.capabilities.detail.saved'))
+      setEditingConfig(false)
+      return
+    }
+    const reason =
+      useNamespacePluginsStore.getState().entries[id]?.rowErrors[selectedPlugin.key] ?? ''
+    setConfigSaveError(
+      t('v3.namespace.capabilities.detail.saveError', { reason }),
+    )
+  }
 
   return (
     <div className="v3-page v3-capabilities-page">
@@ -296,49 +367,111 @@ export function CapabilitiesPage(): ReactNode {
         width={440}
         destroyOnHidden
       >
-        {selectedPlugin !== undefined && (
-          <Descriptions bordered column={1} size="small">
-            <Descriptions.Item label={t('v3.namespace.capabilities.detail.name')}>
-              {selectedName}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('v3.namespace.capabilities.detail.key')}>
-              <code>{selectedPlugin.key}</code>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('v3.namespace.capabilities.detail.version')}>
-              {selectedPlugin.version}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('v3.namespace.capabilities.detail.kinds')}>
-              {selectedPlugin.kinds.join(', ')}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('v3.namespace.capabilities.detail.resourceTypes')}>
-              {selectedPlugin.resource_types.length === 0
-                ? t('v3.namespace.capabilities.detail.noResourceTypes')
-                : selectedPlugin.resource_types.join(', ')}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('v3.namespace.capabilities.detail.config')}>
-              {hasConfig(selectedPlugin.config) ? (
-                <pre className="v3-capability-config">
-                  {JSON.stringify(selectedPlugin.config, null, 2)}
-                </pre>
-              ) : (
-                t('v3.namespace.capabilities.detail.noConfig')
-              )}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('v3.namespace.capabilities.detail.entry')}>
-              {selectedEntry === undefined ? (
-                t('v3.namespace.capabilities.detail.noEntry')
-              ) : (
-                <div className="v3-capability-links">
-                  <span>{t(ENTRY_LABEL_KEYS[selectedEntry])}</span>
-                  {selectedEntryLink !== undefined && (
-                    <Link to={selectedEntryLink}>
-                      {t('v3.namespace.capabilities.readonlyData')}
-                    </Link>
-                  )}
-                </div>
-              )}
-            </Descriptions.Item>
-          </Descriptions>
+        {selectedPlugin !== undefined && editingConfig && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <SchemaForm
+              schema={selectedPlugin.config_schema}
+              value={configDraft}
+              onChange={setConfigDraft}
+              errors={configErrors}
+              disabled={selectedConfigSaving}
+            />
+            {configSaveError !== null && (
+              <Alert type="error" showIcon message={configSaveError} />
+            )}
+            <Space>
+              <Button
+                type="primary"
+                loading={selectedConfigSaving}
+                onClick={() => void handleSaveConfig()}
+              >
+                {t('v3.namespace.capabilities.detail.save')}
+              </Button>
+              <Button
+                disabled={selectedConfigSaving}
+                onClick={() => {
+                  setEditingConfig(false)
+                  setConfigErrors({})
+                  setConfigSaveError(null)
+                  setConfigDraft(configDraftOf(selectedPlugin))
+                }}
+              >
+                {t('v3.namespace.capabilities.detail.cancel')}
+              </Button>
+            </Space>
+          </div>
+        )}
+        {selectedPlugin !== undefined && !editingConfig && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Descriptions bordered column={1} size="small">
+              <Descriptions.Item label={t('v3.namespace.capabilities.detail.name')}>
+                {selectedName}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('v3.namespace.capabilities.detail.key')}>
+                <code>{selectedPlugin.key}</code>
+              </Descriptions.Item>
+              <Descriptions.Item label={t('v3.namespace.capabilities.detail.version')}>
+                {selectedPlugin.version}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('v3.namespace.capabilities.detail.kinds')}>
+                {selectedPlugin.kinds.join(', ')}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('v3.namespace.capabilities.detail.resourceTypes')}>
+                {selectedPlugin.resource_types.length === 0
+                  ? t('v3.namespace.capabilities.detail.noResourceTypes')
+                  : selectedPlugin.resource_types.join(', ')}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('v3.namespace.capabilities.detail.config')}>
+                {hasConfig(selectedPlugin.config) ? (
+                  <pre className="v3-capability-config">
+                    {JSON.stringify(selectedPlugin.config, null, 2)}
+                  </pre>
+                ) : (
+                  t('v3.namespace.capabilities.detail.noConfig')
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('v3.namespace.capabilities.detail.entry')}>
+                {selectedEntry === undefined ? (
+                  t('v3.namespace.capabilities.detail.noEntry')
+                ) : (
+                  <div className="v3-capability-links">
+                    <span>{t(ENTRY_LABEL_KEYS[selectedEntry])}</span>
+                    {selectedEntryLink !== undefined && (
+                      <Link to={selectedEntryLink}>
+                        {t('v3.namespace.capabilities.readonlyData')}
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </Descriptions.Item>
+            </Descriptions>
+            {!isAdmin && selectedHasProperties && (
+              <Alert
+                type="info"
+                showIcon
+                message={t('v3.namespace.capabilities.detail.readonlyHint')}
+              />
+            )}
+            {selectedUnsupported && (
+              <Alert
+                type="warning"
+                showIcon
+                message={t('v3.namespace.common.unsupportedField')}
+              />
+            )}
+            {canEditConfig && (
+              <Button
+                onClick={() => {
+                  setConfigErrors({})
+                  setConfigSaveError(null)
+                  setConfigDraft(configDraftOf(selectedPlugin))
+                  setEditingConfig(true)
+                }}
+              >
+                {t('v3.namespace.capabilities.detail.editConfig')}
+              </Button>
+            )}
+          </div>
         )}
       </Drawer>
     </div>

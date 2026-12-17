@@ -153,7 +153,13 @@
           "noConfig": "This plugin has no configurable options",
           "noResourceTypes": "None",
           "noEntry": "No linked entry",
-          "unknownKind": "Unknown kind"
+          "unknownKind": "Unknown kind",
+          "editConfig": "Edit configuration",
+          "save": "Save",
+          "cancel": "Cancel",
+          "saved": "Plugin configuration saved",
+          "saveError": "Failed to save configuration: {{reason}}",
+          "readonlyHint": "Only namespace admins can edit configuration; this view is read-only."
         }
       },
       "pages": {

@@ -16,6 +16,38 @@ import { LoginGlobalContext } from '../src/utils/useLoginGlobalData/context'
 import useLocalStore from '../src/stores/local'
 import { initTestI18n } from './i18n'
 
+const parserSchema = {
+  type: 'object' as const,
+  properties: {
+    chain: {
+      type: 'array' as const,
+      minItems: 1,
+      items: { type: 'string' as const, enum: ['mineru', 'plaintext', 'excel'] },
+    },
+  },
+  required: ['chain'],
+  additionalProperties: false,
+}
+
+const indexSchema = {
+  type: 'object' as const,
+  properties: {
+    chunkerVersion: { type: 'string' as const, minLength: 1, default: 'v1' },
+    modelProfileId: { type: 'integer' as const, exclusiveMinimum: 0 },
+  },
+  required: ['chunkerVersion'],
+  additionalProperties: false,
+}
+
+function setNativeValue(element: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    'value',
+  )?.set
+  setter?.call(element, value)
+  element.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
 type RouteStub = {
   method: string
   match: (url: string) => boolean
@@ -449,6 +481,166 @@ describe('namespace plugins UI', () => {
     await click(emptyConfigDetails!)
     expect(document.body.querySelector('.ant-drawer-content')?.textContent).toContain(
       '该插件没有可配置项',
+    )
+  })
+
+  it('validates and saves parser config via schema form', async () => {
+    setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/namespaces/ns1/plugins',
+        body: {
+          items: [
+            plugin({
+              key: 'parser-router',
+              name: 'parser-router',
+              kinds: ['parser'],
+              config: {},
+              config_schema: parserSchema,
+              ui: undefined,
+            }),
+          ],
+        },
+      },
+      {
+        method: 'PUT',
+        match: (url) => url === '/v3/namespaces/ns1/plugins/parser-router',
+        body: plugin({
+          key: 'parser-router',
+          name: 'parser-router',
+          kinds: ['parser'],
+          config: { chain: ['mineru'] },
+          config_schema: parserSchema,
+          ui: undefined,
+        }),
+      },
+    ])
+    const container = await renderCapabilities()
+    await click(buttonByText(row(container, 'parser-router'), '详情')!)
+    const drawer = () => document.body.querySelector('.ant-drawer-content')!
+    const edit = buttonByText(drawer(), '编辑配置')
+    expect(edit).toBeDefined()
+    await click(edit!)
+    await click(buttonByText(drawer(), '保存')!)
+    expect(drawer().textContent).toContain('必填项')
+    expect(calls.filter((call) => call.init.method === 'PUT')).toHaveLength(0)
+
+    const selector = drawer().querySelector<HTMLElement>('.ant-select-selector')
+    await act(() => {
+      selector?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    })
+    await flush()
+    const option = Array.from(document.querySelectorAll<HTMLElement>('.ant-select-item-option')).find(
+      (item) => item.textContent?.includes('mineru'),
+    )
+    await click(option!)
+    await click(buttonByText(drawer(), '保存')!)
+    const puts = calls.filter((call) => call.init.method === 'PUT')
+    expect(puts).toHaveLength(1)
+    expect(puts[0]?.init.body).toBe(JSON.stringify({ config: { chain: ['mineru'] } }))
+    expect(() => buttonByText(drawer(), '编辑配置')).not.toThrow()
+    expect(drawer().textContent).toContain('"chain"')
+    expect(drawer().textContent).not.toContain('保存')
+  })
+
+  it('keeps input and shows backend error when config save fails', async () => {
+    setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/namespaces/ns1/plugins',
+        body: {
+          items: [
+            plugin({
+              key: 'passage.index',
+              name: 'passage.index',
+              kinds: ['index'],
+              config: { chunkerVersion: 'v1' },
+              config_schema: indexSchema,
+              ui: undefined,
+            }),
+          ],
+        },
+      },
+      {
+        method: 'PUT',
+        match: (url) => url === '/v3/namespaces/ns1/plugins/passage.index',
+        status: 400,
+        body: { code: 'invalid_argument', message: 'bad config' },
+      },
+    ])
+    const container = await renderCapabilities()
+    await click(buttonByText(row(container, 'passage.index'), '详情')!)
+    const drawer = () => document.body.querySelector('.ant-drawer-content')!
+    await click(buttonByText(drawer(), '编辑配置')!)
+    const input = drawer().querySelector<HTMLInputElement>('input[aria-label="chunkerVersion"]')!
+    expect(input.value).toBe('v1')
+    await act(() => setNativeValue(input, 'v2'))
+    await click(buttonByText(drawer(), '保存')!)
+    expect(drawer().textContent).toContain('bad config')
+    expect(
+      drawer().querySelector<HTMLInputElement>('input[aria-label="chunkerVersion"]')?.value,
+    ).toBe('v2')
+  })
+
+  it('hides edit for empty or unsupported schemas and for non-admins', async () => {
+    setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/namespaces/ns1/plugins',
+        body: {
+          items: [
+            plugin({
+              key: 'parser-router',
+              name: 'parser-router',
+              kinds: ['parser'],
+              config: {},
+              config_schema: parserSchema,
+              ui: undefined,
+            }),
+            plugin({
+              key: 'source.file',
+              config: {},
+              config_schema: { type: 'object', properties: {}, additionalProperties: false },
+              ui: undefined,
+            }),
+            plugin({
+              key: 'semantic.graph',
+              config: {},
+              config_schema: {
+                type: 'object',
+                properties: {},
+                additionalProperties: false,
+                unsupported: true,
+              },
+              ui: { entry: 'graph' },
+            }),
+          ],
+        },
+      },
+    ])
+    const container = await renderCapabilities()
+    await click(buttonByText(row(container, 'source.file'), '详情')!)
+    expect(buttonByText(document.body.querySelector('.ant-drawer-content')!, '编辑配置')).toBeUndefined()
+    await click(document.body.querySelector('.ant-drawer-close')!)
+    await wait(400)
+    await click(buttonByText(row(container, 'semantic.graph'), '详情')!)
+    expect(document.body.querySelector('.ant-drawer-content')?.textContent).toContain(
+      '当前插件配置包含暂不支持的字段',
+    )
+    expect(buttonByText(document.body.querySelector('.ant-drawer-content')!, '编辑配置')).toBeUndefined()
+    await click(document.body.querySelector('.ant-drawer-close')!)
+    await wait(400)
+
+    setupNamespace([{ id: 'ns1', name: '一', is_admin: false }])
+    useNamespacePluginsStore.setState({ entries: {} })
+    const readOnly = await renderCapabilities()
+    await click(buttonByText(row(readOnly, 'parser-router'), '详情')!)
+    expect(buttonByText(document.body.querySelector('.ant-drawer-content')!, '编辑配置')).toBeUndefined()
+    expect(document.body.querySelector('.ant-drawer-content')?.textContent).toContain(
+      '仅命名空间管理员可以编辑配置',
     )
   })
 

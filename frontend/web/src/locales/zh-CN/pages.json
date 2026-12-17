@@ -742,7 +742,13 @@
           "noConfig": "该插件没有可配置项",
           "noResourceTypes": "无",
           "noEntry": "无关联入口",
-          "unknownKind": "未知类型"
+          "unknownKind": "未知类型",
+          "editConfig": "编辑配置",
+          "save": "保存",
+          "cancel": "取消",
+          "saved": "插件配置已保存",
+          "saveError": "保存配置失败：{{reason}}",
+          "readonlyHint": "仅命名空间管理员可以编辑配置，当前为只读视图。"
         }
       },
       "pages": {

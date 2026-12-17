@@ -51,9 +51,14 @@ export interface PluginCatalogEntry {
   entry?: PluginEntry
 }
 
+export type PluginGroupTitleKey =
+  | 'v3.namespace.pluginGroups.source'
+  | 'v3.namespace.pluginGroups.processing'
+  | 'v3.namespace.pluginGroups.knowledge'
+
 export interface PluginGroupDefinition {
   id: PluginGroupId
-  titleKey: string
+  titleKey: PluginGroupTitleKey
   keys: readonly string[]
 }
 
