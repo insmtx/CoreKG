@@ -18,6 +18,7 @@ import SidebarWrapper, {
 } from '../src/components/Layout/SidebarWrapper'
 import { LoginGlobalContext } from '../src/utils/useLoginGlobalData/context'
 import useLocalStore from '../src/stores/local'
+import { initTestI18n } from './i18n'
 
 type Route = {
   method: string
@@ -339,6 +340,7 @@ describe('namespace UI', () => {
   })
 
   it('shows the empty state when the namespace has no plugins', async () => {
+    await initTestI18n()
     setupNamespace([{ id: 'ns_1', name: '一', is_admin: true }])
     stubFetch([
       {
@@ -367,7 +369,7 @@ describe('namespace UI', () => {
         await new Promise((resolve) => setTimeout(resolve, 0))
       })
     }
-    expect(container.textContent).toContain('暂无能力插件')
+    expect(container.textContent).toContain('该命名空间暂无能力插件')
   })
 
   it('denies direct legacy tag settings routes to ordinary members', async () => {

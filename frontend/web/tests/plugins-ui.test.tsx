@@ -3,18 +3,18 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { App } from 'antd'
 import type { NamespacePluginResponse } from '@corekg/contracts'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   listNamespacePlugins,
   updateNamespacePlugin,
 } from '../src/api/v3/domains/plugins'
-import {
-  NamespaceCapabilitiesPage,
-  NamespaceLayout,
-} from '../src/v3/pages/namespace/NamespacePages'
+import { CapabilitiesPage } from '../src/v3/pages/namespace/CapabilitiesPage'
+import { useNamespacePluginsStore } from '../src/v3/namespace/plugins'
 import { useNamespaceStore } from '../src/v3/namespace/store'
+import { PLUGIN_CATALOG } from '../src/v3/plugins/catalog'
 import { LoginGlobalContext } from '../src/utils/useLoginGlobalData/context'
 import useLocalStore from '../src/stores/local'
+import { initTestI18n } from './i18n'
 
 type RouteStub = {
   method: string
@@ -57,6 +57,17 @@ function plugin(overrides: Partial<NamespacePluginResponse>): NamespacePluginRes
     ui: { entry: 'tags' },
     ...overrides,
   }
+}
+
+function allBuiltins(disabled: readonly string[]): NamespacePluginResponse[] {
+  return PLUGIN_CATALOG.map((entry) =>
+    plugin({
+      key: entry.key,
+      name: entry.key,
+      enabled: !disabled.includes(entry.key),
+      ui: entry.entry === undefined ? undefined : { entry: entry.entry },
+    }),
+  )
 }
 
 function setupNamespace(namespaces: Array<{ id: string; name: string; is_admin: boolean }>) {
@@ -147,23 +158,8 @@ function renderCapabilities(path = '/namespaces/ns1/capabilities') {
       null,
       createElement(Route, {
         path: '/namespaces/:id/capabilities',
-        element: createElement(NamespaceCapabilitiesPage),
+        element: createElement(CapabilitiesPage),
       }),
-    ),
-    path,
-  )
-}
-
-function renderLayout(path = '/namespaces/ns1') {
-  return render(
-    createElement(
-      Routes,
-      null,
-      createElement(
-        Route,
-        { path: '/namespaces/:id', element: createElement(NamespaceLayout) },
-        createElement(Route, { index: true, element: createElement('div', null, '内容') }),
-      ),
     ),
     path,
   )
@@ -176,9 +172,20 @@ async function click(element: Element) {
   await flush()
 }
 
+async function wait(ms: number) {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms))
+  })
+}
+
+beforeAll(async () => {
+  await initTestI18n()
+})
+
 beforeEach(() => {
   localStorage.clear()
   useNamespaceStore.setState({ namespaces: [], currentId: null, loaded: false, loading: false })
+  useNamespacePluginsStore.setState({ entries: {} })
   useLocalStore.setState({
     token: 'token',
     userInfo: { id: '', name: '', avatar: '', uinId: '' },
@@ -195,6 +202,19 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
+
+function row(container: Element, key: string): Element {
+  const found = container.querySelector(`[data-plugin-key="${key}"]`)
+  if (found === null) throw new Error(`missing plugin row: ${key}`)
+  return found
+}
+
+function buttonByText(root: ParentNode, text: string): HTMLButtonElement | undefined {
+  const target = text.replace(/\s+/g, '')
+  return Array.from(root.querySelectorAll('button')).find(
+    (button) => button.textContent?.replace(/\s+/g, '') === target,
+  )
+}
 
 describe('namespace plugins UI', () => {
   it('lists and updates namespace plugins via v3 REST', async () => {
@@ -222,7 +242,43 @@ describe('namespace plugins UI', () => {
     expect(JSON.parse(String(put?.init.body))).toEqual({ enabled: false })
   })
 
-  it('renders admin cards, gates entry links by enabled, and toggles via PUT', async () => {
+  it('renders the three plugin groups with counts, copy and namespaced entry links', async () => {
+    setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/namespaces/ns1/plugins',
+        body: {
+          items: allBuiltins(['source.manual', 'processing.workflow', 'document.qa']),
+        },
+      },
+    ])
+
+    const container = await renderCapabilities()
+    for (const copy of [
+      '来源接入',
+      '处理流程',
+      '知识能力',
+      '已启用 5 / 6',
+      '已启用 3 / 4',
+      '已启用 4 / 5',
+      '标签与分类',
+      '管理标签分类与标签',
+      'document.tags',
+      '1.0.0',
+      '已启用',
+      '已停用',
+    ]) {
+      expect(container.textContent).toContain(copy)
+    }
+    expect(container.querySelector('code')?.textContent).toBe('source.file')
+    expect(container.querySelector('a[href="/namespaces/ns1/tags"]')).not.toBeNull()
+    expect(container.querySelector('a[href="/settings/tag-group"]')).toBeNull()
+    expect(container.querySelector('a[href="/graph"]')).toBeNull()
+    expect(container.querySelectorAll('[data-plugin-key]')).toHaveLength(15)
+  })
+
+  it('toggles a plugin, updates the shared store and shows a read-only entry after disabling', async () => {
     setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
     const calls = stubFetch([
       {
@@ -230,38 +286,24 @@ describe('namespace plugins UI', () => {
         match: (url) => url === '/v3/namespaces/ns1/plugins',
         body: {
           items: [
-            plugin({ key: 'document.tags', name: 'document.tags', ui: { entry: 'tags' } }),
-            plugin({
-              key: 'document.qa',
-              name: 'document.qa',
-              enabled: false,
-              ui: { entry: 'qa' },
-            }),
-            plugin({
-              key: 'semantic.graph',
-              name: 'semantic.graph',
-              ui: { entry: 'graph' },
-            }),
+            plugin({ key: 'document.tags', ui: { entry: 'tags' } }),
+            plugin({ key: 'source.file' }),
           ],
         },
       },
       {
         method: 'PUT',
         match: (url) => url === '/v3/namespaces/ns1/plugins/document.tags',
-        body: plugin({ key: 'document.tags', name: 'document.tags', enabled: false }),
+        body: plugin({ key: 'document.tags', enabled: false, ui: { entry: 'tags' } }),
       },
     ])
 
     const container = await renderCapabilities()
-    expect(container.textContent).toContain('document.tags')
-    expect(container.textContent).toContain('document.qa')
-    expect(container.textContent).toContain('已停用（数据只读）')
-    expect(container.querySelector('a[href="/settings/tag-group"]')).not.toBeNull()
-    expect(container.querySelector('a[href="/namespaces/ns1/docs"]')).toBeNull()
-    expect(container.querySelector('a[href="/graph"]')).not.toBeNull()
-    expect(container.querySelector('a[href="/graphs"]')).toBeNull()
+    const tagsRow = row(container, 'document.tags')
+    expect(tagsRow.textContent).toContain('已启用')
+    expect(tagsRow.querySelector('a[href="/namespaces/ns1/tags"]')?.textContent).toBe('打开')
 
-    const toggle = container.querySelector('[role="switch"][aria-label="切换 document.tags"]')
+    const toggle = tagsRow.querySelector('[role="switch"][aria-label="停用 标签与分类"]')
     expect(toggle).not.toBeNull()
     expect(toggle?.getAttribute('aria-checked')).toBe('true')
     await click(toggle!)
@@ -269,11 +311,60 @@ describe('namespace plugins UI', () => {
     const put = calls.find((call) => call.init.method === 'PUT')
     expect(put?.url).toBe('/v3/namespaces/ns1/plugins/document.tags')
     expect(JSON.parse(String(put?.init.body))).toEqual({ enabled: false })
-    expect(toggle?.getAttribute('aria-checked')).toBe('false')
-    expect(container.querySelector('a[href="/settings/tag-group"]')).toBeNull()
+
+    const updatedRow = row(container, 'document.tags')
+    expect(updatedRow.textContent).toContain('已停用')
+    expect(updatedRow.querySelector('a[href="/namespaces/ns1/tags"]')?.textContent).toBe(
+      '查看已有数据（只读）',
+    )
+    expect(buttonByText(updatedRow, '打开')).toBeUndefined()
+    expect(
+      useNamespacePluginsStore
+        .getState()
+        .entries.ns1?.items.find((item) => item.key === 'document.tags')?.enabled,
+    ).toBe(false)
   })
 
-  it('shows ordinary members the status without switches', async () => {
+  it('rolls back a failed toggle, shows an inline error and retries the request', async () => {
+    setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/namespaces/ns1/plugins',
+        body: {
+          items: [plugin({ key: 'document.tags', ui: { entry: 'tags' } })],
+        },
+      },
+      {
+        method: 'PUT',
+        match: (url) => url === '/v3/namespaces/ns1/plugins/document.tags',
+        status: 500,
+        body: { code: 'internal', message: 'boom' },
+      },
+    ])
+
+    const container = await renderCapabilities()
+    const toggle = container.querySelector('[role="switch"][aria-label="停用 标签与分类"]')
+    expect(toggle?.getAttribute('aria-checked')).toBe('true')
+    await click(toggle!)
+
+    const failedRow = row(container, 'document.tags')
+    expect(
+      failedRow.querySelector('[role="switch"][aria-label="停用 标签与分类"]')?.getAttribute(
+        'aria-checked',
+      ),
+    ).toBe('true')
+    expect(failedRow.textContent).toContain('切换插件失败')
+    expect(failedRow.textContent).toContain('boom')
+    const retry = buttonByText(failedRow, '重试')
+    expect(retry).toBeDefined()
+    expect(calls.filter((call) => call.init.method === 'PUT')).toHaveLength(1)
+
+    await click(retry!)
+    expect(calls.filter((call) => call.init.method === 'PUT')).toHaveLength(2)
+  })
+
+  it('shows members a read-only notice without switches and respects admin-only entries', async () => {
     setupNamespace([{ id: 'ns1', name: '一', is_admin: false }])
     stubFetch([
       {
@@ -281,25 +372,29 @@ describe('namespace plugins UI', () => {
         match: (url) => url === '/v3/namespaces/ns1/plugins',
         body: {
           items: [
-            plugin({ key: 'document.tags', name: 'document.tags', ui: { entry: 'tags' } }),
+            plugin({ key: 'document.tags', ui: { entry: 'tags' } }),
             plugin({
-              key: 'document.qa',
-              name: 'document.qa',
+              key: 'retrieval.lexicon',
               enabled: false,
-              ui: { entry: 'qa' },
+              ui: { entry: 'lexicon' },
             }),
+            plugin({ key: 'document.qa', enabled: false, ui: { entry: 'qa' } }),
           ],
         },
       },
     ])
 
     const container = await renderCapabilities()
-    expect(container.textContent).toContain('document.tags')
-    expect(container.textContent).toContain('已停用（数据只读）')
+    expect(container.textContent).toContain('仅命名空间管理员可以启停插件')
     expect(container.querySelector('[role="switch"]')).toBeNull()
+    expect(container.querySelector('a[href="/namespaces/ns1/tags"]')).toBeNull()
+    expect(container.querySelector('a[href="/namespaces/ns1/lexicon"]')).toBeNull()
+    expect(row(container, 'document.qa').querySelector('a[href="/namespaces/ns1/qa"]')?.textContent).toBe(
+      '查看已有数据（只读）',
+    )
   })
 
-  it('hides the graph entry link when the graph plugin is disabled', async () => {
+  it('opens a details drawer with metadata, config summary and read-only entry, then closes it', async () => {
     setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
     stubFetch([
       {
@@ -309,46 +404,66 @@ describe('namespace plugins UI', () => {
           items: [
             plugin({
               key: 'semantic.graph',
-              name: 'semantic.graph',
               enabled: false,
+              kinds: ['capability', 'transform'],
+              resource_types: ['document', 'passage'],
+              config: { threshold: 0.8 },
               ui: { entry: 'graph' },
             }),
+            plugin({ key: 'source.file', config: {}, ui: undefined }),
           ],
         },
       },
     ])
 
     const container = await renderCapabilities()
-    expect(container.textContent).toContain('已停用（数据只读）')
-    expect(container.querySelector('a[href="/graph"]')).toBeNull()
+    const details = buttonByText(row(container, 'semantic.graph'), '详情')
+    expect(details).toBeDefined()
+    await click(details!)
+
+    expect(document.body.querySelector('.ant-drawer-content')?.textContent).toContain('插件详情')
+    for (const copy of [
+      'semantic.graph',
+      '1.0.0',
+      'capability, transform',
+      'document, passage',
+      '"threshold": 0.8',
+      '语义图谱',
+    ]) {
+      expect(document.body.textContent).toContain(copy)
+    }
+    expect(
+      document.body.querySelector('.ant-drawer-content a[href="/namespaces/ns1/graph"]')
+        ?.textContent,
+    ).toBe('查看已有数据（只读）')
+
+    const close = document.body.querySelector('.ant-drawer-close')
+    expect(close).not.toBeNull()
+    await click(close!)
+    await wait(400)
+    expect(document.body.querySelector('.ant-drawer-content')).toBeNull()
+
+    const emptyConfigDetails = buttonByText(row(container, 'source.file'), '详情')
+    expect(emptyConfigDetails).toBeDefined()
+    await click(emptyConfigDetails!)
+    expect(document.body.querySelector('.ant-drawer-content')?.textContent).toContain(
+      '该插件没有可配置项',
+    )
   })
 
-  it('hides the workflow nav when processing.workflow is disabled', async () => {
+  it('shows an empty state for no plugins and an error state with retry when loading fails', async () => {
     setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
     stubFetch([
       {
         method: 'GET',
         match: (url) => url === '/v3/namespaces/ns1/plugins',
-        body: {
-          items: [
-            plugin({
-              key: 'processing.workflow',
-              name: 'processing.workflow',
-              enabled: false,
-              ui: { entry: 'workflows' },
-            }),
-          ],
-        },
+        body: { items: [] },
       },
     ])
+    const emptyContainer = await renderCapabilities()
+    expect(emptyContainer.textContent).toContain('该命名空间暂无能力插件')
 
-    const container = await renderLayout()
-    expect(container.textContent).toContain('概览')
-    expect(container.querySelector('a[href="/namespaces/ns1/workflows"]')).toBeNull()
-  })
-
-  it('keeps the workflow nav when the plugin list fails to load', async () => {
-    setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
+    useNamespacePluginsStore.setState({ entries: {} })
     stubFetch([
       {
         method: 'GET',
@@ -357,8 +472,10 @@ describe('namespace plugins UI', () => {
         body: { code: 'internal', message: 'boom' },
       },
     ])
-
-    const container = await renderLayout()
-    expect(container.querySelector('a[href="/namespaces/ns1/workflows"]')).not.toBeNull()
+    const errorContainer = await renderCapabilities()
+    expect(errorContainer.textContent).toContain('加载插件失败')
+    expect(errorContainer.textContent).toContain('boom')
+    expect(buttonByText(errorContainer, '重试')).toBeDefined()
   })
+
 })

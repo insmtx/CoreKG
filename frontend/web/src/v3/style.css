@@ -719,3 +719,144 @@
     min-height: 44px;
   }
 }
+
+/* Namespace 能力与插件中心。 */
+.v3-capabilities-page {
+  gap: 16px;
+}
+
+.v3-capability-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v3-capability-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v3-capability-group-title.ant-typography {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.v3-capability-count.ant-typography {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.v3-capability-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.v3-capability-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.v3-capability-row:last-child {
+  border-bottom: 0;
+}
+
+.v3-capability-row-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.v3-capability-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v3-capability-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.v3-capability-name {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.v3-capability-key {
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+  background: var(--color-bg-page);
+  color: var(--color-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.v3-capability-version {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.v3-capability-description {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.v3-capability-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.v3-capability-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v3-capability-config {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+@media (max-width: 768px) {
+  .v3-capability-row-main {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .v3-capability-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}

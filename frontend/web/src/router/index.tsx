@@ -195,8 +195,8 @@ const NamespaceSearch = withSuspense(
 )
 const NamespaceCapabilities = withSuspense(
   lazy(() =>
-    import('@/v3/pages/namespace/NamespacePages').then((module) => ({
-      default: module.NamespaceCapabilitiesPage,
+    import('@/v3/pages/namespace/CapabilitiesPage').then((module) => ({
+      default: module.CapabilitiesPage,
     })),
   ),
 )
