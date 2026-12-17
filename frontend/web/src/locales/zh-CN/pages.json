@@ -852,6 +852,20 @@
       "redirect": {
         "selectNamespace": "请先选择一个命名空间。",
         "graphResolveFailed": "未能确定图谱所属命名空间，已回到当前命名空间的图谱页。"
+      },
+      "common": {
+        "unsupportedField": "当前插件配置包含暂不支持的字段，无法在此编辑。",
+        "requiredField": "必填项",
+        "invalidNumber": "请输入有效数字",
+        "invalidInteger": "请输入整数",
+        "tooSmall": "值不能小于 {{min}}",
+        "tooLarge": "值不能大于 {{max}}",
+        "tooShort": "至少 {{min}} 个字符",
+        "tooLong": "最多 {{max}} 个字符",
+        "patternMismatch": "格式不正确",
+        "minItems": "至少选择 {{min}} 项",
+        "invalidOption": "包含无效选项",
+        "noConfigurableFields": "该插件没有可配置项"
       }
     }
   }

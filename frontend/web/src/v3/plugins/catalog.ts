@@ -9,11 +9,45 @@ export type PluginEntry =
   | 'workflows'
   | 'database'
 
+export type PluginNameKey =
+  | 'v3.namespace.pluginNames.sourceFile'
+  | 'v3.namespace.pluginNames.sourceWeb'
+  | 'v3.namespace.pluginNames.sourceApi'
+  | 'v3.namespace.pluginNames.sourceManual'
+  | 'v3.namespace.pluginNames.sourceBusinessRecord'
+  | 'v3.namespace.pluginNames.sourceDatabase'
+  | 'v3.namespace.pluginNames.parserRouter'
+  | 'v3.namespace.pluginNames.passageIndex'
+  | 'v3.namespace.pluginNames.passagePublish'
+  | 'v3.namespace.pluginNames.processingWorkflow'
+  | 'v3.namespace.pluginNames.documentTags'
+  | 'v3.namespace.pluginNames.documentExcel'
+  | 'v3.namespace.pluginNames.documentQa'
+  | 'v3.namespace.pluginNames.retrievalLexicon'
+  | 'v3.namespace.pluginNames.semanticGraph'
+
+export type PluginDescriptionKey =
+  | 'v3.namespace.pluginDescriptions.sourceFile'
+  | 'v3.namespace.pluginDescriptions.sourceWeb'
+  | 'v3.namespace.pluginDescriptions.sourceApi'
+  | 'v3.namespace.pluginDescriptions.sourceManual'
+  | 'v3.namespace.pluginDescriptions.sourceBusinessRecord'
+  | 'v3.namespace.pluginDescriptions.sourceDatabase'
+  | 'v3.namespace.pluginDescriptions.parserRouter'
+  | 'v3.namespace.pluginDescriptions.passageIndex'
+  | 'v3.namespace.pluginDescriptions.passagePublish'
+  | 'v3.namespace.pluginDescriptions.processingWorkflow'
+  | 'v3.namespace.pluginDescriptions.documentTags'
+  | 'v3.namespace.pluginDescriptions.documentExcel'
+  | 'v3.namespace.pluginDescriptions.documentQa'
+  | 'v3.namespace.pluginDescriptions.retrievalLexicon'
+  | 'v3.namespace.pluginDescriptions.semanticGraph'
+
 export interface PluginCatalogEntry {
   key: string
   group: PluginGroupId
-  nameKey: string
-  descriptionKey: string
+  nameKey: PluginNameKey
+  descriptionKey: PluginDescriptionKey
   entry?: PluginEntry
 }
 

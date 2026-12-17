@@ -182,6 +182,7 @@ describe('namespace plugin store', () => {
           loaded: true,
           error: null,
           saving: {},
+          configSaving: {},
           rowErrors: {},
         },
       },
@@ -204,6 +205,71 @@ describe('namespace plugin store', () => {
     expect(isPluginEnabled(entry?.items ?? [], 'document.tags')).toBe(false)
   })
 
+  it('saves plugin config on success and keeps configSaving cleared', async () => {
+    useNamespacePluginsStore.setState({
+      entries: {
+        ns1: {
+          items: [plugin({ config: { chain: ['plaintext'] } })],
+          loading: false,
+          loaded: true,
+          error: null,
+          saving: {},
+          configSaving: {},
+          rowErrors: {},
+        },
+      },
+    })
+    const calls = stubFetch([
+      {
+        method: 'PUT',
+        match: (url) => url === '/v3/namespaces/ns1/plugins/document.tags',
+        body: plugin({ config: { chain: ['mineru'] } }),
+      },
+    ])
+    const ok = await useNamespacePluginsStore
+      .getState()
+      .saveConfig('ns1', 'document.tags', { chain: ['mineru'] })
+    expect(ok).toBe(true)
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ config: { chain: ['mineru'] } }))
+    const entry = useNamespacePluginsStore.getState().entries.ns1
+    expect(entry?.items[0]?.config).toEqual({ chain: ['mineru'] })
+    expect(entry?.configSaving['document.tags']).toBe(false)
+    expect(entry?.rowErrors['document.tags']).toBeUndefined()
+  })
+
+  it('keeps old config and records row error when config save fails', async () => {
+    useNamespacePluginsStore.setState({
+      entries: {
+        ns1: {
+          items: [plugin({ config: { chain: ['plaintext'] } })],
+          loading: false,
+          loaded: true,
+          error: null,
+          saving: {},
+          configSaving: {},
+          rowErrors: {},
+        },
+      },
+    })
+    stubFetch([
+      {
+        method: 'PUT',
+        match: (url) => url === '/v3/namespaces/ns1/plugins/document.tags',
+        status: 500,
+        body: { message: '保存失败' },
+      },
+    ])
+    const ok = await useNamespacePluginsStore
+      .getState()
+      .saveConfig('ns1', 'document.tags', { chain: ['excel'] })
+    expect(ok).toBe(false)
+    const entry = useNamespacePluginsStore.getState().entries.ns1
+    expect(entry?.items[0]?.config).toEqual({ chain: ['plaintext'] })
+    expect(entry?.items[0]?.enabled).toBe(true)
+    expect(entry?.rowErrors['document.tags']).toContain('保存失败')
+    expect(entry?.configSaving['document.tags']).toBe(false)
+  })
+
   it('keeps state and records a row error when toggle fails', async () => {
     useNamespacePluginsStore.setState({
       entries: {
@@ -213,6 +279,7 @@ describe('namespace plugin store', () => {
           loaded: true,
           error: null,
           saving: {},
+          configSaving: {},
           rowErrors: {},
         },
       },

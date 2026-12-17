@@ -263,6 +263,20 @@
       "redirect": {
         "selectNamespace": "Please select a namespace first.",
         "graphResolveFailed": "Could not resolve the graph's namespace; returned to this namespace's graph page."
+      },
+      "common": {
+        "unsupportedField": "This plugin configuration contains fields that are not supported here and cannot be edited.",
+        "requiredField": "Required",
+        "invalidNumber": "Enter a valid number",
+        "invalidInteger": "Enter a whole number",
+        "tooSmall": "Value must be at least {{min}}",
+        "tooLarge": "Value must be at most {{max}}",
+        "tooShort": "At least {{min}} characters",
+        "tooLong": "At most {{max}} characters",
+        "patternMismatch": "Invalid format",
+        "minItems": "Select at least {{min}} items",
+        "invalidOption": "Contains an invalid option",
+        "noConfigurableFields": "This plugin has no configurable options"
       }
     }
   }

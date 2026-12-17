@@ -11,6 +11,7 @@ export interface NamespacePluginEntryState {
   loaded: boolean
   error: string | null
   saving: Record<string, boolean>
+  configSaving: Record<string, boolean>
   rowErrors: Record<string, string>
 }
 
@@ -19,6 +20,11 @@ interface NamespacePluginsState {
   load: (namespaceId: string) => Promise<void>
   reload: (namespaceId: string) => Promise<void>
   toggle: (namespaceId: string, key: string, enabled: boolean) => Promise<boolean>
+  saveConfig: (
+    namespaceId: string,
+    key: string,
+    config: Record<string, unknown>,
+  ) => Promise<boolean>
 }
 
 const pending = new Map<string, Promise<void>>()
@@ -30,6 +36,7 @@ function emptyEntry(): NamespacePluginEntryState {
     loaded: false,
     error: null,
     saving: {},
+    configSaving: {},
     rowErrors: {},
   }
 }
@@ -113,6 +120,7 @@ export const useNamespacePluginsStore = create<NamespacePluginsState>()((set, ge
           [namespaceId]: {
             ...entry,
             saving: { ...entry.saving, [key]: true },
+            configSaving: { ...entry.configSaving, [key]: false },
             rowErrors,
           },
         },
@@ -144,6 +152,56 @@ export const useNamespacePluginsStore = create<NamespacePluginsState>()((set, ge
             [namespaceId]: {
               ...entry,
               saving: { ...entry.saving, [key]: false },
+              rowErrors: { ...entry.rowErrors, [key]: message },
+            },
+          },
+        }
+      })
+      return false
+    }
+  },
+  saveConfig: async (namespaceId, key, config) => {
+    set((state) => {
+      const entry = state.entries[namespaceId] ?? emptyEntry()
+      const rowErrors = { ...entry.rowErrors }
+      delete rowErrors[key]
+      return {
+        entries: {
+          ...state.entries,
+          [namespaceId]: {
+            ...entry,
+            configSaving: { ...entry.configSaving, [key]: true },
+            rowErrors,
+          },
+        },
+      }
+    })
+    try {
+      const updated = await updateNamespacePlugin(namespaceId, key, { config })
+      set((state) => {
+        const entry = state.entries[namespaceId] ?? emptyEntry()
+        return {
+          entries: {
+            ...state.entries,
+            [namespaceId]: {
+              ...entry,
+              items: entry.items.map((item) => (item.key === updated.key ? updated : item)),
+              configSaving: { ...entry.configSaving, [key]: false },
+            },
+          },
+        }
+      })
+      return true
+    } catch (caught) {
+      const message = errorMessage(caught, '保存插件配置失败')
+      set((state) => {
+        const entry = state.entries[namespaceId] ?? emptyEntry()
+        return {
+          entries: {
+            ...state.entries,
+            [namespaceId]: {
+              ...entry,
+              configSaving: { ...entry.configSaving, [key]: false },
               rowErrors: { ...entry.rowErrors, [key]: message },
             },
           },
