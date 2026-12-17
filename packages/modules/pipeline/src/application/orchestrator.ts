@@ -53,7 +53,7 @@ export function builtInDefaultStages(contentKind: ContentKind): StageSpec[] {
     ];
   }
   return [
-    { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["mineru", "plaintext"] } },
+    { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["mineru", "plaintext", "docx", "pptx", "html"] } },
     { kind: "index", plugin: "passage.index@1.0.0", config: { chunkerVersion: "v1" } },
     { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
   ];

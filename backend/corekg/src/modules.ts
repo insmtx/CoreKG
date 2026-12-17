@@ -31,6 +31,7 @@ import type { RetrievalService } from "@corekg/retrieval";
 import {
   createParseEnqueuer,
   createProcessingModule,
+  parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
 import {
@@ -85,6 +86,7 @@ const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
 const pipelineCatalog = createPluginCatalog([
   processingWorkflowManifest,
   parserRouterManifest,
+  ...parserPluginManifests,
   passageIndexManifest,
   passagePublishManifest,
   ...sourceManifests,
@@ -177,7 +179,7 @@ export const modules: readonly ModuleDefinition[] = [
       };
     },
   }),
-  createProcessingModule({ storage }),
+  createProcessingModule({ storage, parserCatalog: pipelineCatalog }),
   createSourceModule({
     connectors: createSourceConnectors(),
     authenticator: (db) => createTenancyAuthenticator(db),
@@ -202,7 +204,8 @@ export const modules: readonly ModuleDefinition[] = [
   }),
   createDocumentModule({
     storage,
-    parseQueue: (db) => createParseEnqueuer(db, { storage }),
+    parseQueue: (db) =>
+      createParseEnqueuer(db, { storage, parserCatalog: pipelineCatalog }),
     ...(pipelineOn ? { pipelineStarter } : {}),
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
@@ -229,7 +232,7 @@ export const modules: readonly ModuleDefinition[] = [
       createDocumentIngest({
         db,
         storage,
-        parseQueue: createParseEnqueuer(db, { storage }),
+        parseQueue: createParseEnqueuer(db, { storage, parserCatalog: pipelineCatalog }),
         ...(pipelineOn ? { pipelineStarter: pipelineStarter(db) } : {}),
         gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
       }),

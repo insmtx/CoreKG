@@ -26,6 +26,37 @@ describe("PluginCatalog", () => {
     ).toThrow(/strict/);
   });
 
+  it("rejects malformed parser routing metadata", () => {
+    expect(() =>
+      createPluginCatalog([
+        {
+          ...manifest,
+          parser: { mimeTypes: ["application/pdf"], extensions: ["pdf"], execution: "pipeline" },
+        },
+      ]),
+    ).not.toThrow();
+    expect(() =>
+      createPluginCatalog([
+        {
+          ...manifest,
+          parser: { mimeTypes: [""], extensions: ["pdf"], execution: "pipeline" },
+        },
+      ]),
+    ).toThrow(/parser routing/);
+    expect(() =>
+      createPluginCatalog([
+        {
+          ...manifest,
+          parser: {
+            mimeTypes: ["application/pdf"],
+            extensions: ["pdf"],
+            execution: "unknown" as never,
+          },
+        },
+      ]),
+    ).toThrow(/parser routing/);
+  });
+
   it("rejects duplicate key@version", () => {
     expect(() => createPluginCatalog([manifest, manifest])).toThrow(/duplicate/);
   });

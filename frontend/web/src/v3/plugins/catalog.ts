@@ -17,6 +17,12 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.sourceBusinessRecord'
   | 'v3.namespace.pluginNames.sourceDatabase'
   | 'v3.namespace.pluginNames.parserRouter'
+  | 'v3.namespace.pluginNames.parserMineru'
+  | 'v3.namespace.pluginNames.parserPlaintext'
+  | 'v3.namespace.pluginNames.parserExcel'
+  | 'v3.namespace.pluginNames.parserDocx'
+  | 'v3.namespace.pluginNames.parserPptx'
+  | 'v3.namespace.pluginNames.parserHtml'
   | 'v3.namespace.pluginNames.passageIndex'
   | 'v3.namespace.pluginNames.passagePublish'
   | 'v3.namespace.pluginNames.processingWorkflow'
@@ -34,6 +40,12 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.sourceBusinessRecord'
   | 'v3.namespace.pluginDescriptions.sourceDatabase'
   | 'v3.namespace.pluginDescriptions.parserRouter'
+  | 'v3.namespace.pluginDescriptions.parserMineru'
+  | 'v3.namespace.pluginDescriptions.parserPlaintext'
+  | 'v3.namespace.pluginDescriptions.parserExcel'
+  | 'v3.namespace.pluginDescriptions.parserDocx'
+  | 'v3.namespace.pluginDescriptions.parserPptx'
+  | 'v3.namespace.pluginDescriptions.parserHtml'
   | 'v3.namespace.pluginDescriptions.passageIndex'
   | 'v3.namespace.pluginDescriptions.passagePublish'
   | 'v3.namespace.pluginDescriptions.processingWorkflow'
@@ -119,6 +131,42 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.parserRouter`,
   },
   {
+    key: 'parser.mineru',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserMineru`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserMineru`,
+  },
+  {
+    key: 'parser.plaintext',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserPlaintext`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserPlaintext`,
+  },
+  {
+    key: 'parser.excel',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserExcel`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserExcel`,
+  },
+  {
+    key: 'parser.docx',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserDocx`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserDocx`,
+  },
+  {
+    key: 'parser.pptx',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserPptx`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserPptx`,
+  },
+  {
+    key: 'parser.html',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserHtml`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserHtml`,
+  },
+  {
     key: 'passage.index',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.passageIndex`,
@@ -190,7 +238,18 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
   {
     id: 'processing',
     titleKey: `${PREFIX}.pluginGroups.processing`,
-    keys: ['parser-router', 'passage.index', 'passage.publish', 'processing.workflow'],
+    keys: [
+      'parser-router',
+      'parser.mineru',
+      'parser.plaintext',
+      'parser.excel',
+      'parser.docx',
+      'parser.pptx',
+      'parser.html',
+      'passage.index',
+      'passage.publish',
+      'processing.workflow',
+    ],
   },
   {
     id: 'knowledge',
