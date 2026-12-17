@@ -33,31 +33,20 @@ def build_ir(document_version_id, content_list, metadata):
     }
 
 
-def build_plaintext_ir(document_version_id, text, metadata=None):
-    """Split txt/md text on blank lines into paragraph blocks."""
-    raw = "" if text is None else str(text)
-    paragraphs = [
-        segment.strip()
-        for segment in re.split(r"\n[ \t]*\n", raw)
-        if segment.strip()
-    ]
-    if not paragraphs:
-        # No blank-line boundary: fall back to the non-empty lines as one block.
-        lines = [line.strip() for line in raw.splitlines() if line.strip()]
-        if not lines:
-            raise ValueError("text has no content")
-        paragraphs = ["\n".join(lines)]
+_MD_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*$")
+_MD_SEPARATOR = re.compile(r"^:?-{3,}:?$")
 
-    blocks = [
-        {
-            "id": f"b{index}",
-            "order": index,
-            "type": "paragraph",
-            "text": paragraph,
-            "location": {"page": 1, "bbox": [0, 0, 0, 0]},
-        }
-        for index, paragraph in enumerate(paragraphs, start=1)
-    ]
+
+def build_plaintext_ir(document_version_id, text, metadata=None):
+    """Parse txt/md into paragraphs, headings and Markdown tables."""
+    raw = "" if text is None else str(text)
+    blocks = _plaintext_blocks(raw)
+    if not blocks:
+        raise ValueError("text has no content")
+
+    for index, block in enumerate(blocks, start=1):
+        block["id"] = f"b{index}"
+        block["order"] = index
 
     source = dict(metadata or {})
     source.pop("parser", None)
@@ -68,6 +57,139 @@ def build_plaintext_ir(document_version_id, text, metadata=None):
         "metadata": _metadata(source, "plaintext", "1"),
         "blocks": blocks,
     }
+
+
+def _plaintext_blocks(raw):
+    lines = raw.splitlines()
+    blocks = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if line.strip() == "":
+            index += 1
+            continue
+        heading = _md_heading(line)
+        if heading is not None:
+            level, heading_text = heading
+            blocks.append(
+                {
+                    "type": "heading",
+                    "text": heading_text,
+                    "level": level,
+                    "location": _plaintext_location(),
+                }
+            )
+            index += 1
+            continue
+        table = _md_table(lines, index)
+        if table is not None:
+            cells, next_index = table
+            blocks.append(
+                {
+                    "type": "table",
+                    "text": "",
+                    "location": _plaintext_location(),
+                    "table": {"header_rows": 1, "cells": cells},
+                }
+            )
+            index = next_index
+            continue
+        paragraph = []
+        while index < len(lines):
+            candidate = lines[index]
+            if candidate.strip() == "":
+                break
+            if paragraph and (
+                _md_heading(candidate) is not None or _md_table(lines, index) is not None
+            ):
+                break
+            paragraph.append(candidate)
+            index += 1
+        content = "\n".join(paragraph).strip()
+        if content:
+            blocks.append(
+                {
+                    "type": "paragraph",
+                    "text": content,
+                    "location": _plaintext_location(),
+                }
+            )
+    return blocks
+
+
+def _plaintext_location():
+    return {"page": 1, "bbox": [0, 0, 0, 0]}
+
+
+def _md_heading(line):
+    match = _MD_HEADING.match(line.strip())
+    if not match or match.group(2).strip() == "":
+        return None
+    return len(match.group(1)), match.group(2).strip()
+
+
+def _md_table(lines, start):
+    if start + 1 >= len(lines):
+        return None
+    header = _md_row(lines[start])
+    separator = _md_row(lines[start + 1])
+    if header is None or not header or separator is None or not separator:
+        return None
+    if not all(_MD_SEPARATOR.match(cell) for cell in separator):
+        return None
+    rows = [header]
+    index = start + 2
+    while index < len(lines):
+        if lines[index].strip() == "":
+            break
+        row = _md_row(lines[index])
+        if row is None:
+            break
+        rows.append(row)
+        index += 1
+    return rows, index
+
+
+def _md_row(line):
+    text = line.strip()
+    if "|" not in text:
+        return None
+    if text.startswith("|"):
+        text = text[1:]
+    if _ends_with_unescaped_pipe(text):
+        text = text[:-1]
+    cells = []
+    current = []
+    escaped = False
+    for char in text:
+        if escaped:
+            if char in ("|", "\\"):
+                current.append(char)
+            else:
+                current.extend(("\\", char))
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == "|":
+            cells.append("".join(current).strip())
+            current = []
+        else:
+            current.append(char)
+    if escaped:
+        current.append("\\")
+    cells.append("".join(current).strip())
+    return cells
+
+
+def _ends_with_unescaped_pipe(text):
+    if not text.endswith("|"):
+        return False
+    backslashes = 0
+    index = len(text) - 2
+    while index >= 0 and text[index] == "\\":
+        backslashes += 1
+        index -= 1
+    return backslashes % 2 == 0
 
 
 def _block(item):

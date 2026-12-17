@@ -227,6 +227,14 @@ describe.skipIf(!url)("sync service", () => {
       select status from documents where id = ${documentId}
     `.execute(db);
     expect(status.rows[0]!.status).toBe("deleted");
+
+    connector.items = [{ externalId: "gone", title: "Gone", content: "bye" }];
+    const restored = await runSync(source);
+    expect(restored.createdCount).toBe(1);
+    const active = await sql<{ count: string }>`
+      select count(*) from documents where title = 'Gone' and status = 'active'
+    `.execute(db);
+    expect(Number(active.rows[0]!.count)).toBe(1);
   });
 
   it("marks the record failed when the connector throws", async () => {

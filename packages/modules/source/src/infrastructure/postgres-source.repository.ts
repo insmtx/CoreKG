@@ -290,7 +290,7 @@ export class PostgresSourceRepository implements SourceRepository {
     const result = await sql<VersionRow>`
       select v.*, d.public_id as document_public_id
       from source_versions v
-      left join documents d on d.id = v.document_id
+      join documents d on d.id = v.document_id and d.status = 'active'
       where v.source_id = ${sourceId}
         and v.external_id = ${externalId}
         and v.content_hash = ${contentHash}
@@ -303,7 +303,7 @@ export class PostgresSourceRepository implements SourceRepository {
     const result = await sql<VersionRow>`
       select v.*, d.public_id as document_public_id
       from source_versions v
-      left join documents d on d.id = v.document_id
+      join documents d on d.id = v.document_id and d.status = 'active'
       where v.source_id = ${sourceId} and v.external_id = ${externalId}
       order by v.id desc
       limit 1
@@ -336,7 +336,11 @@ export class PostgresSourceRepository implements SourceRepository {
         ${input.documentId}, ${input.documentVersionId}
       )
       on conflict (source_id, external_id, content_hash) do update
-        set external_revision = excluded.external_revision
+        set external_revision = excluded.external_revision,
+            mime_type = excluded.mime_type,
+            storage_uri = excluded.storage_uri,
+            document_id = excluded.document_id,
+            document_version_id = excluded.document_version_id
       returning *
     `.execute(this.db);
     return versionOf(result.rows[0]!);
