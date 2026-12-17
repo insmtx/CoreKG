@@ -211,6 +211,43 @@ export interface ChatModelPort {
   }): Promise<ToolChatResult>;
 }
 
+export interface WebSearchResultItem {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+export interface WebFetchResult {
+  url: string;
+  title: string;
+  text: string;
+  truncated: boolean;
+}
+
+/** Structural web capability adapter; the backend injects the real one. */
+export interface AgentWebToolsPort {
+  search(input: {
+    query: string;
+    config: unknown;
+    signal?: AbortSignal;
+  }): Promise<{ results: WebSearchResultItem[] }>;
+
+  fetch(input: {
+    url: string;
+    config: unknown;
+    signal?: AbortSignal;
+  }): Promise<WebFetchResult>;
+}
+
+/** Active namespace-plugin config lookup; missing rows fall back to manifest defaults. */
+export interface AgentPluginConfigPort {
+  findActive(input: {
+    orgId: Id;
+    namespaceId: Id;
+    pluginKey: string;
+  }): Promise<{ config: unknown } | undefined>;
+}
+
 /** Structural slice of `@corekg/context`; keeps chat off the Excel surface. */
 export interface ContextPort {
   resolve(input: {

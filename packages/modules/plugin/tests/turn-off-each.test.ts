@@ -76,6 +76,8 @@ const expectedKeys = [
   "semantic.graph",
   "chat.forest_agent",
   "chat.agent",
+  "tool.web_search",
+  "tool.web_fetch",
 ];
 
 describe("built-in manifest aggregation", () => {
@@ -144,9 +146,8 @@ describe.skipIf(!url)("turn-off matrix", () => {
   for (const manifest of builtInManifests) {
     it(`disabling ${manifest.key} gates ns1 only and restores on re-enable`, async () => {
       const key = manifest.key;
+      const baseline = manifest.defaultEnabled ?? true;
       if (!(await gate.isEnabled(ns1, key))) {
-        // No v1 built-in defaults off; enable first so the turn-off steps apply
-        // uniformly to the ns2 isolation check if a future default flips.
         await service.update({ orgId, namespaceId: ns1, actorId: 1, key, enabled: true });
       }
       expect(await gate.isEnabled(ns1, key)).toBe(true);
@@ -157,10 +158,12 @@ describe.skipIf(!url)("turn-off matrix", () => {
         code: "plugin_disabled",
         message: `plugin_disabled:${key}`,
       });
-      expect(await gate.isEnabled(ns2, key)).toBe(true);
+      expect(await gate.isEnabled(ns2, key)).toBe(baseline);
       await service.update({ orgId, namespaceId: ns1, actorId: 1, key, enabled: true });
       expect(await gate.isEnabled(ns1, key)).toBe(true);
       await expect(gate.requireEnabled(ns1, key)).resolves.toBeUndefined();
+      await service.update({ orgId, namespaceId: ns1, actorId: 1, key, enabled: baseline });
+      expect(await gate.isEnabled(ns1, key)).toBe(baseline);
     });
   }
 });

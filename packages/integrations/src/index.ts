@@ -59,3 +59,10 @@ export type {
   SourceConnectorType,
   SourceItem,
 } from "./source-connectors/types.js";
+export { createWebTools } from "./web-tools/web-tools.js";
+export type {
+  CreateWebToolsOptions,
+  WebFetchResult,
+  WebSearchResultItem,
+  WebTools,
+} from "./web-tools/web-tools.js";

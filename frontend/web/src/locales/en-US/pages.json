@@ -632,7 +632,9 @@
         "parserPptx": "Presentation",
         "parserHtml": "HTML page",
         "chatForestAgent": "Forest agent mode",
-        "chatAgent": "Agent mode"
+        "chatAgent": "Agent mode",
+        "toolWebSearch": "Web search",
+        "toolWebFetch": "Web fetch"
       },
       "pluginDescriptions": {
         "sourceFile": "Upload local files and parse them into the namespace.",
@@ -660,7 +662,9 @@
         "parserPptx": "Parse PowerPoint PPTX presentations.",
         "parserHtml": "Parse HTML page content.",
         "chatForestAgent": "Allow the multi-round forest agent chat mode in this namespace.",
-        "chatAgent": "Allow the agent chat mode with the knowledge search tool in this namespace."
+        "chatAgent": "Allow the agent chat mode with the knowledge search tool in this namespace.",
+        "toolWebSearch": "Enable the web search tool in agent chat, using the search provider configured for the namespace.",
+        "toolWebFetch": "Enable the web fetch tool in agent chat for public http(s) pages only, with size and time limits."
       },
       "pluginState": {
         "enabled": "Enabled",

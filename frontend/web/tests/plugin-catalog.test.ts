@@ -18,8 +18,8 @@ function valueAt(root: unknown, key: string): unknown {
 }
 
 describe('built-in plugin catalog', () => {
-  it('lists the 26 built-in plugins in three fixed groups', () => {
-    expect(PLUGIN_GROUPS.map((group) => group.keys.length)).toEqual([6, 13, 7])
+  it('lists the 28 built-in plugins in three fixed groups', () => {
+    expect(PLUGIN_GROUPS.map((group) => group.keys.length)).toEqual([6, 13, 9])
     expect(PLUGIN_GROUPS.map((group) => group.id)).toEqual([
       'source',
       'processing',
@@ -27,9 +27,9 @@ describe('built-in plugin catalog', () => {
     ])
     const grouped = PLUGIN_GROUPS.flatMap((group) => [...group.keys])
     const catalogKeys = PLUGIN_CATALOG.map((entry) => entry.key)
-    expect(catalogKeys).toHaveLength(26)
+    expect(catalogKeys).toHaveLength(28)
     expect(grouped).toEqual(catalogKeys)
-    expect(new Set(catalogKeys).size).toBe(26)
+    expect(new Set(catalogKeys).size).toBe(28)
   })
 
   it('has non-empty zh-CN and en-US names and descriptions for every plugin', () => {

@@ -45,9 +45,34 @@ export type {
 } from "./application/answer-service.js";
 export { PiAgentAnswer } from "./application/pi-agent.js";
 export type { PiAgentDeps } from "./application/pi-agent.js";
+export {
+  AgentToolRegistry,
+  createDefaultAgentToolRegistry,
+  webFetchExtension,
+  webSearchExtension,
+} from "./application/agent-tools.js";
+export type {
+  AgentToolAudit,
+  AgentToolAuditEvent,
+  AgentToolExtension,
+  AgentToolExtensionContext,
+  AgentToolResolveInput,
+  AgentToolScope,
+} from "./application/agent-tools.js";
+export {
+  chatAgentManifest,
+  chatForestAgentManifest,
+  chatManifests,
+  WEB_FETCH_PLUGIN_KEY,
+  WEB_SEARCH_PLUGIN_KEY,
+  webFetchManifest,
+  webSearchManifest,
+} from "./plugins/chat-plugins.js";
 export { buildSystemPrompt } from "./application/prompt.js";
 export { isModeAvailable, modePluginKey } from "./domain/mode.js";
 export type {
+  AgentPluginConfigPort,
+  AgentWebToolsPort,
   ChatModelPort,
   ContextPort,
   PromptMessage,
@@ -55,14 +80,11 @@ export type {
   ToolChatMessage,
   ToolChatResult,
   ToolSpec,
+  WebFetchResult,
+  WebSearchResultItem,
 } from "./application/ports.js";
 export { createChatModule } from "./module.js";
-export type { ChatModuleDeps } from "./module.js";
-export {
-  chatAgentManifest,
-  chatForestAgentManifest,
-  chatManifests,
-} from "./plugins/chat-plugins.js";
+export type { ChatModuleAgentToolsDeps, ChatModuleDeps } from "./module.js";
 export { registerChatRoutes } from "./interfaces/chat.routes.js";
 export type {
   AuthorizerLike,

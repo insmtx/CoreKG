@@ -654,7 +654,9 @@
         "parserPptx": "演示文稿",
         "parserHtml": "HTML 网页",
         "chatForestAgent": "森林 Agent 模式",
-        "chatAgent": "Agent 模式"
+        "chatAgent": "Agent 模式",
+        "toolWebSearch": "网页搜索",
+        "toolWebFetch": "抓取网页"
       },
       "pluginDescriptions": {
         "sourceFile": "上传本地文件并解析入库。",
@@ -682,7 +684,9 @@
         "parserPptx": "解析 PowerPoint PPTX 演示文稿。",
         "parserHtml": "解析 HTML 网页正文。",
         "chatForestAgent": "允许在会话中使用多轮检索的森林 Agent 模式。",
-        "chatAgent": "允许在会话中使用可调用知识检索工具的 Agent 模式。"
+        "chatAgent": "允许在会话中使用可调用知识检索工具的 Agent 模式。",
+        "toolWebSearch": "在 Agent 对话中启用网页搜索工具，使用命名空间配置的搜索服务。",
+        "toolWebFetch": "在 Agent 对话中启用网页抓取工具，仅允许公开 http(s) 地址并限制大小与时间。"
       },
       "pluginState": {
         "enabled": "已启用",

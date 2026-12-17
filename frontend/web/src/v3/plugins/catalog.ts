@@ -36,6 +36,8 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.semanticGraph'
   | 'v3.namespace.pluginNames.chatForestAgent'
   | 'v3.namespace.pluginNames.chatAgent'
+  | 'v3.namespace.pluginNames.toolWebSearch'
+  | 'v3.namespace.pluginNames.toolWebFetch'
 
 export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.sourceFile'
@@ -64,6 +66,8 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.semanticGraph'
   | 'v3.namespace.pluginDescriptions.chatForestAgent'
   | 'v3.namespace.pluginDescriptions.chatAgent'
+  | 'v3.namespace.pluginDescriptions.toolWebSearch'
+  | 'v3.namespace.pluginDescriptions.toolWebFetch'
 
 export interface PluginCatalogEntry {
   key: string
@@ -260,6 +264,18 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     nameKey: `${PREFIX}.pluginNames.chatAgent`,
     descriptionKey: `${PREFIX}.pluginDescriptions.chatAgent`,
   },
+  {
+    key: 'tool.web_search',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.toolWebSearch`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.toolWebSearch`,
+  },
+  {
+    key: 'tool.web_fetch',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.toolWebFetch`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.toolWebFetch`,
+  },
 ]
 
 export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
@@ -305,6 +321,8 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'semantic.graph',
       'chat.forest_agent',
       'chat.agent',
+      'tool.web_search',
+      'tool.web_fetch',
     ],
   },
 ]

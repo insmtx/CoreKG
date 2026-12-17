@@ -11,13 +11,19 @@ import {
   type Model,
   type ToolCall as PiToolCall,
 } from "@mariozechner/pi-ai";
-import { AppError } from "@corekg/framework";
+import { AppError, type NamespacePluginGate } from "@corekg/framework";
 import type { ChatReference } from "../domain/message.js";
+import {
+  recordAudit,
+  type AgentToolAudit,
+  type AgentToolRegistry,
+} from "./agent-tools.js";
 import type {
   AnswerInput,
   AnswerResult,
 } from "./answer-service.js";
 import type {
+  AgentPluginConfigPort,
   ChatModelPort,
   ContextPort,
   ToolChatMessage,
@@ -27,6 +33,11 @@ import type {
 export interface PiAgentDeps {
   context: ContextPort;
   model: ChatModelPort;
+  /** Gated extensions; only resolved when gate and config lookup are supplied. */
+  toolRegistry?: AgentToolRegistry;
+  pluginGate?: NamespacePluginGate;
+  pluginConfigs?: AgentPluginConfigPort;
+  audit?: AgentToolAudit;
   /** Wall-clock budget for the whole agent run. */
   timeoutMs?: number;
   maxToolCalls?: number;
@@ -41,6 +52,11 @@ const AGENT_SYSTEM = [
   "需要事实、文档或知识库依据时，调用 search_knowledge 工具检索；可以分多次调用以拆解问题。",
   "最终回答必须依据检索到的资料，引用时在句末使用 [n]，编号来自工具结果；资料不足时如实说明。",
   "最终回答只输出正文，不要输出工具调用 JSON。",
+].join("\n");
+
+const AGENT_SYSTEM_WITH_WEB = [
+  AGENT_SYSTEM,
+  "如已提供 web_search 或 web_fetch 工具，可在需要外部信息时使用；网页信息需注明来源链接，且不能冒充知识库引用。",
 ].join("\n");
 
 const PI_MODEL: Model<"openai-completions"> = {
@@ -90,8 +106,24 @@ export class PiAgentAnswer {
     const citationNumbers = new Map<string, number>();
     const degraded = new Set<string>();
     const maxToolCalls = this.deps.maxToolCalls ?? DEFAULT_MAX_TOOL_CALLS;
-    let searches = 0;
+    let toolCalls = 0;
     let failure: unknown;
+    const scope = {
+      orgId: input.orgId,
+      namespaceIds: input.namespaceIds,
+      subject: input.subject,
+    };
+    const extensionTools =
+      this.deps.toolRegistry === undefined ||
+      this.deps.pluginGate === undefined ||
+      this.deps.pluginConfigs === undefined
+        ? []
+        : await this.deps.toolRegistry.resolve({
+            ...scope,
+            gate: this.deps.pluginGate,
+            configs: this.deps.pluginConfigs,
+            ...(this.deps.audit === undefined ? {} : { audit: this.deps.audit }),
+          });
 
     const searchTool: AgentTool<typeof searchParameters, { count: number }> = {
       name: "search_knowledge",
@@ -103,44 +135,56 @@ export class PiAgentAnswer {
         if (toolSignal?.aborted === true) {
           throw abortError();
         }
-        searches += 1;
-        const context = await this.deps.context.resolve({
-          orgId: input.orgId,
-          namespaceIds: input.namespaceIds,
-          subject: input.subject,
-          task: { type: "qa", subjects: [{ type: "query", name: params.query }] },
-          topK: MAX_SEARCH_TOP_K,
-        });
-        for (const marker of context.degraded) {
-          degraded.add(marker);
-        }
-        const lines: string[] = [];
-        for (const item of context.items) {
-          let number = citationNumbers.get(item.passagePublicId);
-          if (number === undefined) {
-            number = references.size + 1;
-            citationNumbers.set(item.passagePublicId, number);
-            const evidence = item.evidence[0];
-            references.set(item.passagePublicId, {
-              refPublicId: item.passagePublicId,
-              passagePublicId: item.passagePublicId,
-              documentPublicId: item.documentPublicId,
-              documentVersionPublicId: item.documentVersionPublicId,
-              type: evidence?.type ?? "document_passage",
-              page: evidence?.page ?? null,
-              blockId: evidence?.blockId ?? "",
-            });
+        try {
+          const context = await this.deps.context.resolve({
+            orgId: input.orgId,
+            namespaceIds: input.namespaceIds,
+            subject: input.subject,
+            task: { type: "qa", subjects: [{ type: "query", name: params.query }] },
+            topK: MAX_SEARCH_TOP_K,
+          });
+          for (const marker of context.degraded) {
+            degraded.add(marker);
           }
-          lines.push(`[${number}] ${item.content}`);
+          const lines: string[] = [];
+          for (const item of context.items) {
+            let number = citationNumbers.get(item.passagePublicId);
+            if (number === undefined) {
+              number = references.size + 1;
+              citationNumbers.set(item.passagePublicId, number);
+              const evidence = item.evidence[0];
+              references.set(item.passagePublicId, {
+                refPublicId: item.passagePublicId,
+                passagePublicId: item.passagePublicId,
+                documentPublicId: item.documentPublicId,
+                documentVersionPublicId: item.documentVersionPublicId,
+                type: evidence?.type ?? "document_passage",
+                page: evidence?.page ?? null,
+                blockId: evidence?.blockId ?? "",
+              });
+            }
+            lines.push(`[${number}] ${item.content}`);
+          }
+          const text =
+            lines.length === 0
+              ? "未检索到相关资料。"
+              : `检索结果（引用时使用 [n]）：\n\n${lines.join("\n\n")}`;
+          await recordAudit(this.deps.audit, scope, "search_knowledge", null, "ok");
+          return {
+            content: [{ type: "text", text }],
+            details: { count: lines.length },
+          };
+        } catch (error) {
+          await recordAudit(
+            this.deps.audit,
+            scope,
+            "search_knowledge",
+            null,
+            "error",
+            error instanceof AppError ? error.code : "agent_tool_error",
+          );
+          throw error;
         }
-        const text =
-          lines.length === 0
-            ? "未检索到相关资料。"
-            : `检索结果（引用时使用 [n]）：\n\n${lines.join("\n\n")}`;
-        return {
-          content: [{ type: "text", text }],
-          details: { count: lines.length },
-        };
       },
     };
 
@@ -198,18 +242,32 @@ export class PiAgentAnswer {
       return stream;
     };
 
+    const tools = [searchTool, ...extensionTools];
+    const hasWebTools = extensionTools.some(
+      (tool) => tool.name === "web_search" || tool.name === "web_fetch",
+    );
     const agent = new Agent({
       initialState: {
-        systemPrompt: AGENT_SYSTEM,
+        systemPrompt: hasWebTools ? AGENT_SYSTEM_WITH_WEB : AGENT_SYSTEM,
         model: PI_MODEL,
-        tools: [searchTool],
+        tools,
       },
       streamFn,
       toolExecution: "sequential",
       beforeToolCall: async ({ toolCall }) => {
-        if (toolCall.name === "search_knowledge" && searches >= maxToolCalls) {
-          return { block: true, reason: "检索次数已达上限，请依据已有资料回答。" };
+        if (!tools.some((tool) => tool.name === toolCall.name)) {
+          return undefined;
         }
+        if (toolCalls >= maxToolCalls) {
+          return {
+            block: true,
+            reason:
+              toolCall.name === "search_knowledge"
+                ? "检索次数已达上限，请依据已有资料回答。"
+                : "工具调用次数已达上限，请依据已有信息回答。",
+          };
+        }
+        toolCalls += 1;
         return undefined;
       },
     });
