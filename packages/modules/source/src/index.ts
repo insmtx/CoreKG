@@ -50,9 +50,14 @@ export type {
   DatabaseTableRow,
 } from "./domain/connection.js";
 export type {
+  DatabaseColumnInfo,
   DatabaseConnectionRepository,
   DatabaseConnectionResolver,
   DatabaseConnector,
+  DatabaseQueryResult,
+  DatabaseSchemaPage,
+  DatabaseTableInfo,
+  DatabaseTestResult,
   ResolvedDatabaseConnection,
 } from "./application/connection-ports.js";
 export type {

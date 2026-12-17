@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   AppError,
   createServer,
@@ -8,6 +11,7 @@ import {
   type OutboxWriter,
 } from "@corekg/framework";
 import { parseEvent, type EventEnvelope } from "@corekg/contracts";
+import { databaseSourceConnector as realDatabaseConnector } from "@corekg/integrations";
 import { DatabaseConnectionService } from "../src/application/connection-service.js";
 import type {
   DatabaseConnectionRepository,
@@ -33,6 +37,8 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
       { name: "orders", primaryKey: "id", columns: ["id", "amount"], where: "amount > 0" },
     ],
     status: "active",
+    lastTestOk: null,
+    lastTestedAt: null,
     createdBy: 1,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
     updatedAt: new Date("2026-01-02T00:00:00.000Z"),
@@ -68,6 +74,8 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
         schemaName: input.schemaName,
         allowedTables: input.allowedTables,
         status: "active",
+        lastTestOk: input.lastTestOk ?? null,
+        lastTestedAt: input.lastTestedAt ?? null,
         createdBy: input.createdBy,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         updatedAt: new Date("2026-01-02T00:00:00.000Z"),
@@ -77,20 +85,50 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
       return connection;
     },
     update: async (_orgId, _namespaceId, id, patch) => {
-      const found = [...rows.values()].find((c) => c.id === id);
+      const found = [...rows.values()].find((c) => c.id === id && c.status !== "deleted");
       if (found === undefined) {
         return undefined;
       }
       const updated: DatabaseConnection = {
         ...found,
+        ...(patch.driver === undefined ? {} : { driver: patch.driver }),
         ...(patch.name === undefined ? {} : { name: patch.name }),
         ...(patch.dsnRef === undefined ? {} : { dsnRef: patch.dsnRef }),
         ...(patch.schemaName === undefined ? {} : { schemaName: patch.schemaName }),
         ...(patch.allowedTables === undefined ? {} : { allowedTables: patch.allowedTables }),
         ...(patch.status === undefined ? {} : { status: patch.status }),
+        ...(patch.lastTestOk === undefined ? {} : { lastTestOk: patch.lastTestOk }),
+        ...(patch.lastTestedAt === undefined ? {} : { lastTestedAt: patch.lastTestedAt }),
       };
       rows.set(updated.publicId, updated);
       return updated;
+    },
+    replaceIdentity: async (_trx, oldId, input) => {
+      const old = [...rows.values()].find((c) => c.id === oldId);
+      if (old === undefined) {
+        throw new AppError("database_connection_not_found", 404, "database_connection_not_found");
+      }
+      rows.set(old.publicId, { ...old, status: "deleted" });
+      const connection: DatabaseConnection = {
+        id: nextId,
+        publicId: input.publicId,
+        orgId: old.orgId,
+        namespaceId: old.namespaceId,
+        name: input.name,
+        driver: input.driver,
+        dsnRef: input.dsnRef,
+        schemaName: input.schemaName,
+        allowedTables: input.allowedTables,
+        status: "active",
+        lastTestOk: true,
+        lastTestedAt: new Date("2026-01-03T00:00:00.000Z"),
+        createdBy: input.createdBy,
+        createdAt: new Date("2026-01-03T00:00:00.000Z"),
+        updatedAt: new Date("2026-01-03T00:00:00.000Z"),
+      };
+      nextId += 1;
+      rows.set(connection.publicId, connection);
+      return connection;
     },
     softDelete: async (_orgId, _namespaceId, id) => {
       const found = [...rows.values()].find((c) => c.id === id);
@@ -102,6 +140,8 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
 
   const testConfigs: unknown[] = [];
   const tableConfigs: unknown[] = [];
+  const schemaTableCalls: { config: unknown; opts: { search?: string; offset?: number } }[] = [];
+  const describeCalls: { config: unknown; table: string }[] = [];
   const rowArgs: { table: string; offset: number; limit: number }[] = [];
   const queryCalls: { config: unknown; sql: string; params: unknown[] }[] = [];
   const connector: DatabaseConnector = {
@@ -110,6 +150,32 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
       if ((config as { dsn_ref?: string }).dsn_ref === "SOURCE_BROKEN") {
         throw new AppError("connection_failed", 400, "connection_failed");
       }
+      return {
+        version: "PostgreSQL 16",
+        tableCount: 1,
+        tablesTruncated: false,
+        elapsedMs: 3,
+      };
+    },
+    async targetFingerprint(config) {
+      const value = config as { dsn_ref?: string; schema?: string };
+      return `${value.dsn_ref ?? ""}|${value.schema ?? ""}`;
+    },
+    async suggestName() {
+      return "suggested";
+    },
+    async listSchemaTables(config, opts = {}) {
+      schemaTableCalls.push({ config, opts });
+      tableConfigs.push(config);
+      return {
+        items: [{ name: "customers" }, { name: "orders" }],
+        truncated: false,
+        offset: opts.offset ?? 0,
+      };
+    },
+    async describeTable(config, table) {
+      describeCalls.push({ config, table });
+      return [{ name: "id", dataType: "integer", nullable: false, primaryKey: true }];
     },
     listTables: (config) => {
       tableConfigs.push(config);
@@ -125,7 +191,23 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
       if (sql.toLowerCase().includes("drop")) {
         throw new AppError("query_failed", 400, "query_failed");
       }
-      return { columns: ["id", "amount"], rows: [["1", "10"], ["2", "20"]], truncated: false };
+      return {
+        columns: ["id", "amount"],
+        rows: [["1", "10"], ["2", "20"]],
+        truncated: false,
+        rowCount: 2,
+        elapsedMs: 2,
+      };
+    },
+    async execute() {
+      return {
+        columns: [],
+        rows: [],
+        truncated: false,
+        rowCount: 0,
+        elapsedMs: 1,
+        affected: 1,
+      };
     },
   };
 
@@ -219,6 +301,8 @@ describe("namespace database connection routes", () => {
             },
           ],
           status: "active",
+          last_test_ok: null,
+          last_tested_at: null,
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-02T00:00:00.000Z",
         },
@@ -268,8 +352,20 @@ describe("namespace database connection routes", () => {
     const stored = [...h.rows.values()].find((c) => c.name === "items");
     expect(stored?.allowedTables).toEqual([{ name: "items", primaryKey: "id", columns: ["id", "qty"] }]);
     expect(stored?.allowedTables[0]).not.toHaveProperty("where");
+    expect(stored?.lastTestOk).toBe(true);
+    expect(stored?.lastTestedAt).toBeInstanceOf(Date);
+    expect(body.last_test_ok).toBe(true);
+    expect(body.last_tested_at).toEqual(expect.any(String));
     expect(h.authorized).toContain("write:space:2:2");
     expect(h.gateCalls).toEqual(["2:source.database"]);
+
+    const suggested = await h.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections",
+      payload: { ...baseCreate(), name: undefined, allowed_tables: [] },
+    });
+    expect(suggested.statusCode).toBe(201);
+    expect(suggested.json()).toMatchObject({ name: "suggested", allowed_tables: [] });
   });
 
   it("rejects invalid create bodies and blocked plugin writes", async () => {
@@ -359,7 +455,14 @@ describe("namespace database connection routes", () => {
       url: "/v3/namespaces/ns1/database/connections/conn1/test",
     });
     expect(good.statusCode).toBe(200);
-    expect(good.json()).toEqual({ connection_status: "valid", failure_reason: "" });
+    expect(good.json()).toEqual({
+      connection_status: "valid",
+      failure_reason: "",
+      version: "PostgreSQL 16",
+      table_count: 1,
+      tables_truncated: false,
+      elapsed_ms: 3,
+    });
     expect(h.testConfigs.at(-1)).toEqual({
       dsn_ref: "SOURCE_ORDERS",
       schema: "public",
@@ -371,13 +474,25 @@ describe("namespace database connection routes", () => {
       url: "/v3/namespaces/ns1/database/connections",
       payload: { ...baseCreate(), name: "broken2", dsn_ref: "SOURCE_BROKEN" },
     });
-    expect(broken.statusCode).toBe(201);
-    const brokenId = (broken.json() as { id: string }).id;
+    expect(broken.statusCode).toBe(400);
+    expect(broken.json()).toMatchObject({ message: "connection_failed" });
+
+    const stored = h.rows.get("conn1")!;
+    h.rows.set("conn1", { ...stored, dsnRef: "SOURCE_BROKEN" });
     const bad = await h.app.inject({
       method: "POST",
-      url: `/v3/namespaces/ns1/database/connections/${brokenId}/test`,
+      url: "/v3/namespaces/ns1/database/connections/conn1/test",
     });
-    expect(bad.json()).toEqual({ connection_status: "invalid", failure_reason: "connection_failed" });
+    expect(bad.json()).toMatchObject({
+      connection_status: "invalid",
+      failure_reason: "connection_failed",
+      version: "",
+      table_count: 0,
+      tables_truncated: false,
+      elapsed_ms: expect.any(Number),
+    });
+    expect(h.rows.get("conn1")?.lastTestOk).toBe(false);
+
     const blocked = harness({ pluginEnabled: false });
     expect(
       (
@@ -389,16 +504,103 @@ describe("namespace database connection routes", () => {
     ).toBe(409);
   });
 
-  it("browses tables and rows without a plugin check", async () => {
+  it("tests unsaved drafts with write and plugin gate but never persists", async () => {
+    const h = harness();
+    const response = await h.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections/test",
+      payload: {
+        driver: "sqlite",
+        dsn_ref: "SOURCE_DRAFT",
+        schema_name: "main",
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      connection_status: "valid",
+      failure_reason: "",
+      version: "PostgreSQL 16",
+      table_count: 1,
+      tables_truncated: false,
+      elapsed_ms: 3,
+    });
+    expect(h.testConfigs.at(-1)).toEqual({
+      dsn_ref: "SOURCE_DRAFT",
+      schema: "main",
+      tables: [],
+    });
+    expect(h.rows.size).toBe(1);
+    expect(h.authorized).toContain("write:space:2:2");
+    expect(h.gateCalls).toEqual(["2:source.database"]);
+
+    const blocked = harness({ pluginEnabled: false });
+    expect(
+      (
+        await blocked.app.inject({
+          method: "POST",
+          url: "/v3/namespaces/ns1/database/connections/test",
+          payload: { driver: "sqlite", dsn_ref: "SOURCE_DRAFT" },
+        })
+      ).statusCode,
+    ).toBe(409);
+    const invalid = await h.app.inject({
+      method: "POST",
+      url: "/v3/namespaces/ns1/database/connections/test",
+      payload: { driver: "oracle", dsn_ref: "SOURCE_DRAFT" },
+    });
+    expect(invalid.statusCode).toBe(400);
+  });
+
+  it("patches target changes by rotating identity", async () => {
+    const h = harness();
+    const response = await h.app.inject({
+      method: "PATCH",
+      url: "/v3/namespaces/ns1/database/connections/conn1",
+      payload: { schema_name: "app", allowed_tables: [] },
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { id: string; schema_name: string; allowed_tables: unknown[] };
+    expect(body.id).not.toBe("conn1");
+    expect(body.schema_name).toBe("app");
+    expect(body.allowed_tables).toEqual([]);
+    expect(h.rows.get("conn1")?.status).toBe("deleted");
+    expect(h.rows.get(body.id)?.status).toBe("active");
+  });
+
+  it("browses real schema tables, columns and rows without a plugin check", async () => {
     const h = harness({ pluginEnabled: false });
     const tables = await h.app.inject({
       method: "GET",
-      url: "/v3/namespaces/ns1/database/connections/conn1/tables",
+      url: "/v3/namespaces/ns1/database/connections/conn1/tables?search=or&offset=2",
     });
     expect(tables.statusCode).toBe(200);
     expect(tables.json()).toEqual({
-      items: [{ name: "orders", primary_key: "id", columns: ["id", "amount"] }],
+      items: [{ name: "orders" }],
+      truncated: false,
+      offset: 2,
     });
+    expect(h.tableConfigs.at(-1)).toEqual({
+      dsn_ref: "SOURCE_ORDERS",
+      schema: "public",
+      tables: [
+        { name: "orders", primary_key: "id", columns: ["id", "amount"], where: "amount > 0" },
+      ],
+    });
+    const defaultTables = await h.app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/conn1/tables",
+    });
+    expect(defaultTables.json()).toMatchObject({ offset: 0, truncated: false });
+
+    const columns = await h.app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/conn1/tables/orders/columns",
+    });
+    expect(columns.statusCode).toBe(200);
+    expect(columns.json()).toEqual({
+      items: [{ name: "id", data_type: "integer", nullable: false, primary_key: true }],
+    });
+
     const rows = await h.app.inject({
       method: "GET",
       url: "/v3/namespaces/ns1/database/connections/conn1/tables/orders/rows?offset=2&limit=5",
@@ -531,5 +733,173 @@ describe("namespace database connection routes", () => {
       payload: { sql: "select 1", params: "x" },
     });
     expect(badParams.statusCode).toBe(400);
+  });
+});
+
+describe("database routes with a real sqlite schema", () => {
+  const dir = mkdtempSync("/tmp/opencode/db-routes-");
+  const dbPath = join(dir, "schema.sqlite");
+  const dsnRef = "SOURCE_ROUTE_SQLITE";
+  let app: ReturnType<typeof createServer>;
+  let current: DatabaseConnection;
+
+  beforeAll(() => {
+    process.env[dsnRef] = dbPath;
+    const sqlite = new DatabaseSync(dbPath);
+    sqlite.exec(`
+      create table items (id integer primary key, name text);
+      create table orders (id integer primary key, title text);
+      insert into items values (1, 'a'), (2, null);
+    `);
+    sqlite.close();
+
+    current = {
+      id: 9,
+      publicId: "sqlite1",
+      orgId: 1,
+      namespaceId: 2,
+      name: "local",
+      driver: "sqlite",
+      dsnRef,
+      schemaName: "main",
+      allowedTables: [],
+      status: "active",
+      lastTestOk: true,
+      lastTestedAt: new Date("2026-01-01T00:00:00.000Z"),
+      createdBy: 1,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    };
+    const repository: DatabaseConnectionRepository = {
+      list: async () => [current],
+      findById: async (_orgId, _namespaceId, id) => (id === current.id ? current : undefined),
+      findByPublicId: async (orgId, namespaceId, publicId) =>
+        orgId === current.orgId && namespaceId === current.namespaceId && publicId === current.publicId
+          ? current
+          : undefined,
+      insert: async () => current,
+      update: async (_orgId, _namespaceId, _id, patch) => {
+        current = {
+          ...current,
+          ...(patch.name === undefined ? {} : { name: patch.name }),
+          ...(patch.driver === undefined ? {} : { driver: patch.driver }),
+          ...(patch.dsnRef === undefined ? {} : { dsnRef: patch.dsnRef }),
+          ...(patch.schemaName === undefined ? {} : { schemaName: patch.schemaName }),
+          ...(patch.allowedTables === undefined ? {} : { allowedTables: patch.allowedTables }),
+          ...(patch.status === undefined ? {} : { status: patch.status }),
+        };
+        return current;
+      },
+      replaceIdentity: async () => current,
+      softDelete: async () => {},
+    };
+    const db = {
+      transaction: () => ({
+        execute: async <T>(fn: (trx: Trx) => Promise<T>): Promise<T> =>
+          fn({} as unknown as Trx),
+      }),
+    } as unknown as Db;
+    const service = new DatabaseConnectionService({
+      db,
+      repository,
+      connector: realDatabaseConnector,
+    });
+    app = createServer({
+      service: "database-routes-sqlite-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    registerDatabaseRoutes(app, {
+      connections: service,
+      authenticator: {
+        authenticate: async () => {},
+        principalOf: () => ({ kind: "user", userId: 7, orgId: 1 }),
+      },
+      spaces: {
+        resolve: async (_orgId, ids) => (ids[0] === "ns1" ? [2] : []),
+        publicIds: async (_orgId, ids) => new Map(ids.map((id) => [id, "ns1"])),
+      },
+      authorizer: { require: async () => {} },
+    });
+  });
+
+  afterAll(async () => {
+    await app.close();
+    delete process.env[dsnRef];
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("lists real tables and reads metadata and rows for an empty whitelist", async () => {
+    const tables = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables",
+    });
+    expect(tables.statusCode).toBe(200);
+    expect(tables.json()).toEqual({
+      items: [{ name: "items" }, { name: "orders" }],
+      truncated: false,
+      offset: 0,
+    });
+    const searched = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables?search=ORD&offset=0",
+    });
+    expect(searched.json()).toEqual({
+      items: [{ name: "orders" }],
+      truncated: false,
+      offset: 0,
+    });
+    const columns = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables/items/columns",
+    });
+    expect(columns.statusCode).toBe(200);
+    expect(columns.json()).toEqual({
+      items: [
+        { name: "id", data_type: "INTEGER", nullable: false, primary_key: true },
+        { name: "name", data_type: "TEXT", nullable: true, primary_key: false },
+      ],
+    });
+    const rows = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables/items/rows",
+    });
+    expect(rows.statusCode).toBe(200);
+    expect(rows.json()).toEqual({
+      columns: ["id", "name"],
+      rows: [["1", "a"], ["2", null]],
+      offset: 0,
+      limit: 100,
+    });
+    const missing = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables/missing/rows",
+    });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json()).toMatchObject({ message: "table_not_allowed" });
+  });
+
+  it("restricts tables and columns when the whitelist is non-empty", async () => {
+    current = {
+      ...current,
+      allowedTables: [{ name: "items", primaryKey: "id", columns: ["id", "name"] }],
+    };
+    const tables = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables",
+    });
+    expect(tables.json()).toEqual({
+      items: [{ name: "items" }],
+      truncated: false,
+      offset: 0,
+    });
+    const blocked = await app.inject({
+      method: "GET",
+      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables/orders/columns",
+    });
+    expect(blocked.statusCode).toBe(400);
+    expect(blocked.json()).toMatchObject({ message: "table_not_allowed" });
   });
 });

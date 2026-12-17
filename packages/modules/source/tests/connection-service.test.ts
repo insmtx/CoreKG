@@ -1,9 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppError, createDb, destroyDb, runMigrations, type Db } from "@corekg/framework";
-import { DatabaseConnectionService } from "../src/application/connection-service.js";
+import {
+  DatabaseConnectionService,
+  type ConnectionValues,
+} from "../src/application/connection-service.js";
 import type { DatabaseConnector } from "../src/application/connection-ports.js";
 import { PostgresDatabaseConnectionRepository } from "../src/infrastructure/postgres-connection.repository.js";
 
@@ -21,12 +24,70 @@ describe.skipIf(!url)("database connections", () => {
   let nsA: number;
   let nsB: number;
 
+  let failTest = false;
+  const fingerprintFailsFor = new Set<string>();
+  const schemaTableCalls: { config: unknown; opts: { search?: string; offset?: number } }[] = [];
+  const describeCalls: { config: unknown; table: string }[] = [];
+  const readRowCalls: { config: unknown; table: string; offset: number; limit: number }[] = [];
+
   const connector: DatabaseConnector = {
     async testConnection(config) {
       const value = (config ?? {}) as { dsn_ref?: string };
-      if (value.dsn_ref === "SOURCE_BROKEN") {
+      if (failTest || value.dsn_ref === "SOURCE_BROKEN") {
         throw new AppError("connection_failed", 400, "connection_failed");
       }
+      return {
+        version: "PostgreSQL 16",
+        tableCount: 2,
+        tablesTruncated: false,
+        elapsedMs: 5,
+      };
+    },
+    async targetFingerprint(config) {
+      const value = (config ?? {}) as { dsn_ref?: string; schema?: string };
+      if (fingerprintFailsFor.has(`${value.dsn_ref ?? ""}|${value.schema ?? ""}`)) {
+        throw new AppError("connection_failed", 400, "connection_failed");
+      }
+      return `${value.dsn_ref ?? ""}|${value.schema ?? ""}`;
+    },
+    async suggestName(config) {
+      const value = (config ?? {}) as { dsn_ref?: string };
+      return `${String(value.dsn_ref ?? "db").toLowerCase()}-suggested`;
+    },
+    async listSchemaTables(config, opts = {}) {
+      schemaTableCalls.push({ config, opts });
+      return {
+        items: [{ name: "items" }, { name: "orders" }],
+        truncated: false,
+        offset: opts.offset ?? 0,
+      };
+    },
+    async describeTable(config, table) {
+      describeCalls.push({ config, table });
+      return [{ name: "id", dataType: "integer", nullable: false, primaryKey: true }];
+    },
+    async readRows(config, table, offset, limit) {
+      readRowCalls.push({ config, table, offset, limit });
+      return { columns: ["id"], rows: [["1"], [null]] };
+    },
+    async queryReadonly() {
+      return {
+        columns: ["id"],
+        rows: [["1"]],
+        truncated: false,
+        rowCount: 1,
+        elapsedMs: 1,
+      };
+    },
+    async execute() {
+      return {
+        columns: [],
+        rows: [],
+        truncated: false,
+        rowCount: 0,
+        elapsedMs: 1,
+        affected: 1,
+      };
     },
   };
 
@@ -57,6 +118,14 @@ describe.skipIf(!url)("database connections", () => {
     service = new DatabaseConnectionService({ db, repository, connector });
   });
 
+  beforeEach(() => {
+    failTest = false;
+    fingerprintFailsFor.clear();
+    schemaTableCalls.length = 0;
+    describeCalls.length = 0;
+    readRowCalls.length = 0;
+  });
+
   afterAll(async () => {
     if (db !== undefined) {
       await destroyDb(db);
@@ -66,9 +135,9 @@ describe.skipIf(!url)("database connections", () => {
     await destroyDb(root);
   });
 
-  const baseValues = () => ({
+  const baseValues = (): ConnectionValues => ({
     name: `orders-${pid()}`,
-    driver: "postgres" as const,
+    driver: "postgres",
     dsnRef: "SOURCE_ORDERS_DSN",
     schemaName: "public",
     allowedTables: [{ name: "orders", primaryKey: "id", columns: ["id", "amount"] }],
@@ -87,6 +156,8 @@ describe.skipIf(!url)("database connections", () => {
     expect(created.name).toBe("Padded");
     expect(created.status).toBe("active");
     expect(created.publicId).not.toBe("");
+    expect(created.lastTestOk).toBe(true);
+    expect(created.lastTestedAt).toBeInstanceOf(Date);
 
     expect((await service.list(orgId, nsA)).map((item) => item.id)).toContain(created.id);
     const got = await service.getByPublicId(orgId, nsA, created.publicId);
@@ -102,16 +173,41 @@ describe.skipIf(!url)("database connections", () => {
       },
     });
     expect(updated.schemaName).toBe("app");
+    expect(updated.publicId).not.toBe(created.publicId);
     expect(updated.allowedTables).toEqual([
       { name: "items", primaryKey: "id", columns: ["id", "qty"], where: "qty > 0" },
     ]);
-
-    await service.softDelete(orgId, nsA, created.publicId);
     await expect(service.getByPublicId(orgId, nsA, created.publicId)).rejects.toMatchObject({
       status: 404,
       code: "database_connection_not_found",
     });
+
+    await service.softDelete(orgId, nsA, updated.publicId);
+    await expect(service.getByPublicId(orgId, nsA, updated.publicId)).rejects.toMatchObject({
+      status: 404,
+      code: "database_connection_not_found",
+    });
     expect((await service.list(orgId, nsA)).map((item) => item.id)).not.toContain(created.id);
+    expect((await service.list(orgId, nsA)).map((item) => item.id)).not.toContain(updated.id);
+  });
+
+  it("suggests a name for blank names and defaults schemas per driver", async () => {
+    const suggested = await create({ name: "" });
+    expect(suggested.name).toBe("source_orders_dsn-suggested");
+
+    const mysqlDefault = await create({
+      name: `mysql-${pid()}`,
+      driver: "mysql",
+      schemaName: "",
+    });
+    expect(mysqlDefault.schemaName).toBe("");
+
+    const sqliteDefault = await create({
+      name: `sqlite-${pid()}`,
+      driver: "sqlite",
+      schemaName: "",
+    });
+    expect(sqliteDefault.schemaName).toBe("main");
   });
 
   it("keeps namespaces and orgs apart", async () => {
@@ -137,15 +233,14 @@ describe.skipIf(!url)("database connections", () => {
     expect(sameName.namespaceId).toBe(nsB);
   });
 
-  it("rejects non-SOURCE refs and malformed table specs", async () => {
+  it("rejects non-SOURCE refs, bad schemas and malformed table specs; allows empty tables", async () => {
+    const emptyTables = await create({ allowedTables: [] });
+    expect(emptyTables.allowedTables).toEqual([]);
+
     await expect(create({ dsnRef: "DATABASE_URL" })).rejects.toMatchObject({
       status: 400,
       code: "invalid_argument",
       message: "dsn_ref_must_start_with_SOURCE_",
-    });
-    await expect(create({ allowedTables: [] })).rejects.toMatchObject({
-      status: 400,
-      message: "tables_required",
     });
     await expect(
       create({ allowedTables: [{ name: "t", primaryKey: "pk", columns: ["id"] }] }),
@@ -159,6 +254,20 @@ describe.skipIf(!url)("database connections", () => {
     });
   });
 
+  it("does not insertFailed creates and reports only stable test codes", async () => {
+    const before = await service.list(orgId, nsA);
+    await expect(
+      create({ name: `broken-${pid()}`, dsnRef: "SOURCE_BROKEN" }),
+    ).rejects.toMatchObject({
+      status: 400,
+      code: "connection_failed",
+      message: "connection_failed",
+    });
+    expect((await service.list(orgId, nsA)).map((item) => item.id)).toEqual(
+      before.map((item) => item.id),
+    );
+  });
+
   it("refuses duplicate names in one namespace case-insensitively", async () => {
     const first = await create({ name: "Unique" });
     await expect(create({ name: "unique" })).rejects.toMatchObject({
@@ -167,6 +276,49 @@ describe.skipIf(!url)("database connections", () => {
     });
     await service.softDelete(orgId, nsA, first.publicId);
     await create({ name: "Unique" });
+  });
+
+  it("rotates identity only when the target fingerprint changes", async () => {
+    const created = await create({ name: `rotate-${pid()}` });
+    const renamed = await service.update({
+      orgId,
+      namespaceId: nsA,
+      publicId: created.publicId,
+      values: { name: `renamed-${pid()}` },
+    });
+    expect(renamed.id).toBe(created.id);
+    expect(renamed.publicId).toBe(created.publicId);
+
+    failTest = true;
+    await expect(
+      service.update({
+        orgId,
+        namespaceId: nsA,
+        publicId: created.publicId,
+        values: { schemaName: "app" },
+      }),
+    ).rejects.toMatchObject({ code: "connection_failed" });
+    const unchanged = await service.getByPublicId(orgId, nsA, created.publicId);
+    expect(unchanged.schemaName).toBe("public");
+    failTest = false;
+
+    fingerprintFailsFor.add("SOURCE_ORDERS_DSN|public");
+    const rotated = await service.update({
+      orgId,
+      namespaceId: nsA,
+      publicId: created.publicId,
+      values: { schemaName: "app", allowedTables: [] },
+    });
+    expect(rotated.publicId).not.toBe(created.publicId);
+    expect(rotated.schemaName).toBe("app");
+    expect(rotated.allowedTables).toEqual([]);
+    expect(rotated.lastTestOk).toBe(true);
+    expect(rotated.lastTestedAt).toBeInstanceOf(Date);
+
+    const oldRow = await sql<{ status: string }>`
+      select status from database_connections where id = ${created.id}
+    `.execute(db);
+    expect(oldRow.rows[0]?.status).toBe("deleted");
   });
 
   it("resolves only active connections in the same namespace", async () => {
@@ -194,16 +346,106 @@ describe.skipIf(!url)("database connections", () => {
     ).toBeUndefined();
   });
 
-  it("reports test results without leaking driver details", async () => {
+  it("reports and persists test results without leaking driver details", async () => {
     const good = await create({ dsnRef: "SOURCE_GOOD_DSN" });
-    const bad = await create({ name: `bad-${pid()}`, dsnRef: "SOURCE_BROKEN" });
     expect(await service.test(orgId, nsA, good.publicId)).toEqual({
       connectionStatus: "valid",
       failureReason: "",
+      version: "PostgreSQL 16",
+      tableCount: 2,
+      tablesTruncated: false,
+      elapsedMs: 5,
     });
-    expect(await service.test(orgId, nsA, bad.publicId)).toEqual({
+    const tested = await repository.findByPublicId(orgId, nsA, good.publicId);
+    expect(tested?.lastTestOk).toBe(true);
+    expect(tested?.lastTestedAt).toBeInstanceOf(Date);
+
+    failTest = true;
+    expect(await service.test(orgId, nsA, good.publicId)).toMatchObject({
       connectionStatus: "invalid",
       failureReason: "connection_failed",
+      version: "",
+      tableCount: 0,
+      tablesTruncated: false,
     });
+    const failed = await repository.findByPublicId(orgId, nsA, good.publicId);
+    expect(failed?.lastTestOk).toBe(false);
+    expect(failed?.lastTestedAt).toBeInstanceOf(Date);
+  });
+
+  it("tests drafts without persisting", async () => {
+    const before = await service.list(orgId, nsA);
+    const draft = await service.testDraft({
+      values: { ...baseValues(), name: "", allowedTables: [] },
+    });
+    expect(draft).toEqual({
+      connectionStatus: "valid",
+      failureReason: "",
+      version: "PostgreSQL 16",
+      tableCount: 2,
+      tablesTruncated: false,
+      elapsedMs: 5,
+    });
+    expect((await service.list(orgId, nsA)).map((item) => item.publicId)).toEqual(
+      before.map((item) => item.publicId),
+    );
+
+    const broken = await service.testDraft({
+      values: { ...baseValues(), dsnRef: "SOURCE_BROKEN" },
+    });
+    expect(broken).toMatchObject({
+      connectionStatus: "invalid",
+      failureReason: "connection_failed",
+      version: "",
+      tableCount: 0,
+      tablesTruncated: false,
+    });
+    await expect(
+      service.testDraft({ values: { ...baseValues(), dsnRef: "DATABASE_URL" } }),
+    ).rejects.toMatchObject({ message: "dsn_ref_must_start_with_SOURCE_" });
+  });
+
+  it("browses real schema metadata and applies empty or configured whitelists", async () => {
+    const open = await create({ allowedTables: [] });
+    const page = await service.listSchemaTables(orgId, nsA, open.publicId, {
+      search: "or",
+      offset: 1,
+    });
+    expect(page).toEqual({ items: [{ name: "items" }, { name: "orders" }], truncated: false, offset: 1 });
+    expect(schemaTableCalls.at(-1)).toEqual({
+      config: {
+        dsn_ref: "SOURCE_ORDERS_DSN",
+        schema: "public",
+        tables: [],
+      },
+      opts: { search: "or", offset: 1 },
+    });
+
+    const columns = await service.describeTable(orgId, nsA, open.publicId, "orders");
+    expect(columns).toEqual([
+      { name: "id", dataType: "integer", nullable: false, primaryKey: true },
+    ]);
+    expect(describeCalls.at(-1)?.table).toBe("orders");
+
+    const rows = await service.readRows(orgId, nsA, open.publicId, "orders", 0, 10);
+    expect(rows).toEqual({ columns: ["id"], rows: [["1"], [null]] });
+    expect(readRowCalls.at(-1)).toEqual({
+      config: {
+        dsn_ref: "SOURCE_ORDERS_DSN",
+        schema: "public",
+        tables: [],
+      },
+      table: "orders",
+      offset: 0,
+      limit: 10,
+    });
+
+    const restricted = await create({});
+    await expect(
+      service.describeTable(orgId, nsA, restricted.publicId, "items"),
+    ).rejects.toMatchObject({ code: "table_not_allowed" });
+    await expect(
+      service.readRows(orgId, nsA, restricted.publicId, "items", 0, 10),
+    ).rejects.toMatchObject({ code: "table_not_allowed" });
   });
 });

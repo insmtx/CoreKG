@@ -10,7 +10,10 @@ import {
 } from "@corekg/contracts";
 import type { AclAction } from "@corekg/shared";
 import type { FastifyRequest } from "fastify";
-import type { DatabaseConnectionService } from "../application/connection-service.js";
+import type {
+  ConnectionTestResult,
+  DatabaseConnectionService,
+} from "../application/connection-service.js";
 import { sourcePluginKey } from "../domain/source.js";
 import { toTableRows, type DatabaseConnection, type DatabaseTableSpec } from "../domain/connection.js";
 import type { AuthorizerLike, SourceAuthenticator, SpaceDirectoryLike } from "./source.routes.js";
@@ -48,8 +51,21 @@ function connectionDto(connection: DatabaseConnection, namespacePublicId: string
     schema_name: connection.schemaName,
     allowed_tables: toTableRows(connection.allowedTables),
     status: connection.status,
+    last_test_ok: connection.lastTestOk,
+    last_tested_at: connection.lastTestedAt === null ? null : connection.lastTestedAt.toISOString(),
     created_at: connection.createdAt.toISOString(),
     updated_at: connection.updatedAt.toISOString(),
+  };
+}
+
+function testDto(result: ConnectionTestResult): Record<string, unknown> {
+  return {
+    connection_status: result.connectionStatus,
+    failure_reason: result.failureReason,
+    version: result.version,
+    table_count: result.tableCount,
+    tables_truncated: result.tablesTruncated,
+    elapsed_ms: result.elapsedMs,
   };
 }
 
@@ -108,10 +124,12 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
         namespaceId,
         actorId: principal.userId,
         values: {
-          name: parsed.data.name,
+          ...(parsed.data.name === undefined ? {} : { name: parsed.data.name }),
           driver: parsed.data.driver,
           dsnRef: parsed.data.dsn_ref,
-          schemaName: parsed.data.schema_name,
+          ...(parsed.data.schema_name === undefined
+            ? {}
+            : { schemaName: parsed.data.schema_name }),
           allowedTables: tableSpecs(parsed.data.allowed_tables),
         },
       });
@@ -147,6 +165,7 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
         orgId: principal.orgId,
         namespaceId,
         publicId: id,
+        actorId: principal.userId,
         values: {
           ...(parsed.data.name === undefined ? {} : { name: parsed.data.name }),
           ...(parsed.data.dsn_ref === undefined ? {} : { dsnRef: parsed.data.dsn_ref }),
@@ -173,6 +192,34 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
   );
 
   app.post(
+    "/v3/namespaces/:ns/database/connections/test",
+    { preHandler: authenticate },
+    async (request) => {
+      await guard(request, "write", true);
+      const body = objectOf(request.body);
+      const parsed = databaseConnectionCreateSchema.safeParse({
+        ...body,
+        allowed_tables: body.allowed_tables ?? [],
+      });
+      if (!parsed.success) {
+        throw invalid("invalid_request");
+      }
+      const result = await deps.connections.testDraft({
+        values: {
+          ...(parsed.data.name === undefined ? {} : { name: parsed.data.name }),
+          driver: parsed.data.driver,
+          dsnRef: parsed.data.dsn_ref,
+          ...(parsed.data.schema_name === undefined
+            ? {}
+            : { schemaName: parsed.data.schema_name }),
+          allowedTables: tableSpecs(parsed.data.allowed_tables),
+        },
+      });
+      return testDto(result);
+    },
+  );
+
+  app.post(
     "/v3/namespaces/:ns/database/connections/:id/test",
     { preHandler: authenticate },
     async (request) => {
@@ -180,7 +227,7 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
       const { namespaceId } = await guard(request, "write", true);
       const { id } = request.params as { id: string };
       const result = await deps.connections.test(principal.orgId, namespaceId, id);
-      return { connection_status: result.connectionStatus, failure_reason: result.failureReason };
+      return testDto(result);
     },
   );
 
@@ -191,12 +238,41 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
       const principal = principalOf(request);
       const { namespaceId } = await guard(request, "read", false);
       const { id } = request.params as { id: string };
-      const tables = await deps.connections.listTables(principal.orgId, namespaceId, id);
+      const query = objectOf(request.query);
+      if (query.search !== undefined && typeof query.search !== "string") {
+        throw invalid("invalid_request");
+      }
+      const search = typeof query.search === "string" && query.search !== "" ? query.search : undefined;
+      const offset = offsetOf(query.offset);
+      const page = await deps.connections.listSchemaTables(principal.orgId, namespaceId, id, {
+        ...(search === undefined ? {} : { search }),
+        offset,
+      });
       return {
-        items: tables.map((table) => ({
-          name: table.name,
-          primary_key: table.primaryKey,
-          columns: table.columns,
+        items: page.items.map((item) => ({ name: item.name })),
+        truncated: page.truncated,
+        offset: page.offset,
+      };
+    },
+  );
+
+  app.get(
+    "/v3/namespaces/:ns/database/connections/:id/tables/:table/columns",
+    { preHandler: authenticate },
+    async (request) => {
+      const principal = principalOf(request);
+      const { namespaceId } = await guard(request, "read", false);
+      const { id, table } = request.params as { id: string; table: string };
+      if (table === "") {
+        throw invalid("invalid_request");
+      }
+      const columns = await deps.connections.describeTable(principal.orgId, namespaceId, id, table);
+      return {
+        items: columns.map((column) => ({
+          name: column.name,
+          data_type: column.dataType,
+          nullable: column.nullable,
+          primary_key: column.primaryKey,
         })),
       };
     },

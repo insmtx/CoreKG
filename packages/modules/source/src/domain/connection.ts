@@ -1,4 +1,4 @@
-export const DATABASE_DRIVERS = ["postgres", "mysql"] as const;
+export const DATABASE_DRIVERS = ["postgres", "mysql", "mariadb", "sqlite"] as const;
 export type DatabaseDriver = (typeof DATABASE_DRIVERS)[number];
 
 export const DATABASE_CONNECTION_STATUSES = ["active", "disabled", "deleted"] as const;
@@ -22,6 +22,8 @@ export interface DatabaseConnection {
   schemaName: string;
   allowedTables: DatabaseTableSpec[];
   status: DatabaseConnectionStatus;
+  lastTestOk: boolean | null;
+  lastTestedAt: Date | null;
   createdBy: number;
   createdAt: Date;
   updatedAt: Date;

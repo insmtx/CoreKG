@@ -21,6 +21,8 @@ interface ConnectionRow {
   schema_name: string;
   allowed_tables: unknown;
   status: DatabaseConnectionStatus;
+  last_test_ok: boolean | null;
+  last_tested_at: Date | null;
   created_by: string;
   created_at: Date;
   updated_at: Date;
@@ -67,6 +69,8 @@ const connectionOf = (row: ConnectionRow): DatabaseConnection => ({
   schemaName: row.schema_name,
   allowedTables: tablesOf(row.allowed_tables),
   status: row.status,
+  lastTestOk: row.last_test_ok ?? null,
+  lastTestedAt: row.last_tested_at ?? null,
   createdBy: Number(row.created_by),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -124,6 +128,8 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
       dsnRef: string;
       schemaName: string;
       allowedTables: DatabaseTableSpec[];
+      lastTestOk?: boolean | null;
+      lastTestedAt?: Date | null;
       createdBy: number;
     },
   ): Promise<DatabaseConnection> {
@@ -131,11 +137,12 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
       const result = await sql<ConnectionRow>`
         insert into database_connections (
           public_id, org_id, namespace_id, name, driver, dsn_ref, schema_name,
-          allowed_tables, created_by
+          allowed_tables, last_test_ok, last_tested_at, created_by
         ) values (
           ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.name},
           ${input.driver}, ${input.dsnRef}, ${input.schemaName},
-          ${JSON.stringify(toTableRows(input.allowedTables))}::jsonb, ${input.createdBy}
+          ${JSON.stringify(toTableRows(input.allowedTables))}::jsonb,
+          ${input.lastTestOk ?? null}, ${input.lastTestedAt ?? null}, ${input.createdBy}
         )
         returning *
       `.execute(trx);
@@ -154,16 +161,21 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
     id: number,
     patch: {
       name?: string;
+      driver?: DatabaseDriver;
       dsnRef?: string;
       schemaName?: string;
       allowedTables?: DatabaseTableSpec[];
       status?: DatabaseConnectionStatus;
+      lastTestOk?: boolean;
+      lastTestedAt?: Date;
     },
   ): Promise<DatabaseConnection | undefined> {
     try {
       const result = await sql<ConnectionRow>`
         update database_connections set
           name = case when ${patch.name !== undefined} then ${patch.name ?? ""} else name end,
+          driver = case when ${patch.driver !== undefined}
+            then ${patch.driver ?? "postgres"} else driver end,
           dsn_ref = case when ${patch.dsnRef !== undefined} then ${patch.dsnRef ?? ""} else dsn_ref end,
           schema_name = case when ${patch.schemaName !== undefined}
             then ${patch.schemaName ?? ""} else schema_name end,
@@ -172,6 +184,10 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
             else allowed_tables end,
           status = case when ${patch.status !== undefined}
             then ${patch.status ?? "active"} else status end,
+          last_test_ok = case when ${patch.lastTestOk !== undefined}
+            then ${patch.lastTestOk ?? false} else last_test_ok end,
+          last_tested_at = case when ${patch.lastTestedAt !== undefined}
+            then ${patch.lastTestedAt ?? new Date(0)} else last_tested_at end,
           updated_at = now()
         where id = ${id} and org_id = ${orgId} and namespace_id = ${namespaceId}
           and status <> 'deleted'
@@ -184,6 +200,43 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
       }
       throw error;
     }
+  }
+
+  async replaceIdentity(
+    trx: Trx,
+    oldId: number,
+    input: {
+      publicId: string;
+      name: string;
+      driver: DatabaseDriver;
+      dsnRef: string;
+      schemaName: string;
+      allowedTables: DatabaseTableSpec[];
+      createdBy: number;
+    },
+  ): Promise<DatabaseConnection> {
+    const old = await sql<{ org_id: string; namespace_id: string }>`
+      update database_connections
+      set status = 'deleted', updated_at = now()
+      where id = ${oldId} and status <> 'deleted'
+      returning org_id, namespace_id
+    `.execute(trx);
+    if (old.rows[0] === undefined) {
+      throw new AppError("database_connection_not_found", 404, "database_connection_not_found");
+    }
+    return this.insert(trx, {
+      publicId: input.publicId,
+      orgId: Number(old.rows[0].org_id),
+      namespaceId: Number(old.rows[0].namespace_id),
+      name: input.name,
+      driver: input.driver,
+      dsnRef: input.dsnRef,
+      schemaName: input.schemaName,
+      allowedTables: input.allowedTables,
+      lastTestOk: true,
+      lastTestedAt: new Date(),
+      createdBy: input.createdBy,
+    });
   }
 
   async softDelete(orgId: number, namespaceId: number, id: number): Promise<void> {

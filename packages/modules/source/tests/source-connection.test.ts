@@ -38,13 +38,11 @@ const databaseConnector: SourceConnector = {
       unknown
     >;
     const tables = value.tables;
-    if (
-      typeof value.dsn_ref !== "string" ||
-      typeof value.schema !== "string" ||
-      !Array.isArray(tables) ||
-      tables.length === 0
-    ) {
+    if (typeof value.dsn_ref !== "string" || typeof value.schema !== "string") {
       throw new AppError("invalid_config", 400, "database_shape_required");
+    }
+    if (!Array.isArray(tables) || tables.length === 0) {
+      throw new AppError("invalid_config", 400, "tables_required");
     }
   },
   async list() {
@@ -216,6 +214,19 @@ describe("source effective config", () => {
         values: { sourceType: "database", name: "Other", config: { connection_id: "conn1" } },
       }),
     ).rejects.toMatchObject({ code: "db_connection_unavailable" });
+  });
+
+  it("rejects connections with an empty table whitelist as tables_required", async () => {
+    const emptyResolver: DatabaseConnectionResolver = {
+      async resolveForSource() {
+        return { ...resolved, tables: [] };
+      },
+    };
+    const { service } = sourceService(emptyResolver);
+    await expect(createDbSource(service, { connection_id: "conn1" })).rejects.toMatchObject({
+      status: 400,
+      message: "tables_required",
+    });
   });
 
   it("rejects connection ids when no resolver is wired", async () => {

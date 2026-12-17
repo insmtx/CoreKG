@@ -10,20 +10,57 @@ import type { SourceConnector, Trx } from "./ports.js";
  * Structural port for the integrations `DatabaseConnector` (Task 10); modules
  * must not import `@corekg/integrations`, so only what connections need here.
  */
+export interface DatabaseTestResult {
+  version: string;
+  tableCount: number;
+  tablesTruncated: boolean;
+  elapsedMs: number;
+}
+
+export interface DatabaseTableInfo {
+  name: string;
+}
+
+export interface DatabaseColumnInfo {
+  name: string;
+  dataType: string;
+  nullable: boolean;
+  primaryKey: boolean;
+}
+
+export interface DatabaseQueryResult {
+  columns: string[];
+  rows: (string | null)[][];
+  truncated: boolean;
+  rowCount: number;
+  elapsedMs: number;
+  affected?: number;
+}
+
+export interface DatabaseSchemaPage {
+  items: DatabaseTableInfo[];
+  truncated: boolean;
+  offset: number;
+}
+
 export interface DatabaseConnector {
-  testConnection(config: unknown): Promise<void>;
-  listTables?(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
-  readRows?(
+  testConnection(config: unknown): Promise<DatabaseTestResult>;
+  targetFingerprint(config: unknown): Promise<string>;
+  suggestName(config: unknown): Promise<string>;
+  listSchemaTables(
+    config: unknown,
+    opts?: { search?: string; offset?: number },
+  ): Promise<DatabaseSchemaPage>;
+  describeTable(config: unknown, table: string): Promise<DatabaseColumnInfo[]>;
+  readRows(
     config: unknown,
     table: string,
     offset: number,
     limit: number,
-  ): Promise<{ columns: string[]; rows: string[][] }>;
-  queryReadonly?(
-    config: unknown,
-    sql: string,
-    params?: unknown[],
-  ): Promise<{ columns: string[]; rows: string[][]; truncated: boolean }>;
+  ): Promise<{ columns: string[]; rows: (string | null)[][] }>;
+  queryReadonly(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
+  execute(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
+  listTables?(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
 }
 
 export interface DatabaseConnectionRepository {
@@ -45,6 +82,8 @@ export interface DatabaseConnectionRepository {
       dsnRef: string;
       schemaName: string;
       allowedTables: DatabaseTableSpec[];
+      lastTestOk?: boolean | null;
+      lastTestedAt?: Date | null;
       createdBy: number;
     },
   ): Promise<DatabaseConnection>;
@@ -54,12 +93,28 @@ export interface DatabaseConnectionRepository {
     id: number,
     patch: {
       name?: string;
+      driver?: DatabaseDriver;
       dsnRef?: string;
       schemaName?: string;
       allowedTables?: DatabaseTableSpec[];
       status?: DatabaseConnectionStatus;
+      lastTestOk?: boolean;
+      lastTestedAt?: Date;
     },
   ): Promise<DatabaseConnection | undefined>;
+  replaceIdentity(
+    trx: Trx,
+    oldId: number,
+    input: {
+      publicId: string;
+      name: string;
+      driver: DatabaseDriver;
+      dsnRef: string;
+      schemaName: string;
+      allowedTables: DatabaseTableSpec[];
+      createdBy: number;
+    },
+  ): Promise<DatabaseConnection>;
   softDelete(orgId: number, namespaceId: number, id: number): Promise<void>;
 }
 
