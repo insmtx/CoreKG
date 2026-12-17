@@ -3,7 +3,9 @@ import { createId, type Db } from "@corekg/framework";
 import type {
   CreateRunInput,
   InsertProfileInput,
+  ListRunsInput,
   PipelineRepository,
+  RunListRow,
   Trx,
 } from "../application/ports.js";
 import type { ContentKind, ProcessingProfile, StageSpec } from "../domain/profile.js";
@@ -85,6 +87,21 @@ const runOf = (row: RunRow): PipelineRun => ({
   error: row.error,
   startedAt: row.started_at,
   finishedAt: row.finished_at,
+});
+
+interface RunListRowSql extends RunRow {
+  profile_public_id: string;
+  profile_name: string;
+  document_public_id: string;
+  document_title: string;
+}
+
+const runListRowOf = (row: RunListRowSql): RunListRow => ({
+  run: runOf(row),
+  profilePublicId: row.profile_public_id,
+  profileName: row.profile_name,
+  documentPublicId: row.document_public_id,
+  documentTitle: row.document_title,
 });
 
 const stepOf = (row: StepRow): PipelineStep => ({
@@ -258,6 +275,54 @@ export class PostgresPipelineRepository implements PipelineRepository {
       where namespace_id = ${namespaceId} and public_id = ${publicId}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : runOf(result.rows[0]);
+  }
+
+  async findRunDetail(
+    namespaceId: number,
+    publicId: string,
+  ): Promise<RunListRow | undefined> {
+    const result = await sql<RunListRowSql>`
+      select r.*, p.public_id as profile_public_id, p.name as profile_name,
+        d.public_id as document_public_id, d.title as document_title
+      from pipeline_runs r
+      join processing_profiles p on p.id = r.profile_id
+      join documents d on d.id = r.document_id
+      where r.namespace_id = ${namespaceId} and r.public_id = ${publicId}
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : runListRowOf(result.rows[0]);
+  }
+
+  async listRuns(input: ListRunsInput): Promise<{ items: RunListRow[]; total: number }> {
+    const status = input.status === undefined ? sql`` : sql`and r.status = ${input.status}`;
+    const profile =
+      input.profilePublicId === undefined
+        ? sql``
+        : sql`and p.public_id = ${input.profilePublicId}`;
+    const document =
+      input.documentPublicId === undefined
+        ? sql``
+        : sql`and d.public_id = ${input.documentPublicId}`;
+    const rows = await sql<RunListRowSql>`
+      select r.*, p.public_id as profile_public_id, p.name as profile_name,
+        d.public_id as document_public_id, d.title as document_title
+      from pipeline_runs r
+      join processing_profiles p on p.id = r.profile_id
+      join documents d on d.id = r.document_id
+      where r.namespace_id = ${input.namespaceId} ${status} ${profile} ${document}
+      order by r.started_at desc, r.id desc
+      limit ${input.limit} offset ${input.offset}
+    `.execute(this.db);
+    const count = await sql<{ total: string | number }>`
+      select count(*) as total
+      from pipeline_runs r
+      join processing_profiles p on p.id = r.profile_id
+      join documents d on d.id = r.document_id
+      where r.namespace_id = ${input.namespaceId} ${status} ${profile} ${document}
+    `.execute(this.db);
+    return {
+      items: rows.rows.map(runListRowOf),
+      total: Number(count.rows[0]?.total ?? 0),
+    };
   }
 
   async findRunByVersion(

@@ -114,6 +114,8 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
       return steps;
     },
     findRunByPublicId: async () => runs[0],
+    findRunDetail: async () => undefined,
+    listRuns: async () => ({ items: [], total: 0 }),
     findRunByVersion: async (versionId, profileVersion) =>
       runs.find(
         (run) => run.documentVersionId === versionId && run.profileVersion === profileVersion,

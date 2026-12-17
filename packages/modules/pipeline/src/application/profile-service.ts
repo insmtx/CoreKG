@@ -115,6 +115,7 @@ export class ProfileService {
     if (profile.orgId !== input.orgId) {
       throw NOT_FOUND();
     }
+    await this.assertPluginsEnabled(input.namespaceId, profile.stages);
     await withTransaction(this.deps.db, (trx) =>
       this.deps.repository.setDefault(trx, input.namespaceId, profile.contentKind, profile.id),
     );
@@ -149,9 +150,7 @@ export class ProfileService {
     const gate = this.deps.gate ?? allowAllPluginGate;
     const keys = ["processing.workflow", ...stages.map((stage) => pluginKeyOf(stage.plugin))];
     for (const key of keys) {
-      if (!(await gate.isEnabled(namespaceId, key))) {
-        throw INVALID(`profile_invalid: plugin_disabled:${key}`);
-      }
+      await gate.requireEnabled(namespaceId, key);
     }
   }
 }

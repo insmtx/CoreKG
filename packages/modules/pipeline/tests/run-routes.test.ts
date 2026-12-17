@@ -20,31 +20,52 @@ const run = {
   finishedAt: new Date("2026-01-01T00:00:01.000Z"),
 };
 
-const repository = {
-  findRunByPublicId: async (namespaceId: number, publicId: string) =>
-    namespaceId === 2 && publicId === "run1" ? run : undefined,
-  findSteps: async () => [
-    {
-      id: 11,
-      publicId: "step1",
-      runId: 7,
-      orgId: 1,
-      namespaceId: 2,
-      stepNo: 1,
-      kind: "parser" as const,
-      plugin: "parser-router",
-      pluginVersion: "1.0.0",
-      config: { chain: ["plaintext"] },
-      configHash: "abc",
-      status: "succeeded" as const,
-      input: { document_version_id: "4" },
-      output: { ir_uri: "file:///ir.json" },
-      error: "",
-    },
-  ],
-} as unknown as PipelineRepository;
+const runRow = {
+  run,
+  profilePublicId: "pf1",
+  profileName: "默认流程",
+  documentPublicId: "doc1",
+  documentTitle: "a.txt",
+};
 
-function app() {
+const steps = [
+  {
+    id: 11,
+    publicId: "step1",
+    runId: 7,
+    orgId: 1,
+    namespaceId: 2,
+    stepNo: 1,
+    kind: "parser" as const,
+    plugin: "parser-router",
+    pluginVersion: "1.0.0",
+    config: { chain: ["plaintext"] },
+    configHash: "abc",
+    status: "succeeded" as const,
+    input: { document_version_id: "4" },
+    output: { ir_uri: "file:///ir.json" },
+    error: "",
+  },
+];
+
+function repository(
+  overrides: Partial<Record<"listRuns" | "findRunDetail", unknown>> = {},
+): PipelineRepository {
+  return {
+    findRunByPublicId: async (namespaceId: number, publicId: string) =>
+      namespaceId === 2 && publicId === "run1" ? run : undefined,
+    findRunDetail: async (namespaceId: number, publicId: string) =>
+      namespaceId === 2 && publicId === "run1" ? runRow : undefined,
+    listRuns: async (input: { status?: string }) => ({
+      items: input.status === "failed" ? [] : [runRow],
+      total: input.status === "failed" ? 0 : 1,
+    }),
+    findSteps: async () => steps,
+    ...overrides,
+  } as unknown as PipelineRepository;
+}
+
+function app(repo: PipelineRepository = repository()) {
   const server = createServer({
     service: "pipeline-run-test",
     host: "127.0.0.1",
@@ -53,7 +74,7 @@ function app() {
     logLevel: "silent",
   });
   registerRunRoutes(server, {
-    service: new RunService(repository),
+    service: new RunService(repo),
     authenticator: {
       authenticate: async () => {},
       principalOf: () => ({ kind: "user", userId: 1, orgId: 1 }),
@@ -75,7 +96,7 @@ function app() {
 }
 
 describe("pipeline run routes", () => {
-  it("returns run and ordered steps scoped to the space", async () => {
+  it("returns run summary and ordered steps scoped to the space", async () => {
     const server = app();
     const response = await server.inject({
       method: "GET",
@@ -85,6 +106,11 @@ describe("pipeline run routes", () => {
     expect(response.json()).toMatchObject({
       id: "run1",
       status: "succeeded",
+      profile_id: "pf1",
+      profile_name: "默认流程",
+      profile_version: 1,
+      document_id: "doc1",
+      document_title: "a.txt",
       steps: [
         {
           id: "step1",
@@ -96,6 +122,59 @@ describe("pipeline run routes", () => {
         },
       ],
     });
+    await server.close();
+  });
+
+  it("lists runs with filters and pagination", async () => {
+    const server = app();
+    const response = await server.inject({
+      method: "GET",
+      url: "/v3/pipeline-runs?namespace_id=sp1&status=succeeded&profile_id=pf1&document_id=doc1&limit=10&offset=0",
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      items: [
+        {
+          id: "run1",
+          status: "succeeded",
+          current_step: 1,
+          error: "",
+          profile_id: "pf1",
+          profile_name: "默认流程",
+          profile_version: 1,
+          document_id: "doc1",
+          document_title: "a.txt",
+          started_at: "2026-01-01T00:00:00.000Z",
+          finished_at: "2026-01-01T00:00:01.000Z",
+        },
+      ],
+      total: 1,
+      offset: 0,
+      limit: 10,
+    });
+    const empty = await server.inject({
+      method: "GET",
+      url: "/v3/pipeline-runs?namespace_id=sp1&status=failed",
+    });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json()).toMatchObject({ items: [], total: 0, offset: 0, limit: 20 });
+    await server.close();
+  });
+
+  it("rejects invalid list query parameters with 400", async () => {
+    const server = app();
+    for (const query of [
+      "status=bogus",
+      "limit=0",
+      "limit=101",
+      "offset=-1",
+    ]) {
+      const response = await server.inject({
+        method: "GET",
+        url: `/v3/pipeline-runs?namespace_id=sp1&${query}`,
+      });
+      expect(response.statusCode).toBe(400);
+    }
     await server.close();
   });
 

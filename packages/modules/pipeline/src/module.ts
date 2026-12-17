@@ -40,16 +40,23 @@ export function createPipelineModule(deps: PipelineModuleDeps): ModuleDefinition
         return;
       }
       const repository = new PostgresPipelineRepository(context.db);
+      const gate = deps.gate === undefined ? undefined : resolve(deps.gate, context.db);
       const service = new ProfileService({
         db: context.db,
         repository,
         catalog: deps.catalog,
-        ...(deps.gate === undefined ? {} : { gate: resolve(deps.gate, context.db) }),
+        ...(gate === undefined ? {} : { gate }),
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
       const authorizer = resolve(deps.authorizer, context.db);
-      registerProfileRoutes(app, { service, authenticator, spaces, authorizer });
+      registerProfileRoutes(app, {
+        service,
+        authenticator,
+        spaces,
+        authorizer,
+        ...(gate === undefined ? {} : { gate }),
+      });
       registerRunRoutes(app, {
         service: new RunService(repository),
         authenticator,

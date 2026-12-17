@@ -28,6 +28,23 @@ export interface CreateRunInput {
   profileVersion: number;
 }
 
+export interface RunListRow {
+  run: PipelineRun;
+  profilePublicId: string;
+  profileName: string;
+  documentPublicId: string;
+  documentTitle: string;
+}
+
+export interface ListRunsInput {
+  namespaceId: number;
+  status?: RunStatus;
+  profilePublicId?: string;
+  documentPublicId?: string;
+  limit: number;
+  offset: number;
+}
+
 export interface PipelineRepository {
   insertProfile(trx: Trx, input: InsertProfileInput): Promise<ProcessingProfile>;
   findProfileByPublicId(namespaceId: number, publicId: string): Promise<ProcessingProfile | undefined>;
@@ -46,6 +63,8 @@ export interface PipelineRepository {
   createRun(trx: Trx, input: CreateRunInput): Promise<PipelineRun>;
   createSteps(trx: Trx, runId: number, stages: StageSpec[]): Promise<PipelineStep[]>;
   findRunByPublicId(namespaceId: number, publicId: string): Promise<PipelineRun | undefined>;
+  findRunDetail(namespaceId: number, publicId: string): Promise<RunListRow | undefined>;
+  listRuns(input: ListRunsInput): Promise<{ items: RunListRow[]; total: number }>;
   findRunByVersion(versionId: number, profileVersion: number): Promise<PipelineRun | undefined>;
   findRunById(runId: number): Promise<PipelineRun | undefined>;
   findSteps(runId: number): Promise<PipelineStep[]>;

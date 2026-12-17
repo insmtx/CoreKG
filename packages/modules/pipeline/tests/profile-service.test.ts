@@ -130,6 +130,86 @@ describe("ProfileService", () => {
     await app.close();
   });
 
+  it("rejects invalid profile route bodies with 400", async () => {
+    const app = createServer({
+      service: "pipeline-validation-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    registerProfileRoutes(app, {
+      service: new ProfileService({ db: fakeDb, repository: fakeRepo, catalog: catalog() }),
+      authenticator: {
+        authenticate: async () => {},
+        principalOf: () => ({ kind: "user", userId: 1, orgId: 1 }),
+      },
+      spaces: {
+        resolve: async () => [2],
+        publicIds: async () => new Map([[2, "sp1"]]),
+      },
+      authorizer: { require: async () => {} },
+    });
+    const create = await app.inject({
+      method: "POST",
+      url: "/v3/processing-profiles",
+      payload: { namespace_id: "sp1", name: "x", stages: [] },
+    });
+    expect(create.statusCode).toBe(400);
+    const version = await app.inject({
+      method: "PUT",
+      url: "/v3/processing-profiles/p1",
+      payload: { namespace_id: "sp1", stages: [{ kind: "source", plugin: "x@1", config: {} }] },
+    });
+    expect(version.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("returns 409 when processing.workflow is disabled for profile writes", async () => {
+    const app = createServer({
+      service: "pipeline-gate-route-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    registerProfileRoutes(app, {
+      service: new ProfileService({ db: fakeDb, repository: fakeRepo, catalog: catalog() }),
+      authenticator: {
+        authenticate: async () => {},
+        principalOf: () => ({ kind: "user", userId: 1, orgId: 1 }),
+      },
+      spaces: {
+        resolve: async () => [2],
+        publicIds: async () => new Map([[2, "sp1"]]),
+      },
+      authorizer: { require: async () => {} },
+      gate: {
+        isEnabled: async () => false,
+        isAnyEnabled: async () => false,
+        requireEnabled: async (_ns: number, key: string) => {
+          const { AppError } = await import("@corekg/framework");
+          throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+        },
+      },
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/processing-profiles",
+      payload: {
+        namespace_id: "sp1",
+        name: "default",
+        stages: [
+          { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["plaintext"] } },
+          { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
+        ],
+      },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ message: "plugin_disabled:processing.workflow" });
+    await app.close();
+  });
+
   it("skips route registration when pipeline is disabled", () => {
     const module = createPipelineModule({
       catalog: createPluginCatalog(),

@@ -103,7 +103,7 @@ describe("processing.workflow plugin gate", () => {
     expect(processingWorkflowManifest.configSchema.safeParse({ extra: 1 }).success).toBe(false);
   });
 
-  it("profile create rejects a disabled stage plugin with 400", async () => {
+  it("profile create rejects a disabled stage plugin with 409", async () => {
     const service = new ProfileService({
       db: fakeDb,
       repository: { findDefaultProfile: async () => undefined } as unknown as PipelineRepository,
@@ -122,11 +122,12 @@ describe("processing.workflow plugin gate", () => {
         })
         .catch((e: unknown) => e),
     );
-    expect(error.status).toBe(400);
-    expect(error.message).toBe("profile_invalid: plugin_disabled:parser-router");
+    expect(error.status).toBe(409);
+    expect(error.code).toBe("plugin_disabled");
+    expect(error.message).toBe("plugin_disabled:parser-router");
   });
 
-  it("profile create rejects when processing.workflow is disabled with 400", async () => {
+  it("profile create rejects when processing.workflow is disabled with 409", async () => {
     const service = new ProfileService({
       db: fakeDb,
       repository: { findDefaultProfile: async () => undefined } as unknown as PipelineRepository,
@@ -145,11 +146,12 @@ describe("processing.workflow plugin gate", () => {
         })
         .catch((e: unknown) => e),
     );
-    expect(error.status).toBe(400);
-    expect(error.message).toBe("profile_invalid: plugin_disabled:processing.workflow");
+    expect(error.status).toBe(409);
+    expect(error.code).toBe("plugin_disabled");
+    expect(error.message).toBe("plugin_disabled:processing.workflow");
   });
 
-  it("profile createVersion rejects a disabled stage plugin with 400", async () => {
+  it("profile createVersion rejects a disabled stage plugin with 409", async () => {
     const service = new ProfileService({
       db: fakeDb,
       repository: { findProfileByPublicId: async () => profile } as unknown as PipelineRepository,
@@ -167,8 +169,28 @@ describe("processing.workflow plugin gate", () => {
         })
         .catch((e: unknown) => e),
     );
-    expect(error.status).toBe(400);
-    expect(error.message).toBe("profile_invalid: plugin_disabled:passage.publish");
+    expect(error.status).toBe(409);
+    expect(error.code).toBe("plugin_disabled");
+    expect(error.message).toBe("plugin_disabled:passage.publish");
+  });
+
+  it("profile activate rejects with 409 when processing.workflow is disabled", async () => {
+    const service = new ProfileService({
+      db: fakeDb,
+      repository: {
+        findProfileByPublicId: async () => profile,
+      } as unknown as PipelineRepository,
+      catalog: catalog(),
+      gate: disabledGate(["processing.workflow"]),
+    });
+    const error = capture(
+      await service
+        .activate({ orgId: 1, namespaceId: 2, publicId: "pf1" })
+        .catch((e: unknown) => e),
+    );
+    expect(error.status).toBe(409);
+    expect(error.code).toBe("plugin_disabled");
+    expect(error.message).toBe("plugin_disabled:processing.workflow");
   });
 
   it("run start rejects with 409 and creates no run when processing.workflow is disabled", async () => {
