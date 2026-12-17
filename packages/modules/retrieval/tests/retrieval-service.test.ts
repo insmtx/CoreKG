@@ -1,7 +1,34 @@
 import { describe, expect, it } from "vitest";
+import { AppError, type NamespacePluginGate } from "@corekg/framework";
 import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
 import { RetrievalService } from "../src/application/retrieval-service.js";
 import type { RetrievalServiceDeps } from "../src/application/ports.js";
+
+function pluginGate(
+  disabled: Iterable<string> = [],
+  fail = false,
+): NamespacePluginGate {
+  const keys = new Set(disabled);
+  return {
+    isEnabled: async (namespaceId, key) => {
+      if (fail) {
+        throw new Error("gate unavailable");
+      }
+      return !keys.has(`${namespaceId}:${key}`);
+    },
+    isAnyEnabled: async (namespaceId, candidates) => {
+      if (fail) {
+        throw new Error("gate unavailable");
+      }
+      return candidates.some((key) => !keys.has(`${namespaceId}:${key}`));
+    },
+    requireEnabled: async (namespaceId, key) => {
+      if (fail || keys.has(`${namespaceId}:${key}`)) {
+        throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+      }
+    },
+  };
+}
 
 const hit = (chunkId: number, passageId: number, overrides: Partial<PassageHit> = {}): PassageHit => ({
   chunkId,
@@ -350,6 +377,124 @@ describe("RetrievalService", () => {
     }).query(input);
 
     expect(result.degraded).toContain("qa_unavailable");
+    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+  });
+
+  it("skips lexicon expansion when retrieval.lexicon is disabled", async () => {
+    let expandCalls = 0;
+    let searchQuery: string | undefined;
+    const expand = {
+      expand: async () => {
+        expandCalls += 1;
+        return "expanded";
+      },
+    };
+    const result = await service({
+      expand,
+      gate: pluginGate(["1:retrieval.lexicon"]),
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async (filter) => {
+          searchQuery = filter.query;
+          return [hit(1, 1)];
+        },
+        vector: async () => [],
+      },
+    }).query(input);
+
+    expect(expandCalls).toBe(0);
+    expect(searchQuery).toBe("hello");
+    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+
+    const enabled = await service({
+      expand,
+      gate: pluginGate(),
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async (filter) => {
+          searchQuery = filter.query;
+          return [];
+        },
+        vector: async () => [],
+      },
+    }).query(input);
+    expect(expandCalls).toBe(1);
+    expect(searchQuery).toBe("expanded");
+    expect(enabled.items).toEqual([]);
+  });
+
+  it("fails closed for lexicon expansion when the gate errors", async () => {
+    let expandCalls = 0;
+    let searchQuery: string | undefined;
+    await service({
+      expand: {
+        expand: async () => {
+          expandCalls += 1;
+          return "expanded";
+        },
+      },
+      gate: pluginGate([], true),
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async (filter) => {
+          searchQuery = filter.query;
+          return [];
+        },
+        vector: async () => [],
+      },
+    }).query(input);
+
+    expect(expandCalls).toBe(0);
+    expect(searchQuery).toBe("hello");
+  });
+
+  it("skips QA retrieval for namespaces with document.qa disabled", async () => {
+    let qaNamespaces: number[] | undefined;
+    const qaHit = {
+      publicId: "QA1",
+      namespaceId: 2,
+      question: "hello?",
+      answer: "stored answer",
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      score: 0.8,
+    };
+    const result = await service({
+      gate: pluginGate(["1:document.qa"]),
+      qa: {
+        search: async ({ namespaceIds }) => {
+          qaNamespaces = namespaceIds;
+          return [qaHit];
+        },
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [],
+        vector: async () => [],
+      },
+    }).query({ ...input, namespaceIds: [1, 2] });
+
+    expect(qaNamespaces).toEqual([2]);
+    expect(result.items.map((item) => item.passagePublicId)).toEqual(["QA1"]);
+  });
+
+  it("does not call the QA store when document.qa is disabled everywhere", async () => {
+    let qaCalls = 0;
+    const result = await service({
+      gate: pluginGate(["1:document.qa"]),
+      qa: {
+        search: async () => {
+          qaCalls += 1;
+          return [];
+        },
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [hit(1, 1)],
+        vector: async () => [],
+      },
+    }).query(input);
+
+    expect(qaCalls).toBe(0);
     expect(result.items.map((item) => item.passageId)).toEqual([1]);
   });
 });

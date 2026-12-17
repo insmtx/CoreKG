@@ -123,6 +123,7 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       }
 
       const mode = parsed.data.mode ?? session.mode;
+      await deps.service.assertModeEnabled(mode, session.namespaceIds);
       const sheets = mode === "excel" ? await excelSheets(deps, principal, session, parsed.data.sheet_public_ids) : undefined;
       if (mode === "excel" && sheets === undefined) {
         throw new AppError("invalid_argument", 400, "sheet_ids_required");

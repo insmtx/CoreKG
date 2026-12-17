@@ -5,7 +5,11 @@ import {
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
-import { createChatModule, type ChatService } from "@corekg/chat";
+import {
+  chatManifests,
+  createChatModule,
+  type ChatService,
+} from "@corekg/chat";
 import {
   createDocumentModule,
   createExcelQueryPort,
@@ -29,6 +33,7 @@ import {
 import { createNamespacePluginGate, createPluginModule } from "@corekg/plugin";
 import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
+import { semanticGraphManifest } from "@corekg/semantic";
 import {
   createParseEnqueuer,
   createProcessingModule,
@@ -94,6 +99,8 @@ const pipelineCatalog = createPluginCatalog([
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,
+  semanticGraphManifest,
+  ...chatManifests,
 ]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
 const pipelineStarter = (db: Db) => {
@@ -317,6 +324,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     onService: (service) => {
       accessServices.chat = service;
     },

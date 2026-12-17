@@ -25,6 +25,7 @@
     "@corekg/source": "workspace:*",
     "@corekg/tenancy": "workspace:*",
     "@corekg/retrieval": "workspace:*",
+    "@corekg/semantic": "workspace:*",
     "@corekg/chat": "workspace:*",
     "@corekg/sdk": "workspace:*",
     "@corekg/pipeline": "workspace:*"

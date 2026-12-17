@@ -1,3 +1,4 @@
+import type { NamespacePluginGate } from "@corekg/framework";
 import { AgentAnswer, AnswerService, ChatService, PiAgentAnswer } from "../../src/index.js";
 import type { ContextPort } from "../../src/application/ports.js";
 import { fakeExcel } from "./fake-excel.js";
@@ -27,7 +28,11 @@ export function contextWith(
   };
 }
 
-export function serviceWith(model: FakeChatModel, context: ContextPort = contextWith()) {
+export function serviceWith(
+  model: FakeChatModel,
+  context: ContextPort = contextWith(),
+  gate?: NamespacePluginGate,
+) {
   const repository = new FakeChatRepository();
   return {
     repository,
@@ -39,6 +44,7 @@ export function serviceWith(model: FakeChatModel, context: ContextPort = context
       piAgent: new PiAgentAnswer({ context, model }),
       model,
       excel: fakeExcel,
+      ...(gate === undefined ? {} : { gate }),
     }),
   };
 }

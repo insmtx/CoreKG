@@ -63,7 +63,9 @@
         "parserExcel": "Spreadsheet",
         "parserDocx": "Word document",
         "parserPptx": "Presentation",
-        "parserHtml": "HTML page"
+        "parserHtml": "HTML page",
+        "chatForestAgent": "Forest agent mode",
+        "chatAgent": "Agent mode"
       },
       "pluginDescriptions": {
         "sourceFile": "Upload local files and parse them into the namespace.",
@@ -89,7 +91,9 @@
         "parserExcel": "Parse Excel and CSV tabular data.",
         "parserDocx": "Parse Word DOCX document content.",
         "parserPptx": "Parse PowerPoint PPTX presentations.",
-        "parserHtml": "Parse HTML page content."
+        "parserHtml": "Parse HTML page content.",
+        "chatForestAgent": "Allow the multi-round forest agent chat mode in this namespace.",
+        "chatAgent": "Allow the agent chat mode with the knowledge search tool in this namespace."
       },
       "pluginState": {
         "enabled": "Enabled",

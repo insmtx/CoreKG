@@ -46,7 +46,7 @@ export type {
 export { PiAgentAnswer } from "./application/pi-agent.js";
 export type { PiAgentDeps } from "./application/pi-agent.js";
 export { buildSystemPrompt } from "./application/prompt.js";
-export { isModeAvailable } from "./domain/mode.js";
+export { isModeAvailable, modePluginKey } from "./domain/mode.js";
 export type {
   ChatModelPort,
   ContextPort,
@@ -58,6 +58,11 @@ export type {
 } from "./application/ports.js";
 export { createChatModule } from "./module.js";
 export type { ChatModuleDeps } from "./module.js";
+export {
+  chatAgentManifest,
+  chatForestAgentManifest,
+  chatManifests,
+} from "./plugins/chat-plugins.js";
 export { registerChatRoutes } from "./interfaces/chat.routes.js";
 export type {
   AuthorizerLike,

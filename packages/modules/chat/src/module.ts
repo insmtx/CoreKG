@@ -1,4 +1,9 @@
-import type { Db, ModuleDefinition } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  type Db,
+  type ModuleDefinition,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { ExcelQaService, ExcelQueryPort } from "@corekg/context";
 import { AgentAnswer, AnswerService } from "./application/answer-service.js";
 import { ChatService } from "./application/chat-service.js";
@@ -22,6 +27,8 @@ export interface ChatModuleDeps {
   spaces: Resolvable<NamespaceDirectoryLike>;
   authorizer: Resolvable<AuthorizerLike>;
   excel: Resolvable<{ tables: ExcelQueryPort; service: ExcelQaService }>;
+  /** Namespace plugin gate for non-baseline chat modes; defaults to allow-all. */
+  gate?: Resolvable<NamespacePluginGate>;
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: ChatService) => void;
 }
@@ -46,6 +53,8 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
         piAgent: new PiAgentAnswer({ context: contextPort, model }),
         model,
         excel,
+        gate:
+          deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db),
       });
       deps.onService?.(service);
       const authenticator = resolve(deps.authenticator, db);

@@ -12,7 +12,7 @@ import {
   type PluginManifest,
 } from "@corekg/framework";
 // Aggregated from each module's public entry; this union is exactly what the
-// backends build (corekg pipelineCatalog + workers semantic + insgraph semantic).
+// backends build (corekg pipelineCatalog + workers + insgraph catalogs).
 import { parserPluginManifests, parserRouterManifest } from "@corekg/processing";
 import { processingWorkflowManifest } from "@corekg/pipeline";
 import {
@@ -24,6 +24,7 @@ import { sourceManifests } from "@corekg/source";
 import { documentManifests } from "@corekg/document";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
 import { semanticGraphManifest } from "@corekg/semantic";
+import { chatManifests } from "@corekg/chat";
 import { NamespacePluginService } from "../src/application/plugin-service.js";
 import { createNamespacePluginGate } from "../src/application/gate.js";
 import { PostgresNamespacePluginRepository } from "../src/infrastructure/postgres-plugin.repository.js";
@@ -44,6 +45,7 @@ const builtInManifests: PluginManifest[] = [
   ...documentManifests,
   retrievalLexiconManifest,
   semanticGraphManifest,
+  ...chatManifests,
 ];
 
 // Locks the plugin inventory: adding a manifest without extending this matrix fails here.
@@ -72,6 +74,8 @@ const expectedKeys = [
   "document.qa",
   "retrieval.lexicon",
   "semantic.graph",
+  "chat.forest_agent",
+  "chat.agent",
 ];
 
 describe("built-in manifest aggregation", () => {
