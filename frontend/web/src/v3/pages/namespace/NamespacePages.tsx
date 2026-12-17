@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import {
-  Link,
-  NavLink,
-  Outlet,
-  useLocation,
-  useNavigate,
-  useParams,
-} from 'react-router-dom'
+import { Link, Outlet, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   App,
@@ -17,7 +10,6 @@ import {
   Input,
   Modal,
   Popconfirm,
-  Select,
   Space,
   Switch,
   Table,
@@ -235,19 +227,9 @@ export function NamespaceListPage() {
   )
 }
 
-const SECTIONS = [
-  ['overview', '概览'],
-  ['sources', '来源'],
-  ['docs', '文档'],
-  ['workflows', '工作流'],
-  ['capabilities', '能力'],
-  ['settings', '设置'],
-] as const
-
 export function NamespaceLayout() {
   const { id = '' } = useParams()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const currentId = useNamespaceStore((state) => state.currentId)
   const { namespaces, loaded, loading, failure, refresh, setCurrent } =
     useNamespaces(!useNamespaceStore.getState().loaded)
   const namespace = useMemo(
@@ -256,35 +238,10 @@ export function NamespaceLayout() {
   )
 
   useEffect(() => {
-    if (namespace !== undefined) setCurrent(namespace.id)
-  }, [namespace, setCurrent])
-
-  const suffix = useMemo(() => {
-    const prefix = `/namespaces/${encodeURIComponent(id)}`
-    const rest = location.pathname.startsWith(prefix)
-      ? location.pathname.slice(prefix.length)
-      : ''
-    return rest === '' ? '/overview' : rest
-  }, [id, location.pathname])
-
-  const [workflowHidden, setWorkflowHidden] = useState(false)
-  useEffect(() => {
-    if (id === '') return
-    let cancelled = false
-    setWorkflowHidden(false)
-    listNamespacePlugins(id)
-      .then((body) => {
-        const workflow = body.items.find((item) => item.key === 'processing.workflow')
-        if (!cancelled) setWorkflowHidden(workflow?.enabled === false)
-      })
-      .catch(() => {
-        // 后备加载失败时不隐藏入口，避免误伤
-        if (!cancelled) setWorkflowHidden(false)
-      })
-    return () => {
-      cancelled = true
+    if (namespace !== undefined && currentId !== namespace.id) {
+      setCurrent(namespace.id)
     }
-  }, [id])
+  }, [namespace, currentId, setCurrent])
 
   if (loading) {
     return (
@@ -314,7 +271,7 @@ export function NamespaceLayout() {
       </Shell>
     )
   }
-  if (namespace === undefined) {
+  if (namespace === undefined || currentId !== id) {
     return (
       <Shell>
         <PageState kind="loading" />
@@ -324,51 +281,9 @@ export function NamespaceLayout() {
 
   return (
     <Shell>
-      <div className="v3-page-header">
-        <Typography.Title level={3} style={{ margin: 0, fontSize: fontSize.title }}>
-          {namespace.name}
-        </Typography.Title>
-        <Tag color={namespace.is_admin ? 'blue' : 'default'}>
-          {namespace.is_admin ? '管理员' : '成员'}
-        </Tag>
-        <div style={{ marginLeft: 'auto', minWidth: 220 }}>
-          <Select
-            aria-label="切换命名空间"
-            value={namespace.id}
-            style={{ width: '100%' }}
-            options={namespaces.map((item) => ({
-              value: item.id,
-              label: item.name,
-            }))}
-            onChange={(next) => {
-              setCurrent(next)
-              navigate(`/namespaces/${encodeURIComponent(next)}${suffix}`)
-            }}
-          />
-        </div>
-      </div>
-      <nav aria-label="命名空间导航" className="v3-tabs">
-        {SECTIONS.filter(
-          ([segment]) => !(segment === 'workflows' && workflowHidden),
-        ).map(([segment, label]) => (
-          <NavLink
-            key={segment}
-            to={`/namespaces/${encodeURIComponent(namespace.id)}/${segment}`}
-            className={({ isActive }) => (isActive ? 'active' : undefined)}
-          >
-            {label}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="v3-surface">
-        <NamespaceOutlet />
-      </div>
+      <Outlet />
     </Shell>
   )
-}
-
-function NamespaceOutlet() {
-  return <Outlet />
 }
 
 function useActiveNamespace(): { id: string; namespace: NamespaceResponse | undefined } {

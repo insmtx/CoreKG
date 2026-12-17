@@ -7,6 +7,8 @@ import {
   ControlOutlined,
   DatabaseOutlined,
   FileTextOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
   HomeOutlined,
   ProfileOutlined,
   QuestionCircleOutlined,
@@ -43,12 +45,14 @@ export interface NamespaceSidebarProps {
   namespaceId: string
   collapsed?: boolean
   onNavigate?: () => void
+  onToggleCollapse?: () => void
 }
 
 export function NamespaceSidebar({
   namespaceId,
   collapsed = false,
   onNavigate,
+  onToggleCollapse,
 }: NamespaceSidebarProps): ReactNode {
   const { t } = useTranslation('pages')
   const namespaces = useNamespaceStore((state) => state.namespaces)
@@ -117,6 +121,36 @@ export function NamespaceSidebar({
           ))}
       </nav>
       <div className="v3-sidebar-footer">
+        {onToggleCollapse !== undefined && (
+          <Tooltip
+            title={
+              collapsed
+                ? t('v3.namespace.shell.expand')
+                : t('v3.namespace.shell.collapse')
+            }
+            placement="right"
+          >
+            <button
+              type="button"
+              className="v3-sidebar-item v3-sidebar-toggle"
+              aria-label={
+                collapsed
+                  ? t('v3.namespace.shell.expand')
+                  : t('v3.namespace.shell.collapse')
+              }
+              onClick={onToggleCollapse}
+            >
+              <span className="v3-sidebar-item-icon" aria-hidden>
+                {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+              </span>
+              <span className="v3-sidebar-item-label">
+                {collapsed
+                  ? t('v3.namespace.shell.expand')
+                  : t('v3.namespace.shell.collapse')}
+              </span>
+            </button>
+          </Tooltip>
+        )}
         <Tooltip title={collapsed ? t('v3.namespace.shell.allNamespaces') : undefined} placement="right">
           <Link
             to="/namespaces"

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { App, Button, Input, Popover, Space, Typography } from 'antd'
-import { DownOutlined, PlusOutlined } from '@ant-design/icons'
+import { DownOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import type { NamespaceResponse } from '@corekg/contracts'
 import { useNamespacePluginsStore } from '../namespace/plugins'
@@ -173,6 +173,7 @@ export function NamespaceSwitcher(): ReactNode {
           aria-label={t('v3.namespace.switcher.triggerLabel')}
           block
         >
+          <SwapOutlined aria-hidden />
           <span className="v3-namespace-switcher-name">
             {current?.name ?? t('v3.namespace.switcher.title')}
           </span>
