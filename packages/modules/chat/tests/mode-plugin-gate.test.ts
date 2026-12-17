@@ -36,6 +36,8 @@ describe("chat capability manifests", () => {
     expect(chatManifests.map((manifest) => manifest.key)).toEqual([
       "chat.forest_agent",
       "chat.agent",
+      "tool.web_search",
+      "tool.web_fetch",
     ]);
     for (const manifest of [chatForestAgentManifest, chatAgentManifest]) {
       expect(manifest.version).toBe("1.0.0");

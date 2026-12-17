@@ -77,6 +77,8 @@ describe("web agent tool extensions", () => {
   it("declares default-off capability manifests accepted by the plugin catalog", () => {
     const catalog = createPluginCatalog(chatManifests);
     expect(catalog.list().map((manifest) => manifest.key)).toEqual([
+      "chat.forest_agent",
+      "chat.agent",
       WEB_SEARCH_PLUGIN_KEY,
       WEB_FETCH_PLUGIN_KEY,
     ]);
