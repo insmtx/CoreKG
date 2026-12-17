@@ -3,6 +3,7 @@ import {
   configSecretError,
   createId,
   withTransaction,
+  writeAuditLog,
   type Db,
   type OutboxWriter,
   type PluginCatalog,
@@ -245,6 +246,30 @@ export class NamespacePluginService {
           },
         });
       }
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId,
+        action: "namespace.plugin.configured",
+        resourceType: "namespace_plugin",
+        resourceId: row.id,
+        ...(existing === undefined
+          ? {}
+          : {
+              before: {
+                plugin_key: existing.pluginKey,
+                plugin_version: existing.pluginVersion,
+                enabled: existing.enabled,
+                config_hash: existing.configHash,
+              },
+            }),
+        after: {
+          plugin_key: row.pluginKey,
+          plugin_version: row.pluginVersion,
+          enabled: row.enabled,
+          config_hash: row.configHash,
+        },
+      });
       return responseOf(manifest, row);
     });
   }

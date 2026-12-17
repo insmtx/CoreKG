@@ -1,5 +1,6 @@
 import type { AclAction, AuthenticatedCaller, Id, ResourceType } from "@corekg/shared";
-import type { RawBuilder } from "kysely";
+import type { RawBuilder, Transaction } from "kysely";
+import type { Database } from "@corekg/framework";
 import type { AclRow, RoleBinding } from "../domain/permission.js";
 
 /** Only these literal aliases may appear in a pushed-down read condition. */
@@ -33,7 +34,13 @@ export interface VisibleResourceQuery {
   action: AclAction;
 }
 
+export type PermissionTrx = Transaction<Database>;
+
 export interface PermissionRepository {
+  /** Runs a multi-statement ACL change and its audit row in one transaction. */
+  runInTransaction<T>(
+    fn: (repo: PermissionRepository, trx: PermissionTrx) => Promise<T>,
+  ): Promise<T>;
   listOrgIds(): Promise<Id[]>;
   ensureSystemRoles(orgId: Id): Promise<void>;
   bindSysAdmins(orgId: Id): Promise<void>;

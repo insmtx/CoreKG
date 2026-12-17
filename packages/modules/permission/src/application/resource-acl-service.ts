@@ -1,3 +1,4 @@
+import { writeAuditLog } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { PermissionRepository, ResourceAclState, ResourceAclTarget } from "./ports.js";
 
@@ -12,24 +13,45 @@ export interface ResourceAcl extends ResourceAclState {
 export class ResourceAclService {
   constructor(private readonly repo: PermissionRepository) {}
 
-  async read(target: ResourceAclTarget): Promise<ResourceAcl> {
+  private async readFrom(
+    repo: PermissionRepository,
+    target: ResourceAclTarget,
+  ): Promise<ResourceAcl> {
     const namespaceId = target.namespaceId ?? 0;
     const normalized = { ...target, namespaceId };
     const [scope, state] = await Promise.all([
-      this.repo.getSpaceScope(target.orgId, namespaceId),
-      this.repo.listResourceAcl(normalized),
+      repo.getSpaceScope(target.orgId, namespaceId),
+      repo.listResourceAcl(normalized),
     ]);
     return { scope, ...state };
+  }
+
+  async read(target: ResourceAclTarget): Promise<ResourceAcl> {
+    return this.readFrom(this.repo, target);
   }
 
   async replaceBans(
     input: ResourceAclTarget & { actorId: Id; bans: Id[] },
   ): Promise<ResourceAcl> {
     const namespaceId = input.namespaceId ?? 0;
-    await this.repo.replaceResourceBans({
-      ...input,
-      namespaceId,
+    return this.repo.runInTransaction(async (repo, trx) => {
+      const before = await this.readFrom(repo, { ...input, namespaceId });
+      await repo.replaceResourceBans({
+        ...input,
+        namespaceId,
+      });
+      const after = await this.readFrom(repo, { ...input, namespaceId });
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId: namespaceId === 0 ? null : namespaceId,
+        actorId: input.actorId,
+        action: "resource.acl.updated",
+        resourceType: input.resourceType,
+        resourceId: input.resourceId,
+        before,
+        after,
+      });
+      return after;
     });
-    return this.read(input);
   }
 }

@@ -229,7 +229,7 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
   };
   const db = {
     transaction: () => ({
-      execute: async <T>(fn: (trx: Trx) => Promise<T>): Promise<T> => fn({} as unknown as Trx),
+      execute: async <T>(fn: (trx: Trx) => Promise<T>): Promise<T> => fn(fakeTrx as unknown as Trx),
     }),
   } as unknown as Db;
 
@@ -453,6 +453,22 @@ function fakeHistoryRepository(): DatabaseHistoryRepository & {
   };
 }
 
+
+const fakeTrx = {
+  getExecutor() {
+    return this;
+  },
+  withPlugins() {
+    return this;
+  },
+  transformQuery(node: unknown) {
+    return node;
+  },
+  compileQuery(node: unknown) {
+    return node;
+  },
+  executeQuery: async () => ({ rows: [], numAffectedRows: 0n }),
+};
 const baseCreate = () => ({
   name: "items",
   driver: "mysql",
@@ -1214,7 +1230,7 @@ describe("database routes with a real sqlite schema", () => {
     const db = {
       transaction: () => ({
         execute: async <T>(fn: (trx: Trx) => Promise<T>): Promise<T> =>
-          fn({} as unknown as Trx),
+          fn(fakeTrx as unknown as Trx),
       }),
     } as unknown as Db;
     const service = new DatabaseConnectionService({

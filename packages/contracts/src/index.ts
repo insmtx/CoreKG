@@ -1,4 +1,14 @@
 export { ERROR_STATUS, statusOf } from "./errors.js";
+export {
+  auditLogListQuerySchema,
+  auditLogListResponseSchema,
+  auditLogResponseSchema,
+} from "./api/audit.js";
+export type {
+  AuditLogListQuery,
+  AuditLogListResponse,
+  AuditLogResponse,
+} from "./api/audit.js";
 export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";

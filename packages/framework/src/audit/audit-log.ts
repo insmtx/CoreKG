@@ -16,6 +16,87 @@ export interface AuditEntry {
   traceId?: string;
 }
 
+const REDACTED = "[REDACTED]";
+
+const SENSITIVE_KEYS = new Set([
+  "content",
+  "body",
+  "sql",
+  "rawsql",
+  "sqltext",
+  "filecontent",
+  "filebody",
+  "privatekey",
+  "accesskey",
+  "secretkey",
+]);
+
+const SENSITIVE_KEY_PARTS = [
+  "password",
+  "passwd",
+  "secret",
+  "token",
+  "apikey",
+  "authorization",
+  "cookie",
+  "credential",
+  "email",
+  "phone",
+  "mobile",
+  "dsn",
+  "connectionstring",
+];
+
+function normalizeKey(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** Sensitive keys lose their value everywhere; ordinary fields stay intact. */
+export function isSensitiveAuditKey(key: string): boolean {
+  const normalized = normalizeKey(key);
+  if (normalized === "sqlsha256" || normalized === "sqlhash" || normalized === "contenthash") {
+    return false;
+  }
+  if (SENSITIVE_KEYS.has(normalized)) {
+    return true;
+  }
+  return SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
+}
+
+/**
+ * Recursively masks credentials, contact fields, file contents, raw SQL and
+ * DSNs before audit payloads are persisted or returned to readers.
+ */
+export function redactAuditValue(value: unknown): unknown {
+  if (value === null || value === undefined) {
+    return value;
+  }
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+    return REDACTED;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactAuditValue(item));
+  }
+  if (typeof value !== "object") {
+    return value;
+  }
+  if (value instanceof Date) {
+    return value;
+  }
+  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
+    return value;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (isSensitiveAuditKey(key)) {
+      out[key] = item === null || item === undefined ? item : REDACTED;
+    } else {
+      out[key] = redactAuditValue(item);
+    }
+  }
+  return out;
+}
+
 /**
  * Appends one audit row inside the caller's business transaction, so a
  * destructive write and its evidence commit or roll back together.
@@ -24,6 +105,10 @@ export async function writeAuditLog(
   trx: Transaction<Database>,
   entry: AuditEntry,
 ): Promise<void> {
+  const before = entry.before === undefined ? null : JSON.stringify(redactAuditValue(entry.before));
+  const after = entry.after === undefined ? null : JSON.stringify(redactAuditValue(entry.after));
+  const decision =
+    entry.decision === undefined ? null : JSON.stringify(redactAuditValue(entry.decision));
   await sql`
     insert into audit_logs (
       org_id, namespace_id, actor_id, action, resource_type, resource_id,
@@ -31,9 +116,9 @@ export async function writeAuditLog(
     ) values (
       ${entry.orgId}, ${entry.namespaceId ?? null}, ${entry.actorId ?? null},
       ${entry.action}, ${entry.resourceType}, ${entry.resourceId ?? null},
-      ${entry.before === undefined ? null : JSON.stringify(entry.before)}::jsonb,
-      ${entry.after === undefined ? null : JSON.stringify(entry.after)}::jsonb,
-      ${entry.decision === undefined ? null : JSON.stringify(entry.decision)}::jsonb,
+      ${before}::jsonb,
+      ${after}::jsonb,
+      ${decision}::jsonb,
       ${entry.traceId ?? getRequestContext()?.traceId ?? null}
     )
   `.execute(trx);

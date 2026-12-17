@@ -1,4 +1,5 @@
 import { AppError, createPluginCatalog, type Db, type ModuleDefinition } from "@corekg/framework";
+import { createAuditModule } from "@corekg/audit";
 import {
   createContextModule,
   createModelChatPort,
@@ -166,6 +167,9 @@ export const modules: readonly ModuleDefinition[] = [
     spaceAccess: (db) => createSpaceAclService(db),
   }),
   createPermissionModule(),
+  createAuditModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+  }),
   createMcpModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createEvidenceModule({
     authenticator: (db) => createTenancyAuthenticator(db),

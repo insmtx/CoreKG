@@ -43,7 +43,12 @@ const irOf = (versionId: number): DocumentIr => ({
 describe("PassageService index/publish split", () => {
   it("builds without publishing, then publish switches and emits passage.created", async () => {
     const statuses: string[] = [];
-    const switches: Array<{ versionId: number; embeddingProfileId: number | null }> = [];
+    const switches: Array<{
+      versionId: number;
+      embeddingProfileId: number | null;
+      auditAction?: string | undefined;
+      auditReason?: string | undefined;
+    }> = [];
     const events: EventEnvelope[] = [];
     const version: PassageVersionContext = {
       versionId: 4,
@@ -89,6 +94,8 @@ describe("PassageService index/publish split", () => {
         switches.push({
           versionId: input.versionId,
           embeddingProfileId: input.embeddingProfileId,
+          auditAction: input.audit?.action,
+          auditReason: input.audit?.reason,
         });
         return { previousVersionId: null };
       },
@@ -115,7 +122,14 @@ describe("PassageService index/publish split", () => {
     expect(events).toEqual([]);
 
     await service.publishVersion({ versionId: version.versionId, actorId: 9 });
-    expect(switches).toEqual([{ versionId: version.versionId, embeddingProfileId: null }]);
+    expect(switches).toEqual([
+      {
+        versionId: version.versionId,
+        embeddingProfileId: null,
+        auditAction: "passage.publish",
+        auditReason: "passage.publish",
+      },
+    ]);
     expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
     expect(events[0]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
     expect(saved[0]?.chunkerVersion).toBe("v1");

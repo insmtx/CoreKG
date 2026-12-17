@@ -28,7 +28,8 @@
     "@corekg/semantic": "workspace:*",
     "@corekg/chat": "workspace:*",
     "@corekg/sdk": "workspace:*",
-    "@corekg/pipeline": "workspace:*"
+    "@corekg/pipeline": "workspace:*",
+    "@corekg/audit": "workspace:*"
   },
   "devDependencies": {
     "kysely": "^0.29.9",
