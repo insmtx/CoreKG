@@ -2,7 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { App } from 'antd'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const { importTemplate, listEdges, listTags, recognizeGraphEntityTypes } = vi.hoisted(() => ({
   importTemplate: vi.fn(async () => ({ version: 2 })),
@@ -44,6 +44,7 @@ vi.mock('../src/api/v3/domains/graph', () => ({
 }))
 
 import { GraphEditPage } from '../src/v3/pages/graph/GraphEditPage'
+import { initTestI18n } from './i18n'
 
 function stubMatchMedia() {
   const getComputedStyle = window.getComputedStyle.bind(window)
@@ -59,6 +60,10 @@ function stubMatchMedia() {
     dispatchEvent: () => false,
   }))
 }
+
+beforeAll(async () => {
+  await initTestI18n()
+})
 
 let roots: Array<{ unmount: () => void }> = []
 

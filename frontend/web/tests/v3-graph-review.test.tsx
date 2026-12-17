@@ -1,7 +1,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from 'antd'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const candidates = [
   {
@@ -40,6 +40,11 @@ vi.mock('../src/api/v3/domains/graph', () => ({
 }))
 
 import { ReviewPanel } from '../src/v3/pages/graph/ReviewPanel'
+import { initTestI18n } from './i18n'
+
+beforeAll(async () => {
+  await initTestI18n()
+})
 
 function stubMatchMedia() {
   vi.stubGlobal('matchMedia', (query: string) => ({

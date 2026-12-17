@@ -81,7 +81,7 @@ export function NamespaceLexiconPage(): ReactNode {
 
 export function NamespaceGraphListPage(): ReactNode {
   return (
-    <PluginRoute pluginKey="semantic.graph">
+    <PluginRoute pluginKey="semantic.graph" allowDisabled>
       <GraphListPage />
     </PluginRoute>
   )
@@ -89,7 +89,7 @@ export function NamespaceGraphListPage(): ReactNode {
 
 export function NamespaceGraphDetailPage(): ReactNode {
   return (
-    <PluginRoute pluginKey="semantic.graph">
+    <PluginRoute pluginKey="semantic.graph" allowDisabled>
       <GraphDetailPage />
     </PluginRoute>
   )
@@ -105,7 +105,7 @@ export function NamespaceGraphEditPage(): ReactNode {
 
 export function NamespaceGraphSearchPage(): ReactNode {
   return (
-    <PluginRoute pluginKey="semantic.graph">
+    <PluginRoute pluginKey="semantic.graph" allowDisabled>
       <SearchRelationshipPage />
     </PluginRoute>
   )

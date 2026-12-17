@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { App } from 'antd'
 import type { GraphSummary } from '../src/api/v3/domains/graph'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGraph, listGraphs } from '../src/api/v3/domains/graph'
 import { graphPath } from '../src/v3/pages/graph/paths'
 import { GraphListPage } from '../src/v3/pages/graph/GraphListPage'
 import { useNamespaceStore } from '../src/v3/namespace/store'
+import { initTestI18n } from './i18n'
 
 type RouteStub = {
   method: string
@@ -126,6 +127,10 @@ async function renderListPage() {
   await flush()
   return container
 }
+
+beforeAll(async () => {
+  await initTestI18n()
+})
 
 beforeEach(() => {
   localStorage.clear()

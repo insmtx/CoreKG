@@ -2,7 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { App } from 'antd'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { createGraph, listGraphs } = vi.hoisted(() => ({
   createGraph: vi.fn(async () => ({ public_id: 'g1' })),
@@ -12,6 +12,7 @@ vi.mock('../src/api/v3/domains/graph', () => ({ createGraph, listGraphs, archive
 
 import { GraphListPage } from '../src/v3/pages/graph/GraphListPage'
 import { useNamespaceStore } from '../src/v3/namespace/store'
+import { initTestI18n } from './i18n'
 
 function stubMatchMedia() {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -25,6 +26,10 @@ function stubMatchMedia() {
     dispatchEvent: () => false,
   }))
 }
+
+beforeAll(async () => {
+  await initTestI18n()
+})
 
 beforeEach(() => {
   localStorage.clear()
