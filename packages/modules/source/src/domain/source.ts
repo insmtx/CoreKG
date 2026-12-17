@@ -5,6 +5,10 @@ export const SOURCE_TYPES = [
   "business_record",
   "api",
   "manual",
+  "confluence",
+  "google_drive",
+  "gmail",
+  "slack",
 ] as const;
 export type SourceType = (typeof SOURCE_TYPES)[number];
 

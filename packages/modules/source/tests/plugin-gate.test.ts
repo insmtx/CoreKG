@@ -5,11 +5,15 @@ import { SyncService } from "../src/application/sync-service.js";
 import {
   sourceApiManifest,
   sourceBusinessRecordManifest,
+  sourceConfluenceManifest,
   sourceDatabaseManifest,
   sourceFileManifest,
+  sourceGmailManifest,
+  sourceGoogleDriveManifest,
   sourceManifests,
   sourceManualManifest,
   sourcePluginKey,
+  sourceSlackManifest,
   sourceWebManifest,
 } from "../src/index.js";
 import type {
@@ -183,6 +187,20 @@ const noDocuments: DocumentIngestPort = {
 };
 
 describe("source plugin manifests", () => {
+  const builtInManifests = [
+    sourceFileManifest,
+    sourceManualManifest,
+    sourceWebManifest,
+    sourceApiManifest,
+    sourceBusinessRecordManifest,
+  ];
+  const externalManifests = [
+    sourceConfluenceManifest,
+    sourceGoogleDriveManifest,
+    sourceGmailManifest,
+    sourceSlackManifest,
+  ];
+
   it("declares sourcePluginKey as source.<type>", () => {
     expect(sourcePluginKey("file")).toBe("source.file");
     expect(sourcePluginKey("manual")).toBe("source.manual");
@@ -190,6 +208,10 @@ describe("source plugin manifests", () => {
     expect(sourcePluginKey("api")).toBe("source.api");
     expect(sourcePluginKey("business_record")).toBe("source.business_record");
     expect(sourcePluginKey("database")).toBe("source.database");
+    expect(sourcePluginKey("confluence")).toBe("source.confluence");
+    expect(sourcePluginKey("google_drive")).toBe("source.google_drive");
+    expect(sourcePluginKey("gmail")).toBe("source.gmail");
+    expect(sourcePluginKey("slack")).toBe("source.slack");
   });
 
   it("matches each manifest key", () => {
@@ -199,6 +221,10 @@ describe("source plugin manifests", () => {
     expect(sourceApiManifest.key).toBe("source.api");
     expect(sourceBusinessRecordManifest.key).toBe("source.business_record");
     expect(sourceDatabaseManifest.key).toBe("source.database");
+    expect(sourceConfluenceManifest.key).toBe("source.confluence");
+    expect(sourceGoogleDriveManifest.key).toBe("source.google_drive");
+    expect(sourceGmailManifest.key).toBe("source.gmail");
+    expect(sourceSlackManifest.key).toBe("source.slack");
   });
 
   it("shares the common manifest shape", () => {
@@ -208,18 +234,55 @@ describe("source plugin manifests", () => {
       expect(manifest.resourceTypes).toContain("source");
       expect(manifest.inputs).toEqual([]);
       expect(manifest.outputs).toEqual([]);
-      expect(manifest.defaultEnabled).toBe(true);
-      expect(manifest.configSchema.safeParse({}).success).toBe(true);
-      expect(manifest.configSchema.safeParse({ extra: 1 }).success).toBe(false);
     }
     expect(sourceManifests.map((item) => item.key).sort()).toEqual([
       "source.api",
       "source.business_record",
+      "source.confluence",
       "source.database",
       "source.file",
+      "source.gmail",
+      "source.google_drive",
       "source.manual",
+      "source.slack",
       "source.web",
     ]);
+  });
+
+  it("keeps built-in local sources enabled with an empty strict config", () => {
+    for (const manifest of [...builtInManifests, sourceDatabaseManifest]) {
+      expect(manifest.defaultEnabled).toBe(true);
+      expect(manifest.configSchema.safeParse({}).success).toBe(true);
+      expect(manifest.configSchema.safeParse({ extra: 1 }).success).toBe(false);
+    }
+  });
+
+  it("keeps external connectors default-off and requires SOURCE_* credentials", () => {
+    const samples: Record<string, Record<string, unknown>> = {
+      "source.confluence": {
+        base_url: "https://example.atlassian.net",
+        token_ref: "SOURCE_CONFLUENCE_TOKEN",
+      },
+      "source.google_drive": { token_ref: "SOURCE_GOOGLE_DRIVE_TOKEN" },
+      "source.gmail": { token_ref: "SOURCE_GMAIL_TOKEN" },
+      "source.slack": {
+        token_ref: "SOURCE_SLACK_TOKEN",
+        channel_ids: ["C123"],
+      },
+    };
+    for (const manifest of externalManifests) {
+      expect(manifest.kinds).toEqual(["source"]);
+      expect(manifest.resourceTypes).toEqual(["source"]);
+      expect(manifest.secretRefs).toEqual(["token_ref"]);
+      expect(manifest.ui).toBeUndefined();
+      expect(manifest.defaultEnabled).toBe(false);
+      expect(manifest.configSchema.safeParse({}).success).toBe(false);
+      expect(manifest.configSchema.safeParse({ extra: 1 }).success).toBe(false);
+      expect(
+        manifest.configSchema.safeParse({ token_ref: "plaintext" }).success,
+      ).toBe(false);
+      expect(manifest.configSchema.safeParse(samples[manifest.key]).success).toBe(true);
+    }
   });
 
   it("gives the database manifest capability kind, db_connection resource and dsn ref", () => {
@@ -229,14 +292,8 @@ describe("source plugin manifests", () => {
     expect(sourceDatabaseManifest.secretRefs).toEqual(["dsn_ref"]);
   });
 
-  it("keeps the non-database manifests plain source kind", () => {
-    for (const manifest of [
-      sourceFileManifest,
-      sourceManualManifest,
-      sourceWebManifest,
-      sourceApiManifest,
-      sourceBusinessRecordManifest,
-    ]) {
+  it("keeps the non-database built-in manifests plain source kind", () => {
+    for (const manifest of builtInManifests) {
       expect(manifest.kinds).toEqual(["source"]);
       expect(manifest.resourceTypes).toEqual(["source"]);
       expect(manifest.secretRefs).toBeUndefined();

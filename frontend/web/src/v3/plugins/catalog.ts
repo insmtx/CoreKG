@@ -16,6 +16,10 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.sourceManual'
   | 'v3.namespace.pluginNames.sourceBusinessRecord'
   | 'v3.namespace.pluginNames.sourceDatabase'
+  | 'v3.namespace.pluginNames.sourceConfluence'
+  | 'v3.namespace.pluginNames.sourceGoogleDrive'
+  | 'v3.namespace.pluginNames.sourceGmail'
+  | 'v3.namespace.pluginNames.sourceSlack'
   | 'v3.namespace.pluginNames.parserRouter'
   | 'v3.namespace.pluginNames.passageIndex'
   | 'v3.namespace.pluginNames.passagePublish'
@@ -33,6 +37,10 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.sourceManual'
   | 'v3.namespace.pluginDescriptions.sourceBusinessRecord'
   | 'v3.namespace.pluginDescriptions.sourceDatabase'
+  | 'v3.namespace.pluginDescriptions.sourceConfluence'
+  | 'v3.namespace.pluginDescriptions.sourceGoogleDrive'
+  | 'v3.namespace.pluginDescriptions.sourceGmail'
+  | 'v3.namespace.pluginDescriptions.sourceSlack'
   | 'v3.namespace.pluginDescriptions.parserRouter'
   | 'v3.namespace.pluginDescriptions.passageIndex'
   | 'v3.namespace.pluginDescriptions.passagePublish'
@@ -113,6 +121,30 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     entry: 'database',
   },
   {
+    key: 'source.confluence',
+    group: 'source',
+    nameKey: `${PREFIX}.pluginNames.sourceConfluence`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.sourceConfluence`,
+  },
+  {
+    key: 'source.google_drive',
+    group: 'source',
+    nameKey: `${PREFIX}.pluginNames.sourceGoogleDrive`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.sourceGoogleDrive`,
+  },
+  {
+    key: 'source.gmail',
+    group: 'source',
+    nameKey: `${PREFIX}.pluginNames.sourceGmail`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.sourceGmail`,
+  },
+  {
+    key: 'source.slack',
+    group: 'source',
+    nameKey: `${PREFIX}.pluginNames.sourceSlack`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.sourceSlack`,
+  },
+  {
     key: 'parser-router',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.parserRouter`,
@@ -185,6 +217,10 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'source.manual',
       'source.business_record',
       'source.database',
+      'source.confluence',
+      'source.google_drive',
+      'source.gmail',
+      'source.slack',
     ],
   },
   {

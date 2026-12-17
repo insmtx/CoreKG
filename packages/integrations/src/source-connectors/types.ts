@@ -6,7 +6,24 @@ export type SourceConnectorType =
   | "database"
   | "business_record"
   | "api"
-  | "manual";
+  | "manual"
+  | "confluence"
+  | "google_drive"
+  | "gmail"
+  | "slack";
+
+/** Provider-specific detail resolved by `fetch` instead of the list call. */
+export type SourceItemDetail =
+  | { url: string; contentField: string; authRef?: string; kind?: "field" }
+  | { kind: "gmail_message"; url: string; authRef: string }
+  | {
+      kind: "google_drive";
+      downloadUrl: string;
+      exportUrl?: string;
+      mimeType: string;
+      exportMimeType?: string;
+      authRef: string;
+    };
 
 export interface SourceItem {
   externalId: string;
@@ -16,8 +33,11 @@ export interface SourceItem {
   content?: string;
   url?: string;
   /** Set by list-time connectors that resolve the body through a detail call. */
-  detail?: { url: string; contentField: string; authRef?: string };
+  detail?: SourceItemDetail;
 }
+
+/** Injectable HTTP transport; defaults to global fetch at call time. */
+export type SourceTransport = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Structural copy of the source module's connector port. */
 export interface SourceConnector {
@@ -65,4 +85,33 @@ export function optionalInteger(
     throw INVALID_CONFIG(`${key}_must_be_integer`);
   }
   return value;
+}
+
+export function optionalString(
+  config: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = config[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string") {
+    throw INVALID_CONFIG(`${key}_must_be_string`);
+  }
+  const trimmed = value.trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
+export function cursorObject(cursor: unknown): Record<string, unknown> {
+  if (typeof cursor !== "object" || cursor === null || Array.isArray(cursor)) {
+    return {};
+  }
+  return cursor as Record<string, unknown>;
+}
+
+export function boundedLimit(limit: number, max = 100): number {
+  if (!Number.isFinite(limit)) {
+    return max;
+  }
+  return Math.max(1, Math.min(Math.trunc(limit), max));
 }

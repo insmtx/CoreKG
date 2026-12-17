@@ -1,8 +1,12 @@
 import { apiSourceConnector } from "./api.js";
 import { businessRecordSourceConnector } from "./business-record.js";
+import { confluenceSourceConnector } from "./confluence.js";
 import { databaseSourceConnector } from "./database.js";
 import { fileSourceConnector } from "./file.js";
+import { gmailSourceConnector } from "./gmail.js";
+import { googleDriveSourceConnector } from "./google-drive.js";
 import { manualSourceConnector } from "./manual.js";
+import { slackSourceConnector } from "./slack.js";
 import { webSourceConnector } from "./web.js";
 import type { SourceConnector, SourceConnectorType } from "./types.js";
 
@@ -17,6 +21,10 @@ export function createSourceConnectors(
     apiSourceConnector,
     businessRecordSourceConnector,
     databaseSourceConnector,
+    confluenceSourceConnector,
+    googleDriveSourceConnector,
+    gmailSourceConnector,
+    slackSourceConnector,
     ...extra,
   ]) {
     connectors.set(connector.type, connector);
@@ -26,6 +34,16 @@ export function createSourceConnectors(
 
 export { apiSourceConnector } from "./api.js";
 export { businessRecordSourceConnector } from "./business-record.js";
+export {
+  confluenceSourceConnector,
+  createConfluenceSourceConnector,
+} from "./confluence.js";
+export { createGmailSourceConnector, gmailSourceConnector } from "./gmail.js";
+export {
+  createGoogleDriveSourceConnector,
+  googleDriveSourceConnector,
+} from "./google-drive.js";
+export { createSlackSourceConnector, slackSourceConnector } from "./slack.js";
 export {
   closeDatabaseConnectionPools,
   createDatabaseConnector,
@@ -65,4 +83,10 @@ export type {
 export { fileSourceConnector } from "./file.js";
 export { manualSourceConnector } from "./manual.js";
 export { fetchPublicUrl, webSourceConnector } from "./web.js";
-export type { SourceConnector, SourceConnectorType, SourceItem } from "./types.js";
+export type {
+  SourceConnector,
+  SourceConnectorType,
+  SourceItem,
+  SourceItemDetail,
+  SourceTransport,
+} from "./types.js";

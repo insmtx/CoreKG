@@ -6,7 +6,11 @@ export type SourceType =
   | "database"
   | "business_record"
   | "api"
-  | "manual";
+  | "manual"
+  | "confluence"
+  | "google_drive"
+  | "gmail"
+  | "slack";
 export type SyncMode = "manual" | "schedule";
 export type SourceStatus = "active" | "disabled" | "deleted";
 export type SyncResult = "running" | "succeeded" | "partial" | "failed";
