@@ -183,6 +183,7 @@ export class PostgresChatRepository implements ChatRepository {
     orgId: number;
     userId: number;
     projectId?: number | null;
+    namespaceId?: number;
     beforeId?: number;
     limit: number;
   }): Promise<ChatSession[]> {
@@ -200,10 +201,15 @@ export class PostgresChatRepository implements ChatRepository {
         : input.projectId === null
           ? sql`and project_id is null`
           : sql`and project_id = ${input.projectId}`;
+    const namespace =
+      input.namespaceId === undefined
+        ? sql``
+        : sql`and ${input.namespaceId} = any(namespace_ids)`;
     const result = await sql<SessionRow>`
       select * from chat_sessions
       where org_id = ${input.orgId} and user_id = ${input.userId} and status = 'active'
       ${project}
+      ${namespace}
       ${cursor}
       order by updated_at desc, id desc
       limit ${input.limit}

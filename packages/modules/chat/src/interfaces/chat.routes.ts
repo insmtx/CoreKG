@@ -5,6 +5,7 @@ import {
   chatProjectCreateSchema,
   chatProjectPatchSchema,
   chatSessionCreateSchema,
+  chatSessionListQuerySchema,
   chatSessionMoveSchema,
   chatSessionPatchSchema,
   type ChatAskResponse,
@@ -151,15 +152,21 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
   );
 
   app.get("/v3/chat/sessions", { preHandler: authenticate }, async (request) => {
+    const parsed = chatSessionListQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      throw new AppError("invalid_argument", 400, "invalid_request");
+    }
     const principal = principalOf(request);
-    const query = request.query as { cursor?: string; limit?: string; project_id?: string };
+    const query = parsed.data;
     const limit = limitOf(query.limit);
     const beforeId = await sessionCursor(deps, principal, query.cursor);
     const projectId = await projectFilter(deps, principal, query.project_id);
+    const namespaceId = await namespaceFilter(deps, principal, query.namespace_id);
     const sessions = await deps.repository.listSessions({
       orgId: principal.orgId,
       userId: principal.userId,
       ...(projectId === undefined ? {} : { projectId }),
+      ...(namespaceId === undefined ? {} : { namespaceId }),
       ...(beforeId === undefined ? {} : { beforeId }),
       limit,
     });
@@ -698,6 +705,28 @@ async function projectOf(
     throw new AppError("not_found", 404, "chat_project_not_found");
   }
   return project;
+}
+
+async function namespaceFilter(
+  deps: ChatRouteDeps,
+  principal: ChatPrincipal,
+  publicId: string | undefined,
+): Promise<number | undefined> {
+  if (publicId === undefined || publicId === "") {
+    return undefined;
+  }
+  const [namespaceId] = await deps.spaces.resolve(principal.orgId, [publicId]);
+  if (namespaceId === undefined) {
+    throw new AppError("not_found", 404, "namespace_not_found");
+  }
+  await deps.authorizer.require({
+    principal,
+    action: "read",
+    resourceType: "space",
+    resourceId: namespaceId,
+    namespaceId,
+  });
+  return namespaceId;
 }
 
 async function projectFilter(

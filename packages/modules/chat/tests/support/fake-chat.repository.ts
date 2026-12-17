@@ -78,6 +78,7 @@ export class FakeChatRepository implements ChatRepository {
     orgId: number;
     userId: number;
     projectId?: number | null;
+    namespaceId?: number;
     beforeId?: number;
     limit: number;
   }): Promise<ChatSession[]> {
@@ -88,6 +89,7 @@ export class FakeChatRepository implements ChatRepository {
           session.userId === input.userId &&
           session.status === "active" &&
           (input.projectId === undefined || session.projectId === input.projectId) &&
+          (input.namespaceId === undefined || session.namespaceIds.includes(input.namespaceId)) &&
           (input.beforeId === undefined || session.id < input.beforeId),
       )
       .sort((a, b) => b.id - a.id)

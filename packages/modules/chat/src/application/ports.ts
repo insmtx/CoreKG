@@ -74,6 +74,7 @@ export interface ChatSessionRepository {
     userId: Id;
     /** Undefined lists every project; null lists ungrouped sessions only. */
     projectId?: Id | null;
+    namespaceId?: Id;
     beforeId?: Id;
     limit: number;
   }): Promise<ChatSession[]>;
