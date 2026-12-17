@@ -57,6 +57,7 @@ function plugin(key: string, enabled: boolean): NamespacePluginResponse {
     enabled,
     default_enabled: true,
     config: {},
+    config_schema: { type: "object", properties: {}, additionalProperties: false },
     resource_types: [],
   }
 }

@@ -9,6 +9,13 @@ export const chatModeSchema = z.enum([
   "agent",
 ]);
 
+export const chatSessionListQuerySchema = z.object({
+  cursor: z.string().optional(),
+  limit: z.string().optional(),
+  project_id: z.string().optional(),
+  namespace_id: z.string().optional(),
+});
+
 export const chatSessionCreateSchema = z.object({
   namespace_ids: z.array(z.string().min(1)).min(1).max(50),
   mode: chatModeSchema.optional(),

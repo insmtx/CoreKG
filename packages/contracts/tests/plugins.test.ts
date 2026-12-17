@@ -3,6 +3,7 @@ import {
   namespacePluginListResponseSchema,
   namespacePluginResponseSchema,
   namespacePluginUpdateSchema,
+  pluginConfigSchemaSchema,
 } from "../src/index.js";
 
 describe("namespace plugin contracts", () => {
@@ -23,11 +24,49 @@ describe("namespace plugin contracts", () => {
       config: {},
       resource_types: ["tag_group", "tag"],
       ui: { entry: "tags" },
+      config_schema: { type: "object", properties: {}, additionalProperties: false },
     };
     expect(namespacePluginResponseSchema.safeParse(item).success).toBe(true);
     expect(namespacePluginListResponseSchema.safeParse({ items: [item] }).success).toBe(true);
     expect(namespacePluginResponseSchema.safeParse({ ...item, kinds: ["unknown"] }).success).toBe(
       false,
     );
+    const { config_schema: _dropped, ...withoutSchema } = item;
+    expect(namespacePluginResponseSchema.safeParse(withoutSchema).success).toBe(false);
+  });
+
+  it("accepts the supported config schema subset", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        chain: {
+          type: "array",
+          minItems: 1,
+          items: { type: "string", enum: ["mineru", "plaintext", "excel"] },
+        },
+        chunkerVersion: { type: "string", minLength: 1, default: "v1" },
+        modelProfileId: { type: "integer", exclusiveMinimum: 0 },
+      },
+      required: ["chain"],
+      additionalProperties: false,
+    };
+    expect(pluginConfigSchemaSchema.safeParse(schema).success).toBe(true);
+    expect(
+      pluginConfigSchemaSchema.safeParse({
+        type: "object",
+        properties: { bad: { type: "object" } },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts an unsupported schema marker", () => {
+    expect(
+      pluginConfigSchemaSchema.safeParse({
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+        unsupported: true,
+      }).success,
+    ).toBe(true);
   });
 });

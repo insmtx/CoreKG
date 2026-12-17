@@ -5,7 +5,18 @@ export const tagGroupCreateSchema = z.object({
   namespace_id: z.string().min(1),
 });
 
+export const tagGroupUpdateSchema = z.object({
+  name: z.string().min(1).max(64),
+  namespace_id: z.string().min(1),
+});
+
 export const tagCreateSchema = z.object({
+  name: z.string().min(1).max(64),
+  group_id: z.string().min(1),
+  namespace_id: z.string().min(1),
+});
+
+export const tagUpdateSchema = z.object({
   name: z.string().min(1).max(64),
   group_id: z.string().min(1),
   namespace_id: z.string().min(1),
@@ -16,7 +27,9 @@ export const documentTagsSchema = z.object({
 });
 
 export type TagGroupCreateRequest = z.infer<typeof tagGroupCreateSchema>;
+export type TagGroupUpdateRequest = z.infer<typeof tagGroupUpdateSchema>;
 export type TagCreateRequest = z.infer<typeof tagCreateSchema>;
+export type TagUpdateRequest = z.infer<typeof tagUpdateSchema>;
 export type DocumentTagsRequest = z.infer<typeof documentTagsSchema>;
 
 export interface TagGroupResponse {
@@ -58,3 +71,33 @@ export interface TagTreeResponse {
 export interface DocumentTagsResponse {
   tag_ids: string[];
 }
+
+export const tagGroupResponseSchema: z.ZodType<TagGroupResponse> = z.object({
+  id: z.string(),
+  name: z.string(),
+  namespace_id: z.string(),
+  created_at: z.string(),
+});
+
+export const tagGroupListResponseSchema: z.ZodType<TagGroupListResponse> = z.object({
+  items: z.array(tagGroupResponseSchema),
+  total: z.number(),
+});
+
+export const tagResponseSchema: z.ZodType<TagResponse> = z.object({
+  id: z.string(),
+  name: z.string(),
+  group_id: z.string(),
+  group_name: z.string(),
+  namespace_id: z.string(),
+  created_at: z.string(),
+});
+
+export const tagListResponseSchema: z.ZodType<TagListResponse> = z.object({
+  items: z.array(tagResponseSchema),
+  total: z.number(),
+});
+
+export const documentTagsResponseSchema: z.ZodType<DocumentTagsResponse> = z.object({
+  tag_ids: z.array(z.string()),
+});

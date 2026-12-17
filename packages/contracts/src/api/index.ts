@@ -13,9 +13,14 @@ export {
   namespacePluginListResponseSchema,
   namespacePluginResponseSchema,
   namespacePluginUpdateSchema,
+  pluginConfigSchemaSchema,
   pluginKindSchema,
 } from "./plugins.js";
-export type { NamespacePluginResponse } from "./plugins.js";
+export type {
+  NamespacePluginResponse,
+  PluginConfigFieldSchema,
+  PluginConfigSchema,
+} from "./plugins.js";
 export {
   databaseConnectionCreateSchema,
   databaseConnectionResponseSchema,
@@ -91,6 +96,7 @@ export type {
   PreviewUrlResponse,
   VersionStatus,
 } from "./documents.js";
+export { excelAskSchema } from "./excel.js";
 export type {
   ExcelAskRequest,
   ExcelAskResponse,
@@ -114,3 +120,119 @@ export type {
   SyncStartResponse,
   UpdateSourceRequest,
 } from "./sources.js";
+export {
+  documentTagsResponseSchema,
+  documentTagsSchema,
+  tagCreateSchema,
+  tagGroupCreateSchema,
+  tagGroupListResponseSchema,
+  tagGroupResponseSchema,
+  tagGroupUpdateSchema,
+  tagListResponseSchema,
+  tagResponseSchema,
+  tagUpdateSchema,
+} from "./tags.js";
+export type {
+  DocumentTagsRequest,
+  DocumentTagsResponse,
+  TagCreateRequest,
+  TagGroupCreateRequest,
+  TagGroupListResponse,
+  TagGroupResponse,
+  TagGroupUpdateRequest,
+  TagListResponse,
+  TagResponse,
+  TagTreeGroupResponse,
+  TagTreeResponse,
+  TagUpdateRequest,
+} from "./tags.js";
+export {
+  lexiconCreateSchema,
+  lexiconUpdateSchema,
+} from "./lexicon.js";
+export type {
+  LexiconChildResponse,
+  LexiconCreateRequest,
+  LexiconEntryResponse,
+  LexiconListResponse,
+  LexiconUpdateRequest,
+} from "./lexicon.js";
+export {
+  qaPairBulkCreateSchema,
+  qaPairCreateSchema,
+  qaPairImportResponseSchema,
+  qaPairListResponseSchema,
+  qaPairResponseSchema,
+  qaPairSetEnabledSchema,
+  qaPairUpdateSchema,
+} from "./qa.js";
+export type {
+  QaPairBulkCreateRequest,
+  QaPairCreateRequest,
+  QaPairImportResponse,
+  QaPairListResponse,
+  QaPairResponse,
+  QaPairSetEnabledRequest,
+  QaPairUpdateRequest,
+} from "./qa.js";
+export {
+  workflowContentKindSchema,
+  workflowProfileCreateSchema,
+  workflowProfileListResponseSchema,
+  workflowProfileResponseSchema,
+  workflowProfileVersionSchema,
+  workflowRunDetailResponseSchema,
+  workflowRunListResponseSchema,
+  workflowRunStatusSchema,
+  workflowRunSummaryResponseSchema,
+  workflowStageKindSchema,
+  workflowStageResponseSchema,
+  workflowStageSchema,
+  workflowStepKindSchema,
+  workflowStepResponseSchema,
+  workflowStepStatusSchema,
+} from "./workflows.js";
+export type {
+  WorkflowProfileCreateRequest,
+  WorkflowProfileListResponse,
+  WorkflowProfileResponse,
+  WorkflowProfileVersionRequest,
+  WorkflowRunDetailResponse,
+  WorkflowRunListResponse,
+  WorkflowRunStatus,
+  WorkflowRunSummaryResponse,
+  WorkflowStage,
+  WorkflowStageResponse,
+  WorkflowStepResponse,
+  WorkflowStepStatus,
+} from "./workflows.js";
+export {
+  chatAskSchema,
+  chatCompletionSchema,
+  chatFeedbackSchema,
+  chatModeSchema,
+  chatProjectCreateSchema,
+  chatProjectPatchSchema,
+  chatSessionCreateSchema,
+  chatSessionListQuerySchema,
+  chatSessionMoveSchema,
+  chatSessionPatchSchema,
+} from "./chat.js";
+export type {
+  ChatAskRequest,
+  ChatAskResponse,
+  ChatCompletionRequest,
+  ChatCompletionResponse,
+  ChatFavoriteListResponse,
+  ChatFeedbackRequest,
+  ChatFeedbackResponse,
+  ChatMessageListResponse,
+  ChatProjectListResponse,
+  ChatProjectResponse,
+  ChatSessionListResponse,
+  ChatSessionPatchRequest,
+  ChatMessageResponse,
+  ChatReferenceResponse,
+  ChatSessionCreateRequest,
+  ChatSessionResponse,
+} from "./chat.js";

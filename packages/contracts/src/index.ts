@@ -18,9 +18,14 @@ export {
   namespacePluginListResponseSchema,
   namespacePluginResponseSchema,
   namespacePluginUpdateSchema,
+  pluginConfigSchemaSchema,
   pluginKindSchema,
 } from "./api/plugins.js";
-export type { NamespacePluginResponse } from "./api/plugins.js";
+export type {
+  NamespacePluginResponse,
+  PluginConfigFieldSchema,
+  PluginConfigSchema,
+} from "./api/plugins.js";
 export {
   databaseConnectionCreateSchema,
   databaseConnectionResponseSchema,
@@ -51,9 +56,16 @@ export {
   lexiconUpdateSchema,
 } from "./api/lexicon.js";
 export {
+  documentTagsResponseSchema,
   documentTagsSchema,
   tagCreateSchema,
   tagGroupCreateSchema,
+  tagGroupListResponseSchema,
+  tagGroupResponseSchema,
+  tagGroupUpdateSchema,
+  tagListResponseSchema,
+  tagResponseSchema,
+  tagUpdateSchema,
 } from "./api/tags.js";
 export type {
   DocumentTagsRequest,
@@ -62,10 +74,12 @@ export type {
   TagGroupCreateRequest,
   TagGroupListResponse,
   TagGroupResponse,
+  TagGroupUpdateRequest,
   TagListResponse,
   TagResponse,
   TagTreeGroupResponse,
   TagTreeResponse,
+  TagUpdateRequest,
 } from "./api/tags.js";
 export type {
   LexiconChildResponse,
@@ -80,6 +94,7 @@ export type {
   GraphQueryResponse,
   GraphRelationDto,
 } from "./api/graph.js";
+export { excelAskSchema } from "./api/excel.js";
 export type {
   ExcelAskRequest,
   ExcelAskResponse,
@@ -88,6 +103,55 @@ export type {
   ExcelSheetListResponse,
   ExcelSheetResponse,
 } from "./api/excel.js";
+export {
+  qaPairBulkCreateSchema,
+  qaPairCreateSchema,
+  qaPairImportResponseSchema,
+  qaPairListResponseSchema,
+  qaPairResponseSchema,
+  qaPairSetEnabledSchema,
+  qaPairUpdateSchema,
+} from "./api/qa.js";
+export type {
+  QaPairBulkCreateRequest,
+  QaPairCreateRequest,
+  QaPairImportResponse,
+  QaPairListResponse,
+  QaPairResponse,
+  QaPairSetEnabledRequest,
+  QaPairUpdateRequest,
+} from "./api/qa.js";
+export {
+  workflowContentKindSchema,
+  workflowProfileCreateSchema,
+  workflowProfileListResponseSchema,
+  workflowProfileResponseSchema,
+  workflowProfileVersionSchema,
+  workflowRunDetailResponseSchema,
+  workflowRunListResponseSchema,
+  workflowRunStatusSchema,
+  workflowRunSummaryResponseSchema,
+  workflowStageKindSchema,
+  workflowStageResponseSchema,
+  workflowStageSchema,
+  workflowStepKindSchema,
+  workflowStepResponseSchema,
+  workflowStepStatusSchema,
+} from "./api/workflows.js";
+export type {
+  WorkflowProfileCreateRequest,
+  WorkflowProfileListResponse,
+  WorkflowProfileResponse,
+  WorkflowProfileVersionRequest,
+  WorkflowRunDetailResponse,
+  WorkflowRunListResponse,
+  WorkflowRunStatus,
+  WorkflowRunSummaryResponse,
+  WorkflowStage,
+  WorkflowStageResponse,
+  WorkflowStepResponse,
+  WorkflowStepStatus,
+} from "./api/workflows.js";
 export type {
   CreateSourceRequest,
   DbRowsResponse,
@@ -150,6 +214,7 @@ export {
   chatProjectCreateSchema,
   chatProjectPatchSchema,
   chatSessionCreateSchema,
+  chatSessionListQuerySchema,
   chatSessionMoveSchema,
   chatSessionPatchSchema,
 } from "./api/chat.js";

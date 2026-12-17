@@ -143,6 +143,13 @@ describe("plugin routes", () => {
       enabled: true,
       default_enabled: true,
       config: {},
+      config_schema: {
+        type: "object",
+        properties: {
+          limit: { type: "integer", exclusiveMinimum: 0, maximum: 9007199254740991 },
+        },
+        additionalProperties: false,
+      },
       resource_types: ["tag_group", "tag"],
       ui: { entry: "tags", settings_page: "tags-settings" },
     });

@@ -8,9 +8,102 @@ import {
   type PluginCatalog,
   type PluginManifest,
 } from "@corekg/framework";
-import type { EventEnvelope, NamespacePluginResponse } from "@corekg/contracts";
+import type {
+  EventEnvelope,
+  NamespacePluginResponse,
+  PluginConfigFieldSchema,
+  PluginConfigSchema,
+} from "@corekg/contracts";
+import { z } from "zod";
 import { hashPluginConfig, type NamespacePluginRecord } from "../domain/namespace-plugin.js";
 import type { NamespacePluginRepository } from "./ports.js";
+
+const SUPPORTED_TYPES = new Set(["string", "number", "integer", "boolean", "array"]);
+const FIELD_KEYS = new Set([
+  "type",
+  "description",
+  "enum",
+  "items",
+  "default",
+  "minimum",
+  "exclusiveMinimum",
+  "maximum",
+  "minLength",
+  "maxLength",
+  "minItems",
+  "pattern",
+]);
+
+function unsupported(): PluginConfigSchema {
+  return { type: "object", properties: {}, additionalProperties: false, unsupported: true };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function fieldOf(raw: unknown): PluginConfigFieldSchema | undefined {
+  if (!isRecord(raw) || typeof raw.type !== "string" || !SUPPORTED_TYPES.has(raw.type)) {
+    return undefined;
+  }
+  const out: Record<string, unknown> = { type: raw.type };
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "type") continue;
+    if (!FIELD_KEYS.has(key) || value === undefined) return undefined;
+    if (key === "enum") {
+      if (
+        !Array.isArray(value) ||
+        !value.every((item) => typeof item === "string" || typeof item === "number")
+      ) {
+        return undefined;
+      }
+    } else if (key === "items") {
+      const item = fieldOf(value);
+      if (item === undefined) return undefined;
+      out.items = item;
+      continue;
+    } else if (key === "description" || key === "pattern") {
+      if (typeof value !== "string") return undefined;
+    } else if (
+      key === "minimum" ||
+      key === "exclusiveMinimum" ||
+      key === "maximum" ||
+      key === "minLength" ||
+      key === "maxLength" ||
+      key === "minItems"
+    ) {
+      if (typeof value !== "number") return undefined;
+    }
+    out[key] = value;
+  }
+  return out as unknown as PluginConfigFieldSchema;
+}
+
+export function schemaOf(configSchema: z.ZodType): PluginConfigSchema {
+  try {
+    const raw: unknown = z.toJSONSchema(configSchema);
+    if (!isRecord(raw) || raw.type !== "object" || !isRecord(raw.properties)) {
+      return unsupported();
+    }
+    const properties: Record<string, PluginConfigFieldSchema> = {};
+    for (const [key, value] of Object.entries(raw.properties)) {
+      const field = fieldOf(value);
+      if (field === undefined) return unsupported();
+      properties[key] = field;
+    }
+    const result: PluginConfigSchema = { type: "object", properties };
+    if (Array.isArray(raw.required) && raw.required.length > 0) {
+      if (!raw.required.every((item) => typeof item === "string")) return unsupported();
+      result.required = raw.required as string[];
+    }
+    if (typeof raw.additionalProperties === "boolean") {
+      result.additionalProperties = raw.additionalProperties;
+    }
+    return result;
+  } catch {
+    return unsupported();
+  }
+}
 
 export interface NamespacePluginServiceDeps {
   db: Db;
@@ -45,6 +138,7 @@ function responseOf(
     enabled: row?.enabled ?? manifest.defaultEnabled ?? true,
     default_enabled: manifest.defaultEnabled ?? true,
     config: row?.config ?? {},
+    config_schema: schemaOf(manifest.configSchema),
     resource_types: [...(manifest.resourceTypes ?? [])],
     ...(ui.entry === undefined && ui.settingsPage === undefined
       ? {}

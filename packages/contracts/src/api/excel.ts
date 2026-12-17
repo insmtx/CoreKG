@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /** Wire shapes for Excel sheet viewing, table QA and database source browsing. */
 
 export interface ExcelColumnResponse {
@@ -11,6 +13,7 @@ export interface ExcelColumnResponse {
 export interface ExcelSheetResponse {
   id: string;
   document_id: string;
+  document_title: string;
   sheet_index: number;
   name: string;
   header_row: number;
@@ -31,11 +34,13 @@ export interface ExcelRowsResponse {
   total: number;
 }
 
-export interface ExcelAskRequest {
-  namespace_id: string;
-  sheet_ids: string[];
-  question: string;
-}
+export const excelAskSchema = z.object({
+  namespace_id: z.string().min(1),
+  sheet_ids: z.array(z.string().min(1)).min(1).max(20),
+  question: z.string().trim().min(1).max(2000),
+});
+
+export type ExcelAskRequest = z.infer<typeof excelAskSchema>;
 
 export interface ExcelAskResponse {
   answer: string;

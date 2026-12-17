@@ -53,6 +53,7 @@ function plugin(overrides: Partial<NamespacePluginResponse>): NamespacePluginRes
     enabled: true,
     default_enabled: true,
     config: {},
+    config_schema: { type: "object", properties: {}, additionalProperties: false },
     resource_types: [],
     ui: { entry: 'tags' },
     ...overrides,

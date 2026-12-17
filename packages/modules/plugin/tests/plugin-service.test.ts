@@ -98,10 +98,24 @@ describe.skipIf(!url)("NamespacePluginService", () => {
       kinds: ["capability"],
       default_enabled: true,
       config: {},
+      config_schema: {
+        type: "object",
+        properties: { dsn_ref: { type: "string" } },
+        additionalProperties: false,
+      },
       resource_types: ["demo_resource"],
       ui: { entry: "tags", settings_page: "demo-settings" },
     });
     expect(first[1]).toMatchObject({ default_enabled: false });
+  });
+
+  it("exposes empty config schema for plugins without config", async () => {
+    const first = await service.list(orgId, ns1);
+    expect(first[1]?.config_schema).toEqual({
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    });
   });
 
   it("toggles per namespace, writes whitelisted events, rejects bad input", async () => {
