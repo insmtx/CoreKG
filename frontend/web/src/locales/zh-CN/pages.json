@@ -695,12 +695,19 @@
       },
       "palette": {
         "title": "快速跳转",
-        "inputLabel": "搜索页面或命名空间",
-        "placeholder": "输入页面或命名空间名称",
+        "inputLabel": "搜索页面、命名空间或文档",
+        "placeholder": "输入页面、命名空间或文档名称",
         "sections": "页面",
         "namespaces": "命名空间",
-        "empty": "没有匹配的页面或命名空间",
-        "close": "关闭"
+        "documents": "文档",
+        "empty": "没有找到匹配项",
+        "close": "关闭",
+        "searching": "正在搜索文档…",
+        "searchingError": "搜索文档失败：{{reason}}",
+        "retry": "重试",
+        "noDocuments": "没有匹配的文档",
+        "shortcutHint": "⌘/Ctrl + K 打开或关闭",
+        "unknownError": "未知错误"
       },
       "userMenu": {
         "label": "账号菜单",

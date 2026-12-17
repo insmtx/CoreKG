@@ -347,7 +347,7 @@ describe('V3Shell', () => {
     })
     await flush()
     const input = document.body.querySelector(
-      'input[placeholder="输入页面或命名空间名称"]',
+      'input[placeholder="输入页面、命名空间或文档名称"]',
     ) as HTMLInputElement | null
     expect(input).not.toBeNull()
     const setter = Object.getOwnPropertyDescriptor(

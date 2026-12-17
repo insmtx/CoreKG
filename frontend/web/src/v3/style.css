@@ -702,8 +702,32 @@
   cursor: pointer;
 }
 
-.v3-command-item:hover {
+.v3-command-item:hover,
+.v3-command-item.is-active {
   background: var(--color-bg-page);
+}
+
+.v3-command-item-secondary {
+  display: block;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.v3-command-hint.ant-typography {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.v3-command-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 768px) {

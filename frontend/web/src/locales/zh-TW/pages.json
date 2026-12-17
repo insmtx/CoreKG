@@ -106,12 +106,19 @@
       },
       "palette": {
         "title": "Quick jump",
-        "inputLabel": "Search pages or namespaces",
-        "placeholder": "Type a page or namespace name",
+        "inputLabel": "Search pages, namespaces or documents",
+        "placeholder": "Type a page, namespace or document name",
         "sections": "Pages",
         "namespaces": "Namespaces",
-        "empty": "No matching pages or namespaces",
-        "close": "Close"
+        "documents": "Documents",
+        "empty": "No matches found",
+        "close": "Close",
+        "searching": "Searching documents…",
+        "searchingError": "Failed to search documents: {{reason}}",
+        "retry": "Retry",
+        "noDocuments": "No matching documents",
+        "shortcutHint": "⌘/Ctrl + K to open or close",
+        "unknownError": "Unknown error"
       },
       "userMenu": {
         "label": "Account menu",
