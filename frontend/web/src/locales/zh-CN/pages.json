@@ -595,5 +595,264 @@
     "wechatLogin": "微信登录",
     "inviteYouToJoinTeam": "邀请你加入团队",
     "pleaseScanQrCodeToLoginAndJoin": "请扫码登录后加入"
+  },
+  "v3": {
+    "title": "V3",
+    "namespace": {
+      "nav": {
+        "overview": "概览",
+        "sources": "来源",
+        "docs": "文档",
+        "search": "检索问答",
+        "workflows": "处理工作流",
+        "database": "数据库连接",
+        "tags": "标签与分类",
+        "lexicon": "词表",
+        "graph": "语义图谱",
+        "excel": "Excel 表格",
+        "qa": "问答对",
+        "capabilities": "能力与插件",
+        "settings": "设置"
+      },
+      "groups": {
+        "workbench": "工作台",
+        "capabilities": "能力",
+        "management": "管理"
+      },
+      "pluginGroups": {
+        "source": "来源接入",
+        "processing": "处理流程",
+        "knowledge": "知识能力"
+      },
+      "roles": {
+        "admin": "管理员",
+        "member": "成员"
+      },
+      "pluginNames": {
+        "sourceFile": "文件上传",
+        "sourceWeb": "网页",
+        "sourceApi": "API 接入",
+        "sourceManual": "人工录入",
+        "sourceBusinessRecord": "业务记录",
+        "sourceDatabase": "数据库连接",
+        "parserRouter": "解析路由",
+        "passageIndex": "切块与索引",
+        "passagePublish": "发布语段",
+        "processingWorkflow": "处理工作流",
+        "documentTags": "标签与分类",
+        "documentExcel": "Excel 表格",
+        "documentQa": "问答对",
+        "retrievalLexicon": "词表",
+        "semanticGraph": "语义图谱"
+      },
+      "pluginDescriptions": {
+        "sourceFile": "上传本地文件并解析入库。",
+        "sourceWeb": "从网页接入内容并同步到命名空间。",
+        "sourceApi": "通过 API 推送外部内容。",
+        "sourceManual": "人工录入和编辑知识内容。",
+        "sourceBusinessRecord": "接入业务系统中的结构化记录。",
+        "sourceDatabase": "连接外部数据库，提供连接、浏览与只读查询；同时开放侧栏数据库入口。",
+        "parserRouter": "按文件类型选择解析器并路由到后续处理阶段。",
+        "passageIndex": "把解析后的内容切块并建立检索索引。",
+        "passagePublish": "把审核后的语段发布为可检索知识。",
+        "processingWorkflow": "编排来源解析、切块、索引与发布流程；同时开放侧栏工作流入口。",
+        "documentTags": "管理标签分类与标签，用于文档分类与筛选；同时开放侧栏标签入口。",
+        "documentExcel": "管理 Excel 表格数据与表格问答；同时开放侧栏 Excel 入口。",
+        "documentQa": "管理问答对知识；同时开放侧栏问答对入口。",
+        "retrievalLexicon": "管理同义词与行业名词，提升检索召回；同时开放侧栏词表入口。",
+        "semanticGraph": "从文档抽取实体与关系并管理语义图谱；同时开放侧栏图谱入口。"
+      },
+      "pluginState": {
+        "enabled": "已启用",
+        "disabled": "已停用",
+        "disabledReadOnly": "「{{name}}」已停用，当前为只读视图；启用后可继续编辑。",
+        "loadError": "加载插件状态失败：{{reason}}",
+        "retry": "重试",
+        "goCapabilities": "前往能力与插件"
+      },
+      "shell": {
+        "navLabel": "命名空间导航",
+        "allNamespaces": "全部命名空间",
+        "menu": "打开导航菜单",
+        "closeMenu": "关闭导航菜单",
+        "collapse": "折叠侧栏",
+        "expand": "展开侧栏",
+        "search": "搜索页面或命名空间",
+        "currentNamespace": "当前命名空间",
+        "pluginLoadError": "插件状态加载失败，请重试。",
+        "retry": "重试"
+      },
+      "switcher": {
+        "title": "切换命名空间",
+        "triggerLabel": "切换命名空间",
+        "searchPlaceholder": "搜索命名空间",
+        "recent": "最近使用",
+        "all": "全部命名空间",
+        "viewAll": "查看全部命名空间",
+        "create": "新建命名空间",
+        "fallback": "已切换到「{{name}}」；该命名空间未启用「{{section}}」。",
+        "noResults": "没有匹配的命名空间"
+      },
+      "palette": {
+        "title": "快速跳转",
+        "inputLabel": "搜索页面或命名空间",
+        "placeholder": "输入页面或命名空间名称",
+        "sections": "页面",
+        "namespaces": "命名空间",
+        "empty": "没有匹配的页面或命名空间",
+        "close": "关闭"
+      },
+      "userMenu": {
+        "label": "账号菜单",
+        "profile": "个人中心",
+        "organization": "组织设置",
+        "logout": "退出登录",
+        "logoutTitle": "退出登录",
+        "logoutConfirm": "确定退出登录吗？",
+        "confirm": "确定",
+        "cancel": "取消"
+      },
+      "capabilities": {
+        "title": "能力与插件",
+        "subtitle": "按命名空间启停插件；停用后入口隐藏，已有数据保留只读。",
+        "readonlyNotice": "仅命名空间管理员可以启停插件",
+        "enabledCount": "已启用 {{enabled}} / {{total}}",
+        "open": "打开",
+        "details": "详情",
+        "readonlyData": "查看已有数据（只读）",
+        "toggleAria": "{{action}} {{name}}",
+        "enableAction": "启用",
+        "disableAction": "停用",
+        "enabledSuccess": "已启用「{{name}}」",
+        "disabledSuccess": "已停用「{{name}}」，入口已隐藏，已有数据保留只读。",
+        "toggleError": "切换插件失败：{{reason}}",
+        "toggleRetry": "重试",
+        "empty": "该命名空间暂无能力插件",
+        "loadError": "加载插件失败：{{reason}}",
+        "unknownPlugin": "未分类插件",
+        "detail": {
+          "title": "插件详情",
+          "name": "名称",
+          "key": "Key",
+          "version": "版本",
+          "kinds": "类型",
+          "resourceTypes": "资源类型",
+          "config": "配置摘要",
+          "entry": "关联入口",
+          "noConfig": "该插件没有可配置项",
+          "noResourceTypes": "无",
+          "noEntry": "无关联入口",
+          "unknownKind": "未知类型"
+        }
+      },
+      "pages": {
+        "list": {
+          "title": "命名空间",
+          "create": "新建命名空间",
+          "created": "命名空间已创建",
+          "createTitle": "新建命名空间",
+          "nameLabel": "名称",
+          "namePlaceholder": "例如：产品知识",
+          "nameRequired": "请输入命名空间名称",
+          "descriptionLabel": "描述",
+          "descriptionPlaceholder": "可选，说明这个命名空间放什么",
+          "createFailed": "创建命名空间失败：{{reason}}",
+          "ok": "创建",
+          "cancel": "取消",
+          "forbidden": "当前账号无权查看命名空间",
+          "loadError": "加载命名空间失败：{{reason}}",
+          "emptyTitle": "还没有命名空间，先创建一个",
+          "noDescription": "暂无描述",
+          "createdAt": "创建于 {{date}}",
+          "enter": "进入命名空间",
+          "retry": "重试"
+        },
+        "overview": {
+          "title": "概览",
+          "name": "名称",
+          "description": "描述",
+          "status": "状态",
+          "createdAt": "创建时间",
+          "permission": "权限",
+          "adminPermission": "管理员（可管理）",
+          "memberPermission": "成员（只读）",
+          "noDescription": "暂无描述",
+          "enabledCapabilities": "已启用能力",
+          "noCapabilities": "暂未启用带页面的能力",
+          "viewSources": "查看来源",
+          "viewDocs": "查看文档",
+          "settings": "命名空间设置",
+          "manageCapabilities": "管理能力与插件",
+          "statusActive": "进行中",
+          "statusArchived": "已归档",
+          "notFound": "命名空间不存在或你没有访问权限"
+        },
+        "sources": {
+          "title": "来源",
+          "name": "名称",
+          "type": "类型",
+          "status": "状态",
+          "availableTypes": "可用来源类型：{{types}}",
+          "noAvailableTypes": "尚未启用来源插件",
+          "disabledSourceType": "来源类型已停用",
+          "emptyDisabledAdmin": "尚未启用来源插件",
+          "emptyDisabledAdminAction": "前往能力与插件",
+          "emptyDisabledMember": "联系命名空间管理员启用来源插件",
+          "empty": "还没有数据来源",
+          "loadError": "加载来源失败：{{reason}}",
+          "forbidden": "无权查看来源",
+          "retry": "重试",
+          "noTypes": "无"
+        },
+        "docs": {
+          "title": "文档",
+          "name": "名称",
+          "type": "类型",
+          "folder": "目录",
+          "document": "文档",
+          "empty": "还没有文档",
+          "loadError": "加载文档失败：{{reason}}",
+          "forbidden": "无权查看文档",
+          "retry": "重试"
+        },
+        "workflows": {
+          "title": "处理工作流",
+          "empty": "还没有工作流",
+          "emptyHint": "处理工作流用于把来源处理成可检索的知识；当前没有可展示的工作流。",
+          "manageCapabilities": "前往能力与插件"
+        },
+        "settings": {
+          "title": "命名空间设置",
+          "name": "名称",
+          "description": "描述",
+          "nameRequired": "请输入命名空间名称",
+          "save": "保存",
+          "saved": "命名空间已保存",
+          "saving": "保存中",
+          "archive": "归档",
+          "archiveTitle": "归档命名空间？",
+          "archiveDescription": "归档后成员将无法再访问该命名空间。",
+          "archiveOk": "归档",
+          "cancel": "取消",
+          "archived": "命名空间已归档",
+          "saveFailed": "保存失败：{{reason}}",
+          "archiveFailed": "归档失败：{{reason}}",
+          "forbidden": "仅命名空间管理员可以修改设置",
+          "notFound": "命名空间不存在或你没有访问权限"
+        },
+        "tags": {
+          "tabGroups": "标签分类",
+          "tabTags": "标签"
+        },
+        "lexicon": {
+          "tabSynonyms": "同义词",
+          "tabTerms": "行业名词"
+        }
+      },
+      "redirect": {
+        "selectNamespace": "请先选择一个命名空间。",
+        "graphResolveFailed": "未能确定图谱所属命名空间，已回到当前命名空间的图谱页。"
+      }
+    }
   }
 }

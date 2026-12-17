@@ -135,7 +135,7 @@
           "fail": "Parsing Failed",
           "unsupported": "Unsupported",
           "label": "Parse Status:",
-          "indexing":"Resources are being indexed",
+          "indexing": "Resources are being indexed",
           "tableFail": "Currently not supported"
         },
         "search": "Search",
@@ -229,7 +229,6 @@
       "contacts": "Contacts",
       "project": "Project",
       "useageManage": "Usage Manage",
-      "organizationManagement": "Organization Management",
       "externalDataSource": "External Data Source",
       "modelManagement": "Model Management",
       "sessionGroup": "Session Group",
@@ -529,7 +528,7 @@
       "mysql_table": "Selected MySQL Tables ({{num}})"
     },
     "clickToJumpAndView": "Click to jump to view",
-    "historyRecord":"History record",
+    "historyRecord": "History record",
     "newSession": "New Session",
     "alreadyLatestConversation": "Already at the latest conversation"
   },
@@ -574,5 +573,264 @@
     "wechatLogin": "WeChat Login",
     "inviteYouToJoinTeam": "Invite you to join the team",
     "pleaseScanQrCodeToLoginAndJoin": "Please scan the QR code to log in and join"
+  },
+  "v3": {
+    "title": "V3",
+    "namespace": {
+      "nav": {
+        "overview": "Overview",
+        "sources": "Sources",
+        "docs": "Documents",
+        "search": "Search & Q&A",
+        "workflows": "Workflows",
+        "database": "Database connections",
+        "tags": "Tags & categories",
+        "lexicon": "Lexicon",
+        "graph": "Semantic graph",
+        "excel": "Excel tables",
+        "qa": "Q&A pairs",
+        "capabilities": "Capabilities & plugins",
+        "settings": "Settings"
+      },
+      "groups": {
+        "workbench": "Workspace",
+        "capabilities": "Capabilities",
+        "management": "Manage"
+      },
+      "pluginGroups": {
+        "source": "Sources",
+        "processing": "Processing",
+        "knowledge": "Knowledge"
+      },
+      "roles": {
+        "admin": "Admin",
+        "member": "Member"
+      },
+      "pluginNames": {
+        "sourceFile": "File upload",
+        "sourceWeb": "Web page",
+        "sourceApi": "API source",
+        "sourceManual": "Manual entry",
+        "sourceBusinessRecord": "Business records",
+        "sourceDatabase": "Database connection",
+        "parserRouter": "Parser router",
+        "passageIndex": "Chunking & indexing",
+        "passagePublish": "Passage publishing",
+        "processingWorkflow": "Processing workflow",
+        "documentTags": "Tags & categories",
+        "documentExcel": "Excel tables",
+        "documentQa": "Q&A pairs",
+        "retrievalLexicon": "Lexicon",
+        "semanticGraph": "Semantic graph"
+      },
+      "pluginDescriptions": {
+        "sourceFile": "Upload local files and parse them into the namespace.",
+        "sourceWeb": "Ingest web pages and keep them in sync.",
+        "sourceApi": "Push external content through the API.",
+        "sourceManual": "Create and edit knowledge manually.",
+        "sourceBusinessRecord": "Connect structured records from business systems.",
+        "sourceDatabase": "Connect external databases for connection management, browsing and read-only queries; also exposes the database sidebar entry.",
+        "parserRouter": "Choose a parser by file type and route content to later stages.",
+        "passageIndex": "Chunk parsed content and build the retrieval index.",
+        "passagePublish": "Publish reviewed passages as searchable knowledge.",
+        "processingWorkflow": "Orchestrate parsing, chunking, indexing and publishing; also exposes the workflows sidebar entry.",
+        "documentTags": "Manage tag categories and tags for classification and filtering; also exposes the tags sidebar entry.",
+        "documentExcel": "Manage Excel sheets and table Q&A; also exposes the Excel sidebar entry.",
+        "documentQa": "Manage Q&A pairs; also exposes the Q&A pairs sidebar entry.",
+        "retrievalLexicon": "Manage synonyms and industry terms to improve recall; also exposes the lexicon sidebar entry.",
+        "semanticGraph": "Extract entities and relations from documents and manage the graph; also exposes the graph sidebar entry."
+      },
+      "pluginState": {
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "disabledReadOnly": "“{{name}}” is disabled. This is a read-only view; enable it to edit again.",
+        "loadError": "Failed to load plugin state: {{reason}}",
+        "retry": "Retry",
+        "goCapabilities": "Go to Capabilities & plugins"
+      },
+      "shell": {
+        "navLabel": "Namespace navigation",
+        "allNamespaces": "All namespaces",
+        "menu": "Open navigation menu",
+        "closeMenu": "Close navigation menu",
+        "collapse": "Collapse sidebar",
+        "expand": "Expand sidebar",
+        "search": "Search pages or namespaces",
+        "currentNamespace": "Current namespace",
+        "pluginLoadError": "Failed to load plugin state. Please retry.",
+        "retry": "Retry"
+      },
+      "switcher": {
+        "title": "Switch namespace",
+        "triggerLabel": "Switch namespace",
+        "searchPlaceholder": "Search namespaces",
+        "recent": "Recent",
+        "all": "All namespaces",
+        "viewAll": "View all namespaces",
+        "create": "New namespace",
+        "fallback": "Switched to “{{name}}”; the “{{section}}” plugin is not enabled in this namespace.",
+        "noResults": "No matching namespaces"
+      },
+      "palette": {
+        "title": "Quick jump",
+        "inputLabel": "Search pages or namespaces",
+        "placeholder": "Type a page or namespace name",
+        "sections": "Pages",
+        "namespaces": "Namespaces",
+        "empty": "No matching pages or namespaces",
+        "close": "Close"
+      },
+      "userMenu": {
+        "label": "Account menu",
+        "profile": "Profile",
+        "organization": "Organization settings",
+        "logout": "Log out",
+        "logoutTitle": "Log out",
+        "logoutConfirm": "Are you sure you want to log out?",
+        "confirm": "Confirm",
+        "cancel": "Cancel"
+      },
+      "capabilities": {
+        "title": "Capabilities & plugins",
+        "subtitle": "Enable plugins per namespace; disabled plugins hide their entry and keep existing data read-only.",
+        "readonlyNotice": "Only namespace admins can enable or disable plugins",
+        "enabledCount": "{{enabled}} / {{total}} enabled",
+        "open": "Open",
+        "details": "Details",
+        "readonlyData": "View existing data (read-only)",
+        "toggleAria": "{{action}} {{name}}",
+        "enableAction": "Enable",
+        "disableAction": "Disable",
+        "enabledSuccess": "Enabled “{{name}}”",
+        "disabledSuccess": "Disabled “{{name}}”; its entry is hidden and existing data stays read-only.",
+        "toggleError": "Failed to update plugin: {{reason}}",
+        "toggleRetry": "Retry",
+        "empty": "This namespace has no capability plugins",
+        "loadError": "Failed to load plugins: {{reason}}",
+        "unknownPlugin": "Uncategorized plugin",
+        "detail": {
+          "title": "Plugin details",
+          "name": "Name",
+          "key": "Key",
+          "version": "Version",
+          "kinds": "Kinds",
+          "resourceTypes": "Resource types",
+          "config": "Configuration summary",
+          "entry": "Entry",
+          "noConfig": "This plugin has no configurable options",
+          "noResourceTypes": "None",
+          "noEntry": "No linked entry",
+          "unknownKind": "Unknown kind"
+        }
+      },
+      "pages": {
+        "list": {
+          "title": "Namespaces",
+          "create": "New namespace",
+          "created": "Namespace created",
+          "createTitle": "New namespace",
+          "nameLabel": "Name",
+          "namePlaceholder": "e.g. Product knowledge",
+          "nameRequired": "Enter a namespace name",
+          "descriptionLabel": "Description",
+          "descriptionPlaceholder": "Optional note about what goes in this namespace",
+          "createFailed": "Failed to create namespace: {{reason}}",
+          "ok": "Create",
+          "cancel": "Cancel",
+          "forbidden": "Your account cannot view namespaces",
+          "loadError": "Failed to load namespaces: {{reason}}",
+          "emptyTitle": "No namespaces yet. Create one to get started.",
+          "noDescription": "No description",
+          "createdAt": "Created {{date}}",
+          "enter": "Open namespace",
+          "retry": "Retry"
+        },
+        "overview": {
+          "title": "Overview",
+          "name": "Name",
+          "description": "Description",
+          "status": "Status",
+          "createdAt": "Created",
+          "permission": "Permission",
+          "adminPermission": "Admin (can manage)",
+          "memberPermission": "Member (read-only)",
+          "noDescription": "No description",
+          "enabledCapabilities": "Enabled capabilities",
+          "noCapabilities": "No capabilities with pages are enabled",
+          "viewSources": "View sources",
+          "viewDocs": "View documents",
+          "settings": "Namespace settings",
+          "manageCapabilities": "Manage capabilities & plugins",
+          "statusActive": "Active",
+          "statusArchived": "Archived",
+          "notFound": "Namespace not found or you do not have access"
+        },
+        "sources": {
+          "title": "Sources",
+          "name": "Name",
+          "type": "Type",
+          "status": "Status",
+          "availableTypes": "Available source types: {{types}}",
+          "noAvailableTypes": "No source plugins enabled",
+          "disabledSourceType": "Source type disabled",
+          "emptyDisabledAdmin": "No source plugins enabled",
+          "emptyDisabledAdminAction": "Go to Capabilities & plugins",
+          "emptyDisabledMember": "Ask a namespace admin to enable source plugins",
+          "empty": "No data sources yet",
+          "loadError": "Failed to load sources: {{reason}}",
+          "forbidden": "You cannot view sources",
+          "retry": "Retry",
+          "noTypes": "None"
+        },
+        "docs": {
+          "title": "Documents",
+          "name": "Name",
+          "type": "Type",
+          "folder": "Folder",
+          "document": "Document",
+          "empty": "No documents yet",
+          "loadError": "Failed to load documents: {{reason}}",
+          "forbidden": "You cannot view documents",
+          "retry": "Retry"
+        },
+        "workflows": {
+          "title": "Processing workflows",
+          "empty": "No workflows yet",
+          "emptyHint": "Processing workflows turn sources into searchable knowledge; there are no workflows to show yet.",
+          "manageCapabilities": "Go to Capabilities & plugins"
+        },
+        "settings": {
+          "title": "Namespace settings",
+          "name": "Name",
+          "description": "Description",
+          "nameRequired": "Enter a namespace name",
+          "save": "Save",
+          "saved": "Namespace saved",
+          "saving": "Saving",
+          "archive": "Archive",
+          "archiveTitle": "Archive namespace?",
+          "archiveDescription": "Members will no longer be able to access this namespace.",
+          "archiveOk": "Archive",
+          "cancel": "Cancel",
+          "archived": "Namespace archived",
+          "saveFailed": "Failed to save: {{reason}}",
+          "archiveFailed": "Failed to archive: {{reason}}",
+          "forbidden": "Only namespace admins can change settings",
+          "notFound": "Namespace not found or you do not have access"
+        },
+        "tags": {
+          "tabGroups": "Tag categories",
+          "tabTags": "Tags"
+        },
+        "lexicon": {
+          "tabSynonyms": "Synonyms",
+          "tabTerms": "Industry terms"
+        }
+      },
+      "redirect": {
+        "selectNamespace": "Please select a namespace first.",
+        "graphResolveFailed": "Could not resolve the graph's namespace; returned to this namespace's graph page."
+      }
+    }
   }
 }
