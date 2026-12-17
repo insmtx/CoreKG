@@ -1,0 +1,199 @@
+import type { NamespacePluginResponse } from '@corekg/contracts'
+import { pluginEntryPath } from '../plugins/catalog'
+import { isPluginEnabled } from '../namespace/plugins'
+
+export type SidebarItemId =
+  | 'overview'
+  | 'sources'
+  | 'docs'
+  | 'search'
+  | 'workflows'
+  | 'database'
+  | 'tags'
+  | 'lexicon'
+  | 'graph'
+  | 'excel'
+  | 'qa'
+  | 'capabilities'
+  | 'settings'
+
+export interface SidebarItem {
+  id: SidebarItemId
+  labelKey: string
+  path: string
+}
+
+export interface SidebarSection {
+  id: 'workbench' | 'capabilities' | 'management'
+  titleKey: string
+  items: SidebarItem[]
+}
+
+export function sidebarSections(input: {
+  namespaceId: string
+  isAdmin: boolean
+  plugins: readonly NamespacePluginResponse[] | undefined
+  pluginsFailed: boolean
+}): SidebarSection[] {
+  const { namespaceId, isAdmin, plugins, pluginsFailed } = input
+  const encoded = encodeURIComponent(namespaceId)
+  const kernelPath = (segment: string) => `/namespaces/${encoded}/${segment}`
+  const labelKey = (id: SidebarItemId) => `v3.namespace.nav.${id}`
+  const kernelItem = (id: 'overview' | 'sources' | 'docs' | 'search'): SidebarItem => ({
+    id,
+    labelKey: labelKey(id),
+    path: kernelPath(id),
+  })
+  const canUsePlugins = !pluginsFailed && plugins !== undefined
+  const pluginEnabled = (key: string) => canUsePlugins && isPluginEnabled(plugins, key)
+  const pluginItem = (id: SidebarItemId, entry: Parameters<typeof pluginEntryPath>[1]): SidebarItem => ({
+    id,
+    labelKey: labelKey(id),
+    path: pluginEntryPath(namespaceId, entry),
+  })
+
+  const workbench: SidebarItem[] = [
+    kernelItem('overview'),
+    kernelItem('sources'),
+    kernelItem('docs'),
+    kernelItem('search'),
+  ]
+  if (pluginEnabled('processing.workflow')) {
+    workbench.push(pluginItem('workflows', 'workflows'))
+  }
+
+  const capabilities: SidebarItem[] = []
+  if (pluginEnabled('source.database')) {
+    capabilities.push(pluginItem('database', 'database'))
+  }
+  if (isAdmin && pluginEnabled('document.tags')) {
+    capabilities.push(pluginItem('tags', 'tags'))
+  }
+  if (isAdmin && pluginEnabled('retrieval.lexicon')) {
+    capabilities.push(pluginItem('lexicon', 'lexicon'))
+  }
+  if (pluginEnabled('semantic.graph')) {
+    capabilities.push(pluginItem('graph', 'graph'))
+  }
+  if (pluginEnabled('document.excel')) {
+    capabilities.push(pluginItem('excel', 'excel'))
+  }
+  if (pluginEnabled('document.qa')) {
+    capabilities.push(pluginItem('qa', 'qa'))
+  }
+
+  const management: SidebarItem[] = [
+    {
+      id: 'capabilities',
+      labelKey: labelKey('capabilities'),
+      path: kernelPath('capabilities'),
+    },
+  ]
+  if (isAdmin) {
+    management.push({
+      id: 'settings',
+      labelKey: labelKey('settings'),
+      path: kernelPath('settings'),
+    })
+  }
+
+  return [
+    {
+      id: 'workbench',
+      titleKey: 'v3.namespace.groups.workbench',
+      items: workbench,
+    },
+    {
+      id: 'capabilities',
+      titleKey: 'v3.namespace.groups.capabilities',
+      items: capabilities,
+    },
+    {
+      id: 'management',
+      titleKey: 'v3.namespace.groups.management',
+      items: management,
+    },
+  ]
+}
+
+const ITEM_IDS: readonly SidebarItemId[] = [
+  'overview',
+  'sources',
+  'docs',
+  'search',
+  'workflows',
+  'database',
+  'tags',
+  'lexicon',
+  'graph',
+  'excel',
+  'qa',
+  'capabilities',
+  'settings',
+]
+
+function isSidebarItemId(value: string): value is SidebarItemId {
+  return (ITEM_IDS as readonly string[]).includes(value)
+}
+
+function decodeSegment(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+export function resolveNamespaceSwitch(input: {
+  pathname: string
+  search: string
+  targetNamespaceId: string
+  targetIsAdmin: boolean
+  targetPlugins: readonly NamespacePluginResponse[] | undefined
+  targetPluginsFailed: boolean
+}): { to: string; fallbackFrom?: SidebarItemId } {
+  const {
+    pathname,
+    search,
+    targetNamespaceId,
+    targetIsAdmin,
+    targetPlugins,
+    targetPluginsFailed,
+  } = input
+  const encodedTarget = encodeURIComponent(targetNamespaceId)
+  const query = search === '' ? '' : search.startsWith('?') ? search : `?${search}`
+  const match = /^\/namespaces\/([^/]+)(?:\/(.*))?$/.exec(pathname)
+  const targetSections = sidebarSections({
+    namespaceId: targetNamespaceId,
+    isAdmin: targetIsAdmin,
+    plugins: targetPlugins,
+    pluginsFailed: targetPluginsFailed,
+  })
+  const visible = new Map<SidebarItemId, SidebarItem>()
+  for (const section of targetSections) {
+    for (const item of section.items) visible.set(item.id, item)
+  }
+
+  if (match === null) {
+    return { to: `/namespaces/${encodedTarget}/overview${query}` }
+  }
+
+  const rawSuffix = match[2] ?? ''
+  const [firstSegment = ''] = rawSuffix.split('/')
+  const currentId = firstSegment === '' ? 'overview' : decodeSegment(firstSegment)
+  if (!isSidebarItemId(currentId)) {
+    return { to: `/namespaces/${encodedTarget}/overview${query}` }
+  }
+
+  const targetItem = visible.get(currentId)
+  if (targetItem === undefined) {
+    return {
+      to: `/namespaces/${encodedTarget}/overview${query}`,
+      fallbackFrom: currentId,
+    }
+  }
+  if (rawSuffix === '') {
+    return { to: `/namespaces/${encodedTarget}/overview${query}` }
+  }
+  return { to: `/namespaces/${encodedTarget}/${rawSuffix}${query}` }
+}
