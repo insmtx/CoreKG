@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import {
   Alert,
   App,
@@ -17,8 +17,8 @@ import {
 } from 'antd'
 import type { TableProps } from 'antd'
 import type { DatabaseConnectionResponse } from '@corekg/contracts'
+import { useTranslation } from 'react-i18next'
 import { HttpError } from '@/api/v3/client'
-import { listNamespacePlugins } from '@/api/v3/domains/plugins'
 import {
   createDatabaseConnection,
   deleteDatabaseConnection,
@@ -34,6 +34,7 @@ import {
 } from '@/api/v3/domains/database'
 import { PageState } from '../../components/PageState'
 import { color, fontSize, space } from '../../design/tokens'
+import { useNamespacePlugin, useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 
 type Failure = { kind: 'forbidden' } | { kind: 'error'; message: string }
@@ -216,13 +217,18 @@ function ConnectionModal({ open, editing, saving, onCancel, onSubmit }: Connecti
 
 export function DatabaseConnectionsPage() {
   const { id = '' } = useParams()
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const namespaces = useNamespaceStore((state) => state.namespaces)
   const loaded = useNamespaceStore((state) => state.loaded)
   const namespace = namespaces.find((item) => item.id === id)
+  const pluginEntry = useNamespacePluginsStore((state) => state.entries[id])
+  const loadPlugins = useNamespacePluginsStore((state) => state.load)
+  const databasePlugin = useNamespacePlugin(id, 'source.database')
+  const databaseEnabled = databasePlugin?.enabled === true
+  const pluginsResolved = pluginEntry !== undefined && pluginEntry.loaded && !pluginEntry.loading
 
   const [connections, setConnections] = useState<DatabaseConnectionResponse[]>([])
-  const [databaseEnabled, setDatabaseEnabled] = useState(false)
   const [loading, setLoading] = useState(true)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [reload, setReload] = useState(0)
@@ -249,6 +255,10 @@ export function DatabaseConnectionsPage() {
   const refresh = useCallback(() => setReload((count) => count + 1), [])
 
   useEffect(() => {
+    if (id !== '') void loadPlugins(id)
+  }, [id, loadPlugins])
+
+  useEffect(() => {
     if (id === '') return
     let cancelled = false
     setLoading(true)
@@ -263,15 +273,6 @@ export function DatabaseConnectionsPage() {
         if (!cancelled) setLoading(false)
       }
     })()
-    listNamespacePlugins(id)
-      .then((body) => {
-        const database = body.items.find((item) => item.key === 'source.database')
-        if (!cancelled) setDatabaseEnabled(database?.enabled === true)
-      })
-      .catch(() => {
-        // 保守处理：读取插件失败时隐藏管理入口
-        if (!cancelled) setDatabaseEnabled(false)
-      })
     return () => {
       cancelled = true
     }
@@ -538,6 +539,22 @@ export function DatabaseConnectionsPage() {
       <Typography.Text style={{ color: color.textSecondary }}>
         连接只保存环境变量引用（DSN 引用），不保存明文连接串；浏览与只读查询对所有成员开放。
       </Typography.Text>
+      {pluginsResolved && !databaseEnabled && (
+        <Alert
+          type="warning"
+          showIcon
+          message={t('v3.namespace.pluginState.disabledReadOnly', {
+            name: t('v3.namespace.pluginNames.sourceDatabase'),
+          })}
+          action={
+            namespace.is_admin ? (
+              <Link to={`/namespaces/${encodeURIComponent(id)}/capabilities`}>
+                {t('v3.namespace.pluginState.goCapabilities')}
+              </Link>
+            ) : undefined
+          }
+        />
+      )}
       <Alert
         type="warning"
         showIcon
@@ -661,7 +678,7 @@ export function DatabaseConnectionsPage() {
       )}
 
       <ConnectionModal
-        open={modalOpen}
+        open={modalOpen && canManage}
         editing={editing}
         saving={saving}
         onCancel={() => setModalOpen(false)}

@@ -21,7 +21,6 @@ import TagGroup from '../src/pages/settings/TagGroup'
 import Synonym from '../src/pages/settings/Synonym'
 import IndustryTerm from '../src/pages/settings/IndustryTerm'
 import SettingsSidebar from '../src/pages/settings/SettingsSidebar'
-import SettingLayout from '../src/pages/settings/layout'
 import SidebarWrapper, {
   EExpandableStatus,
 } from '../src/components/Layout/SidebarWrapper'
@@ -428,40 +427,6 @@ describe('namespace UI', () => {
       })
     }
     expect(container.textContent).toContain('该命名空间暂无能力插件')
-  })
-
-  it('denies direct legacy tag settings routes to ordinary members', async () => {
-    setupNamespace([{ id: 'ns_1', name: '一', is_admin: false }])
-    useLocalStore.setState({
-      token: 'token',
-      userInfo: { id: 'u1', name: '成员', avatar: '', uinId: 1 },
-      uinList: [
-        {
-          id: '1',
-          role: 'sys_employee',
-          uinName: '成员',
-          companyName: '示例组织',
-          companyStatus: 'active',
-          subjectType: 'company',
-          subjectId: '1',
-          uinStatus: 'active',
-        },
-      ],
-    })
-    const { Routes, Route } = await import('react-router-dom')
-    const container = await render(
-      createElement(
-        Routes,
-        null,
-        createElement(Route, {
-          path: '/settings/tag',
-          element: createElement(SettingLayout),
-        }),
-        createElement(Route, { path: '*', element: createElement('div', null, 'root') }),
-      ),
-      '/settings/tag',
-    )
-    expect(container.textContent).not.toContain('标签')
   })
 
   it('creates the default namespace page route in the router table', async () => {

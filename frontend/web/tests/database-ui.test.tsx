@@ -13,6 +13,7 @@ import {
 } from '../src/api/v3/domains/database'
 import { DatabaseConnectionsPage } from '../src/v3/pages/namespace/DatabaseConnectionsPage'
 import { useNamespaceStore } from '../src/v3/namespace/store'
+import { useNamespacePluginsStore } from '../src/v3/namespace/plugins'
 import { LoginGlobalContext } from '../src/utils/useLoginGlobalData/context'
 import useLocalStore from '../src/stores/local'
 
@@ -236,6 +237,7 @@ function setNativeValue(element: HTMLTextAreaElement, value: string) {
 
 beforeEach(() => {
   localStorage.clear()
+  useNamespacePluginsStore.setState({ entries: {} })
   useNamespaceStore.setState({ namespaces: [], currentId: null, loaded: false, loading: false })
   useLocalStore.setState({
     token: 'token',
