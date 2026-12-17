@@ -1,8 +1,14 @@
 import type { DocumentIr, IrBlock } from "@corekg/contracts";
 import { estimateTokens } from "../domain/estimate.js";
 import {
+  CHUNKER_VERSION,
+  HEADING_CHUNKER_VERSION,
   MAX_CHUNK_TOKENS,
+  WINDOW_CHUNKER_VERSION,
+  WINDOW_CHUNK_TOKENS,
+  WINDOW_OVERLAP_TOKENS,
   type ChunkDraft,
+  type ChunkerVersionId,
   type PassageContentType,
   type PassageDraft,
   type RenderableBlock,
@@ -23,8 +29,30 @@ const TEXT_TYPES = new Set([
   "unknown",
 ]);
 
-/** Groups IR blocks into heading sections and chunks each section deterministically. */
+/** Default deterministic chunker: one passage per heading section. */
 export function buildPassages(ir: DocumentIr): PassageDraft[] {
+  return buildSectionPassages(ir, CHUNKER_VERSION, chunksOf);
+}
+
+/** Groups nested subsections under their top-level heading into one passage. */
+export function buildHeadingPassages(ir: DocumentIr): PassageDraft[] {
+  return buildSectionPassages(
+    { ...ir, blocks: groupedBlocksOf(ir.blocks) },
+    HEADING_CHUNKER_VERSION,
+    chunksOf,
+  );
+}
+
+/** Splits each section into fixed-size token windows with deterministic overlap. */
+export function buildWindowPassages(ir: DocumentIr): PassageDraft[] {
+  return buildSectionPassages(ir, WINDOW_CHUNKER_VERSION, windowChunksOf);
+}
+
+function buildSectionPassages(
+  ir: DocumentIr,
+  chunkerVersion: ChunkerVersionId,
+  chunksFor: (blocks: RenderableBlock[]) => ChunkDraft[],
+): PassageDraft[] {
   const passages: PassageDraft[] = [];
   for (const section of sectionsOf(ir.blocks)) {
     const rendered = section.blocks
@@ -33,7 +61,7 @@ export function buildPassages(ir: DocumentIr): PassageDraft[] {
     if (rendered.length === 0) {
       continue;
     }
-    const chunks = chunksOf(rendered);
+    const chunks = chunksFor(rendered);
     if (chunks.length === 0) {
       continue;
     }
@@ -52,10 +80,36 @@ export function buildPassages(ir: DocumentIr): PassageDraft[] {
       pageEnd: Math.max(...pages),
       blockRefs: unique(rendered.map((block) => block.id)),
       firstBbox: first.bbox,
+      chunkerVersion,
       chunks,
     });
   }
   return passages;
+}
+
+/** Rewrites nested headings as inline heading blocks so only top-level headings start sections. */
+function groupedBlocksOf(blocks: IrBlock[]): IrBlock[] {
+  let topLevel: number | undefined;
+  for (const block of blocks) {
+    if (block.type === "heading") {
+      const level = block.level ?? 1;
+      topLevel = topLevel === undefined ? level : Math.min(topLevel, level);
+    }
+  }
+  const rootLevel = topLevel ?? 1;
+  const grouped: IrBlock[] = [];
+  for (const block of blocks) {
+    if (
+      block.type === "heading" &&
+      (block.level ?? 1) > rootLevel &&
+      block.text.trim() !== ""
+    ) {
+      grouped.push({ ...block, type: "paragraph", text: block.text.trim() });
+      continue;
+    }
+    grouped.push(block);
+  }
+  return grouped;
 }
 
 function sectionsOf(blocks: IrBlock[]): Section[] {
@@ -181,6 +235,46 @@ function chunksOf(blocks: RenderableBlock[]): ChunkDraft[] {
     bufferTokens += tokens;
   }
   flush();
+  return chunks;
+}
+
+function windowChunksOf(blocks: RenderableBlock[]): ChunkDraft[] {
+  const body = blocks.map((block) => block.text).join("\n");
+  const chars = Array.from(body);
+  const spans: Array<{ id: string; start: number; end: number }> = [];
+  let cursor = 0;
+  for (const [index, block] of blocks.entries()) {
+    const start = cursor;
+    cursor += Array.from(block.text).length;
+    spans.push({ id: block.id, start, end: cursor });
+    if (index < blocks.length - 1) {
+      cursor += 1;
+    }
+  }
+
+  const maxChars = WINDOW_CHUNK_TOKENS * 2;
+  const overlapChars = Math.min(WINDOW_OVERLAP_TOKENS * 2, maxChars - 1);
+  const chunks: ChunkDraft[] = [];
+  let start = 0;
+  while (start < chars.length) {
+    const end = Math.min(chars.length, start + maxChars);
+    const content = chars.slice(start, end).join("").trim();
+    if (content !== "") {
+      const refs = spans
+        .filter((span) => span.start < end && span.end > start)
+        .map((span) => span.id);
+      chunks.push({
+        sequence: chunks.length,
+        content,
+        tokenCount: estimateTokens(content),
+        blockRefs: unique(refs),
+      });
+    }
+    if (end >= chars.length) {
+      break;
+    }
+    start = end - overlapChars;
+  }
   return chunks;
 }
 

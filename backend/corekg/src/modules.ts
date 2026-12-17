@@ -20,6 +20,7 @@ import {
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
 import {
+  chunkerStrategyManifests,
   createPassageList,
   createPassageModule,
   passageIndexManifest,
@@ -86,6 +87,7 @@ const pipelineCatalog = createPluginCatalog([
   processingWorkflowManifest,
   parserRouterManifest,
   passageIndexManifest,
+  ...chunkerStrategyManifests,
   passagePublishManifest,
   ...sourceManifests,
   ...documentManifests,

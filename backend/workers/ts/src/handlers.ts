@@ -44,6 +44,7 @@ import {
 import {
   INDEX_JOB_TYPE,
   REEMBED_JOB_TYPE,
+  chunkerStrategyManifests,
   createIndexJobHandler,
   createPassageIndexHandler,
   createPassagePublishHandler,
@@ -96,6 +97,7 @@ export function createWorkerComponents(
     processingWorkflowManifest,
     parserRouterManifest,
     passageIndexManifest,
+    ...chunkerStrategyManifests,
     passagePublishManifest,
     ...sourceManifests,
     ...documentManifests,

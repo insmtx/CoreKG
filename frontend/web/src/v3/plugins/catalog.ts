@@ -18,6 +18,9 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.sourceDatabase'
   | 'v3.namespace.pluginNames.parserRouter'
   | 'v3.namespace.pluginNames.passageIndex'
+  | 'v3.namespace.pluginNames.chunkerV1'
+  | 'v3.namespace.pluginNames.chunkerHeadingV1'
+  | 'v3.namespace.pluginNames.chunkerWindowV1'
   | 'v3.namespace.pluginNames.passagePublish'
   | 'v3.namespace.pluginNames.processingWorkflow'
   | 'v3.namespace.pluginNames.documentTags'
@@ -35,6 +38,9 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.sourceDatabase'
   | 'v3.namespace.pluginDescriptions.parserRouter'
   | 'v3.namespace.pluginDescriptions.passageIndex'
+  | 'v3.namespace.pluginDescriptions.chunkerV1'
+  | 'v3.namespace.pluginDescriptions.chunkerHeadingV1'
+  | 'v3.namespace.pluginDescriptions.chunkerWindowV1'
   | 'v3.namespace.pluginDescriptions.passagePublish'
   | 'v3.namespace.pluginDescriptions.processingWorkflow'
   | 'v3.namespace.pluginDescriptions.documentTags'
@@ -125,6 +131,24 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.passageIndex`,
   },
   {
+    key: 'chunker.v1',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.chunkerV1`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV1`,
+  },
+  {
+    key: 'chunker.heading-v1',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.chunkerHeadingV1`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerHeadingV1`,
+  },
+  {
+    key: 'chunker.window-v1',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.chunkerWindowV1`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerWindowV1`,
+  },
+  {
     key: 'passage.publish',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.passagePublish`,
@@ -190,7 +214,15 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
   {
     id: 'processing',
     titleKey: `${PREFIX}.pluginGroups.processing`,
-    keys: ['parser-router', 'passage.index', 'passage.publish', 'processing.workflow'],
+    keys: [
+      'parser-router',
+      'passage.index',
+      'chunker.v1',
+      'chunker.heading-v1',
+      'chunker.window-v1',
+      'passage.publish',
+      'processing.workflow',
+    ],
   },
   {
     id: 'knowledge',

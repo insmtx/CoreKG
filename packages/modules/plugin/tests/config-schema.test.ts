@@ -26,14 +26,18 @@ describe("schemaOf", () => {
   it("keeps defaults and integer bounds for passage.index", () => {
     const schema = schemaOf(
       z.strictObject({
-        chunkerVersion: z.string().min(1).default("v1"),
+        chunkerVersion: z.enum(["v1", "heading-v1", "window-v1"]).default("v1"),
         modelProfileId: z.number().int().positive().optional(),
       }),
     );
     expect(schema).toEqual({
       type: "object",
       properties: {
-        chunkerVersion: { type: "string", minLength: 1, default: "v1" },
+        chunkerVersion: {
+          type: "string",
+          enum: ["v1", "heading-v1", "window-v1"],
+          default: "v1",
+        },
         modelProfileId: { type: "integer", exclusiveMinimum: 0, maximum: 9007199254740991 },
       },
       required: ["chunkerVersion"],

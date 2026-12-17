@@ -1,11 +1,16 @@
-import { PostgresJobQueue, type Db, type JobQueue } from "@corekg/framework";
+import { AppError, PostgresJobQueue, type Db, type JobQueue } from "@corekg/framework";
+import { CHUNKER_VERSION } from "../domain/passage.js";
+import { resolveChunkerStrategy } from "./chunker-strategy.js";
 
 export const INDEX_QUEUE = "index";
 export const INDEX_JOB_TYPE = "document.index";
 export const REEMBED_JOB_TYPE = "index.reembed";
 
 export interface PassageIndexEnqueuer {
-  submit(versionId: number): Promise<{ created: boolean }>;
+  submit(
+    versionId: number,
+    options?: { chunkerVersion?: string },
+  ): Promise<{ created: boolean }>;
   submitReembed(input: { orgId: number; profileId: number }): Promise<{ created: boolean }>;
 }
 
@@ -17,12 +22,19 @@ export function createPassageIndexEnqueuer(
   const jobs = options.jobs ?? new PostgresJobQueue(db);
   const now = options.now ?? (() => new Date());
   return {
-    async submit(versionId) {
+    async submit(versionId, options = {}) {
+      const chunkerVersion = options.chunkerVersion ?? CHUNKER_VERSION;
+      if (resolveChunkerStrategy(chunkerVersion) === undefined) {
+        throw new AppError("invalid_argument", 400, "chunker_version_invalid");
+      }
       const result = await jobs.submit({
         queue: INDEX_QUEUE,
         jobType: INDEX_JOB_TYPE,
-        idempotencyKey: `index:${versionId}:v1`,
-        payload: { versionId },
+        idempotencyKey: `index:${versionId}:${chunkerVersion}`,
+        payload:
+          chunkerVersion === CHUNKER_VERSION
+            ? { versionId }
+            : { versionId, chunkerVersion },
         maxAttempts: 5,
       });
       return { created: result.created };

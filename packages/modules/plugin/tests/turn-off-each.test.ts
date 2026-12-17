@@ -15,7 +15,11 @@ import {
 // backends build (corekg pipelineCatalog + workers semantic + insgraph semantic).
 import { parserRouterManifest } from "@corekg/processing";
 import { processingWorkflowManifest } from "@corekg/pipeline";
-import { passageIndexManifest, passagePublishManifest } from "@corekg/passage";
+import {
+  chunkerStrategyManifests,
+  passageIndexManifest,
+  passagePublishManifest,
+} from "@corekg/passage";
 import { sourceManifests } from "@corekg/source";
 import { documentManifests } from "@corekg/document";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
@@ -33,6 +37,7 @@ const builtInManifests: PluginManifest[] = [
   processingWorkflowManifest,
   parserRouterManifest,
   passageIndexManifest,
+  ...chunkerStrategyManifests,
   passagePublishManifest,
   ...sourceManifests,
   ...documentManifests,
@@ -45,6 +50,9 @@ const expectedKeys = [
   "processing.workflow",
   "parser-router",
   "passage.index",
+  "chunker.v1",
+  "chunker.heading-v1",
+  "chunker.window-v1",
   "passage.publish",
   "source.file",
   "source.manual",

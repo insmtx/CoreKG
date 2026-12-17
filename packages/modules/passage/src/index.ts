@@ -1,16 +1,35 @@
 export {
   CHUNKER_VERSION,
+  CHUNKER_VERSION_IDS,
   EMBED_DIMENSIONS,
+  HEADING_CHUNKER_VERSION,
   MAX_CHUNK_TOKENS,
+  WINDOW_CHUNKER_VERSION,
+  WINDOW_CHUNK_TOKENS,
+  WINDOW_OVERLAP_TOKENS,
 } from "./domain/passage.js";
 export type {
   ChunkDraft,
+  ChunkerVersionId,
   PassageContentType,
   PassageDraft,
   RenderableBlock,
 } from "./domain/passage.js";
 export { estimateTokens } from "./domain/estimate.js";
-export { buildPassages } from "./application/chunker.js";
+export {
+  buildHeadingPassages,
+  buildPassages,
+  buildWindowPassages,
+} from "./application/chunker.js";
+export {
+  CHUNKER_PLUGIN_VERSION,
+  chunkPassages,
+  chunkerStrategies,
+  chunkerStrategyConfigSchema,
+  chunkerStrategyManifests,
+  resolveChunkerStrategy,
+} from "./application/chunker-strategy.js";
+export type { ChunkerStrategy } from "./application/chunker-strategy.js";
 export { PassageService } from "./application/passage-service.js";
 export {
   INDEX_JOB_TYPE,

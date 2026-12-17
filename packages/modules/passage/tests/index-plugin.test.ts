@@ -86,6 +86,18 @@ describe("passage.index plugin", () => {
       passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v1", modelProfileId: 3 })
         .success,
     ).toBe(true);
+    expect(
+      passageIndexManifest.configSchema.safeParse({ chunkerVersion: "heading-v1" }).success,
+    ).toBe(true);
+    expect(
+      passageIndexManifest.configSchema.safeParse({ chunkerVersion: "window-v1" }).success,
+    ).toBe(true);
+    expect(passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v2" }).success).toBe(
+      false,
+    );
+    expect(
+      (passageIndexManifest.configSchema.parse({}) as { chunkerVersion: string }).chunkerVersion,
+    ).toBe("v1");
   });
 
   it("submits an index job carrying pipeline metadata", async () => {
@@ -107,6 +119,30 @@ describe("passage.index plugin", () => {
         orgId: 1,
         namespaceId: 2,
         payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2 },
+      }),
+    ]);
+  });
+
+  it("forwards a non-default chunker strategy in the index job", async () => {
+    const submitted: unknown[] = [];
+    const handler = createPassageIndexHandler({
+      jobs: {
+        submit: async (input: unknown) => {
+          submitted.push(input);
+          return { created: true, job: {} };
+        },
+      } as never,
+    });
+    await handler.handle({ ...step, config: { chunkerVersion: "heading-v1" } });
+    expect(submitted).toEqual([
+      expect.objectContaining({
+        payload: {
+          versionId: 42,
+          chunkerVersion: "heading-v1",
+          runId: "7",
+          stepId: "12",
+          stepNo: 2,
+        },
       }),
     ]);
   });
@@ -144,6 +180,34 @@ describe("passage.index plugin", () => {
       step_no: 2,
       plugin: "passage.index",
     });
+  });
+
+  it("forwards a job chunker strategy to buildVersion", async () => {
+    const calls: unknown[] = [];
+    const handler = createIndexJobHandler({
+      db: fakeDb,
+      outbox: { append: async () => {} },
+      service: {
+        buildVersion: async (input) => {
+          calls.push(input);
+          return {
+            passageCount: 1,
+            chunkCount: 1,
+            embeddedCount: 0,
+            failedCount: 0,
+            profileId: null,
+          };
+        },
+      },
+    });
+    await handler(
+      jobOf({
+        payload: { versionId: 42, chunkerVersion: "window-v1", runId: "7", stepId: "12", stepNo: 2 },
+      }),
+    );
+    expect(calls).toEqual([
+      { versionId: 42, actorId: 0, publish: false, chunkerVersion: "window-v1" },
+    ]);
   });
 
   it("emits step.failed only on the final attempt", async () => {

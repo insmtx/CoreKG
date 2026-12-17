@@ -3,6 +3,7 @@ import { AppError, type AppServer } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { PassageIndexEnqueuer } from "../application/index-enqueuer.js";
 import type { PassageService } from "../application/passage-service.js";
+import { resolveChunkerStrategy } from "../application/chunker-strategy.js";
 
 export interface IndexRouteDeps {
   service: PassageService;
@@ -34,7 +35,21 @@ export function registerIndexRoutes(app: AppServer, deps: IndexRouteDeps): void 
       if (!Number.isInteger(actorId) || actorId < 0) {
         throw new AppError("invalid_argument", 400, "actor_id_invalid");
       }
-      return deps.service.buildVersion({ versionId: parsed, actorId });
+      const rawChunkerVersion = body.chunker_version ?? body.chunkerVersion;
+      if (
+        rawChunkerVersion !== undefined &&
+        (typeof rawChunkerVersion !== "string" ||
+          resolveChunkerStrategy(rawChunkerVersion) === undefined)
+      ) {
+        throw new AppError("invalid_argument", 400, "chunker_version_invalid");
+      }
+      return deps.service.buildVersion({
+        versionId: parsed,
+        actorId,
+        ...(rawChunkerVersion === undefined
+          ? {}
+          : { chunkerVersion: rawChunkerVersion as string }),
+      });
     },
   );
 

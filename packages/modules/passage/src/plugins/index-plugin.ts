@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 import { INDEX_JOB_TYPE, INDEX_QUEUE } from "../application/index-enqueuer.js";
 import type { PassageService } from "../application/passage-service.js";
+import { CHUNKER_VERSION, CHUNKER_VERSION_IDS, type ChunkerVersionId } from "../domain/passage.js";
 
 export const PASSAGE_INDEX_VERSION = "1.0.0";
 
@@ -22,7 +23,7 @@ export const passageIndexManifest: PluginManifest = {
   version: PASSAGE_INDEX_VERSION,
   kinds: ["index"],
   configSchema: z.strictObject({
-    chunkerVersion: z.string().min(1).default("v1"),
+    chunkerVersion: z.enum(CHUNKER_VERSION_IDS).default(CHUNKER_VERSION),
     modelProfileId: z.number().int().positive().optional(),
   }),
   inputs: ["ir_uri"],
@@ -43,6 +44,9 @@ export function createPassageIndexHandler(deps: PassageIndexHandlerDeps): Plugin
         throw new Error("document_version_id_required");
       }
       const namespaceId = step.namespaceId;
+      const config = passageIndexManifest.configSchema.parse(step.config ?? {}) as {
+        chunkerVersion: ChunkerVersionId;
+      };
       await deps.jobs.submit({
         queue: INDEX_QUEUE,
         jobType: INDEX_JOB_TYPE,
@@ -51,6 +55,9 @@ export function createPassageIndexHandler(deps: PassageIndexHandlerDeps): Plugin
         idempotencyKey: `index:${step.runId}:${step.stepNo}`,
         payload: {
           versionId,
+          ...(config.chunkerVersion === CHUNKER_VERSION
+            ? {}
+            : { chunkerVersion: config.chunkerVersion }),
           runId: step.runId,
           stepId: step.stepId,
           stepNo: step.stepNo,
@@ -75,6 +82,7 @@ export function createIndexJobHandler(deps: IndexJobHandlerDeps): JobHandler {
     const payload = job.payload as {
       versionId?: number;
       actorId?: number;
+      chunkerVersion?: string;
       runId?: string;
       stepId?: string;
       stepNo?: number;
@@ -85,10 +93,17 @@ export function createIndexJobHandler(deps: IndexJobHandlerDeps): JobHandler {
     const meta = metaOf(payload);
     const versionId = payload.versionId as number;
     try {
+      const chunkerVersion =
+        typeof payload.chunkerVersion === "string" && payload.chunkerVersion !== ""
+          ? payload.chunkerVersion
+          : undefined;
       await deps.service.buildVersion({
         versionId,
         actorId: Number.isInteger(payload.actorId) ? (payload.actorId as number) : 0,
         publish: meta === undefined,
+        ...(chunkerVersion === undefined || chunkerVersion === CHUNKER_VERSION
+          ? {}
+          : { chunkerVersion }),
       });
       if (meta !== undefined) {
         await appendEvent(deps, job, meta, "pipeline.step.completed", now, {
