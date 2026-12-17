@@ -339,6 +339,29 @@ describe("sync config resolver", () => {
     });
   });
 
+  it("preserves table sync options for connection-backed sources", async () => {
+    const source = baseSource({
+      config: { connection_id: "conn1", batch_size: 20, sync_mode: "table" },
+    });
+    let seen: unknown;
+    const sync = syncService(
+      source,
+      async (input) => {
+        seen = input.config;
+        return { items: [], nextCursor: null, exhausted: true };
+      },
+      (item) => effectiveSourceConfig(item, resolver),
+    );
+    await sync.run(record.id);
+    expect(seen).toEqual({
+      dsn_ref: "SOURCE_LIVE",
+      schema: "public",
+      tables: [{ name: "orders", primary_key: "id", columns: ["id", "amount"] }],
+      batch_size: 20,
+      sync_mode: "table",
+    });
+  });
+
   it("fails the record when the connection is unavailable", async () => {
     const source = baseSource({ config: { connection_id: "ghost" } });
     const finished: SyncRecord[] = [];

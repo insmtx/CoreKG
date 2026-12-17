@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { isAbsolute, basename } from "node:path";
+import { AppError } from "@corekg/framework";
 import { closeMysqlPools, mysqlPoolOf } from "./database-mysql.js";
 import {
   describeDatabaseColumns,
@@ -22,6 +24,12 @@ import type {
 } from "./database-types.js";
 import { readSecret } from "./http.js";
 import {
+  MAX_TABLE_SYNC_BYTES,
+  MAX_TABLE_SYNC_ROWS,
+  renderTableDocument,
+  type TableDocumentColumn,
+} from "./database-table-document.js";
+import {
   INVALID_CONFIG,
   configObject,
   requiredString,
@@ -41,12 +49,15 @@ export interface DatabaseTableConfig {
   where: string | undefined;
 }
 
+export type DatabaseSyncMode = "rows" | "table";
+
 export interface DatabaseConfig {
   dsnRef: string;
   driver: DatabaseDriver;
   schema: string;
   tables: DatabaseTableConfig[];
   batchSize: number;
+  syncMode: DatabaseSyncMode;
 }
 
 export interface TableCursor {
@@ -59,6 +70,7 @@ export interface DatabaseSourceSpec {
   schema: string;
   tables: DatabaseTableConfig[];
   batchSize: number;
+  syncMode: DatabaseSyncMode;
 }
 
 export interface DatabaseConfigShapeOptions {
@@ -78,7 +90,8 @@ export function validateDatabaseConfigShape(
   const schema = identifierOf(requiredString(value, "schema"), "schema");
   const tables = tablesOf(value.tables, opts.allowEmptyTables === true);
   const batchSize = value.batch_size === undefined ? 200 : batchSizeOf(value.batch_size);
-  return { dsnRef, schema, tables, batchSize };
+  const syncMode = syncModeOf(value);
+  return { dsnRef, schema, tables, batchSize, syncMode };
 }
 
 export function databaseConfigOf(
@@ -168,6 +181,17 @@ function rejectUnsafeFragment(fragment: string): void {
   }
 }
 
+function syncModeOf(value: Record<string, unknown>): DatabaseSyncMode {
+  const raw = value.sync_mode ?? value.mode ?? (value.table_sync === true ? "table" : undefined);
+  if (raw === undefined) {
+    return "rows";
+  }
+  if (raw !== "rows" && raw !== "table") {
+    throw INVALID_CONFIG("sync_mode_must_be_rows_or_table");
+  }
+  return raw;
+}
+
 function batchSizeOf(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > MAX_BATCH) {
     throw INVALID_CONFIG("batch_size_must_be_1_to_1000");
@@ -223,12 +247,16 @@ export function createDatabaseConnector(): DatabaseConnector {
     },
     async list(input) {
       const config = databaseConfigOf(input.config);
+      if (config.syncMode === "table") {
+        return listTableDocuments(config, input.cursor, input.limit);
+      }
       const cursor = cursorOf(input.cursor, config.tables.length);
       const table = config.tables[cursor.table];
       if (table === undefined) {
         return { items: [], nextCursor: null, exhausted: true };
       }
-      const rows = await selectRows(config, table, cursor.after, config.batchSize);
+      const page = await selectRows(config, table, cursor.after, config.batchSize);
+      const rows = page.rows;
       const items: SourceItem[] = rows.map((values) => {
         const record: Record<string, string> = {};
         table.columns.forEach((column, index) => {
@@ -244,7 +272,8 @@ export function createDatabaseConnector(): DatabaseConnector {
         };
       });
       const lastKey = rows.at(-1) === undefined ? null : lastKeyOf(table, rows.at(-1)!);
-      const finishedTable = rows.length < config.batchSize || lastKey === null;
+      const finishedTable =
+        (!page.truncated && rows.length < config.batchSize) || lastKey === null;
       const nextTable = cursor.table + 1;
       const nextCursor: TableCursor | null = finishedTable
         ? nextTable >= config.tables.length
@@ -260,6 +289,7 @@ export function createDatabaseConnector(): DatabaseConnector {
       return {
         bytes: Buffer.from(item.content, "utf8"),
         mime: item.mimeType ?? "application/json",
+        ...(item.revision === undefined ? {} : { revision: item.revision }),
       };
     },
     listTables(config: unknown) {
@@ -345,6 +375,111 @@ export function truncateRows(
 
 export const databaseSourceConnector: DatabaseConnector = createDatabaseConnector();
 
+interface TableDocumentCursor {
+  table_index: number;
+}
+
+function tableCursorOf(cursor: unknown): TableDocumentCursor {
+  if (typeof cursor === "object" && cursor !== null) {
+    const index = (cursor as { table_index?: unknown }).table_index;
+    if (typeof index === "number" && Number.isInteger(index) && index >= 0) {
+      return { table_index: index };
+    }
+  }
+  return { table_index: 0 };
+}
+
+/** One page per table: schema metadata plus bounded keyset-fetched rows. */
+async function listTableDocuments(
+  config: DatabaseConfig,
+  cursor: unknown,
+  limit: number,
+): Promise<{
+  items: SourceItem[];
+  nextCursor: unknown;
+  exhausted: boolean;
+}> {
+  const start = tableCursorOf(cursor).table_index;
+  const maxItems = Math.max(1, Math.trunc(limit));
+  const target = engineTargetOf(config);
+  const items: SourceItem[] = [];
+  let index = start;
+  while (index < config.tables.length && items.length < maxItems) {
+    const table = config.tables[index]!;
+    index += 1;
+    let metadata: DatabaseColumnInfo[];
+    try {
+      metadata = await describeDatabaseColumns(target, table.name);
+    } catch (error) {
+      // A dropped or renamed table disappears from the next sync; full-sync
+      // cleanup then soft-deletes its document.
+      if (error instanceof AppError && error.code === "table_not_allowed") {
+        continue;
+      }
+      throw error;
+    }
+    const rows = await fetchTableRows(config, table);
+    const columns: TableDocumentColumn[] = table.columns.map((name) => {
+      const info = metadata.find((column) => column.name === name);
+      return {
+        name,
+        dataType: info?.dataType ?? "",
+        nullable: info?.nullable ?? true,
+        primaryKey: name === table.primaryKey || info?.primaryKey === true,
+      };
+    });
+    const content = renderTableDocument({
+      table: table.name,
+      columns,
+      rows: rows.rows,
+      truncated: rows.truncated,
+    });
+    items.push({
+      externalId: `table:${table.name}`,
+      title: table.name,
+      mimeType: "text/markdown",
+      revision: createHash("sha256").update(content).digest("hex"),
+      content,
+    });
+  }
+  const nextCursor =
+    index >= config.tables.length ? null : ({ table_index: index } satisfies TableDocumentCursor);
+  return { items, nextCursor, exhausted: nextCursor === null };
+}
+
+async function fetchTableRows(
+  config: DatabaseConfig,
+  table: DatabaseTableConfig,
+): Promise<{ rows: string[][]; truncated: boolean }> {
+  const rows: string[][] = [];
+  let bytes = 0;
+  let after: unknown = null;
+  while (true) {
+    const batch = await selectRows(config, table, after, config.batchSize);
+    for (const raw of batch.rows) {
+      if (rows.length >= MAX_TABLE_SYNC_ROWS) {
+        return { rows, truncated: true };
+      }
+      const cells = table.columns.map((_, columnIndex) => cellText(raw[columnIndex]));
+      const size = Buffer.byteLength(JSON.stringify(cells));
+      if (bytes + size > MAX_TABLE_SYNC_BYTES) {
+        return { rows, truncated: true };
+      }
+      bytes += size;
+      rows.push(cells);
+    }
+    if (!batch.truncated && batch.rows.length < config.batchSize) {
+      return { rows, truncated: false };
+    }
+    const last =
+      batch.rows.length === 0 ? null : lastKeyOf(table, batch.rows.at(-1)!);
+    if (last === null || last === undefined || last === after) {
+      return { rows, truncated: true };
+    }
+    after = last;
+  }
+}
+
 function cursorOf(cursor: unknown, tableCount: number): TableCursor {
   if (typeof cursor === "object" && cursor !== null) {
     const value = cursor as { table?: unknown; after?: unknown };
@@ -387,7 +522,7 @@ async function selectRows(
   after: unknown,
   limit: number,
   offset?: number,
-): Promise<unknown[][]> {
+): Promise<{ rows: unknown[][]; truncated: boolean }> {
   const dsn = readSecret(config.dsnRef);
   const columns = table.columns.map((column) => quoteOf(config.driver, column)).join(", ");
   const conditions: string[] = [];
@@ -419,7 +554,7 @@ async function selectRows(
       },
       { sql: text, params: values },
     );
-    return result.rows;
+    return { rows: result.rows, truncated: result.truncated };
   }
 
   if (config.driver === "postgres") {
@@ -429,7 +564,7 @@ async function selectRows(
       await client.query("set local statement_timeout = 30000");
       const result = await client.query({ text, values, rowMode: "array" });
       await client.query("commit");
-      return result.rows as unknown[][];
+      return { rows: result.rows as unknown[][], truncated: false };
     } catch (error) {
       await client.query("rollback").catch(() => undefined);
       throw error;
@@ -445,7 +580,7 @@ async function selectRows(
     await connection.query("start transaction read only");
     const [rows] = await connection.query({ sql: text, values, rowsAsArray: true });
     await connection.commit();
-    return rows as unknown[][];
+    return { rows: rows as unknown[][], truncated: false };
   } catch (error) {
     try {
       await connection.rollback();

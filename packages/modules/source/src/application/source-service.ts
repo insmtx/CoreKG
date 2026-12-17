@@ -71,6 +71,9 @@ export async function effectiveSourceConfig(
     schema: resolved.schema,
     tables: toTableRows(resolved.tables),
     ...(entry.batch_size === undefined ? {} : { batch_size: entry.batch_size }),
+    ...(entry.sync_mode === undefined ? {} : { sync_mode: entry.sync_mode }),
+    ...(entry.mode === undefined ? {} : { mode: entry.mode }),
+    ...(entry.table_sync === undefined ? {} : { table_sync: entry.table_sync }),
   };
 }
 
