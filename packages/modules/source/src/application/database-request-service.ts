@@ -191,6 +191,19 @@ export class DatabaseRequestService {
     });
   }
 
+  async namespaceOfApiKeyRequest(
+    orgId: number,
+    apiKeyId: number,
+    requestPublicId: string,
+  ): Promise<number | undefined> {
+    const request = await this.deps.repository.findForApiKey(
+      orgId,
+      apiKeyId,
+      requestPublicId,
+    );
+    return request?.namespaceId;
+  }
+
   async list(
     orgId: number,
     namespaceId: number,

@@ -16,6 +16,7 @@ import { DatabaseHistoryService } from "./application/database-history-service.j
 import type { NamespaceAccess } from "./application/namespace-access.js";
 import { DatabaseRequestGrantEffects } from "./application/database-request-effects.js";
 import { DatabaseRequestService } from "./application/database-request-service.js";
+import { DatabaseAgentService } from "./application/database-agent-service.js";
 import type { DocumentIngestPort, SourceConnector, SyncJobQueue } from "./application/ports.js";
 import { SyncService } from "./application/sync-service.js";
 import { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-connection.repository.js";
@@ -26,6 +27,7 @@ import { PostgresDatabaseRequestRepository } from "./infrastructure/postgres-dat
 import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 import { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
 import { registerDatabaseRoutes } from "./interfaces/database.routes.js";
+import { registerDatabaseAgentRoutes } from "./interfaces/database-agent.routes.js";
 import {
   registerSourceRoutes,
   type AuthorizerLike,
@@ -154,6 +156,30 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
           authorizer,
           gate,
         });
+        if (
+          grants !== undefined &&
+          execution !== undefined &&
+          requests !== undefined &&
+          deps.namespaceAccess !== undefined
+        ) {
+          const namespaceAccess = resolve(deps.namespaceAccess, context.db);
+          const agent = new DatabaseAgentService({
+            connections,
+            grants,
+            execution,
+            requests,
+            namespaceAccess,
+            namespacePublicIds: (orgId, namespaceIds) => spaces.publicIds(orgId, namespaceIds),
+          });
+          registerDatabaseAgentRoutes(app, {
+            agent,
+            authenticator,
+            spaces,
+            authorizer,
+            namespaceAccess,
+            gate,
+          });
+        }
       }
     },
   };

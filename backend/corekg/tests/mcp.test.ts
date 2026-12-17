@@ -72,12 +72,12 @@ describe("MCP streamable HTTP server", () => {
     await app.close();
   });
 
-  it("lists 26 tools and marks writes", async () => {
+  it("lists 32 tools and marks writes", async () => {
     const app = makeApp(async () => new Response("{}"));
     const { body } = await rpc(app, "tools/list", {});
     const result = body.result as { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
 
-    expect(result.tools).toHaveLength(26);
+    expect(result.tools).toHaveLength(32);
     expect(result.tools.find((tool) => tool.name === "search")?.annotations?.readOnlyHint).toBe(true);
     expect(result.tools.find((tool) => tool.name === "create_forest")?.annotations?.readOnlyHint).toBe(
       false,

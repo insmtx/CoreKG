@@ -53,7 +53,7 @@ import {
   createModelGatewayModule,
   type ModelGatewayServices,
 } from "@corekg/model-gateway";
-import { createSourceModule, sourceManifests } from "@corekg/source";
+import { createSourceModule, sourceManifests, type NamespaceAccess } from "@corekg/source";
 import {
   createAuthorizer,
   createPermissionModule,
@@ -63,6 +63,7 @@ import {
   createSpaceAclService,
 } from "@corekg/permission";
 import {
+  createApiKeyDirectory,
   createMemberDirectory,
   createSpaceDirectory,
   createTenancyAuthenticator,
@@ -100,6 +101,40 @@ const pipelineStarter = (db: Db) => {
   return pipelineRuntime.runtime.starter;
 };
 const pipelineOn = pipelineEnabled();
+
+function namespaceAccessFor(db: Db): NamespaceAccess {
+  const permission = createPermissionService(db);
+  const authorizer = createAuthorizer(permission);
+  return {
+    requireRead: (principal, namespaceId) =>
+      authorizer.require({
+        principal,
+        action: "read",
+        resourceType: "space",
+        resourceId: namespaceId,
+        namespaceId,
+      }),
+    async listReadableNamespaceIds(principal) {
+      if (principal.kind === "api_key") {
+        if (principal.apiKeyId === undefined) {
+          return [];
+        }
+        return permission.readableNamespaceIds({
+          orgId: principal.orgId,
+          subjectType: "api_key",
+          subjectId: principal.apiKeyId,
+          action: "read",
+        });
+      }
+      return permission.readableNamespaceIds({
+        orgId: principal.orgId,
+        subjectType: "user",
+        subjectId: principal.userId,
+        action: "read",
+      });
+    },
+  };
+}
 
 export const modules: readonly ModuleDefinition[] = [
   createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
@@ -149,6 +184,8 @@ export const modules: readonly ModuleDefinition[] = [
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    apiKeyDirectory: (db) => createApiKeyDirectory(db),
+    namespaceAccess: (db) => namespaceAccessFor(db),
   }),
   createPipelineModule({
     catalog: pipelineCatalog,

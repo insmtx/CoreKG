@@ -103,7 +103,7 @@ describe("M7 access surface", () => {
       payload: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
     });
     const tools = (listed.json().result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(26);
+    expect(tools).toHaveLength(32);
     expect(tools.map((tool) => tool.name)).toContain("search");
 
     const called = await app.app.inject({

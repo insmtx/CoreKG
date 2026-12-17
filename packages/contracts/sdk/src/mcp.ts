@@ -571,6 +571,144 @@ export function createMcpTools(): McpToolDefinition[] {
       handler: (client, input) =>
         getEvidence(client, requiredString(objectOf(input), "public_id")),
     },
+
+    // ---- database ----
+    {
+      name: "db_list_connections",
+      description: "List database connections the API key may access.",
+      inputSchema: {
+        type: "object",
+        properties: { namespace_id: id },
+      },
+      readOnly: true,
+      handler: (client, input) =>
+        client.request("corekg", "/database/connections", {
+          method: "GET",
+          query: queryOf(input),
+        }),
+    },
+    {
+      name: "db_describe",
+      description: "List tables or describe a table on an authorized database connection.",
+      inputSchema: {
+        type: "object",
+        required: ["connection"],
+        properties: {
+          connection: id,
+          table: { type: "string" },
+          schema: { type: "string" },
+          search: { type: "string" },
+          offset: { type: "integer", minimum: 0 },
+        },
+      },
+      readOnly: true,
+      handler: (client, input) => {
+        const body = objectOf(input);
+        return client.request("corekg", "/database/describe", {
+          method: "POST",
+          body: {
+            connection: requiredString(body, "connection"),
+            ...(typeof body.table === "string" ? { table: body.table } : {}),
+            ...(typeof body.schema === "string" ? { schema: body.schema } : {}),
+            ...(typeof body.search === "string" ? { search: body.search } : {}),
+            ...(typeof body.offset === "number" ? { offset: body.offset } : {}),
+          },
+        });
+      },
+    },
+    {
+      name: "db_query",
+      description: "Run one read-only SQL query on an authorized database connection.",
+      inputSchema: {
+        type: "object",
+        required: ["connection", "sql"],
+        properties: {
+          connection: id,
+          sql: { type: "string" },
+          params: { type: "array", items: {} },
+        },
+      },
+      readOnly: true,
+      handler: (client, input) => {
+        const body = objectOf(input);
+        return client.request("corekg", "/database/query", {
+          method: "POST",
+          body: {
+            connection: requiredString(body, "connection"),
+            sql: requiredString(body, "sql"),
+            ...(Array.isArray(body.params) ? { params: body.params } : {}),
+          },
+        });
+      },
+    },
+    {
+      name: "db_execute",
+      description: "Execute a write statement on an authorized database connection.",
+      inputSchema: {
+        type: "object",
+        required: ["connection", "sql"],
+        properties: {
+          connection: id,
+          sql: { type: "string" },
+          params: { type: "array", items: {} },
+        },
+      },
+      readOnly: false,
+      handler: (client, input) => {
+        const body = objectOf(input);
+        return client.request("corekg", "/database/execute", {
+          method: "POST",
+          body: {
+            connection: requiredString(body, "connection"),
+            sql: requiredString(body, "sql"),
+            ...(Array.isArray(body.params) ? { params: body.params } : {}),
+          },
+        });
+      },
+    },
+    {
+      name: "db_request_access",
+      description: "Request database access or a one-time read-only query.",
+      inputSchema: {
+        type: "object",
+        required: ["namespace_id", "reason"],
+        properties: {
+          namespace_id: id,
+          reason: { type: "string" },
+          sql: { type: "string" },
+          params: { type: "array", items: {} },
+        },
+      },
+      readOnly: true,
+      handler: (client, input) => {
+        const body = objectOf(input);
+        return client.request("corekg", "/database/access-requests", {
+          method: "POST",
+          body: {
+            namespace_id: requiredString(body, "namespace_id"),
+            reason: requiredString(body, "reason"),
+            ...(typeof body.sql === "string" ? { sql: body.sql } : {}),
+            ...(Array.isArray(body.params) ? { params: body.params } : {}),
+          },
+        });
+      },
+    },
+    {
+      name: "db_request_status",
+      description: "Check a database access request or collect its one-time answer.",
+      inputSchema: {
+        type: "object",
+        required: ["request"],
+        properties: { request: id },
+      },
+      readOnly: true,
+      handler: (client, input) =>
+        client.request(
+          "corekg",
+          `/database/access-requests/${encodeURIComponent(requiredString(objectOf(input), "request"))}`,
+          { method: "GET" },
+        ),
+    },
   ];
 }
 

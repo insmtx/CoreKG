@@ -11,6 +11,7 @@ export { DatabaseGrantService } from "./application/database-grant-service.js";
 export { DatabaseHistoryService } from "./application/database-history-service.js";
 export { DatabaseExecutionService } from "./application/database-execution-service.js";
 export { DatabaseRequestService } from "./application/database-request-service.js";
+export { DatabaseAgentService } from "./application/database-agent-service.js";
 export { DatabaseRequestGrantEffects } from "./application/database-request-effects.js";
 export { databaseConnectorConfig } from "./application/connection-service.js";
 export { asDatabaseConnector } from "./application/connection-ports.js";
@@ -155,3 +156,14 @@ export { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
 export type { DbBrowserRouteDeps } from "./interfaces/db-browser.routes.js";
 export { registerDatabaseRoutes } from "./interfaces/database.routes.js";
 export type { DatabaseRoutesDeps } from "./interfaces/database.routes.js";
+export { registerDatabaseAgentRoutes } from "./interfaces/database-agent.routes.js";
+export type { DatabaseAgentRoutesDeps } from "./interfaces/database-agent.routes.js";
+export type {
+  DatabaseAgentAccessRequestInput,
+  DatabaseAgentConnection,
+  DatabaseAgentDescribeInput,
+  DatabaseAgentDescribeResult,
+  DatabaseAgentQueryResult,
+  DatabaseAgentServiceDeps,
+  DatabaseAgentSqlInput,
+} from "./application/database-agent-service.js";
