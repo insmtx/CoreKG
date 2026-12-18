@@ -52,13 +52,21 @@ const SegmentHighlightBlock = ({
     (segment.chunk_number || segment.sequence || pageIndex + 1) % 2 === 0
   return (
     <div
+      role='button'
+      tabIndex={0}
+      aria-label={`分段 ${segment.sequence ?? segment.chunk_number}`}
       className={cn(
         'absolute transition-all duration-200 cursor-pointer group border',
         isActive &&
-          'bg-[#CC5DE84D] border-[#CC5DE8] z-10 shadow-[0_0_8px_rgba(204,93,232,0.3)]',
-        !isActive && 'hover:bg-[#CC5DE84D] hover:border-[#CC5DE8] z-10',
-        !isActive && isEven && 'bg-[#E1E8FF4D] border-[#E1E8FF]',
-        !isActive && !isEven && 'bg-[#97DDFF80] border-[#97DDFF]',
+          'bg-[var(--color-primary-bg)] border-[var(--color-primary)] z-10',
+        !isActive &&
+          'hover:bg-[var(--color-primary-bg)] hover:border-[var(--color-primary)] z-10',
+        !isActive &&
+          isEven &&
+          'bg-[var(--color-bg-page)] border-[var(--color-border)]',
+        !isActive &&
+          !isEven &&
+          'bg-[var(--color-primary-bg)] border-[var(--color-border)]',
       )}
       style={{
         left: `${(x1 / LOC_BASE.WIDTH) * 100}%`,
@@ -70,8 +78,14 @@ const SegmentHighlightBlock = ({
         e.stopPropagation()
         onChunkClick?.(segment.id)
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onChunkClick?.(segment.id)
+        }
+      }}
     >
-      <div className='hidden group-hover:block absolute -top-5 left-0 text-white text-[10px] px-1 rounded whitespace-nowrap pointer-events-none bg-[#CC5DE8]'>
+      <div className='hidden group-hover:block absolute -top-5 left-0 text-[var(--color-bg-surface)] text-[10px] px-1 rounded whitespace-nowrap pointer-events-none bg-[var(--color-primary)]'>
         分段 {segment.sequence ?? segment.chunk_number}
       </div>
     </div>
@@ -106,7 +120,7 @@ const PageWithLoadingOverlay = ({
           aria-hidden
         >
           <Spin size='default' className='mb-2' />
-          <span className='text-gray-500 text-sm'>
+          <span className='text-[var(--color-text-secondary)] text-sm'>
             第 {pageNumber} 页加载中...
           </span>
         </div>
@@ -519,7 +533,7 @@ const PDFViewer = forwardRef<PDFViewerRef, PDFViewerProps>((props, ref) => {
   )
 
   const LoadingComponent = () => (
-    <div className='absolute inset-0 z-10 flex items-center justify-center bg-white'>
+    <div className='absolute inset-0 z-10 flex items-center justify-center bg-[var(--color-bg-surface)]'>
       <Spin size='large' />
     </div>
   )
@@ -528,8 +542,12 @@ const PDFViewer = forwardRef<PDFViewerRef, PDFViewerProps>((props, ref) => {
     return (
       <div className='h-full flex items-center justify-center'>
         <div className='text-center'>
-          <p className='text-gray-500 mb-2 text-base'>暂无预览文件</p>
-          <p className='text-sm text-gray-400'>请检查文件路径或重新加载</p>
+          <p className='text-[var(--color-text-secondary)] mb-2 text-base'>
+            暂无预览文件
+          </p>
+          <p className='text-sm text-[var(--color-text-tertiary)]'>
+            请检查文件路径或重新加载
+          </p>
         </div>
       </div>
     )
@@ -539,9 +557,11 @@ const PDFViewer = forwardRef<PDFViewerRef, PDFViewerProps>((props, ref) => {
     return (
       <div className='h-full flex items-center justify-center'>
         <div className='text-center'>
-          <p className='text-red-500 mb-2 text-base'>PDF 加载失败</p>
-          <p className='text-sm text-gray-400'>{error}</p>
-          <p className='text-xs text-gray-300 mt-2'>
+          <p className='text-[var(--color-danger)] mb-2 text-base'>
+            PDF 加载失败
+          </p>
+          <p className='text-sm text-[var(--color-text-tertiary)]'>{error}</p>
+          <p className='text-xs text-[var(--color-text-tertiary)] mt-2'>
             请检查文件是否存在或网络连接
           </p>
         </div>
@@ -589,7 +609,7 @@ const PDFViewer = forwardRef<PDFViewerRef, PDFViewerProps>((props, ref) => {
                       pageRefs.current[index] = el
                     }}
                     data-page-index={currentPageNumber}
-                    className='relative mb-4 rounded-md shadow-[0_10px_15px_0_#0000000D] flex items-center justify-center'
+                    className='relative mb-4 rounded-md shadow-md flex items-center justify-center'
                     style={{
                       // 必须设置确定的最小高度和宽度，否则占位符太小会导致 IntersectionObserver 一次性检测到大量页面
                       minHeight: PAGE_ESTIMATE_HEIGHT * scale,
@@ -611,7 +631,7 @@ const PDFViewer = forwardRef<PDFViewerRef, PDFViewerProps>((props, ref) => {
                       </div>
                     ) : (
                       <div
-                        className='flex items-center justify-center bg-gray-50 text-gray-400 text-sm w-full h-full'
+                        className='flex items-center justify-center bg-[var(--color-bg-page)] text-[var(--color-text-tertiary)] text-sm w-full h-full'
                         style={{
                           height: PAGE_ESTIMATE_HEIGHT * scale,
                           width: 595 * scale,
@@ -641,73 +661,79 @@ const PDFViewer = forwardRef<PDFViewerRef, PDFViewerProps>((props, ref) => {
         </div>
 
         {numPages && numPages > 0 && (
-          <div className='absolute bottom-8 left-1/2 -translate-x-1/2 z-50 rounded-xl shadow-lg p-3 flex items-center bg-white/95 backdrop-blur-sm'>
+          <div className='absolute bottom-8 left-1/2 -translate-x-1/2 z-50 rounded-xl shadow-lg p-3 flex items-center bg-[var(--color-bg-surface)] backdrop-blur-sm'>
             {/* 左侧：缩放控制 */}
             <div className='flex items-center space-x-1'>
               <Button
                 type='text'
+                aria-label='缩小'
                 icon={<ReduceIcon />}
                 onClick={zoomOut}
-                className='flex-col items-center pt-1 !w-8 !h-8 hover:bg-gray-100'
+                className='flex-col items-center pt-1 !w-8 !h-8 hover:bg-[var(--color-primary-bg)]'
                 size='small'
               />
               <div className='relative'>
                 <Input
+                  aria-label='缩放比例'
                   value={scaleInput}
                   onChange={(e) => handleScaleInputChange(e.target.value)}
                   onBlur={handleScaleInputBlur}
                   onKeyDown={handleScaleInputKeyDown}
-                  className='!w-[65px] text-center !h-8 !bg-[#F2F2F2] rounded !border-none'
+                  className='!w-[65px] text-center !h-8 !bg-[var(--color-bg-page)] rounded !border-none'
                   suffix='%'
                 />
               </div>
               <Button
                 type='text'
+                aria-label='放大'
                 icon={<MagnifyIcon />}
                 onClick={zoomIn}
-                className='flex-col items-center pt-1 !w-8 !h-8 hover:bg-gray-100'
+                className='flex-col items-center pt-1 !w-8 !h-8 hover:bg-[var(--color-primary-bg)]'
                 size='small'
               />
             </div>
 
             {/* 分隔线 */}
-            <div className='h-6 w-[1px] bg-[#EDEDED] mx-2'></div>
+            <div className='h-6 w-[1px] bg-[var(--color-border)] mx-2'></div>
 
             {/* 中间：分页控制 */}
             <div className='flex items-center space-x-2'>
               <Button
                 type='text'
+                aria-label='上一页'
                 icon={<LeftOutlined />}
                 onClick={handlePrevPage}
                 disabled={pageNumber <= 1}
-                className='!h-7 hover:bg-gray-100'
+                className='!h-7 hover:bg-[var(--color-primary-bg)]'
                 size='small'
               />
               <div className='flex items-center space-x-1 gap-1'>
                 <Input
+                  aria-label='页码'
                   value={pageInput}
                   onChange={(e) => handlePageInputChange(e.target.value)}
                   onBlur={handlePageInputBlur}
                   onKeyDown={handlePageInputKeyDown}
-                  className='!w-[45px] rounded text-center !h-7 !border-[#EDEDED]'
+                  className='!w-[45px] rounded text-center !h-7 !border-[var(--color-border)]'
                 />
-                <span className='text-[#0C1F17]'>/</span>
-                <span className='text-[#0C1F17] min-w-[30px] text-center'>
+                <span className='text-[var(--color-text-primary)]'>/</span>
+                <span className='text-[var(--color-text-primary)] min-w-[30px] text-center'>
                   {numPages || 0}
                 </span>
               </div>
               <Button
                 type='text'
+                aria-label='下一页'
                 icon={<RightOutlined />}
                 onClick={handleNextPage}
                 disabled={pageNumber >= (numPages || 1)}
-                className='!h-7 hover:bg-gray-100'
+                className='!h-7 hover:bg-[var(--color-primary-bg)]'
                 size='small'
               />
             </div>
 
             {/* 分隔线 */}
-            <div className='h-6 w-[1px] bg-[#EDEDED] mx-2'></div>
+            <div className='h-6 w-[1px] bg-[var(--color-border)] mx-2'></div>
 
             {/* 右侧：下载按钮 */}
             <DownLoadBtn id={id} name={name} icon={<DownloadIcon />} />

@@ -27,17 +27,17 @@ export const StyledSvgWrapper = styled.div`
       > .ring {
         fill: none;
         opacity: 0;
-        stroke: #6ac6ff;
+        stroke: var(--color-primary);
       }
       &.selected {
         > .ring {
-          stroke: #fdcc59;
-          opacity: 0.3;
+          stroke: var(--color-primary);
+          opacity: 0.5;
         }
       }
       &:hover {
         > .ring {
-          stroke: #6ac6ff;
+          stroke: var(--color-primary);
           opacity: 0.3;
         }
         > .node-operators {
@@ -51,17 +51,17 @@ export const StyledSvgWrapper = styled.div`
       }
       > .overlay {
         opacity: 0;
-        fill: #6ac6ff;
+        fill: var(--color-primary);
       }
       &.selected {
         > .overlay {
-          fill: #fdcc59;
-          opacity: 0.3;
+          fill: var(--color-primary);
+          opacity: 0.5;
         }
       }
       &:hover {
         > .overlay {
-          fill: #6ac6ff;
+          fill: var(--color-primary);
           opacity: 0.3;
         }
       }
@@ -69,7 +69,7 @@ export const StyledSvgWrapper = styled.div`
     .remove_node {
       .expand_node {
         &:hover {
-          border: 2px #000 solid;
+          border: 2px var(--color-primary) solid;
         }
       }
     }
@@ -85,7 +85,7 @@ export const StyledSvgWrapper = styled.div`
     text {
       line-height: normal;
       &.context-menu-item {
-        fill: black;
+        fill: var(--color-text-primary);
         text-anchor: middle;
         pointer-events: none;
         font-size: 14px;
@@ -94,7 +94,7 @@ export const StyledSvgWrapper = styled.div`
     .context-menu-item {
       cursor: pointer;
       &:hover {
-        fill: #b9b9b9;
+        fill: var(--color-primary-bg);
         font-size: 14px;
       }
     }

@@ -20,17 +20,19 @@
 import { palette as needlePalette } from '@neo4j-ndl/base/lib/tokens/js/tokens'
 import { baseArcTheme } from '../common'
 
-// Currently hard code values for svgs, to be replaced with proper theme colors from NDL
-export const stopIconColor = '#FD766E'
-export const primaryLightColor = '#68BDF4'
+// 界面外壳颜色统一使用 Pimcore 设计令牌；仅保留尚无对应令牌的 NDL 第三方 token。
+export const stopIconColor = 'var(--color-danger)'
+export const primaryLightColor = 'var(--color-primary)'
 
 // These and colors in dark theme from light palette are to be translated to corresponding
 // version in dark palette when available
 const NDLColors = {
   neutral: {
     '70': {
-      opacity50: 'rgb(113, 119, 128, 0.5)',
-      opacity60: 'rgb(113, 119, 128, 0.6)',
+      opacity50:
+        'color-mix(in srgb, var(--color-text-tertiary) 50%, transparent)',
+      opacity60:
+        'color-mix(in srgb, var(--color-text-tertiary) 60%, transparent)',
     },
   },
 }
@@ -39,35 +41,35 @@ export const base = {
   ...baseArcTheme,
   name: 'base',
   // Text colors
-  primaryText: '#333',
-  secondaryText: '#717172',
-  inputText: '#222',
-  headerText: '#333',
-  asideText: '#292C33',
-  link: '#428BCA',
-  linkHover: '#5dade2',
-  topicText: '#428BCA',
-  preText: '#333',
-  promptText: '#c0c2c5',
-  neo4jBlue: '#018BFF',
-  darkBlue: '#0056B3',
+  primaryText: 'var(--color-text-primary)',
+  secondaryText: 'var(--color-text-tertiary)',
+  inputText: 'var(--color-text-primary)',
+  headerText: 'var(--color-text-primary)',
+  asideText: 'var(--color-text-primary)',
+  link: 'var(--color-primary)',
+  linkHover: 'var(--color-primary-hover)',
+  topicText: 'var(--color-primary)',
+  preText: 'var(--color-text-primary)',
+  promptText: 'var(--color-text-tertiary)',
+  neo4jBlue: 'var(--color-primary)',
+  darkBlue: 'var(--color-primary-hover)',
 
   // Design system colors
-  primary: '#018BFF',
-  primary50: '#0070d9',
+  primary: 'var(--color-primary)',
+  primary50: 'var(--color-primary-hover)',
 
   // Backgrounds
-  primaryBackground: '#D2D5DA',
-  secondaryBackground: '#fff',
-  editorBackground: '#fff',
-  drawerBackground: '#30333a',
-  topicBackground: '#f8f8f8',
-  preBackground: '#f5f5f5',
-  alteringTableRowBackground: '#f5f5f5',
-  frameCommandBackground: '#F8F9FB',
-  runnableBackground: '#f5f5f5',
-  teaserCardBackground: '#fff',
-  hoverBackground: '#40444e',
+  primaryBackground: 'var(--color-bg-page)',
+  secondaryBackground: 'var(--color-bg-surface)',
+  editorBackground: 'var(--color-bg-surface)',
+  drawerBackground: 'var(--color-text-primary)',
+  topicBackground: 'var(--color-bg-page)',
+  preBackground: 'var(--color-bg-page)',
+  alteringTableRowBackground: 'var(--color-bg-page)',
+  frameCommandBackground: 'var(--color-bg-page)',
+  runnableBackground: 'var(--color-bg-page)',
+  teaserCardBackground: 'var(--color-bg-surface)',
+  hoverBackground: 'var(--color-text-secondary)',
 
   // Fonts
   primaryFontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
@@ -80,52 +82,53 @@ export const base = {
 
   // Shadows
   standardShadow:
-    '0px 0px 2px rgba(52, 58, 67, 0.1), 0px 1px 2px rgba(52, 58, 67, 0.08), 0px 1px 4px rgba(52, 58, 67, 0.08);',
+    '0px 0px 2px color-mix(in srgb, var(--color-text-primary) 10%, transparent), 0px 1px 2px color-mix(in srgb, var(--color-text-primary) 8%, transparent), 0px 1px 4px color-mix(in srgb, var(--color-text-primary) 8%, transparent)',
 
   // Headers
-  primaryHeaderText: '#fff',
+  primaryHeaderText: 'var(--color-bg-surface)',
 
   // User feedback colors
-  success: '#65B144',
-  error: '#E74C3C',
-  warning: '#ffaf00',
-  auth: '#428BCA',
-  info: '#428BCA',
+  success: 'var(--color-success)',
+  error: 'var(--color-danger)',
+  warning: 'var(--color-warning)',
+  auth: 'var(--color-primary)',
+  info: 'var(--color-primary)',
 
   // Buttons
-  primaryButtonText: '#fff',
-  primaryButtonBackground: '#428BCA',
-  secondaryButtonText: '#888',
-  secondaryButtonBorder: '1px solid #888',
+  primaryButtonText: 'var(--color-bg-surface)',
+  primaryButtonBackground: 'var(--color-primary)',
+  secondaryButtonText: 'var(--color-text-tertiary)',
+  secondaryButtonBorder: '1px solid var(--color-border)',
   secondaryButtonBackground: 'transparent',
-  secondaryButtonTextHover: '#fff',
-  secondaryButtonBorderHover: '1px solid #888',
-  secondaryButtonBackgroundHover: '#888',
-  formButtonBorder: '1px solid #ccc',
-  formButtonBorderHover: '1px solid ##adadad',
-  formButtonBackgroundHover: '#e6e6e6',
-  editModeButtonText: '#ffaf00',
+  secondaryButtonTextHover: 'var(--color-bg-surface)',
+  secondaryButtonBorderHover: '1px solid var(--color-border)',
+  secondaryButtonBackgroundHover: 'var(--color-text-tertiary)',
+  formButtonBorder: '1px solid var(--color-border)',
+  formButtonBorderHover: '1px solid var(--color-primary)',
+  formButtonBackgroundHover: 'var(--color-bg-page)',
+  editModeButtonText: 'var(--color-warning)',
 
   // Borders
   frameBorder: 'none',
-  inFrameBorder: '1px solid #DAE4F0;',
-  topicBorder: '1px solid #dadada',
-  drawerSeparator: '1px solid #424650',
-  monacoEditorBorder: '1px solid #d7e5f1',
+  inFrameBorder: '1px solid var(--color-border)',
+  topicBorder: '1px solid var(--color-border)',
+  drawerSeparator: '1px solid var(--color-border)',
+  monacoEditorBorder: '1px solid var(--color-border)',
 
   // Frame
-  frameSidebarBackground: '#FFF',
-  frameTitlebarText: '#717172',
-  frameControlButtonTextColor: '#485662',
-  frameButtonTextColorLegacy: '#0C1A25',
+  frameSidebarBackground: 'var(--color-bg-surface)',
+  frameTitlebarText: 'var(--color-text-tertiary)',
+  frameControlButtonTextColor: 'var(--color-text-secondary)',
+  frameButtonTextColorLegacy: 'var(--color-text-primary)',
   frameButtonTextColor: needlePalette.light.neutral.text.weaker,
   frameButtonHoverBackground: needlePalette.light.neutral.hover,
   frameButtonActiveBackground: needlePalette.light.neutral.pressed,
-  frameNodePropertiesPanelIconTextColor: '#717172',
-  streamBackgroundColor: 'rgba(215, 229, 241, 0.7)',
-  frameBackground: 'transparent', // '#F9FCFF',
-  accordionContentBackground: 'white',
-  currentEditIconColor: '#6B6B6B',
+  frameNodePropertiesPanelIconTextColor: 'var(--color-text-tertiary)',
+  streamBackgroundColor:
+    'color-mix(in srgb, var(--color-primary-bg) 70%, transparent)',
+  frameBackground: 'transparent',
+  accordionContentBackground: 'var(--color-bg-surface)',
+  currentEditIconColor: 'var(--color-text-tertiary)',
 
   // Info message
   infoBackground: needlePalette.light.primary.bg.weak,
@@ -133,7 +136,7 @@ export const base = {
   infoIconColor: needlePalette.light.primary.icon,
 
   // Code block
-  codeBlockBackground: '#f5f5f5',
+  codeBlockBackground: 'var(--color-bg-page)',
   codeBlockTextColor: needlePalette.light.primary.text,
   codeBlockHoveBackground: needlePalette.light.primary.hover.weak,
 }
@@ -144,67 +147,3 @@ export const light = {
 }
 
 export const dark = light
-// {
-//   ...base,
-//   name: 'dark',
-
-//   primaryText: '#f4f4f4',
-//   secondaryText: '#eee',
-//   headerText: '#f4f4f4',
-//   primaryHeaderText: '#f4f4f4',
-//   link: '#5CA6D9',
-//   linkHover: '#1e70bf',
-//   topicText: '#fff',
-//   preText: '#fff',
-//   asideText: 'rgb(255, 255, 255, 0.87)',
-
-//   // Backgrounds
-//   primaryBackground: '#525865',
-//   secondaryBackground: '#292C33',
-//   editorBackground: '#121212',
-//   drawerBackground: '#30333a',
-//   topicBackground: 'transparent',
-//   preBackground: '#282c32',
-//   alteringTableRowBackground: '#30333a',
-//   frameCommandBackground: '#31333B',
-//   runnableBackground: '#202226',
-//   teaserCardBackground: '#31333B',
-
-//   // Buttons
-//   primaryButtonText: '#fff',
-//   primaryButtonBackground: '#428BCA',
-//   secondaryButtonText: '#f4f4f4',
-//   secondaryButtonBorder: '1px solid #888',
-//   secondaryButtonBackground: 'transparent',
-//   secondaryButtonTextHover: '#f4f4f4',
-//   secondaryButtonBorderHover: '1px solid #888',
-//   secondaryButtonBackgroundHover: '#4D4A57',
-
-//   // Borders
-//   inFrameBorder: '1px solid rgba(255,255,255,0.12)',
-//   monacoEditorBorder: '1px solid #374754',
-
-//   // Frame
-//   frameSidebarBackground: '#121212',
-//   frameTitlebarText: '#717172',
-//   frameControlButtonTextColor: '#D7E5F1',
-//   frameButtonTextColorLegacy: '#FFF',
-//   frameButtonTextColor: needlePalette.light.neutral.bg.default,
-//   frameButtonHoverBackground: NDLColors.neutral['70'].opacity60,
-//   frameButtonActiveBackground: NDLColors.neutral['70'].opacity50,
-//   frameNodePropertiesPanelIconTextColor: '#f4f4f4',
-//   streamBackgroundColor: '#535864',
-//   frameBackground: 'transparent', //'#292C33',
-//   accordionContentBackground: '#31333B',
-//   currentEditIconColor: '#6B6B6B',
-
-//   // Info message
-//   infoBackground: needlePalette.light.neutral.bg.strongest,
-//   infoBorder: `1px solid ${needlePalette.light.neutral.text.weakest}`,
-//   infoIconColor: needlePalette.light.neutral.bg.weak,
-
-//   // Code block
-//   codeBlockBackground: '#717780',
-//   codeBlockTextColor: needlePalette.light.primary.border.weak,
-//   codeBlockHoveBackground: needlePalette.light.neutral.bg.strongest,
-// }

@@ -210,7 +210,7 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
     return (
       <div className='w-full h-full flex flex-col'>
         {/* 视频播放区域 */}
-        <div className='relative flex-1 flex items-center justify-center bg-black'>
+        <div className='relative flex-1 flex items-center justify-center bg-[var(--color-text-primary)]'>
           <video
             ref={videoRef}
             key={`video-${retryCount}`} // 重试时强制重新创建视频元素
@@ -236,7 +236,7 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
             <div className='absolute inset-0 flex items-center justify-center bg-transparent'>
               {/* <PlayCircleOutlined 
                 onClick={togglePlay}
-                className="text-white text-5xl opacity-80 hover:opacity-100 cursor-pointer drop-shadow-lg"
+                className="text-[var(--color-bg-surface)] text-5xl opacity-80 hover:opacity-100 cursor-pointer drop-shadow-lg"
               /> */}
             </div>
           )}
@@ -244,10 +244,11 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
 
         {/* 视频控制栏 */}
         {!error && (
-          <div className='bg-gray-100 p-2 flex items-center space-x-3'>
+          <div className='bg-[var(--color-bg-page)] p-2 flex items-center space-x-3'>
             {/* 播放/暂停按钮 */}
             <Button
               type='text'
+              aria-label={isPlaying ? '暂停' : '播放'}
               icon={
                 isPlaying ? <PauseCircleOutlined /> : <PlayCircleOutlined />
               }
@@ -256,9 +257,12 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
 
             {/* 进度条 */}
             <div className='flex-1 flex items-center space-x-2'>
-              <span className='text-xs'>{formatTime(currentTime)}</span>
+              <span className='text-xs tabular-nums'>
+                {formatTime(currentTime)}
+              </span>
               <input
                 type='range'
+                aria-label='播放进度'
                 className='flex-1 h-1'
                 min={0}
                 max={duration || 100}
@@ -266,12 +270,15 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
                 value={currentTime}
                 onChange={seekTo}
               />
-              <span className='text-xs'>{formatTime(duration)}</span>
+              <span className='text-xs tabular-nums'>
+                {formatTime(duration)}
+              </span>
             </div>
 
             {/* 音量控制 */}
             <Button
               type='text'
+              aria-label={isMuted ? '取消静音' : '静音'}
               icon={isMuted ? <SoundOutlined /> : <SoundFilled />}
               onClick={toggleMute}
             />
@@ -279,6 +286,7 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
             {/* 全屏按钮 */}
             <Button
               type='text'
+              aria-label='全屏'
               icon={<FullscreenOutlined />}
               onClick={handleFullScreen}
             />
@@ -286,8 +294,8 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
         )}
 
         {error && (
-          <div className='bg-gray-100 p-4 text-center'>
-            <p className='text-red-500 mb-2'>{error}</p>
+          <div className='bg-[var(--color-bg-page)] p-4 text-center'>
+            <p className='text-[var(--color-danger)] mb-2'>{error}</p>
             <Button
               type='primary'
               icon={<ReloadOutlined />}
@@ -317,12 +325,38 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
               actions: { onZoomIn, onZoomOut, onRotateLeft, onRotateRight },
             },
           ) => (
-            <div className='flex space-x-2'>
-              <ZoomOutOutlined onClick={onZoomOut} />
-              <ZoomInOutlined onClick={onZoomIn} />
-              <RotateLeftOutlined onClick={onRotateLeft} />
-              <RotateRightOutlined onClick={onRotateRight} />
-              <span>缩放: {Math.round(scale * 100)}%</span>
+            <div className='flex items-center space-x-2'>
+              <Button
+                type='text'
+                size='small'
+                aria-label='缩小'
+                icon={<ZoomOutOutlined />}
+                onClick={onZoomOut}
+              />
+              <Button
+                type='text'
+                size='small'
+                aria-label='放大'
+                icon={<ZoomInOutlined />}
+                onClick={onZoomIn}
+              />
+              <Button
+                type='text'
+                size='small'
+                aria-label='向左旋转'
+                icon={<RotateLeftOutlined />}
+                onClick={onRotateLeft}
+              />
+              <Button
+                type='text'
+                size='small'
+                aria-label='向右旋转'
+                icon={<RotateRightOutlined />}
+                onClick={onRotateRight}
+              />
+              <span className='tabular-nums'>
+                缩放: {Math.round(scale * 100)}%
+              </span>
             </div>
           ),
         }}
@@ -333,7 +367,13 @@ const MediaViewer: React.FC<MediaViewerProps> = ({
   return (
     <div className='flex items-center justify-center'>
       {loading && (
-        <div className='absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 z-10'>
+        <div
+          className='absolute inset-0 flex items-center justify-center z-10'
+          style={{
+            backgroundColor:
+              'color-mix(in srgb, var(--color-bg-surface) 75%, transparent)',
+          }}
+        >
           <Spin size='large'>
             <div className='mt-3'>
               {fileIsVideo ? '视频加载中...' : '图片加载中...'}
