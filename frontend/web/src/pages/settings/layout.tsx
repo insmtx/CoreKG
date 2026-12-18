@@ -1,68 +1,12 @@
-import { FC } from 'react'
+import { FC, useEffect, useMemo } from 'react'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { App } from 'antd'
-import { useMount } from 'ahooks'
 import { useTranslation } from 'react-i18next'
-import { AppIcon } from 'tdesign-icons-react'
-import { cn } from '@/utils'
-import { Layout } from '@/components/Layout/Layout'
-import { MenuWrapper } from '@/components/Layout/MenuWrapper'
-import { useMatchRoute } from '@/hooks/useMatchRoute'
+import { PimcoreShell, PimcoreTopbar } from '@/components/PimcoreShell'
+import '@/components/PimcoreShell/style.css'
+import { VersionBtn } from '@/components/Layout/Header/Version'
 import useLocalStore from '@/stores/local'
 import SettingsSidebar from './SettingsSidebar'
-// 知识精灵
-import Elf from './images/elf.svg?react'
-import MemberManagement from './images/member-management.svg?react'
-import User from './images/user.svg?react'
-
-const Menu: FC = () => {
-  const { t } = useTranslation('pages')
-  const { pathname } = useLocation()
-  const items = [
-    {
-      name: t('settings.memberManagement'),
-      path: '/settings',
-      icon: <MemberManagement />,
-    },
-    {
-      name: '模型设置',
-      path: '/settings/model',
-      icon: <AppIcon />,
-    },
-    // { name: '知识精灵', path: '/settings/elf', icon: <Elf /> },
-  ]
-  return (
-    <MenuWrapper hiddenCollapseIcon>
-      <div className='flex flex-col px-4 gap-3'>
-        {items.map((item) => {
-          const { name, path, icon } = item
-          const active = (() => {
-            if (path === '/settings') return path === pathname
-            return pathname.startsWith(path)
-          })()
-          return (
-            <Link
-              key={path}
-              to={path}
-              className={cn(
-                'w-full rounded-md px-3 py-2.5',
-                'flex items-center gap-2',
-                'text-body font-medium transition-colors duration-150 ease-out',
-                {
-                  'bg-[var(--color-primary-bg)] text-[var(--color-primary)]': active,
-                  'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-page)] hover:text-[var(--color-text-primary)]':
-                    !active,
-                },
-              )}
-            >
-              {icon}
-              {name}
-            </Link>
-          )
-        })}
-      </div>
-    </MenuWrapper>
-  )
-}
 
 const SettingLayout: FC = () => {
   const { pathname } = useLocation()
@@ -103,9 +47,17 @@ const SettingLayout: FC = () => {
     return null
   }
   return (
-    <Layout>
-      <SettingsSidebar />
-    </Layout>
+    <PimcoreShell
+      sidebar={<SettingsSidebar />}
+      topbar={
+        <PimcoreTopbar
+          left={<span>系统设置</span>}
+          right={<VersionBtn />}
+        />
+      }
+    >
+      <Outlet />
+    </PimcoreShell>
   )
 }
 export default SettingLayout

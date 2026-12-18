@@ -7,7 +7,6 @@ import { isEnabled, type FeatureKey } from '@/config/features'
 import {
   EExpandableStatus,
   SidebarWrapper,
-  Item,
 } from '@/components/Layout/SidebarWrapper'
 import { useMatchRoute } from '@/hooks/useMatchRoute'
 import useLocalStore from '@/stores/local'
@@ -183,12 +182,17 @@ export default function SettingsSidebar() {
   }, [groups, location.pathname, currentUin?.role, version])
   const renderItem = (item: SettingsItem) => {
     return (
-      <Link key={item.path} to={item.path}>
-        <Item
-          active={equalPathActive(item.path)}
-          text={item.name}
-          icon={item.icon}
-        />
+      <Link
+        key={item.path}
+        to={item.path}
+        className={
+          equalPathActive(item.path)
+            ? 'pimcore-nav-item is-active'
+            : 'pimcore-nav-item'
+        }
+      >
+        <span className='pimcore-nav-item-icon'>{item.icon}</span>
+        <span className='pimcore-nav-item-label'>{item.name}</span>
       </Link>
     )
   }
