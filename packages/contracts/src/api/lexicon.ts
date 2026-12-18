@@ -9,8 +9,35 @@ export const lexiconCreateSchema = z.object({
 
 export const lexiconUpdateSchema = lexiconCreateSchema;
 
+export const lexiconImportPreviewSchema = z.object({
+  namespace_id: z.string().min(1),
+  text: z.string().trim().min(1).max(20_000),
+});
+
+export const lexiconBulkCreateSchema = z.object({
+  namespace_id: z.string().min(1),
+  items: z.array(lexiconCreateSchema.omit({ namespace_id: true })).min(1).max(200),
+});
+
 export type LexiconCreateRequest = z.infer<typeof lexiconCreateSchema>;
 export type LexiconUpdateRequest = z.infer<typeof lexiconUpdateSchema>;
+export type LexiconBulkCreateRequest = z.infer<typeof lexiconBulkCreateSchema>;
+
+export interface LexiconImportPreviewItem {
+  word: string;
+  child_words: string[];
+  status: "ready" | "duplicate" | "invalid";
+  reason?: string;
+}
+
+export interface LexiconImportPreviewResponse {
+  items: LexiconImportPreviewItem[];
+  total: number;
+}
+
+export interface LexiconBulkCreateResponse {
+  created: number;
+}
 
 export interface LexiconChildResponse {
   id: string;

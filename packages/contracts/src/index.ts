@@ -84,7 +84,9 @@ export type {
 } from "./api/entity.js";
 export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./api/fact.js";
 export {
+  lexiconBulkCreateSchema,
   lexiconCreateSchema,
+  lexiconImportPreviewSchema,
   lexiconUpdateSchema,
 } from "./api/lexicon.js";
 export {
@@ -114,9 +116,13 @@ export type {
   TagUpdateRequest,
 } from "./api/tags.js";
 export type {
+  LexiconBulkCreateRequest,
+  LexiconBulkCreateResponse,
   LexiconChildResponse,
   LexiconCreateRequest,
   LexiconEntryResponse,
+  LexiconImportPreviewItem,
+  LexiconImportPreviewResponse,
   LexiconListResponse,
   LexiconUpdateRequest,
 } from "./api/lexicon.js";

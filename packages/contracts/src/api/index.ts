@@ -179,13 +179,19 @@ export type {
   TagUpdateRequest,
 } from "./tags.js";
 export {
+  lexiconBulkCreateSchema,
   lexiconCreateSchema,
+  lexiconImportPreviewSchema,
   lexiconUpdateSchema,
 } from "./lexicon.js";
 export type {
+  LexiconBulkCreateRequest,
+  LexiconBulkCreateResponse,
   LexiconChildResponse,
   LexiconCreateRequest,
   LexiconEntryResponse,
+  LexiconImportPreviewItem,
+  LexiconImportPreviewResponse,
   LexiconListResponse,
   LexiconUpdateRequest,
 } from "./lexicon.js";
