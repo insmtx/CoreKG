@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Alert, Button, Card, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Input, Space, Table, Tag, Typography } from 'antd'
 import type { TableProps } from 'antd'
 import type {
   ExcelAskResponse,
@@ -332,7 +332,7 @@ export function ExcelPage(): ReactNode {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
             <div style={{ display: 'flex', gap: space.sm, alignItems: 'flex-start' }}>
-              <textarea
+              <Input.TextArea
                 aria-label={t('v3.namespace.pages.excel.askPlaceholder')}
                 placeholder={t('v3.namespace.pages.excel.askPlaceholder')}
                 rows={3}

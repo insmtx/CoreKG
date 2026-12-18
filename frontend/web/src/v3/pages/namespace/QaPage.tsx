@@ -14,6 +14,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  Upload,
 } from 'antd'
 import type { TableProps } from 'antd'
 import type {
@@ -667,14 +668,20 @@ export function QaPage(): ReactNode {
               label={t('v3.namespace.pages.qa.importFileLabel')}
               extra={t('v3.namespace.pages.qa.importFileHint')}
             >
-              <input
-                type="file"
+              <Upload
                 accept=".xlsx,.csv"
+                showUploadList={false}
+                disabled={importParsing || importing}
                 aria-label={t('v3.namespace.pages.qa.importFileLabel')}
-                onChange={(event) =>
-                  void handleImportFile(event.target.files?.[0] ?? null)
-                }
-              />
+                beforeUpload={(file) => {
+                  void handleImportFile(file)
+                  return false
+                }}
+              >
+                <Button disabled={importParsing || importing}>
+                  {t('v3.namespace.pages.qa.importFileLabel')}
+                </Button>
+              </Upload>
             </Form.Item>
           </Form>
           {importParsing && (

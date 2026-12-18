@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, App, Button, Modal, Progress, Select, Space, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Input, Modal, Progress, Select, Space, Table, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import {
   createNode,
@@ -41,6 +41,7 @@ export function QuickImportModal(props: {
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const createdNodes = useRef(new Map<string, string>())
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -274,26 +275,33 @@ export function QuickImportModal(props: {
             {t('v3.namespace.pages.graph.import.formatHintCsv')}
           </Typography.Text>
           <Space className="mt-2">
-            <label className="cursor-pointer rounded border border-[var(--color-border)] px-3 py-1 text-body">
+            <Button
+              size="small"
+              disabled={running}
+              onClick={() => fileInputRef.current?.click()}
+            >
               {t('v3.namespace.pages.graph.import.chooseFile')}
-              <input
-                type="file"
-                accept=".csv,.txt,text/csv,text/plain"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file === undefined) return
-                  void file.text().then(setText)
-                  event.target.value = ''
-                }}
-              />
-            </label>
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.txt,text/csv,text/plain"
+              className="hidden"
+              aria-label={t('v3.namespace.pages.graph.import.chooseFile')}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file === undefined) return
+                void file.text().then(setText)
+                event.target.value = ''
+              }}
+            />
             <Button size="small" disabled={running} onClick={() => setText('')}>
               {t('v3.namespace.pages.graph.import.clear')}
             </Button>
           </Space>
-          <textarea
-            className="mt-2 h-32 w-full rounded border border-[var(--color-border)] p-2 font-mono text-small"
+          <Input.TextArea
+            className="mt-2 font-mono text-small"
+            rows={5}
             placeholder={t('v3.namespace.pages.graph.import.textareaPlaceholder')}
             value={text}
             onChange={(event) => setText(event.target.value)}

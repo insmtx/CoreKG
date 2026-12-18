@@ -756,12 +756,20 @@ export function DocumentsPage(): ReactNode {
                     <Alert type="error" showIcon message={versionUploadError} />
                   )}
                   <Space wrap>
-                    <input
+                    <Upload
                       key={versionInputKey}
-                      type="file"
+                      showUploadList={false}
+                      disabled={uploadingVersion}
                       aria-label={t('v3.namespace.pages.docs.uploadVersionFile')}
-                      onChange={(event) => setVersionFile(event.target.files?.[0] ?? null)}
-                    />
+                      beforeUpload={(file) => {
+                        setVersionFile(file)
+                        return false
+                      }}
+                    >
+                      <Button disabled={uploadingVersion}>
+                        {t('v3.namespace.pages.docs.uploadVersionFile')}
+                      </Button>
+                    </Upload>
                     <Button loading={uploadingVersion} onClick={() => void handleUploadVersion()}>
                       {t('v3.namespace.pages.docs.uploadVersion')}
                     </Button>
