@@ -1,19 +1,30 @@
 import {
   documentTagsSchema,
+  tagBulkCreateSchema,
   tagCreateSchema,
   tagGroupCreateSchema,
   tagGroupUpdateSchema,
+  tagImportPreviewSchema,
   tagUpdateSchema,
   type DocumentTagsResponse,
+  type TagBulkCreateResponse,
   type TagGroupListResponse,
   type TagGroupResponse,
   type TagListResponse,
   type TagResponse,
   type TagTreeResponse,
 } from "@corekg/contracts";
-import { AppError, allowAllPluginGate, type AppServer, type NamespacePluginGate } from "@corekg/framework";
+import {
+  AppError,
+  allowAllPluginGate,
+  readImportMultipart,
+  readImportText,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { DocumentService } from "../application/document-service.js";
+import type { TagImportService } from "../application/tag-import-service.js";
 import type { TagService } from "../application/tag-service.js";
 import type { TagGroup, TagWithGroup } from "../domain/tag.js";
 import type {
@@ -25,6 +36,8 @@ import type {
 export interface TagRouteDeps {
   service: TagService;
   documents: DocumentService;
+  importer?: TagImportService;
+  readFile?: (fileName: string, body: Buffer) => Promise<string>;
   authenticator: DocumentAuthenticator;
   authorizer: AuthorizerLike;
   spaces: SpaceDirectoryLike;
@@ -120,6 +133,72 @@ export function registerTagRoutes(app: AppServer, deps: TagRouteDeps): void {
   const gate = deps.gate ?? allowAllPluginGate;
   const requireTagsEnabled = (namespaceId: number): Promise<void> =>
     gate.requireEnabled(namespaceId, "document.tags");
+
+  if (deps.importer !== undefined) {
+    const importer = deps.importer;
+    const readFile =
+      deps.readFile ??
+      ((fileName: string, body: Buffer) =>
+        readImportText(fileName, body, { errorPrefix: "tag_import" }));
+
+    app.post("/v3/tags/import/preview", { preHandler: authenticate }, async (request) => {
+      const principal = principalOf(request);
+      if (request.isMultipart()) {
+        const { file, fields } = await readImportMultipart(request, {
+          errorPrefix: "tag_import",
+        });
+        const namespace = await resolveNamespace(
+          principal.orgId,
+          stringField(fields.namespace_id),
+        );
+        await authorize(request, "write", namespace);
+        await requireTagsEnabled(namespace.id);
+        const text = await readFile(file.name, file.body);
+        return importer.preview({
+          orgId: principal.orgId,
+          namespaceId: namespace.id,
+          text,
+        });
+      }
+      const parsed = tagImportPreviewSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw invalid();
+      }
+      const namespace = await resolveNamespace(
+        principal.orgId,
+        parsed.data.namespace_id,
+      );
+      await authorize(request, "write", namespace);
+      await requireTagsEnabled(namespace.id);
+      return importer.preview({
+        orgId: principal.orgId,
+        namespaceId: namespace.id,
+        text: parsed.data.text,
+      });
+    });
+  }
+
+  app.post("/v3/tags/bulk", { preHandler: authenticate }, async (request) => {
+    const parsed = tagBulkCreateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalid();
+    }
+    const principal = principalOf(request);
+    const namespace = await resolveNamespace(
+      principal.orgId,
+      parsed.data.namespace_id,
+    );
+    await authorize(request, "write", namespace);
+    await requireTagsEnabled(namespace.id);
+    const created = await deps.service.bulkCreate({
+      orgId: principal.orgId,
+      namespaceId: namespace.id,
+      createdBy: principal.userId,
+      items: parsed.data.items,
+    });
+    const response: TagBulkCreateResponse = { created };
+    return response;
+  });
 
   app.get("/v3/tag-groups", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);

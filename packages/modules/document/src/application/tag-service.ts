@@ -1,25 +1,16 @@
 import { AppError, withTransaction, type Db } from "@corekg/framework";
-import type { Tag, TagGroup, TagTreeNode, TagWithGroup } from "../domain/tag.js";
+import { normalizeTagName, type Tag, type TagGroup, type TagTreeNode, type TagWithGroup } from "../domain/tag.js";
 import type {
   ListGroupsInput,
   ListTagsInput,
   TagRepository,
 } from "./ports.js";
 
-const NAME_MAX = 64;
 const MAX_TAGS_PER_DOCUMENT = 50;
 
 const invalid = (message: string): AppError => new AppError("invalid_argument", 400, message);
 const notFound = (message: string): AppError => new AppError("not_found", 404, message);
 const conflict = (message: string): AppError => new AppError("conflict", 409, message);
-
-function nameOf(raw: unknown): string {
-  const name = String(raw ?? "").trim();
-  if (name === "" || [...name].length > NAME_MAX) {
-    throw invalid("tag_name_invalid");
-  }
-  return name;
-}
 
 /** The unique (namespace, name) indexes are the source of truth for duplicates. */
 function translate(error: unknown): never {
@@ -39,6 +30,68 @@ export class TagService {
     private readonly repository: TagRepository,
   ) {}
 
+  async activeCatalog(
+    orgId: number,
+    namespaceId: number,
+  ): Promise<{ groups: TagGroup[]; tags: Tag[] }> {
+    const [groups, tags] = await Promise.all([
+      this.repository.listActiveGroups(orgId, namespaceId),
+      this.repository.listActiveTags(orgId, namespaceId),
+    ]);
+    return { groups, tags };
+  }
+
+  async bulkCreate(input: {
+    orgId: number;
+    namespaceId: number;
+    createdBy: number;
+    items: Array<{ group: unknown; name: unknown }>;
+  }): Promise<number> {
+    const items = input.items.map((item) => ({
+      group: normalizeTagName(item.group),
+      name: normalizeTagName(item.name),
+    }));
+    try {
+      return await withTransaction(this.db, async (trx) => {
+        const groups = await this.repository.listActiveGroups(
+          input.orgId,
+          input.namespaceId,
+          trx,
+        );
+        const byName = new Map(
+          groups.map((group) => [group.name.toLowerCase(), group]),
+        );
+        let created = 0;
+        for (const item of items) {
+          const key = item.group.toLowerCase();
+          let group = byName.get(key);
+          if (group === undefined) {
+            group = await this.repository.createGroupIn(
+              trx,
+              input.orgId,
+              input.namespaceId,
+              input.createdBy,
+              item.group,
+            );
+            byName.set(key, group);
+          }
+          await this.repository.createTagIn(
+            trx,
+            input.orgId,
+            input.namespaceId,
+            input.createdBy,
+            group.id,
+            item.name,
+          );
+          created += 1;
+        }
+        return created;
+      });
+    } catch (error) {
+      return translate(error);
+    }
+  }
+
   listGroups(input: ListGroupsInput): Promise<TagGroup[]> {
     return this.repository.listGroups(input);
   }
@@ -54,7 +107,7 @@ export class TagService {
     name: unknown,
   ): Promise<TagGroup> {
     try {
-      return await this.repository.createGroup(orgId, namespaceId, createdBy, nameOf(name));
+      return await this.repository.createGroup(orgId, namespaceId, createdBy, normalizeTagName(name));
     } catch (error) {
       return translate(error);
     }
@@ -67,7 +120,7 @@ export class TagService {
     name: unknown,
   ): Promise<TagGroup> {
     const group = await this.groupOf(orgId, namespaceId, publicId);
-    const renamed = nameOf(name);
+    const renamed = normalizeTagName(name);
     try {
       if (!(await this.repository.renameGroup(orgId, namespaceId, group.id, renamed))) {
         throw notFound("tag_group_not_found");
@@ -117,7 +170,7 @@ export class TagService {
         input.namespaceId,
         input.createdBy,
         group.id,
-        nameOf(input.name),
+        normalizeTagName(input.name),
       );
     } catch (error) {
       return translate(error);
@@ -138,7 +191,7 @@ export class TagService {
   }): Promise<TagWithGroup> {
     const tag = await this.tagOf(input.orgId, input.namespaceId, input.publicId);
     const group = await this.groupOf(input.orgId, input.namespaceId, input.groupPublicId);
-    const name = nameOf(input.name);
+    const name = normalizeTagName(input.name);
     try {
       if (
         !(await this.repository.updateTag(input.orgId, input.namespaceId, tag.id, {

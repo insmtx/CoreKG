@@ -251,6 +251,7 @@ describe.skipIf(!url)("tag and qa route gating", () => {
   let orgId: number;
   let namespaceId: number;
   let namespacePublicId: string;
+  let gatewayCalls = 0;
 
   const admin: DocumentPrincipal = { kind: "user", userId: 1, orgId: 0, sysRole: "sys_admin" };
 
@@ -344,6 +345,12 @@ describe.skipIf(!url)("tag and qa route gating", () => {
           }),
         publicIds: async () => new Map([[namespaceId, namespacePublicId]]),
       },
+      gateway: {
+        chat: async () => {
+          gatewayCalls += 1;
+          return { content: "[]" };
+        },
+      },
       authorizer: createAuthorizer(permission),
     }).register?.(app, { config, logger: app.log, db });
   });
@@ -374,6 +381,38 @@ describe.skipIf(!url)("tag and qa route gating", () => {
     expect(listed.status).toBe(200);
     const items = listed.body.items as Array<{ name: string }>;
     expect(items.map((item) => item.name)).toContain("Seed");
+  });
+
+  it("blocks tag smart import preview and bulk before model calls or writes", async () => {
+    const preview = await request("POST", "/v3/tags/import/preview", {
+      namespace_id: namespacePublicId,
+      text: "技术 检索",
+    });
+    expect(preview.status).toBe(409);
+    expect(preview.body).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:document.tags",
+    });
+    expect(gatewayCalls).toBe(0);
+
+    const bulk = await request("POST", "/v3/tags/bulk", {
+      namespace_id: namespacePublicId,
+      items: [{ group: "BlockedGroup", name: "BlockedTag" }],
+    });
+    expect(bulk.status).toBe(409);
+    expect(bulk.body).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:document.tags",
+    });
+    expect(gatewayCalls).toBe(0);
+
+    const listed = await request(
+      "GET",
+      `/v3/tag-groups?namespace_id=${namespacePublicId}`,
+    );
+    expect(
+      (listed.body.items as Array<{ name: string }>).map((item) => item.name),
+    ).not.toContain("BlockedGroup");
   });
 
   it("blocks qa writes and keeps reads available", async () => {

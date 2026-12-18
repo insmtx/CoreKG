@@ -1,14 +1,18 @@
 import multipart from "@fastify/multipart";
 import {
+  AppError,
   PostgresOutboxWriter,
   allowAllPluginGate,
+  readImportText,
   type Db,
+  type ImportModelGateway,
   type ModuleDefinition,
   type NamespacePluginGate,
   type ObjectStoragePort,
 } from "@corekg/framework";
 import { DocumentService } from "./application/document-service.js";
 import { QaPairService } from "./application/qa-pair-service.js";
+import { TagImportService } from "./application/tag-import-service.js";
 import { TagService } from "./application/tag-service.js";
 import { UploadService } from "./application/upload-service.js";
 import type { ParseEnqueuer, PipelineStarter } from "./application/ports.js";
@@ -54,6 +58,8 @@ export interface DocumentModuleDeps {
   members?: MemberDirectoryLike | ((db: Db) => MemberDirectoryLike);
   /** Namespace plugin gate for content/tag/qa write paths; defaults to allow-all. */
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
+  /** Model gateway for tag smart import; unresolved calls fail with model_not_configured. */
+  gateway?: ImportModelGateway | ((db: Db) => ImportModelGateway);
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: DocumentService) => void;
   env?: NodeJS.ProcessEnv;
@@ -96,11 +102,29 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
       const authorizer = resolve(deps.authorizer, context.db);
-      const tags = new TagService(context.db, new PostgresTagRepository(context.db));
+      const db = context.db;
+      const tags = new TagService(db, new PostgresTagRepository(db));
+      const gatewayDep = deps.gateway;
+      const gateway: ImportModelGateway =
+        gatewayDep === undefined
+          ? {
+              chat: async () => {
+                throw new AppError("model_not_configured", 503, "model_not_configured", {
+                  scene: "qa",
+                });
+              },
+            }
+          : {
+              chat: (input) => resolve(gatewayDep, db).chat(input),
+            };
+      const tagImporter = new TagImportService({ tags, gateway });
       registerDocumentRoutes(app, { service, authenticator, spaces, authorizer, tags });
       registerTagRoutes(app, {
         service: tags,
         documents: service,
+        importer: tagImporter,
+        readFile: (fileName, body) =>
+          readImportText(fileName, body, { errorPrefix: "tag_import" }),
         authenticator,
         authorizer,
         spaces,

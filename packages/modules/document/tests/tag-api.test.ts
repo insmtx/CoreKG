@@ -286,6 +286,102 @@ describe.skipIf(!url)("tag api", () => {
     expect(cleared.body.tag_ids).toEqual([]);
   });
 
+  it("bulk creates missing groups, reuses existing groups case-insensitively and rolls back on duplicate", async () => {
+    const existing = await request("Bearer admin", "POST", "/v3/tag-groups", {
+      name: "ImportExisting",
+      namespace_id: namespacePublicId,
+    });
+    expect(existing.status).toBe(200);
+
+    const created = await request("Bearer admin", "POST", "/v3/tags/bulk", {
+      namespace_id: namespacePublicId,
+      items: [
+        { group: "importexisting", name: "TagOne" },
+        { group: "ImportNew", name: "TagTwo" },
+        { group: "importnew", name: "TagThree" },
+      ],
+    });
+    expect(created.status).toBe(200);
+    expect(created.body).toEqual({ created: 3 });
+
+    const groups = await request(
+      "Bearer admin",
+      "GET",
+      `/v3/tag-groups?limit=100&namespace_id=${namespacePublicId}`,
+    );
+    const groupNames = groups.body.items.map((item: { name: string }) => item.name);
+    expect(
+      groupNames.filter((name: string) => name.toLowerCase() === "importexisting"),
+    ).toEqual(["ImportExisting"]);
+    expect(
+      groupNames.filter((name: string) => name.toLowerCase() === "importnew"),
+    ).toEqual(["ImportNew"]);
+
+    const tree = await request(
+      "Bearer admin",
+      "GET",
+      `/v3/tags/tree?namespace_id=${namespacePublicId}`,
+    );
+    const existingNode = tree.body.groups.find(
+      (item: { name: string }) => item.name === "ImportExisting",
+    );
+    expect(existingNode.tags.map((item: { name: string }) => item.name)).toEqual([
+      "TagOne",
+    ]);
+    const newNode = tree.body.groups.find(
+      (item: { name: string }) => item.name === "ImportNew",
+    );
+    expect(
+      newNode.tags.map((item: { name: string }) => item.name).sort(),
+    ).toEqual(["TagThree", "TagTwo"]);
+
+    const collisionGroup = await request("Bearer admin", "POST", "/v3/tag-groups", {
+      name: "RollbackExisting",
+      namespace_id: namespacePublicId,
+    });
+    const collisionTag = await request("Bearer admin", "POST", "/v3/tags", {
+      name: "DupTag",
+      group_id: collisionGroup.body.id,
+      namespace_id: namespacePublicId,
+    });
+    expect(collisionTag.status).toBe(200);
+
+    const failed = await request("Bearer admin", "POST", "/v3/tags/bulk", {
+      namespace_id: namespacePublicId,
+      items: [
+        { group: "RollbackNew", name: "FirstTag" },
+        { group: "RollbackExisting", name: "duptag" },
+      ],
+    });
+    expect(failed.status).toBe(409);
+    expect(failed.body).toMatchObject({
+      code: "conflict",
+      message: "tag_name_exists",
+    });
+
+    const groupsAfter = await request(
+      "Bearer admin",
+      "GET",
+      `/v3/tag-groups?limit=100&namespace_id=${namespacePublicId}`,
+    );
+    expect(
+      groupsAfter.body.items.some(
+        (item: { name: string }) => item.name === "RollbackNew",
+      ),
+    ).toBe(false);
+    const tagsAfter = await request(
+      "Bearer admin",
+      "GET",
+      `/v3/tags?limit=100&namespace_id=${namespacePublicId}`,
+    );
+    expect(
+      tagsAfter.body.items.some((item: { name: string }) => item.name === "FirstTag"),
+    ).toBe(false);
+    expect(
+      tagsAfter.body.items.some((item: { name: string }) => item.name === "DupTag"),
+    ).toBe(true);
+  });
+
   it("deleting a group removes its tags and attachments", async () => {
     const group = await request("Bearer admin", "POST", "/v3/tag-groups", {
       name: "临时",

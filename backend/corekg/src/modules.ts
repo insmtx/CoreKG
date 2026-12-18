@@ -257,6 +257,13 @@ export const modules: readonly ModuleDefinition[] = [
     acl: (db) => createResourceAclService(db),
     members: (db) => createMemberDirectory(db),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    gateway: () => {
+      const services = modelGateway.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "model_gateway_not_ready");
+      }
+      return services.gateway;
+    },
     onService: (service) => {
       accessServices.documents = service;
     },

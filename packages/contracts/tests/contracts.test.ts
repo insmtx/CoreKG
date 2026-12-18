@@ -4,6 +4,8 @@ import {
   lexiconTermBulkCreateSchema,
   lexiconTermImportPreviewSchema,
   statusOf,
+  tagBulkCreateSchema,
+  tagImportPreviewSchema,
 } from "../src/index.js";
 import type { ApiError, CursorPage } from "../src/index.js";
 
@@ -28,6 +30,63 @@ describe("pagination contract", () => {
   it("uses a cursor rather than offsets", () => {
     const page: CursorPage<number> = { items: [1, 2], nextCursor: "abc" };
     expect(page.nextCursor).toBe("abc");
+  });
+});
+
+describe("tag smart import contract", () => {
+  it("accepts valid tag batches and trims preview text", () => {
+    expect(
+      tagBulkCreateSchema.parse({
+        namespace_id: "ns1",
+        items: [
+          { group: "技术", name: "检索" },
+          { group: "技术", name: "RAG" },
+        ],
+      }).items,
+    ).toEqual([
+      { group: "技术", name: "检索" },
+      { group: "技术", name: "RAG" },
+    ]);
+    expect(
+      tagImportPreviewSchema.parse({ namespace_id: "ns1", text: " 技术 检索 " }).text,
+    ).toBe("技术 检索");
+  });
+
+  it("rejects invalid preview text and bulk tag items", () => {
+    expect(
+      tagImportPreviewSchema.safeParse({ namespace_id: "ns1", text: "   " }).success,
+    ).toBe(false);
+    expect(
+      tagImportPreviewSchema.safeParse({
+        namespace_id: "ns1",
+        text: "a".repeat(20_001),
+      }).success,
+    ).toBe(false);
+    expect(
+      tagBulkCreateSchema.safeParse({
+        namespace_id: "ns1",
+        items: [{ group: "", name: "标签" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      tagBulkCreateSchema.safeParse({
+        namespace_id: "ns1",
+        items: [{ group: "技术", name: "a".repeat(65) }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects empty batches and batches over 200 items", () => {
+    expect(
+      tagBulkCreateSchema.safeParse({ namespace_id: "ns1", items: [] }).success,
+    ).toBe(false);
+    const items = Array.from({ length: 201 }, (_, index) => ({
+      group: "技术",
+      name: `t${index}`,
+    }));
+    expect(
+      tagBulkCreateSchema.safeParse({ namespace_id: "ns1", items }).success,
+    ).toBe(false);
   });
 });
 

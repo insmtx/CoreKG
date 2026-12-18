@@ -240,9 +240,17 @@ export interface ListTagsInput {
 
 export interface TagRepository {
   listGroups(input: ListGroupsInput): Promise<TagGroup[]>;
+  listActiveGroups(orgId: number, namespaceId: number, trx?: Trx): Promise<TagGroup[]>;
   countGroups(orgId: number, namespaceId: number, name?: string): Promise<number>;
   findGroup(orgId: number, namespaceId: number, publicId: string): Promise<TagGroup | undefined>;
   createGroup(
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    name: string,
+  ): Promise<TagGroup>;
+  createGroupIn(
+    trx: Trx,
     orgId: number,
     namespaceId: number,
     createdBy: number,
@@ -256,6 +264,7 @@ export interface TagRepository {
   ): Promise<boolean>;
   deleteGroup(orgId: number, namespaceId: number, id: number): Promise<boolean>;
   listTags(input: ListTagsInput): Promise<TagWithGroup[]>;
+  listActiveTags(orgId: number, namespaceId: number, trx?: Trx): Promise<Tag[]>;
   countTags(
     orgId: number,
     namespaceId: number,
@@ -264,6 +273,14 @@ export interface TagRepository {
   ): Promise<number>;
   findTag(orgId: number, namespaceId: number, publicId: string): Promise<Tag | undefined>;
   createTag(
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    groupId: number,
+    name: string,
+  ): Promise<Tag>;
+  createTagIn(
+    trx: Trx,
     orgId: number,
     namespaceId: number,
     createdBy: number,
