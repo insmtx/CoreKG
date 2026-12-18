@@ -129,7 +129,7 @@ export const EmployeeDrawer: FC<{
           </FormItem>
           <div
             className={cn(
-              'bg-[#9194971A] text-[#ABAFB2] rounded',
+              'bg-[var(--color-bg-page)] text-[var(--color-text-tertiary)] rounded',
               'py-0.5 px-9 whitespace-nowrap',
               {
                 hidden: defaultValue?.email || version !== 'custom',
@@ -183,7 +183,7 @@ export const EmployeeDrawer: FC<{
                     ))}
 
                     {errors.map((s) => (
-                      <span className='text-[#ff4d4f]'>{s}</span>
+                      <span className='text-[var(--color-danger)]'>{s}</span>
                     ))}
                   </div>
                   <DepartmentSelectModal
@@ -220,7 +220,7 @@ export const EmployeeDrawer: FC<{
           <Button
             onClick={submit}
             loading={submitting}
-            className='bg-[var(--color-primary)] text-[#ffffff]'
+            className='bg-[var(--color-primary)] text-[var(--color-bg-surface)]'
           >
             确定
           </Button>
@@ -248,16 +248,17 @@ const DepartmentInput: FC<
     onClick?: () => void,
   ) => {
     return (
-      <div
+      <button
+        type='button'
         className={cn(
-          'rounded hover:bg-[#F7F7F7] cursor-pointer',
-          ' pl-1 px-1 flex items-center gap-2',
+          'rounded hover:bg-[var(--color-bg-page)] cursor-pointer',
+          'pl-1 px-1 flex items-center gap-2 bg-transparent border-0 text-left w-full',
         )}
         onClick={onClick}
       >
         {icon}
         {label}
-      </div>
+      </button>
     )
   }
   return (
@@ -273,7 +274,7 @@ const DepartmentInput: FC<
             <div
               className={cn(
                 'bg-[var(--color-primary)] text-xs pointer-events-auto select-none',
-                'w-5 h-5 flex items-center justify-center text-[#ffffff]',
+                'w-5 h-5 flex items-center justify-center text-[var(--color-bg-surface)]',
               )}
             >
               主
@@ -294,14 +295,16 @@ const DepartmentInput: FC<
             </div>
           }
         >
-          <div
+          <button
+            type='button'
+            aria-label='部门操作'
             className={cn(
-              ' hover:bg-[#9194971A] cursor-pointer pointer-events-auto',
-              'w-6 h-6 flex items-center justify-center',
+              'hover:bg-[var(--color-bg-page)] cursor-pointer pointer-events-auto',
+              'w-6 h-6 flex items-center justify-center bg-transparent border-0 p-0',
             )}
           >
             <OperIcon />
-          </div>
+          </button>
         </Popover>
       }
     />
@@ -335,7 +338,7 @@ const DepartmentSelectModal: FC<{
       open={open}
       onCancel={onClose}
       onOk={() => onOk((checkedDepartment ?? []).map((item) => item.id))}
-      okButtonProps={{ className: 'bg-[var(--color-primary)] text-[#ffffff]' }}
+      okButtonProps={{ className: 'bg-[var(--color-primary)] text-[var(--color-bg-surface)]' }}
       width={700}
       className='top-10'
     >
@@ -352,14 +355,18 @@ const DepartmentSelectModal: FC<{
         <div
           className={cn(
             'flex-1 p-2.5  flex flex-col',
-            'bg-[#FAFAFA] overflow-hidden rounded',
+            'bg-[var(--color-bg-page)] overflow-hidden rounded',
           )}
         >
           <div className='py-3 flex justify-between font-medium'>
             <span>已选择{checkedDepartment?.length ?? 0}项</span>
-            <span className='cursor-pointer' onClick={() => setDepartment([])}>
+            <button
+              type='button'
+              className='cursor-pointer bg-transparent border-0 p-0 text-[var(--color-text-primary)]'
+              onClick={() => setDepartment([])}
+            >
               清空已选
-            </span>
+            </button>
           </div>
           <div className='flex-1 overflow-auto flex flex-col'>
             {checkedDepartment?.map((item, index) => {
@@ -371,15 +378,19 @@ const DepartmentSelectModal: FC<{
                 <div className='flex items-center px-0.5 py-1'>
                   <DepartmentIcon className='mr-2' />
                   {currentDepartment?.name}
-                  <DelIcon
-                    className='ml-auto cursor-pointer'
+                  <button
+                    type='button'
+                    aria-label='删除'
+                    className='ml-auto cursor-pointer bg-transparent border-0 p-0 inline-flex'
                     onClick={() => {
                       setDepartment((v) => {
                         if (!v) return v
                         return v.filter((_, i) => i !== index)
                       })
                     }}
-                  />
+                  >
+                    <DelIcon />
+                  </button>
                 </div>
               )
             })}

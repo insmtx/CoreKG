@@ -34,26 +34,27 @@ const Personnel: FC = () => {
   if (!employee) return <Skeleton active className='p-4'></Skeleton>
   return (
     <div className='w-full h-full overflow-hidden flex flex-col'>
-      <div className='border-b border-[#EFF1F4] pt-[14px] pl-5 pb-3'>
+      <div className='border-b border-[var(--color-border)] pt-[14px] pl-5 pb-3'>
         <Breadcrumb
           className={styles.layoutHeader}
           separator={<SeparatorIcon />}
           items={[
             {
               title: (
-                <span
-                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
+                <button
+                  type='button'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)] bg-transparent border-0 p-0'
                   onClick={() => {
                     navigate(`/`)
                   }}
                 >
                   问答
-                </span>
+                </button>
               ),
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
+                <span className='text-sm font-medium text-[var(--color-text-primary)]'>
                   通讯录
                 </span>
               ),
@@ -123,7 +124,7 @@ const PersonnelInner: FC<Style> = (props) => {
     <>
       <div className={cn('overflow-hidden flex', className)} style={style}>
         <PersonnelTree
-          className='p-2.5 w-70 h-full border-r border-[#EFF1F4]'
+          className='p-2.5 w-70 h-full border-r border-[var(--color-border)]'
           placeholder='搜索'
           showDepartmentOperators
           selectable
@@ -133,18 +134,18 @@ const PersonnelInner: FC<Style> = (props) => {
             setSelectedIds(ids)
           }}
         />
-        <div className='flex-1 overflow-hidden bg-[#FAFAFA] p-4 flex flex-col  gap-4'>
-          <span className='flex items-center gap-2'>
-            <span className='font-medium text-base text-black'>
+        <div className='flex-1 min-w-0 overflow-hidden bg-[var(--color-bg-page)] p-4 flex flex-col gap-4'>
+          <span className='flex flex-wrap items-center gap-2'>
+            <span className='font-medium text-base text-[var(--color-text-primary)]'>
               {currentDepartment?.name}
             </span>
-            <span className='font-medium text-[#919497]'>
+            <span className='font-medium text-[var(--color-text-tertiary)]'>
               当前{currentDepartment?.parentId ? '部门' : '组织'}有
               {dataSource?.length}人
               {currentDepartment?.parentId ? '（不包含子部门）' : null}
             </span>
           </span>
-          <span className='flex items-center gap-3'>
+          <span className='flex flex-wrap items-center gap-3'>
             <span className='font-medium flex items-center gap-4 mr-auto'>
               角色
               <Select
@@ -293,7 +294,7 @@ const InviteUrlModal: FC<{ url?: string; onClose: () => void }> = (props) => {
       title={t('settings.copyLink')}
       maskClosable={false}
       keyboard={false}
-      width={'50vw'}
+      width='min(600px, 90vw)'
       footer={
         <div className='flex gap-2 justify-end'>
           <Button onClick={() => onClose()}>{tC('button.cancel')}</Button>
@@ -313,7 +314,7 @@ const InviteUrlModal: FC<{ url?: string; onClose: () => void }> = (props) => {
         <span className='text-[var(--color-text-secondary)] text-base'>
           {t('settings.invitationLinkGeneratedCopySend')}
         </span>
-        <div className='bg-[#F0F2F7] text-[#0E42D2] text-base rounded p-6'>
+        <div className='bg-[var(--color-primary-bg)] text-[var(--color-primary)] text-base rounded p-6 break-all'>
           {url}
         </div>
       </div>

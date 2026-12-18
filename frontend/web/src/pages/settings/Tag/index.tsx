@@ -175,9 +175,9 @@ const Tag: FC = () => {
   ]
 
   return (
-    <div className='flex flex-col h-full bg-[#FAFAFA] p-4 gap-4 overflow-hidden'>
-      <div className='flex justify-between items-center'>
-        <Space size='middle'>
+    <div className='flex flex-col h-full bg-[var(--color-bg-page)] p-4 gap-4 overflow-hidden'>
+      <div className='flex flex-wrap justify-between items-center gap-2'>
+        <Space size='middle' wrap>
           <Button
             type='primary'
             icon={<PlusOutlined />}
@@ -188,7 +188,7 @@ const Tag: FC = () => {
           </Button>
           <Input
             placeholder='搜索标签名称'
-            prefix={<SearchOutlined className='text-gray-400' />}
+            prefix={<SearchOutlined className='text-[var(--color-text-tertiary)]' />}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             style={{ width: 250 }}
@@ -197,7 +197,7 @@ const Tag: FC = () => {
         </Space>
       </div>
 
-      <div className='flex-1 bg-white rounded-lg shadow-sm overflow-hidden flex flex-col'>
+      <div className='flex-1 bg-[var(--color-bg-surface)] rounded-lg shadow-sm overflow-hidden flex flex-col'>
         <Table
           columns={columns}
           dataSource={data?.list || []}
@@ -206,7 +206,7 @@ const Tag: FC = () => {
           rowKey='tag_id'
           className='flex-1 overflow-auto'
         />
-        <div className='p-4 border-t border-[#EFF1F4] flex justify-end'>
+        <div className='p-4 border-t border-[var(--color-border)] flex justify-end'>
           <Pagination
             current={page}
             pageSize={pageSize}

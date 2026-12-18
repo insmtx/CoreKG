@@ -68,7 +68,7 @@ const PhoneModal = ({
   return (
     <Modal
       title={
-        <div className='text-[22px] font-[500] text-[#1D2129]'>
+        <div className='text-[22px] font-[500] text-[var(--color-text-primary)]'>
           {t('profile.editPhoneNumber')}
         </div>
       }
@@ -113,7 +113,7 @@ const PhoneModal = ({
         >
           <Input.Password
             placeholder={t('profile.pleaseEnterOriginalPassword')}
-            className='h-[32px] border !shadow-none border-[#E3E6ED] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#C4C8CC]'
+            className='h-[32px] border !shadow-none border-[var(--color-border)] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[var(--color-text-tertiary)]'
             iconRender={(visible) => (visible ? <EyeIcon /> : <EyeOutIcon />)}
           />
         </Form.Item>
@@ -130,7 +130,7 @@ const PhoneModal = ({
           <Input
             placeholder={t('profile.pleaseEnterNewPhoneNumberPlaceholder')}
             maxLength={11}
-            className='h-[32px] border !shadow-none border-[#E3E6ED] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#C4C8CC]'
+            className='h-[32px] border !shadow-none border-[var(--color-border)] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[var(--color-text-tertiary)]'
           />
         </Form.Item>
         <Form.Item
@@ -145,12 +145,12 @@ const PhoneModal = ({
           <div className='flex items-center'>
             <Input
               placeholder={t('profile.pleaseEnterVerificationCode')}
-              className='h-[32px] border !shadow-none border-[#E3E6ED]  hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#C4C8CC]'
+              className='h-[32px] border !shadow-none border-[var(--color-border)]  hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[var(--color-text-tertiary)]'
               maxLength={6}
             />
             <Button
               type='default'
-              className='ml-[4px] min-w-24 hover:text-[var(--color-primary)] border-[#E3E6ED] hover:border-[var(--color-primary)] !h-[32px] flex-shrink-0 !rounded !text-[14] !px-[10px] font-[500]'
+              className='ml-[4px] min-w-24 hover:text-[var(--color-primary)] border-[var(--color-border)] hover:border-[var(--color-primary)] !h-[32px] flex-shrink-0 !rounded !text-[14] !px-[10px] font-[500]'
               disabled={countdown > 0}
               onClick={handleSendVerifyCode}
             >
@@ -162,7 +162,7 @@ const PhoneModal = ({
         </Form.Item>
         <Form.Item className='!mb-0 flex justify-end pt-2'>
           <Button
-            className='mr-[6px] h-[30px] !py-[12px] !px-[15px] !border-0 bg-[#F5F5F5] text-[#0C1F17] hover:text-[#0C1F17]  !text-[14px]'
+            className='mr-[6px] h-[30px] !py-[12px] !px-[15px] !border-0 bg-[var(--color-bg-page)] text-[var(--color-text-primary)] hover:text-[var(--color-text-primary)]  !text-[14px]'
             onClick={onCancel}
           >
             {tC('button.cancel')}
@@ -171,7 +171,7 @@ const PhoneModal = ({
             type='primary'
             onClick={handleOk}
             loading={loading}
-            className='h-[30px] !py-[12px] !px-[15px] text-[#ffffff] bg-[var(--color-primary)] !border-0 !text-[14px]'
+            className='h-[30px] !py-[12px] !px-[15px] text-[var(--color-bg-surface)] bg-[var(--color-primary)] !border-0 !text-[14px]'
           >
             {tC('button.confirm')}
           </Button>

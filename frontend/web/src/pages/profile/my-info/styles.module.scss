@@ -4,7 +4,7 @@
     &Mask {
       opacity: 0;
       transition: 0.1s all ease-out;
-      background-color: #0d0d0d66;
+      background-color: color-mix(in srgb, var(--color-text-primary) 40%, transparent);
       position: absolute;
       top: 0;
       left: 0;
@@ -36,7 +36,7 @@
   :global {
     .ant-modal-header {
       height: 44px;
-      border-bottom: 1px solid #e3e6ed;
+      border-bottom: 1px solid var(--color-border);
       margin-bottom: 24px;
     }
     .ant-modal-content {
@@ -57,12 +57,12 @@
         border-radius: 6px;
         height: 32px;
         padding: 0 12px;
-        color: #0c1f17;
+        color: var(--color-text-primary);
         font-weight: 500;
         font-size: 14px;
       }
       button:first-child {
-        background-color: #f5f5f5;
+        background-color: var(--color-bg-page);
       }
       button:last-child {
         background-color: var(--color-primary);

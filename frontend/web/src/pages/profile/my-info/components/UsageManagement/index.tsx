@@ -35,9 +35,9 @@ const UsageItem: FC<UsageItemProps> = ({ title, current, limit, rate }) => {
           )}
         </span>
       </div>
-      <div className='relative bg-[#eaf2ff] rounded-[50px] h-1.5 w-full'>
+      <div className='relative bg-[var(--color-primary-bg)] rounded-[50px] h-1.5 w-full'>
         <div
-          className='absolute left-0 top-0 bottom-0 rounded-[50px] bg-[#3d7fff]'
+          className='absolute left-0 top-0 bottom-0 rounded-[50px] bg-[var(--color-primary)]'
           style={{ width: `${percentage}%` }}
         ></div>
       </div>
@@ -66,15 +66,8 @@ export const UsageManagement: FC = () => {
 
   return (
     <>
-      <div
-        className='border border-[#E3E6ED] rounded-[10px] px-6 py-5 w-full h-fit'
-        style={{
-          background:
-            'linear-gradient(181.017deg, rgba(152, 199, 255, 0.48) 1.5241%, rgba(255, 255, 255, 0.424) 27.629%), linear-gradient(90deg, rgb(255, 255, 255) 0%, rgb(255, 255, 255) 100%)',
-          boxShadow: '0px 4px 14px 0px rgba(0, 0, 0, 0.1)',
-        }}
-      >
-        <div className='flex '>
+      <div className='border border-[var(--color-border)] rounded-[10px] px-6 py-5 w-full h-fit bg-gradient-to-b from-[var(--color-primary-bg)] to-[var(--color-bg-surface)] shadow-sm'>
+        <div className='flex flex-wrap gap-2'>
           <div className='flex flex-col gap-1 leading-[19.759px] mb-3'>
             <span className='text-[var(--color-primary)] text-lg font-medium'>
               {version.name}

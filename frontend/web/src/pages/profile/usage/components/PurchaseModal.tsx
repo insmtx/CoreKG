@@ -75,18 +75,18 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
 
   return (
     <div
-      className='fixed inset-0 z-50 flex items-center justify-center bg-[rgba(0,0,0,0.4)]'
+      className='fixed inset-0 z-50 flex items-center justify-center bg-black/40'
       onClick={onClose}
     >
       {' '}
       <div
-        className='relative bg-white rounded-2xl shadow-xl w-[900px] max-w-[95vw] p-10 flex flex-col'
+        className='relative bg-white rounded-2xl shadow-xl w-[900px] max-w-[95vw] p-4 sm:p-6 md:p-10 flex flex-col'
         style={{ minHeight: 480, ...backgroundImage }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 关闭按钮 */}
         <button
-          className='absolute right-6 top-6 w-8 h-8 flex items-center justify-center text-gray-400 text-3xl cursor-pointer'
+          className='absolute right-6 top-6 w-8 h-8 flex items-center justify-center text-[var(--color-text-tertiary)] text-3xl cursor-pointer'
           aria-label={tC('button.close')}
           tabIndex={0}
           onClick={onClose}
@@ -94,7 +94,7 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
           ×
         </button>
         {/* 余额和卡片信息 */}
-        <div className='mb-3 text-base font-medium text-[#1D2129] flex items-center bg-no-repeat bg-center bg-cover'>
+        <div className='mb-3 text-base font-medium text-[var(--color-text-primary)] flex items-center bg-no-repeat bg-center bg-cover'>
           {t('profile.balance', { target: ':' })}
           <span className='text-[var(--color-primary)] text-2xl font-bold align-middle mr-2'>
             {balance}
@@ -103,12 +103,13 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
           {card && <span className='ml-8 text-base'>{card.title}</span>}
         </div>
         {/* 套餐列表 */}
-        <div className='grid grid-cols-4 gap-3 mb-8 px-25'>
+        <div className='grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8 px-0 sm:px-6 lg:px-25'>
           {packages.map((item) => (
             <div
               key={item.id}
-              className={`flex flex-col items-center justify-center border-2 rounded-xl px-0 py-6 cursor-pointer transition-all select-none box-border ${selected.id === item.id ? 'border-[#4495FF] bg-white' : 'border-[#F9F9F9] bg-[#F9F9F9]'}`}
+              className={`flex flex-col items-center justify-center border-2 rounded-xl px-0 py-6 cursor-pointer transition-all select-none box-border ${selected.id === item.id ? 'border-[var(--color-primary)] bg-[var(--color-bg-surface)]' : 'border-[var(--color-border)] bg-[var(--color-bg-page)]'}`}
               onClick={() => handleSelect(item)}
+              role='button'
               tabIndex={0}
               aria-label={t('profile.selectCountUsage', { count: item.amount })}
               onKeyDown={(e) =>
@@ -132,12 +133,12 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
           ))}
         </div>
         {/* 支付区域 */}
-        <div className='flex items-center gap-6 mb-2'>
+        <div className='flex flex-col sm:flex-row items-center gap-6 mb-2'>
           {/* 二维码 */}
           <img
             src={qr}
             alt={t('profile.wechatPaymentQrCode')}
-            className='w-28 h-28 rounded bg-white border border-[#E5E6EB]'
+            className='w-28 h-28 rounded bg-white border border-[var(--color-border)]'
           />
           {/* 支付信息 */}
           <div className='flex flex-col justify-center gap-2'>
@@ -160,7 +161,7 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
             </div>
             <div className='text-sm text-[var(--color-text-secondary)] font-normal'>
               {t('profile.activateImpliesAgreement')}{' '}
-              <a href='#' className='text-[#1D2129] font-normal text-base'>
+              <a href='#' className='text-[var(--color-text-primary)] font-normal text-base'>
                 {t('profile.knowledgeEngineMembershipAgreement')}
               </a>
             </div>

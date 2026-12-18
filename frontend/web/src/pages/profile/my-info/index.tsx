@@ -334,11 +334,11 @@ const MyInfo = withBindWX(() => {
     width: '100%',
     fontSize: '16px',
     fontWeight: 400,
-    color: '#4E5969',
+    color: 'var(--color-text-secondary)',
   }
 
   // 占位符样式
-  const placeholderStyle = 'text-[#616373] font-normal'
+  const placeholderStyle = 'text-[var(--color-text-tertiary)] font-normal'
 
   // 背景图
   const myInfoBg = {
@@ -358,11 +358,11 @@ const MyInfo = withBindWX(() => {
   }
 
   return (
-    <div className='w-full h-[calc(100%-40px)] flex flex-col lg:flex-row gap-4 px-23 py-10 overflow-auto'>
+    <div className='w-full h-[calc(100%-40px)] flex flex-col lg:flex-row gap-4 px-4 md:px-8 lg:px-23 py-10 overflow-auto'>
       {/* 左侧：基本信息 */}
-      <div className='flex-1 border border-[#E3E6ED] rounded-[10px] p-[16px] md:p-[24px] pb-[60px] md:pb-[70px] relative'>
+      <div className='flex-1 min-w-0 border border-[var(--color-border)] bg-[var(--color-bg-surface)] rounded-[10px] p-[16px] md:p-[24px] pb-[60px] md:pb-[70px] relative'>
         {/* 标题 */}
-        <div className='text-[16px] md:text-[18px] text-[#000000] font-[500] mb-[12px] md:mb-[16px]'>
+        <div className='text-[16px] md:text-[18px] text-[var(--color-text-primary)] font-[500] mb-[12px] md:mb-[16px]'>
           {t('profile.basicInformation')}
         </div>
 
@@ -408,12 +408,16 @@ const MyInfo = withBindWX(() => {
                     />
                   )}
 
-                  <EditIcon
+                  <button
+                    type='button'
+                    aria-label={tC('button.edit', { target: t('profile.nickname') })}
                     onClick={() => setEdit(!edit)}
-                    className='cursor-pointer text-[#919497] flex-shrink-0'
-                  />
+                    className='cursor-pointer text-[var(--color-text-tertiary)] flex-shrink-0 bg-transparent border-0 p-0 inline-flex'
+                  >
+                    <EditIcon />
+                  </button>
                 </div>
-                <div className='flex flex-col sm:flex-row gap-[4px] sm:gap-[7px] font-[500] text-[#C4C8CC] leading-[14px] sm:leading-[16px] text-[11px] sm:text-[12px]'>
+                <div className='flex flex-col sm:flex-row gap-[4px] sm:gap-[7px] font-[500] text-[var(--color-text-tertiary)] leading-[14px] sm:leading-[16px] text-[11px] sm:text-[12px]'>
                   <div className='whitespace-nowrap overflow-hidden text-ellipsis'>
                     {t('profile.id')}:
                     {personalData?.user_info?.id
@@ -432,10 +436,10 @@ const MyInfo = withBindWX(() => {
               </div>
             </div>
             <Form.Item
-              className={`mb-[8px] md:mb-[10px] bg-[#FAFAFA] p-[8px] md:p-[10px] rounded-[6px] ${styles.myInfoFormItem}`}
+              className={`mb-[8px] md:mb-[10px] bg-[var(--color-bg-page)] p-[8px] md:p-[10px] rounded-[6px] ${styles.myInfoFormItem}`}
               label={
                 <div className='flex gap-1 items-center overflow-hidden'>
-                  <span className='font-[500] text-[#0C1F17] text-[14px] md:text-[16px] leading-[20px] md:leading-[22px] flex-grow'>
+                  <span className='font-[500] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-[20px] md:leading-[22px] flex-grow'>
                     {t('profile.email')}
                   </span>
                 </div>
@@ -455,14 +459,14 @@ const MyInfo = withBindWX(() => {
               <Input
                 placeholder='请输入邮箱'
                 readOnly
-                className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[#d9d9d9] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[var(--color-primary)]'
+                className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)]'
               />
             </Form.Item>
             <Form.Item
-              className={`mb-[8px] md:mb-[10px] bg-[#FAFAFA] p-[8px] md:p-[10px] rounded-[6px] ${styles.myInfoFormItem}`}
+              className={`mb-[8px] md:mb-[10px] bg-[var(--color-bg-page)] p-[8px] md:p-[10px] rounded-[6px] ${styles.myInfoFormItem}`}
               label={
                 <div className='flex gap-1 items-center overflow-hidden'>
-                  <span className='font-[500] text-[#0C1F17] text-[14px] md:text-[16px] leading-[20px] md:leading-[22px] flex-grow'>
+                  <span className='font-[500] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-[20px] md:leading-[22px] flex-grow'>
                     {t('profile.password')}
                   </span>
                 </div>
@@ -472,25 +476,26 @@ const MyInfo = withBindWX(() => {
                 <Input
                   type='password'
                   value={hasPassword ? '******' : ''}
-                  className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[#d9d9d9] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
+                  className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
                   readOnly
                 />
                 {showPasswordEdit && (
-                  <span
-                    className='absolute right-[9px] top-1/2 transform -translate-y-1/2 text-[#0C1F17] cursor-pointer text-[14px] md:text-[16px] font-[500] leading-[20px] md:leading-[24px] whitespace-nowrap'
+                  <Button
+                    type='link'
+                    className='!absolute right-[9px] top-1/2 -translate-y-1/2 !h-auto !p-0 !text-[var(--color-text-primary)] text-[14px] md:text-[16px] font-[500] leading-[20px] md:leading-[24px] whitespace-nowrap'
                     onClick={() => setPasswordModalVisible(true)}
                   >
                     {t('profile.editPassword')}
-                  </span>
+                  </Button>
                 )}
               </div>
             </Form.Item>
 
             <Form.Item
-              className={`mb-[8px] md:mb-[10px] bg-[#FAFAFA] p-[8px] md:p-[10px] rounded-[6px] ${styles.myInfoFormItem}`}
+              className={`mb-[8px] md:mb-[10px] bg-[var(--color-bg-page)] p-[8px] md:p-[10px] rounded-[6px] ${styles.myInfoFormItem}`}
               label={
                 <div className='flex gap-1 items-center overflow-hidden'>
-                  <span className='font-[500] text-[#0C1F17] text-[14px] md:text-[16px] leading-[20px] md:leading-[22px] flex-grow'>
+                  <span className='font-[500] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-[20px] md:leading-[22px] flex-grow'>
                     {t('profile.phoneNumber', { target: ':' })}
                   </span>
                 </div>
@@ -499,13 +504,14 @@ const MyInfo = withBindWX(() => {
               <div className='relative w-full'>
                 <Input
                   value={personalData?.user_info?.phone || ''}
-                  className='h-[40px] md:h-[44px] bg-white !shadow-none border border-[#d9d9d9] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[#E3E6ED] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
+                  className='h-[40px] md:h-[44px] bg-white !shadow-none border border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
                   readOnly
                   disabled={version === 'custom'}
                 />
                 {version !== 'custom' && isFeatureEnabled('accountBindings') && (
-                  <span
-                    className='absolute right-[9px] top-1/2 transform -translate-y-1/2 text-[#0C1F17] cursor-pointer text-[14px] md:text-[16px] font-[500] leading-[20px] md:leading-[24px] whitespace-nowrap'
+                  <Button
+                    type='link'
+                    className='!absolute right-[9px] top-1/2 -translate-y-1/2 !h-auto !p-0 !text-[var(--color-text-primary)] text-[14px] md:text-[16px] font-[500] leading-[20px] md:leading-[24px] whitespace-nowrap'
                     onClick={() => {
                       if (!hasPassword) {
                         message.warning(tM('pleaseSetPasswordFirst'))
@@ -515,7 +521,7 @@ const MyInfo = withBindWX(() => {
                     }}
                   >
                     {t('profile.editPhoneNumber')}
-                  </span>
+                  </Button>
                 )}
               </div>
             </Form.Item>
@@ -532,7 +538,7 @@ const MyInfo = withBindWX(() => {
               <Button
                 onClick={handleSave}
                 loading={loading}
-                className='h-[32px] bg-[var(--color-primary)] !border-0 hover:border-[var(--color-primary)] items-center !text-[#ffffff] font-[500] text-[13px] md:text-[14px] leading-[1] px-[12px] md:px-[15px] rounded-[6px]'
+                className='h-[32px] bg-[var(--color-primary)] !border-0 hover:border-[var(--color-primary)] items-center !text-[var(--color-bg-surface)] font-[500] text-[13px] md:text-[14px] leading-[1] px-[12px] md:px-[15px] rounded-[6px]'
                 style={{
                   lineHeight: '24px',
                 }}
@@ -563,7 +569,7 @@ const MyInfo = withBindWX(() => {
       </div>
 
       {/* 右侧：用量管理 */}
-      <div className='flex-1'>
+      <div className='flex-1 min-w-0'>
         <UsageManagement />
       </div>
     </div>

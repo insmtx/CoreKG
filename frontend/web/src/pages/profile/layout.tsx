@@ -18,14 +18,15 @@ export default function ProfileLayout() {
           items={[
             {
               title: (
-                <span
-                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
+                <button
+                  type='button'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)] bg-transparent border-0 p-0'
                   onClick={() => {
                     navigate(`/`)
                   }}
                 >
                   {t('app.sidebar.project')}
-                </span>
+                </button>
               ),
             },
             {

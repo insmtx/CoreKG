@@ -14,13 +14,13 @@
 
 .ant-modal-header {
   padding: 16px 24px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--color-border);
   margin: 0;
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-input-outlined,
 :where(.css-2ug2yc).ant-input-outlined {
-  border-color: #dfe0eb;
+  border-color: var(--color-border);
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-modal .ant-modal-close:hover,

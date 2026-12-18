@@ -22,38 +22,37 @@ export default function AccountBindings() {
   const renderHeader = () => {
     return (
       <>
-        <div className='h-[50px] bg-[#fff] border-b border-b-[#EFF1F4] px-[16px] flex items-center'>
+        <div className='h-[50px] bg-[var(--color-bg-surface)] border-b border-b-[var(--color-border)] px-[16px] flex items-center'>
           <Breadcrumb
             className={styles.accountBindingsHeader}
             separator={<SeparatorIcon />}
             items={[
               {
                 title: (
-                  <span
-                    className='cursor-pointer'
+                  <Button
+                    type='link'
+                    className='p-0 h-auto'
                     onClick={() => {
                       goBack()
                     }}
                   >
                     {t('app.sidebar.project')}
-                  </span>
+                  </Button>
                 ),
               },
               {
                 title: (
-                  <span className='cursor-pointer'>
-                    {t('app.sidebar.externalDataSource')}
-                  </span>
+                  <span>{t('app.sidebar.externalDataSource')}</span>
                 ),
               },
             ]}
           />
         </div>
         <div className='flex flex-col gap-[16px] mt-[50px] mx-[50px] mb-[34px]'>
-          <div className='text-[32px] text-[#0C1F17] font-[600] leading-[1]'>
+          <div className='text-[32px] text-[var(--color-text-primary)] font-[600] leading-[1]'>
             {t('settings.welcomeExtDataSource')}
           </div>
-          <div className='text-[16px] text-[#0C1F17] font-[600] leading-[1]'>
+          <div className='text-[16px] text-[var(--color-text-primary)] font-[600] leading-[1]'>
             {t('settings.centralizeKnowledgeResourcesMultiFormatSupport')}
           </div>
         </div>

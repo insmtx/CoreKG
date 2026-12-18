@@ -39,19 +39,15 @@ export const PricingCard: FC<PricingCardProps> = (props) => {
   return (
     <div
       className={cn(
-        'w-78 pt-9 px-8 pb-12 relative flex flex-col gap-1',
-        'rounded-md bg-white',
+        'w-full max-w-78 pt-9 px-8 pb-12 relative flex flex-col gap-1',
+        'rounded-md bg-[var(--color-bg-surface)]',
         {
           'border-[var(--color-primary)] border-2': inUse,
         },
         styles.card,
         className,
       )}
-      style={{
-        backgroundImage:
-          'linear-gradient(180.68deg, rgba(222, 234, 250, 0.48) 1.52%, rgba(255, 255, 255, 0.4224) 27.63%)',
-        ...style,
-      }}
+      style={style}
     >
       <div
         className={cn(
@@ -66,13 +62,7 @@ export const PricingCard: FC<PricingCardProps> = (props) => {
       <div className='text-xl font-medium text-[var(--color-primary)] flex items-center gap-1'>
         {title}
         {discount ? (
-          <div
-            className='text-xs px-1 py-0.5 text-white rounded'
-            style={{
-              backgroundImage:
-                'linear-gradient(113.73deg, #FFB866 0%, #FF6A1F 95.84%)',
-            }}
-          >
+          <div className='text-xs px-1 py-0.5 text-[var(--color-bg-surface)] rounded bg-[var(--color-warning)]'>
             限时特惠
           </div>
         ) : null}
@@ -80,7 +70,7 @@ export const PricingCard: FC<PricingCardProps> = (props) => {
       <div className={cn('flex gap-2 items-end', 'text-2xl font-medium')}>
         {price}
         {underlinePrice ? (
-          <div className='text-sm text-[#ABAFB2] line-through'>
+          <div className='text-sm text-[var(--color-text-tertiary)] line-through'>
             {underlinePrice}
           </div>
         ) : null}

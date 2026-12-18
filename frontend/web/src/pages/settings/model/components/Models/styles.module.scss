@@ -1,16 +1,16 @@
 .modelItem {
-  background: linear-gradient(179.75deg, #dcebff -54.55%, #ffffff 99.78%);
-  border: 1px solid #cce1ff;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
   &:hover {
-    box-shadow: 0px 0px 20px 0px #0000001a;
+    border-color: var(--color-primary);
   }
 }
 
 .operatorBtn {
-  color: #4e5969;
+  color: var(--color-text-secondary);
   &:hover {
     background-color: var(--color-bg-page);
-    color: black;
+    color: var(--color-text-primary);
   }
 }
 .confirmModal :global(.ant-modal-content) {

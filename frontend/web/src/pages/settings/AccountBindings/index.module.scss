@@ -1,7 +1,7 @@
 .accountBindings {
   width: 100%;
   height: 100%;
-  background-color: #f7f7f7;
+  background-color: var(--color-bg-page);
 
   &Header {
     align-items: center;
@@ -26,13 +26,17 @@
     gap: 16px;
     flex: 1;
      grid-template-columns: repeat(2, 1fr); 
+    @media (max-width: 768px) {
+      grid-template-columns: 1fr;
+      margin: 0 16px;
+    }
   }
 
   &Item {
     height: 92px ;
     border-radius: 10px;
-    border: 1px solid #e5e7eb;
-    background-color: #fff;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-bg-surface);
     padding: 15px;
     display: flex;
     gap: 20px;
@@ -56,11 +60,11 @@
         align-items: center;
         justify-content: center;
         border-radius: 10px;
-        border: 2px solid #E3E6ED;
+        border: 2px solid var(--color-border);
       }
     }
     &Text {
-      color: #1a1a1a;
+      color: var(--color-text-primary);
       font-weight: 500;
       font-size: 18px;
       font-family: PingFang SC ;
@@ -75,8 +79,8 @@
       border-radius: 4px;
       font-size: 16px;
       font-family: PingFang SC;
-      background-color: #F5F5F5;
-      color: #0C1F17;
+      background-color: var(--color-bg-page);
+      color: var(--color-text-primary);
       :global(.ant-btn-icon) {
         display: flex;
         align-content: center;
@@ -89,7 +93,7 @@
       }
     }
     &UnBind {
-      color: #6E757F;
+      color: var(--color-text-secondary);
     }
   }
 }

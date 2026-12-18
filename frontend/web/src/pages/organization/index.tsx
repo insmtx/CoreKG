@@ -208,27 +208,28 @@ export default function OrganizationManagement() {
   }, [formState.name, isDirty])
 
   return (
-    <div className='w-full h-full flex flex-col bg-[#FAFAFA]'>
-      <div className='w-full h-12 bg-white flex items-center px-5 pt-[2px] border-b border-[#EFF1F4]'>
+    <div className='w-full h-full flex flex-col bg-[var(--color-bg-page)]'>
+      <div className='w-full h-12 bg-[var(--color-bg-surface)] flex items-center px-5 pt-[2px] border-b border-[var(--color-border)]'>
         <Breadcrumb
           className={styles.layoutHeader}
           separator={<SeparatorIcon />}
           items={[
             {
               title: (
-                <span
-                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
+                <button
+                  type='button'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)] bg-transparent border-0 p-0'
                   onClick={() => {
                     navigate(`/`)
                   }}
                 >
                   问答
-                </span>
+                </button>
               ),
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
+                <span className='text-sm font-medium text-[var(--color-text-primary)]'>
                   组织管理
                 </span>
               ),
@@ -236,10 +237,10 @@ export default function OrganizationManagement() {
           ]}
         />
       </div>
-      <div className='flex-1 overflow-auto p-6 bg-[#FAFAFA]'>
+      <div className='flex-1 overflow-auto p-6 bg-[var(--color-bg-page)]'>
         <div className='flex flex-col h-full justify-between'>
           <div className='flex flex-col gap-4'>
-            <h1 className='text-lg font-medium text-[#1A1A1A]'>
+            <h1 className='text-lg font-medium text-[var(--color-text-primary)]'>
               {t('organization.basicInfoTitle')}
             </h1>
 
@@ -250,7 +251,7 @@ export default function OrganizationManagement() {
                 </div>
               ) : (
                 <>
-                  <div className='bg-[#9194971A] px-2.5 py-6 rounded-[10px] flex flex-col gap-2.5'>
+                  <div className='bg-[var(--color-bg-page)] px-2.5 py-6 rounded-[10px] flex flex-col gap-2.5'>
                     <div className='w-12 h-12 flex items-center justify-center'>
                       <img
                         src={
@@ -268,14 +269,14 @@ export default function OrganizationManagement() {
                     <label className='text-base font-medium text-[var(--color-text-primary)]'>
                       {t('organization.nameLabel')}
                     </label>
-                    <div className='border border-[#E3E6ED] h-8 rounded-md w-96'>
+                    <div className='border border-[var(--color-border)] h-8 rounded-md w-full max-w-96'>
                       <input
                         id='organization-name'
                         value={formState.name}
                         placeholder={t('organization.namePlaceholder') ?? ''}
                         onChange={handleNameChange}
                         disabled={saving}
-                        className='w-full h-full px-2.5 py-[6px] bg-transparent border-none outline-none text-sm text-[3C4149] placeholder:text-[#ABAFB2]'
+                        className='w-full h-full px-2.5 py-[6px] bg-transparent border-none outline-none text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]'
                       />
                     </div>
                   </div>
@@ -286,8 +287,9 @@ export default function OrganizationManagement() {
 
           <div className='flex gap-[6px] justify-end items-center'>
             <button
-              className='px-6 py-2 bg-[#F5F5F5] text-[#0C1F17] rounded-md text-sm font-medium hover:bg-[#F5F5F5] disabled:cursor-not-allowed'
+              className='px-6 py-2 bg-[var(--color-bg-page)] text-[var(--color-text-primary)] rounded-md text-sm font-medium hover:bg-[var(--color-primary-bg)] disabled:cursor-not-allowed disabled:opacity-50'
               onClick={handleCancel}
+              type='button'
               disabled={loading || saving || !isDirty}
             >
               {t('organization.cancel')}
@@ -295,11 +297,12 @@ export default function OrganizationManagement() {
             <button
               className={`px-6 py-2 rounded-md text-sm font-medium ${
                 canSubmit
-                  ? 'bg-[var(--color-primary)] text-[#ffffff] hover:bg-[var(--color-primary)]'
-                  : 'bg-[var(--color-primary)] text-[#ffffff]'
+                  ? 'bg-[var(--color-primary)] text-[var(--color-bg-surface)] hover:bg-[var(--color-primary-hover)]'
+                  : 'bg-[var(--color-primary)] text-[var(--color-bg-surface)]'
               }`}
               onClick={handleSave}
               disabled={!canSubmit || saving}
+              type='button'
             >
               {saving ? <Spin size='small' /> : t('organization.save')}
             </button>
