@@ -28,6 +28,7 @@ import {
   type GraphSubgraph,
   type GraphTag,
 } from '@/api/v3/domains/graph'
+import { statusLabel } from '../../status'
 import { GraphCanvas } from './GraphCanvas'
 
 export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
@@ -149,7 +150,7 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
             title: t('v3.namespace.pages.graph.common.status'),
             dataIndex: 'status',
             render: (value: string) => (
-              <Tag color={value === 'published' ? 'green' : 'gold'}>{value}</Tag>
+              <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
             ),
           },
           {
@@ -192,7 +193,7 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
         {detail !== null && (
           <div className="flex flex-col gap-4">
             <Space>
-              <Tag color={detail.status === 'published' ? 'green' : 'gold'}>{detail.status}</Tag>
+              <Tag color={detail.status === 'published' ? 'green' : 'gold'}>{statusLabel(detail.status)}</Tag>
               <span className="text-small text-[var(--color-text-tertiary)]">
                 {t('v3.namespace.pages.graph.nodeExplorer.version', { version: detail.version })}
               </span>

@@ -25,6 +25,7 @@ import type {
 import { useTranslation } from 'react-i18next'
 import { PageState } from '../../components/PageState'
 import { space } from '../../design/tokens'
+import { statusLabel } from '../../status'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 import {
@@ -439,10 +440,7 @@ export function DocumentsPage(): ReactNode {
     {
       title: t('v3.namespace.pages.docs.columnStatus'),
       key: 'status',
-      render: (_: unknown, row: DocumentResponse) =>
-        row.status === 'active'
-          ? t('v3.namespace.pages.docs.statusActive')
-          : t('v3.namespace.pages.docs.statusDeleted'),
+      render: (_: unknown, row: DocumentResponse) => statusLabel(row.status),
     },
     {
       title: t('v3.namespace.pages.docs.columnVersion'),
@@ -470,12 +468,22 @@ export function DocumentsPage(): ReactNode {
 
   const versionColumns: TableProps<DocumentVersionResponse>['columns'] = [
     { title: t('v3.namespace.pages.docs.columnVersionNo'), dataIndex: 'version_no', key: 'version_no' },
-    { title: t('v3.namespace.pages.docs.columnParseStatus'), dataIndex: 'parse_status', key: 'parse_status' },
-    { title: t('v3.namespace.pages.docs.columnIndexStatus'), dataIndex: 'index_status', key: 'index_status' },
+    {
+      title: t('v3.namespace.pages.docs.columnParseStatus'),
+      dataIndex: 'parse_status',
+      key: 'parse_status',
+      render: (value: string) => <Tag>{statusLabel(value)}</Tag>,
+    },
+    {
+      title: t('v3.namespace.pages.docs.columnIndexStatus'),
+      dataIndex: 'index_status',
+      key: 'index_status',
+      render: (value: string) => <Tag>{statusLabel(value)}</Tag>,
+    },
     {
       title: t('v3.namespace.pages.docs.columnVersionStatus'),
       key: 'status',
-      render: (_: unknown, row: DocumentVersionResponse) => <Tag>{row.status}</Tag>,
+      render: (_: unknown, row: DocumentVersionResponse) => <Tag>{statusLabel(row.status)}</Tag>,
     },
     {
       title: t('v3.namespace.pages.docs.columnActions'),

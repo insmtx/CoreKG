@@ -29,6 +29,7 @@ import {
   type ReviewCandidate,
   type ReviewFilters,
 } from '@/api/v3/domains/graph'
+import { statusLabel } from '../../status'
 
 export function ReviewPanel(props: {
   graphId: string
@@ -121,7 +122,7 @@ export function ReviewPanel(props: {
         message.success(
           t('v3.namespace.pages.graph.review.uploaded', {
             title: result.document.title,
-            status: result.parse_status,
+            status: statusLabel(result.parse_status),
           }),
         )
         await load()
@@ -164,7 +165,9 @@ export function ReviewPanel(props: {
         if (approve) {
           const result = await approveReview(candidateId, 'approved in review panel')
           message.success(
-            t('v3.namespace.pages.graph.review.approved', { decision: result.decision }),
+            t('v3.namespace.pages.graph.review.approved', {
+              decision: statusLabel(result.decision),
+            }),
           )
           await props.onGraphChanged?.(result.target_public_id ?? undefined)
         } else {
@@ -505,7 +508,7 @@ export function ReviewPanel(props: {
                           : 'default'
                   }
                 >
-                  {value}
+                  {statusLabel(value)}
                 </Tag>
               ),
             },

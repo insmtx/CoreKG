@@ -14,6 +14,7 @@ import {
 import { currentNamespaceId } from '@/v3/namespace/store'
 import { useNamespacePlugin } from '@/v3/namespace/plugins'
 import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
+import { statusLabel } from '../../status'
 import { graphPath } from './paths'
 import { GraphCanvas } from './GraphCanvas'
 
@@ -176,7 +177,7 @@ export function SearchRelationshipPage() {
                   title: t('v3.namespace.pages.graph.common.status'),
                   dataIndex: 'status',
                   render: (value: string) => (
-                    <Tag color={value === 'published' ? 'green' : 'gold'}>{value}</Tag>
+                    <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
                   ),
                 },
               ]}

@@ -14,6 +14,7 @@ import {
 } from '@/api/v3/domains/database'
 import { PageState } from '../../components/PageState'
 import { color, fontSize, space } from '../../design/tokens'
+import { statusLabel } from '../../status'
 import { useNamespacePlugin, useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 import { ConnectionFormModal, createRequestFromForm, type ConnectionFormValues } from './database/ConnectionFormModal'
@@ -35,12 +36,6 @@ function classify(caught: unknown, fallback: string): Failure {
     kind: 'error',
     message: caught instanceof Error ? caught.message : fallback,
   }
-}
-
-const STATUS_LABELS: Record<DatabaseConnectionResponse['status'], string> = {
-  active: '启用',
-  disabled: '停用',
-  deleted: '已删除',
 }
 
 export function DatabaseConnectionsPage() {
@@ -179,7 +174,7 @@ export function DatabaseConnectionsPage() {
       dataIndex: 'status',
       render: (_, row) => (
         <Tag color={row.status === 'active' ? 'green' : 'default'}>
-          {STATUS_LABELS[row.status]}
+          {statusLabel(row.status)}
         </Tag>
       ),
     },

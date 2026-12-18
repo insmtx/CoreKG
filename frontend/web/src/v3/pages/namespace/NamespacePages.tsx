@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import type { NamespacePluginResponse, NamespaceResponse } from '@corekg/contracts'
 import { PageState } from '../../components/PageState'
 import { color, fontSize, space } from '../../design/tokens'
+import { statusLabel } from '../../status'
 import { useNamespaceStore } from '../../namespace/store'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { getPluginCatalogEntry } from '../../plugins/catalog'
@@ -294,12 +295,7 @@ export function NamespaceOverviewPage() {
       const catalog = getPluginCatalogEntry(plugin.key)
       return { key: plugin.key, name: catalog === undefined ? plugin.key : t(catalog.nameKey) }
     })
-  const status =
-    namespace.status === 'active'
-      ? t('v3.namespace.pages.overview.statusActive')
-      : namespace.status === 'archived'
-        ? t('v3.namespace.pages.overview.statusArchived')
-        : namespace.status
+  const status = statusLabel(namespace.status)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: space.lg }}>
       <Descriptions title={t('v3.namespace.pages.overview.title')} bordered column={1}>
@@ -470,7 +466,11 @@ function NamespaceSourcesPageContent() {
         )
       },
     },
-    { title: t('v3.namespace.pages.sources.status'), dataIndex: 'status' },
+    {
+      title: t('v3.namespace.pages.sources.status'),
+      dataIndex: 'status',
+      render: (value: string) => statusLabel(value),
+    },
   ]
   return (
     <Shell>

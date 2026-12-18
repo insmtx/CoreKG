@@ -10,10 +10,22 @@ import {
 import { HttpError } from '@/api/v3/client'
 import { PageState } from '../../../components/PageState'
 import { color, fontSize, space } from '../../../design/tokens'
+import { statusLabel } from '../../../status'
 
 const KIND_LABELS: Record<DatabaseRequest['request_kind'], string> = {
   access: '申请授权',
   execute: '申请写入',
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  query: '查询',
+  execute: '执行',
+}
+
+const DECISION_LABELS: Record<'deny' | 'once' | 'read', string> = {
+  deny: '拒绝',
+  once: '仅此次执行',
+  read: '授予只读',
 }
 
 function errorText(caught: unknown, fallback: string): string {
@@ -81,7 +93,7 @@ export function RequestsPanel({ namespaceId, connections, canManage }: RequestsP
           ? { connection_id: connectionId }
           : {}),
       })
-      setActionResult(`请求 ${request.id} 已处理（${decision}）`)
+      setActionResult(`请求 ${request.id} 已处理（${DECISION_LABELS[decision]}）`)
       setReload((count) => count + 1)
     } catch (caught) {
       setActionError(errorText(caught, '处理审批请求失败'))
@@ -98,7 +110,9 @@ export function RequestsPanel({ namespaceId, connections, canManage }: RequestsP
         <Space direction='vertical' size={space.xs}>
           <Space wrap size={space.xs}>
             <Tag>{KIND_LABELS[row.request_kind]}</Tag>
-            {row.action !== null && row.action !== undefined && <Tag>{row.action}</Tag>}
+            {row.action !== null && row.action !== undefined && (
+              <Tag>{ACTION_LABELS[row.action] ?? row.action}</Tag>
+            )}
             <Typography.Text copyable style={{ fontSize: fontSize.small, color: color.textTertiary }}>
               {row.id}
             </Typography.Text>
@@ -151,7 +165,7 @@ export function RequestsPanel({ namespaceId, connections, canManage }: RequestsP
     {
       title: '状态',
       dataIndex: 'status',
-      render: (status: string) => <Tag color='orange'>{status}</Tag>,
+      render: (status: string) => <Tag color='orange'>{statusLabel(status)}</Tag>,
     },
     {
       title: '操作',

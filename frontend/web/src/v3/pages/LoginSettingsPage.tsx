@@ -17,6 +17,7 @@ import {
 import type { TableProps } from 'antd'
 import { PageState } from '../components/PageState'
 import { space } from '../design/tokens'
+import { statusLabel } from '../status'
 import {
   ApiError,
   classifyLoadFailure,
@@ -227,7 +228,7 @@ export function LoginSettingsPage() {
     { title: '域名', dataIndex: 'domainName' },
     { title: '路径', render: (_, row) => row.path ?? '/' },
     { title: '标题', render: (_, row) => row.title ?? '—' },
-    { title: '状态', dataIndex: 'status' },
+    { title: '状态', dataIndex: 'status', render: (value: string) => statusLabel(value) },
     {
       title: '操作',
       render: (_, row) => (

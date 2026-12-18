@@ -1034,7 +1034,7 @@ describe('namespace database approvals and grants UI', () => {
         call.url.endsWith('/requests/req-exec/resolve'),
     )
     expect(JSON.parse(String(onceCall?.init.body))).toEqual({ decision: 'once' })
-    expect(container.textContent).toContain('请求 req-exec 已处理（once）')
+    expect(container.textContent).toContain('请求 req-exec 已处理（仅此次执行）')
 
     accessRow = findRow(container, 'report-agent')!
     await click(findButton(accessRow, '授予只读')!)

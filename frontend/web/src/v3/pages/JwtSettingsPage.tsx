@@ -14,6 +14,7 @@ import {
 import type { TableProps } from 'antd'
 import { PageState } from '../components/PageState'
 import { space } from '../design/tokens'
+import { statusLabel } from '../status'
 import {
   ApiError,
   classifyLoadFailure,
@@ -107,7 +108,7 @@ export function JwtSettingsPage() {
     { title: 'Issuer', dataIndex: 'issuer' },
     { title: '有效期（秒）', dataIndex: 'expireSeconds' },
     { title: '受众', dataIndex: 'audience' },
-    { title: '状态', dataIndex: 'status' },
+    { title: '状态', dataIndex: 'status', render: (value: string) => statusLabel(value) },
     {
       title: '操作',
       render: (_, row) => (

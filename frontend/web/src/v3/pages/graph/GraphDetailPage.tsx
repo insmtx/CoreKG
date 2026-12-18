@@ -35,6 +35,7 @@ import {
 import { currentNamespaceId } from '@/v3/namespace/store'
 import { useNamespacePlugin } from '@/v3/namespace/plugins'
 import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
+import { statusLabel } from '../../status'
 import { graphPath } from './paths'
 import { GraphCanvas } from './GraphCanvas'
 import { GraphInspector } from './GraphInspector'
@@ -218,7 +219,7 @@ export function GraphDetailPage() {
           {t('v3.namespace.pages.graph.common.backToList')}
         </Link>
         <h1 className="text-xl font-semibold">{graph.name}</h1>
-        <Tag color={graph.status === 'active' ? 'green' : 'default'}>{graph.status}</Tag>
+        <Tag color={graph.status === 'active' ? 'green' : 'default'}>{statusLabel(graph.status)}</Tag>
         <span className="text-small text-[var(--color-text-tertiary)]">
           {t('v3.namespace.pages.graph.detail.ontologyVersion', {
             version: graph.ontology.version,
@@ -643,7 +644,7 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
             title: t('v3.namespace.pages.graph.common.status'),
             dataIndex: 'status',
             render: (value: string) => (
-              <Tag color={value === 'published' ? 'green' : 'gold'}>{value}</Tag>
+              <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
             ),
           },
           {

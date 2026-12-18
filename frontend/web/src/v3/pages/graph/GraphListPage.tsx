@@ -18,6 +18,7 @@ import { archiveGraph, createGraph, listGraphs, type GraphSummary } from '@/api/
 import { currentNamespaceId } from '@/v3/namespace/store'
 import { useNamespacePlugin } from '@/v3/namespace/plugins'
 import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
+import { statusLabel } from '../../status'
 import { graphPath } from './paths'
 
 const STATUS_COLOR: Record<string, string> = {
@@ -118,7 +119,7 @@ export function GraphListPage() {
                   {graph.name}
                 </Link>
               }
-              extra={<Tag color={STATUS_COLOR[graph.status] ?? 'default'}>{graph.status}</Tag>}
+              extra={<Tag color={STATUS_COLOR[graph.status] ?? 'default'}>{statusLabel(graph.status)}</Tag>}
               actions={
                 disabled
                   ? [

@@ -11,6 +11,7 @@ import {
   type GraphNodeDetail,
   type GraphRelation,
 } from '@/api/v3/domains/graph'
+import { statusLabel } from '../../status'
 
 export function GraphInspector(props: {
   graphId: string
@@ -170,7 +171,7 @@ function NodeInspector(props: {
         <div className="mb-1 flex items-center gap-2">
           <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.node')}</Typography.Text>
           <Tag>{node.class}</Tag>
-          <Tag color={node.status === 'published' ? 'green' : 'gold'}>{node.status}</Tag>
+          <Tag color={node.status === 'published' ? 'green' : 'gold'}>{statusLabel(node.status)}</Tag>
           <span className="text-small text-[var(--color-text-tertiary)]">
             {t('v3.namespace.pages.graph.common.version', { version: node.version })}
           </span>
@@ -376,7 +377,7 @@ function RelationInspector(props: {
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-2">
         <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.relation')}</Typography.Text>
-        <Tag color={relation.status === 'published' ? 'green' : 'gold'}>{relation.status}</Tag>
+        <Tag color={relation.status === 'published' ? 'green' : 'gold'}>{statusLabel(relation.status)}</Tag>
         <span className="text-small text-[var(--color-text-tertiary)]">
           {t('v3.namespace.pages.graph.common.version', { version: relation.version })}
         </span>
