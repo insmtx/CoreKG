@@ -2,7 +2,10 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { App } from 'antd'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import i18n from '../src/locales'
+import SettingLayout from '../src/pages/settings/layout'
 import SettingsSidebar from '../src/pages/settings/SettingsSidebar'
 import useLocalStore from '../src/stores/local'
 import { LoginGlobalContext } from '../src/utils/useLoginGlobalData/context'
@@ -50,6 +53,62 @@ describe('legacy settings shell', () => {
     )
     expect(out).toContain('pimcore-sidebar')
     expect(out).toContain('href="/settings/profile"')
+  })
+
+  it('translates the settings topbar title', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }))
+    useLocalStore.setState({
+      token: 'token',
+      userInfo: { id: 'u1', name: '张三', avatar: '', uinId: 1 },
+      uinList: [{ id: 1, role: 'sys_admin', uinName: '张三', companyName: 'CoreKG' } as never],
+    })
+    const previousLanguage = i18n.language
+    await i18n.changeLanguage('en-US')
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          createElement(
+            MemoryRouter,
+            { initialEntries: ['/settings/profile'] },
+            createElement(
+              LoginGlobalContext.Provider,
+              { value: loginContextValue },
+              createElement(
+                App,
+                null,
+                createElement(
+                  Routes,
+                  null,
+                  createElement(Route, {
+                    path: '/settings/profile',
+                    element: createElement(SettingLayout),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        )
+      })
+      expect(container.textContent).toContain('System Settings')
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      await i18n.changeLanguage(previousLanguage)
+      vi.unstubAllGlobals()
+    }
   })
 
   it('keeps settings links named and icons hidden when collapsed', async () => {

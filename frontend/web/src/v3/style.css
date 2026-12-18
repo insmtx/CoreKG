@@ -317,50 +317,8 @@
 }
 
 @media (max-width: 768px) {
-  .shell {
-    flex-direction: column;
-  }
-
-  .sidebar {
-    width: 100%;
-    height: auto;
-    position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
-    border-right: 0;
-    border-bottom: 1px solid var(--color-border);
-  }
-
   .sidebar-brand {
     padding: 4px;
-  }
-
-  .sidebar-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .sidebar-nav a,
-  .sidebar-footer a {
-    min-height: 44px;
-  }
-
-  .sidebar-footer {
-    margin: 0 0 0 auto;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .topbar {
-    flex-wrap: wrap;
-    padding: 12px 16px;
-  }
-
-  .content {
-    min-width: 0;
   }
 
   .v3-page {
@@ -737,10 +695,6 @@
 
   .v3-topbar-menu.ant-btn {
     display: inline-flex;
-  }
-
-  .v3-sidebar-item {
-    min-height: 44px;
   }
 }
 

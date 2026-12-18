@@ -23,6 +23,7 @@ function AdminLayout() {
   }
   return (
     <PimcoreShell
+      className="admin-shell"
       sidebar={
         <PimcoreSidebar
           ariaLabel="后台导航"

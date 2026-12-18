@@ -11,6 +11,7 @@ import SettingsSidebar from './SettingsSidebar'
 const SettingLayout: FC = () => {
   const { pathname } = useLocation()
   const { t: tM } = useTranslation('messages')
+  const { t: tP } = useTranslation('pages')
   const { message } = App.useApp()
   const navigate = useNavigate()
   const uinList = useLocalStore((state) => state.uinList)
@@ -51,7 +52,7 @@ const SettingLayout: FC = () => {
       sidebar={<SettingsSidebar />}
       topbar={
         <PimcoreTopbar
-          left={<span>系统设置</span>}
+          left={<span>{tP('app.sidebar.systemSettings')}</span>}
           right={<VersionBtn />}
         />
       }

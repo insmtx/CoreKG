@@ -40,7 +40,7 @@ export function PimcoreShell({
       <div className="pimcore-shell-main">
         {topbar}
         {banner}
-        <div className="pimcore-shell-content">{children}</div>
+        <main className="pimcore-shell-content">{children}</main>
       </div>
     </div>
   )

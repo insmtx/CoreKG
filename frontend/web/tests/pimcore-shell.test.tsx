@@ -43,6 +43,7 @@ describe('PimcoreShell', () => {
     expect(out).toContain('pimcore-shell')
     expect(out).toContain('pimcore-sidebar')
     expect(out).toContain('pimcore-topbar')
+    expect(out).toMatch(/<main[^>]*class="pimcore-shell-content"/)
     expect(out).toContain('href="/a"')
     expect(out).toContain('href="/b"')
     expect(out).toContain('is-active')
