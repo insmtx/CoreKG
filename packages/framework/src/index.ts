@@ -104,3 +104,18 @@ export type {
 export { writeAuditLog, redactAuditValue, isSensitiveAuditKey } from "./audit/audit-log.js";
 export type { AuditEntry } from "./audit/audit-log.js";
 export { assertPublicHttpUrl, isHttpUrl, isPrivateHost } from "./net/url-safety.js";
+
+export {
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_MAX_ITEMS,
+  IMPORT_MAX_TEXT_CHARS,
+} from "./import/limits.js";
+export type { ImportModelGateway } from "./import/gateway.js";
+export { readImportText } from "./import/file-reader.js";
+export type { ReadImportTextOptions } from "./import/file-reader.js";
+export { readImportMultipart } from "./import/multipart.js";
+export type {
+  ImportMultipartResult,
+  ReadImportMultipartOptions,
+} from "./import/multipart.js";
+export { parseImportArray, stripCodeFence } from "./import/extract.js";

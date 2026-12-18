@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@corekg/contracts": "workspace:*",
+    "@fastify/multipart": "^9.4.0",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/exporter-prometheus": "^0.302.0",
     "@opentelemetry/exporter-trace-otlp-proto": "^0.302.0",
@@ -35,6 +36,7 @@
     "@opentelemetry/sdk-node": "^0.302.0",
     "@opentelemetry/sdk-trace": "^3.1.2",
     "@opentelemetry/semantic-conventions": "^1.45.0",
+    "exceljs": "^4.4.0",
     "fastify": "^5.12.8",
     "kysely": "^0.29.9",
     "pg": "^8.23.1",
