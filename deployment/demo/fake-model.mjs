@@ -119,9 +119,70 @@ function replyFor(messages) {
       return `SELECT * FROM ${table} LIMIT 50;`;
     }
   }
+  const extraction = extractionReply(messages);
+  if (extraction !== null) return extraction;
   const synonyms = synonymReply(messages);
   if (synonyms !== null) return synonyms;
   return CHAT_REPLY;
+}
+
+function promptParts(messages) {
+  if (!Array.isArray(messages)) return null;
+  const system = messages
+    .filter((message) => message?.role === "system")
+    .map((message) => String(message?.content ?? ""))
+    .join("\n");
+  const user = [...messages].reverse().find((message) => message?.role === "user");
+  return { system, content: String(user?.content ?? "") };
+}
+
+function pairRows(content, keys) {
+  const rows = [];
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line === "") continue;
+    const index = line.search(/[:：\t,，]/);
+    if (index < 0) continue;
+    const first = line.slice(0, index).trim();
+    const second = line.slice(index + 1).trim();
+    if (first === "" || second === "") continue;
+    rows.push({ [keys[0]]: first, [keys[1]]: second });
+  }
+  return rows;
+}
+
+/** Smart import extractors each describe one row format; parse them offline. */
+function extractionReply(messages) {
+  const parts = promptParts(messages);
+  if (parts === null) return null;
+  const { system, content } = parts;
+  if (system.includes("行业术语抽取助手")) {
+    return JSON.stringify(pairRows(content, ["word", "description"]));
+  }
+  if (system.includes("标签抽取助手")) {
+    return JSON.stringify(pairRows(content, ["group", "name"]));
+  }
+  if (system.includes("问答对抽取助手")) {
+    return JSON.stringify(pairRows(content, ["question", "answer"]));
+  }
+  if (system.includes("图谱三元组抽取助手")) {
+    const triples = [];
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (line === "") continue;
+      const fields = line.split(/[\t,，|｜]/).map((value) => value.trim());
+      if (fields.length !== 5 || fields.some((value) => value === "")) continue;
+      triples.push({
+        subject: fields[0],
+        subject_class: fields[1],
+        relation: fields[2],
+        object: fields[3],
+        object_class: fields[4],
+      });
+    }
+    return JSON.stringify(triples);
+  }
+  return null;
 }
 
 /** Lexicon import asks for synonym groups; parse one group per line for offline demos. */
