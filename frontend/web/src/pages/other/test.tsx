@@ -19,7 +19,7 @@ export default function Test() {
       <p>{count}</p>
       <Icon />
 
-      <Copy text={count} className='px-2 py-1 border rounded' />
+      <Copy text={count} className='px-2 py-1 border border-[var(--color-border)] rounded' />
     </div>
   )
 }

@@ -52,7 +52,7 @@ const WechatLogin: React.FC<WechatLoginProps> = ({ appId }) => {
         className={cn('w-50 h-50', codeLoading && 'opacity-0')}
       ></div>
       <Agreement />
-      <div className='text-sm text-gray-500 text-center'>
+      <div className='text-sm text-[var(--color-text-tertiary)] text-center'>
         {t('invite.noAccountScanQrCodeToRegisterImmediately')}
       </div>
 

@@ -169,21 +169,21 @@ const Callback: React.FC = () => {
   return (
     <>
       {initLoading ? (
-        <div className='w-full h-screen flex items-center justify-center'>
-          <span>{tC('status.loading')}</span>
+        <div className='w-full h-screen flex items-center justify-center bg-[var(--color-bg-page)]'>
+          <span className='text-[var(--color-text-secondary)]'>{tC('status.loading')}</span>
         </div>
       ) : (
         <div
-          className='w-full h-screen flex bg-gray-50'
+          className='w-full min-h-screen flex bg-[var(--color-bg-page)]'
           style={{
             background: `url(${loginConfig.bg}) no-repeat center center / cover`,
           }}
         >
-          <div className='flex-1 h-full'>&nbsp;</div>
-          <div className='flex-1 h-full flex items-center justify-center'>
-            <div className='w-100 p-10 bg-white rounded-lg shadow-md'>
+          <div className='hidden lg:block flex-1 h-full'>&nbsp;</div>
+          <div className='flex-1 h-full flex items-center justify-center p-4'>
+            <div className='w-[min(400px,calc(100vw-32px))] p-6 sm:p-10 bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded-lg'>
               <div className='text-center'>
-                <h2 className='text-3xl font-bold text-gray-900 mb-2'>
+                <h2 className='text-3xl font-bold text-[var(--color-text-primary)] mb-2'>
                   {modelType === 'chooseUin' &&
                     t('other.pleaseSelectYourIdentity')}
                   {modelType === 'createCompany' &&

@@ -85,13 +85,17 @@ const CLIAuthPage: React.FC = () => {
   }
 
   if (loading) {
-    return <Spin className='w-full mt-20' />
+    return (
+      <div className='w-full min-h-screen flex items-center justify-center bg-[var(--color-bg-page)]'>
+        <Spin />
+      </div>
+    )
   }
 
   if (!userCode || !clientInfo) {
     return (
-      <div className='w-full min-h-screen flex items-center justify-center'>
-        <Card title='CoreKG CLI 授权' className='w-[32rem]'>
+      <div className='w-full min-h-screen flex items-center justify-center bg-[var(--color-bg-page)] p-4'>
+        <Card title='CoreKG CLI 授权' className='w-[min(32rem,calc(100vw-32px))]'>
           <Typography.Text type='danger'>授权码不存在或已过期。</Typography.Text>
         </Card>
       </div>
@@ -99,8 +103,8 @@ const CLIAuthPage: React.FC = () => {
   }
 
   return (
-    <div className='w-full min-h-screen flex items-center justify-center bg-gray-50'>
-      <Card title='授权 CoreKG CLI' className='w-[32rem]'>
+    <div className='w-full min-h-screen flex items-center justify-center bg-[var(--color-bg-page)] p-4'>
+      <Card title='授权 CoreKG CLI' className='w-[min(32rem,calc(100vw-32px))]'>
         <div className='flex flex-col gap-4'>
           <Typography.Paragraph>
             终端程序 <Typography.Text strong>{clientInfo.client_name || 'corekg-cli'}</Typography.Text>{' '}

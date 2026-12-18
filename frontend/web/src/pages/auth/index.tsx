@@ -18,8 +18,8 @@ export default function Auth() {
         'flex flex-col items-center',
       )}
     >
-      <div className='left-0 text-2xl font-semibold mb-4'>设备授权激活</div>
-      <div className='flex gap-4 mt-4'>
+      <div className='left-0 text-2xl font-semibold mb-4 text-[var(--color-text-primary)]'>设备授权激活</div>
+      <div className='flex flex-wrap justify-center gap-4 mt-4'>
         <ApplyAuth onAuthSuccess={handleAuthSuccess} />
         <ShowInfo refreshTrigger={refreshTrigger} />
       </div>

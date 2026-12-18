@@ -35,9 +35,9 @@ function RenderImpower({ info }: { info: LicenseInfo | null }) {
   const impowerList = impower.map((impower) => (
     <div
       key={impower.id}
-      className='flex justify-between items-center w-sm h-12 p-3 my-4 rounded-lg border-1 border-[#EDEDEF]'
+      className='flex justify-between items-center w-full h-12 p-3 my-4 rounded-lg border border-[var(--color-border)]'
     >
-      <div className='text-[#616373]'>{impower.title}</div>
+      <div className='text-[var(--color-text-secondary)]'>{impower.title}</div>
       <div className='text-[var(--color-text-primary)]'>{impower.content}</div>
     </div>
   ))
@@ -96,11 +96,11 @@ export default function ShowInfo({
   const isActivated = info?.status === 0
   const statusText = isActivated ? '已激活' : '未激活'
   const statusStyle = isActivated
-    ? 'w-sm mt-3 h-36 px-5 py-6 border-0 rounded-xl text-[#E6E8F0] bg-[#00C2B3]'
-    : 'w-sm mt-3 h-36 px-5 py-6 border-0 rounded-xl text-[var(--color-text-primary)] bg-[var(--color-primary-bg)]'
+    ? 'w-full mt-3 h-36 px-5 py-6 border-0 rounded-xl text-[var(--color-bg-surface)] bg-[var(--color-success)]'
+    : 'w-full mt-3 h-36 px-5 py-6 border-0 rounded-xl text-[var(--color-text-primary)] bg-[var(--color-primary-bg)]'
 
   return (
-    <div className=' p-6 rounded-lg bg-[#FCFCFE] border-[#D7D9E5] border-1'>
+    <div className='w-full max-w-md p-6 rounded-lg bg-[var(--color-bg-surface)] border border-[var(--color-border)]'>
       <div className='flex items-center mb-8 py-3 pl-9 bg-[var(--color-primary-bg)]'>
         <Notice className='w-4 h-4 mr-1' />
         成功授权后，信息会在此实时更新。
@@ -109,7 +109,7 @@ export default function ShowInfo({
       {info && (
         <>
           <RenderImpower info={info} />
-          <div className='w-sm h-36 px-5 py-6 border-0 rounded-xl text-white inset-shadow-sm shadow-[0_0_8.2px_0_rgba(255, 255, 255, 1)] bg-linear-to-r from-[#3D7FFFBD] from-40% to-[#3D7FFF]'>
+          <div className='w-full h-36 px-5 py-6 border-0 rounded-xl text-[var(--color-bg-surface)] bg-[var(--color-primary)]'>
             <div className='text-xl font-normal mb-8'>有效期</div>
             <div className='text-3xl font-semibold'>{info.validDays}天</div>
           </div>

@@ -95,23 +95,23 @@
 
   :global(table th),
   :global(table td) {
-    border: 1px solid #dfe2e5;
+    border: 1px solid var(--color-border);
     padding: 0.6em 1em;
     text-align: left;
   }
 
   :global(table th) {
     font-weight: 600;
-    background-color: #f0f0f0;
+    background-color: var(--color-bg-page);
   }
 
   :global(table tr:nth-child(2n)) {
-    background-color: #f6f8fa;
+    background-color: var(--color-bg-page);
   }
 
   // 代码样式
   :global(code) {
-    background-color: #f6f8fa;
+    background-color: var(--color-bg-page);
     padding: 0.2em 0.4em;
     border-radius: 3px;
     font-family: monospace;
@@ -119,7 +119,7 @@
   }
 
   :global(pre) {
-    background-color: #f6f8fa;
+    background-color: var(--color-bg-page);
     padding: 1em;
     border-radius: 6px;
     overflow-x: auto;
@@ -133,16 +133,16 @@
 
   // 引用样式
   :global(blockquote) {
-    border-left: 4px solid #dfe2e5;
+    border-left: 4px solid var(--color-border);
     padding-left: 1em;
     margin: 1em 0;
-    color: #6a737d;
+    color: var(--color-text-tertiary);
   }
 
   // 水平线
   :global(hr) {
     border: none;
-    border-top: 1px solid #dfe2e5;
+    border-top: 1px solid var(--color-border);
     margin: 1.5em 0;
   }
 }

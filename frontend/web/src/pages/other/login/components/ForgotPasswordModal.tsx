@@ -19,7 +19,7 @@ interface ForgotPasswordModalProps {
 
 // 公共样式常量
 const INPUT_CLASS_NAME =
-  'h-[32px] border !shadow-none border-[#E3E6ED] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#C4C8CC] placeholder:text-[14px]'
+  'h-[32px] border !shadow-none border-[var(--color-border)] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[6px] placeholder:text-[var(--color-text-tertiary)] placeholder:text-[14px]'
 
 // 密码校验规则
 const getPasswordRules = (t: any) => [
@@ -144,16 +144,16 @@ const ForgotPasswordModal = ({
 
     // 倒计时中
     if (countdown > 0) {
-      return `${baseClass} !border-[#E3E6ED] bg-[#F5F5F5] text-[#9CA3AF] cursor-not-allowed hover:!border-[#E3E6ED] hover:!text-[#9CA3AF] hover:!bg-[#F5F5F5]`
+      return `${baseClass} !border-[var(--color-border)] bg-[var(--color-bg-page)] text-[var(--color-text-tertiary)] cursor-not-allowed hover:!border-[var(--color-border)] hover:!text-[var(--color-text-tertiary)] hover:!bg-[var(--color-bg-page)]`
     }
 
     // 没有输入手机号
     if (!hasPhone) {
-      return `${baseClass} !border-[var(--color-primary)] bg-white text-[var(--color-primary)] !opacity-50 cursor-not-allowed hover:!border-[var(--color-primary)] hover:!text-[var(--color-primary)] hover:!bg-white hover:!opacity-50`
+      return `${baseClass} !border-[var(--color-primary)] bg-[var(--color-bg-surface)] text-[var(--color-primary)] !opacity-50 cursor-not-allowed hover:!border-[var(--color-primary)] hover:!text-[var(--color-primary)] hover:!bg-[var(--color-bg-surface)] hover:!opacity-50`
     }
 
     // 正常状态
-    return `${baseClass} !border-[var(--color-primary)] bg-white text-[var(--color-primary)] hover:!border-[var(--color-primary)] hover:!text-[var(--color-primary)]`
+    return `${baseClass} !border-[var(--color-primary)] bg-[var(--color-bg-surface)] text-[var(--color-primary)] hover:!border-[var(--color-primary)] hover:!text-[var(--color-primary)]`
   }, [countdown, values?.phone])
 
   return (
@@ -176,14 +176,15 @@ const ForgotPasswordModal = ({
     >
       <div className='flex flex-col p-6'>
         {/* 头部 */}
-        <div className='flex items-center justify-between pb-2.5 mb-6 border-b border-[#E3E6ED]'>
-          <div className='text-[22px] font-medium text-[#0C1F17]'>
+        <div className='flex items-center justify-between pb-2.5 mb-6 border-b border-[var(--color-border)]'>
+          <div className='text-[22px] font-medium text-[var(--color-text-primary)]'>
             忘记密码
           </div>
           <button
             type='button'
             onClick={handleClose}
-            className='flex items-center justify-center w-6 h-6 rounded cursor-pointer hover:bg-[#F5F7FA] transition-colors'
+            className='flex items-center justify-center w-6 h-6 rounded cursor-pointer hover:bg-[var(--color-bg-page)] transition-colors'
+            aria-label='关闭'
           >
             <CloseIcon className='w-4 h-4' />
           </button>
@@ -274,7 +275,7 @@ const ForgotPasswordModal = ({
 
           <Form.Item className='!mb-0 flex justify-end pt-2'>
             <Button
-              className='mr-[6px] h-[32px] !py-[9px] !px-[24.5px] !border-0 bg-[#F5F5F5] text-[#0C1F17] hover:text-[#0C1F17] !text-[14px] font-medium rounded-[6px]'
+              className='mr-[6px] h-[32px] !py-[9px] !px-[24.5px] !border-0 bg-[var(--color-bg-page)] text-[var(--color-text-primary)] hover:text-[var(--color-text-primary)] !text-[14px] font-medium rounded-[6px]'
               onClick={handleClose}
             >
               {tC('button.cancel')}
@@ -284,7 +285,7 @@ const ForgotPasswordModal = ({
               htmlType='submit'
               loading={loading}
               disabled={!submittable}
-              className='h-[32px] !py-[9px] !px-[24.5px] text-[#ffffff] bg-[var(--color-primary)] !border-0 !text-[14px] font-medium rounded-[6px] disabled:!bg-[var(--color-primary)] disabled:!text-[#ffffff] disabled:!opacity-50 disabled:cursor-not-allowed'
+              className='h-[32px] !py-[9px] !px-[24.5px] text-[var(--color-bg-surface)] bg-[var(--color-primary)] !border-0 !text-[14px] font-medium rounded-[6px] disabled:!bg-[var(--color-primary)] disabled:!text-[var(--color-bg-surface)] disabled:!opacity-50 disabled:cursor-not-allowed'
             >
               {tC('button.confirm')}
             </Button>
