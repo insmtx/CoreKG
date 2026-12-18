@@ -415,6 +415,20 @@ describe.skipIf(!url)("tag and qa route gating", () => {
     ).not.toContain("BlockedGroup");
   });
 
+  it("blocks qa smart import preview before model calls or writes", async () => {
+    const before = gatewayCalls;
+    const preview = await request("POST", "/v3/qa-pairs/import/preview", {
+      namespace_id: namespacePublicId,
+      text: "How to reset?",
+    });
+    expect(preview.status).toBe(409);
+    expect(preview.body).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:document.qa",
+    });
+    expect(gatewayCalls).toBe(before);
+  });
+
   it("blocks qa writes and keeps reads available", async () => {
     const created = await request("POST", "/v3/qa-pairs", {
       namespace_id: namespacePublicId,

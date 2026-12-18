@@ -1,12 +1,16 @@
 import { AppError, createId, withTransaction } from "@corekg/framework";
-import type { QaPair, QaPairWithChildren } from "../domain/qa-pair.js";
+import {
+  normalizeAnswer,
+  normalizeQuestion,
+  type QaPair,
+  type QaPairWithChildren,
+} from "../domain/qa-pair.js";
 import type { QaPairServiceDeps, Trx } from "./ports.js";
 
 const NOT_FOUND = (): AppError => new AppError("qa_pair_not_found", 404, "qa_pair_not_found");
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 
 const MAX_QUESTION = 4000;
-const MAX_ANSWER = 200_000;
 
 export interface QaPairInput {
   orgId: number;
@@ -26,28 +30,6 @@ export interface QaPairPatch {
   answer?: string;
   enabled?: boolean;
   subQuestions?: Array<{ id?: string; question: string; deleted?: boolean }>;
-}
-
-function cleanQuestion(value: unknown): string {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw INVALID("question_required");
-  }
-  const question = value.trim();
-  if (question.length > MAX_QUESTION) {
-    throw INVALID("question_too_long");
-  }
-  return question;
-}
-
-function cleanAnswer(value: unknown): string {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw INVALID("answer_required");
-  }
-  const answer = value.trim();
-  if (answer.length > MAX_ANSWER) {
-    throw INVALID("answer_too_long");
-  }
-  return answer;
 }
 
 function cleanSubQuestions(values: unknown): string[] {
@@ -79,6 +61,10 @@ function cleanSubQuestions(values: unknown): string[] {
 /** QA pair management for QA-type knowledge bases (`forest_type = qa`). */
 export class QaPairService {
   constructor(private readonly deps: QaPairServiceDeps) {}
+
+  async mainQuestions(orgId: number, namespaceId: number): Promise<string[]> {
+    return this.deps.repository.listMainQuestions(orgId, namespaceId);
+  }
 
   async list(input: {
     orgId: number;
@@ -112,8 +98,8 @@ export class QaPairService {
   }
 
   async create(input: QaPairInput): Promise<QaPairWithChildren> {
-    const question = cleanQuestion(input.question);
-    const answer = cleanAnswer(input.answer);
+    const question = normalizeQuestion(input.question);
+    const answer = normalizeAnswer(input.answer);
     const subQuestions = cleanSubQuestions(input.subQuestions);
     const created = await withTransaction(this.deps.db, async (trx) => {
       const main = await this.deps.repository.create(trx, {
@@ -140,8 +126,8 @@ export class QaPairService {
     if (main.parentId !== null) {
       throw INVALID("qa_pair_is_sub_question");
     }
-    const question = input.question === undefined ? undefined : cleanQuestion(input.question);
-    const answer = input.answer === undefined ? undefined : cleanAnswer(input.answer);
+    const question = input.question === undefined ? undefined : normalizeQuestion(input.question);
+    const answer = input.answer === undefined ? undefined : normalizeAnswer(input.answer);
     return withTransaction(this.deps.db, async (trx) => {
       const updated =
         question === undefined && answer === undefined && input.enabled === undefined
@@ -190,8 +176,8 @@ export class QaPairService {
       throw INVALID("items_required");
     }
     const items = input.items.map((item) => ({
-      question: cleanQuestion(item.question),
-      answer: cleanAnswer(item.answer),
+      question: normalizeQuestion(item.question),
+      answer: normalizeAnswer(item.answer),
     }));
     await withTransaction(this.deps.db, async (trx) => {
       for (const item of items) {
@@ -267,7 +253,7 @@ export class QaPairService {
           result.push(
             await this.deps.repository.update(trx, {
               id: child.id,
-              question: cleanQuestion(question),
+              question: normalizeQuestion(question),
             }),
           );
         }
@@ -276,7 +262,7 @@ export class QaPairService {
       if (entry.deleted === true || question === "") {
         continue;
       }
-      const created = await this.insertChild(trx, main, cleanQuestion(question), actorId);
+      const created = await this.insertChild(trx, main, normalizeQuestion(question), actorId);
       kept.add(created.publicId);
       result.push(created);
     }

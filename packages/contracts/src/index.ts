@@ -159,6 +159,7 @@ export {
   qaPairListResponseSchema,
   qaPairResponseSchema,
   qaPairSetEnabledSchema,
+  qaPairSmartImportPreviewSchema,
   qaPairUpdateSchema,
 } from "./api/qa.js";
 export type {
@@ -168,6 +169,9 @@ export type {
   QaPairListResponse,
   QaPairResponse,
   QaPairSetEnabledRequest,
+  QaPairSmartImportPreviewItem,
+  QaPairSmartImportPreviewRequest,
+  QaPairSmartImportPreviewResponse,
   QaPairUpdateRequest,
 } from "./api/qa.js";
 export {

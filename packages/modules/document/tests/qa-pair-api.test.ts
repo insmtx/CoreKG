@@ -292,6 +292,28 @@ describe.skipIf(!url)("qa pair api", () => {
     expect((committed.json() as { created: number }).created).toBe(2);
   });
 
+  it("rejects an invalid bulk batch without partial writes", async () => {
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/v3/qa-pairs/bulk",
+      headers: { authorization: "Bearer admin", "content-type": "application/json" },
+      payload: JSON.stringify({
+        namespace_id: namespacePublicId,
+        items: [
+          { question: "Atomic question one", answer: "Answer one" },
+          { question: "Atomic question two", answer: "   " },
+        ],
+      }),
+    });
+    expect(rejected.statusCode).toBe(400);
+    const list = await app.inject({
+      method: "GET",
+      url: `/v3/qa-pairs?namespace_id=${namespacePublicId}&q=Atomic`,
+      headers: { authorization: "Bearer admin" },
+    });
+    expect((list.json() as { total: number }).total).toBe(0);
+  });
+
   it("deletes a pair together with its sub questions", async () => {
     const created = (
       await create("Bearer admin", {

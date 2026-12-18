@@ -189,6 +189,7 @@ export interface QaPairListFilter {
 
 export interface QaPairRepository {
   list(orgId: number, namespaceId: number, filter: QaPairListFilter): Promise<{ items: QaPair[]; total: number }>;
+  listMainQuestions(orgId: number, namespaceId: number): Promise<string[]>;
   children(orgId: number, parentIds: number[]): Promise<QaPair[]>;
   findByPublicId(orgId: number, publicId: string): Promise<QaPair | undefined>;
   create(trx: Trx, input: {

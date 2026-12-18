@@ -4,6 +4,7 @@ import { AppError, createServer, type AppServer, type ServerConfig } from "@core
 import type { TagService } from "../src/application/tag-service.js";
 import type { DocumentService } from "../src/application/document-service.js";
 import type { ExcelTableRepository } from "../src/application/ports.js";
+import type { QaPairImportService } from "../src/application/qa-pair-import-service.js";
 import type { QaPairService } from "../src/application/qa-pair-service.js";
 import type { QaPairWithChildren } from "../src/domain/qa-pair.js";
 import type { ExcelSheet } from "../src/domain/excel.js";
@@ -213,6 +214,7 @@ describe("qa pair P1 validation", () => {
     } as unknown as QaPairService;
     registerQaPairRoutes(app, {
       service,
+      importer: {} as QaPairImportService,
       authenticator,
       spaces,
       authorizer: allowAuthorizer,

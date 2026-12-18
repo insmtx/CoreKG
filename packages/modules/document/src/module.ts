@@ -11,6 +11,7 @@ import {
   type ObjectStoragePort,
 } from "@corekg/framework";
 import { DocumentService } from "./application/document-service.js";
+import { QaPairImportService } from "./application/qa-pair-import-service.js";
 import { QaPairService } from "./application/qa-pair-service.js";
 import { TagImportService } from "./application/tag-import-service.js";
 import { TagService } from "./application/tag-service.js";
@@ -146,11 +147,15 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         spaces,
         authorizer,
       });
+      const qaPairs = new QaPairService({
+        db: context.db,
+        repository: new PostgresQaPairRepository(context.db),
+      });
       registerQaPairRoutes(app, {
-        service: new QaPairService({
-          db: context.db,
-          repository: new PostgresQaPairRepository(context.db),
-        }),
+        service: qaPairs,
+        importer: new QaPairImportService({ qa: qaPairs, gateway }),
+        readFile: (fileName, body) =>
+          readImportText(fileName, body, { errorPrefix: "qa_import" }),
         authenticator,
         spaces,
         authorizer,

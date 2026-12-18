@@ -4,14 +4,24 @@ import {
   qaPairBulkCreateSchema,
   qaPairCreateSchema,
   qaPairSetEnabledSchema,
+  qaPairSmartImportPreviewSchema,
   qaPairUpdateSchema,
   type QaPairImportResponse,
   type QaPairListResponse,
   type QaPairResponse,
+  type QaPairSmartImportPreviewResponse,
 } from "@corekg/contracts";
 import type { AclAction, ResourceType } from "@corekg/shared";
-import { AppError, allowAllPluginGate, type AppServer, type NamespacePluginGate } from "@corekg/framework";
+import {
+  AppError,
+  allowAllPluginGate,
+  readImportMultipart,
+  readImportText,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
+import type { QaPairImportService } from "../application/qa-pair-import-service.js";
 import type { QaPairService } from "../application/qa-pair-service.js";
 import type { QaPair, QaPairWithChildren } from "../domain/qa-pair.js";
 import type {
@@ -22,6 +32,8 @@ import type {
 
 export interface QaPairRouteDeps {
   service: QaPairService;
+  importer: QaPairImportService;
+  readFile?: (fileName: string, body: Buffer) => Promise<string>;
   authenticator: DocumentAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: AuthorizerLike;
@@ -152,6 +164,43 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
       items: parsed.data.items,
     });
     return reply.status(201).send({ created });
+  });
+
+  const readFile =
+    deps.readFile ??
+    ((fileName: string, body: Buffer) =>
+      readImportText(fileName, body, { errorPrefix: "qa_import" }));
+
+  app.post("/v3/qa-pairs/import/preview", { preHandler: authenticate }, async (request) => {
+    const principal = principalOf(request);
+    if (request.isMultipart()) {
+      const { file, fields } = await readImportMultipart(request, {
+        errorPrefix: "qa_import",
+      });
+      const namespaceId = await resolveNamespace(principal.orgId, namespaceField(fields));
+      await authorize(request, "write", "space", namespaceId, namespaceId);
+      await requireQaEnabled(namespaceId);
+      const text = await readFile(file.name, file.body);
+      const response: QaPairSmartImportPreviewResponse = await deps.importer.preview({
+        orgId: principal.orgId,
+        namespaceId,
+        text,
+      });
+      return response;
+    }
+    const parsed = qaPairSmartImportPreviewSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalid("invalid_request");
+    }
+    const namespaceId = await resolveNamespace(principal.orgId, parsed.data.namespace_id);
+    await authorize(request, "write", "space", namespaceId, namespaceId);
+    await requireQaEnabled(namespaceId);
+    const response: QaPairSmartImportPreviewResponse = await deps.importer.preview({
+      orgId: principal.orgId,
+      namespaceId,
+      text: parsed.data.text,
+    });
+    return response;
   });
 
   app.post("/v3/qa-pairs/import", { preHandler: authenticate }, async (request) => {

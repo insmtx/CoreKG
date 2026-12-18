@@ -41,6 +41,11 @@ export const qaPairSetEnabledSchema = z.object({
   enabled: z.boolean(),
 });
 
+export const qaPairSmartImportPreviewSchema = z.object({
+  namespace_id: z.string().min(1),
+  text: z.string().trim().min(1).max(20_000),
+});
+
 export const qaPairResponseSchema = z.object({
   id: z.string(),
   question: z.string(),
@@ -70,6 +75,19 @@ export const qaPairImportResponseSchema = z.object({
   total: z.number(),
 });
 
+export interface QaPairSmartImportPreviewItem {
+  question: string;
+  answer: string;
+  status: "ready" | "duplicate" | "invalid";
+  reason?: string;
+}
+
+export interface QaPairSmartImportPreviewResponse {
+  items: QaPairSmartImportPreviewItem[];
+  total: number;
+}
+
+export type QaPairSmartImportPreviewRequest = z.infer<typeof qaPairSmartImportPreviewSchema>;
 export type QaPairCreateRequest = z.infer<typeof qaPairCreateSchema>;
 export type QaPairUpdateRequest = z.infer<typeof qaPairUpdateSchema>;
 export type QaPairBulkCreateRequest = z.infer<typeof qaPairBulkCreateSchema>;
