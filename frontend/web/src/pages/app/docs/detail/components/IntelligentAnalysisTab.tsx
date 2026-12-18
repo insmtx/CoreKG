@@ -64,7 +64,7 @@ export default function IntelligentAnalysisTab() {
             intelligentAnalysisTab={true}
           />
         ) : (
-          <div className='flex flex-col w-full h-full justify-center items-center text-[#616373] gap-[12px]'>
+          <div className='flex flex-col w-full h-full justify-center items-center text-[var(--color-text-secondary)] gap-[12px]'>
             <EmptyIcon />
             {status === 'fail' ? (
               <div className='text-[14px] leading-[22px]'>

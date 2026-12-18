@@ -1,5 +1,7 @@
 import { Node, Edge } from './graphData'
 
+// 图谱聚类/交互配色：数据可视化配色，保留固定色值以区分聚类与状态。
+
 // 从字符串生成颜色
 export const generateColorFromString = (str: string) => {
   let hash = 0

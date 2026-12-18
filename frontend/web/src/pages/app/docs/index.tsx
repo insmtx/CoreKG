@@ -225,13 +225,13 @@ export default function Home() {
       content: (
         <div className='relative'>
           <div className='flex justify-between'>
-            <div className='text-[22px] font-[500] mb-2 text-[#000000E5]'>
+            <div className='text-[22px] font-[500] mb-2 text-[var(--color-text-primary)]'>
               {tC('button.confirmDelete')}
             </div>
             {/* <img src={ApiKeyWarning2} className='w-[26px] h-[26px]' alt='' /> */}
           </div>
-          <div className='h-[0.5px] w-[calc(100%+60px)] bg-[#C9CDD4] mt-4 -mx-6'></div>
-          <div className='mt-6 text-base text-[#616373] mb-22 font-medium fontFamily-pingFangSC'>
+          <div className='h-[0.5px] w-[calc(100%+60px)] bg-[var(--color-border)] mt-4 -mx-6'></div>
+          <div className='mt-6 text-base text-[var(--color-text-secondary)] mb-22 font-medium fontFamily-pingFangSC'>
             {tM('kbDeleteNoRecoverWarn')}
           </div>
         </div>
@@ -244,7 +244,7 @@ export default function Home() {
       },
       cancelButtonProps: {
         className:
-          '!bg-[#F4F9FF] text-[#616373] !w-22 !h-[42px] !rounded !text-base !border-none !px-4 !py-1 !font-medium',
+          '!bg-[var(--color-bg-page)] text-[var(--color-text-secondary)] !w-22 !h-[42px] !rounded !text-base !border-none !px-4 !py-1 !font-medium',
       },
       cancelText: tC('button.cancel'),
       maskClosable: true,
@@ -391,10 +391,10 @@ export default function Home() {
   return (
     <div className='w-full h-full flex flex-col'>
       {/* 顶部导航部分 - 面包屑 */}
-      <div className='w-full h-12 bg-white flex items-center px-5 pt-[2px]'>
+      <div className='w-full h-12 bg-[var(--color-bg-surface)] flex items-center px-5 pt-[2px]'>
         <div className='flex items-center gap-2 text-sm'>
           <img src={KnowledgeBaseIcon} className='w-4 h-4' alt='' />
-          <span className='text-[#2D2D2D] cursor-default font-medium'>
+          <span className='text-[var(--color-text-primary)] cursor-default font-medium'>
             {t('app.docs.knowledgeBase')}
           </span>
         </div>
@@ -402,7 +402,7 @@ export default function Home() {
       {/* 顶部欢迎区域 */}
       <div className={cn('rounded-2xl ', 'mx-12 mt-[10px] relative')}>
         <img src={bgImg} className='w-full' />
-        <div className='text-[#2A4C95] z-10 absolute ml-12 top-1/2 -translate-y-1/2'>
+        <div className='text-[var(--color-primary)] z-10 absolute ml-12 top-1/2 -translate-y-1/2'>
           <h1 className='text-[40px] font-semibold '>
             {t('app.docs.welcomeTitle')}
           </h1>
@@ -415,7 +415,7 @@ export default function Home() {
       {/* 知识库卡片列表区域 - 可滚动 */}
       <div
         className={cn(
-          'flex-1 px-25 pb-12 overflow-auto bg-[#ffffff] pt-8',
+          'flex-1 px-25 pb-12 overflow-auto bg-[var(--color-bg-surface)] pt-8',
           scroll,
         )}
       >
@@ -431,12 +431,12 @@ export default function Home() {
             >
               {/* 卡片列表上方按钮 为对齐置于此处 */}
               <div
-                className='flex items-center whitespace-nowrap'
+                className='flex flex-wrap items-center gap-y-2 whitespace-nowrap'
                 style={{ gridColumn: '1/-1' }}
               >
                 <div className='mr-20 flex gap-[16px] items-center'>
                   <div className='flex gap-[6px] items-center'>
-                    <div className='font-[500] text-[14px] text-[#919497]'>
+                    <div className='font-[500] text-[14px] text-[var(--color-text-tertiary)]'>
                       排序方式
                     </div>
                     <Select
@@ -456,7 +456,7 @@ export default function Home() {
                     />
                   </div>
                   <div className='flex gap-[6px] items-center'>
-                    <div className='font-[500] text-[14px] text-[#919497]'>
+                    <div className='font-[500] text-[14px] text-[var(--color-text-tertiary)]'>
                       知识库类型
                     </div>
                     <Select
@@ -479,7 +479,7 @@ export default function Home() {
                     />
                   </div>
                   <div className='flex gap-[6px] items-center'>
-                    <div className='font-[500] text-[14px] text-[#919497]'>
+                    <div className='font-[500] text-[14px] text-[var(--color-text-tertiary)]'>
                       图谱状态
                     </div>
                     <Select
@@ -523,12 +523,12 @@ export default function Home() {
                       {t('app.docs.newKnowledgeBase')}
                     </Button>
                     {showTypeDropdown && (
-                      <div className='absolute top-[calc(100%)] right-0 mt-2 w-[230px] p-2.5 bg-white rounded-lg shadow-lg border border-gray-200 z-10'>
+                      <div className='absolute top-[calc(100%)] right-0 mt-2 w-[230px] p-2.5 bg-[var(--color-bg-surface)] rounded-lg shadow-lg border border-[var(--color-border)] z-10'>
                         {KB_TYPES.map((type, index) => (
                           <div
                             key={type.key}
                             onClick={() => handleQuickCreate(type)}
-                            className='px-2.5 py-2 hover:bg-[#F7F7F7] cursor-pointer flex font-medium items-center gap-2 transition-colors rounded'
+                            className='px-2.5 py-2 hover:bg-[var(--color-bg-page)] cursor-pointer flex font-medium items-center gap-2 transition-colors rounded'
                           >
                             <img
                               src={type.icon}
@@ -536,7 +536,7 @@ export default function Home() {
                               alt=''
                             />
                             <span
-                              className='text-sm text-[#2D2D2D] font-medium truncate flex-1 min-w-0'
+                              className='text-sm text-[var(--color-text-primary)] font-medium truncate flex-1 min-w-0'
                               title={String(type.label)}
                             >
                               {type.label}
@@ -550,7 +550,7 @@ export default function Home() {
               </div>
               {!filteredKnowledgeBases.length ? (
                 <div
-                  className='w-full h-60 flex items-center justify-center text-[#919497]'
+                  className='w-full h-60 flex items-center justify-center text-[var(--color-text-tertiary)]'
                   style={{ gridColumn: '1/-1' }}
                 >
                   {knowledgeBases?.length
@@ -560,11 +560,11 @@ export default function Home() {
               ) : null}
               {draftType && (
                 <div
-                  className='relative group transition-transform duration-200 bg-white rounded-lg shadow-md border border-gray-200'
+                  className='relative group transition-transform duration-200 bg-[var(--color-bg-surface)] rounded-lg shadow-md border border-[var(--color-border)]'
                   style={{ width: '359px', height: '245px' }}
                 >
                   <div className='p-4 h-full flex flex-col rounded-lg'>
-                    <div className='h-[170px] rounded-lg overflow-hidden relative flex items-center justify-center bg-[#F7F7F7]'>
+                    <div className='h-[170px] rounded-lg overflow-hidden relative flex items-center justify-center bg-[var(--color-bg-page)]'>
                       {draftType.key === 'file' && (
                         <img
                           src={MultimodalBigIcon}
@@ -711,9 +711,9 @@ function KnowledgeBaseCard({
   const isReadOnly = !item.is_admin
   const isSynced = Boolean(item.is_synced)
   const sharedItemClass =
-    'text-[#2D2D2D] hover:!bg-[#F5F5F5] px-[10px] py-[7px] rounded'
+    'text-[var(--color-text-primary)] hover:!bg-[var(--color-bg-page)] px-[10px] py-[7px] rounded'
   const disabledItemClass =
-    'cursor-not-allowed !text-[#C0C4CC] hover:!bg-transparent'
+    'cursor-not-allowed !text-[var(--color-text-tertiary)] hover:!bg-transparent'
   const menuItems = [
     {
       key: 'edit',
@@ -804,7 +804,7 @@ function KnowledgeBaseCard({
       operators={{
         items: menuItems,
         onClick: (e) => e.domEvent.stopPropagation(),
-        className: 'px-[10px] py-[10px] min-w-[190px] max-w-[230px] bg-white',
+        className: 'px-[10px] py-[10px] min-w-[190px] max-w-[230px] bg-[var(--color-bg-surface)]',
       }}
       title={
         isEditing ? (
@@ -816,7 +816,7 @@ function KnowledgeBaseCard({
             onClick={(e) => e.stopPropagation()}
             maxLength={50}
             autoFocus
-            className='mb-2 !shadow-none focus:!border-[rgb(204,93,232)] hover:!border-[rgb(204,93,232)]'
+            className='mb-2 !shadow-none focus:!border-[var(--color-primary)] hover:!border-[var(--color-primary)]'
           />
         ) : (
           item.name

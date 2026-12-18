@@ -36,7 +36,7 @@ export const getColumns = ({
   forest_id,
 }: GetColumnsProps): ColumnsType<FileItem> => [
   {
-    title: <div className='font-[400] text-[#0A1A3A] text-base mr-1'>名称</div>,
+    title: <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>名称</div>,
     dataIndex: 'name',
     key: 'name',
     sorter: true,
@@ -69,7 +69,7 @@ export const getColumns = ({
           {icon}
           <Tooltip title={title}>
             <span
-              className={`truncate ${record.isFolder && handleFolderClick ? 'cursor-pointer hover:text-[#4080FF]' : !record.isFolder && handleFileClick ? 'cursor-pointer hover:text-[#4080FF]' : ''}`}
+              className={`truncate ${record.isFolder && handleFolderClick ? 'cursor-pointer hover:text-[var(--color-primary)]' : !record.isFolder && handleFileClick ? 'cursor-pointer hover:text-[var(--color-primary)]' : ''}`}
               onClick={() => {
                 if (record.isFolder && handleFolderClick) {
                   handleFolderClick(record)
@@ -87,7 +87,7 @@ export const getColumns = ({
   },
 
   {
-    title: <div className='font-[400] text-[#0A1A3A] text-base mr-1'>大小</div>,
+    title: <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>大小</div>,
     dataIndex: 'size',
     key: 'size',
     sorter: true,
@@ -96,7 +96,7 @@ export const getColumns = ({
   },
   {
     title: (
-      <div className='font-[400] text-[#0A1A3A] text-base mr-1'>文件类型</div>
+      <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>文件类型</div>
     ),
     dataIndex: 'fileType',
     key: 'fileType',
@@ -107,7 +107,7 @@ export const getColumns = ({
   },
   {
     title: (
-      <div className='font-[400] text-[#0A1A3A] text-base mr-1'>创建时间</div>
+      <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>创建时间</div>
     ),
     dataIndex: 'updatedAt',
     key: 'updatedAt',
@@ -117,7 +117,7 @@ export const getColumns = ({
   },
   {
     title: (
-      <div className='font-[400] text-[#0A1A3A] text-base mr-1'>资源状态</div>
+      <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>资源状态</div>
     ),
     dataIndex: 'file_status',
     key: 'file_status',
@@ -130,31 +130,31 @@ export const getColumns = ({
       switch (file_status) {
         case 'unsupported':
           return (
-            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[#F5F5F5] text-[#8C8C8C]'>
+            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[var(--color-bg-page)] text-[var(--color-text-tertiary)]'>
               暂不支持
             </span>
           )
         case 'pending':
           return (
-            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[#F2F4F6] text-[#576275]'>
+            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[var(--color-bg-page)] text-[var(--color-text-secondary)]'>
               待开始
             </span>
           )
         case 'success':
           return (
-            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[#E1FADE] text-[#4BC144]'>
+            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[color-mix(in_srgb,var(--color-success)_12%,var(--color-bg-surface))] text-[var(--color-success)]'>
               已完成
             </span>
           )
         case 'running':
           return (
-            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[var(--color-primary-bg)] text-[#3D7FFF]'>
+            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[var(--color-primary-bg)] text-[var(--color-primary)]'>
               {file_progress ? `${file_progress}` : '解析中'}
             </span>
           )
         case 'fail':
           return (
-            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[#FFEAE7] text-[#FF3B33]'>
+            <span className='inline-flex items-center px-2.5 py-1 rounded-sm text-xs font-normal bg-[color-mix(in_srgb,var(--color-danger)_10%,var(--color-bg-surface))] text-[var(--color-danger)]'>
               {file_progress ? `${file_progress}` : '解析失败'}
             </span>
           )
@@ -162,7 +162,7 @@ export const getColumns = ({
     },
   },
   {
-    title: <div className='font-[400] text-[#0A1A3A] text-base'>操作管理</div>,
+    title: <div className='font-[400] text-[var(--color-text-primary)] text-base'>操作管理</div>,
     key: 'action',
     width: '15%',
     render: (_, record) => (

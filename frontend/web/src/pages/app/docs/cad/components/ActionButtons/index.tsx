@@ -65,8 +65,8 @@ export default function ActionButtons({
       />
 
       {/* 按钮区域 */}
-      <div className={cn('flex items-center justify-between mb-4')}>
-        <div className={cn('flex items-center')}>
+      <div className={cn('flex flex-wrap items-center justify-between gap-2 mb-4')}>
+        <div className={cn('flex flex-wrap items-center gap-2 min-w-0')}>
           <div
             onClickCapture={(e) => {
               if (disabled) {
@@ -74,7 +74,7 @@ export default function ActionButtons({
                 e.stopPropagation()
               }
             }}
-            className={cn('flex items-center bg-[#E8F3FF] rounded text-sm', {
+            className={cn('flex items-center bg-[var(--color-primary-bg)] rounded text-sm', {
               grayscale: disabled,
             })}
           >
@@ -83,17 +83,17 @@ export default function ActionButtons({
               forest_id={forest_id}
               parent_id={parent_id}
             ></UploadButton>
-            <div className='h-5 w-[1px] bg-[#4080FF]'></div>
+            <div className='h-5 w-[1px] bg-[var(--color-primary)]'></div>
             <Button
-              className='flex items-center !gap-1 !py-2.5 !h-10 !bg-[#E8F3FF] hover:!bg-[#E8F3FF] !border-none !rounded-full !text-[#4080FF] !font-medium'
+              className='flex items-center !gap-1 !py-2.5 !h-10 !bg-[var(--color-primary-bg)] hover:!bg-[var(--color-primary-bg)] !border-none !rounded-full !text-[var(--color-primary)] !font-medium'
               onClick={onCreateFolder}
             >
               <span>新建文件夹</span>
               <KnowledgeCreate className='w-4 h-4' />
             </Button>
-            <div className='h-5 w-[1px] bg-[#4080FF]'></div>
+            <div className='h-5 w-[1px] bg-[var(--color-primary)]'></div>
             <Button
-              className='flex items-center !gap-1 !py-2.5 !h-10 !bg-[#E8F3FF] hover:!bg-[#E8F3FF] !border-none !rounded-full  !text-[#4080FF] !font-medium'
+              className='flex items-center !gap-1 !py-2.5 !h-10 !bg-[var(--color-primary-bg)] hover:!bg-[var(--color-primary-bg)] !border-none !rounded-full  !text-[var(--color-primary)] !font-medium'
               onClick={onBatchDelete}
             >
               <span>删除</span>
@@ -116,16 +116,16 @@ export default function ActionButtons({
           className='ml-auto mr-4'
         />
         {/* 词云和知识图谱按钮 - 位于右侧，改为类似knownow项目的Tab样式 */}
-        <div className='flex items-center overflow-hidden rounded-md border border-black/10 text-[rgba(0,0,0,0.88)]'>
+        <div className='flex items-center overflow-hidden rounded-md border border-[var(--color-border)] text-[var(--color-text-primary)]'>
           <button
-            className='cursor-pointer px-4 py-2 text-sm transition-colors duration-300 text-[var(--color-primary)] font-medium hover:text-white hover:bg-[var(--color-primary)] border-none bg-black/[0.02] font-medium'
+            className='cursor-pointer px-4 py-2 text-sm transition-colors duration-300 text-[var(--color-primary)] font-medium hover:text-[var(--color-bg-surface)] hover:bg-[var(--color-primary)] border-none bg-[var(--color-bg-page)] font-medium'
             onClick={onWordCloud}
           >
             词云
           </button>
-          <div className='h-[22px] w-[2px] bg-black/10'></div>
+          <div className='h-[22px] w-[2px] bg-[var(--color-border)]'></div>
           <button
-            className='cursor-pointer px-4 py-2 text-sm transition-colors duration-300 text-[var(--color-primary)] font-medium hover:text-white hover:bg-[var(--color-primary)] border-none bg-black/[0.02] font-medium'
+            className='cursor-pointer px-4 py-2 text-sm transition-colors duration-300 text-[var(--color-primary)] font-medium hover:text-[var(--color-bg-surface)] hover:bg-[var(--color-primary)] border-none bg-[var(--color-bg-page)] font-medium'
             onClick={onKnowledgeGraph}
           >
             知识图谱

@@ -150,7 +150,7 @@ export default function RightPanel(props: { activeKey: string }) {
 
   const renderEmpty = (panelStatus: 'loading' | 'error') => {
     return (
-      <div className='flex flex-col w-full h-full justify-center items-center text-[#616373] gap-[6px]'>
+      <div className='flex flex-col w-full h-full justify-center items-center text-[var(--color-text-secondary)] gap-[6px]'>
         <EmptyIcon />
         {panelStatus === 'error' ? (
           <div>
@@ -229,7 +229,7 @@ export default function RightPanel(props: { activeKey: string }) {
                 key={item.key}
                 onClick={() => handleTabChange(item.key)}
                 className={`h-8 px-4 text-sm font-medium !rounded-none transition-all duration-200 !border-none flex-shrink-0
-                ${isActive ? '!bg-[#4080FF] !text-white' : ' !text-[#606266] hover:!text-[var(--color-primary)]'}
+                ${isActive ? '!bg-[var(--color-primary)] !text-[var(--color-bg-surface)]' : ' !text-[var(--color-text-secondary)] hover:!text-[var(--color-primary)]'}
                 ${isFirst ? '!rounded-l-md' : ''}
                 ${isLast ? '!rounded-r-md' : ''}
               `}

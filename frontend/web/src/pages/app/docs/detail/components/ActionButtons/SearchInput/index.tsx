@@ -113,7 +113,7 @@ export const SearchInput: FC<SearchInput> = (props) => {
             style={{ width }}
             size='middle'
             placeholder='搜索'
-            className='rounded-md border-[#D9D9D9] h-8'
+            className='rounded-md border-[var(--color-border)] h-8'
             prefix={
               <KnowledgeSearch
                 className='cursor-pointer'

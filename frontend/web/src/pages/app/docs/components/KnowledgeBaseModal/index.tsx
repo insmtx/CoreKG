@@ -276,8 +276,8 @@ function KnowledgeBaseModal({
                   isSelected
                     ? 'border-[var(--color-primary)]'
                     : isComingSoon
-                      ? 'border-gray-200 bg-gray-50 cursor-not-allowed opacity-60'
-                      : 'border-gray-200 hover:border-gray-300 cursor-pointer'
+                      ? 'border-[var(--color-border)] bg-[var(--color-bg-page)] cursor-not-allowed opacity-60'
+                      : 'border-[var(--color-border)] hover:border-[var(--color-border)] cursor-pointer'
                 }
               `}
               onClick={() => {
@@ -290,7 +290,7 @@ function KnowledgeBaseModal({
             >
               <div className='flex flex-col items-start gap-3'>
                 <div className='flex items-center gap-[12px]'>
-                  <div className='flex items-center justify-center border-1 border-[#E5E7EB] rounded-[5px] bg-[#fff] w-[52px] h-[52px] shadow-[4px_4px_20px_0px_#00000014]'>
+                  <div className='flex items-center justify-center border-1 border-[var(--color-border)] rounded-[5px] bg-[var(--color-bg-surface)] w-[52px] h-[52px] shadow-[4px_4px_20px_0px_color-mix(in_srgb,var(--color-text-primary)_8%,transparent)]'>
                     <img
                       src={type.icon}
                       alt={type.name}
@@ -298,8 +298,8 @@ function KnowledgeBaseModal({
                     />
                   </div>
                   <div
-                    className={`font-medium text-[18px] text-[#0C1F17] ${
-                      isComingSoon ? 'text-gray-400' : 'text-gray-900'
+                    className={`font-medium text-[18px] text-[var(--color-text-primary)] ${
+                      isComingSoon ? 'text-[var(--color-text-tertiary)]' : 'text-[var(--color-text-primary)]'
                     }`}
                   >
                     {type.name}
@@ -307,7 +307,7 @@ function KnowledgeBaseModal({
                 </div>
                 <div
                   className={`text-[12px] leading-[1.4em] ${
-                    isComingSoon ? 'text-gray-400' : 'text-[#6E757F]'
+                    isComingSoon ? 'text-[var(--color-text-tertiary)]' : 'text-[var(--color-text-secondary)]'
                   }`}
                 >
                   {type.description}
@@ -345,16 +345,16 @@ function KnowledgeBaseModal({
     if (!currentType) {
       return (
         <div className='mb-6'>
-          <span className='text-gray-700'>知识库类型：</span>
-          <span className='text-gray-900 font-medium'>未知类型</span>
+          <span className='text-[var(--color-text-primary)]'>知识库类型：</span>
+          <span className='text-[var(--color-text-primary)] font-medium'>未知类型</span>
         </div>
       )
     }
 
     return (
       <div className='mb-6'>
-        <span className='text-gray-700'>知识库类型：</span>
-        <span className='text-gray-900 font-medium'>{currentType.name}</span>
+        <span className='text-[var(--color-text-primary)]'>知识库类型：</span>
+        <span className='text-[var(--color-text-primary)] font-medium'>{currentType.name}</span>
       </div>
     )
   }
@@ -389,7 +389,7 @@ function KnowledgeBaseModal({
       }}
     >
       <div className='flex items-center justify-between mb-6'>
-        <h1 className='text-gray-900 text-lg font-medium'>{modalTitle}</h1>
+        <h1 className='text-[var(--color-text-primary)] text-lg font-medium'>{modalTitle}</h1>
       </div>
 
       <div className={`flex-1 overflow-y-auto pr-2 ${scrollStyles.scroll}`}>
@@ -437,7 +437,7 @@ function KnowledgeBaseModal({
                   maxLength={50}
                   value={title}
                 />
-                {/* <p className='mt-1 text-xs text-gray-500 text-right'>
+                {/* <p className='mt-1 text-xs text-[var(--color-text-secondary)] text-right'>
                   {title?.length || 0}/15
                 </p> */}
               </div>
@@ -474,7 +474,7 @@ function KnowledgeBaseModal({
             {mode === 'edit' && (
               <Form.Item
                 className={styles.createFormItem}
-                label={<span className='text-gray-900'>管理员</span>}
+                label={<span className='text-[var(--color-text-primary)]'>管理员</span>}
                 name='manager_ids'
                 rules={[{ required: true, message: '请选择管理员' }]}
               >
@@ -498,7 +498,7 @@ function KnowledgeBaseModal({
               style={{
                 display: 'none',
               }}
-              label={<span className='text-gray-900'>公开范围</span>}
+              label={<span className='text-[var(--color-text-primary)]'>公开范围</span>}
               name='public_scope'
               rules={[{ required: true, message: '请选择公开范围' }]}
             >

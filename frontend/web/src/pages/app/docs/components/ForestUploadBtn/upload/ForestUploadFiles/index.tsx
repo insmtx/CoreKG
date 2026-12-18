@@ -73,11 +73,11 @@ const UploadFileItem: FC = () => {
     switch (status) {
       case 'uploading':
       case 'waiting':
-        return '#3D7FFF'
+        return 'var(--color-primary)'
       case 'error':
-        return '#FF3B33'
+        return 'var(--color-danger)'
       case 'finished':
-        return '#30CD28'
+        return 'var(--color-success)'
     }
   }, [status])
   const textStatus = useMemo(() => {
@@ -95,22 +95,22 @@ const UploadFileItem: FC = () => {
     }
   }, [illeagalReason, restTime, speed, status])
   return (
-    <div className='px-6 py-2.5 flex flex-col gap-1.5 hover:bg-[#F8F9FD]'>
+    <div className='px-6 py-2.5 flex flex-col gap-1.5 hover:bg-[var(--color-bg-page)]'>
       <div className='flex items-center justify-between pr-[25px]'>
         <span
-          className='text-base font-medium text-[#6e757f] truncate flex-1 mr-4'
+          className='text-base font-medium text-[var(--color-text-secondary)] truncate flex-1 mr-4'
           title={file.name}
         >
           {file.name}
         </span>
-        <span className='text-xs font-medium text-[#abafb2] leading-[16px] flex-shrink-0'>
+        <span className='text-xs font-medium text-[var(--color-text-tertiary)] leading-[16px] flex-shrink-0'>
           {formatFileSize(file.size)}
         </span>
       </div>
       <div className='flex items-center gap-4'>
         <div className='flex-1 flex flex-col gap-1.5'>
           <div className='relative'>
-            <div className='bg-[#dfe0eb] h-[6px] rounded-xl w-full' />
+            <div className='bg-[var(--color-border)] h-[6px] rounded-xl w-full' />
             <div
               className='absolute top-0 left-0 h-[6px] rounded-lg'
               style={{
@@ -125,8 +125,8 @@ const UploadFileItem: FC = () => {
         </div>
       </div>
       <div className='flex items-center justify-between pr-6'>
-        <span className='text-xs font-medium text-[#abafb2] leading-[16px]'>{Math.floor(percent * 100)}%</span>
-        <span className='text-xs font-medium text-[#abafb2] leading-[16px]'>{textStatus}</span>
+        <span className='text-xs font-medium text-[var(--color-text-tertiary)] leading-[16px]'>{Math.floor(percent * 100)}%</span>
+        <span className='text-xs font-medium text-[var(--color-text-tertiary)] leading-[16px]'>{textStatus}</span>
       </div>
     </div>
   )

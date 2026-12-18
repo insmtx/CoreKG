@@ -23,18 +23,18 @@
     .rc-virtual-list-holder-inner {
       div.ant-select-item-option {
         font-weight: 500 !important;
-        color: #0c1f17 !important;
+        color: var(--color-text-primary) !important;
 
         &:hover {
           font-weight: 500 !important;
-          color: #0c1f17 !important;
+          color: var(--color-text-primary) !important;
         }
       }
 
       div.ant-select-item-option.ant-select-item-option-selected {
-        background-color: #f7f7f7 !important;
+        background-color: var(--color-bg-page) !important;
         font-weight: 500 !important;
-        color: #0c1f17 !important;
+        color: var(--color-text-primary) !important;
       }
     }
   }

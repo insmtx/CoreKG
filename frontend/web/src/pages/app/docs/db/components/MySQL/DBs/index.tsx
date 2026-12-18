@@ -117,7 +117,7 @@ export const DBs: FC<{ forest_id: number; search: string }> = (props) => {
       },
       {
         title: (
-          <div className='flex items-center gap-[4px] font-medium text-[#919497] text-sm leading-[22px]'>
+          <div className='flex items-center gap-[4px] font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
             启用状态
             <Tooltip title='启用后，系统将在问答时检索并引用该资源。'>
               <HelpIcon />

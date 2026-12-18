@@ -41,10 +41,10 @@ const FileActions: React.FC<FileActionsProps> = ({
           <>
             <Button
               className={cn(
-                'cursor-pointer text-[#3D7FFF] font-normal text-sm p-0 bg-transparent!',
+                'cursor-pointer text-[var(--color-primary)] font-normal text-sm p-0 bg-transparent!',
                 record.file_status === 'success'
-                  ? 'cursor-pointer text-[#3D7FFF] hover:text-[#3D7FFF]'
-                  : 'cursor-not-allowed text-[#B9D3FF]',
+                  ? 'cursor-pointer text-[var(--color-primary)] hover:text-[var(--color-primary)]'
+                  : 'cursor-not-allowed text-[var(--color-text-tertiary)]',
               )}
               type='text'
               loading={loading}
@@ -53,7 +53,7 @@ const FileActions: React.FC<FileActionsProps> = ({
             >
               问答
             </Button>
-            <div className='mx-2 h-3 w-px bg-[#EAEAEA]'></div>
+            <div className='mx-2 h-3 w-px bg-[var(--color-border)]'></div>
           </>
         }
 
@@ -70,7 +70,7 @@ const FileActions: React.FC<FileActionsProps> = ({
           onMouseLeave={() => setShowActions(false)}
         >
           <div
-            className={cn('cursor-pointer text-[#3D7FFF] font-normal text-sm', {
+            className={cn('cursor-pointer text-[var(--color-primary)] font-normal text-sm', {
               'cursor-not-allowed': disabled,
             })}
           >
@@ -81,34 +81,34 @@ const FileActions: React.FC<FileActionsProps> = ({
           {/* 更多操作下拉菜单 */}
           {showActions && (
             <div className='absolute left-0 top-0 z-50 pt-5'>
-              <div className='bg-white rounded-[10px] shadow-[0px_4px_10px_0px_rgba(0,0,0,0.14)] flex flex-col gap-1 p-1 w-[123px]'>
+              <div className='bg-[var(--color-bg-surface)] rounded-[10px] shadow-[0px_4px_10px_0px_color-mix(in_srgb,var(--color-text-primary)_14%,transparent)] flex flex-col gap-1 p-1 w-[123px]'>
                 <div
-                  className='bg-[#f8f9fd] px-2 py-[3px] h-8 cursor-pointer rounded-[3px] flex items-center'
+                  className='bg-[var(--color-bg-page)] px-2 py-[3px] h-8 cursor-pointer rounded-[3px] flex items-center'
                   onClick={handleMove}
                 >
-                  <span className='text-[#1e1f28] font-medium text-base leading-[22px]'>
+                  <span className='text-[var(--color-text-primary)] font-medium text-base leading-[22px]'>
                     移动到
                   </span>
                 </div>
                 <div
-                  className='px-2 py-[3px] h-8 cursor-pointer rounded-[3px] flex items-center hover:bg-gray-50'
+                  className='px-2 py-[3px] h-8 cursor-pointer rounded-[3px] flex items-center hover:bg-[var(--color-bg-page)]'
                   onClick={(e) => {
                     e.stopPropagation()
                     onEdit()
                   }}
                 >
-                  <span className='text-[#1e1f28] font-normal text-base leading-6'>
+                  <span className='text-[var(--color-text-primary)] font-normal text-base leading-6'>
                     重命名
                   </span>
                 </div>
                 <div
-                  className='px-2 py-[3px] h-8 cursor-pointer rounded-[3px] flex items-center hover:bg-gray-50'
+                  className='px-2 py-[3px] h-8 cursor-pointer rounded-[3px] flex items-center hover:bg-[var(--color-bg-page)]'
                   onClick={(e) => {
                     e.stopPropagation()
                     onDelete(record.id)
                   }}
                 >
-                  <span className='text-[#ff3b33] font-normal text-base leading-6'>
+                  <span className='text-[var(--color-danger)] font-normal text-base leading-6'>
                     删除
                   </span>
                 </div>

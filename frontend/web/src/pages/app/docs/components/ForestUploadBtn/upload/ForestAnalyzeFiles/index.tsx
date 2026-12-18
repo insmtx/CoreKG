@@ -70,7 +70,7 @@ export const ForestAnalyzeFiles: FC<ForestAnalyzeFiles> = (props) => {
       )}
       style={style}
     >
-      <div className='flex py-2.5 text-[#616373]'>
+      <div className='flex py-2.5 text-[var(--color-text-secondary)]'>
         {/* <span className='font-semibold'>
           正在解析（{analyzingNum}/{files.length}）
         </span> */}
@@ -114,11 +114,11 @@ const AnalyzeFileItem: FC = () => {
     switch (status) {
       case 'analyzing':
       case 'waiting':
-        return '#3D7FFF'
+        return 'var(--color-primary)'
       case 'error':
-        return '#FF3B33'
+        return 'var(--color-danger)'
       case 'finished':
-        return '#30CD28'
+        return 'var(--color-success)'
     }
   }, [status])
   const textStatus = useMemo(() => {
@@ -134,10 +134,10 @@ const AnalyzeFileItem: FC = () => {
     }
   }, [status])
   return (
-    <div className='p-2.5 flex flex-col gap-1.5 hover:bg-[#F8F9FD]'>
+    <div className='p-2.5 flex flex-col gap-1.5 hover:bg-[var(--color-bg-page)]'>
       <div className='flex mr-16 items-center'>
         <span className='text-[var(--color-text-primary)] text-base'>{name}</span>
-        <span className='ml-auto text-[#616373]'>{formatFileSize(size)}</span>
+        <span className='ml-auto text-[var(--color-text-secondary)]'>{formatFileSize(size)}</span>
       </div>
       <div className='flex items-center'>
         <Progress
@@ -151,8 +151,8 @@ const AnalyzeFileItem: FC = () => {
         </div>
       </div>
       <div className='flex mr-16'>
-        <span className='text-[#616373]'>{Math.floor(percent * 100)}%</span>
-        <span className='text-[#616373] ml-auto'>{textStatus}</span>
+        <span className='text-[var(--color-text-secondary)]'>{Math.floor(percent * 100)}%</span>
+        <span className='text-[var(--color-text-secondary)] ml-auto'>{textStatus}</span>
       </div>
     </div>
   )

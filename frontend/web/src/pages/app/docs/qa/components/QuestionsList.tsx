@@ -136,7 +136,7 @@ export default function QuestionsList({
     // },
     {
       title: (
-        <div className='flex items-center gap-[4px] font-medium text-[#919497] text-sm leading-[22px]'>
+        <div className='flex items-center gap-[4px] font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
           启用状态
           <Tooltip title='启用后，系统将在问答时检索并引用该资源。'>
             <HelpIcon />
@@ -163,7 +163,7 @@ export default function QuestionsList({
     },
     {
       title: (
-        <div className='font-medium text-[#919497] text-sm leading-[22px]'>
+        <div className='font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
           {t('app.docs.detail.actions')}
         </div>
       ),
@@ -172,9 +172,9 @@ export default function QuestionsList({
       render: (_: any, record: any) => {
         const isReadOnly = !isAdmin
         const sharedItemClass =
-          'text-[#2D2D2D] hover:!bg-[#F5F5F5] px-[10px] py-[7px] rounded'
+          'text-[var(--color-text-primary)] hover:!bg-[var(--color-bg-page)] px-[10px] py-[7px] rounded'
         const disabledItemClass =
-          'cursor-not-allowed !text-[#C0C4CC] hover:!bg-transparent'
+          'cursor-not-allowed !text-[var(--color-text-tertiary)] hover:!bg-transparent'
 
         const menuItems = [
           {
@@ -223,7 +223,7 @@ export default function QuestionsList({
               items: menuItems,
               onClick: (e) => e.domEvent.stopPropagation(),
               className:
-                'px-[10px] py-[10px] min-w-[190px] max-w-[230px] bg-white',
+                'px-[10px] py-[10px] min-w-[190px] max-w-[230px] bg-[var(--color-bg-surface)]',
             }}
             trigger={['click']}
             placement='bottomRight'

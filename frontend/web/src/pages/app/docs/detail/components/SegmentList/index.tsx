@@ -112,7 +112,7 @@ export default function SegmentList() {
           <div className='max-h-[300px] overflow-y-auto custom-preview-scroll'>
             <MarkdownPreview
               content={segment.content}
-              className='text-[#1e1f28] text-base leading-[22px]'
+              className='text-[var(--color-text-primary)] text-base leading-[22px]'
             />
           </div>
         )
@@ -122,7 +122,7 @@ export default function SegmentList() {
         <div className='max-h-[300px] overflow-y-auto custom-preview-scroll'>
           <MarkdownPreview
             content={segment.table || ''}
-            className='text-[#1e1f28] text-base leading-[22px] flex items-center justify-center w-full'
+            className='text-[var(--color-text-primary)] text-base leading-[22px] flex items-center justify-center w-full'
             style={{ backgroundColor: 'transparent', padding: 0 }}
           />
         </div>
@@ -155,7 +155,7 @@ export default function SegmentList() {
           <div className='w-[70%] max-h-[300px] overflow-y-auto custom-preview-scroll'>
             <MarkdownPreview
               content={segment.content}
-              className='text-[#1e1f28] text-base leading-[22px]'
+              className='text-[var(--color-text-primary)] text-base leading-[22px]'
               style={
                 showEditAndDelete
                   ? { backgroundColor: 'transparent', padding: 0 }
@@ -172,7 +172,7 @@ export default function SegmentList() {
       <div className='max-h-[300px] overflow-y-auto custom-preview-scroll'>
         <MarkdownPreview
           content={segment.content}
-          className='text-[#1e1f28] text-base leading-[22px]'
+          className='text-[var(--color-text-primary)] text-base leading-[22px]'
           style={
             showEditAndDelete ? { backgroundColor: 'transparent', padding: 0 } : {}
           }
@@ -191,7 +191,7 @@ export default function SegmentList() {
           <Button
             type='text'
             onClick={handleConfiguration}
-            className='flex items-center gap-1 px-2.5 py-2 bg-[#F5F5F5] rounded-[6px] hover:bg-[#F5F5F5] text-[#0C1F17] text-sm font-medium'
+            className='flex items-center gap-1 px-2.5 py-2 bg-[var(--color-bg-page)] rounded-[6px] hover:bg-[var(--color-bg-page)] text-[var(--color-text-primary)] text-sm font-medium'
           >
             <span>
               <img src={ChangeRuleIcon} alt='change rule' className='w-4 h-4' />
@@ -215,7 +215,7 @@ export default function SegmentList() {
               {/* 分段标题行 */}
               <div className='flex items-center mb-[6px] justify-between'>
                 <div className='flex items-center gap-1'>
-                  <span className='text-[#ABAFB2] text-[12px] font-normal'>
+                  <span className='text-[var(--color-text-tertiary)] text-[12px] font-normal'>
                     {t('app.docs.fileDetail.segmentTitle', {
                       number: segment.chunk_number,
                       count: segment.charCount,
@@ -230,18 +230,18 @@ export default function SegmentList() {
                   'border relative rounded-md px-2.5 py-[5px] w-full cursor-pointer transition-all duration-200',
                   showEditAndDelete
                     ? {
-                        // 选中或悬浮状态：#CC5DE84D 背景 + #CC5DE8 边框
-                        'bg-[#CC5DE84D] border-[#CC5DE8] shadow-[0_0_8px_rgba(204,93,232,0.2)] z-10':
+                        // 选中或悬浮状态：var(--color-primary-bg) 背景 + var(--color-primary) 边框
+                        'bg-[var(--color-primary-bg)] border-[var(--color-primary)] shadow-[0_0_8px_color-mix(in_srgb,var(--color-primary)_20%,transparent)] z-10':
                           isActive,
-                        'hover:bg-[#CC5DE84D] hover:border-[#CC5DE8] z-10':
+                        'hover:bg-[var(--color-primary-bg)] hover:border-[var(--color-primary)] z-10':
                           !isActive,
-                        // 默认偶数状态：#E1E8FF4D 背景 + #E1E8FF 边框
-                        'bg-[#E1E8FF4D] border-[#E1E8FF]': !isActive && isEven,
-                        // 默认奇数状态：#97DDFF80 背景 + #97DDFF 边框
-                        'bg-[#97DDFF80] border-[#97DDFF]': !isActive && !isEven,
+                        // 默认偶数状态：var(--color-primary-bg) 背景 + var(--color-border) 边框
+                        'bg-[var(--color-primary-bg)] border-[var(--color-border)]': !isActive && isEven,
+                        // 默认奇数状态：var(--color-primary-bg) 背景 + var(--color-border) 边框
+                        'bg-[var(--color-primary-bg)] border-[var(--color-border)]': !isActive && !isEven,
                       }
                     : {
-                        'border-gray-200 bg-white': !isActive,
+                        'border-[var(--color-border)] bg-[var(--color-bg-surface)]': !isActive,
                         'border-[var(--color-primary)] bg-[var(--color-primary)]/5': isActive,
                       },
                   styles.textWrap,
@@ -268,7 +268,7 @@ export default function SegmentList() {
                 {showEditAndDelete && (
                   <div
                     className={cn(
-                      'flex items-center gap-2.5 absolute right-[4px] top-[4px] bg-[#fff] rounded-sm p-0.5',
+                      'flex items-center gap-2.5 absolute right-[4px] top-[4px] bg-[var(--color-bg-surface)] rounded-sm p-0.5',
                       styles.textWrapOperator,
                     )}
                   >
@@ -279,11 +279,12 @@ export default function SegmentList() {
                         icon={
                           <img src={editIcon} alt='edit' className='w-4 h-4' />
                         }
+                        aria-label={t('app.docs.fileDetail.edit')}
                         onClick={(e) => {
                           e.stopPropagation()
                           handleSegmentEdit(segment.id)
                         }}
-                        className='hover:bg-[#FCFCFE] hover:shadow-[0px_0px_3.3px_0px_rgba(0,0,0,0.15)] w-4 h-4 p-0 rounded transition-all duration-200'
+                        className='hover:bg-[var(--color-bg-page)] hover:shadow-[0px_0px_3.3px_0px_color-mix(in_srgb,var(--color-text-primary)_15%,transparent)] w-4 h-4 p-0 rounded transition-all duration-200'
                       />
                     </Tooltip>
                     <Tooltip title={t('app.docs.fileDetail.delete')}>
@@ -297,11 +298,12 @@ export default function SegmentList() {
                             className='w-4 h-4'
                           />
                         }
+                        aria-label={t('app.docs.fileDetail.delete')}
                         onClick={(e) => {
                           e.stopPropagation()
                           handleSegmentDeleteConfirm(segment.id)
                         }}
-                        className='hover:bg-[#FCFCFE] hover:shadow-[0px_0px_3.3px_0px_rgba(0,0,0,0.15)] w-4 h-4 p-0 rounded transition-all duration-200'
+                        className='hover:bg-[var(--color-bg-page)] hover:shadow-[0px_0px_3.3px_0px_color-mix(in_srgb,var(--color-text-primary)_15%,transparent)] w-4 h-4 p-0 rounded transition-all duration-200'
                       />
                     </Tooltip>
                   </div>

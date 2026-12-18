@@ -252,7 +252,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
           key='submit'
           type='primary'
           onClick={handleOk}
-          className='!bg-[#3d7fff] !py-[5px] !px-3 !text-[16px] !font-medium !text-[#fcfcfe] !rounded-[4px] !leading-[24px] !min-w-20'
+          className='!bg-[var(--color-primary)] !py-[5px] !px-3 !text-[16px] !font-medium !text-[var(--color-bg-page)] !rounded-[4px] !leading-[24px] !min-w-20'
         >
           确认
         </Button>,
@@ -263,7 +263,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
         style={{ maxHeight: 'calc(90vh - 140px)' }}
       >
         {/* 提醒信息 */}
-        <div className='flex items-start gap-2 px-3 py-[9px] bg-[#f8f9fd] rounded-[10px]'>
+        <div className='flex items-start gap-2 px-3 py-[9px] bg-[var(--color-bg-page)] rounded-[10px]'>
           <div className='w-4 h-4 mt-[3px] rounded-full flex items-center justify-center flex-shrink-0'>
             <WarningIcon className='w-4 h-4' />
           </div>
@@ -284,8 +284,8 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
               <div
                 className={`relative py-5 px-8 rounded-[10px] border h-[100px] flex flex-col justify-center cursor-pointer ${
                   ruleType === 'default'
-                    ? 'bg-[#eaf2ff] border-[#3d7fff] shadow-[0px_0px_21.8px_0px_rgba(125,168,248,0.29)]'
-                    : 'bg-white border-[#d7d9e5]'
+                    ? 'bg-[var(--color-primary-bg)] border-[var(--color-primary)] shadow-[0px_0px_21.8px_0px_color-mix(in_srgb,var(--color-primary)_29%,transparent)]'
+                    : 'bg-[var(--color-bg-surface)] border-[var(--color-border)]'
                 }`}
                 onClick={() => setRuleType('default')}
                 role='button'
@@ -299,8 +299,8 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                 aria-label='选择默认规则'
               >
                 {
-                  <div className='absolute top-0 left-0 bg-[var(--color-primary)] shadow-[0px_4px_5px_0px_rgba(125,168,248,0.4)] rounded-tl-[10px] rounded-br-[10px] px-1 py-0.5 w-[55px] flex items-center justify-center'>
-                    <span className='text-xs text-white leading-4'>推荐</span>
+                  <div className='absolute top-0 left-0 bg-[var(--color-primary)] shadow-[0px_4px_5px_0px_color-mix(in_srgb,var(--color-primary)_40%,transparent)] rounded-tl-[10px] rounded-br-[10px] px-1 py-0.5 w-[55px] flex items-center justify-center'>
+                    <span className='text-xs text-[var(--color-bg-surface)] leading-4'>推荐</span>
                   </div>
                 }
                 <div className='flex gap-3 items-center mb-2.5'>
@@ -311,7 +311,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                 </div>
                 <div className='flex gap-3 items-center'>
                   <div className='w-5 h-5'></div>
-                  <div className='text-[16px] text-[#616373] leading-6 font-normal fontFamily-pingFangSC'>
+                  <div className='text-[16px] text-[var(--color-text-secondary)] leading-6 font-normal fontFamily-pingFangSC'>
                     智能识别段落和句子边界
                   </div>
                 </div>
@@ -321,8 +321,8 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
               <div
                 className={`py-5 px-8 rounded-[10px] border h-[100px] flex flex-col justify-center cursor-pointer ${
                   ruleType === 'custom'
-                    ? 'bg-[#eaf2ff] border-[var(--color-primary)] shadow-[0px_0px_21.8px_0px_rgba(125,168,248,0.29)]'
-                    : 'bg-white border-[#d7d9e5]'
+                    ? 'bg-[var(--color-primary-bg)] border-[var(--color-primary)] shadow-[0px_0px_21.8px_0px_color-mix(in_srgb,var(--color-primary)_29%,transparent)]'
+                    : 'bg-[var(--color-bg-surface)] border-[var(--color-border)]'
                 }`}
                 onClick={() => setRuleType('custom')}
                 role='button'
@@ -343,7 +343,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                 </div>
                 <div className='flex gap-3 items-center'>
                   <div className='w-5 h-5'></div>
-                  <div className='text-[16px] text-[#616373] leading-6 font-normal fontFamily-pingFangSC'>
+                  <div className='text-[16px] text-[var(--color-text-secondary)] leading-6 font-normal fontFamily-pingFangSC'>
                     手动调整段长、重叠与分隔符
                   </div>
                 </div>
@@ -356,7 +356,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
         {ruleType === 'custom' && (
           <div className='flex flex-col gap-6'>
             {/* 自定义规则说明 */}
-            <div className='flex flex-col gap-[6px] text-[14px] text-[#616373] leading-5 font-normal fontFamily-pingFangSC '>
+            <div className='flex flex-col gap-[6px] text-[14px] text-[var(--color-text-secondary)] leading-5 font-normal fontFamily-pingFangSC '>
               <p>使用自定义拆分时，问答不支持跳转到原文位置。</p>
               <p>
                 图片、音频、视频等非文本文件，系统仅使用推荐分段，暂不支持自定义。
@@ -365,7 +365,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
             {/* 分段长度 */}
             <div className='flex flex-col gap-2'>
               <div className='flex items-center pb-2'>
-                <span className='text-[#D54941] mr-1'>*</span>
+                <span className='text-[var(--color-danger)] mr-1'>*</span>
                 <span className='text-sm text-[var(--color-text-primary)] font-normal'>
                   分段长度
                 </span>
@@ -390,7 +390,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                       boxSizing: 'border-box',
                     }}
                   />
-                  <span className='absolute right-[1px] top-[1px] transform w-[38px] h-[30px] rounded-r border-l border-0 border-[#D7D9E5] flex items-center justify-center bg-[#F7F8FA] text-sm text-[var(--color-text-tertiary)] pointer-events-none'>
+                  <span className='absolute right-[1px] top-[1px] transform w-[38px] h-[30px] rounded-r border-l border-0 border-[var(--color-border)] flex items-center justify-center bg-[var(--color-bg-page)] text-sm text-[var(--color-text-tertiary)] pointer-events-none'>
                     字
                   </span>
                 </div>
@@ -400,7 +400,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
             {/* 分段标识符 */}
             <div className='flex flex-col gap-2'>
               <div className='flex items-center pb-2'>
-                <span className='text-[#D54941] mr-1'>*</span>
+                <span className='text-[var(--color-danger)] mr-1'>*</span>
                 <span className='text-sm text-[var(--color-text-primary)] font-normal'>
                   分段标识符
                 </span>
@@ -420,7 +420,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
             {/* 分段重叠度 */}
             <div className='flex flex-col gap-2'>
               <div className='flex items-center pb-2'>
-                <span className='text-[#D54941] mr-1'>*</span>
+                <span className='text-[var(--color-danger)] mr-1'>*</span>
                 <span className='text-sm text-[var(--color-text-primary)] font-normal'>
                   分段重叠度%
                 </span>
@@ -431,7 +431,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                   title='分段重叠度=10%对应2个字，即前一段的末尾2个字会重复出现在下一段。'
                   placement='topRight'
                 >
-                  <QuestionCircleOutlined className='text-[#999999] text-base cursor-help' />
+                  <QuestionCircleOutlined className='text-[var(--color-text-tertiary)] text-base cursor-help' />
                 </Tooltip>
               </div>
               <div className='w-full'>
@@ -463,7 +463,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                     !Object.values(textPreprocessing).every(Boolean)
                   }
                   onChange={(e) => handleSelectAllChange(e.target.checked)}
-                  className='text-sm font-medium text-gray-900'
+                  className='text-sm font-medium text-[var(--color-text-primary)]'
                 >
                   文本预处理规则
                 </Checkbox>

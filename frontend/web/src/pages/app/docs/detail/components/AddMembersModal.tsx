@@ -387,28 +387,30 @@ export default function AddMembersModal({
         body: { padding: 0 },
         content: {
           borderRadius: '10px',
-          boxShadow: '0px 2px 30px 0px rgba(0,0,0,0.1)',
+          boxShadow: '0px 2px 30px 0px color-mix(in srgb, var(--color-text-primary) 10%, transparent)',
         },
       }}
     >
-      <div className='bg-white rounded-lg flex flex-col gap-2.5'>
+      <div className='bg-[var(--color-bg-surface)] rounded-lg flex flex-col gap-2.5'>
         {/* 头部 */}
-        <div className='flex py-3 items-center justify-between border-b border-[#EFF1F4]'>
-          <span className='text-sm font-medium text-[#000000]'>
+        <div className='flex py-3 items-center justify-between border-b border-[var(--color-border)]'>
+          <span className='text-sm font-medium text-[var(--color-text-primary)]'>
             {t('app.docs.detail.selectMembers')}
           </span>
           <button
+            type='button'
+            aria-label='关闭'
             onClick={onClose}
-            className='w-[23px] h-6 rounded flex items-center justify-center cursor-pointer hover:bg-gray-100 transition-colors'
+            className='w-[23px] h-6 rounded flex items-center justify-center cursor-pointer hover:bg-[var(--color-bg-page)] transition-colors'
           >
-            <CloseOutlined className='text-gray-500' />
+            <CloseOutlined className='text-[var(--color-text-secondary)]' />
           </button>
         </div>
 
         {/* 内容区域 */}
         <div className='flex flex-1 gap-4'>
           {/* 左侧：搜索和树结构 */}
-          <div className='flex flex-col gap-5 w-[263px] bg-white'>
+          <div className='flex flex-col gap-5 w-[263px] bg-[var(--color-bg-surface)]'>
             <div>
               <Input
                 placeholder={t('app.docs.detail.searchDepartmentOrMember')}
@@ -421,10 +423,10 @@ export default function AddMembersModal({
                 }
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
-                className='w-full h-[30px] bg-[#F5F5F5] border-none px-2'
+                className='w-full h-[30px] bg-[var(--color-bg-page)] border-none px-2'
                 style={{
                   borderRadius: '6px',
-                  backgroundColor: '#F5F5F5',
+                  backgroundColor: 'var(--color-bg-page)',
                 }}
               />
             </div>
@@ -451,13 +453,13 @@ export default function AddMembersModal({
           </div>
 
           {/* 右侧：已选择成员 */}
-          <div className='w-[287px] p-[10px] rounded-md bg-[#FAFAFA] relative h-[480px] flex flex-col'>
+          <div className='w-[287px] p-[10px] rounded-md bg-[var(--color-bg-page)] relative h-[480px] flex flex-col'>
             <div className='flex items-center justify-between h-[30px] mb-5 flex-shrink-0'>
               <div className='flex items-center gap-1'>
-                <span className='text-sm font-medium text-[#0C1F17] leading-[22px]'>
+                <span className='text-sm font-medium text-[var(--color-text-primary)] leading-[22px]'>
                   {t('app.docs.detail.selected')}
                 </span>
-                <span className='text-sm font-medium text-[#919497] leading-[22px]'>
+                <span className='text-sm font-medium text-[var(--color-text-tertiary)] leading-[22px]'>
                   {selectedMembers.length}
                   {t('app.docs.detail.items')}
                 </span>
@@ -467,8 +469,8 @@ export default function AddMembersModal({
                 disabled={selectedMembers.length <= minAllowed}
                 className={`text-sm font-medium  transition-colors ${
                   selectedMembers.length > 0
-                    ? 'text-[#919497] cursor-pointer hover:text-[#0C1F17]'
-                    : 'text-[#919497] opacity-50 cursor-not-allowed'
+                    ? 'text-[var(--color-text-tertiary)] cursor-pointer hover:text-[var(--color-text-primary)]'
+                    : 'text-[var(--color-text-tertiary)] opacity-50 cursor-not-allowed'
                 }`}
               >
                 {t('app.docs.detail.clearSelected')}
@@ -487,7 +489,7 @@ export default function AddMembersModal({
                     return (
                       <div
                         key={member.id}
-                        className='flex items-center justify-between h-[30px] pr-2 hover:bg-gray-50 rounded'
+                        className='flex items-center justify-between h-[30px] pr-2 hover:bg-[var(--color-bg-page)] rounded'
                       >
                         <div className='flex items-center gap-2 flex-1'>
                           <img
@@ -495,14 +497,14 @@ export default function AddMembersModal({
                             alt='person'
                             className='w-4 h-4 flex-shrink-0'
                           />
-                          <span className='text-sm font-medium text-[#0C1F17]'>
+                          <span className='text-sm font-medium text-[var(--color-text-primary)]'>
                             {member.name}
                           </span>
                         </div>
                         <button
                           onClick={() => handleRemoveSelected(member.id)}
                           disabled={disableDelete}
-                          className={`text-gray-400 transition-colors ${disableDelete ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover:text-gray-600'}`}
+                          className={`text-[var(--color-text-tertiary)] transition-colors ${disableDelete ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover:text-[var(--color-text-secondary)]'}`}
                         >
                           <img
                             src={deletePersonIcon}
@@ -515,7 +517,7 @@ export default function AddMembersModal({
                   })}
                 </div>
               ) : (
-                <div className='text-center text-gray-500 py-8'>
+                <div className='text-center text-[var(--color-text-secondary)] py-8'>
                   {t('app.docs.detail.noSelectedMembers')}
                 </div>
               )}
@@ -524,18 +526,18 @@ export default function AddMembersModal({
         </div>
 
         {/* 底部分割线 */}
-        <div className='h-px bg-[#EFF1F4]' />
+        <div className='h-px bg-[var(--color-border)]' />
 
         {/* 底部按钮 */}
         <div className='flex justify-end gap-2'>
           <button
-            className='px-6 py-2 bg-[#F5F5F5] text-[#0C1F17] rounded-md text-sm font-medium cursor-pointer hover:bg-[#F5F5F5] transition-colors'
+            className='px-6 py-2 bg-[var(--color-bg-page)] text-[var(--color-text-primary)] rounded-md text-sm font-medium cursor-pointer hover:bg-[var(--color-bg-page)] transition-colors'
             onClick={onClose}
           >
             {t('app.docs.detail.cancel')}
           </button>
           <button
-            className={`px-6 py-2 rounded-md text-sm font-medium flex items-center gap-2 cursor-pointer ${!loading && selectedIds.length > 0 ? 'bg-[var(--color-primary)] text-[#ffffff] hover:bg-[var(--color-primary)]' : 'bg-[var(--color-primary)] text-[#ffffff] opacity-50 cursor-not-allowed'}`}
+            className={`px-6 py-2 rounded-md text-sm font-medium flex items-center gap-2 cursor-pointer ${!loading && selectedIds.length > 0 ? 'bg-[var(--color-primary)] text-[var(--color-bg-surface)] hover:bg-[var(--color-primary)]' : 'bg-[var(--color-primary)] text-[var(--color-bg-surface)] opacity-50 cursor-not-allowed'}`}
             onClick={handleConfirm}
             disabled={selectedIds.length === 0}
           >

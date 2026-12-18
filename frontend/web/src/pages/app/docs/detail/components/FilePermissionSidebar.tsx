@@ -101,10 +101,10 @@ export default function FilePermissionSidebar({
         onClose={() => setBanList((prev) => prev.filter((id) => id !== uin))}
         className='mb-1'
         style={{
-          backgroundColor: '#F5F5F5',
-          border: '1px solid #E3E6ED',
+          backgroundColor: 'var(--color-bg-page)',
+          border: '1px solid var(--color-border)',
           borderRadius: '4px',
-          color: '#000000D9',
+          color: 'var(--color-text-primary)',
           fontSize: '12px',
           fontWeight: 400,
           lineHeight: '20px',
@@ -132,18 +132,20 @@ export default function FilePermissionSidebar({
       >
         <div className={`h-full flex flex-col ${styles.permissionSidebar}`}>
           {/* 头部 */}
-          <div className='flex items-center justify-between p-4 pb-0 border-b border-[#EFF1F4]'>
+          <div className='flex items-center justify-between p-4 pb-0 border-b border-[var(--color-border)]'>
             <div className='flex-1'>
-              <h3 className='text-sm font-medium text-[#0C1F17] mb-3'>
+              <h3 className='text-sm font-medium text-[var(--color-text-primary)] mb-3'>
                 权限管理
               </h3>
               <div className='relative'>
-                <div className='absolute top-0 left-0 h-[2px] bg-black w-15'></div>
+                <div className='absolute top-0 left-0 h-[2px] bg-[var(--color-primary)] w-15'></div>
               </div>
             </div>
             <button
+              type='button'
+              aria-label='关闭'
               onClick={onClose}
-              className='text-[#626466] p-[3px] cursor-pointer hover:bg-[#F5F5F5] transition-colors'
+              className='text-[var(--color-text-secondary)] p-[3px] cursor-pointer hover:bg-[var(--color-bg-page)] transition-colors'
             >
               <CloseOutlined className='text-base' />
             </button>
@@ -167,7 +169,7 @@ export default function FilePermissionSidebar({
                 </button>
               </div>
               <div
-                className={`bg-[#F5F5F5] border border-[#EFF1F4] rounded-lg p-1 pr-[6px] min-h-[100px] max-h-[200px] overflow-y-auto ${scrollStyles.scroll}`}
+                className={`bg-[var(--color-bg-page)] border border-[var(--color-border)] rounded-lg p-1 pr-[6px] min-h-[100px] max-h-[200px] overflow-y-auto ${scrollStyles.scroll}`}
               >
                 {fetching || userLoading ? (
                   <div className='flex items-center justify-center h-20'>
@@ -183,9 +185,9 @@ export default function FilePermissionSidebar({
           </div>
 
           {/* 底部按钮 */}
-          <div className='flex gap-[6px] justify-end items-center px-5 py-2.5 border-t border-gray-200'>
+          <div className='flex gap-[6px] justify-end items-center px-5 py-2.5 border-t border-[var(--color-border)]'>
             <button
-              className='px-6 py-2 bg-[#F5F5F5] text-[#0C1F17] rounded-md text-sm cursor-pointer font-medium hover:bg-[#F5F5F5] disabled:cursor-not-allowed'
+              className='px-6 py-2 bg-[var(--color-bg-page)] text-[var(--color-text-primary)] rounded-md text-sm cursor-pointer font-medium hover:bg-[var(--color-bg-page)] disabled:cursor-not-allowed'
               onClick={onClose}
               disabled={loading}
             >
@@ -194,8 +196,8 @@ export default function FilePermissionSidebar({
             <button
               className={`px-6 py-2 rounded-md text-sm font-medium flex items-center cursor-pointer gap-2 ${
                 loading
-                  ? 'bg-[var(--color-primary)] text-[#ffffff] opacity-50 cursor-not-allowed'
-                  : 'bg-[var(--color-primary)] text-[#ffffff] hover:bg-[var(--color-primary)]'
+                  ? 'bg-[var(--color-primary)] text-[var(--color-bg-surface)] opacity-50 cursor-not-allowed'
+                  : 'bg-[var(--color-primary)] text-[var(--color-bg-surface)] hover:bg-[var(--color-primary)]'
               }`}
               onClick={handleSave}
               disabled={loading || fetching}

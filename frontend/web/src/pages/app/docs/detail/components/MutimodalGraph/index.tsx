@@ -99,9 +99,9 @@ export const MutimodalGraph: FC<
     <div
       className={cn(
         className,
-        'border-[1.5px] border-[#45CF7533] rounded-md text-[#5AB479] whitespace-nowrap',
+        'border-[1.5px] border-[color-mix(in_srgb,var(--color-success)_20%,transparent)] rounded-md text-[var(--color-success)] whitespace-nowrap',
         'h-17 min-w-48 p-1.5 flex gap-4 items-center',
-        'shadow-[4px_4px_10px_rgba(69,207,117,0.2)]',
+        'shadow-[4px_4px_10px_color-mix(in_srgb,var(--color-success)_20%,transparent)]',
       )}
       style={style}
     >
@@ -120,7 +120,7 @@ export const MutimodalGraph: FC<
                   type='text'
                   icon={<ArrowRightIcon />}
                   iconPosition='end'
-                  className='text-[#5AB479] text-sm font-medium cursor-not-allowed'
+                  className='text-[var(--color-success)] text-sm font-medium cursor-not-allowed'
                   onClick={() => {
                     message.warning('资源准备中，请稍候~')
                   }}
@@ -136,7 +136,7 @@ export const MutimodalGraph: FC<
                 iconPosition='end'
                 onClick={ops.create}
                 disabled={!is_admin}
-                className='text-[#5AB479] text-sm font-medium'
+                className='text-[var(--color-success)] text-sm font-medium'
               >
                 立即体验
               </Button>
@@ -144,14 +144,14 @@ export const MutimodalGraph: FC<
             .with({ graph_status: 'draft' }, () => (
               <Link
                 to={is_admin ? `/graph/edit?graphId=${graph_id}` : ''}
-                className='text-[#5AB479] text-sm font-medium'
+                className='text-[var(--color-success)] text-sm font-medium'
               >
                 <Button
                   type='text'
                   icon={<ArrowRightIcon />}
                   iconPosition='end'
                   disabled={!is_admin}
-                  className='text-[#5AB479] text-sm font-medium'
+                  className='text-[var(--color-success)] text-sm font-medium'
                 >
                   继续构建
                 </Button>
@@ -161,7 +161,7 @@ export const MutimodalGraph: FC<
               <div className='relative inline-block'>
                 <Link
                   to={`/graph/detail?graphId=${graph_id}`}
-                  className='flex items-center gap-1 text-[#5AB479] text-sm font-medium'
+                  className='flex items-center gap-1 text-[var(--color-success)] text-sm font-medium'
                 >
                   图谱构建成功
                   <Tooltip title='图谱更新成功后系统会自动采用最新版本进行问答，您可在图谱洞察模式中查看溯源路径。'>
@@ -185,7 +185,7 @@ export const MutimodalGraph: FC<
                   iconPosition='end'
                   onClick={ops.update}
                   disabled={!is_admin}
-                  className='text-[#5AB479] text-sm font-medium'
+                  className='text-[var(--color-success)] text-sm font-medium'
                 >
                   立即更新
                 </Button>
@@ -204,11 +204,11 @@ export const MutimodalGraph: FC<
                   iconPosition='end'
                   onClick={ops.showRunningInfo}
                   disabled={!is_admin}
-                  className='text-[#5AB479] text-sm font-medium -mb-1'
+                  className='text-[var(--color-success)] text-sm font-medium -mb-1'
                 >
                   图谱构建中
                 </Button>
-                <div className='text-[#919497] text-xs font-normal self-start mt-0.5'>
+                <div className='text-[var(--color-text-tertiary)] text-xs font-normal self-start mt-0.5'>
                   当前进度：{buildProgress}%
                 </div>
               </div>
@@ -224,7 +224,7 @@ export const MutimodalGraph: FC<
                 }
                 iconPosition='end'
                 disabled={!is_admin}
-                className='text-[#5AB479] text-sm font-medium'
+                className='text-[var(--color-success)] text-sm font-medium'
               >
                 图谱构建失败
               </Button>
@@ -259,7 +259,7 @@ const useGraphOperator = (
     modal.confirm({
       title: '创建图谱',
       content: (
-        <div className='text-[#6E757F] flex flex-col'>
+        <div className='text-[var(--color-text-secondary)] flex flex-col'>
           尚未生成关联图谱。确认创建后系统将自动：
           <ul className='list-disc pl-5'>
             <li>提取核心实体</li>
@@ -295,22 +295,22 @@ const useGraphOperator = (
       cancelText: '取消',
       okButtonProps: {
         className:
-          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-[10.5] !py-[9px] !font-medium text-[#ffffff]',
+          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-[10.5] !py-[9px] !font-medium text-[var(--color-bg-surface)]',
         danger: false,
       },
       cancelButtonProps: {
         className:
-          '!bg-[#F5F5F5] text-[#0C1F17] !w-[77px] !h-[32px] !rounded-md !text-sm !border-none !px-[24.5] !py-[9px] !font-medium',
+          '!bg-[var(--color-bg-page)] text-[var(--color-text-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !border-none !px-[24.5] !py-[9px] !font-medium',
       },
       content: (
         <div className='relative'>
           <div className='flex justify-between'>
-            <div className='text-[18px] font-[500] mb-2.5 text-[#0C1F17]'>
+            <div className='text-[18px] font-[500] mb-2.5 text-[var(--color-text-primary)]'>
               更新图谱
             </div>
           </div>
-          <div className='h-[0.5px] w-[calc(100%+60px)] bg-[#E3E6ED] -mx-6' />
-          <div className='mt-3 text-base text-[#6E757F] mb-2 font-normal fontFamily-pingFangSC px-1 leading-[22px]'>
+          <div className='h-[0.5px] w-[calc(100%+60px)] bg-[var(--color-border)] -mx-6' />
+          <div className='mt-3 text-base text-[var(--color-text-secondary)] mb-2 font-normal fontFamily-pingFangSC px-1 leading-[22px]'>
             <div>检测到存在文档更新，图谱可能失效。更新后将：</div>
             <ul className='list-disc pl-5 mt-1.5'>
               <li>同步实体变更</li>
@@ -325,7 +325,7 @@ const useGraphOperator = (
                   stateRef.isFullUpdate = e.target.checked
                 }}
               />
-              <span className='text-sm font-normal text-[#0C1F17] leading-[20px]'>
+              <span className='text-sm font-normal text-[var(--color-text-primary)] leading-[20px]'>
                 勾选后将执行全量图谱更新，并可重新选择图谱模板及调整实体规则，整体耗时较长。
               </span>
             </div>
@@ -367,7 +367,7 @@ const useGraphOperator = (
     modal.info({
       title: '图谱构建中',
       content: (
-        <div className='flex justify-start text-[#6E757F] whitespace-pre-wrap'>
+        <div className='flex justify-start text-[var(--color-text-secondary)] whitespace-pre-wrap'>
           <Spin className='mr-2' />
           在更新过程中您仍可继续使用当前图谱进行问答。更新完成后系统会自动切换到最新图谱版本。
         </div>
@@ -393,8 +393,8 @@ const ButtonStyleProvider: FC<PropsWithChildren> = (props) => {
       theme={{
         components: {
           Button: {
-            textHoverBg: 'rgba(0,0,0,0)',
-            colorBgTextActive: 'rgba(0,0,0,0)',
+            textHoverBg: 'transparent',
+            colorBgTextActive: 'transparent',
             contentFontSize: 12,
             paddingInline: 0,
           },

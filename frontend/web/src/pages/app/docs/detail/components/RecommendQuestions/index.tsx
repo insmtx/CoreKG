@@ -44,7 +44,7 @@ export const RecommendQuestions: FC<RecommendQuestions> = (props) => {
       <div
         className={cn(
           '!cursor-pointer',
-          'bg-[transparent] !shadow-none p-[5px] text-[#919497] flex gap-[5px] items-center',
+          'bg-[transparent] !shadow-none p-[5px] text-[var(--color-text-tertiary)] flex gap-[5px] items-center',
         )}
         style={{ userSelect: 'none' }}
         onClick={() => setHidden?.(!hidden)}
@@ -62,7 +62,7 @@ export const RecommendQuestions: FC<RecommendQuestions> = (props) => {
                     key={q}
                     iconPosition='end'
                     className={cn(
-                      '!text-[#0C1F17] !font-[500] text-[12px] pointer-events-auto hover:bg#F5F9FF-[#FFFFFF] rounded-[16px] self-start',
+                      '!text-[var(--color-text-primary)] !font-[500] text-[12px] pointer-events-auto hover:bg-[var(--color-bg-surface)] rounded-[16px] self-start',
                     )}
                     onClick={() => {
                       onSelectQusetion?.(q)
@@ -74,7 +74,7 @@ export const RecommendQuestions: FC<RecommendQuestions> = (props) => {
                 )
               })
             : // 没有推荐问题时，显示纯文本提示
-              <div className='flex items-center gap-[5px] text-[#0C1F17] font-[500] text-[12px] self-start ml-4'>
+              <div className='flex items-center gap-[5px] text-[var(--color-text-primary)] font-[500] text-[12px] self-start ml-4'>
                 <AiLogoIcon />
                 <span>{placeholderText}</span>
               </div>}

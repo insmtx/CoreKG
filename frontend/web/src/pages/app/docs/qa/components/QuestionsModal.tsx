@@ -168,8 +168,9 @@ export default function QuestionsModal({
           <Button
             type='text'
             icon={<CloseOutlined />}
+            aria-label='关闭'
             onClick={onCancel}
-            className='text-gray-400 hover:text-gray-600'
+            className='text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]'
           />
         </div>
       }
@@ -181,7 +182,7 @@ export default function QuestionsModal({
       extra={
         <Space className='absolute bottom-4 right-4'>
           <Button onClick={onCancel}>{tC('button.cancel')}</Button>
-          <Button loading={loading} onClick={handleSubmit} className='bg-[var(--color-primary)] hover:bg-[var(--color-primary)] text-white'>
+          <Button loading={loading} onClick={handleSubmit} className='bg-[var(--color-primary)] hover:bg-[var(--color-primary)] text-[var(--color-bg-surface)]'>
             {tC('button.save')}
           </Button>
         </Space>
@@ -218,7 +219,7 @@ export default function QuestionsModal({
               <div className='space-y-2'>
                 {fields.map(({ key, name, ...restField }, index) => (
                   <div key={key} className='flex items-center gap-2'>
-                    <span className='text-gray-500 w-3'>{index + 1}.</span>
+                    <span className='text-[var(--color-text-secondary)] w-3'>{index + 1}.</span>
                     <Form.Item
                       {...restField}
                       name={[name, 'question']}
@@ -236,8 +237,9 @@ export default function QuestionsModal({
                       <Button
                         type='text'
                         icon={<DeleteOutlined />}
+                        aria-label='删除'
                         onClick={() => remove(name)}
-                        className='text-gray-400 hover:text-red-500'
+                        className='text-[var(--color-text-tertiary)] hover:text-[var(--color-danger)]'
                       />
                     )}
                     {/* 隐藏字段保存ID和创建时间 */}

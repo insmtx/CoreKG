@@ -46,7 +46,7 @@ export const ComplexSearch: FC<ComplexSearchProps> = (props) => {
         className={cn(
           'flex flex-col mb-4 p-1',
           'resize-y min-h-20 overflow-hidden',
-          'border border-gray-400 rounded-xl',
+          'border border-[var(--color-border)] rounded-xl',
         )}
       >
         <Input.TextArea

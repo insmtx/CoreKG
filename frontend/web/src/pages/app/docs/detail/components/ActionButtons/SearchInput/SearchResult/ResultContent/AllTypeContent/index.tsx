@@ -86,7 +86,7 @@ const DocContentInAny: FC<Content> = (props) => {
         const { forest_id, highlighted_file_name, highlights, id } = file
         const url = getFileURL(forest_id, id)
         return (
-          <div className=' p-2 bg-[#F7F7F7] flex flex-col' key={id}>
+          <div className=' p-2 bg-[var(--color-bg-page)] flex flex-col' key={id}>
             <Link to={url} target='_blank' className='text-[unset]'>
               <Title src={word} title={highlighted_file_name}></Title>
             </Link>
@@ -105,7 +105,7 @@ const DocContentInAny: FC<Content> = (props) => {
                       dangerouslySetInnerHTML={{
                         __html: highlighted_description,
                       }}
-                      className='text-sm text-[#758BBE]'
+                      className='text-sm text-[var(--color-text-tertiary)]'
                     ></span>
                   </Link>
 
@@ -126,7 +126,7 @@ const ImageContentInAny: FC<Content> = (props) => {
   const { value, children } = props
 
   return (
-    <div className=' p-2 bg-[#F7F7F7] flex flex-col'>
+    <div className=' p-2 bg-[var(--color-bg-page)] flex flex-col'>
       <div className='flex flex-col'>
         {value.map((file) => {
           const { forest_id, highlighted_file_name, highlights, id } = file

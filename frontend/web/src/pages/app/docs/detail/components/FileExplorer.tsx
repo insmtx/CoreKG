@@ -554,7 +554,7 @@ export default function FileExplorer({ isRootLevel }: FileExplorerProps) {
   }
 
   return (
-    <div className='w-full h-full bg-white flex flex-col'>
+    <div className='w-full h-full bg-[var(--color-bg-surface)] flex flex-col'>
       {/* 面包屑导航 */}
       <BreadcrumbNav
         isRootLevel={isRootLevel}
@@ -652,8 +652,8 @@ export default function FileExplorer({ isRootLevel }: FileExplorerProps) {
             }
             rowClassName={(record) => {
               const baseClass = 'h-10'
-              const hoverClass = 'hover:bg-[#f7f9fc]'
-              const editingClass = editingId === record.id ? 'bg-[#f7f9fc]' : ''
+              const hoverClass = 'hover:bg-[var(--color-bg-page)]'
+              const editingClass = editingId === record.id ? 'bg-[var(--color-bg-page)]' : ''
               return `${baseClass} ${hoverClass} ${editingClass}`.trim()
             }}
             onRow={(record) => ({

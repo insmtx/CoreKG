@@ -69,7 +69,7 @@ export const DocContent: FC<Content> = (props) => {
                           dangerouslySetInnerHTML={{
                             __html: highlighted_description,
                           }}
-                          className='text-sm text-[#758BBE]'
+                          className='text-sm text-[var(--color-text-tertiary)]'
                         ></span>
                       </Link>
                       <Divider className='m-2' />

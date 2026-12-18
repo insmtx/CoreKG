@@ -46,7 +46,7 @@ export const LinkItem: FC<LinkItem> = (props) => {
                     dangerouslySetInnerHTML={{
                       __html: highlighted_description,
                     }}
-                    className='text-sm line-clamp-2 text-[#758BBE]'
+                    className='text-sm line-clamp-2 text-[var(--color-text-tertiary)]'
                   ></span>
                 </div>
               </span>

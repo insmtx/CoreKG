@@ -67,7 +67,7 @@ const InnerImportModal: FC<ImportModal> = (props) => {
         <ExcelTemplateContent />
         <Upload.Dragger
           accept={['xlsx', 'xls', 'csv'].map((e) => `.${e}`).join(',')}
-          className='flex-1 rounded-lg [&_.ant-upload]:!h-full [&_.ant-upload-drag]:!min-h-[300px] [&_.ant-upload-drag]:!border-[#E6E8F0] hover:[&_.ant-upload-drag]:!border-[#2F51FF]'
+          className='flex-1 rounded-lg [&_.ant-upload]:!h-full [&_.ant-upload-drag]:!min-h-[300px] [&_.ant-upload-drag]:!border-[var(--color-border)] hover:[&_.ant-upload-drag]:!border-[var(--color-primary)]'
           beforeUpload={(file) => {
             const { ext } = spliteFileName(file.name)
             if (!legalExtensions.includes(ext)) {
@@ -83,11 +83,11 @@ const InnerImportModal: FC<ImportModal> = (props) => {
           }}
         >
           <div className='w-full min-h-[300px] flex flex-col items-center justify-center gap-2 py-10'>
-            <UploadOutlined className='text-[20px] text-[#8B9099]' />
+            <UploadOutlined className='text-[20px] text-[var(--color-text-tertiary)]' />
             <span className='text-sm font-medium text-[var(--color-primary)]'>
               {t('app.docs.dragOrClickUpload')}
             </span>
-            <span className='text-sm text-[#ABAFB2] font-normal'>
+            <span className='text-sm text-[var(--color-text-tertiary)] font-normal'>
               {t('app.docs.qaImportUploadHint', {
                 count: QA_IMPORT_MAX_FILE_COUNT,
                 size: QA_IMPORT_MAX_SIZE_LABEL,
@@ -153,7 +153,7 @@ const ExcelTemplateContent: FC = () => {
   const { t: tM } = useTranslation('messages')
   const { version } = useDeployConfig()
   return (
-    <div className='flex-1 min-h-[300px] rounded-lg border border-[#E6E8F0] p-4 flex flex-col'>
+    <div className='flex-1 min-h-[300px] rounded-lg border border-[var(--color-border)] p-4 flex flex-col'>
       <div className='p-2.5 flex flex-col gap-2.5'>
         <span className='text-base text-title'>
           {t('app.docs.downloadUploadTemplate')}
@@ -167,7 +167,7 @@ const ExcelTemplateContent: FC = () => {
           {t('app.docs.qaImportRowLimitRefTemplate', { target: '100' })}
         </span>
       </div>
-      <div className='rounded bg-[#F5F9FF] p-2.5 flex flex-col gap-2.5'>
+      <div className='rounded bg-[var(--color-bg-page)] p-2.5 flex flex-col gap-2.5'>
         <span className='text-base text-title'>
           {version === 'international'
             ? t('app.docs.corekgQAPairUploadTemplate')

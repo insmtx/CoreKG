@@ -103,7 +103,7 @@ export default function RightPanel() {
 
   return (
     <ErrorBoundary fallback={<CannotParse tabItems={tabItems} />}>
-      <div className='h-full flex flex-col bg-[#F3F8FF] px-4 py-6 gap-6 min-w-0'>
+      <div className='h-full flex flex-col bg-[var(--color-primary-bg)] px-4 py-6 gap-6 min-w-0'>
         {/* Tab按钮组 */}
         <div className='flex gap-0 flex-shrink-0 overflow-x-auto custom-tab-scroll'>
           {tabItems.map((item, index) => {
@@ -115,7 +115,7 @@ export default function RightPanel() {
                 key={item.key}
                 onClick={() => handleTabChange(item.key)}
                 className={`h-8 px-4 text-sm font-medium !rounded-none transition-all duration-200 !border-none flex-shrink-0
-                ${isActive ? '!bg-[#4080FF] !text-white' : ' !text-[#606266] hover:!text-[var(--color-primary)]'}
+                ${isActive ? '!bg-[var(--color-primary)] !text-[var(--color-bg-surface)]' : ' !text-[var(--color-text-secondary)] hover:!text-[var(--color-primary)]'}
                 ${isFirst ? '!rounded-l-md' : ''}
                 ${isLast ? '!rounded-r-md' : ''}
               `}
@@ -141,7 +141,7 @@ export default function RightPanel() {
 const CannotParse: FC<{ error?: Error; tabItems: TabItem[] }> = (props) => {
   const { error, tabItems } = props
   return (
-    <div className='h-full flex flex-col bg-[#F3F8FF] px-4 py-6 gap-6 min-w-0'>
+    <div className='h-full flex flex-col bg-[var(--color-primary-bg)] px-4 py-6 gap-6 min-w-0'>
       {/* Tab按钮组 */}
       <div className='flex gap-0 flex-shrink-0 overflow-x-auto custom-tab-scroll'>
         {tabItems.map((item, index) => {

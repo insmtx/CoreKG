@@ -68,8 +68,8 @@ export default function ActionButtons({
       />
 
       {/* 按钮区域 */}
-      <div className={cn('flex items-center justify-between mb-4 h-8')}>
-        <div className={cn('flex items-center w-full')}>
+      <div className={cn('flex flex-wrap items-center justify-between gap-2 mb-4 h-8')}>
+        <div className={cn('flex flex-wrap items-center gap-2 w-full min-w-0')}>
           <div
             onClickCapture={(e) => {
               if (disabled) {
@@ -78,7 +78,7 @@ export default function ActionButtons({
               }
             }}
             className={cn(
-              'flex items-center gap-[10px] bg-[#E8F3FF] rounded px-[10px] py-[5px] text-sm border border-[#D6E7FF] h-8',
+              'flex items-center gap-[10px] bg-[var(--color-primary-bg)] rounded px-[10px] py-[5px] text-sm border border-[var(--color-border)] h-8',
               {
                 grayscale: disabled,
               },
@@ -89,10 +89,10 @@ export default function ActionButtons({
               forest_id={forest_id}
               parent_id={parent_id}
             ></UploadButton>
-            <div className='h-5 w-[1px] bg-[#CCE1FF]'></div>
+            <div className='h-5 w-[1px] bg-[var(--color-border)]'></div>
             <Button
               className={cn(
-                'flex items-center !gap-1 !px-0 !h-[22px] !bg-[#E8F3FF] hover:!bg-[#E8F3FF] !border-none !shadow-none !rounded !text-[#4080FF] !font-medium !text-sm !leading-[22px]',
+                'flex items-center !gap-1 !px-0 !h-[22px] !bg-[var(--color-primary-bg)] hover:!bg-[var(--color-primary-bg)] !border-none !shadow-none !rounded !text-[var(--color-primary)] !font-medium !text-sm !leading-[22px]',
                 {
                   '!opacity-40 cursor-not-allowed grayscale': disabled,
                 },
@@ -102,9 +102,9 @@ export default function ActionButtons({
               <span>{tC('button.delete', { target: tC('file.folder') })}</span>
               <KnowledgeCreate className='w-4 h-4' />
             </Button>
-            <div className='h-5 w-[1px] bg-[#CCE1FF]'></div>
+            <div className='h-5 w-[1px] bg-[var(--color-border)]'></div>
             <Button
-              className='flex items-center !gap-1 !px-0 !h-[22px] !bg-[#E8F3FF] !bg-transparent hover:!bg-[#E8F3FF] !border-none !shadow-none !rounded-none !text-[#3D7FFF] !font-medium !text-sm !leading-[22px]'
+              className='flex items-center !gap-1 !px-0 !h-[22px] !bg-[var(--color-primary-bg)] !bg-transparent hover:!bg-[var(--color-primary-bg)] !border-none !shadow-none !rounded-none !text-[var(--color-primary)] !font-medium !text-sm !leading-[22px]'
               onClick={onBatchDelete}
             >
               <span>{tC('button.delete')}</span>

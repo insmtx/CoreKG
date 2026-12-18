@@ -207,22 +207,24 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
     <div className='fixed inset-0 z-50 flex items-center justify-center'>
       {/* 背景遮罩 */}
       <div
-        className='absolute inset-0 bg-[rgba(0,0,0,0.45)] transition-opacity duration-300'
+        className='absolute inset-0 bg-[color-mix(in_srgb,var(--color-text-primary)_45%,transparent)] transition-opacity duration-300'
         onClick={handleCancel}
       />
 
       {/* 弹窗内容 */}
-      <div className='modify-segment-rule-modal relative bg-white rounded-lg shadow-xl w-[520px] max-w-[90vw] max-h-[90vh] overflow-hidden animate-in fade-in-0 zoom-in-95 duration-300'>
+      <div className='modify-segment-rule-modal relative bg-[var(--color-bg-surface)] rounded-lg shadow-xl w-[520px] max-w-[90vw] max-h-[90vh] overflow-hidden animate-in fade-in-0 zoom-in-95 duration-300'>
         {/* 标题栏 */}
-        <div className='flex items-center justify-between mx-4 py-4 border-b border-gray-200'>
-          <h2 className="font-['Inter'] text-[#1e1f28] text-[16px] leading-[24px] font-medium">
+        <div className='flex items-center justify-between mx-4 py-4 border-b border-[var(--color-border)]'>
+          <h2 className="font-['Inter'] text-[var(--color-text-primary)] text-[16px] leading-[24px] font-medium">
             {t('app.docs.fileDetail.editRules')}
           </h2>
           <button
+            type='button'
+            aria-label='关闭'
             onClick={handleCancel}
-            className='cursor-pointer p-1 hover:bg-gray-100 rounded transition-colors'
+            className='cursor-pointer p-1 hover:bg-[var(--color-bg-page)] rounded transition-colors'
           >
-            <CloseOutlined className='text-[#616373] text-base' />
+            <CloseOutlined className='text-[var(--color-text-secondary)] text-base' />
           </button>
         </div>
 
@@ -234,27 +236,27 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
           <style>
             {`
               .modify-segment-rule-modal .ant-select-selector {
-                background-color: #F5F5F5 !important;
+                background-color: var(--color-bg-page) !important;
               }
               .modify-segment-rule-modal .ant-checkbox-checked .ant-checkbox-inner {
-                background-color: #099CFF !important;
-                border-color: #099CFF !important;
+                background-color: var(--color-primary) !important;
+                border-color: var(--color-primary) !important;
               }
               .modify-segment-rule-modal .ant-checkbox:hover .ant-checkbox-inner {
-                border-color: #099CFF !important;
+                border-color: var(--color-primary) !important;
               }
               .modify-segment-rule-modal .ant-checkbox-checked::after {
-                border-color: #099CFF !important;
+                border-color: var(--color-primary) !important;
               }
               .modify-segment-rule-modal .ant-checkbox .ant-checkbox-inner:after {
-                border-color: #fff !important;
+                border-color: var(--color-bg-surface) !important;
               }
             `}
           </style>
           <div className='flex flex-col gap-6'>
             {/* Rule types */}
             <div>
-              <label className='block text-sm font-medium text-[#919497] mb-2.5'>
+              <label className='block text-sm font-medium text-[var(--color-text-tertiary)] mb-2.5'>
                 {t('app.docs.fileDetail.ruleTypes')}
               </label>
               <Select
@@ -264,7 +266,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                 className={`w-full ${styles.ruleSelect}`}
                 size='large'
                 style={{
-                  backgroundColor: '#F5F5F5 !important',
+                  backgroundColor: 'var(--color-bg-page) !important',
                 }}
               />
             </div>
@@ -274,7 +276,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
               <div className='flex flex-col gap-5'>
                 {/* Fractional length */}
                 <div>
-                  <label className='block text-sm font-medium text-[#919497] mb-2.5'>
+                  <label className='block text-sm font-medium text-[var(--color-text-tertiary)] mb-2.5'>
                     {t('app.docs.fileDetail.fractionalLength')} (256-1024)
                   </label>
                   <InputNumber
@@ -290,7 +292,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
 
                 {/* Fractional identifier */}
                 <div>
-                  <label className='block text-sm font-medium text-[#919497] mb-2.5'>
+                  <label className='block text-sm font-medium text-[var(--color-text-tertiary)] mb-2.5'>
                     {t('app.docs.fileDetail.fractionalIdentifier')}
                   </label>
                   <Select
@@ -300,14 +302,14 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                     className={`w-full ${styles.ruleSelect}`}
                     size='large'
                     style={{
-                      backgroundColor: '#F5F5F5 !important',
+                      backgroundColor: 'var(--color-bg-page) !important',
                     }}
                   />
                 </div>
 
                 {/* Fractional length (%) */}
                 <div>
-                  <label className='block text-sm font-medium text-[#919497] mb-2.5'>
+                  <label className='block text-sm font-medium text-[var(--color-text-tertiary)] mb-2.5'>
                     {t('app.docs.fileDetail.fractionalLengthPercent')} (%)
                   </label>
                   <div className='relative'>
@@ -320,7 +322,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                       size='large'
                       controls={false}
                     />
-                    {/* <span className='absolute right-3 top-1/2 transform -translate-y-1/2 text-[#6b7280] text-sm pointer-events-none'>
+                    {/* <span className='absolute right-3 top-1/2 transform -translate-y-1/2 text-[var(--color-text-secondary)] text-sm pointer-events-none'>
                       %
                     </span> */}
                   </div>
@@ -328,7 +330,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
 
                 {/* Text processing rules */}
                 <div>
-                  <label className='block text-sm font-medium text-[#919497] mb-2.5'>
+                  <label className='block text-sm font-medium text-[var(--color-text-tertiary)] mb-2.5'>
                     {t('app.docs.fileDetail.textProcessingRules')}
                   </label>
                   <div className='flex flex-col gap-3'>
@@ -339,7 +341,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                           e.target.checked,
                         )
                       }
-                      className='text-sm text-[#0C1F17]'
+                      className='text-sm text-[var(--color-text-primary)]'
                     >
                       {t('app.docs.fileDetail.replaceConsecutiveSpaces')}
                     </Checkbox>
@@ -350,7 +352,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                           e.target.checked,
                         )
                       }
-                      className='text-sm text-[#0C1F17]'
+                      className='text-sm text-[var(--color-text-primary)]'
                     >
                       {t('app.docs.fileDetail.deleteAllURLs')}
                     </Checkbox>
@@ -361,7 +363,7 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
                           e.target.checked,
                         )
                       }
-                      className='text-sm text-[#0C1F17]'
+                      className='text-sm text-[var(--color-text-primary)]'
                     >
                       {t('app.docs.fileDetail.deleteAllEmailAddresses')}
                     </Checkbox>
@@ -373,17 +375,17 @@ export const ModifySegmentRuleModal: FC<ModifySegmentRuleModalProps> = ({
         </div>
 
         {/* 底部按钮区域 */}
-        <div className='flex justify-end gap-1.5 py-4 border-t border-[#EFF1F4] mx-4'>
+        <div className='flex justify-end gap-1.5 py-4 border-t border-[var(--color-border)] mx-4'>
           <Button
             onClick={handleCancel}
-            className='bg-[#F5F5F5] !text-[#0C1F17] px-4 py-2.5 text-sm font-medium border-none'
+            className='bg-[var(--color-bg-page)] !text-[var(--color-text-primary)] px-4 py-2.5 text-sm font-medium border-none'
           >
             {t('app.docs.fileDetail.cancel')}
           </Button>
           <Button
             type='primary'
             onClick={handleOk}
-            className='!bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] text-[#fff] text-sm font-medium border-none'
+            className='!bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] text-[var(--color-bg-surface)] text-sm font-medium border-none'
           >
             {t('app.docs.fileDetail.done')}
           </Button>

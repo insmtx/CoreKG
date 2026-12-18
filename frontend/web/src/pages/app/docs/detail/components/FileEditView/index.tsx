@@ -160,7 +160,7 @@ const FileEditView: React.FC = () => {
       {
         title: (
           <span
-            className="font-['PingFang_SC'] text-[#616373] text-[16px] leading-[24px] cursor-pointer hover:text-[var(--color-primary)]"
+            className="font-['PingFang_SC'] text-[var(--color-text-secondary)] text-[16px] leading-[24px] cursor-pointer hover:text-[var(--color-primary)]"
             onClick={() => navigate('/docs')}
           >
             知识库
@@ -170,7 +170,7 @@ const FileEditView: React.FC = () => {
       {
         title: (
           <span
-            className="font-['PingFang_SC'] text-[#616373] text-[16px] leading-[24px] cursor-pointer hover:text-[var(--color-primary)]"
+            className="font-['PingFang_SC'] text-[var(--color-text-secondary)] text-[16px] leading-[24px] cursor-pointer hover:text-[var(--color-primary)]"
             onClick={() => navigate(`/docs/detail/${id}`)}
           >
             {fileInfo.knowledgeBaseName}
@@ -179,7 +179,7 @@ const FileEditView: React.FC = () => {
       },
       {
         title: (
-          <span className="font-['PingFang_SC'] text-[#1e1f28] text-[16px] leading-[24px]">
+          <span className="font-['PingFang_SC'] text-[var(--color-text-primary)] text-[16px] leading-[24px]">
             {fileInfo.name}
           </span>
         ),
@@ -418,7 +418,7 @@ const FileEditView: React.FC = () => {
   const renderSegmentList = (isCompact = false) => (
     <div className={`${isCompact ? 'pr-4' : ''}`}>
       {/* 分段总数 */}
-      <div className="font-['PingFang_SC'] text-[#1e1f28] text-base font-medium leading-[24px] mb-3">
+      <div className="font-['PingFang_SC'] text-[var(--color-text-primary)] text-base font-medium leading-[24px] mb-3">
         分段总数：{segmentTotal}
       </div>
 
@@ -436,7 +436,7 @@ const FileEditView: React.FC = () => {
                     className='w-3 h-3'
                   />
                 </div>
-                <span className="font-['PingFang_SC'] text-[#616373] text-sm leading-[24px] font-normal">
+                <span className="font-['PingFang_SC'] text-[var(--color-text-secondary)] text-sm leading-[24px] font-normal">
                   分段 {segment.chunk_number} -- {segment.charCount} 字符数
                 </span>
               </div>
@@ -446,8 +446,9 @@ const FileEditView: React.FC = () => {
                     type='text'
                     size='small'
                     icon={<img src={editIcon} alt='edit' className='w-4 h-4' />}
+                    aria-label='编辑'
                     onClick={() => handleSegmentEdit(segment.id)}
-                    className='hover:bg-[#FCFCFE] hover:shadow-[0px_0px_3.3px_0px_rgba(0,0,0,0.15)] w-4 h-4 p-0 rounded transition-all duration-200'
+                    className='hover:bg-[var(--color-bg-page)] hover:shadow-[0px_0px_3.3px_0px_color-mix(in_srgb,var(--color-text-primary)_15%,transparent)] w-4 h-4 p-0 rounded transition-all duration-200'
                   />
                 </Tooltip>
                 <Tooltip title='删除'>
@@ -457,21 +458,22 @@ const FileEditView: React.FC = () => {
                     icon={
                       <img src={deleteIcon} alt='delete' className='w-4 h-4' />
                     }
+                    aria-label='删除'
                     onClick={() => handleSegmentDeleteConfirm(segment.id)}
-                    className='hover:bg-[#FCFCFE] hover:shadow-[0px_0px_3.3px_0px_rgba(0,0,0,0.15)] w-4 h-4 p-0 rounded transition-all duration-200'
+                    className='hover:bg-[var(--color-bg-page)] hover:shadow-[0px_0px_3.3px_0px_color-mix(in_srgb,var(--color-text-primary)_15%,transparent)] w-4 h-4 p-0 rounded transition-all duration-200'
                   />
                 </Tooltip>
               </div>
             </div>
 
             {/* 第二部分：文本内容框 */}
-            <div className='bg-white border border-[#d7d9e5] rounded-[4px] px-2.5 py-[5px] w-full'>
+            <div className='bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded-[4px] px-2.5 py-[5px] w-full'>
               <Input.TextArea
                 value={segment.content}
                 readOnly
                 autoSize={{ minRows: 1, maxRows: 10 }}
                 bordered={false}
-                className={`font-['PingFang_SC'] text-[#1e1f28] text-base leading-[22px] ${scrollStyles.scroll}`}
+                className={`font-['PingFang_SC'] text-[var(--color-text-primary)] text-base leading-[22px] ${scrollStyles.scroll}`}
                 style={{
                   padding: 0,
                   resize: 'none',
@@ -489,7 +491,7 @@ const FileEditView: React.FC = () => {
   // 加载中状态
   if (loading) {
     return (
-      <div className='flex justify-center items-center h-screen bg-[#fcfcfe]'>
+      <div className='flex justify-center items-center h-screen bg-[var(--color-bg-page)]'>
         <Spin
           indicator={<LoadingOutlined style={{ fontSize: 48 }} spin />}
           tip='加载中...'
@@ -501,9 +503,9 @@ const FileEditView: React.FC = () => {
   // 错误状态
   if (error) {
     return (
-      <div className='flex justify-center items-center h-screen bg-[#fcfcfe]'>
+      <div className='flex justify-center items-center h-screen bg-[var(--color-bg-page)]'>
         <div className='text-center'>
-          <div className='text-red-500 text-lg mb-4'>{error}</div>
+          <div className='text-[var(--color-danger)] text-lg mb-4'>{error}</div>
           <Button type='primary' onClick={() => window.location.reload()}>
             重新加载
           </Button>
@@ -513,12 +515,12 @@ const FileEditView: React.FC = () => {
   }
 
   return (
-    <div className='h-screen bg-[#fcfcfe] overflow-hidden'>
+    <div className='h-screen bg-[var(--color-bg-page)] overflow-hidden'>
       {/* 面包屑导航 */}
-      <div className='bg-white p-6'>
+      <div className='bg-[var(--color-bg-surface)] p-6'>
         <Breadcrumb
           separator={
-            <span className="font-['Poppins'] text-[#616373] text-sm leading-[22px]">
+            <span className="font-['Poppins'] text-[var(--color-text-secondary)] text-sm leading-[22px]">
               {' '}
               /{' '}
             </span>
@@ -528,28 +530,28 @@ const FileEditView: React.FC = () => {
       </div>
 
       {/* 主内容区域 */}
-      <div className='pb-6 px-4 h-[calc(100vh-104px)] overflow-auto bg-white'>
-        <div className='bg-[#F8F9FD] rounded-[10px] border border-[#d7d9e5] h-full p-4 overflow-hidden flex flex-col'>
+      <div className='pb-6 px-4 h-[calc(100vh-104px)] overflow-auto bg-[var(--color-bg-surface)]'>
+        <div className='bg-[var(--color-bg-page)] rounded-[10px] border border-[var(--color-border)] h-full p-4 overflow-hidden flex flex-col'>
           {/* 文件标题和操作区域 */}
           <div className='flex items-center justify-between mb-4 flex-shrink-0'>
             {/* 左侧：文件名称 */}
             <div className='flex items-center gap-1'>
-              <h1 className="font-['PingFang_SC'] text-[#1e1f28] text-base leading-[24px] font-normal">
+              <h1 className="font-['PingFang_SC'] text-[var(--color-text-primary)] text-base leading-[24px] font-normal">
                 {fileInfo.name}
               </h1>
               {fileConfig && (
                 <div
                   className={`px-2.5 py-0 rounded-[2px] min-w-5 h-6 flex items-center justify-center ${
                     fileConfig.split_config?.split_mode === 'auto'
-                      ? 'bg-[#ffefd2]'
-                      : 'bg-[#F7DDFF]'
+                      ? 'bg-[color-mix(in_srgb,var(--color-warning)_14%,var(--color-bg-surface))]'
+                      : 'bg-[var(--color-primary-bg)]'
                   }`}
                 >
                   <span
                     className={`font-['PingFang_SC'] text-[12px] leading-[24px] font-normal ${
                       fileConfig.split_config?.split_mode === 'auto'
-                        ? 'text-[#ff6600]'
-                        : 'text-[#B638DD]'
+                        ? 'text-[var(--color-warning)]'
+                        : 'text-[var(--color-primary)]'
                     }`}
                   >
                     {fileConfig.split_config?.split_mode === 'auto'
@@ -567,7 +569,7 @@ const FileEditView: React.FC = () => {
                 onChange={setIsPreviewMode}
                 size='small'
               />
-              <span className="font-['PingFang_SC'] text-[#616373] text-sm leading-[22px]">
+              <span className="font-['PingFang_SC'] text-[var(--color-text-secondary)] text-sm leading-[22px]">
                 预览原始文档
               </span>
               {/* <Tooltip title='配置'> */}
@@ -584,9 +586,10 @@ const FileEditView: React.FC = () => {
                       className='w-4 h-4'
                     />
                   }
-                  className='w-4 h-4 p-0 hover:bg-[#FCFCFE] hover:shadow-[0px_0px_3.3px_0px_rgba(0,0,0,0.15)] rounded transition-all duration-200'
+                  aria-label='修改分段规则'
+                  className='w-4 h-4 p-0 hover:bg-[var(--color-bg-page)] hover:shadow-[0px_0px_3.3px_0px_color-mix(in_srgb,var(--color-text-primary)_15%,transparent)] rounded transition-all duration-200'
                 />
-                <span className="font-['PingFang_SC'] text-[#616373] text-sm leading-[22px]">
+                <span className="font-['PingFang_SC'] text-[var(--color-text-secondary)] text-sm leading-[22px]">
                   修改分段规则
                 </span>
               </div>
@@ -601,9 +604,10 @@ const FileEditView: React.FC = () => {
                   icon={
                     <img src={deleteIcon} alt='delete' className='w-4 h-4 ' />
                   }
-                  className='w-4 h-4 p-0 hover:bg-[#FCFCFE] hover:shadow-[0px_0px_3.3px_0px_rgba(0,0,0,0.15)] rounded transition-all duration-200'
+                  aria-label='删除当前文件'
+                  className='w-4 h-4 p-0 hover:bg-[var(--color-bg-page)] hover:shadow-[0px_0px_3.3px_0px_color-mix(in_srgb,var(--color-text-primary)_15%,transparent)] rounded transition-all duration-200'
                 />
-                <span className="font-['PingFang_SC'] text-[#616373] text-sm leading-[22px]">
+                <span className="font-['PingFang_SC'] text-[var(--color-text-secondary)] text-sm leading-[22px]">
                   删除当前文件
                 </span>
               </div>
@@ -612,7 +616,7 @@ const FileEditView: React.FC = () => {
           </div>
 
           {/* 分隔线 */}
-          <div className='h-0 w-full border-b border-[#d7d9e5] border-dashed mb-4'></div>
+          <div className='h-0 w-full border-b border-[var(--color-border)] border-dashed mb-4'></div>
 
           {/* 核心内容区域 */}
           <div className='flex-1 overflow-hidden'>
@@ -620,7 +624,7 @@ const FileEditView: React.FC = () => {
               /* 预览模式：真正的50/50左右分栏 */
               <div className='flex h-full gap-4'>
                 {/* 左侧预览区域 - 50% */}
-                <div className='w-1/2 bg-[#f8f9fd] rounded-lg border border-[#d7d9e5] overflow-hidden'>
+                <div className='w-1/2 bg-[var(--color-bg-page)] rounded-lg border border-[var(--color-border)] overflow-hidden'>
                   <FilePreview
                     fileName={fileInfo.name}
                     fileType={fileInfo.name.split('.').pop()}
@@ -629,7 +633,7 @@ const FileEditView: React.FC = () => {
 
                 {/* 右侧分段区域 - 50% */}
                 <div
-                  className={`w-1/2 bg-[#f8f9fd] rounded-lg overflow-auto ${scrollStyles.scroll}`}
+                  className={`w-1/2 bg-[var(--color-bg-page)] rounded-lg overflow-auto ${scrollStyles.scroll}`}
                 >
                   {renderSegmentList(true)}
                 </div>

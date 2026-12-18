@@ -80,7 +80,7 @@ export default function ResizablePanel({
           onMouseDown={handleMouseDown}
         >
           <KnowledgeDrag
-            className='text-gray-400 group-hover:text-[var(--color-primary)] transition-colors duration-200'
+            className='text-[var(--color-text-tertiary)] group-hover:text-[var(--color-primary)] transition-colors duration-200'
             style={{ fontSize: '10px' }}
           />
         </div>

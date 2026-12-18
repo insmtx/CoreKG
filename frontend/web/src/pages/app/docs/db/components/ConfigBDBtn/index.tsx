@@ -240,7 +240,7 @@ const ConfigBDModal: FC<{
             onClick={submit}
             loading={submiting}
             disabled={testing}
-            className='bg-[var(--color-primary)] hover:bg-[var(--color-primary)] text-white'
+            className='bg-[var(--color-primary)] hover:bg-[var(--color-primary)] text-[var(--color-bg-surface)]'
           >
             确定
           </Button>

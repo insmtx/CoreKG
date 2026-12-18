@@ -30,7 +30,7 @@ export const UploadButton: FC<UploadButtonProps> = (props) => {
     </div>
   )
   const btnClass =
-    'flex items-center px-0 gap-1 h-[22px] bg-transparent hover:bg-[#E6F2FF] border-none rounded-[6px] text-[#3D7FFF] font-normal text-sm leading-[22px]'
+    'flex items-center px-0 gap-1 h-[22px] bg-transparent hover:bg-[var(--color-primary-bg)] border-none rounded-[6px] text-[var(--color-primary)] font-normal text-sm leading-[22px]'
   const { version } = useVersion()
   const { show: showQuotaLimitModal } = useQuotaLimitModal()
   const isQuotaLimited = version && version.disk.use_ratio >= 1
