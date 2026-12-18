@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { FolderOpenOutlined, InboxOutlined } from '@ant-design/icons'
 import {
   Alert,
   App,
@@ -14,8 +15,9 @@ import {
   Table,
   Tag,
   Typography,
+  Upload,
 } from 'antd'
-import type { TableProps } from 'antd'
+import type { TableProps, UploadFile } from 'antd'
 import type {
   DocumentResponse,
   DocumentVersionResponse,
@@ -38,6 +40,7 @@ import { getDocumentTags, getTagTree, setDocumentTags } from '@/api/v3/domains/t
 
 const PAGE_SIZE = 20
 const TAGS_PLUGIN_KEY = 'document.tags'
+let folderUidSeed = 0
 
 function reasonOf(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message !== '' ? caught.message : fallback
@@ -75,10 +78,18 @@ export function DocumentsPage(): ReactNode {
   const [searchInput, setSearchInput] = useState(qParam)
 
   const [uploadOpen, setUploadOpen] = useState(false)
-  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadFiles, setUploadFiles] = useState<UploadFile[]>([])
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const folderInputRef = useRef<HTMLInputElement>(null)
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
+  const dragState = useRef<{
+    startX: number
+    startY: number
+    originX: number
+    originY: number
+  } | null>(null)
 
   const [detail, setDetail] = useState<{
     document: DocumentResponse
@@ -196,35 +207,101 @@ export function DocumentsPage(): ReactNode {
   }
 
   const openUpload = () => {
-    setUploadFile(null)
+    setUploadFiles([])
     setUploadTitle('')
     setUploadError(null)
+    setDragOffset({ x: 0, y: 0 })
     setUploadOpen(true)
   }
 
+  const startDrag = (clientX: number, clientY: number) => {
+    dragState.current = {
+      startX: clientX,
+      startY: clientY,
+      originX: dragOffset.x,
+      originY: dragOffset.y,
+    }
+    const onMove = (event: PointerEvent) => {
+      const state = dragState.current
+      if (state === null) return
+      setDragOffset({
+        x: state.originX + event.clientX - state.startX,
+        y: state.originY + event.clientY - state.startY,
+      })
+    }
+    const onUp = () => {
+      dragState.current = null
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
+  const appendFolderFiles = (fileList: FileList | null) => {
+    if (fileList === null) return
+    const added: UploadFile[] = Array.from(fileList).map((file) => {
+      folderUidSeed += 1
+      const uid = `folder-${folderUidSeed}`
+      return {
+        uid,
+        name: file.webkitRelativePath || file.name,
+        size: file.size,
+        originFileObj: Object.assign(file, {
+          uid,
+          lastModifiedDate: new Date(file.lastModified),
+        }),
+      }
+    })
+    setUploadFiles((prev) => [...prev, ...added])
+  }
+
   const submitUpload = async () => {
-    if (uploadFile === null) {
+    const files = uploadFiles.filter(
+      (item): item is UploadFile & { originFileObj: NonNullable<UploadFile['originFileObj']> } =>
+        item.originFileObj !== undefined,
+    )
+    if (files.length === 0) {
       setUploadError(t('v3.namespace.pages.docs.fileRequired'))
       return
     }
+    const title =
+      files.length === 1 && uploadTitle.trim() !== '' ? uploadTitle.trim() : undefined
     setUploading(true)
     setUploadError(null)
-    try {
-      await uploadDocument(id, uploadFile, {
-        title: uploadTitle.trim() === '' ? undefined : uploadTitle.trim(),
-      })
-      message.success(t('v3.namespace.pages.docs.uploaded'))
-      setUploadOpen(false)
-      refreshList()
-    } catch (caught) {
-      setUploadError(
-        t('v3.namespace.pages.docs.uploadFailed', {
-          reason: reasonOf(caught, ''),
-        }),
-      )
-    } finally {
-      setUploading(false)
+    const failed: UploadFile[] = []
+    const reasons: string[] = []
+    let succeeded = 0
+    for (const item of files) {
+      try {
+        await uploadDocument(id, item.originFileObj, { title })
+        succeeded += 1
+      } catch (caught) {
+        failed.push(item)
+        reasons.push(`${item.name}：${reasonOf(caught, '')}`)
+      }
     }
+    setUploading(false)
+    if (succeeded > 0) refreshList()
+    if (failed.length === 0) {
+      message.success(
+        files.length === 1
+          ? t('v3.namespace.pages.docs.uploaded')
+          : t('v3.namespace.pages.docs.uploadedMany', { count: succeeded }),
+      )
+      setUploadOpen(false)
+      return
+    }
+    setUploadFiles(failed)
+    setUploadError(
+      succeeded === 0
+        ? t('v3.namespace.pages.docs.uploadFailed', { reason: reasons.join('；') })
+        : t('v3.namespace.pages.docs.partialUploadFailed', {
+            success: succeeded,
+            failed: failed.length,
+            reason: reasons.join('；'),
+          }),
+    )
   }
 
   const loadMore = async () => {
@@ -495,12 +572,34 @@ export function DocumentsPage(): ReactNode {
       {uploadOpen && (
         <Modal
           open
-          title={t('v3.namespace.pages.docs.uploadTitle')}
+          centered
+          width={720}
+          maskClosable={!uploading}
+          closable={!uploading}
+          styles={{
+            content: {
+              transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`,
+            },
+          }}
+          title={
+            <div
+              className="cursor-move select-none"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return
+                event.preventDefault()
+                startDrag(event.clientX, event.clientY)
+              }}
+            >
+              {t('v3.namespace.pages.docs.uploadTitle')}
+            </div>
+          }
           okText={t('v3.namespace.pages.docs.uploadOk')}
           cancelText={t('v3.namespace.pages.docs.cancel')}
           confirmLoading={uploading}
           onOk={() => void submitUpload()}
-          onCancel={() => setUploadOpen(false)}
+          onCancel={() => {
+            if (!uploading) setUploadOpen(false)
+          }}
         >
           {uploadError !== null && (
             <Alert
@@ -512,21 +611,62 @@ export function DocumentsPage(): ReactNode {
           )}
           <Form layout="vertical">
             <Form.Item label={t('v3.namespace.pages.docs.fileLabel')} required>
+              <Upload.Dragger
+                multiple
+                disabled={uploading}
+                fileList={uploadFiles}
+                beforeUpload={() => false}
+                onChange={({ fileList }) => setUploadFiles(fileList)}
+                className="rounded-lg [&_.ant-upload-drag]:!min-h-[200px] [&_.ant-upload-drag]:!rounded-lg [&_.ant-upload-drag]:!border-[var(--color-border)] [&_.ant-upload-drag]:!bg-[var(--color-bg-page)] hover:[&_.ant-upload-drag]:!border-[var(--color-primary)] [&_.ant-upload-list]:max-h-[220px] [&_.ant-upload-list]:overflow-y-auto"
+              >
+                <div className="flex flex-col items-center justify-center gap-2 py-8">
+                  <InboxOutlined className="text-[40px] text-[var(--color-primary)]" />
+                  <span className="text-body font-medium text-[var(--color-text-primary)]">
+                    {t('v3.namespace.pages.docs.dropHint')}
+                  </span>
+                  <span className="text-small text-[var(--color-text-tertiary)]">
+                    {t('v3.namespace.pages.docs.dropHintSecondary')}
+                  </span>
+                  <Button
+                    icon={<FolderOpenOutlined />}
+                    disabled={uploading}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      folderInputRef.current?.click()
+                    }}
+                  >
+                    {t('v3.namespace.pages.docs.selectFolder')}
+                  </Button>
+                </div>
+              </Upload.Dragger>
               <input
+                ref={folderInputRef}
                 type="file"
-                aria-label={t('v3.namespace.pages.docs.fileLabel')}
-                onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)}
+                multiple
+                hidden
+                aria-label={t('v3.namespace.pages.docs.selectFolder')}
+                {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+                onChange={(event) => {
+                  appendFolderFiles(event.target.files)
+                  event.target.value = ''
+                }}
               />
             </Form.Item>
-            <Form.Item label={t('v3.namespace.pages.docs.titleLabel')}>
-              <Input
-                aria-label={t('v3.namespace.pages.docs.titleLabel')}
-                placeholder={t('v3.namespace.pages.docs.titlePlaceholder')}
-                maxLength={200}
-                value={uploadTitle}
-                onChange={(event) => setUploadTitle(event.target.value)}
-              />
-            </Form.Item>
+            {uploadFiles.length > 1 ? (
+              <Typography.Text type="secondary">
+                {t('v3.namespace.pages.docs.multipleTitleHint')}
+              </Typography.Text>
+            ) : (
+              <Form.Item label={t('v3.namespace.pages.docs.titleLabel')}>
+                <Input
+                  aria-label={t('v3.namespace.pages.docs.titleLabel')}
+                  placeholder={t('v3.namespace.pages.docs.titlePlaceholder')}
+                  maxLength={200}
+                  value={uploadTitle}
+                  onChange={(event) => setUploadTitle(event.target.value)}
+                />
+              </Form.Item>
+            )}
           </Form>
         </Modal>
       )}

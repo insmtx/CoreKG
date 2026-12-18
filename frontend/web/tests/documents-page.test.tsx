@@ -210,12 +210,16 @@ function setNativeValue(element: HTMLInputElement, value: string) {
   element.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-async function selectFile(input: HTMLInputElement, file: File) {
-  Object.defineProperty(input, 'files', { value: [file], configurable: true })
+async function selectFiles(input: HTMLInputElement, files: File[]) {
+  Object.defineProperty(input, 'files', { value: files, configurable: true })
   await act(() => {
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
   await flush()
+}
+
+async function selectFile(input: HTMLInputElement, file: File) {
+  await selectFiles(input, [file])
 }
 
 async function chooseOption(root: ParentNode, optionText: string) {
@@ -416,6 +420,54 @@ describe('DocumentsPage', () => {
     )
     await click(buttonByText(modal2, '上传')!)
     expect(document.body.querySelector('.ant-modal-content')?.textContent).toContain('文件过大')
+  })
+
+  it('uploads multiple files and a folder without a shared title', async () => {
+    const calls = stubFetch([
+      pluginRoute,
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/documents',
+        body: {
+          document: doc({ id: 'doc_new' }),
+          version: version({ id: '9', version_no: 9 }),
+          parse_status: 'uploaded',
+        },
+      },
+      listRoute([doc()]),
+    ])
+    const container = await render()
+    await click(buttonByText(container, '上传文档')!)
+    const modal = () => document.body.querySelector('.ant-modal-content')!
+    await selectFiles(modal().querySelector<HTMLInputElement>('input[type="file"]')!, [
+      new File(['a'], 'a.pdf', { type: 'application/pdf' }),
+      new File(['b'], 'b.pdf', { type: 'application/pdf' }),
+    ])
+    expect(modal().textContent).toContain('a.pdf')
+    expect(modal().textContent).toContain('b.pdf')
+    expect(modal().querySelector('input[aria-label="标题"]')).toBeNull()
+    await click(buttonByText(modal(), '上传')!)
+    expect(document.body.querySelector('.ant-modal-content')).toBeNull()
+    const forms = calls
+      .filter((call) => call.url === '/v3/documents' && call.init.method === 'POST')
+      .map((call) => call.init.body as FormData)
+    expect(forms.map((form) => (form.get('file') as File).name)).toEqual(['a.pdf', 'b.pdf'])
+    expect(forms.every((form) => form.get('title') === null)).toBe(true)
+
+    await click(buttonByText(container, '上传文档')!)
+    const folderModal = () => document.body.querySelector('.ant-modal-content')!
+    const folderInput = folderModal().querySelector<HTMLInputElement>(
+      'input[aria-label="选择文件夹"]',
+    )!
+    const nested = new File(['c'], 'c.pdf', { type: 'application/pdf' })
+    Object.defineProperty(nested, 'webkitRelativePath', { value: '资料/子目录/c.pdf' })
+    await selectFiles(folderInput, [nested])
+    expect(folderModal().textContent).toContain('资料/子目录/c.pdf')
+    await click(buttonByText(folderModal(), '上传')!)
+    const folderForm = calls
+      .filter((call) => call.url === '/v3/documents' && call.init.method === 'POST')
+      .at(-1)?.init.body as FormData
+    expect((folderForm.get('file') as File).name).toBe('c.pdf')
   })
 
   it('opens ?doc= drawer with versions, preview, switch current and saves tags', async () => {
