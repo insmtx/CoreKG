@@ -27,7 +27,7 @@
 }
 
 :where(.css-dev-only-do-not-override-1u5blvf).ant-pagination .ant-pagination-item {
-  border-radius: 2px;
+  border-radius: var(--radius-control);
 }
 
 :where(.css-dev-only-do-not-override-1u5blvf).ant-modal .ant-modal-content,
@@ -56,7 +56,7 @@
 }
 
 :where(.css-dev-only-do-not-override-1u5blvf).ant-modal .ant-modal-close:hover {
-  background-color: #fff;
+  background-color: var(--color-bg-surface);
 }
 
 .ant-picker-panel-layout,
@@ -133,8 +133,8 @@
 
 /* 自定义 Popover 样式 */
 .custom-popover .ant-popover-inner {
-  border-radius: 12px;
-  border: 1px solid #d2c9ff;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
   box-shadow:
     0 10px 15px -3px rgba(0, 0, 0, 0.1),
     0 4px 6px -2px rgba(0, 0, 0, 0.05);
@@ -148,7 +148,7 @@
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-table-wrapper .ant-table-thead>tr>th:not(:last-child):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell):not([colspan])::before,
 :where(.css-2ug2yc).ant-table-wrapper .ant-table-thead>tr>th:not(:last-child):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell):not([colspan])::before {
-  background-color: #dfe0eb;
+  background-color: var(--color-border);
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-btn-variant-text,
@@ -166,7 +166,7 @@
 :where(.css-1bragus).ant-modal .ant-modal-content,
 :where(.css-2ug2yc).ant-modal .ant-modal-content {
   padding: 24px;
-  border-radius: 6px;
+  border-radius: var(--radius-card);
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-progress.ant-progress-status-success .ant-progress-bg,
@@ -194,7 +194,7 @@ button {
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-checkbox-checked .ant-checkbox-inner,
 :where(.css-2ug2yc).ant-checkbox-checked .ant-checkbox-inner {
-  background-color: #3d7fff;
+  background-color: var(--color-primary);
 }
 
 :where(.css-dev-only-do-not-override-2ug2yc).ant-typography,
