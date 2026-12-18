@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getTagTree, setDocumentTags, updateTagGroup } from '../src/api/v3/domains/tags'
-import { listLexicon } from '../src/api/v3/domains/lexicon'
+import {
+  bulkCreateLexicon,
+  listLexicon,
+  previewLexiconImport,
+  previewLexiconImportFile,
+} from '../src/api/v3/domains/lexicon'
 import { listDocuments } from '../src/api/v3/domains/documents'
 import { importQaPairs, updateQaPair } from '../src/api/v3/domains/qa'
 import { listExcelSheets } from '../src/api/v3/domains/excel-v3'
@@ -94,6 +99,42 @@ describe('v3 typed API domains', () => {
     await listPipelineRuns('ns1', { status: 'failed', limit: 10, offset: 0 })
     expect(calls[0]?.url).toBe(
       '/v3/pipeline-runs?namespace_id=ns1&status=failed&limit=10&offset=0',
+    )
+  })
+
+  it('previews and bulk creates lexicon imports', async () => {
+    stubFetch({ items: [], total: 0 })
+    await previewLexiconImport({ namespace_id: 'ns1', text: '税: 税收' })
+    expect(calls[0]?.url).toBe('/v3/lexicon/synonyms/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(
+      JSON.stringify({ namespace_id: 'ns1', text: '税: 税收' }),
+    )
+
+    stubFetch({ items: [], total: 0 })
+    const file = new File(['税: 税收'], 'lexicon.csv', { type: 'text/csv' })
+    await previewLexiconImportFile('ns1', file)
+    expect(calls[0]?.url).toBe('/v3/lexicon/synonyms/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    const form = calls[0]?.init.body
+    expect(form).toBeInstanceOf(FormData)
+    expect((form as FormData).get('namespace_id')).toBe('ns1')
+    expect(((form as FormData).get('file') as File).name).toBe('lexicon.csv')
+    const headers = calls[0]?.init.headers as Record<string, string>
+    expect(headers['Content-Type']).toBeUndefined()
+
+    stubFetch({ created: 2 })
+    await bulkCreateLexicon('synonyms', {
+      namespace_id: 'ns1',
+      items: [{ word: '税', child_words: ['税收'] }],
+    })
+    expect(calls[0]?.url).toBe('/v3/lexicon/synonyms/bulk')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(
+      JSON.stringify({
+        namespace_id: 'ns1',
+        items: [{ word: '税', child_words: ['税收'] }],
+      }),
     )
   })
 

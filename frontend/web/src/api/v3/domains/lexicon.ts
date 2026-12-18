@@ -1,9 +1,12 @@
 import type {
+  LexiconBulkCreateRequest,
+  LexiconBulkCreateResponse,
   LexiconCreateRequest,
   LexiconEntryResponse,
+  LexiconImportPreviewResponse,
   LexiconListResponse,
 } from '@corekg/contracts'
-import { queryOf, rest } from '../client'
+import { multipart, queryOf, rest } from '../client'
 
 export type LexiconKind = 'synonyms' | 'terms'
 
@@ -62,4 +65,28 @@ export function deleteLexicon(
     'DELETE',
     `${pathOf(kind)}/${enc(id)}${queryOf({ namespace_id: namespaceId })}`,
   )
+}
+
+export function previewLexiconImport(input: {
+  namespace_id: string
+  text: string
+}): Promise<LexiconImportPreviewResponse> {
+  return rest('POST', '/v3/lexicon/synonyms/import/preview', input)
+}
+
+export function previewLexiconImportFile(
+  namespaceId: string,
+  file: File,
+): Promise<LexiconImportPreviewResponse> {
+  const form = new FormData()
+  form.append('namespace_id', namespaceId)
+  form.append('file', file)
+  return multipart('/v3/lexicon/synonyms/import/preview', form)
+}
+
+export function bulkCreateLexicon(
+  kind: LexiconKind,
+  input: LexiconBulkCreateRequest,
+): Promise<LexiconBulkCreateResponse> {
+  return rest('POST', `${pathOf(kind)}/bulk`, input)
 }

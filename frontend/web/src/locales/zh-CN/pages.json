@@ -1128,7 +1128,22 @@
           "loadError": "加载词表失败：{{reason}}",
           "emptySynonyms": "还没有同义词",
           "emptyTerms": "还没有行业名词",
-          "retry": "重试"
+          "retry": "重试",
+          "importButton": "批量导入",
+          "importTitle": "批量导入同义词",
+          "importHint": "粘贴文本或上传文件，每行一个词条，格式为「词语：同义词1、同义词2」",
+          "importTextPlaceholder": "例如：税：税收、税款",
+          "importExtract": "识别",
+          "importExtracting": "识别中…",
+          "importPreviewTitle": "识别结果",
+          "importStatusReady": "可导入",
+          "importStatusDuplicate": "已存在",
+          "importStatusInvalid": "无效",
+          "importConfirm": "导入 {{count}} 条",
+          "imported": "已导入 {{count}} 条",
+          "importFailed": "识别失败：{{reason}}",
+          "importSaveFailed": "导入失败：{{reason}}",
+          "importEmpty": "没有可导入的词条"
         },
         "excel": {
           "title": "Excel 表格",
