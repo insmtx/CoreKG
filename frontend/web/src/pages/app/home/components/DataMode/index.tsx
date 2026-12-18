@@ -159,8 +159,8 @@ export const DataMode: FC<{ hidden?: boolean }> = (props) => {
   }, [mode, selectedKeys, selectedTags, search, loading])
 
   return (
-    <div className={cn('w-[50vw]', { hidden })}>
-      <div className='bg-[rgba(255,255,255,0.42)] relative rounded-[20px] w-full border border-[#e6e8f0] border-solid shadow-[0px_4px_10px_0px_rgba(0,0,0,0.1)] min-h-[128px]  p-4 pb-14'>
+    <div className={cn('w-[50vw] max-w-[calc(100vw-2rem)]', { hidden })}>
+      <div className='bg-[color-mix(in_srgb,var(--color-bg-surface)_80%,transparent)] relative rounded-[20px] w-full border border-[var(--color-border)] border-solid shadow-lg min-h-[128px]  p-4 pb-14'>
         <DataInput value={search} onChange={setSearch} />
         <div className='absolute bottom-0 left-0 right-0 flex items-center px-4 py-3'>
           <KnowledgeSelect

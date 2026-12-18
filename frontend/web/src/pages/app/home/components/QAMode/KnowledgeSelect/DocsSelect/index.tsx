@@ -61,7 +61,7 @@ export const DocsSelect: FC<DocsSelect> = (props) => {
 
   return (
     <div className={cn('overflow-hidden flex flex-col')}>
-      <div className='flex items-center border-b justify-between border-[#EEF0F5] px-2 pb-1'>
+      <div className='flex items-center border-b justify-between border-[var(--color-border)] px-2 pb-1'>
         <div className='flex items-center'>
           {!showSelectedValue && (
             <Checkbox
@@ -77,8 +77,8 @@ export const DocsSelect: FC<DocsSelect> = (props) => {
               className={cn(
                 'px-0 h-10 justify-start hover:bg-transparent',
                 !showSelectedValue
-                  ? 'font-medium text-[#1e1f28]'
-                  : 'text-[#616373] font-normal leading-[24px]',
+                  ? 'font-medium text-[var(--color-text-primary)]'
+                  : 'text-[var(--color-text-tertiary)] font-normal leading-[24px]',
               )}
               onClick={() => setShowSelectedValue(false)}
             >
@@ -95,8 +95,8 @@ export const DocsSelect: FC<DocsSelect> = (props) => {
             className={cn(
               'px-0 h-10 justify-start hover:bg-transparent',
               showSelectedValue
-                ? 'font-medium text-[#1e1f28]'
-                : 'text-[#616373] font-normal leading-[24px]',
+                ? 'font-medium text-[var(--color-text-primary)]'
+                : 'text-[var(--color-text-tertiary)] font-normal leading-[24px]',
             )}
             onClick={() => setShowSelectedValue(true)}
           >
@@ -130,8 +130,8 @@ export const DocsSelect: FC<DocsSelect> = (props) => {
                 <List.Item key={item.id} className='!py-0'>
                   <div
                     className={cn(
-                      'h-8 flex items-center w-full text-sm text-[#1e1f28] rounded px-2 cursor-default',
-                      index === 0 ? 'bg-[#f8f9fd]' : 'hover:bg-[#F8F9FD]',
+                      'h-8 flex items-center w-full text-sm text-[var(--color-text-primary)] rounded px-2 cursor-default',
+                      index === 0 ? 'bg-[var(--color-bg-page)]' : 'hover:bg-[var(--color-bg-page)]',
                     )}
                   >
                     {item.name}
@@ -148,10 +148,10 @@ export const DocsSelect: FC<DocsSelect> = (props) => {
           >
             {filteredForestList.map((item) => (
               <label key={item.id} className='!py-0'>
-                <div className='h-8 flex items-center w-full hover:bg-[#F8F9FD] rounded'>
+                <div className='h-8 flex items-center w-full hover:bg-[var(--color-bg-page)] rounded'>
                   <Checkbox
                     value={item}
-                    className='flex-1 text-sm text-[#1e1f28]'
+                    className='flex-1 text-sm text-[var(--color-text-primary)]'
                   >
                     {item.name}
                   </Checkbox>

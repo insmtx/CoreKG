@@ -1,5 +1,5 @@
 .searchInput :global(.ant-input::placeholder) {
-  color: #abafb2;
+  color: var(--color-text-tertiary);
   font-size: 14px;
   font-weight: 500;
 }

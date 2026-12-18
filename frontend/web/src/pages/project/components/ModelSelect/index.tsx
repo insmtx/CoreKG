@@ -1,5 +1,5 @@
 import { FC, ReactNode, useEffect, useState } from 'react'
-import { Empty, Input, Popover, Tree, Typography } from 'antd'
+import { Empty, Input, Popover, Tree } from 'antd'
 import { useControllableValue } from 'ahooks'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
@@ -47,13 +47,14 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
   ) => {
     const { text = tC('model.selectModel'), active } = props
     return (
-      <div
+      <button
+        type='button'
         className={cn(
           ' cursor-pointer ',
-          'text-[13px] text-[#6e757f]',
+          'text-[13px] text-[var(--color-text-tertiary)]',
           'py-1 px-3 flex items-center gap-1',
           {
-            'text-[#CC5DE8]': active,
+            'text-[var(--color-primary)]': active,
           },
           className,
         )}
@@ -62,7 +63,7 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
         <ModelIcon />
         {text}
         {showArrow && <ChevronDownIcon />}
-      </div>
+      </button>
     )
   }
   const selectedModel = models?.find((item) => item.id === value)?.name
@@ -78,7 +79,7 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
     return (
       <div
         className={cn(
-          'bg-white rounded-[10px] shadow-[0px_2px_12px_0px_rgba(0,0,0,0.1)]',
+          'bg-[var(--color-bg-surface)] rounded-[10px] shadow-lg',
           'flex flex-col gap-2.5 p-[10px]',
           'h-80 min-w-80 max-w-[40vw]',
         )}
@@ -89,9 +90,9 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={tC('button.search')}
-          className={cn('h-8 rounded-[19px] px-2 text-sm text-[#1e1f28]')}
+          className={cn('h-8 rounded-[19px] px-2 text-sm text-[var(--color-text-primary)]')}
           style={{
-            borderColor: search ? '#a895fc' : '#d7d9e5',
+            borderColor: search ? 'var(--color-primary)' : 'var(--color-border)',
           }}
         />
         <div className='flex-1 overflow-hidden'>
@@ -163,21 +164,22 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
                   >
                     {lastUsedModel.map((item, i) => {
                       return (
-                        <Typography.Paragraph
+                        <button
                           key={item.id}
+                          type='button'
+                          title={item.name}
                           className={cn(
                             'cursor-pointer bg-[var(--color-primary-bg)] text-[var(--color-primary)] rounded-full',
-                            'px-1.5 py-0.5 m-0 max-w-25',
+                            'px-1.5 py-0.5 m-0 max-w-25 truncate',
                             { 'ml-2': i !== 0 },
                           )}
                           onClick={() => {
                             onChange?.(item.id)
                             setOpen(false)
                           }}
-                          ellipsis={{ rows: 1, tooltip: item.name }}
                         >
                           {item.name}
-                        </Typography.Paragraph>
+                        </button>
                       )
                     })}
                   </div>
@@ -206,11 +208,13 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
                 {models
                   .filter((item) => item.name.includes(search))
                   .map((item) => (
-                    <div
+                    <button
                       key={item.id}
+                      type='button'
+                      aria-pressed={item.id === value}
                       className={cn(
-                        'h-7.5 flex flex-col justify-center px-2 py-1 cursor-pointer hover:bg-[#F7F7F7] rounded',
-                        item.id === value ? 'bg-[#F7F7F7] rounded' : '',
+                        'w-full text-left h-7.5 flex flex-col justify-center px-2 py-1 cursor-pointer hover:bg-[var(--color-bg-page)] rounded',
+                        item.id === value ? 'bg-[var(--color-bg-page)] rounded' : '',
                       )}
                       onClick={() => {
                         onChange?.(item.id)
@@ -220,18 +224,18 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
                       <div className='flex flex-col justify-center mb-[4px] w-full h-[48px]'>
                         <p
                           className={cn(
-                            'block leading-6 text-sm text-[#1e1f28]',
+                            'block leading-6 text-sm text-[var(--color-text-primary)]',
                           )}
                         >
                           {item.name}
                         </p>
                       </div>
                       <div className='flex flex-col justify-center w-full font-normal'>
-                        <p className='block leading-6 text-xs text-[#616373]'>
+                        <p className='block leading-6 text-xs text-[var(--color-text-tertiary)]'>
                           {item.desc}
                         </p>
                       </div>
-                    </div>
+                    </button>
                   ))}
               </div>
             ))}

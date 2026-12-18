@@ -69,7 +69,7 @@ export const LinkRes: FC<LinkResProps> = (props) => {
 
   return (
     <div
-      className={`w-[50vw] overflow-auto flex flex-col bg-white rounded-lg mt-2 border border-[#D2C9FF] border-[0.5px] ${scrollStyles.scroll} shadow-[0_0_0_2px_#F2F0FF]`}
+      className={`w-[50vw] max-w-[calc(100vw-2rem)] overflow-auto flex flex-col bg-[var(--color-bg-surface)] rounded-lg mt-2 border border-[var(--color-primary)] border-[0.5px] ${scrollStyles.scroll} shadow-[0_0_0_2px_var(--color-primary-bg)]`}
       style={
         window.innerWidth > 1440 ? { maxHeight: '45vh' } : { maxHeight: '40vh' }
       }
@@ -89,7 +89,7 @@ export const LinkRes: FC<LinkResProps> = (props) => {
               >
                 <DocLinkItem value={data} />
               </LinkItemWrapper>
-              {/* {!isLast && <Divider className='my-0 border-gray-100' />} */}
+              {/* {!isLast && <Divider className='my-0 border-[var(--color-border)]' />} */}
             </div>
           )
         }
@@ -103,7 +103,7 @@ export const LinkRes: FC<LinkResProps> = (props) => {
             >
               <Comp value={data} />
             </LinkItemWrapper>
-            {/* {!isLast && <Divider className='my-0 border-gray-100' />} */}
+            {/* {!isLast && <Divider className='my-0 border-[var(--color-border)]' />} */}
           </div>
         )
       })}
@@ -129,21 +129,21 @@ const LinkItemWrapper: FC<PropsWithChildren<LinkItemWrapperProps>> = (
   const { type, children, onMoreItem, isLast = false } = props
   return (
     <div className='flex flex-col p-4 pb-0 gap-2.5'>
-      <span className='text-[#616373] text-base font-normal'>
+      <span className='text-[var(--color-text-tertiary)] text-base font-normal'>
         {SearchType_TitleMap[type]}
       </span>
       <div className='space-y-3'>{children}</div>
       <Button
         type='text'
         size='small'
-        className='text-[#3D7FFF] !font-normal self-start px-0 text-base hover:shadow-none hover:bg-transparent flex items-center gap-1 mb-2.5'
+        className='text-[var(--color-primary)] !font-normal self-start px-0 text-base hover:shadow-none hover:bg-transparent flex items-center gap-1 mb-2.5'
         onClick={onMoreItem}
       >
         {tC('button.viewMore')}
         <ArrowRight className='w-4 h-4' />
       </Button>
       {!isLast && (
-        <div className='border-b border-[#EAEAEA] height-[0.5px]'></div>
+        <div className='border-b border-[var(--color-border)] height-[0.5px]'></div>
       )}
     </div>
   )

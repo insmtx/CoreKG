@@ -68,12 +68,12 @@ export const CommonResultItem: FC<CommonResultItem> = (props) => {
       <div className='flex-1 flex flex-col gap-2.5'>
         <div className='flex items-center gap-2'>
           <div
-            className='text-black text-base line-clamp-1 whitespace-nowrap'
+            className='text-[var(--color-text-primary)] text-base line-clamp-1 whitespace-nowrap'
             dangerouslySetInnerHTML={{ __html: title_html }}
           ></div>
           {titleExtra}
         </div>
-        <div className='flex items-center text-[#919497] text-xs overflow-hidden'>
+        <div className='flex items-center text-[var(--color-text-tertiary)] text-xs overflow-hidden'>
           {creatorAvatar ? (
             <Avatar src={creatorAvatar} className='w-4.5 h-4.5 mr-1' />
           ) : null}

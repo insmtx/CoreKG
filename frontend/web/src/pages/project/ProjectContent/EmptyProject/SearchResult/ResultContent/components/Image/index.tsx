@@ -15,7 +15,7 @@ export default function Image(props: ImageProps) {
   return (
     <img
       src={url}
-      className='h-[100%] w-[auto] border-[1px] border-[#F7F7F7] rounded-[16px] object-cover'
+      className='h-[100%] w-[auto] border-[1px] border-[var(--color-bg-page)] rounded-[16px] object-cover'
       onError={handleError}
     />
   )

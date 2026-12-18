@@ -48,13 +48,14 @@ export const PromptModeSelect: FC<PromptModeSelect> = (props) => {
   ) => {
     const { text = '普通模式', active, icon: Icon = SelectedIcon } = props
     return (
-      <div
+      <button
+        type='button'
         className={cn(
           'cursor-pointer',
-          'text-[13px] text-[#6e757f]',
+          'text-[13px] text-[var(--color-text-tertiary)]',
           'py-1 px-3 flex items-center gap-1',
           {
-            'text-[#CC5DE8]': active,
+            'text-[var(--color-primary)]': active,
           },
           className,
         )}
@@ -63,7 +64,7 @@ export const PromptModeSelect: FC<PromptModeSelect> = (props) => {
         <Icon className='w-[15.368px] h-[15.368px] text-current' />
         {text}
         {showArrow && <ChevronDownIcon />}
-      </div>
+      </button>
     )
   }
 
@@ -74,7 +75,7 @@ export const PromptModeSelect: FC<PromptModeSelect> = (props) => {
   const popoverContent = (
     <div
       className={cn(
-        'bg-white rounded-[10px] shadow-[0px_2px_12px_0px_rgba(0,0,0,0.1)]',
+        'bg-[var(--color-bg-surface)] rounded-[10px] shadow-lg',
         'flex flex-col gap-[1.921px] p-[9.605px]',
         'min-w-[200px]',
       )}
@@ -83,15 +84,17 @@ export const PromptModeSelect: FC<PromptModeSelect> = (props) => {
         const isSelected = value === option.key
         const OptionIcon = option.icon
         return (
-          <div
+          <button
             key={option.key}
+            type='button'
+            aria-pressed={isSelected}
             className={cn(
-              'flex gap-[9.605px] h-[28.814px] items-center',
+              'flex gap-[9.605px] h-[28.814px] items-center w-full text-left',
               'px-[9.605px] py-[8.644px] rounded-[3.842px]',
               'cursor-pointer transition-colors',
               {
-                'bg-neutral-100': isSelected,
-                'hover:bg-neutral-100': !isSelected,
+                'bg-[var(--color-bg-page)]': isSelected,
+                'hover:bg-[var(--color-bg-page)]': !isSelected,
               },
             )}
             onClick={() => {
@@ -104,13 +107,13 @@ export const PromptModeSelect: FC<PromptModeSelect> = (props) => {
               <p
                 className={cn(
                   "font-['Inter:Medium','Noto_Sans_JP:Medium',sans-serif] font-medium leading-none",
-                  'text-[13.447px] text-[#0c1f17]',
+                  'text-[13.447px] text-[var(--color-text-primary)]',
                 )}
               >
                 {option.label}
               </p>
             </div>
-          </div>
+          </button>
         )
       })}
     </div>

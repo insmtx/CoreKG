@@ -201,22 +201,24 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
     return (
       <div
         className={cn(
-          'border border-[#EFF1F4] rounded-[6px]',
+          'border border-[var(--color-border)] rounded-[6px]',
           // 展开时：使用 w-fit 让宽度根据内容自适应，最大宽度由父容器限制
           // 收起时：固定宽度 171px
           showThinking ? 'w-fit' : 'w-[171px]',
           styles.thinkingContainer,
         )}
       >
-        <div
+        <button
+          type='button'
+          aria-expanded={showThinking}
           onClick={() => setThinkingVisible(!showThinking)}
           className={cn(
-            'flex items-center justify-between cursor-pointer',
+            'flex w-full items-center justify-between cursor-pointer border-0 bg-transparent text-left',
             showThinking ? 'px-[12px] py-[10px]' : 'px-2.5 py-2',
             styles.thinkDropBtn,
           )}
         >
-          <span className='text-[13px] text-[#6E757F] font-medium whitespace-nowrap'>
+          <span className='text-[13px] text-[var(--color-text-tertiary)] font-medium whitespace-nowrap'>
             {showThinking ? '思考和行动过程' : collapsedText}
           </span>
           <DropIcon
@@ -225,7 +227,7 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
             }}
             className={cn('flex-shrink-0', styles.thinkDropBtnIcon)}
           />
-        </div>
+        </button>
         {showThinking && (
           <div
             ref={thinkingContainerRef}
@@ -237,7 +239,7 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
             }}
             className={cn(
               'px-[12px] pb-[12px]',
-              'text-[#374151] leading-[1.5em] font-[400] text-[14px] whitespace-pre-wrap',
+              'text-[var(--color-text-secondary)] leading-[1.5em] font-[400] text-[14px] whitespace-pre-wrap',
               'max-h-[200px] overflow-y-auto',
               styles.thinkingContent,
             )}
@@ -264,16 +266,17 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
   const renderReferenceText = () => {
     return (
       <div className='flex'>
-        <div
+        <button
+          type='button'
           onClick={handleReferenceClick}
           className={cn(
-            'flex gap-[4px] items-center h-[28px] cursor-pointer',
-            'rounded-[6px] bg-[#0000000D] font-[500]  text-[14px] text-[#374151] px-[6px]',
+            'flex gap-[4px] items-center h-[28px] cursor-pointer border-0',
+            'rounded-[6px] bg-[color-mix(in_srgb,var(--color-text-primary)_5%,transparent)] font-[500]  text-[14px] text-[var(--color-text-secondary)] px-[6px]',
           )}
         >
           {referenceText}
           <DropLeftIcon />
-        </div>
+        </button>
       </div>
     )
   }
@@ -405,7 +408,7 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
       <div
         key={`thinking-${stageId}`}
         className={cn(
-          'border border-[#EFF1F4] rounded-[6px]',
+          'border border-[var(--color-border)] rounded-[6px]',
           // 展开时：使用 w-fit 让宽度根据内容自适应，最大宽度由父容器限制
           // 收起时：固定宽度 171px
           expanded ? 'w-fit' : 'w-[171px]',
@@ -413,7 +416,9 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
         )}
       >
         {/* 展开/收起按钮 */}
-        <div
+        <button
+          type='button'
+          aria-expanded={expanded}
           onClick={() => {
             setAgentStageExpanded((prev) => ({
               ...prev,
@@ -421,14 +426,14 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
             }))
           }}
           className={cn(
-            'flex items-center justify-between cursor-pointer',
+            'flex w-full items-center justify-between cursor-pointer border-0 bg-transparent text-left',
             expanded ? 'px-[12px] py-[10px]' : 'px-2.5 py-2',
             styles.thinkDropBtn,
           )}
         >
           <div className='flex gap-[4px] items-center'>
             <ThinkingIcon className='w-[14px] h-[14px] flex-shrink-0' />
-            <span className='text-[14px] text-[#6E757F] font-medium whitespace-nowrap'>
+            <span className='text-[14px] text-[var(--color-text-tertiary)] font-medium whitespace-nowrap'>
               {expanded
                 ? '思考和行动过程'
                 : stage.isFinal
@@ -442,7 +447,7 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
             }}
             className={cn('flex-shrink-0', styles.thinkDropBtnIcon)}
           />
-        </div>
+        </button>
         {/* 思考内容区域：展开时显示，支持滚动 */}
         {expanded && (
           <div
@@ -459,7 +464,7 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
             }}
             className={cn(
               'px-[12px] pb-[12px]',
-              'text-[#6E757F] leading-[1.5em] font-[400] text-[13px] whitespace-pre-wrap',
+              'text-[var(--color-text-tertiary)] leading-[1.5em] font-[400] text-[13px] whitespace-pre-wrap',
               'max-h-[100px] overflow-y-auto',
               styles.thinkingContent,
             )}
@@ -482,14 +487,14 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
     return (
       <div
         key={`tool-${stage.messageOrder}`}
-        className='border border-[#EFF1F4] rounded-[6px] px-[10px] py-[8px] self-start'
+        className='border border-[var(--color-border)] rounded-[6px] px-[10px] py-[8px] self-start'
       >
         <div className='flex gap-[4px] items-center whitespace-nowrap'>
           <ToolIcon className='w-[14px] h-[14px] flex-shrink-0' />
-          <span className='text-[14px] text-[#6E757F] font-medium'>
+          <span className='text-[14px] text-[var(--color-text-tertiary)] font-medium'>
             调用工具
           </span>
-          <span className='text-[12px] text-[#6E757F] font-medium'>
+          <span className='text-[12px] text-[var(--color-text-tertiary)] font-medium'>
             {toolText}
           </span>
         </div>
@@ -519,7 +524,7 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
     return (
       <div
         key={`rewrite-${stage.messageOrder}`}
-        className='text-[13px] text-[#6E757F] leading-[1.5em] flex gap-1'
+        className='text-[13px] text-[var(--color-text-tertiary)] leading-[1.5em] flex gap-1'
       >
         <span className='font-medium flex-shrink-0'>改写后问题：</span>
         <span className='break-all'>{stage.taskThought}</span>
@@ -564,18 +569,19 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
     const isChartDrawerOpen = drawerVisible && drawerType === EDrawerType.CHART
 
     const buttonContent = (
-      <div
+      <button
+        type='button'
         className={cn(
-          'bg-[#FBE9FF] rounded-[6px] px-[6px] py-[4px] cursor-pointer self-start',
+          'bg-[var(--color-primary-bg)] rounded-[6px] px-[6px] py-[4px] cursor-pointer self-start border-0',
           // 如果仪表盘已打开，按钮置灰；未打开时高亮显示
           isChartDrawerOpen ? 'opacity-[0.64]' : '',
         )}
         onClick={() => handleOpenChart?.()}
       >
-        <span className='text-[14px] text-[#CC5DE8] font-normal whitespace-nowrap'>
+        <span className='text-[14px] text-[var(--color-primary)] font-normal whitespace-nowrap'>
           图表绘制成功，前往「仪表盘」查看
         </span>
-      </div>
+      </button>
     )
 
     // 如果仪表盘已打开，显示 tooltip
@@ -602,19 +608,21 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
 
     return (
       <div className='mt-4 inline-block'>
-        <div
-          className='inline-flex items-center rounded-md bg-[#0000000D] gap-2 px-[6px] py-[4px] mb-3 cursor-pointer'
+        <button
+          type='button'
+          aria-expanded={referenceExpanded}
+          className='inline-flex items-center rounded-md border-0 bg-[color-mix(in_srgb,var(--color-text-primary)_5%,transparent)] gap-2 px-[6px] py-[4px] mb-3 cursor-pointer'
           onClick={() => setReferenceExpanded(!referenceExpanded)}
         >
-          <span className='text-sm font-medium text-[#374151]'>
+          <span className='text-sm font-medium text-[var(--color-text-secondary)]'>
             引用{referencedFiles.length}篇资源
           </span>
           {referenceExpanded ? (
-            <UpIcon className='w-4 h-4 text-[#6B7280]' />
+            <UpIcon className='w-4 h-4 text-[var(--color-text-tertiary)]' />
           ) : (
-            <DownIcon className='w-4 h-4 text-[#6B7280]' />
+            <DownIcon className='w-4 h-4 text-[var(--color-text-tertiary)]' />
           )}
-        </div>
+        </button>
         {referenceExpanded && (
           <div className='space-y-1'>
             {referencedFiles.map((item) => (
@@ -631,16 +639,16 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
                     {item.annotations.map((annotation) => (
                       <span
                         key={`${item.file_id}-${annotation}`}
-                        className='inline-flex items-center justify-center !w-[16px] !h-[16px] text-[#ffffff] text-[12px] font-normal bg-[#bbb] relative rounded-[50%] leading-none'
+                        className='inline-flex items-center justify-center !w-[16px] !h-[16px] text-[var(--color-bg-surface)] text-[12px] font-normal bg-[color-mix(in_srgb,var(--color-text-tertiary)_50%,transparent)] relative rounded-[50%] leading-none'
                       >
                         {annotation}
                       </span>
                     ))}
                   </span>
                   {getFileIcon(item.file_name) || (
-                    <DocIcon className='w-4 h-4 text-[#6B7280] flex-shrink-0' />
+                    <DocIcon className='w-4 h-4 text-[var(--color-text-tertiary)] flex-shrink-0' />
                   )}
-                  <span className='text-sm text-[#374151] font-medium truncate hover:text-[#1A79FF]'>
+                  <span className='text-sm text-[var(--color-text-secondary)] font-medium truncate hover:text-[var(--color-primary)]'>
                     {item.file_name}
                   </span>
                 </Link>
@@ -670,7 +678,7 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
                 src={currentModel?.avatar || DeepSeek}
                 className='w-4 h-4 ml-2.5'
               />
-              <span className='text-[#919497] text-xs ml-1 mr-2 font-medium'>
+              <span className='text-[var(--color-text-tertiary)] text-xs ml-1 mr-2 font-medium'>
                 {currentModel?.name}
               </span>
             </>
@@ -690,13 +698,13 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
               () => (
                 <div
                   className={cn(
-                    'bg-[#FBE9FF] text-[#CC5DE8] text-xs p-1.5 rounded',
+                    'bg-[var(--color-primary-bg)] text-[var(--color-primary)] text-xs p-1.5 rounded',
                     'flex gap-1 items-center',
                   )}
                 >
                   <ConfigProvider
                     theme={{
-                      components: { Spin: { colorPrimary: '#CC5DE8' } },
+                      components: { Spin: { colorPrimary: 'var(--color-primary)' } },
                     }}
                   >
                     <Spin size='small' />
@@ -706,9 +714,10 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
               ),
             )
             .with({ graph: { graph_reference: P.nonNullable } }, () => (
-              <div
+              <button
+                type='button'
                 className={cn(
-                  'bg-[#FBE9FF] text-[#CC5DE8] text-xs p-1.5 rounded cursor-pointer',
+                  'bg-[var(--color-primary-bg)] text-[var(--color-primary)] text-xs p-1.5 rounded cursor-pointer border-0',
                   'flex gap-1 items-center',
                 )}
                 onClick={() => {
@@ -725,12 +734,12 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
               >
                 知识图谱洞察完成
                 <RightOutlined />
-              </div>
+              </button>
             ))
             .otherwise(() => (
               <div
                 className={cn(
-                  'bg-[#0000000D] font-[500] text-[14px] text-[#374151] p-1.5 rounded',
+                  'bg-[color-mix(in_srgb,var(--color-text-primary)_5%,transparent)] font-[500] text-[14px] text-[var(--color-text-secondary)] p-1.5 rounded',
                 )}
               >
                 暂无洞察结果
@@ -739,11 +748,11 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
         </span>
         {showLoading ? (
           <div
-            className='flex items-center gap-2 text-xs text-[#919497]'
+            className='flex items-center gap-2 text-xs text-[var(--color-text-tertiary)]'
             aria-live='polite'
           >
             <span
-              className='inline-block w-3.5 h-3.5 rounded-full border-2 border-[#E5E7EB] border-t-[#B97CFF] animate-spin'
+              className='inline-block w-3.5 h-3.5 rounded-full border-2 border-[var(--color-border)] border-t-[var(--color-primary)] animate-spin'
               aria-label={t('status.loading')}
             />
             <span>{t('status.loading')}</span>
@@ -766,7 +775,7 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
             // 单文件问答页也要展示正文里的数字引用标注，并复用统一的点击预览/跳转逻辑
             disableReference={!reference?.length}
             content={content}
-            className='p-0! bg-white!'
+            className='p-0! bg-[var(--color-bg-surface)]!'
           />
         ) : null}
         {/* 在正文后显示图表按钮 */}
@@ -775,7 +784,14 @@ export const ProjectAIDialog: FC<Style & { value: AIDialog; index: number }> = (
         {status === 'answered' && (
           <div className='dialog-footer'>
             <Tooltip title='复制'>
-              <CopyIcon className='cursor-pointer' onClick={handleCopy} />
+              <button
+                type='button'
+                aria-label='复制'
+                onClick={handleCopy}
+                className='cursor-pointer border-0 bg-transparent p-0'
+              >
+                <CopyIcon />
+              </button>
             </Tooltip>
           </div>
         )}

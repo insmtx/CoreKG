@@ -468,9 +468,9 @@ const Project: FC<ProjectProps & { useCustomIds?: typeof useIds }> = (
   return (
     <div
       className={cn(
-        'bg-[#ffffff] w-full h-full overflow-hidden',
+        'bg-[var(--color-bg-surface)] w-full h-full overflow-hidden',
         //   {
-        //   '!bg-[#F7F7F780]': isOtherPage,
+        //   '!bg-[color-mix(in_srgb,var(--color-bg-page)_50%,transparent)]': isOtherPage,
         // }
       )}
     >

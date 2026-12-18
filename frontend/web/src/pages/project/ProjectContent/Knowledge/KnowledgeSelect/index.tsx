@@ -301,7 +301,7 @@ export const KnowledgeSelect: FC<
   //     <div className='flex flex-col gap-1 px-2.5 py-2'>
   //       {/* 最近使用 - 参考 ModelSelect 样式 */}
   //       <div className='flex flex-col gap-2'>
-  //         <div className='flex items-center gap-1.5 text-[#616373] text-sm font-medium'>
+  //         <div className='flex items-center gap-1.5 text-[var(--color-text-tertiary)] text-sm font-medium'>
   //           <LastModel className='w-4 h-4' />
   //           <span>{t('app.home.recentUsed')}</span>
   //         </div>
@@ -314,7 +314,7 @@ export const KnowledgeSelect: FC<
   //                   'cursor-pointer bg-[var(--color-primary-bg)] text-[var(--color-primary)] rounded-full',
   //                   'px-2.5 py-0.5 m-0 text-xs transition-colors',
   //                   selectedTags.includes(tag.tag_id)
-  //                     ? 'bg-[var(--color-primary)] text-white'
+  //                     ? 'bg-[var(--color-primary)] text-[var(--color-bg-surface)]'
   //                     : 'hover:bg-[var(--color-primary)33]',
   //                 )}
   //                 onClick={() => {
@@ -441,7 +441,7 @@ export const KnowledgeSelect: FC<
     return (
       <div className='flex flex-col gap-[3px]'>
         <div className='font-medium'>
-          <div className='flex items-center gap-1 px-[5px] py-2 border-b border-solid border-[#EEEEEE]'>
+          <div className='flex items-center gap-1 px-[5px] py-2 border-b border-solid border-[var(--color-border)]'>
             {/* 文档模式和表格模式显示全选框 */}
             {(table || (!graph && !database)) && (
               <Checkbox
@@ -496,7 +496,7 @@ export const KnowledgeSelect: FC<
   }
   if (!knowledgeList?.length) {
     return (
-      <span className='p-4 text-xs text-[#6E757F] leading-6'>
+      <span className='p-4 text-xs text-[var(--color-text-tertiary)] leading-6'>
         暂无可用
         {match({ table, database })
           .with({ table: true }, () => '表格')
@@ -514,7 +514,7 @@ export const KnowledgeSelect: FC<
   const content = (
     <div
       className={cn(
-        'flex flex-col gap-[3px] p-2.5 pb-5 overflow-auto min-w-80',
+        'flex flex-col gap-[3px] p-2.5 pb-5 overflow-auto min-w-80 max-w-[calc(100vw-2rem)]',
         props.className,
         props.checkboxClassName,
       )}

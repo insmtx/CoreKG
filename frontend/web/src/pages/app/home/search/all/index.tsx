@@ -98,7 +98,7 @@ export const AllContent: FC<AllContent> = (props) => {
           <Button
             type='text'
             size='small'
-            className='text-[#3D7FFF] !font-normal self-start px-0 text-base hover:shadow-none hover:bg-transparent flex items-center gap-1 mb-2.5'
+            className='text-[var(--color-primary)] !font-normal self-start px-0 text-base hover:shadow-none hover:bg-transparent flex items-center gap-1 mb-2.5'
             onClick={() => setType(type)}
           >
             {t('button.viewMore')}
@@ -109,7 +109,7 @@ export const AllContent: FC<AllContent> = (props) => {
           return (
             <div key={type}>
               <div className='flex flex-col gap-2.5 py-0'>
-                <span className='text-[#616373] text-base font-normal'>
+                <span className='text-[var(--color-text-tertiary)] text-base font-normal'>
                   {title}
                 </span>
                 <DocContentInAny value={value.slice(0, 3)}>
@@ -117,7 +117,7 @@ export const AllContent: FC<AllContent> = (props) => {
                 </DocContentInAny>
               </div>
               {validIndex < validItems.length - 1 && (
-                <div className='border-b border-[#EAEAEA] height-[0.5px] mb-4'></div>
+                <div className='border-b border-[var(--color-border)] height-[0.5px] mb-4'></div>
               )}
             </div>
           )
@@ -126,7 +126,7 @@ export const AllContent: FC<AllContent> = (props) => {
           return (
             <div key={type}>
               <div className='flex flex-col gap-2.5 py-0'>
-                <span className='text-[#616373] text-base font-normal'>
+                <span className='text-[var(--color-text-tertiary)] text-base font-normal'>
                   {title}
                 </span>
                 <div>
@@ -135,7 +135,7 @@ export const AllContent: FC<AllContent> = (props) => {
                 {moreBtn}
               </div>
               {validIndex < validItems.length - 1 && (
-                <div className='border-b border-[#EAEAEA] height-[0.5px] mb-4'></div>
+                <div className='border-b border-[var(--color-border)] height-[0.5px] mb-4'></div>
               )}
             </div>
           )
@@ -144,7 +144,7 @@ export const AllContent: FC<AllContent> = (props) => {
           return (
             <div key={type}>
               <div className='flex flex-col gap-2.5 py-0'>
-                <span className='text-[#616373] text-base font-normal'>
+                <span className='text-[var(--color-text-tertiary)] text-base font-normal'>
                   {title}
                 </span>
                 <div>
@@ -153,7 +153,7 @@ export const AllContent: FC<AllContent> = (props) => {
                 {moreBtn}
               </div>
               {validIndex < validItems.length - 1 && (
-                <div className='border-b border-[#EAEAEA] height-[0.5px] mb-4'></div>
+                <div className='border-b border-[var(--color-border)] height-[0.5px] mb-4'></div>
               )}
             </div>
           )
@@ -162,14 +162,14 @@ export const AllContent: FC<AllContent> = (props) => {
         return (
           <div key={type}>
             <div className='flex flex-col gap-2.5 py-0'>
-              <span className='text-[#616373] text-base font-normal'>
+              <span className='text-[var(--color-text-tertiary)] text-base font-normal'>
                 {title}
               </span>
               <Comp value={value.slice(0, 3)}></Comp>
               {moreBtn}
             </div>
             {validIndex < validItems.length - 1 && (
-              <div className='border-b border-[#EAEAEA] height-[0.5px] mb-4'></div>
+              <div className='border-b border-[var(--color-border)] height-[0.5px] mb-4'></div>
             )}
           </div>
         )
@@ -277,7 +277,7 @@ const DocItem: FC<{ value: FileInSearchResult }> = (props) => {
                       __html: highlighted_description,
                     }}
                     className={cn(
-                      'text-base text-[#616373] line-clamp-5 overflow-hidden mb-2 text-ellipsis block leading-[24px] py-2',
+                      'text-base text-[var(--color-text-tertiary)] line-clamp-5 overflow-hidden mb-2 text-ellipsis block leading-[24px] py-2',
                     )}
                   ></span>
                 </Link>
@@ -296,14 +296,14 @@ const DocItem: FC<{ value: FileInSearchResult }> = (props) => {
           )}
           onClick={toggle}
         >
-          <span className='text-[#3d7fff] text-base font-normal leading-6'>
+          <span className='text-[var(--color-primary)] text-base font-normal leading-6'>
             {hidden ? '展开' : '收起'}
           </span>
           <div className='flex items-center justify-center w-[15px] h-[15px]'>
             {hidden ? (
-              <ChevronDownIcon className='text-[#3d7fff] text-[15px]' />
+              <ChevronDownIcon className='text-[var(--color-primary)] text-[15px]' />
             ) : (
-              <ChevronUpIcon className='text-[#3d7fff] text-[15px]' />
+              <ChevronUpIcon className='text-[var(--color-primary)] text-[15px]' />
             )}
           </div>
         </div> */}

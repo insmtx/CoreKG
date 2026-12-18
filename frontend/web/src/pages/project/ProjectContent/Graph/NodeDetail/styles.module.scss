@@ -1,6 +1,6 @@
 .nodeDetail {
-  box-shadow: 0px 4px 13.2px 0px #7445e03b;
-  border: 1px solid #7445e033;
+  box-shadow: 0px 4px 13.2px 0px color-mix(in srgb, var(--color-primary) 23%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 .tabs {
   :global(.ant-tabs-nav) {
@@ -11,7 +11,7 @@
   }
   :global(.ant-tabs-tab) {
     &:not(:hover) {
-      color: #616373;
+      color: var(--color-text-tertiary);
     }
   }
 }

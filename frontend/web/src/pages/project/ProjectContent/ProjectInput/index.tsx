@@ -72,6 +72,7 @@ export const ProjectInput = forwardRef<
   const hasGraphPermission = hasModulePermission(license, 'graph')
 
   const { t } = useTranslation('pages')
+  const { t: tC } = useTranslation('common')
   // 默认不显示 mr-3，只有在明确需要时才显示
   const { className, style, onAsk, showRightMargin = false } = props
 
@@ -691,11 +692,23 @@ export const ProjectInput = forwardRef<
 
   const sendBtn = (() => {
     if (dialogStatus === 'answering') {
-      return <StopBtn onClick={stopQA} className='cursor-pointer' />
+      return (
+        <button
+          type='button'
+          aria-label={tC('button.stopGenerating')}
+          onClick={stopQA}
+          className='cursor-pointer border-0 bg-transparent p-0'
+        >
+          <StopBtn />
+        </button>
+      )
     }
     if (!allowAsk) {
       return (
-        <DisabledBtn
+        <button
+          type='button'
+          aria-label={tC('button.send')}
+          className='cursor-pointer border-0 bg-transparent p-0'
           onClick={() => {
             if (!dataSelected) {
               const warningMessage = match(mode)
@@ -711,10 +724,21 @@ export const ProjectInput = forwardRef<
               return
             }
           }}
-        />
+        >
+          <DisabledBtn />
+        </button>
       )
     }
-    return <ActiveBtn onClick={startQA} className='cursor-pointer' />
+    return (
+      <button
+        type='button'
+        aria-label={tC('button.send')}
+        onClick={startQA}
+        className='cursor-pointer border-0 bg-transparent p-0'
+      >
+        <ActiveBtn />
+      </button>
+    )
   })()
 
   // 渲染大模型模式下的左侧功能按钮（上传和联网搜索）
@@ -724,13 +748,14 @@ export const ProjectInput = forwardRef<
     const isCustomDeploy = deployVersion === 'custom'
 
     return (
-      <div className='flex items-center gap-2'>
-        <div
+      <div className='flex items-center gap-2 flex-wrap'>
+        <button
+          type='button'
           className={cn(
-            'cursor-pointer border border-[#eff1f4] rounded-full bg-[#f7f7f7]',
-            'text-[13px] text-[#6e757f]',
+            'cursor-pointer border border-[var(--color-border)] rounded-full bg-[var(--color-bg-page)]',
+            'text-[13px] text-[var(--color-text-tertiary)]',
             'py-1 px-3 flex items-center gap-1 font-[500]',
-            'transition-colors hover:bg-[#FBE9FF] hover:text-[#CC5DE8] hover:border-[#CC5DE833]',
+            'transition-colors hover:bg-[var(--color-primary-bg)] hover:text-[var(--color-primary)] hover:border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]',
           )}
           onClick={handleUpload}
         >
@@ -741,17 +766,19 @@ export const ProjectInput = forwardRef<
             />
           )}
           <span>上传文件</span>
-        </div>
+        </button>
         {!isCustomDeploy && (
-          <div
+          <button
+            type='button'
+            aria-pressed={enableWebSearch}
             className={cn(
               'cursor-pointer border rounded-full',
               'text-[13px]',
               'py-1 px-3 flex items-center gap-1 font-[500]',
               'transition-colors',
               enableWebSearch
-                ? 'bg-[#FBE9FF] text-[#CC5DE8] border-[#CC5DE833]'
-                : 'bg-[#f7f7f7] text-[#6e757f] border-[#eff1f4] hover:bg-[#FBE9FF] hover:text-[#CC5DE8] hover:border-[#CC5DE833]',
+                ? 'bg-[var(--color-primary-bg)] text-[var(--color-primary)] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]'
+                : 'bg-[var(--color-bg-page)] text-[var(--color-text-tertiary)] border-[var(--color-border)] hover:bg-[var(--color-primary-bg)] hover:text-[var(--color-primary)] hover:border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]',
             )}
             onClick={() => {
               const newValue = !enableWebSearch
@@ -767,7 +794,7 @@ export const ProjectInput = forwardRef<
               />
             )}
             <span>联网搜索</span>
-          </div>
+          </button>
         )}
       </div>
     )
@@ -874,7 +901,7 @@ export const ProjectInput = forwardRef<
     <div className={cn(className, 'flex flex-col')} style={style}>
       <DialogInput
         className={cn(
-          'border border-[rgb(230,178,243)] rounded-[20px] shadow-[0_0_10px_rgba(0,0,0,0.1)] focus-within:shadow-[0_0_20px_rgba(0,0,0,0.15)]',
+          'border border-[var(--color-border)] rounded-[20px] shadow-lg focus-within:shadow-xl',
           {
             'mr-3': showRightMargin,
           },
@@ -933,7 +960,7 @@ export const ProjectInput = forwardRef<
                   value={prompt_key || 'normal'}
                   onChange={(val) => setSessionConfig({ prompt_key: val })}
                   className={cn(
-                    'bg-[#FBE9FF] text-[#CC5DE8] border-[#CC5DE833]',
+                    'bg-[var(--color-primary-bg)] text-[var(--color-primary)] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]',
                     'border rounded-full py-1 px-3 text-[13px] font-[500]',
                   )}
                   showArrow={true}
@@ -970,7 +997,7 @@ export const ProjectInput = forwardRef<
                   value={prompt_key || 'normal'}
                   onChange={(val) => setSessionConfig({ prompt_key: val })}
                   className={cn(
-                    'bg-[#FBE9FF] text-[#CC5DE8] border-[#CC5DE833]',
+                    'bg-[var(--color-primary-bg)] text-[var(--color-primary)] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]',
                     'border rounded-full py-1 px-3 text-[13px] font-[500]',
                   )}
                   showArrow={true}
@@ -1098,8 +1125,8 @@ export const ProjectInput = forwardRef<
                     value={model_id}
                     onChange={(model_id) => setSessionConfig({ model_id })}
                     className={cn(
-                      'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-[20px] h-[24px]',
-                      'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                      'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-[20px] h-[24px]',
+                      'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                       'font-medium',
                     )}
                   />
@@ -1117,8 +1144,8 @@ export const ProjectInput = forwardRef<
                     value={model_id}
                     onChange={(model_id) => setSessionConfig({ model_id })}
                     className={cn(
-                      'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-[20px] h-[24px]',
-                      'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                      'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-[20px] h-[24px]',
+                      'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                       'font-medium',
                       { hidden: mode === 'h3c-test' },
                     )}
@@ -1131,8 +1158,8 @@ export const ProjectInput = forwardRef<
                       allowSelect={false}
                       showArrow={false}
                       className={cn(
-                        'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-full h-[24px]',
-                        'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                        'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-full h-[24px]',
+                        'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                         'font-[500]',
                       )}
                     />
@@ -1171,8 +1198,8 @@ export const ProjectInput = forwardRef<
                       // 第一次提问之后：不能修改，有透明度
                       <KnowledgeStatus
                         className={cn(
-                          'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-[20px] h-[24px]',
-                          'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                          'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-[20px] h-[24px]',
+                          'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                           'font-medium',
                         )}
                         active={true}
@@ -1194,8 +1221,8 @@ export const ProjectInput = forwardRef<
                       {knowledge?.length ? (
                         <KnowledgeStatus
                           className={cn(
-                            'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-[20px] h-[24px]',
-                            'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                            'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-[20px] h-[24px]',
+                            'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                             'font-medium',
                           )}
                           active={Boolean(knowledge?.length)}
@@ -1221,8 +1248,8 @@ export const ProjectInput = forwardRef<
                     {graphKnowledgeBase?.length ? (
                       <KnowledgeStatus
                         className={cn(
-                          'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-[20px] h-[24px]',
-                          'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                          'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-[20px] h-[24px]',
+                          'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                           'font-medium',
                         )}
                         active={Boolean(graphKnowledgeBase?.length)}
@@ -1248,8 +1275,8 @@ export const ProjectInput = forwardRef<
                       {tableKnowledgeBase?.length ? (
                         <KnowledgeStatus
                           className={cn(
-                            'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-[20px] h-[24px]',
-                            'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                            'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-[20px] h-[24px]',
+                            'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                             'font-medium',
                           )}
                           active={Boolean(tableKnowledgeBase?.length)}
@@ -1275,8 +1302,8 @@ export const ProjectInput = forwardRef<
                       {databaseKnowledgeBase?.length ? (
                         <KnowledgeStatus
                           className={cn(
-                            'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-[20px] h-[24px]',
-                            'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                            'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-[20px] h-[24px]',
+                            'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                             'font-medium',
                           )}
                           active={Boolean(databaseKnowledgeBase?.length)}
@@ -1289,8 +1316,8 @@ export const ProjectInput = forwardRef<
                   {mode === 'external_data' ? (
                     <KnowledgeStatus
                       className={cn(
-                        'bg-[#fbe9ff] border-[1.5px] border-[#CC5DE833] rounded-[20px] h-[24px]',
-                        'px-[10px] py-[5px] text-[12px] text-[#cc5de8] opacity-[0.5]',
+                        'bg-[var(--color-primary-bg)] border-[1.5px] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] rounded-[20px] h-[24px]',
+                        'px-[10px] py-[5px] text-[12px] text-[var(--color-primary)] opacity-[0.5]',
                         'font-medium',
                         'cursor-default pointer-events-none',
                       )}
@@ -1315,7 +1342,7 @@ export const ProjectInput = forwardRef<
         )}
       </DialogInput>
       <div
-        className={cn('mt-12 flex gap-10 mx-auto', {
+        className={cn('mt-12 flex flex-wrap justify-center gap-10 mx-auto px-2', {
           hidden: sessionStatus !== 'new' || type === 'single-file',
         })}
       >
@@ -1352,24 +1379,26 @@ const QAMode: FC<{
 }> = (props) => {
   const { onClick, icon, active, text } = props
   return (
-    <div
+    <button
+      type='button'
+      aria-pressed={active}
       className={cn(
-        'text-[#6E757F] cursor-pointer',
+        'text-[var(--color-text-tertiary)] cursor-pointer border-0 bg-transparent p-0',
         'flex flex-col gap-2 items-center',
         {
-          'text-[#CC5DE8]': active,
+          'text-[var(--color-primary)]': active,
         },
       )}
       onClick={onClick}
     >
       <div
-        className={cn('p-3 border-2 border-[#EFF1F4] bg-[#F7F7F7] rounded-xl', {
-          'bg-[#FBE9FF] border-[#CC5DE833]': active,
+        className={cn('p-3 border-2 border-[var(--color-border)] bg-[var(--color-bg-page)] rounded-xl', {
+          'bg-[var(--color-primary-bg)] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]': active,
         })}
       >
         {icon}
       </div>
       {text}
-    </div>
+    </button>
   )
 }

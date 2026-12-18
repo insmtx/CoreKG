@@ -44,12 +44,12 @@ export const ProjectUserDialog: FC<
           })}
         >
           <span className='font-medium'>{name}</span>
-          <span className='text-[#919497] text-xs ml-1'>{time}</span>
+          <span className='text-[var(--color-text-tertiary)] text-xs ml-1'>{time}</span>
         </span>
         {/* 附件展示 */}
         <AttachmentList attachments={attachments || []} isCompact={isCompact} />
         {content ? (
-          <MarkdownPreview content={content} className='p-0! bg-white!' />
+          <MarkdownPreview content={content} className='p-0! bg-[var(--color-bg-surface)]!' />
         ) : null}
       </div>
     </div>

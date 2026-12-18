@@ -1,4 +1,5 @@
 import { FC } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Empty, Tabs } from 'antd'
 import { CloseOutlined } from '@ant-design/icons'
 import { cn } from '@/utils'
@@ -19,12 +20,13 @@ export const NodeDetail: FC<
   }
 > = (props) => {
   const { item, clearItem, className, style } = props
+  const { t: tC } = useTranslation('common')
   const { name, tags } = item
   const [activeKey, setActiveKey] = useState(tags?.[0].name)
   return (
     <div
       className={cn(
-        'bg-white rounded',
+        'bg-[var(--color-bg-surface)] rounded',
         'h-80 w-80 overflow-hidden',
         'p-2.5 flex flex-col',
         styles.nodeDetail,
@@ -33,10 +35,17 @@ export const NodeDetail: FC<
       style={style}
     >
       <div className='flex items-baseline justify-between'>
-        <span className='px-2.5 py-0.5 bg-[#FFF1C3] text-[#FF6600]'>
+        <span className='px-2.5 py-0.5 bg-[color-mix(in_srgb,var(--color-warning)_15%,transparent)] text-[var(--color-warning)]'>
           {name}
         </span>
-        <CloseOutlined onClick={clearItem} />
+        <button
+          type='button'
+          aria-label={tC('button.close')}
+          onClick={clearItem}
+          className='cursor-pointer border-0 bg-transparent p-0 text-[var(--color-text-tertiary)]'
+        >
+          <CloseOutlined />
+        </button>
       </div>
 
       {!tags || tags.length === 0 ? (
@@ -84,7 +93,7 @@ const Properties: FC<
         return (
           <span
             key={name}
-            className='flex items-baseline whitespace-nowrap text-[#616373]'
+            className='flex items-baseline whitespace-nowrap text-[var(--color-text-tertiary)]'
           >
             {name}：
             <span className='text-[var(--color-text-primary)]  break-all whitespace-pre-wrap'>

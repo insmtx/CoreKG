@@ -36,7 +36,7 @@ const VideoContent: FC<Content> = (props) => {
                   <PicTitle image={image_url!} name={highlighted_file_name!}>
                     <div
                       className={cn(
-                        'px-2.5 rounded-full bg-[#00000033] text-white',
+                        'px-2.5 rounded-full bg-[color-mix(in_srgb,var(--color-text-primary)_50%,transparent)] text-[var(--color-bg-surface)]',
                         'flex items-center gap-1',
                       )}
                     >

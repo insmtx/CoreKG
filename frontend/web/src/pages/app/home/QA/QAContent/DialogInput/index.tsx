@@ -42,7 +42,7 @@ export const DialogInput: FC<DialogInput> = (props) => {
   const actionBtn = useMemo(() => {
     if (loading) {
       return (
-        <div className='w-[24px] h-[24px] rounded flex items-center justify-center bg-[#dfe0eb] cursor-not-allowed'>
+        <div className='w-[24px] h-[24px] rounded flex items-center justify-center bg-[var(--color-border)] cursor-not-allowed'>
           <div className='relative w-4 h-4 flex items-center justify-center'>
             <img src={SendIcon} alt={tC('button.send')} />
           </div>
@@ -52,20 +52,22 @@ export const DialogInput: FC<DialogInput> = (props) => {
     if (isAnswering) {
       return (
         <Tooltip title={tC('button.stopGenerating')}>
-          <div
-            className='w-[32px] h-[32px] rounded flex items-center justify-center bg-[#1e1f28] cursor-pointer rounded-full transition-colors hover:bg-[#2a2b36]'
+          <button
+            type='button'
+            aria-label={tC('button.stopGenerating')}
+            className='w-[32px] h-[32px] rounded flex items-center justify-center bg-[var(--color-primary)] cursor-pointer rounded-full transition-colors hover:bg-[var(--color-primary-hover)]'
             onClick={onStop}
           >
             <div className='relative w-4 h-4 flex items-center justify-center'>
-              <div className='w-3 h-3 bg-white rounded-sm'></div>
+              <div className='w-3 h-3 bg-[var(--color-bg-surface)] rounded-sm'></div>
             </div>
-          </div>
+          </button>
         </Tooltip>
       )
     }
     if (!value) {
       return (
-        <div className='w-[24px] h-[24px] rounded flex items-center justify-center bg-[#dfe0eb] cursor-not-allowed'>
+        <div className='w-[24px] h-[24px] rounded flex items-center justify-center bg-[var(--color-border)] cursor-not-allowed'>
           <div className='relative w-4 h-4 flex items-center justify-center'>
             <img src={SendIcon} alt={tC('button.send')} />
           </div>
@@ -73,14 +75,16 @@ export const DialogInput: FC<DialogInput> = (props) => {
       )
     }
     return (
-      <div
-        className='w-[24px] h-[24px] rounded flex items-center justify-center bg-[#1e1f28] cursor-pointer transition-colors hover:bg-[#2a2b36]'
+      <button
+        type='button'
+        aria-label={tC('button.send')}
+        className='w-[24px] h-[24px] rounded flex items-center justify-center bg-[var(--color-primary)] cursor-pointer transition-colors hover:bg-[var(--color-primary-hover)]'
         onClick={onSend}
       >
         <div className='relative w-4 h-4 flex items-center justify-center'>
-          <img src={SendIcon} alt={tC('button.send')} />
+          <img src={SendIcon} alt='' />
         </div>
-      </div>
+      </button>
     )
   }, [isAnswering, loading, onSend, onStop, value, tC])
 
@@ -125,11 +129,11 @@ export const DialogInput: FC<DialogInput> = (props) => {
               placement='bottomLeft'
               styles={{ root: { padding: 0 }, body: { padding: 0 } }}
               content={
-                <div className='bg-white rounded-[10px] shadow-[0px_2px_12px_0px_rgba(0,0,0,0.1)] p-[10px] w-[266px] flex flex-col gap-2'>
+                <div className='bg-[var(--color-bg-surface)] rounded-[10px] shadow-lg p-[10px] w-[266px] flex flex-col gap-2'>
                   <div className='flex flex-col gap-1'>
-                    <div className='flex items-center justify-between h-10 px-2 border-b border-[#eeeeee]'>
+                    <div className='flex items-center justify-between h-10 px-2 border-b border-[var(--color-border)]'>
                       <div className='flex items-center gap-1'>
-                        <span className='text-sm font-medium text-[#1e1f28]'>
+                        <span className='text-sm font-medium text-[var(--color-text-primary)]'>
                           {knowledgeLabel}
                           {t('app.home.list', {
                             target: sessionInfo.knowledge.length,
@@ -151,10 +155,10 @@ export const DialogInput: FC<DialogInput> = (props) => {
                           <List.Item key={item.id} className='!py-0 !px-0'>
                             <div
                               className={cn(
-                                'h-8 w-full text-sm text-[#1e1f28] px-2 cursor-default flex items-center',
+                                'h-8 w-full text-sm text-[var(--color-text-primary)] px-2 cursor-default flex items-center',
                                 index === 0
-                                  ? 'bg-[#f8f9fd]'
-                                  : 'hover:bg-[#f8f9fd] hover:cursor-pointer',
+                                  ? 'bg-[var(--color-bg-page)]'
+                                  : 'hover:bg-[var(--color-bg-page)] hover:cursor-pointer',
                               )}
                               style={{
                                 overflow: 'hidden',
@@ -180,9 +184,9 @@ export const DialogInput: FC<DialogInput> = (props) => {
                 iconPosition='end'
                 className={cn(
                   'w-auto rounded-[28px] px-2.5',
-                  ' text-[#653ec4] border-none bg-[#F2F0FF]',
-                  'hover:bg-[#c0b3ff] hover:text-[#341f68]',
-                  'focus:bg-[#c0b3ff] focus:text-[#341f68]',
+                  ' text-[var(--color-primary)] border-none bg-[var(--color-primary-bg)]',
+                  'hover:bg-[var(--color-primary-bg)] hover:text-[var(--color-primary-hover)]',
+                  'focus:bg-[var(--color-primary-bg)] focus:text-[var(--color-primary-hover)]',
                 )}
               >
                 {t('app.home.linked', { target: knowledgeLabel })}

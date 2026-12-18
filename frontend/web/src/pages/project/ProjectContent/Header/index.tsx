@@ -20,11 +20,12 @@ export const Header: FC<Header> = (props) => {
   const { t } = useTranslation('pages')
   const { version } = useDeployConfig()
   return (
-    <div className={cn('h-15 bg-white flex', className)} style={style}>
+    <div className={cn('h-15 bg-[var(--color-bg-surface)] flex', className)} style={style}>
       {/* 左侧按钮 */}
-      <div
+      <button
+        type='button'
         className={cn(
-          'cursor-pointer rounded-lg',
+          'cursor-pointer rounded-lg border-0',
           'p-3 ml-6 my-3',
           'flex items-center justify-center',
           styles.opo_btn,
@@ -39,7 +40,7 @@ export const Header: FC<Header> = (props) => {
             .with('international', () => t('project.opoAI'))
             .exhaustive()}
         </span>
-      </div>
+      </button>
       {/* <Popover
         arrow={false}
         content={

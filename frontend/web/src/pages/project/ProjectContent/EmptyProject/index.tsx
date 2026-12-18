@@ -68,14 +68,14 @@ export const EmptyProject: FC = () => {
         ref={inputRef}
         value={search}
         onChange={setSearch}
-        className={cn('w-[850px] mx-auto', {
+        className={cn('w-[850px] max-w-[calc(100vw-2rem)] mx-auto', {
           'w-[90%]': isOtherPage,
           'mt-18': !isOtherPage,
         })}
       />
       {!isOtherPage && (
         <>
-          {/* <div className={'mx-auto text-[#BBBBBB] text-xs mt-5'}>
+          {/* <div className={'mx-auto text-[var(--color-text-tertiary)] text-xs mt-5'}>
             {t('project.warning')}
           </div> */}
           {/* 底部空白区域，用于自适应分配上下间距 */}

@@ -45,30 +45,32 @@ export const ModeSelect: FC<ModeSelect> = (props) => {
   ]
 
   return (
-    <div className={cn('flex gap-2 ml-[15px]', className)}>
+    <div className={cn('flex flex-wrap gap-2 ml-[15px]', className)}>
       {options.map((option) => {
         const { value: optionValue, label, normalIcon, activeIcon } = option
         const isActive = value === optionValue
         return (
-          <div
+          <button
             key={optionValue}
+            type='button'
+            aria-pressed={isActive}
             className={cn(
               'flex items-center gap-1 px-2.5 py-[5px] rounded-[26px] border border-solid cursor-pointer transition-colors',
               'text-[14px] font-normal leading-[22px]',
               isActive
-                ? 'border-[#a895fc] text-[#653ec4] bg-[#f9f7ff]'
-                : 'border-[#e6e8f0] text-[#616373] hover:border-[#a895fc]',
+                ? 'border-[var(--color-primary)] text-[var(--color-primary)] bg-[var(--color-primary-bg)]'
+                : 'border-[var(--color-border)] text-[var(--color-text-tertiary)] hover:border-[var(--color-primary)]',
             )}
             style={{ fontFamily: 'var(--font-sans)' }}
             onClick={() => onChange(optionValue)}
           >
             <img
               src={isActive ? activeIcon : normalIcon}
-              alt={label}
+              alt=''
               className='w-4 h-4'
             />
             <span>{label}</span>
-          </div>
+          </button>
         )
       })}
     </div>

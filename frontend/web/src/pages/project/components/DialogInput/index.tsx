@@ -58,9 +58,9 @@ export const DialogInput: FC<DialogInput> = (props) => {
   return (
     <div
       className={cn(
-        'bg-white p-3 rounded-xl',
+        'bg-[var(--color-bg-surface)] p-3 rounded-xl',
         'overflow-auto transition-all duration-300 ease-in-out ',
-        'relative flex flex-col',
+        'relative flex flex-col min-w-0 max-w-full',
         className,
       )}
       style={{
@@ -125,11 +125,11 @@ export const DialogInput: FC<DialogInput> = (props) => {
       </div>
       {/* 辅助提示文本 */}
       {helperText && (
-        <div className='text-[#ABAFB2] text-xs font-medium mt-1'>
+        <div className='text-[var(--color-text-tertiary)] text-xs font-medium mt-1'>
           {helperText}
         </div>
       )}
-      <div className='w-full relative flex-none mt-2.5 h-[30px] flex justify-between items-center gap-1'>
+      <div className='w-full relative flex-none mt-2.5 min-h-[30px] flex flex-wrap justify-between items-center gap-1'>
         {children}
       </div>
     </div>

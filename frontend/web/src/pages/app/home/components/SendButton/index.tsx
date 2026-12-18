@@ -1,4 +1,5 @@
 import { FC } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/utils'
 import SendIcon from '../../images/send.svg'
 
@@ -13,18 +14,21 @@ export const SendButton: FC<SendButtonProps> = ({
   onClick,
   className,
 }) => {
+  const { t } = useTranslation('common')
   return (
-    <div
+    <button
+      type='button'
+      aria-label={t('button.send')}
       className={cn(
         'w-[24px] h-[24px] rounded flex items-center justify-center cursor-pointer transition-colors',
-        active ? 'bg-[#1e1f28]' : 'bg-[#dfe0eb]',
+        active ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-border)]',
         className,
       )}
       onClick={onClick}
     >
       <div className='relative w-4 h-4 flex items-center justify-center'>
-        <img src={SendIcon} alt='send' />
+        <img src={SendIcon} alt='' />
       </div>
-    </div>
+    </button>
   )
 }

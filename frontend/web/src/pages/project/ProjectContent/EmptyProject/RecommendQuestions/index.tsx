@@ -45,17 +45,19 @@ export const RecommendQuestions: FC<RecommendQuestions> = (props) => {
       className={cn('relative flex flex-col gap-3', className)}
       style={style}
     >
-      <div
+      <button
+        type='button'
+        aria-expanded={!hidden}
         className={cn(
-          '!cursor-pointer',
-          'bg-[transparent] !shadow-none p-[5px] text-[#919497] flex gap-[5px] items-center',
+          '!cursor-pointer border-0',
+          'bg-[transparent] !shadow-none p-[5px] text-[var(--color-text-tertiary)] flex gap-[5px] items-center',
         )}
         style={{ userSelect: 'none' }}
         onClick={() => setHidden?.(!hidden)}
       >
         {hidden ? <ChevronDownIcon /> : <ChevronUpIcon />}
         {props.hidden ? '展开' : '收起'}
-      </div>
+      </button>
       <div className='flex flex-wrap gap-[5px]'>
         {hidden ? null : hasQuestions ? (
           validQuestions.map((q) => {
@@ -64,7 +66,7 @@ export const RecommendQuestions: FC<RecommendQuestions> = (props) => {
                 key={q}
                 iconPosition='end'
                 className={cn(
-                  '!text-[#0C1F17] !font-[500] text-[12px] pointer-events-auto hover:bg#F5F9FF-[#FFFFFF] rounded-[16px] self-start',
+                  '!text-[var(--color-text-primary)] !font-[500] text-[12px] pointer-events-auto hover:bg-[var(--color-bg-page)] rounded-[16px] self-start',
                 )}
                 onClick={() => {
                   onSelectQusetion?.(q)
@@ -77,7 +79,7 @@ export const RecommendQuestions: FC<RecommendQuestions> = (props) => {
           })
         ) : (
           // 没有推荐问题时，显示纯文本提示
-          <div className='flex items-center gap-[5px] text-[#0C1F17] font-[500] text-[12px] self-start ml-4'>
+          <div className='flex items-center gap-[5px] text-[var(--color-text-primary)] font-[500] text-[12px] self-start ml-4'>
             <AiLogoIcon />
             <span>{placeholderText}</span>
           </div>

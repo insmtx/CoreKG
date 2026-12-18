@@ -101,9 +101,10 @@ const DocItem: FC<{ value?: any }> = (props) => {
       <Tooltip title={liked ? '取消点赞' : '点赞'}>
         <button
           type='button'
+          aria-label={liked ? '取消点赞' : '点赞'}
           onClick={handleLike}
           disabled={likeLoading}
-          className='flex items-center justify-center w-6 h-6 hover:bg-gray-100 rounded transition-colors cursor-pointer'
+          className='flex items-center justify-center w-6 h-6 hover:bg-[var(--color-bg-page)] rounded transition-colors cursor-pointer'
         >
           {liked ? (
             <LikeActiveIcon className='w-4 h-4' />
@@ -116,9 +117,10 @@ const DocItem: FC<{ value?: any }> = (props) => {
       <Tooltip title={collected ? '取消收藏' : '收藏'}>
         <button
           type='button'
+          aria-label={collected ? '取消收藏' : '收藏'}
           onClick={handleCollect}
           disabled={collectLoading}
-          className='flex items-center justify-center w-6 h-6 hover:bg-gray-100 rounded transition-colors cursor-pointer'
+          className='flex items-center justify-center w-6 h-6 hover:bg-[var(--color-bg-page)] rounded transition-colors cursor-pointer'
         >
           {collected ? (
             <CollectActiveIcon className='w-4 h-4' />

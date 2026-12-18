@@ -49,15 +49,15 @@ export const FileSelect: FC<FileSelect> = (props) => {
     )
   return (
     <div className={cn('overflow-hidden flex flex-col gap-2')}>
-      <span className='flex items-center border-b justify-between border-[#EEF0F5] p-2'>
+      <span className='flex items-center border-b justify-between border-[var(--color-border)] p-2'>
         <div className='flex items-center'>
           <Button
             type={!showSelectedValue ? 'link' : 'text'}
             className={cn(
               'justify-center h-9 hover:bg-transparent p-0',
               !showSelectedValue
-                ? 'font-medium text-[#1e1f28]'
-                : 'text-[#616373] font-normal',
+                ? 'font-medium text-[var(--color-text-primary)]'
+                : 'text-[var(--color-text-tertiary)] font-normal',
             )}
             onClick={() => setShowSelectedValue(false)}
           >
@@ -72,8 +72,8 @@ export const FileSelect: FC<FileSelect> = (props) => {
           className={cn(
             'px-0 h-10 justify-start hover:bg-transparent',
             showSelectedValue
-              ? 'font-medium text-[#1e1f28]'
-              : 'text-[#616373] font-normal',
+              ? 'font-medium text-[var(--color-text-primary)]'
+              : 'text-[var(--color-text-tertiary)] font-normal',
           )}
           onClick={() => setShowSelectedValue(true)}
         >
@@ -104,8 +104,8 @@ export const FileSelect: FC<FileSelect> = (props) => {
             <List.Item className='!py-0'>
               <div
                 className={cn(
-                  'h-8 flex items-center w-full text-sm text-[#1e1f28] rounded px-2 cursor-default',
-                  index === 0 ? 'bg-[#f8f9fd]' : 'hover:bg-[#F8F9FD]',
+                  'h-8 flex items-center w-full text-sm text-[var(--color-text-primary)] rounded px-2 cursor-default',
+                  index === 0 ? 'bg-[var(--color-bg-page)]' : 'hover:bg-[var(--color-bg-page)]',
                 )}
               >
                 {item.name}

@@ -58,7 +58,7 @@ const Home: FC = () => {
         {/* 动态问候语 */}
         <Typography.Title
           level={2}
-          className='text-center text-[#160211]'
+          className='text-center text-[var(--color-text-primary)]'
           style={{
             fontFamily: 'Manrope, "Noto Sans JP", sans-serif',
             fontSize: '24px',
@@ -73,7 +73,7 @@ const Home: FC = () => {
       <div
         className={cn(
           'absolute top-[28vh] left-1/2 -translate-x-1/2',
-          'w-[50vw] flex flex-col gap-3 items-start',
+          'w-[50vw] max-w-[calc(100vw-2rem)] flex flex-col gap-3 items-start',
         )}
       >
         {/* 功能模式选择按钮 - 输入框上方靠左 */}

@@ -119,6 +119,7 @@ export const useSessionInfo = () => {
 
 export const ProjectContent: FC = withKnowledgeDataProvider(() => {
   const { t } = useTranslation('pages')
+  const { t: tC } = useTranslation('common')
   const { message } = App.useApp()
   const { defaultKnowBase, isOtherPage, isUngroupedSession } = useProject()
   const {
@@ -392,12 +393,20 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
         )}
       >
         <Tooltip title='打开历史记录'>
-          <HistoryIcon className='cursor-pointer' onClick={handleOpenSession} />
+          <button
+            type='button'
+            aria-label='打开历史记录'
+            onClick={handleOpenSession}
+            className='cursor-pointer border-0 bg-transparent p-0'
+          >
+            <HistoryIcon />
+          </button>
         </Tooltip>
         {/* 左侧按钮 */}
-        <div
+        <button
+          type='button'
           className={cn(
-            'rounded-[6px]',
+            'rounded-[6px] border-0',
             'h-[30px] flex items-center justify-center',
             'gap-[5px] px-[10px]',
             styles.opo_btn,
@@ -414,7 +423,7 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
             .exhaustive()} */}
             {t('project.newSession')}
           </span>
-        </div>
+        </button>
       </div>
     )
   }
@@ -430,12 +439,12 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
           (item) => item.knowledgeType === 'mysql_table',
         ))
     return (
-      <div className='relative flex px-4 items-center h-[50px] border-b border-b-[#EFF1F4]'>
+      <div className='relative flex px-4 items-center h-[50px] border-b border-b-[var(--color-border)] min-w-0'>
         {!sessionVisible && renderHistoryOperator()}
-        <div className='flex items-center gap-2'>
+        <div className='flex items-center gap-2 min-w-0'>
           {sessionLabel && (
             <>
-              <div className='text-base text-[#000000] font-[500] whitespace-nowrap leading-none'>
+              <div className='text-base text-[var(--color-text-primary)] font-[500] whitespace-nowrap leading-none truncate'>
                 {sessionLabel}
               </div>
               <span
@@ -445,7 +454,7 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
                 style={{
                   width: '1px',
                   height: '10px',
-                  backgroundColor: '#919497',
+                  backgroundColor: 'var(--color-text-tertiary)',
                 }}
               />
             </>
@@ -468,13 +477,14 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
           </span>
         </div>
         {shouldShowDashboard && (
-          <div
+          <button
+            type='button'
             className={cn(
-              'absolute cursor-pointer flex items-center gap-[8px]',
+              'absolute cursor-pointer flex items-center gap-[8px] border-0 bg-transparent',
               'right-[15px] font-semibold top-[50%] translate-y-[-50%]',
-              ' text-[#919497] hover:text-[#CC5DE8CC]',
+              ' text-[var(--color-text-tertiary)] hover:text-[color-mix(in_srgb,var(--color-primary)_80%,transparent)]',
               {
-                'text-[#CC5DE8CC]':
+                'text-[color-mix(in_srgb,var(--color-primary)_80%,transparent)]':
                   drawerVisible && drawerType === EDrawerType.CHART,
               },
               {
@@ -485,17 +495,18 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
           >
             <CanvasIcon />
             仪表盘
-          </div>
+          </button>
         )}
         {(sessionConfig.mode === 'graph' ||
           sessionConfig.mode === 'graph_search') && (
-          <div
+          <button
+            type='button'
             className={cn(
-              'absolute cursor-pointer flex items-center gap-[8px]',
+              'absolute cursor-pointer flex items-center gap-[8px] border-0 bg-transparent',
               'right-[15px] font-semibold top-[50%] translate-y-[-50%]',
-              ' text-[#919497] hover:text-[#CC5DE8CC]',
+              ' text-[var(--color-text-tertiary)] hover:text-[color-mix(in_srgb,var(--color-primary)_80%,transparent)]',
               {
-                'text-[#CC5DE8CC]':
+                'text-[color-mix(in_srgb,var(--color-primary)_80%,transparent)]':
                   drawerVisible && drawerType === EDrawerType.GRAPH,
               },
               {
@@ -506,7 +517,7 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
           >
             <CanvasIcon />
             图谱洞察
-          </div>
+          </button>
         )}
       </div>
     )
@@ -517,7 +528,7 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
     return (
       <div
         className={cn(
-          `relative h-full bg-[#fff] overflow-hidden white-space-nowrap`,
+          `relative h-full bg-[var(--color-bg-surface)] overflow-hidden white-space-nowrap`,
           styles.section,
         )}
         style={{ width: sessionVisible ? sessionWidth : 0 }}
@@ -530,7 +541,7 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
         >
           <div
             className={cn(
-              'absolute col-resize cursor-[col-resize] bg-[#eff1f4] right-[0px] top-[0] w-[0.5px] hover:w-[0.5px] hover:bg-[rgba(12, 153, 255, 0.8)] h-full',
+              'absolute col-resize cursor-[col-resize] bg-[var(--color-border)] right-[0px] top-[0] w-[0.5px] hover:w-[0.5px] hover:bg-[var(--color-primary)] h-full',
               styles.separator,
               {
                 [styles.resizing]: sessionResizing,
@@ -553,9 +564,9 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
       <>
         <div
           className={cn(
-            'flex flex-col flex-1 h-full bg-[#fff] overflow-hidden',
+            'flex flex-col flex-1 h-full bg-[var(--color-bg-surface)] overflow-hidden',
             // {
-            //   '!bg-[#F7F7F780]': isOtherPage,
+            //   '!bg-[color-mix(in_srgb,var(--color-bg-page)_50%,transparent)]': isOtherPage,
             // },
           )}
         >
@@ -577,12 +588,19 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
   // 右边抽屉头部
   const renderDrawerHeader = () => {
     return (
-      <div className='flex h-[50px] bg-[#fff] '>
-        <div className='flex h-[100%] flex-1 items-center justify-between border-b border-b-[#EFF1F4] px-[20px]'>
-          <div className='h-full text-sm border-b-[2px] border-b-[#0C1F17] leading-[50px] text-[#0C1F17] font-[500]'>
+      <div className='flex h-[50px] bg-[var(--color-bg-surface)] min-w-0'>
+        <div className='flex h-[100%] flex-1 items-center justify-between border-b border-b-[var(--color-border)] px-[20px] min-w-0'>
+          <div className='h-full text-sm border-b-[2px] border-b-[var(--color-text-primary)] leading-[50px] text-[var(--color-text-primary)] font-[500] truncate'>
             {drawerName}
           </div>
-          <CloseIcon className='cursor-pointer' onClick={handleCloseDrawer} />
+          <button
+            type='button'
+            aria-label={tC('button.close')}
+            onClick={handleCloseDrawer}
+            className='cursor-pointer shrink-0 border-0 bg-transparent p-0'
+          >
+            <CloseIcon />
+          </button>
         </div>
       </div>
     )
@@ -593,7 +611,7 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
     return (
       <div
         className={cn(
-          ` flex flex-col relative h-full bg-[#fff]`,
+          ` flex flex-col relative h-full bg-[var(--color-bg-surface)]`,
           styles.section,
         )}
         style={{ width: drawerVisible ? drawerWidth : 0 }}
@@ -611,7 +629,7 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
         >
           <div
             className={cn(
-              'absolute bg-[#eff1f4] cursor-[col-resize] left-[0px] top-[0] w-[0.5px] hover:w-1 hover:bg-[rgba(12, 153, 255, 0.8)] h-full',
+              'absolute bg-[var(--color-border)] cursor-[col-resize] left-[0px] top-[0] w-[0.5px] hover:w-1 hover:bg-[var(--color-primary)] h-full',
               styles.separator,
               {
                 [styles.resizing]: drawerResizing,
@@ -627,9 +645,9 @@ export const ProjectContent: FC = withKnowledgeDataProvider(() => {
   // 整个布局
   const renderProjectContent = () => {
     return (
-      <div className='flex w-full h-full flex-col overflow-hidden'>
-        <div className='flex w-full h-full overflow-hidden'>
-          <div className='flex w-full h-full overflow-hidden'>
+      <div className='flex w-full h-full flex-col overflow-hidden min-w-0'>
+        <div className='flex w-full h-full overflow-hidden min-w-0'>
+          <div className='flex w-full h-full overflow-hidden min-w-0'>
             {/* 未分组会话和其他页面模式下不显示历史记录侧边栏 */}
             {!isOtherPage && !isUngroupedSession && renderSessionHistoryWrap()}
             {renderProjectQa()}

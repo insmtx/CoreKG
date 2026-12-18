@@ -125,12 +125,14 @@ const SearchResult: FC<{ search: SearchValue }> = (props) => {
   const { t: tC } = useTranslation('common')
 
   return (
-    <div className='h-full flex flex-col bg-white'>
+    <div className='h-full flex flex-col bg-[var(--color-bg-surface)]'>
       {/* 顶部搜索栏 */}
-      <div className='flex items-center pt-4 px-29.5 bg-white'>
+      <div className='flex items-center pt-4 px-4 lg:px-29.5 bg-[var(--color-bg-surface)]'>
         <button
+          type='button'
+          aria-label='back'
           onClick={() => navigate('/')}
-          className='flex items-center justify-center w-8 h-8 mr-3 hover:bg-white rounded-full hover:cursor-pointer'
+          className='flex items-center justify-center w-8 h-8 mr-3 hover:bg-[var(--color-bg-page)] rounded-full hover:cursor-pointer'
         >
           <img
             src={backIcon}
@@ -138,9 +140,9 @@ const SearchResult: FC<{ search: SearchValue }> = (props) => {
             className='w-6 h-6 hover:bg-[var(--color-primary-bg)] rounded'
           />
         </button>
-        <div className='flex-1 max-w-lg'>
+        <div className='flex-1 min-w-0 max-w-lg'>
           <div
-            className={`relative ${currentSearchText ? 'p-[0.9px] rounded-full bg-gradient-to-r from-[#0082FF] to-[#D84CFF]' : ''}`}
+            className={`relative ${currentSearchText ? 'p-[0.9px] rounded-full bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)]' : ''}`}
           >
             <Input
               value={currentSearchText}
@@ -155,12 +157,13 @@ const SearchResult: FC<{ search: SearchValue }> = (props) => {
               }
               suffix={
                 currentSearchText && (
-                  <span
+                  <button
+                    type='button'
                     onClick={handleClear}
-                    className='text-[#616373] font-normal text-[15px] cursor-pointer'
+                    className='text-[var(--color-text-tertiary)] font-normal text-[15px] cursor-pointer bg-transparent border-0 p-0'
                   >
                     {tC('button.clear')}
-                  </span>
+                  </button>
                 )
               }
               className={`rounded-full py-[10.5px] px-4 h-[42px] ${
@@ -172,8 +175,8 @@ const SearchResult: FC<{ search: SearchValue }> = (props) => {
         </div>
       </div>
 
-      <div className='flex-1 flex flex-col min-h-0 bg-white'>
-        <div className='bg-white px-24 py-4 flex-shrink-0 '>
+      <div className='flex-1 flex flex-col min-h-0 bg-[var(--color-bg-surface)]'>
+        <div className='bg-[var(--color-bg-surface)] px-4 lg:px-24 py-4 flex-shrink-0 '>
           <Tabs
             activeKey={type}
             onChange={(val) => {
@@ -184,19 +187,19 @@ const SearchResult: FC<{ search: SearchValue }> = (props) => {
             className='search-tabs-custom px-8'
           />
         </div>
-        <div className='flex-1 px-24 min-h-0 rounded-[10px] bg-transparent overflow-hidden'>
+        <div className='flex-1 px-4 lg:px-24 min-h-0 rounded-[10px] bg-transparent overflow-hidden'>
           {result.loading || result.error ? (
             <div className='py-4'>
               <Skeleton active />
             </div>
           ) : !activeSearchText && !img ? (
-            <div className='flex flex-col items-center justify-center h-full text-center text-gray-500'>
+            <div className='flex flex-col items-center justify-center h-full text-center text-[var(--color-text-tertiary)]'>
               <img
                 src={emptyStateIcon}
                 alt={tC('empty.emptyState')}
                 className='w-40 h-40 mb-3'
               />
-              <p className='text-xl text-[#616373] font-normal'>
+              <p className='text-xl text-[var(--color-text-tertiary)] font-normal'>
                 {tC('empty.noFind')}
               </p>
             </div>
@@ -207,13 +210,13 @@ const SearchResult: FC<{ search: SearchValue }> = (props) => {
               value={result.data.data}
             />
           ) : (
-            <div className='flex flex-col items-center justify-center h-full text-center text-gray-500'>
+            <div className='flex flex-col items-center justify-center h-full text-center text-[var(--color-text-tertiary)]'>
               <img
                 src={emptyStateIcon}
                 alt={tC('empty.emptyState')}
                 className='w-40 h-40 mb-3'
               />
-              <p className='text-xl text-[#616373] font-normal'>
+              <p className='text-xl text-[var(--color-text-tertiary)] font-normal'>
                 {tC('empty.noFind')}
               </p>
             </div>
@@ -233,7 +236,7 @@ const ResultContent: FC<ResultContent> = (props) => {
   const { type, value, setType } = props
   const withWrapper = (children: ReactNode) => (
     <div
-      className={`py-4 h-full overflow-y-auto bg-[#FCFCFE] overflow-x-hidden px-8 flex flex-col gap-1 rounded-[10px] ${styles.scroll}`}
+      className={`py-4 h-full overflow-y-auto bg-[var(--color-bg-surface)] overflow-x-hidden px-8 flex flex-col gap-1 rounded-[10px] ${styles.scroll}`}
     >
       {children}
     </div>

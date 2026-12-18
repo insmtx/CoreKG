@@ -49,6 +49,7 @@ function addOpacityToHex(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity.toFixed(2)})`
 }
 
+// 图表分类色板：数据可视化配色，保留固定色值以区分数据系列。
 export const BASE_COLOR_ARRAY = [
   '#07404B',
   '#75B83C',

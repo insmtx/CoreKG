@@ -36,7 +36,7 @@ export const QAContent: FC<QAContent> = (props) => {
   return (
     <div
       className={cn(
-        'h-full bg-white relative overflow-hidden',
+        'h-full bg-[var(--color-bg-surface)] relative overflow-hidden',
         'flex flex-col break-all',
       )}
     >
@@ -44,7 +44,7 @@ export const QAContent: FC<QAContent> = (props) => {
       <div
         className={cn(
           'absolute left-0 right-0 top-0 h-12 z-10 pointer-events-none',
-          'bg-gradient-to-b from-white via-white/80 to-transparent',
+          'bg-gradient-to-b from-[var(--color-bg-surface)] via-[var(--color-bg-surface)]/80 to-transparent',
         )}
       ></div>
       <div

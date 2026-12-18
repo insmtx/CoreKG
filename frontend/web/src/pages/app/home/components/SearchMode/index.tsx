@@ -82,36 +82,40 @@ export const SearchMode: FC<{ hidden?: boolean }> = (props) => {
               />
             </div>
           ) : (
-            <div className='w-6 h-6 relative cursor-pointer'>
+            <button
+              type='button'
+              aria-label={tC('button.upload', { target: tC('file.image') })}
+              className='w-6 h-6 relative cursor-pointer p-0 border-0 bg-transparent'
+              onClick={() => {
+                // 创建一个隐藏的input元素来触发文件选择
+                const input = document.createElement('input')
+                input.type = 'file'
+                input.accept = 'image/*'
+                input.onchange = (e) => {
+                  const file = (e.target as HTMLInputElement).files?.[0]
+                  if (file) {
+                    const maxSize = 5 * 1024 * 1024
+                    if (file.size > maxSize) {
+                      message.error('文件大小不能超过5M')
+                      return
+                    }
+                    setImg({
+                      file,
+                      url: URL.createObjectURL(file),
+                      name: file.name,
+                    })
+                    setOpen(true)
+                  }
+                }
+                input.click()
+              }}
+            >
               <img
                 src={PictureIcon}
-                alt={tC('button.upload', { target: tC('file.image') })}
+                alt=''
                 className='w-full h-full'
-                onClick={() => {
-                  // 创建一个隐藏的input元素来触发文件选择
-                  const input = document.createElement('input')
-                  input.type = 'file'
-                  input.accept = 'image/*'
-                  input.onchange = (e) => {
-                    const file = (e.target as HTMLInputElement).files?.[0]
-                    if (file) {
-                      const maxSize = 5 * 1024 * 1024
-                      if (file.size > maxSize) {
-                        message.error('文件大小不能超过5M')
-                        return
-                      }
-                      setImg({
-                        file,
-                        url: URL.createObjectURL(file),
-                        name: file.name,
-                      })
-                      setOpen(true)
-                    }
-                  }
-                  input.click()
-                }}
               />
-            </div>
+            </button>
           )}
         </div>
 

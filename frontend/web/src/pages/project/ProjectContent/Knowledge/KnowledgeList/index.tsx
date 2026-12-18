@@ -20,11 +20,11 @@ export const KnowledgeList: FC<{
     return <Empty className='p-4' description={tC('empty.noData')} />
   }
   return (
-    <div className='bg-white rounded-[10px] shadow-[0px_2px_12px_0px_rgba(0,0,0,0.1)] p-[10px] w-[266px] flex flex-col gap-2'>
+    <div className='bg-[var(--color-bg-surface)] rounded-[10px] shadow-lg p-[10px] w-[266px] max-w-[calc(100vw-2rem)] flex flex-col gap-2'>
       <div className='flex flex-col gap-1'>
-        <div className='flex items-center justify-between h-10 px-2 border-b border-[#eeeeee]'>
+        <div className='flex items-center justify-between h-10 px-2 border-b border-[var(--color-border)]'>
           <div className='flex items-center gap-1'>
-            <span className='text-sm font-medium text-[#1e1f28]'>{title}</span>
+            <span className='text-sm font-medium text-[var(--color-text-primary)]'>{title}</span>
             <Tooltip
               title={tooltipText ?? t('project.maximumDisplay', { num: 200 })}
               placement='top'
@@ -41,10 +41,10 @@ export const KnowledgeList: FC<{
               <List.Item key={item.id} className='!py-0 !px-0'>
                 <div
                   className={cn(
-                    'h-8 w-full text-sm text-[#1e1f28] px-2 cursor-default flex items-center',
+                    'h-8 w-full text-sm text-[var(--color-text-primary)] px-2 cursor-default flex items-center',
                     index === 0
-                      ? 'bg-[#f8f9fd]'
-                      : 'hover:bg-[#f8f9fd] hover:cursor-pointer',
+                      ? 'bg-[var(--color-bg-page)]'
+                      : 'hover:bg-[var(--color-bg-page)] hover:cursor-pointer',
                   )}
                   style={{
                     overflow: 'hidden',
