@@ -42,7 +42,7 @@ export interface RetrievalGateway {
   }): Promise<Array<{ index: number; score: number }>>;
   chat(input: {
     orgId: number;
-    scene: "extraction";
+    scene: "qa";
     messages: Array<{ role: "system" | "user"; content: string }>;
     temperature?: number;
     maxTokens?: number;

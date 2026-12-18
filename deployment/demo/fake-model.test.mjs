@@ -76,6 +76,25 @@ describe("fake model HTTP", () => {
     assert.ok(data.choices[0].message.content.length > 0);
   });
 
+  it("answers a lexicon import prompt with JSON synonym groups", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "你是同义词抽取助手。只输出 JSON 数组。" },
+          { role: "user", content: "税: tax, tariff\n知识库：文档库、资料库" },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.deepEqual(JSON.parse(data.choices[0].message.content), [
+      { word: "税", child_words: ["tax", "tariff"] },
+      { word: "知识库", child_words: ["文档库", "资料库"] },
+    ]);
+  });
+
   it("answers an Excel prompt with a SELECT over the given table", async () => {
     const response = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: "POST",

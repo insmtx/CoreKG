@@ -119,7 +119,42 @@ function replyFor(messages) {
       return `SELECT * FROM ${table} LIMIT 50;`;
     }
   }
+  const synonyms = synonymReply(messages);
+  if (synonyms !== null) return synonyms;
   return CHAT_REPLY;
+}
+
+/** Lexicon import asks for synonym groups; parse one group per line for offline demos. */
+function synonymReply(messages) {
+  if (!Array.isArray(messages)) return null;
+  const system = messages
+    .filter((message) => message?.role === "system")
+    .map((message) => String(message?.content ?? ""))
+    .join("\n");
+  if (!system.includes("同义词抽取助手")) return null;
+  const user = [...messages].reverse().find((message) => message?.role === "user");
+  const groups = [];
+  for (const rawLine of String(user?.content ?? "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line === "") continue;
+    const colon = line.search(/[:：]/);
+    if (colon >= 0) {
+      const word = line.slice(0, colon).trim();
+      const children = line
+        .slice(colon + 1)
+        .split(/[,，、;；|]/)
+        .map((value) => value.trim())
+        .filter((value) => value !== "");
+      if (word !== "" && children.length > 0) groups.push({ word, child_words: children });
+      continue;
+    }
+    const parts = line
+      .split(/[,，、;；|]/)
+      .map((value) => value.trim())
+      .filter((value) => value !== "");
+    if (parts.length > 1) groups.push({ word: parts[0], child_words: parts.slice(1) });
+  }
+  return JSON.stringify(groups);
 }
 
 function streamChat(response, content, tokens) {

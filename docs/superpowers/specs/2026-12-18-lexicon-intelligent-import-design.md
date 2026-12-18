@@ -2,7 +2,7 @@
 
 ## 目标
 
-为 `retrieval.lexicon` 插件的「同义词」增加批量导入能力：用户粘贴自由文本或上传 `.txt / .csv / .xlsx`，后端调用模型网关 `extraction` 场景抽取结构化同义词组，前端预览、勾选/修正后批量写入当前 Namespace。
+为 `retrieval.lexicon` 插件的「同义词」增加批量导入能力：用户粘贴自由文本或上传 `.txt / .csv / .xlsx`，后端调用模型网关统一对话 `qa` 场景抽取结构化同义词组，前端预览、勾选/修正后批量写入当前 Namespace。
 
 这是第一个试点；跑通后再把「导入识别」能力作为插件 schema 的补充能力推广到其他插件。本阶段不改 `PluginManifest` schema。
 
@@ -10,7 +10,7 @@
 
 - 不为标签、行业术语、QA 等其他表单接入导入。
 - 不做异步任务、进度轮询、历史导入记录。
-- 不做无模型降级的规则抽取；未配置 `extraction` 模型时返回明确错误。
+- 不做无模型降级的规则抽取；未配置 `qa` 对话模型时返回明确错误。
 - 不做跨 Namespace 导入。
 
 ## 已定方案
@@ -25,7 +25,7 @@
 
 ## 后端设计
 
-归属 `packages/modules/retrieval`，复用 `LexiconService`、`ModelGatewayService.chat`（`scene: "extraction"`）与现有插件门控、鉴权、Namespace 解析。
+归属 `packages/modules/retrieval`，复用 `LexiconService`、`ModelGatewayService.chat`（`scene: "qa"`）与现有插件门控、鉴权、Namespace 解析。
 
 ### 契约（`packages/contracts`）
 

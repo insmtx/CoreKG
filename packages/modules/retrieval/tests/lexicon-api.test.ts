@@ -503,7 +503,7 @@ describe("LexiconImportService.preview", () => {
     });
     expect(calls[0]).toMatchObject({
       orgId: 7,
-      scene: "extraction",
+      scene: "qa",
       temperature: 0,
       maxTokens: 4000,
     });

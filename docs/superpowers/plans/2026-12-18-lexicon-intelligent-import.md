@@ -4,7 +4,7 @@
 
 **Goal:** 为 `retrieval.lexicon` 的同义词增加「粘贴文本/上传文件 → 模型抽取 → 预览勾选 → 单事务批量写入」能力。
 
-**Architecture:** 在 `packages/modules/retrieval` 内增加同步两段式导入：预览接口读取文本或 `.txt/.csv/.xlsx`，经 `ModelGatewayService.chat`（`scene: "extraction"`）抽取同义词组并校验标记；批量接口复用 `LexiconService` 与 Repository 的单事务写入。前端在 `LexiconPage` 新增独立导入弹窗组件复用该两段接口。
+**Architecture:** 在 `packages/modules/retrieval` 内增加同步两段式导入：预览接口读取文本或 `.txt/.csv/.xlsx`，经 `ModelGatewayService.chat`（`scene: "qa"`）抽取同义词组并校验标记；批量接口复用 `LexiconService` 与 Repository 的单事务写入。前端在 `LexiconPage` 新增独立导入弹窗组件复用该两段接口。
 
 **Tech Stack:** TypeScript strict、Fastify、Kysely/sql、Zod contracts、`exceljs`、React + Ant Design + Vitest。
 
@@ -26,7 +26,7 @@
 - 上传 `.CSV`（大写扩展名）、损坏 xlsx、空文件、超 1MB 文件、超 20000 字文本：都应返回明确 400。
 - 无权用户或插件停用时调用导入：必须 403/409，且不发生模型调用。
 - 批量含重复词或与库内冲突：整批回滚，不能只落一部分。
-- 未配置 `extraction` 模型：返回明确 400/502 错误；不能用预览假数据绕过。
+- 未配置 `qa` 对话模型：返回明确错误；不能用预览假数据绕过。
 
 ---
 
@@ -153,14 +153,14 @@ git commit -m "feat(retrieval): bulk lexicon creation and extraction parsing"
     export interface LexiconExtractionGateway {
       chat(input: {
         orgId: number;
-        scene: "extraction";
+        scene: "qa";
         messages: Array<{ role: "system" | "user"; content: string }>;
         temperature?: number;
         maxTokens?: number;
       }): Promise<{ content: string }>;
     }
     ```
-  - `LexiconImportService`：构造 `{ lexicon: LexiconService; gateway: LexiconExtractionGateway }`；`preview(input: { orgId; namespaceId; text }): Promise<LexiconImportPreviewResponse>`。调用 `chat` 参数 `scene: "extraction"`、`temperature: 0`、`maxTokens: 4000`；未配置模型时原样抛出 `ModelGatewayService` 的 `AppError("model_not_configured", 503, "model_not_configured")`；解析后用 `activeWords` 对批内/库内小写主词标 `duplicate`，单条规范化失败标 `invalid` + `reason`（错误 code），其余 `ready`；空结果抛 400 `lexicon_import_empty`。
+  - `LexiconImportService`：构造 `{ lexicon: LexiconService; gateway: LexiconExtractionGateway }`；`preview(input: { orgId; namespaceId; text }): Promise<LexiconImportPreviewResponse>`。调用 `chat` 参数 `scene: "qa"`、`temperature: 0`、`maxTokens: 4000`；未配置模型时原样抛出 `ModelGatewayService` 的 `AppError("model_not_configured", 503, "model_not_configured")`；解析后用 `activeWords` 对批内/库内小写主词标 `duplicate`，单条规范化失败标 `invalid` + `reason`（错误 code），其余 `ready`；空结果抛 400 `lexicon_import_empty`。
   - 路由：
     - `POST /v3/lexicon/synonyms/import/preview`：JSON 走 `lexiconImportPreviewSchema`；multipart 字段 `namespace_id` + 文件字段 `file`（先做 1MB 上限检查再读取）。写权限 + 插件门控在模型调用前；返回预览响应。
     - `POST /v3/lexicon/synonyms/bulk`：`lexiconBulkCreateSchema`，写权限 + 门控，调用 `lexicon.bulkCreate({...kind:"synonym"})`，返回 `{ created }`。

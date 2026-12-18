@@ -19,7 +19,7 @@ const SYSTEM_PROMPT =
 export interface LexiconExtractionGateway {
   chat(input: {
     orgId: number;
-    scene: "extraction";
+    scene: "qa";
     messages: Array<{ role: "system" | "user"; content: string }>;
     temperature?: number;
     maxTokens?: number;
@@ -41,7 +41,7 @@ export class LexiconImportService {
   }): Promise<LexiconImportPreviewResponse> {
     const result = await this.deps.gateway.chat({
       orgId: input.orgId,
-      scene: "extraction",
+      scene: "qa",
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: input.text },
