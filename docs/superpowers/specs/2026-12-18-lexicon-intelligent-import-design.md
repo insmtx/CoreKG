@@ -43,7 +43,7 @@
   - 权限与写门控同创建接口：write 权限 + `retrieval.lexicon` 启用。
   - 文件解析：`.txt` 直接 UTF-8；`.csv` / `.xlsx` 用 `exceljs` 转成制表符分隔文本；不支持的扩展名返回 400。
   - 限制：文件 ≤ 1MB，提取文本 ≤ 20000 字符，模型输出最多 200 条；超限返回 400。
-  - 模型调用失败、返回非法 JSON 或空结果分别返回明确的 400/502 错误。
+  - 未配置模型沿用模型网关的 503 `model_not_configured`；返回非法 JSON/空结果返回 400；上游失败沿用模型网关错误。
 - `POST /v3/lexicon/synonyms/bulk`
   - 接收 `namespace_id` + `items`，逐条做现有 `LexiconService` 同样的规范化校验。
   - 单个事务写入，重复/非法条目返回冲突/参数错误且整批不落库。
