@@ -92,7 +92,7 @@ export default function Usage() {
       <div className='w-full flex-none flex items-center mb-5'>
         <Button
           type='primary'
-          className='!rounded flex items-center justify-center !gap-2.5 !py-4.5 hover:!bg-[var(--color-primary)] hover:!text-white'
+          className='!rounded flex items-center justify-center !gap-2.5 !py-4.5 hover:!bg-[var(--color-primary)] hover:!text-[var(--color-bg-surface)]'
         >
           <img
             src={apiKeyQuantity}

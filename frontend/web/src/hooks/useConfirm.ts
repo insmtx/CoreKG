@@ -47,7 +47,7 @@ export default function useConfirm() {
           'div',
           {
             key: 'content',
-            className: 'mt-10 text-base text-gray-500 mb-10',
+            className: 'mt-10 text-base text-[var(--color-text-tertiary)] mb-10',
           },
           content,
         ),

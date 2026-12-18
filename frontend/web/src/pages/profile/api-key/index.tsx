@@ -436,7 +436,7 @@ export default function ApiKeyManagement() {
         <div className='flex justify-between mb-8'>
           <Button
             onClick={handleCreateApiKey}
-            className='w-28 !h-10 !bg-[var(--color-primary)] !text-white flex items-center justify-center !font-500 !text-base !rounded'
+            className='w-28 !h-10 !bg-[var(--color-primary)] !text-[var(--color-bg-surface)] flex items-center justify-center !font-500 !text-base !rounded'
           >
             {tC('button.create', { target: t('profile.apiKey') })}
           </Button>

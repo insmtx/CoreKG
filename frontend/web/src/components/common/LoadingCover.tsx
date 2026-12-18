@@ -12,7 +12,7 @@ export default function LoadingCover({
   return (
     <div
       className={cn(
-        'absolute inset-0 flex items-center justify-center bg-white/50 z-10',
+        'absolute inset-0 flex items-center justify-center bg-[var(--color-bg-surface)]/50 z-10',
         className,
       )}
     >

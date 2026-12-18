@@ -75,12 +75,12 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
 
   return (
     <div
-      className='fixed inset-0 z-50 flex items-center justify-center bg-black/40'
+      className='fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-text-primary)]/40'
       onClick={onClose}
     >
       {' '}
       <div
-        className='relative bg-white rounded-2xl shadow-xl w-[900px] max-w-[95vw] p-4 sm:p-6 md:p-10 flex flex-col'
+        className='relative bg-[var(--color-bg-surface)] rounded-2xl shadow-xl w-[900px] max-w-[95vw] p-4 sm:p-6 md:p-10 flex flex-col'
         style={{ minHeight: 480, ...backgroundImage }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -138,7 +138,7 @@ const PurchaseModal: React.FC<PurchaseModalProps> = ({
           <img
             src={qr}
             alt={t('profile.wechatPaymentQrCode')}
-            className='w-28 h-28 rounded bg-white border border-[var(--color-border)]'
+            className='w-28 h-28 rounded bg-[var(--color-bg-surface)] border border-[var(--color-border)]'
           />
           {/* 支付信息 */}
           <div className='flex flex-col justify-center gap-2'>

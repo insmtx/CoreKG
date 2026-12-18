@@ -21,7 +21,7 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
 
       <button
         onClick={resetErrorBoundary}
-        className='mt-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors'
+        className='mt-4 px-4 py-2 bg-[var(--color-primary)] text-[var(--color-bg-surface)] rounded hover:bg-[var(--color-primary-hover)] transition-colors'
       >
         刷新页面
       </button>

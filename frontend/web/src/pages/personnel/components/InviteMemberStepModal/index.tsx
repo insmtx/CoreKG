@@ -88,7 +88,7 @@ export const InviteMemberStepModal: FC<InviteMemberStepModalProps> = ({
       okText='下一步'
       cancelText='取消'
       okButtonProps={{
-        className: 'bg-[var(--color-primary)] text-white',
+        className: 'bg-[var(--color-primary)] text-[var(--color-bg-surface)]',
         disabled: !role,
       }}
       cancelButtonProps={{

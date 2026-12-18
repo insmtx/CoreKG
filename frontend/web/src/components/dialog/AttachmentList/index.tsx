@@ -58,7 +58,7 @@ export const AttachmentList: FC<AttachmentListProps> = ({
           )}
           onClick={() => handleFileClick(file)}
         >
-          <div className='flex-shrink-0 w-8 h-8 rounded overflow-hidden bg-white flex items-center justify-center relative'>
+          <div className='flex-shrink-0 w-8 h-8 rounded overflow-hidden bg-[var(--color-bg-surface)] flex items-center justify-center relative'>
             {file.type === 'image' && file.url ? (
               <Image
                 src={file.url}
@@ -72,7 +72,7 @@ export const AttachmentList: FC<AttachmentListProps> = ({
                     }
                   },
                   mask: (
-                    <div className='flex flex-col items-center justify-center text-white'>
+                    <div className='flex flex-col items-center justify-center text-[var(--color-bg-surface)]'>
                       <EyeOutlined className='text-xs mb-0.5' />
                       <span className='text-[10px] scale-90'>预览</span>
                     </div>

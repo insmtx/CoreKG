@@ -459,7 +459,7 @@ const MyInfo = withBindWX(() => {
               <Input
                 placeholder='请输入邮箱'
                 readOnly
-                className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)]'
+                className='h-[40px] md:h-[44px] bg-[var(--color-bg-surface)] border !shadow-none border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)]'
               />
             </Form.Item>
             <Form.Item
@@ -476,7 +476,7 @@ const MyInfo = withBindWX(() => {
                 <Input
                   type='password'
                   value={hasPassword ? '******' : ''}
-                  className='h-[40px] md:h-[44px] bg-white border !shadow-none border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
+                  className='h-[40px] md:h-[44px] bg-[var(--color-bg-surface)] border !shadow-none border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
                   readOnly
                 />
                 {showPasswordEdit && (
@@ -504,7 +504,7 @@ const MyInfo = withBindWX(() => {
               <div className='relative w-full'>
                 <Input
                   value={personalData?.user_info?.phone || ''}
-                  className='h-[40px] md:h-[44px] bg-white !shadow-none border border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
+                  className='h-[40px] md:h-[44px] bg-[var(--color-bg-surface)] !shadow-none border border-[var(--color-border)] rounded-[6px] text-[var(--color-text-primary)] text-[14px] md:text-[16px] leading-6 px-[8px] py-2 hover:border-[var(--color-border)] focus:border-[var(--color-primary)] placeholder:text-[var(--color-text-primary)]'
                   readOnly
                   disabled={version === 'custom'}
                 />

@@ -100,8 +100,8 @@ const SynonymModal: FC<SynonymModalProps> = ({
         disabled: isSaveDisabled,
         className: `h-8 px-[15px] rounded-[6px] w-[77px] ${
           isSaveDisabled
-            ? '!bg-[var(--color-primary)] !opacity-50 !text-white'
-            : '!bg-[var(--color-primary)] !text-white hover:!bg-[var(--color-primary-hover)]'
+            ? '!bg-[var(--color-primary)] !opacity-50 !text-[var(--color-bg-surface)]'
+            : '!bg-[var(--color-primary)] !text-[var(--color-bg-surface)] hover:!bg-[var(--color-primary-hover)]'
         }`,
       }}
       cancelButtonProps={{
