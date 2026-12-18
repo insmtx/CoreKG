@@ -204,6 +204,22 @@
         }
       },
       "pages": {
+        "smartImport": {
+          "status": "Statut",
+          "extract": "Extraire",
+          "extracting": "Extraction…",
+          "upload": "Téléverser un fichier",
+          "previewTitle": "Résultat de l'extraction",
+          "statusReady": "Prêt",
+          "statusDuplicate": "Doublon",
+          "statusInvalid": "Invalide",
+          "confirm": "Importer {{count}}",
+          "cancel": "Annuler",
+          "empty": "Aucune entrée à importer",
+          "failed": "Échec de l'extraction : {{reason}}",
+          "saveFailed": "Échec de l'import : {{reason}}",
+          "imported": "{{count}} importé(s)"
+        },
         "list": {
           "title": "Namespaces",
           "create": "New namespace",

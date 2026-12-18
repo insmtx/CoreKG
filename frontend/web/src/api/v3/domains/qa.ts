@@ -5,6 +5,8 @@ import type {
   QaPairListResponse,
   QaPairResponse,
   QaPairSetEnabledRequest,
+  QaPairSmartImportPreviewRequest,
+  QaPairSmartImportPreviewResponse,
   QaPairUpdateRequest,
 } from '@corekg/contracts'
 import { multipart, queryOf, rest } from '../client'
@@ -65,4 +67,20 @@ export function importQaPairs(
   form.append('namespace_id', namespaceId)
   form.append('file', file)
   return multipart('/v3/qa-pairs/import', form)
+}
+
+export function previewQaImport(
+  input: QaPairSmartImportPreviewRequest,
+): Promise<QaPairSmartImportPreviewResponse> {
+  return rest('POST', '/v3/qa-pairs/import/preview', input)
+}
+
+export function previewQaImportFile(
+  namespaceId: string,
+  file: File,
+): Promise<QaPairSmartImportPreviewResponse> {
+  const form = new FormData()
+  form.append('namespace_id', namespaceId)
+  form.append('file', file)
+  return multipart('/v3/qa-pairs/import/preview', form)
 }

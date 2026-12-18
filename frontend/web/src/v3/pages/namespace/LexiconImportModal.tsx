@@ -67,7 +67,7 @@ export function LexiconImportModal(props: {
   const extractText = async () => {
     const id = startExtraction()
     try {
-      const res = await previewLexiconImport({ namespace_id: namespaceId, text })
+      const res = await previewLexiconImport('synonyms', { namespace_id: namespaceId, text })
       if (id === requestId.current) applyPreview(res.items)
     } catch (caught) {
       failExtraction(id, caught)
@@ -79,7 +79,7 @@ export function LexiconImportModal(props: {
   const extractFile = async (file: File) => {
     const id = startExtraction()
     try {
-      const res = await previewLexiconImportFile(namespaceId, file)
+      const res = await previewLexiconImportFile('synonyms', namespaceId, file)
       if (id === requestId.current) applyPreview(res.items)
     } catch (caught) {
       failExtraction(id, caught)

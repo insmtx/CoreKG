@@ -771,6 +771,22 @@
         }
       },
       "pages": {
+        "smartImport": {
+          "status": "Status",
+          "extract": "Extract",
+          "extracting": "Extracting…",
+          "upload": "Upload file",
+          "previewTitle": "Extraction results",
+          "statusReady": "Ready",
+          "statusDuplicate": "Duplicate",
+          "statusInvalid": "Invalid",
+          "confirm": "Import {{count}}",
+          "cancel": "Cancel",
+          "empty": "No entries to import",
+          "failed": "Failed to extract: {{reason}}",
+          "saveFailed": "Failed to import: {{reason}}",
+          "imported": "Imported {{count}}"
+        },
         "list": {
           "title": "Namespaces",
           "create": "New namespace",

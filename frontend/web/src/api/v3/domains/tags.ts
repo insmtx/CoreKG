@@ -1,12 +1,16 @@
 import type {
   DocumentTagsResponse,
+  TagBulkCreateRequest,
+  TagBulkCreateResponse,
   TagGroupListResponse,
   TagGroupResponse,
+  TagImportPreviewRequest,
+  TagImportPreviewResponse,
   TagListResponse,
   TagResponse,
   TagTreeResponse,
 } from '@corekg/contracts'
-import { queryOf, rest } from '../client'
+import { multipart, queryOf, rest } from '../client'
 
 const enc = encodeURIComponent
 
@@ -89,4 +93,26 @@ export function setDocumentTags(
   tagIds: string[],
 ): Promise<DocumentTagsResponse> {
   return rest('PUT', `/v3/documents/${enc(documentId)}/tags`, { tag_ids: tagIds })
+}
+
+export function previewTagImport(
+  input: TagImportPreviewRequest,
+): Promise<TagImportPreviewResponse> {
+  return rest('POST', '/v3/tags/import/preview', input)
+}
+
+export function previewTagImportFile(
+  namespaceId: string,
+  file: File,
+): Promise<TagImportPreviewResponse> {
+  const form = new FormData()
+  form.append('namespace_id', namespaceId)
+  form.append('file', file)
+  return multipart('/v3/tags/import/preview', form)
+}
+
+export function bulkCreateTags(
+  input: TagBulkCreateRequest,
+): Promise<TagBulkCreateResponse> {
+  return rest('POST', '/v3/tags/bulk', input)
 }

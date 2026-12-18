@@ -204,6 +204,22 @@
         }
       },
       "pages": {
+        "smartImport": {
+          "status": "狀態",
+          "extract": "識別",
+          "extracting": "識別中…",
+          "upload": "上傳檔案",
+          "previewTitle": "識別結果",
+          "statusReady": "可匯入",
+          "statusDuplicate": "已存在",
+          "statusInvalid": "無效",
+          "confirm": "匯入 {{count}} 條",
+          "cancel": "取消",
+          "empty": "沒有可匯入的項目",
+          "failed": "識別失敗：{{reason}}",
+          "saveFailed": "匯入失敗：{{reason}}",
+          "imported": "已匯入 {{count}} 條"
+        },
         "list": {
           "title": "Namespaces",
           "create": "New namespace",

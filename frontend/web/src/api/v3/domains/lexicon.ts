@@ -5,6 +5,7 @@ import type {
   LexiconEntryResponse,
   LexiconImportPreviewResponse,
   LexiconListResponse,
+  LexiconTermImportPreviewResponse,
 } from '@corekg/contracts'
 import { multipart, queryOf, rest } from '../client'
 
@@ -67,26 +68,52 @@ export function deleteLexicon(
   )
 }
 
-export function previewLexiconImport(input: {
-  namespace_id: string
-  text: string
-}): Promise<LexiconImportPreviewResponse> {
-  return rest('POST', '/v3/lexicon/synonyms/import/preview', input)
+export function previewLexiconImport(
+  kind: 'synonyms',
+  input: { namespace_id: string; text: string },
+): Promise<LexiconImportPreviewResponse>
+export function previewLexiconImport(
+  kind: 'terms',
+  input: { namespace_id: string; text: string },
+): Promise<LexiconTermImportPreviewResponse>
+export function previewLexiconImport(
+  kind: LexiconKind,
+  input: { namespace_id: string; text: string },
+): Promise<LexiconImportPreviewResponse | LexiconTermImportPreviewResponse> {
+  return rest('POST', `${pathOf(kind)}/import/preview`, input)
 }
 
 export function previewLexiconImportFile(
+  kind: 'synonyms',
   namespaceId: string,
   file: File,
-): Promise<LexiconImportPreviewResponse> {
+): Promise<LexiconImportPreviewResponse>
+export function previewLexiconImportFile(
+  kind: 'terms',
+  namespaceId: string,
+  file: File,
+): Promise<LexiconTermImportPreviewResponse>
+export function previewLexiconImportFile(
+  kind: LexiconKind,
+  namespaceId: string,
+  file: File,
+): Promise<LexiconImportPreviewResponse | LexiconTermImportPreviewResponse> {
   const form = new FormData()
   form.append('namespace_id', namespaceId)
   form.append('file', file)
-  return multipart('/v3/lexicon/synonyms/import/preview', form)
+  return multipart(`${pathOf(kind)}/import/preview`, form)
 }
 
+export type LexiconBulkCreateInput =
+  | LexiconBulkCreateRequest
+  | {
+      namespace_id: string
+      items: Array<{ word: string; description: string }>
+    }
+
 export function bulkCreateLexicon(
-  kind: 'synonyms',
-  input: LexiconBulkCreateRequest,
+  kind: LexiconKind,
+  input: LexiconBulkCreateInput,
 ): Promise<LexiconBulkCreateResponse> {
   return rest('POST', `${pathOf(kind)}/bulk`, input)
 }

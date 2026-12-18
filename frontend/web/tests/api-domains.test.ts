@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getTagTree, setDocumentTags, updateTagGroup } from '../src/api/v3/domains/tags'
+import {
+  bulkCreateTags,
+  getTagTree,
+  previewTagImport,
+  previewTagImportFile,
+  setDocumentTags,
+  updateTagGroup,
+} from '../src/api/v3/domains/tags'
 import {
   bulkCreateLexicon,
   listLexicon,
@@ -7,7 +14,17 @@ import {
   previewLexiconImportFile,
 } from '../src/api/v3/domains/lexicon'
 import { listDocuments } from '../src/api/v3/domains/documents'
-import { importQaPairs, updateQaPair } from '../src/api/v3/domains/qa'
+import {
+  importQaPairs,
+  previewQaImport,
+  previewQaImportFile,
+  updateQaPair,
+} from '../src/api/v3/domains/qa'
+import {
+  bulkImportGraph,
+  previewGraphImport,
+  previewGraphImportFile,
+} from '../src/api/v3/domains/graph'
 import { listExcelSheets } from '../src/api/v3/domains/excel-v3'
 import {
   activateWorkflow,
@@ -102,9 +119,9 @@ describe('v3 typed API domains', () => {
     )
   })
 
-  it('previews and bulk creates lexicon imports', async () => {
+  it('previews and bulk creates lexicon imports for synonyms and terms', async () => {
     stubFetch({ items: [], total: 0 })
-    await previewLexiconImport({ namespace_id: 'ns1', text: '税: 税收' })
+    await previewLexiconImport('synonyms', { namespace_id: 'ns1', text: '税: 税收' })
     expect(calls[0]?.url).toBe('/v3/lexicon/synonyms/import/preview')
     expect(calls[0]?.init.method).toBe('POST')
     expect(calls[0]?.init.body).toBe(
@@ -112,8 +129,16 @@ describe('v3 typed API domains', () => {
     )
 
     stubFetch({ items: [], total: 0 })
+    await previewLexiconImport('terms', { namespace_id: 'ns1', text: '增值税: 流转税' })
+    expect(calls[0]?.url).toBe('/v3/lexicon/terms/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(
+      JSON.stringify({ namespace_id: 'ns1', text: '增值税: 流转税' }),
+    )
+
+    stubFetch({ items: [], total: 0 })
     const file = new File(['税: 税收'], 'lexicon.csv', { type: 'text/csv' })
-    await previewLexiconImportFile('ns1', file)
+    await previewLexiconImportFile('synonyms', 'ns1', file)
     expect(calls[0]?.url).toBe('/v3/lexicon/synonyms/import/preview')
     expect(calls[0]?.init.method).toBe('POST')
     const form = calls[0]?.init.body
@@ -122,6 +147,13 @@ describe('v3 typed API domains', () => {
     expect(((form as FormData).get('file') as File).name).toBe('lexicon.csv')
     const headers = calls[0]?.init.headers as Record<string, string>
     expect(headers['Content-Type']).toBeUndefined()
+
+    stubFetch({ items: [], total: 0 })
+    await previewLexiconImportFile('terms', 'ns1', file)
+    expect(calls[0]?.url).toBe('/v3/lexicon/terms/import/preview')
+    const termForm = calls[0]?.init.body as FormData
+    expect(termForm.get('namespace_id')).toBe('ns1')
+    expect((termForm.get('file') as File).name).toBe('lexicon.csv')
 
     stubFetch({ created: 2 })
     await bulkCreateLexicon('synonyms', {
@@ -136,6 +168,113 @@ describe('v3 typed API domains', () => {
         items: [{ word: '税', child_words: ['税收'] }],
       }),
     )
+
+    stubFetch({ created: 1 })
+    await bulkCreateLexicon('terms', {
+      namespace_id: 'ns1',
+      items: [{ word: '增值税', description: '流转税' }],
+    })
+    expect(calls[0]?.url).toBe('/v3/lexicon/terms/bulk')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(
+      JSON.stringify({
+        namespace_id: 'ns1',
+        items: [{ word: '增值税', description: '流转税' }],
+      }),
+    )
+  })
+
+  it('previews and bulk creates tag imports', async () => {
+    stubFetch({ items: [], total: 0 })
+    await previewTagImport({ namespace_id: 'ns1', text: '分类: 标签' })
+    expect(calls[0]?.url).toBe('/v3/tags/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(
+      JSON.stringify({ namespace_id: 'ns1', text: '分类: 标签' }),
+    )
+
+    stubFetch({ items: [], total: 0 })
+    const file = new File(['分类,标签'], 'tags.csv', { type: 'text/csv' })
+    await previewTagImportFile('ns1', file)
+    expect(calls[0]?.url).toBe('/v3/tags/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    const form = calls[0]?.init.body
+    expect(form).toBeInstanceOf(FormData)
+    expect((form as FormData).get('namespace_id')).toBe('ns1')
+    expect(((form as FormData).get('file') as File).name).toBe('tags.csv')
+    const headers = calls[0]?.init.headers as Record<string, string>
+    expect(headers['Content-Type']).toBeUndefined()
+
+    stubFetch({ created: 1 })
+    await bulkCreateTags({
+      namespace_id: 'ns1',
+      items: [{ group: '分类', name: '标签' }],
+    })
+    expect(calls[0]?.url).toBe('/v3/tags/bulk')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(
+      JSON.stringify({
+        namespace_id: 'ns1',
+        items: [{ group: '分类', name: '标签' }],
+      }),
+    )
+  })
+
+  it('previews QA smart imports as JSON and multipart', async () => {
+    stubFetch({ items: [], total: 0 })
+    await previewQaImport({ namespace_id: 'ns1', text: '问: 答' })
+    expect(calls[0]?.url).toBe('/v3/qa-pairs/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(
+      JSON.stringify({ namespace_id: 'ns1', text: '问: 答' }),
+    )
+
+    stubFetch({ items: [], total: 0 })
+    const file = new File(['question,answer\nq,a'], 'qa.csv', { type: 'text/csv' })
+    await previewQaImportFile('ns1', file)
+    expect(calls[0]?.url).toBe('/v3/qa-pairs/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    const form = calls[0]?.init.body
+    expect(form).toBeInstanceOf(FormData)
+    expect((form as FormData).get('namespace_id')).toBe('ns1')
+    expect(((form as FormData).get('file') as File).name).toBe('qa.csv')
+    const headers = calls[0]?.init.headers as Record<string, string>
+    expect(headers['Content-Type']).toBeUndefined()
+  })
+
+  it('previews and bulk imports graph triples', async () => {
+    stubFetch({ items: [], total: 0 })
+    await previewGraphImport('g/1', 'a\tA\trel\tb\tB')
+    expect(calls[0]?.url).toBe('/v3/graphs/g%2F1/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ text: 'a\tA\trel\tb\tB' }))
+
+    stubFetch({ items: [], total: 0 })
+    const file = new File(['a\tA\trel\tb\tB'], 'graph.csv', { type: 'text/csv' })
+    await previewGraphImportFile('g1', file)
+    expect(calls[0]?.url).toBe('/v3/graphs/g1/import/preview')
+    expect(calls[0]?.init.method).toBe('POST')
+    const form = calls[0]?.init.body
+    expect(form).toBeInstanceOf(FormData)
+    expect(form instanceof FormData && form.get('namespace_id')).toBeFalsy()
+    expect(((form as FormData).get('file') as File).name).toBe('graph.csv')
+    const headers = calls[0]?.init.headers as Record<string, string>
+    expect(headers['Content-Type']).toBeUndefined()
+
+    const items = [
+      {
+        subject: 'a',
+        subject_class: 'A',
+        relation: 'rel',
+        object: 'b',
+        object_class: 'B',
+      },
+    ]
+    stubFetch({ created: 1, node_ids: ['n1', 'n2'] })
+    await bulkImportGraph('g1', items)
+    expect(calls[0]?.url).toBe('/v3/graphs/g1/import/bulk')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ items }))
   })
 
   it('uploads QA import as multipart with namespace_id field', async () => {

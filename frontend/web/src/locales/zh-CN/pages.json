@@ -793,6 +793,22 @@
         }
       },
       "pages": {
+        "smartImport": {
+          "status": "状态",
+          "extract": "识别",
+          "extracting": "识别中…",
+          "upload": "上传文件",
+          "previewTitle": "识别结果",
+          "statusReady": "可导入",
+          "statusDuplicate": "已存在",
+          "statusInvalid": "无效",
+          "confirm": "导入 {{count}} 条",
+          "cancel": "取消",
+          "empty": "没有可导入的条目",
+          "failed": "识别失败：{{reason}}",
+          "saveFailed": "导入失败：{{reason}}",
+          "imported": "已导入 {{count}} 条"
+        },
         "list": {
           "title": "命名空间",
           "create": "新建命名空间",

@@ -1,4 +1,9 @@
-import { rest, uploadWithProgress } from '../client'
+import type {
+  GraphImportBulkResponse,
+  GraphImportItem,
+  GraphImportPreviewResponse,
+} from '@corekg/contracts'
+import { multipart, rest, uploadWithProgress } from '../client'
 
 export interface GraphSummary {
   public_id: string
@@ -443,4 +448,27 @@ export function uploadGraphDocument(
   form.append('title', file.name)
   form.append('file', file)
   return uploadWithProgress('/v3/documents', form, onProgress)
+}
+
+export function previewGraphImport(
+  graphId: string,
+  text: string,
+): Promise<GraphImportPreviewResponse> {
+  return rest('POST', `${base(graphId)}/import/preview`, { text })
+}
+
+export function previewGraphImportFile(
+  graphId: string,
+  file: File,
+): Promise<GraphImportPreviewResponse> {
+  const form = new FormData()
+  form.append('file', file)
+  return multipart(`${base(graphId)}/import/preview`, form)
+}
+
+export function bulkImportGraph(
+  graphId: string,
+  items: GraphImportItem[],
+): Promise<GraphImportBulkResponse> {
+  return rest('POST', `${base(graphId)}/import/bulk`, { items })
 }
