@@ -3,7 +3,16 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "V2/**", "docs/**", "frontend/web/**"],
+    ignores: [
+      "**/dist/**",
+      "**/node_modules/**",
+      "V2/**",
+      "docs/**",
+      "frontend/web/**",
+      "tests/ai-testing/artifacts/**",
+      "tests/ai-testing/.cache/**",
+      "tests/ai-testing/test-results/**",
+    ],
   },
   ...tseslint.configs.recommended,
   {

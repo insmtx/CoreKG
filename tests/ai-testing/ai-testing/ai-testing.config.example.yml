@@ -1,0 +1,30 @@
+# 复制为 ai-testing.config.local.yml（已被 .gitignore 忽略）后填写；
+# 也可通过 AI_TEST_CONFIG 指定其他路径，环境变量优先级高于 YAML。
+target:
+  baseURL: http://kg.ckeyer.com
+  # storageState: .auth/session.json
+
+api:
+  # 用于创建临时 sys_admin 成员的 bootstrap API Key，禁止提交真实密钥。
+  apiKey: "replace-with-bootstrap-api-key"
+  domainName: kg.ckeyer.com
+
+login:
+  # 仅当需要用固定账号运行浏览器场景时开启；当前 UI 场景会自动创建临时成员登录。
+  enabled: false
+  url: /login
+  # email: user@example.com
+  # password: "replace-with-password"
+  domainName: kg.ckeyer.com
+
+ai:
+  # 可选多模态检查；不配置时 UI 确定性检查照常运行，AI 检查自动跳过。
+  baseURL: https://api.openai.com/v1
+  # apiKey: "replace-with-ai-key"
+  # model: gpt-4o-mini
+  timeoutMs: 60000
+  temperature: 0
+  # maxTokens: 1024
+
+# artifactsDir: artifacts
+# runId: "20261217-1200"

@@ -1,0 +1,29 @@
+{
+  "name": "corekg-ai-testing",
+  "private": true,
+  "version": "0.1.0",
+  "description": "CoreKG 线上服务自动化测试：Playwright UI 采集 + 确定性检查 + 可选多模态 AI 分析 + API 全功能覆盖",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:unit": "playwright test --config playwright.unit.config.ts",
+    "test:ui": "playwright test --config playwright.config.ts",
+    "test:api": "playwright test --config playwright.config.ts tests/scenarios/api-*.spec.ts",
+    "test:live": "playwright test --config playwright.config.ts",
+    "ai-test": "playwright test --config playwright.config.ts",
+    "report": "node scripts/aggregate.ts",
+    "false-positive": "node scripts/mark-false-positive.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.52.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}
