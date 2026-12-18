@@ -195,7 +195,8 @@ export default function SidebarWrapper({
         className: 'hover:!text-[var(--color-primary)] hover:!border-[var(--color-primary)]',
       },
       okButtonProps: {
-        className: '!bg-[var(--color-primary)] !text-[#ffffff]',
+        className:
+          '!bg-[var(--color-primary)] !text-[var(--color-bg-surface)]',
       },
       onOk: () => {
         setLogout()

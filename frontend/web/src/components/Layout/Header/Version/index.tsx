@@ -27,7 +27,7 @@ export const VersionBtn: FC<Style & { children?: ReactNode }> = (props) => {
           )}
         >
           <div className='flex flex-col gap-1 leading-[19.759px]'>
-            <span className='text-[#1e1f28] text-sm'>
+            <span className='text-[var(--color-text-primary)] text-sm'>
               今日问答次数{qa.quota}次
             </span>
             <span className='text-[var(--color-primary)] text-base font-medium'>
@@ -56,7 +56,7 @@ export const VersionBtn: FC<Style & { children?: ReactNode }> = (props) => {
           <Link to={'/version?type=upgrade'} target='_blank'>
             <Button
               block
-              className='font-medium text-white border-0 text-base bg-[var(--color-primary)] h-auto py-1 px-0 rounded-[2px]'
+              className='font-medium text-[var(--color-bg-surface)] border-0 text-base bg-[var(--color-primary)] h-auto py-1 px-0 rounded-[2px]'
             >
               升级版本
             </Button>
@@ -85,24 +85,24 @@ const Item: FC<
       style={props.style}
     >
       <div className='flex items-center justify-between w-full'>
-        <span className='text-base text-[#4e5969] leading-[19.759px]'>
+        <span className='text-base text-[var(--color-text-secondary)] leading-[19.759px]'>
           {title}
         </span>
         <span className='text-xs leading-[19.759px]'>
           {current !== undefined ? (
             <>
-              <span className='text-[#4e5969]'>{current}</span>
-              <span className='text-[#86909c]'>/</span>
-              <span className='text-[#86909c]'>{limit}</span>
+              <span className='text-[var(--color-text-secondary)]'>{current}</span>
+              <span className='text-[var(--color-text-tertiary)]'>/</span>
+              <span className='text-[var(--color-text-tertiary)]'>{limit}</span>
             </>
           ) : (
-            <span className='text-[#4e5969]'>{limit}</span>
+            <span className='text-[var(--color-text-secondary)]'>{limit}</span>
           )}
         </span>
       </div>
-      <div className='relative bg-[#eaf2ff] rounded-[50px] h-1.5 w-full'>
+      <div className='relative bg-[var(--color-primary-bg)] rounded-[50px] h-1.5 w-full'>
         <div
-          className='absolute left-0 top-0 bottom-0 rounded-[50px] bg-[#3d7fff]'
+          className='absolute left-0 top-0 bottom-0 rounded-[50px] bg-[var(--color-primary)]'
           style={{ width: `${percentage}%` }}
         ></div>
       </div>

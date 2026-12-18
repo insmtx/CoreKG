@@ -34,7 +34,10 @@ export default function SelectUser({
             {...props}
             closable={!requiredIds?.includes(props.value)}
             className='text-sm my-0.5 mr-2 pl-2 pr-2'
-            style={{ backgroundColor: '#FAFAFA', border: '1px solid #D9D9D9' }}
+            style={{
+              backgroundColor: 'var(--color-bg-page)',
+              border: '1px solid var(--color-border)',
+            }}
             onMouseDown={(e) => e.stopPropagation()}
           >
             {props.label}

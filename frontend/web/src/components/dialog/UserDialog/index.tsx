@@ -54,7 +54,7 @@ export const UserDialog: FC<UserDialogProps> = (props) => {
         <MarkdownPreview
           content={content}
           className={cn(
-            'bg-[var(--color-primary-bg)]! text-[#00000099] break-all rounded-lg',
+            'bg-[var(--color-primary-bg)]! text-[var(--color-text-secondary)] break-all rounded-lg',
             className,
           )}
         />

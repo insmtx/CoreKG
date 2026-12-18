@@ -50,16 +50,17 @@ export default function UploadCover({ value, onChange }: UploadCoverProps) {
   }
 
   return (
-    <div className='w-30 h-30 bg-[#E5E9EF] rounded-[20px] mx-auto relative overflow-hidden'>
+    <div className='w-30 h-30 bg-[var(--color-border)] rounded-[20px] mx-auto relative overflow-hidden'>
       {value && (
         <img src={value} alt='cover' className='w-full h-full object-cover' />
       )}
-      <div
-        className='absolute bottom-3.5 left-4 right-4 rounded bg-[#FAFEFF] text-center py-1 text-primary font-semibold cursor-pointer'
+      <button
+        type='button'
+        className='absolute bottom-3.5 left-4 right-4 rounded bg-[var(--color-bg-surface)] text-center py-1 text-primary font-semibold cursor-pointer'
         onClick={handleUpload}
       >
         {loading ? '上传中...' : value ? '修改封面' : '上传封面'}
-      </div>
+      </button>
 
       <input
         ref={inputRef}

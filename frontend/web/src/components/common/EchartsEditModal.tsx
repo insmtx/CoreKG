@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { Modal, Form, Button, Space } from 'antd'
 import ReactECharts from 'echarts-for-react'
 import scrollStyles from '../../styles/scroll/styles.module.scss'
+import { color } from '@/v3/design/tokens'
 import { BarChartForm, LineChartForm, PieChartForm } from './EchartsEditForms'
 
 interface EchartsEditModalProps {
@@ -115,9 +116,9 @@ export const EchartsEditModal: React.FC<EchartsEditModalProps> = ({
     setTheme(newTheme)
     const updatedConfig = {
       ...currentConfig,
-      backgroundColor: newTheme === 'dark' ? '#1e1e1e' : 'transparent',
+      backgroundColor: newTheme === 'dark' ? color.textPrimary : 'transparent',
       textStyle: {
-        color: newTheme === 'dark' ? '#ffffff' : '#333333',
+        color: newTheme === 'dark' ? color.bgSurface : color.textPrimary,
       },
     }
     setCurrentConfig(updatedConfig)
@@ -180,24 +181,24 @@ export const EchartsEditModal: React.FC<EchartsEditModalProps> = ({
 
     // 应用主题
     if (theme === 'dark') {
-      config.backgroundColor = '#1e1e1e'
+      config.backgroundColor = color.textPrimary
       config.textStyle = {
         ...config.textStyle,
-        color: '#ffffff',
+        color: color.bgSurface,
       }
       // 更新坐标轴颜色
       if (config.xAxis) {
         config.xAxis = {
           ...config.xAxis,
-          axisLine: { lineStyle: { color: '#ffffff' } },
-          axisLabel: { color: '#ffffff' },
+          axisLine: { lineStyle: { color: color.bgSurface } },
+          axisLabel: { color: color.bgSurface },
         }
       }
       if (config.yAxis) {
         config.yAxis = {
           ...config.yAxis,
-          axisLine: { lineStyle: { color: '#ffffff' } },
-          axisLabel: { color: '#ffffff' },
+          axisLine: { lineStyle: { color: color.bgSurface } },
+          axisLabel: { color: color.bgSurface },
         }
       }
     }
@@ -246,10 +247,10 @@ export const EchartsEditModal: React.FC<EchartsEditModalProps> = ({
     >
       <div className='flex h-full'>
         {/* 左侧预览区 */}
-        <div className='flex-1 border-r border-gray-200 pr-4'>
+        <div className='flex-1 border-r border-[var(--color-border)] pr-4'>
           <div className='h-full flex flex-col'>
             <h3 className='text-lg font-semibold mb-4'>图表预览</h3>
-            <div className='flex-1 border border-gray-200 rounded-lg p-3'>
+            <div className='flex-1 border border-[var(--color-border)] rounded-lg p-3'>
               {chartReady ? (
                 <ReactECharts
                   option={previewConfig}
@@ -265,7 +266,9 @@ export const EchartsEditModal: React.FC<EchartsEditModalProps> = ({
                 />
               ) : (
                 <div className='flex items-center justify-center h-full'>
-                  <div className='text-gray-500'>图表加载中...</div>
+                  <div className='text-[var(--color-text-tertiary)]'>
+                    图表加载中...
+                  </div>
                 </div>
               )}
             </div>

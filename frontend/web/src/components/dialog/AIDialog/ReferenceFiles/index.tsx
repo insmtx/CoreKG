@@ -66,8 +66,8 @@ const FileTitle: FC<FileTitle> = (props) => {
   return (
     <Link
       className={cn(
-        'pl-[6px] text-[#616373] text-base font-medium leading-[22px] py-1 px-1.5',
-        'hover:text-[var(--color-text-primary)] hover:bg-[#EFF0F6]',
+        'pl-[6px] text-[var(--color-text-secondary)] text-base font-medium leading-[22px] py-1 px-1.5',
+        'hover:text-[var(--color-text-primary)] hover:bg-[var(--color-primary-bg)]',
       )}
       to={`/docs/detail/${forest_id}/file/${file_id}`}
       target='_blank'

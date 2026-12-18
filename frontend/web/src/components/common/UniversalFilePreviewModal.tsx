@@ -32,7 +32,7 @@ export const UniversalFilePreviewModal: FC<UniversalFilePreviewModalProps> = ({
           height: '80vh',
           padding: '0',
           overflow: 'hidden',
-          backgroundColor: '#f5f5f5',
+          backgroundColor: 'var(--color-bg-page)',
         },
       }}
       destroyOnClose

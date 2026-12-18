@@ -9,7 +9,7 @@
       border-radius: 4px;
       
       &:hover {
-        background-color: #9194971a !important;
+        background-color: color-mix(in srgb, var(--color-text-tertiary) 10%, transparent) !important;
         
         :global(.ant-tree-switcher) {
           background-color: transparent !important;
@@ -27,16 +27,16 @@
   }
 
   :global(.ant-tree-switcher) {
-    color: #919497 !important;
+    color: var(--color-text-tertiary) !important;
     flex-shrink: 0;
     
     :global(.ant-tree-switcher-icon) {
-      color: #919497 !important;
+      color: var(--color-text-tertiary) !important;
     }
     
     svg {
-      color: #919497 !important;
-      fill: #919497 !important;
+      color: var(--color-text-tertiary) !important;
+      fill: var(--color-text-tertiary) !important;
     }
   }
 
@@ -50,7 +50,7 @@
 
   :global(.ant-tree-title) {
     @apply flex items-center;
-    color: #0C1F17 !important;
+    color: var(--color-text-primary) !important;
     flex: 1;
     min-width: 0;
   }

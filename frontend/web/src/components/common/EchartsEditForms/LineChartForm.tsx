@@ -1,5 +1,6 @@
 import React from 'react'
 import { Form, Input, Select, Space, Divider, Switch } from 'antd'
+import { color } from '@/v3/design/tokens'
 
 interface LineChartFormProps {
   config: any
@@ -191,7 +192,7 @@ export const LineChartForm: React.FC<LineChartFormProps> = ({
             value={
               getConfigValue(
                 ['series', '0', 'itemStyle', 'color'],
-                '#10b981',
+                color.primary,
               ) as string
             }
             onChange={(e) =>

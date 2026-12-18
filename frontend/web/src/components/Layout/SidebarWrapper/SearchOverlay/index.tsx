@@ -165,7 +165,7 @@ const KnowledgeSelectWithConfirm: FC<{
               <Button
                 size='small'
                 onClick={handleCancel}
-                className='bg-[#ffffff] border-[#d9d9d9]'
+                className='bg-[var(--color-bg-surface)] border-[var(--color-border)]'
               >
                 取消
               </Button>

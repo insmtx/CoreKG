@@ -529,7 +529,7 @@ const OperatorItem: FC<{
   return (
     <div
       className={cn(
-        ' rounded hover:bg-[#F7F7F7] cursor-pointer',
+        ' rounded hover:bg-[var(--color-bg-page)] cursor-pointer',
         'w-44 h-7 py-2 pl-1 flex items-center gap-2',
       )}
       onClick={onClick}

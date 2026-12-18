@@ -88,15 +88,17 @@ export const UniversalFilePreview: FC<UniversalFilePreviewProps> = ({
         return (
           <div className='h-full flex items-center justify-center'>
             <div className='text-center'>
-              <p className='text-gray-500 mb-2 text-base'>不支持预览该文件类型</p>
-              <p className='text-sm text-gray-400'>
+              <p className='text-[var(--color-text-tertiary)] mb-2 text-base'>
+                不支持预览该文件类型
+              </p>
+              <p className='text-sm text-[var(--color-text-tertiary)]'>
                 当前支持PDF、Excel表格、图片、视频和文本格式
               </p>
               <a
                 href={url}
                 target='_blank'
                 rel='noreferrer'
-                className='text-blue-500 mt-4 inline-block'
+                className='text-[var(--color-primary)] mt-4 inline-block'
               >
                 直接下载文件
               </a>
@@ -107,7 +109,7 @@ export const UniversalFilePreview: FC<UniversalFilePreviewProps> = ({
   }
 
   return (
-    <div className='h-full flex flex-col overflow-hidden bg-white'>
+    <div className='h-full flex flex-col overflow-hidden bg-[var(--color-bg-surface)]'>
       <div className='h-full overflow-auto custom-preview-scroll'>
         {loading ? (
           <div className='h-full flex items-center justify-center'>
@@ -116,8 +118,12 @@ export const UniversalFilePreview: FC<UniversalFilePreviewProps> = ({
         ) : error ? (
           <div className='h-full flex items-center justify-center'>
             <div className='text-center'>
-              <p className='text-red-500 mb-2 text-base'>加载文件失败</p>
-              <p className='text-sm text-gray-400'>{error}</p>
+              <p className='text-[var(--color-danger)] mb-2 text-base'>
+                加载文件失败
+              </p>
+              <p className='text-sm text-[var(--color-text-tertiary)]'>
+                {error}
+              </p>
             </div>
           </div>
         ) : url ? (

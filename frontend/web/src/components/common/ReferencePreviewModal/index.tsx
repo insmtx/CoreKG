@@ -170,7 +170,8 @@ export default function ReferencePreviewModal(props: {
       left: `${left}px`,
       top: `${top}px`,
       margin: 0,
-      boxShadow: '0px 2px 12px 0px rgba(0,0,0,0.1)',
+      boxShadow:
+        '0px 2px 12px 0px color-mix(in srgb, var(--color-text-primary) 10%, transparent)',
       zIndex: 1000,
       pointerEvents: 'auto' as const,
       width: `${modalWidth}px`,
@@ -180,13 +181,13 @@ export default function ReferencePreviewModal(props: {
 
   return (
     <div
-      className={`${styles.referenceModal} reference-modal-container flex flex-col bg-white rounded-lg border border-gray-200 shadow-lg`}
+      className={`${styles.referenceModal} reference-modal-container flex flex-col bg-[var(--color-bg-surface)] rounded-lg border border-[var(--color-border)] shadow-lg`}
       style={getModalStyle()}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className='h-[50px] flex gap-[10px] items-center text-[16px] border-b border-b-[#EFF1F4] px-4 relative flex-shrink-0'>
+      <div className='h-[50px] flex gap-[10px] items-center text-[16px] border-b border-b-[var(--color-border)] px-4 relative flex-shrink-0'>
         {getFileIcon(file.title)}
-        <div className='font-[500] max-w-[330px] text-[#0C1F17] overflow-hidden whitespace-nowrap text-ellipsis'>
+        <div className='font-[500] max-w-[330px] text-[var(--color-text-primary)] overflow-hidden whitespace-nowrap text-ellipsis'>
           {file.title}
         </div>
         <button
@@ -194,7 +195,7 @@ export default function ReferencePreviewModal(props: {
           className='absolute right-2 top-3 w-6 h-6 flex items-center justify-center'
           aria-label='关闭'
         >
-          <CloseIcon className='text-[#616373] text-base cursor-pointer' />
+          <CloseIcon className='text-[var(--color-text-secondary)] text-base cursor-pointer' />
         </button>
       </div>
       <div
@@ -202,25 +203,26 @@ export default function ReferencePreviewModal(props: {
       >
         {renderReferenceCard(file)}
       </div>
-      <div className='h-[60px] border-t border-t-[#EFF1F4] flex items-center justify-between px-4 flex-shrink-0'>
+      <div className='h-[60px] border-t border-t-[var(--color-border)] flex items-center justify-between px-4 flex-shrink-0'>
         <div className='flex gap-[8px] items-center'>
           {file?.user_name && (
-            <div className='text-[#919497] text-[14px] leading-[1]  overflow-hidden whitespace-nowrap text-ellipsis max-w-[11em]'>
+            <div className='text-[var(--color-text-tertiary)] text-[14px] leading-[1]  overflow-hidden whitespace-nowrap text-ellipsis max-w-[11em]'>
               {file.user_name}
             </div>
           )}
           {file?.created_at && (
-            <div className='text-[#919497] text-[12px] leading-[1]'>
+            <div className='text-[var(--color-text-tertiary)] text-[12px] leading-[1]'>
               {file.created_at}
             </div>
           )}
         </div>
-        <div
+        <button
+          type='button'
           onClick={handleOpenFile}
-          className='border-0 h-[30px] cursor-pointer flex items-center bg-[#FBE9FF] hover:bg-[#F3D9FF] text-[#CC5DE8] hover:text-[#B832E6] text-[14px] px-[10px] rounded-[6px] transition-colors duration-200'
+          className='border-0 h-[30px] cursor-pointer flex items-center bg-[var(--color-primary-bg)] hover:bg-[var(--color-primary-bg)] text-[var(--color-primary)] hover:text-[var(--color-primary-hover)] text-[14px] px-[10px] rounded-[6px] transition-colors duration-200'
         >
           查看原文
-        </div>
+        </button>
       </div>
     </div>
   )

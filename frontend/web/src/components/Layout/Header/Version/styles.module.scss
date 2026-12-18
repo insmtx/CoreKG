@@ -1,7 +1,7 @@
 .versionBtn {
   background: linear-gradient(96.48deg,
       var(--color-primary) -1.4%,
-      rgba(22, 93, 255, 0.66) 34.6%,
+      color-mix(in srgb, var(--color-primary) 66%, transparent) 34.6%,
       var(--color-primary) 56.44%,
       var(--color-primary) 100.31%);
   font-weight: 500;
@@ -9,8 +9,8 @@
 
 .popover {
   background: linear-gradient(181.017deg,
-      rgba(152, 199, 255, 0.48) 1.5241%,
-      rgba(255, 255, 255, 0.424) 27.629%),
-    linear-gradient(90deg, rgb(255, 255, 255) 0%, rgb(255, 255, 255) 100%);
-  box-shadow: 0px 4px 14px 0px rgba(0, 0, 0, 0.1);
+      color-mix(in srgb, var(--color-primary) 12%, transparent) 1.5241%,
+      color-mix(in srgb, var(--color-bg-surface) 42%, transparent) 27.629%),
+    linear-gradient(90deg, var(--color-bg-surface) 0%, var(--color-bg-surface) 100%);
+  box-shadow: 0px 4px 14px 0px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
 }
