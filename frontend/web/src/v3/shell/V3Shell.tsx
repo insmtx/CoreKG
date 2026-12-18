@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Outlet, useMatch } from 'react-router-dom'
 import { Alert, Button, Drawer } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { PimcoreShell } from '@/components/PimcoreShell'
+import '@/components/PimcoreShell/style.css'
 import { useNamespacePluginsStore } from '../namespace/plugins'
 import { useNamespaceStore } from '../namespace/store'
 import { CommandPalette } from './CommandPalette'
@@ -132,57 +134,63 @@ export function V3Shell(): ReactNode {
   const pluginError = entry?.error ?? null
 
   return (
-    <div className={`v3-shell v3-shell--${breakpoint}`}>
-      {showStaticSidebar && (
-        <>
-          <div className={sidebarWrapClass}>
-            <NamespaceSidebar
-              namespaceId={namespaceId}
-              collapsed={effectiveCollapsed}
-              onToggleCollapse={toggleSidebar}
-              onNavigate={
-                breakpoint === 'medium' ? () => setOverlayOpen(false) : undefined
-              }
-            />
-          </div>
-          {breakpoint === 'medium' && overlayOpen && (
-            <button
-              type="button"
-              className="v3-shell-scrim"
-              aria-label={t('v3.namespace.shell.closeMenu')}
-              onClick={() => setOverlayOpen(false)}
-            />
-          )}
-        </>
-      )}
-      <div className="v3-shell-main">
-        <TopBar
-          onOpenMenu={() => setDrawerOpen(true)}
-          onOpenPalette={() => setPaletteOpen(true)}
-        />
-        {namespaceId !== '' && pluginError !== null && (
-          <div className="v3-shell-banner">
-            <Alert
-              type="error"
-              showIcon
-              message={t('v3.namespace.shell.pluginLoadError')}
-              description={pluginError}
-              action={
-                <Button
-                  size="small"
-                  autoInsertSpace={false}
-                  onClick={() => void reloadPlugins(namespaceId)}
-                >
-                  {t('v3.namespace.shell.retry')}
-                </Button>
-              }
-            />
-          </div>
-        )}
-        <main className="v3-shell-content">
-          <Outlet />
-        </main>
-      </div>
+    <>
+      <PimcoreShell
+        className={`v3-shell v3-shell--${breakpoint}`}
+        sidebar={
+          showStaticSidebar ? (
+            <>
+              <div className={sidebarWrapClass}>
+                <NamespaceSidebar
+                  namespaceId={namespaceId}
+                  collapsed={effectiveCollapsed}
+                  onToggleCollapse={toggleSidebar}
+                  onNavigate={
+                    breakpoint === 'medium' ? () => setOverlayOpen(false) : undefined
+                  }
+                />
+              </div>
+              {breakpoint === 'medium' && overlayOpen && (
+                <button
+                  type="button"
+                  className="v3-shell-scrim"
+                  aria-label={t('v3.namespace.shell.closeMenu')}
+                  onClick={() => setOverlayOpen(false)}
+                />
+              )}
+            </>
+          ) : null
+        }
+        topbar={
+          <TopBar
+            onOpenMenu={() => setDrawerOpen(true)}
+            onOpenPalette={() => setPaletteOpen(true)}
+          />
+        }
+        banner={
+          namespaceId !== '' && pluginError !== null ? (
+            <div className="v3-shell-banner">
+              <Alert
+                type="error"
+                showIcon
+                message={t('v3.namespace.shell.pluginLoadError')}
+                description={pluginError}
+                action={
+                  <Button
+                    size="small"
+                    autoInsertSpace={false}
+                    onClick={() => void reloadPlugins(namespaceId)}
+                  >
+                    {t('v3.namespace.shell.retry')}
+                  </Button>
+                }
+              />
+            </div>
+          ) : undefined
+        }
+      >
+        <Outlet />
+      </PimcoreShell>
       <Drawer
         open={drawerOpen}
         placement="left"
@@ -197,6 +205,6 @@ export function V3Shell(): ReactNode {
         )}
       </Drawer>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-    </div>
+    </>
   )
 }

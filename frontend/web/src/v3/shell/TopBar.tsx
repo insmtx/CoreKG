@@ -4,6 +4,7 @@ import { App, Button, Dropdown, Space, Tooltip, Typography, type MenuProps } fro
 import { MenuOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import useLocalStore from '@/stores/local'
+import { PimcoreTopbar } from '@/components/PimcoreShell'
 import { useNamespaceStore } from '../namespace/store'
 
 export function TopBar(props: {
@@ -64,48 +65,52 @@ export function TopBar(props: {
   }
 
   return (
-    <header className="v3-topbar">
-      <div className="v3-topbar-left">
-        {routeNamespaceId !== '' && (
-          <Button
-            className="v3-topbar-menu"
-            type="text"
-            icon={<MenuOutlined />}
-            aria-label={t('v3.namespace.shell.menu')}
-            data-v3-menu-button
-            onClick={onOpenMenu}
-          />
-        )}
-        <Typography.Text strong className="v3-topbar-title">
-          {currentNamespace?.name ?? t('v3.namespace.shell.currentNamespace')}
-        </Typography.Text>
-      </div>
-      <Space size={8} className="v3-topbar-actions">
-        <Tooltip title={t('v3.namespace.shell.search')}>
-          <Button
-            type="text"
-            icon={<SearchOutlined />}
-            aria-label={t('v3.namespace.shell.search')}
-            onClick={onOpenPalette}
-          />
-        </Tooltip>
-        <Dropdown
-          menu={{
-            items: menuItems,
-            onClick: ({ key }) => handleMenuClick(key),
-          }}
-          trigger={['click']}
-          placement="bottomRight"
-        >
-          <Button
-            type="text"
-            icon={<UserOutlined />}
-            aria-label={t('v3.namespace.userMenu.label')}
+    <PimcoreTopbar
+      left={
+        <>
+          {routeNamespaceId !== '' && (
+            <Button
+              className="v3-topbar-menu"
+              type="text"
+              icon={<MenuOutlined />}
+              aria-label={t('v3.namespace.shell.menu')}
+              data-v3-menu-button
+              onClick={onOpenMenu}
+            />
+          )}
+          <Typography.Text strong className="v3-topbar-title">
+            {currentNamespace?.name ?? t('v3.namespace.shell.currentNamespace')}
+          </Typography.Text>
+        </>
+      }
+      right={
+        <Space size={8} className="v3-topbar-actions">
+          <Tooltip title={t('v3.namespace.shell.search')}>
+            <Button
+              type="text"
+              icon={<SearchOutlined />}
+              aria-label={t('v3.namespace.shell.search')}
+              onClick={onOpenPalette}
+            />
+          </Tooltip>
+          <Dropdown
+            menu={{
+              items: menuItems,
+              onClick: ({ key }) => handleMenuClick(key),
+            }}
+            trigger={['click']}
+            placement="bottomRight"
           >
-            {userInfo.name}
-          </Button>
-        </Dropdown>
-      </Space>
-    </header>
+            <Button
+              type="text"
+              icon={<UserOutlined />}
+              aria-label={t('v3.namespace.userMenu.label')}
+            >
+              {userInfo.name}
+            </Button>
+          </Dropdown>
+        </Space>
+      }
+    />
   )
 }

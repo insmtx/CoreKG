@@ -1,4 +1,14 @@
-import { Link, Navigate, NavLink, Outlet, type RouteObject } from "react-router-dom";
+import { Navigate, NavLink, Outlet, type RouteObject } from "react-router-dom";
+import {
+  ControlOutlined,
+  DatabaseOutlined,
+  HomeOutlined,
+  LoginOutlined,
+  SettingOutlined,
+  ShareAltOutlined,
+} from "@ant-design/icons";
+import { PimcoreShell, PimcoreSidebar, PimcoreTopbar } from "@/components/PimcoreShell";
+import "@/components/PimcoreShell/style.css";
 import "./style.css";
 import { BootstrapPage } from "./pages/BootstrapPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
@@ -12,40 +22,82 @@ function AdminLayout() {
     return <Navigate to="/login" replace />;
   }
   return (
-    <main className="shell">
-      <aside className="sidebar">
-        <Link to="/admin" className="sidebar-brand">
-          <span className="brand-mark" aria-hidden="true">
-            K
-          </span>
-          <span>
-            <span className="brand-name">CoreKG</span>
-            <span className="brand-subtitle">管理后台</span>
-          </span>
-        </Link>
-        <nav aria-label="后台导航" className="sidebar-nav">
-          <NavLink to="/admin" end>
-            系统概览
-          </NavLink>
-          <NavLink to="/admin/login-settings">登录配置</NavLink>
-          <NavLink to="/admin/jwt-settings">JWT 配置</NavLink>
-          <NavLink to="/admin/integrations">集成配置</NavLink>
-          <NavLink to="/admin/models">模型管理</NavLink>
-        </nav>
-        <div className="sidebar-footer">
-          <NavLink to="/login">登录页</NavLink>
-        </div>
-      </aside>
-      <div className="workspace">
-        <header className="topbar">
-          <h1 className="topbar-title">管理后台</h1>
-          <p className="topbar-hint">系统初始化后，配置可随时调整</p>
-        </header>
-        <section className="content">
-          <Outlet />
-        </section>
-      </div>
-    </main>
+    <PimcoreShell
+      sidebar={
+        <PimcoreSidebar
+          ariaLabel="后台导航"
+          header={
+            <NavLink to="/admin" className="sidebar-brand">
+              <span className="brand-mark" aria-hidden="true">
+                K
+              </span>
+              <span>
+                <span className="brand-name">CoreKG</span>
+                <span className="brand-subtitle">管理后台</span>
+              </span>
+            </NavLink>
+          }
+          sections={[
+            {
+              id: "admin",
+              items: [
+                {
+                  key: "overview",
+                  label: "系统概览",
+                  icon: <HomeOutlined />,
+                  to: "/admin",
+                  end: true,
+                },
+                {
+                  key: "login-settings",
+                  label: "登录配置",
+                  icon: <SettingOutlined />,
+                  to: "/admin/login-settings",
+                },
+                {
+                  key: "jwt-settings",
+                  label: "JWT 配置",
+                  icon: <ControlOutlined />,
+                  to: "/admin/jwt-settings",
+                },
+                {
+                  key: "integrations",
+                  label: "集成配置",
+                  icon: <ShareAltOutlined />,
+                  to: "/admin/integrations",
+                },
+                {
+                  key: "models",
+                  label: "模型管理",
+                  icon: <DatabaseOutlined />,
+                  to: "/admin/models",
+                },
+              ],
+            },
+          ]}
+          footer={
+            <NavLink to="/login" className="pimcore-nav-item">
+              <span className="pimcore-nav-item-icon" aria-hidden>
+                <LoginOutlined />
+              </span>
+              <span className="pimcore-nav-item-label">登录页</span>
+            </NavLink>
+          }
+        />
+      }
+      topbar={
+        <PimcoreTopbar
+          left={
+            <div>
+              <h1 className="topbar-title">管理后台</h1>
+              <p className="topbar-hint">系统初始化后，配置可随时调整</p>
+            </div>
+          }
+        />
+      }
+    >
+      <Outlet />
+    </PimcoreShell>
   );
 }
 

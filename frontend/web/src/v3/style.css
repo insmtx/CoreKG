@@ -417,7 +417,7 @@
   width: 64px;
 }
 
-.v3-shell-sidebar-wrap.is-overlay .v3-shell-sidebar {
+.v3-shell-sidebar-wrap.is-overlay .pimcore-sidebar {
   position: fixed;
   inset: 0 auto 0 0;
   width: 240px;
@@ -570,11 +570,11 @@
   white-space: nowrap;
 }
 
-.v3-shell-sidebar.is-collapsed .v3-namespace-switcher-name {
+.pimcore-sidebar.is-collapsed .v3-namespace-switcher-name {
   display: none;
 }
 
-.v3-shell-sidebar.is-collapsed .v3-namespace-switcher-trigger {
+.pimcore-sidebar.is-collapsed .v3-namespace-switcher-trigger {
   justify-content: center;
   padding: 0;
 }
