@@ -430,7 +430,7 @@ describe('LexiconPage', () => {
     expect(container.textContent).toContain('前往能力与插件')
     expect(container.textContent).toContain('税')
     expect(buttonByText(container, '新建同义词')).toBeUndefined()
-    expect(buttonByText(container, '批量导入')).toBeUndefined()
+    expect(buttonByText(container, '智能录入')).toBeUndefined()
     expect(buttonByText(container, '编辑')).toBeUndefined()
     expect(buttonByText(container, '删除')).toBeUndefined()
   })
@@ -450,13 +450,13 @@ describe('LexiconPage', () => {
       },
     ])
     const container = await render()
-    expect(buttonByText(container, '批量导入')).not.toBeUndefined()
+    expect(buttonByText(container, '智能录入')).not.toBeUndefined()
 
     const termsTab = Array.from(container.querySelectorAll('[role="tab"]')).find((tab) =>
       tab.textContent?.includes('行业名词'),
     )
     await click(termsTab!)
-    expect(buttonByText(container, '批量导入')).toBeUndefined()
+    expect(buttonByText(container, '智能录入')).toBeUndefined()
   })
 
   it('previews pasted synonyms and imports only ready items', async () => {
@@ -487,9 +487,9 @@ describe('LexiconPage', () => {
       },
     ])
     const container = await render()
-    await click(buttonByText(container, '批量导入')!)
+    await click(buttonByText(container, '智能录入')!)
     const modal = () => document.body.querySelector('.ant-modal-content')!
-    expect(modal().textContent).toContain('批量导入同义词')
+    expect(modal().textContent).toContain('智能录入同义词')
     expect(buttonByText(modal(), '上传文件')).not.toBeUndefined()
     await setTextArea(modal(), '税: tax, tariff')
     await click(buttonByText(modal(), '识别')!)
@@ -538,7 +538,7 @@ describe('LexiconPage', () => {
       },
     ])
     const container = await render()
-    await click(buttonByText(container, '批量导入')!)
+    await click(buttonByText(container, '智能录入')!)
     const modal = () => document.body.querySelector('.ant-modal-content')!
     await setTextArea(modal(), '税: tax')
     await click(buttonByText(modal(), '识别')!)
@@ -574,7 +574,7 @@ describe('LexiconPage', () => {
       },
     ])
     const container = await render()
-    await click(buttonByText(container, '批量导入')!)
+    await click(buttonByText(container, '智能录入')!)
     const modal = () => document.body.querySelector('.ant-modal-content')!
     await setTextArea(modal(), '???')
     await click(buttonByText(modal(), '识别')!)
