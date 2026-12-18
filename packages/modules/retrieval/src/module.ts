@@ -4,9 +4,11 @@ import {
   type ModuleDefinition,
   type NamespacePluginGate,
 } from "@corekg/framework";
+import { LexiconImportService } from "./application/lexicon-import-service.js";
 import { LexiconService } from "./application/lexicon-service.js";
 import { RetrievalService } from "./application/retrieval-service.js";
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
+import { readLexiconImportText } from "./infrastructure/lexicon-file-reader.js";
 import { PostgresLexiconRepository } from "./infrastructure/postgres-lexicon.repository.js";
 import { PostgresQaSearch } from "./infrastructure/postgres-qa-search.js";
 import {
@@ -38,6 +40,13 @@ export interface RetrievalGateway {
     documents: string[];
     topN: number;
   }): Promise<Array<{ index: number; score: number }>>;
+  chat(input: {
+    orgId: number;
+    scene: "extraction";
+    messages: Array<{ role: "system" | "user"; content: string }>;
+    temperature?: number;
+    maxTokens?: number;
+  }): Promise<{ content: string }>;
 }
 
 type Resolvable<T> = T | ((db: Db) => T);
@@ -72,6 +81,7 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
         deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db);
       const search = new PostgresPassageSearch(db);
       const lexicon = new LexiconService(new PostgresLexiconRepository(db));
+      const importer = new LexiconImportService({ lexicon, gateway });
       const service = new RetrievalService({
         search,
         qa: new PostgresQaSearch(db),
@@ -117,6 +127,8 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
 
       registerLexiconRoutes(app, {
         service: lexicon,
+        importer,
+        readFile: readLexiconImportText,
         authenticator: resolve(deps.authenticator, db),
         spaces: resolve(deps.spaces, db),
         authorizer: resolve(deps.authorizer, db),

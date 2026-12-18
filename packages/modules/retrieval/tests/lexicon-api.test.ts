@@ -1,6 +1,13 @@
+import multipart from "@fastify/multipart";
 import { describe, expect, it } from "vitest";
-import { AppError, createServer } from "@corekg/framework";
-import type { LexiconService } from "../src/application/lexicon-service.js";
+import { AppError, createServer, type NamespacePluginGate } from "@corekg/framework";
+import {
+  LexiconImportService,
+  type LexiconExtractionGateway,
+} from "../src/application/lexicon-import-service.js";
+import { LexiconService } from "../src/application/lexicon-service.js";
+import type { LexiconRepository } from "../src/application/ports.js";
+import { readLexiconImportText } from "../src/infrastructure/lexicon-file-reader.js";
 import { registerLexiconRoutes } from "../src/interfaces/lexicon.routes.js";
 
 const group = {
@@ -30,7 +37,23 @@ const group = {
   ],
 };
 
-function appWith(captured: { created?: unknown; removed?: unknown } = {}) {
+interface BulkInput {
+  orgId: number;
+  namespaceId: number;
+  kind: string;
+  createdBy: number;
+  items: unknown;
+}
+
+interface Captured {
+  created?: unknown;
+  removed?: unknown;
+  preview?: { orgId: number; namespaceId: number; text: string };
+  previewCalls?: number;
+  bulk?: BulkInput;
+}
+
+function appWith(captured: Captured = {}, options: { gate?: NamespacePluginGate } = {}) {
   const app = createServer({
     service: "lexicon-test",
     host: "127.0.0.1",
@@ -38,6 +61,7 @@ function appWith(captured: { created?: unknown; removed?: unknown } = {}) {
     env: "test",
     logLevel: "silent",
   });
+  app.register(multipart);
   registerLexiconRoutes(app, {
     service: {
       list: async () => [group],
@@ -66,7 +90,28 @@ function appWith(captured: { created?: unknown; removed?: unknown } = {}) {
       ) => {
         captured.removed = publicId;
       },
+      bulkCreate: async (input: BulkInput) => {
+        captured.bulk = input;
+        return 2;
+      },
     } as unknown as LexiconService,
+    importer: {
+      preview: async (input: { orgId: number; namespaceId: number; text: string }) => {
+        captured.previewCalls = (captured.previewCalls ?? 0) + 1;
+        captured.preview = input;
+        return {
+          items: [
+            {
+              word: "知识库",
+              child_words: ["文档库"],
+              status: "ready" as const,
+            },
+          ],
+          total: 1,
+        };
+      },
+    } as unknown as LexiconImportService,
+    readFile: readLexiconImportText,
     authenticator: {
       authenticate: async (request) => {
         if (request.headers.authorization !== "Bearer good") {
@@ -88,8 +133,49 @@ function appWith(captured: { created?: unknown; removed?: unknown } = {}) {
     authorizer: {
       require: async () => {},
     },
+    ...(options.gate === undefined ? {} : { gate: options.gate }),
   });
   return app;
+}
+
+function multipartForm(
+  fields: Record<string, string>,
+  file: { name: string; body: string },
+) {
+  const boundary = "----corekglexiconboundary";
+  const chunks: Buffer[] = [];
+  for (const [name, value] of Object.entries(fields)) {
+    chunks.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+      ),
+    );
+  }
+  chunks.push(
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\n` +
+        `Content-Type: text/csv\r\n\r\n${file.body}\r\n--${boundary}--\r\n`,
+    ),
+  );
+  return {
+    payload: Buffer.concat(chunks),
+    headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+  };
+}
+
+function importService(
+  gateway: LexiconExtractionGateway,
+  active: string[] = [],
+): LexiconImportService {
+  const base = new LexiconService({} as unknown as LexiconRepository);
+  return new LexiconImportService({
+    lexicon: {
+      normalizeDraft: (input: { word: unknown; childWords?: unknown }) =>
+        base.normalizeDraft(input),
+      activeWords: async () => new Set(active),
+    } as unknown as LexiconService,
+    gateway,
+  });
 }
 
 describe("lexicon routes", () => {
@@ -126,7 +212,7 @@ describe("lexicon routes", () => {
   });
 
   it("creates inside the caller's namespace and rejects unknown ids", async () => {
-    const captured: { created?: unknown } = {};
+    const captured: Captured = {};
     const app = appWith(captured);
     const created = await app.inject({
       method: "POST",
@@ -173,7 +259,7 @@ describe("lexicon routes", () => {
   });
 
   it("deletes by public id", async () => {
-    const captured: { removed?: unknown } = {};
+    const captured: Captured = {};
     const app = appWith(captured);
     const response = await app.inject({
       method: "DELETE",
@@ -183,5 +269,222 @@ describe("lexicon routes", () => {
     expect(response.statusCode).toBe(204);
     expect(captured.removed).toBe(group.publicId);
     await app.close();
+  });
+
+  it("previews pasted text through the importer", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/import/preview",
+      headers: { authorization: "Bearer good" },
+      payload: { namespace_id: "ns1", text: "知识库 文档库" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      items: [{ word: "知识库", child_words: ["文档库"], status: "ready" }],
+      total: 1,
+    });
+    expect(captured.preview).toEqual({
+      orgId: 7,
+      namespaceId: 3,
+      text: "知识库 文档库",
+    });
+    await app.close();
+  });
+
+  it("previews multipart CSV uploads as tab-separated text", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "words.csv", body: "word,child\n知识库,文档库\n" },
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/import/preview",
+      headers: { authorization: "Bearer good", ...form.headers },
+      payload: form.payload,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(captured.preview?.text).toContain("知识库\t文档库");
+    await app.close();
+  });
+
+  it("rejects multipart uploads over 1MB before invoking the importer", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "big.txt", body: "a".repeat(1024 * 1024 + 1) },
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/import/preview",
+      headers: { authorization: "Bearer good", ...form.headers },
+      payload: form.payload,
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ message: "lexicon_import_file_too_large" });
+    expect(captured.previewCalls ?? 0).toBe(0);
+    await app.close();
+  });
+
+  it("rejects unauthenticated preview requests", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/import/preview",
+      payload: { namespace_id: "ns1", text: "知识库" },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(captured.previewCalls ?? 0).toBe(0);
+    await app.close();
+  });
+
+  it("blocks preview and bulk writes when the plugin is disabled", async () => {
+    const captured: Captured = {};
+    const disabledGate: NamespacePluginGate = {
+      isEnabled: async () => false,
+      isAnyEnabled: async () => false,
+      requireEnabled: async (_namespaceId, key) => {
+        throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+      },
+    };
+    const app = appWith(captured, { gate: disabledGate });
+    const preview = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/import/preview",
+      headers: { authorization: "Bearer good" },
+      payload: { namespace_id: "ns1", text: "知识库 文档库" },
+    });
+    expect(preview.statusCode).toBe(409);
+    expect(preview.json()).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:retrieval.lexicon",
+    });
+    const bulk = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/bulk",
+      headers: { authorization: "Bearer good" },
+      payload: { namespace_id: "ns1", items: [{ word: "知识库" }] },
+    });
+    expect(bulk.statusCode).toBe(409);
+    expect(captured.previewCalls ?? 0).toBe(0);
+    expect(captured.bulk).toBeUndefined();
+    await app.close();
+  });
+
+  it("creates synonyms in bulk and rejects empty items", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/bulk",
+      headers: { authorization: "Bearer good" },
+      payload: {
+        namespace_id: "ns1",
+        items: [
+          { word: "知识库", child_words: ["文档库"] },
+          { word: "税" },
+        ],
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ created: 2 });
+    expect(captured.bulk).toMatchObject({
+      orgId: 7,
+      namespaceId: 3,
+      kind: "synonym",
+      createdBy: 42,
+    });
+    expect(captured.bulk?.items).toEqual([
+      { word: "知识库", childWords: ["文档库"] },
+      { word: "税" },
+    ]);
+
+    const empty = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/bulk",
+      headers: { authorization: "Bearer good" },
+      payload: { namespace_id: "ns1", items: [] },
+    });
+    expect(empty.statusCode).toBe(400);
+    await app.close();
+  });
+});
+
+describe("LexiconImportService.preview", () => {
+  it("parses markdown JSON and marks ready, duplicate and invalid entries", async () => {
+    const calls: Array<Parameters<LexiconExtractionGateway["chat"]>[0]> = [];
+    const gateway: LexiconExtractionGateway = {
+      chat: async (input) => {
+        calls.push(input);
+        return {
+          content:
+            "```json\n" +
+            JSON.stringify([
+              { word: "知识库", child_words: ["", "文档库"] },
+              { word: "税", child_words: ["tax"] },
+              { word: "坏", child_words: ["坏"] },
+              { word: "知识库", child_words: [] },
+            ]) +
+            "\n```",
+        };
+      },
+    };
+    const service = importService(gateway, ["税"]);
+    const result = await service.preview({
+      orgId: 7,
+      namespaceId: 3,
+      text: "知识库 税",
+    });
+    expect(result).toEqual({
+      items: [
+        { word: "知识库", child_words: ["文档库"], status: "ready" },
+        { word: "税", child_words: ["tax"], status: "duplicate" },
+        {
+          word: "坏",
+          child_words: ["坏"],
+          status: "invalid",
+          reason: "lexicon_child_equals_parent",
+        },
+        { word: "知识库", child_words: [], status: "duplicate" },
+      ],
+      total: 4,
+    });
+    expect(calls[0]).toMatchObject({
+      orgId: 7,
+      scene: "extraction",
+      temperature: 0,
+      maxTokens: 4000,
+    });
+  });
+
+  it("rejects an empty extraction result", async () => {
+    const gateway: LexiconExtractionGateway = {
+      chat: async () => ({ content: "```json\n[]\n```" }),
+    };
+    const service = importService(gateway);
+    await expect(
+      service.preview({ orgId: 7, namespaceId: 3, text: "nothing" }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: "lexicon_import_empty",
+    });
+  });
+
+  it("propagates model gateway errors unchanged", async () => {
+    const error = new AppError("model_not_configured", 503, "model_not_configured");
+    const gateway: LexiconExtractionGateway = {
+      chat: async () => {
+        throw error;
+      },
+    };
+    const service = importService(gateway);
+    await expect(
+      service.preview({ orgId: 7, namespaceId: 3, text: "知识库" }),
+    ).rejects.toBe(error);
   });
 });

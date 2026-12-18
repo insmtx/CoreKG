@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import multipart from "@fastify/multipart";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,6 +12,7 @@ import {
   type Db,
   type NamespacePluginGate,
 } from "@corekg/framework";
+import { LexiconImportService } from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
 import { PostgresLexiconRepository } from "../src/infrastructure/postgres-lexicon.repository.js";
 import { registerLexiconRoutes } from "../src/interfaces/lexicon.routes.js";
@@ -54,6 +56,7 @@ describe.skipIf(!url)("lexicon route gating", () => {
   let orgId: number;
   let namespaceId: number;
   let namespacePublicId: string;
+  let previewCalls = 0;
 
   beforeAll(async () => {
     const root = createDb(url as string);
@@ -95,8 +98,15 @@ describe.skipIf(!url)("lexicon route gating", () => {
       env: "test",
       logLevel: "silent",
     });
+    app.register(multipart);
     registerLexiconRoutes(app, {
       service,
+      importer: {
+        preview: async () => {
+          previewCalls += 1;
+          return { items: [], total: 0 };
+        },
+      } as unknown as LexiconImportService,
       gate: lexiconGate,
       authenticator: {
         authenticate: async (request) => {
@@ -142,6 +152,28 @@ describe.skipIf(!url)("lexicon route gating", () => {
       code: "plugin_disabled",
       message: "plugin_disabled:retrieval.lexicon",
     });
+
+    const preview = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/import/preview",
+      headers: { authorization: "admin" },
+      payload: { text: "知识库 文档库", namespace_id: namespacePublicId },
+    });
+    expect(preview.statusCode).toBe(409);
+    expect(preview.json()).toMatchObject({ code: "plugin_disabled" });
+    expect(previewCalls).toBe(0);
+
+    const bulk = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/bulk",
+      headers: { authorization: "admin" },
+      payload: {
+        items: [{ word: "Blocked", child_words: ["Blocked"] }],
+        namespace_id: namespacePublicId,
+      },
+    });
+    expect(bulk.statusCode).toBe(409);
+    expect(bulk.json()).toMatchObject({ code: "plugin_disabled" });
 
     const listed = await app.inject({
       method: "GET",
