@@ -185,13 +185,17 @@ export default function SettingsSidebar() {
       <Link
         key={item.path}
         to={item.path}
+        title={item.name}
+        aria-label={item.name}
         className={
           equalPathActive(item.path)
             ? 'pimcore-nav-item is-active'
             : 'pimcore-nav-item'
         }
       >
-        <span className='pimcore-nav-item-icon'>{item.icon}</span>
+        <span className='pimcore-nav-item-icon' aria-hidden>
+          {item.icon}
+        </span>
         <span className='pimcore-nav-item-label'>{item.name}</span>
       </Link>
     )
