@@ -20,6 +20,8 @@ import {
   validateSchemaValue,
 } from '../../components/schemaForm'
 import {
+  canAccessPluginEntry as canAccessEntry,
+  entryOfPlugin as entryOf,
   getPluginCatalogEntry,
   PLUGIN_CATALOG,
   PLUGIN_GROUPS,
@@ -47,23 +49,6 @@ const ENTRY_LABEL_KEYS: Record<
   graph: 'v3.namespace.nav.graph',
   workflows: 'v3.namespace.nav.workflows',
   database: 'v3.namespace.nav.database',
-}
-
-const ENTRY_VALUES = Object.keys(ENTRY_LABEL_KEYS) as PluginEntry[]
-
-function isPluginEntry(value: string | undefined): value is PluginEntry {
-  return value !== undefined && ENTRY_VALUES.includes(value as PluginEntry)
-}
-
-function entryOf(plugin: NamespacePluginResponse): PluginEntry | undefined {
-  const catalog = getPluginCatalogEntry(plugin.key)
-  if (catalog?.entry !== undefined) return catalog.entry
-  const uiEntry = plugin.ui?.entry
-  return isPluginEntry(uiEntry) ? uiEntry : undefined
-}
-
-function canAccessEntry(entry: PluginEntry, isAdmin: boolean): boolean {
-  return entry === 'tags' || entry === 'lexicon' ? isAdmin : true
 }
 
 function configDraftOf(plugin: NamespacePluginResponse): Record<string, unknown> {

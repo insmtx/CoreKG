@@ -369,6 +369,13 @@ describe('DocumentsPage', () => {
     expect(buttonByText(container, '上传文档')).toBeDefined()
   })
 
+  it('opens the upload modal from ?upload=1 and clears the parameter', async () => {
+    stubFetch([pluginRoute, emptyListRoute])
+    await render('/namespaces/ns1/docs?upload=1')
+    expect(document.body.querySelector('.ant-modal-content')?.textContent).toContain('上传文档')
+    expect(locationText()).not.toContain('upload=1')
+  })
+
   it('uploads a document, refreshes and keeps modal errors', async () => {
     const calls = stubFetch([
       pluginRoute,

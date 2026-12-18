@@ -390,6 +390,31 @@ describe('SearchPage', () => {
     expect(container.textContent).toContain('输入关键词开始检索')
   }, 15000)
 
+  it('prefills the draft and opens the requested session from URL params', async () => {
+    stubFetch((url, init) => {
+      if (url.startsWith('/v3/chat/sessions?') && init.method === 'GET') {
+        return json(200, { items: [session('sess1', '已有会话')], next_cursor: null })
+      }
+      if (url === '/v3/chat/sessions/sess1/messages?limit=50' && init.method === 'GET') {
+        return json(200, {
+          items: [chatMessage('m1', 'user', '之前的问题')],
+          next_cursor: null,
+        })
+      }
+      throw new Error(`unexpected request: ${init.method} ${url}`)
+    })
+    const container = await render(
+      '/namespaces/ns1/search?tab=ask&draft=继续追问&session=sess1',
+    )
+    const textarea = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="输入问题"]',
+    )!
+    expect(textarea.value).toBe('继续追问')
+    expect(locationText()).not.toContain('draft=')
+    expect(locationText()).not.toContain('session=')
+    expect(container.textContent).toContain('之前的问题')
+  })
+
   it('loads namespace history, creates a session on send, merges response messages and refreshes sessions', async () => {
     let sessionListCalls = 0
     const calls = stubFetch((url, init) => {

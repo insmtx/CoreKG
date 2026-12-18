@@ -249,6 +249,19 @@
   gap: 8px;
 }
 
+.v3-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .v3-overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .v3-surface {
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);

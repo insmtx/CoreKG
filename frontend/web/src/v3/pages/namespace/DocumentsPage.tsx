@@ -215,6 +215,21 @@ export function DocumentsPage(): ReactNode {
     setUploadOpen(true)
   }
 
+  useEffect(() => {
+    if (searchParams.get('upload') !== '1') return
+    const next = new URLSearchParams(searchParams)
+    next.delete('upload')
+    if (isAdmin) {
+      next.delete('doc')
+      setUploadFiles([])
+      setUploadTitle('')
+      setUploadError(null)
+      setDragOffset({ x: 0, y: 0 })
+      setUploadOpen(true)
+    }
+    setSearchParams(next, { replace: true })
+  }, [isAdmin, searchParams, setSearchParams])
+
   const startDrag = (clientX: number, clientY: number) => {
     dragState.current = {
       startX: clientX,

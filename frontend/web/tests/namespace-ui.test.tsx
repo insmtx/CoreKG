@@ -537,12 +537,12 @@ describe('namespace UI', () => {
     )
   })
 
-  it('shows enabled plugin summaries and admin-only settings action on overview', async () => {
+  it('shows search, recent activity, enabled capabilities and admin actions on overview', async () => {
     setupNamespace([{ id: 'ns1', name: '一', is_admin: true }])
-    stubFetch([
+    const routes = [
       {
         method: 'GET',
-        match: (url) => url === '/v3/namespaces/ns1/plugins',
+        match: (url: string) => url === '/v3/namespaces/ns1/plugins',
         body: {
           items: [
             plugin({
@@ -567,7 +567,41 @@ describe('namespace UI', () => {
           ],
         },
       },
-    ])
+      {
+        method: 'GET',
+        match: (url: string) => url.startsWith('/v3/documents?namespace_id=ns1'),
+        body: {
+          items: [
+            {
+              id: 'doc1',
+              namespace_id: 'ns1',
+              source_id: null,
+              title: '产品手册',
+              mime_type: 'application/pdf',
+              current_version_id: 1,
+              status: 'active',
+              created_at: '2026-12-15T00:00:00.000Z',
+            },
+          ],
+          next_cursor: null,
+        },
+      },
+      {
+        method: 'GET',
+        match: (url: string) => url.startsWith('/v3/chat/sessions?'),
+        body: {
+          items: [
+            {
+              public_id: 'sess1',
+              title: '如何配置？',
+              updated_at: '2026-12-15T00:00:00.000Z',
+            },
+          ],
+          next_cursor: null,
+        },
+      },
+    ]
+    stubFetch(routes)
     const admin = await render(
       createElement(
         Routes,
@@ -576,22 +610,40 @@ describe('namespace UI', () => {
           path: '/namespaces/:id/overview',
           element: createElement(NamespaceOverviewPage),
         }),
+        createElement(Route, {
+          path: '/namespaces/:id/search',
+          element: createElement(LocationProbe),
+        }),
       ),
       '/namespaces/ns1/overview',
     )
     await flush()
+    expect(admin.querySelector('input[aria-label="搜索本命名空间的知识，或输入问题"]')).not.toBeNull()
+    expect(admin.textContent).toContain('最近文档')
+    expect(admin.textContent).toContain('产品手册')
+    expect(admin.querySelector('a[href="/namespaces/ns1/docs?doc=doc1"]')).not.toBeNull()
+    expect(admin.textContent).toContain('最近问答')
+    expect(admin.textContent).toContain('如何配置？')
+    expect(
+      admin.querySelector('a[href="/namespaces/ns1/search?tab=ask&session=sess1"]'),
+    ).not.toBeNull()
+    expect(buttonByText(admin, '上传文档')).toBeDefined()
     expect(admin.textContent).toContain('已启用能力')
     expect(admin.textContent).toContain('标签与分类')
     expect(admin.textContent).toContain('语义图谱')
     expect(admin.textContent).not.toContain('问答对')
-    expect(admin.querySelector('a[href="/namespaces/ns1/capabilities"]')?.textContent).toContain(
-      '管理能力与插件',
-    )
+    expect(buttonByText(admin, '管理能力与插件')).toBeDefined()
     const settingsButton = buttonByText(admin, '命名空间设置')
     expect(settingsButton).toBeDefined()
-    expect(settingsButton?.className).toContain('ant-btn-primary')
+    const askButton = buttonByText(admin, '提问')
+    expect(askButton).toBeDefined()
+    await click(askButton!)
+    expect(admin.querySelector('[data-testid="location"]')?.textContent).toBe(
+      '/namespaces/ns1/search?tab=ask',
+    )
 
     setupNamespace([{ id: 'ns1', name: '一', is_admin: false }])
+    stubFetch(routes)
     const member = await render(
       createElement(
         Routes,
@@ -605,8 +657,10 @@ describe('namespace UI', () => {
     )
     await flush()
     expect(buttonByText(member, '命名空间设置')).toBeUndefined()
-    expect(member.querySelector('.ant-btn-primary')).toBeNull()
-    expect(member.querySelector('a[href="/namespaces/ns1/capabilities"]')).not.toBeNull()
+    expect(buttonByText(member, '上传文档')).toBeUndefined()
+    expect(buttonByText(member, '管理能力与插件')).toBeDefined()
+    expect(member.textContent).not.toContain('标签与分类')
+    expect(member.textContent).toContain('语义图谱')
   })
 
   it('marks disabled source types and shows empty source states by role', async () => {

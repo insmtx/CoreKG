@@ -109,6 +109,8 @@ export function SearchPage(): ReactNode {
   const tab: 'search' | 'ask' = tabParam === 'ask' ? 'ask' : 'search'
   const qParam = searchParams.get('q') ?? ''
   const projectParam = searchParams.get('project') ?? ''
+  const draftParam = searchParams.get('draft') ?? ''
+  const sessionParam = searchParams.get('session') ?? ''
 
   const [searchInput, setSearchInput] = useState(qParam)
   const lastSearchQuery = useRef(qParam)
@@ -124,6 +126,7 @@ export function SearchPage(): ReactNode {
 
   const [sessions, setSessions] = useState<ChatSessionResponse[]>([])
   const [sessionsLoading, setSessionsLoading] = useState(false)
+  const [sessionsLoaded, setSessionsLoaded] = useState(false)
   const [sessionsError, setSessionsError] = useState<string | null>(null)
   const [sessionsToken, setSessionsToken] = useState(0)
   const [projectFilter, setProjectFilter] = useState<string | undefined>(undefined)
@@ -171,6 +174,34 @@ export function SearchPage(): ReactNode {
     setSearchInput(qParam)
     if (qParam !== '') lastSearchQuery.current = qParam
   }, [qParam])
+
+  useEffect(() => {
+    if (tab !== 'ask' || draftParam === '') return
+    setDraft(draftParam)
+    const next = new URLSearchParams(searchParams)
+    next.delete('draft')
+    setSearchParams(next, { replace: true })
+  }, [draftParam, searchParams, setSearchParams, tab])
+
+  useEffect(() => {
+    if (tab !== 'ask' || sessionParam === '' || !sessionsLoaded || sessionsError !== null) {
+      return
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('session')
+    setSearchParams(next, { replace: true })
+    setSessionId(
+      sessions.some((item) => item.public_id === sessionParam) ? sessionParam : null,
+    )
+  }, [
+    searchParams,
+    sessionParam,
+    sessions,
+    sessionsError,
+    sessionsLoaded,
+    setSearchParams,
+    tab,
+  ])
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
@@ -275,6 +306,7 @@ export function SearchPage(): ReactNode {
     if (tab !== 'ask' || id === '' || !projectResolved) return
     let cancelled = false
     setSessionsLoading(true)
+    setSessionsLoaded(false)
     setSessionsError(null)
     void listChatSessions({
       namespace_id: id,
@@ -290,7 +322,10 @@ export function SearchPage(): ReactNode {
         }
       })
       .finally(() => {
-        if (!cancelled) setSessionsLoading(false)
+        if (!cancelled) {
+          setSessionsLoading(false)
+          setSessionsLoaded(true)
+        }
       })
     return () => {
       cancelled = true

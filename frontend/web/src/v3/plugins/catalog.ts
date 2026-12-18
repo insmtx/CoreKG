@@ -376,3 +376,23 @@ export function pluginEntryPath(
 ): string {
   return `/namespaces/${encodeURIComponent(namespaceId)}/${ENTRY_SEGMENTS[entry]}${suffix}`
 }
+
+const ENTRY_VALUES = Object.keys(ENTRY_SEGMENTS) as PluginEntry[]
+
+function isPluginEntry(value: string | undefined): value is PluginEntry {
+  return value !== undefined && ENTRY_VALUES.includes(value as PluginEntry)
+}
+
+export function entryOfPlugin(plugin: {
+  key: string
+  ui?: { entry?: string | undefined }
+}): PluginEntry | undefined {
+  const catalog = getPluginCatalogEntry(plugin.key)
+  if (catalog?.entry !== undefined) return catalog.entry
+  const uiEntry = plugin.ui?.entry
+  return isPluginEntry(uiEntry) ? uiEntry : undefined
+}
+
+export function canAccessPluginEntry(entry: PluginEntry, isAdmin: boolean): boolean {
+  return entry === 'tags' || entry === 'lexicon' ? isAdmin : true
+}

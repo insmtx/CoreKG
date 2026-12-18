@@ -5,7 +5,6 @@ import {
   App,
   Button,
   Card,
-  Descriptions,
   Form,
   Input,
   Popconfirm,
@@ -16,14 +15,25 @@ import {
 } from 'antd'
 import type { TableProps } from 'antd'
 import { useTranslation } from 'react-i18next'
-import type { NamespacePluginResponse, NamespaceResponse } from '@corekg/contracts'
+import type {
+  ChatSessionResponse,
+  DocumentResponse,
+  NamespaceResponse,
+} from '@corekg/contracts'
 import { PageState } from '../../components/PageState'
-import { color, fontSize, space } from '../../design/tokens'
+import { color, fontSize, radius, space } from '../../design/tokens'
 import { statusLabel } from '../../status'
 import { useNamespaceStore } from '../../namespace/store'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
-import { getPluginCatalogEntry } from '../../plugins/catalog'
+import {
+  canAccessPluginEntry,
+  entryOfPlugin,
+  getPluginCatalogEntry,
+  pluginEntryPath,
+} from '../../plugins/catalog'
 import { CreateNamespaceModal } from '../../shell/CreateNamespaceModal'
+import { listDocuments } from '@/api/v3/domains/documents'
+import { listChatSessions } from '@/api/v3/domains/chat-v3'
 import {
   deleteNamespace,
   listNamespaceSources,
@@ -99,10 +109,6 @@ function useNamespacePlugins(namespaceId: string) {
     }
   }, [entry, load, namespaceId])
   return entry
-}
-
-function hasPluginEntry(plugin: NamespacePluginResponse): boolean {
-  return getPluginCatalogEntry(plugin.key)?.entry !== undefined || plugin.ui?.entry !== undefined
 }
 
 export function NamespaceListPage() {
@@ -281,77 +287,307 @@ function useActiveNamespace(): { id: string; namespace: NamespaceResponse | unde
   return { id, namespace: namespaces.find((item) => item.id === id) }
 }
 
+function reasonMessage(caught: unknown, fallback: string): string {
+  return caught instanceof Error && caught.message !== '' ? caught.message : fallback
+}
+
 export function NamespaceOverviewPage() {
   const { t } = useTranslation('pages')
   const { id, namespace } = useActiveNamespace()
   const navigate = useNavigate()
   const pluginEntry = useNamespacePlugins(id)
+  const [query, setQuery] = useState('')
+  const [docs, setDocs] = useState<DocumentResponse[]>([])
+  const [docsLoading, setDocsLoading] = useState(true)
+  const [docsError, setDocsError] = useState<string | null>(null)
+  const [docsToken, setDocsToken] = useState(0)
+  const [sessions, setSessions] = useState<ChatSessionResponse[]>([])
+  const [sessionsLoading, setSessionsLoading] = useState(true)
+  const [sessionsError, setSessionsError] = useState<string | null>(null)
+  const [sessionsToken, setSessionsToken] = useState(0)
+
+  useEffect(() => {
+    if (id === '') return
+    let cancelled = false
+    setDocsLoading(true)
+    setDocsError(null)
+    void listDocuments(id, { limit: 6 })
+      .then((res) => {
+        if (!cancelled) setDocs(res.items)
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setDocsError(reasonMessage(caught, t('v3.namespace.pages.search.unknownError')))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDocsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [docsToken, id, t])
+
+  useEffect(() => {
+    if (id === '') return
+    let cancelled = false
+    setSessionsLoading(true)
+    setSessionsError(null)
+    void listChatSessions({ namespace_id: id, limit: 6 })
+      .then((res) => {
+        if (!cancelled) setSessions(res.items)
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setSessionsError(reasonMessage(caught, t('v3.namespace.pages.search.unknownError')))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSessionsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id, sessionsToken, t])
+
   if (namespace === undefined) {
     return <PageState kind="forbidden" message={t('v3.namespace.pages.overview.notFound')} />
   }
-  const enabledCapabilities = (pluginEntry?.items ?? [])
-    .filter((plugin) => plugin.enabled && hasPluginEntry(plugin))
-    .map((plugin) => {
-      const catalog = getPluginCatalogEntry(plugin.key)
-      return { key: plugin.key, name: catalog === undefined ? plugin.key : t(catalog.nameKey) }
-    })
-  const status = statusLabel(namespace.status)
+  const encoded = encodeURIComponent(id)
+  const base = `/namespaces/${encoded}`
+  const capabilitiesLoading =
+    pluginEntry === undefined || (!pluginEntry.loaded && pluginEntry.loading)
+  const enabledCapabilities = (pluginEntry?.items ?? []).flatMap((plugin) => {
+    if (!plugin.enabled) return []
+    const entry = entryOfPlugin(plugin)
+    if (entry === undefined || !canAccessPluginEntry(entry, namespace.is_admin)) return []
+    const catalog = getPluginCatalogEntry(plugin.key)
+    return [
+      {
+        key: plugin.key,
+        name: catalog === undefined ? plugin.key : t(catalog.nameKey),
+        description: catalog === undefined ? '' : t(catalog.descriptionKey),
+        path: pluginEntryPath(id, entry),
+      },
+    ]
+  })
+  const submitSearch = (value: string) => {
+    const params = new URLSearchParams({ tab: 'search' })
+    const trimmed = value.trim()
+    if (trimmed !== '') params.set('q', trimmed)
+    navigate(`${base}/search?${params.toString()}`)
+  }
+  const submitAsk = () => {
+    const params = new URLSearchParams({ tab: 'ask' })
+    const trimmed = query.trim()
+    if (trimmed !== '') params.set('draft', trimmed)
+    navigate(`${base}/search?${params.toString()}`)
+  }
+  const uploadAction = namespace.is_admin ? (
+    <Button size="small" onClick={() => navigate(`${base}/docs?upload=1`)}>
+      {t('v3.namespace.pages.docs.upload')}
+    </Button>
+  ) : undefined
+  const docColumns: NonNullable<TableProps<DocumentResponse>['columns']> = [
+    {
+      title: t('v3.namespace.pages.docs.columnTitle'),
+      dataIndex: 'title',
+      render: (value: string, row: DocumentResponse) => (
+        <Link to={`${base}/docs?doc=${encodeURIComponent(row.id)}`}>{value}</Link>
+      ),
+    },
+    {
+      title: t('v3.namespace.pages.docs.columnStatus'),
+      dataIndex: 'status',
+      render: (value: string) => <Tag>{statusLabel(value)}</Tag>,
+    },
+    {
+      title: t('v3.namespace.pages.docs.columnCreatedAt'),
+      dataIndex: 'created_at',
+      render: (value: string) => new Date(value).toLocaleString(),
+    },
+  ]
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: space.lg }}>
-      <Descriptions title={t('v3.namespace.pages.overview.title')} bordered column={1}>
-        <Descriptions.Item label={t('v3.namespace.pages.overview.name')}>
-          {namespace.name}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('v3.namespace.pages.overview.description')}>
-          {namespace.description || t('v3.namespace.pages.overview.noDescription')}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('v3.namespace.pages.overview.status')}>
-          {status}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('v3.namespace.pages.overview.createdAt')}>
-          {new Date(namespace.created_at).toLocaleString()}
-        </Descriptions.Item>
-        <Descriptions.Item label={t('v3.namespace.pages.overview.permission')}>
-          {t(
-            namespace.is_admin
-              ? 'v3.namespace.pages.overview.adminPermission'
-              : 'v3.namespace.pages.overview.memberPermission',
+    <div className="v3-page">
+      <div className="v3-page-header">
+        <div>
+          <Space wrap size={8} align="center">
+            <Typography.Title level={3} style={{ margin: 0, fontSize: fontSize.title }}>
+              {namespace.name}
+            </Typography.Title>
+            <Tag color={namespace.is_admin ? 'blue' : 'default'}>
+              {t(
+                namespace.is_admin
+                  ? 'v3.namespace.roles.admin'
+                  : 'v3.namespace.roles.member',
+              )}
+            </Tag>
+            <Tag>{statusLabel(namespace.status)}</Tag>
+          </Space>
+          <p className="v3-page-subtitle" style={{ marginTop: space.xs }}>
+            {namespace.description || t('v3.namespace.pages.overview.noDescription')}
+          </p>
+        </div>
+        <div className="v3-page-actions">
+          {namespace.is_admin && (
+            <Button onClick={() => navigate(`${base}/settings`)}>
+              {t('v3.namespace.pages.overview.settings')}
+            </Button>
           )}
-        </Descriptions.Item>
-      </Descriptions>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
-        <Typography.Text strong>{t('v3.namespace.pages.overview.enabledCapabilities')}</Typography.Text>
-        {enabledCapabilities.length === 0 ? (
+          <Button onClick={() => navigate(`${base}/capabilities`)}>
+            {t('v3.namespace.pages.overview.manageCapabilities')}
+          </Button>
+        </div>
+      </div>
+
+      <Card>
+        <div style={{ display: 'flex', gap: space.sm, flexWrap: 'wrap' }}>
+          <Input.Search
+            aria-label={t('v3.namespace.pages.overview.searchPlaceholder')}
+            placeholder={t('v3.namespace.pages.overview.searchPlaceholder')}
+            size="large"
+            style={{ flex: 1, minWidth: 240 }}
+            value={query}
+            enterButton={t('v3.namespace.pages.overview.searchButton')}
+            onChange={(event) => setQuery(event.target.value)}
+            onSearch={submitSearch}
+          />
+          <Button size="large" onClick={submitAsk}>
+            {t('v3.namespace.pages.overview.askButton')}
+          </Button>
+        </div>
+      </Card>
+
+      <div className="v3-overview-grid">
+        <Card
+          title={t('v3.namespace.pages.overview.recentDocs')}
+          extra={
+            <Space size={space.sm}>
+              {!docsLoading && docsError === null && docs.length > 0 ? uploadAction : null}
+              <Link to={`${base}/docs`}>{t('v3.namespace.pages.overview.viewAll')}</Link>
+            </Space>
+          }
+        >
+          {docsLoading ? (
+            <PageState kind="loading" rows={3} />
+          ) : docsError !== null ? (
+            <PageState
+              kind="error"
+              message={t('v3.namespace.pages.docs.loadError', { reason: docsError })}
+              onRetry={() => setDocsToken((value) => value + 1)}
+            />
+          ) : docs.length === 0 ? (
+            <PageState
+              kind="empty"
+              title={t(
+                namespace.is_admin
+                  ? 'v3.namespace.pages.docs.emptyAdmin'
+                  : 'v3.namespace.pages.docs.emptyMember',
+              )}
+              action={uploadAction}
+            />
+          ) : (
+            <Table<DocumentResponse>
+              rowKey="id"
+              size="small"
+              columns={docColumns}
+              dataSource={docs}
+              pagination={false}
+              scroll={{ x: 'max-content' }}
+            />
+          )}
+        </Card>
+
+        <Card
+          title={t('v3.namespace.pages.overview.recentQuestions')}
+          extra={<Link to={`${base}/search?tab=ask`}>{t('v3.namespace.pages.overview.viewAll')}</Link>}
+        >
+          {sessionsLoading ? (
+            <PageState kind="loading" rows={3} />
+          ) : sessionsError !== null ? (
+            <PageState
+              kind="error"
+              message={t('v3.namespace.pages.overview.sessionsLoadError', {
+                reason: sessionsError,
+              })}
+              onRetry={() => setSessionsToken((value) => value + 1)}
+            />
+          ) : sessions.length === 0 ? (
+            <PageState
+              kind="empty"
+              title={t('v3.namespace.pages.overview.noSessions')}
+            />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
+              {sessions.map((session) => (
+                <Link
+                  key={session.public_id}
+                  to={`${base}/search?tab=ask&session=${encodeURIComponent(session.public_id)}`}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: space.xs,
+                    padding: space.sm,
+                    border: `1px solid ${color.border}`,
+                    borderRadius: radius.control,
+                    color: color.textPrimary,
+                  }}
+                >
+                  <span>
+                    {session.title.trim() === ''
+                      ? t('v3.namespace.pages.search.untitledSession')
+                      : session.title}
+                  </span>
+                  <span style={{ color: color.textTertiary, fontSize: fontSize.small }}>
+                    {new Date(session.updated_at).toLocaleString()}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <Card title={t('v3.namespace.pages.overview.enabledCapabilities')}>
+        {capabilitiesLoading ? (
+          <PageState kind="loading" rows={2} />
+        ) : enabledCapabilities.length === 0 ? (
           <Typography.Text type="secondary">
             {t('v3.namespace.pages.overview.noCapabilities')}
           </Typography.Text>
         ) : (
-          <Space wrap>
-            {enabledCapabilities.map((capability) => (
-              <Tag key={capability.key}>{capability.name}</Tag>
-            ))}
-          </Space>
-        )}
-      </div>
-      <Space wrap>
-        <Button onClick={() => navigate(`/namespaces/${encodeURIComponent(id)}/sources`)}>
-          {t('v3.namespace.pages.overview.viewSources')}
-        </Button>
-        <Button onClick={() => navigate(`/namespaces/${encodeURIComponent(id)}/docs`)}>
-          {t('v3.namespace.pages.overview.viewDocs')}
-        </Button>
-        {namespace.is_admin && (
-          <Button
-            type="primary"
-            onClick={() => navigate(`/namespaces/${encodeURIComponent(id)}/settings`)}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))',
+              gap: space.md,
+            }}
           >
-            {t('v3.namespace.pages.overview.settings')}
-          </Button>
+            {enabledCapabilities.map((capability) => (
+              <Link
+                key={capability.key}
+                to={capability.path}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: space.xs,
+                  padding: space.md,
+                  border: `1px solid ${color.border}`,
+                  borderRadius: radius.control,
+                  background: color.bgSurface,
+                  color: color.textPrimary,
+                }}
+              >
+                <span style={{ fontWeight: 600 }}>{capability.name}</span>
+                <span style={{ color: color.textSecondary, fontSize: fontSize.small }}>
+                  {capability.description}
+                </span>
+              </Link>
+            ))}
+          </div>
         )}
-        <Link to={`/namespaces/${encodeURIComponent(id)}/capabilities`}>
-          {t('v3.namespace.pages.overview.manageCapabilities')}
-        </Link>
-      </Space>
+      </Card>
     </div>
   )
 }
