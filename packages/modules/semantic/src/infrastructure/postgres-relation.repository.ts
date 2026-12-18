@@ -92,6 +92,24 @@ export class PostgresRelationRepository implements RelationRepository {
     });
   }
 
+  async existsTriple(input: {
+    namespaceId: Id;
+    relationTypeId: Id;
+    subjectId: Id;
+    objectId: Id;
+  }): Promise<boolean> {
+    const result = await sql<{ found: number }>`
+      select 1 as found
+      from relations
+      where namespace_id = ${input.namespaceId}
+        and relation_type_id = ${input.relationTypeId}
+        and subject_id = ${input.subjectId}
+        and object_id = ${input.objectId}
+      limit 1
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
+
   async findByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined> {
     const result = await sql<RelationRow>`
       select ${SELECT} ${FROM}

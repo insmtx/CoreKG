@@ -107,8 +107,19 @@ export type {
   KnowledgeStatusDto,
 } from "./entity.js";
 export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./fact.js";
+export {
+  graphImportBulkSchema,
+  graphImportItemSchema,
+  graphImportPreviewSchema,
+} from "./graph.js";
 export type {
   GraphDirection,
+  GraphImportBulkRequest,
+  GraphImportBulkResponse,
+  GraphImportItem,
+  GraphImportPreviewItem,
+  GraphImportPreviewRequest,
+  GraphImportPreviewResponse,
   GraphQueryRequest,
   GraphQueryResponse,
   GraphRelationDto,

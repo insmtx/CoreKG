@@ -1,10 +1,17 @@
 import {
+  graphImportBulkSchema,
+  graphImportPreviewSchema,
+} from "@corekg/contracts";
+import {
   allowAllPluginGate,
   AppError,
+  readImportMultipart,
+  readImportText,
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
 import type { AclAction } from "@corekg/shared";
+import type { GraphImportService } from "../application/graph-import-service.js";
 import type { GraphOntologyService } from "../application/graph-ontology-service.js";
 import type { GraphService } from "../application/graph-service.js";
 import type { GraphTemplate } from "../application/graph-ports.js";
@@ -43,6 +50,7 @@ export interface GraphRouteDeps {
   ontology: GraphOntologyService;
   entities: EntityService;
   relations: RelationService;
+  imports: GraphImportService;
   authenticator: Authenticator;
   authorizer: Authorizer;
   namespaceDirectory: NamespaceDirectory;
@@ -337,6 +345,38 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       template: normalizeTemplate(body),
     });
     return { version: (await deps.graphs.get(graph.orgId, graph.publicId)).ontologyVersion };
+  });
+
+  // ---- smart import: preview reads the model, bulk writes one transaction ----
+
+  app.post("/v3/graphs/:id/import/preview", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    if (request.isMultipart()) {
+      const { file } = await readImportMultipart(request, { errorPrefix: "graph_import" });
+      const text = await readImportText(file.name, file.body, { errorPrefix: "graph_import" });
+      return deps.imports.preview({
+        orgId: graph.orgId,
+        graphPublicId: graph.publicId,
+        text,
+      });
+    }
+    const body = parseBody(graphImportPreviewSchema, request.body);
+    return deps.imports.preview({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      text: body.text,
+    });
+  });
+
+  app.post("/v3/graphs/:id/import/bulk", { preHandler: authenticate }, async (request) => {
+    const graph = await loadGraph(request, "write");
+    const body = parseBody(graphImportBulkSchema, request.body);
+    return deps.imports.bulkCreate({
+      orgId: graph.orgId,
+      graphPublicId: graph.publicId,
+      actorId: principalOf(request).userId,
+      items: body.items,
+    });
   });
 }
 

@@ -1,6 +1,12 @@
 import type { Id } from "@corekg/shared";
 import type { KnowledgeGraph, GraphStatus } from "../domain/graph.js";
-import type { OntologyRepository, OntologyPropertyInput, Page } from "./ports.js";
+import type {
+  EntityRepository,
+  OntologyRepository,
+  OntologyPropertyInput,
+  Page,
+  RelationRepository,
+} from "./ports.js";
 
 export interface NewGraph {
   orgId: Id;
@@ -35,6 +41,8 @@ export interface GraphRepository {
 export interface GraphScope {
   graphs: GraphRepository;
   ontologies: OntologyRepository;
+  entities: EntityRepository;
+  relations: RelationRepository;
 }
 
 export interface GraphTransactions {

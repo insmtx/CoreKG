@@ -13,6 +13,7 @@ import type { EntityService } from "../src/application/entity-service.js";
 import type { EventService } from "../src/application/event-service.js";
 import type { FactService } from "../src/application/fact-service.js";
 import type { GraphOntologyService } from "../src/application/graph-ontology-service.js";
+import type { GraphImportService } from "../src/application/graph-import-service.js";
 import type { GraphService } from "../src/application/graph-service.js";
 import type { RecognitionService } from "../src/application/recognition-service.js";
 import type { RelationService } from "../src/application/relation-service.js";
@@ -71,6 +72,7 @@ function server(
   auth: Authenticator = authenticator,
 ) {
   const calls: string[] = [];
+  const gatewayCalls: unknown[] = [];
   let graphCreateInput: Record<string, unknown> | undefined;
   const graphRow = {
     id: 1, publicId: "g1", orgId: 1, namespaceId: 2, namespacePublicId: "ns1",
@@ -194,6 +196,17 @@ function server(
       return { items: [{ name: "Material", description: "", properties: [] }] };
     },
   } as unknown as RecognitionService;
+  const imports = {
+    async preview() {
+      calls.push("import-preview");
+      gatewayCalls.push({ scene: "qa" });
+      return { items: [], total: 0 };
+    },
+    async bulkCreate(input: { items: unknown[] }) {
+      calls.push("import-bulk");
+      return { created: input.items.length, node_ids: [] };
+    },
+  } as unknown as GraphImportService;
   const ontology = {
     async view() {
       return {
@@ -223,6 +236,7 @@ function server(
     ontology,
     entities,
     relations,
+    imports,
     authenticator: auth,
     authorizer,
     namespaceDirectory,
@@ -267,7 +281,7 @@ function server(
     namespaceDirectory,
     gate,
   });
-  return { app, calls, inputOf: () => graphCreateInput };
+  return { app, calls, gatewayCalls, inputOf: () => graphCreateInput };
 }
 
 describe("semanticGraphManifest", () => {
@@ -361,6 +375,39 @@ describe("semantic route gating with semantic.graph disabled", () => {
     const archive = await app.inject({ method: "DELETE", url: "/v3/graphs/g1" });
     expect(archive.statusCode).toBe(409);
     expect(calls).toEqual([]);
+    await app.close();
+  });
+
+  it("blocks graph import preview and bulk without calling the model or service", async () => {
+    const { app, calls, gatewayCalls } = server(disabledGate);
+    const preview = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/preview",
+      payload: { text: "Alice works_at Acme" },
+    });
+    expect(preview.statusCode).toBe(409);
+    expect(preview.json()).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:semantic.graph",
+    });
+    const bulk = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/bulk",
+      payload: {
+        items: [
+          {
+            subject: "Alice",
+            subject_class: "Person",
+            relation: "works_at",
+            object: "Acme",
+            object_class: "Organization",
+          },
+        ],
+      },
+    });
+    expect(bulk.statusCode).toBe(409);
+    expect(calls).toEqual([]);
+    expect(gatewayCalls).toEqual([]);
     await app.close();
   });
 

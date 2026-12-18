@@ -76,6 +76,9 @@ function relationRepo(): { repo: RelationRepository; inserted: Relation[] } {
     async findByPublicId() {
       return undefined;
     },
+    async existsTriple() {
+      return false;
+    },
     async update() {
       return undefined;
     },
@@ -156,6 +159,7 @@ describe("RelationService.update", () => {
         throw new Error("unused");
       },
       list: async () => ({ items, nextCursor: null }),
+      existsTriple: async () => false,
       findByPublicId: async (orgId, publicId) =>
         items.find((item) => item.orgId === orgId && item.publicId === publicId),
       update: async (input) => {

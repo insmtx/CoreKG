@@ -1,5 +1,7 @@
+import multipart from "@fastify/multipart";
 import {
   allowAllPluginGate,
+  IMPORT_MAX_FILE_BYTES,
   withTransaction,
   type Db,
   type ModuleDefinition,
@@ -8,6 +10,7 @@ import {
 import { EntityService } from "./application/entity-service.js";
 import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
+import { GraphImportService } from "./application/graph-import-service.js";
 import { GraphOntologyService } from "./application/graph-ontology-service.js";
 import type { GraphTransactions } from "./application/graph-ports.js";
 import { GraphQueryService } from "./application/graph-query-service.js";
@@ -68,6 +71,9 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         return;
       }
       const db = context.db;
+      app.register(multipart, {
+        limits: { fileSize: IMPORT_MAX_FILE_BYTES, files: 1, fields: 10 },
+      });
       const gate =
         deps.gate === undefined
           ? allowAllPluginGate
@@ -80,7 +86,8 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       const authenticator = deps.authenticator(db);
       const namespaceDirectory = deps.namespaceDirectory(db);
       const authorizer = deps.authorizer(db);
-      const recognitions = new RecognitionService(deps.gateway());
+      const gateway = deps.gateway();
+      const recognitions = new RecognitionService(gateway);
 
       const relationDeps = {
         relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology),
@@ -97,6 +104,8 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
             fn({
               graphs: new PostgresGraphRepository(trx),
               ontologies: new PostgresOntologyRepository(trx),
+              entities: new PostgresEntityRepository(trx),
+              relations: new PostgresRelationRepository(trx),
             }),
           ),
       };
@@ -106,6 +115,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         ontology: new GraphOntologyService(graphTransactions),
         entities,
         relations: relationDeps.relations,
+        imports: new GraphImportService({ transactions: graphTransactions, gateway }),
         authenticator,
         authorizer,
         namespaceDirectory,

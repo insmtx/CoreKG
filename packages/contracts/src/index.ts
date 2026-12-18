@@ -137,8 +137,19 @@ export type {
   LexiconTermImportPreviewResponse,
   LexiconUpdateRequest,
 } from "./api/lexicon.js";
+export {
+  graphImportBulkSchema,
+  graphImportItemSchema,
+  graphImportPreviewSchema,
+} from "./api/graph.js";
 export type {
   GraphDirection,
+  GraphImportBulkRequest,
+  GraphImportBulkResponse,
+  GraphImportItem,
+  GraphImportPreviewItem,
+  GraphImportPreviewRequest,
+  GraphImportPreviewResponse,
   GraphQueryRequest,
   GraphQueryResponse,
   GraphRelationDto,

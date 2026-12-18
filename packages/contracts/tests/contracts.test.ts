@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   ERROR_STATUS,
+  graphImportBulkSchema,
+  graphImportItemSchema,
+  graphImportPreviewSchema,
   lexiconTermBulkCreateSchema,
   lexiconTermImportPreviewSchema,
   statusOf,
@@ -87,6 +90,54 @@ describe("tag smart import contract", () => {
     expect(
       tagBulkCreateSchema.safeParse({ namespace_id: "ns1", items }).success,
     ).toBe(false);
+  });
+});
+
+describe("graph smart import contract", () => {
+  const item = {
+    subject: "Alice",
+    subject_class: "Person",
+    relation: "works_at",
+    object: "Acme",
+    object_class: "Organization",
+  };
+
+  it("validates preview text and a single triple item", () => {
+    expect(graphImportPreviewSchema.parse({ text: " Alice works_at Acme " }).text).toBe(
+      "Alice works_at Acme",
+    );
+    expect(graphImportItemSchema.parse(item)).toEqual(item);
+    expect(
+      graphImportBulkSchema.parse({ items: [item, { ...item, object: "Beta" }] }).items,
+    ).toHaveLength(2);
+  });
+
+  it("rejects blank preview text and overlong fields", () => {
+    expect(graphImportPreviewSchema.safeParse({ text: "  " }).success).toBe(false);
+    expect(
+      graphImportPreviewSchema.safeParse({ text: "a".repeat(20_001) }).success,
+    ).toBe(false);
+    for (const [field, max] of [
+      ["subject", 200],
+      ["object", 200],
+      ["subject_class", 64],
+      ["relation", 64],
+      ["object_class", 64],
+    ] as const) {
+      expect(
+        graphImportItemSchema.safeParse({ ...item, [field]: "a".repeat(max + 1) }).success,
+      ).toBe(false);
+      expect(graphImportItemSchema.safeParse({ ...item, [field]: "" }).success).toBe(false);
+    }
+  });
+
+  it("rejects empty batches and batches over 200 items", () => {
+    expect(graphImportBulkSchema.safeParse({ items: [] }).success).toBe(false);
+    const items = Array.from({ length: 201 }, (_, index) => ({
+      ...item,
+      object: `obj${index}`,
+    }));
+    expect(graphImportBulkSchema.safeParse({ items }).success).toBe(false);
   });
 });
 

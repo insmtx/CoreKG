@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "@corekg/framework";
-import type { GraphRepository, GraphTransactions } from "../src/application/graph-ports.js";
+import type {
+  GraphRepository,
+  GraphScope,
+  GraphTransactions,
+} from "../src/application/graph-ports.js";
 import { GraphService } from "../src/application/graph-service.js";
 import type { KnowledgeGraph } from "../src/domain/graph.js";
 import type { OntologyRepository } from "../src/application/ports.js";
@@ -74,8 +78,14 @@ function setup(existing?: KnowledgeGraph, existingOnNamespace?: KnowledgeGraph) 
     },
   } as unknown as OntologyRepository;
 
+  const scope = {
+    graphs: scopeGraphs,
+    ontologies,
+    entities: {},
+    relations: {},
+  } as unknown as GraphScope;
   const transactions: GraphTransactions = {
-    run: (fn) => fn({ graphs: scopeGraphs, ontologies }),
+    run: (fn) => fn(scope),
   };
 
   const service = new GraphService(scopeGraphs, transactions);

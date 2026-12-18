@@ -1241,12 +1241,18 @@ importers:
 
   packages/modules/semantic:
     dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
       '@corekg/shared':
         specifier: workspace:*
         version: link:../../shared
+      '@fastify/multipart':
+        specifier: ^9.4.0
+        version: 9.4.0
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
