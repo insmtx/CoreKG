@@ -22,6 +22,7 @@ import { space } from '../../design/tokens'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
+import { TagsImportModal } from './TagsImportModal'
 import {
   createTag,
   createTagGroup,
@@ -73,6 +74,7 @@ export function TagsPage(): ReactNode {
   const [groupId, setGroupId] = useState<string | undefined>(undefined)
   const [modalError, setModalError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
 
   useEffect(() => {
     if (id === '') return
@@ -367,16 +369,22 @@ export function TagsPage(): ReactNode {
           <p className="v3-page-subtitle">{t('v3.namespace.pages.tags.subtitle')}</p>
         </div>
         <div className="v3-page-actions">
-          {!readOnly &&
-            (tab === 'groups' ? (
-              <Button type="primary" onClick={openCreateGroup}>
-                {t('v3.namespace.pages.tags.createGroup')}
+          {!readOnly && (
+            <>
+              <Button onClick={() => setImportOpen(true)}>
+                {t('v3.namespace.pages.tags.importButton')}
               </Button>
-            ) : (
-              <Button type="primary" onClick={openCreateTag}>
-                {t('v3.namespace.pages.tags.createTag')}
-              </Button>
-            ))}
+              {tab === 'groups' ? (
+                <Button type="primary" onClick={openCreateGroup}>
+                  {t('v3.namespace.pages.tags.createGroup')}
+                </Button>
+              ) : (
+                <Button type="primary" onClick={openCreateTag}>
+                  {t('v3.namespace.pages.tags.createTag')}
+                </Button>
+              )}
+            </>
+          )}
         </div>
       </div>
 
@@ -484,6 +492,14 @@ export function TagsPage(): ReactNode {
             )}
           </Form>
         </Modal>
+      )}
+
+      {importOpen && (
+        <TagsImportModal
+          namespaceId={id}
+          onClose={() => setImportOpen(false)}
+          onImported={refresh}
+        />
       )}
     </div>
   )

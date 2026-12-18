@@ -325,7 +325,7 @@ export function LexiconPage(): ReactNode {
           <p className="v3-page-subtitle">{t('v3.namespace.pages.lexicon.subtitle')}</p>
         </div>
         <div className="v3-page-actions">
-          {!readOnly && kind === 'synonyms' && (
+          {!readOnly && (
             <Button onClick={() => setImportOpen(true)}>
               {t('v3.namespace.pages.lexicon.importButton')}
             </Button>
@@ -468,6 +468,7 @@ export function LexiconPage(): ReactNode {
 
       {importOpen && (
         <LexiconImportModal
+          kind={kind}
           namespaceId={id}
           onClose={() => setImportOpen(false)}
           onImported={refresh}

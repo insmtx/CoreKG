@@ -435,7 +435,7 @@ describe('LexiconPage', () => {
     expect(buttonByText(container, '删除')).toBeUndefined()
   })
 
-  it('shows the import button only for admins on the synonyms tab with the plugin enabled', async () => {
+  it('shows the import button on both tabs when the plugin is enabled', async () => {
     stubFetch([
       pluginRoute,
       {
@@ -456,7 +456,75 @@ describe('LexiconPage', () => {
       tab.textContent?.includes('行业名词'),
     )
     await click(termsTab!)
-    expect(buttonByText(container, '智能录入')).toBeUndefined()
+    expect(buttonByText(container, '智能录入')).not.toBeUndefined()
+  })
+
+  it('smart imports terms through the terms preview and bulk endpoints', async () => {
+    const calls = stubFetch([
+      pluginRoute,
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/lexicon/terms?'),
+        body: { items: [], total: 0 },
+      },
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/lexicon/terms/import/preview',
+        body: {
+          items: [
+            { word: '增值税', description: '流转税', status: 'ready' },
+            {
+              word: '所得税',
+              description: '',
+              status: 'invalid',
+              reason: 'lexicon_description_invalid',
+            },
+            {
+              word: '增值税',
+              description: '重复',
+              status: 'duplicate',
+              reason: 'lexicon_word_exists',
+            },
+          ],
+          total: 3,
+        },
+      },
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/lexicon/terms/bulk',
+        body: { created: 1 },
+      },
+    ])
+    const container = await render('/namespaces/ns1/lexicon?tab=terms')
+    await click(buttonByText(container, '智能录入')!)
+    const modal = () => document.body.querySelector('.ant-modal-content')!
+    expect(modal().textContent).toContain('智能录入行业名词')
+    await setTextArea(modal(), '增值税：流转税\n所得税：')
+    await click(buttonByText(modal(), '识别')!)
+
+    const preview = calls.find((call) => call.url === '/v3/lexicon/terms/import/preview')
+    expect(preview?.init.body).toBe(
+      JSON.stringify({ namespace_id: 'ns1', text: '增值税：流转税\n所得税：' }),
+    )
+    expect(modal().textContent).toContain('流转税')
+    expect(modal().textContent).toContain('说明不合法')
+    expect(modal().textContent).toContain('词语已存在')
+
+    await click(buttonByText(modal(), '导入 1 条')!)
+    const bulk = calls.find((call) => call.url === '/v3/lexicon/terms/bulk')
+    expect(bulk?.init.body).toBe(
+      JSON.stringify({
+        namespace_id: 'ns1',
+        items: [{ word: '增值税', description: '流转税' }],
+      }),
+    )
+    expect(document.body.querySelector('.ant-modal-content')).toBeNull()
+    expect(
+      calls.filter(
+        (call) =>
+          call.init.method === 'GET' && call.url.startsWith('/v3/lexicon/terms?'),
+      ).length,
+    ).toBeGreaterThanOrEqual(2)
   })
 
   it('previews pasted synonyms and imports only ready items', async () => {

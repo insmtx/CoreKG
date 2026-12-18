@@ -520,7 +520,16 @@
           "loadError": "Failed to load tags: {{reason}}",
           "emptyGroups": "No tag categories yet",
           "emptyTags": "No tags yet",
-          "retry": "Retry"
+          "retry": "Retry",
+          "importButton": "Smart entry",
+          "importTitle": "Smart entry tags",
+          "importHint": "Paste text or upload a file, one entry per line as \"category: tag\"",
+          "importTextPlaceholder": "e.g. Product category: quote",
+          "importColumnGroup": "Category",
+          "importColumnTag": "Tag",
+          "imported": "Imported {{count}}",
+          "importReasonNameInvalid": "Invalid tag name",
+          "importReasonNameExists": "Tag already exists"
         },
         "lexicon": {
           "tabSynonyms": "Synonyms",
@@ -584,7 +593,11 @@
           "importReasonWordInvalid": "詞語不合法",
           "importReasonChildEqualsParent": "同義詞不能與主詞相同",
           "importReasonChildrenTooMany": "同義詞數量超過上限",
-          "importReasonWordExists": "詞語已存在"
+          "importReasonWordExists": "詞語已存在",
+          "termImportTitle": "Smart entry industry terms",
+          "termImportHint": "Paste text or upload a file, one entry per line as \"word: description\"",
+          "termImportTextPlaceholder": "e.g. VAT: turnover tax",
+          "importReasonDescriptionInvalid": "Invalid description"
         },
         "excel": {
           "title": "Excel sheets",

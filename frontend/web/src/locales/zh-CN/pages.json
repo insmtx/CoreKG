@@ -1109,7 +1109,16 @@
           "loadError": "加载标签失败：{{reason}}",
           "emptyGroups": "还没有标签分类",
           "emptyTags": "还没有标签",
-          "retry": "重试"
+          "retry": "重试",
+          "importButton": "智能录入",
+          "importTitle": "智能录入标签",
+          "importHint": "粘贴文本或上传文件，每行一个标签，格式为「分类：标签」",
+          "importTextPlaceholder": "例如：产品分类：报价",
+          "importColumnGroup": "所属分类",
+          "importColumnTag": "标签",
+          "imported": "已导入 {{count}} 条",
+          "importReasonNameInvalid": "标签名称不合法",
+          "importReasonNameExists": "标签已存在"
         },
         "lexicon": {
           "tabSynonyms": "同义词",
@@ -1173,7 +1182,11 @@
           "importReasonWordInvalid": "词语不合法",
           "importReasonChildEqualsParent": "同义词不能与主词相同",
           "importReasonChildrenTooMany": "同义词数量超过上限",
-          "importReasonWordExists": "词语已存在"
+          "importReasonWordExists": "词语已存在",
+          "termImportTitle": "智能录入行业名词",
+          "termImportHint": "粘贴文本或上传文件，每行一个词条，格式为「词语：说明」",
+          "termImportTextPlaceholder": "例如：增值税：流转税",
+          "importReasonDescriptionInvalid": "说明不合法"
         },
         "excel": {
           "title": "Excel 表格",

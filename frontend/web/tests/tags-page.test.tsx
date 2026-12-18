@@ -183,6 +183,30 @@ function setNativeValue(element: HTMLInputElement, value: string) {
   element.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+async function setTextArea(root: ParentNode, value: string) {
+  const textarea = root.querySelector<HTMLTextAreaElement>('textarea')
+  expect(textarea).not.toBeNull()
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLTextAreaElement.prototype,
+    'value',
+  )?.set
+  await act(() => {
+    setter?.call(textarea, value)
+    textarea!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+async function uploadFile(root: ParentNode, name: string) {
+  const input = root.querySelector<HTMLInputElement>('input[type="file"]')
+  expect(input).not.toBeNull()
+  const file = new File(['产品分类：报价'], name, { type: 'text/csv' })
+  Object.defineProperty(input, 'files', { value: [file], configurable: true })
+  await act(() => {
+    input!.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await flush()
+}
+
 async function chooseOption(
   root: ParentNode,
   selectorText: string,
@@ -457,6 +481,109 @@ describe('TagsPage', () => {
     )
   })
 
+  it('smart imports tags from text and file and refreshes list and groups', async () => {
+    const calls = stubFetch([
+      pluginRoute,
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/tag-groups?'),
+        body: {
+          items: [
+            { id: 'g1', name: '产品分类', namespace_id: 'ns1', created_at: '2026-01-01T00:00:00.000Z' },
+          ],
+          total: 1,
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/tags?'),
+        body: {
+          items: [
+            {
+              id: 't1',
+              name: '报价',
+              group_id: 'g1',
+              group_name: '产品分类',
+              namespace_id: 'ns1',
+              created_at: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          total: 1,
+        },
+      },
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/tags/import/preview',
+        body: {
+          items: [
+            { group: '产品分类', name: '报价', status: 'ready' },
+            {
+              group: '产品分类',
+              name: '报价',
+              status: 'duplicate',
+              reason: 'tag_name_exists',
+            },
+            {
+              group: '产品分类',
+              name: '',
+              status: 'invalid',
+              reason: 'tag_name_invalid',
+            },
+          ],
+          total: 3,
+        },
+      },
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/tags/bulk',
+        body: { created: 1 },
+      },
+    ])
+    const container = await render('/namespaces/ns1/tags?tab=tags')
+    await click(buttonByText(container, '智能录入')!)
+    const modal = () => document.body.querySelector('.ant-modal-content')!
+    expect(modal().textContent).toContain('智能录入标签')
+
+    await setTextArea(modal(), '产品分类：报价')
+    await click(buttonByText(modal(), '识别')!)
+    const preview = calls.find((call) => call.url === '/v3/tags/import/preview')
+    expect(preview?.init.body).toBe(
+      JSON.stringify({ namespace_id: 'ns1', text: '产品分类：报价' }),
+    )
+    expect(modal().textContent).toContain('所属分类')
+    expect(modal().textContent).toContain('标签')
+    expect(modal().textContent).toContain('标签已存在')
+    expect(modal().textContent).toContain('标签名称不合法')
+
+    await uploadFile(modal(), 'tags.csv')
+    const filePreview = calls.filter((call) => call.url === '/v3/tags/import/preview').at(-1)
+    const form = filePreview?.init.body
+    expect(form).toBeInstanceOf(FormData)
+    expect((form as FormData).get('namespace_id')).toBe('ns1')
+    expect(((form as FormData).get('file') as File).name).toBe('tags.csv')
+
+    await click(buttonByText(modal(), '导入 1 条')!)
+    const bulk = calls.find((call) => call.url === '/v3/tags/bulk')
+    expect(bulk?.init.body).toBe(
+      JSON.stringify({
+        namespace_id: 'ns1',
+        items: [{ group: '产品分类', name: '报价' }],
+      }),
+    )
+    expect(document.body.querySelector('.ant-modal-content')).toBeNull()
+    expect(
+      calls.filter((call) => call.init.method === 'GET' && call.url.startsWith('/v3/tags?')).length,
+    ).toBeGreaterThanOrEqual(2)
+    expect(
+      calls.filter(
+        (call) =>
+          call.init.method === 'GET' &&
+          call.url.startsWith('/v3/tag-groups?') &&
+          call.url.includes('limit=100'),
+      ).length,
+    ).toBeGreaterThanOrEqual(2)
+  })
+
   it('shows notice and hides writes when document.tags is disabled', async () => {
     stubFetch([
       {
@@ -480,6 +607,7 @@ describe('TagsPage', () => {
     expect(container.textContent).toContain('前往能力与插件')
     expect(container.textContent).toContain('产品分类')
     expect(buttonByText(container, '新建分类')).toBeUndefined()
+    expect(buttonByText(container, '智能录入')).toBeUndefined()
     expect(buttonByText(container, '编辑')).toBeUndefined()
     expect(buttonByText(container, '删除')).toBeUndefined()
   })
