@@ -1,5 +1,5 @@
 import { AppError } from "@corekg/framework";
-import type { SynonymGroup } from "../domain/lexicon.js";
+import type { LexiconKind, SynonymGroup } from "../domain/lexicon.js";
 import type {
   LexiconRepository,
   ListLexiconInput,
@@ -81,6 +81,14 @@ export class LexiconService {
     return group;
   }
 
+  normalizeDraft(input: { word: unknown; childWords?: unknown }): {
+    word: string;
+    children: string[];
+  } {
+    const word = normalizeWord(input.word);
+    return { word, children: normalizeChildren(input.childWords, word) };
+  }
+
   async create(input: {
     orgId: number;
     namespaceId: number;
@@ -90,21 +98,69 @@ export class LexiconService {
     childWords?: unknown;
     description?: unknown;
   }): Promise<SynonymGroup> {
-    const word = normalizeWord(input.word);
+    const draft = this.normalizeDraft({
+      word: input.word,
+      childWords: input.kind === "synonym" ? input.childWords : undefined,
+    });
     try {
       return await this.createEntry({
         orgId: input.orgId,
         namespaceId: input.namespaceId,
         kind: input.kind,
-        word,
+        word: draft.word,
         createdBy: input.createdBy,
         description:
           input.kind === "major" ? this.descriptionOf(input.description) : "",
-        children: input.kind === "synonym" ? normalizeChildren(input.childWords, word) : [],
+        children: input.kind === "synonym" ? draft.children : [],
       });
     } catch (error) {
       return translate(error);
     }
+  }
+
+  async bulkCreate(input: {
+    orgId: number;
+    namespaceId: number;
+    kind: LexiconKind;
+    createdBy: number;
+    items: Array<{ word: unknown; childWords?: unknown; description?: unknown }>;
+  }): Promise<number> {
+    const groups: NewLexiconGroup[] = input.items.map((item) => {
+      const draft = this.normalizeDraft({
+        word: item.word,
+        childWords: input.kind === "synonym" ? item.childWords : undefined,
+      });
+      return {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        kind: input.kind,
+        word: draft.word,
+        createdBy: input.createdBy,
+        description:
+          input.kind === "major" ? this.descriptionOf(item.description) : "",
+        children: input.kind === "synonym" ? draft.children : [],
+      };
+    });
+    try {
+      return await this.repository.createMany(groups);
+    } catch (error) {
+      return translate(error);
+    }
+  }
+
+  async activeWords(
+    orgId: number,
+    namespaceId: number,
+    kind: LexiconKind,
+  ): Promise<Set<string>> {
+    const entries = await this.repository.allActive(orgId, namespaceId);
+    const words = new Set<string>();
+    for (const entry of entries) {
+      if (entry.kind === kind) {
+        words.add(entry.word.toLowerCase());
+      }
+    }
+    return words;
   }
 
   async update(input: {
@@ -122,11 +178,14 @@ export class LexiconService {
       input.kind,
       input.publicId,
     );
-    const word = normalizeWord(input.word);
+    const draft = this.normalizeDraft({
+      word: input.word,
+      childWords: input.kind === "synonym" ? input.childWords : undefined,
+    });
     const patch: UpdateLexiconGroup = {
-      word,
+      word: draft.word,
       description: input.kind === "major" ? this.descriptionOf(input.description) : "",
-      children: input.kind === "synonym" ? normalizeChildren(input.childWords, word) : [],
+      children: input.kind === "synonym" ? draft.children : [],
     };
     try {
       const changed = await this.repository.update(

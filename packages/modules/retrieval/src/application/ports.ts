@@ -38,6 +38,7 @@ export interface LexiconRepository {
     publicId: string,
   ): Promise<SynonymGroup | undefined>;
   create(input: NewLexiconGroup): Promise<SynonymGroup>;
+  createMany(inputs: NewLexiconGroup[]): Promise<number>;
   update(
     orgId: number,
     namespaceId: number,

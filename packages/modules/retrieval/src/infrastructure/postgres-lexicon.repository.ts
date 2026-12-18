@@ -1,5 +1,5 @@
-import { sql } from "kysely";
-import { withPublicIdRetry, type Db } from "@corekg/framework";
+import { sql, type Transaction } from "kysely";
+import { withPublicIdRetry, type Database, type Db } from "@corekg/framework";
 import type {
   LexiconRepository,
   ListLexiconInput,
@@ -127,37 +127,51 @@ export class PostgresLexiconRepository implements LexiconRepository {
   }
 
   async create(input: NewLexiconGroup): Promise<SynonymGroup> {
+    return this.db.transaction().execute((trx) => this.insertGroup(trx, input));
+  }
+
+  async createMany(inputs: NewLexiconGroup[]): Promise<number> {
     return this.db.transaction().execute(async (trx) => {
-      const root = await withPublicIdRetry(async (publicId) => {
+      for (const input of inputs) {
+        await this.insertGroup(trx, input);
+      }
+      return inputs.length;
+    });
+  }
+
+  private async insertGroup(
+    trx: Transaction<Database>,
+    input: NewLexiconGroup,
+  ): Promise<SynonymGroup> {
+    const root = await withPublicIdRetry(async (publicId) => {
+      const result = await sql<EntryRow>`
+        insert into lexicon_entries
+          (public_id, org_id, namespace_id, kind, word, description, created_by)
+        values
+          (${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.kind},
+           ${input.word}, ${input.description}, ${input.createdBy})
+        on conflict (public_id) do nothing
+        returning *
+      `.execute(trx);
+      return result.rows[0] === undefined ? undefined : entryOf(result.rows[0]);
+    });
+    const children: LexiconEntry[] = [];
+    for (const word of input.children) {
+      const child = await withPublicIdRetry(async (publicId) => {
         const result = await sql<EntryRow>`
           insert into lexicon_entries
-            (public_id, org_id, namespace_id, kind, word, description, created_by)
+            (public_id, org_id, namespace_id, kind, word, description, parent_id, created_by)
           values
             (${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.kind},
-             ${input.word}, ${input.description}, ${input.createdBy})
+             ${word}, '', ${root.id}, ${input.createdBy})
           on conflict (public_id) do nothing
           returning *
         `.execute(trx);
         return result.rows[0] === undefined ? undefined : entryOf(result.rows[0]);
       });
-      const children: LexiconEntry[] = [];
-      for (const word of input.children) {
-        const child = await withPublicIdRetry(async (publicId) => {
-          const result = await sql<EntryRow>`
-            insert into lexicon_entries
-              (public_id, org_id, namespace_id, kind, word, description, parent_id, created_by)
-            values
-              (${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.kind},
-               ${word}, '', ${root.id}, ${input.createdBy})
-            on conflict (public_id) do nothing
-            returning *
-          `.execute(trx);
-          return result.rows[0] === undefined ? undefined : entryOf(result.rows[0]);
-        });
-        children.push(child);
-      }
-      return { ...root, children };
-    });
+      children.push(child);
+    }
+    return { ...root, children };
   }
 
   async update(
