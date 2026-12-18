@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   allowAllPluginGate,
   AppError,
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_MAX_ITEMS,
+  IMPORT_MAX_TEXT_CHARS,
   createServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
@@ -288,6 +291,22 @@ describe("semanticGraphManifest", () => {
     expect(semanticGraphManifest.defaultEnabled).toBe(true);
     expect(semanticGraphManifest.configSchema.safeParse({}).success).toBe(true);
     expect(semanticGraphManifest.configSchema.safeParse({ extra: 1 }).success).toBe(false);
+  });
+
+  it("declares the smart import target for graph", () => {
+    expect(semanticGraphManifest.import).toEqual({
+      formats: ["txt", "csv", "xlsx"],
+      maxFileBytes: IMPORT_MAX_FILE_BYTES,
+      maxTextChars: IMPORT_MAX_TEXT_CHARS,
+      maxItems: IMPORT_MAX_ITEMS,
+      targets: [
+        {
+          key: "graph",
+          previewPath: "/v3/graphs/:id/import/preview",
+          bulkPath: "/v3/graphs/:id/import/bulk",
+        },
+      ],
+    });
   });
 });
 

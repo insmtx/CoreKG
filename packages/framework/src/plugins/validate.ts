@@ -1,3 +1,4 @@
+import { IMPORT_MAX_FILE_BYTES, IMPORT_MAX_ITEMS, IMPORT_MAX_TEXT_CHARS } from "../import/limits.js";
 import type { PluginManifest, PluginUiEntry } from "./types.js";
 
 const KEY_PATTERN = /^[a-z][a-z0-9._-]*$/;
@@ -23,6 +24,7 @@ const UI_ENTRIES = new Set([
 ]);
 
 const CONTENT_KINDS = new Set(["text", "excel"]);
+const IMPORT_FORMATS = new Set(["txt", "csv", "xlsx"]);
 
 const SUPPORTS_REQUIRED = new Set(["parser", "transform", "index", "publisher"]);
 const RESOURCE_TYPES_REQUIRED = new Set(["source", "capability"]);
@@ -83,6 +85,53 @@ export function validatePluginManifest(manifest: PluginManifest): void {
       !["pipeline", "excel", "document"].includes(execution)
     ) {
       throw manifestError(manifest, "parser routing metadata is invalid");
+    }
+  }
+  if (manifest.import !== undefined) {
+    const capability = manifest.import;
+    if (
+      !Array.isArray(capability.formats) ||
+      capability.formats.length === 0 ||
+      capability.formats.some((format) => !IMPORT_FORMATS.has(format))
+    ) {
+      throw manifestError(manifest, "import.formats must be a non-empty list of txt/csv/xlsx");
+    }
+    const limits: Array<[string, number, number]> = [
+      ["maxFileBytes", capability.maxFileBytes, IMPORT_MAX_FILE_BYTES],
+      ["maxTextChars", capability.maxTextChars, IMPORT_MAX_TEXT_CHARS],
+      ["maxItems", capability.maxItems, IMPORT_MAX_ITEMS],
+    ];
+    for (const [name, value, platformMax] of limits) {
+      if (!Number.isInteger(value) || value <= 0) {
+        throw manifestError(manifest, `import.${name} must be a positive integer`);
+      }
+      if (value > platformMax) {
+        throw manifestError(manifest, `import.${name} must not exceed platform limit ${platformMax}`);
+      }
+    }
+    if (!Array.isArray(capability.targets) || capability.targets.length === 0) {
+      throw manifestError(manifest, "import.targets must be a non-empty list");
+    }
+    const targetKeys = new Set<string>();
+    for (const target of capability.targets) {
+      if (typeof target.key !== "string" || target.key === "") {
+        throw manifestError(manifest, "import target key must not be empty");
+      }
+      if (targetKeys.has(target.key)) {
+        throw manifestError(manifest, `import target key must be unique: ${target.key}`);
+      }
+      targetKeys.add(target.key);
+      if (
+        typeof target.previewPath !== "string" ||
+        !target.previewPath.startsWith("/v3/") ||
+        typeof target.bulkPath !== "string" ||
+        !target.bulkPath.startsWith("/v3/")
+      ) {
+        throw manifestError(
+          manifest,
+          `import target paths must start with /v3/: ${target.key}`,
+        );
+      }
     }
   }
   const probe = manifest.configSchema.safeParse({ __corekg_unknown_probe__: true });

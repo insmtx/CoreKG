@@ -6,6 +6,9 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   AppError,
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_MAX_ITEMS,
+  IMPORT_MAX_TEXT_CHARS,
   createDb,
   createServer,
   destroyDb,
@@ -60,6 +63,28 @@ describe("document capability manifests", () => {
       "document.qa",
       "document.tags",
     ]);
+  });
+
+  it("declares smart import targets for tags and qa but not excel", () => {
+    const limits = {
+      formats: ["txt", "csv", "xlsx"],
+      maxFileBytes: IMPORT_MAX_FILE_BYTES,
+      maxTextChars: IMPORT_MAX_TEXT_CHARS,
+      maxItems: IMPORT_MAX_ITEMS,
+    };
+    expect(documentTagsManifest.import).toEqual({
+      ...limits,
+      targets: [
+        { key: "tags", previewPath: "/v3/tags/import/preview", bulkPath: "/v3/tags/bulk" },
+      ],
+    });
+    expect(documentQaManifest.import).toEqual({
+      ...limits,
+      targets: [
+        { key: "qa", previewPath: "/v3/qa-pairs/import/preview", bulkPath: "/v3/qa-pairs/bulk" },
+      ],
+    });
+    expect(documentExcelManifest.import).toBeUndefined();
   });
 
   it("shares the capability manifest shape", () => {

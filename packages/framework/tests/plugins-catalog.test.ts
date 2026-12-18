@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { IMPORT_MAX_FILE_BYTES, IMPORT_MAX_ITEMS, IMPORT_MAX_TEXT_CHARS } from "../src/import/limits.js";
 import { createPluginCatalog } from "../src/plugins/catalog.js";
 import { allowAllPluginGate } from "../src/plugins/gate.js";
-import type { PluginManifest } from "../src/plugins/types.js";
+import type { PluginImportCapability, PluginManifest } from "../src/plugins/types.js";
 
 const base = {
   key: "demo",
@@ -55,6 +56,86 @@ describe("PluginCatalog", () => {
         },
       ]),
     ).toThrow(/parser routing/);
+  });
+
+  it("registers valid smart import declarations", () => {
+    const importCapability: PluginImportCapability = {
+      formats: ["txt", "csv", "xlsx"],
+      maxFileBytes: IMPORT_MAX_FILE_BYTES,
+      maxTextChars: IMPORT_MAX_TEXT_CHARS,
+      maxItems: IMPORT_MAX_ITEMS,
+      targets: [
+        { key: "tags", previewPath: "/v3/tags/import/preview", bulkPath: "/v3/tags/bulk" },
+      ],
+    };
+    const withImport: PluginManifest = { ...manifest, import: importCapability };
+    const catalog = createPluginCatalog([withImport]);
+    expect(catalog.getByKey("demo")?.import).toEqual(importCapability);
+  });
+
+  it("rejects malformed smart import declarations", () => {
+    const importCapability: PluginImportCapability = {
+      formats: ["txt", "csv", "xlsx"],
+      maxFileBytes: IMPORT_MAX_FILE_BYTES,
+      maxTextChars: IMPORT_MAX_TEXT_CHARS,
+      maxItems: IMPORT_MAX_ITEMS,
+      targets: [
+        { key: "tags", previewPath: "/v3/tags/import/preview", bulkPath: "/v3/tags/bulk" },
+      ],
+    };
+    const withImport = (patch: Partial<PluginImportCapability>): PluginManifest => ({
+      ...manifest,
+      import: { ...importCapability, ...patch },
+    });
+
+    expect(() =>
+      createPluginCatalog([withImport({ formats: ["txt", "pdf" as never] })]),
+    ).toThrow(/import/);
+    expect(() => createPluginCatalog([withImport({ formats: [] })])).toThrow(/import/);
+    expect(() => createPluginCatalog([withImport({ targets: [] })])).toThrow(/import/);
+    expect(() =>
+      createPluginCatalog([
+        withImport({
+          targets: [
+            { key: "tags", previewPath: "/v3/tags/import/preview", bulkPath: "/v3/tags/bulk" },
+            { key: "tags", previewPath: "/v3/other/import/preview", bulkPath: "/v3/other/bulk" },
+          ],
+        }),
+      ]),
+    ).toThrow(/import/);
+    expect(() =>
+      createPluginCatalog([
+        withImport({
+          targets: [{ key: "", previewPath: "/v3/tags/import/preview", bulkPath: "/v3/tags/bulk" }],
+        }),
+      ]),
+    ).toThrow(/import/);
+    expect(() =>
+      createPluginCatalog([
+        withImport({
+          targets: [{ key: "tags", previewPath: "/api/tags", bulkPath: "/v3/tags/bulk" }],
+        }),
+      ]),
+    ).toThrow(/import/);
+    expect(() =>
+      createPluginCatalog([
+        withImport({
+          targets: [{ key: "tags", previewPath: "/v3/tags/import/preview", bulkPath: "/api/tags" }],
+        }),
+      ]),
+    ).toThrow(/import/);
+    expect(() => createPluginCatalog([withImport({ maxFileBytes: 0 })])).toThrow(/import/);
+    expect(() => createPluginCatalog([withImport({ maxTextChars: -1 })])).toThrow(/import/);
+    expect(() => createPluginCatalog([withImport({ maxItems: 1.5 })])).toThrow(/import/);
+    expect(() =>
+      createPluginCatalog([withImport({ maxFileBytes: IMPORT_MAX_FILE_BYTES + 1 })]),
+    ).toThrow(/import/);
+    expect(() =>
+      createPluginCatalog([withImport({ maxTextChars: IMPORT_MAX_TEXT_CHARS + 1 })]),
+    ).toThrow(/import/);
+    expect(() => createPluginCatalog([withImport({ maxItems: IMPORT_MAX_ITEMS + 1 })])).toThrow(
+      /import/,
+    );
   });
 
   it("rejects duplicate key@version", () => {

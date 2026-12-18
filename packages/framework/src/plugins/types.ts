@@ -25,6 +25,22 @@ export interface ParserPluginRouting {
   execution: ParserExecution;
 }
 
+export type PluginImportFormat = "txt" | "csv" | "xlsx";
+
+export interface PluginImportTarget {
+  key: string;
+  previewPath: string;
+  bulkPath: string;
+}
+
+export interface PluginImportCapability {
+  formats: PluginImportFormat[];
+  maxFileBytes: number;
+  maxTextChars: number;
+  maxItems: number;
+  targets: PluginImportTarget[];
+}
+
 export interface PluginManifest {
   key: string;
   version: string;
@@ -39,6 +55,7 @@ export interface PluginManifest {
   defaultEnabled?: boolean;
   /** Present on concrete parser plugins selected by parser-router. */
   parser?: ParserPluginRouting;
+  import?: PluginImportCapability;
 }
 
 export interface StepRequest {

@@ -4,6 +4,9 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_MAX_ITEMS,
+  IMPORT_MAX_TEXT_CHARS,
   PostgresOutboxWriter,
   createDb,
   createPluginCatalog,
@@ -31,6 +34,15 @@ const manifests: PluginManifest[] = [
     resourceTypes: ["demo_resource"],
     ui: { entry: "tags", settingsPage: "demo-settings" },
     defaultEnabled: true,
+    import: {
+      formats: ["txt", "csv", "xlsx"],
+      maxFileBytes: IMPORT_MAX_FILE_BYTES,
+      maxTextChars: IMPORT_MAX_TEXT_CHARS,
+      maxItems: IMPORT_MAX_ITEMS,
+      targets: [
+        { key: "tags", previewPath: "/v3/tags/import/preview", bulkPath: "/v3/tags/bulk" },
+      ],
+    },
   },
   {
     key: "off",
@@ -43,6 +55,28 @@ const manifests: PluginManifest[] = [
     defaultEnabled: false,
   },
 ];
+
+describe("NamespacePluginService response mapping", () => {
+  it("serializes smart import capability to snake_case and omits it when absent", async () => {
+    const service = new NamespacePluginService({
+      db: {} as never,
+      repository: { listActive: async () => [] } as never,
+      catalog: createPluginCatalog(manifests),
+      outbox: { append: async () => undefined } as never,
+    });
+    const items = await service.list(1, 2);
+    expect(items[0]?.import).toEqual({
+      formats: ["txt", "csv", "xlsx"],
+      max_file_bytes: IMPORT_MAX_FILE_BYTES,
+      max_text_chars: IMPORT_MAX_TEXT_CHARS,
+      max_items: IMPORT_MAX_ITEMS,
+      targets: [
+        { key: "tags", preview_path: "/v3/tags/import/preview", bulk_path: "/v3/tags/bulk" },
+      ],
+    });
+    expect(items[1]?.import).toBeUndefined();
+  });
+});
 
 describe.skipIf(!url)("NamespacePluginService", () => {
   let db: Db;
@@ -105,8 +139,18 @@ describe.skipIf(!url)("NamespacePluginService", () => {
       },
       resource_types: ["demo_resource"],
       ui: { entry: "tags", settings_page: "demo-settings" },
+      import: {
+        formats: ["txt", "csv", "xlsx"],
+        max_file_bytes: IMPORT_MAX_FILE_BYTES,
+        max_text_chars: IMPORT_MAX_TEXT_CHARS,
+        max_items: IMPORT_MAX_ITEMS,
+        targets: [
+          { key: "tags", preview_path: "/v3/tags/import/preview", bulk_path: "/v3/tags/bulk" },
+        ],
+      },
     });
     expect(first[1]).toMatchObject({ default_enabled: false });
+    expect(first[1]?.import).toBeUndefined();
   });
 
   it("exposes empty config schema for plugins without config", async () => {

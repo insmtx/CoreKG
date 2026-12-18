@@ -36,6 +36,55 @@ describe("namespace plugin contracts", () => {
     expect(namespacePluginResponseSchema.safeParse(withoutSchema).success).toBe(false);
   });
 
+  it("accepts and preserves smart import declarations", () => {
+    const importCapability = {
+      formats: ["txt", "csv", "xlsx"] as const,
+      max_file_bytes: 1024 * 1024,
+      max_text_chars: 20_000,
+      max_items: 200,
+      targets: [
+        { key: "tags", preview_path: "/v3/tags/import/preview", bulk_path: "/v3/tags/bulk" },
+      ],
+    };
+    const item = {
+      key: "document.tags",
+      name: "document.tags",
+      version: "1.0.0",
+      kinds: ["capability"],
+      enabled: true,
+      default_enabled: true,
+      config: {},
+      resource_types: ["tag_group", "tag"],
+      ui: { entry: "tags" },
+      config_schema: { type: "object", properties: {}, additionalProperties: false },
+      import: importCapability,
+    };
+    const parsed = namespacePluginResponseSchema.safeParse(item);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.import).toEqual(importCapability);
+    expect(
+      namespacePluginResponseSchema.safeParse({
+        ...item,
+        import: { ...importCapability, formats: ["pdf"] },
+      }).success,
+    ).toBe(false);
+    expect(
+      namespacePluginResponseSchema.safeParse({
+        ...item,
+        import: { ...importCapability, targets: [] },
+      }).success,
+    ).toBe(false);
+    expect(
+      namespacePluginResponseSchema.safeParse({
+        ...item,
+        import: {
+          ...importCapability,
+          targets: [{ key: "tags", preview_path: "/api/tags", bulk_path: "/v3/tags/bulk" }],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
   it("accepts the supported config schema subset", () => {
     const schema = {
       type: "object",

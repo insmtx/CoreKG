@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { PluginManifest } from "@corekg/framework";
+import {
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_MAX_ITEMS,
+  IMPORT_MAX_TEXT_CHARS,
+  type PluginManifest,
+} from "@corekg/framework";
 
 /**
  * The graph capability mounted on existing Namespaces; disabling it only
@@ -24,4 +29,17 @@ export const semanticGraphManifest: PluginManifest = {
   ],
   ui: { entry: "graph" },
   defaultEnabled: true,
+  import: {
+    formats: ["txt", "csv", "xlsx"],
+    maxFileBytes: IMPORT_MAX_FILE_BYTES,
+    maxTextChars: IMPORT_MAX_TEXT_CHARS,
+    maxItems: IMPORT_MAX_ITEMS,
+    targets: [
+      {
+        key: "graph",
+        previewPath: "/v3/graphs/:id/import/preview",
+        bulkPath: "/v3/graphs/:id/import/bulk",
+      },
+    ],
+  },
 };

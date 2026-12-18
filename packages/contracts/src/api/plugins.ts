@@ -57,6 +57,22 @@ export const pluginConfigSchemaSchema: z.ZodType<PluginConfigSchema> = z.strictO
   unsupported: z.boolean().optional(),
 });
 
+export const pluginImportFormatSchema = z.enum(["txt", "csv", "xlsx"]);
+
+export const pluginImportTargetSchema = z.object({
+  key: z.string().min(1),
+  preview_path: z.string().regex(/^\/v3\//),
+  bulk_path: z.string().regex(/^\/v3\//),
+});
+
+export const pluginImportSchema = z.object({
+  formats: z.array(pluginImportFormatSchema).min(1),
+  max_file_bytes: z.number().int().positive(),
+  max_text_chars: z.number().int().positive(),
+  max_items: z.number().int().positive(),
+  targets: z.array(pluginImportTargetSchema).min(1),
+});
+
 export const namespacePluginResponseSchema = z.object({
   key: z.string().min(1),
   name: z.string().min(1),
@@ -68,6 +84,7 @@ export const namespacePluginResponseSchema = z.object({
   config_schema: pluginConfigSchemaSchema,
   resource_types: z.array(z.string()),
   ui: z.object({ entry: z.string().optional(), settings_page: z.string().optional() }).optional(),
+  import: pluginImportSchema.optional(),
 });
 
 export const namespacePluginListResponseSchema = z.object({

@@ -131,6 +131,7 @@ function responseOf(
   row: NamespacePluginRecord | undefined,
 ): NamespacePluginResponse {
   const ui = manifest.ui ?? {};
+  const capability = manifest.import;
   return {
     key: manifest.key,
     name: manifest.key,
@@ -147,6 +148,21 @@ function responseOf(
           ui: {
             ...(ui.entry === undefined ? {} : { entry: ui.entry }),
             ...(ui.settingsPage === undefined ? {} : { settings_page: ui.settingsPage }),
+          },
+        }),
+    ...(capability === undefined
+      ? {}
+      : {
+          import: {
+            formats: [...capability.formats],
+            max_file_bytes: capability.maxFileBytes,
+            max_text_chars: capability.maxTextChars,
+            max_items: capability.maxItems,
+            targets: capability.targets.map((target) => ({
+              key: target.key,
+              preview_path: target.previewPath,
+              bulk_path: target.bulkPath,
+            })),
           },
         }),
   };

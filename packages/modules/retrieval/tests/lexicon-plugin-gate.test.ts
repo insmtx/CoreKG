@@ -5,6 +5,9 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   AppError,
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_MAX_ITEMS,
+  IMPORT_MAX_TEXT_CHARS,
   createDb,
   createServer,
   destroyDb,
@@ -42,6 +45,27 @@ describe("retrieval lexicon manifest", () => {
     expect(retrievalLexiconManifest.defaultEnabled).toBe(true);
     expect(retrievalLexiconManifest.configSchema.safeParse({}).success).toBe(true);
     expect(retrievalLexiconManifest.configSchema.safeParse({ extra: 1 }).success).toBe(false);
+  });
+
+  it("declares smart import targets for synonyms and terms", () => {
+    expect(retrievalLexiconManifest.import).toEqual({
+      formats: ["txt", "csv", "xlsx"],
+      maxFileBytes: IMPORT_MAX_FILE_BYTES,
+      maxTextChars: IMPORT_MAX_TEXT_CHARS,
+      maxItems: IMPORT_MAX_ITEMS,
+      targets: [
+        {
+          key: "synonyms",
+          previewPath: "/v3/lexicon/synonyms/import/preview",
+          bulkPath: "/v3/lexicon/synonyms/bulk",
+        },
+        {
+          key: "terms",
+          previewPath: "/v3/lexicon/terms/import/preview",
+          bulkPath: "/v3/lexicon/terms/bulk",
+        },
+      ],
+    });
   });
 });
 
