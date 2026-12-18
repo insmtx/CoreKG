@@ -21,6 +21,7 @@ import { space } from '../../design/tokens'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
+import { LexiconImportModal } from './LexiconImportModal'
 import type { LexiconKind } from '@/api/v3/domains/lexicon'
 import {
   createLexicon,
@@ -76,6 +77,7 @@ export function LexiconPage(): ReactNode {
   const [children, setChildren] = useState<string[]>([''])
   const [modalError, setModalError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
 
   useEffect(() => {
     if (id === '') return
@@ -323,6 +325,11 @@ export function LexiconPage(): ReactNode {
           <p className="v3-page-subtitle">{t('v3.namespace.pages.lexicon.subtitle')}</p>
         </div>
         <div className="v3-page-actions">
+          {!readOnly && kind === 'synonyms' && (
+            <Button onClick={() => setImportOpen(true)}>
+              {t('v3.namespace.pages.lexicon.importButton')}
+            </Button>
+          )}
           {!readOnly && (
             <Button type="primary" onClick={openCreate}>
               {createLabel}
@@ -457,6 +464,14 @@ export function LexiconPage(): ReactNode {
             )}
           </Form>
         </Modal>
+      )}
+
+      {importOpen && (
+        <LexiconImportModal
+          namespaceId={id}
+          onClose={() => setImportOpen(false)}
+          onImported={refresh}
+        />
       )}
     </div>
   )

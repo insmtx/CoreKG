@@ -539,7 +539,22 @@
           "loadError": "Failed to load lexicon: {{reason}}",
           "emptySynonyms": "No synonyms yet",
           "emptyTerms": "No terms yet",
-          "retry": "Retry"
+          "retry": "Retry",
+          "importButton": "Bulk import",
+          "importTitle": "Bulk import synonyms",
+          "importHint": "Paste text or upload a file, one entry per line as \"word: synonym1, synonym2\"",
+          "importTextPlaceholder": "e.g. tax: taxation, duty",
+          "importExtract": "Extract",
+          "importExtracting": "Extracting…",
+          "importPreviewTitle": "Preview",
+          "importStatusReady": "Ready",
+          "importStatusDuplicate": "Duplicate",
+          "importStatusInvalid": "Invalid",
+          "importConfirm": "Import {{count}}",
+          "imported": "Imported {{count}}",
+          "importFailed": "Failed to extract: {{reason}}",
+          "importSaveFailed": "Failed to import: {{reason}}",
+          "importEmpty": "No entries to import"
         },
         "excel": {
           "title": "Excel sheets",
