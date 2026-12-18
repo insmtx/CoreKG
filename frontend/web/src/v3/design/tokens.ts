@@ -1,15 +1,15 @@
 /** V3 唯一的设计令牌来源，取值见 docs/contributing/frontend-interaction-spec.md §3。 */
 
 export const color = {
-  bgPage: '#F2F3F5',
+  bgPage: '#F4F1FA',
   bgSurface: '#FFFFFF',
-  border: '#E5E6EB',
-  textPrimary: '#1D2129',
-  textSecondary: '#4E5969',
-  textTertiary: '#616373',
-  primary: '#0073C7',
-  primaryHover: '#006BB8',
-  primaryBg: '#E8F3FF',
+  border: '#E7E2F0',
+  textPrimary: '#1F1B2D',
+  textSecondary: '#4A4458',
+  textTertiary: '#625B73',
+  primary: '#6F2DBD',
+  primaryHover: '#5E2AA8',
+  primaryBg: '#F3EBFF',
   success: '#1A7F37',
   warning: '#9A6700',
   danger: '#CF222E',
