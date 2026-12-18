@@ -142,14 +142,14 @@ function synonymReply(messages) {
       const word = line.slice(0, colon).trim();
       const children = line
         .slice(colon + 1)
-        .split(/[,，、;；|]/)
+        .split(/[\s,，、;；|]+/)
         .map((value) => value.trim())
         .filter((value) => value !== "");
       if (word !== "" && children.length > 0) groups.push({ word, child_words: children });
       continue;
     }
     const parts = line
-      .split(/[,，、;；|]/)
+      .split(/[\s,，、;；|]+/)
       .map((value) => value.trim())
       .filter((value) => value !== "");
     if (parts.length > 1) groups.push({ word: parts[0], child_words: parts.slice(1) });

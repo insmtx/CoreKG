@@ -95,6 +95,25 @@ describe("fake model HTTP", () => {
     ]);
   });
 
+  it("answers tab and space separated lexicon rows from files", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "你是同义词抽取助手。只输出 JSON 数组。" },
+          { role: "user", content: "知识库\t文档库\t资料库\n税 税收 税款" },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.deepEqual(JSON.parse(data.choices[0].message.content), [
+      { word: "知识库", child_words: ["文档库", "资料库"] },
+      { word: "税", child_words: ["税收", "税款"] },
+    ]);
+  });
+
   it("answers an Excel prompt with a SELECT over the given table", async () => {
     const response = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: "POST",
