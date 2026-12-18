@@ -4,12 +4,10 @@ import {
   AppError,
   createServer,
   readImportText,
+  type ImportModelGateway,
   type NamespacePluginGate,
 } from "@corekg/framework";
-import {
-  LexiconImportService,
-  type LexiconExtractionGateway,
-} from "../src/application/lexicon-import-service.js";
+import { LexiconImportService } from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
 import type { LexiconRepository } from "../src/application/ports.js";
 import { registerLexiconRoutes } from "../src/interfaces/lexicon.routes.js";
@@ -64,7 +62,12 @@ interface Captured {
 
 function appWith(
   captured: Captured = {},
-  options: { gate?: NamespacePluginGate; importer?: LexiconImportService } = {},
+  options: {
+    gate?: NamespacePluginGate;
+    importer?: LexiconImportService;
+    authorizer?: { require: () => Promise<void> };
+    readFile?: (fileName: string, body: Buffer) => Promise<string>;
+  } = {},
 ) {
   const app = createServer({
     service: "lexicon-test",
@@ -143,7 +146,7 @@ function appWith(
           };
         },
       } as unknown as LexiconImportService),
-    readFile: readLexiconImportText,
+    readFile: options.readFile ?? readLexiconImportText,
     authenticator: {
       authenticate: async (request) => {
         if (request.headers.authorization !== "Bearer good") {
@@ -162,7 +165,7 @@ function appWith(
         }),
       publicIds: async () => new Map([[3, "ns1"]]),
     },
-    authorizer: {
+    authorizer: options.authorizer ?? {
       require: async () => {},
     },
     ...(options.gate === undefined ? {} : { gate: options.gate }),
@@ -196,7 +199,7 @@ function multipartForm(
 }
 
 function importService(
-  gateway: LexiconExtractionGateway,
+  gateway: ImportModelGateway,
   active: string[] = [],
 ): LexiconImportService {
   const base = new LexiconService({} as unknown as LexiconRepository);
@@ -594,7 +597,7 @@ describe("lexicon routes", () => {
 
   it("does not call the model gateway for term import when the plugin is disabled", async () => {
     let gatewayCalls = 0;
-    const gateway: LexiconExtractionGateway = {
+    const gateway: ImportModelGateway = {
       chat: async () => {
         gatewayCalls += 1;
         return { content: "[]" };
@@ -646,12 +649,78 @@ describe("lexicon routes", () => {
     expect(gatewayCalls).toBe(0);
     await app.close();
   });
+
+  it("rejects synonym and term previews without write permission before reading files or extracting", async () => {
+    let readFileCalls = 0;
+    let importerCalls = 0;
+    let gatewayCalls = 0;
+    const gateway: ImportModelGateway = {
+      chat: async () => {
+        gatewayCalls += 1;
+        return { content: "[]" };
+      },
+    };
+    const realImporter = importService(gateway);
+    const importer = {
+      preview: async (input: Parameters<LexiconImportService["preview"]>[0]) => {
+        importerCalls += 1;
+        return realImporter.preview(input);
+      },
+      previewTerms: async (input: Parameters<LexiconImportService["previewTerms"]>[0]) => {
+        importerCalls += 1;
+        return realImporter.previewTerms(input);
+      },
+    } as unknown as LexiconImportService;
+    const app = appWith(
+      {},
+      {
+        importer,
+        authorizer: {
+          require: async () => {
+            throw new AppError("forbidden", 403, "denied");
+          },
+        },
+        readFile: async () => {
+          readFileCalls += 1;
+          return "word,description\nRAG,检索增强生成\n";
+        },
+      },
+    );
+    for (const [path, body, fileName] of [
+      ["/v3/lexicon/synonyms/import/preview", "知识库 文档库", "synonyms.csv"],
+      ["/v3/lexicon/terms/import/preview", "RAG 检索增强生成", "terms.csv"],
+    ] as const) {
+      const text = await app.inject({
+        method: "POST",
+        url: path,
+        headers: { authorization: "Bearer good" },
+        payload: { namespace_id: "ns1", text: body },
+      });
+      expect(text.statusCode).toBe(403);
+
+      const form = multipartForm(
+        { namespace_id: "ns1" },
+        { name: fileName, body: "word,description\nRAG,检索增强生成\n" },
+      );
+      const multipart = await app.inject({
+        method: "POST",
+        url: path,
+        headers: { authorization: "Bearer good", ...form.headers },
+        payload: form.payload,
+      });
+      expect(multipart.statusCode).toBe(403);
+    }
+    expect(readFileCalls).toBe(0);
+    expect(importerCalls).toBe(0);
+    expect(gatewayCalls).toBe(0);
+    await app.close();
+  });
 });
 
 describe("LexiconImportService.preview", () => {
   it("parses markdown JSON and marks ready, duplicate and invalid entries", async () => {
-    const calls: Array<Parameters<LexiconExtractionGateway["chat"]>[0]> = [];
-    const gateway: LexiconExtractionGateway = {
+    const calls: Array<Parameters<ImportModelGateway["chat"]>[0]> = [];
+    const gateway: ImportModelGateway = {
       chat: async (input) => {
         calls.push(input);
         return {
@@ -696,7 +765,7 @@ describe("LexiconImportService.preview", () => {
   });
 
   it("marks a group duplicate when a child collides with an active word", async () => {
-    const gateway: LexiconExtractionGateway = {
+    const gateway: ImportModelGateway = {
       chat: async () => ({
         content: JSON.stringify([{ word: "税", child_words: ["Tax"] }]),
       }),
@@ -713,7 +782,7 @@ describe("LexiconImportService.preview", () => {
   });
 
   it("marks a later group duplicate when it shares a child with an earlier ready group", async () => {
-    const gateway: LexiconExtractionGateway = {
+    const gateway: ImportModelGateway = {
       chat: async () => ({
         content: JSON.stringify([
           { word: "税", child_words: ["levy"] },
@@ -734,7 +803,7 @@ describe("LexiconImportService.preview", () => {
   });
 
   it("dedupes case-insensitive children within a group and does not reserve words from duplicate groups", async () => {
-    const gateway: LexiconExtractionGateway = {
+    const gateway: ImportModelGateway = {
       chat: async () => ({
         content: JSON.stringify([
           { word: "税", child_words: ["tax", "Tax"] },
@@ -750,7 +819,7 @@ describe("LexiconImportService.preview", () => {
       { word: "费", child_words: ["rate"], status: "ready" },
     ]);
 
-    const collidingGateway: LexiconExtractionGateway = {
+    const collidingGateway: ImportModelGateway = {
       chat: async () => ({
         content: JSON.stringify([
           { word: "税", child_words: ["levy"] },
@@ -768,7 +837,7 @@ describe("LexiconImportService.preview", () => {
   });
 
   it("rejects an empty extraction result", async () => {
-    const gateway: LexiconExtractionGateway = {
+    const gateway: ImportModelGateway = {
       chat: async () => ({ content: "```json\n[]\n```" }),
     };
     const service = importService(gateway);
@@ -782,7 +851,7 @@ describe("LexiconImportService.preview", () => {
 
   it("propagates model gateway errors unchanged", async () => {
     const error = new AppError("model_not_configured", 503, "model_not_configured");
-    const gateway: LexiconExtractionGateway = {
+    const gateway: ImportModelGateway = {
       chat: async () => {
         throw error;
       },

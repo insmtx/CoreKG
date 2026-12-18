@@ -435,6 +435,37 @@ describe('LexiconPage', () => {
     expect(buttonByText(container, '删除')).toBeUndefined()
   })
 
+  it('closes the smart import modal when retrieval.lexicon becomes disabled', async () => {
+    stubFetch([
+      pluginRoute,
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/lexicon/synonyms?'),
+        body: { items: [synonym], total: 1 },
+      },
+    ])
+    const container = await render()
+    await click(buttonByText(container, '智能录入')!)
+    expect(document.body.querySelector('.ant-modal-content')).not.toBeNull()
+
+    await act(() => {
+      const entries = useNamespacePluginsStore.getState().entries
+      const entry = entries.ns1!
+      useNamespacePluginsStore.setState({
+        entries: {
+          ...entries,
+          ns1: {
+            ...entry,
+            items: entry.items.map((item) => ({ ...item, enabled: false })),
+          },
+        },
+      })
+    })
+    await flush()
+
+    expect(document.body.querySelector('.ant-modal-content')).toBeNull()
+  })
+
   it('shows the import button on both tabs when the plugin is enabled', async () => {
     stubFetch([
       pluginRoute,

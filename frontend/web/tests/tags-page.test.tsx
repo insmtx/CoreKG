@@ -611,4 +611,35 @@ describe('TagsPage', () => {
     expect(buttonByText(container, '编辑')).toBeUndefined()
     expect(buttonByText(container, '删除')).toBeUndefined()
   })
+
+  it('closes the smart import modal when document.tags becomes disabled', async () => {
+    stubFetch([
+      pluginRoute,
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/tag-groups?'),
+        body: { items: [], total: 0 },
+      },
+    ])
+    const container = await render()
+    await click(buttonByText(container, '智能录入')!)
+    expect(document.body.querySelector('.ant-modal-content')).not.toBeNull()
+
+    await act(() => {
+      const entries = useNamespacePluginsStore.getState().entries
+      const entry = entries.ns1!
+      useNamespacePluginsStore.setState({
+        entries: {
+          ...entries,
+          ns1: {
+            ...entry,
+            items: entry.items.map((item) => ({ ...item, enabled: false })),
+          },
+        },
+      })
+    })
+    await flush()
+
+    expect(document.body.querySelector('.ant-modal-content')).toBeNull()
+  })
 })

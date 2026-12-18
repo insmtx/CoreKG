@@ -1,4 +1,4 @@
-import { AppError } from "@corekg/framework";
+import { AppError, type ImportModelGateway } from "@corekg/framework";
 import type {
   LexiconImportPreviewItem,
   LexiconImportPreviewResponse,
@@ -25,21 +25,11 @@ const TERM_SYSTEM_PROMPT =
   "术语 1-64 字，说明必填且 1-255 字。" +
   "没有可抽取内容时输出 []。";
 
-export interface LexiconExtractionGateway {
-  chat(input: {
-    orgId: number;
-    scene: "qa";
-    messages: Array<{ role: "system" | "user"; content: string }>;
-    temperature?: number;
-    maxTokens?: number;
-  }): Promise<{ content: string }>;
-}
-
 export class LexiconImportService {
   constructor(
     private readonly deps: {
       lexicon: LexiconService;
-      gateway: LexiconExtractionGateway;
+      gateway: ImportModelGateway;
     },
   ) {}
 

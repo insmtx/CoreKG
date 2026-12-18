@@ -651,4 +651,35 @@ describe('QaPage', () => {
     expect(row.querySelector('[role="switch"]')).toBeNull()
     expect(row.textContent).toContain('已启用')
   })
+
+  it('closes the smart import modal when document.qa becomes disabled', async () => {
+    stubFetch([
+      pluginRoute(),
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/qa-pairs?'),
+        body: listBody([pair()]),
+      },
+    ])
+    const container = await render()
+    await click(buttonByText(container, '智能录入')!)
+    expect(document.body.querySelector('.ant-modal-content')).not.toBeNull()
+
+    await act(() => {
+      const entries = useNamespacePluginsStore.getState().entries
+      const entry = entries.ns1!
+      useNamespacePluginsStore.setState({
+        entries: {
+          ...entries,
+          ns1: {
+            ...entry,
+            items: entry.items.map((item) => ({ ...item, enabled: false })),
+          },
+        },
+      })
+    })
+    await flush()
+
+    expect(document.body.querySelector('.ant-modal-content')).toBeNull()
+  })
 })

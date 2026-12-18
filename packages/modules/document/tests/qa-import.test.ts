@@ -207,7 +207,12 @@ interface RouteCaptured {
   readFileCalls: number;
 }
 
-function routeApp(options: { gate?: NamespacePluginGate } = {}) {
+function routeApp(
+  options: {
+    gate?: NamespacePluginGate;
+    authorizer?: { require: () => Promise<void> };
+  } = {},
+) {
   const captured: RouteCaptured = { previewCalls: 0, readFileCalls: 0 };
   const app = createServer({
     service: "qa-import-route-test",
@@ -237,7 +242,7 @@ function routeApp(options: { gate?: NamespacePluginGate } = {}) {
     },
     authenticator,
     spaces,
-    authorizer: allowAuthorizer,
+    authorizer: options.authorizer ?? allowAuthorizer,
     ...(options.gate === undefined ? {} : { gate: options.gate }),
   });
   return { app, captured };
@@ -352,6 +357,38 @@ describe("qa import routes", () => {
       code: "plugin_disabled",
       message: "plugin_disabled:document.qa",
     });
+    expect(captured.readFileCalls).toBe(0);
+    expect(captured.previewCalls).toBe(0);
+    await app.close();
+  });
+
+  it("rejects previews without write permission before reading files or calling the importer", async () => {
+    const denyAuthorizer = {
+      require: async () => {
+        throw new AppError("forbidden", 403, "denied");
+      },
+    };
+    const { app, captured } = routeApp({ authorizer: denyAuthorizer });
+    const text = await app.inject({
+      method: "POST",
+      url: "/v3/qa-pairs/import/preview",
+      headers: { authorization: "Bearer good" },
+      payload: { namespace_id: "ns1", text: "How to reset?" },
+    });
+    expect(text.statusCode).toBe(403);
+    expect(captured.previewCalls).toBe(0);
+
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "qa.txt", body: "How to reset?" },
+    );
+    const multipart = await app.inject({
+      method: "POST",
+      url: "/v3/qa-pairs/import/preview",
+      headers: { authorization: "Bearer good", ...form.headers },
+      payload: form.payload,
+    });
+    expect(multipart.statusCode).toBe(403);
     expect(captured.readFileCalls).toBe(0);
     expect(captured.previewCalls).toBe(0);
     await app.close();

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AppError } from "@corekg/framework";
-import {
-  LexiconImportService,
-  type LexiconExtractionGateway,
-} from "../src/application/lexicon-import-service.js";
+import { AppError, type ImportModelGateway } from "@corekg/framework";
+import { LexiconImportService } from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
 import {
   parseSynonymExtraction,
@@ -210,7 +207,7 @@ describe("lexicon import service helpers", () => {
 
 describe("LexiconImportService.previewTerms", () => {
   const importService = (
-    gateway: LexiconExtractionGateway,
+    gateway: ImportModelGateway,
     active: string[] = [],
   ): LexiconImportService => {
     const base = new LexiconService({} as unknown as LexiconRepository);
@@ -225,8 +222,8 @@ describe("LexiconImportService.previewTerms", () => {
   };
 
   it("parses markdown JSON and marks ready, duplicate and invalid terms", async () => {
-    const calls: Array<Parameters<LexiconExtractionGateway["chat"]>[0]> = [];
-    const gateway: LexiconExtractionGateway = {
+    const calls: Array<Parameters<ImportModelGateway["chat"]>[0]> = [];
+    const gateway: ImportModelGateway = {
       chat: async (input) => {
         calls.push(input);
         return {
@@ -282,7 +279,7 @@ describe("LexiconImportService.previewTerms", () => {
   });
 
   it("rejects an empty extraction result", async () => {
-    const gateway: LexiconExtractionGateway = {
+    const gateway: ImportModelGateway = {
       chat: async () => ({ content: "```json\n[]\n```" }),
     };
     const service = importService(gateway);

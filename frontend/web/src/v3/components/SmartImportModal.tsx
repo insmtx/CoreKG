@@ -116,17 +116,24 @@ export function SmartImportModal<
     if (items.length === 0) return
     setImporting(true)
     setError(null)
+    let res: R
     try {
-      const res = await bulkCreate(items)
-      message.success(successMessage(res.created))
-      await onImported(res)
-      onClose()
+      res = await bulkCreate(items)
     } catch (caught) {
       setError(
         t('v3.namespace.pages.smartImport.saveFailed', { reason: reasonOf(caught, '') }),
       )
-    } finally {
       setImporting(false)
+      return
+    }
+    setImporting(false)
+    message.success(successMessage(res.created))
+    try {
+      await onImported(res)
+    } catch {
+      // parent refresh errors do not undo a completed import
+    } finally {
+      onClose()
     }
   }
 

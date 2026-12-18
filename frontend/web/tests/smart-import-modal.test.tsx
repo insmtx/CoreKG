@@ -236,6 +236,29 @@ describe('SmartImportModal', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('closes without showing save failure when onImported rejects after a successful save', async () => {
+    const bulkCreate = vi.fn(async () => ({ created: 1 }))
+    const onImported = vi.fn(async () => {
+      throw new Error('刷新失败')
+    })
+    const onClose = vi.fn()
+    await renderModal({
+      previewText: vi.fn(async () => ({ items: [{ name: 'a', status: 'ready' as const }] })),
+      bulkCreate,
+      onImported,
+      onClose,
+    })
+
+    await setTextArea(modal(), 'a')
+    await click(buttonByText(modal(), '识别')!)
+    await click(buttonByText(modal(), '导入 1 条')!)
+
+    expect(bulkCreate).toHaveBeenCalledWith([{ name: 'a', status: 'ready' }])
+    expect(document.body.textContent).toContain('已导入 1 条')
+    expect(modal().textContent).not.toContain('导入失败')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('extracts uploaded files through previewFile', async () => {
     const previewFile = vi.fn(async () => ({
       items: [{ name: 'from-file', status: 'ready' as const }],

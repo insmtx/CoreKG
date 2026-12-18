@@ -641,7 +641,7 @@ export function QaPage(): ReactNode {
         </Modal>
       )}
 
-      {smartImportOpen && (
+      {canWrite && smartImportOpen && (
         <QaImportSmartModal
           namespaceId={id}
           onClose={() => setSmartImportOpen(false)}
@@ -649,7 +649,7 @@ export function QaPage(): ReactNode {
         />
       )}
 
-      {importOpen && (
+      {canWrite && importOpen && (
         <Modal
           open
           title={t('v3.namespace.pages.qa.importTitle')}

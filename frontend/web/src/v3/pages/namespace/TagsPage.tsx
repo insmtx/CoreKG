@@ -494,7 +494,7 @@ export function TagsPage(): ReactNode {
         </Modal>
       )}
 
-      {importOpen && (
+      {!readOnly && importOpen && (
         <TagsImportModal
           namespaceId={id}
           onClose={() => setImportOpen(false)}

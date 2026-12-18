@@ -466,7 +466,7 @@ export function LexiconPage(): ReactNode {
         </Modal>
       )}
 
-      {importOpen && (
+      {!readOnly && importOpen && (
         <LexiconImportModal
           kind={kind}
           namespaceId={id}
