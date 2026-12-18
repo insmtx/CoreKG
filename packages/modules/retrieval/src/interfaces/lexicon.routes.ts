@@ -40,7 +40,7 @@ export interface LexiconAuthorizerLike {
 export interface LexiconRouteDeps {
   service: LexiconService;
   importer: LexiconImportService;
-  readFile?: (fileName: string, body: Buffer) => Promise<string>;
+  readFile: (fileName: string, body: Buffer) => Promise<string>;
   authenticator: RetrievalAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: LexiconAuthorizerLike;
@@ -324,9 +324,6 @@ export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): v
       );
       await authorize(principal, "write", namespace.id);
       await requireLexiconEnabled(namespace.id);
-      if (deps.readFile === undefined) {
-        throw new AppError("internal_error", 500, "lexicon_import_reader_unavailable");
-      }
       const text = await deps.readFile(file.name, file.body);
       return deps.importer.preview({
         orgId: principal.orgId,

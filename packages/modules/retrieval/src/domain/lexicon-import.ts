@@ -13,7 +13,7 @@ function invalid(): never {
 
 function stripCodeFence(content: string): string {
   const trimmed = content.trim();
-  const match = /^```[a-zA-Z0-9_-]*\s*([\s\S]*?)\s*```$/.exec(trimmed);
+  const match = /```[a-zA-Z0-9_-]*\s*([\s\S]*?)\s*```/.exec(trimmed);
   return match?.[1] ?? trimmed;
 }
 

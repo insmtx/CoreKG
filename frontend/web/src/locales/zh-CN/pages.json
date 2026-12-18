@@ -1143,7 +1143,13 @@
           "imported": "已导入 {{count}} 条",
           "importFailed": "识别失败：{{reason}}",
           "importSaveFailed": "导入失败：{{reason}}",
-          "importEmpty": "没有可导入的词条"
+          "importEmpty": "没有可导入的词条",
+          "importUpload": "上传文件",
+          "columnStatus": "状态",
+          "importReasonWordInvalid": "词语不合法",
+          "importReasonChildEqualsParent": "同义词不能与主词相同",
+          "importReasonChildrenTooMany": "同义词数量超过上限",
+          "importReasonWordExists": "词语已存在"
         },
         "excel": {
           "title": "Excel 表格",

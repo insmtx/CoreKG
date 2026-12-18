@@ -85,7 +85,7 @@ export function previewLexiconImportFile(
 }
 
 export function bulkCreateLexicon(
-  kind: LexiconKind,
+  kind: 'synonyms',
   input: LexiconBulkCreateRequest,
 ): Promise<LexiconBulkCreateResponse> {
   return rest('POST', `${pathOf(kind)}/bulk`, input)

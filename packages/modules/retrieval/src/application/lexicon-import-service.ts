@@ -66,9 +66,15 @@ export class LexiconImportService {
           word: draft.word,
           childWords,
         });
-        const key = normalized.word.toLowerCase();
-        const duplicate = active.has(key) || seen.has(key);
-        seen.add(key);
+        const keys = [normalized.word, ...normalized.children].map((word) =>
+          word.toLowerCase(),
+        );
+        const duplicate = keys.some((key) => active.has(key) || seen.has(key));
+        if (!duplicate) {
+          for (const key of keys) {
+            seen.add(key);
+          }
+        }
         return {
           word: normalized.word,
           child_words: normalized.children,

@@ -554,7 +554,13 @@
           "imported": "Imported {{count}}",
           "importFailed": "Failed to extract: {{reason}}",
           "importSaveFailed": "Failed to import: {{reason}}",
-          "importEmpty": "No entries to import"
+          "importEmpty": "No entries to import",
+          "importUpload": "Upload file",
+          "columnStatus": "Status",
+          "importReasonWordInvalid": "Invalid word",
+          "importReasonChildEqualsParent": "Synonym cannot equal the word",
+          "importReasonChildrenTooMany": "Too many synonyms",
+          "importReasonWordExists": "Word already exists"
         },
         "excel": {
           "title": "Excel sheets",

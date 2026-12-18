@@ -463,8 +463,8 @@ describe('LexiconPage', () => {
     const previewBody = {
       items: [
         { word: '税', child_words: ['tax', 'tariff'], status: 'ready' },
-        { word: '费', child_words: ['fee'], status: 'duplicate', reason: '词语已存在' },
-        { word: '', child_words: [], status: 'invalid', reason: '词语不能为空' },
+        { word: '费', child_words: ['fee'], status: 'duplicate', reason: 'lexicon_word_exists' },
+        { word: '', child_words: [], status: 'invalid', reason: 'lexicon_word_invalid' },
       ],
       total: 3,
     }
@@ -490,6 +490,7 @@ describe('LexiconPage', () => {
     await click(buttonByText(container, '批量导入')!)
     const modal = () => document.body.querySelector('.ant-modal-content')!
     expect(modal().textContent).toContain('批量导入同义词')
+    expect(buttonByText(modal(), '上传文件')).not.toBeUndefined()
     await setTextArea(modal(), '税: tax, tariff')
     await click(buttonByText(modal(), '识别')!)
 
@@ -499,6 +500,8 @@ describe('LexiconPage', () => {
     )
     expect(modal().textContent).toContain('已存在')
     expect(modal().textContent).toContain('无效')
+    expect(modal().textContent).toContain('词语已存在')
+    expect(modal().textContent).toContain('词语不合法')
 
     await click(buttonByText(modal(), '导入 1 条')!)
     const bulk = calls.find((call) => call.url === '/v3/lexicon/synonyms/bulk')
@@ -515,6 +518,44 @@ describe('LexiconPage', () => {
           call.init.method === 'GET' && call.url.startsWith('/v3/lexicon/synonyms?'),
       ).length,
     ).toBeGreaterThanOrEqual(2)
+  })
+
+  it('clears the previous preview and hides confirm when re-extraction fails', async () => {
+    stubFetch([
+      pluginRoute,
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/lexicon/synonyms?'),
+        body: { items: [], total: 0 },
+      },
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/lexicon/synonyms/import/preview',
+        body: {
+          items: [{ word: '税', child_words: ['tax'], status: 'ready' }],
+          total: 1,
+        },
+      },
+    ])
+    const container = await render()
+    await click(buttonByText(container, '批量导入')!)
+    const modal = () => document.body.querySelector('.ant-modal-content')!
+    await setTextArea(modal(), '税: tax')
+    await click(buttonByText(modal(), '识别')!)
+    expect(buttonByText(modal(), '导入 1 条')).not.toBeUndefined()
+
+    stubFetch([
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/lexicon/synonyms/import/preview',
+        status: 400,
+        body: { message: '识别服务不可用' },
+      },
+    ])
+    await click(buttonByText(modal(), '识别')!)
+    expect(modal().textContent).toContain('识别失败：识别服务不可用')
+    expect(buttonByText(modal(), '导入 1 条')).toBeUndefined()
+    expect(modal().textContent).not.toContain('识别结果')
   })
 
   it('keeps the import modal open and shows the error when preview fails', async () => {

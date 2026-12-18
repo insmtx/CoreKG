@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Alert, App, Button, Form, Input, Modal, Space, Table, Tag, Typography, Upload } from 'antd'
 import type { TableProps } from 'antd'
 import type { LexiconImportPreviewItem } from '@corekg/contracts'
@@ -37,6 +37,7 @@ export function LexiconImportModal(props: {
   const [extracting, setExtracting] = useState(false)
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const requestId = useRef(0)
 
   const applyPreview = (items: LexiconImportPreviewItem[]) => {
     const nextRows = items.map((item, index) => ({ ...item, key: index }))
@@ -45,33 +46,45 @@ export function LexiconImportModal(props: {
     setSelectedKeys(nextRows.filter((row) => row.status === 'ready').map((row) => row.key))
   }
 
-  const extractText = async () => {
+  const startExtraction = (): number => {
+    const id = requestId.current + 1
+    requestId.current = id
     setExtracting(true)
     setError(null)
+    setRows([])
+    setHasPreview(false)
+    setSelectedKeys([])
+    return id
+  }
+
+  const failExtraction = (id: number, caught: unknown) => {
+    if (id !== requestId.current) return
+    setError(
+      t('v3.namespace.pages.lexicon.importFailed', { reason: reasonOf(caught, '') }),
+    )
+  }
+
+  const extractText = async () => {
+    const id = startExtraction()
     try {
       const res = await previewLexiconImport({ namespace_id: namespaceId, text })
-      applyPreview(res.items)
+      if (id === requestId.current) applyPreview(res.items)
     } catch (caught) {
-      setError(
-        t('v3.namespace.pages.lexicon.importFailed', { reason: reasonOf(caught, '') }),
-      )
+      failExtraction(id, caught)
     } finally {
-      setExtracting(false)
+      if (id === requestId.current) setExtracting(false)
     }
   }
 
   const extractFile = async (file: File) => {
-    setExtracting(true)
-    setError(null)
+    const id = startExtraction()
     try {
       const res = await previewLexiconImportFile(namespaceId, file)
-      applyPreview(res.items)
+      if (id === requestId.current) applyPreview(res.items)
     } catch (caught) {
-      setError(
-        t('v3.namespace.pages.lexicon.importFailed', { reason: reasonOf(caught, '') }),
-      )
+      failExtraction(id, caught)
     } finally {
-      setExtracting(false)
+      if (id === requestId.current) setExtracting(false)
     }
   }
 
@@ -102,6 +115,21 @@ export function LexiconImportModal(props: {
     invalid: t('v3.namespace.pages.lexicon.importStatusInvalid'),
   }
 
+  const reasonText = (reason: string): string => {
+    switch (reason) {
+      case 'lexicon_word_invalid':
+        return t('v3.namespace.pages.lexicon.importReasonWordInvalid')
+      case 'lexicon_child_equals_parent':
+        return t('v3.namespace.pages.lexicon.importReasonChildEqualsParent')
+      case 'lexicon_children_too_many':
+        return t('v3.namespace.pages.lexicon.importReasonChildrenTooMany')
+      case 'lexicon_word_exists':
+        return t('v3.namespace.pages.lexicon.importReasonWordExists')
+      default:
+        return reason
+    }
+  }
+
   const columns: TableProps<PreviewRow>['columns'] = [
     { title: t('v3.namespace.pages.lexicon.columnWord'), dataIndex: 'word', key: 'word' },
     {
@@ -110,12 +138,13 @@ export function LexiconImportModal(props: {
       render: (_: unknown, row: PreviewRow) => row.child_words.join('、'),
     },
     {
+      title: t('v3.namespace.pages.lexicon.columnStatus'),
       key: 'status',
       render: (_: unknown, row: PreviewRow) => (
         <Space size={space.xs}>
           <Tag color={statusColor[row.status]}>{statusText[row.status]}</Tag>
           {row.reason !== undefined && (
-            <Typography.Text type="secondary">{row.reason}</Typography.Text>
+            <Typography.Text type="secondary">{reasonText(row.reason)}</Typography.Text>
           )}
         </Space>
       ),
@@ -168,7 +197,12 @@ export function LexiconImportModal(props: {
         </Form.Item>
         <Form.Item>
           <Space>
-            <Button type="primary" loading={extracting} onClick={() => void extractText()}>
+            <Button
+              type="primary"
+              loading={extracting}
+              disabled={extracting}
+              onClick={() => void extractText()}
+            >
               {extracting
                 ? t('v3.namespace.pages.lexicon.importExtracting')
                 : t('v3.namespace.pages.lexicon.importExtract')}
@@ -177,12 +211,15 @@ export function LexiconImportModal(props: {
               accept=".txt,.csv,.xlsx"
               maxCount={1}
               showUploadList={false}
+              disabled={extracting}
               beforeUpload={(file) => {
                 void extractFile(file)
                 return false
               }}
             >
-              <Button>{t('v3.namespace.pages.lexicon.importButton')}</Button>
+              <Button disabled={extracting}>
+                {t('v3.namespace.pages.lexicon.importUpload')}
+              </Button>
             </Upload>
           </Space>
         </Form.Item>

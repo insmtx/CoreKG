@@ -554,7 +554,13 @@
           "imported": "Imported {{count}}",
           "importFailed": "Failed to extract: {{reason}}",
           "importSaveFailed": "Failed to import: {{reason}}",
-          "importEmpty": "No entries to import"
+          "importEmpty": "No entries to import",
+          "importUpload": "上傳檔案",
+          "columnStatus": "狀態",
+          "importReasonWordInvalid": "詞語不合法",
+          "importReasonChildEqualsParent": "同義詞不能與主詞相同",
+          "importReasonChildrenTooMany": "同義詞數量超過上限",
+          "importReasonWordExists": "詞語已存在"
         },
         "excel": {
           "title": "Excel sheets",

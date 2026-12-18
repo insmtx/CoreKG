@@ -14,6 +14,7 @@ import {
 } from "@corekg/framework";
 import { LexiconImportService } from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
+import { readLexiconImportText } from "../src/infrastructure/lexicon-file-reader.js";
 import { PostgresLexiconRepository } from "../src/infrastructure/postgres-lexicon.repository.js";
 import { registerLexiconRoutes } from "../src/interfaces/lexicon.routes.js";
 import type { RetrievalPrincipal } from "../src/interfaces/retrieval.routes.js";
@@ -107,6 +108,7 @@ describe.skipIf(!url)("lexicon route gating", () => {
           return { items: [], total: 0 };
         },
       } as unknown as LexiconImportService,
+      readFile: readLexiconImportText,
       gate: lexiconGate,
       authenticator: {
         authenticate: async (request) => {

@@ -343,6 +343,53 @@ describe("lexicon routes", () => {
     await app.close();
   });
 
+  it("rejects unauthenticated multipart uploads", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "words.csv", body: "word,child\n知识库,文档库\n" },
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/import/preview",
+      headers: form.headers,
+      payload: form.payload,
+    });
+    expect(response.statusCode).toBe(401);
+    expect(captured.previewCalls ?? 0).toBe(0);
+    await app.close();
+  });
+
+  it("blocks multipart uploads when the plugin is disabled", async () => {
+    const captured: Captured = {};
+    const disabledGate: NamespacePluginGate = {
+      isEnabled: async () => false,
+      isAnyEnabled: async () => false,
+      requireEnabled: async (_namespaceId, key) => {
+        throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+      },
+    };
+    const app = appWith(captured, { gate: disabledGate });
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "words.csv", body: "word,child\n知识库,文档库\n" },
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/synonyms/import/preview",
+      headers: { authorization: "Bearer good", ...form.headers },
+      payload: form.payload,
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:retrieval.lexicon",
+    });
+    expect(captured.previewCalls ?? 0).toBe(0);
+    await app.close();
+  });
+
   it("blocks preview and bulk writes when the plugin is disabled", async () => {
     const captured: Captured = {};
     const disabledGate: NamespacePluginGate = {
@@ -460,6 +507,78 @@ describe("LexiconImportService.preview", () => {
       temperature: 0,
       maxTokens: 4000,
     });
+  });
+
+  it("marks a group duplicate when a child collides with an active word", async () => {
+    const gateway: LexiconExtractionGateway = {
+      chat: async () => ({
+        content: JSON.stringify([{ word: "税", child_words: ["Tax"] }]),
+      }),
+    };
+    const service = importService(gateway, ["tax"]);
+    const result = await service.preview({
+      orgId: 7,
+      namespaceId: 3,
+      text: "税 Tax",
+    });
+    expect(result.items).toEqual([
+      { word: "税", child_words: ["Tax"], status: "duplicate" },
+    ]);
+  });
+
+  it("marks a later group duplicate when it shares a child with an earlier ready group", async () => {
+    const gateway: LexiconExtractionGateway = {
+      chat: async () => ({
+        content: JSON.stringify([
+          { word: "税", child_words: ["levy"] },
+          { word: "费", child_words: ["Levy"] },
+        ]),
+      }),
+    };
+    const service = importService(gateway);
+    const result = await service.preview({
+      orgId: 7,
+      namespaceId: 3,
+      text: "税 费",
+    });
+    expect(result.items).toEqual([
+      { word: "税", child_words: ["levy"], status: "ready" },
+      { word: "费", child_words: ["Levy"], status: "duplicate" },
+    ]);
+  });
+
+  it("dedupes case-insensitive children within a group and does not reserve words from duplicate groups", async () => {
+    const gateway: LexiconExtractionGateway = {
+      chat: async () => ({
+        content: JSON.stringify([
+          { word: "税", child_words: ["tax", "Tax"] },
+          { word: "费", child_words: ["rate"] },
+        ]),
+      }),
+    };
+    const service = importService(gateway);
+    expect(
+      (await service.preview({ orgId: 7, namespaceId: 3, text: "税 费" })).items,
+    ).toEqual([
+      { word: "税", child_words: ["tax"], status: "ready" },
+      { word: "费", child_words: ["rate"], status: "ready" },
+    ]);
+
+    const collidingGateway: LexiconExtractionGateway = {
+      chat: async () => ({
+        content: JSON.stringify([
+          { word: "税", child_words: ["levy"] },
+          { word: "费", child_words: ["levy"] },
+        ]),
+      }),
+    };
+    const colliding = importService(collidingGateway, ["税"]);
+    expect(
+      (await colliding.preview({ orgId: 7, namespaceId: 3, text: "税 费" })).items,
+    ).toEqual([
+      { word: "税", child_words: ["levy"], status: "duplicate" },
+      { word: "费", child_words: ["levy"], status: "ready" },
+    ]);
   });
 
   it("rejects an empty extraction result", async () => {

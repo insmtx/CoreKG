@@ -21,6 +21,19 @@ describe("parseSynonymExtraction", () => {
     ).toEqual([{ word: "税", childWords: ["tax"] }]);
   });
 
+  it("parses the first fenced block surrounded by prose", () => {
+    expect(
+      parseSynonymExtraction(
+        '结果如下：\n```json\n[{"word":"税","child_words":["tax"]}]\n```\n以上。',
+      ),
+    ).toEqual([{ word: "税", childWords: ["tax"] }]);
+    expect(
+      errorOf(() =>
+        parseSynonymExtraction('说明\n```json\n{"word":"税"}\n```\n结束'),
+      ),
+    ).toMatchObject({ message: "lexicon_import_extract_invalid" });
+  });
+
   it("treats empty or missing child_words as an empty list", () => {
     expect(
       parseSynonymExtraction('[{"word":"税","child_words":[]},{"word":"费"}]'),
@@ -89,7 +102,13 @@ describe("lexicon import service helpers", () => {
       message: "lexicon_word_invalid",
     });
     expect(
+      service.normalizeDraft({ word: "税", childWords: ["tax", "Tax"] }),
+    ).toEqual({ word: "税", children: ["tax"] });
+    expect(
       errorOf(() => service.normalizeDraft({ word: "税", childWords: ["税"] })),
+    ).toMatchObject({ message: "lexicon_child_equals_parent" });
+    expect(
+      errorOf(() => service.normalizeDraft({ word: "Tax", childWords: ["tax"] })),
     ).toMatchObject({ message: "lexicon_child_equals_parent" });
     expect(
       errorOf(() =>

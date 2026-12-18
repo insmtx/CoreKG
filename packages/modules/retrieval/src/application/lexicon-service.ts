@@ -27,10 +27,11 @@ function normalizeChildren(raw: unknown, parent: string): string[] {
   const words: string[] = [];
   for (const item of listed) {
     const word = normalizeWord(item);
-    if (word === parent) {
+    const lower = word.toLowerCase();
+    if (lower === parent.toLowerCase()) {
       throw invalid("lexicon_child_equals_parent");
     }
-    if (!words.includes(word)) {
+    if (!words.some((existing) => existing.toLowerCase() === lower)) {
       words.push(word);
     }
   }
