@@ -523,6 +523,113 @@ describe('QaPage', () => {
     expect(document.body.querySelector('.ant-modal-content')).toBeNull()
   })
 
+  it('smart imports pairs from text, confirms only ready items and refreshes', async () => {
+    const calls = stubFetch([
+      pluginRoute(),
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/qa-pairs?'),
+        body: listBody([pair()]),
+      },
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/qa-pairs/import/preview',
+        body: {
+          items: [
+            { question: '智能问题一', answer: '答案一', status: 'ready' },
+            { question: '重复问题', answer: '答案二', status: 'duplicate' },
+            {
+              question: '',
+              answer: '答案三',
+              status: 'invalid',
+              reason: 'question_required',
+            },
+            {
+              question: '问题很长',
+              answer: '答案四',
+              status: 'invalid',
+              reason: 'question_too_long',
+            },
+            {
+              question: '问题五',
+              answer: '',
+              status: 'invalid',
+              reason: 'answer_required',
+            },
+            {
+              question: '问题六',
+              answer: '答案很长',
+              status: 'invalid',
+              reason: 'answer_too_long',
+            },
+          ],
+          total: 6,
+        },
+      },
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/qa-pairs/bulk',
+        body: { created: 1 },
+      },
+    ])
+    const container = await render()
+    await click(buttonByText(container, '智能录入')!)
+    const modal = () => document.body.querySelector('.ant-modal-content')!
+    expect(modal().textContent).toContain('智能录入问答对')
+    await setInput(
+      modal().querySelector<HTMLTextAreaElement>('textarea')!,
+      '智能问题一：答案一',
+    )
+    await click(buttonByText(modal(), '识别')!)
+    const preview = calls.find((call) => call.url === '/v3/qa-pairs/import/preview')
+    expect(JSON.parse(String(preview?.init.body))).toEqual({
+      namespace_id: 'ns1',
+      text: '智能问题一：答案一',
+    })
+    expect(modal().textContent).toContain('问题')
+    expect(modal().textContent).toContain('答案')
+    expect(modal().textContent).toContain('问题不能为空')
+    expect(modal().textContent).toContain('问题长度不能超过 4000 个字符')
+    expect(modal().textContent).toContain('答案不能为空')
+    expect(modal().textContent).toContain('答案长度不能超过 200000 个字符')
+    const boxes = Array.from(
+      modal().querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]'),
+    )
+    expect(boxes).toHaveLength(6)
+    expect(boxes.map((box) => box.checked)).toEqual([true, false, false, false, false, false])
+    expect(boxes.map((box) => box.disabled)).toEqual([false, true, true, true, true, true])
+    expect(buttonByText(modal(), '导入 1 条')).toBeDefined()
+    await click(buttonByText(modal(), '导入 1 条')!)
+    const bulk = calls.find((call) => call.url === '/v3/qa-pairs/bulk')
+    expect(JSON.parse(String(bulk?.init.body))).toEqual({
+      namespace_id: 'ns1',
+      items: [{ question: '智能问题一', answer: '答案一' }],
+    })
+    expect(calls.filter((call) => call.url.startsWith('/v3/qa-pairs?')).length).toBeGreaterThanOrEqual(2)
+    expect(document.body.querySelector('.ant-modal-content')).toBeNull()
+    expect(document.body.textContent).toContain('已导入 1 条问答对')
+  })
+
+  it('offers smart import from the empty state and opens it', async () => {
+    stubFetch([
+      pluginRoute(),
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/qa-pairs?'),
+        body: listBody([]),
+      },
+    ])
+    const container = await render()
+    expect(container.textContent).toContain('还没有问答对')
+    expect(buttonByText(container, '新建问答对')).toBeDefined()
+    const smart = buttonByText(container, '智能录入')
+    expect(smart).toBeDefined()
+    await click(smart!)
+    const modal = document.body.querySelector('.ant-modal-content')
+    expect(modal?.textContent).toContain('智能录入问答对')
+    expect(buttonByText(modal!, '识别')).toBeDefined()
+  })
+
   it('keeps list readable but hides all write actions when document.qa is disabled', async () => {
     stubFetch([
       pluginRoute(false),
@@ -537,6 +644,7 @@ describe('QaPage', () => {
     expect(container.textContent).toContain('如何退款？')
     expect(buttonByText(container, '新建问答对')).toBeUndefined()
     expect(buttonByText(container, '导入')).toBeUndefined()
+    expect(buttonByText(container, '智能录入')).toBeUndefined()
     const row = rowByText(container, '如何退款？')
     expect(buttonByText(row, '编辑')).toBeUndefined()
     expect(buttonByText(row, '删除')).toBeUndefined()

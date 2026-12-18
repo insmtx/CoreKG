@@ -27,6 +27,7 @@ import { PageState } from '../../components/PageState'
 import { color, radius, space } from '../../design/tokens'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
+import { QaImportSmartModal } from './QaImportSmartModal'
 import {
   bulkCreateQaPairs,
   createQaPair,
@@ -85,6 +86,7 @@ export function QaPage(): ReactNode {
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const [importOpen, setImportOpen] = useState(false)
+  const [smartImportOpen, setSmartImportOpen] = useState(false)
   const [importPreview, setImportPreview] = useState<QaPairImportResponse | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [importParsing, setImportParsing] = useState(false)
@@ -485,6 +487,9 @@ export function QaPage(): ReactNode {
           <div className="v3-page-actions">
             <Space>
               <Button onClick={openImport}>{t('v3.namespace.pages.qa.import')}</Button>
+              <Button onClick={() => setSmartImportOpen(true)}>
+                {t('v3.namespace.pages.qa.smartImportButton')}
+              </Button>
               <Button type="primary" onClick={openCreate}>
                 {t('v3.namespace.pages.qa.create')}
               </Button>
@@ -537,9 +542,14 @@ export function QaPage(): ReactNode {
           }
           action={
             canWrite ? (
-              <Button type="primary" onClick={openCreate}>
-                {t('v3.namespace.pages.qa.create')}
-              </Button>
+              <Space>
+                <Button onClick={() => setSmartImportOpen(true)}>
+                  {t('v3.namespace.pages.qa.smartImportButton')}
+                </Button>
+                <Button type="primary" onClick={openCreate}>
+                  {t('v3.namespace.pages.qa.create')}
+                </Button>
+              </Space>
             ) : undefined
           }
         />
@@ -629,6 +639,14 @@ export function QaPage(): ReactNode {
             </Form.Item>
           </Form>
         </Modal>
+      )}
+
+      {smartImportOpen && (
+        <QaImportSmartModal
+          namespaceId={id}
+          onClose={() => setSmartImportOpen(false)}
+          onImported={refresh}
+        />
       )}
 
       {importOpen && (

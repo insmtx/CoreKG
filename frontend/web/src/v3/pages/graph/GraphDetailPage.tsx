@@ -40,6 +40,7 @@ import { graphPath } from './paths'
 import { GraphCanvas } from './GraphCanvas'
 import { GraphInspector } from './GraphInspector'
 import { NodeExplorer } from './NodeExplorer'
+import { GraphImportSmartModal } from './GraphImportSmartModal'
 import { QuickImportModal } from './QuickImportModal'
 import { ReviewPanel } from './ReviewPanel'
 import { V3_GRAPH_TEMPLATES, type GraphTemplate } from './templates'
@@ -65,6 +66,7 @@ export function GraphDetailPage() {
   const [selectedRelationId, setSelectedRelationId] = useState<string | null>(null)
   const [extraRelation, setExtraRelation] = useState<GraphRelation | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  const [smartImportOpen, setSmartImportOpen] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [connectPair, setConnectPair] = useState<{ from: GraphNode; to: GraphNode } | null>(null)
@@ -231,6 +233,9 @@ export function GraphDetailPage() {
               <Button type="primary" onClick={() => setImportOpen(true)}>
                 {t('v3.namespace.pages.graph.detail.quickAdd')}
               </Button>
+              <Button onClick={() => setSmartImportOpen(true)}>
+                {t('v3.namespace.pages.graph.detail.smartImport')}
+              </Button>
               <Button onClick={() => setReviewOpen(true)}>
                 {t('v3.namespace.pages.graph.detail.documentExtract')}
               </Button>
@@ -323,6 +328,9 @@ export function GraphDetailPage() {
                         <Button type="primary" onClick={() => setImportOpen(true)}>
                           {t('v3.namespace.pages.graph.detail.bulkImport')}
                         </Button>
+                        <Button onClick={() => setSmartImportOpen(true)}>
+                          {t('v3.namespace.pages.graph.detail.smartImport')}
+                        </Button>
                         <Button onClick={() => setReviewOpen(true)}>
                           {t('v3.namespace.pages.graph.detail.uploadExtract')}
                         </Button>
@@ -369,6 +377,17 @@ export function GraphDetailPage() {
           onImported={async (newNodeIds) => {
             await refresh()
             highlight(newNodeIds)
+          }}
+        />
+      )}
+
+      {!disabled && smartImportOpen && (
+        <GraphImportSmartModal
+          graphId={graphId}
+          onClose={() => setSmartImportOpen(false)}
+          onImported={async (nodeIds) => {
+            await refresh()
+            highlight(nodeIds)
           }}
         />
       )}
