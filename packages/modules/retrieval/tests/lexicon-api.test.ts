@@ -1,14 +1,21 @@
 import multipart from "@fastify/multipart";
 import { describe, expect, it } from "vitest";
-import { AppError, createServer, type NamespacePluginGate } from "@corekg/framework";
+import {
+  AppError,
+  createServer,
+  readImportText,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import {
   LexiconImportService,
   type LexiconExtractionGateway,
 } from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
 import type { LexiconRepository } from "../src/application/ports.js";
-import { readLexiconImportText } from "../src/infrastructure/lexicon-file-reader.js";
 import { registerLexiconRoutes } from "../src/interfaces/lexicon.routes.js";
+
+const readLexiconImportText = (fileName: string, body: Buffer): Promise<string> =>
+  readImportText(fileName, body, { errorPrefix: "lexicon_import" });
 
 const group = {
   id: 1,
@@ -50,10 +57,15 @@ interface Captured {
   removed?: unknown;
   preview?: { orgId: number; namespaceId: number; text: string };
   previewCalls?: number;
+  previewTerms?: { orgId: number; namespaceId: number; text: string };
+  previewTermsCalls?: number;
   bulk?: BulkInput;
 }
 
-function appWith(captured: Captured = {}, options: { gate?: NamespacePluginGate } = {}) {
+function appWith(
+  captured: Captured = {},
+  options: { gate?: NamespacePluginGate; importer?: LexiconImportService } = {},
+) {
   const app = createServer({
     service: "lexicon-test",
     host: "127.0.0.1",
@@ -95,22 +107,42 @@ function appWith(captured: Captured = {}, options: { gate?: NamespacePluginGate 
         return 2;
       },
     } as unknown as LexiconService,
-    importer: {
-      preview: async (input: { orgId: number; namespaceId: number; text: string }) => {
-        captured.previewCalls = (captured.previewCalls ?? 0) + 1;
-        captured.preview = input;
-        return {
-          items: [
-            {
-              word: "知识库",
-              child_words: ["文档库"],
-              status: "ready" as const,
-            },
-          ],
-          total: 1,
-        };
-      },
-    } as unknown as LexiconImportService,
+    importer:
+      options.importer ??
+      ({
+        preview: async (input: { orgId: number; namespaceId: number; text: string }) => {
+          captured.previewCalls = (captured.previewCalls ?? 0) + 1;
+          captured.preview = input;
+          return {
+            items: [
+              {
+                word: "知识库",
+                child_words: ["文档库"],
+                status: "ready" as const,
+              },
+            ],
+            total: 1,
+          };
+        },
+        previewTerms: async (input: {
+          orgId: number;
+          namespaceId: number;
+          text: string;
+        }) => {
+          captured.previewTermsCalls = (captured.previewTermsCalls ?? 0) + 1;
+          captured.previewTerms = input;
+          return {
+            items: [
+              {
+                word: "RAG",
+                description: "检索增强生成",
+                status: "ready" as const,
+              },
+            ],
+            total: 1,
+          };
+        },
+      } as unknown as LexiconImportService),
     readFile: readLexiconImportText,
     authenticator: {
       authenticate: async (request) => {
@@ -172,6 +204,8 @@ function importService(
     lexicon: {
       normalizeDraft: (input: { word: unknown; childWords?: unknown }) =>
         base.normalizeDraft(input),
+      normalizeTerm: (input: { word: unknown; description: unknown }) =>
+        base.normalizeTerm(input),
       activeWords: async () => new Set(active),
     } as unknown as LexiconService,
     gateway,
@@ -458,6 +492,158 @@ describe("lexicon routes", () => {
       payload: { namespace_id: "ns1", items: [] },
     });
     expect(empty.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("previews pasted term text through the importer", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/import/preview",
+      headers: { authorization: "Bearer good" },
+      payload: { namespace_id: "ns1", text: "RAG 检索增强生成" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      items: [{ word: "RAG", description: "检索增强生成", status: "ready" }],
+      total: 1,
+    });
+    expect(captured.previewTerms).toEqual({
+      orgId: 7,
+      namespaceId: 3,
+      text: "RAG 检索增强生成",
+    });
+    await app.close();
+  });
+
+  it("previews multipart term uploads as tab-separated text", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "terms.csv", body: "word,description\nRAG,检索增强生成\n" },
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/import/preview",
+      headers: { authorization: "Bearer good", ...form.headers },
+      payload: form.payload,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(captured.previewTerms?.text).toContain("RAG\t检索增强生成");
+    await app.close();
+  });
+
+  it("rejects multipart term uploads over 1MB before invoking the importer", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "big.txt", body: "a".repeat(1024 * 1024 + 1) },
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/import/preview",
+      headers: { authorization: "Bearer good", ...form.headers },
+      payload: form.payload,
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ message: "lexicon_import_file_too_large" });
+    expect(captured.previewTermsCalls ?? 0).toBe(0);
+    await app.close();
+  });
+
+  it("creates terms in bulk with kind major and rejects missing descriptions", async () => {
+    const captured: Captured = {};
+    const app = appWith(captured);
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/bulk",
+      headers: { authorization: "Bearer good" },
+      payload: {
+        namespace_id: "ns1",
+        items: [
+          { word: "RAG", description: "检索增强生成" },
+          { word: "LLM", description: "大语言模型" },
+        ],
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ created: 2 });
+    expect(captured.bulk).toMatchObject({
+      orgId: 7,
+      namespaceId: 3,
+      kind: "major",
+      createdBy: 42,
+    });
+    expect(captured.bulk?.items).toEqual([
+      { word: "RAG", description: "检索增强生成" },
+      { word: "LLM", description: "大语言模型" },
+    ]);
+
+    const invalid = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/bulk",
+      headers: { authorization: "Bearer good" },
+      payload: { namespace_id: "ns1", items: [{ word: "RAG" }] },
+    });
+    expect(invalid.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("does not call the model gateway for term import when the plugin is disabled", async () => {
+    let gatewayCalls = 0;
+    const gateway: LexiconExtractionGateway = {
+      chat: async () => {
+        gatewayCalls += 1;
+        return { content: "[]" };
+      },
+    };
+    const disabledGate: NamespacePluginGate = {
+      isEnabled: async () => false,
+      isAnyEnabled: async () => false,
+      requireEnabled: async (_namespaceId, key) => {
+        throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+      },
+    };
+    const app = appWith(
+      {},
+      { gate: disabledGate, importer: importService(gateway) },
+    );
+    const preview = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/import/preview",
+      headers: { authorization: "Bearer good" },
+      payload: { namespace_id: "ns1", text: "RAG 检索增强生成" },
+    });
+    expect(preview.statusCode).toBe(409);
+    expect(preview.json()).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:retrieval.lexicon",
+    });
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "terms.csv", body: "word,description\nRAG,检索增强生成\n" },
+    );
+    const multipartPreview = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/import/preview",
+      headers: { authorization: "Bearer good", ...form.headers },
+      payload: form.payload,
+    });
+    expect(multipartPreview.statusCode).toBe(409);
+    const bulk = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/bulk",
+      headers: { authorization: "Bearer good" },
+      payload: {
+        namespace_id: "ns1",
+        items: [{ word: "RAG", description: "检索增强生成" }],
+      },
+    });
+    expect(bulk.statusCode).toBe(409);
+    expect(gatewayCalls).toBe(0);
     await app.close();
   });
 });

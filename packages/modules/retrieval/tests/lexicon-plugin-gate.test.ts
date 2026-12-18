@@ -11,17 +11,20 @@ import {
   createDb,
   createServer,
   destroyDb,
+  readImportText,
   runMigrations,
   type Db,
   type NamespacePluginGate,
 } from "@corekg/framework";
 import { LexiconImportService } from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
-import { readLexiconImportText } from "../src/infrastructure/lexicon-file-reader.js";
 import { PostgresLexiconRepository } from "../src/infrastructure/postgres-lexicon.repository.js";
 import { registerLexiconRoutes } from "../src/interfaces/lexicon.routes.js";
 import type { RetrievalPrincipal } from "../src/interfaces/retrieval.routes.js";
 import { retrievalLexiconManifest } from "../src/index.js";
+
+const readLexiconImportText = (fileName: string, body: Buffer): Promise<string> =>
+  readImportText(fileName, body, { errorPrefix: "lexicon_import" });
 
 const lexiconGate: NamespacePluginGate = {
   isEnabled: async (_ns, key) => key !== "retrieval.lexicon",
@@ -131,6 +134,10 @@ describe.skipIf(!url)("lexicon route gating", () => {
           previewCalls += 1;
           return { items: [], total: 0 };
         },
+        previewTerms: async () => {
+          previewCalls += 1;
+          return { items: [], total: 0 };
+        },
       } as unknown as LexiconImportService,
       readFile: readLexiconImportText,
       gate: lexiconGate,
@@ -200,6 +207,28 @@ describe.skipIf(!url)("lexicon route gating", () => {
     });
     expect(bulk.statusCode).toBe(409);
     expect(bulk.json()).toMatchObject({ code: "plugin_disabled" });
+
+    const termPreview = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/import/preview",
+      headers: { authorization: "admin" },
+      payload: { text: "RAG 检索增强生成", namespace_id: namespacePublicId },
+    });
+    expect(termPreview.statusCode).toBe(409);
+    expect(termPreview.json()).toMatchObject({ code: "plugin_disabled" });
+    expect(previewCalls).toBe(0);
+
+    const termBulk = await app.inject({
+      method: "POST",
+      url: "/v3/lexicon/terms/bulk",
+      headers: { authorization: "admin" },
+      payload: {
+        items: [{ word: "RAG", description: "检索增强生成" }],
+        namespace_id: namespacePublicId,
+      },
+    });
+    expect(termBulk.statusCode).toBe(409);
+    expect(termBulk.json()).toMatchObject({ code: "plugin_disabled" });
 
     const listed = await app.inject({
       method: "GET",

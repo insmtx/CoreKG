@@ -19,6 +19,24 @@ export const lexiconBulkCreateSchema = z.object({
   items: z.array(lexiconCreateSchema.omit({ namespace_id: true })).min(1).max(200),
 });
 
+export const lexiconTermImportPreviewSchema = z.object({
+  namespace_id: z.string().min(1),
+  text: z.string().trim().min(1).max(20_000),
+});
+
+export const lexiconTermBulkCreateSchema = z.object({
+  namespace_id: z.string().min(1),
+  items: z
+    .array(
+      z.object({
+        word: z.string().min(1).max(64),
+        description: z.string().trim().min(1).max(255),
+      }),
+    )
+    .min(1)
+    .max(200),
+});
+
 export type LexiconCreateRequest = z.infer<typeof lexiconCreateSchema>;
 export type LexiconUpdateRequest = z.infer<typeof lexiconUpdateSchema>;
 export type LexiconBulkCreateRequest = z.infer<typeof lexiconBulkCreateSchema>;
@@ -32,6 +50,18 @@ export interface LexiconImportPreviewItem {
 
 export interface LexiconImportPreviewResponse {
   items: LexiconImportPreviewItem[];
+  total: number;
+}
+
+export interface LexiconTermImportPreviewItem {
+  word: string;
+  description: string;
+  status: "ready" | "duplicate" | "invalid";
+  reason?: string;
+}
+
+export interface LexiconTermImportPreviewResponse {
+  items: LexiconTermImportPreviewItem[];
   total: number;
 }
 

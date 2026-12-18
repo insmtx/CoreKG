@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "@corekg/framework";
+import {
+  LexiconImportService,
+  type LexiconExtractionGateway,
+} from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
-import { parseSynonymExtraction } from "../src/domain/lexicon-import.js";
+import {
+  parseSynonymExtraction,
+  parseTermExtraction,
+} from "../src/domain/lexicon-import.js";
 import type { LexiconEntry } from "../src/domain/lexicon.js";
 import type { LexiconRepository } from "../src/application/ports.js";
 
@@ -80,6 +87,56 @@ describe("parseSynonymExtraction", () => {
   });
 });
 
+describe("parseTermExtraction", () => {
+  it("parses JSON from a code fence", () => {
+    expect(
+      parseTermExtraction(
+        '```json\n[{"word":"RAG","description":"检索增强生成"}]\n```',
+      ),
+    ).toEqual([{ word: "RAG", description: "检索增强生成" }]);
+  });
+
+  it("rejects invalid JSON", () => {
+    expect(errorOf(() => parseTermExtraction("not json"))).toMatchObject({
+      code: "invalid_argument",
+      status: 400,
+      message: "lexicon_import_extract_invalid",
+    });
+  });
+
+  it("rejects non-array output", () => {
+    expect(
+      errorOf(() => parseTermExtraction('{"word":"RAG","description":"检索"}')),
+    ).toMatchObject({ message: "lexicon_import_extract_invalid" });
+  });
+
+  it("rejects malformed items and non-string fields", () => {
+    expect(errorOf(() => parseTermExtraction("[1]"))).toMatchObject({
+      message: "lexicon_import_extract_invalid",
+    });
+    expect(
+      errorOf(() => parseTermExtraction('[{"word":1,"description":"说明"}]')),
+    ).toMatchObject({ message: "lexicon_import_extract_invalid" });
+    expect(
+      errorOf(() => parseTermExtraction('[{"word":"术语","description":1}]')),
+    ).toMatchObject({ message: "lexicon_import_extract_invalid" });
+    expect(errorOf(() => parseTermExtraction('[{"word":"术语"}]'))).toMatchObject({
+      message: "lexicon_import_extract_invalid",
+    });
+  });
+
+  it("rejects more than 200 items", () => {
+    const items = Array.from({ length: 201 }, (_, index) => ({
+      word: `w${index}`,
+      description: `d${index}`,
+    }));
+    expect(errorOf(() => parseTermExtraction(JSON.stringify(items)))).toMatchObject({
+      status: 400,
+      message: "lexicon_import_extract_invalid",
+    });
+  });
+});
+
 describe("lexicon import service helpers", () => {
   const entry = (overrides: Partial<LexiconEntry> & Pick<LexiconEntry, "id" | "word">): LexiconEntry => ({
     publicId: `x${overrides.id}`,
@@ -132,5 +189,108 @@ describe("lexicon import service helpers", () => {
       "rag",
       "tax",
     ]);
+  });
+
+  it("normalizes terms with word and description rules", () => {
+    const service = new LexiconService({} as unknown as LexiconRepository);
+    expect(
+      service.normalizeTerm({ word: " RAG ", description: " 检索增强生成 " }),
+    ).toEqual({ word: "RAG", description: "检索增强生成" });
+    expect(errorOf(() => service.normalizeTerm({ word: " ", description: "说明" }))).toMatchObject({
+      message: "lexicon_word_invalid",
+    });
+    expect(
+      errorOf(() => service.normalizeTerm({ word: "RAG", description: "  " })),
+    ).toMatchObject({ message: "lexicon_description_invalid" });
+    expect(
+      errorOf(() => service.normalizeTerm({ word: "RAG", description: "a".repeat(256) })),
+    ).toMatchObject({ message: "lexicon_description_invalid" });
+  });
+});
+
+describe("LexiconImportService.previewTerms", () => {
+  const importService = (
+    gateway: LexiconExtractionGateway,
+    active: string[] = [],
+  ): LexiconImportService => {
+    const base = new LexiconService({} as unknown as LexiconRepository);
+    return new LexiconImportService({
+      lexicon: {
+        normalizeTerm: (input: { word: unknown; description: unknown }) =>
+          base.normalizeTerm(input),
+        activeWords: async () => new Set(active),
+      } as unknown as LexiconService,
+      gateway,
+    });
+  };
+
+  it("parses markdown JSON and marks ready, duplicate and invalid terms", async () => {
+    const calls: Array<Parameters<LexiconExtractionGateway["chat"]>[0]> = [];
+    const gateway: LexiconExtractionGateway = {
+      chat: async (input) => {
+        calls.push(input);
+        return {
+          content:
+            "```json\n" +
+            JSON.stringify([
+              { word: "RAG", description: "检索增强生成" },
+              { word: "LLM", description: "大语言模型" },
+              { word: "rag", description: "重复术语" },
+              { word: " ", description: "说明" },
+              { word: "向量", description: "  " },
+            ]) +
+            "\n```",
+        };
+      },
+    };
+    const service = importService(gateway, ["llm"]);
+    const result = await service.previewTerms({
+      orgId: 7,
+      namespaceId: 3,
+      text: "RAG LLM",
+    });
+    expect(result).toEqual({
+      items: [
+        { word: "RAG", description: "检索增强生成", status: "ready" },
+        { word: "LLM", description: "大语言模型", status: "duplicate" },
+        { word: "rag", description: "重复术语", status: "duplicate" },
+        {
+          word: " ",
+          description: "说明",
+          status: "invalid",
+          reason: "lexicon_word_invalid",
+        },
+        {
+          word: "向量",
+          description: "  ",
+          status: "invalid",
+          reason: "lexicon_description_invalid",
+        },
+      ],
+      total: 5,
+    });
+    expect(calls[0]?.messages[0]?.content.startsWith("你是行业术语抽取助手")).toBe(true);
+    expect(calls[0]?.messages[0]?.content).toContain(
+      '[{"word":"术语","description":"说明"}]',
+    );
+    expect(calls[0]).toMatchObject({
+      orgId: 7,
+      scene: "qa",
+      temperature: 0,
+      maxTokens: 4000,
+    });
+  });
+
+  it("rejects an empty extraction result", async () => {
+    const gateway: LexiconExtractionGateway = {
+      chat: async () => ({ content: "```json\n[]\n```" }),
+    };
+    const service = importService(gateway);
+    await expect(
+      service.previewTerms({ orgId: 7, namespaceId: 3, text: "nothing" }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: "lexicon_import_empty",
+    });
   });
 });

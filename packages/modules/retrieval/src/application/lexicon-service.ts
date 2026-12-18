@@ -90,6 +90,16 @@ export class LexiconService {
     return { word, children: normalizeChildren(input.childWords, word) };
   }
 
+  normalizeTerm(input: { word: unknown; description: unknown }): {
+    word: string;
+    description: string;
+  } {
+    return {
+      word: normalizeWord(input.word),
+      description: this.descriptionOf(input.description),
+    };
+  }
+
   async create(input: {
     orgId: number;
     namespaceId: number;

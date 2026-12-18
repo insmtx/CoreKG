@@ -3,6 +3,8 @@ import {
   lexiconBulkCreateSchema,
   lexiconCreateSchema,
   lexiconImportPreviewSchema,
+  lexiconTermBulkCreateSchema,
+  lexiconTermImportPreviewSchema,
   lexiconUpdateSchema,
   type LexiconBulkCreateResponse,
   type LexiconEntryResponse,
@@ -11,14 +13,12 @@ import {
 import {
   AppError,
   allowAllPluginGate,
+  readImportMultipart,
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
-import {
-  LEXICON_IMPORT_MAX_FILE_BYTES,
-  type LexiconImportService,
-} from "../application/lexicon-import-service.js";
+import type { LexiconImportService } from "../application/lexicon-import-service.js";
 import type { LexiconService } from "../application/lexicon-service.js";
 import type { LexiconKind, SynonymGroup } from "../domain/lexicon.js";
 import type {
@@ -97,63 +97,6 @@ function stringField(value: unknown): string | undefined {
 
 function namespacePublicIdOf(value: Record<string, unknown>): string | undefined {
   return stringField(value.namespace_id);
-}
-
-interface MultipartImport {
-  file: { name: string; body: Buffer };
-  fields: Record<string, string>;
-}
-
-function isFileTooLarge(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return false;
-  }
-  const record = error as { code?: unknown; statusCode?: unknown };
-  return record.code === "FST_REQ_FILE_TOO_LARGE" || record.statusCode === 413;
-}
-
-async function readMultipartImport(request: FastifyRequest): Promise<MultipartImport> {
-  const fields: Record<string, string> = {};
-  let file: { name: string; body: Buffer } | undefined;
-  for await (const part of request.parts()) {
-    if (part.type === "file") {
-      if (file !== undefined) {
-        throw invalid("multiple_files");
-      }
-      const chunks: Buffer[] = [];
-      let size = 0;
-      try {
-        for await (const chunk of part.file) {
-          const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
-          size += buffer.length;
-          if (size > LEXICON_IMPORT_MAX_FILE_BYTES) {
-            throw new AppError("invalid_argument", 400, "lexicon_import_file_too_large");
-          }
-          chunks.push(buffer);
-        }
-      } catch (error) {
-        if (
-          error instanceof AppError ||
-          isFileTooLarge(error)
-        ) {
-          throw error instanceof AppError
-            ? error
-            : new AppError("invalid_argument", 400, "lexicon_import_file_too_large");
-        }
-        throw error;
-      }
-      if (part.file.truncated) {
-        throw new AppError("invalid_argument", 400, "lexicon_import_file_too_large");
-      }
-      file = { name: part.filename, body: Buffer.concat(chunks) };
-    } else {
-      fields[part.fieldname] = String(part.value);
-    }
-  }
-  if (file === undefined) {
-    throw invalid("file_required");
-  }
-  return { file, fields };
 }
 
 export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): void {
@@ -314,64 +257,133 @@ export function registerLexiconRoutes(app: AppServer, deps: LexiconRouteDeps): v
     });
   };
 
-  app.post("/v3/lexicon/synonyms/import/preview", { preHandler: authenticate }, async (request) => {
-    const principal = principalOf(request);
-    if (request.isMultipart()) {
-      const { file, fields } = await readMultipartImport(request);
+  type ImportBulkItem = {
+    word: string;
+    childWords?: string[];
+    description?: string;
+  };
+
+  const registerImportPreview = <T>(
+    path: string,
+    parseBody: (body: unknown) => { namespace_id: string; text: string } | undefined,
+    preview: (input: {
+      orgId: number;
+      namespaceId: number;
+      text: string;
+    }) => Promise<T>,
+  ): void => {
+    app.post(path, { preHandler: authenticate }, async (request) => {
+      const principal = principalOf(request);
+      if (request.isMultipart()) {
+        const { file, fields } = await readImportMultipart(request, {
+          errorPrefix: "lexicon_import",
+        });
+        const namespace = await resolveNamespace(
+          principal.orgId,
+          stringField(fields.namespace_id),
+        );
+        await authorize(principal, "write", namespace.id);
+        await requireLexiconEnabled(namespace.id);
+        const text = await deps.readFile(file.name, file.body);
+        return preview({
+          orgId: principal.orgId,
+          namespaceId: namespace.id,
+          text,
+        });
+      }
+      const parsed = parseBody(request.body);
+      if (parsed === undefined) {
+        throw invalid();
+      }
       const namespace = await resolveNamespace(
         principal.orgId,
-        stringField(fields.namespace_id),
+        parsed.namespace_id,
       );
       await authorize(principal, "write", namespace.id);
       await requireLexiconEnabled(namespace.id);
-      const text = await deps.readFile(file.name, file.body);
-      return deps.importer.preview({
+      return preview({
         orgId: principal.orgId,
         namespaceId: namespace.id,
-        text,
+        text: parsed.text,
       });
-    }
-    const parsed = lexiconImportPreviewSchema.safeParse(request.body);
-    if (!parsed.success) {
-      throw invalid();
-    }
-    const namespace = await resolveNamespace(
-      principal.orgId,
-      parsed.data.namespace_id,
-    );
-    await authorize(principal, "write", namespace.id);
-    await requireLexiconEnabled(namespace.id);
-    return deps.importer.preview({
-      orgId: principal.orgId,
-      namespaceId: namespace.id,
-      text: parsed.data.text,
     });
-  });
+  };
 
-  app.post("/v3/lexicon/synonyms/bulk", { preHandler: authenticate }, async (request) => {
-    const parsed = lexiconBulkCreateSchema.safeParse(request.body);
+  const registerImportBulk = (
+    path: string,
+    kind: LexiconKind,
+    parseBody: (
+      body: unknown,
+    ) => { namespace_id: string; items: ImportBulkItem[] } | undefined,
+  ): void => {
+    app.post(path, { preHandler: authenticate }, async (request) => {
+      const parsed = parseBody(request.body);
+      if (parsed === undefined) {
+        throw invalid();
+      }
+      const principal = principalOf(request);
+      const namespace = await resolveNamespace(
+        principal.orgId,
+        parsed.namespace_id,
+      );
+      await authorize(principal, "write", namespace.id);
+      await requireLexiconEnabled(namespace.id);
+      const created = await deps.service.bulkCreate({
+        orgId: principal.orgId,
+        namespaceId: namespace.id,
+        kind,
+        createdBy: principal.userId,
+        items: parsed.items,
+      });
+      const response: LexiconBulkCreateResponse = { created };
+      return response;
+    });
+  };
+
+  registerImportPreview(
+    "/v3/lexicon/synonyms/import/preview",
+    (body) => {
+      const parsed = lexiconImportPreviewSchema.safeParse(body);
+      return parsed.success ? parsed.data : undefined;
+    },
+    (input) => deps.importer.preview(input),
+  );
+
+  registerImportBulk("/v3/lexicon/synonyms/bulk", "synonym", (body) => {
+    const parsed = lexiconBulkCreateSchema.safeParse(body);
     if (!parsed.success) {
-      throw invalid();
+      return undefined;
     }
-    const principal = principalOf(request);
-    const namespace = await resolveNamespace(
-      principal.orgId,
-      parsed.data.namespace_id,
-    );
-    await authorize(principal, "write", namespace.id);
-    await requireLexiconEnabled(namespace.id);
-    const created = await deps.service.bulkCreate({
-      orgId: principal.orgId,
-      namespaceId: namespace.id,
-      kind: "synonym",
-      createdBy: principal.userId,
+    return {
+      namespace_id: parsed.data.namespace_id,
       items: parsed.data.items.map((item) => ({
         word: item.word,
         ...(item.child_words === undefined ? {} : { childWords: item.child_words }),
       })),
-    });
-    const response: LexiconBulkCreateResponse = { created };
-    return response;
+    };
+  });
+
+  registerImportPreview(
+    "/v3/lexicon/terms/import/preview",
+    (body) => {
+      const parsed = lexiconTermImportPreviewSchema.safeParse(body);
+      return parsed.success ? parsed.data : undefined;
+    },
+    (input) => deps.importer.previewTerms(input),
+  );
+
+  registerImportBulk("/v3/lexicon/terms/bulk", "major", (body) => {
+    const parsed = lexiconTermBulkCreateSchema.safeParse(body);
+    if (!parsed.success) {
+      return undefined;
+    }
+    return {
+      namespace_id: parsed.data.namespace_id,
+      items: parsed.data.items.map((item) => ({
+        word: item.word,
+        description: item.description,
+      })),
+    };
   });
 
   register("/v3/lexicon/synonyms", "synonym");

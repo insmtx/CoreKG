@@ -1,6 +1,9 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { readLexiconImportText } from "../src/infrastructure/lexicon-file-reader.js";
+import { readImportText } from "@corekg/framework";
+
+const readLexiconImportText = (fileName: string, body: Buffer): Promise<string> =>
+  readImportText(fileName, body, { errorPrefix: "lexicon_import" });
 
 const errorOf = async (run: () => Promise<unknown>): Promise<unknown> => {
   try {

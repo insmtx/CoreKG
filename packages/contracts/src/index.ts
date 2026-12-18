@@ -87,6 +87,8 @@ export {
   lexiconBulkCreateSchema,
   lexiconCreateSchema,
   lexiconImportPreviewSchema,
+  lexiconTermBulkCreateSchema,
+  lexiconTermImportPreviewSchema,
   lexiconUpdateSchema,
 } from "./api/lexicon.js";
 export {
@@ -124,6 +126,8 @@ export type {
   LexiconImportPreviewItem,
   LexiconImportPreviewResponse,
   LexiconListResponse,
+  LexiconTermImportPreviewItem,
+  LexiconTermImportPreviewResponse,
   LexiconUpdateRequest,
 } from "./api/lexicon.js";
 export type {

@@ -1,5 +1,6 @@
 import {
   allowAllPluginGate,
+  readImportText,
   type Db,
   type ModuleDefinition,
   type NamespacePluginGate,
@@ -8,7 +9,6 @@ import { LexiconImportService } from "./application/lexicon-import-service.js";
 import { LexiconService } from "./application/lexicon-service.js";
 import { RetrievalService } from "./application/retrieval-service.js";
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
-import { readLexiconImportText } from "./infrastructure/lexicon-file-reader.js";
 import { PostgresLexiconRepository } from "./infrastructure/postgres-lexicon.repository.js";
 import { PostgresQaSearch } from "./infrastructure/postgres-qa-search.js";
 import {
@@ -128,7 +128,8 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
       registerLexiconRoutes(app, {
         service: lexicon,
         importer,
-        readFile: readLexiconImportText,
+        readFile: (fileName, body) =>
+          readImportText(fileName, body, { errorPrefix: "lexicon_import" }),
         authenticator: resolve(deps.authenticator, db),
         spaces: resolve(deps.spaces, db),
         authorizer: resolve(deps.authorizer, db),

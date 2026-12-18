@@ -8,15 +8,18 @@ import {
   createDb,
   createServer,
   destroyDb,
+  readImportText,
   runMigrations,
   type Db,
 } from "@corekg/framework";
 import { LexiconImportService } from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
-import { readLexiconImportText } from "../src/infrastructure/lexicon-file-reader.js";
 import { PostgresLexiconRepository } from "../src/infrastructure/postgres-lexicon.repository.js";
 import { registerLexiconRoutes } from "../src/interfaces/lexicon.routes.js";
 import type { RetrievalPrincipal } from "../src/interfaces/retrieval.routes.js";
+
+const readLexiconImportText = (fileName: string, body: Buffer): Promise<string> =>
+  readImportText(fileName, body, { errorPrefix: "lexicon_import" });
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `lexicon_ns_${randomBytes(4).toString("hex")}`;
