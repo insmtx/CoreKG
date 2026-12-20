@@ -294,6 +294,24 @@ export const eventRegistry = {
     source_name: z.string().min(1),
     action: z.enum(["declared", "removed"]),
   }),
+  // Federated query events carry run/result accounting only, never SQL,
+  // params or result rows (design §6.4).
+  "query.run.executed": z.looseObject({
+    run_id: internalIdSchema,
+    run_kind: z.enum(["single", "aggregate"]),
+    target_count: count,
+    succeeded_count: count,
+    failed_count: count,
+    row_count: count,
+    bytes_returned: count,
+    elapsed_ms: count,
+    truncated: z.boolean(),
+  }),
+  "query.result.saved": z.looseObject({
+    saved_result_id: internalIdSchema,
+    run_id: internalIdSchema,
+    row_count: count,
+  }),
 } satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventRegistry;
@@ -498,6 +516,18 @@ export const eventSamples: Record<EventType, unknown> = {
     source_name: "orders.search",
     action: "declared",
   },
+  "query.run.executed": {
+    run_id: "1",
+    run_kind: "aggregate",
+    target_count: 2,
+    succeeded_count: 1,
+    failed_count: 1,
+    row_count: 10,
+    bytes_returned: 1024,
+    elapsed_ms: 150,
+    truncated: false,
+  },
+  "query.result.saved": { saved_result_id: "1", run_id: "1", row_count: 10 },
 };
 
 /** Validates the envelope, then the payload against the type's schema. */

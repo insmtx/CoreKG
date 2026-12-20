@@ -413,6 +413,28 @@ export type {
   ContextResolveResponse,
 } from "./api/context.js";
 export {
+  QUERY_MAX_RESULT_BYTES,
+  QUERY_SOURCE_KINDS,
+  queryRunListResponseSchema,
+  queryRunResponseSchema,
+  queryRunSchema,
+  querySaveResponseSchema,
+  querySaveSchema,
+  querySourceRegisterSchema,
+  querySourceResponseSchema,
+} from "./api/query.js";
+export type {
+  QueryRunItemResponse,
+  QueryRunListResponse,
+  QueryRunRequest,
+  QueryRunResponse,
+  QuerySaveRequest,
+  QuerySaveResponse,
+  QuerySourceKind,
+  QuerySourceRegisterRequest,
+  QuerySourceResponse,
+} from "./api/query.js";
+export {
   retrievalQuerySchema,
   internalRetrievalQuerySchema,
 } from "./api/retrieval.js";

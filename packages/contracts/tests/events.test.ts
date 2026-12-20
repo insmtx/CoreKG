@@ -65,6 +65,8 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "memory.item.forgotten",
   "plugin_collection.registered",
   "plugin_query_source.updated",
+  "query.run.executed",
+  "query.result.saved",
 ] as const;
 
 const envelope = {
@@ -101,6 +103,8 @@ describe("event contracts", () => {
       "db.request.queued",
       "db.request.resolved",
       "database.grant.changed",
+      "query.run.executed",
+      "query.result.saved",
     ]) {
       const sample = eventSamples[type as keyof typeof eventSamples] as Record<string, unknown>;
       for (const key of forbidden) {

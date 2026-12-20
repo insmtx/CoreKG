@@ -1,0 +1,25 @@
+export {
+  buildRequestSummary,
+  canonicalJson,
+  canonicalRequestHash,
+  QUERY_DEFAULT_TIMEOUT_MS,
+  QUERY_MAX_BYTES,
+  QUERY_MAX_CONCURRENCY,
+  QUERY_MAX_ROWS,
+  QUERY_MAX_TARGETS,
+  QUERY_MAX_TIMEOUT_MS,
+  QUERY_REQUEST_SUMMARY_MAX,
+  QUERY_SOURCE_KINDS,
+  truncateResult,
+} from "./domain/query.js";
+export type {
+  CanonicalQueryRequest,
+  QueryExecutionInput,
+  QueryExecutionResult,
+  QueryPrincipal,
+  QueryResultLimits,
+  QuerySourceBinding,
+  QuerySourceDescriptor,
+  QuerySourceKind,
+  QuerySourcePort,
+} from "./domain/query.js";
