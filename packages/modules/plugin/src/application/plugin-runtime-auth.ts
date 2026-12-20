@@ -18,6 +18,7 @@ export interface PluginRuntimeAuthDeps {
   gate: NamespacePluginGate;
   spaces: { resolve(orgId: number, publicIds: string[]): Promise<number[]> };
   auditDenied: (entry: PluginRuntimeDeniedAudit) => Promise<void>;
+  now?: () => Date;
 }
 
 export interface PluginRuntimeAuthenticator {
@@ -52,7 +53,18 @@ export class PluginRuntimeAuthenticatorService implements PluginRuntimeAuthentic
 
     const ns = (request.params as { ns?: unknown } | undefined)?.ns;
     if (typeof ns === "string" && ns !== "") {
-      const ids = await this.deps.spaces.resolve(principal.orgId, [ns]);
+      let ids: number[];
+      try {
+        ids = await this.deps.spaces.resolve(principal.orgId, [ns]);
+      } catch (error) {
+        // The wired space directory throws not_found (never returns []) for
+        // unknown/cross-org ids; treat as mismatch so existence is not leaked.
+        if (error instanceof AppError && error.code === "not_found") {
+          await this.deny(principal, "namespace_mismatch");
+          throw new AppError("namespace_mismatch", 403, "namespace_mismatch");
+        }
+        throw error;
+      }
       if (ids.length === 0 || ids[0] !== principal.namespaceId) {
         await this.deny(principal, "namespace_mismatch");
         throw new AppError("namespace_mismatch", 403, "namespace_mismatch");

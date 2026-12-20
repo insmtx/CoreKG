@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FastifyRequest } from "fastify";
-import type { NamespacePluginGate } from "@corekg/framework";
+import { AppError, type NamespacePluginGate } from "@corekg/framework";
 import { PluginRuntimeAuthenticatorService, type PluginRuntimeDeniedAudit } from "../src/application/plugin-runtime-auth.js";
 import type { PluginTokenService } from "../src/application/plugin-token-service.js";
 import type { PluginRuntimePrincipal } from "../src/domain/plugin-service.js";
@@ -127,6 +127,59 @@ describe("PluginRuntimeAuthenticatorService.authenticate", () => {
       reason: "namespace_mismatch",
     });
     expect(empty.audits[0]).toMatchObject({ reason: "namespace_mismatch" });
+  });
+
+  it("maps a not_found throw from spaces.resolve to the same 403 namespace_mismatch (real provider never returns [])", async () => {
+    const { auth, audits } = harness({
+      resolve: async () => {
+        throw new AppError("not_found", 404, "namespace not found");
+      },
+    });
+    await expect(
+      auth.authenticate(request({ authorization: `Bearer ${TOKEN}` }, { ns: "ghost" })),
+    ).rejects.toMatchObject({ code: "namespace_mismatch", status: 403, message: "namespace_mismatch" });
+    expect(audits).toEqual([
+      {
+        orgId: principal.orgId,
+        namespaceId: principal.namespaceId,
+        tokenId: principal.tokenId,
+        pluginKey: principal.pluginKey,
+        reason: "namespace_mismatch",
+      },
+    ]);
+  });
+
+  it("propagates non-not_found resolve errors without a mismatch audit", async () => {
+    const { auth, audits } = harness({
+      resolve: async () => {
+        throw new AppError("internal", 500, "db down");
+      },
+    });
+    await expect(
+      auth.authenticate(request({ authorization: `Bearer ${TOKEN}` }, { ns: "space-a" })),
+    ).rejects.toMatchObject({ code: "internal", status: 500 });
+    expect(audits).toEqual([]);
+  });
+
+  it("accepts case-insensitive Bearer and extra spacing", async () => {
+    const { auth } = harness();
+    for (const header of [`BEARER ${TOKEN}`, `Bearer  ${TOKEN}`]) {
+      await expect(
+        auth.authenticate(request({ authorization: header }, { ns: "space-a" })),
+      ).resolves.toBe(principal);
+    }
+  });
+
+  it("propagates auditDenied failures instead of masking auth errors", async () => {
+    const auth = new PluginRuntimeAuthenticatorService({
+      tokenService: { authenticate: async () => undefined },
+      gate: enabledGate,
+      spaces: { resolve: async () => [] },
+      auditDenied: async () => {
+        throw new Error("audit down");
+      },
+    });
+    await expect(auth.authenticate(request({ authorization: `Bearer ${TOKEN}` }))).rejects.toThrow("audit down");
   });
 
   it("skips the namespace check when no :ns param is present", async () => {
