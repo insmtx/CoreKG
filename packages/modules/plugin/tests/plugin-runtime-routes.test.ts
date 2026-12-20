@@ -361,9 +361,22 @@ async function harness(): Promise<Harness> {
     env: "test",
     logLevel: "silent",
   });
+  const querySources = {
+    putQuerySource: async () => {
+      throw new Error("unreachable");
+    },
+    deleteQuerySource: async () => {
+      throw new Error("unreachable");
+    },
+    listQuerySources: async () => [],
+  };
   await app.register(async (scope) => {
     scope.register(multipart, { limits: { fileSize: 1024 * 1024, files: 1, fields: 20 } });
-    registerPluginRuntimeRoutes(scope as unknown as AppServer, { runtimeAuth, storagePlugin: storage });
+    registerPluginRuntimeRoutes(scope as unknown as AppServer, {
+      runtimeAuth,
+      storagePlugin: storage,
+      querySources,
+    });
   });
   await app.ready();
   return { app, storage, audits, gateState };

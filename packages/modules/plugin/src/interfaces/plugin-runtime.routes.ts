@@ -5,11 +5,13 @@ import {
   MEDIA_KINDS,
   SENSITIVITY_LEVELS,
   pluginCollectionCreateSchema,
+  pluginQuerySourceCapabilitySchema,
   pluginRecordQuerySchema,
   pluginRecordWriteSchema,
 } from "@corekg/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { PluginRuntimeAuthenticator } from "../application/plugin-runtime-auth.js";
+import type { PluginServiceRegistry } from "../application/plugin-service-registry.js";
 import type {
   PluginRuntimeStoragePort,
   RuntimeFile,
@@ -19,6 +21,10 @@ import type { PluginRuntimePrincipal, PluginRuntimeScope } from "../domain/plugi
 export interface PluginRuntimeRouteDeps {
   runtimeAuth: PluginRuntimeAuthenticator;
   storagePlugin: PluginRuntimeStoragePort;
+  querySources: Pick<
+    PluginServiceRegistry,
+    "putQuerySource" | "deleteQuerySource" | "listQuerySources"
+  >;
 }
 
 const PREFIX = "/v3/plugin-runtime/v1/namespaces/:ns";
@@ -344,5 +350,47 @@ export function registerPluginRuntimeRoutes(app: AppServer, deps: PluginRuntimeR
     const { id, recordId } = request.params as { id: string; recordId: string };
     await deps.storagePlugin.deleteRecord(principal, id, recordId);
     return { id: recordId, deleted: true };
+  });
+
+  app.put(`${PREFIX}/query-sources/:name`, guard("query:register"), async (request) => {
+    const principal = principalOf(request);
+    const { name } = request.params as { name: string };
+    const parsed = pluginQuerySourceCapabilitySchema.safeParse(request.body ?? {});
+    if (!parsed.success) throw invalid("invalid_request");
+    if (parsed.data.name !== name) throw invalid("query_source_name_mismatch");
+    await deps.querySources.putQuerySource({
+      orgId: principal.orgId,
+      namespaceId: principal.namespaceId,
+      pluginKey: principal.pluginKey,
+      name,
+      capability: parsed.data,
+      actorId: null,
+      tokenId: principal.tokenId,
+    });
+    return parsed.data;
+  });
+
+  app.get(`${PREFIX}/query-sources`, guard("storage:read"), async (request) => {
+    const principal = principalOf(request);
+    const items = await deps.querySources.listQuerySources({
+      orgId: principal.orgId,
+      namespaceId: principal.namespaceId,
+      pluginKey: principal.pluginKey,
+    });
+    return { items };
+  });
+
+  app.delete(`${PREFIX}/query-sources/:name`, guard("query:register"), async (request) => {
+    const principal = principalOf(request);
+    const { name } = request.params as { name: string };
+    await deps.querySources.deleteQuerySource({
+      orgId: principal.orgId,
+      namespaceId: principal.namespaceId,
+      pluginKey: principal.pluginKey,
+      name,
+      actorId: null,
+      tokenId: principal.tokenId,
+    });
+    return { removed: true };
   });
 }

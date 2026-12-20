@@ -56,6 +56,11 @@ describe("PluginServiceRegistry gate", () => {
       repository: {
         list: async () => [],
         findActive: async () => undefined,
+        findAny: async () => undefined,
+        lockActive: async () => undefined,
+        updateCapabilities: async () => {
+          throw new Error("unreachable");
+        },
         upsertActive: async () => {
           throw new Error("unreachable");
         },

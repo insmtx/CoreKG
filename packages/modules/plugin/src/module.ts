@@ -9,6 +9,8 @@ import {
 } from "@corekg/framework";
 import { createNamespacePluginGate } from "./application/gate.js";
 import { NamespacePluginService } from "./application/plugin-service.js";
+import type { PluginServiceDirectory } from "./application/plugin-service-directory.js";
+import type { PluginServiceInvoker } from "./application/plugin-service-invoker.js";
 import { PluginServiceRegistry } from "./application/plugin-service-registry.js";
 import { PluginTokenService } from "./application/plugin-token-service.js";
 import {
@@ -18,6 +20,10 @@ import {
 import type { PluginRuntimeStoragePort } from "./application/plugin-runtime-storage.js";
 import type { PluginServiceRepository, PluginTokenRepository } from "./application/ports.js";
 import { createPluginRuntimeDeniedAudit } from "./infrastructure/plugin-runtime-denied-audit.js";
+import {
+  createPluginServiceDirectory,
+  createPluginServiceInvoker,
+} from "./infrastructure/plugin-service-factories.js";
 import { PostgresNamespacePluginRepository } from "./infrastructure/postgres-plugin.repository.js";
 import { PostgresPluginServiceRepository } from "./infrastructure/postgres-plugin-service.repository.js";
 import { PostgresPluginTokenRepository } from "./infrastructure/postgres-plugin-token.repository.js";
@@ -40,6 +46,8 @@ export interface PluginModuleServices {
   serviceRepository: PluginServiceRepository;
   tokenRepository: PluginTokenRepository;
   runtimeAuth: PluginRuntimeAuthenticator;
+  directory: PluginServiceDirectory;
+  invoker: PluginServiceInvoker;
 }
 
 export interface PluginModuleDeps {
@@ -50,6 +58,8 @@ export interface PluginModuleDeps {
   /** Defaults to the catalog-backed gate; registry and token routes stay gated. */
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
   allowedHosts?: string[];
+  /** HMAC key for outbound plugin callbacks; empty makes the invoker refuse. */
+  callbackSecret?: string;
   /** Structural storage services (R9); the backend wires the storage module. */
   storagePlugin: PluginRuntimeStoragePort | ((db: Db) => PluginRuntimeStoragePort);
   onServices?: (services: PluginModuleServices) => void;
@@ -110,6 +120,11 @@ export function createPluginModule(deps: PluginModuleDeps): ModuleDefinition {
         spaces,
         auditDenied: createPluginRuntimeDeniedAudit(context.db, context.logger),
       });
+      const directory = createPluginServiceDirectory(context.db);
+      const invoker = createPluginServiceInvoker({
+        db: context.db,
+        callbackSecret: deps.callbackSecret ?? "",
+      });
       const storagePlugin = resolve(deps.storagePlugin, context.db);
       // Encapsulated scope: multipart registers onto this scope only, so other
       // modules' root-level registrations never collide (same as storage).
@@ -117,9 +132,21 @@ export function createPluginModule(deps: PluginModuleDeps): ModuleDefinition {
         scope.register(multipart, {
           limits: { fileSize: RUNTIME_MAX_UPLOAD_BYTES, files: 1, fields: 20 },
         });
-        registerPluginRuntimeRoutes(scope as unknown as AppServer, { runtimeAuth, storagePlugin });
+        registerPluginRuntimeRoutes(scope as unknown as AppServer, {
+          runtimeAuth,
+          storagePlugin,
+          querySources: registry,
+        });
       });
-      deps.onServices?.({ registry, tokenService, serviceRepository, tokenRepository, runtimeAuth });
+      deps.onServices?.({
+        registry,
+        tokenService,
+        serviceRepository,
+        tokenRepository,
+        runtimeAuth,
+        directory,
+        invoker,
+      });
     },
   };
 }

@@ -43,7 +43,7 @@ export interface UpsertPluginServiceInput {
   createdBy: number;
 }
 
-/** `plugin_services` writes stay in the plugin module; `updateStatus` arrives with T6. */
+/** `plugin_services` writes stay in the plugin module. */
 export interface PluginServiceRepository {
   list(input: { orgId: number; namespaceId: number }): Promise<PluginServiceRecord[]>;
   findActive(input: {
@@ -51,7 +51,23 @@ export interface PluginServiceRepository {
     namespaceId: number;
     pluginKey: string;
   }): Promise<PluginServiceRecord | undefined>;
+  /** Active row if any, else the most recently touched row (active or disabled). */
+  findAny(input: {
+    orgId: number;
+    namespaceId: number;
+    pluginKey: string;
+  }): Promise<PluginServiceRecord | undefined>;
   upsertActive(trx: Trx, input: UpsertPluginServiceInput): Promise<PluginServiceRecord>;
+  /** Row-level lock on the active service; used to serialise capability writes. */
+  lockActive(trx: Trx, input: {
+    orgId: number;
+    namespaceId: number;
+    pluginKey: string;
+  }): Promise<PluginServiceRecord | undefined>;
+  updateCapabilities(trx: Trx, input: {
+    id: number;
+    capabilities: Record<string, unknown>;
+  }): Promise<PluginServiceRecord>;
 }
 
 export interface InsertPluginTokenInput {

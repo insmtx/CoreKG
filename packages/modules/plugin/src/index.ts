@@ -7,9 +7,28 @@ export type {
 } from "./application/plugin-service.js";
 export { PluginServiceRegistry } from "./application/plugin-service-registry.js";
 export type {
+  DeletePluginQuerySourceInput,
+  ListDeclaredQuerySourcesInput,
   PluginServiceRegistryDeps,
+  PutPluginQuerySourceInput,
   RegisterPluginServiceInput,
 } from "./application/plugin-service-registry.js";
+export { PluginServiceDirectory } from "./application/plugin-service-directory.js";
+export type {
+  PluginQuerySourceDeclaration,
+  PluginServiceDirectoryEntry,
+} from "./application/plugin-service-directory.js";
+export { PluginServiceInvoker } from "./application/plugin-service-invoker.js";
+export type {
+  PluginServiceInvokeInput,
+  PluginServiceInvokeResult,
+  PluginServiceInvokerDeps,
+} from "./application/plugin-service-invoker.js";
+export {
+  createPluginServiceDirectory,
+  createPluginServiceInvoker,
+} from "./infrastructure/plugin-service-factories.js";
+export type { PluginQuerySourceCapability } from "@corekg/contracts";
 export { PluginTokenService } from "./application/plugin-token-service.js";
 export { PluginRuntimeAuthenticatorService } from "./application/plugin-runtime-auth.js";
 export type {

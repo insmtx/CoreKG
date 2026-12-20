@@ -49,6 +49,8 @@ import {
   parseAllowedHosts,
   PostgresNamespacePluginRepository,
   type PluginRuntimeStoragePort,
+  type PluginServiceDirectory,
+  type PluginServiceInvoker,
 } from "@corekg/plugin";
 import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
@@ -113,6 +115,8 @@ const storage = createObjectStorage();
 const modelGateway: { services?: ModelGatewayServices } = {};
 // storage registers before plugin, so the plugin runtime holder is filled by then.
 const storageServices: { services?: StorageModuleServices } = {};
+// Filled by createPluginModule; Plan 4 federated query reads the directory/invoker.
+export const pluginServiceHolder: { directory?: PluginServiceDirectory; invoker?: PluginServiceInvoker } = {};
 
 /** Arrow wrappers (not spreads) keep the services' `this` bindings intact. */
 function pluginRuntimeStoragePort(services: StorageModuleServices): PluginRuntimeStoragePort {
@@ -345,12 +349,17 @@ export const modules: readonly ModuleDefinition[] = [
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     allowedHosts: parseAllowedHosts(process.env.PLUGIN_ALLOWED_HOSTS ?? ""),
+    callbackSecret: process.env.PLUGIN_CALLBACK_SECRET ?? "",
     storagePlugin: () => {
       const services = storageServices.services;
       if (services === undefined) {
         throw new AppError("internal_error", 500, "storage_not_ready");
       }
       return pluginRuntimeStoragePort(services);
+    },
+    onServices: (services) => {
+      pluginServiceHolder.directory = services.directory;
+      pluginServiceHolder.invoker = services.invoker;
     },
   }),
   createDocumentModule({

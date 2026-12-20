@@ -68,6 +68,22 @@ export class PostgresPluginServiceRepository implements PluginServiceRepository 
     return row === undefined ? undefined : recordOf(row);
   }
 
+  async findAny(input: {
+    orgId: number;
+    namespaceId: number;
+    pluginKey: string;
+  }): Promise<PluginServiceRecord | undefined> {
+    const rows = await sql<ServiceRow>`
+      select ${SELECT_COLUMNS} from plugin_services
+      where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+        and plugin_key = ${input.pluginKey}
+      order by (status = 'active') desc, updated_at desc, id desc
+      limit 1
+    `.execute(this.db);
+    const row = rows.rows[0];
+    return row === undefined ? undefined : recordOf(row);
+  }
+
   async upsertActive(trx: Trx, input: UpsertPluginServiceInput): Promise<PluginServiceRecord> {
     const rows = await sql<ServiceRow>`
       insert into plugin_services (
@@ -84,6 +100,35 @@ export class PostgresPluginServiceRepository implements PluginServiceRepository 
         capabilities = excluded.capabilities,
         status = 'active',
         updated_at = now()
+      returning ${SELECT_COLUMNS}
+    `.execute(trx);
+    return recordOf(rows.rows[0]!);
+  }
+
+  async lockActive(trx: Trx, input: {
+    orgId: number;
+    namespaceId: number;
+    pluginKey: string;
+  }): Promise<PluginServiceRecord | undefined> {
+    const rows = await sql<ServiceRow>`
+      select ${SELECT_COLUMNS} from plugin_services
+      where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+        and plugin_key = ${input.pluginKey} and status = 'active'
+      limit 1
+      for update
+    `.execute(trx);
+    const row = rows.rows[0];
+    return row === undefined ? undefined : recordOf(row);
+  }
+
+  async updateCapabilities(trx: Trx, input: {
+    id: number;
+    capabilities: Record<string, unknown>;
+  }): Promise<PluginServiceRecord> {
+    const rows = await sql<ServiceRow>`
+      update plugin_services
+      set capabilities = ${JSON.stringify(input.capabilities)}::jsonb, updated_at = now()
+      where id = ${input.id}
       returning ${SELECT_COLUMNS}
     `.execute(trx);
     return recordOf(rows.rows[0]!);

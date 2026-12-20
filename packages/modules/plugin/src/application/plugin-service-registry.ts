@@ -1,12 +1,19 @@
 import {
   AppError,
   createId,
+  getRequestContext,
   withTransaction,
   writeAuditLog,
+  PostgresOutboxWriter,
   type Db,
   type NamespacePluginGate,
+  type OutboxWriter,
 } from "@corekg/framework";
-import { pluginQuerySourceCapabilitySchema } from "@corekg/contracts";
+import {
+  pluginQuerySourceCapabilitySchema,
+  type EventEnvelope,
+  type PluginQuerySourceCapability,
+} from "@corekg/contracts";
 import {
   PLUGIN_QUERY_CAPABILITY_KEY,
   assertPluginServiceEndpoint,
@@ -50,11 +57,73 @@ const auditOf = (row: PluginServiceRecord): Record<string, unknown> => ({
   capability_keys: Object.keys(row.capabilities).sort(),
 });
 
+export interface PutPluginQuerySourceInput {
+  orgId: number;
+  namespaceId: number;
+  pluginKey: string;
+  name: string;
+  capability: unknown;
+  actorId?: number | null;
+  tokenId?: string;
+}
+
+export interface DeletePluginQuerySourceInput {
+  orgId: number;
+  namespaceId: number;
+  pluginKey: string;
+  name: string;
+  actorId?: number | null;
+  tokenId?: string;
+}
+
+export interface ListDeclaredQuerySourcesInput {
+  orgId: number;
+  namespaceId: number;
+  pluginKey: string;
+}
+
+/** Positive tenant ids + a real plugin key; actor is optional (routes pass null). */
+function requireQueryScope(input: {
+  orgId: number;
+  namespaceId: number;
+  pluginKey: string;
+  actorId?: number | null;
+}): string {
+  if (
+    !Number.isInteger(input.orgId) ||
+    input.orgId <= 0 ||
+    !Number.isInteger(input.namespaceId) ||
+    input.namespaceId <= 0
+  ) {
+    throw new AppError("invalid_argument", 400, "invalid_namespace");
+  }
+  if (
+    input.actorId !== undefined &&
+    input.actorId !== null &&
+    (!Number.isInteger(input.actorId) || input.actorId < 0)
+  ) {
+    throw new AppError("invalid_argument", 400, "invalid_actor");
+  }
+  const key = input.pluginKey.trim();
+  if (key === "" || key.length > 128 || /\s/.test(key)) {
+    throw new AppError("invalid_argument", 400, "invalid_plugin_key");
+  }
+  return key;
+}
+
+/** Extracts the stored `query_source` map, treating malformed values as empty. */
+function declaredMap(capabilities: Record<string, unknown>): Record<string, unknown> {
+  const declared = capabilities[PLUGIN_QUERY_CAPABILITY_KEY];
+  return isRecord(declared) ? declared : {};
+}
+
 export interface PluginServiceRegistryDeps {
   db: Db;
   repository: PluginServiceRepository;
   gate: NamespacePluginGate;
   allowedHosts: string[];
+  outbox?: OutboxWriter;
+  now?: () => Date;
 }
 
 export interface RegisterPluginServiceInput {
@@ -70,7 +139,11 @@ export interface RegisterPluginServiceInput {
 
 /** Registry of plugin HTTP services a namespace may call back (design §6.1). */
 export class PluginServiceRegistry {
-  constructor(private readonly deps: PluginServiceRegistryDeps) {}
+  private readonly outbox: OutboxWriter;
+
+  constructor(private readonly deps: PluginServiceRegistryDeps) {
+    this.outbox = deps.outbox ?? new PostgresOutboxWriter();
+  }
 
   async register(input: RegisterPluginServiceInput): Promise<PluginServiceRecord> {
     const pluginKey = requirePluginScope(input);
@@ -138,4 +211,148 @@ export class PluginServiceRegistry {
     }
     return this.deps.repository.findActive({ orgId, namespaceId, pluginKey: key });
   }
+
+  /** Declares (or replaces) one query-source capability on the active service. */
+  async putQuerySource(input: PutPluginQuerySourceInput): Promise<PluginQuerySourceCapability> {
+    const pluginKey = requireQueryScope(input);
+    const parsed = pluginQuerySourceCapabilitySchema.safeParse(input.capability);
+    if (!parsed.success) {
+      throw invalid("invalid_query_source");
+    }
+    if (parsed.data.name !== input.name) {
+      throw invalid("query_source_name_mismatch");
+    }
+    const capability = parsed.data;
+    return withTransaction(this.deps.db, async (trx) => {
+      const row = await this.deps.repository.lockActive(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        pluginKey,
+      });
+      if (row === undefined) {
+        throw new AppError("plugin_service_not_found", 404, "plugin_service_not_found");
+      }
+      const next = {
+        ...declaredMap(row.capabilities),
+        [capability.name]: capability,
+      };
+      const updated = await this.deps.repository.updateCapabilities(trx, {
+        id: row.id,
+        capabilities: { ...row.capabilities, [PLUGIN_QUERY_CAPABILITY_KEY]: next },
+      });
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId ?? null,
+        action: "plugin.query_source.declared",
+        resourceType: "plugin_service",
+        resourceId: row.id,
+        after: querySourceAudit(updated, capability.name, input.tokenId),
+      });
+      await this.outbox.append(trx, {
+        ...this.envelope(input, row),
+        payload: { plugin_key: pluginKey, source_name: capability.name, action: "declared" },
+      });
+      return capability;
+    });
+  }
+
+  /** Removes one query-source declaration; the (possibly empty) map stays behind. */
+  async deleteQuerySource(input: DeletePluginQuerySourceInput): Promise<void> {
+    const pluginKey = requireQueryScope(input);
+    const name = input.name;
+    if (typeof name !== "string" || name.trim() === "" || name.length > 64) {
+      throw invalid("invalid_query_source");
+    }
+    await withTransaction(this.deps.db, async (trx) => {
+      const row = await this.deps.repository.lockActive(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        pluginKey,
+      });
+      if (row === undefined) {
+        throw new AppError("plugin_service_not_found", 404, "plugin_service_not_found");
+      }
+      const map = declaredMap(row.capabilities);
+      if (!Object.prototype.hasOwnProperty.call(map, name)) {
+        throw new AppError("query_source_not_found", 404, "query_source_not_found");
+      }
+      const next = { ...map };
+      delete next[name];
+      const updated = await this.deps.repository.updateCapabilities(trx, {
+        id: row.id,
+        capabilities: { ...row.capabilities, [PLUGIN_QUERY_CAPABILITY_KEY]: next },
+      });
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId ?? null,
+        action: "plugin.query_source.removed",
+        resourceType: "plugin_service",
+        resourceId: row.id,
+        after: querySourceAudit(updated, name, input.tokenId),
+      });
+      await this.outbox.append(trx, {
+        ...this.envelope(input, row),
+        payload: { plugin_key: pluginKey, source_name: name, action: "removed" },
+      });
+    });
+  }
+
+  /** Currently declared, valid query-source capabilities for one active service. */
+  async listQuerySources(input: ListDeclaredQuerySourcesInput): Promise<PluginQuerySourceCapability[]> {
+    const pluginKey = requireQueryScope(input);
+    const row = await this.deps.repository.findActive({
+      orgId: input.orgId,
+      namespaceId: input.namespaceId,
+      pluginKey,
+    });
+    if (row === undefined) {
+      throw new AppError("plugin_service_not_found", 404, "plugin_service_not_found");
+    }
+    return validCapabilities(declaredMap(row.capabilities)).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private envelope(
+    input: { orgId: number; namespaceId: number },
+    row: PluginServiceRecord,
+  ): Omit<EventEnvelope, "payload"> {
+    return {
+      event_id: createId(),
+      event_type: "plugin_query_source.updated",
+      event_version: 1,
+      aggregate_type: "plugin_service",
+      aggregate_id: String(row.id),
+      aggregate_version: 1,
+      org_id: String(input.orgId),
+      namespace_id: String(input.namespaceId),
+      occurred_at: (this.deps.now?.() ?? new Date()).toISOString(),
+      trace_id: getRequestContext()?.traceId ?? createId(),
+    };
+  }
+}
+
+/** Metadata-only audit shape; never the capability body, never token material. */
+function querySourceAudit(
+  row: PluginServiceRecord,
+  sourceName: string,
+  tokenId: string | undefined,
+): Record<string, unknown> {
+  return {
+    plugin_key: row.pluginKey,
+    source_name: sourceName,
+    plugin_version: row.pluginVersion,
+    auth_ref: tokenId ?? null,
+  };
+}
+
+function validCapabilities(map: Record<string, unknown>): PluginQuerySourceCapability[] {
+  const out: PluginQuerySourceCapability[] = [];
+  for (const [name, capability] of Object.entries(map)) {
+    const parsed = pluginQuerySourceCapabilitySchema.safeParse(capability);
+    if (parsed.success && parsed.data.name === name) {
+      out.push(parsed.data);
+    }
+  }
+  return out;
 }
