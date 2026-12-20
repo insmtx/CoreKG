@@ -100,6 +100,12 @@ export type {
   PutObjectInput,
   PutObjectResult,
 } from "./storage/object-storage.js";
+export type {
+  ByteRange,
+  ObjectStream,
+  PutStreamInput,
+  StreamingObjectStoragePort,
+} from "./storage/streaming-object-storage.js";
 
 export { writeAuditLog, redactAuditValue, isSensitiveAuditKey } from "./audit/audit-log.js";
 export type { AuditEntry } from "./audit/audit-log.js";
