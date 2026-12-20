@@ -58,6 +58,8 @@ export interface QueryResultServiceDeps {
 
 export interface SaveQueryResultOutput {
   savedResult: QuerySavedResult;
+  /** Run public id (the row only keeps the internal id); needed by the T5 DTO. */
+  runPublicId: string;
   filePublicId: string;
   assetPublicId: string | null;
 }
@@ -167,7 +169,12 @@ export class QueryResultService {
 
     const catalog = this.deps.catalog;
     if (catalog === undefined) {
-      return { savedResult: saved, filePublicId: file.filePublicId, assetPublicId: null };
+      return {
+        savedResult: saved,
+        runPublicId: run.publicId,
+        filePublicId: file.filePublicId,
+        assetPublicId: null,
+      };
     }
 
     let asset: CatalogAsset | null = null;
@@ -196,7 +203,12 @@ export class QueryResultService {
       await discard();
       throw error;
     }
-    return { savedResult: saved, filePublicId: file.filePublicId, assetPublicId: asset.publicId };
+    return {
+      savedResult: saved,
+      runPublicId: run.publicId,
+      filePublicId: file.filePublicId,
+      assetPublicId: asset.publicId,
+    };
   }
 
   /** saved_from -> query_source asset; queried_from -> underlying owner asset (R7/R13). */

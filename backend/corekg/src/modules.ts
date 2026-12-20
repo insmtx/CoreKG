@@ -53,6 +53,7 @@ import {
   type PluginServiceInvoker,
 } from "@corekg/plugin";
 import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
+import { createQueryModule } from "@corekg/query";
 import type { RetrievalService } from "@corekg/retrieval";
 import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
 import {
@@ -536,6 +537,28 @@ export const modules: readonly ModuleDefinition[] = [
     onEnqueuer: (enqueuer) => {
       memoryEnqueuerHolder.enqueuer = enqueuer;
     },
+  }),
+  // Task 5: federated query. storage/memory/chat register first, so every
+  // holder is filled; the resolvables still read them lazily per call.
+  // T6-T8 inject QuerySourcePort adapters via `adapters` here.
+  createQueryModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
+    agentDirectory: () => ({
+      async findByPublicId(orgId, publicId) {
+        return memoryAgentDirectory().findByPublicId(orgId, publicId);
+      },
+    }),
+    files: () => {
+      const services = storageServices.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "storage_not_ready");
+      }
+      return services.fileService;
+    },
+    catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
   }),
   createLegacyModule({
     services: () => ({

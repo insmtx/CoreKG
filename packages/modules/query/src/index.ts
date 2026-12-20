@@ -45,6 +45,15 @@ export type {
   SaveQueryResultOutput,
 } from "./application/query-result-service.js";
 export { PostgresQueryRepository } from "./infrastructure/postgres-query.repository.js";
+export { createQueryModule } from "./module.js";
+export type { QueryModuleDeps } from "./module.js";
+export { registerQueryRoutes } from "./interfaces/query.routes.js";
+export type {
+  QueryAgentDirectory,
+  QueryAuthenticator,
+  QueryRoutesDeps,
+  QuerySpacesLike,
+} from "./interfaces/query.routes.js";
 export type {
   Executor,
   FileServicePort,

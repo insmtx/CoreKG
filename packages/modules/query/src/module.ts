@@ -1,0 +1,83 @@
+import type { Db, ModuleDefinition } from "@corekg/framework";
+import type { CatalogServicePort } from "@corekg/catalog";
+import type { Authorizer, SensitivityGate } from "@corekg/permission";
+import type { QuerySourcePort } from "./domain/query.js";
+import type { FileServicePort } from "./application/ports.js";
+import { QuerySourceService } from "./application/query-source-service.js";
+import { QuerySourceRegistry } from "./application/query-source-registry.js";
+import { QueryExecutionService } from "./application/query-execution-service.js";
+import { QueryResultService } from "./application/query-result-service.js";
+import { PostgresQueryRepository } from "./infrastructure/postgres-query.repository.js";
+import {
+  registerQueryRoutes,
+  type QueryAgentDirectory,
+  type QueryAuthenticator,
+  type QuerySpacesLike,
+} from "./interfaces/query.routes.js";
+
+type Resolvable<T> = T | ((db: Db) => T);
+
+function resolve<T>(value: Resolvable<T>, db: Db): T {
+  return typeof value === "function" ? (value as (db: Db) => T)(db) : value;
+}
+
+export interface QueryModuleDeps {
+  authenticator: Resolvable<QueryAuthenticator>;
+  spaces: Resolvable<QuerySpacesLike>;
+  authorizer: Resolvable<Authorizer>;
+  /** QueryResultService re-checks the sensitivity of an explicit save (R7). */
+  sensitivity: Resolvable<SensitivityGate>;
+  agentDirectory: Resolvable<QueryAgentDirectory>;
+  /** Backend resolves this lazily from the storage module services. */
+  files: Resolvable<FileServicePort>;
+  /** Optional; without it sources skip catalog assets and saves answer asset_id null. */
+  catalog?: Resolvable<CatalogServicePort>;
+  /**
+   * QuerySourcePort adapters to register into the registry. Task 5 ships the
+   * wiring only; Tasks 6-8 inject the internal/database/object/saas/plugin
+   * adapters through this list.
+   */
+  adapters?: readonly QuerySourcePort[];
+}
+
+export function createQueryModule(deps: QueryModuleDeps): ModuleDefinition {
+  return {
+    name: "query",
+    register(app, context) {
+      if (context.db === undefined) {
+        context.logger.warn("query module skipped: DATABASE_URL is not set");
+        return;
+      }
+      const db = context.db;
+      const repository = new PostgresQueryRepository(db);
+      const registry = new QuerySourceRegistry();
+      for (const adapter of deps.adapters ?? []) registry.register(adapter);
+      const authorizer = resolve(deps.authorizer, db);
+      const catalog = deps.catalog === undefined ? undefined : resolve(deps.catalog, db);
+      const sources = new QuerySourceService({
+        db,
+        repository,
+        ...(catalog === undefined ? {} : { catalog }),
+      });
+      const execution = new QueryExecutionService({ db, repository, sources, registry });
+      const results = new QueryResultService({
+        db,
+        repository,
+        files: resolve(deps.files, db),
+        ...(catalog === undefined ? {} : { catalog }),
+        authorizer,
+        sensitivity: resolve(deps.sensitivity, db),
+        logger: { warn: (obj: Record<string, unknown>, msg: string) => context.logger.warn(obj, msg) },
+      });
+      registerQueryRoutes(app, {
+        sources,
+        execution,
+        results,
+        authenticator: resolve(deps.authenticator, db),
+        spaces: resolve(deps.spaces, db),
+        authorizer,
+        agentDirectory: resolve(deps.agentDirectory, db),
+      });
+    },
+  };
+}
