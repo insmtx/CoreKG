@@ -63,6 +63,30 @@ export type {
   StorageFileResponse,
   StorageUploadQuery,
 } from "./api/storage.js";
+export { AGENT_STATUSES, agentCreateSchema, agentPatchSchema, agentResponseSchema } from "./api/agents.js";
+export type { AgentCreateRequest, AgentPatchRequest, AgentResponse, AgentStatus } from "./api/agents.js";
+export {
+  MEMORY_SCOPES,
+  MEMORY_STATUSES,
+  MEMORY_TYPES,
+  memoryCorrectSchema,
+  memoryCreateSchema,
+  memoryExportResponseSchema,
+  memoryItemResponseSchema,
+  memoryRecallResponseSchema,
+  memoryRecallSchema,
+} from "./api/memory.js";
+export type {
+  MemoryCreateRequest,
+  MemoryCorrectRequest,
+  MemoryExportResponse,
+  MemoryItemResponse,
+  MemoryRecallRequest,
+  MemoryRecallResponse,
+  MemoryScope,
+  MemoryStatus,
+  MemoryType,
+} from "./api/memory.js";
 export {
   namespacePluginListResponseSchema,
   namespacePluginResponseSchema,
