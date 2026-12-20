@@ -23,7 +23,7 @@ export type {
 } from "./domain/storage.js";
 export type { SensitivityLevel } from "@corekg/permission";
 export { FileService } from "./application/file-service.js";
-export type { FileServiceDeps } from "./application/file-service.js";
+export type { FileServiceDeps, PutTableSnapshotInput } from "./application/file-service.js";
 export {
   COLLECTION_INDEXED_FIELDS_MAX,
   MAX_RECORD_BYTES,

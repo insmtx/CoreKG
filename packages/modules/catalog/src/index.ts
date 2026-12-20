@@ -27,6 +27,7 @@ export type {
   CatalogAssetInput,
   CatalogRepository,
   CatalogServicePort,
+  FindAssetByKeyInput,
   GetAssetInput,
   ListAssetsInput,
   LineageEdgeInput,

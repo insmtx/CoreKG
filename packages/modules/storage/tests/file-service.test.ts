@@ -471,4 +471,79 @@ describeDb("storage file service", () => {
     `.execute(db());
     expect(Number(rows.rows[0]?.n)).toBe(0);
   });
+
+  it("putTableSnapshot stores the JSON table and discardTableSnapshot hard-deletes object and row", async () => {
+    const storage = new TrackingStorage(dir);
+    const { orgId, namespaceId, service } = await fixture({ storage });
+    const saved = await service.putTableSnapshot({
+      orgId,
+      namespaceId,
+      ownerKey: "query",
+      purpose: "saved_result",
+      filename: "query-run-abc123.JSON",
+      columns: ["id", "name"],
+      rows: [["1", null], ["2", "x"]],
+      sensitivity: "confidential",
+      createdBy: 7,
+    });
+    expect(saved.fileId).toBeGreaterThan(0);
+    expect(saved.filePublicId).toHaveLength(12);
+
+    const rows = await sql<Record<string, unknown>>`
+      select * from storage_files where id = ${saved.fileId}
+    `.execute(db());
+    expect(rows.rows[0]).toMatchObject({
+      owner_kind: "platform",
+      owner_key: "query",
+      purpose: "saved_result",
+      media_kind: "table",
+      mime_type: "application/json",
+      retention_class: "saved_query_result",
+      sensitivity: "confidential",
+      status: "active",
+    });
+
+    const key = `org/${orgId}/ns/${namespaceId}/files/platform/query/saved_result/${saved.filePublicId}.json`;
+    expect(JSON.parse((await storage.get(key)).toString("utf8"))).toEqual({
+      columns: ["id", "name"],
+      rows: [["1", null], ["2", "x"]],
+    });
+
+    await service.discardTableSnapshot({ orgId, namespaceId, filePublicId: saved.filePublicId });
+    expect(storage.deletedKeys).toEqual([key]);
+    const left = await sql<{ n: string }>`
+      select count(*)::text as n from storage_files where id = ${saved.fileId}
+    `.execute(db());
+    expect(Number(left.rows[0]?.n)).toBe(0);
+    await expect(storage.get(key)).rejects.toThrow();
+    // compensation is idempotent: an unknown or out-of-scope id is a no-op
+    await expect(
+      service.discardTableSnapshot({ orgId, namespaceId, filePublicId: "missing1234567" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("discardTableSnapshot never touches files outside the platform/query/saved_result scope", async () => {
+    const storage = new TrackingStorage(dir);
+    const { orgId, namespaceId, service, file } = await fixture({ storage });
+    const other = await file({ filename: "keep.bin" });
+    const foreign = await service.putTableSnapshot({
+      orgId,
+      namespaceId: namespaceId + 1_000_000,
+      ownerKey: "query",
+      purpose: "saved_result",
+      filename: "query-run-x.json",
+      columns: ["a"],
+      rows: [["1"]],
+      createdBy: 7,
+    });
+
+    await service.discardTableSnapshot({ orgId, namespaceId, filePublicId: other.publicId });
+    await service.discardTableSnapshot({ orgId, namespaceId, filePublicId: foreign.filePublicId });
+    expect(storage.deletedKeys).toEqual([]);
+    const active = await sql<{ n: string }>`
+      select count(*)::text as n from storage_files
+      where org_id = ${orgId} and status = 'active'
+    `.execute(db());
+    expect(Number(active.rows[0]?.n)).toBe(2);
+  });
 });

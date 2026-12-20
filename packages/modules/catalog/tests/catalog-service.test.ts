@@ -411,4 +411,30 @@ describeDb("catalog service", () => {
       }),
     ).rejects.toMatchObject({ code: "invalid_argument" });
   });
+
+  it("findAssetByKey resolves active assets by owner with optional type filter and scoping", async () => {
+    const { orgId, nsId, otherNsId, service, asset } = await fixture();
+    const table = await service.registerAsset(
+      asset({ assetType: "external_table", ownerModule: "acme", ownerKey: "crm" }),
+    );
+    const source = await service.registerAsset(
+      asset({ assetType: "query_source", ownerModule: "query", ownerKey: "src1" }),
+    );
+
+    await expect(service.findAssetByKey({ orgId, namespaceId: nsId, ownerModule: "acme", ownerKey: "crm" })).resolves.toMatchObject({ publicId: table.publicId });
+    await expect(
+      service.findAssetByKey({ orgId, namespaceId: nsId, assetType: "query_source", ownerModule: "query", ownerKey: "src1" }),
+    ).resolves.toMatchObject({ publicId: source.publicId });
+    // type filter misses -> null; wrong owner/ns/archived/missing -> null
+    await expect(
+      service.findAssetByKey({ orgId, namespaceId: nsId, assetType: "document", ownerModule: "query", ownerKey: "src1" }),
+    ).resolves.toBeNull();
+    await expect(service.findAssetByKey({ orgId, namespaceId: otherNsId, ownerModule: "acme", ownerKey: "crm" })).resolves.toBeNull();
+    await expect(service.findAssetByKey({ orgId, namespaceId: nsId, ownerModule: "acme", ownerKey: "nope" })).resolves.toBeNull();
+    await service.archiveAsset({ orgId, assetPublicId: table.publicId });
+    await expect(service.findAssetByKey({ orgId, namespaceId: nsId, ownerModule: "acme", ownerKey: "crm" })).resolves.toBeNull();
+    await expect(
+      service.findAssetByKey({ orgId, namespaceId: nsId, assetType: "bogus" as never, ownerModule: "a", ownerKey: "b" }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
+  });
 });

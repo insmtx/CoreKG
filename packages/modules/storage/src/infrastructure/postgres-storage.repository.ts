@@ -180,6 +180,10 @@ export class PostgresStorageRepository implements FileRepository {
     `.execute(trx);
   }
 
+  async deleteFile(trx: Trx, fileId: number): Promise<void> {
+    await sql`delete from storage_files where id = ${fileId}`.execute(trx);
+  }
+
   async insertDerivative(trx: Trx, input: NewMediaDerivative): Promise<StoredDerivative> {
     const rows = await sql<DerivativeRow>`
       insert into media_derivatives (

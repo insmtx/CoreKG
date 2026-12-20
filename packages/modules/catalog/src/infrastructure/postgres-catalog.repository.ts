@@ -11,6 +11,7 @@ import type {
 import type {
   CatalogRepository,
   Executor,
+  FindAssetByKeyInput,
   ListAssetsInput,
   NewCatalogAsset,
   RetentionPolicyRecord,
@@ -102,6 +103,21 @@ export class PostgresCatalogRepository implements CatalogRepository {
       where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
         and asset_type = ${input.assetType} and owner_module = ${input.ownerModule}
         and owner_key = ${input.ownerKey} and status = 'active'
+      limit 1
+    `.execute(executor);
+    return rows.rows[0] === undefined ? null : assetOf(rows.rows[0]);
+  }
+
+  async findActiveByOwner(
+    executor: Executor,
+    input: FindAssetByKeyInput,
+  ): Promise<CatalogAsset | null> {
+    const rows = await sql<AssetRow>`
+      select ${sql.raw(ASSET_COLUMNS)} from catalog_assets
+      where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+        and owner_module = ${input.ownerModule} and owner_key = ${input.ownerKey}
+        and status = 'active'
+        ${input.assetType === undefined ? sql`` : sql`and asset_type = ${input.assetType}`}
       limit 1
     `.execute(executor);
     return rows.rows[0] === undefined ? null : assetOf(rows.rows[0]);

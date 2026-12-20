@@ -21,9 +21,12 @@
     "@corekg/catalog": "workspace:*",
     "@corekg/contracts": "workspace:*",
     "@corekg/framework": "workspace:*",
+    "@corekg/permission": "workspace:*",
     "kysely": "^0.29.9"
   },
   "devDependencies": {
+    "@corekg/integrations": "workspace:*",
+    "@corekg/storage": "workspace:*",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

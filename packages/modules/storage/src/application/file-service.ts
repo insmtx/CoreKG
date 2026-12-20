@@ -60,6 +60,19 @@ export interface FileServiceDeps {
   now?: () => Date;
 }
 
+/** Input for putTableSnapshot; owner/purpose are fixed to the query-snapshot scope. */
+export interface PutTableSnapshotInput {
+  orgId: number;
+  namespaceId: number;
+  ownerKey: "query";
+  purpose: "saved_result";
+  filename: string;
+  columns: string[];
+  rows: Array<Array<string | null>>;
+  sensitivity?: SensitivityLevel;
+  createdBy: number;
+}
+
 export class FileService {
   private readonly repository: FileRepository;
   private readonly storage: StreamingObjectStoragePort;
@@ -188,6 +201,49 @@ export class FileService {
       await this.storage.delete(key).catch(() => undefined);
       throw error;
     }
+  }
+
+  /**
+   * Query-result table snapshot (design §6.4): serializes {columns, rows} as
+   * JSON and stores it via putFile, so audit/outbox carry metadata only and
+   * row content lives exclusively in the object. Returns the internal id for
+   * the query_saved_results FK plus the publicId for later download.
+   */
+  async putTableSnapshot(input: PutTableSnapshotInput): Promise<{ fileId: number; filePublicId: string }> {
+    const row = await this.putFile({
+      orgId: input.orgId,
+      namespaceId: input.namespaceId,
+      ownerKind: "platform",
+      ownerKey: input.ownerKey,
+      purpose: input.purpose,
+      filename: input.filename,
+      contentType: "application/json",
+      mediaKind: "table",
+      body: Buffer.from(JSON.stringify({ columns: input.columns, rows: input.rows }), "utf8"),
+      ...(input.sensitivity === undefined ? {} : { sensitivity: input.sensitivity }),
+      retentionClass: "saved_query_result",
+      createdBy: input.createdBy,
+    });
+    return { fileId: row.id, filePublicId: row.publicId };
+  }
+
+  /**
+   * Compensation path for a failed save: best-effort object delete, then a
+   * hard row delete so no active snapshot survives (no audit/outbox here; the
+   * create-side events belong to the aborted business transaction).
+   */
+  async discardTableSnapshot(input: { orgId: number; namespaceId: number; filePublicId: string }): Promise<void> {
+    const row = await this.repository.findScoped(this.deps.db, {
+      orgId: input.orgId,
+      namespaceId: input.namespaceId,
+      publicId: input.filePublicId,
+      ownerKind: "platform",
+      ownerKey: "query",
+    });
+    if (row === null || row.status !== "active" || row.purpose !== "saved_result") return;
+    // Object removal is best-effort; the row must not stay active regardless.
+    await this.storage.delete(this.storage.keyOf(row.storageUri)).catch(() => undefined);
+    await withTransaction(this.deps.db, (trx) => this.repository.deleteFile(trx, row.id));
   }
 
   async listFiles(input: ListFilesInput): Promise<StorageFile[]> {

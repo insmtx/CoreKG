@@ -28,6 +28,7 @@ import type {
   CatalogAssetInput,
   CatalogRepository,
   CatalogServicePort,
+  FindAssetByKeyInput,
   GetAssetInput,
   LineageEdgeInput,
   ListAssetsInput,
@@ -163,6 +164,18 @@ export class CatalogService implements CatalogServicePort {
         payload: { asset_public_id: asset.publicId },
       });
     });
+  }
+
+  async findAssetByKey(input: FindAssetByKeyInput): Promise<CatalogAsset | null> {
+    const orgId = positiveInt(input.orgId, "orgId");
+    const namespaceId = nonNegativeInt(input.namespaceId, "namespaceId");
+    if (!nonEmpty(input.ownerModule) || !nonEmpty(input.ownerKey)) {
+      throw INVALID("owner_module and owner_key are required");
+    }
+    if (input.assetType !== undefined && !isCatalogAssetType(input.assetType)) {
+      throw INVALID(`unknown asset_type: ${String(input.assetType)}`);
+    }
+    return this.repository.findActiveByOwner(this.deps.db, { ...input, orgId, namespaceId });
   }
 
   async recordLineage(input: LineageEdgeInput): Promise<void> {

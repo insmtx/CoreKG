@@ -1,5 +1,6 @@
 import type { Transaction } from "kysely";
 import type { Database, Db } from "@corekg/framework";
+import type { SensitivityLevel } from "@corekg/permission";
 import type { QuerySourceKind } from "../domain/query.js";
 
 export type Trx = Transaction<Database>;
@@ -101,4 +102,53 @@ export interface QueryRepository {
     executor: Executor,
     input: { orgId: number; namespaceId: number; limit: number; offset: number },
   ): Promise<QueryRun[]>;
+  /** Sources by internal id for saved-result lineage (R13); org/ns scoped. */
+  findSourcesByIds(
+    executor: Executor,
+    input: { orgId: number; namespaceId: number; ids: number[] },
+  ): Promise<QuerySource[]>;
+  insertSavedResult(trx: Trx, input: NewQuerySavedResult): Promise<QuerySavedResult>;
+  /** Hard delete for the catalog-compensation path only (R7). */
+  deleteSavedResult(trx: Trx, id: number): Promise<void>;
+}
+
+/** `query_saved_results` row mirror (v3.4_0004). `schema` stores { columns }. */
+export type QuerySavedResultStatus = "active" | "archived" | "deleted";
+
+export interface QuerySavedResult {
+  id: number;
+  publicId: string;
+  orgId: number;
+  namespaceId: number;
+  runId: number;
+  fileId: number;
+  title: string;
+  schema: { columns: string[] };
+  rowCount: number;
+  status: QuerySavedResultStatus;
+  createdBy: number;
+  createdAt: Date;
+}
+
+/** Same shape minus id/createdAt; fileId links the storage table snapshot. */
+export type NewQuerySavedResult = Omit<QuerySavedResult, "id" | "createdAt">;
+
+/** Structural slice of `@corekg/storage` FileService (R7); no package import needed. */
+export interface FileServicePort {
+  putTableSnapshot(input: {
+    orgId: number;
+    namespaceId: number;
+    ownerKey: "query";
+    purpose: "saved_result";
+    filename: string;
+    columns: string[];
+    rows: Array<Array<string | null>>;
+    sensitivity?: SensitivityLevel;
+    createdBy: number;
+  }): Promise<{ fileId: number; filePublicId: string }>;
+  discardTableSnapshot(input: {
+    orgId: number;
+    namespaceId: number;
+    filePublicId: string;
+  }): Promise<void>;
 }

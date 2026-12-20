@@ -38,16 +38,26 @@ export type {
   QueryRunResult,
   QueryTarget,
 } from "./application/query-execution-service.js";
+export { QueryResultService } from "./application/query-result-service.js";
+export type {
+  QueryResultServiceDeps,
+  SaveQueryResultInput,
+  SaveQueryResultOutput,
+} from "./application/query-result-service.js";
 export { PostgresQueryRepository } from "./infrastructure/postgres-query.repository.js";
 export type {
   Executor,
+  FileServicePort,
   NewQueryRun,
+  NewQuerySavedResult,
   NewQuerySource,
   QueryPrincipalKind,
   QueryRepository,
   QueryRun,
   QueryRunKind,
   QueryRunStatus,
+  QuerySavedResult,
+  QuerySavedResultStatus,
   QuerySource,
   QuerySourceKey,
   QuerySourceStatus,

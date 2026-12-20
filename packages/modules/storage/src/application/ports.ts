@@ -223,6 +223,8 @@ export interface FileRepository {
   ): Promise<StoredFile[]>;
   listActive(executor: Executor, input: ListFilesInput): Promise<StoredFile[]>;
   markDeleted(trx: Trx, fileId: number): Promise<void>;
+  /** Hard delete for compensation paths only; business deletes go through markDeleted. */
+  deleteFile(trx: Trx, fileId: number): Promise<void>;
   insertDerivative(trx: Trx, input: NewMediaDerivative): Promise<StoredDerivative>;
   listDerivatives(executor: Executor, fileId: number): Promise<StoredDerivative[]>;
   /** Cleanup queries below see/write storage_uri; never exposed publicly. */

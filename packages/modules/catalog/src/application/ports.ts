@@ -59,6 +59,15 @@ export interface GetAssetInput {
   namespaceIds: number[];
 }
 
+/** Owner-key lookup used by cross-module lineage links (assetType narrows optionally). */
+export interface FindAssetByKeyInput {
+  orgId: number;
+  namespaceId: number;
+  assetType?: CatalogAssetType;
+  ownerModule: string;
+  ownerKey: string;
+}
+
 export interface SetRetentionOverrideInput {
   orgId: number;
   namespaceId: number;
@@ -71,6 +80,8 @@ export interface SetRetentionOverrideInput {
 export interface CatalogServicePort {
   registerAsset(input: CatalogAssetInput): Promise<CatalogAsset>;
   archiveAsset(input: { orgId: number; assetPublicId: string }): Promise<void>;
+  /** Active asset by owner module/key, or null; used for lineage lookups. */
+  findAssetByKey(input: FindAssetByKeyInput): Promise<CatalogAsset | null>;
   recordLineage(input: LineageEdgeInput): Promise<void>;
   traceLineage(input: { orgId: number; assetPublicId: string; depth?: number }): Promise<LineageGraph>;
   resolveRetention(input: {
@@ -121,6 +132,8 @@ export interface CatalogRepository {
       ownerKey: string;
     },
   ): Promise<CatalogAsset | null>;
+  /** Same as findActiveByKey with assetType optional. */
+  findActiveByOwner(executor: Executor, input: FindAssetByKeyInput): Promise<CatalogAsset | null>;
   insertAsset(trx: Trx, input: NewCatalogAsset): Promise<CatalogAsset>;
   setStatus(trx: Trx, assetId: number, status: CatalogAssetStatus): Promise<void>;
 

@@ -3,12 +3,15 @@ import type { Db } from "@corekg/framework";
 import type {
   Executor,
   NewQueryRun,
+  NewQuerySavedResult,
   NewQuerySource,
   QueryPrincipalKind,
   QueryRepository,
   QueryRun,
   QueryRunKind,
   QueryRunStatus,
+  QuerySavedResult,
+  QuerySavedResultStatus,
   QuerySource,
   QuerySourceKey,
   QuerySourceStatus,
@@ -100,6 +103,40 @@ const RUN_COLUMNS = `
   id, public_id, org_id, namespace_id, principal_kind, principal_id, agent_id,
   run_kind, source_ids, request_summary, request_sha256, status, row_count,
   bytes_returned, elapsed_ms, truncated, error_code, created_at`;
+
+interface SavedRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  namespace_id: string;
+  run_id: string;
+  file_id: string;
+  title: string;
+  schema: unknown;
+  row_count: number;
+  status: string;
+  created_by: string;
+  created_at: Date;
+}
+
+export const savedOf = (row: SavedRow): QuerySavedResult => ({
+  id: Number(row.id),
+  publicId: row.public_id,
+  orgId: Number(row.org_id),
+  namespaceId: Number(row.namespace_id),
+  runId: Number(row.run_id),
+  fileId: Number(row.file_id),
+  title: row.title,
+  schema: (row.schema ?? { columns: [] }) as { columns: string[] },
+  rowCount: row.row_count,
+  status: row.status as QuerySavedResultStatus,
+  createdBy: Number(row.created_by),
+  createdAt: row.created_at,
+});
+
+const SAVED_COLUMNS = `
+  id, public_id, org_id, namespace_id, run_id, file_id, title, "schema",
+  row_count, status, created_by, created_at`;
 
 export class PostgresQueryRepository implements QueryRepository {
   constructor(readonly db: Db) {}
@@ -221,5 +258,38 @@ export class PostgresQueryRepository implements QueryRepository {
       limit ${input.limit} offset ${input.offset}
     `.execute(executor);
     return rows.rows.map(runOf);
+  }
+
+  async findSourcesByIds(
+    executor: Executor,
+    input: { orgId: number; namespaceId: number; ids: number[] },
+  ): Promise<QuerySource[]> {
+    if (input.ids.length === 0) return [];
+    const rows = await sql<SourceRow>`
+      select ${sql.raw(SOURCE_COLUMNS)} from query_sources
+      where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+        and id = any(${input.ids}::bigint[])
+      order by id asc
+    `.execute(executor);
+    return rows.rows.map(sourceOf);
+  }
+
+  async insertSavedResult(trx: Trx, input: NewQuerySavedResult): Promise<QuerySavedResult> {
+    const rows = await sql<SavedRow>`
+      insert into query_saved_results (
+        public_id, org_id, namespace_id, run_id, file_id, title, "schema",
+        row_count, created_by
+      ) values (
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.runId},
+        ${input.fileId}, ${input.title}, ${JSON.stringify(input.schema)}::jsonb,
+        ${input.rowCount}, ${input.createdBy}
+      )
+      returning ${sql.raw(SAVED_COLUMNS)}
+    `.execute(trx);
+    return savedOf(rows.rows[0]!);
+  }
+
+  async deleteSavedResult(trx: Trx, id: number): Promise<void> {
+    await sql`delete from query_saved_results where id = ${id}`.execute(trx);
   }
 }
