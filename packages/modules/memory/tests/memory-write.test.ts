@@ -380,6 +380,17 @@ describeDb("memory write service", () => {
     const vectors = await sql<{ one: number }>`select 1 as one from memory_vectors where memory_id = ${itemId}`.execute(db());
     expect(vectors.rows).toHaveLength(0); // projection deleted
     expect(await f.count("outbox_events", "event_type = 'memory.item.forgotten'")).toBe(1);
+    // forgotten payload carries only the registered schema fields: no version row
+    // id masquerading as version_no, no stale pre-forget status
+    const forgottenEvent = await sql<{ payload: Record<string, unknown> }>`
+      select payload from outbox_events
+      where org_id = ${f.orgId} and event_type = 'memory.item.forgotten'
+    `.execute(db());
+    expect(Object.keys(forgottenEvent.rows[0]?.payload ?? {}).sort()).toEqual([
+      "memory_id",
+      "memory_type",
+      "scope_type",
+    ]);
     const audits = await sql<{ action: string; before: string; after: string }>`
       select action, "before"::text as before, "after"::text as after from audit_logs
       where org_id = ${f.orgId} and resource_type = 'memory_item' and action = 'memory.item.forgotten'
@@ -423,6 +434,29 @@ describeDb("memory write service", () => {
     expect(await f.countVersions()).toBe(1);
   });
 
+  it("concurrent correct calls append distinct versions (row lock precedes max+1)", async () => {
+    const f = await fixture();
+    const service = f.makeService();
+    const created = await service.write(f.actor, {
+      scope: { scopeType: "user" },
+      memoryType: "semantic",
+      content: SIMILAR_A,
+    });
+    if (!("item" in created)) throw new Error("unexpected result");
+    const [first, second] = await Promise.all([
+      service.correct(f.actor, created.item.publicId, { content: "Revision one of the editors note" }),
+      service.correct(f.actor, created.item.publicId, { content: "Revision two of the editors note" }),
+    ]);
+    const versions = await sql<{ version_no: number; status: string }>`
+      select version_no, status from memory_versions
+      where memory_id = ${created.item.id} order by version_no
+    `.execute(db());
+    expect(versions.rows.map((row) => row.version_no)).toEqual([1, 2, 3]);
+    expect(versions.rows.filter((row) => row.status === "active")).toHaveLength(1);
+    expect(first.status).toBe("active");
+    expect(second.status).toBe("active");
+  });
+
   it("registers a catalog memory_space for namespace scope only, after commit", async () => {
     const f = await fixture();
     const catalog = fakeCatalog();
@@ -438,11 +472,12 @@ describeDb("memory write service", () => {
       sensitivity: "internal",
       createdBy: f.userId,
     });
-    // dedupe re-hit does not re-register; user scope never registers
+    // dedupe re-hits re-register (idempotent) so a registerAsset that failed
+    // after a previous commit recovers on retry; user scope never registers
     await f.write({ scope: { scopeType: "namespace" }, content: SIMILAR_A }, { catalog: catalog.port });
-    expect(catalog.calls).toHaveLength(1);
+    expect(catalog.calls).toHaveLength(2);
     await f.write({ content: "personal note about lunch" }, { catalog: catalog.port });
-    expect(catalog.calls).toHaveLength(1);
+    expect(catalog.calls).toHaveLength(2);
     // without a catalog the write still succeeds
     const noCatalog = await f.write({ scope: { scopeType: "namespace" }, content: SIMILAR_B });
     expect("item" in noCatalog).toBe(true);

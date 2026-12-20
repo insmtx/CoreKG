@@ -198,10 +198,13 @@ export class PostgresMemoryRepository implements MemoryRepository {
       validFrom: Date | null;
     },
   ): Promise<{ item: MemoryItem; versionNo: number }> {
-    // Row lock makes max+1 race-free even without the advisory scope lock.
+    // Two statements on purpose: the max() subquery of a combined
+    // `select ... for update` runs as an InitPlan below the LockRows node,
+    // i.e. before the lock is held, so concurrent appends would compute the
+    // same version_no and collide on uk_memory_versions_no (reproduced in tests).
+    await sql`select id from memory_items where id = ${input.memoryId} for update`.execute(trx);
     const locked = await sql<{ version_no: number | null }>`
-      select (select max(version_no) from memory_versions where memory_id = ${input.memoryId}) as version_no
-      from memory_items where id = ${input.memoryId} for update
+      select max(version_no) as version_no from memory_versions where memory_id = ${input.memoryId}
     `.execute(trx);
     const versionNo = (locked.rows[0]?.version_no ?? 0) + 1;
     await sql`

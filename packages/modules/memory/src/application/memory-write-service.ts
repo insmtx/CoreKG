@@ -113,7 +113,12 @@ export class MemoryWriteService {
         contentHash,
       });
       if (duplicate !== null) {
-        return { result: { deduplicated: true, item: duplicate } as MemoryWriteResult, registered: false };
+        // Namespace re-hits still (idempotently) re-register: a registerAsset
+        // that failed after an earlier commit recovers on retry.
+        return {
+          result: { deduplicated: true, item: duplicate } as MemoryWriteResult,
+          registered: scope.scopeType === "namespace",
+        };
       }
       const conflicting = await this.conflict.findSimilarConflict(trx, {
         orgId: actor.orgId,
@@ -189,7 +194,7 @@ export class MemoryWriteService {
           conflict: conflicting !== null,
         },
       });
-      await this.append(trx, "memory.item.written", actor, item, versionNo);
+      await this.append(trx, "memory.item.written", actor, item, { contentHash, versionNo, status: item.status });
       return {
         result: { deduplicated: false, conflict: conflicting !== null, item, versionNo } as MemoryWriteResult,
         registered: scope.scopeType === "namespace",
@@ -270,7 +275,11 @@ export class MemoryWriteService {
           status: updated.status,
         },
       });
-      await this.append(trx, "memory.item.corrected", actor, updated, versionNo);
+      await this.append(trx, "memory.item.corrected", actor, updated, {
+        contentHash: current.contentHash,
+        versionNo,
+        status: updated.status,
+      });
       return updated;
     });
   }
@@ -283,7 +292,6 @@ export class MemoryWriteService {
       if (item === null || item.status === "forgotten") throw NOT_FOUND();
       await this.requireOwnership(actor, item, false);
       await this.repository.forget(trx, item.id);
-      const versionNo = item.currentVersionId ?? 0;
       await writeAuditLog(trx, {
         orgId: actor.orgId,
         namespaceId: actor.namespaceId,
@@ -299,7 +307,7 @@ export class MemoryWriteService {
           memory_type: item.memoryType,
         },
       });
-      await this.append(trx, "memory.item.forgotten", actor, item, versionNo);
+      await this.append(trx, "memory.item.forgotten", actor, item);
     });
   }
 
@@ -381,27 +389,30 @@ export class MemoryWriteService {
     eventType: EventType,
     actor: MemoryActor,
     item: MemoryItem,
-    versionNo: number,
+    version?: { contentHash: string; versionNo: number; status: string },
   ): Promise<void> {
+    // forgotten is a tombstone: emit exactly its registered schema fields. The
+    // written/corrected variants add the truthful version/hash/status snapshot.
+    const payload: Record<string, unknown> = {
+      memory_id: String(item.id),
+      scope_type: item.scopeType,
+      memory_type: item.memoryType,
+      ...(version
+        ? { content_hash: version.contentHash, version_no: version.versionNo, status: version.status }
+        : {}),
+    };
     const event: EventEnvelope = {
       event_id: createId(),
       event_type: eventType,
       event_version: 1,
       aggregate_type: "memory_item",
       aggregate_id: String(item.id),
-      aggregate_version: versionNo,
+      aggregate_version: version?.versionNo ?? 1,
       org_id: String(actor.orgId),
       namespace_id: String(actor.namespaceId),
       occurred_at: this.clock().toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
-      payload: {
-        memory_id: String(item.id),
-        scope_type: item.scopeType,
-        memory_type: item.memoryType,
-        content_hash: item.contentHash,
-        version_no: versionNo,
-        status: item.status,
-      },
+      payload,
     };
     await this.outbox.append(trx, event);
   }
