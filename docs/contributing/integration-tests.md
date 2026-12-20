@@ -29,6 +29,11 @@ tests/integration/
 └── tests/
     ├── smoke.test.mjs      # 冒烟：登录、上传解析、检索、问答引用
     ├── edge.test.mjs       # 功能边角：格式、版本、删除、鉴权、限流、校验
+    ├── storage.test.mjs    # 存储：文件/Range/派生、file bundle、保留策略
+    ├── memory.test.mjs     # 记忆：写入/召回/修正/导出/删除、空间资产
+    ├── query.test.mjs      # 联邦查询：源、执行、保存快照与血缘
+    ├── plugin-runtime.test.mjs # 插件运行时：启停、服务、令牌、文件/集合/记录/查询源
+    ├── smart-import.test.mjs   # 智能导入：标签/问答/术语/图谱、CSV、插件禁用
     ├── effect.test.mjs     # 效果：Recall@5 / MRR、事实、引用、抽取、Excel
     ├── interaction.test.mjs# 完整交互：管理、来源、多轮、SSE、MCP、图谱、权限
     ├── ui.test.mjs         # 浏览器 UI（Playwright）
@@ -92,6 +97,11 @@ node tests/integration/run.mjs --only=smoke
 | --- | --- | --- |
 | smoke | 栈可用、基础链路通 | 默认停止后续，避免继续消耗模型成本 |
 | edge | 边界与错误路径：格式、空文件、超大文件、重复版本、软删/清理、401/403/404、限流、请求校验 | 独立失败，不阻塞其它套件 |
+| storage | 文件上传/下载/Range/派生、file bundle 与 Catalog/lineage、namespace 与组织保留策略 | 独立失败 |
+| memory | 用户与共享空间记忆写入、列表、召回、修正、导出、删除、低置信度跳过、作用域错误 | 独立失败 |
+| query | 内置/外部查询源、单目标校验、失败与空结果保存拒绝、保存快照资产与血缘、运行记录 | 独立失败 |
+| plugin-runtime | 插件启停、服务登记与 URL 校验、运行令牌签发/轮换/吊销、运行时鉴权、文件/集合/记录/查询源 | 独立失败 |
+| smart-import | 标签/问答/术语/图谱预览与批量导入、问答 CSV 导入、图谱校验错误、插件禁用 | 独立失败；preview 对真实模型输出差异做宽松断言 |
 | effect | 客观指标 + 阈值：Recall@5、MRR、事实命中、引用命中、抽取实体/关系召回、Excel 问数；judge 分只记录 | 指标低于阈值即失败，报告写到 `.artifacts/<runId>/effect-report.json` |
 | interaction | 管理旅程、来源同步、多轮问答、SSE、会话历史、API Key、MCP、旧接口信封、图谱建图/抽取/审核/发布/查询/归档、成员越权 | 独立失败 |
 | ui | 真实浏览器：未登录跳转、模型页数据、真实探活、集成配置、初始化状态 | 失败不阻塞 API/MCP；无浏览器时 `skip` |
@@ -100,9 +110,10 @@ UI 只使用可见文本与 accessibility role，不依赖源码 CSS/DOM。失�
 
 ## 6. 外部依赖与隔离
 
-- 每次运行独立 compose 项目名、数据库名、卷、随机 JWT / 内部 token / 模型加密密钥。
+- 每次运行独立 compose 项目名、数据库名、卷、随机 JWT / 内部 token / 模型加密密钥 / 插件回调密钥。
 - 仅 `web` 发布随机端口；其余服务只在 compose 内网。
-- 测试数据按套件使用独立 Namespace；图谱使用独立 Namespace（当前建图接口会创建 Namespace，插件化后改为在已有 Namespace 内启用/建图）。
+- 测试数据按套件与子用例使用独立 Namespace；图谱在已有 Namespace 内创建。
+- worker 订阅 `memory` 与 `maintenance` 队列，用于记忆抽取/重建与压缩任务。
 - 结束执行 `down -v --remove-orphans`；`--keep` 时打印清理命令。
 - 测试连真实中间件，缺环境时必须在配置阶段失败或对可选能力 `skip`，不得依赖本机残留数据。
 

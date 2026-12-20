@@ -182,6 +182,7 @@ test("the legacy keapi envelope still answers with deprecation headers", async (
 
 test("graph create, query, extraction, review, publish and archive", async () => {
   const graph = await ctx.client.post("/v3/graphs", {
+    namespace_id: ctx.namespaceId,
     name: uniqueName("JourneyGraph"),
     template: {
       tags: [{ name: "组织" }, { name: "人物" }, { name: "地点" }],
