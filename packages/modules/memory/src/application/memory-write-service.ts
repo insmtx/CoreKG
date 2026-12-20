@@ -26,6 +26,7 @@ import type {
   CorrectMemoryInput,
   MemoryActor,
   MemoryConflictPort,
+  MemoryEmbeddingIndexer,
   MemoryNamespaceAccess,
   MemoryRepository,
   MemoryScopeIdentity,
@@ -52,6 +53,9 @@ export interface MemoryWriteServiceDeps {
   conflict?: MemoryConflictPort;
   namespaceAccess?: MemoryNamespaceAccess;
   agentDirectory?: AgentDirectory;
+  /** Post-commit vector projection (Task 7); failures degrade, never fail the write. */
+  embedding?: MemoryEmbeddingIndexer;
+  logger?: { warn(obj: unknown, msg: string): void };
 }
 
 /**
@@ -118,6 +122,8 @@ export class MemoryWriteService {
         return {
           result: { deduplicated: true, item: duplicate } as MemoryWriteResult,
           registered: scope.scopeType === "namespace",
+          indexed: false,
+          item: duplicate,
         };
       }
       const conflicting = await this.conflict.findSimilarConflict(trx, {
@@ -198,6 +204,8 @@ export class MemoryWriteService {
       return {
         result: { deduplicated: false, conflict: conflicting !== null, item, versionNo } as MemoryWriteResult,
         registered: scope.scopeType === "namespace",
+        indexed: true,
+        item,
       };
     });
     if (committed.registered && this.deps.catalog !== undefined) {
@@ -216,6 +224,7 @@ export class MemoryWriteService {
         createdBy: actor.userId,
       });
     }
+    if (committed.indexed) await this.indexAfterWrite(actor.orgId, committed.item);
     return committed.result;
   }
 
@@ -228,7 +237,7 @@ export class MemoryWriteService {
     if (patch.sensitivity !== undefined && !SENSITIVITY_LEVELS.includes(patch.sensitivity)) {
       throw INVALID(`unknown sensitivity: ${patch.sensitivity}`);
     }
-    return withTransaction(this.deps.db, async (trx) => {
+    const updated = await withTransaction(this.deps.db, async (trx) => {
       const item = await this.repository.findByPublicId(trx, actor.orgId, publicId);
       if (item === null || item.status !== "active") throw NOT_FOUND();
       await this.requireOwnership(actor, item, true);
@@ -282,6 +291,8 @@ export class MemoryWriteService {
       });
       return updated;
     });
+    await this.indexAfterWrite(actor.orgId, updated);
+    return updated;
   }
 
   async forget(actor: MemoryActor, publicId: string): Promise<void> {
@@ -309,6 +320,19 @@ export class MemoryWriteService {
       });
       await this.append(trx, "memory.item.forgotten", actor, item);
     });
+  }
+
+  /**
+   * Task 7 write hook: best-effort vector projection after commit. The reembed
+   * job is the recovery path, so any failure (or absence of a logger) stays silent.
+   */
+  private async indexAfterWrite(orgId: number, item: MemoryItem): Promise<void> {
+    if (this.deps.embedding === undefined) return;
+    try {
+      await this.deps.embedding.indexItem({ orgId, item });
+    } catch (error) {
+      this.deps.logger?.warn({ err: error, memory_id: item.id }, "memory_embedding_index_failed");
+    }
   }
 
   private async requireNamespace(actor: MemoryActor, action: "read" | "write"): Promise<void> {

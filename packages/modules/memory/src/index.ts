@@ -17,6 +17,20 @@ export type { MemoryItem, MemoryScopeType, MemoryStatus, MemoryType } from "./do
 export { MemoryWriteService } from "./application/memory-write-service.js";
 export type { MemoryWriteServiceDeps } from "./application/memory-write-service.js";
 export {
+  createMemoryReembedHandler,
+  DEFAULT_REEMBED_BATCH,
+  MEMORY_REEMBED_JOB_TYPE,
+  MEMORY_REEMBED_QUEUE,
+  MemoryEmbeddingService,
+} from "./application/memory-embedding-service.js";
+export type {
+  MemoryEmbeddingServiceDeps,
+  MemoryRebuildRunner,
+  RecallVectorInput,
+  RebuildInput,
+  WriteVectorsInput,
+} from "./application/memory-embedding-service.js";
+export {
   ARCHIVE_IMPORTANCE_THRESHOLD,
   COMPACTION_IDLE_DAYS,
   createMemoryCompactionHandler,
@@ -68,6 +82,8 @@ export type {
   ListMemoryInput,
   MemoryActor,
   MemoryConflictPort,
+  MemoryEmbeddingGateway,
+  MemoryEmbeddingIndexer,
   MemoryExportFilter,
   MemoryExportResult,
   MemoryListFilter,
@@ -82,6 +98,8 @@ export type {
   MemorySearchScope,
   MemoryVectorCandidate,
   MemoryVectorRecallPort,
+  MemoryVectorRepository,
+  MissingVectorRow,
   MemoryWriteResult,
   NewMemoryItem,
   NewMemoryVersion,
@@ -89,10 +107,15 @@ export type {
   SearchListInput,
   SearchRecallInput,
   Trx,
+  VectorRebuildOutcome,
+  VectorWriteOutcome,
   WriteMemoryInput,
 } from "./application/ports.js";
 export { PostgresMemoryRepository } from "./infrastructure/postgres-memory.repository.js";
 export { PostgresMemorySearch } from "./infrastructure/postgres-memory-search.js";
+export { PostgresMemoryVectorRepository } from "./infrastructure/postgres-memory-vector.repository.js";
+export { createMemoryEmbeddingGateway } from "./infrastructure/model-gateway-embedding.js";
+export type { ModelGatewayEmbeddingSource } from "./infrastructure/model-gateway-embedding.js";
 export { createMemoryModule } from "./module.js";
 export type { MemoryModuleDeps } from "./module.js";
 export {

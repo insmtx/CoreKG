@@ -9,11 +9,17 @@ import type { CatalogServicePort } from "@corekg/catalog";
 import type { AgentDirectory } from "@corekg/chat";
 import type { AuthorizerPrincipal, PermissionService, SensitivityGate } from "@corekg/permission";
 import { createMemoryEnqueuer, type MemoryEnqueuer } from "./application/memory-enqueuer.js";
+import { MemoryEmbeddingService } from "./application/memory-embedding-service.js";
 import { MemoryRecallService, memoryPrincipal } from "./application/memory-recall-service.js";
 import { MemoryWriteService } from "./application/memory-write-service.js";
-import type { MemoryNamespaceAccess, MemoryVectorRecallPort } from "./application/ports.js";
+import type {
+  MemoryEmbeddingGateway,
+  MemoryNamespaceAccess,
+  MemoryVectorRecallPort,
+} from "./application/ports.js";
 import { PostgresMemoryRepository } from "./infrastructure/postgres-memory.repository.js";
 import { PostgresMemorySearch } from "./infrastructure/postgres-memory-search.js";
+import { PostgresMemoryVectorRepository } from "./infrastructure/postgres-memory-vector.repository.js";
 import {
   registerMemoryRoutes,
   type MemoryAuthenticator,
@@ -37,8 +43,10 @@ export interface MemoryModuleDeps {
   agentDirectory: Resolvable<AgentDirectory>;
   /** First namespace-scoped write registers the memory_space catalog asset. */
   catalog?: Resolvable<CatalogServicePort>;
-  /** Vector candidate source (Task 7); absent means lexical-only recall. */
+  /** Vector candidate source override; absent means lexical-only recall. */
   embedding?: Resolvable<MemoryVectorRecallPort>;
+  /** Enables the write-time vector projection and profile-scoped ANN recall. */
+  embeddingGateway?: Resolvable<MemoryEmbeddingGateway>;
   /**
    * Kept for wiring parity with other modules. Memory is a baseline
    * capability (no plugin manifest), so nothing calls requireEnabled on it.
@@ -81,13 +89,27 @@ export function createMemoryModule(deps: MemoryModuleDeps): ModuleDefinition {
       };
       const gate = deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db);
       void gate; // baseline capability: no plugin key to gate on until a manifest exists
+      const embeddingService =
+        deps.embeddingGateway === undefined
+          ? undefined
+          : new MemoryEmbeddingService({
+              gateway: resolve(deps.embeddingGateway, db),
+              repository: new PostgresMemoryVectorRepository(db),
+            });
       const writeService = new MemoryWriteService({
         db,
         repository: new PostgresMemoryRepository(db),
         namespaceAccess,
         agentDirectory,
         ...(deps.catalog === undefined ? {} : { catalog: resolve(deps.catalog, db) }),
+        ...(embeddingService === undefined
+          ? {}
+          : {
+              embedding: embeddingService,
+              logger: { warn: (obj: unknown, msg: string) => context.logger.warn(obj, msg) },
+            }),
       });
+      const vector = deps.embedding === undefined ? embeddingService : resolve(deps.embedding, db);
       const recallService = new MemoryRecallService({
         db,
         search: new PostgresMemorySearch(db),
@@ -95,7 +117,7 @@ export function createMemoryModule(deps: MemoryModuleDeps): ModuleDefinition {
         sensitivity: resolve(deps.sensitivity, db),
         ...(deps.permission === undefined ? {} : { permission: resolve(deps.permission, db) }),
         agentDirectory,
-        ...(deps.embedding === undefined ? {} : { vector: resolve(deps.embedding, db) }),
+        ...(vector === undefined ? {} : { vector }),
       });
       registerMemoryRoutes(app, {
         writeService,

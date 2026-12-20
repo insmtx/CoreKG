@@ -193,6 +193,60 @@ export interface MemoryVectorRecallPort {
   candidates(input: { orgId: number; query: string; limit: number }): Promise<MemoryVectorCandidate[] | null>;
 }
 
+// ------------------------------------------------------------- embedding (Task 7)
+
+/** Minimal model-gateway view needed by memory projections (design §10.3). */
+export interface MemoryEmbeddingGateway {
+  primaryProfile(orgId: number): Promise<{ id: number; dimensions: number } | undefined>;
+  /** `profileId` targets a non-primary profile (explicit-profile rebuild); throws on failure. */
+  embed(orgId: number, texts: string[], profileId?: number): Promise<number[][]>;
+}
+
+export interface VectorWriteOutcome {
+  written: boolean;
+  skipped: boolean;
+  reason?: string;
+}
+
+export interface VectorRebuildOutcome {
+  embedded: number;
+  skipped: number;
+  done: boolean;
+  reason?: string;
+}
+
+/** Active current-version row that has no vector for the target profile yet. */
+export interface MissingVectorRow {
+  memoryId: number;
+  memoryVersionId: number;
+  content: string;
+}
+
+/** `memory_vectors` projection store; the table only exists when pgvector was available. */
+export interface MemoryVectorRepository {
+  /** pg_extension `vector` installed AND `memory_vectors` present in search_path. */
+  vectorAvailable(executor?: Executor): Promise<boolean>;
+  profileExists(input: { orgId: number; profileId: number }): Promise<boolean>;
+  upsertVector(input: {
+    memoryId: number;
+    memoryVersionId: number;
+    profileId: number;
+    embedding: number[];
+  }): Promise<void>;
+  findMissingForProfile(input: { orgId: number; profileId: number; limit: number }): Promise<MissingVectorRow[]>;
+  nearestForProfile(input: {
+    orgId: number;
+    profileId: number;
+    embedding: number[];
+    limit: number;
+  }): Promise<MemoryVectorCandidate[]>;
+}
+
+/** Post-commit write hook; implementations must never be relied on to succeed. */
+export interface MemoryEmbeddingIndexer {
+  indexItem(input: { orgId: number; item: MemoryItem }): Promise<void>;
+}
+
 export interface MemoryRecallQuery {
   query: string;
   scopes?: MemoryScopeType[];

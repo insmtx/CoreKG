@@ -51,6 +51,7 @@ describe("worker pipeline assembly", () => {
     expect(components.handlers["storage_cleanup"]).toBeTypeOf("function");
     expect(components.handlers["memory_extract"]).toBeTypeOf("function");
     expect(components.handlers["memory_compaction"]).toBeTypeOf("function");
+    expect(components.handlers["memory_reembed"]).toBeTypeOf("function");
   });
 
   it("enables the starter and pipeline consumers when PIPELINE_ENABLED=true", () => {

@@ -73,12 +73,17 @@ import { PostgresAgentRepository } from "@corekg/chat";
 import {
   MEMORY_COMPACTION_JOB_TYPE,
   MEMORY_EXTRACT_JOB_TYPE,
+  MEMORY_REEMBED_JOB_TYPE,
   MemoryCompactionService,
+  MemoryEmbeddingService,
   MemoryExtractionService,
   MemoryWriteService,
   PostgresMemoryRepository,
+  PostgresMemoryVectorRepository,
   createMemoryCompactionHandler,
+  createMemoryEmbeddingGateway,
   createMemoryExtractHandler,
+  createMemoryReembedHandler,
 } from "@corekg/memory";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
 import { CatalogService, PostgresCatalogRepository } from "@corekg/catalog";
@@ -209,12 +214,20 @@ export function createWorkerComponents(
   // write service trusts the queue and allows the routed namespace.
   const catalogService = new CatalogService({ db, repository: new PostgresCatalogRepository(db) });
   const memoryRepository = new PostgresMemoryRepository(db);
+  // memory_reembed job (design §10.3): the same gateway instance builds the
+  // vector projection for a given embedding profile.
+  const memoryEmbedding = new MemoryEmbeddingService({
+    gateway: createMemoryEmbeddingGateway(gateway.gateway),
+    repository: new PostgresMemoryVectorRepository(db),
+  });
   const memoryWrite = new MemoryWriteService({
     db,
     repository: memoryRepository,
     namespaceAccess: { require: async () => true },
     agentDirectory: new PostgresAgentRepository(db),
     catalog: catalogService,
+    // Post-commit projection like the backend; failures degrade silently (no logger).
+    embedding: memoryEmbedding,
   });
   const memoryExtraction = new MemoryExtractionService({
     writeService: memoryWrite,
@@ -269,6 +282,7 @@ export function createWorkerComponents(
       }),
     }),
     [MEMORY_EXTRACT_JOB_TYPE]: createMemoryExtractHandler({ service: memoryExtraction }),
+    [MEMORY_REEMBED_JOB_TYPE]: createMemoryReembedHandler({ service: memoryEmbedding }),
     [MEMORY_COMPACTION_JOB_TYPE]: createMemoryCompactionHandler({
       service: new MemoryCompactionService({
         db,

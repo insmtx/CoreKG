@@ -26,7 +26,11 @@ import {
   type DocumentService,
 } from "@corekg/document";
 import { createGatewayModule } from "@corekg/gateway";
-import { createMemoryModule, type MemoryEnqueuer } from "@corekg/memory";
+import {
+  createMemoryEmbeddingGateway,
+  createMemoryModule,
+  type MemoryEnqueuer,
+} from "@corekg/memory";
 import {
   createEvidenceModule,
   createPassageEvidenceLookup,
@@ -444,6 +448,15 @@ export const modules: readonly ModuleDefinition[] = [
       },
     }),
     catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+    // Task 7: vectors are written and blended only when an embedding profile
+    // exists; the lazy resolver survives module order like the passage gateway.
+    embeddingGateway: () => {
+      const services = modelGateway.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "model_gateway_not_ready");
+      }
+      return createMemoryEmbeddingGateway(services.gateway);
+    },
     onEnqueuer: (enqueuer) => {
       memoryEnqueuerHolder.enqueuer = enqueuer;
     },
