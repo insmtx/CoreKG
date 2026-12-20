@@ -46,7 +46,9 @@ import {
 import {
   createNamespacePluginGate,
   createPluginModule,
+  parseAllowedHosts,
   PostgresNamespacePluginRepository,
+  type PluginRuntimeStoragePort,
 } from "@corekg/plugin";
 import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
 import type { RetrievalService } from "@corekg/retrieval";
@@ -79,7 +81,11 @@ import {
   type ModelGatewayServices,
 } from "@corekg/model-gateway";
 import { createSourceModule, sourceManifests, type NamespaceAccess } from "@corekg/source";
-import { createStorageModule } from "@corekg/storage";
+import {
+  createStorageModule,
+  type SensitivityLevel,
+  type StorageModuleServices,
+} from "@corekg/storage";
 import {
   createAuthorizer,
   createPermissionModule,
@@ -105,6 +111,56 @@ import { createLegacyModule } from "./legacy/module.js";
 const storage = createObjectStorage();
 // model-gateway registers before context, so the holder is filled by then.
 const modelGateway: { services?: ModelGatewayServices } = {};
+// storage registers before plugin, so the plugin runtime holder is filled by then.
+const storageServices: { services?: StorageModuleServices } = {};
+
+/** Arrow wrappers (not spreads) keep the services' `this` bindings intact. */
+function pluginRuntimeStoragePort(services: StorageModuleServices): PluginRuntimeStoragePort {
+  return {
+    // Rebuilt field-by-field: the port's optional keys tolerate undefined, which
+    // strict input types reject (exactOptionalPropertyTypes). Sensitivity was
+    // validated by the routes; media_kind is re-checked by the service itself.
+    putPluginFile: (principal, input) => services.fileService.putPluginFile(principal, {
+      filename: input.filename,
+      contentType: input.contentType,
+      mediaKind: input.mediaKind,
+      body: input.body,
+      ...(input.purpose === undefined ? {} : { purpose: input.purpose }),
+      ...(input.sensitivity === undefined
+        ? {}
+        : { sensitivity: input.sensitivity as SensitivityLevel }),
+      ...(input.retentionClass === undefined ? {} : { retentionClass: input.retentionClass }),
+    }),
+    getPluginFile: (principal, publicId) => services.fileService.getPluginFile(principal, publicId),
+    listPluginFiles: (principal, filter) => services.fileService.listPluginFiles(principal, filter),
+    openPluginFile: (principal, publicId, range) =>
+      services.fileService.openPluginFile(principal, publicId, range),
+    deletePluginFile: (principal, publicId) => services.fileService.deletePluginFile(principal, publicId),
+    getQuota: async (orgId, namespaceId, pluginKey) => {
+      const quota = await services.pluginQuotaService.get(orgId, namespaceId, pluginKey);
+      return { maxBytes: quota.maxBytes, maxRecords: quota.maxRecords };
+    },
+    createCollection: (principal, input) => services.pluginCollectionService.createCollection(principal, {
+      name: input.name,
+      indexed_fields: input.indexed_fields,
+      ...(input.quota_records === undefined ? {} : { quota_records: input.quota_records }),
+      ...(input.quota_bytes === undefined ? {} : { quota_bytes: input.quota_bytes }),
+    }),
+    listCollections: (principal) => services.pluginCollectionService.listCollections(principal),
+    deleteCollection: (principal, collectionPublicId) =>
+      services.pluginCollectionService.deleteCollection(principal, collectionPublicId),
+    putRecord: (principal, collectionPublicId, recordPublicId, data) =>
+      services.pluginCollectionService.putRecord(principal, collectionPublicId, recordPublicId, data),
+    queryRecords: (principal, collectionPublicId, query) =>
+      services.pluginCollectionService.queryRecords(principal, collectionPublicId, {
+        ...(query.where === undefined ? {} : { where: query.where }),
+        limit: query.limit,
+        offset: query.offset,
+      }),
+    deleteRecord: (principal, collectionPublicId, recordPublicId) =>
+      services.pluginCollectionService.deleteRecord(principal, collectionPublicId, recordPublicId),
+  };
+}
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
@@ -272,6 +328,9 @@ export const modules: readonly ModuleDefinition[] = [
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
     catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+    onServices: (services) => {
+      storageServices.services = services;
+    },
   }),
   createPipelineModule({
     catalog: pipelineCatalog,
@@ -285,6 +344,14 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    allowedHosts: parseAllowedHosts(process.env.PLUGIN_ALLOWED_HOSTS ?? ""),
+    storagePlugin: () => {
+      const services = storageServices.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "storage_not_ready");
+      }
+      return pluginRuntimeStoragePort(services);
+    },
   }),
   createDocumentModule({
     storage,

@@ -440,7 +440,22 @@ export class FileService {
     return rows.map(toPublicFile);
   }
 
+  /** Metadata-only scoped read (HEAD-like); same denial audit as openPluginFile. */
+  async getPluginFile(principal: PluginStoragePrincipal, publicId: string): Promise<StorageFile> {
+    const row = await this.findActivePluginFile(principal, publicId);
+    return toPublicFile(row);
+  }
+
   async openPluginFile(principal: PluginStoragePrincipal, publicId: string, range?: ByteRange): Promise<ObjectStream> {
+    const row = await this.findActivePluginFile(principal, publicId);
+    return this.storage.open(this.storage.keyOf(row.storageUri), range);
+  }
+
+  /** Active plugin-owned row or a 404 with denial audit; shared by read paths. */
+  private async findActivePluginFile(
+    principal: PluginStoragePrincipal,
+    publicId: string,
+  ): Promise<StoredFile> {
     const ids = assertPluginPrincipal(principal);
     const row = await this.repository.findScoped(this.deps.db, {
       orgId: ids.orgId,
@@ -453,7 +468,7 @@ export class FileService {
       await this.recordPluginDenied(principal, ids, "not_found", { file_public_id: publicId });
       throw NOT_FOUND();
     }
-    return this.storage.open(this.storage.keyOf(row.storageUri), range);
+    return row;
   }
 
   async deletePluginFile(principal: PluginStoragePrincipal, publicId: string): Promise<void> {

@@ -16,6 +16,7 @@ import {
 } from "@corekg/framework";
 import { z } from "zod";
 import { createPluginModule, type PluginModuleServices } from "../src/module.js";
+import type { PluginRuntimeStoragePort } from "../src/application/plugin-runtime-storage.js";
 import { PluginServiceRegistry } from "../src/application/plugin-service-registry.js";
 import { PluginTokenService } from "../src/application/plugin-token-service.js";
 import { parseAllowedHosts } from "../src/domain/plugin-service.js";
@@ -781,6 +782,8 @@ describe("createPluginModule service wiring", () => {
       },
       spaces: { resolve: async () => [1] },
       authorizer: { require: async () => undefined },
+      // The service routes under test never reach the runtime storage port.
+      storagePlugin: {} as PluginRuntimeStoragePort,
       onServices: (services) => {
         holder.services = services;
       },

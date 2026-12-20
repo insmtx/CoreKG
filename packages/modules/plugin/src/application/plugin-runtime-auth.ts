@@ -11,6 +11,8 @@ export interface PluginRuntimeDeniedAudit {
   pluginKey?: string;
   reason: string;
   scope?: PluginRuntimeScope;
+  /** Public :ns slug when the denial happened before the org was known. */
+  namespacePublicId?: string;
 }
 
 export interface PluginRuntimeAuthDeps {
@@ -38,24 +40,35 @@ export class PluginRuntimeAuthenticatorService implements PluginRuntimeAuthentic
   constructor(private readonly deps: PluginRuntimeAuthDeps) {}
 
   async authenticate(request: FastifyRequest): Promise<PluginRuntimePrincipal> {
+    const ns = (request.params as { ns?: unknown } | undefined)?.ns;
+    const namespacePublicId = typeof ns === "string" && ns !== "" ? ns : undefined;
     const header = request.headers.authorization;
     const match = typeof header === "string" ? BEARER.exec(header) : null;
     if (match === null) {
-      await this.deps.auditDenied({ orgId: 0, namespaceId: null, reason: "unauthenticated" });
+      await this.deps.auditDenied({
+        orgId: 0,
+        namespaceId: null,
+        reason: "unauthenticated",
+        ...(namespacePublicId === undefined ? {} : { namespacePublicId }),
+      });
       throw new AppError("unauthenticated", 401, "unauthenticated");
     }
 
     const principal = await this.deps.tokenService.authenticate(match[1] ?? "");
     if (principal === undefined) {
-      await this.deps.auditDenied({ orgId: 0, namespaceId: null, reason: "invalid_plugin_token" });
+      await this.deps.auditDenied({
+        orgId: 0,
+        namespaceId: null,
+        reason: "invalid_plugin_token",
+        ...(namespacePublicId === undefined ? {} : { namespacePublicId }),
+      });
       throw new AppError("invalid_plugin_token", 401, "invalid_plugin_token");
     }
 
-    const ns = (request.params as { ns?: unknown } | undefined)?.ns;
-    if (typeof ns === "string" && ns !== "") {
+    if (namespacePublicId !== undefined) {
       let ids: number[];
       try {
-        ids = await this.deps.spaces.resolve(principal.orgId, [ns]);
+        ids = await this.deps.spaces.resolve(principal.orgId, [namespacePublicId]);
       } catch (error) {
         // The wired space directory throws not_found (never returns []) for
         // unknown/cross-org ids; treat as mismatch so existence is not leaked.

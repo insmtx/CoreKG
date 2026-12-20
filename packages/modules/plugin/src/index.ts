@@ -18,6 +18,20 @@ export type {
   PluginRuntimeDeniedAudit,
 } from "./application/plugin-runtime-auth.js";
 export type {
+  PluginRuntimeStoragePort,
+  PluginRuntimeStoragePrincipal,
+  RuntimeCollection,
+  RuntimeFile,
+  RuntimeObjectStream,
+  RuntimeRecord,
+} from "./application/plugin-runtime-storage.js";
+export { createPluginRuntimeDeniedAudit } from "./infrastructure/plugin-runtime-denied-audit.js";
+export {
+  registerPluginRuntimeRoutes,
+  RUNTIME_MAX_UPLOAD_BYTES,
+} from "./interfaces/plugin-runtime.routes.js";
+export type { PluginRuntimeRouteDeps } from "./interfaces/plugin-runtime.routes.js";
+export type {
   IssuePluginTokenInput,
   IssuePluginTokenResult,
   PluginTokenServiceDeps,

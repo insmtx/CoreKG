@@ -15,7 +15,11 @@ import {
   createPermissionService,
   createSpaceAclService,
 } from "@corekg/permission";
-import { createNamespacePluginGate, createPluginModule } from "@corekg/plugin";
+import {
+  createNamespacePluginGate,
+  createPluginModule,
+  type PluginRuntimeStoragePort,
+} from "@corekg/plugin";
 import {
   createGraphDirectory,
   createGraphPublicationWriter,
@@ -36,6 +40,24 @@ const modelGateway: { services?: ModelGatewayServices } = {};
 const catalog = createPluginCatalog([semanticGraphManifest]);
 const pluginGate = (db: Db) => createNamespacePluginGate({ db, catalog });
 
+// insgraph runs no storage module; plugin runtime calls are rejected at use.
+const storageUnavailable = (): Promise<never> =>
+  Promise.reject(new AppError("internal_error", 500, "plugin_storage_not_configured"));
+const pluginRuntimeStorage: PluginRuntimeStoragePort = {
+  putPluginFile: storageUnavailable,
+  getPluginFile: storageUnavailable,
+  listPluginFiles: storageUnavailable,
+  openPluginFile: storageUnavailable,
+  deletePluginFile: storageUnavailable,
+  getQuota: storageUnavailable,
+  createCollection: storageUnavailable,
+  listCollections: storageUnavailable,
+  deleteCollection: storageUnavailable,
+  putRecord: storageUnavailable,
+  queryRecords: storageUnavailable,
+  deleteRecord: storageUnavailable,
+};
+
 export const modules: readonly ModuleDefinition[] = [
   createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createTenancyModule({ spaceAccess: (db) => createSpaceAclService(db) }),
@@ -45,6 +67,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    storagePlugin: pluginRuntimeStorage,
   }),
   createModelGatewayModule({
     driver: new OpenAiCompatibleDriver(),

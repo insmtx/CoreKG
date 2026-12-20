@@ -213,6 +213,39 @@ describeDb("plugin storage services", () => {
     expect(after).not.toHaveProperty("token_id");
   });
 
+  it("getPluginFile returns scoped metadata and denies missing/cross-plugin reads", async () => {
+    const { nsA, files, principal, auditCount } = await harness();
+    const saved = await files.putPluginFile(principal("plugin-a", nsA), {
+      filename: "meta.bin",
+      contentType: "application/octet-stream",
+      mediaKind: "other",
+      body: Buffer.from("meta"),
+    });
+    const got = await files.getPluginFile(principal("plugin-a", nsA), saved.publicId);
+    expect(got).toMatchObject({
+      publicId: saved.publicId,
+      filename: "meta.bin",
+      sizeBytes: 4,
+      status: "active",
+      ownerKind: "plugin",
+    });
+    expect(got).not.toHaveProperty("storageUri");
+
+    await expect(files.getPluginFile(principal("plugin-b", nsA), saved.publicId)).rejects.toMatchObject({
+      code: "storage_file_not_found",
+      status: 404,
+    });
+    await expect(files.getPluginFile(principal("plugin-a", nsA), "missing")).rejects.toMatchObject({
+      code: "storage_file_not_found",
+    });
+    expect(
+      await auditCount(
+        "plugin.runtime.denied",
+        `after ->> 'plugin_key' = 'plugin-b' and after ->> 'file_public_id' = '${saved.publicId}'`,
+      ),
+    ).toBe(1);
+  });
+
   it("enforces file byte quota: over-limit fails with 413 and leaves no row/object", async () => {
     const { orgId, nsA, files, quota, storage, count } = await harness();
     await quota.set({ orgId, namespaceId: nsA, pluginKey: "plugin-a", actorId: 0, maxBytes: 10, maxRecords: 100 });

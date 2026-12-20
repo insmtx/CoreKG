@@ -79,6 +79,22 @@ describe("PluginRuntimeAuthenticatorService.authenticate", () => {
     expect(JSON.stringify(err)).not.toContain(TOKEN);
   });
 
+  it("carries namespacePublicId on pre-identity denials when the :ns param is present", async () => {
+    const { auth, audits } = harness({ token: async () => undefined });
+    await expect(
+      auth.authenticate(request({ authorization: "Bearer nope" }, { ns: "space-a" })),
+    ).rejects.toMatchObject({ code: "invalid_plugin_token" });
+    await expect(auth.authenticate(request({}, { ns: "space-a" }))).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    expect(audits[0]).toMatchObject({ namespacePublicId: "space-a" });
+    expect(audits[1]).toMatchObject({ namespacePublicId: "space-a" });
+
+    const noNs = harness({ token: async () => undefined });
+    await expect(noNs.auth.authenticate(request({ authorization: "Bearer nope" }))).rejects.toBeTruthy();
+    expect(noNs.audits[0]).not.toHaveProperty("namespacePublicId");
+  });
+
   it("returns the principal on success with no denied audit", async () => {
     const { auth, audits } = harness();
     await expect(

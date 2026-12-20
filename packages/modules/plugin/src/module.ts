@@ -1,5 +1,7 @@
+import multipart from "@fastify/multipart";
 import {
   PostgresOutboxWriter,
+  type AppServer,
   type Db,
   type ModuleDefinition,
   type NamespacePluginGate,
@@ -9,7 +11,13 @@ import { createNamespacePluginGate } from "./application/gate.js";
 import { NamespacePluginService } from "./application/plugin-service.js";
 import { PluginServiceRegistry } from "./application/plugin-service-registry.js";
 import { PluginTokenService } from "./application/plugin-token-service.js";
+import {
+  PluginRuntimeAuthenticatorService,
+  type PluginRuntimeAuthenticator,
+} from "./application/plugin-runtime-auth.js";
+import type { PluginRuntimeStoragePort } from "./application/plugin-runtime-storage.js";
 import type { PluginServiceRepository, PluginTokenRepository } from "./application/ports.js";
+import { createPluginRuntimeDeniedAudit } from "./infrastructure/plugin-runtime-denied-audit.js";
 import { PostgresNamespacePluginRepository } from "./infrastructure/postgres-plugin.repository.js";
 import { PostgresPluginServiceRepository } from "./infrastructure/postgres-plugin-service.repository.js";
 import { PostgresPluginTokenRepository } from "./infrastructure/postgres-plugin-token.repository.js";
@@ -19,14 +27,19 @@ import {
   type PluginAuthorizerLike,
   type PluginSpaceDirectoryLike,
 } from "./interfaces/plugin.routes.js";
+import {
+  registerPluginRuntimeRoutes,
+  RUNTIME_MAX_UPLOAD_BYTES,
+} from "./interfaces/plugin-runtime.routes.js";
 import { registerPluginServiceRoutes } from "./interfaces/plugin-service.routes.js";
 
-/** Held by the backend for later phases (runtime routes, query sources). */
+/** Held by the backend for later phases (query sources, invoker). */
 export interface PluginModuleServices {
   registry: PluginServiceRegistry;
   tokenService: PluginTokenService;
   serviceRepository: PluginServiceRepository;
   tokenRepository: PluginTokenRepository;
+  runtimeAuth: PluginRuntimeAuthenticator;
 }
 
 export interface PluginModuleDeps {
@@ -37,6 +50,8 @@ export interface PluginModuleDeps {
   /** Defaults to the catalog-backed gate; registry and token routes stay gated. */
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
   allowedHosts?: string[];
+  /** Structural storage services (R9); the backend wires the storage module. */
+  storagePlugin: PluginRuntimeStoragePort | ((db: Db) => PluginRuntimeStoragePort);
   onServices?: (services: PluginModuleServices) => void;
 }
 
@@ -88,7 +103,23 @@ export function createPluginModule(deps: PluginModuleDeps): ModuleDefinition {
         spaces,
         authorizer,
       });
-      deps.onServices?.({ registry, tokenService, serviceRepository, tokenRepository });
+
+      const runtimeAuth = new PluginRuntimeAuthenticatorService({
+        tokenService,
+        gate,
+        spaces,
+        auditDenied: createPluginRuntimeDeniedAudit(context.db, context.logger),
+      });
+      const storagePlugin = resolve(deps.storagePlugin, context.db);
+      // Encapsulated scope: multipart registers onto this scope only, so other
+      // modules' root-level registrations never collide (same as storage).
+      app.register(async (scope) => {
+        scope.register(multipart, {
+          limits: { fileSize: RUNTIME_MAX_UPLOAD_BYTES, files: 1, fields: 20 },
+        });
+        registerPluginRuntimeRoutes(scope as unknown as AppServer, { runtimeAuth, storagePlugin });
+      });
+      deps.onServices?.({ registry, tokenService, serviceRepository, tokenRepository, runtimeAuth });
     },
   };
 }
