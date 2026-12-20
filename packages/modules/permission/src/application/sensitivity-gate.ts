@@ -14,14 +14,18 @@ export const SENSITIVITY_LEVELS = [
 export type SensitivityLevel = (typeof SENSITIVITY_LEVELS)[number];
 
 /**
- * Read scope for one namespace, built for SQL pushdown:
- * `sensitivity = any(levels) or id = any(restrictedAllowIds)`.
+ * Read scope for one namespace, built for SQL pushdown. Consumers must apply
+ * the qualified predicate
+ * `sensitivity = any(levels) or (sensitivity = 'restricted' and id = any(restrictedAllowIds))`.
  * `restricted` enters `levels` only for `sys_admin`; everyone else reaches
  * restricted files exclusively through `restrictedAllowIds` (explicit allow
- * minus explicit deny), so list readers never see more than the gate allows.
+ * minus explicit deny). The ids branch is restricted-only: ACL rows carry no
+ * sensitivity, so an allowed id on a `confidential` file must NOT widen a
+ * non-writer's list reads — confidential stays gated by `levels` alone.
  */
 export interface SensitivityReadScope {
   levels: SensitivityLevel[];
+  /** File ids readable *as restricted*; not a general readable-id list. */
   restrictedAllowIds: Id[];
 }
 
