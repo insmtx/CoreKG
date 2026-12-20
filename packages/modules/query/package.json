@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@corekg/catalog": "workspace:*",
+    "@corekg/contracts": "workspace:*",
     "@corekg/framework": "workspace:*",
     "kysely": "^0.29.9"
   },

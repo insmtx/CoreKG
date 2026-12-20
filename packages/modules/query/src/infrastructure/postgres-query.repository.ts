@@ -2,8 +2,13 @@ import { sql } from "kysely";
 import type { Db } from "@corekg/framework";
 import type {
   Executor,
+  NewQueryRun,
   NewQuerySource,
+  QueryPrincipalKind,
   QueryRepository,
+  QueryRun,
+  QueryRunKind,
+  QueryRunStatus,
   QuerySource,
   QuerySourceKey,
   QuerySourceStatus,
@@ -47,6 +52,54 @@ export const sourceOf = (row: SourceRow): QuerySource => ({
 const SOURCE_COLUMNS = `
   id, public_id, org_id, namespace_id, source_kind, owner_module, owner_key,
   display_name, capabilities, status, created_by, created_at, updated_at`;
+
+interface RunRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  namespace_id: string;
+  principal_kind: string;
+  principal_id: string;
+  agent_id: string | null;
+  run_kind: string;
+  // pg parses int8[] as string[] (bigint would lose precision as numbers).
+  source_ids: string[] | null;
+  request_summary: string;
+  request_sha256: string;
+  status: string;
+  row_count: number;
+  bytes_returned: number;
+  elapsed_ms: number;
+  truncated: boolean;
+  error_code: string | null;
+  created_at: Date;
+}
+
+export const runOf = (row: RunRow): QueryRun => ({
+  id: Number(row.id),
+  publicId: row.public_id,
+  orgId: Number(row.org_id),
+  namespaceId: Number(row.namespace_id),
+  principalKind: row.principal_kind as QueryPrincipalKind,
+  principalId: Number(row.principal_id),
+  agentId: row.agent_id === null ? null : Number(row.agent_id),
+  runKind: row.run_kind as QueryRunKind,
+  sourceIds: (row.source_ids ?? []).map(Number),
+  requestSummary: row.request_summary,
+  requestSha256: row.request_sha256,
+  status: row.status as QueryRunStatus,
+  rowCount: row.row_count,
+  bytesReturned: row.bytes_returned,
+  elapsedMs: row.elapsed_ms,
+  truncated: row.truncated,
+  errorCode: row.error_code,
+  createdAt: row.created_at,
+});
+
+const RUN_COLUMNS = `
+  id, public_id, org_id, namespace_id, principal_kind, principal_id, agent_id,
+  run_kind, source_ids, request_summary, request_sha256, status, row_count,
+  bytes_returned, elapsed_ms, truncated, error_code, created_at`;
 
 export class PostgresQueryRepository implements QueryRepository {
   constructor(readonly db: Db) {}
@@ -124,5 +177,49 @@ export class PostgresQueryRepository implements QueryRepository {
       order by id asc
     `.execute(executor);
     return rows.rows.map(sourceOf);
+  }
+
+  async insertRun(trx: Trx, input: NewQueryRun): Promise<QueryRun> {
+    const rows = await sql<RunRow>`
+      insert into query_runs (
+        public_id, org_id, namespace_id, principal_kind, principal_id, agent_id,
+        run_kind, source_ids, request_summary, request_sha256, status,
+        row_count, bytes_returned, elapsed_ms, truncated, error_code
+      ) values (
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.principalKind},
+        ${input.principalId}, ${input.agentId}, ${input.runKind},
+        ${input.sourceIds}::bigint[], ${input.requestSummary}, ${input.requestSha256},
+        ${input.status}, ${input.rowCount}, ${input.bytesReturned}, ${input.elapsedMs},
+        ${input.truncated}, ${input.errorCode}
+      )
+      returning ${sql.raw(RUN_COLUMNS)}
+    `.execute(trx);
+    return runOf(rows.rows[0]!);
+  }
+
+  async findRunByPublicId(
+    executor: Executor,
+    input: { orgId: number; namespaceId: number; publicId: string },
+  ): Promise<QueryRun | null> {
+    const rows = await sql<RunRow>`
+      select ${sql.raw(RUN_COLUMNS)} from query_runs
+      where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+        and public_id = ${input.publicId}
+      limit 1
+    `.execute(executor);
+    return rows.rows[0] === undefined ? null : runOf(rows.rows[0]);
+  }
+
+  async listRuns(
+    executor: Executor,
+    input: { orgId: number; namespaceId: number; limit: number; offset: number },
+  ): Promise<QueryRun[]> {
+    const rows = await sql<RunRow>`
+      select ${sql.raw(RUN_COLUMNS)} from query_runs
+      where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+      order by created_at desc, id desc
+      limit ${input.limit} offset ${input.offset}
+    `.execute(executor);
+    return rows.rows.map(runOf);
   }
 }

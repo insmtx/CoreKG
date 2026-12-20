@@ -46,7 +46,35 @@ export interface QuerySourceKey {
   ownerKey: string;
 }
 
-/** Task 3 extends this interface with run-record methods (additive, same file). */
+/** Task 3 execution records (query_runs). Mirrors v3.4_0004 columns. */
+export type QueryRunKind = "single" | "aggregate";
+export type QueryRunStatus = "succeeded" | "failed";
+export type QueryPrincipalKind = "user" | "api_key" | "plugin";
+
+export interface QueryRun {
+  id: number;
+  publicId: string;
+  orgId: number;
+  namespaceId: number;
+  principalKind: QueryPrincipalKind;
+  principalId: number;
+  agentId: number | null;
+  runKind: QueryRunKind;
+  sourceIds: number[];
+  requestSummary: string;
+  requestSha256: string;
+  status: QueryRunStatus;
+  rowCount: number;
+  bytesReturned: number;
+  elapsedMs: number;
+  truncated: boolean;
+  errorCode: string | null;
+  createdAt: Date;
+}
+
+/** Same shape as QueryRun minus id/createdAt; errorCode/agentId are nullable columns. */
+export type NewQueryRun = Omit<QueryRun, "id" | "createdAt">;
+
 export interface QueryRepository {
   findActiveByKey(executor: Executor, key: QuerySourceKey): Promise<QuerySource | null>;
   findByPublicId(
@@ -63,4 +91,14 @@ export interface QueryRepository {
   setStatus(trx: Trx, id: number, status: QuerySourceStatus): Promise<void>;
   /** Non-archived sources for the namespace, ordered id asc. */
   list(executor: Executor, input: { orgId: number; namespaceId: number }): Promise<QuerySource[]>;
+  insertRun(trx: Trx, input: NewQueryRun): Promise<QueryRun>;
+  findRunByPublicId(
+    executor: Executor,
+    input: { orgId: number; namespaceId: number; publicId: string },
+  ): Promise<QueryRun | null>;
+  /** Newest first (created_at desc, id desc), scoped to org/namespace. */
+  listRuns(
+    executor: Executor,
+    input: { orgId: number; namespaceId: number; limit: number; offset: number },
+  ): Promise<QueryRun[]>;
 }

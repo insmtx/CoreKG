@@ -29,11 +29,25 @@ export type {
   RegisterQuerySourceInput,
 } from "./application/query-source-service.js";
 export { QuerySourceRegistry } from "./application/query-source-registry.js";
+export { QueryExecutionService } from "./application/query-execution-service.js";
+export type {
+  ExecuteQueryInput,
+  QueryActor,
+  QueryExecutionServiceDeps,
+  QueryRunItem,
+  QueryRunResult,
+  QueryTarget,
+} from "./application/query-execution-service.js";
 export { PostgresQueryRepository } from "./infrastructure/postgres-query.repository.js";
 export type {
   Executor,
+  NewQueryRun,
   NewQuerySource,
+  QueryPrincipalKind,
   QueryRepository,
+  QueryRun,
+  QueryRunKind,
+  QueryRunStatus,
   QuerySource,
   QuerySourceKey,
   QuerySourceStatus,
