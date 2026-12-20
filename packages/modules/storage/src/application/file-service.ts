@@ -207,6 +207,13 @@ export class FileService {
     return this.storage.open(this.storage.keyOf(row.storageUri), range);
   }
 
+  /** Active derivatives of one file; the route gates on the file's sensitivity first. */
+  async listDerivatives(input: GetFileInput): Promise<MediaDerivative[]> {
+    const row = await this.findActive(input);
+    const derivatives = await this.repository.listDerivatives(this.deps.db, row.id);
+    return derivatives.map((derivative) => toPublicDerivative(derivative, row));
+  }
+
   async signedUrl(input: GetFileInput, expiresSeconds: number): Promise<string> {
     const row = await this.findActive(input);
     return this.storage.signedUrl(this.storage.keyOf(row.storageUri), expiresSeconds);

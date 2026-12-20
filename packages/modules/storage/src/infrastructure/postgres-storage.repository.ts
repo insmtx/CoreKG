@@ -192,4 +192,15 @@ export class PostgresStorageRepository implements FileRepository {
     `.execute(trx);
     return derivativeOf(rows.rows[0]!);
   }
+
+  async listDerivatives(executor: Executor, fileId: number): Promise<StoredDerivative[]> {
+    const rows = await sql<DerivativeRow>`
+      select id, public_id, org_id, namespace_id, file_id, derivative_kind,
+        storage_uri, mime_type, size_bytes, metadata, status, created_at, updated_at
+      from media_derivatives
+      where file_id = ${fileId} and status = 'active'
+      order by created_at desc, id desc
+    `.execute(executor);
+    return rows.rows.map(derivativeOf);
+  }
 }

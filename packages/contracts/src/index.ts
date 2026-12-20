@@ -48,6 +48,22 @@ export type {
   SensitivityLevel,
 } from "./api/catalog.js";
 export {
+  DERIVATIVE_KINDS,
+  MEDIA_KINDS,
+  mediaDerivativeResponseSchema,
+  storageFileListResponseSchema,
+  storageFileResponseSchema,
+  storageUploadQuerySchema,
+} from "./api/storage.js";
+export type {
+  DerivativeKind,
+  MediaDerivativeResponse,
+  MediaKind,
+  StorageFileListResponse,
+  StorageFileResponse,
+  StorageUploadQuery,
+} from "./api/storage.js";
+export {
   namespacePluginListResponseSchema,
   namespacePluginResponseSchema,
   namespacePluginUpdateSchema,

@@ -24,6 +24,7 @@
     "@corekg/processing": "workspace:*",
     "@corekg/permission": "workspace:*",
     "@corekg/source": "workspace:*",
+    "@corekg/storage": "workspace:*",
     "@corekg/tenancy": "workspace:*",
     "@corekg/retrieval": "workspace:*",
     "@corekg/semantic": "workspace:*",

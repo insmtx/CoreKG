@@ -24,6 +24,15 @@ export type {
 export type { SensitivityLevel } from "@corekg/permission";
 export { FileService } from "./application/file-service.js";
 export type { FileServiceDeps } from "./application/file-service.js";
+export { registerStorageRoutes } from "./interfaces/storage.routes.js";
+export type {
+  StorageAuthorizerLike,
+  StorageAuthenticator,
+  StorageRoutesDeps,
+  StorageSpacesLike,
+} from "./interfaces/storage.routes.js";
+export { createStorageModule } from "./module.js";
+export type { StorageModuleDeps } from "./module.js";
 export type {
   Executor,
   FileRepository,

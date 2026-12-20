@@ -6,7 +6,11 @@ import {
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
-import { createCatalogModule } from "@corekg/catalog";
+import {
+  CatalogService,
+  createCatalogModule,
+  PostgresCatalogRepository,
+} from "@corekg/catalog";
 import {
   chatManifests,
   createChatModule,
@@ -69,6 +73,7 @@ import {
   type ModelGatewayServices,
 } from "@corekg/model-gateway";
 import { createSourceModule, sourceManifests, type NamespaceAccess } from "@corekg/source";
+import { createStorageModule } from "@corekg/storage";
 import {
   createAuthorizer,
   createPermissionModule,
@@ -240,6 +245,14 @@ export const modules: readonly ModuleDefinition[] = [
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
     permission: (db) => createPermissionService(db),
+  }),
+  createStorageModule({
+    storage,
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
+    catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
   }),
   createPipelineModule({
     catalog: pipelineCatalog,

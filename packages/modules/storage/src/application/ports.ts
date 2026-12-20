@@ -99,4 +99,5 @@ export interface FileRepository {
   listActive(executor: Executor, input: ListFilesInput): Promise<StoredFile[]>;
   markDeleted(trx: Trx, fileId: number): Promise<void>;
   insertDerivative(trx: Trx, input: NewMediaDerivative): Promise<StoredDerivative>;
+  listDerivatives(executor: Executor, fileId: number): Promise<StoredDerivative[]>;
 }
