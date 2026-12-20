@@ -230,6 +230,23 @@ export const eventRegistry = {
     delete_mode: z.enum(["soft_then_purge", "tombstone_only"]),
     namespace_id: internalIdSchema,
   }),
+  "storage.file.created": z.looseObject({
+    file_public_id: z.string().min(1),
+    owner_kind: z.enum(["platform", "plugin"]),
+    owner_key: z.string().min(1),
+    purpose: z.string().min(1),
+    media_kind: z.string().min(1),
+    size_bytes: z.number().int().nonnegative(),
+    sha256: z.string().length(64),
+  }),
+  "storage.file.deleted": z.looseObject({
+    file_public_id: z.string().min(1),
+  }),
+  "storage.derivative.created": z.looseObject({
+    derivative_public_id: z.string().min(1),
+    file_public_id: z.string().min(1),
+    derivative_kind: z.string().min(1),
+  }),
 } satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventRegistry;
@@ -382,6 +399,21 @@ export const eventSamples: Record<EventType, unknown> = {
     retain_days: 90,
     delete_mode: "soft_then_purge",
     namespace_id: "3",
+  },
+  "storage.file.created": {
+    file_public_id: "abc123",
+    owner_kind: "platform",
+    owner_key: "document",
+    purpose: "source",
+    media_kind: "other",
+    size_bytes: 10,
+    sha256: "0".repeat(64),
+  },
+  "storage.file.deleted": { file_public_id: "abc123" },
+  "storage.derivative.created": {
+    derivative_public_id: "def456",
+    file_public_id: "abc123",
+    derivative_kind: "thumbnail",
   },
 };
 

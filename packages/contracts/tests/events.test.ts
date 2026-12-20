@@ -54,6 +54,9 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "catalog.asset.registered",
   "catalog.asset.archived",
   "catalog.retention.changed",
+  "storage.file.created",
+  "storage.file.deleted",
+  "storage.derivative.created",
 ] as const;
 
 const envelope = {
