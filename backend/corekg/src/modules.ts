@@ -26,7 +26,7 @@ import {
   type DocumentService,
 } from "@corekg/document";
 import { createGatewayModule } from "@corekg/gateway";
-import { createMemoryModule } from "@corekg/memory";
+import { createMemoryModule, type MemoryEnqueuer } from "@corekg/memory";
 import {
   createEvidenceModule,
   createPassageEvidenceLookup,
@@ -106,6 +106,9 @@ const contextServices: { context?: ContextService; excel?: ExcelQaService } = {}
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
 // Filled by createChatModule; memory/query wiring (later tasks) reads it lazily.
 export const agentDirectoryHolder: { directory?: AgentDirectory } = {};
+// Filled by createMemoryModule; the chat turn hook reads it lazily (memory
+// registers after chat, so the holder may be empty until then).
+const memoryEnqueuerHolder: { enqueuer?: MemoryEnqueuer } = {};
 
 function memoryAgentDirectory(): AgentDirectory {
   const directory = agentDirectoryHolder.directory;
@@ -413,6 +416,13 @@ export const modules: readonly ModuleDefinition[] = [
     onAgentDirectory: (directory) => {
       agentDirectoryHolder.directory = directory;
     },
+    onTurnCompleted: async (event) => {
+      const enqueuer = memoryEnqueuerHolder.enqueuer;
+      if (enqueuer === undefined) {
+        throw new AppError("internal_error", 500, "memory_enqueuer_not_ready");
+      }
+      await enqueuer.submit(event);
+    },
   }),
   createMemoryModule({
     authenticator: (db) => createTenancyAuthenticator(db),
@@ -434,6 +444,9 @@ export const modules: readonly ModuleDefinition[] = [
       },
     }),
     catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+    onEnqueuer: (enqueuer) => {
+      memoryEnqueuerHolder.enqueuer = enqueuer;
+    },
   }),
   createLegacyModule({
     services: () => ({

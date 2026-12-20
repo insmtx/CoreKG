@@ -69,6 +69,14 @@ import {
   sourceManifests,
   SYNC_JOB_TYPE,
 } from "@corekg/source";
+import { PostgresAgentRepository } from "@corekg/chat";
+import {
+  MEMORY_EXTRACT_JOB_TYPE,
+  MemoryExtractionService,
+  MemoryWriteService,
+  PostgresMemoryRepository,
+  createMemoryExtractHandler,
+} from "@corekg/memory";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
 import { CatalogService, PostgresCatalogRepository } from "@corekg/catalog";
 import {
@@ -193,6 +201,21 @@ export function createWorkerComponents(
     createPassagePublishHandler({ db, outbox, service: passage.service }),
   );
 
+  // Memory auto-extraction (design §10.2.4): jobs are only enqueued after an
+  // authorized chat turn, and the worker runs the internal system path, so the
+  // write service trusts the queue and allows the routed namespace.
+  const memoryWrite = new MemoryWriteService({
+    db,
+    repository: new PostgresMemoryRepository(db),
+    namespaceAccess: { require: async () => true },
+    agentDirectory: new PostgresAgentRepository(db),
+    catalog: new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+  });
+  const memoryExtraction = new MemoryExtractionService({
+    writeService: memoryWrite,
+    agentDirectory: new PostgresAgentRepository(db),
+  });
+
   const handlers: Record<string, JobHandler> = {
     [PARSE_DOCUMENT_JOB_TYPE]: createDocumentParseHandler(db, storage),
     [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage),
@@ -240,6 +263,7 @@ export function createWorkerComponents(
         catalog: new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
       }),
     }),
+    [MEMORY_EXTRACT_JOB_TYPE]: createMemoryExtractHandler({ service: memoryExtraction }),
   };
 
   return {

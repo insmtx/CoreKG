@@ -17,6 +17,24 @@ export type { MemoryItem, MemoryScopeType, MemoryStatus, MemoryType } from "./do
 export { MemoryWriteService } from "./application/memory-write-service.js";
 export type { MemoryWriteServiceDeps } from "./application/memory-write-service.js";
 export {
+  ConversationEpisodeExtractor,
+  createMemoryExtractHandler,
+  EPISODE_MAX_CHARS,
+  MemoryExtractionService,
+} from "./application/memory-extraction-service.js";
+export type {
+  ExtractedMemory,
+  ExtractInput,
+  MemoryExtractionServiceDeps,
+  MemoryExtractor,
+} from "./application/memory-extraction-service.js";
+export {
+  createMemoryEnqueuer,
+  MEMORY_EXTRACT_JOB_TYPE,
+  MEMORY_QUEUE,
+} from "./application/memory-enqueuer.js";
+export type { MemoryEnqueuer, MemoryExtractEvent } from "./application/memory-enqueuer.js";
+export {
   DEFAULT_RECALL_TOP_K,
   MAX_RECALL_TOP_K,
   MemoryRecallService,

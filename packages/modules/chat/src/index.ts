@@ -35,6 +35,7 @@ export type {
   AskResult,
   ChatServiceDeps,
   CreateSessionInput,
+  TurnCompletedEvent,
 } from "./application/chat-service.js";
 export { AgentAnswer, AnswerService } from "./application/answer-service.js";
 export { GraphAnswer } from "./application/graph-answer.js";

@@ -8,6 +8,7 @@ import {
 import type { CatalogServicePort } from "@corekg/catalog";
 import type { AgentDirectory } from "@corekg/chat";
 import type { AuthorizerPrincipal, PermissionService, SensitivityGate } from "@corekg/permission";
+import { createMemoryEnqueuer, type MemoryEnqueuer } from "./application/memory-enqueuer.js";
 import { MemoryRecallService, memoryPrincipal } from "./application/memory-recall-service.js";
 import { MemoryWriteService } from "./application/memory-write-service.js";
 import type { MemoryNamespaceAccess, MemoryVectorRecallPort } from "./application/ports.js";
@@ -43,6 +44,8 @@ export interface MemoryModuleDeps {
    * capability (no plugin manifest), so nothing calls requireEnabled on it.
    */
   gate?: Resolvable<NamespacePluginGate>;
+  /** Hands the job-queue enqueuer to the backend's chat turn hook. */
+  onEnqueuer?: (enqueuer: MemoryEnqueuer) => void;
 }
 
 export function createMemoryModule(deps: MemoryModuleDeps): ModuleDefinition {
@@ -54,6 +57,7 @@ export function createMemoryModule(deps: MemoryModuleDeps): ModuleDefinition {
         return;
       }
       const db = context.db;
+      deps.onEnqueuer?.(createMemoryEnqueuer(db));
       const authorizer = resolve(deps.authorizer, db);
       const agentDirectory = resolve(deps.agentDirectory, db);
       // Fail-closed namespace gate shared by the write and read services.

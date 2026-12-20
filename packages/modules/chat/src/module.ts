@@ -14,7 +14,7 @@ import {
 import { AgentAnswer, AnswerService } from "./application/answer-service.js";
 import type { AgentDirectory } from "./application/agent-directory.js";
 import { AgentService } from "./application/agent-service.js";
-import { ChatService } from "./application/chat-service.js";
+import { ChatService, type TurnCompletedEvent } from "./application/chat-service.js";
 import { PiAgentAnswer } from "./application/pi-agent.js";
 import type {
   AgentPluginConfigPort,
@@ -59,6 +59,8 @@ export interface ChatModuleDeps {
   onService?: (service: ChatService) => void;
   /** Hands the read-only Agent port to backend wiring (memory / query validation). */
   onAgentDirectory?: (directory: AgentDirectory) => void;
+  /** Completed-turn callback (memory auto-extraction); forwarded to ChatService. */
+  onTurnCompleted?: (event: TurnCompletedEvent) => Promise<void> | void;
 }
 
 export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
@@ -137,6 +139,14 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
         ...(graph === undefined ? {} : { graph }),
         gate:
           deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db),
+        ...(deps.onTurnCompleted === undefined
+          ? {}
+          : {
+              onTurnCompleted: deps.onTurnCompleted,
+              onTurnCompletedError: (error: unknown) => {
+                context.logger.warn({ err: error }, "chat turn-completed hook failed");
+              },
+            }),
       });
       deps.onService?.(service);
       const authenticator = resolve(deps.authenticator, db);

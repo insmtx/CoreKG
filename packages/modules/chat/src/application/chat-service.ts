@@ -30,6 +30,24 @@ export interface ChatServiceDeps {
   graph?: GraphChatPort;
   /** Namespace plugin gate for non-baseline chat modes; defaults to allow-all. */
   gate?: NamespacePluginGate;
+  /**
+   * Fires after a completed assistant message persists (memory auto-extraction).
+   * Called fire-and-forget: never awaited, never allowed to fail the response.
+   */
+  onTurnCompleted?: (event: TurnCompletedEvent) => Promise<void> | void;
+  onTurnCompletedError?: (error: unknown) => void;
+}
+
+/** One fully persisted Q/A turn; ids are numeric internal message ids. */
+export interface TurnCompletedEvent {
+  orgId: number;
+  namespaceId: number;
+  userId: number;
+  sessionId: number;
+  userMessageId: number;
+  assistantMessageId: number;
+  question: string;
+  answer: string;
 }
 
 export interface CreateSessionInput {
@@ -90,6 +108,9 @@ interface StartedAsk {
   userMessage: ChatMessage;
   assistant: ChatMessage;
   mode: ChatMode;
+  sessionId: number;
+  namespaceId: number;
+  userId: number;
   answerInput: {
     orgId: number;
     namespaceIds: number[];
@@ -268,6 +289,9 @@ export class ChatService {
       userMessage,
       assistant,
       mode,
+      sessionId: session.id,
+      namespaceId: session.namespaceIds[0] ?? 0,
+      userId: input.userId,
       answerInput: {
         orgId: input.orgId,
         namespaceIds: session.namespaceIds,
@@ -500,7 +524,33 @@ export class ChatService {
       tokensIn: result.tokensIn,
       tokensOut: result.tokensOut,
     });
+    this.emitTurnCompleted(started, updated);
     return updated;
+  }
+
+  /** Fire-and-forget: a hook error must never fail or delay the turn. */
+  private emitTurnCompleted(started: StartedAsk, updated: ChatMessage): void {
+    const hook = this.deps.onTurnCompleted;
+    if (hook === undefined) return;
+    const report = (error: unknown): void => {
+      this.deps.onTurnCompletedError?.(error);
+    };
+    const event: TurnCompletedEvent = {
+      orgId: updated.orgId,
+      namespaceId: started.namespaceId,
+      userId: started.userId,
+      sessionId: started.sessionId,
+      userMessageId: started.userMessage.id,
+      assistantMessageId: updated.id,
+      question: started.answerInput.question,
+      answer: updated.content,
+    };
+    try {
+      const pending = hook(event);
+      if (pending instanceof Promise) pending.catch(report);
+    } catch (error) {
+      report(error);
+    }
   }
 
   private async fail(
