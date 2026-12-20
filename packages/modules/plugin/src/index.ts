@@ -11,6 +11,12 @@ export type {
   RegisterPluginServiceInput,
 } from "./application/plugin-service-registry.js";
 export { PluginTokenService } from "./application/plugin-token-service.js";
+export { PluginRuntimeAuthenticatorService } from "./application/plugin-runtime-auth.js";
+export type {
+  PluginRuntimeAuthDeps,
+  PluginRuntimeAuthenticator,
+  PluginRuntimeDeniedAudit,
+} from "./application/plugin-runtime-auth.js";
 export type {
   IssuePluginTokenInput,
   IssuePluginTokenResult,
