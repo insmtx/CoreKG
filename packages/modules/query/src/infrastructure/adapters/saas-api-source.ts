@@ -39,8 +39,7 @@ const REQUEST_FAILED = (): AppError =>
 
 const TIMEOUT_MS_MIN = 100;
 
-/** Shared with the plugin adapter's capability-block check. */
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

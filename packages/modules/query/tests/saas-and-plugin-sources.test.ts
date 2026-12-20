@@ -415,11 +415,30 @@ describe("SaasApiSource", () => {
     expect(descriptor.limits).toEqual({ maxRows: QUERY_MAX_ROWS, maxBytes: QUERY_MAX_BYTES, timeoutMs: 15_000 });
   });
 
-  it("defaults to process.env-backed secrets and global fetch construction without deps", async () => {
-    const source = new SaasApiSource();
-    expect(source.kind).toBe("saas_api");
-    const error = await captureError(() => source.execute(saasInput(GOOD_CAPS)));
-    expect(error.code).toBe("query_source_secret_missing");
+  it("defaults to process.env-backed secrets when constructed without deps", async () => {
+    // Machine state guard: the missing-secret path must not depend on the
+    // runner already exporting this var, and it must never reach fetch.
+    const saved = process.env["SOURCE_WEATHER_TOKEN"];
+    delete process.env["SOURCE_WEATHER_TOKEN"];
+    // Tripwire: the default global fetch must never actually be reached.
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (() => {
+      throw new Error("network must not be used");
+    }) as typeof fetch;
+    try {
+      const source = new SaasApiSource();
+      expect(source.kind).toBe("saas_api");
+      const error = await captureError(() => source.execute(saasInput(GOOD_CAPS)));
+      expect(error.code).toBe("query_source_secret_missing");
+      expect(error.status).toBe(500);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (saved === undefined) {
+        delete process.env["SOURCE_WEATHER_TOKEN"];
+      } else {
+        process.env["SOURCE_WEATHER_TOKEN"] = saved;
+      }
+    }
   });
 });
 
@@ -577,6 +596,47 @@ describe("PluginSource", () => {
       pluginInput(pluginCaps, { limits: { maxRows: QUERY_MAX_ROWS, maxBytes: 1_000, timeoutMs: 2_000 } }),
     );
     expect(invoker.calls[0]).toMatchObject({ timeoutMs: 2_000, maxBytes: 1_000 });
+  });
+
+  it("uses only the active plugin's declaration when another plugin shares the source name", async () => {
+    const listCalls: Array<{ orgId: number; namespaceId: number }> = [];
+    const entry = activeEntry("weather.get", {
+      name: "weather.get",
+      input_schema: {},
+      limits: { timeout_ms: 4_000, max_bytes: 3_000 },
+    });
+    const directory: DirectoryPort = {
+      async findActive() {
+        return entry;
+      },
+      async listQuerySources(input) {
+        listCalls.push(input);
+        // Decoy first so a lookup that ignores pluginKey would take it.
+        return [
+          {
+            pluginKey: "zeta-tools",
+            pluginVersion: "9.9.9",
+            endpoint: "https://plugins.example.com/zeta",
+            capability: { name: "weather.get", input_schema: {}, limits: { timeout_ms: 700, max_bytes: 800 } },
+          },
+          {
+            pluginKey: "acme-tools",
+            pluginVersion: "1.2.0",
+            endpoint: entry.endpoint,
+            capability: { name: "weather.get", input_schema: {}, limits: { timeout_ms: 4_000, max_bytes: 3_000 } },
+          },
+        ];
+      },
+    };
+    const invoker = fakeInvoker(() => ({ status: 200, body: [], elapsedMs: 1 }));
+    const source = new PluginSource({ directory, invoker: invoker.invoker });
+    await source.execute(pluginInput());
+    expect(listCalls).toEqual([{ orgId: 3, namespaceId: 42 }]);
+    expect(invoker.calls[0]).toMatchObject({
+      pluginKey: "acme-tools",
+      timeoutMs: 4_000,
+      maxBytes: 3_000,
+    });
   });
 
   it("uses a custom safe path from capabilities", async () => {
