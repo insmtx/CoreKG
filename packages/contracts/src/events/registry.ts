@@ -281,6 +281,19 @@ export const eventRegistry = {
     scope_type: z.string().min(1),
     memory_type: z.string().min(1),
   }),
+  // Plugin runtime events carry metadata/ids only, never record content.
+  "plugin_collection.registered": z.looseObject({
+    collection_public_id: z.string().min(1),
+    plugin_key: z.string().min(1),
+    indexed_field_count: z.number().int().nonnegative(),
+    quota_records: z.number().int().positive(),
+    quota_bytes: z.number().int().positive(),
+  }),
+  "plugin_query_source.updated": z.looseObject({
+    plugin_key: z.string().min(1),
+    source_name: z.string().min(1),
+    action: z.enum(["declared", "removed"]),
+  }),
 } satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventRegistry;
@@ -472,6 +485,18 @@ export const eventSamples: Record<EventType, unknown> = {
     memory_id: "7",
     scope_type: "namespace",
     memory_type: "summary",
+  },
+  "plugin_collection.registered": {
+    collection_public_id: "col123abc456",
+    plugin_key: "acme.search",
+    indexed_field_count: 2,
+    quota_records: 10000,
+    quota_bytes: 104857600,
+  },
+  "plugin_query_source.updated": {
+    plugin_key: "acme.search",
+    source_name: "orders.search",
+    action: "declared",
   },
 };
 

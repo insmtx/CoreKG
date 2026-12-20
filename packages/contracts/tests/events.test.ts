@@ -63,6 +63,8 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "memory.item.written",
   "memory.item.corrected",
   "memory.item.forgotten",
+  "plugin_collection.registered",
+  "plugin_query_source.updated",
 ] as const;
 
 const envelope = {
