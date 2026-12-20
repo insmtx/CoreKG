@@ -1016,6 +1016,21 @@ importers:
       '@corekg/catalog':
         specifier: workspace:*
         version: link:../catalog
+      '@corekg/chat':
+        specifier: workspace:*
+        version: link:../chat
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@corekg/framework':
+        specifier: workspace:*
+        version: link:../../framework
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../permission
+      kysely:
+        specifier: ^0.29.9
+        version: 0.29.9
     devDependencies:
       typescript:
         specifier: ^5.9.3

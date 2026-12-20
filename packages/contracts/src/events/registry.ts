@@ -258,6 +258,29 @@ export const eventRegistry = {
     file_public_id: z.string().min(1),
     derivative_kind: z.string().min(1),
   }),
+  // Memory events never carry content: memory_id is the internal id (never the
+  // public id), the rest is scope/type/hash/version metadata (design §10.2.3).
+  "memory.item.written": z.looseObject({
+    memory_id: internalIdSchema,
+    scope_type: z.string().min(1),
+    memory_type: z.string().min(1),
+    content_hash: z.string().min(1),
+    version_no: z.number().int().positive(),
+    status: z.string().min(1),
+  }),
+  "memory.item.corrected": z.looseObject({
+    memory_id: internalIdSchema,
+    scope_type: z.string().min(1),
+    memory_type: z.string().min(1),
+    content_hash: z.string().min(1),
+    version_no: z.number().int().positive(),
+    status: z.string().min(1),
+  }),
+  "memory.item.forgotten": z.looseObject({
+    memory_id: internalIdSchema,
+    scope_type: z.string().min(1),
+    memory_type: z.string().min(1),
+  }),
 } satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventRegistry;
@@ -428,6 +451,27 @@ export const eventSamples: Record<EventType, unknown> = {
     derivative_public_id: "def456",
     file_public_id: "abc123",
     derivative_kind: "thumbnail",
+  },
+  "memory.item.written": {
+    memory_id: "7",
+    scope_type: "user",
+    memory_type: "episodic",
+    content_hash: "a".repeat(64),
+    version_no: 1,
+    status: "active",
+  },
+  "memory.item.corrected": {
+    memory_id: "7",
+    scope_type: "user",
+    memory_type: "semantic",
+    content_hash: "b".repeat(64),
+    version_no: 2,
+    status: "active",
+  },
+  "memory.item.forgotten": {
+    memory_id: "7",
+    scope_type: "namespace",
+    memory_type: "summary",
   },
 };
 

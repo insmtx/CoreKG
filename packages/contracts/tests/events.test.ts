@@ -60,6 +60,9 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "storage.file.created",
   "storage.file.deleted",
   "storage.derivative.created",
+  "memory.item.written",
+  "memory.item.corrected",
+  "memory.item.forgotten",
 ] as const;
 
 const envelope = {

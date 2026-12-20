@@ -18,7 +18,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@corekg/catalog": "workspace:*"
+    "@corekg/catalog": "workspace:*",
+    "@corekg/chat": "workspace:*",
+    "@corekg/contracts": "workspace:*",
+    "@corekg/framework": "workspace:*",
+    "@corekg/permission": "workspace:*",
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
