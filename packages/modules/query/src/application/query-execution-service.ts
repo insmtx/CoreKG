@@ -221,20 +221,24 @@ export class QueryExecutionService {
     const controller = new AbortController();
     const started = Date.now();
     // never rejects: a late adapter failure after a timeout must stay handled.
-    const job: Promise<Outcome> = adapter
-      .execute({
-        orgId,
-        namespaceId,
-        sourcePublicId: source.publicId,
-        source: bindingOf(source),
-        principal,
-        ...(agentId === undefined ? {} : { agentId }),
-        ...(target.query === undefined ? {} : { query: target.query }),
-        ...(target.params === undefined ? {} : { params: target.params }),
-        ...(target.input === undefined ? {} : { input: target.input }),
-        signal: controller.signal,
-        limits: { maxRows: QUERY_MAX_ROWS, maxBytes: QUERY_MAX_BYTES, timeoutMs },
-      })
+    // Promise.resolve() defers the call so a synchronous adapter throw lands in
+    // the rejection branch instead of escaping runTarget.
+    const job: Promise<Outcome> = Promise.resolve()
+      .then(() =>
+        adapter.execute({
+          orgId,
+          namespaceId,
+          sourcePublicId: source.publicId,
+          source: bindingOf(source),
+          principal,
+          ...(agentId === undefined ? {} : { agentId }),
+          ...(target.query === undefined ? {} : { query: target.query }),
+          ...(target.params === undefined ? {} : { params: target.params }),
+          ...(target.input === undefined ? {} : { input: target.input }),
+          signal: controller.signal,
+          limits: { maxRows: QUERY_MAX_ROWS, maxBytes: QUERY_MAX_BYTES, timeoutMs },
+        }),
+      )
       .then(
         (result) => ({ kind: "ok" as const, result }),
         (error: unknown) => ({ kind: "error" as const, error }),
@@ -259,17 +263,22 @@ export class QueryExecutionService {
       const code = outcome.error instanceof AppError ? outcome.error.code : "query_source_failed";
       return { sourceId: target.sourceId, status: "failed", errorCode: code, elapsedMs };
     }
-    const limited = truncateResult(outcome.result, { maxRows: QUERY_MAX_ROWS, maxBytes: QUERY_MAX_BYTES });
-    return {
-      sourceId: target.sourceId,
-      status: "succeeded",
-      columns: limited.columns,
-      rows: limited.rows,
-      rowCount: limited.rowCount,
-      bytesReturned: limited.bytesReturned,
-      truncated: limited.truncated,
-      elapsedMs,
-    };
+    // A malformed adapter result fails this item, never the whole run.
+    try {
+      const limited = truncateResult(outcome.result, { maxRows: QUERY_MAX_ROWS, maxBytes: QUERY_MAX_BYTES });
+      return {
+        sourceId: target.sourceId,
+        status: "succeeded",
+        columns: limited.columns,
+        rows: limited.rows,
+        rowCount: limited.rowCount,
+        bytesReturned: limited.bytesReturned,
+        truncated: limited.truncated,
+        elapsedMs,
+      };
+    } catch {
+      return { sourceId: target.sourceId, status: "failed", errorCode: "query_source_failed", elapsedMs };
+    }
   }
 
   /** Run row + audit + outbox commit as one unit; metadata only, never payloads. */

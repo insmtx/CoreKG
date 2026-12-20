@@ -351,29 +351,66 @@ describeDb("query execution service", () => {
     expect(Number(run.bytes_returned)).toBeLessThanOrEqual(5 * 1024 * 1024);
   });
 
-  it("caps parallel adapter execution at 4 while preserving target order", async () => {
+  it("caps parallel adapter execution at 4 and preserves target order observably", async () => {
     const { sources, registry, execution } = setup();
     const source = await register(sources, 108, "saas_api", "par");
     let active = 0;
     let maxActive = 0;
     registry.register(
-      fakeSource("saas_api", async () => {
+      fakeSource("saas_api", async (input) => {
         active += 1;
         maxActive = Math.max(maxActive, active);
         await sleep(40);
         active -= 1;
-        return okResult([["ok"]]);
+        return okResult([[String(input.query)]]);
       }),
     );
     const order = Array.from({ length: 6 }, (_, i) => i);
     const result = await execution.execute(userActor(108), {
       mode: "aggregate",
-      targets: order.map(() => ({ sourceId: source.publicId })),
+      targets: order.map((i) => ({ sourceId: source.publicId, query: `order-${i}` })),
     });
     expect(maxActive).toBeLessThanOrEqual(4);
     expect(maxActive).toBeGreaterThanOrEqual(2);
     expect(result.items).toHaveLength(6);
     expect(result.items.every((i) => i.status === "succeeded")).toBe(true);
+    expect(result.items.map((i) => i.rows![0]![0])).toEqual(order.map((i) => `order-${i}`));
+  });
+
+  it("isolates a synchronous adapter throw and a malformed result into failed items with a run record", async () => {
+    const { sources, registry, execution } = setup();
+    const sync = await register(sources, 114, "saas_api", "sync");
+    const malformed = await register(sources, 114, "object_files", "malformed");
+    registry.register({
+      kind: "saas_api",
+      describe: async () => {
+        throw new Error("unused");
+      },
+      execute: (() => {
+        throw new AppError("sync_boom", 502, "sync SECRET-DETAIL");
+      }) as QuerySourcePort["execute"],
+    });
+    registry.register({
+      kind: "object_files",
+      describe: async () => {
+        throw new Error("unused");
+      },
+      execute: (async () => ({ bogus: true })) as unknown as QuerySourcePort["execute"],
+    });
+
+    const result = await execution.execute(userActor(114), {
+      mode: "aggregate",
+      targets: [{ sourceId: sync.publicId }, { sourceId: malformed.publicId }],
+    });
+    expect(result.status).toBe("failed");
+    expect(result.items.map((i) => [i.status, i.errorCode])).toEqual([
+      ["failed", "sync_boom"],
+      ["failed", "query_source_failed"],
+    ]);
+    const run = await runRow(result.runPublicId);
+    expect(run.status).toBe("failed");
+    expect(run.error_code).toBe("sync_boom");
+    expect(JSON.stringify(run)).not.toContain("SECRET-DETAIL");
   });
 
   it("stores api_key principal_id, agent_id and rejects api_key without apiKeyId", async () => {
