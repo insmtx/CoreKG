@@ -6,6 +6,7 @@ import {
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
+import { createCatalogModule } from "@corekg/catalog";
 import {
   chatManifests,
   createChatModule,
@@ -74,6 +75,7 @@ import {
   createPermissionService,
   createResourceAclService,
   createRetrievalAcl,
+  createSensitivityGate,
   createSpaceAclService,
 } from "@corekg/permission";
 import {
@@ -231,6 +233,13 @@ export const modules: readonly ModuleDefinition[] = [
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     apiKeyDirectory: (db) => createApiKeyDirectory(db),
     namespaceAccess: (db) => namespaceAccessFor(db),
+  }),
+  createCatalogModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
+    permission: (db) => createPermissionService(db),
   }),
   createPipelineModule({
     catalog: pipelineCatalog,

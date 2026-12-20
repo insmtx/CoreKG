@@ -25,6 +25,29 @@ export type {
   NamespaceUpdateRequest,
 } from "./api/namespaces.js";
 export {
+  CATALOG_ASSET_TYPES,
+  DATA_CLASSES,
+  LINEAGE_RELATIONS,
+  RETENTION_DELETE_MODES,
+  SENSITIVITY_LEVELS,
+  catalogAssetListQuerySchema,
+  catalogAssetResponseSchema,
+  catalogLineageResponseSchema,
+  retentionPolicyResponseSchema,
+  retentionPolicyUpdateSchema,
+} from "./api/catalog.js";
+export type {
+  CatalogAssetListQuery,
+  CatalogAssetResponse,
+  CatalogAssetType,
+  CatalogLineageResponse,
+  DataClass,
+  RetentionDeleteMode,
+  RetentionPolicyResponse,
+  RetentionPolicyUpdate,
+  SensitivityLevel,
+} from "./api/catalog.js";
+export {
   namespacePluginListResponseSchema,
   namespacePluginResponseSchema,
   namespacePluginUpdateSchema,

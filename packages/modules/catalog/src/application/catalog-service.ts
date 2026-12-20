@@ -206,6 +206,11 @@ export class CatalogService implements CatalogServicePort {
     });
   }
 
+  /**
+   * Unscoped org-wide traversal for internal callers (retention cleanup,
+   * cross-module lineage views). HTTP reads must use `traceLineageScoped`:
+   * this method can surface metadata of assets the caller may not read.
+   */
   async traceLineage(input: {
     orgId: number;
     assetPublicId: string;
@@ -214,7 +219,37 @@ export class CatalogService implements CatalogServicePort {
     const orgId = positiveInt(input.orgId, "orgId");
     const root = await this.repository.findByPublicId(this.deps.db, orgId, input.assetPublicId);
     if (root === null) throw NOT_FOUND();
-    const depth = Math.min(Math.max(input.depth ?? 3, 1), 5);
+    return this.walkLineage(orgId, root, input.depth, () => true);
+  }
+
+  /**
+   * Lineage gated per node: the root and every returned node/edge must pass
+   * the caller's namespace-scoped sensitivity levels (SensitivityGate
+   * readScope pushed down). Invisible nodes also stop BFS expansion, so
+   * confidential/restricted assets cannot leak org-wide through neighbours.
+   */
+  async traceLineageScoped(input: {
+    orgId: number;
+    assetPublicId: string;
+    depth?: number;
+    /** namespaceId -> readable sensitivity levels; missing key = namespace unreadable. */
+    scopeByNamespace: ReadonlyMap<number, readonly SensitivityLevel[]>;
+  }): Promise<LineageGraph> {
+    const orgId = positiveInt(input.orgId, "orgId");
+    const visible = (asset: CatalogAsset): boolean =>
+      input.scopeByNamespace.get(asset.namespaceId)?.includes(asset.sensitivity) ?? false;
+    const root = await this.repository.findByPublicId(this.deps.db, orgId, input.assetPublicId);
+    if (root === null || !visible(root)) throw NOT_FOUND();
+    return this.walkLineage(orgId, root, input.depth, visible);
+  }
+
+  private async walkLineage(
+    orgId: number,
+    root: CatalogAsset,
+    depthInput: number | undefined,
+    visible: (asset: CatalogAsset) => boolean,
+  ): Promise<LineageGraph> {
+    const depth = Math.min(Math.max(depthInput ?? 3, 1), 5);
     const assets = new Map<number, CatalogAsset>([[root.id, root]]);
     const visited = new Set<number>([root.id]);
     const rawEdges: Array<{ from: number; to: number; relation: LineageRelation; detail: Record<string, unknown> }> = [];
@@ -241,9 +276,9 @@ export class CatalogService implements CatalogServicePort {
         }
       }
       for (const asset of await this.repository.findByIds(this.deps.db, orgId, next)) {
-        assets.set(asset.id, asset);
+        if (visible(asset)) assets.set(asset.id, asset);
       }
-      frontier = next;
+      frontier = next.filter((id) => assets.has(id));
     }
     const edges: LineageGraphEdge[] = [];
     for (const edge of rawEdges) {

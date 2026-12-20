@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@fastify/multipart": "^9.4.0",
+    "@corekg/catalog": "workspace:*",
     "@corekg/context": "workspace:*",
     "@corekg/document": "workspace:*",
     "@corekg/evidence": "workspace:*",

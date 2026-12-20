@@ -34,3 +34,12 @@ export type {
   SetRetentionOverrideInput,
 } from "./application/ports.js";
 export { PostgresCatalogRepository } from "./infrastructure/postgres-catalog.repository.js";
+export { registerCatalogRoutes } from "./interfaces/catalog.routes.js";
+export type {
+  CatalogAuthorizerLike,
+  CatalogAuthenticator,
+  CatalogRoutesDeps,
+  CatalogSpacesLike,
+} from "./interfaces/catalog.routes.js";
+export { authorizerSensitivityGate, createCatalogModule } from "./module.js";
+export type { CatalogModuleDeps } from "./module.js";
