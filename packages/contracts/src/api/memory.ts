@@ -66,6 +66,8 @@ export const memoryRecallResponseSchema = z.object({
   ),
   /** False when pgvector or the embedding profile is unavailable and recall ran lexical-only. */
   vector_used: z.boolean(),
+  /** Degrade reasons for this call, e.g. "vector_unavailable"; empty when nothing was skipped. */
+  degraded: z.array(z.string()),
 });
 
 /** Correction writes a new version, so only editable fields are accepted. */

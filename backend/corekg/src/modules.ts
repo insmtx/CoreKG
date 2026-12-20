@@ -26,6 +26,7 @@ import {
   type DocumentService,
 } from "@corekg/document";
 import { createGatewayModule } from "@corekg/gateway";
+import { createMemoryModule } from "@corekg/memory";
 import {
   createEvidenceModule,
   createPassageEvidenceLookup,
@@ -105,6 +106,14 @@ const contextServices: { context?: ContextService; excel?: ExcelQaService } = {}
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
 // Filled by createChatModule; memory/query wiring (later tasks) reads it lazily.
 export const agentDirectoryHolder: { directory?: AgentDirectory } = {};
+
+function memoryAgentDirectory(): AgentDirectory {
+  const directory = agentDirectoryHolder.directory;
+  if (directory === undefined) {
+    throw new AppError("internal_error", 500, "agent_directory_not_ready");
+  }
+  return directory;
+}
 
 const pipelineCatalog = createPluginCatalog([
   processingWorkflowManifest,
@@ -404,6 +413,27 @@ export const modules: readonly ModuleDefinition[] = [
     onAgentDirectory: (directory) => {
       agentDirectoryHolder.directory = directory;
     },
+  }),
+  createMemoryModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
+    permission: (db) => createPermissionService(db),
+    // chat registers first, so the holder is filled by request time; the
+    // delegator reads it lazily to survive the module-order indirection.
+    agentDirectory: () => ({
+      async findByPublicId(orgId, publicId) {
+        return memoryAgentDirectory().findByPublicId(orgId, publicId);
+      },
+      async exists(orgId, agentId) {
+        return memoryAgentDirectory().exists(orgId, agentId);
+      },
+      async get(orgId, agentId) {
+        return memoryAgentDirectory().get(orgId, agentId);
+      },
+    }),
+    catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
   }),
   createLegacyModule({
     services: () => ({

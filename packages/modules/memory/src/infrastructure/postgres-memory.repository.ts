@@ -22,7 +22,7 @@ import type {
   Trx,
 } from "../application/ports.js";
 
-interface ItemRow {
+export interface ItemRow {
   id: string;
   public_id: string;
   org_id: string;
@@ -54,7 +54,7 @@ interface ItemRow {
 
 const num = (value: string | null): number | null => (value === null ? null : Number(value));
 
-const itemOf = (row: ItemRow): MemoryItem => ({
+export const itemOf = (row: ItemRow): MemoryItem => ({
   id: Number(row.id),
   publicId: row.public_id,
   orgId: Number(row.org_id),
@@ -84,7 +84,7 @@ const itemOf = (row: ItemRow): MemoryItem => ({
   updatedAt: row.updated_at,
 });
 
-const ITEM_COLUMNS = `
+export const ITEM_COLUMNS = `
   id, public_id, org_id, namespace_id, scope_type, subject_user_id, subject_agent_id,
   memory_type, content, structured, content_hash, importance, confidence, sensitivity,
   provenance, current_version_id, superseded_by_id, valid_from, valid_to,

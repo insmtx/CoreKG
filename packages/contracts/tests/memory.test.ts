@@ -79,12 +79,20 @@ describe("memory contracts", () => {
   });
 
   it("recall and export responses wrap strict item rows", () => {
-    expect(memoryRecallResponseSchema.safeParse({ items: [{ item, score: 0.9 }], vector_used: true }).success).toBe(
-      true,
-    );
+    expect(
+      memoryRecallResponseSchema.safeParse({ items: [{ item, score: 0.9 }], vector_used: true, degraded: [] }).success,
+    ).toBe(true);
+    expect(
+      memoryRecallResponseSchema.safeParse({
+        items: [{ item, score: 0.9 }],
+        vector_used: false,
+        degraded: ["vector_unavailable"],
+      }).success,
+    ).toBe(true);
     expect(memoryRecallResponseSchema.safeParse({ items: [{ item, score: 0.9 }], vector_used: false }).success).toBe(
-      true,
+      false,
     );
+    expect(memoryRecallResponseSchema.safeParse({ items: [], vector_used: false, degraded: "x" }).success).toBe(false);
     expect(memoryExportResponseSchema.safeParse({ exported_at: item.created_at, items: [item] }).success).toBe(true);
     expect(memoryExportResponseSchema.safeParse({ exported_at: item.created_at, items: [{ ...item, id: 5 }] }).success).toBe(
       false,

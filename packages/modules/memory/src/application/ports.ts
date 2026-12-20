@@ -141,6 +141,94 @@ export interface RecallMemoryInput {
   limit: number;
 }
 
+// ------------------------------------------------------------------ read side
+
+/**
+ * One readable scope identity plus the sensitivity levels visible for it.
+ * Callers push the full permission predicate down as SQL this way: personal
+ * scopes carry the routed namespace's levels, namespace scopes the per-source
+ * namespace's levels (design §10.1/§10.3).
+ */
+export interface MemorySearchScope {
+  scope: MemoryScopeIdentity;
+  sensitivityLevels: SensitivityLevel[];
+}
+
+export interface SearchRecallInput {
+  orgId: number;
+  scopes: MemorySearchScope[];
+  query: string;
+  memoryTypes?: MemoryType[];
+  limit: number;
+}
+
+export interface SearchListInput {
+  orgId: number;
+  scopes: MemorySearchScope[];
+  memoryTypes?: MemoryType[];
+  limit: number;
+  offset: number;
+}
+
+/** Permission-pushed-down lexical search and access tracking over memory_items. */
+export interface MemorySearchPort {
+  recall(executor: Executor, input: SearchRecallInput): Promise<Array<{ item: MemoryItem; score: number }>>;
+  list(executor: Executor, input: SearchListInput): Promise<MemoryItem[]>;
+  /** Rejoins vector candidates against active, scoped, sensitivity-filtered rows. */
+  fetchByIds(
+    executor: Executor,
+    input: { orgId: number; memoryIds: number[]; scopes: MemorySearchScope[] },
+  ): Promise<MemoryItem[]>;
+  /** Bumps last_accessed_at/access_count only; never updated_at, never events. */
+  touch(executor: Executor, orgId: number, memoryIds: number[]): Promise<void>;
+}
+
+export interface MemoryVectorCandidate {
+  memoryId: number;
+  similarity: number;
+}
+
+/** Embedding-backed candidate source (Task 7 adapter). `null` means unavailable. */
+export interface MemoryVectorRecallPort {
+  candidates(input: { orgId: number; query: string; limit: number }): Promise<MemoryVectorCandidate[] | null>;
+}
+
+export interface MemoryRecallQuery {
+  query: string;
+  scopes?: MemoryScopeType[];
+  /** Numeric agent id; personal agent scopes require it and an active agent. */
+  agentId?: number;
+  topK?: number;
+}
+
+export interface MemoryRecallOutcome {
+  items: Array<{ item: MemoryItem; score: number }>;
+  vectorUsed: boolean;
+  degraded: string[];
+}
+
+/** Public read port (design §11.1 internal_memory calls this). */
+export interface MemoryRecallPort {
+  recall(actor: MemoryActor, input: MemoryRecallQuery): Promise<MemoryRecallOutcome>;
+}
+
+export interface MemoryListFilter {
+  scopeType?: MemoryScopeType;
+  memoryType?: MemoryType;
+  limit: number;
+  offset: number;
+}
+
+export interface MemoryExportFilter {
+  scopeType?: MemoryScopeType;
+  memoryType?: MemoryType;
+}
+
+export interface MemoryExportResult {
+  exportedAt: string;
+  items: MemoryItem[];
+}
+
 export interface MemoryRepository extends MemoryConflictPort {
   /** Transaction-scoped serialization of same org+scope+hash writes. */
   lockWrite(trx: Trx, input: { orgId: number; scope: MemoryScopeIdentity; contentHash: string }): Promise<void>;

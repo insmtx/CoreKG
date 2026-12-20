@@ -95,6 +95,9 @@ importers:
       '@corekg/integrations':
         specifier: workspace:*
         version: link:../../packages/integrations
+      '@corekg/memory':
+        specifier: workspace:*
+        version: link:../../packages/modules/memory
       '@corekg/model-gateway':
         specifier: workspace:*
         version: link:../../packages/modules/model-gateway
@@ -1028,6 +1031,9 @@ importers:
       '@corekg/permission':
         specifier: workspace:*
         version: link:../permission
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
       kysely:
         specifier: ^0.29.9
         version: 0.29.9
