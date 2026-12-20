@@ -8,6 +8,8 @@ export interface AuthorizerPrincipal {
   userId: Id;
   orgId: Id;
   apiKeyId?: Id | undefined;
+  /** Tenancy system role, e.g. "sys_admin"; sensitivity gates read it. */
+  sysRole?: string | undefined;
 }
 
 export interface AuthorizeInput {

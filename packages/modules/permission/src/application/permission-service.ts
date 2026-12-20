@@ -186,6 +186,27 @@ export class PermissionService {
     return deny;
   }
 
+  /**
+   * Explicit allows minus explicit denies for a resource type in the given
+   * namespaces; reachability is the caller's job (pushed to SQL via ACL rows).
+   */
+  async explicitAllowResourceIds(input: VisibleIdsInput): Promise<Id[]> {
+    const namespaceIds = input.namespaceIds ?? [];
+    if (namespaceIds.length === 0) {
+      return [];
+    }
+    const { allow, deny } = await this.repo.listAclResourceIds({
+      orgId: input.subject.orgId,
+      subjectType: input.subject.type,
+      subjectId: input.subject.id,
+      namespaceIds,
+      resourceType: input.resourceType,
+      action: input.action,
+    });
+    const denied = new Set(deny);
+    return allow.filter((id) => !denied.has(id));
+  }
+
   async seed(): Promise<void> {
     for (const orgId of await this.repo.listOrgIds()) {
       await this.repo.ensureSystemRoles(orgId);
