@@ -35,11 +35,15 @@ import type {
   RegisterBundleInput,
   RegisterDerivativeInput,
   Trx,
+  PluginStoragePrincipal,
 } from "./ports.js";
+import { assertPluginPrincipal, type PluginQuotaService } from "./plugin-quota-service.js";
 
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 const NOT_FOUND = (): AppError =>
   new AppError("storage_file_not_found", 404, "storage_file_not_found");
+const QUOTA_EXCEEDED = (status: number): AppError =>
+  new AppError("plugin_quota_exceeded", status, "plugin_quota_exceeded");
 
 /** Whitelist for path segments the server embeds into object keys. */
 const SAFE_SEGMENT = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -50,6 +54,8 @@ export interface FileServiceDeps {
   storage: StreamingObjectStoragePort;
   /** Optional; registerBundle throws catalog_not_configured without it. */
   catalog?: CatalogServicePort;
+  /** Enables plugin upload quota enforcement; missing surfaces as internal_error. */
+  pluginQuota?: PluginQuotaService;
   outbox?: OutboxWriter;
   now?: () => Date;
 }
@@ -113,6 +119,13 @@ export class FileService {
 
     try {
       const row = await withTransaction(this.deps.db, async (trx) => {
+        if (ownerKind === "plugin" && this.deps.pluginQuota !== undefined) {
+          await this.deps.pluginQuota.lockFileUpload(trx, { orgId, namespaceId, pluginKey: ownerKey });
+          await this.deps.pluginQuota.assertFileUpload(
+            { orgId, namespaceId, pluginKey: ownerKey, sizeBytes: stats.size },
+            trx,
+          );
+        }
         const inserted = await this.repository.insertFile(trx, {
           publicId,
           orgId,
@@ -357,6 +370,129 @@ export class FileService {
     });
   }
 
+  /**
+   * Plugin upload: enforces the plugin byte quota up front (413), wraps the body
+   * so a stream that exceeds remaining bytes fails before any object is written,
+   * then reuses putFile, which rechecks inside the insert transaction.
+   */
+  async putPluginFile(
+    principal: PluginStoragePrincipal,
+    input: {
+      filename: string;
+      contentType: string;
+      mediaKind: string;
+      body: AsyncIterable<Uint8Array> | Buffer;
+      purpose?: string;
+      sensitivity?: SensitivityLevel;
+      retentionClass?: string;
+    },
+  ): Promise<StorageFile> {
+    const ids = assertPluginPrincipal(principal);
+    const quota = this.deps.pluginQuota;
+    if (quota === undefined) {
+      throw new AppError("internal_error", 500, "plugin_quota_not_configured");
+    }
+    if (!isMediaKind(input.mediaKind)) throw INVALID(`unknown media_kind: ${input.mediaKind}`);
+    if (typeof input.filename !== "string" || input.filename.length === 0) {
+      throw INVALID("filename is required");
+    }
+    if (typeof input.contentType !== "string" || input.contentType.length === 0) {
+      throw INVALID("contentType is required");
+    }
+    const { remainingBytes } = await quota.remainingFileBytes(ids);
+    if (remainingBytes <= 0) throw QUOTA_EXCEEDED(413);
+    return this.putFile({
+      orgId: ids.orgId,
+      namespaceId: ids.namespaceId,
+      ownerKind: "plugin",
+      ownerKey: ids.pluginKey,
+      purpose: input.purpose ?? "plugin",
+      filename: input.filename,
+      contentType: input.contentType,
+      mediaKind: input.mediaKind,
+      body: limitingBody(input.body, remainingBytes),
+      ...(input.sensitivity === undefined ? {} : { sensitivity: input.sensitivity }),
+      ...(input.retentionClass === undefined ? {} : { retentionClass: input.retentionClass }),
+      createdBy: 0,
+    });
+  }
+
+  /** Own plugin files only; every read is namespace + owner_key scoped in SQL. */
+  async listPluginFiles(
+    principal: PluginStoragePrincipal,
+    filter: { limit?: number; offset?: number } = {},
+  ): Promise<StorageFile[]> {
+    const ids = assertPluginPrincipal(principal);
+    const limit = filter.limit ?? 50;
+    const offset = filter.offset ?? 0;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw INVALID("limit must be 1..200");
+    if (!Number.isInteger(offset) || offset < 0) throw INVALID("offset must be non-negative");
+    const rows = await this.repository.listActive(this.deps.db, {
+      orgId: ids.orgId,
+      namespaceId: ids.namespaceId,
+      ownerKind: "plugin",
+      ownerKey: ids.pluginKey,
+      sensitivityLevels: [...SENSITIVITY_LEVELS],
+      restrictedAllowIds: [],
+      limit,
+      offset,
+    });
+    return rows.map(toPublicFile);
+  }
+
+  async openPluginFile(principal: PluginStoragePrincipal, publicId: string, range?: ByteRange): Promise<ObjectStream> {
+    const ids = assertPluginPrincipal(principal);
+    const row = await this.repository.findScoped(this.deps.db, {
+      orgId: ids.orgId,
+      namespaceId: ids.namespaceId,
+      publicId,
+      ownerKind: "plugin",
+      ownerKey: ids.pluginKey,
+    });
+    if (row === null || row.status !== "active") {
+      await this.recordPluginDenied(principal, ids, "not_found", { file_public_id: publicId });
+      throw NOT_FOUND();
+    }
+    return this.storage.open(this.storage.keyOf(row.storageUri), range);
+  }
+
+  async deletePluginFile(principal: PluginStoragePrincipal, publicId: string): Promise<void> {
+    const ids = assertPluginPrincipal(principal);
+    try {
+      await this.softDelete({
+        orgId: ids.orgId,
+        namespaceId: ids.namespaceId,
+        publicId,
+        ownerKind: "plugin",
+        ownerKey: ids.pluginKey,
+      });
+    } catch (error) {
+      if (error instanceof AppError && error.code === "storage_file_not_found") {
+        await this.recordPluginDenied(principal, ids, "not_found", { file_public_id: publicId });
+      }
+      throw error;
+    }
+  }
+
+  /** Standalone denial audit; neutral auth_ref avoids the framework token redactor. */
+  private async recordPluginDenied(
+    principal: PluginStoragePrincipal,
+    ids: { orgId: number; namespaceId: number; pluginKey: string },
+    reason: string,
+    extra: Record<string, unknown>,
+  ): Promise<void> {
+    await withTransaction(this.deps.db, (trx) =>
+      writeAuditLog(trx, {
+        orgId: ids.orgId,
+        namespaceId: ids.namespaceId,
+        actorId: null,
+        action: "plugin.runtime.denied",
+        resourceType: "plugin_runtime",
+        after: { plugin_key: ids.pluginKey, auth_ref: principal.tokenId ?? null, reason, ...extra },
+      }),
+    );
+  }
+
   private async findActive(input: GetFileInput): Promise<StoredFile> {
     const orgId = positiveInt(input.orgId, "orgId");
     const namespaceId = nonNegativeInt(input.namespaceId, "namespaceId");
@@ -398,6 +534,31 @@ export class FileService {
     };
     await this.outbox.append(trx, event);
   }
+}
+
+/**
+ * Re-emits the source body but aborts once cumulative bytes exceed `limit`, so
+ * putStream throws mid-stream and LocalObjectStorage removes the temp object.
+ */
+function limitingBody(
+  body: AsyncIterable<Uint8Array> | Buffer,
+  limit: number,
+): AsyncIterable<Uint8Array> {
+  let total = 0;
+  async function* chunks(): AsyncGenerator<Uint8Array> {
+    if (Buffer.isBuffer(body)) {
+      total += body.byteLength;
+      if (total > limit) throw QUOTA_EXCEEDED(413);
+      yield new Uint8Array(body);
+      return;
+    }
+    for await (const chunk of body) {
+      total += chunk.byteLength;
+      if (total > limit) throw QUOTA_EXCEEDED(413);
+      yield chunk;
+    }
+  }
+  return chunks();
 }
 
 /**

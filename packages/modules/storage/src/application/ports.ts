@@ -9,10 +9,118 @@ import type {
   StoredDerivative,
   StoredFile,
 } from "../domain/storage.js";
+import type { PluginCollection, PluginQuota, PluginRecord } from "../domain/plugin-storage.js";
 
 export type Trx = Transaction<Database>;
 /** Reads run on either the plain pool or an open transaction. */
 export type Executor = Db | Trx;
+
+/**
+ * Structural identity of the calling plugin (R9). Storage never imports
+ * `@corekg/plugin`; the plugin module's `PluginRuntimePrincipal` is assignable.
+ */
+export interface PluginStoragePrincipal {
+  orgId: number;
+  namespaceId: number;
+  pluginKey: string;
+  tokenId?: string;
+}
+
+/** A query predicate already validated against the collection's declared fields. */
+export interface ResolvedCondition {
+  field: string;
+  op: "eq" | "gte" | "lte";
+  value: unknown;
+  numeric: boolean;
+}
+
+export interface QueryRecordsInput {
+  orgId: number;
+  namespaceId: number;
+  collectionId: number;
+  conditions: ResolvedCondition[];
+  limit: number;
+  offset: number;
+}
+
+export interface NewPluginCollection {
+  publicId: string;
+  orgId: number;
+  namespaceId: number;
+  pluginKey: string;
+  name: string;
+  indexedFields: string[];
+  quotaRecords: number | null;
+  quotaBytes: number | null;
+  createdBy: number;
+}
+
+export interface NewPluginRecord {
+  publicId: string;
+  orgId: number;
+  namespaceId: number;
+  collectionId: number;
+  data: Record<string, unknown>;
+  createdBy: number;
+}
+
+/** Quota accounting only; every query is org/namespace/plugin scoped in SQL. */
+export interface PluginQuotaRepository {
+  find(executor: Executor, orgId: number, namespaceId: number, pluginKey: string): Promise<PluginQuota | null>;
+  upsert(
+    trx: Trx,
+    input: { orgId: number; namespaceId: number; pluginKey: string; maxBytes: number; maxRecords: number; actorId: number },
+  ): Promise<PluginQuota>;
+  /** Active plugin file bytes (owner_kind='plugin', owner_key=pluginKey). */
+  sumActiveFileBytes(executor: Executor, orgId: number, namespaceId: number, pluginKey: string): Promise<number>;
+  /** Collection ceilings for the record quota check, scoped to the plugin. */
+  findCollectionQuota(
+    executor: Executor,
+    orgId: number,
+    namespaceId: number,
+    pluginKey: string,
+    collectionId: number,
+  ): Promise<{ quotaRecords: number | null; quotaBytes: number | null } | null>;
+  /** Active record count and serialized bytes in a collection, minus one excluded row. */
+  recordStats(
+    executor: Executor,
+    collectionId: number,
+    excludeRecordId: number | null,
+  ): Promise<{ count: number; bytes: number }>;
+  lockQuota(trx: Trx, orgId: number, namespaceId: number, pluginKey: string): Promise<void>;
+  lockCollection(trx: Trx, collectionId: number): Promise<void>;
+}
+
+/** Collections + records; the service owns transactions, the repo runs scoped SQL. */
+export interface PluginCollectionRepository {
+  insertCollection(trx: Trx, input: NewPluginCollection): Promise<PluginCollection>;
+  findActiveCollection(
+    executor: Executor,
+    orgId: number,
+    namespaceId: number,
+    pluginKey: string,
+    publicId: string,
+  ): Promise<PluginCollection | null>;
+  listActiveCollections(
+    executor: Executor,
+    orgId: number,
+    namespaceId: number,
+    pluginKey: string,
+  ): Promise<PluginCollection[]>;
+  markCollectionDeleted(trx: Trx, collectionId: number): Promise<void>;
+  deleteCollectionRecords(trx: Trx, collectionId: number): Promise<void>;
+  findActiveRecord(
+    executor: Executor,
+    orgId: number,
+    namespaceId: number,
+    collectionId: number,
+    publicId: string,
+  ): Promise<PluginRecord | null>;
+  insertRecord(trx: Trx, input: NewPluginRecord): Promise<PluginRecord>;
+  updateRecord(trx: Trx, recordId: number, data: Record<string, unknown>, now: Date): Promise<PluginRecord>;
+  markRecordDeleted(trx: Trx, recordId: number): Promise<void>;
+  queryRecords(executor: Executor, input: QueryRecordsInput): Promise<PluginRecord[]>;
+}
 
 export interface ListFilesInput {
   orgId: number;

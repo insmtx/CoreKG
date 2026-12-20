@@ -25,6 +25,31 @@ export type { SensitivityLevel } from "@corekg/permission";
 export { FileService } from "./application/file-service.js";
 export type { FileServiceDeps } from "./application/file-service.js";
 export {
+  COLLECTION_INDEXED_FIELDS_MAX,
+  MAX_RECORD_BYTES,
+  PLUGIN_COLLECTION_NAME_RE,
+  PLUGIN_DEFAULT_MAX_BYTES,
+  PLUGIN_DEFAULT_MAX_RECORDS,
+  PLUGIN_FIELD_RE,
+  validateIndexedFields,
+} from "./domain/plugin-storage.js";
+export type {
+  PluginCollection,
+  PluginQuota,
+  PluginRecord,
+  PluginStorageStatus,
+  QuerySourceCapability,
+} from "./domain/plugin-storage.js";
+export {
+  PluginCollectionService,
+  type CreateCollectionInput,
+  type PluginRecordQuery,
+  type PluginRecordQueryResult,
+} from "./application/plugin-collection-service.js";
+export { PluginQuotaService } from "./application/plugin-quota-service.js";
+export { PostgresPluginCollectionRepository } from "./infrastructure/postgres-plugin-collection.repository.js";
+export { PostgresPluginQuotaRepository } from "./infrastructure/postgres-plugin-quota.repository.js";
+export {
   CleanupService,
   createStorageCleanupHandler,
   STORAGE_CLEANUP_JOB_TYPE,
@@ -44,7 +69,7 @@ export type {
   StorageSpacesLike,
 } from "./interfaces/storage.routes.js";
 export { createStorageModule } from "./module.js";
-export type { StorageModuleDeps } from "./module.js";
+export type { StorageModuleDeps, StorageModuleServices } from "./module.js";
 export type {
   Executor,
   FileRepository,
@@ -52,10 +77,17 @@ export type {
   ListFilesInput,
   ListRetentionCandidatesInput,
   NewMediaDerivative,
+  NewPluginCollection,
+  NewPluginRecord,
   NewStorageFile,
+  PluginCollectionRepository,
+  PluginQuotaRepository,
+  PluginStoragePrincipal,
   PurgeableDerivative,
+  QueryRecordsInput,
   RegisterBundleInput,
   RegisterDerivativeInput,
+  ResolvedCondition,
   RetentionGroup,
   Trx,
 } from "./application/ports.js";
