@@ -17,6 +17,25 @@ export type { MemoryItem, MemoryScopeType, MemoryStatus, MemoryType } from "./do
 export { MemoryWriteService } from "./application/memory-write-service.js";
 export type { MemoryWriteServiceDeps } from "./application/memory-write-service.js";
 export {
+  ARCHIVE_IMPORTANCE_THRESHOLD,
+  COMPACTION_IDLE_DAYS,
+  createMemoryCompactionHandler,
+  DECAY_FACTOR,
+  DECAY_IDLE_DAYS,
+  DEFAULT_COMPACTION_LIMIT,
+  LOW_IMPORTANCE_THRESHOLD,
+  MEMORY_COMPACTION_JOB_TYPE,
+  MEMORY_COMPACTION_QUEUE,
+  MemoryCompactionService,
+  SUMMARY_MAX_CHARS,
+} from "./application/memory-compaction-service.js";
+export type {
+  MemoryCompactionInput,
+  MemoryCompactionResult,
+  MemoryCompactionRunner,
+  MemoryCompactionServiceDeps,
+} from "./application/memory-compaction-service.js";
+export {
   ConversationEpisodeExtractor,
   createMemoryExtractHandler,
   EPISODE_MAX_CHARS,

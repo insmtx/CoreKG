@@ -71,10 +71,13 @@ import {
 } from "@corekg/source";
 import { PostgresAgentRepository } from "@corekg/chat";
 import {
+  MEMORY_COMPACTION_JOB_TYPE,
   MEMORY_EXTRACT_JOB_TYPE,
+  MemoryCompactionService,
   MemoryExtractionService,
   MemoryWriteService,
   PostgresMemoryRepository,
+  createMemoryCompactionHandler,
   createMemoryExtractHandler,
 } from "@corekg/memory";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
@@ -204,12 +207,14 @@ export function createWorkerComponents(
   // Memory auto-extraction (design §10.2.4): jobs are only enqueued after an
   // authorized chat turn, and the worker runs the internal system path, so the
   // write service trusts the queue and allows the routed namespace.
+  const catalogService = new CatalogService({ db, repository: new PostgresCatalogRepository(db) });
+  const memoryRepository = new PostgresMemoryRepository(db);
   const memoryWrite = new MemoryWriteService({
     db,
-    repository: new PostgresMemoryRepository(db),
+    repository: memoryRepository,
     namespaceAccess: { require: async () => true },
     agentDirectory: new PostgresAgentRepository(db),
-    catalog: new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+    catalog: catalogService,
   });
   const memoryExtraction = new MemoryExtractionService({
     writeService: memoryWrite,
@@ -260,10 +265,17 @@ export function createWorkerComponents(
         db,
         repository: new PostgresStorageRepository(db),
         storage,
-        catalog: new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+        catalog: catalogService,
       }),
     }),
     [MEMORY_EXTRACT_JOB_TYPE]: createMemoryExtractHandler({ service: memoryExtraction }),
+    [MEMORY_COMPACTION_JOB_TYPE]: createMemoryCompactionHandler({
+      service: new MemoryCompactionService({
+        db,
+        repository: memoryRepository,
+        catalog: catalogService,
+      }),
+    }),
   };
 
   return {

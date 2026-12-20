@@ -309,4 +309,49 @@ export class PostgresMemoryRepository implements MemoryRepository {
     `.execute(executor);
     return rows.rows.map(itemOf);
   }
+
+  async listActiveForMaintenance(
+    executor: Executor,
+    input: { orgId?: number; limit: number },
+  ): Promise<MemoryItem[]> {
+    const rows = await sql<ItemRow>`
+      select ${sql.raw(ITEM_COLUMNS)} from memory_items
+      where status = 'active'
+        ${input.orgId === undefined ? sql`` : sql`and org_id = ${input.orgId}`}
+      order by id asc
+      limit ${input.limit}
+    `.execute(executor);
+    return rows.rows.map(itemOf);
+  }
+
+  async currentVersionNo(executor: Executor, memoryId: number): Promise<number> {
+    const rows = await sql<{ version_no: number | null }>`
+      select max(version_no) as version_no from memory_versions where memory_id = ${memoryId}
+    `.execute(executor);
+    return rows.rows[0]?.version_no ?? 1;
+  }
+
+  async supersede(trx: Trx, memoryId: number, summaryId: number, now: Date): Promise<void> {
+    await sql`
+      update memory_items
+      set status = 'superseded', superseded_by_id = ${summaryId}, valid_to = ${now}, updated_at = ${now}
+      where id = ${memoryId} and status = 'active'
+    `.execute(trx);
+    await sql`
+      update memory_versions set status = 'superseded'
+      where memory_id = ${memoryId} and status = 'active'
+    `.execute(trx);
+  }
+
+  async decay(
+    trx: Trx,
+    input: { memoryId: number; importance: number; confidence: number; status: MemoryStatus; now: Date },
+  ): Promise<void> {
+    await sql`
+      update memory_items
+      set importance = ${input.importance}, confidence = ${input.confidence},
+        status = ${input.status}, updated_at = ${input.now}
+      where id = ${input.memoryId} and status = 'active'
+    `.execute(trx);
+  }
 }

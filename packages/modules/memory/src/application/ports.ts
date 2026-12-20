@@ -250,4 +250,18 @@ export interface MemoryRepository extends MemoryConflictPort {
   forget(trx: Trx, memoryId: number): Promise<void>;
   archive(trx: Trx, memoryId: number): Promise<void>;
   listExpirable(executor: Executor, now: Date, limit: number): Promise<MemoryItem[]>;
+
+  // ---------------------------------------------------------------- compaction
+
+  /** Active rows for the maintenance sweep, id-ordered for deterministic grouping. */
+  listActiveForMaintenance(executor: Executor, input: { orgId?: number; limit: number }): Promise<MemoryItem[]>;
+  /** Current version number of an item (max version_no, fallback 1); event metadata. */
+  currentVersionNo(executor: Executor, memoryId: number): Promise<number>;
+  /** Item and its active versions -> superseded, superseded_by_id=summaryId, valid_to=now. */
+  supersede(trx: Trx, memoryId: number, summaryId: number, now: Date): Promise<void>;
+  /** Decay rewrites scores/status in place; never touches versions. */
+  decay(
+    trx: Trx,
+    input: { memoryId: number; importance: number; confidence: number; status: MemoryStatus; now: Date },
+  ): Promise<void>;
 }
