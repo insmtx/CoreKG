@@ -49,6 +49,8 @@ export { InternalKnowledgeSource, type RetrievalPort } from "./infrastructure/ad
 export { InternalMemorySource } from "./infrastructure/adapters/internal-memory-source.js";
 export { DatabaseSource, type DatabaseSourceDeps, type DatabaseSourceKind } from "./infrastructure/adapters/database-source.js";
 export { ObjectFilesSource, type ObjectFilesSourceDeps, type FileListPort } from "./infrastructure/adapters/object-files-source.js";
+export { SaasApiSource, type SaasApiSourceDeps } from "./infrastructure/adapters/saas-api-source.js";
+export { PluginSource, type PluginSourceDeps } from "./infrastructure/adapters/plugin-source.js";
 export { createQueryModule } from "./module.js";
 export type { QueryModuleDeps } from "./module.js";
 export { registerQueryRoutes } from "./interfaces/query.routes.js";

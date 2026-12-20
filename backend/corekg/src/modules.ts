@@ -639,6 +639,38 @@ export const modules: readonly ModuleDefinition[] = [
         return services.fileService.listFiles(input);
       },
     }),
+    // T8 SaaS source: defaults resolve to process.env + global fetch at execute.
+    saas: {},
+    // T8 plugin source: lazy delegators onto the plugin module holder — an
+    // unregistered plugin module fails as plugin_not_ready per call, never at
+    // startup. Empty PLUGIN_CALLBACK_SECRET refuses calls inside the invoker.
+    plugin: () => ({
+      directory: {
+        async findActive(input) {
+          const directory = pluginServiceHolder.directory;
+          if (directory === undefined) {
+            throw new AppError("internal_error", 500, "plugin_not_ready");
+          }
+          return directory.findActive(input);
+        },
+        async listQuerySources(input) {
+          const directory = pluginServiceHolder.directory;
+          if (directory === undefined) {
+            throw new AppError("internal_error", 500, "plugin_not_ready");
+          }
+          return directory.listQuerySources(input);
+        },
+      },
+      invoker: {
+        async invoke(input) {
+          const invoker = pluginServiceHolder.invoker;
+          if (invoker === undefined) {
+            throw new AppError("internal_error", 500, "plugin_not_ready");
+          }
+          return invoker.invoke(input);
+        },
+      },
+    }),
   }),
   createLegacyModule({
     services: () => ({

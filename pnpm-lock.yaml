@@ -1296,6 +1296,9 @@ importers:
       '@corekg/permission':
         specifier: workspace:*
         version: link:../permission
+      '@corekg/plugin':
+        specifier: workspace:*
+        version: link:../plugin
       '@corekg/retrieval':
         specifier: workspace:*
         version: link:../retrieval

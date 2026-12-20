@@ -13,6 +13,8 @@ import { InternalKnowledgeSource, type RetrievalPort } from "./infrastructure/ad
 import { InternalMemorySource } from "./infrastructure/adapters/internal-memory-source.js";
 import { DatabaseSource, type DatabaseSourceDeps } from "./infrastructure/adapters/database-source.js";
 import { ObjectFilesSource, type FileListPort } from "./infrastructure/adapters/object-files-source.js";
+import { SaasApiSource, type SaasApiSourceDeps } from "./infrastructure/adapters/saas-api-source.js";
+import { PluginSource, type PluginSourceDeps } from "./infrastructure/adapters/plugin-source.js";
 import {
   registerQueryRoutes,
   type QueryAgentDirectory,
@@ -51,6 +53,10 @@ export interface QueryModuleDeps {
   database?: Resolvable<DatabaseSourceDeps>;
   /** Injecting the file list port registers the object_files source (R10). */
   objectFiles?: Resolvable<FileListPort>;
+  /** Injecting this registers the saas_api source; {} uses env + global fetch (R9). */
+  saas?: Resolvable<SaasApiSourceDeps>;
+  /** Injecting the plugin directory/invoker registers the plugin source (R9). */
+  plugin?: Resolvable<PluginSourceDeps>;
 }
 
 export function createQueryModule(deps: QueryModuleDeps): ModuleDefinition {
@@ -83,6 +89,12 @@ export function createQueryModule(deps: QueryModuleDeps): ModuleDefinition {
             sensitivity,
           }),
         );
+      }
+      if (deps.saas !== undefined) {
+        registry.register(new SaasApiSource(resolve(deps.saas, db)));
+      }
+      if (deps.plugin !== undefined) {
+        registry.register(new PluginSource(resolve(deps.plugin, db)));
       }
       for (const adapter of deps.adapters ?? []) registry.register(adapter);
       const authorizer = resolve(deps.authorizer, db);

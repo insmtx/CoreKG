@@ -23,6 +23,7 @@
     "@corekg/framework": "workspace:*",
     "@corekg/memory": "workspace:*",
     "@corekg/permission": "workspace:*",
+    "@corekg/plugin": "workspace:*",
     "@corekg/retrieval": "workspace:*",
     "@corekg/source": "workspace:*",
     "@corekg/storage": "workspace:*",
