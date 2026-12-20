@@ -1,6 +1,6 @@
 {
   "name": "@corekg/query",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -16,6 +16,11 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@corekg/catalog": "workspace:*",
+    "@corekg/framework": "workspace:*",
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

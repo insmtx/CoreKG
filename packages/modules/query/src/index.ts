@@ -23,3 +23,19 @@ export type {
   QuerySourceKind,
   QuerySourcePort,
 } from "./domain/query.js";
+export { QuerySourceService } from "./application/query-source-service.js";
+export type {
+  QuerySourceServiceDeps,
+  RegisterQuerySourceInput,
+} from "./application/query-source-service.js";
+export { QuerySourceRegistry } from "./application/query-source-registry.js";
+export { PostgresQueryRepository } from "./infrastructure/postgres-query.repository.js";
+export type {
+  Executor,
+  NewQuerySource,
+  QueryRepository,
+  QuerySource,
+  QuerySourceKey,
+  QuerySourceStatus,
+  Trx,
+} from "./application/ports.js";
