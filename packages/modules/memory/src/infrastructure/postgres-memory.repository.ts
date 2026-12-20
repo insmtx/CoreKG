@@ -312,11 +312,11 @@ export class PostgresMemoryRepository implements MemoryRepository {
 
   async listActiveForMaintenance(
     executor: Executor,
-    input: { orgId?: number; limit: number },
+    input: { orgId?: number; afterId?: number; limit: number },
   ): Promise<MemoryItem[]> {
     const rows = await sql<ItemRow>`
       select ${sql.raw(ITEM_COLUMNS)} from memory_items
-      where status = 'active'
+      where status = 'active' and id > ${input.afterId ?? 0}
         ${input.orgId === undefined ? sql`` : sql`and org_id = ${input.orgId}`}
       order by id asc
       limit ${input.limit}

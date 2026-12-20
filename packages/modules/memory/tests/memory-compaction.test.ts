@@ -264,6 +264,12 @@ describeDb("memory compaction", () => {
     expect(
       (await sql`select 1 as one from audit_logs where org_id = ${f.orgId} and action = 'memory.item.summarized'`.execute(db())).rows,
     ).toHaveLength(1);
+    // Outbox occurred_at follows the sweep clock, not wall time.
+    const writtenAt = await sql<{ occurred_at: Date }>`
+      select occurred_at from outbox_events
+      where org_id = ${f.orgId} and event_type = 'memory.item.written'
+    `.execute(db());
+    expect((writtenAt.rows[0]?.occurred_at as Date).getTime()).toBe(NOW.getTime());
 
     // Repeated run never merges again nor duplicates the summary.
     const second = await f.service().run({ orgId: f.orgId, now: NOW });
@@ -447,6 +453,60 @@ describeDb("memory compaction", () => {
     expect(MEMORY_COMPACTION_QUEUE).toBe("maintenance");
   });
 
+  it("keyset-pages past non-actionable rows so a full window cannot starve higher ids", async () => {
+    const f = await fixture();
+    // Two low-id fresh semantic rows never leave the active set; the old
+    // episodic row above them must still be reached with limit: 2.
+    await f.insert({ memoryType: "semantic", content: "keeper one", ageDays: 2 });
+    await f.insert({ memoryType: "semantic", content: "keeper two", ageDays: 3 });
+    const victim = await f.insert({
+      memoryType: "episodic",
+      content: "idle decay victim",
+      ageDays: 100,
+      userId: f.userIds[1],
+    });
+    const result = await f.service().run({ orgId: f.orgId, now: NOW, limit: 2 });
+    expect(result.decayed).toBe(1);
+    const row = (await f.rowsWhere(`id = ${victim.id}`))[0]!;
+    expect(Number(row["importance"])).toBeCloseTo(0.25, 4);
+  });
+
+  it("compacts episodic pairs beyond a non-actionable prefix within a small limit", async () => {
+    const f = await fixture();
+    await f.insert({ memoryType: "semantic", content: "prefix one", ageDays: 1 });
+    await f.insert({ memoryType: "semantic", content: "prefix two", ageDays: 1 });
+    const e1 = await f.insert({ memoryType: "episodic", content: "old pair one", ageDays: 40 });
+    await f.insert({ memoryType: "episodic", content: "fresh other", ageDays: 2, userId: f.userIds[1] });
+    const e2 = await f.insert({ memoryType: "episodic", content: "old pair two", ageDays: 41 });
+    const idle = await f.insert({ memoryType: "episodic", content: "lone idle", ageDays: 100, userId: f.userIds[2] });
+
+    const result = await f.service().run({ orgId: f.orgId, now: NOW, limit: 2 });
+    expect(result.summarized).toBe(1);
+    const merged = await f.rowsWhere(`id in (${e1.id}, ${e2.id})`);
+    expect(merged.map((r) => r["status"]).sort()).toEqual(["superseded", "superseded"]);
+    expect((await f.rowsWhere(`id = ${idle.id}`))[0]?.["status"]).toBe("active");
+    expect(result.decayed).toBe(1);
+  });
+
+  it("re-reads catalog retention policy on each run (no stale cache across runs)", async () => {
+    const f = await fixture();
+    const row = await f.insert({ memoryType: "episodic", content: "window flips later", ageDays: 45 });
+    let retainDays = 3650;
+    const catalog = {
+      async resolveRetention(input: { orgId: number; namespaceId: number; dataClass: DataClass }): Promise<RetentionPolicyValue> {
+        return { dataClass: input.dataClass, retainDays, deleteMode: "soft_then_purge" as const, source: "platform" as const };
+      },
+    } as unknown as CatalogServicePort;
+    const service = f.service({ catalog });
+
+    const first = await service.run({ orgId: f.orgId, now: NOW });
+    expect(first.forgotten).toBe(0);
+    retainDays = 30;
+    const second = await service.run({ orgId: f.orgId, now: NOW });
+    expect(second.forgotten).toBe(1);
+    expect((await f.rowsWhere(`id = ${row.id}`))[0]?.["status"]).toBe("forgotten");
+  });
+
   it("handler validates payload fields and delegates to the service", async () => {
     const calls: MemoryCompactionInput[] = [];
     const runner: MemoryCompactionRunner = {
@@ -469,6 +529,8 @@ describeDb("memory compaction", () => {
     expect(calls[2]?.now?.toISOString()).toBe("2026-01-02T03:04:05.000Z");
 
     await expect(handler(job("nope"))).rejects.toThrow();
+    await expect(handler(job([1, 2]))).rejects.toThrow();
+    await expect(handler(job({ now: {} }))).rejects.toThrow();
     await expect(handler(job({ orgId: 0 }))).rejects.toThrow();
     await expect(handler(job({ orgId: "x" }))).rejects.toThrow();
     await expect(handler(job({ now: "not-a-date" }))).rejects.toThrow();

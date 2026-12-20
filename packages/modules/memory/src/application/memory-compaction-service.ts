@@ -86,7 +86,6 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
   private readonly repository: MemoryRepository;
   private readonly outbox: OutboxWriter;
   private readonly clock: () => Date;
-  private readonly policies = new Map<string, RetentionPolicyValue>();
 
   constructor(private readonly deps: MemoryCompactionServiceDeps) {
     this.repository = deps.repository;
@@ -106,32 +105,49 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
       throw INVALID("limit must be a positive integer");
     }
     const result: MemoryCompactionResult = { summarized: 0, decayed: 0, archived: 0, forgotten: 0 };
-    const rows = await this.repository.listActiveForMaintenance(
-      this.deps.db,
-      orgId === undefined ? { limit } : { orgId, limit },
-    );
+    // Policy memoization is run-scoped: catalog override changes are observed
+    // by the next sweep instead of being cached for the worker's lifetime.
+    const policies = new Map<string, RetentionPolicyValue>();
+    const work = (): number => result.forgotten + result.archived + result.summarized + result.decayed;
 
-    const processed = new Set<number>();
-    for (const row of rows) {
-      const policy = await this.policyFor(row);
-      if (!this.isExpired(row, policy, now)) continue;
-      if (policy.deleteMode === "soft_then_purge") {
-        await this.purge(row);
-        result.forgotten += 1;
-      } else {
-        await this.archiveExpired(row);
-        result.archived += 1;
+    // Keyset-pagination scan: `limit` bounds the state changes executed, while
+    // the cursor walks past non-actionable rows so higher ids never starve.
+    const candidates: MemoryItem[] = [];
+    let afterId = 0;
+    for (;;) {
+      const page = await this.repository.listActiveForMaintenance(
+        this.deps.db,
+        orgId === undefined ? { afterId, limit } : { orgId, afterId, limit },
+      );
+      for (const row of page) {
+        if (work() >= limit) break;
+        const policy = await this.policyFor(row, policies);
+        if (!this.isExpired(row, policy, now)) {
+          candidates.push(row);
+          continue;
+        }
+        if (policy.deleteMode === "soft_then_purge") {
+          await this.purge(row, now);
+          result.forgotten += 1;
+        } else {
+          await this.archiveExpired(row, now);
+          result.archived += 1;
+        }
       }
-      processed.add(row.id);
+      const last = page[page.length - 1];
+      if (last === undefined || work() >= limit || page.length < limit) break;
+      afterId = last.id;
     }
 
-    for (const group of this.compactionGroups(rows, processed, now)) {
+    const processed = new Set<number>();
+    for (const group of this.compactionGroups(candidates, now)) {
+      if (work() >= limit) break;
       await this.compact(group, now);
       for (const member of group.items) processed.add(member.id);
       result.summarized += 1;
     }
 
-    for (const row of rows) {
+    for (const row of candidates) {
       if (processed.has(row.id)) continue;
       if (row.memoryType !== "episodic" && row.memoryType !== "summary") continue;
       const idle = row.lastAccessedAt ?? row.updatedAt;
@@ -165,7 +181,7 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
             reason: "idle_decay",
           },
         });
-        await this.emit(trx, "memory.item.corrected", row, {
+        await this.emit(trx, "memory.item.corrected", row, now, {
           contentHash: row.contentHash,
           versionNo,
           status: archived ? "archived" : "active",
@@ -177,16 +193,16 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
     return result;
   }
 
-  private async policyFor(row: MemoryItem): Promise<RetentionPolicyValue> {
+  private async policyFor(row: MemoryItem, policies: Map<string, RetentionPolicyValue>): Promise<RetentionPolicyValue> {
     const key = `${row.orgId}:${row.namespaceId}:${row.retentionClass}`;
-    const cached = this.policies.get(key);
+    const cached = policies.get(key);
     if (cached !== undefined) return cached;
     const policy = await this.deps.catalog.resolveRetention({
       orgId: row.orgId,
       namespaceId: row.namespaceId,
       dataClass: row.retentionClass,
     });
-    this.policies.set(key, policy);
+    policies.set(key, policy);
     return policy;
   }
 
@@ -196,7 +212,7 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
     return row.updatedAt.getTime() + policy.retainDays * DAY_MS <= now.getTime();
   }
 
-  private async purge(row: MemoryItem): Promise<void> {
+  private async purge(row: MemoryItem, now: Date): Promise<void> {
     await withTransaction(this.deps.db, async (trx) => {
       await this.repository.forget(trx, row.id);
       await writeAuditLog(trx, {
@@ -215,11 +231,11 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
           reason: "retention_expiry",
         },
       });
-      await this.emit(trx, "memory.item.forgotten", row);
+      await this.emit(trx, "memory.item.forgotten", row, now);
     });
   }
 
-  private async archiveExpired(row: MemoryItem): Promise<void> {
+  private async archiveExpired(row: MemoryItem, now: Date): Promise<void> {
     const versionNo = await this.repository.currentVersionNo(this.deps.db, row.id);
     await withTransaction(this.deps.db, async (trx) => {
       await this.repository.archive(trx, row.id);
@@ -239,7 +255,7 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
           reason: "retention_tombstone",
         },
       });
-      await this.emit(trx, "memory.item.corrected", row, {
+      await this.emit(trx, "memory.item.corrected", row, now, {
         contentHash: row.contentHash,
         versionNo,
         status: "archived",
@@ -247,18 +263,16 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
     });
   }
 
-  /** Eligible active episodic rows (not expired), grouped by exact subject scope. */
+  /** Eligible active episodic rows, grouped by exact subject scope (rows = non-expired candidates). */
   private compactionGroups(
     rows: MemoryItem[],
-    processed: Set<number>,
     now: Date,
   ): Array<{ scope: MemoryScopeIdentity; items: MemoryItem[] }> {
     const groups = new Map<string, MemoryItem[]>();
     for (const row of rows) {
-      if (processed.has(row.id) || row.memoryType !== "episodic") continue;
-      if (ageDays(row.updatedAt, now) < COMPACTION_IDLE_DAYS && row.importance >= LOW_IMPORTANCE_THRESHOLD) {
-        continue;
-      }
+      const eligible =
+        ageDays(row.updatedAt, now) >= COMPACTION_IDLE_DAYS || row.importance < LOW_IMPORTANCE_THRESHOLD;
+      if (row.memoryType !== "episodic" || !eligible) continue;
       const key = [
         row.orgId,
         row.scopeType,
@@ -340,7 +354,7 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
       );
       for (const member of members) {
         await this.repository.supersede(trx, member.id, summary.id, now);
-        await this.emit(trx, "memory.item.corrected", member, {
+        await this.emit(trx, "memory.item.corrected", member, now, {
           contentHash: member.contentHash,
           versionNo: versionNos.get(member.id) ?? 1,
           status: "superseded",
@@ -363,7 +377,7 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
           content_hash: contentHash,
         },
       });
-      await this.emit(trx, "memory.item.written", summary, {
+      await this.emit(trx, "memory.item.written", summary, now, {
         contentHash,
         versionNo: 1,
         status: summary.status,
@@ -376,6 +390,7 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
     trx: Trx,
     eventType: EventType,
     item: MemoryItem,
+    occurredAt: Date,
     version?: { contentHash: string; versionNo: number; status: string },
   ): Promise<void> {
     const payload: Record<string, unknown> = {
@@ -395,7 +410,7 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
       aggregate_version: version?.versionNo ?? 1,
       org_id: String(item.orgId),
       namespace_id: String(item.namespaceId),
-      occurred_at: this.clock().toISOString(),
+      occurred_at: occurredAt.toISOString(),
       trace_id: getRequestContext()?.traceId ?? createId(),
       payload,
     };
@@ -409,7 +424,11 @@ export class MemoryCompactionService implements MemoryCompactionRunner {
  */
 export function createMemoryCompactionHandler(deps: { service: MemoryCompactionRunner }): JobHandler {
   return async (job) => {
-    if (job.payload !== undefined && job.payload !== null && typeof job.payload !== "object") {
+    if (
+      job.payload !== undefined &&
+      job.payload !== null &&
+      (typeof job.payload !== "object" || Array.isArray(job.payload))
+    ) {
       throw INVALID("payload");
     }
     const payload = (job.payload ?? {}) as { orgId?: unknown; now?: unknown; limit?: unknown };
@@ -421,7 +440,10 @@ export function createMemoryCompactionHandler(deps: { service: MemoryCompactionR
       input.orgId = payload.orgId as number;
     }
     if (payload.now !== undefined && payload.now !== null) {
-      const now = new Date(payload.now as string | number);
+      if (typeof payload.now !== "string" && typeof payload.now !== "number") {
+        throw INVALID("memory_compaction_now_invalid");
+      }
+      const now = new Date(payload.now);
       if (Number.isNaN(now.getTime())) throw INVALID("memory_compaction_now_invalid");
       input.now = now;
     }

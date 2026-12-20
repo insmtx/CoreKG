@@ -253,8 +253,14 @@ export interface MemoryRepository extends MemoryConflictPort {
 
   // ---------------------------------------------------------------- compaction
 
-  /** Active rows for the maintenance sweep, id-ordered for deterministic grouping. */
-  listActiveForMaintenance(executor: Executor, input: { orgId?: number; limit: number }): Promise<MemoryItem[]>;
+  /**
+   * Keyset page of active rows (id > afterId, id-ordered) so the sweep always
+   * advances past non-actionable rows instead of re-reading a starving window.
+   */
+  listActiveForMaintenance(
+    executor: Executor,
+    input: { orgId?: number; afterId?: number; limit: number },
+  ): Promise<MemoryItem[]>;
   /** Current version number of an item (max version_no, fallback 1); event metadata. */
   currentVersionNo(executor: Executor, memoryId: number): Promise<number>;
   /** Item and its active versions -> superseded, superseded_by_id=summaryId, valid_to=now. */
