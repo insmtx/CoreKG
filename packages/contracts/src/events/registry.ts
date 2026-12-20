@@ -213,6 +213,23 @@ export const eventRegistry = {
     api_key_id: internalIdSchema.nullable(),
     level: z.enum(["read", "ask", "write", "none"]),
   }),
+  "catalog.asset.registered": z.looseObject({
+    asset_public_id: z.string().min(1),
+    asset_type: z.string().min(1),
+    owner_module: z.string().min(1),
+    owner_key: z.string().min(1),
+    retention_class: z.string().min(1),
+  }),
+  "catalog.asset.archived": z.looseObject({
+    asset_public_id: z.string().min(1),
+  }),
+  "catalog.retention.changed": z.looseObject({
+    data_class: z.string().min(1),
+    version: z.number().int().positive(),
+    retain_days: z.number().int().positive(),
+    delete_mode: z.enum(["soft_then_purge", "tombstone_only"]),
+    namespace_id: internalIdSchema,
+  }),
 } satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventRegistry;
@@ -350,6 +367,21 @@ export const eventSamples: Record<EventType, unknown> = {
     connection_id: "1",
     api_key_id: "2",
     level: "read",
+  },
+  "catalog.asset.registered": {
+    asset_public_id: "abc123",
+    asset_type: "document",
+    owner_module: "document",
+    owner_key: "1",
+    retention_class: "document",
+  },
+  "catalog.asset.archived": { asset_public_id: "abc123" },
+  "catalog.retention.changed": {
+    data_class: "query_record",
+    version: 2,
+    retain_days: 90,
+    delete_mode: "soft_then_purge",
+    namespace_id: "3",
   },
 };
 

@@ -51,6 +51,9 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "db.request.queued",
   "db.request.resolved",
   "database.grant.changed",
+  "catalog.asset.registered",
+  "catalog.asset.archived",
+  "catalog.retention.changed",
 ] as const;
 
 const envelope = {
