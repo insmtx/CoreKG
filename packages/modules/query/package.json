@@ -24,12 +24,13 @@
     "@corekg/memory": "workspace:*",
     "@corekg/permission": "workspace:*",
     "@corekg/retrieval": "workspace:*",
+    "@corekg/source": "workspace:*",
+    "@corekg/storage": "workspace:*",
     "fastify": "^5.12.8",
     "kysely": "^0.29.9"
   },
   "devDependencies": {
     "@corekg/integrations": "workspace:*",
-    "@corekg/storage": "workspace:*",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

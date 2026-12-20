@@ -84,7 +84,12 @@ import {
   createModelGatewayModule,
   type ModelGatewayServices,
 } from "@corekg/model-gateway";
-import { createSourceModule, sourceManifests, type NamespaceAccess } from "@corekg/source";
+import {
+  createSourceModule,
+  sourceManifests,
+  type NamespaceAccess,
+  type SourceModuleServices,
+} from "@corekg/source";
 import {
   createStorageModule,
   type SensitivityLevel,
@@ -177,6 +182,8 @@ export const agentDirectoryHolder: { directory?: AgentDirectory } = {};
 const memoryEnqueuerHolder: { enqueuer?: MemoryEnqueuer } = {};
 // Filled by createMemoryModule; the query internal_memory adapter reads it lazily (R11).
 const memoryServices: { services?: MemoryModuleServices } = {};
+// Filled by createSourceModule; the query database/olap adapters read it lazily (R10).
+const sourceServices: { services?: SourceModuleServices } = {};
 
 function memoryAgentDirectory(): AgentDirectory {
   const directory = agentDirectoryHolder.directory;
@@ -321,6 +328,9 @@ export const modules: readonly ModuleDefinition[] = [
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     apiKeyDirectory: (db) => createApiKeyDirectory(db),
     namespaceAccess: (db) => namespaceAccessFor(db),
+    onServices: (services) => {
+      sourceServices.services = services;
+    },
   }),
   createCatalogModule({
     authenticator: (db) => createTenancyAuthenticator(db),
@@ -585,6 +595,50 @@ export const modules: readonly ModuleDefinition[] = [
         return services.recallService.recall(actor, input);
       },
     },
+    // T7 adapters (R10): lazy per-call delegators — a missing module fails as
+    // source_not_ready / storage_not_ready at query time, never at startup.
+    database: () => ({
+      connections: {
+        async getByPublicId(orgId, namespaceId, publicId) {
+          const connections = sourceServices.services?.connections;
+          if (connections === undefined) {
+            throw new AppError("internal_error", 500, "source_not_ready");
+          }
+          return connections.getByPublicId(orgId, namespaceId, publicId);
+        },
+      },
+      grants: {
+        async effectiveLevelForConnection(connection, apiKeyId) {
+          const grants = sourceServices.services?.grants;
+          if (grants === undefined) {
+            throw new AppError("internal_error", 500, "source_not_ready");
+          }
+          return grants.effectiveLevelForConnection(connection, apiKeyId);
+        },
+      },
+      connector: {
+        queryReadonly: (config, sql, params) => {
+          const connector = sourceServices.services?.connector;
+          if (connector === undefined) {
+            throw new AppError("internal_error", 500, "source_not_ready");
+          }
+          return connector.queryReadonly(config, sql, params);
+        },
+        // No-op when the underlying connector has no validator, same as absent.
+        validateReadonlyQuery: (sql) => {
+          sourceServices.services?.connector?.validateReadonlyQuery?.(sql);
+        },
+      },
+    }),
+    objectFiles: () => ({
+      async listFiles(input) {
+        const services = storageServices.services;
+        if (services === undefined) {
+          throw new AppError("internal_error", 500, "storage_not_ready");
+        }
+        return services.fileService.listFiles(input);
+      },
+    }),
   }),
   createLegacyModule({
     services: () => ({

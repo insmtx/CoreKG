@@ -151,7 +151,7 @@ export type {
   SourceVersion,
   SyncServiceDeps,
 } from "./application/ports.js";
-export type { SourceModuleDeps } from "./module.js";
+export type { SourceModuleDeps, SourceModuleServices } from "./module.js";
 export type {
   AuthorizerLike,
   SourceAuthenticator,

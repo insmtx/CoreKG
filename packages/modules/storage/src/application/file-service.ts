@@ -252,6 +252,15 @@ export class FileService {
     if (input.sensitivityLevels.some((level) => !isSensitivityLevel(level))) {
       throw INVALID("unknown sensitivity level in filter");
     }
+    if (
+      input.filename !== undefined &&
+      (typeof input.filename !== "string" || input.filename === "" || input.filename.length > 512)
+    ) {
+      throw INVALID("filename must be a non-empty string of at most 512 characters");
+    }
+    if (input.mediaKind !== undefined && !isMediaKind(input.mediaKind)) {
+      throw INVALID(`unknown media_kind: ${input.mediaKind}`);
+    }
     if (!Number.isInteger(input.limit) || input.limit <= 0 || input.offset < 0) {
       throw INVALID("limit must be positive and offset non-negative");
     }

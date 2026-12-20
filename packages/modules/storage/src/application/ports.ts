@@ -127,6 +127,9 @@ export interface ListFilesInput {
   namespaceId: number;
   ownerKind?: OwnerKind;
   ownerKey?: string;
+  /** Exact-filename filter (federated-query object_files adapter, R10). */
+  filename?: string;
+  mediaKind?: MediaKind;
   /** From SensitivityGate.readScope; apply the qualified predicate in SQL. */
   sensitivityLevels: SensitivityLevel[];
   /** Restricted-only widening ids; never widens confidential rows. */

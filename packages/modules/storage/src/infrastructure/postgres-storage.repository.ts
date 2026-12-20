@@ -164,6 +164,8 @@ export class PostgresStorageRepository implements FileRepository {
         and status = 'active'
         ${input.ownerKind === undefined ? sql`` : sql`and owner_kind = ${input.ownerKind}`}
         ${input.ownerKey === undefined ? sql`` : sql`and owner_key = ${input.ownerKey}`}
+        ${input.filename === undefined ? sql`` : sql`and filename = ${input.filename}`}
+        ${input.mediaKind === undefined ? sql`` : sql`and media_kind = ${input.mediaKind}`}
         and (
           sensitivity = any(${sql.val(input.sensitivityLevels)}::varchar[])
           or (sensitivity = 'restricted' and id = any(${sql.val(input.restrictedAllowIds)}::bigint[]))

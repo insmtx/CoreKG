@@ -1299,6 +1299,12 @@ importers:
       '@corekg/retrieval':
         specifier: workspace:*
         version: link:../retrieval
+      '@corekg/source':
+        specifier: workspace:*
+        version: link:../source
+      '@corekg/storage':
+        specifier: workspace:*
+        version: link:../storage
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
@@ -1309,9 +1315,6 @@ importers:
       '@corekg/integrations':
         specifier: workspace:*
         version: link:../../integrations
-      '@corekg/storage':
-        specifier: workspace:*
-        version: link:../storage
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

@@ -253,6 +253,43 @@ describeDb("storage file service", () => {
     expect(pluginOnly.map((f) => f.publicId)).toEqual([pluginFile.publicId]);
   });
 
+  it("listFiles pushes filename and media_kind filters down and validates them", async () => {
+    const { orgId, namespaceId, service, file } = await fixture();
+    const csv = await file({ filename: "report.csv", contentType: "text/csv", mediaKind: "table" });
+    const png = await file({ filename: "logo.png", contentType: "image/png", mediaKind: "image" });
+    const base = {
+      orgId,
+      namespaceId,
+      sensitivityLevels: [
+        "public",
+        "internal",
+        "confidential",
+        "restricted",
+      ] as ("public" | "internal" | "confidential" | "restricted")[],
+      restrictedAllowIds: [],
+      limit: 50,
+      offset: 0,
+    };
+    const byFilename = await service.listFiles({ ...base, filename: "report.csv" });
+    expect(byFilename.map((f) => f.publicId)).toEqual([csv.publicId]);
+    const byKind = await service.listFiles({ ...base, mediaKind: "image" });
+    expect(byKind.map((f) => f.publicId)).toEqual([png.publicId]);
+    const combined = await service.listFiles({ ...base, filename: "logo.png", mediaKind: "table" });
+    expect(combined).toEqual([]);
+
+    await expect(service.listFiles({ ...base, filename: "" })).rejects.toMatchObject({
+      code: "invalid_argument",
+      status: 400,
+    });
+    await expect(service.listFiles({ ...base, filename: "x".repeat(513) })).rejects.toMatchObject({
+      code: "invalid_argument",
+      status: 400,
+    });
+    await expect(
+      service.listFiles({ ...base, mediaKind: "holo" as never }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
+  });
+
   it("isolates plugin files by ownerKey and defaults retention to plugin_file", async () => {
     const { orgId, namespaceId, service, file } = await fixture();
     const pluginFile = await file({

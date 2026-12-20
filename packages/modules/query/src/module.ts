@@ -11,6 +11,8 @@ import { QueryResultService } from "./application/query-result-service.js";
 import { PostgresQueryRepository } from "./infrastructure/postgres-query.repository.js";
 import { InternalKnowledgeSource, type RetrievalPort } from "./infrastructure/adapters/internal-knowledge-source.js";
 import { InternalMemorySource } from "./infrastructure/adapters/internal-memory-source.js";
+import { DatabaseSource, type DatabaseSourceDeps } from "./infrastructure/adapters/database-source.js";
+import { ObjectFilesSource, type FileListPort } from "./infrastructure/adapters/object-files-source.js";
 import {
   registerQueryRoutes,
   type QueryAgentDirectory,
@@ -45,6 +47,10 @@ export interface QueryModuleDeps {
   retrieval?: Resolvable<RetrievalPort>;
   /** Injecting the memory recall port registers the internal_memory source (R11). */
   memory?: Resolvable<Pick<MemoryRecallPort, "recall">>;
+  /** Injecting this registers the database_connection and olap sources (R10). */
+  database?: Resolvable<DatabaseSourceDeps>;
+  /** Injecting the file list port registers the object_files source (R10). */
+  objectFiles?: Resolvable<FileListPort>;
 }
 
 export function createQueryModule(deps: QueryModuleDeps): ModuleDefinition {
@@ -57,12 +63,26 @@ export function createQueryModule(deps: QueryModuleDeps): ModuleDefinition {
       }
       const db = context.db;
       const repository = new PostgresQueryRepository(db);
+      const sensitivity = resolve(deps.sensitivity, db);
       const registry = new QuerySourceRegistry();
       if (deps.retrieval !== undefined) {
         registry.register(new InternalKnowledgeSource({ retrieval: resolve(deps.retrieval, db) }));
       }
       if (deps.memory !== undefined) {
         registry.register(new InternalMemorySource({ recall: resolve(deps.memory, db) }));
+      }
+      if (deps.database !== undefined) {
+        const database = resolve(deps.database, db);
+        registry.register(new DatabaseSource("database_connection", database));
+        registry.register(new DatabaseSource("olap", database));
+      }
+      if (deps.objectFiles !== undefined) {
+        registry.register(
+          new ObjectFilesSource({
+            files: resolve(deps.objectFiles, db),
+            sensitivity,
+          }),
+        );
       }
       for (const adapter of deps.adapters ?? []) registry.register(adapter);
       const authorizer = resolve(deps.authorizer, db);
@@ -79,7 +99,7 @@ export function createQueryModule(deps: QueryModuleDeps): ModuleDefinition {
         files: resolve(deps.files, db),
         ...(catalog === undefined ? {} : { catalog }),
         authorizer,
-        sensitivity: resolve(deps.sensitivity, db),
+        sensitivity,
         logger: { warn: (obj: Record<string, unknown>, msg: string) => context.logger.warn(obj, msg) },
       });
       registerQueryRoutes(app, {
