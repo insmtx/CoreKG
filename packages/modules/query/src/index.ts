@@ -45,6 +45,8 @@ export type {
   SaveQueryResultOutput,
 } from "./application/query-result-service.js";
 export { PostgresQueryRepository } from "./infrastructure/postgres-query.repository.js";
+export { InternalKnowledgeSource, type RetrievalPort } from "./infrastructure/adapters/internal-knowledge-source.js";
+export { InternalMemorySource } from "./infrastructure/adapters/internal-memory-source.js";
 export { createQueryModule } from "./module.js";
 export type { QueryModuleDeps } from "./module.js";
 export { registerQueryRoutes } from "./interfaces/query.routes.js";

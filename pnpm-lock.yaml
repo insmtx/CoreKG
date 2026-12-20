@@ -1290,9 +1290,15 @@ importers:
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
+      '@corekg/memory':
+        specifier: workspace:*
+        version: link:../memory
       '@corekg/permission':
         specifier: workspace:*
         version: link:../permission
+      '@corekg/retrieval':
+        specifier: workspace:*
+        version: link:../retrieval
       fastify:
         specifier: ^5.12.8
         version: 5.12.8

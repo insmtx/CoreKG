@@ -1,6 +1,7 @@
 import type { Db, ModuleDefinition } from "@corekg/framework";
 import type { CatalogServicePort } from "@corekg/catalog";
 import type { Authorizer, SensitivityGate } from "@corekg/permission";
+import type { MemoryRecallPort } from "@corekg/memory";
 import type { QuerySourcePort } from "./domain/query.js";
 import type { FileServicePort } from "./application/ports.js";
 import { QuerySourceService } from "./application/query-source-service.js";
@@ -8,6 +9,8 @@ import { QuerySourceRegistry } from "./application/query-source-registry.js";
 import { QueryExecutionService } from "./application/query-execution-service.js";
 import { QueryResultService } from "./application/query-result-service.js";
 import { PostgresQueryRepository } from "./infrastructure/postgres-query.repository.js";
+import { InternalKnowledgeSource, type RetrievalPort } from "./infrastructure/adapters/internal-knowledge-source.js";
+import { InternalMemorySource } from "./infrastructure/adapters/internal-memory-source.js";
 import {
   registerQueryRoutes,
   type QueryAgentDirectory,
@@ -38,6 +41,10 @@ export interface QueryModuleDeps {
    * adapters through this list.
    */
   adapters?: readonly QuerySourcePort[];
+  /** Injecting the retrieval service registers the internal_knowledge source (R11). */
+  retrieval?: Resolvable<RetrievalPort>;
+  /** Injecting the memory recall port registers the internal_memory source (R11). */
+  memory?: Resolvable<Pick<MemoryRecallPort, "recall">>;
 }
 
 export function createQueryModule(deps: QueryModuleDeps): ModuleDefinition {
@@ -51,6 +58,12 @@ export function createQueryModule(deps: QueryModuleDeps): ModuleDefinition {
       const db = context.db;
       const repository = new PostgresQueryRepository(db);
       const registry = new QuerySourceRegistry();
+      if (deps.retrieval !== undefined) {
+        registry.register(new InternalKnowledgeSource({ retrieval: resolve(deps.retrieval, db) }));
+      }
+      if (deps.memory !== undefined) {
+        registry.register(new InternalMemorySource({ recall: resolve(deps.memory, db) }));
+      }
       for (const adapter of deps.adapters ?? []) registry.register(adapter);
       const authorizer = resolve(deps.authorizer, db);
       const catalog = deps.catalog === undefined ? undefined : resolve(deps.catalog, db);

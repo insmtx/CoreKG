@@ -30,6 +30,7 @@ import {
   createMemoryEmbeddingGateway,
   createMemoryModule,
   type MemoryEnqueuer,
+  type MemoryModuleServices,
 } from "@corekg/memory";
 import {
   createEvidenceModule,
@@ -174,6 +175,8 @@ export const agentDirectoryHolder: { directory?: AgentDirectory } = {};
 // Filled by createMemoryModule; the chat turn hook reads it lazily (memory
 // registers after chat, so the holder may be empty until then).
 const memoryEnqueuerHolder: { enqueuer?: MemoryEnqueuer } = {};
+// Filled by createMemoryModule; the query internal_memory adapter reads it lazily (R11).
+const memoryServices: { services?: MemoryModuleServices } = {};
 
 function memoryAgentDirectory(): AgentDirectory {
   const directory = agentDirectoryHolder.directory;
@@ -537,10 +540,13 @@ export const modules: readonly ModuleDefinition[] = [
     onEnqueuer: (enqueuer) => {
       memoryEnqueuerHolder.enqueuer = enqueuer;
     },
+    onServices: (services) => {
+      memoryServices.services = services;
+    },
   }),
   // Task 5: federated query. storage/memory/chat register first, so every
   // holder is filled; the resolvables still read them lazily per call.
-  // T6-T8 inject QuerySourcePort adapters via `adapters` here.
+  // T6 injects the internal adapters via retrieval/memory below; T7/T8 add the rest.
   createQueryModule({
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
@@ -559,6 +565,26 @@ export const modules: readonly ModuleDefinition[] = [
       return services.fileService;
     },
     catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+    // T6 internal adapters: plain delegators so nothing is required at register
+    // time and module-order shifts fail per call instead of at startup.
+    retrieval: {
+      query: (input) => {
+        const service = retrieval.service;
+        if (service === undefined) {
+          throw new AppError("internal_error", 500, "retrieval_not_ready");
+        }
+        return service.query(input);
+      },
+    },
+    memory: {
+      recall: (actor, input) => {
+        const services = memoryServices.services;
+        if (services === undefined) {
+          throw new AppError("internal_error", 500, "memory_not_ready");
+        }
+        return services.recallService.recall(actor, input);
+      },
+    },
   }),
   createLegacyModule({
     services: () => ({

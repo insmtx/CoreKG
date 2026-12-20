@@ -21,7 +21,9 @@
     "@corekg/catalog": "workspace:*",
     "@corekg/contracts": "workspace:*",
     "@corekg/framework": "workspace:*",
+    "@corekg/memory": "workspace:*",
     "@corekg/permission": "workspace:*",
+    "@corekg/retrieval": "workspace:*",
     "fastify": "^5.12.8",
     "kysely": "^0.29.9"
   },

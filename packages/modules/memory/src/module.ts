@@ -54,6 +54,14 @@ export interface MemoryModuleDeps {
   gate?: Resolvable<NamespacePluginGate>;
   /** Hands the job-queue enqueuer to the backend's chat turn hook. */
   onEnqueuer?: (enqueuer: MemoryEnqueuer) => void;
+  /** Hands write/recall services to the backend so cross-module adapters (federated query) can call them. */
+  onServices?: (services: MemoryModuleServices) => void;
+}
+
+/** Public service surface of the memory module (storage/plugin onServices pattern). */
+export interface MemoryModuleServices {
+  writeService: MemoryWriteService;
+  recallService: MemoryRecallService;
 }
 
 export function createMemoryModule(deps: MemoryModuleDeps): ModuleDefinition {
@@ -119,6 +127,7 @@ export function createMemoryModule(deps: MemoryModuleDeps): ModuleDefinition {
         agentDirectory,
         ...(vector === undefined ? {} : { vector }),
       });
+      deps.onServices?.({ writeService, recallService });
       registerMemoryRoutes(app, {
         writeService,
         recallService,

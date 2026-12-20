@@ -117,7 +117,7 @@ export { PostgresMemoryVectorRepository } from "./infrastructure/postgres-memory
 export { createMemoryEmbeddingGateway } from "./infrastructure/model-gateway-embedding.js";
 export type { ModelGatewayEmbeddingSource } from "./infrastructure/model-gateway-embedding.js";
 export { createMemoryModule } from "./module.js";
-export type { MemoryModuleDeps } from "./module.js";
+export type { MemoryModuleDeps, MemoryModuleServices } from "./module.js";
 export {
   registerMemoryRoutes,
   type MemoryAuthenticator,
