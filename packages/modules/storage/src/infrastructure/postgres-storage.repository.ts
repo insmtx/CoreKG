@@ -15,8 +15,11 @@ import type {
   FileRepository,
   GetFileInput,
   ListFilesInput,
+  ListRetentionCandidatesInput,
   NewMediaDerivative,
   NewStorageFile,
+  PurgeableDerivative,
+  RetentionGroup,
   Trx,
 } from "../application/ports.js";
 
@@ -202,5 +205,91 @@ export class PostgresStorageRepository implements FileRepository {
       order by created_at desc, id desc
     `.execute(executor);
     return rows.rows.map(derivativeOf);
+  }
+
+  async listRetentionGroups(
+    executor: Executor,
+    orgId: number | undefined,
+  ): Promise<RetentionGroup[]> {
+    const rows = await sql<{ org_id: string; namespace_id: string; retention_class: string }>`
+      select distinct org_id, namespace_id, retention_class
+      from storage_files
+      where storage_uri <> '' and status in ('active', 'deleted', 'expired')
+        ${orgId === undefined ? sql`` : sql`and org_id = ${orgId}`}
+      order by org_id, namespace_id, retention_class
+    `.execute(executor);
+    return rows.rows.map((row) => ({
+      orgId: Number(row.org_id),
+      namespaceId: Number(row.namespace_id),
+      retentionClass: row.retention_class,
+    }));
+  }
+
+  async listRetentionCandidates(
+    executor: Executor,
+    input: ListRetentionCandidatesInput,
+  ): Promise<StoredFile[]> {
+    // shortcut: capped per group per run; the job is re-entrant, remaining
+    // candidates are picked up on the next run.
+    const rows = await sql<FileRow>`
+      select ${sql.raw(FILE_COLUMNS)} from storage_files
+      where org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+        and retention_class = ${input.retentionClass}
+        and storage_uri <> ''
+        and (
+          status = 'expired'
+          or (
+            status in ('active', 'deleted')
+            and (
+              (expires_at is not null and expires_at <= ${input.now})
+              or (expires_at is null
+                and updated_at + (${input.retainDays} * interval '1 day') <= ${input.now})
+            )
+          )
+        )
+      order by id
+      limit 1000
+    `.execute(executor);
+    return rows.rows.map(fileOf);
+  }
+
+  async markExpired(trx: Trx, fileId: number): Promise<void> {
+    await sql`
+      update storage_files set status = 'expired', updated_at = now()
+      where id = ${fileId} and status = 'active'
+    `.execute(trx);
+  }
+
+  async expireDerivatives(trx: Trx, fileId: number): Promise<void> {
+    await sql`
+      update media_derivatives set status = 'expired', updated_at = now()
+      where file_id = ${fileId} and status = 'active'
+    `.execute(trx);
+  }
+
+  async listPurgeableDerivatives(
+    executor: Executor,
+    fileId: number,
+  ): Promise<PurgeableDerivative[]> {
+    const rows = await sql<{ id: string; storage_uri: string }>`
+      select id, storage_uri from media_derivatives
+      where file_id = ${fileId} and status in ('active', 'expired') and storage_uri <> ''
+      order by id
+    `.execute(executor);
+    return rows.rows.map((row) => ({ id: Number(row.id), storageUri: row.storage_uri }));
+  }
+
+  async markPurged(trx: Trx, fileId: number): Promise<void> {
+    await sql`
+      update storage_files set status = 'deleted', storage_uri = '', updated_at = now()
+      where id = ${fileId}
+    `.execute(trx);
+  }
+
+  async purgeDerivatives(trx: Trx, fileId: number): Promise<void> {
+    await sql`
+      update media_derivatives set status = 'deleted', storage_uri = '', updated_at = now()
+      where file_id = ${fileId} and status in ('active', 'expired')
+    `.execute(trx);
   }
 }

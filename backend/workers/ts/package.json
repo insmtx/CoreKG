@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@corekg/catalog": "workspace:*",
     "@corekg/document": "workspace:*",
     "@corekg/evidence": "workspace:*",
     "@corekg/extraction": "workspace:*",
@@ -22,6 +23,7 @@
     "@corekg/retrieval": "workspace:*",
     "@corekg/semantic": "workspace:*",
     "@corekg/source": "workspace:*",
+    "@corekg/storage": "workspace:*",
     "@corekg/pipeline": "workspace:*"
   },
   "devDependencies": {

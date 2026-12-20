@@ -193,6 +193,9 @@ importers:
 
   backend/workers/ts:
     dependencies:
+      '@corekg/catalog':
+        specifier: workspace:*
+        version: link:../../../packages/modules/catalog
       '@corekg/document':
         specifier: workspace:*
         version: link:../../../packages/modules/document
@@ -232,6 +235,9 @@ importers:
       '@corekg/source':
         specifier: workspace:*
         version: link:../../../packages/modules/source
+      '@corekg/storage':
+        specifier: workspace:*
+        version: link:../../../packages/modules/storage
     devDependencies:
       typescript:
         specifier: ^5.9.3

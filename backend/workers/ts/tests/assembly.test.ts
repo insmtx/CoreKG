@@ -48,6 +48,7 @@ describe("worker pipeline assembly", () => {
     expect(components.handlers["document.index"]).toBeTypeOf("function");
     expect(components.handlers["document.parse_excel"]).toBeTypeOf("function");
     expect(components.handlers["document.parse_document"]).toBeTypeOf("function");
+    expect(components.handlers["storage_cleanup"]).toBeTypeOf("function");
   });
 
   it("enables the starter and pipeline consumers when PIPELINE_ENABLED=true", () => {

@@ -83,6 +83,23 @@ export interface NewMediaDerivative {
   metadata: Record<string, unknown>;
 }
 
+/** One (org, namespace, retention_class) bucket the cleanup task resolves a policy for. */
+export interface RetentionGroup {
+  orgId: number;
+  namespaceId: number;
+  retentionClass: string;
+}
+
+export interface ListRetentionCandidatesInput extends RetentionGroup {
+  retainDays: number;
+  now: Date;
+}
+
+export interface PurgeableDerivative {
+  id: number;
+  storageUri: string;
+}
+
 /**
  * Storage rows only. The repository never opens transactions; the service
  * passes the caller's trx into writes and an Executor into reads.
@@ -100,4 +117,15 @@ export interface FileRepository {
   markDeleted(trx: Trx, fileId: number): Promise<void>;
   insertDerivative(trx: Trx, input: NewMediaDerivative): Promise<StoredDerivative>;
   listDerivatives(executor: Executor, fileId: number): Promise<StoredDerivative[]>;
+  /** Cleanup queries below see/write storage_uri; never exposed publicly. */
+  listRetentionGroups(executor: Executor, orgId: number | undefined): Promise<RetentionGroup[]>;
+  listRetentionCandidates(
+    executor: Executor,
+    input: ListRetentionCandidatesInput,
+  ): Promise<StoredFile[]>;
+  markExpired(trx: Trx, fileId: number): Promise<void>;
+  expireDerivatives(trx: Trx, fileId: number): Promise<void>;
+  listPurgeableDerivatives(executor: Executor, fileId: number): Promise<PurgeableDerivative[]>;
+  markPurged(trx: Trx, fileId: number): Promise<void>;
+  purgeDerivatives(trx: Trx, fileId: number): Promise<void>;
 }

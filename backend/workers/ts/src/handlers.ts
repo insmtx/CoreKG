@@ -70,6 +70,13 @@ import {
   SYNC_JOB_TYPE,
 } from "@corekg/source";
 import { retrievalLexiconManifest } from "@corekg/retrieval";
+import { CatalogService, PostgresCatalogRepository } from "@corekg/catalog";
+import {
+  CleanupService,
+  PostgresStorageRepository,
+  STORAGE_CLEANUP_JOB_TYPE,
+  createStorageCleanupHandler,
+} from "@corekg/storage";
 import { createDocumentParseHandler } from "./handlers/document-parse-document.js";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
@@ -225,6 +232,14 @@ export function createWorkerComponents(
         }
       }
     },
+    [STORAGE_CLEANUP_JOB_TYPE]: createStorageCleanupHandler({
+      cleanup: new CleanupService({
+        db,
+        repository: new PostgresStorageRepository(db),
+        storage,
+        catalog: new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+      }),
+    }),
   };
 
   return {
