@@ -14,6 +14,7 @@ import {
 import {
   chatManifests,
   createChatModule,
+  type AgentDirectory,
   type ChatService,
   type GraphChatPort,
 } from "@corekg/chat";
@@ -102,6 +103,8 @@ const modelGateway: { services?: ModelGatewayServices } = {};
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
+// Filled by createChatModule; memory/query wiring (later tasks) reads it lazily.
+export const agentDirectoryHolder: { directory?: AgentDirectory } = {};
 
 const pipelineCatalog = createPluginCatalog([
   processingWorkflowManifest,
@@ -397,6 +400,9 @@ export const modules: readonly ModuleDefinition[] = [
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     onService: (service) => {
       accessServices.chat = service;
+    },
+    onAgentDirectory: (directory) => {
+      agentDirectoryHolder.directory = directory;
     },
   }),
   createLegacyModule({

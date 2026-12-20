@@ -92,6 +92,20 @@ export type {
 } from "./application/ports.js";
 export { createChatModule } from "./module.js";
 export type { ChatModuleAgentToolsDeps, ChatModuleDeps } from "./module.js";
+export { AgentService } from "./application/agent-service.js";
+export type {
+  AgentPatchFields,
+  AgentRepository,
+  AgentServiceDeps,
+  CreateAgentInput,
+  NewAgent,
+  PatchAgentInput,
+} from "./application/agent-service.js";
+export type { AgentDirectory } from "./application/agent-directory.js";
+export { PostgresAgentRepository } from "./infrastructure/postgres-agent.repository.js";
+export type { Agent, AgentStatus } from "./domain/agent.js";
+export { registerAgentRoutes } from "./interfaces/agent.routes.js";
+export type { AgentRoutesDeps } from "./interfaces/agent.routes.js";
 export { registerChatRoutes } from "./interfaces/chat.routes.js";
 export type {
   AuthorizerLike,

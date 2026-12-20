@@ -230,6 +230,17 @@ export const eventRegistry = {
     delete_mode: z.enum(["soft_then_purge", "tombstone_only"]),
     namespace_id: internalIdSchema,
   }),
+  "agent.created": z.looseObject({
+    agent_id: internalIdSchema,
+    name: z.string().min(1),
+  }),
+  "agent.updated": z.looseObject({
+    agent_id: internalIdSchema,
+    name: z.string().min(1),
+  }),
+  "agent.archived": z.looseObject({
+    agent_id: internalIdSchema,
+  }),
   "storage.file.created": z.looseObject({
     file_public_id: z.string().min(1),
     owner_kind: z.enum(["platform", "plugin"]),
@@ -400,6 +411,9 @@ export const eventSamples: Record<EventType, unknown> = {
     delete_mode: "soft_then_purge",
     namespace_id: "3",
   },
+  "agent.created": { agent_id: "1", name: "Research" },
+  "agent.updated": { agent_id: "1", name: "Research v2" },
+  "agent.archived": { agent_id: "1" },
   "storage.file.created": {
     file_public_id: "abc123",
     owner_kind: "platform",
