@@ -60,7 +60,11 @@ export class QuerySourceService {
     this.clock = deps.now ?? (() => new Date());
   }
 
-  /** Idempotent on the active unique key; audits every call, catalog asset only on creation. */
+  /**
+   * Idempotent on the active unique key; audits every call and always (re-)issues
+   * the catalog registerAsset, which no-ops for an existing active asset. That
+   * self-heals rows whose first post-commit asset registration failed transiently.
+   */
   async register(input: RegisterQuerySourceInput): Promise<QuerySource> {
     const orgId = positiveInt(input.orgId, "orgId");
     const namespaceId = nonNegativeInt(input.namespaceId, "namespaceId");
@@ -72,7 +76,7 @@ export class QuerySourceService {
     const capabilities = capabilitiesOf(input.capabilities);
     const key: QuerySourceKey = { orgId, namespaceId, sourceKind, ownerModule, ownerKey };
 
-    const registerInTx = async (trx: Trx): Promise<{ source: QuerySource; created: boolean }> => {
+    const registerInTx = async (trx: Trx): Promise<QuerySource> => {
       const existing = await this.repository.findActiveByKey(trx, key);
       if (existing !== null) {
         const updated = await this.repository.updateActive(trx, existing.id, {
@@ -81,7 +85,7 @@ export class QuerySourceService {
           now: this.clock(),
         });
         await this.auditRegistered(trx, updated, actorId);
-        return { source: updated, created: false };
+        return updated;
       }
       const inserted = await this.repository.insert(trx, {
         publicId: createId(),
@@ -91,21 +95,19 @@ export class QuerySourceService {
         createdBy: actorId,
       });
       await this.auditRegistered(trx, inserted, actorId);
-      return { source: inserted, created: true };
+      return inserted;
     };
 
-    let result: { source: QuerySource; created: boolean };
+    let source: QuerySource;
     try {
-      result = await withTransaction(this.deps.db, registerInTx);
+      source = await withTransaction(this.deps.db, registerInTx);
     } catch (error) {
       // Concurrent registration won the unique index; the loser updates that row.
       if (!isUniqueViolation(error)) throw error;
-      result = await withTransaction(this.deps.db, registerInTx);
+      source = await withTransaction(this.deps.db, registerInTx);
     }
-    if (result.created) {
-      await this.registerCatalogAsset(result.source, actorId);
-    }
-    return result.source;
+    await this.registerCatalogAsset(source, actorId);
+    return source;
   }
 
   async list(orgId: number, namespaceId: number): Promise<QuerySource[]> {

@@ -188,8 +188,9 @@ describeDb("query source service", () => {
     });
     expect(JSON.stringify(audits.rows)).not.toContain("SOURCE_CRM");
 
-    // Catalog asset only on first creation; the idempotent re-register reuses it.
-    expect(catalog.registered).toHaveLength(1);
+    // Catalog registerAsset runs on every register; the real service no-ops on
+    // the idempotent owner key, so both calls must target the same asset key.
+    expect(catalog.registered).toHaveLength(2);
     expect(catalog.registered[0]).toMatchObject({
       orgId,
       namespaceId: 11,
@@ -200,6 +201,41 @@ describeDb("query source service", () => {
       sensitivity: "internal",
       createdBy: 5,
     });
+    expect(catalog.registered[1]).toMatchObject({ ownerKey: first.publicId });
+  });
+
+  it("re-register heals a catalog asset lost to a transient first failure", async () => {
+    let failing = true;
+    const registered: Array<Record<string, unknown>> = [];
+    const catalog = {
+      async registerAsset(input: Record<string, unknown>) {
+        if (failing) throw new Error("catalog unavailable");
+        registered.push(input);
+        return { id: 1, publicId: "asset1", status: "active" };
+      },
+      async archiveAsset() {},
+    } as unknown as CatalogServicePort;
+    const service = new QuerySourceService({
+      db: db(),
+      repository: new PostgresQueryRepository(db()),
+      catalog,
+    });
+    const input = {
+      orgId,
+      namespaceId: 61,
+      actorId: 5,
+      sourceKind: "saas_api",
+      ownerModule: "acme",
+      ownerKey: "heal",
+      displayName: "Heal",
+    };
+    // The source row commits even though the post-commit asset call fails.
+    await expect(service.register(input)).rejects.toThrow("catalog unavailable");
+    expect((await service.list(orgId, 61)).map((s) => s.ownerKey)).toEqual(["heal"]);
+    failing = false;
+    const healed = await service.register(input);
+    expect(registered).toHaveLength(1);
+    expect(registered[0]).toMatchObject({ assetType: "query_source", ownerKey: healed.publicId });
   });
 
   it("lists per namespace, scopes execution/archive to namespace, and archives once", async () => {
