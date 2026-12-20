@@ -49,7 +49,7 @@ make up                                             # 构建镜像并起 PG/MinI
 | `LEGACY_ENDPOINTS` | 空（全开） | `Search,ListFile,UploadFile,CreateChat`；`none` 全关 |
 | `LEGACY_SUNSET` | `2027-06-30` | 旧接口 `Sunset` 头 |
 | `PARSE_LEASE_MS` | `1800000` | 解析任务租约 |
-| `JOB_QUEUES` | `parse_excel,parse_document,source_sync,index,extract` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
+| `JOB_QUEUES` | `parse_excel,parse_document,source_sync,index,extract,maintenance,memory` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
 | `JOB_CONCURRENCY` | `2` | worker 并发 |
 | `MINERU_ENDPOINT` | 空 | 扫描件 OCR；空时只能解析 txt/md |
 | `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | 空 | 三项齐全且库空时初始化管理员 |
