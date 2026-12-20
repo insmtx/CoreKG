@@ -9,6 +9,7 @@ CoreKG — 知识库 / RAG 对话服务。**V3 全面转为 TypeScript + Singer 
 - 根目录已是 pnpm workspace（`package.json`、`pnpm-workspace.yaml`、`turbo.json`），CI 已阻断四项检查；业务模块开始落地：`tenancy` 已含登录/初始化/成员/部门/登录配置与 API Key，其余按 `docs/design/V3_0_模块索引.md` 顺序补齐。
 - 存储地基（2026-12-20，设计 `docs/superpowers/specs/2026-12-20-storage-layer-design.md`）：新增业务包 `storage`（作用域文件/媒体，`storage_files`、`media_derivatives`）与 `catalog`（统一目录/血缘/保留策略，`catalog_assets`、`catalog_lineage_edges`、`retention_policies`，对外 `CatalogServicePort`）；两模块表由迁移 `v3.4_0001__create_storage_foundation.sql` 一次建齐。
 - Agent 记忆（2026-12-20，同一设计 §6.3/§10）：新增业务包 `memory`（`@corekg/memory`：`memory_items`、`memory_versions`、条件 `memory_vectors`（embedding 多版本投影/重建），四作用域写入/召回/遗忘）；`agents` 一等资源归 `chat`；表由迁移 `v3.4_0002__create_agent_memory.sql` 一次建齐；异步任务走 worker 队列 `memory`（`memory_extract`/`memory_reembed`）与 `maintenance`（`memory_compaction`）。
+- 插件存储与运行时（2026-12-20，同一设计 §6.1/§9）：扩展 `plugin`（服务登记、作用域哈希令牌 `ckp_`、运行时路由 `/v3/plugin-runtime/v1/namespaces/:ns`、查询源声明与 `PluginServiceDirectory`/`PluginServiceInvoker` Port）与 `storage`（插件托管文件 `owner_kind='plugin'`、带索引 JSON 集合、配额默认 100MiB/10000 记录可按插件/集合覆盖）；迁移 `v3.4_0003__create_plugin_storage.sql` 建五表（`plugin_services`/`plugin_service_tokens` 归 `plugin`，`plugin_collections`/`plugin_records`/`plugin_storage_quotas` 归 `storage`）；环境变量 `PLUGIN_ALLOWED_HOSTS`（私网回调白名单）与 `PLUGIN_CALLBACK_SECRET`（回调 HMAC 签名）；插件不获得核心 DB 连接或桶凭据，鉴权/配额拒绝写审计。
 - 旧的 `vendor/` 与 `yg-go` 本地补丁只属于 V2，不再维护。需要对照旧行为时用 `cd V2 && go build -mod=mod ./apps/<app>/cmd`，仅此用途。
 - 跨文档冲突先看 `docs/decisions/2026-12-04-v3-baseline.md`；那里登记了每类断言的唯一出处。
 
