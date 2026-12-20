@@ -69,20 +69,17 @@ export class S3ObjectStorage implements ObjectStoragePort, StreamingObjectStorag
         yield chunk;
       }
     };
-    try {
-      await this.client.send(
-        new PutObjectCommand({
-          Bucket: this.options.bucket,
-          Key: input.key,
-          Body: Readable.from(counting()),
-          ContentType: input.contentType,
-          ...(input.contentLength === undefined ? {} : { ContentLength: input.contentLength }),
-        }),
-      );
-    } catch (err) {
-      await this.delete(input.key).catch(() => undefined);
-      throw err;
-    }
+    // S3 PutObject is atomic: a failed upload leaves no partial object and a
+    // DeleteObject here would destroy a valid prior object at the same key.
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.options.bucket,
+        Key: input.key,
+        Body: Readable.from(counting()),
+        ContentType: input.contentType,
+        ...(input.contentLength === undefined ? {} : { ContentLength: input.contentLength }),
+      }),
+    );
     return { uri: `s3://${this.options.bucket}/${input.key}`, size };
   }
 

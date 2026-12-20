@@ -2,8 +2,10 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import type { StreamingObjectStoragePort } from "@corekg/framework";
 import { LocalObjectStorage } from "../src/object-storage/local-storage.js";
+import { S3ObjectStorage } from "../src/object-storage/s3-storage.js";
 
 const dirs: string[] = [];
 
@@ -104,5 +106,31 @@ describe("local streaming object storage", () => {
     await expect(storage.get("broken.bin")).rejects.toThrow();
     await expect(storage.open("broken.bin")).rejects.toThrow();
     expect(await readdir(dir)).toEqual([]);
+  });
+});
+
+describe("s3 putStream failure path (stubbed client)", () => {
+  it("does not delete the target key when an upload fails", async () => {
+    const storage = new S3ObjectStorage({ bucket: "test-bucket" });
+    const sentCommands: unknown[] = [];
+    const internalClient = (storage as unknown as { client: { send: (cmd: unknown) => Promise<unknown> } })
+      .client;
+    internalClient.send = async (command: unknown) => {
+      sentCommands.push(command);
+      if (command instanceof PutObjectCommand) {
+        throw new Error("upload rejected by s3");
+      }
+      return {};
+    };
+
+    const body = (async function* (): AsyncGenerator<Uint8Array> {
+      yield Buffer.from("data");
+    })();
+
+    await expect(
+      storage.putStream({ key: "docs/a.bin", body, contentType: "application/octet-stream" }),
+    ).rejects.toThrow("upload rejected by s3");
+    expect(sentCommands.some((c) => c instanceof PutObjectCommand)).toBe(true);
+    expect(sentCommands.some((c) => c instanceof DeleteObjectCommand)).toBe(false);
   });
 });
