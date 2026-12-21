@@ -41,7 +41,7 @@ export function registerParseRoutes(app: AppServer, deps: ParseRouteDeps): void 
       const source = await deps.service.source(id, requiredString(query, "worker_id"));
       return reply
         .type(source.mimeType === "" ? "application/octet-stream" : source.mimeType)
-        .header("content-disposition", `attachment; filename="${safeFileName(source.fileName)}"`)
+        .header("content-disposition", contentDisposition(source.fileName))
         .send(source.bytes);
     },
   );
@@ -73,8 +73,29 @@ export function registerParseRoutes(app: AppServer, deps: ParseRouteDeps): void 
   );
 }
 
+function contentDisposition(name: string): string {
+  const cleaned = safeFileName(name);
+  const ascii = Array.from(cleaned, (char) =>
+    char.charCodeAt(0) >= 0x20 && char.charCodeAt(0) <= 0x7e ? char : "_",
+  ).join("");
+  const encoded = encodeURIComponent(cleaned).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
 function safeFileName(name: string): string {
-  return name.replaceAll(/["\r\n\\]/g, "_").slice(0, 200);
+  const cleaned = Array.from(name, (char) => {
+    const code = char.charCodeAt(0);
+    if (char === '"' || char === "\\" || code < 0x20 || code === 0x7f) {
+      return "_";
+    }
+    return char;
+  })
+    .join("")
+    .slice(0, 200);
+  return cleaned === "" ? "document" : cleaned;
 }
 
 function sameToken(value: string, expected: string): boolean {
