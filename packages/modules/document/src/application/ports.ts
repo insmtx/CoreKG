@@ -1,5 +1,11 @@
 import type { Transaction } from "kysely";
-import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
+import type {
+  Database,
+  Db,
+  NamespacePluginGate,
+  ObjectStoragePort,
+  OutboxWriter,
+} from "@corekg/framework";
 import type { Document, DocumentNode, DocumentVersion } from "../domain/document.js";
 import type { ExcelColumn, ExcelSheet, ExcelSheetInput } from "../domain/excel.js";
 import type { QaPair } from "../domain/qa-pair.js";
@@ -141,6 +147,10 @@ export interface ExcelTableRepository {
     sheets: ExcelSheetInput[],
   ): Promise<ExcelSheet[]>;
   listSheets(documentId: number): Promise<ExcelSheet[]>;
+  listSheetsByNamespace(
+    orgId: number,
+    namespaceId: number,
+  ): Promise<Array<{ sheet: ExcelSheet; documentPublicId: string; documentTitle: string }>>;
   findSheet(orgId: number, publicId: string): Promise<ExcelSheet | undefined>;
   findSheets(orgId: number, publicIds: string[]): Promise<ExcelSheet[]>;
   readRows(
@@ -166,6 +176,8 @@ export interface DocumentServiceDeps {
   pipelineStarter?: PipelineStarter;
   /** Present on deployments that accept Excel uploads; purge needs it to drop data tables. */
   excel?: ExcelTableRepository;
+  /** Namespace plugin gate; excel uploads need `document.excel`, text needs `source.file`. */
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 
@@ -177,6 +189,7 @@ export interface QaPairListFilter {
 
 export interface QaPairRepository {
   list(orgId: number, namespaceId: number, filter: QaPairListFilter): Promise<{ items: QaPair[]; total: number }>;
+  listMainQuestions(orgId: number, namespaceId: number): Promise<string[]>;
   children(orgId: number, parentIds: number[]): Promise<QaPair[]>;
   findByPublicId(orgId: number, publicId: string): Promise<QaPair | undefined>;
   create(trx: Trx, input: {
@@ -228,9 +241,17 @@ export interface ListTagsInput {
 
 export interface TagRepository {
   listGroups(input: ListGroupsInput): Promise<TagGroup[]>;
+  listActiveGroups(orgId: number, namespaceId: number, trx?: Trx): Promise<TagGroup[]>;
   countGroups(orgId: number, namespaceId: number, name?: string): Promise<number>;
   findGroup(orgId: number, namespaceId: number, publicId: string): Promise<TagGroup | undefined>;
   createGroup(
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    name: string,
+  ): Promise<TagGroup>;
+  createGroupIn(
+    trx: Trx,
     orgId: number,
     namespaceId: number,
     createdBy: number,
@@ -244,6 +265,7 @@ export interface TagRepository {
   ): Promise<boolean>;
   deleteGroup(orgId: number, namespaceId: number, id: number): Promise<boolean>;
   listTags(input: ListTagsInput): Promise<TagWithGroup[]>;
+  listActiveTags(orgId: number, namespaceId: number, trx?: Trx): Promise<Tag[]>;
   countTags(
     orgId: number,
     namespaceId: number,
@@ -252,6 +274,14 @@ export interface TagRepository {
   ): Promise<number>;
   findTag(orgId: number, namespaceId: number, publicId: string): Promise<Tag | undefined>;
   createTag(
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    groupId: number,
+    name: string,
+  ): Promise<Tag>;
+  createTagIn(
+    trx: Trx,
     orgId: number,
     namespaceId: number,
     createdBy: number,

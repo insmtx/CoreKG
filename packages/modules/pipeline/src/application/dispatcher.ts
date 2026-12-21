@@ -1,11 +1,13 @@
 import type { EventEnvelope } from "@corekg/contracts";
 import {
   InProcessPluginHost,
+  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
   type ConsumerRegistry,
   type Db,
+  type NamespacePluginGate,
   type OutboxWriter,
   type PluginHost,
   type PluginRegistry,
@@ -13,11 +15,14 @@ import {
 } from "@corekg/framework";
 import type { PipelineRepository, Trx } from "./ports.js";
 
+const pluginKeyOf = (plugin: string): string => plugin.split("@")[0] ?? plugin;
+
 export interface PipelineDispatcherDeps {
   db: Db;
   repository: PipelineRepository;
   outbox: OutboxWriter;
   host?: PluginHost;
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 
@@ -27,6 +32,7 @@ export function registerPipelineDispatcher(
   deps: PipelineDispatcherDeps,
 ): void {
   const host = deps.host ?? new InProcessPluginHost();
+  const gate = deps.gate ?? allowAllPluginGate;
   const now = deps.now ?? (() => new Date());
 
   consumers.register("pipeline.step.requested", "pipeline-dispatcher", async (event) => {
@@ -46,9 +52,7 @@ export function registerPipelineDispatcher(
     const pluginName = String(payload.plugin ?? "");
     const pluginVersion = String(payload.plugin_version ?? "");
     const key = `${pluginName}@${pluginVersion}`;
-    const registered = plugins.get(key);
-    if (registered === undefined) {
-      const message = `unknown plugin ${key}`;
+    const failStep = async (message: string): Promise<void> => {
       await withTransaction(deps.db, async (trx) => {
         const updated = await deps.repository.markStepFailed(trx, Number(stepId), message);
         if (!updated) {
@@ -75,6 +79,15 @@ export function registerPipelineDispatcher(
         };
         await deps.outbox.append(trx, failed);
       });
+    };
+    const registered = plugins.get(key);
+    if (registered === undefined) {
+      await failStep(`unknown plugin ${key}`);
+      return;
+    }
+    const gateKey = pluginKeyOf(pluginName);
+    if (!(await gate.isEnabled(Number(event.namespace_id), gateKey))) {
+      await failStep(`plugin_disabled:${gateKey}`);
       return;
     }
     const step: StepRequest = {
@@ -83,7 +96,7 @@ export function registerPipelineDispatcher(
       stepNo,
       orgId: Number(event.org_id),
       namespaceId: Number(event.namespace_id),
-      kind: (payload.kind ?? registered.manifest.kind) as StepRequest["kind"],
+      kind: (payload.kind ?? registered.manifest.kinds[0]) as StepRequest["kind"],
       plugin: pluginName,
       pluginVersion,
       config: payload.config ?? {},

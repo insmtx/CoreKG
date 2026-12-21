@@ -1,4 +1,8 @@
-import type { ConsumerRegistry } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  type ConsumerRegistry,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { ExtractionRun } from "../domain/extraction.js";
 
@@ -14,8 +18,9 @@ export interface PassageCreatedTrigger {
 /** Indexing finished in a namespace; queue extraction for that namespace's graph only. */
 export function registerExtractionConsumers(
   registry: ConsumerRegistry,
-  deps: { trigger: PassageCreatedTrigger },
+  deps: { trigger: PassageCreatedTrigger; gate?: NamespacePluginGate },
 ): void {
+  const gate = deps.gate ?? allowAllPluginGate;
   registry.register("passage.created", "extraction", async (event) => {
     const payload = event.payload as { document_version_id?: string };
     const versionId = Number(payload.document_version_id);
@@ -31,6 +36,9 @@ export function registerExtractionConsumers(
       namespaceId <= 0
     ) {
       throw new Error("passage.created missing org_id or namespace_id");
+    }
+    if (!(await gate.isEnabled(namespaceId, "semantic.graph"))) {
+      return;
     }
     await deps.trigger.triggerVersion({ orgId, namespaceId, versionId });
   });

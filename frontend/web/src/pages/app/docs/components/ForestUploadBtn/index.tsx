@@ -37,10 +37,11 @@ export const ForestUploadBtn: FC<ForestUploadBtn> = (props) => {
   const [open, { toggle }] = useBoolean()
   return (
     <>
-      <Badge count={count} color='#2E7CF7' className={className} style={style}>
+      <Badge count={count} color='var(--color-primary)' className={className} style={style}>
         <Button
-          className={cn('outline-none shadow-none border-none bg-[#E8F3FF]!')}
+          className={cn('outline-none shadow-none border-none bg-[var(--color-primary-bg)]!')}
           style={style}
+          aria-label='上传文件'
           onClick={toggle}
         >
           <Icon />

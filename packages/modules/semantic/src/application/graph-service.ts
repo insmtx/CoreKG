@@ -10,6 +10,8 @@ import type { OntologyRepository, Page } from "./ports.js";
 
 export interface CreateGraphInput {
   orgId: Id;
+  namespaceId: Id;
+  namespacePublicId: string;
   name: string;
   description: string;
   createdBy: Id;
@@ -22,29 +24,28 @@ export class GraphService {
     private readonly transactions: GraphTransactions,
   ) {}
 
-  /** One transaction: namespace, customer ontology, template and graph row. */
+  /** One transaction: customer ontology, template and graph row on an existing namespace. */
   create(input: CreateGraphInput): Promise<KnowledgeGraph> {
-    return this.transactions.run(async ({ graphs, namespaces, ontologies }) => {
+    return this.transactions.run(async ({ graphs, ontologies }) => {
+      const mounted = await graphs.findByNamespaceId(input.namespaceId);
+      if (mounted !== undefined) {
+        // shortcut: an archived graph keeps its namespace occupied; revisit if re-mount must be allowed.
+        throw new AppError("graph_namespace_conflict", 409, "graph_namespace_conflict");
+      }
       const duplicate = await graphs.findByOrgName(input.orgId, input.name);
       if (duplicate !== undefined) {
         throw new AppError("conflict", 409, "graph name already exists");
       }
-      const namespace = await namespaces.create({
-        orgId: input.orgId,
-        name: input.name,
-        createdBy: input.createdBy,
-        ...(input.description === "" ? {} : { description: input.description }),
-      });
       const ontology = await ontologies.insertCustomerOntology({
         orgId: input.orgId,
-        name: `graph:${namespace.publicId}`,
+        name: `graph:${input.namespacePublicId}`,
       });
       if (input.template !== undefined) {
         await applyTemplate(ontologies, ontology.id, input.template);
       }
       return graphs.insert({
         orgId: input.orgId,
-        namespaceId: namespace.id,
+        namespaceId: input.namespaceId,
         ontologyId: ontology.id,
         name: input.name,
         description: input.description,
@@ -97,9 +98,9 @@ export class GraphService {
     });
   }
 
-  /** Archiving hides the graph and its namespace; documents and knowledge stay. */
+  /** Archiving hides the graph only; the namespace and its knowledge stay active. */
   archive(orgId: Id, publicId: string): Promise<void> {
-    return this.transactions.run(async ({ graphs, namespaces }) => {
+    return this.transactions.run(async ({ graphs }) => {
       const graph = await requireGraph(graphs, orgId, publicId);
       if (graph.status === "archived") {
         return;
@@ -111,7 +112,6 @@ export class GraphService {
         description: undefined,
         status: "archived",
       });
-      await namespaces.archive({ orgId, namespaceId: graph.namespaceId });
     });
   }
 }

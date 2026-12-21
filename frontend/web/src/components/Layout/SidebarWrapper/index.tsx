@@ -13,6 +13,7 @@ import SearchIcon from '@/assets/icons/home/home-search.svg?react'
 import SwitchIcon from '@/assets/icons/home/home-switch-organization.svg?react'
 import UserIconDefault from '@/assets/icons/userIcon-default.svg'
 import { ConcatUs } from '@/components/ConcatUs'
+import { PimcoreSidebar } from '@/components/PimcoreShell'
 import GroupIcon from '@/pages/app/components/Sidebar/images/group.svg?react'
 import LogoutIcon from '@/pages/app/components/Sidebar/images/logout.svg?react'
 import UserIcon from '@/pages/app/components/Sidebar/images/user.svg?react'
@@ -194,7 +195,8 @@ export default function SidebarWrapper({
         className: 'hover:!text-[var(--color-primary)] hover:!border-[var(--color-primary)]',
       },
       okButtonProps: {
-        className: '!bg-[var(--color-primary)] !text-[#ffffff]',
+        className:
+          '!bg-[var(--color-primary)] !text-[var(--color-bg-surface)]',
       },
       onOk: () => {
         setLogout()
@@ -648,13 +650,21 @@ export default function SidebarWrapper({
 
   return (
     <>
-      <div
-        className={cn(styles.sidebarWrapper, {
-          [styles.sidebarWrapperFold]: isFold,
-        })}
+      <PimcoreSidebar
+        header={
+          <>
+            {renderSidebarHeader()}
+            {renderSearchInput}
+          </>
+        }
+        sections={[]}
+        footer={renderSidebarFooter()}
+        collapsed={expandableStatus === EExpandableStatus.FOLD}
+        onToggleCollapse={handleExpandableStatusChange}
+        collapseLabel={t('v3.namespace.shell.collapse')}
+        expandLabel={t('v3.namespace.shell.expand')}
+        ariaLabel={t('v3.namespace.shell.navLabel')}
       >
-        {renderSidebarHeader()}
-        {renderSearchInput}
         {showContent ? (
           <div className={styles.sidebarNavigationContainer}>
             {renderQAMenu}
@@ -663,8 +673,7 @@ export default function SidebarWrapper({
         ) : (
           <div className={styles.sidebarNavigationContainer} />
         )}
-        {renderSidebarFooter()}
-      </div>
+      </PimcoreSidebar>
       <SearchOverlay
         visible={searchOverlayVisible}
         onClose={handleCloseSearchOverlay}

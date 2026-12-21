@@ -1,10 +1,18 @@
 export { createDocumentModule } from "./module.js";
 export type { DocumentModuleDeps } from "./module.js";
+export {
+  documentExcelManifest,
+  documentManifests,
+  documentQaManifest,
+  documentTagsManifest,
+} from "./plugins/document-plugins.js";
 export { DocumentService } from "./application/document-service.js";
 export { QaPairService } from "./application/qa-pair-service.js";
 export type { QaPairInput, QaPairPatch } from "./application/qa-pair-service.js";
+export { QaPairImportService } from "./application/qa-pair-import-service.js";
 export { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 export { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
+export { TagImportService } from "./application/tag-import-service.js";
 export { TagService } from "./application/tag-service.js";
 export { UploadService } from "./application/upload-service.js";
 export type { CreateUploadInput, UploadServiceDeps } from "./application/upload-service.js";

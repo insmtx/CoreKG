@@ -231,8 +231,8 @@ export class Visualization {
         .attr('class', 'layer temp-arrow')
     }
 
-    // 渲染箭头路径 - 使用亮蓝色
-    const arrowColor = '#00BFFF' // 亮蓝色 (DeepSkyBlue)
+    // 渲染箭头路径 - 使用主强调色
+    const arrowColor = 'var(--color-primary)'
     tempArrowLayer
       .selectAll<SVGPathElement, unknown>('path.temp-arrow')
       .data([this.tempArrow])

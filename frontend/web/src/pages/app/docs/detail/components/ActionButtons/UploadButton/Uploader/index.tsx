@@ -206,7 +206,7 @@ export const CombinedUploader: FC<UploaderProps> = (props) => {
     >
       <Button
         type='default'
-        className='flex items-center rounded-md gap-1 bg-[#FAE8FF] text-[#CC5DE8] text-sm font-medium border-none hover:border-none px-2.5 py-2.5'
+        className='flex items-center rounded-md gap-1 bg-[var(--color-primary-bg)] text-[var(--color-primary)] text-sm font-medium border-none hover:border-none px-2.5 py-2.5'
         icon={<UploadIcon className='w-[14px] h-[14px]' />}
         disabled={disabled}
       >
@@ -352,9 +352,9 @@ export const CombinedUploaderWithMenu: FC<UploaderProps> = (props) => {
   )
 
   const content = (
-    <div className='p-2.5 min-w-[230px] rounded-lg shadow-lg border border-gray-200 bg-white mt-1'>
+    <div className='p-2.5 min-w-[230px] rounded-lg shadow-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] mt-1'>
       <div
-        className='px-[5px] py-[7px] flex items-center gap-2 rounded hover:bg-[#F7F7F7] cursor-pointer transition-colors'
+        className='px-[5px] py-[7px] flex items-center gap-2 rounded hover:bg-[var(--color-bg-page)] cursor-pointer transition-colors'
         onClick={() =>
           loadFile((fl) => handleFilesUpload(fl), {
             multiple: true,
@@ -362,8 +362,8 @@ export const CombinedUploaderWithMenu: FC<UploaderProps> = (props) => {
           })
         }
       >
-        <FileIcon className='w-[18px] h-[18px] text-[#2D2D2D]' />
-        <div className='flex-1 text-sm text-[#2D2D2D]'>
+        <FileIcon className='w-[18px] h-[18px] text-[var(--color-text-primary)]' />
+        <div className='flex-1 text-sm text-[var(--color-text-primary)]'>
           {tC('button.upload', { target: tC('file.file') })}
         </div>
         <Tooltip
@@ -373,17 +373,17 @@ export const CombinedUploaderWithMenu: FC<UploaderProps> = (props) => {
           })}
           placement='bottom'
         >
-          <InfoCircleOutlined className='text-[#9CA3AF]' />
+          <InfoCircleOutlined className='text-[var(--color-text-tertiary)]' />
         </Tooltip>
       </div>
       <div
-        className='px-[5px] py-[7px] flex items-center gap-2 rounded hover:bg-[#F7F7F7] cursor-pointer transition-colors'
+        className='px-[5px] py-[7px] flex items-center gap-2 rounded hover:bg-[var(--color-bg-page)] cursor-pointer transition-colors'
         onClick={() =>
           loadFile((fl) => handleDirUpload(fl), { directory: true })
         }
       >
-        <FolderIcon className='w-[18px] h-[18px] text-[#2D2D2D]' />
-        <div className='flex-1 text-sm text-[#2D2D2D]'>
+        <FolderIcon className='w-[18px] h-[18px] text-[var(--color-text-primary)]' />
+        <div className='flex-1 text-sm text-[var(--color-text-primary)]'>
           {tC('button.upload', { target: tC('file.folder') })}
         </div>
       </div>
@@ -399,7 +399,7 @@ export const CombinedUploaderWithMenu: FC<UploaderProps> = (props) => {
       <Button
         type='default'
         className={cn(
-          'flex items-center rounded-md h-[30px] gap-1 bg-white text-[var(--color-primary)] text-sm font-medium border-[var(--color-primary)] hover:border-[var(--color-primary)] px-2.5 py-2',
+          'flex items-center rounded-md h-[30px] gap-1 bg-[var(--color-bg-surface)] text-[var(--color-primary)] text-sm font-medium border-[var(--color-primary)] hover:border-[var(--color-primary)] px-2.5 py-2',
           {
             'opacity-40 cursor-not-allowed grayscale': disabled,
           },

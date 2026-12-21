@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { createId, withTransaction } from "@corekg/framework";
+import { allowAllPluginGate, createId, withTransaction } from "@corekg/framework";
 import type { OutboxWriter } from "@corekg/framework";
-import { isFullSyncCursor, type Source } from "../domain/source.js";
+import { isFullSyncCursor, sourcePluginKey, type Source } from "../domain/source.js";
 import type {
   ExternalItem,
   IngestResult,
@@ -38,22 +38,74 @@ export class SyncService {
       return;
     }
 
+    // Source plugin disabled: fail the record without touching the connector.
+    const gate = this.deps.gate ?? allowAllPluginGate;
+    const pluginKey = sourcePluginKey(source.sourceType);
+    if (!(await gate.isEnabled(source.namespaceId, pluginKey))) {
+      await this.finish(record.id, {
+        result: "failed",
+        counts: { created: 0, updated: 0, deleted: 0, failed: 0 },
+        error: `plugin_disabled:${pluginKey}`,
+        cursor: record.cursorBefore,
+      });
+      return;
+    }
+
     const counts = { created: 0, updated: 0, deleted: 0, failed: 0 };
     const errors: string[] = [];
     const seen = new Set<string>();
     const cursorBefore = record.cursorBefore;
     let cursor = cursorBefore;
     let exhausted = false;
+    let trackedByExternalId:
+      | Map<string, { externalId: string; documentId: number; documentPublicId: string }>
+      | undefined;
+    const trackedDocuments = async (): Promise<
+      Map<string, { externalId: string; documentId: number; documentPublicId: string }>
+    > => {
+      if (trackedByExternalId === undefined) {
+        trackedByExternalId = new Map(
+          (await this.deps.repository.listTrackedDocuments(source.id)).map((document) => [
+            document.externalId,
+            document,
+          ]),
+        );
+      }
+      return trackedByExternalId;
+    };
     try {
+      const config =
+        this.deps.configResolver === undefined
+          ? source.config
+          : await this.deps.configResolver(source);
       while (!exhausted) {
         const page = await connector.list({
           sourceId: source.id,
-          config: source.config,
+          config,
           cursor,
           limit: this.deps.pageSize ?? 50,
         });
         for (const item of page.items) {
           seen.add(item.externalId);
+          if (item.deleted === true) {
+            const tracked = await trackedDocuments();
+            const document = tracked.get(item.externalId);
+            if (document === undefined) {
+              continue;
+            }
+            try {
+              await this.deps.documents.delete({
+                orgId: source.orgId,
+                namespaceId: source.namespaceId,
+                publicId: document.documentPublicId,
+              });
+            } catch {
+              // A document deleted by another path stays deleted; count it either way.
+            }
+            tracked.delete(item.externalId);
+            counts.deleted += 1;
+            continue;
+          }
           try {
             const outcome = await this.syncItem(source, connector, item);
             if (outcome === "created") {

@@ -68,29 +68,33 @@ function RenderStep({
       <p
         className={
           stepItem.id === 2
-            ? 'text-[12px] text-[#919497] my-2'
-            : 'text-[#616373] my-2'
+            ? 'text-[12px] text-[var(--color-text-tertiary)] my-2'
+            : 'text-[var(--color-text-secondary)] my-2'
         }
       >
         {stepItem.infomation}
       </p>
       {stepItem.id === 0 && (
         <div className='flex items-center'>
-          <span className='text-[#616373]'>设备ID：</span>
+          <span className='text-[var(--color-text-secondary)]'>设备ID：</span>
           <span className='text-[var(--color-text-primary)]'>{device}</span>
-          <Copy
+          <Button
+            type='text'
+            size='small'
+            aria-label='复制设备ID'
+            className='ml-1.5'
+            icon={<Copy className='w-5 h-5' />}
             onClick={() => {
               copyText(device)
               message.success('复制成功')
             }}
-            className='w-5 h-5 ml-1.5 cursor-pointer'
           />
         </div>
       )}
       {stepItem.id === 1 && (
         <div className='flex items-center'>
           <Input.TextArea
-            className='bg-[#F8F9FD] w-2xl p-3 my-2'
+            className='bg-[var(--color-bg-page)] w-full max-w-2xl p-3 my-2'
             placeholder='请输入'
             autoSize={{ minRows: 4, maxRows: 4 }}
             value={activeCode}
@@ -115,7 +119,7 @@ function RenderStep({
                   }
                 }}
               />
-              <div className='text-[12px] text-[#919497]'>
+              <div className='text-[12px] text-[var(--color-text-tertiary)]'>
                 支持图片格式: jpg/jpeg/png, 图片大小不超过5M, 为保证显示效果,
                 请上传宽高比 1:1 的图片
               </div>
@@ -128,7 +132,7 @@ function RenderStep({
               设置网站标签页名称
             </div>
             <Input
-              className='bg-[#F8F9FD] w-2xl'
+              className='bg-[var(--color-bg-page)] w-full max-w-2xl'
               placeholder='请输入'
               value={webTabName}
               onChange={(e) => setWebTabName(e.target.value)}
@@ -150,7 +154,7 @@ function RenderStep({
                   if (v) setOrgLogo(v)
                 }}
               />
-              <div className='text-[12px] text-[#919497]'>
+              <div className='text-[12px] text-[var(--color-text-tertiary)]'>
                 支持图片格式: jpg/jpeg/png, 图片大小不超过5M, 为保证显示效果,
                 请上传宽高比 1:1 的图片
               </div>
@@ -163,7 +167,7 @@ function RenderStep({
               设置组织/企业名称
             </div>
             <Input
-              className='bg-[#F8F9FD] w-2xl'
+              className='bg-[var(--color-bg-page)] w-full max-w-2xl'
               placeholder='请输入'
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
@@ -279,7 +283,7 @@ export default function ApplyAuth({
   })
 
   return (
-    <div className=' p-6 rounded-lg bg-[#FCFCFE] border-[#D7D9E5] border-1'>
+    <div className='w-full max-w-3xl p-6 rounded-lg bg-[var(--color-bg-surface)] border border-[var(--color-border)]'>
       <div className='flex items-center mb-8 py-3 pl-9 bg-[var(--color-primary-bg)]'>
         <Notice className='w-4 h-4 mr-1' />
         设备ID仅用于授权，不包含隐私信息。
@@ -299,8 +303,9 @@ export default function ApplyAuth({
         setOrgName={setOrgName}
       />
       <Button
+        type='primary'
         onClick={handleImpower}
-        className='w-40 h-9 mt-14 rounded-lg text-[#FFFFFF] font-medium bg-linear-to-r from-[#6598FF] to-[#266EFF]'
+        className='w-40 h-8 mt-14 rounded-lg font-medium'
       >
         应用授权
       </Button>

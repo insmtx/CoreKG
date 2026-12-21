@@ -1,8 +1,10 @@
 import {
   PostgresJobQueue,
   PostgresOutboxWriter,
+  allowAllPluginGate,
   type Db,
   type ModuleDefinition,
+  type NamespacePluginGate,
   type ObjectStoragePort,
 } from "@corekg/framework";
 import type { ModelGatewayService } from "@corekg/model-gateway";
@@ -21,6 +23,7 @@ export interface PassageServiceDepsInput {
   documents: DocumentIndexPort;
   gateway: ModelGatewayService;
   evidence: EvidenceWriter;
+  gate?: NamespacePluginGate;
 }
 
 export interface PassageServices {
@@ -40,6 +43,7 @@ export function createPassageServices(deps: PassageServiceDepsInput): PassageSer
       documents: deps.documents,
       gateway: deps.gateway,
       evidence: deps.evidence,
+      gate: deps.gate ?? allowAllPluginGate,
     }),
     enqueuer: createPassageIndexEnqueuer(deps.db, { jobs }),
   };
@@ -52,6 +56,8 @@ export interface PassageModuleDeps {
   documents: Resolvable<DocumentIndexPort>;
   gateway: Resolvable<ModelGatewayService>;
   evidence: Resolvable<EvidenceWriter>;
+  /** Namespace plugin gate for chunker strategies; defaults to allow-all. */
+  gate?: Resolvable<NamespacePluginGate>;
   /** Defaults to `INTERNAL_API_TOKEN`; without it the internal routes stay off. */
   token?: string;
   env?: NodeJS.ProcessEnv;
@@ -76,6 +82,8 @@ export function createPassageModule(deps: PassageModuleDeps): ModuleDefinition {
         documents: resolve(deps.documents, context.db),
         gateway: resolve(deps.gateway, context.db),
         evidence: resolve(deps.evidence, context.db),
+        gate:
+          deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db),
       });
       registerIndexRoutes(app, { ...services, token });
     },

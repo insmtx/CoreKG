@@ -35,7 +35,7 @@ export const UpgradeDrawer: FC<{ open?: boolean; onClose?: () => void }> = (
         <ReturnBtn onClick={onClose} />
         <div
           className={cn(
-            'w-full min-h-full py-25 flex flex-col items-center',
+            'w-full min-h-full py-25 px-4 flex flex-col items-center',
             styles.bg,
           )}
         >
@@ -47,7 +47,7 @@ export const UpgradeDrawer: FC<{ open?: boolean; onClose?: () => void }> = (
               <span className='text-[22px] mt-2.5'>
                 免费使用或升级更高的版本
               </span>
-              <div className='mt-15 px-50 flex gap-6'>
+              <div className='mt-15 px-4 sm:px-8 xl:px-50 flex flex-wrap justify-center gap-6'>
                 {packages.map((p) => (
                   <PriceCard
                     key={p.package_id}

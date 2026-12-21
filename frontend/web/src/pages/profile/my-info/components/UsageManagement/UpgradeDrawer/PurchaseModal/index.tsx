@@ -101,21 +101,21 @@ const PurchaseModalInner: FC<PurchaseModal> = (props) => {
         // ))
         .with('success', () => null)
         .otherwise(() => (
-          <Button className='bg-[#F5F5F5]' onClick={onClose}>
+          <Button className='bg-[var(--color-bg-page)]' onClick={onClose}>
             取消支付
           </Button>
         ))}
     >
       {match({ data, status, loading })
         // .with({ status: 'failed' }, () => (
-        //   <div className='flex flex-col items-center justify-center text-[#999999]'>
+        //   <div className='flex flex-col items-center justify-center text-[var(--color-text-tertiary)]'>
         //     <img src={failed} className='mb-5' />
         //     <span className='text-lg font-medium mb-2'>失败</span>
         //   </div>
         // ))
         .with({ status: 'success' }, () => <PurchaseSuccess />)
         .with({ data: P.nonNullable, loading: false }, ({ data, status }) => (
-          <div className='mx-auto flex flex-col gap-1 justify-center items-center text-[#6E757F]'>
+          <div className='mx-auto flex flex-col gap-1 justify-center items-center text-[var(--color-text-secondary)]'>
             <div className='mb-6 px-2.5 py-1 bg-[var(--color-primary-bg)] text-[var(--color-primary)]'>
               您购买的套餐等级高于当前套餐，该套餐将即时生效，当前套餐将延后生效。您可在「个人中心」中，查看套餐使用情况。
             </div>
@@ -133,7 +133,7 @@ const PurchaseModalInner: FC<PurchaseModal> = (props) => {
                 <div
                   className={cn(
                     ' absolute inset-0 z-10 ',
-                    'bg-[#FFFFFFF2]',
+                    'bg-[var(--color-bg-surface)]',
                     'flex flex-col gap-1 items-center justify-center',
                   )}
                 >

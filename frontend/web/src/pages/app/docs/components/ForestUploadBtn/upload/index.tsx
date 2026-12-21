@@ -17,13 +17,13 @@ export const ForestUpload: FC<{
     <div className='w-full h-full overflow-hidden'>
       <div
         className={cn(
-          'rounded-sm bg-white overflow-hidden',
+          'rounded-sm bg-[var(--color-bg-surface)] overflow-hidden',
           'p-0 w-full h-full flex gap-2.5',
         )}
       >
         <div
           className={cn(
-            'border border-[#D7D9E5] rounded-sm',
+            'border border-[var(--color-border)] rounded-sm',
             'flex-none w-44 p-4 flex flex-col gap-3',
           )}
         >
@@ -31,7 +31,7 @@ export const ForestUpload: FC<{
             type='text'
             block
             className={cn('justify-start', {
-              'bg-[#EFF0F6]': type === 'analyze',
+              'bg-[var(--color-bg-page)]': type === 'analyze',
             })}
             onClick={() => setType('analyze')}
           >
@@ -41,7 +41,7 @@ export const ForestUpload: FC<{
             type='text'
             block
             className={cn('justify-start', {
-              'bg-[#EFF0F6]': type === 'upload',
+              'bg-[var(--color-bg-page)]': type === 'upload',
             })}
             onClick={() => setType('upload')}
           >

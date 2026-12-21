@@ -61,7 +61,11 @@ function validateTables(_: unknown, value: string): Promise<void> {
     for (const table of tables) {
       if (
         typeof table?.name !== 'string' ||
-        typeof table?.primary_key !== 'string' ||
+        (table?.primary_key !== undefined && typeof table?.primary_key !== 'string') ||
+        (table?.key_columns !== undefined &&
+          (!Array.isArray(table.key_columns) ||
+            table.key_columns.length === 0 ||
+            !table.key_columns.every((column: unknown) => typeof column === 'string'))) ||
         !Array.isArray(table?.columns) ||
         table.columns.length === 0
       ) {
@@ -236,7 +240,7 @@ const ConfigBDModal: FC<{
             onClick={submit}
             loading={submiting}
             disabled={testing}
-            className='bg-[var(--color-primary)] hover:bg-[var(--color-primary)] text-white'
+            className='bg-[var(--color-primary)] hover:bg-[var(--color-primary)] text-[var(--color-bg-surface)]'
           >
             确定
           </Button>

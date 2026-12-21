@@ -18,7 +18,8 @@ export const AIPolishButton = ({
   const isDisabledOrLoading = disabled || loading
 
   return (
-    <div
+    <button
+      type='button'
       className={cn(
         'cursor-pointer border rounded-full',
         'text-[13px]',
@@ -26,10 +27,10 @@ export const AIPolishButton = ({
         'transition-colors',
         // 激活状态（紫色）
         !isDisabledOrLoading &&
-          'bg-[#FBE9FF] text-[#CC5DE8] border-[#CC5DE833] hover:bg-[#f5d8ff] hover:text-[#B34DD8]',
+          'bg-[var(--color-primary-bg)] text-[var(--color-primary)] border-[var(--color-primary)] hover:bg-[var(--color-primary-bg)] hover:text-[var(--color-primary-hover)]',
         // 禁用状态（灰色）
         isDisabledOrLoading &&
-          'bg-[#f7f7f7] text-[#6e757f] border-[#00000033] cursor-not-allowed opacity-60',
+          'bg-[var(--color-bg-page)] text-[var(--color-text-tertiary)] border-[var(--color-border)] cursor-not-allowed opacity-60',
         className,
       )}
       onClick={() => {
@@ -51,6 +52,6 @@ export const AIPolishButton = ({
         />
       )}
       <span>AI润色</span>
-    </div>
+    </button>
   )
 }

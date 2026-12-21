@@ -12,7 +12,7 @@ export const Layout: FC<Layout> = (props) => {
     <div className='w-full h-full flex overflow-hidden'>
       {children}
       <div
-        className='flex-1 overflow-hidden'
+        className='flex-1 min-h-0 overflow-auto'
         style={{
           backgroundColor: 'var(--color-bg-page)',
         }}

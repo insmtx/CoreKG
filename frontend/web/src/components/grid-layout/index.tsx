@@ -29,9 +29,19 @@ export default function GridLayout(
     }
     return (
       <div
+        role='button'
+        tabIndex={0}
+        aria-pressed={item.i === activeItem}
+        aria-label={`网格项 ${item.i}`}
         className={className.join(' ')}
         onClick={() => {
           setActiveItem(item.i)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setActiveItem(item.i)
+          }
         }}
         key={item.i}
       >

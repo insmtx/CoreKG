@@ -1,40 +1,73 @@
-import { AppError, createPluginRegistry, type Db, type ModuleDefinition } from "@corekg/framework";
+import { AppError, createPluginCatalog, type Db, type ModuleDefinition } from "@corekg/framework";
+import { createAuditModule } from "@corekg/audit";
 import {
   createContextModule,
   createModelChatPort,
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
-import { createChatModule, type ChatService } from "@corekg/chat";
+import {
+  CatalogService,
+  createCatalogModule,
+  PostgresCatalogRepository,
+} from "@corekg/catalog";
+import {
+  chatManifests,
+  createChatModule,
+  type AgentDirectory,
+  type ChatService,
+  type GraphChatPort,
+} from "@corekg/chat";
 import {
   createDocumentModule,
   createExcelQueryPort,
   createDocumentIngest,
+  documentManifests,
   type DocumentService,
 } from "@corekg/document";
 import { createGatewayModule } from "@corekg/gateway";
+import {
+  createMemoryEmbeddingGateway,
+  createMemoryModule,
+  type MemoryEnqueuer,
+  type MemoryModuleServices,
+} from "@corekg/memory";
 import {
   createEvidenceModule,
   createPassageEvidenceLookup,
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
 import {
+  chunkerStrategyManifests,
   createPassageList,
   createPassageModule,
   passageIndexManifest,
   passagePublishManifest,
 } from "@corekg/passage";
-import { createRetrievalModule } from "@corekg/retrieval";
+import {
+  createNamespacePluginGate,
+  createPluginModule,
+  parseAllowedHosts,
+  PostgresNamespacePluginRepository,
+  type PluginRuntimeStoragePort,
+  type PluginServiceDirectory,
+  type PluginServiceInvoker,
+} from "@corekg/plugin";
+import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
+import { createQueryModule } from "@corekg/query";
 import type { RetrievalService } from "@corekg/retrieval";
+import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
 import {
   createParseEnqueuer,
   createProcessingModule,
+  parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
 import {
   createPipelineModule,
   createPipelineRuntime,
   pipelineEnabled,
+  processingWorkflowManifest,
   type PipelineRuntime,
 } from "@corekg/pipeline";
 import {
@@ -44,22 +77,35 @@ import {
   createSourceConnectors,
   createSmtpEmailSender,
   createWechatOAuthProvider,
+  createWebTools,
   OpenAiCompatibleDriver,
 } from "@corekg/integrations";
 import {
   createModelGatewayModule,
   type ModelGatewayServices,
 } from "@corekg/model-gateway";
-import { createSourceModule } from "@corekg/source";
+import {
+  createSourceModule,
+  sourceManifests,
+  type NamespaceAccess,
+  type SourceModuleServices,
+} from "@corekg/source";
+import {
+  createStorageModule,
+  type SensitivityLevel,
+  type StorageModuleServices,
+} from "@corekg/storage";
 import {
   createAuthorizer,
   createPermissionModule,
   createPermissionService,
   createResourceAclService,
   createRetrievalAcl,
+  createSensitivityGate,
   createSpaceAclService,
 } from "@corekg/permission";
 import {
+  createApiKeyDirectory,
   createMemberDirectory,
   createSpaceDirectory,
   createTenancyAuthenticator,
@@ -74,21 +120,160 @@ import { createLegacyModule } from "./legacy/module.js";
 const storage = createObjectStorage();
 // model-gateway registers before context, so the holder is filled by then.
 const modelGateway: { services?: ModelGatewayServices } = {};
+// storage registers before plugin, so the plugin runtime holder is filled by then.
+const storageServices: { services?: StorageModuleServices } = {};
+// Filled by createPluginModule; Plan 4 federated query reads the directory/invoker.
+export const pluginServiceHolder: { directory?: PluginServiceDirectory; invoker?: PluginServiceInvoker } = {};
+
+/** Arrow wrappers (not spreads) keep the services' `this` bindings intact. */
+function pluginRuntimeStoragePort(services: StorageModuleServices): PluginRuntimeStoragePort {
+  return {
+    // Rebuilt field-by-field: the port's optional keys tolerate undefined, which
+    // strict input types reject (exactOptionalPropertyTypes). Sensitivity was
+    // validated by the routes; media_kind is re-checked by the service itself.
+    putPluginFile: (principal, input) => services.fileService.putPluginFile(principal, {
+      filename: input.filename,
+      contentType: input.contentType,
+      mediaKind: input.mediaKind,
+      body: input.body,
+      ...(input.purpose === undefined ? {} : { purpose: input.purpose }),
+      ...(input.sensitivity === undefined
+        ? {}
+        : { sensitivity: input.sensitivity as SensitivityLevel }),
+      ...(input.retentionClass === undefined ? {} : { retentionClass: input.retentionClass }),
+    }),
+    getPluginFile: (principal, publicId) => services.fileService.getPluginFile(principal, publicId),
+    listPluginFiles: (principal, filter) => services.fileService.listPluginFiles(principal, filter),
+    openPluginFile: (principal, publicId, range) =>
+      services.fileService.openPluginFile(principal, publicId, range),
+    deletePluginFile: (principal, publicId) => services.fileService.deletePluginFile(principal, publicId),
+    getQuota: async (orgId, namespaceId, pluginKey) => {
+      const quota = await services.pluginQuotaService.get(orgId, namespaceId, pluginKey);
+      return { maxBytes: quota.maxBytes, maxRecords: quota.maxRecords };
+    },
+    createCollection: (principal, input) => services.pluginCollectionService.createCollection(principal, {
+      name: input.name,
+      indexed_fields: input.indexed_fields,
+      ...(input.quota_records === undefined ? {} : { quota_records: input.quota_records }),
+      ...(input.quota_bytes === undefined ? {} : { quota_bytes: input.quota_bytes }),
+    }),
+    listCollections: (principal) => services.pluginCollectionService.listCollections(principal),
+    deleteCollection: (principal, collectionPublicId) =>
+      services.pluginCollectionService.deleteCollection(principal, collectionPublicId),
+    putRecord: (principal, collectionPublicId, recordPublicId, data) =>
+      services.pluginCollectionService.putRecord(principal, collectionPublicId, recordPublicId, data),
+    queryRecords: (principal, collectionPublicId, query) =>
+      services.pluginCollectionService.queryRecords(principal, collectionPublicId, {
+        ...(query.where === undefined ? {} : { where: query.where }),
+        limit: query.limit,
+        offset: query.offset,
+      }),
+    deleteRecord: (principal, collectionPublicId, recordPublicId) =>
+      services.pluginCollectionService.deleteRecord(principal, collectionPublicId, recordPublicId),
+  };
+}
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
+// Filled by createChatModule; memory/query wiring (later tasks) reads it lazily.
+export const agentDirectoryHolder: { directory?: AgentDirectory } = {};
+// Filled by createMemoryModule; the chat turn hook reads it lazily (memory
+// registers after chat, so the holder may be empty until then).
+const memoryEnqueuerHolder: { enqueuer?: MemoryEnqueuer } = {};
+// Filled by createMemoryModule; the query internal_memory adapter reads it lazily (R11).
+const memoryServices: { services?: MemoryModuleServices } = {};
+// Filled by createSourceModule; the query database/olap adapters read it lazily (R10).
+const sourceServices: { services?: SourceModuleServices } = {};
 
-const pipelineRegistry = createPluginRegistry();
-for (const manifest of [parserRouterManifest, passageIndexManifest, passagePublishManifest]) {
-  // API process only validates profiles; workers own the real handlers.
-  pipelineRegistry.register(manifest, { handle: async () => {} });
+function memoryAgentDirectory(): AgentDirectory {
+  const directory = agentDirectoryHolder.directory;
+  if (directory === undefined) {
+    throw new AppError("internal_error", 500, "agent_directory_not_ready");
+  }
+  return directory;
 }
+
+const pipelineCatalog = createPluginCatalog([
+  processingWorkflowManifest,
+  parserRouterManifest,
+  ...parserPluginManifests,
+  passageIndexManifest,
+  ...chunkerStrategyManifests,
+  passagePublishManifest,
+  ...sourceManifests,
+  ...documentManifests,
+  retrievalLexiconManifest,
+  semanticGraphManifest,
+  ...chatManifests,
+]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
 const pipelineStarter = (db: Db) => {
-  pipelineRuntime.runtime ??= createPipelineRuntime({ db, registry: pipelineRegistry });
+  pipelineRuntime.runtime ??= createPipelineRuntime({
+    db,
+    catalog: pipelineCatalog,
+    gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+  });
   return pipelineRuntime.runtime.starter;
 };
 const pipelineOn = pipelineEnabled();
+
+function namespaceAccessFor(db: Db): NamespaceAccess {
+  const permission = createPermissionService(db);
+  const authorizer = createAuthorizer(permission);
+  return {
+    requireRead: (principal, namespaceId) =>
+      authorizer.require({
+        principal,
+        action: "read",
+        resourceType: "space",
+        resourceId: namespaceId,
+        namespaceId,
+      }),
+    async listReadableNamespaceIds(principal) {
+      if (principal.kind === "api_key") {
+        if (principal.apiKeyId === undefined) {
+          return [];
+        }
+        return permission.readableNamespaceIds({
+          orgId: principal.orgId,
+          subjectType: "api_key",
+          subjectId: principal.apiKeyId,
+          action: "read",
+        });
+      }
+      return permission.readableNamespaceIds({
+        orgId: principal.orgId,
+        subjectType: "user",
+        subjectId: principal.userId,
+        action: "read",
+      });
+    },
+  };
+}
+
+function graphChatPortFor(db: Db): GraphChatPort {
+  const reader = createGraphChatReader(db);
+  const permission = createPermissionService(db);
+  return {
+    async collect(input) {
+      const readable = await permission.readableNamespaceIds({
+        orgId: input.orgId,
+        subjectType: input.subject.type,
+        subjectId: input.subject.id,
+        action: "read",
+      });
+      const namespaceIds = input.namespaceIds.filter((id) => readable.includes(id));
+      if (namespaceIds.length === 0) {
+        return [];
+      }
+      return reader.collect({
+        orgId: input.orgId,
+        namespaceIds,
+        question: input.question,
+      });
+    },
+  };
+}
 
 export const modules: readonly ModuleDefinition[] = [
   createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
@@ -104,6 +289,9 @@ export const modules: readonly ModuleDefinition[] = [
     spaceAccess: (db) => createSpaceAclService(db),
   }),
   createPermissionModule(),
+  createAuditModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+  }),
   createMcpModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createEvidenceModule({
     authenticator: (db) => createTenancyAuthenticator(db),
@@ -131,22 +319,67 @@ export const modules: readonly ModuleDefinition[] = [
       };
     },
   }),
-  createProcessingModule({ storage }),
+  createProcessingModule({ storage, parserCatalog: pipelineCatalog }),
   createSourceModule({
     connectors: createSourceConnectors(),
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    apiKeyDirectory: (db) => createApiKeyDirectory(db),
+    namespaceAccess: (db) => namespaceAccessFor(db),
+    onServices: (services) => {
+      sourceServices.services = services;
+    },
   }),
-  createPipelineModule({
-    registry: pipelineRegistry,
+  createCatalogModule({
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
+    permission: (db) => createPermissionService(db),
+  }),
+  createStorageModule({
+    storage,
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
+    catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+    onServices: (services) => {
+      storageServices.services = services;
+    },
+  }),
+  createPipelineModule({
+    catalog: pipelineCatalog,
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+  }),
+  createPluginModule({
+    catalog: pipelineCatalog,
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    allowedHosts: parseAllowedHosts(process.env.PLUGIN_ALLOWED_HOSTS ?? ""),
+    callbackSecret: process.env.PLUGIN_CALLBACK_SECRET ?? "",
+    storagePlugin: () => {
+      const services = storageServices.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "storage_not_ready");
+      }
+      return pluginRuntimeStoragePort(services);
+    },
+    onServices: (services) => {
+      pluginServiceHolder.directory = services.directory;
+      pluginServiceHolder.invoker = services.invoker;
+    },
   }),
   createDocumentModule({
     storage,
-    parseQueue: (db) => createParseEnqueuer(db, { storage }),
+    parseQueue: (db) =>
+      createParseEnqueuer(db, { storage, parserCatalog: pipelineCatalog }),
     ...(pipelineOn ? { pipelineStarter } : {}),
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
@@ -154,6 +387,14 @@ export const modules: readonly ModuleDefinition[] = [
     passages: (db) => createPassageList(db),
     acl: (db) => createResourceAclService(db),
     members: (db) => createMemberDirectory(db),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    gateway: () => {
+      const services = modelGateway.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "model_gateway_not_ready");
+      }
+      return services.gateway;
+    },
     onService: (service) => {
       accessServices.documents = service;
     },
@@ -172,8 +413,9 @@ export const modules: readonly ModuleDefinition[] = [
       createDocumentIngest({
         db,
         storage,
-        parseQueue: createParseEnqueuer(db, { storage }),
+        parseQueue: createParseEnqueuer(db, { storage, parserCatalog: pipelineCatalog }),
         ...(pipelineOn ? { pipelineStarter: pipelineStarter(db) } : {}),
+        gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
       }),
     gateway: () => {
       const services = modelGateway.services;
@@ -183,6 +425,7 @@ export const modules: readonly ModuleDefinition[] = [
       return services.gateway;
     },
     evidence: (db) => createPassageEvidenceWriter(db),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
   }),
   createRetrievalModule({
     gateway: () => {
@@ -197,6 +440,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     onService: (service) => {
       retrieval.service = service;
     },
@@ -220,6 +464,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     onServices: (services) => {
       if (services.context !== undefined) {
         contextServices.context = services.context;
@@ -249,12 +494,183 @@ export const modules: readonly ModuleDefinition[] = [
       }
       return { tables: createExcelQueryPort(db), service: excel };
     },
+    graph: (db) => graphChatPortFor(db),
+    agentTools: {
+      gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+      configs: (db) => new PostgresNamespacePluginRepository(db),
+      web: createWebTools(),
+    },
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     onService: (service) => {
       accessServices.chat = service;
     },
+    onAgentDirectory: (directory) => {
+      agentDirectoryHolder.directory = directory;
+    },
+    onTurnCompleted: async (event) => {
+      const enqueuer = memoryEnqueuerHolder.enqueuer;
+      if (enqueuer === undefined) {
+        throw new AppError("internal_error", 500, "memory_enqueuer_not_ready");
+      }
+      await enqueuer.submit(event);
+    },
+  }),
+  createMemoryModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
+    permission: (db) => createPermissionService(db),
+    // chat registers first, so the holder is filled by request time; the
+    // delegator reads it lazily to survive the module-order indirection.
+    agentDirectory: () => ({
+      async findByPublicId(orgId, publicId) {
+        return memoryAgentDirectory().findByPublicId(orgId, publicId);
+      },
+      async exists(orgId, agentId) {
+        return memoryAgentDirectory().exists(orgId, agentId);
+      },
+      async get(orgId, agentId) {
+        return memoryAgentDirectory().get(orgId, agentId);
+      },
+    }),
+    catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+    // Task 7: vectors are written and blended only when an embedding profile
+    // exists; the lazy resolver survives module order like the passage gateway.
+    embeddingGateway: () => {
+      const services = modelGateway.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "model_gateway_not_ready");
+      }
+      return createMemoryEmbeddingGateway(services.gateway);
+    },
+    onEnqueuer: (enqueuer) => {
+      memoryEnqueuerHolder.enqueuer = enqueuer;
+    },
+    onServices: (services) => {
+      memoryServices.services = services;
+    },
+  }),
+  // Task 5: federated query. storage/memory/chat register first, so every
+  // holder is filled; the resolvables still read them lazily per call.
+  // T6 injects the internal adapters via retrieval/memory below; T7/T8 add the rest.
+  createQueryModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    sensitivity: (db) => createSensitivityGate(createPermissionService(db)),
+    agentDirectory: () => ({
+      async findByPublicId(orgId, publicId) {
+        return memoryAgentDirectory().findByPublicId(orgId, publicId);
+      },
+    }),
+    files: () => {
+      const services = storageServices.services;
+      if (services === undefined) {
+        throw new AppError("internal_error", 500, "storage_not_ready");
+      }
+      return services.fileService;
+    },
+    catalog: (db) => new CatalogService({ db, repository: new PostgresCatalogRepository(db) }),
+    // T6 internal adapters: plain delegators so nothing is required at register
+    // time and module-order shifts fail per call instead of at startup.
+    retrieval: {
+      query: (input) => {
+        const service = retrieval.service;
+        if (service === undefined) {
+          throw new AppError("internal_error", 500, "retrieval_not_ready");
+        }
+        return service.query(input);
+      },
+    },
+    memory: {
+      recall: (actor, input) => {
+        const services = memoryServices.services;
+        if (services === undefined) {
+          throw new AppError("internal_error", 500, "memory_not_ready");
+        }
+        return services.recallService.recall(actor, input);
+      },
+    },
+    // T7 adapters (R10): lazy per-call delegators — a missing module fails as
+    // source_not_ready / storage_not_ready at query time, never at startup.
+    database: () => ({
+      connections: {
+        async getByPublicId(orgId, namespaceId, publicId) {
+          const connections = sourceServices.services?.connections;
+          if (connections === undefined) {
+            throw new AppError("internal_error", 500, "source_not_ready");
+          }
+          return connections.getByPublicId(orgId, namespaceId, publicId);
+        },
+      },
+      grants: {
+        async effectiveLevelForConnection(connection, apiKeyId) {
+          const grants = sourceServices.services?.grants;
+          if (grants === undefined) {
+            throw new AppError("internal_error", 500, "source_not_ready");
+          }
+          return grants.effectiveLevelForConnection(connection, apiKeyId);
+        },
+      },
+      connector: {
+        queryReadonly: (config, sql, params) => {
+          const connector = sourceServices.services?.connector;
+          if (connector === undefined) {
+            throw new AppError("internal_error", 500, "source_not_ready");
+          }
+          return connector.queryReadonly(config, sql, params);
+        },
+        // No-op when the underlying connector has no validator, same as absent.
+        validateReadonlyQuery: (sql) => {
+          sourceServices.services?.connector?.validateReadonlyQuery?.(sql);
+        },
+      },
+    }),
+    objectFiles: () => ({
+      async listFiles(input) {
+        const services = storageServices.services;
+        if (services === undefined) {
+          throw new AppError("internal_error", 500, "storage_not_ready");
+        }
+        return services.fileService.listFiles(input);
+      },
+    }),
+    // T8 SaaS source: defaults resolve to process.env + global fetch at execute.
+    saas: {},
+    // T8 plugin source: lazy delegators onto the plugin module holder — an
+    // unregistered plugin module fails as plugin_not_ready per call, never at
+    // startup. Empty PLUGIN_CALLBACK_SECRET refuses calls inside the invoker.
+    plugin: () => ({
+      directory: {
+        async findActive(input) {
+          const directory = pluginServiceHolder.directory;
+          if (directory === undefined) {
+            throw new AppError("internal_error", 500, "plugin_not_ready");
+          }
+          return directory.findActive(input);
+        },
+        async listQuerySources(input) {
+          const directory = pluginServiceHolder.directory;
+          if (directory === undefined) {
+            throw new AppError("internal_error", 500, "plugin_not_ready");
+          }
+          return directory.listQuerySources(input);
+        },
+      },
+      invoker: {
+        async invoke(input) {
+          const invoker = pluginServiceHolder.invoker;
+          if (invoker === undefined) {
+            throw new AppError("internal_error", 500, "plugin_not_ready");
+          }
+          return invoker.invoke(input);
+        },
+      },
+    }),
   }),
   createLegacyModule({
     services: () => ({

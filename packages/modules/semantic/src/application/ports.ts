@@ -195,6 +195,13 @@ export interface NewRelation {
 export interface RelationRepository {
   insert(input: NewRelation): Promise<Relation>;
   findByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined>;
+  /** Any lifecycle status counts, so duplicates cannot be re-imported as drafts. */
+  existsTriple(input: {
+    namespaceId: Id;
+    relationTypeId: Id;
+    subjectId: Id;
+    objectId: Id;
+  }): Promise<boolean>;
   update(input: {
     id: Id;
     relationTypeId: Id;

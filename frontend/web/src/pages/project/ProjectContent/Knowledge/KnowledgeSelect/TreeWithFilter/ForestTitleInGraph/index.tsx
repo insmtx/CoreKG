@@ -45,22 +45,22 @@ export const ForestTitleInGraph: FC<ForestTitleInGraph> = (props) => {
       cancelText: '取消',
       okButtonProps: {
         className:
-          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-[10.5] !py-[9px] !font-medium text-[#ffffff]',
+          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-[10.5] !py-[9px] !font-medium text-[var(--color-bg-surface)]',
         danger: false,
       },
       cancelButtonProps: {
         className:
-          '!bg-[#F5F5F5] text-[#0C1F17] !w-[77px] !h-[32px] !rounded-md !text-sm !border-none !px-[24.5] !py-[9px] !font-medium',
+          '!bg-[var(--color-bg-page)] text-[var(--color-text-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !border-none !px-[24.5] !py-[9px] !font-medium',
       },
       content: (
         <div className='relative'>
           <div className='flex justify-between'>
-            <div className='text-[18px] font-[500] mb-2.5 text-[#0C1F17]'>
+            <div className='text-[18px] font-[500] mb-2.5 text-[var(--color-text-primary)]'>
               更新图谱
             </div>
           </div>
-          <div className='h-[0.5px] w-[calc(100%+60px)] bg-[#E3E6ED] -mx-6' />
-          <div className='mt-3 text-base text-[#6E757F] mb-2 font-normal fontFamily-pingFangSC px-1 leading-[22px]'>
+          <div className='h-[0.5px] w-[calc(100%+60px)] bg-[var(--color-border)] -mx-6' />
+          <div className='mt-3 text-base text-[var(--color-text-tertiary)] mb-2 font-normal fontFamily-pingFangSC px-1 leading-[22px]'>
             <div>检测到存在文档更新，图谱可能失效。更新后将：</div>
             <ul className='list-disc pl-5 mt-1.5'>
               <li>同步实体变更</li>
@@ -75,7 +75,7 @@ export const ForestTitleInGraph: FC<ForestTitleInGraph> = (props) => {
                   stateRef.isFullUpdate = e.target.checked
                 }}
               />
-              <span className='text-sm font-normal text-[#0C1F17] leading-[20px]'>
+              <span className='text-sm font-normal text-[var(--color-text-primary)] leading-[20px]'>
                 勾选后将执行全量图谱更新，并可重新选择图谱模板及调整实体规则，整体耗时较长。
               </span>
             </div>
@@ -107,8 +107,10 @@ export const ForestTitleInGraph: FC<ForestTitleInGraph> = (props) => {
   return (
     <div className='flex items-center gap-1'>
       {title}
-      <InfoCircleOutlined
-        className={cn('text-[var(--color-primary)]', {
+      <button
+        type='button'
+        aria-label='更新图谱'
+        className={cn('border-0 bg-transparent p-0 text-[var(--color-primary)]', {
           'cursor-pointer': isAdmin,
           'cursor-not-allowed': !isAdmin,
         })}
@@ -120,7 +122,9 @@ export const ForestTitleInGraph: FC<ForestTitleInGraph> = (props) => {
           updateGraph()
           e.stopPropagation()
         }}
-      />
+      >
+        <InfoCircleOutlined />
+      </button>
     </div>
   )
 }

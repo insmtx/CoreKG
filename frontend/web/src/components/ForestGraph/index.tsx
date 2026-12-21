@@ -11,6 +11,14 @@ import {
 } from '@antv/g6'
 import clsx from 'clsx'
 
+// 图谱渲染状态色板：数据可视化配色，保留固定色值以区分节点状态，
+// 集中定义在此避免散落；界面外壳颜色使用 Pimcore 令牌。
+const FOREST_GRAPH_COLORS = {
+  marker: '#c3d5f9',
+  highlight: '#67C23A',
+  dim: '#99ADD1',
+} as const
+
 interface ForestGraphProps {
   renderData: any
 }
@@ -43,7 +51,7 @@ const ForestGraph: React.FC<ForestGraphProps> = ({ renderData }) => {
     getMarkerStyle(attributes: any) {
       return {
         r: 5,
-        fill: '#c3d5f9',
+        fill: FOREST_GRAPH_COLORS.marker,
         offsetPath: this.shapeMap.key,
         ...subStyleProps(attributes, 'marker'),
       }
@@ -106,12 +114,12 @@ const ForestGraph: React.FC<ForestGraphProps> = ({ renderData }) => {
           },
           state: {
             highlight: {
-              fill: '#67C23A',
+              fill: FOREST_GRAPH_COLORS.highlight,
               halo: true,
               lineWidth: 0,
             },
             dim: {
-              fill: '#99ADD1',
+              fill: FOREST_GRAPH_COLORS.dim,
             },
           },
         },
@@ -122,7 +130,7 @@ const ForestGraph: React.FC<ForestGraphProps> = ({ renderData }) => {
           },
           state: {
             highlight: {
-              stroke: '#67C23A',
+              stroke: FOREST_GRAPH_COLORS.highlight,
             },
           },
         },
@@ -165,10 +173,11 @@ const ForestGraph: React.FC<ForestGraphProps> = ({ renderData }) => {
             },
             style: {
               className: 'custom-tooltip',
-              background: '#fff',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+              background: 'var(--color-bg-surface)',
+              boxShadow:
+                '0 4px 12px color-mix(in srgb, var(--color-text-primary) 15%, transparent)',
               borderRadius: '6px',
-              border: '1px solid #e8e8e8',
+              border: '1px solid var(--color-border)',
               padding: '0',
               maxWidth: '250px',
             },

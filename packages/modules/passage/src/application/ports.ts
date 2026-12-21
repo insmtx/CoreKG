@@ -1,5 +1,11 @@
 import type { Transaction } from "kysely";
-import type { Database, Db, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
+import type {
+  Database,
+  Db,
+  NamespacePluginGate,
+  ObjectStoragePort,
+  OutboxWriter,
+} from "@corekg/framework";
 import type { ModelGatewayService } from "@corekg/model-gateway";
 import type { ChunkDraft, PassageDraft } from "../domain/passage.js";
 
@@ -35,6 +41,11 @@ export interface DocumentIndexPort {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    audit?: {
+      action: string;
+      reason?: string;
+      after?: Record<string, unknown>;
+    };
   }): Promise<{ previousVersionId: number | null }>;
 }
 
@@ -79,6 +90,7 @@ export interface PassageRepository {
     input: {
       version: PassageVersionContext;
       passages: PassageDraft[];
+      chunkerVersion: string;
       profileId: number | null;
       chunkStatus: "pending" | "lexical";
     },
@@ -112,6 +124,8 @@ export interface PassageServiceDeps {
   documents: DocumentIndexPort;
   gateway: ModelGatewayService;
   evidence: EvidenceWriter;
+  /** Namespace plugin gate for the selected chunker strategy; defaults to allow-all. */
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 

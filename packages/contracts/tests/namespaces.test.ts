@@ -5,7 +5,9 @@ import {
   contextResolveSchema,
   eventEnvelopeSchema,
   internalRetrievalQuerySchema,
+  lexiconBulkCreateSchema,
   lexiconCreateSchema,
+  lexiconImportPreviewSchema,
   namespaceCreateSchema,
   namespaceListResponseSchema,
   namespaceResponseSchema,
@@ -90,6 +92,37 @@ describe("namespace contracts", () => {
     expect(lexiconCreateSchema.safeParse({ word: "RAG" }).success).toBe(false);
     expect(lexiconCreateSchema.parse({ word: "RAG", namespace_id: "ns1" })).toMatchObject({
       namespace_id: "ns1",
+    });
+  });
+
+  it("validates lexicon import preview payloads", () => {
+    expect(
+      lexiconImportPreviewSchema.safeParse({ namespace_id: "ns1", text: " ".repeat(3) }).success,
+    ).toBe(false);
+    expect(
+      lexiconImportPreviewSchema.safeParse({ namespace_id: "ns1", text: "a".repeat(20001) }).success,
+    ).toBe(false);
+    expect(
+      lexiconImportPreviewSchema.safeParse({ namespace_id: "ns1", text: "a".repeat(20000) }).success,
+    ).toBe(true);
+  });
+
+  it("validates lexicon bulk create payloads", () => {
+    expect(lexiconBulkCreateSchema.safeParse({ namespace_id: "ns1", items: [] }).success).toBe(false);
+    expect(
+      lexiconBulkCreateSchema.safeParse({
+        namespace_id: "ns1",
+        items: Array.from({ length: 201 }, () => ({ word: "知识库" })),
+      }).success,
+    ).toBe(false);
+    expect(
+      lexiconBulkCreateSchema.parse({
+        namespace_id: "ns1",
+        items: [{ word: "知识库", child_words: ["文档库"] }],
+      }),
+    ).toMatchObject({
+      namespace_id: "ns1",
+      items: [{ word: "知识库", child_words: ["文档库"] }],
     });
   });
 

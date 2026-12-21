@@ -1,4 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { AclAction, ResourceType } from "@corekg/shared";
 import type { FastifyRequest } from "fastify";
 import type { CurationService } from "../application/curation-service.js";
@@ -36,10 +41,13 @@ export interface CurationRouteDeps {
   directory: GraphDirectory;
   authenticator: CurationAuthenticator;
   authorizer: CurationAuthorizer;
+  /** Capability gate for curation writes; reads stay open. */
+  gate?: NamespacePluginGate;
 }
 
 export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
+  const gate = deps.gate ?? allowAllPluginGate;
 
   const loadGraphNamespace = async (request: FastifyRequest, action: AclAction) => {
     const caller = principalOf(request);
@@ -48,6 +56,9 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
       throw new AppError("not_found", 404, "graph not found");
     }
     await requireNamespace(deps, caller, graphNamespaceId(graph), action);
+    if (action !== "read") {
+      await gate.requireEnabled(graphNamespaceId(graph), "semantic.graph");
+    }
     return graph;
   };
 
@@ -61,6 +72,9 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
       pathParam(request.params, "id"),
     );
     await requireNamespace(deps, caller, candidate.namespaceId, action);
+    if (action !== "read") {
+      await gate.requireEnabled(candidate.namespaceId, "semantic.graph");
+    }
     return candidate;
   };
 

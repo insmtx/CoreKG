@@ -101,7 +101,7 @@ export default function BreadcrumbNav({
   return (
     <div className='mb-6'>
       <Breadcrumb
-        separator={<span style={{ color: '#616373' }}>/</span>}
+        separator={<span style={{ color: 'var(--color-text-secondary)' }}>/</span>}
         items={getBreadcrumbItems()}
       />
     </div>

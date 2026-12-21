@@ -61,6 +61,15 @@ export class PostgresQaPairRepository implements QaPairRepository {
     return { items: rows.rows.map(pairOf), total: Number(total.rows[0]?.count ?? 0) };
   }
 
+  async listMainQuestions(orgId: number, namespaceId: number): Promise<string[]> {
+    const rows = await sql<{ question: string }>`
+      select question from qa_pairs
+      where org_id = ${orgId} and namespace_id = ${namespaceId} and parent_id is null
+      order by id asc
+    `.execute(this.db);
+    return rows.rows.map((row) => row.question);
+  }
+
   async children(orgId: number, parentIds: number[]): Promise<QaPair[]> {
     if (parentIds.length === 0) {
       return [];

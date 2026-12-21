@@ -21,11 +21,14 @@ type ImageLoader = {
 }
 export const ImageLoader: FC<ImageLoader> = (props) => {
   const { onChange, className } = props
+  const { t: tC } = useTranslation('common')
   const legalExs = ['.png', '.jpg', '.jpeg']
 
   return (
-    <Pic
-      className={cn('text-xl cursor-pointer', className)}
+    <button
+      type='button'
+      aria-label={tC('button.upload', { target: tC('file.image') })}
+      className={cn('cursor-pointer border-0 bg-transparent p-0', className)}
       onClick={() =>
         loadFile(
           (fileList) => {
@@ -37,7 +40,9 @@ export const ImageLoader: FC<ImageLoader> = (props) => {
           },
         )
       }
-    />
+    >
+      <Pic className='text-xl' />
+    </button>
   )
 }
 
@@ -74,7 +79,7 @@ export const ImageUploader: FC<ImageUploader> = (props) => {
       <Button
         type='text'
         className={cn(
-          'h-11.5 bg-[#F0F2F7] rounded-lg p-2 flex items-center gap-1 max-w-60',
+          'h-11.5 bg-[var(--color-bg-page)] rounded-lg p-2 flex items-center gap-1 max-w-60',
           className,
         )}
       >
@@ -92,7 +97,7 @@ export const ImageUploader: FC<ImageUploader> = (props) => {
           )}
         </div>
         <Tooltip title={image.name} placement='top'>
-          <Typography.Text className='text-sm text-[#0A1A3A] font-normal truncate fontFamily-PingFangSC'>
+          <Typography.Text className='text-sm text-[var(--color-text-primary)] font-normal truncate fontFamily-PingFangSC'>
             {image.name}
           </Typography.Text>
         </Tooltip>
@@ -104,10 +109,14 @@ export const ImageUploader: FC<ImageUploader> = (props) => {
         ) : null}
       </Button>
       {isHovered && (
-        <CloseIcon
+        <button
+          type='button'
+          aria-label={tC('button.close')}
           onClick={() => onChange({})}
-          className='absolute -top-1 -right-1 cursor-pointer w-3 h-3'
-        />
+          className='absolute -top-1 -right-1 cursor-pointer w-3 h-3 p-0 border-0 bg-transparent'
+        >
+          <CloseIcon className='w-3 h-3' />
+        </button>
       )}
     </div>
   )

@@ -399,7 +399,7 @@ export default function QALibraryDetail() {
 
   return (
     <div className='w-full h-full'>
-      <div className='bg-white rounded-lg p-4 w-full h-full flex flex-col'>
+      <div className='bg-[var(--color-bg-surface)] rounded-lg p-4 w-full h-full flex flex-col'>
         <Nav />
         <div className='flex flex-1 flex-col px-[48px] py-[10px] overflow-hidden gap-[20px]'>
           {/* 知识库信息区域 - 在所有层级显示 */}

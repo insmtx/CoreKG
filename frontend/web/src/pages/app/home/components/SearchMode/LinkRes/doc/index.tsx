@@ -100,7 +100,7 @@ export const DocLinkItem: FC<DocLinkItem> = (props) => {
             <Link
               to={url}
               target='_blank'
-              className='text-[unset] block hover:bg-[#EFF0F6] rounded-[10px] p-2.5 transition-colors'
+              className='text-[unset] block hover:bg-[var(--color-bg-page)] rounded-[10px] p-2.5 transition-colors'
             >
               <Title
                 image={fileIcon}

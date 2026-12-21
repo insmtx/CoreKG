@@ -71,12 +71,12 @@ const PasswordModal = ({
   }
 
   // 自定义图标样式，使其为灰色
-  const iconStyle = { color: '#9CA3AF', fontSize: '16px', marginRight: '3px' }
+  const iconStyle = { color: 'var(--color-text-tertiary)', fontSize: '16px', marginRight: '3px' }
 
   return (
     <Modal
       title={
-        <div className='text-lg font-[500] text-[#1D2129] mb-6'>
+        <div className='text-lg font-[500] text-[var(--color-text-primary)] mb-6'>
           {t('profile.editPassword')}
         </div>
       }
@@ -100,7 +100,7 @@ const PasswordModal = ({
         >
           <Input.Password
             placeholder={t('profile.pleaseEnterOriginalPassword')}
-            className='h-10 border border-gray-300 hover:border-[var(--color-primary)] focus:border-[#2A69E3] !rounded'
+            className='h-8 border border-[var(--color-border)] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded'
             prefix={<UserOutlined style={iconStyle} />}
             readOnly={!!initialPassword} // 如果有预设密码则为只读
             iconRender={(visible) =>
@@ -124,7 +124,7 @@ const PasswordModal = ({
         >
           <Input.Password
             placeholder={t('profile.pleaseEnterNewPassword')}
-            className='h-10 border border-gray-300 hover:border-[var(--color-primary)] focus:border-[#2A69E3] !rounded'
+            className='h-8 border border-[var(--color-border)] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded'
             prefix={<LockOutlined style={iconStyle} />}
             iconRender={(visible) =>
               visible ? <EyeTwoTone /> : <EyeInvisibleOutlined />
@@ -158,7 +158,7 @@ const PasswordModal = ({
         >
           <Input.Password
             placeholder={t('profile.pleaseConfirmNewPassword')}
-            className='h-10 border border-gray-300 hover:border-[var(--color-primary)] focus:border-[#2A69E3] !rounded'
+            className='h-8 border border-[var(--color-border)] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded'
             prefix={<LockOutlined style={iconStyle} />}
             iconRender={(visible) =>
               visible ? <EyeTwoTone /> : <EyeInvisibleOutlined />
@@ -167,7 +167,7 @@ const PasswordModal = ({
         </Form.Item>
         <Form.Item className='!mb-0 flex justify-end pt-2'>
           <Button
-            className='mr-4 h-10 !py-4 !px-4 border hover:text-[var(--color-primary)] border-gray-300 !text-base'
+            className='mr-4 h-8 !px-4 border-[var(--color-border)] hover:text-[var(--color-primary)] !text-sm'
             onClick={onCancel}
           >
             {tC('button.cancel')}
@@ -176,7 +176,7 @@ const PasswordModal = ({
             type='primary'
             onClick={handleOk}
             loading={loading}
-            className='h-10 !py-4 !px-4 bg-[var(--color-primary)] !text-base'
+            className='h-8 !px-4 !text-sm'
           >
             {tC('button.confirm')}
           </Button>

@@ -1,4 +1,14 @@
 export { ERROR_STATUS, statusOf } from "./errors.js";
+export {
+  auditLogListQuerySchema,
+  auditLogListResponseSchema,
+  auditLogResponseSchema,
+} from "./api/audit.js";
+export type {
+  AuditLogListQuery,
+  AuditLogListResponse,
+  AuditLogResponse,
+} from "./api/audit.js";
 export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";
@@ -14,6 +24,151 @@ export type {
   NamespaceResponse,
   NamespaceUpdateRequest,
 } from "./api/namespaces.js";
+export {
+  CATALOG_ASSET_TYPES,
+  DATA_CLASSES,
+  LINEAGE_RELATIONS,
+  RETENTION_DELETE_MODES,
+  SENSITIVITY_LEVELS,
+  catalogAssetListQuerySchema,
+  catalogAssetResponseSchema,
+  catalogLineageResponseSchema,
+  retentionPolicyResponseSchema,
+  retentionPolicyUpdateSchema,
+} from "./api/catalog.js";
+export type {
+  CatalogAssetListQuery,
+  CatalogAssetResponse,
+  CatalogAssetType,
+  CatalogLineageResponse,
+  DataClass,
+  RetentionDeleteMode,
+  RetentionPolicyResponse,
+  RetentionPolicyUpdate,
+  SensitivityLevel,
+} from "./api/catalog.js";
+export {
+  DERIVATIVE_KINDS,
+  MEDIA_KINDS,
+  mediaDerivativeResponseSchema,
+  storageFileListResponseSchema,
+  storageFileResponseSchema,
+  storageUploadQuerySchema,
+} from "./api/storage.js";
+export type {
+  DerivativeKind,
+  MediaDerivativeResponse,
+  MediaKind,
+  StorageFileListResponse,
+  StorageFileResponse,
+  StorageUploadQuery,
+} from "./api/storage.js";
+export { AGENT_STATUSES, agentCreateSchema, agentPatchSchema, agentResponseSchema } from "./api/agents.js";
+export type { AgentCreateRequest, AgentPatchRequest, AgentResponse, AgentStatus } from "./api/agents.js";
+export {
+  MEMORY_SCOPES,
+  MEMORY_STATUSES,
+  MEMORY_TYPES,
+  memoryCorrectSchema,
+  memoryCreateSchema,
+  memoryExportResponseSchema,
+  memoryItemResponseSchema,
+  memoryRecallResponseSchema,
+  memoryRecallSchema,
+} from "./api/memory.js";
+export type {
+  MemoryCreateRequest,
+  MemoryCorrectRequest,
+  MemoryExportResponse,
+  MemoryItemResponse,
+  MemoryRecallRequest,
+  MemoryRecallResponse,
+  MemoryScope,
+  MemoryStatus,
+  MemoryType,
+} from "./api/memory.js";
+export {
+  namespacePluginListResponseSchema,
+  namespacePluginResponseSchema,
+  namespacePluginUpdateSchema,
+  pluginConfigSchemaSchema,
+  pluginKindSchema,
+} from "./api/plugins.js";
+export type {
+  NamespacePluginResponse,
+  PluginConfigFieldSchema,
+  PluginConfigSchema,
+} from "./api/plugins.js";
+export {
+  PLUGIN_RUNTIME_SCOPES,
+  pluginCollectionCreateSchema,
+  pluginCollectionListResponseSchema,
+  pluginCollectionResponseSchema,
+  pluginDeletedResponseSchema,
+  pluginFileListResponseSchema,
+  pluginFileResponseSchema,
+  pluginQuerySourceCapabilitySchema,
+  pluginQuerySourceListResponseSchema,
+  pluginQuerySourceRemovedResponseSchema,
+  pluginRecordQueryResponseSchema,
+  pluginRecordQuerySchema,
+  pluginRecordResponseSchema,
+  pluginRecordWriteSchema,
+  pluginRuntimeScopeSchema,
+  pluginServiceRegisterSchema,
+  pluginTokenIssueResponseSchema,
+  pluginTokenIssueSchema,
+} from "./api/plugin-runtime.js";
+export type {
+  PluginCollectionCreateRequest,
+  PluginCollectionListResponse,
+  PluginCollectionResponse,
+  PluginDeletedResponse,
+  PluginFileListResponse,
+  PluginFileResponse,
+  PluginQuerySourceCapability,
+  PluginQuerySourceListResponse,
+  PluginQuerySourceRemovedResponse,
+  PluginRecordQueryRequest,
+  PluginRecordQueryResponse,
+  PluginRecordResponse,
+  PluginRecordWriteRequest,
+  PluginRuntimeScope,
+  PluginServiceRegisterRequest,
+  PluginTokenIssueRequest,
+  PluginTokenIssueResponse,
+} from "./api/plugin-runtime.js";
+export {
+  DATABASE_DRIVERS,
+  DATABASE_GRANT_LEVELS,
+  DATABASE_REQUEST_STATUSES,
+  databaseAccessRequestCreateSchema,
+  databaseColumnInfoSchema,
+  databaseConnectionCreateSchema,
+  databaseConnectionResponseSchema,
+  databaseConnectionTestResponseSchema,
+  databaseConnectionUpdateSchema,
+  databaseDriverSchema,
+  databaseGrantLevelSchema,
+  databaseGrantListResponseSchema,
+  databaseGrantSetSchema,
+  databaseParamSchema,
+  databaseQueryResponseSchema,
+  databaseRecordResponseSchema,
+  databaseRequestResolveSchema,
+  databaseRequestResponseSchema,
+  databaseRequestStatusSchema,
+  databaseSavedQueryCreateSchema,
+  databaseSavedQuerySchema,
+  databaseTableInfoSchema,
+  databaseTableSchema,
+} from "./api/database-connections.js";
+export type {
+  DatabaseConnectionResponse,
+  DatabaseDriver,
+  DatabaseGrantLevel,
+  DatabaseRequestStatus,
+} from "./api/database-connections.js";
 export type { EvidenceResponse } from "./api/evidence.js";
 export type {
   EmbeddingDatum,
@@ -31,39 +186,77 @@ export type {
 } from "./api/entity.js";
 export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./api/fact.js";
 export {
+  lexiconBulkCreateSchema,
   lexiconCreateSchema,
+  lexiconImportPreviewSchema,
+  lexiconTermBulkCreateSchema,
+  lexiconTermImportPreviewSchema,
   lexiconUpdateSchema,
 } from "./api/lexicon.js";
 export {
+  documentTagsResponseSchema,
   documentTagsSchema,
+  tagBulkCreateSchema,
   tagCreateSchema,
   tagGroupCreateSchema,
+  tagGroupListResponseSchema,
+  tagGroupResponseSchema,
+  tagGroupUpdateSchema,
+  tagImportPreviewSchema,
+  tagListResponseSchema,
+  tagResponseSchema,
+  tagUpdateSchema,
 } from "./api/tags.js";
 export type {
   DocumentTagsRequest,
   DocumentTagsResponse,
+  TagBulkCreateRequest,
+  TagBulkCreateResponse,
   TagCreateRequest,
   TagGroupCreateRequest,
   TagGroupListResponse,
   TagGroupResponse,
+  TagGroupUpdateRequest,
+  TagImportPreviewItem,
+  TagImportPreviewRequest,
+  TagImportPreviewResponse,
   TagListResponse,
   TagResponse,
   TagTreeGroupResponse,
   TagTreeResponse,
+  TagUpdateRequest,
 } from "./api/tags.js";
 export type {
+  LexiconBulkCreateRequest,
+  LexiconBulkCreateResponse,
   LexiconChildResponse,
   LexiconCreateRequest,
   LexiconEntryResponse,
+  LexiconImportPreviewItem,
+  LexiconImportPreviewResponse,
   LexiconListResponse,
+  LexiconTermImportPreviewItem,
+  LexiconTermImportPreviewResponse,
   LexiconUpdateRequest,
 } from "./api/lexicon.js";
+export {
+  graphImportBulkSchema,
+  graphImportItemSchema,
+  graphImportPreviewSchema,
+} from "./api/graph.js";
 export type {
   GraphDirection,
+  GraphImportBulkRequest,
+  GraphImportBulkResponse,
+  GraphImportItem,
+  GraphImportPreviewItem,
+  GraphImportPreviewRequest,
+  GraphImportPreviewResponse,
   GraphQueryRequest,
   GraphQueryResponse,
   GraphRelationDto,
 } from "./api/graph.js";
+export { excelAskSchema } from "./api/excel.js";
 export type {
   ExcelAskRequest,
   ExcelAskResponse,
@@ -72,6 +265,59 @@ export type {
   ExcelSheetListResponse,
   ExcelSheetResponse,
 } from "./api/excel.js";
+export {
+  qaPairBulkCreateSchema,
+  qaPairCreateSchema,
+  qaPairImportResponseSchema,
+  qaPairListResponseSchema,
+  qaPairResponseSchema,
+  qaPairSetEnabledSchema,
+  qaPairSmartImportPreviewSchema,
+  qaPairUpdateSchema,
+} from "./api/qa.js";
+export type {
+  QaPairBulkCreateRequest,
+  QaPairCreateRequest,
+  QaPairImportResponse,
+  QaPairListResponse,
+  QaPairResponse,
+  QaPairSetEnabledRequest,
+  QaPairSmartImportPreviewItem,
+  QaPairSmartImportPreviewRequest,
+  QaPairSmartImportPreviewResponse,
+  QaPairUpdateRequest,
+} from "./api/qa.js";
+export {
+  workflowContentKindSchema,
+  workflowProfileCreateSchema,
+  workflowProfileListResponseSchema,
+  workflowProfileResponseSchema,
+  workflowProfileVersionSchema,
+  workflowRunDetailResponseSchema,
+  workflowRunListResponseSchema,
+  workflowRunStatusSchema,
+  workflowRunSummaryResponseSchema,
+  workflowStageKindSchema,
+  workflowStageResponseSchema,
+  workflowStageSchema,
+  workflowStepKindSchema,
+  workflowStepResponseSchema,
+  workflowStepStatusSchema,
+} from "./api/workflows.js";
+export type {
+  WorkflowProfileCreateRequest,
+  WorkflowProfileListResponse,
+  WorkflowProfileResponse,
+  WorkflowProfileVersionRequest,
+  WorkflowRunDetailResponse,
+  WorkflowRunListResponse,
+  WorkflowRunStatus,
+  WorkflowRunSummaryResponse,
+  WorkflowStage,
+  WorkflowStageResponse,
+  WorkflowStepResponse,
+  WorkflowStepStatus,
+} from "./api/workflows.js";
 export type {
   CreateSourceRequest,
   DbRowsResponse,
@@ -134,6 +380,7 @@ export {
   chatProjectCreateSchema,
   chatProjectPatchSchema,
   chatSessionCreateSchema,
+  chatSessionListQuerySchema,
   chatSessionMoveSchema,
   chatSessionPatchSchema,
 } from "./api/chat.js";
@@ -165,6 +412,28 @@ export type {
   ContextResolveRequest,
   ContextResolveResponse,
 } from "./api/context.js";
+export {
+  QUERY_MAX_RESULT_BYTES,
+  QUERY_SOURCE_KINDS,
+  queryRunListResponseSchema,
+  queryRunResponseSchema,
+  queryRunSchema,
+  querySaveResponseSchema,
+  querySaveSchema,
+  querySourceRegisterSchema,
+  querySourceResponseSchema,
+} from "./api/query.js";
+export type {
+  QueryRunItemResponse,
+  QueryRunListResponse,
+  QueryRunRequest,
+  QueryRunResponse,
+  QuerySaveRequest,
+  QuerySaveResponse,
+  QuerySourceKind,
+  QuerySourceRegisterRequest,
+  QuerySourceResponse,
+} from "./api/query.js";
 export {
   retrievalQuerySchema,
   internalRetrievalQuerySchema,

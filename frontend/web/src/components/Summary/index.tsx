@@ -146,8 +146,8 @@ const Summary: React.FC<{
   }
 
   const markdownContainerStyle = {
-    backgroundColor: '#ffffff',
-    color: '#24292e',
+    backgroundColor: 'var(--color-bg-surface)',
+    color: 'var(--color-text-primary)',
   }
 
   return (
@@ -167,7 +167,7 @@ const Summary: React.FC<{
           cursor: pointer;
         }
         .yg-chunk-marker:hover {
-          background-color: rgba(12, 153, 255, 0.3);
+          background-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
           width: 8px;
         }
         .yg-chunk-marker.active-highlight {
@@ -177,7 +177,7 @@ const Summary: React.FC<{
         }
         /* 针对高亮块的样式 */
         .active-highlight + * {
-          background-color: rgba(12, 153, 255, 0.1);
+          background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
           border-radius: 4px;
         }
       `}</style>

@@ -1,9 +1,11 @@
 import {
   AppError,
+  allowAllPluginGate,
   createId,
   withTransaction,
   type Db,
-  type PluginRegistry,
+  type NamespacePluginGate,
+  type PluginCatalog,
 } from "@corekg/framework";
 import { validateProfileStages, type ContentKind, type StageSpec } from "../domain/profile.js";
 import type { PipelineRepository } from "./ports.js";
@@ -11,10 +13,13 @@ import type { PipelineRepository } from "./ports.js";
 const NOT_FOUND = (): AppError => new AppError("not_found", 404, "profile_not_found");
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 
+const pluginKeyOf = (plugin: string): string => plugin.split("@")[0] ?? plugin;
+
 export interface ProfileServiceDeps {
   db: Db;
   repository: PipelineRepository;
-  registry: PluginRegistry;
+  catalog: PluginCatalog;
+  gate?: NamespacePluginGate;
 }
 
 export interface CreateProfileInput {
@@ -35,6 +40,7 @@ export class ProfileService {
       throw INVALID("name_required");
     }
     this.validate(input.stages, input.contentKind);
+    await this.assertPluginsEnabled(input.namespaceId, input.stages);
     const existingDefault = await this.deps.repository.findDefaultProfile(
       input.namespaceId,
       input.contentKind,
@@ -78,6 +84,7 @@ export class ProfileService {
       throw NOT_FOUND();
     }
     this.validate(input.stages, existing.contentKind);
+    await this.assertPluginsEnabled(input.namespaceId, input.stages);
     return withTransaction(this.deps.db, async (trx) => {
       const version = await this.deps.repository.nextProfileVersion(
         trx,
@@ -108,6 +115,7 @@ export class ProfileService {
     if (profile.orgId !== input.orgId) {
       throw NOT_FOUND();
     }
+    await this.assertPluginsEnabled(input.namespaceId, profile.stages);
     await withTransaction(this.deps.db, (trx) =>
       this.deps.repository.setDefault(trx, input.namespaceId, profile.contentKind, profile.id),
     );
@@ -132,9 +140,17 @@ export class ProfileService {
 
   private validate(stages: StageSpec[], contentKind: ContentKind): void {
     try {
-      validateProfileStages(stages, contentKind, this.deps.registry);
+      validateProfileStages(stages, contentKind, this.deps.catalog);
     } catch (error) {
       throw INVALID(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private async assertPluginsEnabled(namespaceId: number, stages: StageSpec[]): Promise<void> {
+    const gate = this.deps.gate ?? allowAllPluginGate;
+    const keys = ["processing.workflow", ...stages.map((stage) => pluginKeyOf(stage.plugin))];
+    for (const key of keys) {
+      await gate.requireEnabled(namespaceId, key);
     }
   }
 }

@@ -158,3 +158,62 @@ def test_plaintext_keeps_single_newlines_inside_one_paragraph():
     ir = build_plaintext_ir(7, "alpha\nbeta", {})
 
     assert [block["text"] for block in ir["blocks"]] == ["alpha\nbeta"]
+
+
+def test_plaintext_parses_markdown_headings_and_tables():
+    markdown = (
+        "# orders\n\n"
+        "## Schema\n\n"
+        "| Column | Type | Nullable | Primary Key |\n"
+        "| --- | --- | --- | --- |\n"
+        "| id | integer | false | true |\n"
+        "| name | text | true | false |\n\n"
+        "## Rows\n\n"
+        "| id | name |\n"
+        "| --- | --- |\n"
+        "| 1 | alpha |\n"
+        "| 2 | beta\\|gamma |\n"
+    )
+    ir = build_plaintext_ir(9, markdown, {})
+
+    blocks = ir["blocks"]
+    assert [block["type"] for block in blocks] == [
+        "heading",
+        "heading",
+        "table",
+        "heading",
+        "table",
+    ]
+    assert [block["id"] for block in blocks] == ["b1", "b2", "b3", "b4", "b5"]
+    assert [block["order"] for block in blocks] == [1, 2, 3, 4, 5]
+    assert blocks[0]["level"] == 1 and blocks[0]["text"] == "orders"
+    assert blocks[1]["level"] == 2 and blocks[1]["text"] == "Schema"
+    assert blocks[2]["text"] == ""
+    assert blocks[2]["table"] == {
+        "header_rows": 1,
+        "cells": [
+            ["Column", "Type", "Nullable", "Primary Key"],
+            ["id", "integer", "false", "true"],
+            ["name", "text", "true", "false"],
+        ],
+    }
+    assert blocks[4]["table"] == {
+        "header_rows": 1,
+        "cells": [
+            ["id", "name"],
+            ["1", "alpha"],
+            ["2", "beta|gamma"],
+        ],
+    }
+    assert all(
+        block["location"] == {"page": 1, "bbox": [0, 0, 0, 0]} for block in blocks
+    )
+
+
+def test_plaintext_markdown_table_unescapes_backslashes_and_stays_paragraph_otherwise():
+    table = build_plaintext_ir(9, "| a | b |\n| --- | --- |\n| x\\|y | c\\\\d |", {})
+    assert table["blocks"][0]["table"]["cells"][1] == ["x|y", "c\\d"]
+
+    prose = build_plaintext_ir(9, "a | b\nnot a table", {})
+    assert [block["type"] for block in prose["blocks"]] == ["paragraph"]
+    assert prose["blocks"][0]["text"] == "a | b\nnot a table"

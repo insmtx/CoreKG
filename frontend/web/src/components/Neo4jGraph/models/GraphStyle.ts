@@ -89,6 +89,8 @@ class StyleRule {
   }
 }
 
+// 图谱渲染默认样式（节点/关系配色）：属于画布数据可视化配色而非界面 chrome，
+// 集中定义在此以保留 Neo4j 默认渲染语义，避免与界面主题 token 混用。
 const DEFAULT_STYLE = {
   node: {
     diameter: '50px',
@@ -159,6 +161,8 @@ type DefaultColorType = {
   'border-color': string
   'text-color-internal': string
 }
+// 图谱分类色板：数据可视化分类配色，保留固定色值以保证类别可区分，
+// 如需主题化请在此统一替换；界面外壳颜色不在此处定义。
 const DEFAULT_COLORS: DefaultColorType[] = [
   {
     color: '#604A0E',

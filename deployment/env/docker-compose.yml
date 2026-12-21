@@ -32,6 +32,8 @@ x-http-env: &http-env
   OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
   METRICS_PORT: ${METRICS_PORT:-9464}
   SLOW_REQUEST_MS: ${SLOW_REQUEST_MS:-1000}
+  PLUGIN_ALLOWED_HOSTS: ${PLUGIN_ALLOWED_HOSTS:-}
+  PLUGIN_CALLBACK_SECRET: ${PLUGIN_CALLBACK_SECRET:-}
 
 services:
   postgres:
@@ -187,7 +189,7 @@ services:
     environment:
       <<: [*db-env, *storage-env, *model-env]
       MIGRATIONS_DIR: /app/database/migrations
-      JOB_QUEUES: ${JOB_QUEUES:-parse_excel,source_sync,index,extract}
+      JOB_QUEUES: ${JOB_QUEUES:-parse_excel,parse_document,source_sync,index,extract,maintenance,memory}
       JOB_CONCURRENCY: ${JOB_CONCURRENCY:-2}
     volumes:
       - app_storage:/data/storage

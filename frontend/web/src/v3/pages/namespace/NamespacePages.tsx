@@ -1,57 +1,57 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import {
-  Link,
-  NavLink,
-  Outlet,
-  useLocation,
-  useNavigate,
-  useParams,
-} from 'react-router-dom'
+import { Link, Outlet, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   App,
   Button,
   Card,
-  Descriptions,
   Form,
   Input,
-  Modal,
   Popconfirm,
-  Select,
   Space,
   Table,
   Tag,
   Typography,
 } from 'antd'
 import type { TableProps } from 'antd'
-import type { NamespaceResponse } from '@corekg/contracts'
+import { useTranslation } from 'react-i18next'
+import type {
+  ChatSessionResponse,
+  DocumentResponse,
+  NamespaceResponse,
+} from '@corekg/contracts'
 import { PageState } from '../../components/PageState'
-import { color, fontSize, space } from '../../design/tokens'
+import { color, fontSize, radius, space } from '../../design/tokens'
+import { statusLabel } from '../../status'
 import { useNamespaceStore } from '../../namespace/store'
+import { useNamespacePluginsStore } from '../../namespace/plugins'
 import {
-  createNamespace,
+  canAccessPluginEntry,
+  entryOfPlugin,
+  getPluginCatalogEntry,
+  pluginEntryPath,
+} from '../../plugins/catalog'
+import { CreateNamespaceModal } from '../../shell/CreateNamespaceModal'
+import { listDocuments } from '@/api/v3/domains/documents'
+import { listChatSessions } from '@/api/v3/domains/chat-v3'
+import {
   deleteNamespace,
-  listNamespaceDocuments,
   listNamespaceSources,
   listNamespaces,
   updateNamespace,
-  type NamespaceDocumentNode,
   type NamespaceSourceRow,
 } from '@/api/v3/domains/namespaces'
 import { HttpError } from '@/api/v3/client'
 
-type Failure = { kind: 'forbidden' } | { kind: 'error'; message: string }
+type Failure = { kind: 'forbidden' } | { kind: 'error'; reason: string }
 
 function classify(caught: unknown, fallback: string): Failure {
   if (caught instanceof HttpError && caught.status === 403) {
     return { kind: 'forbidden' }
   }
-  if (caught instanceof HttpError && caught.status === 401) {
-    return { kind: 'error', message: '登录已过期，请重新登录' }
-  }
   return {
     kind: 'error',
-    message: caught instanceof Error ? caught.message : fallback,
+    reason: caught instanceof Error && caught.message !== '' ? caught.message : fallback,
   }
 }
 
@@ -86,7 +86,7 @@ function useNamespaces(loadOnMount = true) {
       const body = await listNamespaces()
       setNamespaces(body.items)
     } catch (caught) {
-      setFailure(classify(caught, '加载命名空间失败'))
+      setFailure(classify(caught, ''))
     } finally {
       setLoading(false)
     }
@@ -99,52 +99,46 @@ function useNamespaces(loadOnMount = true) {
   return { namespaces, currentId, loaded, loading, failure, setCurrent, refresh }
 }
 
+function useNamespacePlugins(namespaceId: string) {
+  const entry = useNamespacePluginsStore((state) => state.entries[namespaceId])
+  const load = useNamespacePluginsStore((state) => state.load)
+  useEffect(() => {
+    if (namespaceId === '') return
+    if (entry === undefined || (!entry.loaded && !entry.loading)) {
+      void load(namespaceId)
+    }
+  }, [entry, load, namespaceId])
+  return entry
+}
+
 export function NamespaceListPage() {
+  const { t } = useTranslation('pages')
   const navigate = useNavigate()
-  const { message } = App.useApp()
   const { namespaces, loading, failure, setCurrent, refresh } = useNamespaces()
-  const setNamespace = useNamespaceStore((state) => state.upsert)
   const [modalOpen, setModalOpen] = useState(false)
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
-  const [form] = Form.useForm<{ name: string }>()
 
   const openNamespace = (namespace: NamespaceResponse) => {
     setCurrent(namespace.id)
     navigate(`/namespaces/${encodeURIComponent(namespace.id)}/overview`)
   }
 
-  async function submitCreate() {
-    setCreateError(null)
-    const values = await form.validateFields()
-    setCreating(true)
-    try {
-      const created = await createNamespace({ name: values.name.trim() })
-      setNamespace(created)
-      message.success('命名空间已创建')
-      form.resetFields()
-      setModalOpen(false)
-      openNamespace(created)
-    } catch (caught) {
-      setCreateError(caught instanceof Error ? caught.message : '创建命名空间失败')
-    } finally {
-      setCreating(false)
-    }
-  }
-
   if (failure?.kind === 'forbidden') {
     return (
       <Shell>
-        <PageHeader title="命名空间" />
-        <PageState kind="forbidden" message="当前账号无权查看命名空间" />
+        <PageHeader title={t('v3.namespace.pages.list.title')} />
+        <PageState kind="forbidden" message={t('v3.namespace.pages.list.forbidden')} />
       </Shell>
     )
   }
   if (failure?.kind === 'error') {
     return (
       <Shell>
-        <PageHeader title="命名空间" />
-        <PageState kind="error" message={failure.message} onRetry={() => void refresh()} />
+        <PageHeader title={t('v3.namespace.pages.list.title')} />
+        <PageState
+          kind="error"
+          message={t('v3.namespace.pages.list.loadError', { reason: failure.reason })}
+          onRetry={() => void refresh()}
+        />
       </Shell>
     )
   }
@@ -152,10 +146,10 @@ export function NamespaceListPage() {
   return (
     <Shell>
       <PageHeader
-        title="命名空间"
+        title={t('v3.namespace.pages.list.title')}
         extra={
           <Button type="primary" onClick={() => setModalOpen(true)}>
-            新建命名空间
+            {t('v3.namespace.pages.list.create')}
           </Button>
         }
       />
@@ -164,10 +158,10 @@ export function NamespaceListPage() {
       ) : namespaces.length === 0 ? (
         <PageState
           kind="empty"
-          title="还没有命名空间，先创建一个"
+          title={t('v3.namespace.pages.list.emptyTitle')}
           action={
             <Button type="primary" onClick={() => setModalOpen(true)}>
-              新建命名空间
+              {t('v3.namespace.pages.list.create')}
             </Button>
           }
         />
@@ -185,64 +179,48 @@ export function NamespaceListPage() {
               title={namespace.name}
               extra={
                 <Tag color={namespace.is_admin ? 'blue' : 'default'}>
-                  {namespace.is_admin ? '管理员' : '成员'}
+                  {t(
+                    namespace.is_admin
+                      ? 'v3.namespace.roles.admin'
+                      : 'v3.namespace.roles.member',
+                  )}
                 </Tag>
               }
               actions={[
                 <Button key="open" type="link" onClick={() => openNamespace(namespace)}>
-                  进入
+                  {t('v3.namespace.pages.list.enter')}
                 </Button>,
               ]}
             >
               <p style={{ color: color.textSecondary, minHeight: 40, margin: 0 }}>
-                {namespace.description || '暂无描述'}
+                {namespace.description || t('v3.namespace.pages.list.noDescription')}
               </p>
               <p style={{ color: color.textTertiary, fontSize: fontSize.small, marginTop: space.sm }}>
-                创建于 {new Date(namespace.created_at).toLocaleDateString()}
+                {t('v3.namespace.pages.list.createdAt', {
+                  date: new Date(namespace.created_at).toLocaleDateString(),
+                })}
               </p>
             </Card>
           ))}
         </div>
       )}
 
-      <Modal
-        title="新建命名空间"
+      <CreateNamespaceModal
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
-        onOk={() => void submitCreate()}
-        okText="创建"
-        cancelText="取消"
-        confirmLoading={creating}
-        destroyOnHidden
-      >
-        <Form form={form} layout="vertical" style={{ marginTop: space.lg }}>
-          <Form.Item
-            name="name"
-            label="名称"
-            rules={[{ required: true, message: '请输入命名空间名称' }]}
-          >
-            <Input aria-label="名称" maxLength={200} placeholder="例如：产品知识" />
-          </Form.Item>
-          {createError !== null && <Alert type="error" showIcon message={createError} />}
-        </Form>
-      </Modal>
+        onCreated={(created) => {
+          setModalOpen(false)
+          openNamespace(created)
+        }}
+      />
     </Shell>
   )
 }
 
-const SECTIONS = [
-  ['overview', '概览'],
-  ['sources', '来源'],
-  ['docs', '文档'],
-  ['workflows', '工作流'],
-  ['capabilities', '能力'],
-  ['settings', '设置'],
-] as const
-
 export function NamespaceLayout() {
+  const { t } = useTranslation('pages')
   const { id = '' } = useParams()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const currentId = useNamespaceStore((state) => state.currentId)
   const { namespaces, loaded, loading, failure, refresh, setCurrent } =
     useNamespaces(!useNamespaceStore.getState().loaded)
   const namespace = useMemo(
@@ -251,16 +229,10 @@ export function NamespaceLayout() {
   )
 
   useEffect(() => {
-    if (namespace !== undefined) setCurrent(namespace.id)
-  }, [namespace, setCurrent])
-
-  const suffix = useMemo(() => {
-    const prefix = `/namespaces/${encodeURIComponent(id)}`
-    const rest = location.pathname.startsWith(prefix)
-      ? location.pathname.slice(prefix.length)
-      : ''
-    return rest === '' ? '/overview' : rest
-  }, [id, location.pathname])
+    if (namespace !== undefined && currentId !== namespace.id) {
+      setCurrent(namespace.id)
+    }
+  }, [namespace, currentId, setCurrent])
 
   if (loading) {
     return (
@@ -272,25 +244,29 @@ export function NamespaceLayout() {
   if (failure?.kind === 'forbidden') {
     return (
       <Shell>
-        <PageState kind="forbidden" message="当前账号无权访问该命名空间" />
+        <PageState kind="forbidden" message={t('v3.namespace.pages.list.forbidden')} />
       </Shell>
     )
   }
   if (failure?.kind === 'error') {
     return (
       <Shell>
-        <PageState kind="error" message={failure.message} onRetry={() => void refresh()} />
+        <PageState
+          kind="error"
+          message={t('v3.namespace.pages.list.loadError', { reason: failure.reason })}
+          onRetry={() => void refresh()}
+        />
       </Shell>
     )
   }
   if (loaded && namespace === undefined) {
     return (
       <Shell>
-        <PageState kind="forbidden" message="命名空间不存在或你没有访问权限" />
+        <PageState kind="forbidden" message={t('v3.namespace.pages.overview.notFound')} />
       </Shell>
     )
   }
-  if (namespace === undefined) {
+  if (namespace === undefined || currentId !== id) {
     return (
       <Shell>
         <PageState kind="loading" />
@@ -300,49 +276,9 @@ export function NamespaceLayout() {
 
   return (
     <Shell>
-      <div className="v3-page-header">
-        <Typography.Title level={3} style={{ margin: 0, fontSize: fontSize.title }}>
-          {namespace.name}
-        </Typography.Title>
-        <Tag color={namespace.is_admin ? 'blue' : 'default'}>
-          {namespace.is_admin ? '管理员' : '成员'}
-        </Tag>
-        <div style={{ marginLeft: 'auto', minWidth: 220 }}>
-          <Select
-            aria-label="切换命名空间"
-            value={namespace.id}
-            style={{ width: '100%' }}
-            options={namespaces.map((item) => ({
-              value: item.id,
-              label: item.name,
-            }))}
-            onChange={(next) => {
-              setCurrent(next)
-              navigate(`/namespaces/${encodeURIComponent(next)}${suffix}`)
-            }}
-          />
-        </div>
-      </div>
-      <nav aria-label="命名空间导航" className="v3-tabs">
-        {SECTIONS.map(([segment, label]) => (
-          <NavLink
-            key={segment}
-            to={`/namespaces/${encodeURIComponent(namespace.id)}/${segment}`}
-            className={({ isActive }) => (isActive ? 'active' : undefined)}
-          >
-            {label}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="v3-surface">
-        <NamespaceOutlet />
-      </div>
+      <Outlet />
     </Shell>
   )
-}
-
-function NamespaceOutlet() {
-  return <Outlet />
 }
 
 function useActiveNamespace(): { id: string; namespace: NamespaceResponse | undefined } {
@@ -351,59 +287,327 @@ function useActiveNamespace(): { id: string; namespace: NamespaceResponse | unde
   return { id, namespace: namespaces.find((item) => item.id === id) }
 }
 
+function reasonMessage(caught: unknown, fallback: string): string {
+  return caught instanceof Error && caught.message !== '' ? caught.message : fallback
+}
+
 export function NamespaceOverviewPage() {
+  const { t } = useTranslation('pages')
   const { id, namespace } = useActiveNamespace()
   const navigate = useNavigate()
+  const pluginEntry = useNamespacePlugins(id)
+  const [query, setQuery] = useState('')
+  const [docs, setDocs] = useState<DocumentResponse[]>([])
+  const [docsLoading, setDocsLoading] = useState(true)
+  const [docsError, setDocsError] = useState<string | null>(null)
+  const [docsToken, setDocsToken] = useState(0)
+  const [sessions, setSessions] = useState<ChatSessionResponse[]>([])
+  const [sessionsLoading, setSessionsLoading] = useState(true)
+  const [sessionsError, setSessionsError] = useState<string | null>(null)
+  const [sessionsToken, setSessionsToken] = useState(0)
+
+  useEffect(() => {
+    if (id === '') return
+    let cancelled = false
+    setDocsLoading(true)
+    setDocsError(null)
+    void listDocuments(id, { limit: 6 })
+      .then((res) => {
+        if (!cancelled) setDocs(res.items)
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setDocsError(reasonMessage(caught, t('v3.namespace.pages.search.unknownError')))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDocsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [docsToken, id, t])
+
+  useEffect(() => {
+    if (id === '') return
+    let cancelled = false
+    setSessionsLoading(true)
+    setSessionsError(null)
+    void listChatSessions({ namespace_id: id, limit: 6 })
+      .then((res) => {
+        if (!cancelled) setSessions(res.items)
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setSessionsError(reasonMessage(caught, t('v3.namespace.pages.search.unknownError')))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSessionsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id, sessionsToken, t])
+
   if (namespace === undefined) {
-    return <PageState kind="forbidden" message="命名空间不存在或你没有访问权限" />
+    return <PageState kind="forbidden" message={t('v3.namespace.pages.overview.notFound')} />
   }
+  const encoded = encodeURIComponent(id)
+  const base = `/namespaces/${encoded}`
+  const capabilitiesLoading =
+    pluginEntry === undefined || (!pluginEntry.loaded && pluginEntry.loading)
+  const enabledCapabilities = (pluginEntry?.items ?? []).flatMap((plugin) => {
+    if (!plugin.enabled) return []
+    const entry = entryOfPlugin(plugin)
+    if (entry === undefined || !canAccessPluginEntry(entry, namespace.is_admin)) return []
+    const catalog = getPluginCatalogEntry(plugin.key)
+    return [
+      {
+        key: plugin.key,
+        name: catalog === undefined ? plugin.key : t(catalog.nameKey),
+        description: catalog === undefined ? '' : t(catalog.descriptionKey),
+        path: pluginEntryPath(id, entry),
+      },
+    ]
+  })
+  const submitSearch = (value: string) => {
+    const params = new URLSearchParams({ tab: 'search' })
+    const trimmed = value.trim()
+    if (trimmed !== '') params.set('q', trimmed)
+    navigate(`${base}/search?${params.toString()}`)
+  }
+  const submitAsk = () => {
+    const params = new URLSearchParams({ tab: 'ask' })
+    const trimmed = query.trim()
+    if (trimmed !== '') params.set('draft', trimmed)
+    navigate(`${base}/search?${params.toString()}`)
+  }
+  const uploadAction = namespace.is_admin ? (
+    <Button size="small" onClick={() => navigate(`${base}/docs?upload=1`)}>
+      {t('v3.namespace.pages.docs.upload')}
+    </Button>
+  ) : undefined
+  const docColumns: NonNullable<TableProps<DocumentResponse>['columns']> = [
+    {
+      title: t('v3.namespace.pages.docs.columnTitle'),
+      dataIndex: 'title',
+      render: (value: string, row: DocumentResponse) => (
+        <Link to={`${base}/docs?doc=${encodeURIComponent(row.id)}`}>{value}</Link>
+      ),
+    },
+    {
+      title: t('v3.namespace.pages.docs.columnStatus'),
+      dataIndex: 'status',
+      render: (value: string) => <Tag>{statusLabel(value)}</Tag>,
+    },
+    {
+      title: t('v3.namespace.pages.docs.columnCreatedAt'),
+      dataIndex: 'created_at',
+      render: (value: string) => new Date(value).toLocaleString(),
+    },
+  ]
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: space.lg }}>
-      <Descriptions title="概览" bordered column={1}>
-        <Descriptions.Item label="名称">{namespace.name}</Descriptions.Item>
-        <Descriptions.Item label="描述">{namespace.description || '暂无描述'}</Descriptions.Item>
-        <Descriptions.Item label="状态">{namespace.status}</Descriptions.Item>
-        <Descriptions.Item label="创建时间">
-          {new Date(namespace.created_at).toLocaleString()}
-        </Descriptions.Item>
-        <Descriptions.Item label="权限">
-          {namespace.is_admin ? '管理员（可管理）' : '成员（只读）'}
-        </Descriptions.Item>
-      </Descriptions>
-      <Space wrap>
-        <Button onClick={() => navigate(`/namespaces/${encodeURIComponent(id)}/sources`)}>
-          查看来源
-        </Button>
-        <Button onClick={() => navigate(`/namespaces/${encodeURIComponent(id)}/docs`)}>
-          查看文档
-        </Button>
-        {namespace.is_admin && (
-          <Button
-            type="primary"
-            onClick={() => navigate(`/namespaces/${encodeURIComponent(id)}/settings`)}
-          >
-            命名空间设置
+    <div className="v3-page">
+      <div className="v3-page-header">
+        <div>
+          <Space wrap size={8} align="center">
+            <Typography.Title level={3} style={{ margin: 0, fontSize: fontSize.title }}>
+              {namespace.name}
+            </Typography.Title>
+            <Tag color={namespace.is_admin ? 'blue' : 'default'}>
+              {t(
+                namespace.is_admin
+                  ? 'v3.namespace.roles.admin'
+                  : 'v3.namespace.roles.member',
+              )}
+            </Tag>
+            <Tag>{statusLabel(namespace.status)}</Tag>
+          </Space>
+          <p className="v3-page-subtitle" style={{ marginTop: space.xs }}>
+            {namespace.description || t('v3.namespace.pages.overview.noDescription')}
+          </p>
+        </div>
+        <div className="v3-page-actions">
+          {namespace.is_admin && (
+            <Button onClick={() => navigate(`${base}/settings`)}>
+              {t('v3.namespace.pages.overview.settings')}
+            </Button>
+          )}
+          <Button onClick={() => navigate(`${base}/capabilities`)}>
+            {t('v3.namespace.pages.overview.manageCapabilities')}
           </Button>
+        </div>
+      </div>
+
+      <Card>
+        <div style={{ display: 'flex', gap: space.sm, flexWrap: 'wrap' }}>
+          <Input.Search
+            aria-label={t('v3.namespace.pages.overview.searchPlaceholder')}
+            placeholder={t('v3.namespace.pages.overview.searchPlaceholder')}
+            size="large"
+            style={{ flex: 1, minWidth: 240 }}
+            value={query}
+            enterButton={t('v3.namespace.pages.overview.searchButton')}
+            onChange={(event) => setQuery(event.target.value)}
+            onSearch={submitSearch}
+          />
+          <Button size="large" onClick={submitAsk}>
+            {t('v3.namespace.pages.overview.askButton')}
+          </Button>
+        </div>
+      </Card>
+
+      <div className="v3-overview-grid">
+        <Card
+          title={t('v3.namespace.pages.overview.recentDocs')}
+          extra={
+            <Space size={space.sm}>
+              {!docsLoading && docsError === null && docs.length > 0 ? uploadAction : null}
+              <Link to={`${base}/docs`}>{t('v3.namespace.pages.overview.viewAll')}</Link>
+            </Space>
+          }
+        >
+          {docsLoading ? (
+            <PageState kind="loading" rows={3} />
+          ) : docsError !== null ? (
+            <PageState
+              kind="error"
+              message={t('v3.namespace.pages.docs.loadError', { reason: docsError })}
+              onRetry={() => setDocsToken((value) => value + 1)}
+            />
+          ) : docs.length === 0 ? (
+            <PageState
+              kind="empty"
+              title={t(
+                namespace.is_admin
+                  ? 'v3.namespace.pages.docs.emptyAdmin'
+                  : 'v3.namespace.pages.docs.emptyMember',
+              )}
+              action={uploadAction}
+            />
+          ) : (
+            <Table<DocumentResponse>
+              rowKey="id"
+              size="small"
+              columns={docColumns}
+              dataSource={docs}
+              pagination={false}
+              scroll={{ x: 'max-content' }}
+            />
+          )}
+        </Card>
+
+        <Card
+          title={t('v3.namespace.pages.overview.recentQuestions')}
+          extra={<Link to={`${base}/search?tab=ask`}>{t('v3.namespace.pages.overview.viewAll')}</Link>}
+        >
+          {sessionsLoading ? (
+            <PageState kind="loading" rows={3} />
+          ) : sessionsError !== null ? (
+            <PageState
+              kind="error"
+              message={t('v3.namespace.pages.overview.sessionsLoadError', {
+                reason: sessionsError,
+              })}
+              onRetry={() => setSessionsToken((value) => value + 1)}
+            />
+          ) : sessions.length === 0 ? (
+            <PageState
+              kind="empty"
+              title={t('v3.namespace.pages.overview.noSessions')}
+            />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
+              {sessions.map((session) => (
+                <Link
+                  key={session.public_id}
+                  to={`${base}/search?tab=ask&session=${encodeURIComponent(session.public_id)}`}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: space.xs,
+                    padding: space.sm,
+                    border: `1px solid ${color.border}`,
+                    borderRadius: radius.control,
+                    color: color.textPrimary,
+                  }}
+                >
+                  <span>
+                    {session.title.trim() === ''
+                      ? t('v3.namespace.pages.search.untitledSession')
+                      : session.title}
+                  </span>
+                  <span style={{ color: color.textTertiary, fontSize: fontSize.small }}>
+                    {new Date(session.updated_at).toLocaleString()}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <Card title={t('v3.namespace.pages.overview.enabledCapabilities')}>
+        {capabilitiesLoading ? (
+          <PageState kind="loading" rows={2} />
+        ) : enabledCapabilities.length === 0 ? (
+          <Typography.Text type="secondary">
+            {t('v3.namespace.pages.overview.noCapabilities')}
+          </Typography.Text>
+        ) : (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))',
+              gap: space.md,
+            }}
+          >
+            {enabledCapabilities.map((capability) => (
+              <Link
+                key={capability.key}
+                to={capability.path}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: space.xs,
+                  padding: space.md,
+                  border: `1px solid ${color.border}`,
+                  borderRadius: radius.control,
+                  background: color.bgSurface,
+                  color: color.textPrimary,
+                }}
+              >
+                <span style={{ fontWeight: 600 }}>{capability.name}</span>
+                <span style={{ color: color.textSecondary, fontSize: fontSize.small }}>
+                  {capability.description}
+                </span>
+              </Link>
+            ))}
+          </div>
         )}
-      </Space>
+      </Card>
     </div>
   )
 }
 
 function NamespaceSourcesPageContent() {
-  const { id } = useParams()
+  const { t } = useTranslation('pages')
+  const { id, namespace } = useActiveNamespace()
+  const pluginEntry = useNamespacePlugins(id)
   const [items, setItems] = useState<NamespaceSourceRow[]>([])
   const [loading, setLoading] = useState(true)
   const [failure, setFailure] = useState<Failure | null>(null)
   const refresh = useCallback(async () => {
-    if (id === undefined) return
+    if (id === '') return
     setLoading(true)
     setFailure(null)
     try {
       const body = await listNamespaceSources(id)
       setItems(body.items)
     } catch (caught) {
-      setFailure(classify(caught, '加载来源失败'))
+      setFailure(classify(caught, ''))
     } finally {
       setLoading(false)
     }
@@ -411,25 +615,118 @@ function NamespaceSourcesPageContent() {
   useEffect(() => {
     void refresh()
   }, [refresh])
-  if (failure?.kind === 'forbidden') return <PageState kind="forbidden" message="无权查看来源" />
-  if (failure?.kind === 'error') {
-    return <PageState kind="error" message={failure.message} onRetry={() => void refresh()} />
+
+  const pluginsLoading =
+    pluginEntry === undefined || (!pluginEntry.loaded && pluginEntry.loading)
+
+  if (failure?.kind === 'forbidden') {
+    return (
+      <Shell>
+        <PageHeader title={t('v3.namespace.pages.sources.title')} />
+        <PageState kind="forbidden" message={t('v3.namespace.pages.sources.forbidden')} />
+      </Shell>
+    )
   }
-  if (loading) return <PageState kind="loading" />
-  if (items.length === 0) return <PageState kind="empty" title="还没有数据来源" />
+  if (failure?.kind === 'error') {
+    return (
+      <Shell>
+        <PageHeader title={t('v3.namespace.pages.sources.title')} />
+        <PageState
+          kind="error"
+          message={t('v3.namespace.pages.sources.loadError', { reason: failure.reason })}
+          onRetry={() => void refresh()}
+        />
+      </Shell>
+    )
+  }
+  if (loading || pluginsLoading) return <PageState kind="loading" />
+
+  const plugins = pluginEntry?.items ?? []
+  const enabledSourcePlugins = plugins.filter(
+    (plugin) => plugin.key.startsWith('source.') && plugin.enabled,
+  )
+  const pluginsResolved =
+    pluginEntry !== undefined && pluginEntry.loaded && pluginEntry.error === null
+  if (pluginsResolved && enabledSourcePlugins.length === 0) {
+    const isAdmin = namespace?.is_admin === true
+    return (
+      <Shell>
+        <PageHeader title={t('v3.namespace.pages.sources.title')} />
+        <PageState
+          kind="empty"
+          title={t(
+            isAdmin
+              ? 'v3.namespace.pages.sources.emptyDisabledAdmin'
+              : 'v3.namespace.pages.sources.emptyDisabledMember',
+          )}
+          action={
+            isAdmin ? (
+              <Link to={`/namespaces/${encodeURIComponent(id)}/capabilities`}>
+                <Button type="primary">
+                  {t('v3.namespace.pages.sources.emptyDisabledAdminAction')}
+                </Button>
+              </Link>
+            ) : undefined
+          }
+        />
+      </Shell>
+    )
+  }
+  if (items.length === 0) {
+    return (
+      <Shell>
+        <PageHeader title={t('v3.namespace.pages.sources.title')} />
+        <PageState kind="empty" title={t('v3.namespace.pages.sources.empty')} />
+      </Shell>
+    )
+  }
+  const availableTypes = enabledSourcePlugins
+    .map((plugin) => {
+      const catalog = getPluginCatalogEntry(plugin.key)
+      return catalog === undefined ? plugin.key : t(catalog.nameKey)
+    })
+    .join(', ')
   const columns: NonNullable<TableProps<NamespaceSourceRow>['columns']> = [
-    { title: '名称', dataIndex: 'name' },
-    { title: '类型', dataIndex: 'source_type' },
-    { title: '状态', dataIndex: 'status' },
+    { title: t('v3.namespace.pages.sources.name'), dataIndex: 'name' },
+    {
+      title: t('v3.namespace.pages.sources.type'),
+      dataIndex: 'source_type',
+      render: (value: string) => {
+        const plugin = plugins.find((item) => item.key === `source.${value}`)
+        const disabled = plugin !== undefined && !plugin.enabled
+        return (
+          <Space size={4}>
+            <span>{value}</span>
+            {disabled && <Tag>{t('v3.namespace.pages.sources.disabledSourceType')}</Tag>}
+          </Space>
+        )
+      },
+    },
+    {
+      title: t('v3.namespace.pages.sources.status'),
+      dataIndex: 'status',
+      render: (value: string) => statusLabel(value),
+    },
   ]
   return (
-    <Table<NamespaceSourceRow>
-      rowKey="id"
-      columns={columns}
-      dataSource={items}
-      pagination={false}
-      locale={{ emptyText: '还没有数据来源' }}
-    />
+    <Shell>
+      <PageHeader title={t('v3.namespace.pages.sources.title')} />
+      <p className="v3-page-subtitle">
+        {enabledSourcePlugins.length === 0
+          ? t('v3.namespace.pages.sources.noAvailableTypes')
+          : t('v3.namespace.pages.sources.availableTypes', {
+              types: availableTypes === '' ? t('v3.namespace.pages.sources.noTypes') : availableTypes,
+            })}
+      </p>
+      <Table<NamespaceSourceRow>
+        rowKey="id"
+        columns={columns}
+        dataSource={items}
+        pagination={false}
+        scroll={{ x: 'max-content' }}
+        locale={{ emptyText: t('v3.namespace.pages.sources.empty') }}
+      />
+    </Shell>
   )
 }
 
@@ -437,83 +734,10 @@ export function NamespaceSourcesPage() {
   return <NamespaceSourcesPageContent />
 }
 
-function NamespaceDocsPageContent() {
-  const { id } = useParams()
-  const [items, setItems] = useState<NamespaceDocumentNode[]>([])
-  const [loading, setLoading] = useState(true)
-  const [failure, setFailure] = useState<Failure | null>(null)
-  const refresh = useCallback(async () => {
-    if (id === undefined) return
-    setLoading(true)
-    setFailure(null)
-    try {
-      const body = await listNamespaceDocuments(id)
-      setItems(body.items)
-    } catch (caught) {
-      setFailure(classify(caught, '加载文档失败'))
-    } finally {
-      setLoading(false)
-    }
-  }, [id])
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-  if (failure?.kind === 'forbidden') return <PageState kind="forbidden" message="无权查看文档" />
-  if (failure?.kind === 'error') {
-    return <PageState kind="error" message={failure.message} onRetry={() => void refresh()} />
-  }
-  if (loading) return <PageState kind="loading" />
-  if (items.length === 0) return <PageState kind="empty" title="还没有文档" />
-  const columns: NonNullable<TableProps<NamespaceDocumentNode>['columns']> = [
-    { title: '名称', dataIndex: 'name' },
-    {
-      title: '类型',
-      render: (_, row) => (row.is_dir ? '目录' : '文档'),
-    },
-  ]
-  return (
-    <Table<NamespaceDocumentNode>
-      rowKey="id"
-      columns={columns}
-      dataSource={items}
-      pagination={false}
-      locale={{ emptyText: '还没有文档' }}
-    />
-  )
-}
-
-export function NamespaceDocsPage() {
-  return <NamespaceDocsPageContent />
-}
-
-export function NamespaceWorkflowsPage() {
-  return <PageState kind="empty" title="还没有工作流" />
-}
-
-export function NamespaceCapabilitiesPage() {
-  const { namespace } = useActiveNamespace()
-  if (namespace === undefined) {
-    return <PageState kind="forbidden" message="命名空间不存在或你没有访问权限" />
-  }
-  if (!namespace.is_admin) {
-    return <PageState kind="forbidden" message="仅命名空间管理员可以管理能力配置" />
-  }
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
-      <Typography.Text style={{ color: color.textSecondary }}>
-        标签与词表配置按当前命名空间隔离管理。
-      </Typography.Text>
-      <Space wrap>
-        <Link to="/settings/tag-group">标签分类管理</Link>
-        <Link to="/settings/tag">标签管理</Link>
-        <Link to="/settings/synonym">同义词管理</Link>
-        <Link to="/settings/industry-term">行业名词管理</Link>
-      </Space>
-    </div>
-  )
-}
+export { CapabilitiesPage as NamespaceCapabilitiesPage } from './CapabilitiesPage'
 
 export function NamespaceSettingsPage() {
+  const { t } = useTranslation('pages')
   const { id, namespace } = useActiveNamespace()
   const navigate = useNavigate()
   const { message } = App.useApp()
@@ -533,10 +757,10 @@ export function NamespaceSettingsPage() {
   }, [form, namespace])
 
   if (namespace === undefined) {
-    return <PageState kind="forbidden" message="命名空间不存在或你没有访问权限" />
+    return <PageState kind="forbidden" message={t('v3.namespace.pages.settings.notFound')} />
   }
   if (!namespace.is_admin) {
-    return <PageState kind="forbidden" message="仅命名空间管理员可以修改设置" />
+    return <PageState kind="forbidden" message={t('v3.namespace.pages.settings.forbidden')} />
   }
 
   async function save() {
@@ -549,9 +773,13 @@ export function NamespaceSettingsPage() {
         description: values.description ?? '',
       })
       upsert(updated)
-      message.success('命名空间已更新')
+      message.success(t('v3.namespace.pages.settings.saved'))
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '保存失败')
+      setError(
+        t('v3.namespace.pages.settings.saveFailed', {
+          reason: caught instanceof Error ? caught.message : '',
+        }),
+      )
     } finally {
       setSaving(false)
     }
@@ -561,43 +789,56 @@ export function NamespaceSettingsPage() {
     try {
       await deleteNamespace(id)
       remove(id)
-      message.success('命名空间已归档')
+      message.success(t('v3.namespace.pages.settings.archived'))
       navigate('/namespaces')
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '归档失败')
+      setError(
+        t('v3.namespace.pages.settings.archiveFailed', {
+          reason: caught instanceof Error ? caught.message : '',
+        }),
+      )
     }
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: space.lg, maxWidth: 640 }}>
       <Typography.Title level={4} style={{ margin: 0 }}>
-        命名空间设置
+        {t('v3.namespace.pages.settings.title')}
       </Typography.Title>
       <Form form={form} layout="vertical">
         <Form.Item
           name="name"
-          label="名称"
-          rules={[{ required: true, message: '请输入命名空间名称' }]}
+          label={t('v3.namespace.pages.settings.name')}
+          rules={[{ required: true, message: t('v3.namespace.pages.settings.nameRequired') }]}
         >
-          <Input aria-label="名称" maxLength={200} />
+          <Input aria-label={t('v3.namespace.pages.settings.name')} maxLength={200} />
         </Form.Item>
-        <Form.Item name="description" label="描述">
-          <Input.TextArea aria-label="描述" maxLength={2000} rows={3} />
+        <Form.Item
+          name="description"
+          label={t('v3.namespace.pages.settings.description')}
+        >
+          <Input.TextArea
+            aria-label={t('v3.namespace.pages.settings.description')}
+            maxLength={2000}
+            rows={3}
+          />
         </Form.Item>
         {error !== null && <Alert type="error" showIcon message={error} />}
         <Space>
           <Button type="primary" loading={saving} onClick={() => void save()}>
-            保存
+            {saving
+              ? t('v3.namespace.pages.settings.saving')
+              : t('v3.namespace.pages.settings.save')}
           </Button>
           <Popconfirm
-            title="归档命名空间？"
-            description="归档后成员将无法再访问该命名空间。"
-            okText="归档"
-            cancelText="取消"
+            title={t('v3.namespace.pages.settings.archiveTitle')}
+            description={t('v3.namespace.pages.settings.archiveDescription')}
+            okText={t('v3.namespace.pages.settings.archiveOk')}
+            cancelText={t('v3.namespace.pages.settings.cancel')}
             okButtonProps={{ danger: true }}
             onConfirm={() => void archive()}
           >
-            <Button danger>归档</Button>
+            <Button danger>{t('v3.namespace.pages.settings.archive')}</Button>
           </Popconfirm>
         </Space>
       </Form>

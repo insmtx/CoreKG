@@ -76,6 +76,135 @@ describe("fake model HTTP", () => {
     assert.ok(data.choices[0].message.content.length > 0);
   });
 
+  it("answers a lexicon import prompt with JSON synonym groups", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "你是同义词抽取助手。只输出 JSON 数组。" },
+          { role: "user", content: "税: tax, tariff\n知识库：文档库、资料库" },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.deepEqual(JSON.parse(data.choices[0].message.content), [
+      { word: "税", child_words: ["tax", "tariff"] },
+      { word: "知识库", child_words: ["文档库", "资料库"] },
+    ]);
+  });
+
+  it("answers tab and space separated lexicon rows from files", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "你是同义词抽取助手。只输出 JSON 数组。" },
+          { role: "user", content: "知识库\t文档库\t资料库\n税 税收 税款" },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.deepEqual(JSON.parse(data.choices[0].message.content), [
+      { word: "知识库", child_words: ["文档库", "资料库"] },
+      { word: "税", child_words: ["税收", "税款"] },
+    ]);
+  });
+
+  it("answers an industry term extraction prompt", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "你是行业术语抽取助手。只输出 JSON 数组。" },
+          { role: "user", content: "税\ttax\n知识库,文档与资料库\n\n无分隔符\n空字段, " },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.deepEqual(JSON.parse(data.choices[0].message.content), [
+      { word: "税", description: "tax" },
+      { word: "知识库", description: "文档与资料库" },
+    ]);
+  });
+
+  it("answers a tag extraction prompt", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "你是标签抽取助手。只输出 JSON 数组。" },
+          { role: "user", content: "领域\t知识管理\n语言,中文" },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.deepEqual(JSON.parse(data.choices[0].message.content), [
+      { group: "领域", name: "知识管理" },
+      { group: "语言", name: "中文" },
+    ]);
+  });
+
+  it("answers a QA pair extraction prompt", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "你是问答对抽取助手。只输出 JSON 数组。" },
+          { role: "user", content: "什么是知识库：存储文档的系统\n如何导入,上传文件即可" },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.deepEqual(JSON.parse(data.choices[0].message.content), [
+      { question: "什么是知识库", answer: "存储文档的系统" },
+      { question: "如何导入", answer: "上传文件即可" },
+    ]);
+  });
+
+  it("answers a graph triple extraction prompt", async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "demo",
+        messages: [
+          { role: "system", content: "你是图谱三元组抽取助手。只输出 JSON 数组。" },
+          {
+            role: "user",
+            content: "知识库\t系统\t包含\t文档\t资料\n知识库,系统,关联,问答,功能\n字段不足,系统",
+          },
+        ],
+      }),
+    });
+    const data = await response.json();
+    assert.deepEqual(JSON.parse(data.choices[0].message.content), [
+      {
+        subject: "知识库",
+        subject_class: "系统",
+        relation: "包含",
+        object: "文档",
+        object_class: "资料",
+      },
+      {
+        subject: "知识库",
+        subject_class: "系统",
+        relation: "关联",
+        object: "问答",
+        object_class: "功能",
+      },
+    ]);
+  });
+
   it("answers an Excel prompt with a SELECT over the given table", async () => {
     const response = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: "POST",

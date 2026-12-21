@@ -71,7 +71,7 @@ export const processReferenceMarkdown = (content: string): string => {
 
           dataAttributes.push(`data-chunk-index="${chunkIndex}"`)
 
-          const annotationHtml = `<span class="reference-annotation hover:bg-[#CC5DE8]/70 inline-block mx-[2px] !w-[16px] !h-[16px] text-[#ffffff] text-[12px] font-normal bg-[#bbb] relative rounded-[50%] cursor-pointer leading-[16px] text-center align-middle" ${dataAttributes.join(' ')}>${currentAnnotationIndex}</span>`
+          const annotationHtml = `<span class="reference-annotation hover:bg-[var(--color-primary)] inline-block mx-[2px] !w-[16px] !h-[16px] text-[var(--color-bg-surface)] text-[12px] font-normal bg-[var(--color-text-tertiary)] relative rounded-[50%] cursor-pointer leading-[16px] text-center align-middle" ${dataAttributes.join(' ')}>${currentAnnotationIndex}</span>`
           annotations.push({
             index: currentAnnotationIndex,
             content: annotationHtml,

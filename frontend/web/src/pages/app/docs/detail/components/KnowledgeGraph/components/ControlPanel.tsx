@@ -26,7 +26,7 @@ const ControlPanel = ({
         {highlightedNodeId && (
           <button
             onClick={onClearHighlight}
-            className='bg-white hover:bg-gray-100 text-gray-800 font-semibold py-1 px-3 border border-gray-200 rounded shadow text-sm'
+            className='bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-page)] text-[var(--color-text-primary)] font-semibold py-1 px-3 border border-[var(--color-border)] rounded shadow text-sm'
           >
             清除高亮
           </button>
@@ -34,8 +34,8 @@ const ControlPanel = ({
         <button
           onClick={onToggleLegend}
           className={`${
-            showLegend ? 'bg-blue-100' : 'bg-white'
-          } hover:bg-gray-100 text-gray-800 font-semibold py-1 px-3 border border-gray-200 rounded shadow text-sm flex items-center`}
+            showLegend ? 'bg-[var(--color-primary-bg)]' : 'bg-[var(--color-bg-surface)]'
+          } hover:bg-[var(--color-bg-page)] text-[var(--color-text-primary)] font-semibold py-1 px-3 border border-[var(--color-border)] rounded shadow text-sm flex items-center`}
         >
           <InfoCircleOutlined style={{ marginRight: 4 }} />
           图例
@@ -43,12 +43,12 @@ const ControlPanel = ({
       </div>
 
       {showLegend && (
-        <div className='bg-white p-3 border border-gray-200 rounded shadow-md mt-1 w-[250px]'>
+        <div className='bg-[var(--color-bg-surface)] p-3 border border-[var(--color-border)] rounded shadow-md mt-1 w-[250px]'>
           <div className='text-sm font-bold mb-2 h-6 flex items-center'>
             <FilterOutlined className='flex-shrink-0 mr-1' />
             <span className='flex-grow'>图例过滤</span>
             <AntdTooltip title='点击图例切换显示/隐藏'>
-              <InfoCircleOutlined className='flex-shrink-0 text-[12px] text-gray-400' />
+              <InfoCircleOutlined className='flex-shrink-0 text-[12px] text-[var(--color-text-tertiary)]' />
             </AntdTooltip>
           </div>
           <div className='flex flex-wrap gap-2 max-h-[300px] overflow-y-auto pr-1'>
@@ -65,8 +65,8 @@ const ControlPanel = ({
                     onClick={() => onClusterFilterChange(cluster)}
                     className={`text-xs py-1 px-2 rounded-full border max-w-[160px] whitespace-nowrap overflow-hidden text-ellipsis ${
                       isActive
-                        ? 'bg-blue-50 border-blue-300 text-blue-700'
-                        : 'bg-gray-50 border-gray-300 text-gray-500'
+                        ? 'bg-[var(--color-primary-bg)] border-[var(--color-primary)] text-[var(--color-primary)]'
+                        : 'bg-[var(--color-bg-page)] border-[var(--color-border)] text-[var(--color-text-secondary)]'
                     }`}
                   >
                     {cluster}

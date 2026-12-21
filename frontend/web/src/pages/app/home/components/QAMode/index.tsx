@@ -23,6 +23,7 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
   const [knowledge, setKnowledge] = useState<Knowledge>([])
 
   const { t } = useTranslation('pages')
+  const { t: tC } = useTranslation('common')
   const { add } = useGlobalSessionHistory()
 
   const { forestList } = useKnowledge()
@@ -94,7 +95,7 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
       mode='QA'
     >
       {/* 左侧原有按钮组 */}
-      <div className='flex items-center gap-2'>
+      <div className='flex flex-wrap items-center gap-2'>
         <Popover
           arrow={false}
           placement='bottomLeft'
@@ -143,7 +144,7 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
                     type='text'
                     size='small'
                     className={cn(
-                      'ml-[8px] justify-start px-2 py-1 h-8 text-[#000000E5]/90 font-normal text-base leading-[22px] hover:bg-[#F8F9FD] hover:text-[var(--color-text-primary)] hover:font-medium',
+                      'ml-[8px] justify-start px-2 py-1 h-8 text-[var(--color-text-primary)] font-normal text-base leading-[22px] hover:bg-[var(--color-bg-page)] hover:text-[var(--color-text-primary)] hover:font-medium',
                     )}
                     onClick={() => selectKnowledgeType('forest')}
                   >
@@ -152,7 +153,7 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
                   <Button
                     type='text'
                     size='small'
-                    className='ml-[8px] justify-start px-2 py-1 h-8 text-[#000000E5]/90 font-normal text-base leading-[22px] hover:bg-[##F8F9FD] hover:text-[var(--color-text-primary)] hover:font-medium'
+                    className='ml-[8px] justify-start px-2 py-1 h-8 text-[var(--color-text-primary)] font-normal text-base leading-[22px] hover:bg-[var(--color-bg-page)] hover:text-[var(--color-text-primary)] hover:font-medium'
                     onClick={() => selectKnowledgeType('file_list')}
                   >
                     {t('app.home.file')}
@@ -166,9 +167,9 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
               iconPosition='end'
               className={cn(
                 'w-full rounded-[28px] px-2.5',
-                ' text-[#653ec4] border-none bg-[#F2F0FF]',
-                'hover:bg-[#c0b3ff] hover:text-[#341f68]',
-                'focus:bg-[#c0b3ff] focus:text-[#341f68]',
+                ' text-[var(--color-primary)] border-none bg-[var(--color-primary-bg)]',
+                'hover:bg-[var(--color-primary-bg)] hover:text-[var(--color-primary-hover)]',
+                'focus:bg-[var(--color-primary-bg)] focus:text-[var(--color-primary-hover)]',
               )}
               onClick={(e) => {
                 e.stopPropagation()
@@ -191,12 +192,14 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
 
       {/* 右侧发送按钮 */}
       <div className='flex items-center'>
-        <div
+        <button
+          type='button'
+          aria-label={tC('button.send')}
           className={cn(
             'w-[24px] h-[24px] rounded flex items-center justify-center cursor-pointer transition-colors',
             text.trim() && model && forestList
-              ? 'bg-[#1e1f28]'
-              : 'bg-[#dfe0eb]',
+              ? 'bg-[var(--color-primary)]'
+              : 'bg-[var(--color-border)]',
           )}
           onClick={() => {
             if (text.trim() && model && forestList) {
@@ -207,9 +210,9 @@ export const QAMode: FC<{ hidden?: boolean }> = (props) => {
           }}
         >
           <div className='relative w-4 h-4 flex items-center justify-center'>
-            <img src={SendIcon} alt='send' />
+            <img src={SendIcon} alt='' />
           </div>
-        </div>
+        </button>
       </div>
     </CustomDialogInput>
   )

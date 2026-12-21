@@ -108,8 +108,8 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
           name='name'
           label={
             <div className='flex items-center mb-2'>
-              <span className='text-[#F53F3F] mr-1'>*</span>
-              <span className='text-[#1D2129] text-base font-500'>
+              <span className='text-[var(--color-danger)] mr-1'>*</span>
+              <span className='text-[var(--color-text-primary)] text-base font-500'>
                 {tC('custom.name')}:
               </span>
             </div>
@@ -120,15 +120,15 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
         >
           <Input
             placeholder={t('profile.pleaseEnterApiKeyName')}
-            className='h-12 border border-gray-300 hover:!border-[#BEDAFF] focus:!border-[#BEDAFF] !rounded !text-base'
+            className='h-12 border border-[var(--color-border)] hover:!border-[var(--color-primary)] focus:!border-[var(--color-primary)] !rounded !text-base'
           />
         </Form.Item>
 
         <Form.Item
           label={
             <div className='flex items-center mb-2'>
-              <span className='text-[#F53F3F] mr-1'>*</span>
-              <span className='text-[#1D2129] text-base font-500'>
+              <span className='text-[var(--color-danger)] mr-1'>*</span>
+              <span className='text-[var(--color-text-primary)] text-base font-500'>
                 到期日期：
               </span>
             </div>
@@ -145,7 +145,7 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
                     {
                       value: '一天',
                       label: (
-                        <div className='flex justify-start items-center gap-2 w-full py-2 text-[#1D2129] text-base'>
+                        <div className='flex justify-start items-center gap-2 w-full py-2 text-[var(--color-text-primary)] text-base'>
                           <span>
                             {t('profile.day', { target: t('profile.one') })}
                           </span>
@@ -154,19 +154,19 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
                           </span>
                         </div>
                       ),
-                      className: 'hover:!bg-[#E8F3FF]',
+                      className: 'hover:!bg-[var(--color-primary-bg)]',
                     },
                     {
                       value: '30天',
                       label: (
-                        <div className='flex justify-start items-center gap-2 w-full py-2 text-[#1D2129] text-base'>
+                        <div className='flex justify-start items-center gap-2 w-full py-2 text-[var(--color-text-primary)] text-base'>
                           <span>{t('profile.day', { target: 30 })}</span>
                           <span>
                             ({dayjs().add(30, 'day').format('YYYY-MM-DD')})
                           </span>
                         </div>
                       ),
-                      className: 'hover:!bg-[#E8F3FF]',
+                      className: 'hover:!bg-[var(--color-primary-bg)]',
                     },
                     { value: '自定义', label: t('profile.customize') },
                   ]}
@@ -174,7 +174,7 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
                 <DatePicker
                   value={customExpireDate}
                   onChange={(date) => setCustomExpireDate(date)}
-                  className='w-[55%] h-12 border-gray-300 hover:!border-[#BEDAFF] focus:!border-[#BEDAFF] !rounded !text-base'
+                  className='w-[55%] h-12 border-[var(--color-border)] hover:!border-[var(--color-primary)] focus:!border-[var(--color-primary)] !rounded !text-base'
                   placeholder={t('profile.pleaseSelectDate')}
                   format='YYYY-MM-DD'
                   disabledDate={(current) =>
@@ -194,7 +194,7 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
                   {
                     value: '一天',
                     label: (
-                      <div className='flex justify-start items-center gap-2 w-full py-2 text-[#1D2129] text-base'>
+                      <div className='flex justify-start items-center gap-2 w-full py-2 text-[var(--color-text-primary)] text-base'>
                         <span>
                           {t('profile.day', { target: t('profile.one') })}
                         </span>
@@ -203,28 +203,28 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
                         </span>
                       </div>
                     ),
-                    className: 'hover:!bg-[#E8F3FF]',
+                    className: 'hover:!bg-[var(--color-primary-bg)]',
                   },
                   {
                     value: '30天',
                     label: (
-                      <div className='flex justify-start items-center gap-2 w-full py-2 text-[#1D2129] text-base'>
+                      <div className='flex justify-start items-center gap-2 w-full py-2 text-[var(--color-text-primary)] text-base'>
                         <span>{t('profile.day', { target: 30 })}</span>
                         <span>
                           ({dayjs().add(30, 'day').format('YYYY-MM-DD')})
                         </span>
                       </div>
                     ),
-                    className: 'hover:!bg-[#E8F3FF]',
+                    className: 'hover:!bg-[var(--color-primary-bg)]',
                   },
                   {
                     value: '自定义',
                     label: (
-                      <div className='py-2 text-[#1D2129] text-base'>
+                      <div className='py-2 text-[var(--color-text-primary)] text-base'>
                         {t('profile.customize')}
                       </div>
                     ),
-                    className: 'hover:!bg-[#E8F3FF]',
+                    className: 'hover:!bg-[var(--color-primary-bg)]',
                   },
                 ]}
                 listHeight={180}
@@ -238,7 +238,7 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
 
         <Form.Item className='!mb-0 flex justify-end pt-10'>
           <Button
-            className='mr-4 h-12  border border-gray-300 !text-base'
+            className='mr-4 h-12  border border-[var(--color-border)] !text-base'
             onClick={handleCancel}
           >
             {tC('button.cancel')}
@@ -247,7 +247,7 @@ const CreateApiKeyModal: React.FC<CreateApiKeyModalProps> = ({
             type='primary'
             onClick={handleOk}
             loading={loading}
-            className='h-12 bg-blue-500 !text-base'
+            className='h-12 !text-base'
           >
             {tC('button.confirm')}
           </Button>

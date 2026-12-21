@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createServer } from "@corekg/framework";
+import { AppError, createServer, type NamespacePluginGate } from "@corekg/framework";
 import { CurationService } from "../src/application/curation-service.js";
 import type {
   CandidateStore,
@@ -41,7 +41,7 @@ const candidate: ReviewCandidate = {
   status: "proposed",
 };
 
-function setup() {
+function setup(gate?: NamespacePluginGate) {
   const listInputs: Parameters<CandidateStore["list"]>[0][] = [];
   const records: NewPublishRecord[] = [];
   const store: CandidateStore = {
@@ -83,6 +83,7 @@ function setup() {
     },
     authenticator,
     authorizer,
+    ...(gate === undefined ? {} : { gate }),
   });
   return { app, listInputs, records };
 }
@@ -199,3 +200,49 @@ describe("curation review routes", () => {
     await app.close();
   });
  });
+
+const disabledGate: NamespacePluginGate = {
+  isEnabled: async () => false,
+  isAnyEnabled: async () => false,
+  requireEnabled: async (_ns, key) => {
+    throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+  },
+};
+
+describe("curation semantic.graph gating", () => {
+  it("blocks review, publish and deprecate writes and keeps reviews readable", async () => {
+    const { app, records } = setup(disabledGate);
+    const approve = await app.inject({
+      method: "POST",
+      url: "/v3/reviews/cand1/approve",
+      payload: { reason: "ok" },
+    });
+    expect(approve.statusCode).toBe(409);
+    expect(approve.json()).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:semantic.graph",
+    });
+    const reject = await app.inject({
+      method: "POST",
+      url: "/v3/reviews/cand1/reject",
+      payload: { reason: "no" },
+    });
+    expect(reject.statusCode).toBe(409);
+    const publish = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/publish",
+      payload: { candidate_ids: ["cand1"] },
+    });
+    expect(publish.statusCode).toBe(409);
+    const deprecate = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/deprecate",
+      payload: { target_type: "relation", target_public_id: "rel10" },
+    });
+    expect(deprecate.statusCode).toBe(409);
+    const read = await app.inject({ method: "GET", url: "/v3/graphs/g1/reviews" });
+    expect(read.statusCode).toBe(200);
+    expect(records).toEqual([]);
+    await app.close();
+  });
+});

@@ -1,4 +1,9 @@
-import type { Db, ModuleDefinition } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  type Db,
+  type ModuleDefinition,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import { createExtractionEnqueuer } from "./application/extraction-enqueuer.js";
 import type { ExtractionRunnerDeps } from "./application/extraction-runner.js";
 import { ExtractionRunner } from "./application/extraction-runner.js";
@@ -15,6 +20,8 @@ export interface ExtractionModuleDeps {
   directory: (db: Db) => GraphDirectory;
   authenticator: (db: Db) => ExtractionAuthenticator;
   authorizer: (db: Db) => ExtractionAuthorizer;
+  /** Capability gate for extraction triggers; defaults to allow-all. */
+  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
 }
 
 export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefinition {
@@ -27,6 +34,12 @@ export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefini
       }
       const db = context.db;
       const directory = deps.directory(db);
+      const gate =
+        deps.gate === undefined
+          ? allowAllPluginGate
+          : typeof deps.gate === "function"
+            ? deps.gate(db)
+            : deps.gate;
       const service = new ExtractionService(
         new PostgresExtractionRepository(db),
         directory,
@@ -37,6 +50,7 @@ export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefini
         directory,
         authenticator: deps.authenticator(db),
         authorizer: deps.authorizer(db),
+        gate,
       });
     },
   };

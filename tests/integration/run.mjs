@@ -14,10 +14,27 @@ const SUITES = {
   edge: "tests/edge.test.mjs",
   pipeline: "tests/pipeline.test.mjs",
   effect: "tests/effect.test.mjs",
+  storage: "tests/storage.test.mjs",
+  memory: "tests/memory.test.mjs",
+  query: "tests/query.test.mjs",
+  "plugin-runtime": "tests/plugin-runtime.test.mjs",
+  "smart-import": "tests/smart-import.test.mjs",
   interaction: "tests/interaction.test.mjs",
   ui: "tests/ui.test.mjs",
 };
-const ORDER = ["smoke", "edge", "pipeline", "effect", "interaction", "ui"];
+const ORDER = [
+  "smoke",
+  "edge",
+  "storage",
+  "memory",
+  "query",
+  "plugin-runtime",
+  "smart-import",
+  "pipeline",
+  "effect",
+  "interaction",
+  "ui",
+];
 
 function parseArgs(argv) {
   const options = { check: false, keep: false, all: false, only: null, help: false };
@@ -193,6 +210,7 @@ async function main() {
     T_MODEL_PROVIDER_HOST_ALLOWLIST: hostAllowlist(config),
     T_MINERU_ENDPOINT: config.mineru.endpoint,
     T_MINERU_PARSER_VERSION: config.mineru.parserVersion,
+    T_PLUGIN_CALLBACK_SECRET: randomBytes(24).toString("base64url"),
   };
 
   writeFileSync(

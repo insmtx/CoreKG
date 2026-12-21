@@ -13,6 +13,7 @@ import {
   Tag,
   Typography,
 } from 'antd'
+import { useTranslation } from 'react-i18next'
 import {
   createNode,
   createRelation,
@@ -27,10 +28,13 @@ import {
   type GraphSubgraph,
   type GraphTag,
 } from '@/api/v3/domains/graph'
+import { statusLabel } from '../../status'
 import { GraphCanvas } from './GraphCanvas'
 
-export function NodeExplorer(props: { graphId: string }) {
+export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
   const { graphId } = props
+  const readOnly = props.readOnly === true
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [nodes, setNodes] = useState<GraphNode[]>([])
   const [tags, setTags] = useState<GraphTag[]>([])
@@ -55,11 +59,13 @@ export function NodeExplorer(props: { graphId: string }) {
       setTags(tagPage.items)
       setEdges(edgePage.items)
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '加载节点失败')
+      message.error(
+        error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.loadGraphFailed'),
+      )
     } finally {
       setLoading(false)
     }
-  }, [graphId, message, q, tagId])
+  }, [graphId, message, q, t, tagId])
 
   useEffect(() => {
     void load()
@@ -71,10 +77,14 @@ export function NodeExplorer(props: { graphId: string }) {
       try {
         setDetail(await getNode(graphId, node.public_id))
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '加载节点详情失败')
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t('v3.namespace.pages.graph.common.loadNodeDetailFailed'),
+        )
       }
     },
-    [graphId, message],
+    [graphId, message, t],
   )
 
   const expand = async () => {
@@ -84,7 +94,11 @@ export function NodeExplorer(props: { graphId: string }) {
         await neighbors(graphId, detail.public_id, { depth: 1, direction: 'both', limit: 100 }),
       )
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '展开邻居失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.common.expandNeighborsFailed'),
+      )
     }
   }
 
@@ -95,24 +109,32 @@ export function NodeExplorer(props: { graphId: string }) {
     <div className="flex flex-col gap-3">
       <Space wrap>
         <Input.Search
-          placeholder="搜索节点名称"
+          placeholder={t('v3.namespace.pages.graph.nodeExplorer.searchPlaceholder')}
           allowClear
           style={{ width: 240 }}
           onSearch={setQ}
         />
         <Select
           allowClear
-          placeholder="按类型筛选"
+          placeholder={t('v3.namespace.pages.graph.nodeExplorer.filterByType')}
           style={{ width: 180 }}
           value={tagId}
           onChange={setTagId}
           options={tags.map((tag) => ({ value: tag.tag_id, label: tag.tag_name }))}
         />
-        <Button onClick={() => setNodeModal(true)}>新建节点</Button>
-        <Button onClick={() => setRelationModal(true)} disabled={nodes.length < 2}>
-          新建关系
+        {!readOnly && (
+          <>
+            <Button onClick={() => setNodeModal(true)}>
+              {t('v3.namespace.pages.graph.common.createNode')}
+            </Button>
+            <Button onClick={() => setRelationModal(true)} disabled={nodes.length < 2}>
+              {t('v3.namespace.pages.graph.common.createRelation')}
+            </Button>
+          </>
+        )}
+        <Button onClick={() => void load()}>
+          {t('v3.namespace.pages.graph.common.refresh')}
         </Button>
-        <Button onClick={() => void load()}>刷新</Button>
       </Space>
 
       <Table
@@ -122,17 +144,17 @@ export function NodeExplorer(props: { graphId: string }) {
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         onRow={(row) => ({ onClick: () => void openNode(row) })}
         columns={[
-          { title: '名称', dataIndex: 'name' },
-          { title: '类型', dataIndex: 'class' },
+          { title: t('v3.namespace.pages.graph.common.name'), dataIndex: 'name' },
+          { title: t('v3.namespace.pages.graph.common.type'), dataIndex: 'class' },
           {
-            title: '状态',
+            title: t('v3.namespace.pages.graph.common.status'),
             dataIndex: 'status',
             render: (value: string) => (
-              <Tag color={value === 'published' ? 'green' : 'gold'}>{value}</Tag>
+              <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
             ),
           },
           {
-            title: '属性',
+            title: t('v3.namespace.pages.graph.common.properties'),
             render: (_, row) => {
               const entries = Object.entries(row.properties ?? {})
               return entries.length === 0
@@ -145,40 +167,53 @@ export function NodeExplorer(props: { graphId: string }) {
             },
           },
         ]}
-        locale={{ emptyText: <Empty description="还没有节点，可以新建或先做抽取" /> }}
+        locale={{
+          emptyText: <Empty description={t('v3.namespace.pages.graph.nodeExplorer.empty')} />,
+        }}
       />
 
       <Drawer
         width={620}
         open={detail !== null}
         onClose={() => setDetail(null)}
-        title={detail === null ? '' : `${detail.name}（${detail.class}）`}
+        title={
+          detail === null
+            ? ''
+            : t('v3.namespace.pages.graph.common.nodeOption', {
+                name: detail.name,
+                class: detail.class,
+              })
+        }
         extra={
           <Button onClick={() => void expand()} disabled={detail === null}>
-            展开邻居
+            {t('v3.namespace.pages.graph.nodeExplorer.expandNeighbors')}
           </Button>
         }
       >
         {detail !== null && (
           <div className="flex flex-col gap-4">
             <Space>
-              <Tag color={detail.status === 'published' ? 'green' : 'gold'}>{detail.status}</Tag>
-              <span className="text-xs text-gray-400">版本 {detail.version}</span>
+              <Tag color={detail.status === 'published' ? 'green' : 'gold'}>{statusLabel(detail.status)}</Tag>
+              <span className="text-small text-[var(--color-text-tertiary)]">
+                {t('v3.namespace.pages.graph.nodeExplorer.version', { version: detail.version })}
+              </span>
             </Space>
             <div>
-              <Typography.Text strong>属性</Typography.Text>
-              <pre className="mt-1 bg-gray-50 p-2 text-xs">
+              <Typography.Text strong>{t('v3.namespace.pages.graph.common.properties')}</Typography.Text>
+              <pre className="mt-1 rounded bg-[var(--color-bg-page)] p-2 text-small">
                 {JSON.stringify(detail.properties, null, 2)}
               </pre>
             </div>
             <div>
-              <Typography.Text strong>发出的关系</Typography.Text>
+              <Typography.Text strong>{t('v3.namespace.pages.graph.nodeExplorer.outgoing')}</Typography.Text>
               {detail.outgoing.length === 0 ? (
-                <p className="text-sm text-gray-400">无</p>
+                <p className="text-body text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.nodeExplorer.none')}
+                </p>
               ) : (
                 <ul className="mt-1">
                   {detail.outgoing.map((relation) => (
-                    <li key={relation.public_id} className="text-sm">
+                    <li key={relation.public_id} className="text-body">
                       {relation.type} → {nameOf(relation.object)}
                     </li>
                   ))}
@@ -186,13 +221,15 @@ export function NodeExplorer(props: { graphId: string }) {
               )}
             </div>
             <div>
-              <Typography.Text strong>收到的关系</Typography.Text>
+              <Typography.Text strong>{t('v3.namespace.pages.graph.nodeExplorer.incoming')}</Typography.Text>
               {detail.incoming.length === 0 ? (
-                <p className="text-sm text-gray-400">无</p>
+                <p className="text-body text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.nodeExplorer.none')}
+                </p>
               ) : (
                 <ul className="mt-1">
                   {detail.incoming.map((relation) => (
-                    <li key={relation.public_id} className="text-sm">
+                    <li key={relation.public_id} className="text-body">
                       {nameOf(relation.subject)} → {relation.type}
                     </li>
                   ))}
@@ -200,16 +237,20 @@ export function NodeExplorer(props: { graphId: string }) {
               )}
             </div>
             <div>
-              <Typography.Text strong>证据</Typography.Text>
+              <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.evidence')}</Typography.Text>
               {detail.evidence.length === 0 ? (
-                <p className="text-sm text-gray-400">无</p>
+                <p className="text-body text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.nodeExplorer.none')}
+                </p>
               ) : (
                 <ul className="mt-1 flex flex-col gap-2">
                   {detail.evidence.map((item) => (
-                    <li key={item.public_id} className="bg-gray-50 p-2 text-xs">
+                    <li key={item.public_id} className="rounded bg-[var(--color-bg-page)] p-2 text-small">
                       {item.content}
                       {item.page === null ? null : (
-                        <span className="ml-2 text-gray-400">第 {item.page} 页</span>
+                        <span className="ml-2 text-[var(--color-text-tertiary)]">
+                          {t('v3.namespace.pages.graph.common.pageNumber', { page: item.page })}
+                        </span>
                       )}
                     </li>
                   ))}
@@ -218,7 +259,7 @@ export function NodeExplorer(props: { graphId: string }) {
             </div>
             {subgraph !== null && (
               <div>
-                <Typography.Text strong>邻居视图</Typography.Text>
+                <Typography.Text strong>{t('v3.namespace.pages.graph.nodeExplorer.neighborView')}</Typography.Text>
                 <GraphCanvas
                   nodes={subgraph.nodes}
                   edges={subgraph.edges}
@@ -230,21 +271,25 @@ export function NodeExplorer(props: { graphId: string }) {
         )}
       </Drawer>
 
-      <NodeModal
-        graphId={graphId}
-        tags={tags}
-        open={nodeModal}
-        onClose={() => setNodeModal(false)}
-        onSaved={load}
-      />
-      <RelationModal
-        graphId={graphId}
-        nodes={nodes}
-        edges={edges}
-        open={relationModal}
-        onClose={() => setRelationModal(false)}
-        onSaved={load}
-      />
+      {!readOnly && (
+        <>
+          <NodeModal
+            graphId={graphId}
+            tags={tags}
+            open={nodeModal}
+            onClose={() => setNodeModal(false)}
+            onSaved={load}
+          />
+          <RelationModal
+            graphId={graphId}
+            nodes={nodes}
+            edges={edges}
+            open={relationModal}
+            onClose={() => setRelationModal(false)}
+            onSaved={load}
+          />
+        </>
+      )}
     </div>
   )
 }
@@ -256,12 +301,13 @@ function NodeModal(props: {
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [form] = Form.useForm<{ tag_id: number; name: string; properties?: string }>()
 
   return (
     <Modal
-      title="新建节点"
+      title={t('v3.namespace.pages.graph.nodeExplorer.nodeModalTitle')}
       open={props.open}
       onCancel={props.onClose}
       destroyOnHidden
@@ -273,30 +319,59 @@ function NodeModal(props: {
             name: values.name,
             properties: parseProperties(values.properties),
           })
-          message.success('节点已创建')
+          message.success(t('v3.namespace.pages.graph.common.nodeCreated'))
           form.resetFields()
           props.onClose()
           await props.onSaved()
         } catch (error) {
-          message.error(error instanceof Error ? error.message : '创建失败')
+          message.error(
+            error instanceof Error
+              ? error.message
+              : t('v3.namespace.pages.graph.common.createFailed'),
+          )
         }
       }}
     >
       <Form form={form} layout="vertical" className="mt-4">
-        <Form.Item name="tag_id" label="类型" rules={[{ required: true, message: '请选择类型' }]}>
+        <Form.Item
+          name="tag_id"
+          label={t('v3.namespace.pages.graph.common.type')}
+          rules={[
+            {
+              required: true,
+              message: t('v3.namespace.pages.graph.nodeExplorer.selectTypeRequired'),
+            },
+          ]}
+        >
           <Select
             options={props.tags.map((tag) => ({ value: tag.tag_id, label: tag.tag_name }))}
           />
         </Form.Item>
-        <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
+        <Form.Item
+          name="name"
+          label={t('v3.namespace.pages.graph.common.name')}
+          rules={[
+            { required: true, message: t('v3.namespace.pages.graph.nodeExplorer.nameRequired') },
+          ]}
+        >
           <Input maxLength={200} />
         </Form.Item>
         <Form.Item
           name="properties"
-          label="属性（JSON 对象，可空）"
-          rules={[{ validator: jsonValidator }]}
+          label={t('v3.namespace.pages.graph.nodeExplorer.propertiesOptional')}
+          rules={[
+            {
+              validator: jsonValidator(
+                t('v3.namespace.pages.graph.common.jsonObjectRequired'),
+                t('v3.namespace.pages.graph.common.jsonInvalid'),
+              ),
+            },
+          ]}
         >
-          <Input.TextArea rows={4} placeholder='{"region": "华东"}' />
+          <Input.TextArea
+            rows={4}
+            placeholder={t('v3.namespace.pages.graph.nodeExplorer.propertiesPlaceholder')}
+          />
         </Form.Item>
       </Form>
     </Modal>
@@ -311,6 +386,7 @@ function RelationModal(props: {
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [form] = Form.useForm<{
     type_id: number
@@ -321,12 +397,15 @@ function RelationModal(props: {
 
   const nodeOptions = props.nodes.map((node) => ({
     value: node.public_id,
-    label: `${node.name}（${node.class}）`,
+    label: t('v3.namespace.pages.graph.common.nodeOption', {
+      name: node.name,
+      class: node.class,
+    }),
   }))
 
   return (
     <Modal
-      title="新建关系"
+      title={t('v3.namespace.pages.graph.nodeExplorer.relationModalTitle')}
       open={props.open}
       onCancel={props.onClose}
       destroyOnHidden
@@ -339,33 +418,61 @@ function RelationModal(props: {
             object: values.object,
             properties: parseProperties(values.properties),
           })
-          message.success('关系已创建')
+          message.success(t('v3.namespace.pages.graph.common.relationCreated'))
           form.resetFields()
           props.onClose()
           await props.onSaved()
         } catch (error) {
-          message.error(error instanceof Error ? error.message : '创建失败')
+          message.error(
+            error instanceof Error
+              ? error.message
+              : t('v3.namespace.pages.graph.common.createFailed'),
+          )
         }
       }}
     >
       <Form form={form} layout="vertical" className="mt-4">
         <Form.Item
           name="type_id"
-          label="关系类型"
-          rules={[{ required: true, message: '请选择关系类型' }]}
+          label={t('v3.namespace.pages.graph.common.relationType')}
+          rules={[
+            {
+              required: true,
+              message: t('v3.namespace.pages.graph.nodeExplorer.relationTypeRequired'),
+            },
+          ]}
         >
           <Select options={props.edges.map((edge) => ({ value: edge.edge_id, label: edge.name }))} />
         </Form.Item>
-        <Form.Item name="subject" label="起点" rules={[{ required: true, message: '请选择起点' }]}>
+        <Form.Item
+          name="subject"
+          label={t('v3.namespace.pages.graph.common.source')}
+          rules={[
+            { required: true, message: t('v3.namespace.pages.graph.nodeExplorer.sourceRequired') },
+          ]}
+        >
           <Select showSearch optionFilterProp="label" options={nodeOptions} />
         </Form.Item>
-        <Form.Item name="object" label="终点" rules={[{ required: true, message: '请选择终点' }]}>
+        <Form.Item
+          name="object"
+          label={t('v3.namespace.pages.graph.common.target')}
+          rules={[
+            { required: true, message: t('v3.namespace.pages.graph.nodeExplorer.targetRequired') },
+          ]}
+        >
           <Select showSearch optionFilterProp="label" options={nodeOptions} />
         </Form.Item>
         <Form.Item
           name="properties"
-          label="属性（JSON 对象，可空）"
-          rules={[{ validator: jsonValidator }]}
+          label={t('v3.namespace.pages.graph.nodeExplorer.propertiesOptional')}
+          rules={[
+            {
+              validator: jsonValidator(
+                t('v3.namespace.pages.graph.common.jsonObjectRequired'),
+                t('v3.namespace.pages.graph.common.jsonInvalid'),
+              ),
+            },
+          ]}
         >
           <Input.TextArea rows={3} />
         </Form.Item>
@@ -379,15 +486,17 @@ function parseProperties(raw: string | undefined): Record<string, unknown> {
   return JSON.parse(raw) as Record<string, unknown>
 }
 
-function jsonValidator(_: unknown, value: string | undefined) {
-  if (value === undefined || value.trim() === '') return Promise.resolve()
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      return Promise.reject(new Error('请输入 JSON 对象'))
+function jsonValidator(objectMessage: string, invalidMessage: string) {
+  return (_: unknown, value: string | undefined) => {
+    if (value === undefined || value.trim() === '') return Promise.resolve()
+    try {
+      const parsed: unknown = JSON.parse(value)
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return Promise.reject(new Error(objectMessage))
+      }
+      return Promise.resolve()
+    } catch {
+      return Promise.reject(new Error(invalidMessage))
     }
-    return Promise.resolve()
-  } catch {
-    return Promise.reject(new Error('JSON 格式不正确'))
   }
 }

@@ -1,0 +1,39 @@
+{
+  "name": "@corekg/query",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@corekg/catalog": "workspace:*",
+    "@corekg/contracts": "workspace:*",
+    "@corekg/framework": "workspace:*",
+    "@corekg/memory": "workspace:*",
+    "@corekg/permission": "workspace:*",
+    "@corekg/plugin": "workspace:*",
+    "@corekg/retrieval": "workspace:*",
+    "@corekg/source": "workspace:*",
+    "@corekg/storage": "workspace:*",
+    "fastify": "^5.12.8",
+    "kysely": "^0.29.9"
+  },
+  "devDependencies": {
+    "@corekg/integrations": "workspace:*",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

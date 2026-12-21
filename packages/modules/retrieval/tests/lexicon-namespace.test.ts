@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import multipart from "@fastify/multipart";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,13 +8,18 @@ import {
   createDb,
   createServer,
   destroyDb,
+  readImportText,
   runMigrations,
   type Db,
 } from "@corekg/framework";
+import { LexiconImportService } from "../src/application/lexicon-import-service.js";
 import { LexiconService } from "../src/application/lexicon-service.js";
 import { PostgresLexiconRepository } from "../src/infrastructure/postgres-lexicon.repository.js";
 import { registerLexiconRoutes } from "../src/interfaces/lexicon.routes.js";
 import type { RetrievalPrincipal } from "../src/interfaces/retrieval.routes.js";
+
+const readLexiconImportText = (fileName: string, body: Buffer): Promise<string> =>
+  readImportText(fileName, body, { errorPrefix: "lexicon_import" });
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `lexicon_ns_${randomBytes(4).toString("hex")}`;
@@ -128,8 +134,13 @@ describe.skipIf(!url)("lexicon namespace isolation", () => {
       env: "test",
       logLevel: "silent",
     });
+    app.register(multipart);
     registerLexiconRoutes(app, {
       service,
+      importer: {
+        preview: async () => ({ items: [], total: 0 }),
+      } as unknown as LexiconImportService,
+      readFile: readLexiconImportText,
       authenticator: {
         authenticate: async (request) => {
           if (!principals.has(request.headers.authorization ?? "")) {
@@ -194,6 +205,20 @@ describe.skipIf(!url)("lexicon namespace isolation", () => {
         namespace_id: nsAPublicId,
       });
       expect(denied.status).toBe(403);
+
+      const deniedPreview = await request(
+        "viewer",
+        "POST",
+        "/v3/lexicon/synonyms/import/preview",
+        { text: "知识库 文档库", namespace_id: nsAPublicId },
+      );
+      expect(deniedPreview.status).toBe(403);
+
+      const deniedBulk = await request("viewer", "POST", "/v3/lexicon/synonyms/bulk", {
+        items: [{ word: "车辆" }],
+        namespace_id: nsAPublicId,
+      });
+      expect(deniedBulk.status).toBe(403);
 
       const listed = await request(
         "viewer",

@@ -1,12 +1,19 @@
 import multipart from "@fastify/multipart";
 import {
+  AppError,
   PostgresOutboxWriter,
+  allowAllPluginGate,
+  readImportText,
   type Db,
+  type ImportModelGateway,
   type ModuleDefinition,
+  type NamespacePluginGate,
   type ObjectStoragePort,
 } from "@corekg/framework";
 import { DocumentService } from "./application/document-service.js";
+import { QaPairImportService } from "./application/qa-pair-import-service.js";
 import { QaPairService } from "./application/qa-pair-service.js";
+import { TagImportService } from "./application/tag-import-service.js";
 import { TagService } from "./application/tag-service.js";
 import { UploadService } from "./application/upload-service.js";
 import type { ParseEnqueuer, PipelineStarter } from "./application/ports.js";
@@ -50,6 +57,10 @@ export interface DocumentModuleDeps {
   /** Document ACL admin and member lookup; both must be injected for the ACL routes. */
   acl?: ResourceAclAdminLike | ((db: Db) => ResourceAclAdminLike);
   members?: MemberDirectoryLike | ((db: Db) => MemberDirectoryLike);
+  /** Namespace plugin gate for content/tag/qa write paths; defaults to allow-all. */
+  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
+  /** Model gateway for tag smart import; unresolved calls fail with model_not_configured. */
+  gateway?: ImportModelGateway | ((db: Db) => ImportModelGateway);
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: DocumentService) => void;
   env?: NodeJS.ProcessEnv;
@@ -73,6 +84,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         Number.isSafeInteger(maxBytes) && maxBytes > 0 ? maxBytes : DEFAULT_UPLOAD_MAX_BYTES;
       app.register(multipart, { limits: { fileSize, files: 1, fields: 10 } });
 
+      const gate = deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db);
       const service = new DocumentService({
         db: context.db,
         repository: new PostgresDocumentRepository(context.db),
@@ -86,13 +98,39 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
           ? {}
           : { pipelineStarter: resolve(deps.pipelineStarter, context.db) }),
         excel: new PostgresExcelRepository(context.db),
+        gate,
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
       const authorizer = resolve(deps.authorizer, context.db);
-      const tags = new TagService(context.db, new PostgresTagRepository(context.db));
+      const db = context.db;
+      const tags = new TagService(db, new PostgresTagRepository(db));
+      const gatewayDep = deps.gateway;
+      const gateway: ImportModelGateway =
+        gatewayDep === undefined
+          ? {
+              chat: async () => {
+                throw new AppError("model_not_configured", 503, "model_not_configured", {
+                  scene: "qa",
+                });
+              },
+            }
+          : {
+              chat: (input) => resolve(gatewayDep, db).chat(input),
+            };
+      const tagImporter = new TagImportService({ tags, gateway });
       registerDocumentRoutes(app, { service, authenticator, spaces, authorizer, tags });
-      registerTagRoutes(app, { service: tags, documents: service, authenticator, authorizer, spaces });
+      registerTagRoutes(app, {
+        service: tags,
+        documents: service,
+        importer: tagImporter,
+        readFile: (fileName, body) =>
+          readImportText(fileName, body, { errorPrefix: "tag_import" }),
+        authenticator,
+        authorizer,
+        spaces,
+        gate,
+      });
       if (deps.passages !== undefined) {
         registerPassagesRoutes(app, {
           service,
@@ -109,14 +147,19 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         spaces,
         authorizer,
       });
+      const qaPairs = new QaPairService({
+        db: context.db,
+        repository: new PostgresQaPairRepository(context.db),
+      });
       registerQaPairRoutes(app, {
-        service: new QaPairService({
-          db: context.db,
-          repository: new PostgresQaPairRepository(context.db),
-        }),
+        service: qaPairs,
+        importer: new QaPairImportService({ qa: qaPairs, gateway }),
+        readFile: (fileName, body) =>
+          readImportText(fileName, body, { errorPrefix: "qa_import" }),
         authenticator,
         spaces,
         authorizer,
+        gate,
       });
       registerUploadRoutes(app, {
         service: new UploadService({

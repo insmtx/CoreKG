@@ -1,9 +1,17 @@
 import type { AclAction, ResourceType } from "@corekg/shared";
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  workflowProfileCreateSchema,
+  workflowProfileVersionSchema,
+} from "@corekg/contracts";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { ProfileService } from "../application/profile-service.js";
 import type { ContentKind, ProcessingProfile, StageSpec } from "../domain/profile.js";
-import type { PluginKind } from "@corekg/framework";
 
 export interface ProfilePrincipal {
   kind: "user" | "api_key";
@@ -38,57 +46,16 @@ export interface ProfileRouteDeps {
   authenticator: ProfileAuthenticator;
   spaces: ProfileSpaceDirectoryLike;
   authorizer: ProfileAuthorizerLike;
+  gate?: NamespacePluginGate;
 }
 
 const invalid = (message = "invalid_request"): AppError =>
   new AppError("invalid_argument", 400, message);
 
-const KINDS: ReadonlySet<string> = new Set([
-  "source",
-  "parser",
-  "transform",
-  "index",
-  "publisher",
-]);
-
 function objectOf(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
-}
-
-function stringField(body: Record<string, unknown>, key: string): string | undefined {
-  const value = body[key];
-  return typeof value === "string" && value !== "" ? value : undefined;
-}
-
-function contentKindOf(raw: unknown): ContentKind {
-  if (raw === undefined || raw === "") {
-    return "text";
-  }
-  if (raw === "text" || raw === "excel") {
-    return raw;
-  }
-  throw invalid("invalid_content_kind");
-}
-
-function stagesOf(raw: unknown): StageSpec[] {
-  if (!Array.isArray(raw)) {
-    throw invalid("stages_required");
-  }
-  return raw.map((item) => {
-    const stage = objectOf(item);
-    const kind = stringField(stage, "kind");
-    const plugin = stringField(stage, "plugin");
-    if (kind === undefined || !KINDS.has(kind) || plugin === undefined) {
-      throw invalid("invalid_stage");
-    }
-    const config = stage.config === undefined ? {} : stage.config;
-    if (typeof config !== "object" || config === null || Array.isArray(config)) {
-      throw invalid("invalid_stage_config");
-    }
-    return { kind: kind as PluginKind, plugin, config: config as Record<string, unknown> };
-  });
 }
 
 function profileDto(profile: ProcessingProfile) {
@@ -97,7 +64,11 @@ function profileDto(profile: ProcessingProfile) {
     name: profile.name,
     version: profile.version,
     content_kind: profile.contentKind,
-    stages: profile.stages,
+    stages: profile.stages.map((stage) => ({
+      kind: stage.kind,
+      plugin: stage.plugin,
+      config: stage.config,
+    })),
     corpus_governance: profile.corpusGovernance ?? {},
     is_default: profile.isDefault,
     status: profile.status ?? "active",
@@ -106,6 +77,10 @@ function profileDto(profile: ProcessingProfile) {
 
 export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
+  const gate = deps.gate ?? allowAllPluginGate;
+
+  const requireWorkflowEnabled = (namespaceId: number): Promise<void> =>
+    gate.requireEnabled(namespaceId, "processing.workflow");
 
   const namespaceIdOf = async (request: FastifyRequest, raw: unknown): Promise<number> => {
     const publicId = typeof raw === "string" && raw !== "" ? raw : undefined;
@@ -165,24 +140,21 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
   });
 
   app.post("/v3/processing-profiles", { preHandler: authenticate }, async (request, reply) => {
-    const principal = principalOf(request);
-    const body = objectOf(request.body);
-    const namespaceId = await namespaceIdOf(request, namespaceField(body));
-    await authorize(request, "write", namespaceId);
-    const name = stringField(body, "name");
-    if (name === undefined) {
-      throw invalid("name_required");
+    const parsed = workflowProfileCreateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalid();
     }
+    const principal = principalOf(request);
+    const namespaceId = await namespaceIdOf(request, parsed.data.namespace_id);
+    await authorize(request, "write", namespaceId);
+    await requireWorkflowEnabled(namespaceId);
     const profile = await deps.service.create({
       orgId: principal.orgId,
       namespaceId,
       actorId: principal.userId,
-      name,
-      contentKind: contentKindOf(body.content_kind),
-      stages: stagesOf(body.stages),
-      ...(body.corpus_governance === undefined
-        ? {}
-        : { corpusGovernance: body.corpus_governance }),
+      name: parsed.data.name,
+      contentKind: (parsed.data.content_kind ?? "text") as ContentKind,
+      stages: parsed.data.stages as StageSpec[],
     });
     return reply.status(201).send(await withNamespace(request, profile));
   });
@@ -199,19 +171,23 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
   app.put("/v3/processing-profiles/:id", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
-    const body = objectOf(request.body);
-    const query = objectOf(request.query);
-    const namespaceId = await namespaceIdOf(request, namespaceField(body) ?? namespaceField(query));
+    const merged = { ...objectOf(request.query), ...objectOf(request.body) };
+    const parsed = workflowProfileVersionSchema.safeParse(merged);
+    if (!parsed.success) {
+      throw invalid();
+    }
+    const namespaceId = await namespaceIdOf(request, parsed.data.namespace_id);
     await authorize(request, "write", namespaceId);
+    await requireWorkflowEnabled(namespaceId);
     const profile = await deps.service.createVersion({
       orgId: principal.orgId,
       namespaceId,
       actorId: principal.userId,
       publicId: id,
-      stages: stagesOf(body.stages),
-      ...(body.corpus_governance === undefined
+      stages: parsed.data.stages as StageSpec[],
+      ...(parsed.data.corpus_governance === undefined
         ? {}
-        : { corpusGovernance: body.corpus_governance }),
+        : { corpusGovernance: parsed.data.corpus_governance }),
     });
     return withNamespace(request, profile);
   });
@@ -226,6 +202,7 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
       const query = objectOf(request.query);
       const namespaceId = await namespaceIdOf(request, namespaceField(body) ?? namespaceField(query));
       await authorize(request, "write", namespaceId);
+      await requireWorkflowEnabled(namespaceId);
       const profile = await deps.service.activate({
         orgId: principal.orgId,
         namespaceId,

@@ -114,9 +114,13 @@ describe("connector registry", () => {
     expect([...connectors.keys()].sort()).toEqual([
       "api",
       "business_record",
+      "confluence",
       "database",
       "file",
+      "gmail",
+      "google_drive",
       "manual",
+      "slack",
       "web",
     ]);
     await expect(

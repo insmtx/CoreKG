@@ -73,6 +73,7 @@ services:
       PARSE_LEASE_MS: "1800000"
       INTERNAL_API_BASE_URL: http://corekg:8080
       PIPELINE_ENABLED: "true"
+      PLUGIN_CALLBACK_SECRET: ${T_PLUGIN_CALLBACK_SECRET}
     volumes:
       - app_storage:/data/storage
     healthcheck:
@@ -126,7 +127,7 @@ services:
     environment:
       <<: [*db-env, *storage-env, *model-env]
       MIGRATIONS_DIR: /app/database/migrations
-      JOB_QUEUES: parse_excel,source_sync,index,extract
+      JOB_QUEUES: parse_excel,parse_document,source_sync,index,extract,memory,maintenance
       JOB_CONCURRENCY: "2"
       PIPELINE_ENABLED: "true"
     volumes:

@@ -72,21 +72,56 @@ export type { OutboxPublisherOptions, OutboxWriter } from "./event-bus/outbox-pu
 
 export { InMemoryPluginRegistry, createPluginRegistry } from "./plugins/registry.js";
 export type { PluginRegistry, RegisteredPlugin } from "./plugins/registry.js";
+export { createPluginCatalog } from "./plugins/catalog.js";
+export type { PluginCatalog } from "./plugins/catalog.js";
+export { validatePluginManifest } from "./plugins/validate.js";
+export { allowAllPluginGate } from "./plugins/gate.js";
+export type { NamespacePluginGate } from "./plugins/gate.js";
 export { InProcessPluginHost } from "./plugins/host.js";
 export type { PluginHost } from "./plugins/host.js";
 export type {
+  ParserExecution,
+  ParserPluginRouting,
   PluginHandler,
   PluginKind,
   PluginManifest,
+  PluginUiEntry,
   StepRequest,
 } from "./plugins/types.js";
+
+export {
+  SOURCE_REF_PATTERN,
+  configSecretError,
+  isAllowedSourceRef,
+} from "./config/secret-ref.js";
 
 export type {
   ObjectStoragePort,
   PutObjectInput,
   PutObjectResult,
 } from "./storage/object-storage.js";
+export type {
+  ByteRange,
+  ObjectStream,
+  PutStreamInput,
+  StreamingObjectStoragePort,
+} from "./storage/streaming-object-storage.js";
 
-export { writeAuditLog } from "./audit/audit-log.js";
+export { writeAuditLog, redactAuditValue, isSensitiveAuditKey } from "./audit/audit-log.js";
 export type { AuditEntry } from "./audit/audit-log.js";
 export { assertPublicHttpUrl, isHttpUrl, isPrivateHost } from "./net/url-safety.js";
+
+export {
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_MAX_ITEMS,
+  IMPORT_MAX_TEXT_CHARS,
+} from "./import/limits.js";
+export type { ImportModelGateway } from "./import/gateway.js";
+export { readImportText } from "./import/file-reader.js";
+export type { ReadImportTextOptions } from "./import/file-reader.js";
+export { readImportMultipart } from "./import/multipart.js";
+export type {
+  ImportMultipartResult,
+  ReadImportMultipartOptions,
+} from "./import/multipart.js";
+export { parseImportArray, stripCodeFence } from "./import/extract.js";

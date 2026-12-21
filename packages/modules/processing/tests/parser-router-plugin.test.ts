@@ -63,10 +63,19 @@ const stepOf = (config: unknown): StepRequest => ({
 
 describe("parser-router plugin", () => {
   it("declares a validating manifest", () => {
-    expect(parserRouterManifest.kind).toBe("parser");
+    expect(parserRouterManifest.key).toBe("parser-router");
+    expect(parserRouterManifest.kinds).toEqual(["parser"]);
+    expect(parserRouterManifest.defaultEnabled).toBe(true);
     expect(parserRouterManifest.supports).toEqual(["text", "excel"]);
     expect(parserRouterManifest.configSchema.safeParse({ chain: [] }).success).toBe(false);
+    expect(
+      parserRouterManifest.configSchema.safeParse({ chain: ["mineru"], extra: true }).success,
+    ).toBe(false);
     expect(parserRouterManifest.configSchema.safeParse({ chain: ["mineru"] }).success).toBe(true);
+    for (const name of ["docx", "pptx", "html"]) {
+      expect(parserRouterManifest.configSchema.safeParse({ chain: [name] }).success).toBe(true);
+    }
+    expect(parserRouterManifest.configSchema.safeParse({ chain: ["bogus"] }).success).toBe(false);
   });
 
   it("submits csv through the excel route with pipeline metadata", async () => {
@@ -114,6 +123,54 @@ describe("parser-router plugin", () => {
         pipeline: expect.objectContaining({ runId: "7", stepId: "9", stepNo: 1 }),
       }),
     ]);
+  });
+
+  it("submits docx through the chain and rejects when the parser plugin is disabled", async () => {
+    const calls: unknown[] = [];
+    const handler = createParserRouterHandler({
+      db: fakeDb,
+      outbox: { append: async () => {} },
+      repository: {
+        findVersion: async () =>
+          versionOf(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "report.docx",
+          ),
+        markUnsupported: async () => {},
+      },
+      enqueue: async (input) => {
+        calls.push(input);
+        return { enqueued: true, parser: "docx" };
+      },
+    });
+    await handler.handle(stepOf({ chain: ["docx", "plaintext"] }));
+    expect(calls).toEqual([
+      expect.objectContaining({
+        pipeline: expect.objectContaining({ chain: ["docx", "plaintext"] }),
+      }),
+    ]);
+
+    const events: EventEnvelope[] = [];
+    const disabled = createParserRouterHandler({
+      db: fakeDb,
+      outbox: {
+        append: async (_trx: Trx, event: EventEnvelope) => {
+          events.push(event);
+        },
+      },
+      repository: {
+        findVersion: async () => versionOf("text/html", "page.html"),
+        markUnsupported: async () => {},
+      },
+      gate: {
+        isEnabled: async (_ns, key) => key !== "parser.html",
+        isAnyEnabled: async () => false,
+        requireEnabled: async () => {},
+      },
+      enqueue: async () => ({ enqueued: true, parser: "html" }),
+    });
+    await disabled.handle(stepOf({ chain: ["html"] }));
+    expect(events[0]!.payload).toMatchObject({ error: "plugin_disabled:parser.html" });
   });
 
   it("emits pipeline.step.failed when the chain does not support the mime", async () => {
@@ -184,6 +241,43 @@ describe("parser-router plugin", () => {
       jobType: "document.parse",
       idempotencyKey: "parse:7:1",
       payload: { documentVersionId: 42, parser: "plaintext", runId: "7", stepId: "9", stepNo: 1 },
+    });
+  });
+
+  it("routes docx to the TS parse_document queue", async () => {
+    const submitted: unknown[] = [];
+    const service = new ParseService({
+      db: fakeDb,
+      jobs: {
+        submit: async (input: unknown) => {
+          submitted.push(input);
+          return { created: true, job: {} };
+        },
+      } as never,
+      storage: {} as never,
+      repository: {
+        findVersion: async () =>
+          versionOf(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "report.docx",
+          ),
+        markUnsupported: async () => {},
+      } as unknown as ProcessingRepository,
+      internalBaseUrl: "http://corekg:8080",
+    });
+    const result = await service.enqueue({
+      orgId: 1,
+      namespaceId: 2,
+      versionId: 42,
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      fileName: "report.docx",
+    });
+    expect(result).toEqual({ enqueued: true, parser: "docx" });
+    expect(submitted[0]).toMatchObject({
+      queue: "parse_document",
+      jobType: "document.parse_document",
+      payload: { documentVersionId: 42, parser: "docx" },
     });
   });
 

@@ -158,7 +158,7 @@ const HistoryItem: FC<{
       to={`/project/${project_id}/${session_id}`}
       className={cn(
         styles.item,
-        'rounded text-black',
+        'rounded text-[var(--color-text-primary)]',
         'p-1 pl-2.5 flex items-center',
         {
           [styles.itemActive]: props.active,
@@ -272,13 +272,24 @@ const HistoryItem: FC<{
           }
           destroyTooltipOnHide
         >
-          <Op
-            className={cn(styles.op)}
+          <span
+            role='button'
+            tabIndex={0}
+            aria-label='更多操作'
+            className={cn(styles.op, 'cursor-pointer')}
             onClick={(e) => {
               e.preventDefault()
               e.stopPropagation()
             }}
-          />
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                e.stopPropagation()
+              }
+            }}
+          >
+            <Op />
+          </span>
         </Popover>
       </div>
     </Link>
@@ -291,6 +302,7 @@ const EditingText: FC<{
   onCancel: () => void
 }> = (props) => {
   const { text, onComplete: _onComplete, onCancel } = props
+  const { t } = useTranslation('common')
   const [cache, setCache] = useState(text)
   const { run: onComplete, loading: submitting } = useRequest(
     async () => {
@@ -326,7 +338,18 @@ const EditingText: FC<{
       value={cache}
       onChange={(e) => setCache(e.target.value)}
       suffix={
-        submitting ? <LoadingOutlined /> : <EnterIcon onClick={onComplete} />
+        submitting ? (
+          <LoadingOutlined />
+        ) : (
+          <button
+            type='button'
+            aria-label={t('button.confirm')}
+            onClick={onComplete}
+            className='cursor-pointer border-0 bg-transparent p-0'
+          >
+            <EnterIcon />
+          </button>
+        )
       }
       minLength={1}
       maxLength={50}

@@ -15,6 +15,7 @@ export const DownLoadBtn: FC<DownLoadBtnProps> = (props) => {
   return (
     <Button
       type='text'
+      aria-label='下载文件'
       icon={icon ?? <DownLoadIcon />}
       loading={loading}
       onClick={async () => {
@@ -22,7 +23,7 @@ export const DownLoadBtn: FC<DownLoadBtnProps> = (props) => {
         await downloadForestFile(Number(id), name)
         toggle()
       }}
-      className='!min-w-[32px] !w-8 !h-8 hover:bg-gray-100'
+      className='!min-w-[32px] !w-8 !h-8 hover:bg-[var(--color-primary-bg)]'
     />
   )
 }

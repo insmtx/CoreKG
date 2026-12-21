@@ -116,7 +116,7 @@ export const DataInput: FC<DataInput> = (props) => {
 
 const Prefix = (props: { text: string }) => (
   <div
-    className='absolute left-0 top-0 pointer-events-none text-[#7445e0] text-[16px] font-medium z-10'
+    className='absolute left-0 top-0 pointer-events-none text-[var(--color-primary)] text-[16px] font-medium z-10'
     style={{
       fontFamily: 'var(--font-sans)',
       lineHeight: '24px',

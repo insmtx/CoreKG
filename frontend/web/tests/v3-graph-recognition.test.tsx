@@ -2,7 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { App } from 'antd'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const { importTemplate, listEdges, listTags, recognizeGraphEntityTypes } = vi.hoisted(() => ({
   importTemplate: vi.fn(async () => ({ version: 2 })),
@@ -44,6 +44,7 @@ vi.mock('../src/api/v3/domains/graph', () => ({
 }))
 
 import { GraphEditPage } from '../src/v3/pages/graph/GraphEditPage'
+import { initTestI18n } from './i18n'
 
 function stubMatchMedia() {
   const getComputedStyle = window.getComputedStyle.bind(window)
@@ -59,6 +60,10 @@ function stubMatchMedia() {
     dispatchEvent: () => false,
   }))
 }
+
+beforeAll(async () => {
+  await initTestI18n()
+})
 
 let roots: Array<{ unmount: () => void }> = []
 
@@ -143,7 +148,7 @@ describe('GraphEditPage smart recognition', () => {
     const container = await renderPage()
     await recognize(container)
 
-    expect(recognizeGraphEntityTypes).toHaveBeenCalledWith('Material 材料\nProcess 工艺')
+    expect(recognizeGraphEntityTypes).toHaveBeenCalledWith('Material 材料\nProcess 工艺', 's1')
     const rows = Array.from(document.querySelectorAll('.ant-modal tbody tr'))
     const rowValue = (row: Element) =>
       Array.from(row.querySelectorAll<HTMLInputElement>('input')).find(

@@ -3,7 +3,7 @@
 /* Tab按钮组的滚动条样式 */
 .custom-tab-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-text-primary) 20%, transparent) transparent;
 }
 
 .custom-tab-scroll::-webkit-scrollbar {
@@ -17,7 +17,7 @@
 }
 
 .custom-tab-scroll::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.2);
+  background: color-mix(in srgb, var(--color-text-primary) 20%, transparent);
   border-radius: 2px;
 }
 
@@ -28,7 +28,7 @@
 .custom-preview-scroll,
 body .custom-preview-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.2) transparent !important;
+  scrollbar-color: color-mix(in srgb, var(--color-text-primary) 20%, transparent) transparent !important;
 }
 
 .custom-preview-scroll::-webkit-scrollbar-corner {
@@ -77,12 +77,12 @@ body .custom-preview-scroll {
 }
 
 .custom-markdown *::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.05);
+  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
   border-radius: 4px;
 }
 
 .custom-markdown *::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
+  background: var(--color-border);
   border-radius: 4px;
 }
 
@@ -93,7 +93,7 @@ body .custom-preview-scroll {
 /* Firefox滚动条样式 */
 .custom-markdown * {
   scrollbar-width: thin;
-  scrollbar-color: #d9d9d9 rgba(0, 0, 0, 0.05);
+  scrollbar-color: var(--color-border) color-mix(in srgb, var(--color-text-primary) 5%, transparent);
 }
 
 /* 自定义滚动条样式 */
@@ -108,7 +108,7 @@ body .custom-preview-scroll {
 }
 
 .custom-markdown .markdown-body::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
+  background: var(--color-border);
   border-radius: 4px;
 }
 
@@ -120,7 +120,7 @@ body .custom-preview-scroll {
 .custom-markdown .flex.max-h-\[70vh\].flex-col.overflow-auto,
 .custom-markdown .markdown-body.flex.max-h-\[70vh\].flex-col.overflow-auto {
   scrollbar-width: thin;
-  scrollbar-color: #d9d9d9 transparent;
+  scrollbar-color: var(--color-border) transparent;
   min-width: 0;
   width: 100%;
 }
@@ -144,7 +144,7 @@ body .custom-preview-scroll {
   .flex.max-h-\[70vh\].flex-col.overflow-auto::-webkit-scrollbar-thumb,
 .custom-markdown
   .markdown-body.flex.max-h-\[70vh\].flex-col.overflow-auto::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
+  background: var(--color-border);
   border-radius: 4px;
 }
 
@@ -181,7 +181,7 @@ body .custom-preview-scroll {
 
 .custom-markdown .markdown-body p,
 .custom-markdown .markdown-body li {
-  color: #606266;
+  color: var(--color-text-secondary);
   font-size: 16px;
   font-weight: 400;
   word-wrap: break-word;
@@ -204,7 +204,7 @@ body .custom-preview-scroll {
 .custom-markdown .markdown-body h6,
 .custom-markdown .markdown-body hr {
   border-bottom: none !important;
-  background-color: #ffffff;
+  background-color: var(--color-bg-surface);
 }
 
 .custom-markdown .markdown-body h2,
@@ -266,12 +266,12 @@ body .custom-preview-scroll {
 }
 
 .custom-markdown .markdown-body pre::-webkit-scrollbar-track {
-  background: #f5f5f5;
+  background: var(--color-bg-page);
   border-radius: 3px;
 }
 
 .custom-markdown .markdown-body pre::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
+  background: var(--color-border);
   border-radius: 3px;
 }
 
@@ -296,12 +296,12 @@ body .custom-preview-scroll {
 }
 
 .custom-markdown .markdown-body table::-webkit-scrollbar-track {
-  background: #f5f5f5;
+  background: var(--color-bg-page);
   border-radius: 3px;
 }
 
 .custom-markdown .markdown-body table::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
+  background: var(--color-border);
   border-radius: 3px;
 }
 
@@ -323,7 +323,7 @@ body .custom-preview-scroll {
 }
 
 .intelligent-analysis-tab *::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
+  background: var(--color-border);
   border-radius: 4px;
 }
 
@@ -333,7 +333,7 @@ body .custom-preview-scroll {
 
 .intelligent-analysis-tab * {
   scrollbar-width: thin;
-  scrollbar-color: #d9d9d9 transparent;
+  scrollbar-color: var(--color-border) transparent;
 }
 
 .intelligent-analysis-tab .markdown-body::-webkit-scrollbar {
@@ -347,7 +347,7 @@ body .custom-preview-scroll {
 }
 
 .intelligent-analysis-tab .markdown-body::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
+  background: var(--color-border);
   border-radius: 4px;
 }
 
@@ -373,31 +373,31 @@ body .custom-preview-scroll {
   margin: 1em 0;
   overflow-x: auto;
   border-spacing: 0;
-  background-color: #ffffff !important;
-  color: #24292e !important;
-  border: 1px solid #dfe2e5;
+  background-color: var(--color-bg-surface) !important;
+  color: var(--color-text-primary) !important;
+  border: 1px solid var(--color-border);
 }
 
 .markdown-body table tr {
-  background-color: #ffffff !important;
-  border-top: 1px solid #c6cbd1;
+  background-color: var(--color-bg-surface) !important;
+  border-top: 1px solid var(--color-border);
 }
 
 .markdown-body table tr:nth-child(2n) {
-  background-color: #f6f8fa !important;
+  background-color: var(--color-bg-page) !important;
 }
 
 .markdown-body table th,
 .markdown-body table td {
-  border: 1px solid #dfe2e5 !important;
+  border: 1px solid var(--color-border) !important;
   padding: 0.6em 1em;
   text-align: left;
-  color: #24292e !important;
+  color: var(--color-text-primary) !important;
 }
 
 .markdown-body table th {
   font-weight: 600;
-  background-color: #f0f0f0 !important;
+  background-color: var(--color-bg-page) !important;
 }
 
 .table-container {

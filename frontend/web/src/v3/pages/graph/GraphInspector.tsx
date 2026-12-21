@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { App, Button, Empty, Input, Select, Space, Tag, Typography } from 'antd'
+import { useTranslation } from 'react-i18next'
 import {
   deprecate,
   getNode,
@@ -10,6 +11,7 @@ import {
   type GraphNodeDetail,
   type GraphRelation,
 } from '@/api/v3/domains/graph'
+import { statusLabel } from '../../status'
 
 export function GraphInspector(props: {
   graphId: string
@@ -17,11 +19,13 @@ export function GraphInspector(props: {
   selectedNode: GraphNode | null
   selectedRelation: GraphRelation | null
   edges: GraphEdge[]
+  readOnly?: boolean
   onChanged: () => Promise<void> | void
   onRemoved: () => void
   onSelectRelation: (relation: GraphRelation) => void
 }) {
   const { graphId, selectedNode, selectedRelation } = props
+  const { t } = useTranslation('pages')
   if (selectedRelation !== null) {
     return (
       <RelationInspector
@@ -29,6 +33,7 @@ export function GraphInspector(props: {
         relation={selectedRelation}
         nodes={props.nodes}
         edges={props.edges}
+        readOnly={props.readOnly === true}
         onChanged={props.onChanged}
         onRemoved={props.onRemoved}
       />
@@ -40,6 +45,7 @@ export function GraphInspector(props: {
         graphId={graphId}
         node={selectedNode}
         nodes={props.nodes}
+        readOnly={props.readOnly === true}
         onChanged={props.onChanged}
         onRemoved={props.onRemoved}
         onSelectRelation={props.onSelectRelation}
@@ -50,7 +56,7 @@ export function GraphInspector(props: {
     <div className="p-6">
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description="点击节点或关系查看和编辑；双击空白新建节点，双击节点展开邻居"
+        description={t('v3.namespace.pages.graph.inspector.emptyHint')}
       />
     </div>
   )
@@ -60,11 +66,13 @@ function NodeInspector(props: {
   graphId: string
   node: GraphNode
   nodes: GraphNode[]
+  readOnly: boolean
   onChanged: () => Promise<void> | void
   onRemoved: () => void
   onSelectRelation: (relation: GraphRelation) => void
 }) {
-  const { graphId, node } = props
+  const { graphId, node, readOnly } = props
+  const { t } = useTranslation('pages')
   const { message, modal } = App.useApp()
   const [detail, setDetail] = useState<GraphNodeDetail | null>(null)
   const [name, setName] = useState(node.name)
@@ -75,7 +83,11 @@ function NodeInspector(props: {
     try {
       setDetail(await getNode(graphId, node.public_id))
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '加载节点详情失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.common.loadNodeDetailFailed'),
+      )
     }
   }
 
@@ -90,19 +102,29 @@ function NodeInspector(props: {
   const save = async () => {
     let properties: Record<string, unknown>
     try {
-      properties = parseProperties(propertiesText)
+      properties = parseProperties(
+        propertiesText,
+        t('v3.namespace.pages.graph.common.propertiesFormatInvalid'),
+        t('v3.namespace.pages.graph.common.propertiesMustBeObject'),
+      )
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '属性格式不正确')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.common.propertiesFormatInvalid'),
+      )
       return
     }
     setSaving(true)
     try {
       await updateNode(graphId, node.public_id, { name, properties })
-      message.success('节点已更新')
+      message.success(t('v3.namespace.pages.graph.inspector.nodeUpdated'))
       await props.onChanged()
       await reloadDetail()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '更新失败')
+      message.error(
+        error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.updateFailed'),
+      )
     } finally {
       setSaving(false)
     }
@@ -111,12 +133,14 @@ function NodeInspector(props: {
   const remove = () => {
     const relationCount = (detail?.outgoing.length ?? 0) + (detail?.incoming.length ?? 0)
     modal.confirm({
-      title: `移除节点「${node.name}」？`,
+      title: t('v3.namespace.pages.graph.inspector.removeNodeTitle', { name: node.name }),
       content:
         relationCount > 0
-          ? `该节点关联 ${relationCount} 条已发布关系，移除后这些关系将无法在画布上使用。`
-          : '节点将被标记为已废弃，数据保留可追溯。',
-      okText: '移除',
+          ? t('v3.namespace.pages.graph.inspector.removeNodeWithRelations', {
+              count: relationCount,
+            })
+          : t('v3.namespace.pages.graph.inspector.removeNodeNoRelations'),
+      okText: t('v3.namespace.pages.graph.inspector.remove'),
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
@@ -125,10 +149,14 @@ function NodeInspector(props: {
             target_public_id: node.public_id,
             reason: 'removed from canvas',
           })
-          message.success('节点已移除')
+          message.success(t('v3.namespace.pages.graph.inspector.nodeRemoved'))
           props.onRemoved()
         } catch (error) {
-          message.error(error instanceof Error ? error.message : '移除失败')
+          message.error(
+            error instanceof Error
+              ? error.message
+              : t('v3.namespace.pages.graph.common.removeFailed'),
+          )
         }
       },
     })
@@ -141,42 +169,72 @@ function NodeInspector(props: {
     <div className="flex flex-col gap-4 p-4">
       <div>
         <div className="mb-1 flex items-center gap-2">
-          <Typography.Text strong>节点</Typography.Text>
+          <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.node')}</Typography.Text>
           <Tag>{node.class}</Tag>
-          <Tag color={node.status === 'published' ? 'green' : 'gold'}>{node.status}</Tag>
-          <span className="text-xs text-gray-400">v{node.version}</span>
+          <Tag color={node.status === 'published' ? 'green' : 'gold'}>{statusLabel(node.status)}</Tag>
+          <span className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.common.version', { version: node.version })}
+          </span>
         </div>
       </div>
-      <label className="text-xs text-gray-500">
-        名称
-        <Input className="mt-1" value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <label className="text-xs text-gray-500">
-        属性（JSON 对象，整体替换）
-        <Input.TextArea
-          className="mt-1"
-          rows={5}
-          value={propertiesText}
-          onChange={(event) => setPropertiesText(event.target.value)}
-        />
-      </label>
-      <Space>
-        <Button type="primary" loading={saving} disabled={name.trim() === ''} onClick={() => void save()}>
-          保存
-        </Button>
-        <Button danger onClick={remove}>
-          移除节点
-        </Button>
-      </Space>
+      {readOnly ? (
+        <>
+          <div>
+            <div className="text-small text-[var(--color-text-tertiary)]">
+              {t('v3.namespace.pages.graph.common.name')}
+            </div>
+            <div>{node.name}</div>
+          </div>
+          <div>
+            <div className="text-small text-[var(--color-text-tertiary)]">
+              {t('v3.namespace.pages.graph.common.properties')}
+            </div>
+            <pre className="mt-1 rounded bg-[var(--color-bg-page)] p-2 text-small">
+              {propertiesText}
+            </pre>
+          </div>
+        </>
+      ) : (
+        <>
+          <label className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.common.name')}
+            <Input className="mt-1" value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <label className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.inspector.propertiesJson')}
+            <Input.TextArea
+              className="mt-1"
+              rows={5}
+              value={propertiesText}
+              onChange={(event) => setPropertiesText(event.target.value)}
+            />
+          </label>
+          <Space>
+            <Button
+              type="primary"
+              loading={saving}
+              disabled={name.trim() === ''}
+              onClick={() => void save()}
+            >
+              {t('v3.namespace.pages.graph.common.save')}
+            </Button>
+            <Button danger onClick={remove}>
+              {t('v3.namespace.pages.graph.inspector.removeNode')}
+            </Button>
+          </Space>
+        </>
+      )}
 
       {detail !== null && (
         <>
           <div>
-            <Typography.Text strong>关系</Typography.Text>
+            <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.relations')}</Typography.Text>
             {detail.outgoing.length + detail.incoming.length === 0 ? (
-              <p className="mt-1 text-xs text-gray-400">暂无关系</p>
+              <p className="mt-1 text-small text-[var(--color-text-tertiary)]">
+                {t('v3.namespace.pages.graph.inspector.noRelations')}
+              </p>
             ) : (
-              <ul className="mt-1 flex flex-col gap-1 text-sm">
+              <ul className="mt-1 flex flex-col gap-1 text-body">
                 {detail.outgoing.map((relation) => (
                   <li key={relation.public_id}>
                     <a onClick={() => props.onSelectRelation(relation)}>
@@ -195,16 +253,23 @@ function NodeInspector(props: {
             )}
           </div>
           <div>
-            <Typography.Text strong>证据</Typography.Text>
+            <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.evidence')}</Typography.Text>
             {detail.evidence.length === 0 ? (
-              <p className="mt-1 text-xs text-gray-400">暂无证据</p>
+              <p className="mt-1 text-small text-[var(--color-text-tertiary)]">
+                {t('v3.namespace.pages.graph.inspector.noEvidence')}
+              </p>
             ) : (
               <ul className="mt-1 flex flex-col gap-2">
                 {detail.evidence.map((item) => (
-                  <li key={item.public_id} className="rounded bg-gray-50 p-2 text-xs">
+                  <li
+                    key={item.public_id}
+                    className="rounded bg-[var(--color-bg-page)] p-2 text-small"
+                  >
                     {item.content}
                     {item.page === null ? null : (
-                      <span className="ml-2 text-gray-400">第 {item.page} 页</span>
+                      <span className="ml-2 text-[var(--color-text-tertiary)]">
+                        {t('v3.namespace.pages.graph.common.pageNumber', { page: item.page })}
+                      </span>
                     )}
                   </li>
                 ))}
@@ -222,10 +287,12 @@ function RelationInspector(props: {
   relation: GraphRelation
   nodes: GraphNode[]
   edges: GraphEdge[]
+  readOnly: boolean
   onChanged: () => Promise<void> | void
   onRemoved: () => void
 }) {
-  const { graphId, relation } = props
+  const { graphId, relation, readOnly } = props
+  const { t } = useTranslation('pages')
   const { message, modal } = App.useApp()
   const [typeId, setTypeId] = useState(relation.type_id)
   const [propertiesText, setPropertiesText] = useState(() => formatProperties(relation.properties))
@@ -243,9 +310,17 @@ function RelationInspector(props: {
   const save = async () => {
     let properties: Record<string, unknown>
     try {
-      properties = parseProperties(propertiesText)
+      properties = parseProperties(
+        propertiesText,
+        t('v3.namespace.pages.graph.common.propertiesFormatInvalid'),
+        t('v3.namespace.pages.graph.common.propertiesMustBeObject'),
+      )
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '属性格式不正确')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.common.propertiesFormatInvalid'),
+      )
       return
     }
     setSaving(true)
@@ -256,10 +331,12 @@ function RelationInspector(props: {
         valid_from: new Date(`${validFrom}T00:00:00.000Z`).toISOString(),
         valid_to: validTo === '' ? null : new Date(`${validTo}T00:00:00.000Z`).toISOString(),
       })
-      message.success('关系已更新')
+      message.success(t('v3.namespace.pages.graph.inspector.relationUpdated'))
       await props.onChanged()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '更新失败')
+      message.error(
+        error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.updateFailed'),
+      )
     } finally {
       setSaving(false)
     }
@@ -267,9 +344,9 @@ function RelationInspector(props: {
 
   const remove = () => {
     modal.confirm({
-      title: '移除关系？',
-      content: '关系将被标记为已废弃，数据保留可追溯。',
-      okText: '移除',
+      title: t('v3.namespace.pages.graph.inspector.removeRelationTitle'),
+      content: t('v3.namespace.pages.graph.inspector.removeRelationContent'),
+      okText: t('v3.namespace.pages.graph.inspector.remove'),
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
@@ -278,10 +355,14 @@ function RelationInspector(props: {
             target_public_id: relation.public_id,
             reason: 'removed from canvas',
           })
-          message.success('关系已移除')
+          message.success(t('v3.namespace.pages.graph.inspector.relationRemoved'))
           props.onRemoved()
         } catch (error) {
-          message.error(error instanceof Error ? error.message : '移除失败')
+          message.error(
+            error instanceof Error
+              ? error.message
+              : t('v3.namespace.pages.graph.common.removeFailed'),
+          )
         }
       },
     })
@@ -289,63 +370,92 @@ function RelationInspector(props: {
 
   const nodeName = (publicId: string) =>
     props.nodes.find((item) => item.public_id === publicId)?.name ?? publicId
+  const relationTypeName =
+    props.edges.find((edge) => edge.edge_id === relation.type_id)?.name ?? String(relation.type_id)
 
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-2">
-        <Typography.Text strong>关系</Typography.Text>
-        <Tag color={relation.status === 'published' ? 'green' : 'gold'}>{relation.status}</Tag>
-        <span className="text-xs text-gray-400">v{relation.version}</span>
+        <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.relation')}</Typography.Text>
+        <Tag color={relation.status === 'published' ? 'green' : 'gold'}>{statusLabel(relation.status)}</Tag>
+        <span className="text-small text-[var(--color-text-tertiary)]">
+          {t('v3.namespace.pages.graph.common.version', { version: relation.version })}
+        </span>
       </div>
-      <div className="text-sm">
+      <div className="text-body">
         {nodeName(relation.subject)} → {nodeName(relation.object)}
       </div>
-      <label className="text-xs text-gray-500">
-        关系类型
-        <Select
-          className="mt-1 w-full"
-          value={typeId}
-          onChange={setTypeId}
-          options={props.edges.map((edge) => ({ value: edge.edge_id, label: edge.name }))}
-        />
-      </label>
-      <label className="text-xs text-gray-500">
-        属性（JSON 对象，整体替换）
-        <Input.TextArea
-          className="mt-1"
-          rows={4}
-          value={propertiesText}
-          onChange={(event) => setPropertiesText(event.target.value)}
-        />
-      </label>
-      <div className="flex gap-2">
-        <label className="flex-1 text-xs text-gray-500">
-          生效起始
-          <Input
-            className="mt-1"
-            type="date"
-            value={validFrom}
-            onChange={(event) => setValidFrom(event.target.value)}
-          />
-        </label>
-        <label className="flex-1 text-xs text-gray-500">
-          生效截止（可空）
-          <Input
-            className="mt-1"
-            type="date"
-            value={validTo}
-            onChange={(event) => setValidTo(event.target.value)}
-          />
-        </label>
-      </div>
-      <Space>
-        <Button type="primary" loading={saving} onClick={() => void save()}>
-          保存
-        </Button>
-        <Button danger onClick={remove}>
-          移除关系
-        </Button>
-      </Space>
+      {readOnly ? (
+        <>
+          <div>
+            <div className="text-small text-[var(--color-text-tertiary)]">
+              {t('v3.namespace.pages.graph.common.relationType')}
+            </div>
+            <div>{relationTypeName}</div>
+          </div>
+          <div>
+            <div className="text-small text-[var(--color-text-tertiary)]">
+              {t('v3.namespace.pages.graph.common.properties')}
+            </div>
+            <pre className="mt-1 rounded bg-[var(--color-bg-page)] p-2 text-small">
+              {propertiesText}
+            </pre>
+          </div>
+          <div className="text-small text-[var(--color-text-secondary)]">
+            {t('v3.namespace.pages.graph.inspector.validFrom')}: {validFrom}
+            {validTo === '' ? '' : ` · ${t('v3.namespace.pages.graph.inspector.validTo')}: ${validTo}`}
+          </div>
+        </>
+      ) : (
+        <>
+          <label className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.common.relationType')}
+            <Select
+              className="mt-1 w-full"
+              value={typeId}
+              onChange={setTypeId}
+              options={props.edges.map((edge) => ({ value: edge.edge_id, label: edge.name }))}
+            />
+          </label>
+          <label className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.inspector.propertiesJson')}
+            <Input.TextArea
+              className="mt-1"
+              rows={4}
+              value={propertiesText}
+              onChange={(event) => setPropertiesText(event.target.value)}
+            />
+          </label>
+          <div className="flex gap-2">
+            <label className="flex-1 text-small text-[var(--color-text-tertiary)]">
+              {t('v3.namespace.pages.graph.inspector.validFrom')}
+              <Input
+                className="mt-1"
+                type="date"
+                value={validFrom}
+                onChange={(event) => setValidFrom(event.target.value)}
+              />
+            </label>
+            <label className="flex-1 text-small text-[var(--color-text-tertiary)]">
+              {t('v3.namespace.pages.graph.inspector.validTo')}
+              <Input
+                className="mt-1"
+                type="date"
+                value={validTo}
+                onChange={(event) => setValidTo(event.target.value)}
+              />
+            </label>
+          </div>
+          <Space>
+            <Button type="primary" loading={saving} onClick={() => void save()}>
+              {t('v3.namespace.pages.graph.common.save')}
+            </Button>
+            <Button danger onClick={remove}>
+              {t('v3.namespace.pages.graph.inspector.removeRelation')}
+            </Button>
+          </Space>
+        </>
+      )}
     </div>
   )
 }
@@ -354,11 +464,16 @@ function formatProperties(properties: Record<string, unknown>): string {
   return Object.keys(properties).length === 0 ? '{}' : JSON.stringify(properties, null, 2)
 }
 
-function parseProperties(raw: string): Record<string, unknown> {
+function parseProperties(raw: string, formatMessage: string, objectMessage: string): Record<string, unknown> {
   if (raw.trim() === '') return {}
-  const parsed: unknown = JSON.parse(raw)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error(formatMessage)
+  }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error('属性必须是 JSON 对象')
+    throw new Error(objectMessage)
   }
   return parsed as Record<string, unknown>
 }

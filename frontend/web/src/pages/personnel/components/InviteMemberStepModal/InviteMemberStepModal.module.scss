@@ -13,7 +13,7 @@
       height: 46px;
       padding-bottom: 16px;
       padding-top: 0;
-      border-bottom: 1px solid #EFF1F4;
+      border-bottom: 1px solid var(--color-border);
       margin-bottom: 0;
       display: flex;
       align-items: center;
@@ -23,7 +23,7 @@
       font-size: 18px;
       font-weight: 500;
       line-height: 26px;
-      color: #0c1f17;
+      color: var(--color-text-primary);
     }
 
     .ant-modal-close {
@@ -51,10 +51,10 @@
     .ant-btn-default {
       height: 32px;
       padding: 12px 15px;
-      color: #0C1F17;
+      color: var(--color-text-primary);
       font-weight: 500;
       border: none;
-      background-color: #F1F5F9;
+      background-color: var(--color-bg-page);
       font-size: 14px;
       border-radius: 6px;
       width: 77px;
@@ -66,7 +66,7 @@
     .ant-btn-primary {
       height: 32px;
       padding: 12px 15px;
-      color: #fff;
+      color: var(--color-bg-surface);
       font-weight: 500;
       border: none;
       background-color: var(--color-primary);
@@ -79,7 +79,7 @@
 
       &:disabled {
         background-color: var(--color-primary);
-        color: #ffffff;
+        color: var(--color-bg-surface);
         cursor: not-allowed;
         opacity: 0.5;
       }
@@ -88,12 +88,12 @@
     .ant-select {
       .ant-select-selector {
         height: 32px;
-        border-color: #E3E6ED;
+        border-color: var(--color-border);
         border-radius: 6px;
-        background-color: rgba(255, 255, 255, 0.5);
+        background-color: var(--color-bg-surface);
 
         .ant-select-selection-placeholder {
-          color: #ABAFB2;
+          color: var(--color-text-tertiary);
           font-size: 14px;
           line-height: 22px;
         }
@@ -101,7 +101,7 @@
         .ant-select-selection-item {
           line-height: 30px;
           font-size: 14px;
-          color: #0C1F17;
+          color: var(--color-text-primary);
         }
       }
 
@@ -150,7 +150,7 @@
 .required {
   font-size: 14px;
   line-height: 22px;
-  color: #FF4C4C;
+  color: var(--color-danger);
 }
 
 .addButton {
@@ -193,9 +193,9 @@
   height: 32px;
   display: flex;
   align-items: center;
-  border: 1px solid #E3E6ED;
+  border: 1px solid var(--color-border);
   border-radius: 4px;
-  background-color: #ffffff;
+  background-color: var(--color-bg-surface);
   box-sizing: border-box;
 
   &:hover {
@@ -221,7 +221,7 @@
 }
 
 .error {
-  color: #ff4d4f;
+  color: var(--color-danger);
   font-size: 14px;
 }
 
@@ -252,7 +252,7 @@
 
 .primaryTag {
   background-color: var(--color-primary);
-  color: #ffffff;
+  color: var(--color-bg-surface);
   font-size: 12px;
   font-weight: 400;
   line-height: 20px;
@@ -268,7 +268,7 @@
 }
 
 .operatorButton {
-  background-color: rgba(145, 148, 151, 0.1);
+  background-color: var(--color-bg-page);
   width: 23px;
   height: 23px;
   border-radius: 4px;
@@ -279,4 +279,6 @@
   pointer-events: auto;
   opacity: 0;
   transition: opacity 0.2s;
+  border: none;
+  padding: 0;
 }

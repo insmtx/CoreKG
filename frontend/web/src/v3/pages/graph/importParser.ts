@@ -1,3 +1,5 @@
+import i18n from '@/locales'
+
 export interface ImportGraphTag {
   tag_id: number
   tag_name: string
@@ -67,6 +69,24 @@ export interface ImportPlan {
 
 export const IMPORT_ROW_LIMIT = 200
 
+type ParserMessageKey =
+  | 'invalidCsvHeader'
+  | 'csvColumns'
+  | 'missingFields'
+  | 'invalidFormat'
+  | 'rowLimit'
+  | 'missingSourceType'
+  | 'missingTargetType'
+  | 'unmatchedSourceType'
+  | 'unmatchedTargetType'
+  | 'unmatchedRelation'
+  | 'missingRelation'
+  | 'relationMismatch'
+
+function parserMessage(key: ParserMessageKey, options?: Record<string, unknown>): string {
+  return i18n.t(`v3.namespace.pages.graph.import.parser.${key}`, { ns: 'pages', ...options })
+}
+
 const CSV_HEADER = ['subject', 'subject_class', 'relation', 'object', 'object_class']
 
 export function parseImportInput(text: string): ParsedImport {
@@ -89,19 +109,19 @@ export function parseImportInput(text: string): ParsedImport {
     ) {
       errors.push({
         line: nonEmpty[0]!.line,
-        message: `CSV 表头应为：${CSV_HEADER.join(',')}`,
+        message: parserMessage('invalidCsvHeader', { header: CSV_HEADER.join(',') }),
       })
       return { rows, errors }
     }
     for (const entry of nonEmpty.slice(1)) {
       const cells = splitCsvLine(entry.value)
       if (cells.length < CSV_HEADER.length) {
-        errors.push({ line: entry.line, message: 'CSV 列数不足 5 列' })
+        errors.push({ line: entry.line, message: parserMessage('csvColumns') })
         continue
       }
       const [subject = '', subjectClass = '', relation = '', object = '', objectClass = ''] = cells
       if (subject.trim() === '' || relation.trim() === '' || object.trim() === '') {
-        errors.push({ line: entry.line, message: '起点、关系类型和终点不能为空' })
+        errors.push({ line: entry.line, message: parserMessage('missingFields') })
         continue
       }
       rows.push({
@@ -119,7 +139,7 @@ export function parseImportInput(text: string): ParsedImport {
       if (match === null) {
         errors.push({
           line: entry.line,
-          message: '格式应为：起点 -[关系类型]-> 终点，或使用带表头的 CSV',
+          message: parserMessage('invalidFormat'),
         })
         continue
       }
@@ -136,7 +156,7 @@ export function parseImportInput(text: string): ParsedImport {
   if (rows.length > IMPORT_ROW_LIMIT) {
     errors.push({
       line: 0,
-      message: `单次最多导入 ${IMPORT_ROW_LIMIT} 行，当前 ${rows.length} 行，请分批导入`,
+      message: parserMessage('rowLimit', { limit: IMPORT_ROW_LIMIT, count: rows.length }),
     })
     return { rows: [], errors }
   }
@@ -199,8 +219,6 @@ export function buildImportPlan(
     const itemErrors: string[] = []
     const subjectTagId = resolveClass(row.subjectClass)
     const objectTagId = resolveClass(row.objectClass)
-    if (row.subjectClass === '') itemErrors.push('缺少起点类型')
-    if (row.objectClass === '') itemErrors.push('缺少终点类型')
 
     const subjectExisting =
       subjectTagId !== null || row.subjectClass === ''
@@ -218,17 +236,17 @@ export function buildImportPlan(
           ) ?? null)
         : null
 
-    if (row.subjectClass === '' && subjectExisting !== null) {
-      itemErrors.splice(itemErrors.indexOf('缺少起点类型'), 1)
+    if (row.subjectClass === '' && subjectExisting === null) {
+      itemErrors.push(parserMessage('missingSourceType'))
     }
-    if (row.objectClass === '' && objectExisting !== null) {
-      itemErrors.splice(itemErrors.indexOf('缺少终点类型'), 1)
+    if (row.objectClass === '' && objectExisting === null) {
+      itemErrors.push(parserMessage('missingTargetType'))
     }
     if (subjectTagId === null && row.subjectClass !== '') {
-      itemErrors.push(`未匹配起点类型：${row.subjectClass}`)
+      itemErrors.push(parserMessage('unmatchedSourceType', { name: row.subjectClass }))
     }
     if (objectTagId === null && row.objectClass !== '') {
-      itemErrors.push(`未匹配终点类型：${row.objectClass}`)
+      itemErrors.push(parserMessage('unmatchedTargetType', { name: row.objectClass }))
     }
 
     let relationTypeId: number | null = null
@@ -245,9 +263,9 @@ export function buildImportPlan(
       relationTypeId = mappedRelation
     } else if (row.relation !== '') {
       unknownRelations.add(row.relation)
-      itemErrors.push(`未匹配关系类型：${row.relation}`)
+      itemErrors.push(parserMessage('unmatchedRelation', { name: row.relation }))
     } else {
-      itemErrors.push('缺少关系类型')
+      itemErrors.push(parserMessage('missingRelation'))
     }
 
     const effectiveSubjectTag = subjectTagId ?? subjectExisting?.tag_id ?? null
@@ -262,7 +280,7 @@ export function buildImportPlan(
       (resolvedEdge.source_tag_id !== effectiveSubjectTag ||
         resolvedEdge.target_tag_id !== effectiveObjectTag)
     ) {
-      itemErrors.push(`关系类型 ${row.relation} 与起点/终点类型不匹配`)
+      itemErrors.push(parserMessage('relationMismatch', { relation: row.relation }))
     }
 
     if (subjectExisting === null && subjectTagId !== null) {

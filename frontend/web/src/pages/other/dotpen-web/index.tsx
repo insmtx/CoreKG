@@ -78,7 +78,7 @@ const DotpenWeb = () => {
   // 加载中状态
   if (status === 'loading') {
     return (
-      <div className='flex h-screen w-full items-center justify-center'>
+      <div className='flex h-screen w-full items-center justify-center bg-[var(--color-bg-page)]'>
         <Spin size='large' tip='正在跳转...' />
       </div>
     )
@@ -87,9 +87,9 @@ const DotpenWeb = () => {
   // 错误状态
   if (status === 'error') {
     return (
-      <div className='flex h-screen w-full flex-col items-center justify-center gap-4'>
-        <div className='text-lg text-red-500'>跳转失败</div>
-        <div className='text-gray-500'>{errorMessage}</div>
+      <div className='flex h-screen w-full flex-col items-center justify-center gap-4 bg-[var(--color-bg-page)] p-4'>
+        <div className='text-lg text-[var(--color-danger)]'>跳转失败</div>
+        <div className='text-[var(--color-text-tertiary)]'>{errorMessage}</div>
       </div>
     )
   }

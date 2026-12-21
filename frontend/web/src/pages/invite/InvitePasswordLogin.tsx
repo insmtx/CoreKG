@@ -83,12 +83,14 @@ const InvitePasswordLogin: React.FC<InvitePasswordLoginProps> = ({
 
         {showForgotPassword && (
           <div className='flex justify-end'>
-            <span
-              className='text-sm font-medium text-[var(--color-primary)] cursor-pointer hover:opacity-80'
+            <Button
+              type='link'
+              size='small'
+              className='h-auto p-0 text-sm font-medium'
               onClick={() => setShowForgotModal(true)}
             >
               忘记密码
-            </span>
+            </Button>
           </div>
         )}
 
@@ -107,7 +109,7 @@ const InvitePasswordLogin: React.FC<InvitePasswordLoginProps> = ({
       <Agreement className='mx-auto' />
       {/* 提示无账号的用户可扫码快速注册 */}
       <div
-        className='mt-2 text-sm text-gray-500 text-center'
+        className='mt-2 text-sm text-[var(--color-text-tertiary)] text-center'
         aria-live='polite'
       >
         {t('other.noAccountScanQrCodeToRegisterImmediately')}

@@ -1,4 +1,4 @@
-import type { Db, ModuleDefinition } from "@corekg/framework";
+import type { Db, ModuleDefinition, NamespacePluginGate } from "@corekg/framework";
 import { ContextService } from "./application/context-service.js";
 import { ExcelQaService } from "./application/excel-qa-service.js";
 import type {
@@ -24,6 +24,7 @@ export interface ContextModuleDeps {
   tables: ExcelQueryPort | ((db: Db) => ExcelQueryPort);
   /** Enables `/v3/context/resolve`; omitted by callers that only need Excel. */
   retrieval?: ContextRetrievalPort | ((db: Db) => ContextRetrievalPort);
+  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
   now?: () => Date;
   /** Lets chat reuse the same Excel and context instances instead of a second build. */
   onServices?: (services: { excel: ExcelQaService; context?: ContextService }) => void;
@@ -68,6 +69,7 @@ export function createContextModule(deps: ContextModuleDeps): ModuleDefinition {
         authenticator,
         spaces,
         authorizer: resolve(deps.authorizer, context.db),
+        ...(deps.gate === undefined ? {} : { gate: resolve(deps.gate, context.db) }),
       });
     },
   };

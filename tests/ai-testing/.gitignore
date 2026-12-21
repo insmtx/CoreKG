@@ -1,0 +1,9 @@
+node_modules/
+.cache/
+artifacts/
+test-results/
+.auth/
+ai-testing.config.local.yml
+*.local.yml
+.ai-inspector-env
+*.local

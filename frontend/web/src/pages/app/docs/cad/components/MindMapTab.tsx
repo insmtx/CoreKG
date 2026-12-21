@@ -74,6 +74,7 @@ export default function MindMapTab() {
                   type='default'
                   icon={<KnowledgeRefresh />}
                   size='small'
+                  aria-label='重置视图'
                   className='!bg-transparent !border-none !shadow-none'
                   onClick={() => {
                     // 触发ForestGraph重新渲染来重置视图

@@ -132,8 +132,8 @@ export default function FilePreview({
         return (
           <div className='h-full flex items-center justify-center'>
             <div className='text-center'>
-              <p className='text-gray-500 mb-2 text-base'>不支持的文件类型</p>
-              <p className='text-sm text-gray-400'>
+              <p className='text-[var(--color-text-secondary)] mb-2 text-base'>不支持的文件类型</p>
+              <p className='text-sm text-[var(--color-text-tertiary)]'>
                 当前仅支持PDF、Excel表格、图片和视频格式
               </p>
             </div>
@@ -163,9 +163,9 @@ export default function FilePreview({
           ) : error ? (
             <div className='h-full flex items-center justify-center'>
               <div className='text-center'>
-                <p className='text-red-500 mb-2 text-base'>获取文件失败</p>
-                <p className='text-sm text-gray-400'>{error}</p>
-                <p className='text-xs text-gray-300 mt-2'>
+                <p className='text-[var(--color-danger)] mb-2 text-base'>获取文件失败</p>
+                <p className='text-sm text-[var(--color-text-tertiary)]'>{error}</p>
+                <p className='text-xs text-[var(--color-text-tertiary)] mt-2'>
                   请检查接口参数或网络连接
                 </p>
               </div>
@@ -178,9 +178,9 @@ export default function FilePreview({
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
                   <div className='text-center'>
-                    <p className='text-gray-500 mb-2 text-base'>文件预览区域</p>
-                    <p className='text-sm text-gray-400'>暂无可预览的文件</p>
-                    <p className='text-xs text-gray-300 mt-2'>
+                    <p className='text-[var(--color-text-secondary)] mb-2 text-base'>文件预览区域</p>
+                    <p className='text-sm text-[var(--color-text-tertiary)]'>暂无可预览的文件</p>
+                    <p className='text-xs text-[var(--color-text-tertiary)] mt-2'>
                       支持PDF、Excel表格和图片格式
                     </p>
                   </div>

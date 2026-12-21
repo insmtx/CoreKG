@@ -37,6 +37,9 @@ const unavailableDriver: ModelDriver = {
   async *chatStream() {
     throw new AppError("model_driver_unavailable", 501, "model_driver_not_configured");
   },
+  async chatTools() {
+    throw new AppError("model_driver_unavailable", 501, "model_driver_not_configured");
+  },
   async embed() {
     throw new AppError("model_driver_unavailable", 501, "model_driver_not_configured");
   },

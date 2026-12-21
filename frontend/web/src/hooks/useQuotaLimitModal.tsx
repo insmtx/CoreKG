@@ -32,7 +32,7 @@ export const useQuotaLimitModal = () => {
     modal.confirm({
       title: '温馨提示',
       icon: null,
-      content: <div className='text-[#616373] text-base'>{content}</div>,
+      content: <div className='text-[var(--color-text-secondary)] text-base'>{content}</div>,
       okText: '立即扩容',
       onOk: () => {
         navigate('/settings/profile')

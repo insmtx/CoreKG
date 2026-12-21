@@ -161,11 +161,11 @@ export default function OperationBar({
   }
 
   return (
-    <div className='bg-white rounded-lg'>
+    <div className='bg-[var(--color-bg-surface)] rounded-lg'>
       <div className='flex items-center justify-between'>
         {/* 左侧：解析状态筛选和标签筛选 */}
         <div className='flex items-center gap-1.5'>
-          <span className='text-sm font-medium text-[#919497]'>
+          <span className='text-sm font-medium text-[var(--color-text-tertiary)]'>
             {t('app.docs.detail.parseStatus.label')}
           </span>
           <Select
@@ -175,14 +175,14 @@ export default function OperationBar({
             className='w-[120px]'
             size='middle'
             style={{
-              color: '#0C1F17',
+              color: 'var(--color-text-primary)',
             }}
             dropdownStyle={{
               minWidth: '230px',
               borderRadius: '8px',
               boxShadow:
-                '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
-              border: '1px solid #e5e7eb',
+                '0 4px 6px -1px color-mix(in srgb, var(--color-text-primary) 10%, transparent), 0 2px 4px -1px color-mix(in srgb, var(--color-text-primary) 6%, transparent)',
+              border: '1px solid var(--color-border)',
               backgroundColor: 'white',
               marginTop: '4px',
             }}
@@ -190,7 +190,7 @@ export default function OperationBar({
           {/* 标签筛选（仅在指定环境下显示） */}
           {showTagFilter && (
             <>
-              <span className='text-sm font-medium text-[#919497] ml-2'>
+              <span className='text-sm font-medium text-[var(--color-text-tertiary)] ml-2'>
                 标签
               </span>
               <Select
@@ -202,14 +202,14 @@ export default function OperationBar({
                 loading={tagLoading}
                 placeholder='请选择标签'
                 style={{
-                  color: '#0C1F17',
+                  color: 'var(--color-text-primary)',
                 }}
                 dropdownStyle={{
                   minWidth: '230px',
                   borderRadius: '8px',
                   boxShadow:
-                    '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
-                  border: '1px solid #e5e7eb',
+                    '0 4px 6px -1px color-mix(in srgb, var(--color-text-primary) 10%, transparent), 0 2px 4px -1px color-mix(in srgb, var(--color-text-primary) 6%, transparent)',
+                  border: '1px solid var(--color-border)',
                   backgroundColor: 'white',
                   marginTop: '4px',
                 }}
@@ -225,7 +225,7 @@ export default function OperationBar({
             {!isSearchFocused ? (
               <Button
                 type='text'
-                className='flex items-center gap-1 h-[30px] border border-[var(--color-primary)] px-3 py-2 text-[var(--color-primary)] bg-white hover:bg-white'
+                className='flex items-center gap-1 h-[30px] border border-[var(--color-primary)] px-3 py-2 text-[var(--color-primary)] bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-surface)]'
                 onClick={handleSearchClick}
               >
                 <SearchIcon className='w-4 h-4' />
@@ -257,7 +257,7 @@ export default function OperationBar({
           {/* 新建文件夹按钮 */}
           <Button
             className={cn(
-              'flex items-center h-[30px] font-medium bg-white gap-2 px-2.5 py-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:border-[var(--color-primary)]',
+              'flex items-center h-[30px] font-medium bg-[var(--color-bg-surface)] gap-2 px-2.5 py-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:border-[var(--color-primary)]',
               {
                 'opacity-40 cursor-not-allowed grayscale': disabled,
               },

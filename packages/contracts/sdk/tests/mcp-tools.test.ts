@@ -11,6 +11,12 @@ const NAMES = [
   "create_chat_message",
   "create_dir",
   "create_forest",
+  "db_describe",
+  "db_execute",
+  "db_list_connections",
+  "db_query",
+  "db_request_access",
+  "db_request_status",
   "delete_chat",
   "delete_forest",
   "delete_path",
@@ -37,6 +43,7 @@ const WRITE = new Set([
   "create_chat_message",
   "create_dir",
   "create_forest",
+  "db_execute",
   "delete_chat",
   "delete_forest",
   "delete_path",
@@ -53,7 +60,7 @@ function fakeClient() {
 }
 
 describe("createMcpTools", () => {
-  it("registers exactly the 26 documented tools", () => {
+  it("registers exactly the 32 documented tools", () => {
     const names = createMcpTools()
       .map((tool) => tool.name)
       .sort();
@@ -98,4 +105,89 @@ describe("createMcpTools", () => {
 
     expect(client.requestForm).toHaveBeenCalledWith("corekg", "/documents", expect.any(FormData));
   });
-});
+
+  it("routes database tools to the agent routes", async () => {
+    const client = fakeClient();
+    const tools = createMcpTools();
+    const tool = (name: string) => tools.find((entry) => entry.name === name);
+
+    await tool("db_list_connections")?.handler(client, { namespace_id: "ns1" });
+    expect(client.request).toHaveBeenLastCalledWith("corekg", "/database/connections", {
+      method: "GET",
+      query: { namespace_id: "ns1" },
+    });
+
+    await tool("db_describe")?.handler(client, {
+      connection: "conn1",
+      table: "orders",
+      search: "ord",
+      offset: 10,
+    });
+    expect(client.request).toHaveBeenLastCalledWith("corekg", "/database/describe", {
+      method: "POST",
+      body: { connection: "conn1", table: "orders", search: "ord", offset: 10 },
+    });
+
+    await tool("db_query")?.handler(client, {
+      connection: "conn1",
+      sql: "select id from orders where id = $1",
+      params: ["9007199254740993"],
+    });
+    expect(client.request).toHaveBeenLastCalledWith("corekg", "/database/query", {
+      method: "POST",
+      body: {
+        connection: "conn1",
+        sql: "select id from orders where id = $1",
+        params: ["9007199254740993"],
+      },
+    });
+
+    await tool("db_execute")?.handler(client, {
+      connection: "conn1",
+      sql: "update orders set amount = $1",
+      params: [12],
+    });
+    expect(client.request).toHaveBeenLastCalledWith("corekg", "/database/execute", {
+      method: "POST",
+      body: { connection: "conn1", sql: "update orders set amount = $1", params: [12] },
+    });
+
+    await tool("db_request_access")?.handler(client, {
+      namespace_id: "ns1",
+      reason: "sync",
+      sql: "select id from orders",
+      params: [1],
+    });
+    expect(client.request).toHaveBeenLastCalledWith("corekg", "/database/access-requests", {
+      method: "POST",
+      body: {
+        namespace_id: "ns1",
+        reason: "sync",
+        sql: "select id from orders",
+        params: [1],
+      },
+    });
+
+    await tool("db_request_status")?.handler(client, { request: "req1" });
+    expect(client.request).toHaveBeenLastCalledWith(
+      "corekg",
+      "/database/access-requests/req1",
+      { method: "GET" },
+    );
+  });
+
+  it("exposes the documented database input schemas", () => {
+    const tools = new Map(createMcpTools().map((entry) => [entry.name, entry]));
+    expect(Object.keys(tools.get("db_list_connections")?.inputSchema.properties as object)).toEqual([
+      "namespace_id",
+    ]);
+    expect(tools.get("db_describe")?.inputSchema.required).toEqual(["connection"]);
+    expect(tools.get("db_query")?.inputSchema.required).toEqual(["connection", "sql"]);
+    expect(tools.get("db_execute")?.inputSchema.required).toEqual(["connection", "sql"]);
+    expect(tools.get("db_request_access")?.inputSchema.required).toEqual([
+      "namespace_id",
+      "reason",
+    ]);
+    expect(tools.get("db_request_status")?.inputSchema.required).toEqual(["request"]);
+  });
+})

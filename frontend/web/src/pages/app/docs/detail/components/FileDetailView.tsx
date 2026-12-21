@@ -771,7 +771,7 @@ const FileDetailView: React.FC = () => {
             {/* 分段标题行 */}
             <div className='flex items-center  mb-[6px] justify-between'>
               <div className='flex items-center gap-1'>
-                <span className=' text-[#919497] text-sm  font-normal'>
+                <span className=' text-[var(--color-text-tertiary)] text-sm  font-normal'>
                   {t('app.docs.fileDetail.segmentTitle', {
                     number: segment.chunk_number,
                     count: segment.charCount,
@@ -784,8 +784,9 @@ const FileDetailView: React.FC = () => {
                     type='text'
                     size='small'
                     icon={<img src={editIcon} alt='edit' className='w-4 h-4' />}
+                    aria-label={t('app.docs.fileDetail.edit')}
                     onClick={() => handleSegmentEdit(segment.id)}
-                    className='hover:bg-[#FCFCFE] hover:shadow-[0px_0px_3.3px_0px_rgba(0,0,0,0.15)] w-4 h-4 p-0 rounded transition-all duration-200'
+                    className='hover:bg-[var(--color-bg-page)] hover:shadow-[0px_0px_3.3px_0px_color-mix(in_srgb,var(--color-text-primary)_15%,transparent)] w-4 h-4 p-0 rounded transition-all duration-200'
                   />
                 </Tooltip>
                 <Tooltip title={t('app.docs.fileDetail.delete')}>
@@ -795,21 +796,22 @@ const FileDetailView: React.FC = () => {
                     icon={
                       <img src={deleteIcon} alt='delete' className='w-4 h-4' />
                     }
+                    aria-label={t('app.docs.fileDetail.delete')}
                     onClick={() => handleSegmentDeleteConfirm(segment.id)}
-                    className='hover:bg-[#FCFCFE] hover:shadow-[0px_0px_3.3px_0px_rgba(0,0,0,0.15)] w-4 h-4 p-0 rounded transition-all duration-200'
+                    className='hover:bg-[var(--color-bg-page)] hover:shadow-[0px_0px_3.3px_0px_color-mix(in_srgb,var(--color-text-primary)_15%,transparent)] w-4 h-4 p-0 rounded transition-all duration-200'
                   />
                 </Tooltip>
               </div>
             </div>
 
             {/* 文本内容框 */}
-            <div className='bg-white border border-[#d7d9e5] rounded-md px-2.5 py-[5px] w-full'>
+            <div className='bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded-md px-2.5 py-[5px] w-full'>
               <Input.TextArea
                 value={segment.content}
                 readOnly
                 autoSize={{ minRows: 1, maxRows: 10 }}
                 bordered={false}
-                className='text-[#1e1f28] text-base leading-[22px] custom-preview-scroll'
+                className='text-[var(--color-text-primary)] text-base leading-[22px] custom-preview-scroll'
                 style={{
                   padding: '0 4px 0 0',
                   resize: 'none',
@@ -827,7 +829,7 @@ const FileDetailView: React.FC = () => {
   // 加载中状态
   if (loading) {
     return (
-      <div className='flex justify-center items-center h-screen bg-[#fcfcfe]'>
+      <div className='flex justify-center items-center h-screen bg-[var(--color-bg-page)]'>
         <Spin
           indicator={<LoadingOutlined style={{ fontSize: 48 }} spin />}
           tip={t('app.docs.fileDetail.loading')}
@@ -839,9 +841,9 @@ const FileDetailView: React.FC = () => {
   // 错误状态
   if (error) {
     return (
-      <div className='flex justify-center items-center h-screen bg-[#fcfcfe]'>
+      <div className='flex justify-center items-center h-screen bg-[var(--color-bg-page)]'>
         <div className='text-center'>
-          <div className='text-red-500 text-lg mb-4'>{error}</div>
+          <div className='text-[var(--color-danger)] text-lg mb-4'>{error}</div>
           <Button type='primary' onClick={() => window.location.reload()}>
             {t('app.docs.fileDetail.reload')}
           </Button>
@@ -878,9 +880,9 @@ const FileDetailView: React.FC = () => {
   ]
 
   return (
-    <div className='h-screen bg-[#fcfcfe] overflow-hidden'>
+    <div className='h-screen bg-[var(--color-bg-page)] overflow-hidden'>
       {/* 面包屑导航 */}
-      <div className='w-full h-12 bg-white flex items-center px-5 pt-[2px] font-medium'>
+      <div className='w-full h-12 bg-[var(--color-bg-surface)] flex items-center px-5 pt-[2px] font-medium'>
         <Breadcrumb
           separator={<NavigationIcon className='inline-block' />}
           items={breadcrumbItems}
@@ -888,11 +890,11 @@ const FileDetailView: React.FC = () => {
       </div>
 
       {/* 主内容区域 */}
-      <div className=' h-[calc(100vh-50px)] overflow-auto bg-white p-[10px]'>
+      <div className=' h-[calc(100vh-50px)] overflow-auto bg-[var(--color-bg-surface)] p-[10px]'>
         <div className=' h-full p-0 overflow-hidden flex flex-col gap-4'>
           {isTableKnowledgeBase ? (
             <div className='flex-1 overflow-hidden excel-preview-container'>
-              <div className='h-full rounded-lg overflow-hidden bg-white'>
+              <div className='h-full rounded-lg overflow-hidden bg-[var(--color-bg-surface)]'>
                 <FilePreview
                   fileName={fileInfo.name}
                   fileType={fileInfo.name.split('.').pop()}
@@ -905,7 +907,7 @@ const FileDetailView: React.FC = () => {
             </div>
           ) : (
             <>
-              <div className='flex items-center justify-between flex-shrink-0  '>
+              <div className='flex flex-wrap items-center justify-between gap-2 flex-shrink-0'>
                 <div className='flex items-center gap-1 rounded-[6px] px-2.5 py-2 '>
                   <Switch
                     checked={isPreviewMode}
@@ -914,18 +916,18 @@ const FileDetailView: React.FC = () => {
                     className=''
                     size='small'
                   />
-                  <span className='text-[#0C1F17] text-sm font-medium'>
+                  <span className='text-[var(--color-text-primary)] text-sm font-medium'>
                     {t('app.docs.fileDetail.previewArticle')}
                   </span>
                 </div>
 
-                {/* <div className=' text-[#0C1F17] text-base font-medium '>
+                {/* <div className=' text-[var(--color-text-primary)] text-base font-medium '>
                   {t('app.docs.fileDetail.segmentationCount', {
                     count: segmentTotal,
                   })}
                 </div> */}
                 {/* Tab按钮组 */}
-                <div className='flex h=[40px] p-[4px] gap-[10px] bg-[#F5F5F5] rounded-[6px]  flex-shrink-0 overflow-x-auto custom-tab-scroll'>
+                <div className='flex h=[40px] p-[4px] gap-[10px] bg-[var(--color-bg-page)] rounded-[6px]  flex-shrink-0 overflow-x-auto custom-tab-scroll'>
                   {tabItems.map((item, index) => {
                     const isActive = activeTab === item.key
                     const isFirst = index === 0
@@ -935,7 +937,7 @@ const FileDetailView: React.FC = () => {
                         key={item.key}
                         onClick={() => handleTabChange(item.key)}
                         className={` px-4  text-sm font-medium !rounded-[4px] bg-[transparent] transition-all duration-200 !border-none flex-shrink-0
-                                ${isActive ? '!bg-[#fff] !text-[#0C1F17]' : '!text-[#0C1F17] hover:!bg-[#FFFFFF]'}
+                                ${isActive ? '!bg-[var(--color-bg-surface)] !text-[var(--color-text-primary)]' : '!text-[var(--color-text-primary)] hover:!bg-[var(--color-bg-surface)]'}
                                 ${isFirst ? '!rounded-l-md' : ''}
                                 ${isLast ? '!rounded-r-md' : ''}
                               `}
@@ -952,7 +954,7 @@ const FileDetailView: React.FC = () => {
                   <Button
                     type='text'
                     onClick={handleConfiguration}
-                    className='flex items-center gap-1 px-2.5 py-2 bg-[#9194971A] rounded-[6px] hover:bg-[#9194971A] text-[#0C1F17] text-sm font-medium'
+                    className='flex items-center gap-1 px-2.5 py-2 bg-[var(--color-bg-page)] rounded-[6px] hover:bg-[var(--color-bg-page)] text-[var(--color-text-primary)] text-sm font-medium'
                   >
                     {t('app.docs.fileDetail.editRules')}
                     <span>
@@ -965,13 +967,13 @@ const FileDetailView: React.FC = () => {
                   </Button>
 
                   <div
-                    className={`flex items-center gap-1 bg-[#9194971A] rounded-[6px] px-2.5 py-2 ${
+                    className={`flex items-center gap-1 bg-[var(--color-bg-page)] rounded-[6px] px-2.5 py-2 ${
                       isQADisabled ? 'cursor-not-allowed opacity-60' : ''
                     }`}
                   >
                     <span
-                      className={`text-[#0C1F17] text-sm font-medium ${
-                        isQADisabled ? 'text-gray-400' : ''
+                      className={`text-[var(--color-text-primary)] text-sm font-medium ${
+                        isQADisabled ? 'text-[var(--color-text-tertiary)]' : ''
                       }`}
                     >
                       {isQAEnabled
@@ -991,7 +993,7 @@ const FileDetailView: React.FC = () => {
               <div className='flex-1 overflow-auto'>
                 <div className='flex h-full gap-3'>
                   {isPreviewMode && (
-                    <div className='w-[40%] rounded-md border border-[#EFF1F4] overflow-hidden shadow-[0_10px_15px_0_#0000000D]'>
+                    <div className='w-[40%] rounded-md border border-[var(--color-border)] overflow-hidden shadow-[0_10px_15px_0_color-mix(in_srgb,var(--color-text-primary)_5%,transparent)]'>
                       <FilePreview
                         fileName={fileInfo.name}
                         fileType={fileInfo.name.split('.').pop()}

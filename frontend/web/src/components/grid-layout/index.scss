@@ -1,29 +1,34 @@
 /* 自定义网格项基础样式 */
 .custom-grid-item {
   border: 2px solid transparent;
-  background-color: #fff;
+  background-color: var(--color-bg-surface);
   border-radius: 8px;
   padding: 8px;
   transition: all 0.2s ease; /* 平滑过渡效果 */
   &:hover {
-    border-color: #0b99ff;
+    border-color: var(--color-primary);
   }
   &-active {
-    border-color: #0b99ff;
+    border-color: var(--color-primary);
   }
 }
 
 /* 拖拽时的占位元素样式 */
 .react-grid-placeholder {
-  background-color: rgba(150, 200, 255, 0.3) !important; /* 浅蓝色半透明 */
-  border: 2px dashed #69b1ff !important; /* 虚线边框 */
+  background-color: color-mix(
+    in srgb,
+    var(--color-primary) 20%,
+    transparent
+  ) !important; /* 主强调色半透明 */
+  border: 2px dashed var(--color-primary) !important; /* 虚线边框 */
   border-radius: 4px;
   transition: all 0.2s ease;
 }
 
 /* 网格项被拖拽时的样式 */
 .custom-grid-item.react-draggable-dragging {
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 5px 15px
+    color-mix(in srgb, var(--color-text-primary) 15%, transparent);
   opacity: 0.9;
   z-index: 100;
 }

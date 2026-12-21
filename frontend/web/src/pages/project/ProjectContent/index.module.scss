@@ -1,10 +1,10 @@
 .resizing {
-  background-color: rgba(12, 153, 255, 0.8);
+  background-color: var(--color-primary);
   width: 2px;
 }
 
 .resizing:hover {
-  background-color: rgba(12, 153, 255, 0.8);
+  background-color: var(--color-primary);
 }
 
 .separator {
@@ -41,13 +41,13 @@
 
 .opo_btn {
   background: linear-gradient(90deg,
-      rgba(246, 214, 255, 0.3) 0%,
-      rgba(208, 191, 255, 0.3) 100%);
+      color-mix(in srgb, var(--color-primary) 12%, transparent) 0%,
+      color-mix(in srgb, var(--color-primary) 20%, transparent) 100%);
 
   .text {
     color: transparent;
     background-clip: text;
-    background-image: linear-gradient(90deg, #845ef6 0%, #cc5de8 100%);
+    background-image: linear-gradient(90deg, var(--color-primary) 0%, var(--color-primary) 100%);
   }
 }
 
@@ -63,6 +63,6 @@
 
     height: 14px;
     width: 1px;
-    background-color: #919497;
+    background-color: var(--color-text-tertiary);
   }
 }

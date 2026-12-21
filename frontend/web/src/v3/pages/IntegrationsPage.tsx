@@ -4,6 +4,7 @@ import { Alert, App, Button, Card, Form, Input, Table, Typography } from 'antd'
 import type { TableProps } from 'antd'
 import { PageState } from '../components/PageState'
 import { space } from '../design/tokens'
+import { statusLabel } from '../status'
 import {
   ApiError,
   classifyLoadFailure,
@@ -111,7 +112,7 @@ export function IntegrationsPage() {
 
   const columns: NonNullable<TableProps<IntegrationRow>['columns']> = [
     { title: '类型', dataIndex: 'kind' },
-    { title: '状态', dataIndex: 'status' },
+    { title: '状态', dataIndex: 'status', render: (value: string) => statusLabel(value) },
   ]
 
   const renderFields = (

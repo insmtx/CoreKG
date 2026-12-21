@@ -91,7 +91,7 @@ const EmployeeRole: FC<Style & Pick<Employee, 'role'>> = (props) => {
       className={cn(
         'inline-flex items-center justify-center font-medium px-4 py-0.5 rounded-full w-[75px]',
         {
-          'bg-[#F2F4F6] text-[#576275]': role === 'sys_employee',
+          'bg-[var(--color-bg-page)] text-[var(--color-text-secondary)]': role === 'sys_employee',
           'bg-[var(--color-primary-bg)] text-[var(--color-primary)]': role === 'sys_admin',
         },
         className,
@@ -132,17 +132,35 @@ const EmployeeOperator: FC<Style & { value: Employee }> = (props) => {
       <div className={cn('flex items-center gap-3', className)} style={style}>
         {isFeatureEnabled('kbPermissions') && (
           <Tooltip title='编辑权限' placement='top'>
-            <PermIcon className='cursor-pointer' onClick={togPerm} />
+            <button
+              type='button'
+              aria-label='编辑权限'
+              className='cursor-pointer bg-transparent border-0 p-0 inline-flex'
+              onClick={togPerm}
+            >
+              <PermIcon />
+            </button>
           </Tooltip>
         )}
         <Tooltip title='编辑成员' placement='top'>
-          <EditIcon className='cursor-pointer' onClick={togEdit} />
+          <button
+            type='button'
+            aria-label='编辑成员'
+            className='cursor-pointer bg-transparent border-0 p-0 inline-flex'
+            onClick={togEdit}
+          >
+            <EditIcon />
+          </button>
         </Tooltip>
         <Tooltip title='重置密码' placement='top'>
-          <ResetPasswordIcon
-            className='cursor-pointer'
+          <button
+            type='button'
+            aria-label='重置密码'
+            className='cursor-pointer bg-transparent border-0 p-0 inline-flex'
             onClick={handleResetPassword}
-          />
+          >
+            <ResetPasswordIcon />
+          </button>
         </Tooltip>
       </div>
       {isFeatureEnabled('kbPermissions') && (

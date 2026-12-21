@@ -10,16 +10,22 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@corekg/catalog": "workspace:*",
+    "@corekg/chat": "workspace:*",
     "@corekg/document": "workspace:*",
     "@corekg/evidence": "workspace:*",
     "@corekg/extraction": "workspace:*",
     "@corekg/framework": "workspace:*",
     "@corekg/integrations": "workspace:*",
+    "@corekg/memory": "workspace:*",
     "@corekg/model-gateway": "workspace:*",
     "@corekg/passage": "workspace:*",
+    "@corekg/plugin": "workspace:*",
     "@corekg/processing": "workspace:*",
+    "@corekg/retrieval": "workspace:*",
     "@corekg/semantic": "workspace:*",
     "@corekg/source": "workspace:*",
+    "@corekg/storage": "workspace:*",
     "@corekg/pipeline": "workspace:*"
   },
   "devDependencies": {

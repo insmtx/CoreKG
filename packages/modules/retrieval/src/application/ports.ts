@@ -1,3 +1,4 @@
+import type { NamespacePluginGate } from "@corekg/framework";
 import type { PassageSearchPort } from "@corekg/passage";
 import type { LexiconEntry, LexiconKind, SynonymGroup } from "../domain/lexicon.js";
 import type { RetrievalEvidenceRef } from "../domain/retrieval.js";
@@ -37,6 +38,7 @@ export interface LexiconRepository {
     publicId: string,
   ): Promise<SynonymGroup | undefined>;
   create(input: NewLexiconGroup): Promise<SynonymGroup>;
+  createMany(inputs: NewLexiconGroup[]): Promise<number>;
   update(
     orgId: number,
     namespaceId: number,
@@ -120,5 +122,7 @@ export interface RetrievalServiceDeps {
   evidence: EvidenceLookupPort;
   /** Optional: without it queries reach the retrievers unchanged. */
   expand?: QueryExpansionPort;
+  /** Gates lexicon expansion and QA retrieval per namespace; defaults to allow-all. */
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }

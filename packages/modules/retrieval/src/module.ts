@@ -1,4 +1,11 @@
-import type { Db, ModuleDefinition } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  readImportText,
+  type Db,
+  type ModuleDefinition,
+  type NamespacePluginGate,
+} from "@corekg/framework";
+import { LexiconImportService } from "./application/lexicon-import-service.js";
 import { LexiconService } from "./application/lexicon-service.js";
 import { RetrievalService } from "./application/retrieval-service.js";
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
@@ -33,6 +40,13 @@ export interface RetrievalGateway {
     documents: string[];
     topN: number;
   }): Promise<Array<{ index: number; score: number }>>;
+  chat(input: {
+    orgId: number;
+    scene: "qa";
+    messages: Array<{ role: "system" | "user"; content: string }>;
+    temperature?: number;
+    maxTokens?: number;
+  }): Promise<{ content: string }>;
 }
 
 type Resolvable<T> = T | ((db: Db) => T);
@@ -44,6 +58,8 @@ export interface RetrievalModuleDeps {
   authenticator: Resolvable<RetrievalAuthenticator>;
   spaces: Resolvable<NamespaceDirectoryLike>;
   authorizer: Resolvable<LexiconAuthorizerLike>;
+  /** Namespace plugin gate for lexicon/QA capabilities; defaults to allow-all. */
+  gate?: Resolvable<NamespacePluginGate>;
   /** Lets the backend hand the same engine to chat/context without a second assembly. */
   onService?: (service: RetrievalService) => void;
   /** Defaults to `INTERNAL_API_TOKEN`; without it internal routes stay off. */
@@ -61,14 +77,18 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
       }
       const db = context.db;
       const gateway = resolve(deps.gateway, db);
+      const gate =
+        deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db);
       const search = new PostgresPassageSearch(db);
       const lexicon = new LexiconService(new PostgresLexiconRepository(db));
+      const importer = new LexiconImportService({ lexicon, gateway });
       const service = new RetrievalService({
         search,
         qa: new PostgresQaSearch(db),
         acl: resolve(deps.acl, db),
         evidence: resolve(deps.evidence, db),
         expand: lexicon,
+        gate,
         embedder: {
           async embed({ orgId, query }) {
             const profile = await gateway.primaryProfile(orgId, "embedding");
@@ -107,9 +127,13 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
 
       registerLexiconRoutes(app, {
         service: lexicon,
+        importer,
+        readFile: (fileName, body) =>
+          readImportText(fileName, body, { errorPrefix: "lexicon_import" }),
         authenticator: resolve(deps.authenticator, db),
         spaces: resolve(deps.spaces, db),
         authorizer: resolve(deps.authorizer, db),
+        gate,
       });
 
       registerRetrievalRoutes(app, {

@@ -59,29 +59,29 @@ const renderParseStatus = (
   > = {
     pending: {
       textKey: 'app.docs.detail.parseStatus.pending',
-      color: '#576275',
-      bg: '#F2F4F6',
+      color: 'var(--color-text-secondary)',
+      bg: 'var(--color-bg-page)',
     },
     parsing: {
       textKey: 'app.docs.detail.parseStatus.running',
-      color: '#3D7FFF',
-      bg: '#EBF2FF',
+      color: 'var(--color-primary)',
+      bg: 'var(--color-primary-bg)',
     },
     indexing: {
       textKey: 'app.docs.detail.parseStatus.indexing',
-      color: '#D24BD2',
-      bg: '#FFECFF',
+      color: 'var(--color-primary)',
+      bg: 'var(--color-primary-bg)',
     },
     // success 不展示任何标签
     success: {
       textKey: 'app.docs.detail.parseStatus.success',
-      color: '#13A374',
-      bg: '#D7F5E5',
+      color: 'var(--color-success)',
+      bg: 'color-mix(in srgb, var(--color-success) 12%, var(--color-bg-surface))',
     },
     fail: {
       textKey: 'app.docs.detail.parseStatus.fail',
-      color: '#FF4C4C',
-      bg: '#FFE7E7',
+      color: 'var(--color-danger)',
+      bg: 'color-mix(in srgb, var(--color-danger) 10%, var(--color-bg-surface))',
     },
     // unsupported 状态前端不展示标签（按需求简化为仅三种可见状态）
   }
@@ -152,7 +152,7 @@ export const getColumns = ({
   // 名称列
   columns.push({
     title: (
-      <div className='font-medium text-[#919497] text-sm leading-[22px]'>
+      <div className='font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
         {t('app.docs.detail.name')}
       </div>
     ),
@@ -183,7 +183,7 @@ export const getColumns = ({
               ref={editInputRef}
               defaultValue={editName}
               size='small'
-              className='w-full !rounded-[4px] h-6 py-1 !bg-[#F7F9FC] !border !border-[#E3E6ED] !outline-none !shadow-none'
+              className='w-full !rounded-[4px] h-6 py-1 !bg-[var(--color-bg-page)] !border !border-[var(--color-border)] !outline-none !shadow-none'
               maxLength={50}
               onPressEnter={(e) =>
                 saveEditing(
@@ -221,9 +221,9 @@ export const getColumns = ({
             <span
               className={`truncate ${
                 record.isFolder && handleFolderClick
-                  ? 'cursor-pointer hover:text-[#3D7FFF]'
+                  ? 'cursor-pointer hover:text-[var(--color-primary)]'
                   : !record.isFolder && handleFileClick
-                    ? 'cursor-pointer hover:text-[#3D7FFF]'
+                    ? 'cursor-pointer hover:text-[var(--color-primary)]'
                     : ''
               }`}
               onClick={() => {
@@ -245,7 +245,7 @@ export const getColumns = ({
   // 状态列
   columns.push({
     title: (
-      <div className='flex items-center gap-[4px] font-medium text-[#919497] text-sm leading-[22px]'>
+      <div className='flex items-center gap-[4px] font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
         状态
         <Tooltip
           title={
@@ -303,7 +303,7 @@ export const getColumns = ({
   // 分段规则列
   columns.push({
     title: (
-      <div className='flex items-center gap-[4px] font-medium text-[#919497] text-sm leading-[22px]'>
+      <div className='flex items-center gap-[4px] font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
         分段规则
         <Tooltip
           title='1、系统将使用默认分段规则解析导入文件：
@@ -345,7 +345,7 @@ export const getColumns = ({
   if (showTagColumn) {
     columns.push({
       title: (
-        <div className='font-medium text-[#919497] text-sm leading-[22px]'>
+        <div className='font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
           标签
         </div>
       ),
@@ -356,7 +356,7 @@ export const getColumns = ({
         if (record.isFolder) return <div className='text-[20px]'>-</div>
 
         if (!tagList || !Array.isArray(tagList) || tagList.length === 0) {
-          return <span className='text-[#919497]'>-</span>
+          return <span className='text-[var(--color-text-tertiary)]'>-</span>
         }
 
         // 获取所有标签名称
@@ -382,7 +382,7 @@ export const getColumns = ({
   // 创建时间列
   columns.push({
     title: (
-      <div className='font-medium text-[#919497] text-sm leading-[22px]'>
+      <div className='font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
         {t('app.docs.detail.createTime')}
       </div>
     ),
@@ -400,7 +400,7 @@ export const getColumns = ({
   // 启用状态列
   columns.push({
     title: (
-      <div className='flex items-center gap-[4px] font-medium text-[#919497] text-sm leading-[22px]'>
+      <div className='flex items-center gap-[4px] font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
         启用状态
         <Tooltip title='启用后，系统将在问答时检索并引用该资源。'>
           <HelpIcon />
@@ -429,7 +429,7 @@ export const getColumns = ({
   // 操作列
   columns.push({
     title: (
-      <div className='font-medium text-[#919497] text-sm leading-[22px]'>
+      <div className='font-medium text-[var(--color-text-tertiary)] text-sm leading-[22px]'>
         {t('app.docs.detail.actions')}
       </div>
     ),
@@ -438,9 +438,9 @@ export const getColumns = ({
     render: (_, record) => {
       const isReadOnly = !!disabled
       const sharedItemClass =
-        'text-[#2D2D2D] hover:!bg-[#F5F5F5] px-[10px] py-[7px] rounded'
+        'text-[var(--color-text-primary)] hover:!bg-[var(--color-bg-page)] px-[10px] py-[7px] rounded'
       const disabledItemClass =
-        'cursor-not-allowed !text-[#C0C4CC] hover:!bg-transparent'
+        'cursor-not-allowed !text-[var(--color-text-tertiary)] hover:!bg-transparent'
 
       const menuItems: MenuProps['items'] = [
         {
@@ -579,7 +579,7 @@ export const getColumns = ({
             menu={{
               items: menuItems,
               className:
-                'px-[10px] py-[10px] min-w-[190px] max-w-[230px] bg-white',
+                'px-[10px] py-[10px] min-w-[190px] max-w-[230px] bg-[var(--color-bg-surface)]',
             }}
             trigger={['click']}
             placement='bottomRight'

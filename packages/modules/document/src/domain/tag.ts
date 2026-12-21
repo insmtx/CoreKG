@@ -1,3 +1,15 @@
+import { AppError } from "@corekg/framework";
+
+const TAG_NAME_MAX = 64;
+
+export function normalizeTagName(raw: unknown): string {
+  const name = String(raw ?? "").trim();
+  if (name === "" || [...name].length > TAG_NAME_MAX) {
+    throw new AppError("invalid_argument", 400, "tag_name_invalid");
+  }
+  return name;
+}
+
 /** A tag group (V2 `kecore_tag_group`); tags hang off it. */
 export interface TagGroup {
   id: number;

@@ -1,4 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { EntityService } from "../application/entity-service.js";
 import type { FactService } from "../application/fact-service.js";
 import {
@@ -23,9 +28,11 @@ export interface FactRouteDeps {
   authenticator: Authenticator;
   authorizer: Authorizer;
   namespaceDirectory: NamespaceDirectory;
+  gate?: NamespacePluginGate;
 }
 
 export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
+  const gate = deps.gate ?? allowAllPluginGate;
   app.get("/v3/facts/conflicts", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const caller = deps.authenticator.principalOf(request);
     const namespacePublicId = queryNamespacePublicId(request);
@@ -58,6 +65,7 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
       bodyNamespaceId(body),
     );
     await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+    await gate.requireEnabled(namespaceId, "semantic.graph");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const fact = await deps.facts.create({
       orgId: caller.orgId,

@@ -1,12 +1,25 @@
+import { randomBytes } from "node:crypto";
+import multipart from "@fastify/multipart";
 import { describe, expect, it } from "vitest";
 import { AppError, createServer } from "@corekg/framework";
 import type { EntityRepository, FactRepository, OntologyPort } from "../src/application/ports.js";
 import { EntityService } from "../src/application/entity-service.js";
 import { FactService } from "../src/application/fact-service.js";
+import type { GraphImportService } from "../src/application/graph-import-service.js";
+import type { GraphOntologyService } from "../src/application/graph-ontology-service.js";
+import type { GraphService } from "../src/application/graph-service.js";
+import type { RelationService } from "../src/application/relation-service.js";
 import type { Entity } from "../src/domain/entity.js";
+import type { KnowledgeGraph } from "../src/domain/graph.js";
 import { registerEntityRoutes } from "../src/interfaces/entity.routes.js";
 import { registerFactRoutes } from "../src/interfaces/fact.routes.js";
-import type { Authenticator, Authorizer, NamespaceDirectory } from "../src/interfaces/http.js";
+import { registerGraphRoutes } from "../src/interfaces/graph.routes.js";
+import type {
+  Authenticator,
+  Authorizer,
+  NamespaceDirectory,
+  ReadableNamespaces,
+} from "../src/interfaces/http.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -125,6 +138,208 @@ function server() {
     logLevel: "silent",
   });
 }
+
+const graphRow: KnowledgeGraph = {
+  id: 1,
+  publicId: "g1",
+  orgId: 1,
+  namespaceId: 2,
+  namespacePublicId: "sp-public",
+  ontologyId: 3,
+  ontologyPublicId: "o1",
+  ontologyVersion: 1,
+  name: "g1",
+  description: "",
+  status: "active",
+  createdBy: 9,
+  createdAt: new Date("2026-01-01T00:00:00Z"),
+  updatedAt: new Date("2026-01-01T00:00:00Z"),
+};
+
+const readableNamespaces: ReadableNamespaces = {
+  readNamespaceIds: async () => [2],
+};
+
+function multipartForm(file: { name: string; body: string }): {
+  payload: Buffer;
+  headers: Record<string, string>;
+} {
+  const boundary = `----corekg${randomBytes(6).toString("hex")}`;
+  const payload = Buffer.concat([
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\n` +
+        `Content-Type: text/plain\r\n\r\n${file.body}\r\n`,
+    ),
+    Buffer.from(`--${boundary}--\r\n`),
+  ]);
+  return {
+    payload,
+    headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+  };
+}
+
+function graphImportServer(authorizer: Authorizer = allowed) {
+  const previewCalls: Array<{ orgId: number; graphPublicId: string; text: string }> = [];
+  const bulkCalls: Array<{
+    orgId: number;
+    graphPublicId: string;
+    actorId: number;
+    items: unknown[];
+  }> = [];
+  const imports = {
+    async preview(input: { orgId: number; graphPublicId: string; text: string }) {
+      previewCalls.push(input);
+      return { items: [], total: 0 };
+    },
+    async bulkCreate(input: {
+      orgId: number;
+      graphPublicId: string;
+      actorId: number;
+      items: unknown[];
+    }) {
+      bulkCalls.push(input);
+      return { created: input.items.length, node_ids: ["ent-new"] };
+    },
+  } as unknown as GraphImportService;
+  const app = server();
+  app.register(multipart);
+  registerGraphRoutes(app, {
+    graphs: {
+      async get(orgId: number, publicId: string) {
+        if (orgId !== 1 || publicId !== "g1") {
+          throw new AppError("not_found", 404, "graph not found");
+        }
+        return graphRow;
+      },
+    } as unknown as GraphService,
+    ontology: {} as GraphOntologyService,
+    entities: {} as EntityService,
+    relations: {} as RelationService,
+    imports,
+    authenticator,
+    authorizer,
+    namespaceDirectory,
+    readableNamespaces,
+  });
+  return { app, previewCalls, bulkCalls };
+}
+
+describe("graph import routes", () => {
+  const item = {
+    subject: "Alice",
+    subject_class: "Person",
+    relation: "works_at",
+    object: "Acme",
+    object_class: "Organization",
+  };
+
+  it("previews JSON text after trimming", async () => {
+    const { app, previewCalls } = graphImportServer();
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/preview",
+      payload: { text: "  Alice works_at Acme  " },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ items: [], total: 0 });
+    expect(previewCalls).toEqual([
+      { orgId: 1, graphPublicId: "g1", text: "Alice works_at Acme" },
+    ]);
+    await app.close();
+  });
+
+  it("rejects blank preview text and unknown fields", async () => {
+    const { app, previewCalls } = graphImportServer();
+    const blank = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/preview",
+      payload: { text: "   " },
+    });
+    expect(blank.statusCode).toBe(400);
+    const wrongType = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/preview",
+      payload: { text: 123 },
+    });
+    expect(wrongType.statusCode).toBe(400);
+    expect(previewCalls).toEqual([]);
+    await app.close();
+  });
+
+  it("previews multipart text uploads", async () => {
+    const { app, previewCalls } = graphImportServer();
+    const form = multipartForm({ name: "notes.txt", body: "Alice works_at Acme" });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/preview",
+      payload: form.payload,
+      headers: form.headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(previewCalls).toEqual([
+      { orgId: 1, graphPublicId: "g1", text: "Alice works_at Acme" },
+    ]);
+    await app.close();
+  });
+
+  it("checks write permission before reading multipart files", async () => {
+    const { app, previewCalls } = graphImportServer(denied);
+    const form = multipartForm({ name: "notes.pdf", body: "%PDF" });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/preview",
+      payload: form.payload,
+      headers: form.headers,
+    });
+    expect(response.statusCode).toBe(403);
+    expect(previewCalls).toEqual([]);
+    await app.close();
+  });
+
+  it("rejects unsupported multipart file extensions with graph_import errors", async () => {
+    const { app, previewCalls } = graphImportServer();
+    const form = multipartForm({ name: "notes.pdf", body: "%PDF" });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/preview",
+      payload: form.payload,
+      headers: form.headers,
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ message: "graph_import_file_unsupported" });
+    expect(previewCalls).toEqual([]);
+    await app.close();
+  });
+
+  it("parses and validates bulk items", async () => {
+    const { app, bulkCalls } = graphImportServer();
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/bulk",
+      payload: { items: [item] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ created: 1, node_ids: ["ent-new"] });
+    expect(bulkCalls).toEqual([
+      { orgId: 1, graphPublicId: "g1", actorId: 9, items: [item] },
+    ]);
+
+    const invalid = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/bulk",
+      payload: { items: [] },
+    });
+    expect(invalid.statusCode).toBe(400);
+    const missing = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/import/bulk",
+      payload: { items: [{ subject: "Alice" }] },
+    });
+    expect(missing.statusCode).toBe(400);
+    expect(bulkCalls).toHaveLength(1);
+    await app.close();
+  });
+});
 
 describe("semantic routes", () => {
   it("creates an entity without leaking internal ids", async () => {

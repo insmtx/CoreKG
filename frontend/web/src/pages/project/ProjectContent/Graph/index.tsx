@@ -64,6 +64,7 @@ export const Graph: FC = () => {
   useEffect(() => {
     setSelectedItem(null)
   }, [dialogIndex])
+  // 图谱节点/关系渲染配色：数据可视化配色，保留固定色值以区分节点类型。
   const graphStyle = useMemo(() => {
     const _style = new GraphStyleModel()
     _style.loadRules({
@@ -101,7 +102,7 @@ export const Graph: FC = () => {
         <div>
           <NoDataIcon />
         </div>
-        <div className='text-[#616373] font-[400] text-[14px] leading-[1]'>
+        <div className='text-[var(--color-text-tertiary)] font-[400] text-[14px] leading-[1]'>
           暂无相关图谱～
         </div>
       </div>
@@ -113,7 +114,7 @@ export const Graph: FC = () => {
       <Button
         className={cn(
           'my-2 self-start',
-          ' bg-[#F8F9FD] text-[#616373] hover:text-[#CC5DE8] hover:border-[#CC5DE8]',
+          ' bg-[var(--color-bg-page)] text-[var(--color-text-tertiary)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)]',
         )}
         icon={<SyncOutlined />}
         onClick={() => inc()}

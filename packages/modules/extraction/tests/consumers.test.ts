@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { ConsumerRegistry } from "@corekg/framework";
+import {
+  AppError,
+  ConsumerRegistry,
+  createServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import { registerExtractionConsumers } from "../src/application/consumers.js";
+import { registerExtractionRoutes } from "../src/interfaces/extraction.routes.js";
+import type { ExtractionService } from "../src/application/extraction-service.js";
+import type {
+  ExtractionAuthenticator,
+  ExtractionAuthorizer,
+} from "../src/interfaces/extraction.routes.js";
 
 function eventOf(overrides: {
   org_id?: string;
@@ -66,5 +77,117 @@ describe("registerExtractionConsumers", () => {
     await expect(
       handler(eventOf({ org_id: "0", namespace_id: "9" }) as never),
     ).rejects.toThrow("passage.created missing org_id or namespace_id");
+  });
+
+  it("skips the run when semantic.graph is disabled for the namespace", async () => {
+    const calls: Array<Record<string, number>> = [];
+    const gate: NamespacePluginGate = {
+      isEnabled: async (_ns, key) => key !== "semantic.graph",
+      isAnyEnabled: async (_ns, keys) => keys.some((key) => key !== "semantic.graph"),
+      requireEnabled: async (_ns, key) => {
+        if (key === "semantic.graph") {
+          throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+        }
+      },
+    };
+    const registry = new ConsumerRegistry();
+    registerExtractionConsumers(registry, {
+      gate,
+      trigger: {
+        async triggerVersion(input) {
+          calls.push({ ...input });
+          return undefined;
+        },
+      },
+    });
+    const handler = registry.consumersFor("passage.created")[0]!.handler;
+    await handler(eventOf({ namespace_id: "12" }) as never);
+    expect(calls).toEqual([]);
+  });
+
+  it("creates the run when semantic.graph is active", async () => {
+    const calls: Array<Record<string, number>> = [];
+    const gate: NamespacePluginGate = {
+      isEnabled: async () => true,
+      isAnyEnabled: async () => true,
+      requireEnabled: async () => undefined,
+    };
+    const registry = new ConsumerRegistry();
+    registerExtractionConsumers(registry, {
+      gate,
+      trigger: {
+        async triggerVersion(input) {
+          calls.push({ ...input });
+          return undefined;
+        },
+      },
+    });
+    const handler = registry.consumersFor("passage.created")[0]!.handler;
+    await handler(eventOf({ namespace_id: "12" }) as never);
+    expect(calls).toEqual([{ orgId: 7, namespaceId: 12, versionId: 42 }]);
+  });
+});
+
+const disabledGate: NamespacePluginGate = {
+  isEnabled: async () => false,
+  isAnyEnabled: async () => false,
+  requireEnabled: async (_ns, key) => {
+    throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+  },
+};
+
+describe("extraction route gating", () => {
+  const caller = { orgId: 7, userId: 9, kind: "user" as const };
+  const graph = { id: 5, orgId: 7, namespaceId: 12, ontologyId: 4, status: "active" };
+
+  function routeServer(gate: NamespacePluginGate) {
+    const calls: string[] = [];
+    const app = createServer({
+      service: "extraction-gate-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    registerExtractionRoutes(app, {
+      service: {
+        async trigger() {
+          calls.push("trigger");
+          return [];
+        },
+        async list() {
+          return [];
+        },
+      } as unknown as ExtractionService,
+      directory: {
+        find: async () => graph,
+        findById: async () => graph,
+      },
+      authenticator: {
+        authenticate: async () => undefined,
+        principalOf: () => caller,
+      } as ExtractionAuthenticator,
+      authorizer: { require: async () => undefined } as ExtractionAuthorizer,
+      gate,
+    });
+    return { app, calls };
+  }
+
+  it("blocks manual extraction triggers and keeps the list readable", async () => {
+    const { app, calls } = routeServer(disabledGate);
+    const post = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g5/extractions",
+      payload: {},
+    });
+    expect(post.statusCode).toBe(409);
+    expect(post.json()).toMatchObject({
+      code: "plugin_disabled",
+      message: "plugin_disabled:semantic.graph",
+    });
+    const list = await app.inject({ method: "GET", url: "/v3/graphs/g5/extractions" });
+    expect(list.statusCode).toBe(200);
+    expect(calls).toEqual([]);
+    await app.close();
   });
 });

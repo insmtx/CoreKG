@@ -1,8 +1,21 @@
 import type { Transaction } from "kysely";
-import type { Database, Db } from "@corekg/framework";
+import type { Database, Db, NamespacePluginGate } from "@corekg/framework";
 import type { Source, SourceStatus, SourceType, SyncMode, SyncRecord } from "../domain/source.js";
+import type { DatabaseConnectionResolver } from "./connection-ports.js";
 
 export type Trx = Transaction<Database>;
+
+export type ExternalItemDetail =
+  | { url: string; contentField: string; authRef?: string; kind?: "field" }
+  | { kind: "gmail_message"; url: string; authRef: string }
+  | {
+      kind: "google_drive";
+      downloadUrl: string;
+      exportUrl?: string;
+      mimeType: string;
+      exportMimeType?: string;
+      authRef: string;
+    };
 
 export interface ExternalItem {
   externalId: string;
@@ -12,6 +25,10 @@ export interface ExternalItem {
   /** Connectors that carry the payload inline (manual) use this instead of url. */
   content?: string;
   url?: string;
+  /** Marks an item removed at the source; sync soft-deletes its document. */
+  deleted?: boolean;
+  /** Set by list-time connectors that resolve the body through a detail call. */
+  detail?: ExternalItemDetail;
 }
 
 export interface SourceConnector {
@@ -25,7 +42,9 @@ export interface SourceConnector {
   }): Promise<{ items: ExternalItem[]; nextCursor: unknown; exhausted: boolean }>;
   fetch(item: ExternalItem): Promise<{ bytes: Buffer; mime: string; revision?: string }>;
   /** Database sources only: allowlisted tables and read-only paged browsing. */
-  listTables?(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+  listTables?(
+    config: unknown,
+  ): Array<{ name: string; primaryKey?: string; keyColumns?: string[]; columns: string[] }>;
   readRows?(
     config: unknown,
     table: string,
@@ -181,6 +200,8 @@ export interface SourceServiceDeps {
   repository: SourceRepository;
   connectors: Map<SourceType, SourceConnector>;
   jobs: SyncJobQueue;
+  gate?: NamespacePluginGate;
+  connections?: DatabaseConnectionResolver;
 }
 
 export interface SyncServiceDeps {
@@ -189,5 +210,8 @@ export interface SyncServiceDeps {
   connectors: Map<SourceType, SourceConnector>;
   documents: DocumentIngestPort;
   outbox: import("@corekg/framework").OutboxWriter;
+  gate?: NamespacePluginGate;
   pageSize?: number;
+  /** Resolves connection-backed configs once per run (see SourceService.effectiveConfig). */
+  configResolver?: (source: Source) => Promise<unknown>;
 }

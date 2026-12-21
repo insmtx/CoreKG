@@ -59,3 +59,56 @@ describe("pipeline events", () => {
     }
   });
 });
+
+describe("plugin and database events", () => {
+  it("accepts namespace plugin events", () => {
+    const enabled = parseEvent({
+      ...base,
+      event_type: "namespace.plugin.enabled",
+      payload: { namespace_id: "2", plugin_key: "document.tags", plugin_version: "1.0.0" },
+    });
+    expect(enabled.event_type).toBe("namespace.plugin.enabled");
+
+    const configured = parseEvent({
+      ...base,
+      event_type: "namespace.plugin.configured",
+      payload: {
+        namespace_id: "2",
+        plugin_key: "document.tags",
+        plugin_version: "1.0.0",
+        config_hash: "abc123",
+      },
+    });
+    expect(configured.event_type).toBe("namespace.plugin.configured");
+  });
+
+  it("validates db.query.executed payload and rejects invalid hash", () => {
+    const executed = parseEvent({
+      ...base,
+      event_type: "db.query.executed",
+      payload: {
+        connection_id: "1",
+        actor_id: "2",
+        row_count: 1,
+        elapsed_ms: 4,
+        sql_sha256: "a".repeat(64),
+        truncated: false,
+      },
+    });
+    expect(executed.event_type).toBe("db.query.executed");
+    expect(() =>
+      parseEvent({
+        ...base,
+        event_type: "db.query.executed",
+        payload: {
+          connection_id: "1",
+          actor_id: "2",
+          row_count: 1,
+          elapsed_ms: 4,
+          sql_sha256: "not-a-hash",
+          truncated: false,
+        },
+      }),
+    ).toThrow();
+  });
+});

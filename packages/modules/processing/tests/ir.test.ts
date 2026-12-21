@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateIr } from "../src/application/ir-validator.js";
-import { routeParser } from "../src/domain/parser-router.js";
+import { createPluginCatalog } from "@corekg/framework";
+import { createParserResolver, parserPluginManifests, routeParser } from "../src/domain/parser-router.js";
 
 const validIr = {
   ir_version: "1.0",
@@ -115,10 +116,53 @@ describe("parser router", () => {
     expect(routeParser({ mimeType: "", fileName: "a.CSV" })).toBe("excel");
   });
 
+  it("routes docx, pptx and html by mime or extension", () => {
+    expect(
+      routeParser({
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        fileName: "a.bin",
+      }),
+    ).toBe("docx");
+    expect(routeParser({ mimeType: "application/octet-stream", fileName: "a.DOCX" })).toBe(
+      "docx",
+    );
+    expect(
+      routeParser({
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        fileName: "a.bin",
+      }),
+    ).toBe("pptx");
+    expect(routeParser({ mimeType: "", fileName: "slides.pptx" })).toBe("pptx");
+    expect(routeParser({ mimeType: "text/html; charset=utf-8", fileName: "page.bin" })).toBe(
+      "html",
+    );
+    expect(routeParser({ mimeType: "application/xhtml+xml", fileName: "page" })).toBe("html");
+    expect(routeParser({ mimeType: "application/octet-stream", fileName: "page.htm" })).toBe(
+      "html",
+    );
+  });
+
+  it("resolves only parser plugins present in the supplied catalog", () => {
+    const docx = parserPluginManifests.find((manifest) => manifest.key === "parser.docx")!;
+    const resolver = createParserResolver(createPluginCatalog([docx]));
+    expect(resolver.resolve({ mimeType: "", fileName: "a.docx" })).toMatchObject({
+      name: "docx",
+      execution: "document",
+    });
+    expect(resolver.resolve({ mimeType: "application/pdf", fileName: "a.pdf" })).toEqual({
+      unsupported: "application/pdf",
+    });
+  });
+
   it("reports unsupported types instead of degrading", () => {
     expect(routeParser({ mimeType: "application/msword", fileName: "a.doc" })).toEqual({
       unsupported: "application/msword",
     });
-    expect(routeParser({ mimeType: "", fileName: "a.docx" })).toEqual({ unsupported: "docx" });
+    expect(routeParser({ mimeType: "image/png", fileName: "a.png" })).toEqual({
+      unsupported: "image/png",
+    });
+    expect(routeParser({ mimeType: "", fileName: "a.ofd" })).toEqual({ unsupported: "ofd" });
   });
 });

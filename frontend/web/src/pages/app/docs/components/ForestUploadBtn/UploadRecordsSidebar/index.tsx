@@ -50,32 +50,34 @@ export const UploadRecordsSidebar: FC<UploadRecordsSidebarProps> = ({
         header: { padding: 0, border: 'none' },
       }}
     >
-      <div className='h-full flex flex-col bg-white relative'>
+      <div className='h-full flex flex-col bg-[var(--color-bg-surface)] relative'>
         {/* 标题区域*/}
-        <div className='bg-white border-b border-[#e3e6ed] h-[44px] flex items-center justify-between px-6 py-2.5'>
-          <span className='text-base font-medium text-[#0c1f17]'>上传记录</span>
-          <div
-            className='w-6 h-6 flex items-center justify-center rounded cursor-pointer'
+        <div className='bg-[var(--color-bg-surface)] border-b border-[var(--color-border)] h-[44px] flex items-center justify-between px-6 py-2.5'>
+          <span className='text-base font-medium text-[var(--color-text-primary)]'>上传记录</span>
+          <button
+            type='button'
+            aria-label='关闭'
+            className='w-6 h-6 flex items-center justify-center rounded cursor-pointer border-0 bg-transparent'
             onClick={onClose}
           >
             <span className='text-sm'>✕</span>
-          </div>
+          </button>
         </div>
 
         {/* 标题下方装饰线*/}
-        <div className='absolute top-[42px] left-6 w-[58px] h-[2px] bg-[#0c1f17]' />
+        <div className='absolute top-[42px] left-6 w-[58px] h-[2px] bg-[var(--color-text-primary)]' />
 
         {/* 状态区域 - 只在有文件时显示*/}
         {files.length > 0 && (
           <div className='h-[44px] flex items-center justify-between px-6 py-1.5'>
-            <span className='text-sm font-medium text-[#abafb2]'>
+            <span className='text-sm font-medium text-[var(--color-text-tertiary)]'>
               正在上传（{uploadingNum}/{files.length}）
             </span>
             <Button
               type='default'
               size='small'
               onClick={handleCancelAll}
-              className='bg-neutral-100 text-[#0c1f17] text-sm font-medium px-[15px] py-[9px] h-auto border-0 cursor-pointer rounded'
+              className='bg-[var(--color-bg-page)] text-[var(--color-text-primary)] text-sm font-medium px-[15px] py-[9px] h-auto border-0 cursor-pointer rounded'
             >
               取消全部
             </Button>

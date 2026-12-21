@@ -60,14 +60,20 @@ const SheetViewer: React.FC<SheetViewerProps> = ({ file }) => {
   return (
     <div className='h-full w-full flex flex-col'>
       {loading && (
-        <div className='absolute inset-0 flex items-center justify-center bg-white bg-opacity-70 z-10'>
+        <div
+          className='absolute inset-0 flex items-center justify-center z-10'
+          style={{
+            backgroundColor:
+              'color-mix(in srgb, var(--color-bg-surface) 70%, transparent)',
+          }}
+        >
           <Spin tip='加载表格中...' />
         </div>
       )}
 
       {error && (
         <div className='h-full flex items-center justify-center'>
-          <div className='text-center text-red-500'>
+          <div className='text-center text-[var(--color-danger)]'>
             <p>加载表格失败: {error}</p>
           </div>
         </div>

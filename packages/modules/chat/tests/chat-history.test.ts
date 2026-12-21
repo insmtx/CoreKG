@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { createServer } from "@corekg/framework";
+import { AppError, createServer } from "@corekg/framework";
 import { registerChatRoutes } from "../src/interfaces/chat.routes.js";
 import { fakeExcel } from "./support/fake-excel.js";
 import { FakeChatModel } from "./support/fake-model.js";
 import { serviceWith } from "./support/chat-fixture.js";
 
-function appWith() {
+function appWith(options: {
+  spaces?: {
+    resolve: (orgId: number, publicIds: string[]) => Promise<number[]>;
+    publicIds: (orgId: number, ids: number[]) => Promise<Map<number, string>>;
+  };
+  authorizer?: { require: (input: { namespaceId: number }) => Promise<void> };
+} = {}) {
   const { service, repository } = serviceWith(new FakeChatModel());
   const app = createServer({
     service: "chat-history-test",
@@ -25,11 +31,11 @@ function appWith() {
         orgId: 1,
       }),
     },
-    spaces: {
+    spaces: options.spaces ?? {
       resolve: async (_orgId, publicIds) => publicIds.map(() => 10),
       publicIds: async () => new Map([[10, "Ss1"]]),
     },
-    authorizer: { require: async () => undefined },
+    authorizer: options.authorizer ?? { require: async () => undefined },
     tables: fakeExcel.tables,
   });
   return { app, service, repository };
@@ -61,6 +67,87 @@ describe("chat history routes", () => {
     expect(body2.next_cursor).toBeNull();
     expect(page1.payload).not.toContain('"id":');
     expect(page1.payload).not.toContain("user_id");
+    await app.close();
+  });
+
+  it("filters sessions by namespace and combines with project and cursor", async () => {
+    const spaces = {
+      resolve: async (_orgId: number, publicIds: string[]) =>
+        publicIds.map((id) => {
+          if (id === "ns1") return 10;
+          if (id === "ns2") return 11;
+          throw new AppError("not_found", 404, "namespace_not_found");
+        }),
+      publicIds: async () => new Map([[10, "ns1"], [11, "ns2"]]),
+    };
+    const { app, service, repository } = appWith({ spaces });
+    const ns1Session = await service.createSession({
+      orgId: 1,
+      userId: 2,
+      namespaceIds: [10],
+      mode: "forest",
+      title: "ns1",
+    });
+    const ns2Session = await service.createSession({
+      orgId: 1,
+      userId: 2,
+      namespaceIds: [11],
+      mode: "forest",
+      title: "ns2",
+    });
+    const bothSession = await service.createSession({
+      orgId: 1,
+      userId: 2,
+      namespaceIds: [10, 11],
+      mode: "forest",
+      title: "both",
+    });
+    const project = await repository.createProject({ orgId: 1, userId: 2, name: "P" });
+    await repository.updateSession(1, 2, bothSession.id, { projectId: project.id });
+
+    const ns1 = await app.inject({ method: "GET", url: "/v3/chat/sessions?namespace_id=ns1" });
+    expect(ns1.statusCode).toBe(200);
+    expect(
+      (ns1.json() as { items: Array<{ public_id: string }> }).items.map((item) => item.public_id),
+    ).toEqual([bothSession.publicId, ns1Session.publicId]);
+
+    const all = await app.inject({ method: "GET", url: "/v3/chat/sessions" });
+    expect(
+      (all.json() as { items: Array<{ public_id: string }> }).items.map((item) => item.public_id),
+    ).toEqual([bothSession.publicId, ns2Session.publicId, ns1Session.publicId]);
+
+    const combined = await app.inject({
+      method: "GET",
+      url: `/v3/chat/sessions?namespace_id=ns1&project_id=${project.publicId}`,
+    });
+    expect(
+      (combined.json() as { items: Array<{ public_id: string }> }).items.map(
+        (item) => item.public_id,
+      ),
+    ).toEqual([bothSession.publicId]);
+
+    const missing = await app.inject({ method: "GET", url: "/v3/chat/sessions?namespace_id=nope" });
+    expect(missing.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("requires read permission on the namespace filter", async () => {
+    const spaces = {
+      resolve: async () => [10],
+      publicIds: async () => new Map([[10, "ns1"]]),
+    };
+    const { app } = appWith({
+      spaces,
+      authorizer: {
+        require: async ({ namespaceId }) => {
+          if (namespaceId === 10) {
+            throw new AppError("forbidden", 403, "forbidden");
+          }
+        },
+      },
+    });
+    const response = await app.inject({ method: "GET", url: "/v3/chat/sessions?namespace_id=ns1" });
+    expect(response.statusCode).toBe(403);
     await app.close();
   });
 

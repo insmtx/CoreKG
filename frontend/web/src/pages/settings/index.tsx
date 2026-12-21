@@ -86,13 +86,15 @@ const UserManagement: FC = () => {
   ]
   return (
     <div className='h-full flex flex-col pt-4'>
-      <span className='flex items-center mb-4'>
-        <div
-          className='w-6 h-6 cursor-pointer flex items-center justify-center ml-6 mr-2'
+      <span className='flex flex-wrap items-center gap-y-2 mb-4'>
+        <Button
+          type='text'
+          aria-label={t('settings.goBack')}
+          className='w-6 h-6 p-0 flex items-center justify-center ml-6 mr-2'
           onClick={() => navigate('/')}
         >
-          <img src={BackIcon} alt={t('settings.goBack')} className='w-6 h-6' />
-        </div>
+          <img src={BackIcon} alt='' className='w-6 h-6' />
+        </Button>
         {version !== 'saas' ? <CreateBtn refresh={refresh} /> : <InviteBtn />}
         <Input
           className='ml-auto mr-6 w-60'
@@ -101,7 +103,16 @@ const UserManagement: FC = () => {
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onPressEnter={() => setSearch(inputValue)}
-          prefix={<SearchOutlined onClick={() => setSearch(inputValue)} />}
+          prefix={
+            <Button
+              type='text'
+              size='small'
+              aria-label={tC('button.search')}
+              className='p-0 h-auto'
+              icon={<SearchOutlined />}
+              onClick={() => setSearch(inputValue)}
+            />
+          }
         ></Input>
         <DatePicker.RangePicker
           value={date}

@@ -117,7 +117,7 @@ export default function BreadcrumbNav({
   }
 
   return (
-    <div className='w-full h-12 bg-white flex items-center px-5 pt-[2px] font-medium'>
+    <div className='w-full h-12 bg-[var(--color-bg-surface)] flex items-center px-5 pt-[2px] font-medium'>
       <Breadcrumb
         className='[&_span.ant-breadcrumb-separator]:inline-flex [&_span.ant-breadcrumb-separator]:items-center [&_span.ant-breadcrumb-separator]:align-middle'
         separator={<NavigationIcon className='inline-block' />}

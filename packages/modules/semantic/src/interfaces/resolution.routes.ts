@@ -1,4 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { ResolutionService } from "../application/resolution-service.js";
 import {
   parseBody,
@@ -17,9 +22,11 @@ export interface ResolutionRouteDeps {
   authenticator: Authenticator;
   authorizer: Authorizer;
   namespaceDirectory: NamespaceDirectory;
+  gate?: NamespacePluginGate;
 }
 
 export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDeps): void {
+  const gate = deps.gate ?? allowAllPluginGate;
   app.get(
     "/v3/resolutions/candidates",
     { preHandler: deps.authenticator.authenticate },
@@ -60,6 +67,7 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
       const { id } = request.params as { id: string };
       const namespaceId = await deps.resolutions.candidateNamespace(caller.orgId, id);
       await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+      await gate.requireEnabled(namespaceId, "semantic.graph");
       await deps.resolutions.merge({
         orgId: caller.orgId,
         candidatePublicId: id,
@@ -79,6 +87,7 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
       const { id } = request.params as { id: string };
       const namespaceId = await deps.resolutions.candidateNamespace(caller.orgId, id);
       await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+      await gate.requireEnabled(namespaceId, "semantic.graph");
       await deps.resolutions.reject({
         orgId: caller.orgId,
         candidatePublicId: id,
@@ -98,6 +107,7 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
       const { id } = request.params as { id: string };
       const namespaceId = await deps.resolutions.entityNamespace(caller.orgId, id);
       await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+      await gate.requireEnabled(namespaceId, "semantic.graph");
       await deps.resolutions.split({
         orgId: caller.orgId,
         sourcePublicId: id,

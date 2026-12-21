@@ -23,13 +23,13 @@ export const VersionForm: FC = () => {
   }
   return (
     <div className='flex flex-col'>
-      <span className='text-2xl font-semibold text-center mt-6'>{title}</span>
-      <span className='text-[#181A1F] text-center mt-2'>
+      <span className='text-2xl font-semibold text-center mt-6 text-[var(--color-text-primary)]'>{title}</span>
+      <span className='text-[var(--color-text-secondary)] text-center mt-2'>
         {t('version.leaveAppInfoContactSoon')}
       </span>
       <FormContent
         type={formType}
-        className='mx-[150px] mt-11'
+        className='mx-6 md:mx-[150px] mt-11'
         onSuccess={toggle}
       />
     </div>

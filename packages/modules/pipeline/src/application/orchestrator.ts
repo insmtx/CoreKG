@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import type { EventEnvelope, EventType } from "@corekg/contracts";
 import {
+  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
   type Db,
+  type NamespacePluginGate,
   type OutboxWriter,
-  type PluginRegistry,
+  type PluginCatalog,
 } from "@corekg/framework";
 import { compilePlan } from "../domain/plan.js";
 import { validateProfileStages, type ContentKind, type ProcessingProfile, type StageSpec } from "../domain/profile.js";
@@ -23,14 +25,17 @@ export interface PipelineOrchestratorDeps {
   db: Db;
   repository: PipelineRepository;
   outbox: OutboxWriter;
-  registry: PluginRegistry;
+  catalog: PluginCatalog;
   documentVersions: DocumentVersionPort;
   stageConfigResolver?: StageConfigResolver;
+  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 
 const sha256 = (value: unknown): string =>
   createHash("sha256").update(JSON.stringify(value ?? {})).digest("hex");
+
+const pluginKeyOf = (plugin: string): string => plugin.split("@")[0] ?? plugin;
 
 function splitPlugin(value: string): { plugin: string; pluginVersion: string } {
   const at = value.lastIndexOf("@");
@@ -48,7 +53,7 @@ export function builtInDefaultStages(contentKind: ContentKind): StageSpec[] {
     ];
   }
   return [
-    { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["mineru", "plaintext"] } },
+    { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["mineru", "plaintext", "docx", "pptx", "html"] } },
     { kind: "index", plugin: "passage.index@1.0.0", config: { chunkerVersion: "v1" } },
     { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
   ];
@@ -57,20 +62,26 @@ export function builtInDefaultStages(contentKind: ContentKind): StageSpec[] {
 export class PipelineOrchestrator {
   private readonly now: () => Date;
   private readonly resolver: StageConfigResolver;
+  private readonly gate: NamespacePluginGate;
 
   constructor(private readonly deps: PipelineOrchestratorDeps) {
     this.now = deps.now ?? (() => new Date());
     this.resolver = deps.stageConfigResolver ?? identityStageConfigResolver;
+    this.gate = deps.gate ?? allowAllPluginGate;
   }
 
   /** Lazily creates the built-in default profile and starts one run per version+profile version. */
   async start(input: PipelineStartInput): Promise<PipelineRun> {
+    await this.gate.requireEnabled(input.namespaceId, "processing.workflow");
     const profile = await this.resolveProfile(input);
     const existing = await this.deps.repository.findRunByVersion(input.versionId, profile.version);
     if (existing !== undefined) {
       return existing;
     }
 
+    for (const stage of profile.stages) {
+      await this.gate.requireEnabled(input.namespaceId, pluginKeyOf(stage.plugin));
+    }
     const resolvedStages = await this.resolveStages(profile, input.versionId);
     const runPublicId = createId();
     const run = await withTransaction(this.deps.db, async (trx) => {
@@ -202,7 +213,7 @@ export class PipelineOrchestrator {
       return existing;
     }
     const stages = builtInDefaultStages(input.contentKind);
-    validateProfileStages(stages, input.contentKind, this.deps.registry);
+    validateProfileStages(stages, input.contentKind, this.deps.catalog);
     try {
       return await withTransaction(this.deps.db, (trx) =>
         this.deps.repository.insertProfile(trx, {
@@ -233,16 +244,16 @@ export class PipelineOrchestrator {
     const resolved: StageSpec[] = [];
     for (const stage of plan.stages) {
       const { plugin, pluginVersion } = splitPlugin(stage.plugin);
-      const registered = this.deps.registry.get(`${plugin}@${pluginVersion}`);
-      if (registered === undefined) {
+      const manifest = this.deps.catalog.get(`${plugin}@${pluginVersion}`);
+      if (manifest === undefined) {
         throw new Error(`profile_invalid: unknown plugin ${stage.plugin}`);
       }
       const config = await this.resolver.resolve({
         profile,
         stage,
-        registry: this.deps.registry,
+        catalog: this.deps.catalog,
       });
-      const parsed = registered.manifest.configSchema.safeParse(config);
+      const parsed = manifest.configSchema.safeParse(config);
       if (!parsed.success) {
         throw new Error(`profile_invalid: invalid config for ${stage.plugin}: ${parsed.error.message}`);
       }

@@ -20,6 +20,14 @@ export type {
 } from "./application/authorizer.js";
 export { PermissionService } from "./application/permission-service.js";
 export type { VisibleIdsInput } from "./application/permission-service.js";
+export { createSensitivityGate, SENSITIVITY_LEVELS } from "./application/sensitivity-gate.js";
+export type {
+  ReadScopeInput,
+  RequireReadInput,
+  SensitivityGate,
+  SensitivityLevel,
+  SensitivityReadScope,
+} from "./application/sensitivity-gate.js";
 export type {
   PermissionRepository,
   ReadAlias,

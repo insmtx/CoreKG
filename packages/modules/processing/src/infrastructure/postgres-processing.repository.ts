@@ -101,7 +101,7 @@ export class PostgresProcessingRepository implements ProcessingRepository {
       status: "running" | "succeeded";
     }>`
       select id, public_id, locked_by, payload, status from jobs
-      where public_id = ${publicId} and queue in ('parse', 'parse_excel')
+      where public_id = ${publicId} and queue in ('parse', 'parse_excel', 'parse_document')
         and status in ('running', 'succeeded')
     `.execute(this.db);
     const row = result.rows[0];

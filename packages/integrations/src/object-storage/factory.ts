@@ -1,4 +1,4 @@
-import type { ObjectStoragePort } from "@corekg/framework";
+import type { StreamingObjectStoragePort } from "@corekg/framework";
 import { LocalObjectStorage } from "./local-storage.js";
 import { S3ObjectStorage } from "./s3-storage.js";
 
@@ -6,7 +6,9 @@ import { S3ObjectStorage } from "./s3-storage.js";
  * Builds the configured storage driver. Unknown drivers or missing required
  * settings fail at startup instead of on the first upload.
  */
-export function createObjectStorage(env: NodeJS.ProcessEnv = process.env): ObjectStoragePort {
+export function createObjectStorage(
+  env: NodeJS.ProcessEnv = process.env,
+): StreamingObjectStoragePort {
   const driver = env.STORAGE_DRIVER ?? "local";
   if (driver === "local") {
     return new LocalObjectStorage(env.LOCAL_STORAGE_DIR ?? "./data/storage");

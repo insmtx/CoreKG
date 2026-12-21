@@ -172,7 +172,7 @@ export const AIDialog: FC<AIDialogProps> = (props) => {
             {answered && (editedContent || content) ? (
               <Tooltip title='复制' placement='top'>
                 <Typography.Paragraph
-                  className='m-0 mt-1 hover:bg-[#f8f9fd]'
+                  className='m-0 mt-1 hover:bg-[var(--color-bg-page)]'
                   copyable={{
                     icon: [<CopyIcon />, <CopyIcon />],
                     text: markdownToText(editedContent || content),

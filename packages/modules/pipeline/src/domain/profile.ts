@@ -1,18 +1,6 @@
-export type PluginKind = "source" | "parser" | "transform" | "index" | "publisher";
+import type { PluginCatalog, PluginKind } from "@corekg/framework";
 
-export interface ProfilePluginRegistry {
-  get(nameAtVersion: string):
-    | {
-        manifest: {
-          kind: PluginKind;
-          supports: readonly ("text" | "excel")[];
-          configSchema: {
-            safeParse(value: unknown): { success: boolean; error?: { message: string } };
-          };
-        };
-      }
-    | undefined;
-}
+export type { PluginKind };
 
 export type ContentKind = "text" | "excel";
 
@@ -42,11 +30,11 @@ function invalid(reason: string): Error {
   return new Error(`profile_invalid: ${reason}`);
 }
 
-/** Validates a profile's stages against registered plugin manifests. */
+/** Validates a profile's stages against catalog plugin manifests. */
 export function validateProfileStages(
   stages: StageSpec[],
   contentKind: ContentKind,
-  registry: ProfilePluginRegistry,
+  catalog: PluginCatalog,
 ): void {
   const parsers = stages.filter((stage) => stage.kind === "parser");
   const publishers = stages.filter((stage) => stage.kind === "publisher");
@@ -62,17 +50,16 @@ export function validateProfileStages(
     throw invalid("at most one index stage is allowed");
   }
   for (const stage of stages) {
-    const registered = registry.get(stage.plugin);
-    if (registered === undefined) {
+    const manifest = catalog.get(stage.plugin);
+    if (manifest === undefined) {
       throw invalid(`unknown plugin ${stage.plugin}`);
     }
-    const { manifest } = registered;
-    if (manifest.kind !== stage.kind) {
+    if (!manifest.kinds.includes(stage.kind)) {
       throw invalid(
-        `kind mismatch for ${stage.plugin}: expected ${manifest.kind}, got ${stage.kind}`,
+        `kind mismatch for ${stage.plugin}: expected ${manifest.kinds.join(",")}, got ${stage.kind}`,
       );
     }
-    if (!manifest.supports.includes(contentKind)) {
+    if (manifest.supports?.includes(contentKind) !== true) {
       throw invalid(`supports check failed: plugin ${stage.plugin} does not support ${contentKind}`);
     }
     const parsed = manifest.configSchema.safeParse(stage.config);

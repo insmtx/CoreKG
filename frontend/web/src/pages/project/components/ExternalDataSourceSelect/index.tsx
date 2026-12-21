@@ -51,7 +51,8 @@ export const ExternalDataSourceSelect: FC<
 
   const renderItemConnection = (item: ExternalDataSourceItem) => {
     return (
-      <div
+      <button
+        type='button'
         onClick={(e) => {
           e.stopPropagation()
           handleAuth(item)
@@ -59,7 +60,7 @@ export const ExternalDataSourceSelect: FC<
         className={styles.externalDataSourceSelectItemAuthBtn}
       >
         {t('project.deauthorize')}
-      </div>
+      </button>
     )
   }
 
@@ -84,6 +85,7 @@ export const ExternalDataSourceSelect: FC<
       >
         <img
           src={item.logo}
+          alt=''
           className={styles.externalDataSourceSelectItemImage}
         />
         <div>{item.label}</div>
@@ -122,7 +124,8 @@ export const ExternalDataSourceSelect: FC<
       arrow={false}
       content={disabled ? null : renderContent}
     >
-      <div
+      <button
+        type='button'
         className={cn(
           styles.externalDataSourceSelectBtn,
           {
@@ -136,7 +139,7 @@ export const ExternalDataSourceSelect: FC<
       >
         <ExternalDataSourceIcon />
         {t('project.externalDataSource')}
-      </div>
+      </button>
     </Popover>
   )
 })

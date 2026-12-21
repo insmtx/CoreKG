@@ -493,14 +493,14 @@ export default function MarkdownPreview({
         parts.push(
           <div
             key={blockId}
-            className='border border-gray-300 rounded-lg p-4 bg-gray-50 my-4'
+            className='border border-[var(--color-border)] rounded-lg p-4 bg-[var(--color-bg-page)] my-4'
           >
             <div className='flex items-center mb-2'>
-              <span className='text-sm font-medium text-gray-700 bg-gray-200 px-2 py-1 rounded'>
+              <span className='text-sm font-medium text-[var(--color-text-primary)] bg-[var(--color-border)] px-2 py-1 rounded'>
                 SQL
               </span>
             </div>
-            <pre className='text-sm bg-gray-900 text-green-400 p-3 rounded overflow-auto font-mono'>
+            <pre className='text-sm bg-[var(--color-text-primary)] text-[var(--color-bg-page)] p-3 rounded overflow-auto font-mono'>
               <code>{blockContent}</code>
             </pre>
           </div>,
@@ -575,8 +575,8 @@ export default function MarkdownPreview({
           height: '100%',
           boxSizing: 'border-box',
           borderRadius: '4px',
-          backgroundColor: '#F8F9FD',
-          color: '#0C1F17',
+          backgroundColor: 'var(--color-bg-page)',
+          color: 'var(--color-text-primary)',
           fontSize: '16px',
           fontWeight: '400',
           ...style,

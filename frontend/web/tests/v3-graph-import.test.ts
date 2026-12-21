@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import {
   buildImportPlan,
   parseImportInput,
@@ -6,6 +6,7 @@ import {
   type ImportGraphNode,
   type ImportGraphTag,
 } from '../src/v3/pages/graph/importParser'
+import { initTestI18n } from './i18n'
 
 const tags: ImportGraphTag[] = [
   { tag_id: 1, tag_name: 'Person' },
@@ -14,6 +15,10 @@ const tags: ImportGraphTag[] = [
 const edges: ImportGraphEdge[] = [
   { edge_id: 10, name: 'EMPLOYED_BY', source_tag_id: 1, target_tag_id: 2 },
 ]
+
+beforeAll(async () => {
+  await initTestI18n()
+})
 
 describe('parseImportInput', () => {
   it('parses triple lines and ignores blank lines', () => {

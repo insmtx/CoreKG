@@ -10,7 +10,12 @@ import {
 } from "@corekg/framework";
 import type { DocumentIr, EventEnvelope, EventType } from "@corekg/contracts";
 import { validateIr } from "./ir-validator.js";
-import { routeParser, type ParserName } from "../domain/parser-router.js";
+import {
+  createParserResolver,
+  type ParserExecution,
+  type ParserName,
+  type ParserResolver,
+} from "../domain/parser-router.js";
 import type { ParsedSheet } from "../domain/excel.js";
 import type {
   ExcelImportPort,
@@ -23,6 +28,8 @@ export const PARSE_QUEUE = "parse";
 export const PARSE_JOB_TYPE = "document.parse";
 export const PARSE_EXCEL_QUEUE = "parse_excel";
 export const PARSE_EXCEL_JOB_TYPE = "document.parse_excel";
+export const PARSE_DOCUMENT_QUEUE = "parse_document";
+export const PARSE_DOCUMENT_JOB_TYPE = "document.parse_document";
 const DEFAULT_LEASE_MS = 30 * 60 * 1000;
 export const PARSER_ROUTER_VERSION = "1.0.0";
 
@@ -43,6 +50,7 @@ export interface ParseServiceDeps {
   outbox?: OutboxWriter;
   leaseMs?: number;
   excelImporter?: ExcelImportPort;
+  parserResolver?: ParserResolver;
 }
 
 export interface ParseTask {
@@ -60,9 +68,11 @@ const NOT_FOUND = (message: string): AppError =>
 
 export class ParseService {
   private readonly outbox: OutboxWriter;
+  private readonly parserResolver: ParserResolver;
 
   constructor(private readonly deps: ParseServiceDeps) {
     this.outbox = deps.outbox ?? new PostgresOutboxWriter();
+    this.parserResolver = deps.parserResolver ?? createParserResolver();
   }
 
   async enqueue(input: {
@@ -81,22 +91,26 @@ export class ParseService {
     if (version === undefined) {
       throw NOT_FOUND("version_not_found");
     }
-    const route = routeParser({ mimeType: input.mimeType, fileName: input.fileName });
-    if (typeof route === "object") {
-      const error = `unsupported ${route.unsupported}`;
+    const resolved = this.parserResolver.resolve({
+      mimeType: input.mimeType,
+      fileName: input.fileName,
+    });
+    if ("unsupported" in resolved) {
+      const error = `unsupported ${resolved.unsupported}`;
       await this.deps.repository.markUnsupported(input.versionId, error);
       return { enqueued: false, error };
     }
+    const route = resolved.name;
     if (input.pipeline?.chain !== undefined && !input.pipeline.chain.includes(route)) {
       const error = `unsupported parser for chain: ${route}`;
       await this.deps.repository.markUnsupported(input.versionId, error);
       return { enqueued: false, error };
     }
-    const isExcel = route === "excel";
+    const [queue, jobType] = queueFor(resolved.execution);
     const pipeline = input.pipeline;
     const result = await this.deps.jobs.submit({
-      queue: isExcel ? PARSE_EXCEL_QUEUE : PARSE_QUEUE,
-      jobType: isExcel ? PARSE_EXCEL_JOB_TYPE : PARSE_JOB_TYPE,
+      queue,
+      jobType,
       orgId: input.orgId,
       namespaceId,
       idempotencyKey:
@@ -373,6 +387,18 @@ export class ParseService {
     });
     return stored.uri;
   }
+}
+
+function queueFor(
+  execution: ParserExecution,
+): [string, string] {
+  if (execution === "excel") {
+    return [PARSE_EXCEL_QUEUE, PARSE_EXCEL_JOB_TYPE];
+  }
+  if (execution === "document") {
+    return [PARSE_DOCUMENT_QUEUE, PARSE_DOCUMENT_JOB_TYPE];
+  }
+  return [PARSE_QUEUE, PARSE_JOB_TYPE];
 }
 
 function idOf(value: unknown): string | undefined {

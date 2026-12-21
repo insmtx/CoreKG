@@ -1,4 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { EntityService } from "../application/entity-service.js";
 import {
   bodyNamespaceId,
@@ -20,9 +25,11 @@ export interface EntityRouteDeps {
   authenticator: Authenticator;
   authorizer: Authorizer;
   namespaceDirectory: NamespaceDirectory;
+  gate?: NamespacePluginGate;
 }
 
 export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): void {
+  const gate = deps.gate ?? allowAllPluginGate;
   app.post("/v3/entities", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const body = parseBody(createEntityBody, request.body);
     const caller = deps.authenticator.principalOf(request);
@@ -32,6 +39,7 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
       bodyNamespaceId(body),
     );
     await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+    await gate.requireEnabled(namespaceId, "semantic.graph");
     const entity = await deps.entities.create({
       orgId: caller.orgId,
       namespaceId,

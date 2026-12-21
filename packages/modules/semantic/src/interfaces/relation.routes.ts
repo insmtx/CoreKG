@@ -1,4 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import type { EntityService } from "../application/entity-service.js";
 import type { RelationService } from "../application/relation-service.js";
 import {
@@ -23,9 +28,11 @@ export interface RelationRouteDeps {
   authenticator: Authenticator;
   authorizer: Authorizer;
   namespaceDirectory: NamespaceDirectory;
+  gate?: NamespacePluginGate;
 }
 
 export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps): void {
+  const gate = deps.gate ?? allowAllPluginGate;
   app.post("/v3/relations", { preHandler: deps.authenticator.authenticate }, async (request) => {
     const body = parseBody(createRelationBody, request.body);
     const caller = deps.authenticator.principalOf(request);
@@ -35,6 +42,7 @@ export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps):
       bodyNamespaceId(body),
     );
     await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+    await gate.requireEnabled(namespaceId, "semantic.graph");
     const subject = await deps.entities.get(caller.orgId, body.subject_id);
     const object = await deps.entities.get(caller.orgId, body.object_id);
     const relation = await deps.relations.create({

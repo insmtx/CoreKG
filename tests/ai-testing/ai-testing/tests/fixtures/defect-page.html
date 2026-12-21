@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>缺陷夹具页</title>
+    <style>
+      body { font-family: sans-serif; margin: 24px; }
+      .card { width: 320px; border: 1px solid #ccc; padding: 12px; overflow: hidden; white-space: nowrap; }
+      .overflow-title { font-size: 28px; margin: 0; color: #111; }
+      .save { position: fixed; right: 28px; bottom: 28px; width: 160px; height: 44px; background: #1677ff; color: #fff; border: 0; border-radius: 6px; }
+      .dialog { position: fixed; right: -120px; bottom: 20px; width: 360px; height: 420px; background: #fff; border: 1px solid #999; box-shadow: 0 4px 24px rgba(0, 0, 0, .2); padding: 16px; }
+      .dialog .title { white-space: nowrap; width: 520px; font-size: 24px; }
+      .overlay { position: fixed; left: 0; right: 0; bottom: 0; height: 90px; background: rgba(0, 0, 0, .35); z-index: 5; }
+    </style>
+  </head>
+  <body>
+    <h1>内容设置</h1>
+    <div class="card">
+      <h2 class="overflow-title">超长标题超长标题超长标题超长标题超长标题超长标题超长标题</h2>
+    </div>
+    <img src="missing-image.png" alt="缺失图片" width="240" height="160" />
+    <button class="save" id="save">保存设置</button>
+    <div class="dialog" role="dialog" aria-modal="true">
+      <div class="title">确认操作确认操作确认操作确认操作确认操作确认操作</div>
+      <p>弹窗超出屏幕右侧且遮挡底部保存按钮</p>
+    </div>
+    <div class="overlay"></div>
+    <script>
+      console.error('fixture injected runtime error');
+    </script>
+  </body>
+</html>

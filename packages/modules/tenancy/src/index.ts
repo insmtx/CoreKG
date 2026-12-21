@@ -10,3 +10,8 @@ export type { TenancyModuleDeps } from "./module.js";
 export type { Authenticator } from "./interfaces/authentication.js";
 export type { EmailSender, OAuthProvider, SmsSender } from "./application/external-ports.js";
 export type { Namespace, User } from "./domain/tenancy.js";
+export { createApiKeyDirectory, PostgresApiKeyDirectory } from "./infrastructure/postgres-api-key-directory.js";
+export type {
+  ApiKeyDirectory,
+  ApiKeyDirectoryEntry,
+} from "./application/api-key-directory.js";

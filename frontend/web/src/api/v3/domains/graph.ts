@@ -1,4 +1,9 @@
-import { rest, uploadWithProgress } from '../client'
+import type {
+  GraphImportBulkResponse,
+  GraphImportItem,
+  GraphImportPreviewResponse,
+} from '@corekg/contracts'
+import { multipart, rest, uploadWithProgress } from '../client'
 
 export interface GraphSummary {
   public_id: string
@@ -133,17 +138,21 @@ export interface Page<T> {
 
 const base = (graphId: string) => `/v3/graphs/${encodeURIComponent(graphId)}`
 
-export function listGraphs(): Promise<Page<GraphSummary>> {
-  return rest<Page<GraphSummary>>('GET', '/v3/graphs')
+export function listGraphs(namespaceId?: string): Promise<Page<GraphSummary>> {
+  const query =
+    namespaceId === undefined ? '' : `?namespace_id=${encodeURIComponent(namespaceId)}`
+  return rest<Page<GraphSummary>>('GET', `/v3/graphs${query}`)
 }
 
 export async function createGraph(input: {
   name: string
   description?: string
+  namespaceId?: string
 }): Promise<GraphSummary> {
   return rest<GraphSummary>('POST', '/v3/graphs', {
     name: input.name,
     ...(input.description === undefined ? {} : { description: input.description }),
+    ...(input.namespaceId === undefined ? {} : { namespace_id: input.namespaceId }),
   })
 }
 
@@ -168,8 +177,11 @@ export interface RecognizedGraphTag {
   properties: GraphProperty[]
 }
 
-export function recognizeGraphEntityTypes(input: string): Promise<{ items: RecognizedGraphTag[] }> {
-  return rest('POST', '/v3/recognitions', { scene: 'graph_entity_types', input })
+export function recognizeGraphEntityTypes(
+  input: string,
+  namespaceId: string,
+): Promise<{ items: RecognizedGraphTag[] }> {
+  return rest('POST', '/v3/recognitions', { scene: 'graph_entity_types', input, namespace_id: namespaceId })
 }
 
 export function listTags(graphId: string): Promise<{ version: number; items: GraphTag[] }> {
@@ -436,4 +448,27 @@ export function uploadGraphDocument(
   form.append('title', file.name)
   form.append('file', file)
   return uploadWithProgress('/v3/documents', form, onProgress)
+}
+
+export function previewGraphImport(
+  graphId: string,
+  text: string,
+): Promise<GraphImportPreviewResponse> {
+  return rest('POST', `${base(graphId)}/import/preview`, { text })
+}
+
+export function previewGraphImportFile(
+  graphId: string,
+  file: File,
+): Promise<GraphImportPreviewResponse> {
+  const form = new FormData()
+  form.append('file', file)
+  return multipart(`${base(graphId)}/import/preview`, form)
+}
+
+export function bulkImportGraph(
+  graphId: string,
+  items: GraphImportItem[],
+): Promise<GraphImportBulkResponse> {
+  return rest('POST', `${base(graphId)}/import/bulk`, { items })
 }

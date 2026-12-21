@@ -20,16 +20,17 @@
 import React from 'react'
 import { ThemeProvider } from 'styled-components'
 
+// 组件主题值引用 Pimcore 设计令牌，供 styled-components 与内联样式共用。
 export const baseArcTheme = {
   name: 'base',
   // Text colors
-  primaryText: '#333',
-  link: '#428BCA',
+  primaryText: 'var(--color-text-primary)',
+  link: 'var(--color-primary)',
 
   // Backgrounds
-  primaryBackground: '#D2D5DA',
-  editorBackground: '#fff',
-  alteringTableRowBackground: '#f5f5f5',
+  primaryBackground: 'var(--color-bg-page)',
+  editorBackground: 'var(--color-bg-surface)',
+  alteringTableRowBackground: 'var(--color-bg-page)',
 
   // Fonts
   primaryFontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
@@ -38,24 +39,26 @@ export const baseArcTheme = {
 
   // Shadows
   standardShadow:
-    '0px 0px 2px rgba(52, 58, 67, 0.1), 0px 1px 2px rgba(52, 58, 67, 0.08), 0px 1px 4px rgba(52, 58, 67, 0.08);',
+    '0px 0px 2px color-mix(in srgb, var(--color-text-primary) 10%, transparent), 0px 1px 2px color-mix(in srgb, var(--color-text-primary) 8%, transparent), 0px 1px 4px color-mix(in srgb, var(--color-text-primary) 8%, transparent)',
 
   // Borders
-  inFrameBorder: '1px solid #DAE4F0;',
+  inFrameBorder: '1px solid var(--color-border)',
 
   // Frame
-  frameSidebarBackground: '#FFF',
-  frameControlButtonTextColor: '#485662',
-  frameButtonTextColor: '#717780',
-  frameButtonHoverBackground: 'rgba(113,119,128,0.1)',
-  frameButtonActiveBackground: 'rgba(113,119,128,0.2)',
-  frameNodePropertiesPanelIconTextColor: '#717172',
-  frameBackground: '#F9FCFF',
+  frameSidebarBackground: 'var(--color-bg-surface)',
+  frameControlButtonTextColor: 'var(--color-text-secondary)',
+  frameButtonTextColor: 'var(--color-text-tertiary)',
+  frameButtonHoverBackground:
+    'color-mix(in srgb, var(--color-text-tertiary) 10%, transparent)',
+  frameButtonActiveBackground:
+    'color-mix(in srgb, var(--color-text-tertiary) 20%, transparent)',
+  frameNodePropertiesPanelIconTextColor: 'var(--color-text-tertiary)',
+  frameBackground: 'var(--color-bg-surface)',
 
   // Info message
-  infoBackground: '#e6f8ff',
-  infoBorder: '1px solid #7ad1ff',
-  infoIconColor: '#006FD6',
+  infoBackground: 'var(--color-primary-bg)',
+  infoBorder: '1px solid var(--color-primary)',
+  infoIconColor: 'var(--color-primary)',
 }
 
 export const light = {

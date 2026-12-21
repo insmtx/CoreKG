@@ -54,7 +54,7 @@ const WechatModal = ({ visible, onCancel, appId }: WechatModalProps) => {
   return (
     <Modal
       title={
-        <div className='text-lg font-[500] text-[#1D2129] mb-6'>
+        <div className='text-lg font-[500] text-[var(--color-text-primary)] mb-6'>
           {t('profile.changeWechatBinding')}
         </div>
       }
@@ -67,20 +67,20 @@ const WechatModal = ({ visible, onCancel, appId }: WechatModalProps) => {
       centered
     >
       <div className='flex flex-col items-center py-6'>
-        <div className='text-2xl text-[#1D2129] font-500 mb-8'>
+        <div className='text-2xl text-[var(--color-text-primary)] font-500 mb-8'>
           {t('profile.changeWechatBinding')}
         </div>
         <div className='w-[300px] h-[300px] overflow-hidden'>
           <div className={`flex items-center justify-center relative`}>
             {loading && (
-              <div className='text-gray-400 absolute z-10 mt-90'>
+              <div className='text-[var(--color-text-tertiary)] absolute z-10 mt-90'>
                 {t('profile.qrCodeLoading')}
               </div>
             )}
             <div id='wxQrcode' className='mx-auto'></div>
           </div>
         </div>
-        <div className='text-[#1D2129] font-400 text-sm mb-2'>
+        <div className='text-[var(--color-text-primary)] font-400 text-sm mb-2'>
           {t('profile.useWechatScanToChangeWechatBinding')}
         </div>
       </div>

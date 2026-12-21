@@ -4,7 +4,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.45);
+  background-color: color-mix(in srgb, var(--color-text-primary) 45%, transparent);
   z-index: 1000;
   display: flex;
   align-items: flex-start;
@@ -18,9 +18,10 @@
   max-width: 90vw;
   margin: 0 auto;
   max-height: 700px;
-  background-color: #ffffff;
+  background-color: var(--color-bg-surface);
   border-radius: 8px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 20px
+    color-mix(in srgb, var(--color-text-primary) 15%, transparent);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -34,7 +35,7 @@
   display: flex;
   align-items: center;
   width: 100%;
-  border-bottom: 1px solid #eff1f4;
+  border-bottom: 1px solid var(--color-border);
   height: 56px;
 }
 
@@ -71,12 +72,12 @@
       border: none !important;
       padding: 0;
       font-weight: 500;
-      color: #0c1f17;
+      color: var(--color-text-primary);
       box-shadow: none !important;
       background: transparent !important;
 
       &::placeholder {
-        color: #919497;
+        color: var(--color-text-tertiary);
       }
 
       &:focus {
@@ -90,18 +91,18 @@
 .searchIcon {
   width: 20px;
   height: 18px;
-  color: #919497;
+  color: var(--color-text-tertiary);
 }
 
 .closeIcon {
   width: 20px;
   height: 20px;
   cursor: pointer;
-  color: #919497;
+  color: var(--color-text-tertiary);
   transition: color 0.2s;
 
   &:hover {
-    color: #0c1f17;
+    color: var(--color-text-primary);
   }
 }
 
@@ -133,7 +134,7 @@
 
 .emptyText {
   font-size: 16px;
-  color: #616373;
+  color: var(--color-text-secondary);
   font-weight: 400;
   text-align: center;
 }
@@ -154,25 +155,25 @@
 }
 
 .hotWordItem {
-  background-color: #f7f7f7;
-  border: 1px solid #eff1f4;
+  background-color: var(--color-bg-page);
+  border: 1px solid var(--color-border);
   border-radius: 10px;
   padding: 8px;
   font-size: 16px;
   font-weight: 500;
-  color: #6e757f;
+  color: var(--color-text-tertiary);
   cursor: pointer;
   transition: all 0.2s;
   user-select: none;
   white-space: nowrap;
 
   &:hover {
-    background-color: #eeeeee;
-    border-color: #e3e6ed;
+    background-color: var(--color-border);
+    border-color: var(--color-primary);
   }
 
   &:active {
-    background-color: #e8e8e8;
+    background-color: var(--color-border);
   }
 
   &:focus {

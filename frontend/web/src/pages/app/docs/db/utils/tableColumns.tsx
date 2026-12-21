@@ -34,7 +34,7 @@ export const getColumns = ({
   handleFileClick,
 }: GetColumnsProps): ColumnsType<FileItem> => [
   {
-    title: <div className='font-[400] text-[#0A1A3A] text-base mr-1'>名称</div>,
+    title: <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>名称</div>,
     dataIndex: 'name',
     key: 'name',
     sorter: true,
@@ -68,7 +68,7 @@ export const getColumns = ({
             {icon}
             <Tooltip title={title}>
               <span
-                className={`${record.isFolder && handleFolderClick ? 'cursor-pointer hover:text-[#4080FF]' : !record.isFolder && handleFileClick ? 'cursor-pointer hover:text-[#4080FF]' : ''}`}
+                className={`${record.isFolder && handleFolderClick ? 'cursor-pointer hover:text-[var(--color-primary)]' : !record.isFolder && handleFileClick ? 'cursor-pointer hover:text-[var(--color-primary)]' : ''}`}
                 onClick={() => {
                   if (record.isFolder && handleFolderClick) {
                     handleFolderClick(record)
@@ -101,7 +101,7 @@ export const getColumns = ({
     },
   },
   {
-    title: <div className='font-[400] text-[#0A1A3A] text-base mr-1'>大小</div>,
+    title: <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>大小</div>,
     dataIndex: 'size',
     key: 'size',
     sorter: true,
@@ -110,7 +110,7 @@ export const getColumns = ({
   },
   {
     title: (
-      <div className='font-[400] text-[#0A1A3A] text-base mr-1'>文件类型</div>
+      <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>文件类型</div>
     ),
     dataIndex: 'fileType',
     key: 'fileType',
@@ -121,7 +121,7 @@ export const getColumns = ({
   },
   {
     title: (
-      <div className='font-[400] text-[#0A1A3A] text-base mr-1'>创建时间</div>
+      <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>创建时间</div>
     ),
     dataIndex: 'updatedAt',
     key: 'updatedAt',
@@ -131,7 +131,7 @@ export const getColumns = ({
   },
   {
     title: (
-      <div className='font-[400] text-[#0A1A3A] text-base mr-1'>资源状态</div>
+      <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>资源状态</div>
     ),
     dataIndex: 'file_status',
     key: 'file_status',
@@ -143,18 +143,18 @@ export const getColumns = ({
       if (isFolder) return '-'
       switch (file_status) {
         case 'unsupported':
-          return <span className='text-black'>暂不支持</span>
+          return <span className='text-[var(--color-text-primary)]'>暂不支持</span>
         case 'pending':
-          return <span className='text-[#1D2129]'>未开始</span>
+          return <span className='text-[var(--color-text-primary)]'>未开始</span>
         case 'success':
-          return <span className='text-[#2E7CF7]'>已完成</span>
+          return <span className='text-[var(--color-primary)]'>已完成</span>
         case 'running':
-          return <span className='text-[#50BF20]'>{file_progress}</span>
+          return <span className='text-[var(--color-success)]'>{file_progress}</span>
       }
     },
   },
   {
-    title: <div className='font-[400] text-[#0A1A3A] text-base'>操作管理</div>,
+    title: <div className='font-[400] text-[var(--color-text-primary)] text-base'>操作管理</div>,
     key: 'action',
     width: '15%',
     render: (_, record) => (

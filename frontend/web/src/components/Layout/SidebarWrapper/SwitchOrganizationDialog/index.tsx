@@ -258,12 +258,14 @@ const SwitchOrganizationDialog = ({
     >
       <div className='flex flex-col gap-4 p-6'>
         {/* 弹窗头部 */}
-        <div className='flex items-center justify-between pb-3 border-b border-[#EFF1F4]'>
-          <div className='text-lg font-medium text-[#0C1F17]'>切换组织</div>
+        <div className='flex items-center justify-between pb-3 border-b border-[var(--color-border)]'>
+          <div className='text-lg font-medium text-[var(--color-text-primary)]'>
+            切换组织
+          </div>
           <button
             type='button'
             onClick={handleClose}
-            className='flex items-center justify-center w-6 h-6 rounded cursor-pointer hover:bg-[#F5F7FA] transition-colors'
+            className='flex items-center justify-center w-6 h-6 rounded cursor-pointer hover:bg-[var(--color-bg-page)] transition-colors'
             aria-label='关闭'
             tabIndex={0}
             onKeyDown={(e) => {
@@ -313,8 +315,8 @@ const SwitchOrganizationDialog = ({
               className={cn(
                 'text-sm font-normal transition-colors',
                 isCompanyQuotaReached
-                  ? 'text-[#6E757F]'
-                  : 'text-[#6E757F] group-hover:text-[var(--color-primary)]',
+                  ? 'text-[var(--color-text-tertiary)]'
+                  : 'text-[var(--color-text-tertiary)] group-hover:text-[var(--color-primary)]',
               )}
             >
               {t('other.createNewOrganization')}
@@ -335,8 +337,8 @@ const SwitchOrganizationDialog = ({
                 className={cn(
                   'flex items-center rounded gap-4 px-2 py-3 cursor-pointer transition-colors group',
                   {
-                    'bg-[#F7F7F7]': isCurrent,
-                    'hover:bg-[#F7F7F7]': !isCurrent,
+                    'bg-[var(--color-primary-bg)]': isCurrent,
+                    'hover:bg-[var(--color-bg-page)]': !isCurrent,
                   },
                 )}
                 onClick={() => handleOrgClick(org)}
@@ -367,7 +369,7 @@ const SwitchOrganizationDialog = ({
                 <div className='flex-1 min-w-0 flex flex-col gap-1'>
                   <div className='flex items-center gap-1 min-w-0'>
                     <span
-                      className='text-sm font-medium text-[#0C1F17] truncate min-w-0'
+                      className='text-sm font-medium text-[var(--color-text-primary)] truncate min-w-0'
                       title={org.companyName}
                     >
                       {org.companyName}
@@ -379,7 +381,7 @@ const SwitchOrganizationDialog = ({
                     )}
                   </div>
                   <div className='flex items-center gap-[6px]'>
-                    <span className='text-xs text-[#6E757F] font-normal truncate'>
+                    <span className='text-xs text-[var(--color-text-tertiary)] font-normal truncate'>
                       {org.uinName}
                     </span>
                     {isCurrent && (
@@ -396,7 +398,7 @@ const SwitchOrganizationDialog = ({
                     <span className='text-sm font-normal text-[var(--color-primary)] opacity-0 group-hover:opacity-100 transition-opacity'>
                       立即进入
                     </span>
-                    <div className='relative w-[14px] h-[14px] cursor-pointer'>
+                    <div className='relative w-[14px] h-[14px] cursor-pointer' aria-hidden='true'>
                       <HomeArrowRightIcon className='w-[14px] h-[14px] absolute group-hover:opacity-0 transition-opacity' />
                       <HomeArrowRightHoverIcon className='w-[14px] h-[14px] absolute opacity-0 group-hover:opacity-100 transition-opacity' />
                     </div>

@@ -35,6 +35,18 @@ async function errorFrom(response: Response): Promise<HttpError> {
   )
 }
 
+export function queryOf(
+  params: Record<string, string | number | boolean | undefined | null>,
+): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue
+    search.set(key, String(value))
+  }
+  const text = search.toString()
+  return text === '' ? '' : `?${text}`
+}
+
 export async function rest<T>(
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
@@ -46,6 +58,25 @@ export async function rest<T>(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
 
+  if (response.status === 401) {
+    toLogin()
+    throw await errorFrom(response)
+  }
+  if (!response.ok) {
+    throw await errorFrom(response)
+  }
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return (await response.json()) as T
+}
+
+export async function multipart<T>(path: string, form: FormData): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: headers(),
+    body: form,
+  })
   if (response.status === 401) {
     toLogin()
     throw await errorFrom(response)
@@ -84,7 +115,9 @@ export async function streamingRequest(
 export interface UploadProgress {
   loaded: number
   total: number
-}export function uploadWithProgress<T>(
+}
+
+export function uploadWithProgress<T>(
   path: string,
   form: FormData,
   onProgress?: (progress: UploadProgress) => void,

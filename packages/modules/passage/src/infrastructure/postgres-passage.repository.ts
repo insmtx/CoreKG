@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import { createId, type Db } from "@corekg/framework";
-import { CHUNKER_VERSION, type PassageDraft } from "../domain/passage.js";
+import type { PassageDraft } from "../domain/passage.js";
 import type {
   PassageRepository,
   PassageVersionContext,
@@ -80,17 +80,25 @@ export class PostgresPassageRepository implements PassageRepository {
     input: {
       version: PassageVersionContext;
       passages: PassageDraft[];
+      chunkerVersion: string;
       profileId: number | null;
       chunkStatus: "pending" | "lexical";
     },
   ): Promise<{ passageIds: number[]; chunks: StoredChunk[] }> {
     const version = input.version;
+    const chunkerVersion = input.chunkerVersion;
     // Dropping the old chunks first also drops their vectors through the FK.
     await sql`delete from chunks where document_version_id = ${version.versionId}`.execute(trx);
     await sql`
+      update passages set status = 'invalid', updated_at = now()
+      where document_version_id = ${version.versionId}
+        and chunker_version <> ${chunkerVersion}
+        and status = 'active'
+    `.execute(trx);
+    await sql`
       delete from passages
       where document_version_id = ${version.versionId}
-        and chunker_version = ${CHUNKER_VERSION}
+        and chunker_version = ${chunkerVersion}
         and section_no > ${input.passages.length}
     `.execute(trx);
 
@@ -108,7 +116,7 @@ export class PostgresPassageRepository implements PassageRepository {
           ${version.versionId}, ${passage.sectionNo}, ${passage.headingPath},
           ${passage.content}, ${passage.contentType}, ${passage.tokenCount},
           ${passage.pageStart}, ${passage.pageEnd}, ${passage.blockRefs},
-          ${CHUNKER_VERSION}, 'active'
+          ${passage.chunkerVersion}, 'active'
         )
         on conflict (document_version_id, chunker_version, section_no) do update set
           heading_path = excluded.heading_path,
@@ -133,7 +141,7 @@ export class PostgresPassageRepository implements PassageRepository {
           ) values (
             ${createId()}, ${version.orgId}, ${version.namespaceId},
             ${version.documentId},
-            ${version.versionId}, ${passageId}, ${input.profileId}, ${CHUNKER_VERSION},
+            ${version.versionId}, ${passageId}, ${input.profileId}, ${passage.chunkerVersion},
             ${chunk.sequence}, ${chunk.content}, ${chunk.tokenCount}, ${input.chunkStatus}
           )
           returning id

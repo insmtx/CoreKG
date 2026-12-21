@@ -7,7 +7,6 @@ import {
   Tree,
   Tabs,
   Tag,
-  Typography,
 } from 'antd'
 import { useRequest } from 'ahooks'
 import { useTranslation } from 'react-i18next'
@@ -183,20 +182,25 @@ export const KnowledgeSelect: FC<KnowledgeSelectProps> = (props) => {
                         <div className='flex flex-col gap-4 p-2'>
                           {/* 最近使用 - 参考 ModelSelect 样式 */}
                           <div className='flex flex-col gap-2'>
-                            <div className='flex items-center gap-1.5 text-[#616373] text-sm font-medium'>
+                            <div className='flex items-center gap-1.5 text-[var(--color-text-tertiary)] text-sm font-medium'>
                               <LastModel className='w-4 h-4' />
                               <span>{t('app.home.recentUsed')}</span>
                             </div>
                             {tagData?.recent_tag_list?.length > 0 ? (
                               <div className='flex flex-wrap gap-2'>
                                 {tagData.recent_tag_list.map((tag: any) => (
-                                  <Typography.Paragraph
+                                  <button
                                     key={tag.tag_id}
+                                    type='button'
+                                    aria-pressed={selectedTags.includes(
+                                      tag.tag_id,
+                                    )}
+                                    title={tag.tag_name}
                                     className={cn(
                                       'cursor-pointer bg-[var(--color-primary-bg)] text-[var(--color-primary)] rounded-full',
-                                      'px-2.5 py-0.5 m-0 text-xs transition-colors',
+                                      'px-2.5 py-0.5 m-0 text-xs transition-colors max-w-[180px] truncate',
                                       selectedTags.includes(tag.tag_id)
-                                        ? 'bg-[var(--color-primary)] text-white'
+                                        ? 'bg-[var(--color-primary)] text-[var(--color-bg-surface)]'
                                         : 'hover:bg-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]',
                                     )}
                                     onClick={() => {
@@ -215,20 +219,16 @@ export const KnowledgeSelect: FC<KnowledgeSelectProps> = (props) => {
                                       )
                                       onTagsChange(newTags)
                                     }}
-                                    ellipsis={{
-                                      rows: 1,
-                                      tooltip: tag.tag_name,
-                                    }}
                                   >
                                     {tag.tag_name}
-                                  </Typography.Paragraph>
+                                  </button>
                                 ))}
                               </div>
                             ) : (
                               // 为空时留出位置
                               <div className='h-6' />
                             )}
-                            <div className='h-px bg-[#F2F3F5] mt-2' />
+                            <div className='h-px bg-[var(--color-border)] mt-2' />
                           </div>
                           {/* 树结构 */}
                           <Tree
@@ -365,9 +365,9 @@ export const KnowledgeSelect: FC<KnowledgeSelectProps> = (props) => {
       <Button
         className={cn(
           'w-auto rounded-[28px] px-3 h-8',
-          ' text-[#653ec4] border-none bg-[#F2F0FF]',
-          'hover:bg-[#c0b3ff] hover:text-[#341f68]',
-          'focus:bg-[#c0b3ff] focus:text-[#341f68]',
+          ' text-[var(--color-primary)] border-none bg-[var(--color-primary-bg)]',
+          'hover:bg-[var(--color-primary-bg)] hover:text-[var(--color-primary-hover)]',
+          'focus:bg-[var(--color-primary-bg)] focus:text-[var(--color-primary-hover)]',
         )}
       >
         {buttonText}

@@ -167,10 +167,11 @@ const Dialogs: FC<{
   const renderQuestion = (text: string) => {
     return (
       <div key={text} className='mb-[6px] flex items-center'>
-        <div
-          className='min-h-[30px] flex items-center gap-[6px] 
-        leading-[30px] text-sm  text-[#0C1F17] 
-        rounded-[6px] px-[10px] py-[4px] bg-[#0000000D]
+        <button
+          type='button'
+          className='min-h-[30px] flex items-center gap-[6px] text-left
+        leading-[30px] text-sm text-[var(--color-text-primary)]
+        rounded-[6px] px-[10px] py-[4px] bg-[color-mix(in_srgb,var(--color-text-primary)_5%,transparent)]
         cursor-pointer whitespace-normal break-words'
           onClick={() => {
             props?.onSend?.(text)
@@ -178,7 +179,7 @@ const Dialogs: FC<{
         >
           <span className='flex-1'>{text}</span>
           <ArrowRight className='flex-shrink-0' />
-        </div>
+        </button>
       </div>
     )
   }

@@ -25,9 +25,21 @@ export type { CreateFactInput } from "./application/fact-service.js";
 export { OntologyService } from "./application/ontology-service.js";
 export { GraphService } from "./application/graph-service.js";
 export type { CreateGraphInput } from "./application/graph-service.js";
+export { GraphImportService } from "./application/graph-import-service.js";
+export type { GraphImportServiceDeps } from "./application/graph-import-service.js";
+export { parseGraphExtraction } from "./domain/graph-import.js";
+export type { GraphImportResolved } from "./domain/graph-import.js";
 export { GraphOntologyService } from "./application/graph-ontology-service.js";
 export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
-export { GraphQueryService } from "./application/graph-query-service.js";export type {
+export { GraphQueryService } from "./application/graph-query-service.js";
+export { GraphChatReader } from "./application/graph-chat-reader.js";
+export type {
+  GraphChatBundle,
+  GraphChatEvidence,
+  GraphChatNode,
+  GraphChatReaderInput,
+  GraphChatRelation,
+} from "./application/graph-chat-reader.js";export type {
   GraphDirection,
   GraphEvidenceView,
   GraphNodeDetail,
@@ -39,7 +51,6 @@ export { GraphQueryService } from "./application/graph-query-service.js";export 
 } from "./application/graph-query-ports.js";
 export type {
   GraphRepository,
-  GraphNamespaceWriter,
   GraphScope,
   GraphTemplate,
   GraphTransactions,
@@ -98,6 +109,7 @@ export type {
   VocabularyRelation,
 } from "./infrastructure/graph-directory.js";
 export { createGraphPublicationWriter } from "./infrastructure/graph-publication.writer.js";
+export { createGraphChatReader } from "./infrastructure/graph-chat.reader.js";
 export type {
   PublishCandidateInput,
   PublishOutcome,
@@ -109,6 +121,7 @@ export {
 
 export { createSemanticModule } from "./module.js";
 export type { SemanticModuleDeps } from "./module.js";
+export { semanticGraphManifest } from "./plugins/semantic-graph-plugin.js";
 export { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 export type { RecognitionRouteDeps } from "./interfaces/recognition.routes.js";
 export type {

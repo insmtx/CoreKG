@@ -67,7 +67,7 @@ export default function FileDetailView() {
       }),
     )
     titles.push(
-      <span className='text-[#000000E5] font-medium text-base'>
+      <span className='text-[var(--color-text-primary)] font-medium text-base'>
         {file_name}
       </span>,
     )
@@ -76,14 +76,14 @@ export default function FileDetailView() {
 
   if (!fileDetail) {
     return (
-      <div className='w-full h-full flex justify-center items-center bg-gray-50'>
+      <div className='w-full h-full flex justify-center items-center bg-[var(--color-bg-page)]'>
         <Spin size='large' />
       </div>
     )
   }
 
   return (
-    <div className='h-full overflow-hidden p-6 bg-white'>
+    <div className='h-full overflow-hidden p-6 bg-[var(--color-bg-surface)]'>
       <div className='w-full h-full rounded-lg overflow-hidden flex flex-col gap-5'>
         {/* 骨架导航 */}
         <div className='flex-shrink-0'>

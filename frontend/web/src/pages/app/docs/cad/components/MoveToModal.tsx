@@ -603,7 +603,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
         <div key={`folder-item-${folder.id}`}>
           {/* 文件夹行 */}
           <div
-            className={`flex items-center py-4 px-3 rounded-md ${canMove ? `cursor-pointer hover:bg-[#E8F3FF] ${isSelected ? 'bg-[#E8F3FF]' : ''}` : 'cursor-not-allowed opacity-50 bg-gray-50'}`}
+            className={`flex items-center py-4 px-3 rounded-md ${canMove ? `cursor-pointer hover:bg-[var(--color-primary-bg)] ${isSelected ? 'bg-[var(--color-primary-bg)]' : ''}` : 'cursor-not-allowed opacity-50 bg-[var(--color-bg-page)]'}`}
             style={{ paddingLeft: `${folder.level * 20 + 12}px` }}
             onClick={() =>
               originalInfo &&
@@ -615,7 +615,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
             }
           >
             <KnowledgeFiles
-              className={`w-5 h-5 mr-2 ${canMove ? 'text-[var(--color-primary)]' : 'text-gray-400'}`}
+              className={`w-5 h-5 mr-2 ${canMove ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-tertiary)]'}`}
             />
             {editingId === folder.id ? (
               <Input
@@ -631,11 +631,11 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
               />
             ) : (
               <span
-                className={`flex-1 truncate font-normal text-base ${canMove ? 'text-[var(--color-text-secondary)]' : 'text-gray-400'}`}
+                className={`flex-1 truncate font-normal text-base ${canMove ? 'text-[var(--color-text-secondary)]' : 'text-[var(--color-text-tertiary)]'}`}
               >
                 {folder.name}
                 {!canMove && selectedItem?.isFolder && (
-                  <span className='ml-2 text-xs text-gray-400'>(层级过深)</span>
+                  <span className='ml-2 text-xs text-[var(--color-text-tertiary)]'>(层级过深)</span>
                 )}
               </span>
             )}
@@ -643,7 +643,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
 
           {/* 分割线 - 占满整行宽度，不受缩进影响 */}
           {index < flatFolders.length - 1 && (
-            <div className='h-[1px] w-full bg-[#E5E6EB] my-2'></div>
+            <div className='h-[1px] w-full bg-[var(--color-border)] my-2'></div>
           )}
         </div>
       )
@@ -652,7 +652,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
 
   return (
     <Modal
-      title={<div className='text-lg font-medium text-[#1D2129]'>移动到</div>}
+      title={<div className='text-lg font-medium text-[var(--color-text-primary)]'>移动到</div>}
       open={visible}
       onCancel={onCancel}
       footer={null}
@@ -664,14 +664,14 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
     >
       <div>
         {/* 提示信息区域 */}
-        <div className='bg-[#F7F8FA] rounded-lg p-4 mt-4 mb-4'>
+        <div className='bg-[var(--color-bg-page)] rounded-lg p-4 mt-4 mb-4'>
           <div className='flex items-center gap-2'>
             <div className='w-2 h-2 bg-[var(--color-primary)] rounded-full'></div>
             <span className='text-[var(--color-text-secondary)] text-sm'>
               {selectedFolder ? (
                 <>
                   将移动到{' '}
-                  <span className='font-medium text-[#1D2129]'>
+                  <span className='font-medium text-[var(--color-text-primary)]'>
                     "{selectedFolder.name}"
                   </span>{' '}
                   文件夹
@@ -679,7 +679,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
               ) : (
                 <>
                   将移动到{' '}
-                  <span className='font-medium text-[#1D2129]'>"根目录"</span>
+                  <span className='font-medium text-[var(--color-text-primary)]'>"根目录"</span>
                   ，请选择目标文件夹或直接移动
                 </>
               )}
@@ -687,7 +687,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
           </div>
           {selectedItem?.isFolder && (
             <div className='flex items-center gap-2 mt-2'>
-              <div className='w-2 h-2 bg-[#FF7D00] rounded-full'></div>
+              <div className='w-2 h-2 bg-[var(--color-warning)] rounded-full'></div>
               <span className='text-[var(--color-text-secondary)] text-xs'>
                 注意：移动文件夹时需确保不超过最大嵌套深度（5层），灰色文件夹表示层级过深无法选择
                 {!canCreateFolderAtCurrentLocation() &&
@@ -698,7 +698,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
         </div>
 
         {/* 分割线 */}
-        {/* <div className="h-[1px] w-full bg-[#E5E6EB] mb-2"></div> */}
+        {/* <div className="h-[1px] w-full bg-[var(--color-border)] mb-2"></div> */}
 
         {/* 自定义滚动条样式 */}
         <style
@@ -708,15 +708,15 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
             width: 6px;
           }
           .move-to-modal .folder-container::-webkit-scrollbar-track {
-            background: #f1f1f1;
+            background: var(--color-border);
             border-radius: 3px;
           }
           .move-to-modal .folder-container::-webkit-scrollbar-thumb {
-            background: #ccc;
+            background: var(--color-border);
             border-radius: 3px;
           }
           .move-to-modal .folder-container::-webkit-scrollbar-thumb:hover {
-            background: #a5a5a5;
+            background: var(--color-text-tertiary);
           }
         `,
           }}
@@ -726,21 +726,21 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
         <div className='rounded h-[400px] overflow-y-auto mb-6 folder-container pr-3'>
           {loading ? (
             <div className='flex items-center justify-center h-full'>
-              <span className='text-gray-400'>加载中...</span>
+              <span className='text-[var(--color-text-tertiary)]'>加载中...</span>
             </div>
           ) : folders.length > 0 ? (
             <div>{renderFolderTree(folders)}</div>
           ) : (
             <div className='flex items-center justify-center h-full'>
-              <span className='text-gray-400'>暂无文件夹</span>
+              <span className='text-[var(--color-text-tertiary)]'>暂无文件夹</span>
             </div>
           )}
         </div>
 
         {/* 底部按钮 */}
-        <div className='flex justify-between border-t border-[#E5E6EB] pt-4'>
+        <div className='flex justify-between border-t border-[var(--color-border)] pt-4'>
           <Button
-            className={`flex items-center gap-1 !px-6 !py-4 !h-13 !border-none !rounded-full !font-medium !text-lg ${canCreateFolderAtCurrentLocation() ? '!bg-[#E8F3FF] hover:!bg-[#E8F3FF] !text-[var(--color-primary)]' : '!bg-gray-100 !text-gray-400 cursor-not-allowed'}`}
+            className={`flex items-center gap-1 !px-6 !py-4 !h-13 !border-none !rounded-full !font-medium !text-lg ${canCreateFolderAtCurrentLocation() ? '!bg-[var(--color-primary-bg)] hover:!bg-[var(--color-primary-bg)] !text-[var(--color-primary)]' : '!bg-[var(--color-bg-page)] !text-[var(--color-text-tertiary)] cursor-not-allowed'}`}
             disabled={!canCreateFolderAtCurrentLocation()}
             onClick={handleCreateFolder}
           >
@@ -750,7 +750,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
           <div className='flex gap-3'>
             {/* 取消 */}
             <Button
-              className='!h-13 !px-10 !py-4 !bg-[#E8F3FF] hover:!bg-[#E8F3FF] !border-none !rounded-lg !text-[var(--color-primary)] !font-medium !text-lg'
+              className='!h-13 !px-10 !py-4 !bg-[var(--color-primary-bg)] hover:!bg-[var(--color-primary-bg)] !border-none !rounded-lg !text-[var(--color-primary)] !font-medium !text-lg'
               onClick={onCancel}
             >
               取消
@@ -759,7 +759,7 @@ const MoveToModal: React.FC<MoveToModalProps> = ({
             {/* 移动至此 */}
             <Button
               type='primary'
-              className='!h-13 !px-8 !py-4 !bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !rounded-lg !min-w-[88px] !text-lg !font-medium !text-white'
+              className='!h-13 !px-8 !py-4 !bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !rounded-lg !min-w-[88px] !text-lg !font-medium !text-[var(--color-bg-surface)]'
               onClick={handleMove}
               loading={loading}
             >

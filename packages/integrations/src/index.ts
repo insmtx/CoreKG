@@ -10,6 +10,10 @@ export type {
   ChatResult,
   ModelDriver,
   RankedDocument,
+  ToolCall,
+  ToolChatMessage,
+  ToolChatResult,
+  ToolSpec,
 } from "./model-gateway/types.js";
 export { createGithubOAuthProvider } from "./oauth/github.js";
 export { createWechatOAuthProvider } from "./oauth/wechat.js";
@@ -30,22 +34,45 @@ export {
   apiSourceConnector,
   businessRecordSourceConnector,
   closeDatabaseConnectionPools,
+  confluenceSourceConnector,
+  createConfluenceSourceConnector,
   createDatabaseConnector,
+  createGmailSourceConnector,
+  createGoogleDriveSourceConnector,
+  createSlackSourceConnector,
   createSourceConnectors,
   databaseConfigOf,
   databaseSourceConnector,
+  DEFAULT_READONLY_LIMITS,
   fetchPublicUrl,
   fileSourceConnector,
+  gmailSourceConnector,
+  googleDriveSourceConnector,
   manualSourceConnector,
+  slackSourceConnector,
+  truncateRows,
+  validateDatabaseConfigShape,
+  validateDatabaseQuery,
   webSourceConnector,
 } from "./source-connectors/index.js";
 export type {
   DatabaseConfig,
   DatabaseConnector,
+  DatabaseSourceSpec,
   DatabaseTableConfig,
+  ReadonlyQueryResult,
 } from "./source-connectors/database.js";
 export type {
   SourceConnector,
   SourceConnectorType,
   SourceItem,
+  SourceItemDetail,
+  SourceTransport,
 } from "./source-connectors/types.js";
+export { createWebTools } from "./web-tools/web-tools.js";
+export type {
+  CreateWebToolsOptions,
+  WebFetchResult,
+  WebSearchResultItem,
+  WebTools,
+} from "./web-tools/web-tools.js";

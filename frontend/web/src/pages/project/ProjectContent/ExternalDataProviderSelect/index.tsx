@@ -66,7 +66,7 @@ export const ExternalDataProviderSelect: FC<
 
   if (!supported.length) {
     return (
-      <div className='p-4 text-xs text-[#6E757F]'>暂无可用数据源</div>
+      <div className='p-4 text-xs text-[var(--color-text-tertiary)]'>暂无可用数据源</div>
     )
   }
 
@@ -88,7 +88,7 @@ export const ExternalDataProviderSelect: FC<
     >
       {/* 头部：全选 + 已选计数 */}
       <div className='font-medium'>
-        <div className='flex items-center gap-1 px-[5px] py-2 border-b border-solid border-[#EEEEEE]'>
+        <div className='flex items-center gap-1 px-[5px] py-2 border-b border-solid border-[var(--color-border)]'>
           <Checkbox
             checked={isSelectAll}
             indeterminate={value.length > 0 && !isSelectAll}
@@ -106,7 +106,7 @@ export const ExternalDataProviderSelect: FC<
             key={item.provider}
             className={cn(
               'flex items-center gap-2 px-[5px] py-2 rounded-md',
-              'cursor-pointer hover:bg-[#F5F5F5] transition-colors',
+              'cursor-pointer hover:bg-[var(--color-bg-page)] transition-colors',
             )}
             onClick={() => handleChange(item.provider, !value.includes(item.provider))}
             role='option'
@@ -125,7 +125,7 @@ export const ExternalDataProviderSelect: FC<
               alt={item.provider}
               className='w-5 h-5 rounded-sm object-contain'
             />
-            <span className='text-sm text-[#333]'>
+            <span className='text-sm text-[var(--color-text-primary)]'>
               {formatProviderName(item.provider)}
             </span>
           </div>

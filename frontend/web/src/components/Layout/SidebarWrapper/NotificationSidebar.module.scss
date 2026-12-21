@@ -4,8 +4,9 @@
   right: 0;
   bottom: 0;
   width: 484px;
-  background: #ffffff;
-  box-shadow: -4px 0px 12px rgba(0, 0, 0, 0.08);
+  background: var(--color-bg-surface);
+  box-shadow: -4px 0px 12px
+    color-mix(in srgb, var(--color-text-primary) 8%, transparent);
   z-index: 1000;
   display: flex;
   flex-direction: column;
@@ -23,12 +24,12 @@
   justify-content: space-between;
   padding: 24px 0px 16px 0px;
   margin: 0 36px 0 30px;
-  border-bottom: 1px solid #EFF1F4; // 顶部与内容区的分割线
+  border-bottom: 1px solid var(--color-border); // 顶部与内容区的分割线
 
   .title {
     font-size: 18px;
     font-weight: 500;
-    color: #0C1F17;
+    color: var(--color-text-primary);
   }
 
   .actions {
@@ -38,11 +39,11 @@
 
     .iconWrapper {
       cursor: pointer;
-      color: #4e5969;
+      color: var(--color-text-secondary);
       transition: color 0.2s;
 
       &:hover {
-        color: #f53f3f;
+        color: var(--color-danger);
       }
 
       &.active {
@@ -79,14 +80,14 @@
 .messageCard {
   padding: 10px;
   border-radius: 6px;
-  border: 1px solid #00000033;
+  border: 1px solid var(--color-border);
   cursor: pointer;
   transition: all 0.2s;
   position: relative;
 
   &:hover,
   &.selected {
-    background-color: #f3f6ff;
+    background-color: var(--color-primary-bg);
     border-color: var(--color-primary);
 
     .deleteBtn {
@@ -126,7 +127,7 @@
   .cardContent {
     flex: 1; // 占据剩余空间
     font-size: 14px;
-    color: #919497;
+    color: var(--color-text-tertiary);
     font-weight: 400;
     line-height: 20px;
 
@@ -143,7 +144,7 @@
   .cardFooter {
     font-size: 14px;
     font-weight: 400;
-    color: #919497;
+    color: var(--color-text-tertiary);
     line-height: 20px;
   }
 
@@ -153,7 +154,7 @@
     top: 16px;
     right: 16px;
     cursor: pointer;
-    color: #4e5969; // 默认颜色
+    color: var(--color-text-secondary); // 默认颜色
     transition: color 0.2s;
 
     &:hover {
@@ -173,7 +174,7 @@
     display: flex;
     align-items: center; // 图标自身垂直居中
     flex-shrink: 0; // 不收缩
-    color: #919497; // 默认颜色
+    color: var(--color-text-tertiary); // 默认颜色
     transition: color 0.2s;
     // 通过align-self让图标与content垂直居中
     align-self: center;
@@ -196,7 +197,7 @@
     display: flex;
     align-items: center; // 图标自身垂直居中
     flex-shrink: 0; // 不收缩
-    color: #919497; // 默认颜色
+    color: var(--color-text-tertiary); // 默认颜色
     transition: color 0.2s;
     // 通过align-self让图标与content垂直居中
     align-self: center;
@@ -228,8 +229,8 @@
     width: 6px;
     height: 6px;
     border-radius: 4px;
-    background-color: #ff3838;
-    border: 0.6px solid white;
+    background-color: var(--color-danger);
+    border: 0.6px solid var(--color-bg-surface);
   }
 }
 

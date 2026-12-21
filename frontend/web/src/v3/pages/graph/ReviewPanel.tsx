@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'antd'
 import type { UploadProps } from 'antd'
+import { useTranslation } from 'react-i18next'
 import {
   approveReview,
   batchPublish,
@@ -28,6 +29,7 @@ import {
   type ReviewCandidate,
   type ReviewFilters,
 } from '@/api/v3/domains/graph'
+import { statusLabel } from '../../status'
 
 export function ReviewPanel(props: {
   graphId: string
@@ -38,6 +40,7 @@ export function ReviewPanel(props: {
 }) {
   const { graphId, namespaceId, edges } = props
   const active = props.active ?? true
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [documents, setDocuments] = useState<GraphDocumentNode[]>([])
   const [selectedDocs, setSelectedDocs] = useState<string[]>([])
@@ -73,9 +76,13 @@ export function ReviewPanel(props: {
         current.filter((id) => reviewPage.items.some((item) => item.public_id === id)),
       )
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '加载审核候选失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.review.loadCandidatesFailed'),
+      )
     }
-  }, [graphId, limit, maxConfidence, message, minConfidence, targetType])
+  }, [graphId, limit, maxConfidence, message, minConfidence, t, targetType])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -88,11 +95,15 @@ export function ReviewPanel(props: {
       setRuns(runPage.items)
       await loadReviews()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '加载抽取与审核数据失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.review.loadDataFailed'),
+      )
     } finally {
       setLoading(false)
     }
-  }, [graphId, loadReviews, message, namespaceId])
+  }, [graphId, loadReviews, message, namespaceId, t])
 
   useEffect(() => {
     void load()
@@ -108,12 +119,21 @@ export function ReviewPanel(props: {
     uploadGraphDocument(namespaceId, file, (progress) => options.onProgress?.(progress))
       .then(async (result) => {
         options.onSuccess?.(result)
-        message.success(`${result.document.title} 已上传，解析状态 ${result.parse_status}`)
+        message.success(
+          t('v3.namespace.pages.graph.review.uploaded', {
+            title: result.document.title,
+            status: statusLabel(result.parse_status),
+          }),
+        )
         await load()
       })
       .catch((error: unknown) => {
         options.onError?.(error instanceof Error ? error : new Error(String(error)))
-        message.error(error instanceof Error ? error.message : '上传失败')
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t('v3.namespace.pages.graph.review.uploadFailed'),
+        )
       })
   }
 
@@ -123,13 +143,19 @@ export function ReviewPanel(props: {
         ...(selectedDocs.length === 0 ? {} : { document_ids: selectedDocs }),
       })
       if (result.items.length === 0) {
-        message.warning('所选范围内没有已解析完成的文档，请等待解析或换文档')
+        message.warning(t('v3.namespace.pages.graph.review.noParsedDocs'))
       } else {
-        message.success(`已排队 ${result.items.length} 个抽取任务`)
+        message.success(
+          t('v3.namespace.pages.graph.review.queued', { count: result.items.length }),
+        )
       }
       await load()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '触发抽取失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.review.triggerFailed'),
+      )
     }
   }
 
@@ -138,18 +164,26 @@ export function ReviewPanel(props: {
       try {
         if (approve) {
           const result = await approveReview(candidateId, 'approved in review panel')
-          message.success(`已通过（${result.decision}）`)
+          message.success(
+            t('v3.namespace.pages.graph.review.approved', {
+              decision: statusLabel(result.decision),
+            }),
+          )
           await props.onGraphChanged?.(result.target_public_id ?? undefined)
         } else {
           await rejectReview(candidateId, 'rejected in review panel')
-          message.success('已拒绝')
+          message.success(t('v3.namespace.pages.graph.review.rejected'))
         }
         await loadReviews()
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '操作失败')
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t('v3.namespace.pages.graph.review.actionFailed'),
+        )
       }
     },
-    [loadReviews, message, props],
+    [loadReviews, message, props, t],
   )
 
   useEffect(() => {
@@ -196,12 +230,20 @@ export function ReviewPanel(props: {
     if (selectedCandidates.length === 0) return
     try {
       await batchPublish(graphId, selectedCandidates)
-      message.success(`已提交 ${selectedCandidates.length} 条候选`)
+      message.success(
+        t('v3.namespace.pages.graph.review.batchSubmitted', {
+          count: selectedCandidates.length,
+        }),
+      )
       setSelectedCandidates([])
       await props.onGraphChanged?.()
       await loadReviews()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '批量发布失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.review.batchPublishFailed'),
+      )
     }
   }
 
@@ -213,11 +255,17 @@ export function ReviewPanel(props: {
         ids.map((id) => () => rejectReview(id, 'batch rejected in review panel')),
         4,
       )
-      message.success(`已拒绝 ${ids.length} 条候选`)
+      message.success(
+        t('v3.namespace.pages.graph.review.batchRejected', { count: ids.length }),
+      )
       setSelectedCandidates([])
       await loadReviews()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '批量拒绝失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.review.batchRejectFailed'),
+      )
     }
   }
 
@@ -229,25 +277,27 @@ export function ReviewPanel(props: {
   return (
     <div className="flex flex-col gap-4" data-review-filters={JSON.stringify(filters)}>
       <Card
-        title="待审核候选"
+        title={t('v3.namespace.pages.graph.review.candidatesTitle')}
         extra={
           <Space>
             <Button onClick={() => setSelectedCandidates(reviews.map((item) => item.public_id))}>
-              全选
+              {t('v3.namespace.pages.graph.review.selectAll')}
             </Button>
             <Button
               type="primary"
               disabled={selectedCandidates.length === 0}
               onClick={() => void publishSelected()}
             >
-              批量通过（{selectedCandidates.length}）
+              {t('v3.namespace.pages.graph.review.batchApprove', {
+                count: selectedCandidates.length,
+              })}
             </Button>
             <Button
               danger
               disabled={selectedCandidates.length === 0}
               onClick={() => void rejectSelected()}
             >
-              批量拒绝
+              {t('v3.namespace.pages.graph.review.batchReject')}
             </Button>
           </Space>
         }
@@ -255,20 +305,20 @@ export function ReviewPanel(props: {
         <Space wrap className="mb-3">
           <Select
             allowClear
-            placeholder="类型：全部"
+            placeholder={t('v3.namespace.pages.graph.review.typeAll')}
             style={{ width: 130 }}
             value={targetType}
             onChange={(value: 'entity' | 'relation' | undefined) => setTargetType(value)}
             options={[
-              { value: 'entity', label: '实体' },
-              { value: 'relation', label: '关系' },
+              { value: 'entity', label: t('v3.namespace.pages.graph.review.entity') },
+              { value: 'relation', label: t('v3.namespace.pages.graph.review.relation') },
             ]}
           />
           <InputNumber
             min={0}
             max={1}
             step={0.05}
-            placeholder="最低置信度"
+            placeholder={t('v3.namespace.pages.graph.review.minConfidence')}
             value={minConfidence}
             onChange={(value) => setMinConfidence(value ?? null)}
           />
@@ -276,7 +326,7 @@ export function ReviewPanel(props: {
             min={0}
             max={1}
             step={0.05}
-            placeholder="最高置信度"
+            placeholder={t('v3.namespace.pages.graph.review.maxConfidence')}
             value={maxConfidence}
             onChange={(value) => setMaxConfidence(value ?? null)}
           />
@@ -285,13 +335,13 @@ export function ReviewPanel(props: {
             value={limit}
             onChange={setLimit}
             options={[
-              { value: 50, label: '最多 50 条' },
-              { value: 100, label: '最多 100 条' },
-              { value: 200, label: '最多 200 条' },
+              { value: 50, label: t('v3.namespace.pages.graph.review.limit50') },
+              { value: 100, label: t('v3.namespace.pages.graph.review.limit100') },
+              { value: 200, label: t('v3.namespace.pages.graph.review.limit200') },
             ]}
           />
-          <span className="text-xs text-gray-400">
-            共 {reviews.length} 条；快捷键 J/K 移动、A 通过、R 拒绝、Tab 查看证据
+          <span className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.review.summary', { count: reviews.length })}
           </span>
         </Space>
         <Table
@@ -301,7 +351,9 @@ export function ReviewPanel(props: {
           dataSource={reviews}
           pagination={false}
           scroll={{ y: 460 }}
-          rowClassName={(row) => (row.public_id === activePublicId ? 'bg-blue-50' : '')}
+          rowClassName={(row) =>
+            row.public_id === activePublicId ? 'bg-[var(--color-primary-bg)]' : ''
+          }
           rowSelection={{
             selectedRowKeys: selectedCandidates,
             onChange: (keys) => setSelectedCandidates(keys as string[]),
@@ -314,13 +366,16 @@ export function ReviewPanel(props: {
           })}
           columns={[
             {
-              title: '类型',
+              title: t('v3.namespace.pages.graph.common.type'),
               dataIndex: 'target_type',
               width: 64,
-              render: (value: string) => (value === 'entity' ? '实体' : '关系'),
+              render: (value: string) =>
+                value === 'entity'
+                  ? t('v3.namespace.pages.graph.review.entity')
+                  : t('v3.namespace.pages.graph.review.relation'),
             },
             {
-              title: '内容',
+              title: t('v3.namespace.pages.graph.review.content'),
               render: (_, row) => {
                 const payload = row.payload
                 if (row.target_type === 'entity') {
@@ -332,30 +387,36 @@ export function ReviewPanel(props: {
               },
             },
             {
-              title: '置信度',
+              title: t('v3.namespace.pages.graph.review.confidence'),
               dataIndex: 'confidence',
               width: 72,
               render: (value: number | null) => (value === null ? '-' : value.toFixed(2)),
             },
             {
-              title: '证据原文',
+              title: t('v3.namespace.pages.graph.review.evidenceText'),
               render: (_, row) => (
                 <div className="flex flex-col gap-1">
                   {row.evidence.length === 0 ? (
-                    <span className="text-xs text-gray-400">无证据</span>
+                    <span className="text-small text-[var(--color-text-tertiary)]">
+                      {t('v3.namespace.pages.graph.review.noEvidence')}
+                    </span>
                   ) : (
                     row.evidence.map((evidence) => (
                       <div
                         key={evidence.public_id}
-                        className={`rounded p-1 text-xs ${
+                        className={`rounded p-1 text-small ${
                           focusedEvidence && row.public_id === activePublicId
-                            ? 'bg-yellow-100'
-                            : 'bg-gray-50'
+                            ? 'bg-[var(--color-primary-bg)]'
+                            : 'bg-[var(--color-bg-page)]'
                         }`}
                       >
                         {evidence.content}
                         {evidence.page === null ? null : (
-                          <span className="ml-2 text-gray-400">第 {evidence.page} 页</span>
+                          <span className="ml-2 text-[var(--color-text-tertiary)]">
+                          {t('v3.namespace.pages.graph.common.pageNumber', {
+                            page: evidence.page,
+                          })}
+                        </span>
                         )}
                       </div>
                     ))
@@ -364,35 +425,44 @@ export function ReviewPanel(props: {
               ),
             },
             {
-              title: '操作',
+              title: t('v3.namespace.pages.graph.common.actions'),
               width: 100,
               render: (_, row) => (
                 <Space>
-                  <a onClick={() => void decide(row.public_id, true)}>通过</a>
-                  <a className="text-red-500" onClick={() => void decide(row.public_id, false)}>
-                    拒绝
+                  <a onClick={() => void decide(row.public_id, true)}>
+                    {t('v3.namespace.pages.graph.review.approve')}
+                  </a>
+                  <a
+                    className="text-[var(--color-danger)]"
+                    onClick={() => void decide(row.public_id, false)}
+                  >
+                    {t('v3.namespace.pages.graph.review.reject')}
                   </a>
                 </Space>
               ),
             },
           ]}
-          locale={{ emptyText: <Empty description="没有待审核候选" /> }}
+          locale={{
+            emptyText: <Empty description={t('v3.namespace.pages.graph.review.noCandidates')} />,
+          }}
         />
       </Card>
 
       <Card
-        title="源文档"
+        title={t('v3.namespace.pages.graph.review.sourceDocs')}
         extra={
           <Space>
             <Upload showUploadList={false} customRequest={upload}>
-              <Button>上传文档</Button>
+              <Button>{t('v3.namespace.pages.graph.review.uploadDocument')}</Button>
             </Upload>
-            <Button onClick={() => void load()}>刷新</Button>
+            <Button onClick={() => void load()}>
+              {t('v3.namespace.pages.graph.review.refresh')}
+            </Button>
           </Space>
         }
       >
         {documents.length === 0 ? (
-          <Empty description="这个图谱还没有源文档，先上传并等待解析" />
+          <Empty description={t('v3.namespace.pages.graph.review.noSourceDocs')} />
         ) : (
           <Checkbox.Group
             value={selectedDocs}
@@ -407,15 +477,15 @@ export function ReviewPanel(props: {
             </Space>
           </Checkbox.Group>
         )}
-        <p className="mt-3 text-xs text-gray-400">
-          不勾选文档时，将对图谱内全部已解析文档抽取。扫描件由服务端 OCR 后参与抽取。
+        <p className="mt-3 text-small text-[var(--color-text-tertiary)]">
+          {t('v3.namespace.pages.graph.review.extractionHint')}
         </p>
         <Button type="primary" className="mt-3" onClick={() => void startExtraction()}>
-          开始抽取
+          {t('v3.namespace.pages.graph.review.startExtraction')}
         </Button>
       </Card>
 
-      <Card title="抽取任务">
+      <Card title={t('v3.namespace.pages.graph.review.extractionTasks')}>
         <Table
           rowKey="public_id"
           size="small"
@@ -424,7 +494,7 @@ export function ReviewPanel(props: {
           pagination={{ pageSize: 10, hideOnSinglePage: true }}
           columns={[
             {
-              title: '状态',
+              title: t('v3.namespace.pages.graph.common.status'),
               dataIndex: 'status',
               render: (value: string) => (
                 <Tag
@@ -438,16 +508,23 @@ export function ReviewPanel(props: {
                           : 'default'
                   }
                 >
-                  {value}
+                  {statusLabel(value)}
                 </Tag>
               ),
             },
             {
-              title: '进度',
+              title: t('v3.namespace.pages.graph.review.progress'),
               render: (_, row) => `${row.block_done}/${row.block_total}`,
             },
-            { title: '错误', dataIndex: 'error', render: (value: string) => value || '-' },
-            { title: '创建时间', dataIndex: 'created_at' },
+            {
+              title: t('v3.namespace.pages.graph.review.error'),
+              dataIndex: 'error',
+              render: (value: string) => value || '-',
+            },
+            {
+              title: t('v3.namespace.pages.graph.review.createdAt'),
+              dataIndex: 'created_at',
+            },
           ]}
         />
       </Card>

@@ -17,6 +17,7 @@ export type {
   ModelGatewayOptions,
   ProbeResult,
   RerankRequest,
+  ToolChatRequest,
 } from "./application/model-gateway-service.js";
 export { UsageService } from "./application/usage-service.js";
 export type { RecordCallInput, UsageServiceOptions } from "./application/usage-service.js";
@@ -33,6 +34,10 @@ export type {
   ProviderValues,
   RankedDocument,
   SecretCipher,
+  ToolCall,
+  ToolChatMessage,
+  ToolChatResult,
+  ToolSpec,
 } from "./application/ports.js";
 export type { ModelAuthenticator } from "./interfaces/authentication.js";
 export { registerOpenAiRoutes } from "./interfaces/openai.routes.js";

@@ -5,6 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, destroyDb, runMigrations, type Db } from "@corekg/framework";
 import { createSourceConnectors } from "@corekg/integrations";
 import { SourceService } from "../src/application/source-service.js";
+import {
+  SOURCE_REF_PATTERN,
+  configSecretError,
+  isAllowedSourceRef,
+} from "../src/domain/source.js";
 import { PostgresSourceRepository } from "../src/infrastructure/postgres-source.repository.js";
 import type { SyncJobQueue } from "../src/application/ports.js";
 
@@ -13,6 +18,15 @@ const schema = `source_test_${randomBytes(4).toString("hex")}`;
 const repoRoot = join(import.meta.dirname, "../../../..");
 
 const pid = (): string => randomBytes(6).toString("hex");
+
+describe("source secret ref helpers", () => {
+  it("re-exports the framework secret-ref helpers", () => {
+    expect(SOURCE_REF_PATTERN.test("SOURCE_API_KEY")).toBe(true);
+    expect(isAllowedSourceRef("SOURCE_API_KEY")).toBe(true);
+    expect(isAllowedSourceRef("MODEL_KEY")).toBe(false);
+    expect(configSecretError({ password: "x" })).toBe("password_must_use_a_SOURCE_ref");
+  });
+});
 
 describe.skipIf(!url)("source service", () => {
   let db: Db;

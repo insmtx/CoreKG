@@ -1,4 +1,18 @@
-import type { ChatModelPort, PromptMessage } from "../../src/index.js";
+import type {
+  ChatModelPort,
+  PromptMessage,
+  ToolCall,
+  ToolChatMessage,
+  ToolChatResult,
+  ToolSpec,
+} from "../../src/index.js";
+
+export interface FakeToolReply {
+  content?: string;
+  toolCalls?: ToolCall[];
+  tokensIn?: number;
+  tokensOut?: number;
+}
 
 export interface FakeModelOptions {
   reply?: string;
@@ -7,28 +21,47 @@ export interface FakeModelOptions {
   deltas?: string[];
   /** Scripted non-stream replies; the last one repeats. */
   replies?: string[];
+  /** Scripted tool-calling replies; the last one repeats. */
+  toolReplies?: FakeToolReply[];
   failChat?: Error;
+  failChatTools?: Error;
   failStreamBeforeFirst?: Error;
   failStreamAfterFirst?: Error;
   hangOnAbort?: boolean;
+  hangToolsOnAbort?: boolean;
 }
 
 export class FakeChatModel implements ChatModelPort {
   chatCalls: Array<{ messages: PromptMessage[] }> = [];
   streamCalls: Array<{ messages: PromptMessage[] }> = [];
+  toolCalls: Array<{
+    systemPrompt: string;
+    messages: ToolChatMessage[];
+    tools: ToolSpec[];
+  }> = [];
   private readonly options: Required<
     Omit<
       FakeModelOptions,
       | "failChat"
+      | "failChatTools"
       | "failStreamBeforeFirst"
       | "failStreamAfterFirst"
       | "hangOnAbort"
+      | "hangToolsOnAbort"
       | "replies"
+      | "toolReplies"
     >
   > &
     Pick<
       FakeModelOptions,
-      "failChat" | "failStreamBeforeFirst" | "failStreamAfterFirst" | "hangOnAbort" | "replies"
+      | "failChat"
+      | "failChatTools"
+      | "failStreamBeforeFirst"
+      | "failStreamAfterFirst"
+      | "hangOnAbort"
+      | "hangToolsOnAbort"
+      | "replies"
+      | "toolReplies"
     >;
 
   constructor(options: FakeModelOptions = {}) {
@@ -38,6 +71,7 @@ export class FakeChatModel implements ChatModelPort {
       tokensOut: options.tokensOut ?? 7,
       deltas: options.deltas ?? ["ans", "wer[1]"],
       ...(options.failChat === undefined ? {} : { failChat: options.failChat }),
+      ...(options.failChatTools === undefined ? {} : { failChatTools: options.failChatTools }),
       ...(options.failStreamBeforeFirst === undefined
         ? {}
         : { failStreamBeforeFirst: options.failStreamBeforeFirst }),
@@ -45,7 +79,11 @@ export class FakeChatModel implements ChatModelPort {
         ? {}
         : { failStreamAfterFirst: options.failStreamAfterFirst }),
       ...(options.hangOnAbort === undefined ? {} : { hangOnAbort: options.hangOnAbort }),
+      ...(options.hangToolsOnAbort === undefined
+        ? {}
+        : { hangToolsOnAbort: options.hangToolsOnAbort }),
       ...(options.replies === undefined ? {} : { replies: options.replies }),
+      ...(options.toolReplies === undefined ? {} : { toolReplies: options.toolReplies }),
     };
   }
 
@@ -66,6 +104,43 @@ export class FakeChatModel implements ChatModelPort {
       content: reply,
       tokensIn: this.options.tokensIn,
       tokensOut: this.options.tokensOut,
+    };
+  }
+
+  async chatTools(request: {
+    systemPrompt: string;
+    messages: ToolChatMessage[];
+    tools: ToolSpec[];
+    signal?: AbortSignal;
+  }): Promise<ToolChatResult> {
+    this.toolCalls.push({
+      systemPrompt: request.systemPrompt,
+      messages: request.messages.map((message) => ({ ...message })),
+      tools: request.tools,
+    });
+    if (this.options.failChatTools !== undefined) {
+      throw this.options.failChatTools;
+    }
+    if (this.options.hangToolsOnAbort === true) {
+      await new Promise<void>((_resolve, reject) => {
+        const fail = () => reject(new Error("aborted"));
+        if (request.signal?.aborted === true) {
+          fail();
+          return;
+        }
+        request.signal?.addEventListener("abort", fail, { once: true });
+      });
+    }
+    const reply = this.options.toolReplies?.shift() ?? {
+      content: this.options.reply,
+      tokensIn: this.options.tokensIn,
+      tokensOut: this.options.tokensOut,
+    };
+    return {
+      content: reply.content ?? "",
+      toolCalls: reply.toolCalls ?? [],
+      tokensIn: reply.tokensIn ?? this.options.tokensIn,
+      tokensOut: reply.tokensOut ?? this.options.tokensOut,
     };
   }
 

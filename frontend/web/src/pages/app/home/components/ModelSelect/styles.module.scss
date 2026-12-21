@@ -1,14 +1,13 @@
 .modelSelect {
-  background-color: #f9f7ff !important;
-  color: #653ec4 !important;
-  background-color: #f2f0ff !important;
+  background-color: var(--color-primary-bg) !important;
+  color: var(--color-primary) !important;
   border: none !important;
 }
 
 .modelSelect:hover,
 .modelSelect:focus {
-  background-color: #c0b3ff !important;
-  color: #341f68 !important;
+  background-color: var(--color-primary-bg) !important;
+  color: var(--color-primary-hover) !important;
 }
 
 .modelSelectDisabled {
@@ -17,8 +16,8 @@
 
 .modelSelectDisabled:hover,
 .modelSelectDisabled:focus {
-  background-color: #f2f0ff !important;
-  color: #653ec4 !important;
+  background-color: var(--color-primary-bg) !important;
+  color: var(--color-primary) !important;
 }
 
 .listItem {
@@ -29,11 +28,11 @@
   &.active {
     background-color: var(--color-bg-page);
     .title {
-      color: #341f68;
+      color: var(--color-primary-hover);
     }
   }
 }
 
 .searchInput:focus {
-  border-color: #a895fc !important;
+  border-color: var(--color-primary) !important;
 }

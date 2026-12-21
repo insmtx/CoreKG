@@ -1,5 +1,6 @@
 import React from 'react'
 import { Form, Input, Select, Space, Divider, Switch } from 'antd'
+import { color } from '@/v3/design/tokens'
 
 interface BarChartFormProps {
   config: any
@@ -180,7 +181,7 @@ export const BarChartForm: React.FC<BarChartFormProps> = ({
             value={
               getConfigValue(
                 ['series', '0', 'itemStyle', 'color'],
-                '#3b82f6',
+                color.primary,
               ) as string
             }
             onChange={(e) =>

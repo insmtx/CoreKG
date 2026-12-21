@@ -69,7 +69,7 @@ export const SessionChat: FC<SessionChat> = (props) => {
     <div className={cn('flex', className)} style={style}>
       <div
         className={cn(
-          'bg-white border-t border-[#EFF1F4]',
+          'bg-[var(--color-bg-surface)] border-t border-[var(--color-border)]',
           'overflow-hidden h-full',
           { 'transition-[300ms]': !isDragging },
           className,
@@ -97,7 +97,7 @@ export const SessionChat: FC<SessionChat> = (props) => {
           <div
             className={cn(
               'absolute inset-y-0 left-1/2 -translate-x-1/2 w-px',
-              'bg-gray-200 group-hover:bg-gray-300',
+              'bg-[var(--color-border)] group-hover:bg-[var(--color-primary)]',
             )}
           />
         </div>
@@ -111,6 +111,7 @@ export const SessionChatHeader: FC<{
 }> = (props) => {
   const { onClose } = props
   const { t } = useTranslation('pages')
+  const { t: tC } = useTranslation('common')
   const { message } = App.useApp()
   const {
     project_id,
@@ -135,18 +136,19 @@ export const SessionChatHeader: FC<{
   const isDisabled = sessionStatus !== 'created'
 
   return (
-    <div className='h-[50px] px-[20px] flex items-center text-[#919497] border-b border-[#EFF1F4]'>
+    <div className='h-[50px] px-[20px] flex items-center text-[var(--color-text-tertiary)] border-b border-[var(--color-border)]'>
       {/* 正在创建的session不允许跳走 */}
-      <div className='flex gap-[8px] whitespace-nowrap items-center text-[#0C1F17] font-[500]'>
+      <div className='flex gap-[8px] whitespace-nowrap items-center text-[var(--color-text-primary)] font-[500]'>
         <HistoryIcon />
         {t('project.historyRecord')}
       </div>
       {/* 新会话按钮和展开收起图标容器 */}
       <div className='flex gap-[8px] items-center ml-auto'>
         {/* 左侧按钮 */}
-        <div
+        <button
+          type='button'
           className={cn(
-            'rounded-[6px]',
+            'rounded-[6px] border-0',
             'h-[30px] flex items-center justify-center',
             'gap-[5px] px-[10px]',
             styles.opo_btn,
@@ -170,12 +172,16 @@ export const SessionChatHeader: FC<{
               .exhaustive()} */}
             {t('project.newSession')}
           </span>
-        </div>
+        </button>
         <Tooltip title='收起历史记录'>
-          <ChevronLeftDoubleIcon
+          <button
+            type='button'
+            aria-label='收起历史记录'
             onClick={onClose}
-            className='cursor-pointer text-xl'
-          />
+            className='cursor-pointer border-0 bg-transparent p-0 text-xl'
+          >
+            <ChevronLeftDoubleIcon />
+          </button>
         </Tooltip>
       </div>
       {/* <AddIcon

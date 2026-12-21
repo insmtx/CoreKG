@@ -126,6 +126,46 @@ describe.skipIf(!url)("lexicon repository", () => {
     expect(await service.expand({ orgId, namespaceId, query: "车辆" })).toBe("车辆");
   });
 
+  it("bulk creates synonym groups in one call", async () => {
+    const before = await service.count(orgId, namespaceId, "synonym");
+    const created = await service.bulkCreate({
+      orgId,
+      namespaceId,
+      kind: "synonym",
+      createdBy: 1,
+      items: [
+        { word: "批量税", childWords: ["bulk tax"] },
+        { word: "批量费", childWords: ["bulk fee"] },
+      ],
+    });
+    expect(created).toBe(2);
+    expect(await service.count(orgId, namespaceId, "synonym")).toBe(before + 2);
+  });
+
+  it("rolls back the whole bulk batch when an item conflicts", async () => {
+    await service.create({
+      orgId,
+      namespaceId,
+      kind: "synonym",
+      createdBy: 1,
+      word: "批量已有",
+    });
+    const before = await service.count(orgId, namespaceId, "synonym");
+    await expect(
+      service.bulkCreate({
+        orgId,
+        namespaceId,
+        kind: "synonym",
+        createdBy: 1,
+        items: [{ word: "批量新词" }, { word: "批量已有" }],
+      }),
+    ).rejects.toMatchObject({ status: 409, message: "lexicon_word_exists" });
+    expect(await service.count(orgId, namespaceId, "synonym")).toBe(before);
+    expect(
+      await service.count(orgId, namespaceId, "synonym", "批量新词"),
+    ).toBe(0);
+  });
+
   it("keeps industry terms with descriptions and expands them", async () => {
     const term = await service.create({
       orgId,

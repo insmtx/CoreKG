@@ -50,7 +50,7 @@ const ForestContent: FC<Content> = (props) => {
           <div key={url}>
             <Link
               to={url}
-              className='text-[unset] block hover:bg-[#EFF0F6] rounded-[10px] p-2.5 transition-colors'
+              className='text-[unset] block hover:bg-[var(--color-bg-page)] rounded-[10px] p-2.5 transition-colors'
               target='_blank'
             >
               <Title
@@ -60,7 +60,7 @@ const ForestContent: FC<Content> = (props) => {
               ></Title>
             </Link>
             {/* {index < value.length - 1 && (
-              <Divider className='my-3 border-gray-100' />
+              <Divider className='my-3 border-[var(--color-border)]' />
             )} */}
           </div>
         )

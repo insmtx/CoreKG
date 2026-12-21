@@ -5,6 +5,7 @@ import type {
   ChangeEvent,
   ReactNode,
   ReactElement,
+  MouseEvent as ReactMouseEvent,
 } from 'react'
 import { useRef, useState, cloneElement, isValidElement } from 'react'
 import { Input, Popover, Tooltip } from 'antd'
@@ -65,9 +66,18 @@ export default function Item<T extends MenuItem = MenuItem>(
       return null
     }
     return (
-      <Tooltip title={text} placement='right' arrow color='#1E1F28' {...rest}>
+      <Tooltip title={text} placement='right' arrow color='var(--color-text-primary)' {...rest}>
         <div
           onClick={onClick}
+          role='button'
+          tabIndex={0}
+          aria-label={text}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              onClick?.(e as unknown as ReactMouseEvent<HTMLDivElement>)
+            }
+          }}
           className={cn(
             styles.item,
             styles.itemFold,
@@ -145,6 +155,9 @@ export default function Item<T extends MenuItem = MenuItem>(
       >
         {/* 用原生元素包一层，避免 Popover 对 SVG 子组件使用 findDOMNode（React 严格模式告警） */}
         <span
+          role='button'
+          tabIndex={0}
+          aria-label='更多操作'
           className={styles.itemMenu}
           onClick={(e) => e.stopPropagation()}
         >

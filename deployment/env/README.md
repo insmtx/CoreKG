@@ -43,13 +43,15 @@ make up                                             # 构建镜像并起 PG/MinI
 | `MODEL_ENCRYPTION_KEY` | 空 | 32 字节 base64；管理页写模型 Key 必填 |
 | `MODEL_API_KEY` | 空 | `secret_ref` 指向的模型密钥变量 |
 | `MODEL_PROVIDER_HOST_ALLOWLIST` | 空 | 逗号分隔 host；设置后 provider `base_url` 必须命中 |
-| `SOURCE_<NAME>` | 空 | 数据库知识库的只读 DSN（`postgres://` / `mysql://`）；界面「DSN 环境变量名」填同名变量，密钥不入库 |
+| `SOURCE_<NAME>` | 空 | 只放部署环境的密钥变量（不入库）：数据库知识库 DSN（`postgres://` / `mysql://`）在界面填同名变量；联邦查询 `saas_api` 源的 `secret_ref`（capabilities 配 `endpoint`/`method`/`secret_ref`）也从同名变量取 Bearer token |
 | `INTERNAL_API_TOKEN` | 空 | 内部接口与 pipeline 领取任务；空则不注册内部路由 |
 | `COREKG_BASE_URL` / `INSGRAPH_BASE_URL` | 空 | MCP 工具代理地址 |
 | `LEGACY_ENDPOINTS` | 空（全开） | `Search,ListFile,UploadFile,CreateChat`；`none` 全关 |
 | `LEGACY_SUNSET` | `2027-06-30` | 旧接口 `Sunset` 头 |
+| `PLUGIN_ALLOWED_HOSTS` | 空 | 插件回调 host 允许列表（逗号分隔）；私网地址须显式列出，空表示只允许公网 |
+| `PLUGIN_CALLBACK_SECRET` | 空 | 插件回调 HMAC-SHA256 共享密钥；空时查询模块拒绝调用插件 |
 | `PARSE_LEASE_MS` | `1800000` | 解析任务租约 |
-| `JOB_QUEUES` | `parse_excel,source_sync,index,extract` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
+| `JOB_QUEUES` | `parse_excel,parse_document,source_sync,index,extract,maintenance,memory` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
 | `JOB_CONCURRENCY` | `2` | worker 并发 |
 | `MINERU_ENDPOINT` | 空 | 扫描件 OCR；空时只能解析 txt/md |
 | `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | 空 | 三项齐全且库空时初始化管理员 |

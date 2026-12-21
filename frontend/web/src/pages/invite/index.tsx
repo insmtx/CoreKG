@@ -74,17 +74,17 @@ const LoginPage: React.FC = () => {
 
   return (
     <div
-      className='w-full h-screen flex bg-gray-50'
+      className='w-full min-h-screen flex bg-[var(--color-bg-page)]'
       style={{
         background: `url(${loginConfig.bg}) no-repeat center center / cover`,
       }}
     >
-      <div className='flex-1 h-full'>&nbsp;</div>
-      <div className='flex-1 h-full flex items-center justify-center'>
-        <div className='w-100 p-10 bg-white rounded-lg shadow-md'>
+      <div className='hidden lg:block flex-1 h-full'>&nbsp;</div>
+      <div className='flex-1 h-full flex items-center justify-center p-4'>
+        <div className='w-[min(400px,calc(100vw-32px))] p-6 sm:p-10 bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded-lg'>
           <div className='text-center flex flex-col'>
             <h2
-              className={cn('text-base text-gray-900 mb-2', {
+              className={cn('text-base text-[var(--color-text-primary)] mb-2', {
                 invisible: !invitor || !companyName,
               })}
             >

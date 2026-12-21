@@ -156,7 +156,7 @@ const TagGroup: FC = () => {
   ]
 
   return (
-    <div className='flex flex-col h-full bg-[#FAFAFA] p-4 gap-4 overflow-hidden'>
+    <div className='flex flex-col h-full bg-[var(--color-bg-page)] p-4 gap-4 overflow-hidden'>
       <div className='flex justify-between items-center'>
         <Button
           type='primary'
@@ -168,7 +168,7 @@ const TagGroup: FC = () => {
         </Button>
       </div>
 
-      <div className='flex-1 bg-white rounded-lg shadow-sm overflow-hidden flex flex-col'>
+      <div className='flex-1 bg-[var(--color-bg-surface)] rounded-lg shadow-sm overflow-hidden flex flex-col'>
         <Table
           columns={columns}
           dataSource={data?.list || []}
@@ -177,7 +177,7 @@ const TagGroup: FC = () => {
           rowKey='tag_group_id'
           className='flex-1 overflow-auto'
         />
-        <div className='p-4 border-t border-[#EFF1F4] flex justify-end'>
+        <div className='p-4 border-t border-[var(--color-border)] flex justify-end'>
           <Pagination
             current={page}
             pageSize={pageSize}

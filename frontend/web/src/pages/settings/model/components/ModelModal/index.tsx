@@ -78,7 +78,7 @@ export const ModelModal: FC<ModelModal> = (props) => {
       ) : (
         <>
           {/* 表单部分 */}
-          <div className='pt-6 px-[38px] border-b border-b-[#F0F0F0]'>
+          <div className='pt-6 px-[38px] border-b border-b-[var(--color-border)]'>
             <ModelForm form={form} setTested={setTested} initialValues={data} />
           </div>
 
@@ -90,7 +90,7 @@ export const ModelModal: FC<ModelModal> = (props) => {
               onClick={testModel}
               loading={testing}
               disabled={submiting}
-              className='py-1 px-2.5 rounded-sm border border-[#3473EC] text-sm text-[#3473EC] font-medium'
+              className='py-1 px-2.5 rounded-sm border border-[var(--color-primary)] text-sm text-[var(--color-primary)] font-medium'
             >
               {t('settings.connectionTest')}
             </Button>

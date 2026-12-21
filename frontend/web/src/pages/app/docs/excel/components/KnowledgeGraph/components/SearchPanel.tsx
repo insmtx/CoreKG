@@ -43,11 +43,11 @@ const SearchPanel = ({
           className='shadow-md'
         />
         {showDropdown && (
-          <div className='absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded shadow-lg max-h-[300px] overflow-y-auto z-20'>
+          <div className='absolute top-full left-0 right-0 mt-1 bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded shadow-lg max-h-[300px] overflow-y-auto z-20'>
             {filteredNodes.map((node) => (
               <div
                 key={node.id}
-                className='px-3 py-2 hover:bg-gray-100 cursor-pointer text-sm'
+                className='px-3 py-2 hover:bg-[var(--color-bg-page)] cursor-pointer text-sm'
                 onClick={() => {
                   onSearch(node.id)
                   setSearchValue('')
@@ -56,7 +56,7 @@ const SearchPanel = ({
               >
                 <div className='font-medium'>{node.label || node.id}</div>
                 {node.tag?.[0]?.description && (
-                  <div className='text-xs text-gray-500 truncate'>
+                  <div className='text-xs text-[var(--color-text-secondary)] truncate'>
                     {node.tag[0].description}
                   </div>
                 )}

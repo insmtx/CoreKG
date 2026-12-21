@@ -6,7 +6,7 @@ import type { PassageIndexEnqueuer } from "../src/application/index-enqueuer.js"
 
 const TOKEN = "test-internal-token";
 
-function appWith(calls: number[], reembeds: unknown[] = []) {
+function appWith(calls: number[], reembeds: unknown[] = [], inputs: unknown[] = []) {
   const app = createServer({
     service: "passage-test",
     host: "127.0.0.1",
@@ -16,8 +16,9 @@ function appWith(calls: number[], reembeds: unknown[] = []) {
   });
   registerIndexRoutes(app, {
     service: {
-      buildVersion: async ({ versionId }: { versionId: number }) => {
-        calls.push(versionId);
+      buildVersion: async (input: { versionId: number }) => {
+        calls.push(input.versionId);
+        inputs.push(input);
         return {
           passageCount: 1,
           chunkCount: 2,
@@ -62,6 +63,28 @@ describe("index routes", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(calls).toEqual([5]);
+    await app.close();
+  });
+
+  it("forwards a valid chunker strategy and rejects unknown ones", async () => {
+    const inputs: unknown[] = [];
+    const app = appWith([], [], inputs);
+    const ok = await app.inject({
+      method: "POST",
+      url: "/internal/v3/index/versions/5",
+      headers: { "x-internal-token": TOKEN },
+      payload: { chunker_version: "heading-v1" },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(inputs).toEqual([{ versionId: 5, actorId: 0, chunkerVersion: "heading-v1" }]);
+    const bad = await app.inject({
+      method: "POST",
+      url: "/internal/v3/index/versions/5",
+      headers: { "x-internal-token": TOKEN },
+      payload: { chunker_version: "nope" },
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toMatchObject({ message: "chunker_version_invalid" });
     await app.close();
   });
 

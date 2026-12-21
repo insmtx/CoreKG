@@ -74,6 +74,7 @@ export interface ChatSessionRepository {
     userId: Id;
     /** Undefined lists every project; null lists ungrouped sessions only. */
     projectId?: Id | null;
+    namespaceId?: Id;
     beforeId?: Id;
     limit: number;
   }): Promise<ChatSession[]>;
@@ -152,6 +153,33 @@ export interface PromptMessage {
   content: string;
 }
 
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolChatMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  toolCalls?: ToolCall[];
+  toolCallId?: string;
+  toolName?: string;
+}
+
+export interface ToolChatResult {
+  content: string;
+  toolCalls: ToolCall[];
+  tokensIn: number;
+  tokensOut: number;
+}
+
 /** Structural slice of `@corekg/model-gateway`; the backend injects the real one. */
 export interface ChatModelPort {
   chat(input: {
@@ -170,6 +198,54 @@ export interface ChatModelPort {
     maxTokens?: number;
     signal?: AbortSignal;
   }): AsyncGenerator<{ delta: string; tokensOut: number | null }>;
+
+  chatTools?(input: {
+    orgId: Id;
+    scene: "qa";
+    systemPrompt: string;
+    messages: ToolChatMessage[];
+    tools: ToolSpec[];
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): Promise<ToolChatResult>;
+}
+
+export interface WebSearchResultItem {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+export interface WebFetchResult {
+  url: string;
+  title: string;
+  text: string;
+  truncated: boolean;
+}
+
+/** Structural web capability adapter; the backend injects the real one. */
+export interface AgentWebToolsPort {
+  search(input: {
+    query: string;
+    config: unknown;
+    signal?: AbortSignal;
+  }): Promise<{ results: WebSearchResultItem[] }>;
+
+  fetch(input: {
+    url: string;
+    config: unknown;
+    signal?: AbortSignal;
+  }): Promise<WebFetchResult>;
+}
+
+/** Active namespace-plugin config lookup; missing rows fall back to manifest defaults. */
+export interface AgentPluginConfigPort {
+  findActive(input: {
+    orgId: Id;
+    namespaceId: Id;
+    pluginKey: string;
+  }): Promise<{ config: unknown } | undefined>;
 }
 
 /** Structural slice of `@corekg/context`; keeps chat off the Excel surface. */
@@ -200,4 +276,45 @@ export interface ContextPort {
       }>;
     }>;
   }>;
+}
+
+/** Structural slice of the semantic graph query port; keeps chat off semantic internals. */
+export interface GraphChatNode {
+  publicId: string;
+  name: string;
+  className: string;
+  properties: Record<string, unknown>;
+}
+
+export interface GraphChatRelation {
+  publicId: string;
+  type: string;
+  subjectPublicId: string;
+  objectPublicId: string;
+  subjectName: string;
+  objectName: string;
+}
+
+export interface GraphChatEvidence {
+  publicId: string;
+  content: string;
+  page: number | null;
+  targetType: "entity" | "relation";
+}
+
+export interface GraphChatBundle {
+  graphPublicId: string;
+  graphName: string;
+  nodes: GraphChatNode[];
+  relations: GraphChatRelation[];
+  evidence: GraphChatEvidence[];
+}
+
+export interface GraphChatPort {
+  collect(input: {
+    orgId: Id;
+    namespaceIds: Id[];
+    subject: { type: "user" | "api_key"; id: Id };
+    question: string;
+  }): Promise<GraphChatBundle[]>;
 }

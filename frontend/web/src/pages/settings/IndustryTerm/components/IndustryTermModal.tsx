@@ -14,7 +14,7 @@ const CharacterCount: FC<{ value: string; max: number }> = ({
   value = '',
   max,
 }) => (
-  <span className='text-gray-400 text-xs'>
+  <span className='text-[var(--color-text-tertiary)] text-xs'>
     {value?.length || 0}/{max}
   </span>
 )
@@ -83,13 +83,13 @@ const IndustryTermModal: FC<IndustryTermModalProps> = ({
         disabled: isSaveDisabled,
         className: `h-8 px-[15px] rounded-[6px] w-[77px] ${
           isSaveDisabled
-            ? '!bg-[var(--color-primary)] !opacity-50 !text-white'
-            : '!bg-[var(--color-primary)] !text-white hover:!bg-[var(--color-primary-hover)]'
+            ? '!bg-[var(--color-primary)] !opacity-50 !text-[var(--color-bg-surface)]'
+            : '!bg-[var(--color-primary)] !text-[var(--color-bg-surface)] hover:!bg-[var(--color-primary-hover)]'
         }`,
       }}
       cancelButtonProps={{
         className:
-          'h-8 px-[15px] rounded-[6px] w-[77px] !bg-[#f1f5f9] !text-[#0c1f17] !border-0 hover:!bg-[#e2e8f0]',
+          'h-8 px-[15px] rounded-[6px] w-[77px] !bg-[var(--color-bg-surface)] !text-[var(--color-text-primary)] !border-[var(--color-border)] hover:!text-[var(--color-primary)] hover:!border-[var(--color-primary)]',
       }}
       okText='保存'
       cancelText='取消'
@@ -137,7 +137,7 @@ const IndustryTermModal: FC<IndustryTermModalProps> = ({
               rows={4}
               showCount={{
                 formatter: ({ count, maxLength }) => (
-                  <span className='text-gray-400 text-xs'>
+                  <span className='text-[var(--color-text-tertiary)] text-xs'>
                     {count}/{maxLength}
                   </span>
                 ),

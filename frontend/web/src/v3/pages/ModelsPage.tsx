@@ -18,6 +18,7 @@ import {
 import type { TableProps } from 'antd'
 import { PageState } from '../components/PageState'
 import { space } from '../design/tokens'
+import { statusLabel } from '../status'
 import {
   ApiError,
   classifyLoadFailure,
@@ -264,7 +265,7 @@ export function ModelsPage() {
     { title: '类型', dataIndex: 'type' },
     { title: 'Base URL', dataIndex: 'base_url' },
     { title: '密钥变量', render: (_, row) => row.secret_ref || '-' },
-    { title: '状态', dataIndex: 'status' },
+    { title: '状态', dataIndex: 'status', render: (value: string) => statusLabel(value) },
     {
       title: '操作',
       render: (_, row) => (
@@ -289,7 +290,7 @@ export function ModelsPage() {
     { title: '模型', dataIndex: 'model' },
     { title: '维度', render: (_, row) => row.dimensions ?? '-' },
     { title: '主用', render: (_, row) => (row.is_primary ? '是' : '否') },
-    { title: '状态', dataIndex: 'status' },
+    { title: '状态', dataIndex: 'status', render: (value: string) => statusLabel(value) },
     {
       title: '操作',
       render: (_, row) => (

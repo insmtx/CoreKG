@@ -1,13 +1,15 @@
 import {
   AppError,
+  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
   type OutboxWriter,
 } from "@corekg/framework";
 import { documentIrSchema } from "@corekg/contracts";
-import { buildPassages } from "./chunker.js";
+import { chunkPassages, resolveChunkerStrategy } from "./chunker-strategy.js";
 import {
+  CHUNKER_VERSION,
   EMBED_DIMENSIONS,
   type PassageDraft,
 } from "../domain/passage.js";
@@ -49,11 +51,21 @@ export class PassageService {
     versionId: number;
     actorId?: number;
     publish?: boolean;
+    chunkerVersion?: string;
   }): Promise<BuildResult> {
+    const chunkerVersion = input.chunkerVersion ?? CHUNKER_VERSION;
+    const strategy = resolveChunkerStrategy(chunkerVersion);
+    if (strategy === undefined) {
+      throw new AppError("invalid_argument", 400, "chunker_version_invalid");
+    }
     const version = await this.deps.repository.findVersionContext(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND();
     }
+    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(
+      version.namespaceId,
+      strategy.manifest.key,
+    );
     if (
       version.contentKind !== "text" ||
       version.parseStatus !== "parsed" ||
@@ -79,7 +91,7 @@ export class PassageService {
         status: "indexing",
       });
 
-      const passages = buildPassages(ir);
+      const passages = chunkPassages(ir, chunkerVersion);
       const useVectors =
         profile !== undefined && (await this.deps.repository.vectorsAvailable());
       const profileId = useVectors ? (profile?.id ?? null) : null;
@@ -87,6 +99,7 @@ export class PassageService {
         this.deps.repository.saveVersion(trx, {
           version,
           passages,
+          chunkerVersion,
           profileId,
           chunkStatus: useVectors ? "pending" : "lexical",
         }),
@@ -164,6 +177,16 @@ export class PassageService {
       documentId: version.documentId,
       versionId: version.versionId,
       embeddingProfileId,
+      audit: {
+        action: "passage.publish",
+        reason: "passage.publish",
+        after: {
+          version_no: version.versionNo,
+          content_kind: version.contentKind,
+          passage_count: passageCount ?? 0,
+          embedding_profile_id: embeddingProfileId,
+        },
+      },
     });
     if (switched.previousVersionId !== null) {
       await this.invalidateVersion({ versionId: switched.previousVersionId });

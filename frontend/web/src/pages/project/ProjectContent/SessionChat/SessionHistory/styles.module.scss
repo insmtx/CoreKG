@@ -3,13 +3,13 @@
     visibility: hidden;
   }
   &:hover {
-    background-color: #9194971a;
+    background-color: color-mix(in srgb, var(--color-text-tertiary) 10%, transparent);
     .op {
       visibility: visible;
     }
   }
   &Active {
-    background-color: #91949733;
+    background-color: color-mix(in srgb, var(--color-text-tertiary) 20%, transparent);
   }
 }
 
@@ -20,7 +20,7 @@
   height: 14px;
   overflow: hidden;
   border-radius: 999px;
-  background: #edf0f5;
+  background: var(--color-bg-page);
 
   &::after {
     position: absolute;
@@ -29,7 +29,7 @@
     background: linear-gradient(
       90deg,
       transparent 0%,
-      rgba(255, 255, 255, 0.9) 45%,
+      color-mix(in srgb, var(--color-bg-surface) 90%, transparent) 45%,
       transparent 100%
     );
     transform: translateX(-100%);

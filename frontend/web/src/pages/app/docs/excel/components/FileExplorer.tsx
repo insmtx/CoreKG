@@ -548,7 +548,7 @@ export default function FileExplorer({ isRootLevel }: FileExplorerProps) {
   return (
     <div className='w-full h-full p-4'>
       {/* 整个内容区域使用白色背景 */}
-      <div className='bg-white rounded-lg p-4'>
+      <div className='bg-[var(--color-bg-surface)] rounded-lg p-4'>
         {/* 面包屑导航 */}
         <BreadcrumbNav
           isRootLevel={isRootLevel}
@@ -604,8 +604,8 @@ export default function FileExplorer({ isRootLevel }: FileExplorerProps) {
             rowSelection={rowSelection}
             rowClassName={(record) => {
               const baseClass = 'h-10'
-              const hoverClass = 'hover:bg-[#f7f9fc]'
-              const editingClass = editingId === record.id ? 'bg-[#f7f9fc]' : ''
+              const hoverClass = 'hover:bg-[var(--color-bg-page)]'
+              const editingClass = editingId === record.id ? 'bg-[var(--color-bg-page)]' : ''
               return `${baseClass} ${hoverClass} ${editingClass}`.trim()
             }}
             tableHeight={{

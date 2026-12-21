@@ -1,12 +1,12 @@
 @import '@/styles/tree.module.css';
 
 .input {
-  @apply border-none shadow-none outline-none bg-[#F5F5F5];
+  @apply border-none shadow-none outline-none bg-[var(--color-bg-page)];
 }
 
 .tree {
   :global(.ant-tree-checkbox-inner)::after {
-    @apply border-[white];
+    @apply border-[var(--color-bg-surface)];
   }
 
   :global(.ant-tree-node-content-wrapper) {

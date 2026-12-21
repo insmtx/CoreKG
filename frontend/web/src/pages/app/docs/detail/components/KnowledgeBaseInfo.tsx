@@ -158,7 +158,7 @@ export default function KnowledgeBaseInfo({
   return (
     <>
       <div
-        className='bg-[#FAFAFA] p-[25px] rounded-xl bg-no-repeat bg-cover'
+        className='bg-[var(--color-bg-page)] p-[25px] rounded-xl bg-no-repeat bg-cover'
         style={{
           backgroundImage: `url(${banner})`,
         }}
@@ -183,7 +183,7 @@ export default function KnowledgeBaseInfo({
           <div className='flex-1 overflow-hidden flex flex-col justify-between gap-2'>
             <div className='items-center '>
               <div className='flex gap-[10px] items-center mb-[8px]'>
-                <h1 className='text-2xl font-semibold overflow-hidden whitespace-nowrap  text-ellipsis  text-[#0C1F17]'>
+                <h1 className='text-2xl font-semibold overflow-hidden whitespace-nowrap  text-ellipsis  text-[var(--color-text-primary)]'>
                   {knowledgeBaseName}
                 </h1>
                 <EditIcon
@@ -201,12 +201,12 @@ export default function KnowledgeBaseInfo({
               </div>
               <div className='flex h-20px items-center gap-[8px] mb-[10px]'>
                 {!!knowledgeBaseSize && (
-                  <div className='px-[8px] rounded-[4px] text-[12px] leading-[20px]  h-full bg-[#F2F4F6] text-[#576275]'>
+                  <div className='px-[8px] rounded-[4px] text-[12px] leading-[20px]  h-full bg-[var(--color-bg-page)] text-[var(--color-text-secondary)]'>
                     {convertBytes(knowledgeBaseSize)}
                   </div>
                 )}
                 {!!knowledgeBaseFileCount && (
-                  <div className='px-[8px] rounded-[4px] text-[12px] leading-[20px]  h-full bg-[#F2F4F6] text-[#576275]'>
+                  <div className='px-[8px] rounded-[4px] text-[12px] leading-[20px]  h-full bg-[var(--color-bg-page)] text-[var(--color-text-secondary)]'>
                     {knowledgeBaseFileCount}
                     {knowledgeBaseType === 'excel'
                       ? '个表格'
@@ -219,16 +219,16 @@ export default function KnowledgeBaseInfo({
                 )}
               </div>
               <div className='flex overflow-hidden gap-[10px] '>
-                <p className='text-[14px] font-normal text-[#919497] leading-relaxed text-ellipsis line-clamp-3'>
+                <p className='text-[14px] font-normal text-[var(--color-text-tertiary)] leading-relaxed text-ellipsis line-clamp-3'>
                   {description || '知识库暂无描述~'}
                 </p>
               </div>
             </div>
             <div className='grid grid-cols-[max-content_1fr] items-center gap-x-5 gap-y-[10px] font-medium'>
-              <span className='text-xs text-[#919497] whitespace-nowrap'>
+              <span className='text-xs text-[var(--color-text-tertiary)] whitespace-nowrap'>
                 {t('app.docs.detail.knowledgeBaseType')}
               </span>
-              <span className='text-xs text-[#919497]'>
+              <span className='text-xs text-[var(--color-text-tertiary)]'>
                 {knowledgeBaseType === 'excel'
                   ? '表格'
                   : knowledgeBaseType === 'data'
@@ -238,13 +238,13 @@ export default function KnowledgeBaseInfo({
                       : '多模态'}
               </span>
               <span
-                className='text-xs text-[#919497] whitespace-nowrap'
+                className='text-xs text-[var(--color-text-tertiary)] whitespace-nowrap'
                 style={{ lineHeight: 1 }}
               >
                 {t('app.docs.detail.creationTime')}
               </span>
               <span
-                className='text-xs text-[#919497]'
+                className='text-xs text-[var(--color-text-tertiary)]'
                 style={{ lineHeight: 1 }}
               >
                 {formatDate(createdAt)}
@@ -260,7 +260,7 @@ export default function KnowledgeBaseInfo({
                 knowledgeBaseType === 'excel') && (
                 <Button
                   type='text'
-                  className='flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[#0C1F17] hover:text-[var(--color-primary)] group'
+                  className='flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[var(--color-text-primary)] hover:text-[var(--color-primary)] group'
                   onClick={() => setUploadRecordsSidebarVisible(true)}
                 >
                   <UploadRecordIcon className='w-4 h-4 mt-[2px] group-hover:hidden' />
@@ -274,7 +274,7 @@ export default function KnowledgeBaseInfo({
               {isAdmin && isFeatureEnabled('kbPermissions') && (
                 <Button
                   type='text'
-                  className=' flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[#0C1F17] hover:text-[var(--color-primary)] group'
+                  className=' flex items-center gap-1 h-8 pl-1 pr-0 py-2 bg-transparent text-[var(--color-text-primary)] hover:text-[var(--color-primary)] group'
                   onClick={() => setPermissionDrawerVisible(true)}
                 >
                   <PermissionIcon className='w-4 h-4 mt-[2px] group-hover:hidden' />
@@ -374,7 +374,7 @@ const EditModal: FC<{
       >
         <Form.Item
           label={
-            <span className='text-base font-medium text-[#0c1f17]'>
+            <span className='text-base font-medium text-[var(--color-text-primary)]'>
               知识库名称
             </span>
           }
@@ -385,7 +385,7 @@ const EditModal: FC<{
         </Form.Item>
         <Form.Item
           label={
-            <span className='text-base font-medium text-[#0c1f17]'>
+            <span className='text-base font-medium text-[var(--color-text-primary)]'>
               知识库描述
             </span>
           }

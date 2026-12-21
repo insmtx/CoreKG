@@ -5,6 +5,7 @@ import { useControllableValue } from 'ahooks'
 import { useTranslation } from 'react-i18next'
 import { match, P } from 'ts-pattern'
 import { cn } from '@/utils'
+import { color } from '@/v3/design/tokens'
 import SearchIcon from './images/search.svg?react'
 import styles from './styles.module.css'
 import { filterTreeBySearch, getTreeNodeKey, useTreeMap } from './utils'
@@ -211,11 +212,11 @@ export const PersonnelTree: FC<PersonnelTree> = memo((props) => {
       theme={{
         components: {
           Tree: {
-            colorPrimary: '#0073C7',
-            colorPrimaryHover: '#0073C7',
-            colorPrimaryBorder: '#0073C7',
+            colorPrimary: color.primary,
+            colorPrimaryHover: color.primaryHover,
+            colorPrimaryBorder: color.primary,
             controlInteractiveSize: 14,
-            nodeSelectedBg: 'rgba(0,0,0,0.04)',
+            nodeSelectedBg: color.primaryBg,
           },
         },
       }}

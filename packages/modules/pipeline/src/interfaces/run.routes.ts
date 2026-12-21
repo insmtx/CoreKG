@@ -1,4 +1,5 @@
 import type { AclAction, ResourceType } from "@corekg/shared";
+import { workflowRunStatusSchema, type WorkflowRunStatus } from "@corekg/contracts";
 import { AppError, type AppServer } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { RunService } from "../application/run-service.js";
@@ -26,6 +27,21 @@ function objectOf(value: unknown): Record<string, unknown> {
 
 function principalOf(authenticator: ProfileAuthenticator, request: FastifyRequest): ProfilePrincipal {
   return authenticator.principalOf(request);
+}
+
+function stringQuery(raw: unknown): string | undefined {
+  return typeof raw === "string" && raw !== "" ? raw : undefined;
+}
+
+function integerQuery(raw: unknown, fallback: number): number {
+  if (raw === undefined || raw === "") {
+    return fallback;
+  }
+  const text = typeof raw === "number" ? String(raw) : String(raw);
+  if (!/^-?[0-9]+$/.test(text)) {
+    throw invalid("invalid_integer_query");
+  }
+  return Number(text);
 }
 
 export function registerRunRoutes(app: AppServer, deps: RunRouteDeps): void {
@@ -70,32 +86,43 @@ export function registerRunRoutes(app: AppServer, deps: RunRouteDeps): void {
     await deps.authorizer.require(input);
   };
 
+  app.get("/v3/pipeline-runs", { preHandler: authenticate }, async (request) => {
+    const query = objectOf(request.query);
+    const namespaceId = await namespaceIdOf(request);
+    const statusRaw = query.status;
+    let status: WorkflowRunStatus | undefined;
+    if (statusRaw !== undefined && statusRaw !== "") {
+      const parsed = workflowRunStatusSchema.safeParse(statusRaw);
+      if (!parsed.success) {
+        throw invalid("invalid_status");
+      }
+      status = parsed.data;
+    }
+    const limit = integerQuery(query.limit, 20);
+    if (limit < 1 || limit > 100) {
+      throw invalid("limit_must_be_1_to_100");
+    }
+    const offset = integerQuery(query.offset, 0);
+    if (offset < 0) {
+      throw invalid("invalid_offset");
+    }
+    const profilePublicId = stringQuery(query.profile_id);
+    const documentPublicId = stringQuery(query.document_id);
+    await authorize(request, "read", namespaceId);
+    return deps.service.list({
+      namespaceId,
+      ...(status === undefined ? {} : { status }),
+      ...(profilePublicId === undefined ? {} : { profilePublicId }),
+      ...(documentPublicId === undefined ? {} : { documentPublicId }),
+      limit,
+      offset,
+    });
+  });
+
   app.get("/v3/pipeline-runs/:id", { preHandler: authenticate }, async (request) => {
     const { id } = request.params as { id: string };
     const namespaceId = await namespaceIdOf(request);
     await authorize(request, "read", namespaceId);
-    const { run, steps } = await deps.service.get(namespaceId, id);
-    return {
-      id: run.publicId,
-      status: run.status,
-      current_step: run.currentStep,
-      error: run.error,
-      profile_version: run.profileVersion,
-      started_at: run.startedAt?.toISOString() ?? null,
-      finished_at: run.finishedAt?.toISOString() ?? null,
-      steps: steps.map((step) => ({
-        id: step.publicId,
-        step_no: step.stepNo,
-        kind: step.kind,
-        plugin: step.plugin,
-        plugin_version: step.pluginVersion,
-        config: step.config,
-        config_hash: step.configHash ?? "",
-        status: step.status,
-        input: step.input,
-        output: step.output,
-        error: step.error ?? "",
-      })),
-    };
+    return deps.service.get(namespaceId, id);
   });
 }

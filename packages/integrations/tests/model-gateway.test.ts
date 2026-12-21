@@ -62,6 +62,49 @@ beforeAll(async () => {
             usage: { prompt_tokens: 7, completion_tokens: 3 },
           });
           return;
+        case "/v1/tools/chat/completions":
+          reply(200, {
+            choices: [
+              {
+                message: {
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: "call-1",
+                      type: "function",
+                      function: {
+                        name: "search_knowledge",
+                        arguments: '{"query":"退货"}',
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 9, completion_tokens: 4 },
+          });
+          return;
+        case "/v1/bad-tools/chat/completions":
+          reply(200, {
+            choices: [
+              {
+                message: {
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: "call-1",
+                      type: "function",
+                      function: {
+                        name: "search_knowledge",
+                        arguments: "{invalid",
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+          return;
         case "/v1/embeddings":
           reply(200, {
             data: [
@@ -128,6 +171,94 @@ describe("openai compatible chat", () => {
       temperature: 0.2,
       max_tokens: 128,
     });
+  });
+
+  it("sends tools and parses tool calls", async () => {
+    const driver = new OpenAiCompatibleDriver({ timeoutMs: 1_000 });
+    const result = await driver.chatTools({
+      baseUrl: `${origin}/v1/tools`,
+      apiKey: "secret-key",
+      model: "gpt-test",
+      messages: [
+        { role: "user", content: "退货政策？" },
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [
+            { id: "prev-1", name: "search_knowledge", arguments: { query: "旧问题" } },
+          ],
+        },
+        {
+          role: "tool",
+          content: "旧结果",
+          toolCallId: "prev-1",
+          toolName: "search_knowledge",
+        },
+      ],
+      tools: [
+        {
+          name: "search_knowledge",
+          description: "检索知识库",
+          parameters: { type: "object", properties: { query: { type: "string" } } },
+        },
+      ],
+    });
+
+    expect(result).toEqual({
+      content: "",
+      toolCalls: [
+        { id: "call-1", name: "search_knowledge", arguments: { query: "退货" } },
+      ],
+      tokensIn: 9,
+      tokensOut: 4,
+    });
+    expect(captured[0]!.path).toBe("/v1/tools/chat/completions");
+    expect(captured[0]!.body).toMatchObject({
+      model: "gpt-test",
+      tool_choice: "auto",
+      tools: [
+        {
+          type: "function",
+          function: { name: "search_knowledge", description: "检索知识库" },
+        },
+      ],
+      messages: [
+        { role: "user", content: "退货政策？" },
+        {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "prev-1",
+              type: "function",
+              function: { name: "search_knowledge", arguments: '{"query":"旧问题"}' },
+            },
+          ],
+        },
+        {
+          role: "tool",
+          tool_call_id: "prev-1",
+          content: "旧结果",
+          name: "search_knowledge",
+        },
+      ],
+    });
+  });
+
+  it("rejects invalid tool arguments", async () => {
+    const driver = new OpenAiCompatibleDriver({ timeoutMs: 1_000 });
+    const error = await failure(
+      driver.chatTools({
+        baseUrl: `${origin}/v1/bad-tools`,
+        apiKey: "secret-key",
+        model: "gpt-test",
+        messages: [{ role: "user", content: "hello" }],
+        tools: [],
+      }),
+    );
+
+    expect(error.message).toBe("model returned invalid tool arguments");
+    expect(error.retryable).toBe(true);
   });
 
   it("marks 429 and 5xx as retryable", async () => {

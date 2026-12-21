@@ -1,4 +1,4 @@
-import { AppError } from "@corekg/framework";
+import { AppError, writeAuditLog } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { PermissionRepository } from "./ports.js";
 import type { PermissionService } from "./permission-service.js";
@@ -78,18 +78,35 @@ export class SpaceAclService {
     userId: Id;
   }): Promise<void> {
     const namespaceId = namespaceIdOf(input);
-    await this.repo.setSpaceAccess(input.orgId, namespaceId, {
-      scope: "custom",
-      managerUserIds: [input.userId],
-      viewerUserIds: [],
+    await this.repo.runInTransaction(async (repo, trx) => {
+      const before = await this.readFrom(repo, input.orgId, namespaceId);
+      const after = {
+        scope: "custom" as const,
+        managerUserIds: [input.userId],
+        viewerUserIds: [],
+      };
+      await repo.setSpaceAccess(input.orgId, namespaceId, after);
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId,
+        actorId: input.userId,
+        action: "namespace.acl.updated",
+        resourceType: "namespace",
+        resourceId: namespaceId,
+        before,
+        after,
+      });
     });
   }
 
-  async read(input: { orgId: Id; namespaceId?: Id }): Promise<SpaceAcl> {
-    const namespaceId = namespaceIdOf(input);
+  private async readFrom(
+    repo: PermissionRepository,
+    orgId: Id,
+    namespaceId: Id,
+  ): Promise<SpaceAcl> {
     const [scope, bindings] = await Promise.all([
-      this.repo.getSpaceScope(input.orgId, namespaceId),
-      this.repo.listSpaceUserRoles(input.orgId, namespaceId),
+      repo.getSpaceScope(orgId, namespaceId),
+      repo.listSpaceUserRoles(orgId, namespaceId),
     ]);
     return {
       scope,
@@ -100,6 +117,11 @@ export class SpaceAclService {
         .filter((binding) => binding.roleName === "viewer")
         .map((binding) => binding.userId),
     };
+  }
+
+  async read(input: { orgId: Id; namespaceId?: Id }): Promise<SpaceAcl> {
+    const namespaceId = namespaceIdOf(input);
+    return this.readFrom(this.repo, input.orgId, namespaceId);
   }
 
   async write(input: {
@@ -129,11 +151,26 @@ export class SpaceAclService {
     if (!decision.allowed) {
       throw new AppError("forbidden", 403, "space_write_denied");
     }
-    await this.repo.setSpaceAccess(input.orgId, namespaceId, {
-      scope: input.scope,
-      managerUserIds: input.managerUserIds,
-      viewerUserIds: input.viewerUserIds,
+    return this.repo.runInTransaction(async (repo, trx) => {
+      const before = await this.readFrom(repo, input.orgId, namespaceId);
+      const after = {
+        scope: input.scope,
+        managerUserIds: input.managerUserIds,
+        viewerUserIds: input.viewerUserIds,
+      };
+      await repo.setSpaceAccess(input.orgId, namespaceId, after);
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId,
+        actorId: input.actor.userId,
+        action: "namespace.acl.updated",
+        resourceType: "namespace",
+        resourceId: namespaceId,
+        before,
+        after,
+        decision: { allowed: true, reason: decision.reason },
+      });
+      return this.readFrom(repo, input.orgId, namespaceId);
     });
-    return this.read({ orgId: input.orgId, namespaceId });
   }
 }

@@ -111,7 +111,7 @@ const TableWithPagination = <T extends object>({
           className='mb-0 custom-table'
           onChange={handleTableChange}
           rowClassName={() =>
-            'h-10 hover:bg-[#F2F3F5] transition-colors duration-500 ease-in-out'
+            'h-10 hover:bg-[var(--color-bg-page)] transition-colors duration-500 ease-in-out'
           }
           showSorterTooltip={false}
           locale={{ emptyText: null }}
@@ -124,7 +124,7 @@ const TableWithPagination = <T extends object>({
                 alt=''
                 className='w-28 h-28 mb-2 opacity-90'
               />
-              <div className='text-[#919497] text-sm'>
+              <div className='text-[var(--color-text-tertiary)] text-sm'>
                 {t('app.docs.emptyUploadFirst')}
               </div>
             </div>
@@ -134,17 +134,17 @@ const TableWithPagination = <T extends object>({
 
       {/* 分页区域 - 左侧显示总数，右侧显示页码和页面大小选择器 */}
       {total > 0 && (
-        <div className='flex justify-between items-center bg-white p-5 pb-0 flex-shrink-0'>
+        <div className='flex justify-between items-center bg-[var(--color-bg-surface)] p-5 pb-0 flex-shrink-0'>
           {/* 左侧区域：总数显示 */}
           <div className='flex items-center'>
-            {/* <div className='text-sm text-[#000000D9] font-normal'>
+            {/* <div className='text-sm text-[var(--color-text-primary)] font-normal'>
               {t('app.docs.detail.totalItems', { count: total })}
             </div> */}
           </div>
 
           {/* 右侧区域：页码导航 + 页面大小选择器 */}
           <div className='flex items-center gap-4'>
-            <div className='text-sm text-[#000000D9] font-normal'>
+            <div className='text-sm text-[var(--color-text-primary)] font-normal'>
               {t('app.docs.detail.totalItems', { count: total })}
             </div>
             {/* 页码导航 */}
@@ -165,6 +165,8 @@ const TableWithPagination = <T extends object>({
                     const isDisabled = current === 1
                     return (
                       <button
+                        type='button'
+                        aria-label='上一页'
                         className='flex items-center justify-center w-8 h-8 border-none rounded-sm disabled:cursor-not-allowed transition-colors duration-200 mr-1'
                         disabled={isDisabled}
                       >
@@ -180,6 +182,8 @@ const TableWithPagination = <T extends object>({
                     const isDisabled = current === Math.ceil(total / pageSize)
                     return (
                       <button
+                        type='button'
+                        aria-label='下一页'
                         className='flex items-center justify-center w-8 h-8 border-none rounded-sm disabled:cursor-not-allowed transition-colors duration-200 ml-1'
                         disabled={isDisabled}
                       >
@@ -194,11 +198,12 @@ const TableWithPagination = <T extends object>({
                   if (type === 'page') {
                     return (
                       <button
+                        type='button'
                         className={`flex items-center justify-center w-8 h-8 cursor-pointer transition-all duration-200 text-sm font-normal mx-[2px] rounded-sm border
                         ${
                           page === current
                             ? 'text-[var(--color-primary)] border-[var(--color-primary)]'
-                            : 'border-none text-[#333333] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'
+                            : 'border-none text-[var(--color-text-primary)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'
                         }`}
                       >
                         {page}
@@ -207,7 +212,7 @@ const TableWithPagination = <T extends object>({
                   }
                   if (type === 'jump-prev' || type === 'jump-next') {
                     return (
-                      <span className='flex items-center justify-center w-8 h-8 text-sm text-[#cccccc] cursor-pointer hover:text-[var(--color-primary)] transition-colors duration-200 mx-[2px]'>
+                      <span className='flex items-center justify-center w-8 h-8 text-sm text-[var(--color-text-tertiary)] cursor-pointer hover:text-[var(--color-primary)] transition-colors duration-200 mx-[2px]'>
                         •••
                       </span>
                     )
@@ -237,11 +242,11 @@ const TableWithPagination = <T extends object>({
               bordered={true}
               style={{
                 borderRadius: '4px',
-                color: '#000000D9',
+                color: 'var(--color-text-primary)',
               }}
               styles={{
                 popup: {
-                  root: { borderColor: '#EFF1F4' },
+                  root: { borderColor: 'var(--color-border)' },
                 },
               }}
             />

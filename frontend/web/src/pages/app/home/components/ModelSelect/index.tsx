@@ -66,7 +66,7 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
       placement='bottom'
       arrow={false}
       content={
-        <div className='bg-white rounded-[10px] shadow-[0px_2px_12px_0px_rgba(0,0,0,0.1)] flex flex-col gap-2.5 p-[10px] min-w-44 max-w-[40vw] mt-4'>
+        <div className='bg-[var(--color-bg-surface)] rounded-[10px] shadow-lg flex flex-col gap-2.5 p-[10px] min-w-44 max-w-[40vw] mt-4'>
           <Input
             prefix={<SearchIcon className='w-3.5 h-3.5' />}
             allowClear
@@ -74,12 +74,12 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={tC('button.search')}
             className={cn(
-              'h-8 rounded-[19px] px-2 text-sm text-[#1e1f28]',
+              'h-8 rounded-[19px] px-2 text-sm text-[var(--color-text-primary)]',
               className,
               styles.searchInput,
             )}
             style={{
-              borderColor: search ? '#a895fc' : '#d7d9e5',
+              borderColor: search ? 'var(--color-primary)' : 'var(--color-border)',
             }}
           />
           <div
@@ -91,18 +91,20 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
             {modelList.data
               .filter((item) => item.name.includes(search))
               .map((item) => (
-                <div
+                <button
                   key={item.id}
+                  type='button'
+                  aria-pressed={item.id === value}
                   className={cn(
-                    'h-[48px] flex flex-col justify-center px-2 pb-1 cursor-pointer hover:bg-[#f8f9fd] rounded',
-                    item.id === value ? 'bg-[#f8f9fd] rounded' : '',
+                    'w-full text-left h-[48px] flex flex-col justify-center px-2 pb-1 cursor-pointer hover:bg-[var(--color-bg-page)] rounded',
+                    item.id === value ? 'bg-[var(--color-bg-page)] rounded' : '',
                   )}
                   onClick={() => onChange?.(item.id)}
                 >
                   <div className='flex flex-col justify-center mb-[4px] w-full h-[48px]'>
                     <p
                       className={cn(
-                        'block leading-6 text-sm text-[#1e1f28]',
+                        'block leading-6 text-sm text-[var(--color-text-primary)]',
                         item.id === value ? 'font-medium' : 'font-normal',
                       )}
                     >
@@ -110,11 +112,11 @@ export const ModelSelect: FC<ModelSelect> = (props) => {
                     </p>
                   </div>
                   <div className='flex flex-col justify-center w-full font-normal'>
-                    <p className='block leading-6 text-xs text-[#616373]'>
+                    <p className='block leading-6 text-xs text-[var(--color-text-tertiary)]'>
                       {item.desc}
                     </p>
                   </div>
-                </div>
+                </button>
               ))}
           </div>
         </div>

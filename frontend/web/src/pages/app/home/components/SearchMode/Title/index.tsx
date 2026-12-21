@@ -33,7 +33,7 @@ export const Title: FC<Title> = (props) => {
             dangerouslySetInnerHTML={{
               __html: desc,
             }}
-            className='text-base line-clamp-1 text-[#616373] font-normal leading-[30px] h-[34px] [&_span]:!leading-[30px] [&_span]:!box-border [&_span]:!align-top'
+            className='text-base line-clamp-1 text-[var(--color-text-tertiary)] font-normal leading-[30px] h-[34px] [&_span]:!leading-[30px] [&_span]:!box-border [&_span]:!align-top'
             style={{
               display: '-webkit-box',
               WebkitLineClamp: 1,
@@ -57,7 +57,7 @@ export const PicTitle: FC<PropsWithChildren<PicTitle>> = (props) => {
   const { image, name, children } = props
   return (
     <div className='flex flex-col gap-3 min-w-0'>
-      <div className='aspect-[4/3] relative overflow-hidden bg-gray-100 rounded border border-[#D7D9E5] hover:shadow-lg transition-all duration-300'>
+      <div className='aspect-[4/3] relative overflow-hidden bg-[var(--color-bg-page)] rounded border border-[var(--color-border)] hover:shadow-lg transition-all duration-300'>
         <img
           src={image}
           className='object-cover w-full h-full rounded hover:scale-120 transition-transform duration-500'
@@ -65,7 +65,7 @@ export const PicTitle: FC<PropsWithChildren<PicTitle>> = (props) => {
         <div className='z-10 absolute bottom-[7px] right-0'>{children}</div>
       </div>
       <Typography.Paragraph
-        className='m-0 text-lg text-[#1e1f28] font-medium break-words !fontFamily-pingFangSC'
+        className='m-0 text-lg text-[var(--color-text-primary)] font-medium break-words !fontFamily-pingFangSC'
         style={{
           lineHeight: '24px',
           paddingBottom: '4px',

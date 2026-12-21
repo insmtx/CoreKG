@@ -1,15 +1,61 @@
 import type { ZodType } from "zod";
 
-export type PluginKind = "source" | "parser" | "transform" | "index" | "publisher";
+export type PluginKind =
+  | "source"
+  | "parser"
+  | "transform"
+  | "index"
+  | "publisher"
+  | "capability";
+
+export type PluginUiEntry =
+  | "database"
+  | "workflows"
+  | "tags"
+  | "lexicon"
+  | "excel"
+  | "qa"
+  | "graph";
+
+export type ParserExecution = "pipeline" | "excel" | "document";
+
+export interface ParserPluginRouting {
+  mimeTypes: string[];
+  extensions: string[];
+  execution: ParserExecution;
+}
+
+export type PluginImportFormat = "txt" | "csv" | "xlsx";
+
+export interface PluginImportTarget {
+  key: string;
+  previewPath: string;
+  bulkPath: string;
+}
+
+export interface PluginImportCapability {
+  formats: PluginImportFormat[];
+  maxFileBytes: number;
+  maxTextChars: number;
+  maxItems: number;
+  targets: PluginImportTarget[];
+}
 
 export interface PluginManifest {
-  name: string;
+  key: string;
   version: string;
-  kind: PluginKind;
+  kinds: PluginKind[];
   configSchema: ZodType;
   inputs: string[];
   outputs: string[];
-  supports: Array<"text" | "excel">;
+  supports?: Array<"text" | "excel">;
+  resourceTypes?: string[];
+  ui?: { entry?: PluginUiEntry; settingsPage?: string };
+  secretRefs?: string[];
+  defaultEnabled?: boolean;
+  /** Present on concrete parser plugins selected by parser-router. */
+  parser?: ParserPluginRouting;
+  import?: PluginImportCapability;
 }
 
 export interface StepRequest {

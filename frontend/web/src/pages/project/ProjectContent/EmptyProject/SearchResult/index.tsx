@@ -145,7 +145,7 @@ const SearchResultWrapper: FC<PropsWithChildren & Style> = (props) => {
   const { children, className, style } = props
   return (
     <div
-      className={cn('bg-white rounded-xl overflow-hidden', className)}
+      className={cn('bg-[var(--color-bg-surface)] rounded-xl overflow-hidden', className)}
       style={style}
     >
       {children}

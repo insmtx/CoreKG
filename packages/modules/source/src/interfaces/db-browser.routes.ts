@@ -1,8 +1,9 @@
-import { AppError, type AppServer } from "@corekg/framework";
+import { AppError, allowAllPluginGate, type AppServer, type NamespacePluginGate } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
-import type { SourceService } from "../application/source-service.js";
+import { effectiveSourceConfig, type SourceService } from "../application/source-service.js";
+import type { DatabaseConnectionResolver } from "../application/connection-ports.js";
 import type { SourceConnector } from "../application/ports.js";
-import type { Source, SourceType } from "../domain/source.js";
+import { sourcePluginKey, type Source, type SourceType } from "../domain/source.js";
 import type {
   AuthorizerLike,
   SourceAuthenticator,
@@ -15,6 +16,8 @@ export interface DbBrowserRouteDeps {
   authenticator: SourceAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: AuthorizerLike;
+  gate?: NamespacePluginGate;
+  connections?: DatabaseConnectionResolver;
 }
 
 const DEFAULT_LIMIT = 100;
@@ -50,7 +53,9 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
   };
 
   const databaseConnectorOf = (): SourceConnector & {
-    listTables(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+    listTables(
+      config: unknown,
+    ): Array<{ name: string; primaryKey?: string; keyColumns?: string[]; columns: string[] }>;
     readRows(
       config: unknown,
       table: string,
@@ -63,7 +68,9 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
       throw invalid("database_browsing_unavailable");
     }
     return connector as SourceConnector & {
-      listTables(config: unknown): Array<{ name: string; primaryKey: string; columns: string[] }>;
+      listTables(
+        config: unknown,
+      ): Array<{ name: string; primaryKey?: string; keyColumns?: string[]; columns: string[] }>;
       readRows(
         config: unknown,
         table: string,
@@ -75,11 +82,12 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
 
   app.get("/v3/sources/:id/db/tables", { preHandler: authenticate }, async (request) => {
     const source = await sourceOf(request, paramId(request));
-    const items = databaseConnectorOf().listTables(source.config);
+    const items = databaseConnectorOf().listTables(await deps.service.effectiveConfig(source));
     return {
       items: items.map((table) => ({
         name: table.name,
-        primary_key: table.primaryKey,
+        ...(table.primaryKey === undefined ? {} : { primary_key: table.primaryKey }),
+        ...(table.keyColumns === undefined ? {} : { key_columns: table.keyColumns }),
         columns: table.columns,
       })),
     };
@@ -94,7 +102,12 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
       const query = objectOf(request.query);
       const offset = offsetOf(query.offset);
       const limit = limitOf(query.limit);
-      const page = await databaseConnectorOf().readRows(source.config, table, offset, limit);
+      const page = await databaseConnectorOf().readRows(
+        await deps.service.effectiveConfig(source),
+        table,
+        offset,
+        limit,
+      );
       return { columns: page.columns, rows: page.rows, offset, limit };
     },
   );
@@ -115,9 +128,13 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
       resourceId: namespaceId,
       namespaceId,
     });
+    await (deps.gate ?? allowAllPluginGate).requireEnabled(namespaceId, sourcePluginKey("database"));
     const connector = databaseConnectorOf();
-    const config = body.config ?? {};
     try {
+      const config = await effectiveSourceConfig(
+        { sourceType: "database", orgId: principal.orgId, namespaceId, config: body.config ?? {} },
+        deps.connections,
+      );
       connector.validateConfig(config);
       const table = connector.listTables(config)[0];
       if (table === undefined) {
@@ -129,7 +146,8 @@ export function registerDbBrowserRoutes(app: AppServer, deps: DbBrowserRouteDeps
     } catch (error) {
       return {
         connection_status: "invalid",
-        failure_reason: error instanceof Error ? error.message : "connection_failed",
+        // Raw driver errors carry DSN-derived host/user text; only AppError messages are safe.
+        failure_reason: error instanceof AppError ? error.message : "connection_failed",
       };
     }
   });
@@ -143,7 +161,7 @@ function paramId(request: FastifyRequest): string {
   return id;
 }
 
-function offsetOf(value: unknown): number {
+export function offsetOf(value: unknown): number {
   const offset = integerOf(value);
   if (offset === undefined) {
     return 0;
@@ -154,7 +172,7 @@ function offsetOf(value: unknown): number {
   return offset;
 }
 
-function limitOf(value: unknown): number {
+export function limitOf(value: unknown): number {
   const limit = integerOf(value);
   if (limit === undefined) {
     return DEFAULT_LIMIT;
@@ -176,7 +194,7 @@ function integerOf(value: unknown): number | undefined {
   return Number(text);
 }
 
-function objectOf(value: unknown): Record<string, unknown> {
+export function objectOf(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return {};
   }

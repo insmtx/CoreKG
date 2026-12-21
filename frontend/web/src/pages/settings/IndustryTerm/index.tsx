@@ -141,7 +141,9 @@ const IndustryTerm: FC = () => {
       key: 'user_name',
       width: 200,
       render: (user_name: string) => (
-        <span className='text-gray-500'>{user_name || '-'}</span>
+        <span className='text-[var(--color-text-tertiary)]'>
+          {user_name || '-'}
+        </span>
       ),
     },
     {
@@ -171,27 +173,28 @@ const IndustryTerm: FC = () => {
   ]
 
   return (
-    <div className='w-full h-full flex flex-col bg-[#FAFAFA]'>
-      <div className='w-full h-12 bg-white flex items-center px-5 pt-[2px] border-b border-[#EFF1F4]'>
+    <div className='w-full h-full flex flex-col bg-[var(--color-bg-page)]'>
+      <div className='w-full h-12 bg-[var(--color-bg-surface)] flex items-center px-5 pt-[2px] border-b border-[var(--color-border)]'>
         <Breadcrumb
           className={styles.layoutHeader}
           separator={<SeparatorIcon />}
           items={[
             {
               title: (
-                <span
-                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
+                <Button
+                  type='link'
+                  className='p-0 h-auto text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-primary)]'
                   onClick={() => {
                     navigate('/')
                   }}
                 >
                   问答
-                </span>
+                </Button>
               ),
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
+                <span className='text-sm font-medium text-[var(--color-text-primary)]'>
                   行业名词管理
                 </span>
               ),
@@ -199,13 +202,13 @@ const IndustryTerm: FC = () => {
           ]}
         />
       </div>
-      <div className='flex-1 overflow-auto p-6 bg-[#FAFAFA]'>
+      <div className='flex-1 overflow-auto p-6 bg-[var(--color-bg-page)]'>
         <div className='flex flex-col h-full gap-4'>
-          <div className='flex justify-between items-center'>
-            <Space size='middle'>
+          <div className='flex flex-wrap justify-between items-center gap-2'>
+            <Space size='middle' wrap>
               <Input
                 placeholder='请输入术语名称'
-                prefix={<SearchOutlined className='text-gray-400' />}
+                prefix={<SearchOutlined className='text-[var(--color-text-tertiary)]' />}
                 value={searchText}
                 onChange={(e) => {
                   const value = e.target.value
@@ -236,7 +239,7 @@ const IndustryTerm: FC = () => {
             </Space>
           </div>
 
-          <div className='flex-1 bg-white rounded-lg shadow-sm overflow-hidden flex flex-col'>
+          <div className='flex-1 bg-[var(--color-bg-surface)] rounded-lg shadow-sm overflow-hidden flex flex-col'>
             <Table
               columns={columns}
               dataSource={data?.data || []}
@@ -245,7 +248,7 @@ const IndustryTerm: FC = () => {
               rowKey='ID'
               className='flex-1 overflow-auto'
             />
-            <div className='p-4 border-t border-[#EFF1F4] flex justify-end'>
+            <div className='p-4 border-t border-[var(--color-border)] flex justify-end'>
               <Pagination
                 current={page}
                 pageSize={pageSize}

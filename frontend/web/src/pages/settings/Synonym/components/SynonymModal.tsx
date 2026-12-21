@@ -15,7 +15,7 @@ const CharacterCount: FC<{ value: string; max?: number }> = ({
   value = '',
   max = 20,
 }) => (
-  <span className='text-gray-400 text-xs'>
+  <span className='text-[var(--color-text-tertiary)] text-xs'>
     {value?.length || 0}/{max}
   </span>
 )
@@ -100,13 +100,13 @@ const SynonymModal: FC<SynonymModalProps> = ({
         disabled: isSaveDisabled,
         className: `h-8 px-[15px] rounded-[6px] w-[77px] ${
           isSaveDisabled
-            ? '!bg-[var(--color-primary)] !opacity-50 !text-white'
-            : '!bg-[var(--color-primary)] !text-white hover:!bg-[var(--color-primary-hover)]'
+            ? '!bg-[var(--color-primary)] !opacity-50 !text-[var(--color-bg-surface)]'
+            : '!bg-[var(--color-primary)] !text-[var(--color-bg-surface)] hover:!bg-[var(--color-primary-hover)]'
         }`,
       }}
       cancelButtonProps={{
         className:
-          'h-8 px-[15px] rounded-[6px] w-[77px] !bg-[#f1f5f9] !text-[#0c1f17] !border-0 hover:!bg-[#e2e8f0]',
+          'h-8 px-[15px] rounded-[6px] w-[77px] !bg-[var(--color-bg-surface)] !text-[var(--color-text-primary)] !border-[var(--color-border)] hover:!text-[var(--color-primary)] hover:!border-[var(--color-primary)]',
       }}
       okText='保存'
       cancelText='取消'
@@ -144,7 +144,7 @@ const SynonymModal: FC<SynonymModalProps> = ({
           </div>
         </Form.Item>
 
-        <div className='mb-6 text-sm font-medium text-[rgba(0,0,0,0.88)]'>
+        <div className='mb-6 text-sm font-medium text-[var(--color-text-primary)]'>
           同义词组
         </div>
 
@@ -197,7 +197,7 @@ const SynonymModal: FC<SynonymModalProps> = ({
                               type='link'
                               danger
                               onClick={() => remove(field.name)}
-                              className='p-0 h-auto text-red-500 hover:text-red-400 flex items-center'
+                              className='p-0 h-auto flex items-center'
                             >
                               删除
                             </Button>

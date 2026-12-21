@@ -1,13 +1,16 @@
-import { AppError, createId } from "@corekg/framework";
+import { AppError, allowAllPluginGate, createId } from "@corekg/framework";
+import { toTableRows } from "../domain/connection.js";
 import {
   SOURCE_TYPES,
   SYNC_MODES,
   configSecretError,
+  sourcePluginKey,
   type Source,
   type SourceType,
   type SyncMode,
   type SyncRecord,
 } from "../domain/source.js";
+import type { DatabaseConnectionResolver } from "./connection-ports.js";
 import type { SourceConnector, SourceRepository, SourceServiceDeps } from "./ports.js";
 
 const NOT_FOUND = (): AppError => new AppError("source_not_found", 404, "source_not_found");
@@ -34,8 +37,52 @@ export interface UpdateSourceValues {
   status?: string;
 }
 
+/**
+ * Database sources may reference a stored connection via `connection_id`;
+ * the effective config swaps in the connection's dsn_ref/schema/tables.
+ * Legacy inline configs pass through untouched.
+ */
+export async function effectiveSourceConfig(
+  source: Pick<Source, "sourceType" | "orgId" | "namespaceId" | "config">,
+  resolver?: DatabaseConnectionResolver,
+): Promise<unknown> {
+  if (source.sourceType !== "database") {
+    return source.config;
+  }
+  const value = source.config;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value;
+  }
+  const entry = value as Record<string, unknown>;
+  const connectionId = entry.connection_id;
+  if (typeof connectionId !== "string" || connectionId === "") {
+    return value;
+  }
+  const resolved = await resolver?.resolveForSource({
+    orgId: source.orgId,
+    namespaceId: source.namespaceId,
+    publicId: connectionId,
+  });
+  if (resolved === undefined) {
+    throw new AppError("db_connection_unavailable", 400, "db_connection_unavailable");
+  }
+  return {
+    dsn_ref: resolved.dsnRef,
+    schema: resolved.schema,
+    tables: toTableRows(resolved.tables),
+    ...(entry.batch_size === undefined ? {} : { batch_size: entry.batch_size }),
+    ...(entry.sync_mode === undefined ? {} : { sync_mode: entry.sync_mode }),
+    ...(entry.mode === undefined ? {} : { mode: entry.mode }),
+    ...(entry.table_sync === undefined ? {} : { table_sync: entry.table_sync }),
+  };
+}
+
 export class SourceService {
   constructor(private readonly deps: SourceServiceDeps) {}
+
+  private async requireEnabled(namespaceId: number, type: SourceType): Promise<void> {
+    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(namespaceId, sourcePluginKey(type));
+  }
 
   async create(actor: {
     orgId: number;
@@ -50,10 +97,18 @@ export class SourceService {
       throw INVALID("namespace_id_required");
     }
     const sourceType = this.sourceTypeOf(values.sourceType);
+    await this.requireEnabled(namespaceId, sourceType);
     const connector = this.connectorOf(sourceType);
     const name = this.nameOf(values.name);
     const config = values.config ?? {};
-    this.validateConfig(connector, config);
+    this.secretCheck(config);
+    this.validateConfig(
+      connector,
+      await effectiveSourceConfig(
+        { sourceType, orgId: actor.orgId, namespaceId, config },
+        this.deps.connections,
+      ),
+    );
     const syncMode = this.syncModeOf(values.syncMode);
     const scheduleCron = values.scheduleCron?.trim() ?? "";
     if (syncMode === "schedule" && scheduleCron === "") {
@@ -90,12 +145,20 @@ export class SourceService {
     values: UpdateSourceValues,
   ): Promise<Source> {
     const source = await this.get(orgId, publicId);
+    await this.requireEnabled(source.namespaceId, source.sourceType);
     const change: Parameters<SourceRepository["update"]>[1] = {};
     if (values.name !== undefined) {
       change.name = this.nameOf(values.name);
     }
     if (values.config !== undefined) {
-      this.validateConfig(this.connectorOf(source.sourceType), values.config);
+      this.secretCheck(values.config);
+      this.validateConfig(
+        this.connectorOf(source.sourceType),
+        await effectiveSourceConfig(
+          { ...source, config: values.config },
+          this.deps.connections,
+        ),
+      );
       change.config = values.config;
     }
     if (values.syncMode !== undefined) {
@@ -125,6 +188,7 @@ export class SourceService {
 
   async softDelete(orgId: number, publicId: string): Promise<void> {
     const source = await this.get(orgId, publicId);
+    await this.requireEnabled(source.namespaceId, source.sourceType);
     await this.deps.repository.softDelete(source.id);
   }
 
@@ -136,11 +200,12 @@ export class SourceService {
     if (source.status !== "active") {
       throw CONFLICT("source_disabled");
     }
+    await this.requireEnabled(source.namespaceId, source.sourceType);
     const connector = this.connectorOf(source.sourceType);
     if (source.sourceType === "file") {
       throw INVALID("file_sources_have_nothing_to_sync");
     }
-    connector.validateConfig(source.config);
+    this.validateConfig(connector, await this.effectiveConfig(source));
     const cursorBefore = await this.deps.repository.getCursor(source.id);
     const record = await this.deps.repository.createSyncRecord({
       publicId: createId(),
@@ -162,6 +227,11 @@ export class SourceService {
     await this.deps.repository.attachJob(record.id, submitted.job.id);
     await this.deps.repository.setSyncState(source.id, "syncing");
     return { record: { ...record, jobId: submitted.job.id }, jobId: submitted.job.id };
+  }
+
+  /** Config used for connector validation; stored config itself stays unresolved. */
+  async effectiveConfig(source: Source): Promise<unknown> {
+    return effectiveSourceConfig(source, this.deps.connections);
   }
 
   private sourceTypeOf(value: string): SourceType {
@@ -195,11 +265,15 @@ export class SourceService {
     return connector;
   }
 
-  private validateConfig(connector: SourceConnector, config: unknown): void {
+  private secretCheck(config: unknown): void {
     const secretError = configSecretError(config);
     if (secretError !== undefined) {
       throw INVALID(secretError);
     }
+  }
+
+  private validateConfig(connector: SourceConnector, config: unknown): void {
+    this.secretCheck(config);
     try {
       connector.validateConfig(config);
     } catch (error) {

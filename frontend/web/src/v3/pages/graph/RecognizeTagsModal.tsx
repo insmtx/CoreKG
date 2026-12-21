@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { App, Button, Checkbox, Input, Modal, Space, Table, Tag } from 'antd'
+import { useTranslation } from 'react-i18next'
 import {
   importTemplate,
   recognizeGraphEntityTypes,
@@ -17,11 +18,13 @@ interface Row {
 export function RecognizeTagsModal(props: {
   open: boolean
   graphId: string
+  namespaceId: string
   existingNames: string[]
   onClose: () => void
   onImported: () => Promise<void>
 }) {
-  const { open, graphId, existingNames, onClose, onImported } = props
+  const { open, graphId, namespaceId, existingNames, onClose, onImported } = props
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [step, setStep] = useState<'input' | 'preview'>('input')
   const [input, setInput] = useState('')
@@ -49,7 +52,7 @@ export function RecognizeTagsModal(props: {
     if (text === '') return
     setRecognizing(true)
     try {
-      const result = await recognizeGraphEntityTypes(text)
+      const result = await recognizeGraphEntityTypes(text, namespaceId)
       setRows(
         result.items.map((item, index) => ({
           key: `${index}-${item.name}`,
@@ -61,7 +64,9 @@ export function RecognizeTagsModal(props: {
       )
       setStep('preview')
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '识别失败')
+      message.error(
+        error instanceof Error ? error.message : t('v3.namespace.pages.graph.recognize.failed'),
+      )
     } finally {
       setRecognizing(false)
     }
@@ -79,11 +84,15 @@ export function RecognizeTagsModal(props: {
         })),
         edges: [],
       })
-      message.success('已批量创建')
+      message.success(t('v3.namespace.pages.graph.recognize.created'))
       await onImported()
       onClose()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '创建失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.recognize.createFailed'),
+      )
     } finally {
       setSubmitting(false)
     }
@@ -91,7 +100,7 @@ export function RecognizeTagsModal(props: {
 
   return (
     <Modal
-      title="快捷识别实体类型"
+      title={t('v3.namespace.pages.graph.recognize.title')}
       open={open}
       width={760}
       onCancel={recognizing || submitting ? undefined : onClose}
@@ -99,20 +108,20 @@ export function RecognizeTagsModal(props: {
       footer={
         step === 'input' ? (
           <Space>
-            <Button onClick={onClose}>取消</Button>
+            <Button onClick={onClose}>{t('v3.namespace.pages.graph.common.cancel')}</Button>
             <Button
               type="primary"
               loading={recognizing}
               disabled={input.trim() === ''}
               onClick={() => void recognize()}
             >
-              开始识别
+              {t('v3.namespace.pages.graph.recognize.start')}
             </Button>
           </Space>
         ) : (
           <Space>
             <Button disabled={submitting} onClick={() => setStep('input')}>
-              返回修改
+              {t('v3.namespace.pages.graph.recognize.back')}
             </Button>
             <Button
               type="primary"
@@ -120,7 +129,7 @@ export function RecognizeTagsModal(props: {
               disabled={importable.length === 0}
               onClick={() => void submit()}
             >
-              批量创建
+              {t('v3.namespace.pages.graph.recognize.batchCreate')}
             </Button>
           </Space>
         )
@@ -131,7 +140,7 @@ export function RecognizeTagsModal(props: {
           rows={10}
           value={input}
           maxLength={20000}
-          placeholder="粘贴实体类型说明，例如：Material 材料（牌号/配方/批次）&#10;Component 组分（元素、单体、填料、助剂）"
+          placeholder={t('v3.namespace.pages.graph.recognize.placeholder')}
           onChange={(event) => setInput(event.target.value)}
         />
       ) : (
@@ -162,7 +171,7 @@ export function RecognizeTagsModal(props: {
               },
             },
             {
-              title: '类型名称',
+              title: t('v3.namespace.pages.graph.recognize.typeName'),
               width: 180,
               render: (_, row) => (
                 <Input
@@ -179,7 +188,7 @@ export function RecognizeTagsModal(props: {
               ),
             },
             {
-              title: '描述',
+              title: t('v3.namespace.pages.graph.common.description'),
               render: (_, row) => (
                 <Input
                   value={row.description}
@@ -195,13 +204,13 @@ export function RecognizeTagsModal(props: {
               ),
             },
             {
-              title: '属性',
+              title: t('v3.namespace.pages.graph.common.properties'),
               width: 180,
               render: (_, row) => {
                 const duplicate = isDuplicate(row.name)
                 return (
                   <Space size={4} wrap>
-                    {duplicate ? <Tag color="orange">已存在</Tag> : null}
+                    {duplicate ? <Tag color="orange">{t('v3.namespace.pages.graph.recognize.duplicate')}</Tag> : null}
                     <span>
                       {row.properties.length === 0
                         ? '-'
@@ -214,7 +223,7 @@ export function RecognizeTagsModal(props: {
               },
             },
             {
-              title: '操作',
+              title: t('v3.namespace.pages.graph.common.actions'),
               width: 64,
               render: (_, row) => (
                 <Button
@@ -225,7 +234,7 @@ export function RecognizeTagsModal(props: {
                     setRows((current) => current.filter((item) => item.key !== row.key))
                   }
                 >
-                  删除
+                  {t('v3.namespace.pages.graph.recognize.delete')}
                 </Button>
               ),
             },

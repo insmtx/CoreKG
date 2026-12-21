@@ -53,10 +53,10 @@ describe("registerPipelineDispatcher", () => {
     const seen: string[] = [];
     plugins.register(
       {
-        name: "p",
-        version: "1",
-        kind: "parser",
-        configSchema: z.object({}),
+        key: "p",
+        version: "1.0.0",
+        kinds: ["parser"],
+        configSchema: z.strictObject({}),
         inputs: [],
         outputs: [],
         supports: ["text"],
@@ -78,7 +78,7 @@ describe("registerPipelineDispatcher", () => {
         step_no: 2,
         kind: "parser",
         plugin: "p",
-        plugin_version: "1",
+        plugin_version: "1.0.0",
       },
     });
     expect(seen).toEqual(["1:2"]);

@@ -212,6 +212,51 @@ describe("excel ask route", () => {
     await allowed.close();
   });
 
+  it("rejects excel ask with 409 plugin_disabled when document.excel is disabled", async () => {
+    const disabled = createServer({
+      service: "context-api-test-disabled",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    createContextModule({
+      gateway: { chat: async () => "alice" },
+      tables,
+      authenticator: { authenticate: async () => {}, principalOf: () => principal },
+      spaces: {
+        resolve: async (_org, ids) => ids.map(() => 20),
+        publicIds: async () => new Map([[20, namespacePublicId]]),
+      },
+      authorizer: { require: async () => {} },
+      gate: {
+        isEnabled: async () => false,
+        isAnyEnabled: async () => false,
+        requireEnabled: async (_namespaceId, key) => {
+          throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+        },
+      },
+    }).register?.(disabled, {
+      config: {
+        service: "context-api-test-disabled",
+        host: "127.0.0.1",
+        port: 0,
+        env: "test",
+        logLevel: "silent",
+      },
+      logger: disabled.log,
+      db: {} as never,
+    });
+    const response = await disabled.inject({
+      method: "POST",
+      url: "/v3/excel/ask",
+      payload: { namespace_id: namespacePublicId, sheet_ids: ["sheet1"], question: "谁" },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ message: "plugin_disabled:document.excel" });
+    await disabled.close();
+  });
+
   it("builds a real service with the fake tables", () => {
     expect(new ExcelQaService({ tables, chat: { chat: async () => "" } })).toBeInstanceOf(
       ExcelQaService,

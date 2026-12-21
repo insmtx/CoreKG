@@ -51,6 +51,7 @@ export default function Demo() {
     <>
       {/* 这个组件不是完全受控的 但通过这种方式可以添加元素到左上角 */}
       <Button
+        aria-label='添加卡片'
         onClick={() => {
           setLayouts((layouts) => {
             layouts.unshift({

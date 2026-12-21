@@ -1,6 +1,6 @@
 import { FC, useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Breadcrumb, Spin } from 'antd'
+import { Breadcrumb, Button, Spin } from 'antd'
 import { useRequest } from 'ahooks'
 import { cn } from '@/utils'
 import { listAnnouncement } from '@/api/announcement'
@@ -94,26 +94,28 @@ const Announcement: FC = () => {
   return (
     <div className='w-full h-full overflow-hidden flex flex-col'>
       {/* 面包屑导航 */}
-      <div className='border-b border-[#EFF1F4] py-3 pl-4'>
+      <div className='border-b border-[var(--color-border)] py-3 pl-4'>
         <Breadcrumb
           className={styles.layoutHeader}
           separator={<SeparatorIcon />}
           items={[
             {
               title: (
-                <span
-                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
+                <Button
+                  type='link'
+                  size='small'
+                  className='h-auto p-0 text-sm font-medium'
                   onClick={() => {
                     navigate('/global')
                   }}
                 >
                   问答
-                </span>
+                </Button>
               ),
             },
             {
               title: (
-                <span className='cursor-pointer text-sm font-medium text-[var(--color-text-primary)]'>
+                <span className='text-sm font-medium text-[var(--color-text-primary)]'>
                   发版公告
                 </span>
               ),
@@ -125,28 +127,29 @@ const Announcement: FC = () => {
       {/* 主体内容区域 */}
       <div className='flex-1 overflow-hidden flex'>
         {/* 左侧版本列表 */}
-        <div className='w-50 border-r border-[#EFF1F4] overflow-y-auto overflow-x-hidden scrollbar-hide'>
+        <div className='w-50 border-r border-[var(--color-border)] overflow-y-auto overflow-x-hidden scrollbar-hide'>
           <div className='p-4'>
             {data?.map((item) => {
               const isSelected = item.id === selectedId
               return (
-                <div
+                <Button
                   key={item.id}
+                  type='text'
                   className={cn(
-                    'px-3 py-2 mb-2 rounded cursor-pointer transition-colors',
+                    'w-full !h-auto text-left justify-start px-3 py-2 mb-2 rounded transition-colors',
                     {
-                      'bg-[#E6F7FF] text-[var(--color-primary)]': isSelected,
-                      'hover:bg-[#F5F5F5] text-[var(--color-text-primary)]': !isSelected,
+                      'bg-[var(--color-primary-bg)] text-[var(--color-primary)]': isSelected,
+                      'hover:bg-[var(--color-bg-page)] text-[var(--color-text-primary)]': !isSelected,
                     },
                   )}
                   onClick={() => {
                     navigate(`/announcement/${item.id}`)
                   }}
                 >
-                  <div className='text-sm font-medium'>
+                  <span className='block text-sm font-medium'>
                     {item.tag ? `${item.tag}版本` : '未命名版本'}
-                  </div>
-                </div>
+                  </span>
+                </Button>
               )
             })}
           </div>
@@ -159,15 +162,13 @@ const Announcement: FC = () => {
               {isPureHtml ? (
                 <div
                   className={cn(
-                    'markdown-body h-full',
+                    'markdown-body h-full bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]',
                     styles.announcementContent,
                   )}
                   style={{
-                    backgroundColor: '#ffffff',
                     padding: '24px',
                     fontSize: '16px',
                     lineHeight: '1.6',
-                    color: '#0C1F17',
                   }}
                   dangerouslySetInnerHTML={{
                     __html: processedContent,
@@ -176,9 +177,8 @@ const Announcement: FC = () => {
               ) : (
                 <MarkdownPreview
                   content={processedContent}
-                  className='h-full'
+                  className='h-full bg-[var(--color-bg-surface)]'
                   style={{
-                    backgroundColor: '#ffffff',
                     padding: '24px',
                   }}
                   disableReference
@@ -186,7 +186,7 @@ const Announcement: FC = () => {
               )}
             </div>
           ) : (
-            <div className='h-full flex items-center justify-center text-[#999999]'>
+            <div className='h-full flex items-center justify-center text-[var(--color-text-tertiary)]'>
               请选择版本查看内容
             </div>
           )}

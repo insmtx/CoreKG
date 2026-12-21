@@ -1,6 +1,12 @@
 import type { Id } from "@corekg/shared";
 import type { KnowledgeGraph, GraphStatus } from "../domain/graph.js";
-import type { OntologyRepository, OntologyPropertyInput, Page } from "./ports.js";
+import type {
+  EntityRepository,
+  OntologyRepository,
+  OntologyPropertyInput,
+  Page,
+  RelationRepository,
+} from "./ports.js";
 
 export interface NewGraph {
   orgId: Id;
@@ -15,6 +21,7 @@ export interface GraphRepository {
   insert(input: NewGraph): Promise<KnowledgeGraph>;
   findByPublicId(orgId: Id, publicId: string): Promise<KnowledgeGraph | undefined>;
   findByOrgName(orgId: Id, name: string): Promise<KnowledgeGraph | undefined>;
+  findByNamespaceId(namespaceId: Id): Promise<KnowledgeGraph | undefined>;
   list(input: {
     orgId: Id;
     namespaceIds: Id[];
@@ -30,22 +37,12 @@ export interface GraphRepository {
   }): Promise<KnowledgeGraph | undefined>;
 }
 
-/** Structurally satisfied by tenancy's `NamespaceWriter`; takes the caller's db handle. */
-export interface GraphNamespaceWriter {
-  create(input: {
-    orgId: Id;
-    name: string;
-    description?: string;
-    createdBy?: Id;
-  }): Promise<{ id: Id; publicId: string }>;
-  archive(input: { orgId: Id; namespaceId: Id }): Promise<void>;
-}
-
 /** Repositories bound to one transaction, so a graph is never half created. */
 export interface GraphScope {
   graphs: GraphRepository;
-  namespaces: GraphNamespaceWriter;
   ontologies: OntologyRepository;
+  entities: EntityRepository;
+  relations: RelationRepository;
 }
 
 export interface GraphTransactions {

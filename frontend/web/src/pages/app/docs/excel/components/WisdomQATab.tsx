@@ -57,7 +57,7 @@ export default function WisdomQATab() {
         background: transparent;
       }
       .custom-scrollbar::-webkit-scrollbar-thumb {
-        background-color: #cbd5e0;
+        background-color: var(--color-border);
         border-radius: 3px;
       }
     `
@@ -93,21 +93,21 @@ export default function WisdomQATab() {
         ref={container}
         style={{
           scrollbarWidth: 'thin',
-          scrollbarColor: '#cbd5e0 transparent',
+          scrollbarColor: 'var(--color-border) transparent',
         }}
       >
         {dialog.length === 0 && knowledgeStatus.data === 'success' ? (
-          <div className='flex flex-col items-center justify-center h-full text-gray-500'>
+          <div className='flex flex-col items-center justify-center h-full text-[var(--color-text-secondary)]'>
             <div className='text-center max-w-md'>
-              <div className='w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4'>
-                <div className='w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center'>
-                  <span className='text-blue-600 font-medium text-sm'>AI</span>
+              <div className='w-16 h-16 bg-[var(--color-primary-bg)] rounded-full flex items-center justify-center mx-auto mb-4'>
+                <div className='w-8 h-8 bg-[var(--color-primary-bg)] rounded-full flex items-center justify-center'>
+                  <span className='text-[var(--color-primary)] font-medium text-sm'>AI</span>
                 </div>
               </div>
-              <h3 className='text-lg font-medium text-gray-800 mb-2'>
+              <h3 className='text-lg font-medium text-[var(--color-text-primary)] mb-2'>
                 开始智慧问答
               </h3>
-              <p className='text-sm text-gray-500 leading-relaxed'>
+              <p className='text-sm text-[var(--color-text-secondary)] leading-relaxed'>
                 在下方输入框中提出您的问题
               </p>
             </div>
@@ -121,12 +121,12 @@ export default function WisdomQATab() {
               })}
             </div>
             {knowledgeStatus.data !== 'success' && (
-              <div className='flex flex-col items-center justify-center text-gray-500 py-20'>
+              <div className='flex flex-col items-center justify-center text-[var(--color-text-secondary)] py-20'>
                 <Spin size='large' className='mb-4' />
-                <div className='text-base font-medium text-gray-800'>
+                <div className='text-base font-medium text-[var(--color-text-primary)]'>
                   知识库正在构建中
                 </div>
-                <div className='text-sm text-gray-400 mt-2'>
+                <div className='text-sm text-[var(--color-text-tertiary)] mt-2'>
                   请稍后再来提问吧
                 </div>
               </div>
@@ -144,7 +144,7 @@ export default function WisdomQATab() {
               <button
                 onClick={toggleModal}
                 disabled={loading}
-                className='flex-shrink-0 w-12 h-12 text-gray-600 hover:text-red-500 rounded-full flex items-center justify-center transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed border border-gray-200 hover:border-red-300 cursor-pointer'
+                className='flex-shrink-0 w-12 h-12 text-[var(--color-text-secondary)] hover:text-[var(--color-danger)] rounded-full flex items-center justify-center transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed border border-[var(--color-border)] hover:border-[var(--color-danger)] cursor-pointer'
                 title='清空历史记录'
               >
                 <DeleteOutlined className='text-lg' />
@@ -169,7 +169,7 @@ export default function WisdomQATab() {
                   lineHeight: '22px',
                   minHeight: '80px',
                   borderWidth: '1px',
-                  borderColor: '#0052D9',
+                  borderColor: 'var(--color-primary)',
                   boxShadow: 'none',
                 }}
               />
@@ -178,10 +178,10 @@ export default function WisdomQATab() {
                 disabled={
                   !text.trim() || loading || knowledgeStatus.data !== 'success'
                 }
-                className={`absolute right-2 top-1/2 transform -translate-y-1/2 w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 shadow-sm ${loading ? 'bg-[#0052D9] opacity-50 text-white cursor-not-allowed' : 'bg-[#0052D9] hover:bg-[#003db8] cursor-pointer text-white disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#0052D9]'}`}
+                className={`absolute right-2 top-1/2 transform -translate-y-1/2 w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 shadow-sm ${loading ? 'bg-[var(--color-primary)] opacity-50 text-[var(--color-bg-surface)] cursor-not-allowed' : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] cursor-pointer text-[var(--color-bg-surface)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[var(--color-primary)]'}`}
               >
                 {loading ? (
-                  <div className='w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin'></div>
+                  <div className='w-5 h-5 border-2 border-[var(--color-bg-surface)] border-t-transparent rounded-full animate-spin'></div>
                 ) : (
                   <SendOutlined className='text-xl rotate-270' />
                 )}

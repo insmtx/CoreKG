@@ -15,11 +15,13 @@ export const TypeBtn: FC<{
   const { t } = useTranslation('pages')
   const label = t(`project.searchResultType.${type}`)
   return (
-    <div
+    <button
+      type='button'
+      aria-pressed={active}
       className={cn(
-        'border border-[#d5d8db] rounded-2xl cursor-pointer overflow-hidden',
-        'flex-shrink-0 p-2.5 w-33 flex flex-col items-start',
-        { 'bg-[#F7F7F7]': active },
+        'border border-[var(--color-border)] rounded-2xl cursor-pointer overflow-hidden',
+        'flex-shrink-0 p-2.5 w-33 flex flex-col items-start text-left',
+        { 'bg-[var(--color-bg-page)]': active },
       )}
       onClick={onClick}
     >
@@ -30,7 +32,7 @@ export const TypeBtn: FC<{
       >
         {label}
       </Typography.Paragraph>
-      <span className='text-[#919497]'>{total}</span>
-    </div>
+      <span className='text-[var(--color-text-tertiary)]'>{total}</span>
+    </button>
   )
 }

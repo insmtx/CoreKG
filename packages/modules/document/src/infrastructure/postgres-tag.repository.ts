@@ -67,6 +67,20 @@ export class PostgresTagRepository implements TagRepository {
     return result.rows.map(groupOf);
   }
 
+  async listActiveGroups(
+    orgId: number,
+    namespaceId: number,
+    trx?: Trx,
+  ): Promise<TagGroup[]> {
+    const result = await sql<GroupRow>`
+      select * from tag_groups
+      where org_id = ${orgId} and namespace_id = ${namespaceId}
+        and status = 'active'
+      order by created_at asc, id asc
+    `.execute(trx ?? this.db);
+    return result.rows.map(groupOf);
+  }
+
   async countGroups(orgId: number, namespaceId: number, name?: string): Promise<number> {
     const keyword = name?.trim() ?? "";
     const result = await sql<{ total: string }>`
@@ -104,6 +118,25 @@ export class PostgresTagRepository implements TagRepository {
         on conflict (public_id) do nothing
         returning *
       `.execute(this.db);
+      const row = result.rows[0];
+      return row === undefined ? undefined : groupOf(row);
+    });
+  }
+
+  async createGroupIn(
+    trx: Trx,
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    name: string,
+  ): Promise<TagGroup> {
+    return withPublicIdRetry(async (publicId) => {
+      const result = await sql<GroupRow>`
+        insert into tag_groups (public_id, org_id, namespace_id, name, created_by)
+        values (${publicId}, ${orgId}, ${namespaceId}, ${name}, ${createdBy})
+        on conflict (public_id) do nothing
+        returning *
+      `.execute(trx);
       const row = result.rows[0];
       return row === undefined ? undefined : groupOf(row);
     });
@@ -156,6 +189,20 @@ export class PostgresTagRepository implements TagRepository {
       groupPublicId: row.group_public_id,
       groupName: row.group_name,
     }));
+  }
+
+  async listActiveTags(
+    orgId: number,
+    namespaceId: number,
+    trx?: Trx,
+  ): Promise<Tag[]> {
+    const result = await sql<TagRow>`
+      select * from tags
+      where org_id = ${orgId} and namespace_id = ${namespaceId}
+        and status = 'active'
+      order by created_at asc, id asc
+    `.execute(trx ?? this.db);
+    return result.rows.map(tagOf);
   }
 
   async countTags(
@@ -221,6 +268,26 @@ export class PostgresTagRepository implements TagRepository {
         on conflict (public_id) do nothing
         returning *
       `.execute(this.db);
+      const row = result.rows[0];
+      return row === undefined ? undefined : tagOf(row);
+    });
+  }
+
+  async createTagIn(
+    trx: Trx,
+    orgId: number,
+    namespaceId: number,
+    createdBy: number,
+    groupId: number,
+    name: string,
+  ): Promise<Tag> {
+    return withPublicIdRetry(async (publicId) => {
+      const result = await sql<TagRow>`
+        insert into tags (public_id, org_id, namespace_id, group_id, name, created_by)
+        values (${publicId}, ${orgId}, ${namespaceId}, ${groupId}, ${name}, ${createdBy})
+        on conflict (public_id) do nothing
+        returning *
+      `.execute(trx);
       const row = result.rows[0];
       return row === undefined ? undefined : tagOf(row);
     });

@@ -41,7 +41,7 @@ export const RecommendQuestions: FC<RecommendQuestions> = (props) => {
       <Button
         className={cn(
           'pointer-events-auto self-start',
-          'bg-[#f8f9fd] border-[#e6e8f0]',
+          'bg-[var(--color-bg-page)] border-[var(--color-border)]',
         )}
         loading={loading}
         icon={hidden ? <ChevronDownIcon /> : <ChevronUpIcon />}
@@ -62,7 +62,7 @@ export const RecommendQuestions: FC<RecommendQuestions> = (props) => {
                 key={i}
                 icon={<ArrowRightIcon />}
                 className={cn(
-                  'pointer-events-auto hover:bg#F5F9FF-[#F5F9FF] self-start',
+                  'pointer-events-auto hover:bg-[var(--color-bg-page)] self-start',
                   {
                     '!cursor-not-allowed opacity-60': isDisabled,
                   },

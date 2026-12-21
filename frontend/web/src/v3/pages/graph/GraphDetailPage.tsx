@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   App,
   Button,
@@ -15,6 +15,7 @@ import {
   Tabs,
   Tag,
 } from 'antd'
+import { useTranslation } from 'react-i18next'
 import {
   createNode,
   createRelation,
@@ -31,18 +32,30 @@ import {
   type GraphSummary,
   type GraphTag,
 } from '@/api/v3/domains/graph'
+import { currentNamespaceId } from '@/v3/namespace/store'
+import { useNamespacePlugin } from '@/v3/namespace/plugins'
+import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
+import { statusLabel } from '../../status'
+import { graphPath } from './paths'
 import { GraphCanvas } from './GraphCanvas'
 import { GraphInspector } from './GraphInspector'
 import { NodeExplorer } from './NodeExplorer'
+import { GraphImportSmartModal } from './GraphImportSmartModal'
 import { QuickImportModal } from './QuickImportModal'
 import { ReviewPanel } from './ReviewPanel'
 import { V3_GRAPH_TEMPLATES, type GraphTemplate } from './templates'
 
 export function GraphDetailPage() {
   const [params] = useSearchParams()
+  const routeParams = useParams<{ id: string }>()
   const graphId = params.get('id') ?? ''
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [graph, setGraph] = useState<GraphSummary | null>(null)
+  const namespaceId =
+    routeParams.id ?? currentNamespaceId() ?? graph?.namespace_id ?? ''
+  const plugin = useNamespacePlugin(namespaceId, 'semantic.graph')
+  const disabled = plugin !== undefined && !plugin.enabled
   const [nodes, setNodes] = useState<GraphNode[]>([])
   const [relations, setRelations] = useState<GraphRelation[]>([])
   const [tags, setTags] = useState<GraphTag[]>([])
@@ -53,6 +66,7 @@ export function GraphDetailPage() {
   const [selectedRelationId, setSelectedRelationId] = useState<string | null>(null)
   const [extraRelation, setExtraRelation] = useState<GraphRelation | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  const [smartImportOpen, setSmartImportOpen] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [connectPair, setConnectPair] = useState<{ from: GraphNode; to: GraphNode } | null>(null)
@@ -79,12 +93,16 @@ export function GraphDetailPage() {
         setTags(tagPage.items)
         setEdges(edgePage.items)
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '加载图谱失败')
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t('v3.namespace.pages.graph.common.loadGraphFailed'),
+        )
       } finally {
         if (initial) setLoading(false)
       }
     },
-    [graphId, message],
+    [graphId, message, t],
   )
 
   useEffect(() => {
@@ -127,7 +145,11 @@ export function GraphDetailPage() {
       setRelations((current) => mergeByPublicId(current, subgraph.edges))
       highlight([node.public_id])
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '展开邻居失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.common.expandNeighborsFailed'),
+      )
     }
   }
 
@@ -135,10 +157,18 @@ export function GraphDetailPage() {
     setTemplateBusy(true)
     try {
       await importTemplate(graphId, { tags: template.tags, edges: template.edges })
-      message.success(`已应用${template.name}`)
+      message.success(
+        t('v3.namespace.pages.graph.detail.applyTemplateSuccess', {
+          name: t(`v3.namespace.pages.graph.templates.${template.id}.name`),
+        }),
+      )
       await refresh()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '应用模板失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.detail.applyTemplateFailed'),
+      )
     } finally {
       setTemplateBusy(false)
     }
@@ -152,14 +182,18 @@ export function GraphDetailPage() {
         subject: connectPair.from.public_id,
         object: connectPair.to.public_id,
       })
-      message.success('关系已创建')
+      message.success(t('v3.namespace.pages.graph.common.relationCreated'))
       const ids = [connectPair.from.public_id, connectPair.to.public_id]
       setConnectPair(null)
       setConnectTypeId(undefined)
       await refresh()
       highlight(ids)
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '创建关系失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.common.createRelationFailed'),
+      )
     }
   }
 
@@ -172,28 +206,54 @@ export function GraphDetailPage() {
             (edge.target_tag_id === null || edge.target_tag_id === connectPair.to.tag_id),
         )
 
-  if (!graphId) return <div className="p-6">缺少图谱 id</div>
+  if (!graphId) {
+    return <div className="p-6">{t('v3.namespace.pages.graph.common.missingId')}</div>
+  }
   if (loading) return <Skeleton active className="p-6" />
-  if (!graph) return <div className="p-6">图谱不存在或无权访问</div>
+  if (!graph) {
+    return <div className="p-6">{t('v3.namespace.pages.graph.common.notFound')}</div>
+  }
 
   return (
     <div className="v3-page v3-page--wide v3-page--canvas">
       <div className="v3-page-header">
-        <Link to="/graph">← 返回图谱列表</Link>
+        <Link to={graphPath(namespaceId, 'list')}>
+          {t('v3.namespace.pages.graph.common.backToList')}
+        </Link>
         <h1 className="text-xl font-semibold">{graph.name}</h1>
-        <Tag color={graph.status === 'active' ? 'green' : 'default'}>{graph.status}</Tag>
-        <span className="text-small text-[var(--color-text-tertiary)]">本体版本 v{graph.ontology.version}</span>
+        <Tag color={graph.status === 'active' ? 'green' : 'default'}>{statusLabel(graph.status)}</Tag>
+        <span className="text-small text-[var(--color-text-tertiary)]">
+          {t('v3.namespace.pages.graph.detail.ontologyVersion', {
+            version: graph.ontology.version,
+          })}
+        </span>
         <Space className="v3-page-actions" wrap>
-          <Button type="primary" onClick={() => setImportOpen(true)}>
-            快速添加
-          </Button>
-          <Button onClick={() => setReviewOpen(true)}>文档抽取</Button>
+          {!disabled && (
+            <>
+              <Button type="primary" onClick={() => setImportOpen(true)}>
+                {t('v3.namespace.pages.graph.detail.quickAdd')}
+              </Button>
+              <Button onClick={() => setSmartImportOpen(true)}>
+                {t('v3.namespace.pages.graph.detail.smartImport')}
+              </Button>
+              <Button onClick={() => setReviewOpen(true)}>
+                {t('v3.namespace.pages.graph.detail.documentExtract')}
+              </Button>
+            </>
+          )}
           <Button onClick={() => setView(view === 'canvas' ? 'table' : 'canvas')}>
-            {view === 'canvas' ? '表格视图' : '返回画布'}
+            {view === 'canvas'
+              ? t('v3.namespace.pages.graph.detail.tableView')
+              : t('v3.namespace.pages.graph.detail.backToCanvas')}
           </Button>
-          <Link to={`/graph/edit?id=${graphId}`}>编辑类型与关系类型</Link>
+          {!disabled && (
+            <Link to={graphPath(namespaceId, 'edit', graphId)}>
+              {t('v3.namespace.pages.graph.detail.editOntology')}
+            </Link>
+          )}
         </Space>
       </div>
+      {disabled && <DisabledPluginNotice namespaceId={namespaceId} pluginKey="semantic.graph" />}
       {graph.description ? (
         <p className="v3-page-subtitle">{graph.description}</p>
       ) : null}
@@ -204,12 +264,12 @@ export function GraphDetailPage() {
             items={[
               {
                 key: 'nodes',
-                label: '节点',
-                children: <NodeExplorer graphId={graphId} />,
+                label: t('v3.namespace.pages.graph.detail.nodesTab'),
+                children: <NodeExplorer graphId={graphId} readOnly={disabled} />,
               },
               {
                 key: 'relations',
-                label: '关系',
+                label: t('v3.namespace.pages.graph.detail.relationsTab'),
                 children: <RelationTable graphId={graphId} edges={edges} />,
               },
             ]}
@@ -233,36 +293,53 @@ export function GraphDetailPage() {
                 setSelectedRelationId(relation.public_id)
                 setExtraRelation(relation)
               }}
-              onCreateNodeAt={() => setCreateOpen(true)}
+              onCreateNodeAt={disabled ? undefined : () => setCreateOpen(true)}
               onExpandNode={(node) => void expandNode(node)}
-              onConnect={(from, to) => {
-                setConnectPair({ from, to })
-                setConnectTypeId(undefined)
-              }}
+              onConnect={
+                disabled
+                  ? undefined
+                  : (from, to) => {
+                      setConnectPair({ from, to })
+                      setConnectTypeId(undefined)
+                    }
+              }
             />
             {nodes.length === 0 && (
               <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-bg-surface)]/85 p-6">
                 <div className="flex max-w-lg flex-col items-center gap-3 text-center">
-                  <Empty description="这个图谱还是空的，从模板或一批数据快速开始" />
-                  <div className="text-small text-[var(--color-text-tertiary)]">从模板开始</div>
-                  <Space wrap>
-                    {V3_GRAPH_TEMPLATES.map((template) => (
-                      <Button
-                        key={template.name}
-                        loading={templateBusy}
-                        onClick={() => void applyTemplate(template)}
-                      >
-                        {template.name}
-                      </Button>
-                    ))}
-                  </Space>
-                  <Space wrap>
-                    <Button type="primary" onClick={() => setImportOpen(true)}>
-                      批量录入
-                    </Button>
-                    <Button onClick={() => setReviewOpen(true)}>上传文档抽取</Button>
-                    <Button onClick={() => setCreateOpen(true)}>手工新建节点</Button>
-                  </Space>
+                  <Empty description={t('v3.namespace.pages.graph.detail.emptyCanvas')} />
+                  {!disabled && (
+                    <>
+                      <div className="text-small text-[var(--color-text-tertiary)]">
+                        {t('v3.namespace.pages.graph.detail.startFromTemplate')}
+                      </div>
+                      <Space wrap>
+                        {V3_GRAPH_TEMPLATES.map((template) => (
+                          <Button
+                            key={template.id}
+                            loading={templateBusy}
+                            onClick={() => void applyTemplate(template)}
+                          >
+                            {t(`v3.namespace.pages.graph.templates.${template.id}.name`)}
+                          </Button>
+                        ))}
+                      </Space>
+                      <Space wrap>
+                        <Button type="primary" onClick={() => setImportOpen(true)}>
+                          {t('v3.namespace.pages.graph.detail.bulkImport')}
+                        </Button>
+                        <Button onClick={() => setSmartImportOpen(true)}>
+                          {t('v3.namespace.pages.graph.detail.smartImport')}
+                        </Button>
+                        <Button onClick={() => setReviewOpen(true)}>
+                          {t('v3.namespace.pages.graph.detail.uploadExtract')}
+                        </Button>
+                        <Button onClick={() => setCreateOpen(true)}>
+                          {t('v3.namespace.pages.graph.detail.createNodeManual')}
+                        </Button>
+                      </Space>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -274,6 +351,7 @@ export function GraphDetailPage() {
               selectedNode={selectedNode}
               selectedRelation={selectedRelation}
               edges={edges}
+              readOnly={disabled}
               onChanged={refresh}
               onRemoved={() => {
                 setSelectedNodeId(null)
@@ -291,82 +369,104 @@ export function GraphDetailPage() {
         </div>
       )}
 
-      <QuickImportModal
-        graphId={graphId}
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        onImported={async (newNodeIds) => {
-          await refresh()
-          highlight(newNodeIds)
-        }}
-      />
-
-      <Drawer
-        title="文档抽取与审核"
-        width={780}
-        open={reviewOpen}
-        onClose={() => setReviewOpen(false)}
-        destroyOnHidden
-      >
-        <ReviewPanel
+      {!disabled && (
+        <QuickImportModal
           graphId={graphId}
-          namespaceId={graph.namespace_id}
-          edges={edges}
-          active={reviewOpen}
-          onGraphChanged={async (nodePublicId) => {
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          onImported={async (newNodeIds) => {
             await refresh()
-            if (nodePublicId !== undefined) highlight([nodePublicId])
+            highlight(newNodeIds)
           }}
         />
-      </Drawer>
+      )}
 
-      <CreateNodeModal
-        graphId={graphId}
-        tags={tags}
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onCreated={async (nodeId) => {
-          setCreateOpen(false)
-          await refresh()
-          highlight([nodeId])
-        }}
-      />
+      {!disabled && smartImportOpen && (
+        <GraphImportSmartModal
+          graphId={graphId}
+          onClose={() => setSmartImportOpen(false)}
+          onImported={async (nodeIds) => {
+            await refresh()
+            highlight(nodeIds)
+          }}
+        />
+      )}
 
-      <Modal
-        title={
-          connectPair === null
-            ? '新建关系'
-            : `新建关系：${connectPair.from.name} → ${connectPair.to.name}`
-        }
-        open={connectPair !== null}
-        onCancel={() => {
-          setConnectPair(null)
-          setConnectTypeId(undefined)
-        }}
-        okText="创建关系"
-        okButtonProps={{ disabled: connectTypeId === undefined }}
-        onOk={() => void createConnectedRelation()}
-        destroyOnHidden
-      >
-        {compatibleEdges.length === 0 ? (
-          <p className="text-sm text-orange-500">
-            当前两个节点的类型之间还没有匹配的关系类型，请先到“编辑类型与关系类型”添加。
-          </p>
-        ) : (
-          <div className="mt-4">
-            <div className="mb-1 text-small text-[var(--color-text-tertiary)]">关系类型</div>
-            <Select
-              className="w-full"
-              value={connectTypeId}
-              onChange={setConnectTypeId}
-              options={compatibleEdges.map((edge) => ({
-                value: edge.edge_id,
-                label: edge.name,
-              }))}
+      {!disabled && (
+        <>
+          <Drawer
+            title={t('v3.namespace.pages.graph.detail.reviewDrawerTitle')}
+            width={780}
+            open={reviewOpen}
+            onClose={() => setReviewOpen(false)}
+            destroyOnHidden
+          >
+            <ReviewPanel
+              graphId={graphId}
+              namespaceId={graph.namespace_id}
+              edges={edges}
+              active={reviewOpen}
+              onGraphChanged={async (nodePublicId) => {
+                await refresh()
+                if (nodePublicId !== undefined) highlight([nodePublicId])
+              }}
             />
-          </div>
-        )}
-      </Modal>
+          </Drawer>
+
+          <CreateNodeModal
+            graphId={graphId}
+            tags={tags}
+            open={createOpen}
+            onClose={() => setCreateOpen(false)}
+            onCreated={async (nodeId) => {
+              setCreateOpen(false)
+              await refresh()
+              highlight([nodeId])
+            }}
+          />
+
+          <Modal
+            title={
+              connectPair === null
+                ? t('v3.namespace.pages.graph.detail.newRelation')
+                : t('v3.namespace.pages.graph.detail.newRelationWithNodes', {
+                    from: connectPair.from.name,
+                    to: connectPair.to.name,
+                  })
+            }
+            open={connectPair !== null}
+            onCancel={() => {
+              setConnectPair(null)
+              setConnectTypeId(undefined)
+            }}
+            okText={t('v3.namespace.pages.graph.detail.createRelationButton')}
+            okButtonProps={{ disabled: connectTypeId === undefined }}
+            onOk={() => void createConnectedRelation()}
+            destroyOnHidden
+          >
+            {compatibleEdges.length === 0 ? (
+              <p className="text-body text-[var(--color-warning)]">
+                {t('v3.namespace.pages.graph.detail.noCompatibleRelation')}
+              </p>
+            ) : (
+              <div className="mt-4">
+                <div className="mb-1 text-small text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.common.relationType')}
+                </div>
+                <Select
+                  className="w-full"
+                  value={connectTypeId}
+                  onChange={setConnectTypeId}
+                  options={compatibleEdges.map((edge) => ({
+                    value: edge.edge_id,
+                    label: edge.name,
+                  }))}
+                />
+              </div>
+            )}
+          </Modal>
+        </>
+      )}
     </div>
   )
 }
@@ -378,6 +478,7 @@ function CreateNodeModal(props: {
   onClose: () => void
   onCreated: (nodeId: string) => Promise<void> | void
 }) {
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [tagId, setTagId] = useState<number | undefined>()
   const [name, setName] = useState('')
@@ -394,10 +495,14 @@ function CreateNodeModal(props: {
     setSaving(true)
     try {
       const created = await createNode(props.graphId, { tag_id: tagId, name: name.trim() })
-      message.success('节点已创建')
+      message.success(t('v3.namespace.pages.graph.common.nodeCreated'))
       await props.onCreated(created.public_id)
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '创建节点失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.common.createNodeFailed'),
+      )
     } finally {
       setSaving(false)
     }
@@ -405,10 +510,10 @@ function CreateNodeModal(props: {
 
   return (
     <Modal
-      title="手工新建节点"
+      title={t('v3.namespace.pages.graph.detail.createNodeTitle')}
       open={props.open}
       onCancel={props.onClose}
-      okText="创建"
+      okText={t('v3.namespace.pages.graph.detail.create')}
       confirmLoading={saving}
       okButtonProps={{ disabled: tagId === undefined || name.trim() === '' }}
       onOk={() => void submit()}
@@ -416,10 +521,14 @@ function CreateNodeModal(props: {
     >
       <div className="mt-4 flex flex-col gap-3">
         <label className="text-small text-[var(--color-text-tertiary)]">
-          节点类型
+          {t('v3.namespace.pages.graph.common.nodeType')}
           <Select
             className="mt-1 w-full"
-            placeholder={props.tags.length === 0 ? '还没有类型，请先选择模板或编辑规则' : '选择类型'}
+            placeholder={
+              props.tags.length === 0
+                ? t('v3.namespace.pages.graph.detail.noTypesHint')
+                : t('v3.namespace.pages.graph.detail.selectType')
+            }
             value={tagId}
             onChange={setTagId}
             disabled={props.tags.length === 0}
@@ -427,7 +536,7 @@ function CreateNodeModal(props: {
           />
         </label>
         <label className="text-small text-[var(--color-text-tertiary)]">
-          名称
+          {t('v3.namespace.pages.graph.common.name')}
           <Input
             className="mt-1"
             maxLength={200}
@@ -450,6 +559,7 @@ function mergeByPublicId<T extends { public_id: string }>(current: T[], incoming
 
 function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
   const { graphId, edges } = props
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [relations, setRelations] = useState<GraphRelation[]>([])
   const [nodes, setNodes] = useState<GraphNode[]>([])
@@ -473,11 +583,15 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
       setRelations(page.items)
       setNodes(nodePage.items)
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '加载关系失败')
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.detail.loadRelationsFailed'),
+      )
     } finally {
       setLoading(false)
     }
-  }, [graphId, message, object, subject, typeId])
+  }, [graphId, message, object, subject, t, typeId])
 
   useEffect(() => {
     void load()
@@ -485,19 +599,22 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
 
   const nodeOptions = nodes.map((node) => ({
     value: node.public_id,
-    label: `${node.name}（${node.class}）`,
+    label: t('v3.namespace.pages.graph.common.nodeOption', {
+      name: node.name,
+      class: node.class,
+    }),
   }))
 
   return (
     <Card
-      title="关系统计与检索"
+      title={t('v3.namespace.pages.graph.detail.relationTableTitle')}
       extra={
         <Space wrap>
           <Select
             allowClear
             showSearch
             optionFilterProp="label"
-            placeholder="起点节点"
+            placeholder={t('v3.namespace.pages.graph.detail.sourcePlaceholder')}
             style={{ width: 220 }}
             value={subject}
             onChange={setSubject}
@@ -507,7 +624,7 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
             allowClear
             showSearch
             optionFilterProp="label"
-            placeholder="终点节点"
+            placeholder={t('v3.namespace.pages.graph.detail.targetPlaceholder')}
             style={{ width: 220 }}
             value={object}
             onChange={setObject}
@@ -515,7 +632,7 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
           />
           <Select
             allowClear
-            placeholder="关系类型"
+            placeholder={t('v3.namespace.pages.graph.detail.relationTypePlaceholder')}
             style={{ width: 160 }}
             value={typeId}
             onChange={setTypeId}
@@ -531,31 +648,37 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
         dataSource={relations}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         columns={[
-          { title: '关系类型', dataIndex: 'type' },
+          { title: t('v3.namespace.pages.graph.common.relationType'), dataIndex: 'type' },
           {
-            title: '起点',
+            title: t('v3.namespace.pages.graph.common.source'),
             render: (_, row: GraphRelation) =>
               nodes.find((node) => node.public_id === row.subject)?.name ?? row.subject,
           },
           {
-            title: '终点',
+            title: t('v3.namespace.pages.graph.common.target'),
             render: (_, row: GraphRelation) =>
               nodes.find((node) => node.public_id === row.object)?.name ?? row.object,
           },
           {
-            title: '状态',
+            title: t('v3.namespace.pages.graph.common.status'),
             dataIndex: 'status',
             render: (value: string) => (
-              <Tag color={value === 'published' ? 'green' : 'gold'}>{value}</Tag>
+              <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
             ),
           },
           {
-            title: '生效期',
+            title: t('v3.namespace.pages.graph.detail.effectivePeriod'),
             render: (_, row) =>
-              `${row.valid_from.slice(0, 10)} ~ ${row.valid_to ? row.valid_to.slice(0, 10) : '现在'}`,
+              `${row.valid_from.slice(0, 10)} ~ ${
+                row.valid_to
+                  ? row.valid_to.slice(0, 10)
+                  : t('v3.namespace.pages.graph.detail.present')
+              }`,
           },
         ]}
-        locale={{ emptyText: <Empty description="没有符合条件的关系" /> }}
+        locale={{
+          emptyText: <Empty description={t('v3.namespace.pages.graph.detail.emptyRelations')} />,
+        }}
       />
     </Card>
   )

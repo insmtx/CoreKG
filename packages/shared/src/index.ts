@@ -24,7 +24,8 @@ export type ResourceType =
   | "passage"
   | "entity"
   | "relation"
-  | "fact";
+  | "fact"
+  | "file";
 
 /**
  * Authenticated caller as seen by a service. Structurally compatible with the

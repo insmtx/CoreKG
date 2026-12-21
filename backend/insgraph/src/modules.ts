@@ -1,4 +1,9 @@
-import { AppError, type ModuleDefinition } from "@corekg/framework";
+import {
+  AppError,
+  createPluginCatalog,
+  type Db,
+  type ModuleDefinition,
+} from "@corekg/framework";
 import { createCurationModule } from "@corekg/curation";
 import { createExtractionModule, createReviewCandidateStore } from "@corekg/extraction";
 import { createGatewayModule } from "@corekg/gateway";
@@ -11,12 +16,17 @@ import {
   createSpaceAclService,
 } from "@corekg/permission";
 import {
+  createNamespacePluginGate,
+  createPluginModule,
+  type PluginRuntimeStoragePort,
+} from "@corekg/plugin";
+import {
   createGraphDirectory,
   createGraphPublicationWriter,
   createSemanticModule,
+  semanticGraphManifest,
 } from "@corekg/semantic";
 import {
-  createNamespaceWriter,
   createSpaceDirectory,
   createTenancyAuthenticator,
   createTenancyModule,
@@ -26,10 +36,39 @@ import {
 // 外部 provider 在 corekg 注入；这里只做鉴权与图谱路由。
 const modelGateway: { services?: ModelGatewayServices } = {};
 
+// Graphs mount on existing Namespaces; semantic.graph is the only capability here.
+const catalog = createPluginCatalog([semanticGraphManifest]);
+const pluginGate = (db: Db) => createNamespacePluginGate({ db, catalog });
+
+// insgraph runs no storage module; plugin runtime calls are rejected at use.
+const storageUnavailable = (): Promise<never> =>
+  Promise.reject(new AppError("internal_error", 500, "plugin_storage_not_configured"));
+const pluginRuntimeStorage: PluginRuntimeStoragePort = {
+  putPluginFile: storageUnavailable,
+  getPluginFile: storageUnavailable,
+  listPluginFiles: storageUnavailable,
+  openPluginFile: storageUnavailable,
+  deletePluginFile: storageUnavailable,
+  getQuota: storageUnavailable,
+  createCollection: storageUnavailable,
+  listCollections: storageUnavailable,
+  deleteCollection: storageUnavailable,
+  putRecord: storageUnavailable,
+  queryRecords: storageUnavailable,
+  deleteRecord: storageUnavailable,
+};
+
 export const modules: readonly ModuleDefinition[] = [
   createGatewayModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createTenancyModule({ spaceAccess: (db) => createSpaceAclService(db) }),
   createPermissionModule(),
+  createPluginModule({
+    catalog,
+    authenticator: (db) => createTenancyAuthenticator(db),
+    spaces: (db) => createSpaceDirectory(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    storagePlugin: pluginRuntimeStorage,
+  }),
   createModelGatewayModule({
     driver: new OpenAiCompatibleDriver(),
     authenticator: (db) => createTenancyAuthenticator(db),
@@ -40,7 +79,6 @@ export const modules: readonly ModuleDefinition[] = [
   createSemanticModule({
     authenticator: (db) => createTenancyAuthenticator(db),
     namespaceDirectory: (db) => createSpaceDirectory(db),
-    graphNamespaces: (db) => createNamespaceWriter(db, createSpaceAclService(db)),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gateway: () => {
       const services = modelGateway.services;
@@ -67,11 +105,13 @@ export const modules: readonly ModuleDefinition[] = [
         },
       };
     },
+    gate: pluginGate,
   }),
   createExtractionModule({
     directory: (db) => createGraphDirectory(db),
     authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: pluginGate,
   }),
   createCurationModule({
     candidates: (db) => createReviewCandidateStore(db),
@@ -79,5 +119,6 @@ export const modules: readonly ModuleDefinition[] = [
     writer: (db) => createGraphPublicationWriter(db),
     authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    gate: pluginGate,
   }),
 ];

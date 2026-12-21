@@ -150,9 +150,9 @@ export const EchartsBlock: React.FC<EchartsBlockProps> = ({
 
   if (error) {
     return (
-      <div className='border border-red-300 rounded-lg p-4 bg-red-50'>
-        <p className='text-red-600 text-sm m-0'>{error}</p>
-        <pre className='mt-2 text-xs bg-red-100 p-2 rounded overflow-auto'>
+      <div className='border border-[var(--color-danger)] rounded-lg p-4 bg-[var(--color-bg-page)]'>
+        <p className='text-[var(--color-danger)] text-sm m-0'>{error}</p>
+        <pre className='mt-2 text-xs bg-[var(--color-bg-page)] p-2 rounded overflow-auto'>
           {config}
         </pre>
       </div>
@@ -161,8 +161,10 @@ export const EchartsBlock: React.FC<EchartsBlockProps> = ({
 
   if (!chartOption) {
     return (
-      <div className='border border-gray-300 rounded-lg p-4 bg-gray-50'>
-        <p className='text-gray-600 text-sm m-0'>加载图表中...</p>
+      <div className='border border-[var(--color-border)] rounded-lg p-4 bg-[var(--color-bg-page)]'>
+        <p className='text-[var(--color-text-secondary)] text-sm m-0'>
+          加载图表中...
+        </p>
       </div>
     )
   }
@@ -170,7 +172,7 @@ export const EchartsBlock: React.FC<EchartsBlockProps> = ({
   const canEdit = editable && isEditableChart(chartOption) && onEdit
 
   return (
-    <div className='relative border border-gray-200 rounded-lg overflow-hidden bg-white w-full'>
+    <div className='relative border border-[var(--color-border)] rounded-lg overflow-hidden bg-[var(--color-bg-surface)] w-full'>
       {/* 编辑按钮 - 常显示 */}
       {canEdit && (
         <div className='absolute top-2 right-2 z-10'>

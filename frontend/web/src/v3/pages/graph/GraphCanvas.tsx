@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { GraphNode, GraphRelation } from '@/api/v3/domains/graph'
+import { fontSize } from '../../design/tokens'
 
 const VIEW_W = 640
 const VIEW_H = 520
@@ -102,10 +103,10 @@ export function GraphCanvas(props: {
     >
       <defs>
         <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-          <path d="M0,0 L8,4 L0,8 z" fill="#94a3b8" />
+          <path d="M0,0 L8,4 L0,8 z" fill="var(--color-text-tertiary)" />
         </marker>
         <marker id="arrow-active" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-          <path d="M0,0 L8,4 L0,8 z" fill="#1677ff" />
+          <path d="M0,0 L8,4 L0,8 z" fill="var(--color-primary)" />
         </marker>
       </defs>
       <rect
@@ -113,7 +114,7 @@ export function GraphCanvas(props: {
         y={0}
         width={VIEW_W}
         height={VIEW_H}
-        fill="#fafafa"
+        fill="var(--color-bg-page)"
         onDoubleClick={(event) => {
           if (props.onCreateNodeAt === undefined) return
           const rect = svgRef.current?.getBoundingClientRect()
@@ -142,7 +143,7 @@ export function GraphCanvas(props: {
               y1={from.y}
               x2={to.x}
               y2={to.y}
-              stroke={active ? '#1677ff' : '#cbd5e1'}
+              stroke={active ? 'var(--color-primary)' : 'var(--color-border)'}
               strokeWidth={active ? 2.5 : 1.5}
               markerEnd={active ? 'url(#arrow-active)' : 'url(#arrow)'}
             />
@@ -159,7 +160,7 @@ export function GraphCanvas(props: {
                 props.onSelectEdge?.(edge)
               }}
             />
-            <text x={mx} y={my - 4} fontSize={10} fill="#64748b" textAnchor="middle" pointerEvents="none">
+            <text x={mx} y={my - 4} fontSize={fontSize.small} fill="var(--color-text-tertiary)" textAnchor="middle" pointerEvents="none">
               {edge.type}
             </text>
           </g>
@@ -175,7 +176,7 @@ export function GraphCanvas(props: {
               y1={from.y}
               x2={connecting.point.x}
               y2={connecting.point.y}
-              stroke="#1677ff"
+              stroke="var(--color-primary)"
               strokeWidth={2}
               strokeDasharray="4 4"
             />
@@ -208,17 +209,17 @@ export function GraphCanvas(props: {
               props.onExpandNode?.(node)
             }}
           >
-            {hot && <circle r={NODE_R + 8} fill="#fde68a" opacity={0.8} />}
+            {hot && <circle r={NODE_R + 8} fill="var(--color-warning)" opacity={0.8} />}
             <circle
               r={NODE_R}
-              fill={selected ? '#1677ff' : '#e6f4ff'}
-              stroke={selected ? '#0958d9' : '#91caff'}
+              fill={selected ? 'var(--color-primary)' : 'var(--color-primary-bg)'}
+              stroke={selected ? 'var(--color-primary-hover)' : 'var(--color-primary)'}
               strokeWidth={2}
             />
-            <text y={4} fontSize={11} textAnchor="middle" fill={selected ? '#fff' : '#1f2937'} pointerEvents="none">
+            <text y={4} fontSize={fontSize.small} textAnchor="middle" fill={selected ? 'var(--color-bg-surface)' : 'var(--color-text-primary)'} pointerEvents="none">
               {node.name.length > 6 ? `${node.name.slice(0, 6)}…` : node.name}
             </text>
-            <text y={42} fontSize={10} textAnchor="middle" fill="#6b7280" pointerEvents="none">
+            <text y={42} fontSize={fontSize.small} textAnchor="middle" fill="var(--color-text-tertiary)" pointerEvents="none">
               {node.class}
             </text>
             {props.onConnect !== undefined && (
@@ -226,8 +227,8 @@ export function GraphCanvas(props: {
                 cx={NODE_R + 6}
                 cy={0}
                 r={6}
-                fill="#fff"
-                stroke="#1677ff"
+                fill="var(--color-bg-surface)"
+                stroke="var(--color-primary)"
                 strokeWidth={2}
                 cursor="crosshair"
                 onPointerDown={(event) => {

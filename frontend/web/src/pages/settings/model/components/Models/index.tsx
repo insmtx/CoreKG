@@ -100,13 +100,19 @@ const ModelItem: FC<{ value: ModelShowInfo; refresh: () => void }> = (
               </div>
             }
           >
-            <span
-              className={cn('text-[#616373] cursor-pointer self-end', {
-                hidden: public_type === 'system',
-              })}
+            <Button
+              type='text'
+              size='small'
+              aria-label={t('settings.operation')}
+              className={cn(
+                'text-[var(--color-text-tertiary)] self-end p-0 h-auto',
+                {
+                  hidden: public_type === 'system',
+                },
+              )}
             >
               . . .
-            </span>
+            </Button>
           </Popover>
         </div>
       </div>
@@ -141,7 +147,9 @@ const ModelBaseInfoItem: FC<
       className={cn('flex gap-2 items-center', props.className)}
       style={props.style}
     >
-      <div className='text-[#616373] text-base min-w-16 flex-none'>{label}</div>
+      <div className='text-[var(--color-text-tertiary)] text-base min-w-16 flex-none'>
+        {label}
+      </div>
       <div className='flex-1 line-clamp-1'>{props.children}</div>
     </div>
   )

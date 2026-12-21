@@ -1,4 +1,4 @@
-import { forwardRef, HTMLAttributes, ReactNode } from 'react'
+import { forwardRef, ButtonHTMLAttributes, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDownIcon } from 'tdesign-icons-react'
 import { cn } from '@/utils'
@@ -8,25 +8,28 @@ export type KnowledgeStatus = Style & {
   title?: ReactNode
   active?: boolean
   defaultTitle?: ReactNode
-} & HTMLAttributes<HTMLDivElement>
+} & ButtonHTMLAttributes<HTMLButtonElement>
 /**
  * 展示选择知识的状态 可以配合popover弹出知识选择器等
  */
-export const KnowledgeStatus = forwardRef<HTMLDivElement, KnowledgeStatus>(
-  (props, ref) => {
+export const KnowledgeStatus = forwardRef<
+  HTMLButtonElement,
+  KnowledgeStatus
+>((props, ref) => {
     const { title, active, defaultTitle, className, style, ...rest } = props
     const { t: tC } = useTranslation('common')
 
     return (
-      <div
+      <button
         ref={ref}
+        type='button'
         {...rest}
         className={cn(
-          ' cursor-pointer border border-[#eff1f4] rounded-full bg-[#f7f7f7]',
-          'text-[13px] text-[#6e757f]',
+          ' cursor-pointer border border-[var(--color-border)] rounded-full bg-[var(--color-bg-page)]',
+          'text-[13px] text-[var(--color-text-tertiary)]',
           'py-1 px-3 flex items-center gap-1 font-[500]',
           {
-            'bg-[#FBE9FF] text-[#CC5DE8] font-[500] border-[#CC5DE833]': active,
+            'bg-[var(--color-primary-bg)] text-[var(--color-primary)] font-[500] border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)]': active,
           },
           className,
         )}
@@ -35,7 +38,7 @@ export const KnowledgeStatus = forwardRef<HTMLDivElement, KnowledgeStatus>(
         <KnowledgeIcon />
         {active ? title : defaultTitle || tC('model.selectKnowledge')}
         <ChevronDownIcon />
-      </div>
+      </button>
     )
   },
 )

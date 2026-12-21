@@ -184,7 +184,7 @@ export default function FileExplorer() {
 
   if (id_info.type === 'error') return null
   return (
-    <div className='w-full h-full bg-white rounded-lg p-4 w-full h-full flex flex-col'>
+    <div className='w-full h-full bg-[var(--color-bg-surface)] rounded-lg p-4 w-full h-full flex flex-col'>
       <BreadcrumbNav id_info={id_info} />
       {/* 知识库信息区域 - 在所有层级显示 */}
 

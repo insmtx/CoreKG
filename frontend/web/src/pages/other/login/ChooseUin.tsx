@@ -96,22 +96,15 @@ const ChooseUin: React.FC<ChooseUinProps> = ({
       >
         {/* custom 版本环境下不显示新建组织/企业选项 */}
         {version !== 'custom' && (
-          <div
+          <Button
+            type='text'
             className={cn(
-              'w-full mb-3 flex items-center justify-end gap-2 pr-3',
+              'w-full !h-auto mb-3 flex items-center justify-end gap-2 pr-3',
               isCompanyQuotaReached
                 ? 'cursor-not-allowed opacity-50'
                 : 'cursor-pointer group',
             )}
             onClick={handleCreateClick}
-            role='button'
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                handleCreateClick()
-              }
-            }}
           >
             <CreateIcon
               className={cn(
@@ -129,13 +122,13 @@ const ChooseUin: React.FC<ChooseUinProps> = ({
               className={cn(
                 'text-sm font-normal transition-colors',
                 isCompanyQuotaReached
-                  ? 'text-[#6E757F]'
-                  : 'text-[#6E757F] group-hover:text-[var(--color-primary)]',
+                  ? 'text-[var(--color-text-tertiary)]'
+                  : 'text-[var(--color-text-tertiary)] group-hover:text-[var(--color-primary)]',
               )}
             >
               {t('other.createNewOrganization')}
             </span>
-          </div>
+          </Button>
         )}
 
         <div className='flex-1 overflow-y-auto flex flex-col gap-3 min-h-0 pr-2'>
@@ -149,11 +142,11 @@ const ChooseUin: React.FC<ChooseUinProps> = ({
               <div className='w-full'>
                 <div className='flex items-center gap-2'>
                   <span className=''>{x.uinName}</span>
-                  <span className='text-xs text-gray-400'>
+                  <span className='text-xs text-[var(--color-text-tertiary)]'>
                     {t(sysRoleList[x.role as keyof typeof sysRoleList] as any)}
                   </span>
                 </div>
-                <div className='text-gray-400 text-xs text-left'>
+                <div className='text-[var(--color-text-tertiary)] text-xs text-left'>
                   {x.subjectType === 'company'
                     ? x.companyName
                     : t('other.personalUser')}

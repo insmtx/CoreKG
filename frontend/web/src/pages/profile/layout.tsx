@@ -11,21 +11,22 @@ export default function ProfileLayout() {
   return (
     <div className='w-full h-full'>
       {/* 页面面包屑 */}
-      <div className='w-full h-12 bg-white flex items-center px-5 pt-[2px] border-b border-[#EFF1F4]'>
+      <div className='w-full h-12 bg-[var(--color-bg-surface)] flex items-center px-5 pt-[2px] border-b border-[var(--color-border)]'>
         <Breadcrumb
           className={styles.layoutHeader}
           separator={<SeparatorIcon />}
           items={[
             {
               title: (
-                <span
-                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
+                <button
+                  type='button'
+                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)] bg-transparent border-0 p-0'
                   onClick={() => {
                     navigate(`/`)
                   }}
                 >
                   {t('app.sidebar.project')}
-                </span>
+                </button>
               ),
             },
             {

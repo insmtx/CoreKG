@@ -42,7 +42,7 @@ export default function ActionButtons({
         <Button
           type='default'
           className={cn(
-            'flex items-center leading-none rounded-md gap-1 bg-[#FAE8FF] text-[#CC5DE8] text-sm font-medium border-none hover:border-none px-2.5 py-2.5',
+            'flex items-center leading-none rounded-md gap-1 bg-[var(--color-primary-bg)] text-[var(--color-primary)] text-sm font-medium border-none hover:border-none px-2.5 py-2.5',
             {
               'opacity-40 cursor-not-allowed grayscale': disabled,
             },

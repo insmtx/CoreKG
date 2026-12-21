@@ -1,5 +1,11 @@
 import type { AclAction, ResourceType } from "@corekg/shared";
-import { AppError, type AppServer } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  AppError,
+  type AppServer,
+  type NamespacePluginGate,
+} from "@corekg/framework";
+import { excelAskSchema } from "@corekg/contracts";
 import type { FastifyRequest } from "fastify";
 import type { ExcelChatPort, ExcelQueryPort, ChatMessage } from "../application/ports.js";
 import type { ExcelQaService } from "../application/excel-qa-service.js";
@@ -40,6 +46,7 @@ export interface ExcelRouteDeps {
   authenticator: ContextAuthenticator;
   spaces: NamespaceDirectoryLike;
   authorizer: AuthorizerLike;
+  gate?: NamespacePluginGate;
 }
 
 /** Adapts the model gateway's `qa` scene to the service's `chat` port. */
@@ -65,21 +72,15 @@ const notFound = (): AppError =>
 export function registerExcelQaRoutes(app: AppServer, deps: ExcelRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
 
+  const gate = deps.gate ?? allowAllPluginGate;
+
   app.post("/v3/excel/ask", { preHandler: authenticate }, async (request) => {
+    const parsed = excelAskSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalid("invalid_request");
+    }
     const principal = principalOf(request);
-    const body = objectOf(request.body);
-    const namespacePublicId = stringField(body, "namespace_id");
-    if (namespacePublicId === undefined || namespacePublicId === "") {
-      throw invalid("namespace_id_required");
-    }
-    const question = stringField(body, "question");
-    if (question === undefined || question.trim() === "") {
-      throw invalid("question_required");
-    }
-    const sheetIds = stringArray(body.sheet_ids);
-    if (sheetIds.length === 0) {
-      throw invalid("sheet_ids_required");
-    }
+    const { namespace_id: namespacePublicId, sheet_ids: sheetIds, question } = parsed.data;
     const [namespaceId] = await deps.spaces.resolve(principal.orgId, [namespacePublicId]);
     if (namespaceId === undefined) {
       throw new AppError("not_found", 404, "namespace_not_found");
@@ -91,6 +92,7 @@ export function registerExcelQaRoutes(app: AppServer, deps: ExcelRouteDeps): voi
       resourceId: namespaceId,
       namespaceId,
     });
+    await gate.requireEnabled(namespaceId, "document.excel");
 
     const sheets = await deps.tables.findSheets(principal.orgId, sheetIds);
     if (sheets.length !== new Set(sheetIds).size) {
@@ -112,26 +114,3 @@ export function registerExcelQaRoutes(app: AppServer, deps: ExcelRouteDeps): voi
   });
 }
 
-function stringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    throw invalid("sheet_ids_required");
-  }
-  return value.map((entry) => {
-    if (typeof entry !== "string" || entry === "") {
-      throw invalid("sheet_ids_must_be_strings");
-    }
-    return entry;
-  });
-}
-
-function objectOf(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return {};
-  }
-  return value as Record<string, unknown>;
-}
-
-function stringField(body: Record<string, unknown>, key: string): string | undefined {
-  const value = body[key];
-  return typeof value === "string" ? value : undefined;
-}

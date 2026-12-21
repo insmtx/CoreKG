@@ -88,11 +88,11 @@ export const InviteMemberStepModal: FC<InviteMemberStepModalProps> = ({
       okText='下一步'
       cancelText='取消'
       okButtonProps={{
-        className: 'bg-[var(--color-primary)] text-white',
+        className: 'bg-[var(--color-primary)] text-[var(--color-bg-surface)]',
         disabled: !role,
       }}
       cancelButtonProps={{
-        className: 'bg-[#F1F5F9] text-[#0C1F17]',
+        className: 'bg-[var(--color-bg-page)] text-[var(--color-text-primary)]',
       }}
       closable
       keyboard
@@ -209,16 +209,17 @@ const DepartmentInput: FC<
     label: ReactNode,
     onClick?: () => void,
   ) => (
-    <div
+    <button
+      type='button'
       className={cn(
-        'rounded hover:bg-[#F7F7F7] cursor-pointer',
-        'pl-1 px-1 flex items-center gap-2',
+        'rounded hover:bg-[var(--color-bg-page)] cursor-pointer',
+        'pl-1 px-1 flex items-center gap-2 bg-transparent border-0 text-left w-full',
       )}
       onClick={onClick}
     >
       {icon}
       {label}
-    </div>
+    </button>
   )
 
   return (
@@ -248,9 +249,13 @@ const DepartmentInput: FC<
                 </div>
               }
             >
-              <div className={styles.operatorButton}>
+              <button
+                type='button'
+                aria-label='部门操作'
+                className={styles.operatorButton}
+              >
                 <OperIcon />
-              </div>
+              </button>
             </Popover>
           ) : null
         }
@@ -287,7 +292,7 @@ const DepartmentSelectModal: FC<{
       open={open}
       onCancel={onClose}
       onOk={() => onOk((checkedDepartment ?? []).map((item) => item.id))}
-      okButtonProps={{ className: 'bg-[var(--color-primary)] text-[#ffffff]' }}
+      okButtonProps={{ className: 'bg-[var(--color-primary)] text-[var(--color-bg-surface)]' }}
       width={700}
       className='top-10'
     >
@@ -304,14 +309,18 @@ const DepartmentSelectModal: FC<{
         <div
           className={cn(
             'flex-1 p-2.5  flex flex-col',
-            'bg-[#FAFAFA] overflow-hidden rounded',
+            'bg-[var(--color-bg-page)] overflow-hidden rounded',
           )}
         >
           <div className='py-3 flex justify-between font-medium'>
             <span>已选择{checkedDepartment?.length ?? 0}项</span>
-            <span className='cursor-pointer' onClick={() => setDepartment([])}>
+            <button
+              type='button'
+              className='cursor-pointer bg-transparent border-0 p-0 text-[var(--color-text-primary)]'
+              onClick={() => setDepartment([])}
+            >
               清空已选
-            </span>
+            </button>
           </div>
           <div className='flex-1 overflow-auto flex flex-col'>
             {checkedDepartment?.map((item, index) => {
@@ -322,12 +331,16 @@ const DepartmentSelectModal: FC<{
                 <div key={id} className='flex items-center px-0.5 py-1'>
                   <DepartmentIcon className='mr-2' />
                   {currentDepartment.name}
-                  <DelIcon
-                    className='ml-auto cursor-pointer'
+                  <button
+                    type='button'
+                    aria-label='删除'
+                    className='ml-auto cursor-pointer bg-transparent border-0 p-0 inline-flex'
                     onClick={() => {
                       setDepartment((v) => v?.filter((_, i) => i !== index))
                     }}
-                  />
+                  >
+                    <DelIcon />
+                  </button>
                 </div>
               )
             })}

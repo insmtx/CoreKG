@@ -26,6 +26,14 @@ const noop = () => undefined
 
 const nodeRingStrokeSize = 8
 
+// 节点操作按钮为画布内 SVG 控件，颜色引用界面令牌以跟随 Pimcore 主题。
+const OPERATOR_CHROME_COLORS = {
+  background: 'var(--color-bg-surface)',
+  primary: 'var(--color-primary)',
+  muted: 'var(--color-text-tertiary)',
+  disabled: 'var(--color-text-tertiary)',
+}
+
 const nodeOutline = new Renderer<NodeModel>({
   name: 'nodeOutline',
   onGraphChange(selection, viz) {
@@ -119,7 +127,7 @@ const nodeOperators = new Renderer<NodeModel>({
       },
       // 按钮样式配置
       style: {
-        backgroundColor: '#fff', // 按钮背景色
+        backgroundColor: OPERATOR_CHROME_COLORS.background, // 按钮背景色
         strokeWidth: 1, // 边框宽度
       },
       // 文字配置
@@ -131,17 +139,17 @@ const nodeOperators = new Renderer<NodeModel>({
         {
           text: '编辑实体',
           eventType: 'clickOperator:editNode',
-          strokeColor: '#4A90E2', // 边框和文字颜色
+          strokeColor: OPERATOR_CHROME_COLORS.primary, // 边框和文字颜色
         },
         {
           text: '新建关系',
           eventType: 'clickOperator:startCreateEdge',
-          strokeColor: '#4A90E2',
+          strokeColor: OPERATOR_CHROME_COLORS.primary,
         },
         {
           text: '快速删除',
           eventType: 'clickOperator:deleteNode',
-          strokeColor: '#9B9B9B',
+          strokeColor: OPERATOR_CHROME_COLORS.muted,
         },
       ],
     }
@@ -203,7 +211,7 @@ const nodeOperators = new Renderer<NodeModel>({
 
     // 只读模式下的禁用样式
     const isReadOnly = viz.isReadOnly ?? false
-    const disabledColor = '#C0C4CC' // 禁用状态的颜色
+    const disabledColor = OPERATOR_CHROME_COLORS.disabled // 禁用状态的颜色
 
     operatorConfig.buttons.forEach((buttonConfig, index) => {
       const button = group
@@ -223,7 +231,9 @@ const nodeOperators = new Renderer<NodeModel>({
       const buttonStrokeColor = isReadOnly
         ? disabledColor
         : buttonConfig.strokeColor
-      const buttonTextColor = isReadOnly ? disabledColor : buttonConfig.strokeColor
+      const buttonTextColor = isReadOnly
+        ? disabledColor
+        : buttonConfig.strokeColor
 
       button
         .append('rect')

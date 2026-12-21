@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, App, Button, Modal, Progress, Select, Space, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Input, Modal, Progress, Select, Space, Table, Tag, Typography } from 'antd'
+import { useTranslation } from 'react-i18next'
 import {
   createNode,
   createRelation,
@@ -29,6 +30,7 @@ export function QuickImportModal(props: {
   onImported: (newNodeIds: string[]) => Promise<void> | void
 }) {
   const { graphId, open } = props
+  const { t } = useTranslation('pages')
   const { message } = App.useApp()
   const [text, setText] = useState('')
   const [nodes, setNodes] = useState<GraphNode[]>([])
@@ -39,6 +41,7 @@ export function QuickImportModal(props: {
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const createdNodes = useRef(new Map<string, string>())
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -53,9 +56,13 @@ export function QuickImportModal(props: {
         setEdges(edgeList.items)
       })
       .catch((error: unknown) => {
-        message.error(error instanceof Error ? error.message : '加载图谱类型失败')
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t('v3.namespace.pages.graph.import.loadTypesFailed'),
+        )
       })
-  }, [graphId, message, open])
+  }, [graphId, message, open, t])
 
   const parsed = useMemo(() => parseImportInput(text), [text])
   const plan = useMemo(
@@ -67,7 +74,7 @@ export function QuickImportModal(props: {
     (item) => item.status === 'ready' && results[item.row.line]?.ok !== true,
   )
   const failures = Object.entries(results).flatMap(([line, result]) =>
-    result.ok ? [] : [{ line: Number(line), message: result.message ?? '导入失败' }],
+    result.ok ? [] : [{ line: Number(line), message: result.message ?? t('v3.namespace.pages.graph.import.defaultFailure') }],
   )
 
   const submit = async () => {
@@ -88,7 +95,9 @@ export function QuickImportModal(props: {
       .map((key) => {
         const info = nodeInfo.get(key)
         return async () => {
-          if (info === undefined) throw new Error('缺少节点类型信息')
+          if (info === undefined) {
+            throw new Error(t('v3.namespace.pages.graph.import.missingNodeType'))
+          }
           try {
             const created = await createNode(graphId, { tag_id: info.tagId, name: info.name })
             createdNodes.current.set(key, created.public_id)
@@ -97,7 +106,10 @@ export function QuickImportModal(props: {
             return {
               key,
               ok: false as const,
-              error: error instanceof Error ? error.message : '创建节点失败',
+              error:
+                error instanceof Error
+                  ? error.message
+                  : t('v3.namespace.pages.graph.common.createNodeFailed'),
             }
           }
         }
@@ -114,14 +126,22 @@ export function QuickImportModal(props: {
     const updatedResults: Record<number, ImportResult> = {}
     const relationTasks = readyItems.map((item) => async () => {
       if (item.subjectTagId === null || item.objectTagId === null || item.relationTypeId === null) {
-        return { item, ok: false as const, error: '缺少类型映射' }
+        return {
+          item,
+          ok: false as const,
+          error: t('v3.namespace.pages.graph.import.missingTypeMapping'),
+        }
       }
       const subjectKey = `${item.subjectTagId}:${item.row.subject}`
       const objectKey = `${item.objectTagId}:${item.row.object}`
       const subjectId = item.subjectExistingId ?? createdNodes.current.get(subjectKey)
       const objectId = item.objectExistingId ?? createdNodes.current.get(objectKey)
       if (subjectId === undefined || objectId === undefined) {
-        return { item, ok: false as const, error: '起点或终点节点创建失败' }
+        return {
+          item,
+          ok: false as const,
+          error: t('v3.namespace.pages.graph.import.endpointCreateFailed'),
+        }
       }
       try {
         await createRelation(graphId, {
@@ -134,7 +154,10 @@ export function QuickImportModal(props: {
         return {
           item,
           ok: false as const,
-          error: error instanceof Error ? error.message : '创建关系失败',
+          error:
+            error instanceof Error
+              ? error.message
+              : t('v3.namespace.pages.graph.common.createRelationFailed'),
         }
       }
     })
@@ -149,7 +172,9 @@ export function QuickImportModal(props: {
     setRunning(false)
     const okItems = Object.values(updatedResults).filter((result) => result.ok)
     if (okItems.length > 0) {
-      message.success(`已导入 ${okItems.length} 条关系`)
+      message.success(
+        t('v3.namespace.pages.graph.import.importedCount', { count: okItems.length }),
+      )
       await props.onImported([...createdNodes.current.values()])
     }
     if (!Object.values(updatedResults).some((result) => !result.ok)) {
@@ -161,13 +186,17 @@ export function QuickImportModal(props: {
     <div className="flex flex-col gap-2">
       {plan.unknownClasses.length > 0 && (
         <Space wrap>
-          <span className="text-xs text-gray-500">未匹配节点类型：</span>
+          <span className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.import.unmatchedClasses')}
+          </span>
           {plan.unknownClasses.map((className) => (
             <Select
               key={className}
               size="small"
               style={{ width: 190 }}
-              placeholder={`为「${className}」选择类型`}
+              placeholder={t('v3.namespace.pages.graph.import.classPlaceholder', {
+                name: className,
+              })}
               value={mappings.classes[className]}
               onChange={(tagId: number) =>
                 setMappings((current) => ({
@@ -182,13 +211,17 @@ export function QuickImportModal(props: {
       )}
       {plan.unknownRelations.length > 0 && (
         <Space wrap>
-          <span className="text-xs text-gray-500">未匹配关系类型：</span>
+          <span className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.import.unmatchedRelations')}
+          </span>
           {plan.unknownRelations.map((relationName) => (
             <Select
               key={relationName}
               size="small"
               style={{ width: 190 }}
-              placeholder={`为「${relationName}」选择关系`}
+              placeholder={t('v3.namespace.pages.graph.import.relationPlaceholder', {
+                name: relationName,
+              })}
               value={mappings.relations[relationName]}
               onChange={(edgeId: number) =>
                 setMappings((current) => ({
@@ -206,7 +239,7 @@ export function QuickImportModal(props: {
 
   return (
     <Modal
-      title="快速添加节点与关系"
+      title={t('v3.namespace.pages.graph.import.title')}
       open={open}
       onCancel={props.onClose}
       width={900}
@@ -221,7 +254,7 @@ export function QuickImportModal(props: {
             />
           )}
           <Button onClick={props.onClose} disabled={running}>
-            取消
+            {t('v3.namespace.pages.graph.common.cancel')}
           </Button>
           <Button
             type="primary"
@@ -229,39 +262,47 @@ export function QuickImportModal(props: {
             disabled={readyItems.length === 0}
             onClick={() => void submit()}
           >
-            导入 {readyItems.length} 条
+            {t('v3.namespace.pages.graph.import.importButton', { count: readyItems.length })}
           </Button>
         </Space>
       }
     >
       <div className="flex flex-col gap-3">
         <div>
-          <Typography.Text type="secondary" className="text-xs">
-            {'每行一条：起点 -[关系类型]-> 终点，或带表头 CSV：'}
-            {'subject,subject_class,relation,object,object_class（单次最多 200 行）'}
+          <Typography.Text type="secondary" className="text-small">
+            {t('v3.namespace.pages.graph.import.formatHint')}
+            {' '}
+            {t('v3.namespace.pages.graph.import.formatHintCsv')}
           </Typography.Text>
           <Space className="mt-2">
-            <label className="cursor-pointer rounded border border-gray-300 px-3 py-1 text-sm">
-              选择 CSV / 文本文件
-              <input
-                type="file"
-                accept=".csv,.txt,text/csv,text/plain"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file === undefined) return
-                  void file.text().then(setText)
-                  event.target.value = ''
-                }}
-              />
-            </label>
+            <Button
+              size="small"
+              disabled={running}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {t('v3.namespace.pages.graph.import.chooseFile')}
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.txt,text/csv,text/plain"
+              className="hidden"
+              aria-label={t('v3.namespace.pages.graph.import.chooseFile')}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file === undefined) return
+                void file.text().then(setText)
+                event.target.value = ''
+              }}
+            />
             <Button size="small" disabled={running} onClick={() => setText('')}>
-              清空
+              {t('v3.namespace.pages.graph.import.clear')}
             </Button>
           </Space>
-          <textarea
-            className="mt-2 h-32 w-full rounded border border-gray-300 p-2 font-mono text-xs"
-            placeholder={'张三 -[EMPLOYED_BY]-> 某公司\n或粘贴 CSV'}
+          <Input.TextArea
+            className="mt-2 font-mono text-small"
+            rows={5}
+            placeholder={t('v3.namespace.pages.graph.import.textareaPlaceholder')}
             value={text}
             onChange={(event) => setText(event.target.value)}
             disabled={running}
@@ -271,12 +312,17 @@ export function QuickImportModal(props: {
           <Alert
             type="warning"
             showIcon
-            message="解析提示"
+            message={t('v3.namespace.pages.graph.import.parseHints')}
             description={
-              <ul className="text-xs">
+              <ul className="text-small">
                 {parsed.errors.slice(0, 10).map((error, index) => (
                   <li key={`${error.line}-${index}`}>
-                    {error.line === 0 ? error.message : `第 ${error.line} 行：${error.message}`}
+                    {error.line === 0
+                      ? error.message
+                      : t('v3.namespace.pages.graph.import.errorLine', {
+                          line: error.line,
+                          message: error.message,
+                        })}
                   </li>
                 ))}
               </ul>
@@ -288,12 +334,17 @@ export function QuickImportModal(props: {
           <Alert
             type="error"
             showIcon
-            message={`${failures.length} 行导入失败`}
+            message={t('v3.namespace.pages.graph.import.failuresTitle', {
+              count: failures.length,
+            })}
             description={
-              <ul className="text-xs">
+              <ul className="text-small">
                 {failures.map((failure) => (
                   <li key={failure.line}>
-                    第 {failure.line} 行：{failure.message}
+                    {t('v3.namespace.pages.graph.import.errorLine', {
+                      line: failure.line,
+                      message: failure.message,
+                    })}
                   </li>
                 ))}
               </ul>
@@ -306,51 +357,61 @@ export function QuickImportModal(props: {
           dataSource={plan.items}
           pagination={{ pageSize: 8, hideOnSinglePage: true }}
           columns={[
-            { title: '行', render: (_, item) => item.row.line, width: 48 },
+            { title: t('v3.namespace.pages.graph.import.columnLine'), render: (_, item) => item.row.line, width: 48 },
             {
-              title: '起点',
+              title: t('v3.namespace.pages.graph.import.columnSource'),
               render: (_, item) => (
                 <span>
                   {item.row.subject}{' '}
                   {item.subjectExistingId !== null ? (
-                    <Tag color="blue">复用已有节点</Tag>
+                    <Tag color="blue">{t('v3.namespace.pages.graph.import.reuseExisting')}</Tag>
                   ) : (
-                    <Tag color="green">将新建节点</Tag>
+                    <Tag color="green">{t('v3.namespace.pages.graph.import.willCreate')}</Tag>
                   )}
                 </span>
               ),
             },
             {
-              title: '关系',
+              title: t('v3.namespace.pages.graph.import.columnRelation'),
               render: (_, item) => (
                 <span>
-                  {item.row.relation} {item.relationTypeId !== null && <Tag>将新建关系</Tag>}
+                  {item.row.relation} {item.relationTypeId !== null && (
+                  <Tag>{t('v3.namespace.pages.graph.import.willCreateRelation')}</Tag>
+                )}
                 </span>
               ),
             },
             {
-              title: '终点',
+              title: t('v3.namespace.pages.graph.import.columnTarget'),
               render: (_, item) => (
                 <span>
                   {item.row.object}{' '}
                   {item.objectExistingId !== null ? (
-                    <Tag color="blue">复用已有节点</Tag>
+                    <Tag color="blue">{t('v3.namespace.pages.graph.import.reuseExisting')}</Tag>
                   ) : (
-                    <Tag color="green">将新建节点</Tag>
+                    <Tag color="green">{t('v3.namespace.pages.graph.import.willCreate')}</Tag>
                   )}
                 </span>
               ),
             },
             {
-              title: '状态',
+              title: t('v3.namespace.pages.graph.import.columnStatus'),
               render: (_, item) => {
                 const result = results[item.row.line]
-                if (result?.ok) return <Tag color="green">已导入</Tag>
-                if (result !== undefined && !result.ok) return <Tag color="red">失败</Tag>
-                if (item.status === 'error') {
-                  return <Tag color="red">错误：{item.errors.join('；')}</Tag>
+                if (result?.ok) return <Tag color="green">{t('v3.namespace.pages.graph.import.imported')}</Tag>
+                if (result !== undefined && !result.ok) {
+                  return <Tag color="red">{t('v3.namespace.pages.graph.import.failed')}</Tag>
                 }
-                return <Tag color="green">可导入</Tag>
+                if (item.status === 'error') {
+                  return (
+                    <Tag color="red">
+                      {t('v3.namespace.pages.graph.import.errorTag', {
+                        errors: item.errors.join(t('v3.namespace.pages.graph.import.errorJoin')),
+                      })}
+                    </Tag>
+                  )
+                }
+                return <Tag color="green">{t('v3.namespace.pages.graph.import.ready')}</Tag>
               },
             },
           ]}

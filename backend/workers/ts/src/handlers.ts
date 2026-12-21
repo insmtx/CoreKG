@@ -2,12 +2,16 @@ import {
   ConsumerRegistry,
   PostgresJobQueue,
   PostgresOutboxWriter,
+  createPluginCatalog,
   createPluginRegistry,
   type Db,
   type JobHandler,
+  type NamespacePluginGate,
+  type PluginCatalog,
   type PluginRegistry,
 } from "@corekg/framework";
-import { createDocumentIngest } from "@corekg/document";
+import { createNamespacePluginGate } from "@corekg/plugin";
+import { createDocumentIngest, documentManifests } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
 import {
   createExtractionEnqueuer,
@@ -26,19 +30,23 @@ import { createModelGatewayServices } from "@corekg/model-gateway";
 import {
   createPipelineRuntime,
   pipelineEnabled,
+  processingWorkflowManifest,
   registerPipelineDispatcher,
   type PipelineStarter,
 } from "@corekg/pipeline";
 import {
+  PARSE_DOCUMENT_JOB_TYPE,
   PARSE_EXCEL_JOB_TYPE,
   PostgresProcessingRepository,
   createParseEnqueuer,
   createParserRouterHandler,
+  parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
 import {
   INDEX_JOB_TYPE,
   REEMBED_JOB_TYPE,
+  chunkerStrategyManifests,
   createIndexJobHandler,
   createPassageIndexHandler,
   createPassagePublishHandler,
@@ -47,13 +55,53 @@ import {
   passagePublishManifest,
   registerPassageConsumers,
 } from "@corekg/passage";
-import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
-import { createSourceSyncService, SYNC_JOB_TYPE } from "@corekg/source";
+import {
+  createGraphDirectory,
+  createOntologyReader,
+  semanticGraphManifest,
+} from "@corekg/semantic";
+import {
+  asDatabaseConnector,
+  createSourceSyncService,
+  DatabaseConnectionService,
+  effectiveSourceConfig,
+  PostgresDatabaseConnectionRepository,
+  sourceManifests,
+  SYNC_JOB_TYPE,
+} from "@corekg/source";
+import { PostgresAgentRepository } from "@corekg/chat";
+import {
+  MEMORY_COMPACTION_JOB_TYPE,
+  MEMORY_EXTRACT_JOB_TYPE,
+  MEMORY_REEMBED_JOB_TYPE,
+  MemoryCompactionService,
+  MemoryEmbeddingService,
+  MemoryExtractionService,
+  MemoryWriteService,
+  PostgresMemoryRepository,
+  PostgresMemoryVectorRepository,
+  createMemoryCompactionHandler,
+  createMemoryEmbeddingGateway,
+  createMemoryExtractHandler,
+  createMemoryReembedHandler,
+} from "@corekg/memory";
+import { retrievalLexiconManifest } from "@corekg/retrieval";
+import { CatalogService, PostgresCatalogRepository } from "@corekg/catalog";
+import {
+  CleanupService,
+  PostgresStorageRepository,
+  STORAGE_CLEANUP_JOB_TYPE,
+  createStorageCleanupHandler,
+} from "@corekg/storage";
+import { createDocumentParseHandler } from "./handlers/document-parse-document.js";
 import { createExcelParseHandler } from "./handlers/document-parse-excel.js";
 
 export interface WorkerComponents {
   handlers: Record<string, JobHandler>;
+  catalog: PluginCatalog;
   plugins: PluginRegistry;
+  /** Per-namespace plugin enable/disable checks for job handlers. */
+  gate: NamespacePluginGate;
   pipelineEnabled: boolean;
   /** Present only when pipeline mode is on and document ingest uses it. */
   pipelineStarter?: PipelineStarter;
@@ -71,17 +119,49 @@ export function createWorkerComponents(
   const enabled = pipelineEnabled(env);
   const storage = createObjectStorage();
   const outbox = new PostgresOutboxWriter();
+  const catalog = createPluginCatalog([
+    processingWorkflowManifest,
+    parserRouterManifest,
+    ...parserPluginManifests,
+    passageIndexManifest,
+    ...chunkerStrategyManifests,
+    passagePublishManifest,
+    ...sourceManifests,
+    ...documentManifests,
+    retrievalLexiconManifest,
+    semanticGraphManifest,
+  ]);
   const plugins = createPluginRegistry();
-  const pipeline = createPipelineRuntime({ db, registry: plugins });
+  const gate = createNamespacePluginGate({ db, catalog });
+  const pipeline = createPipelineRuntime({ db, catalog, gate });
   const pipelineStarter = enabled ? pipeline.starter : undefined;
-  const parseQueue = createParseEnqueuer(db, { storage });
+  const parseQueue = createParseEnqueuer(db, { storage, parserCatalog: catalog });
   const documents = createDocumentIngest({
     db,
     storage,
     parseQueue,
     ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
+    gate,
   });
-  const sync = createSourceSyncService(db, documents, createSourceConnectors());
+  const connectors = createSourceConnectors();
+  const databaseConnector = asDatabaseConnector(connectors.get("database"));
+  const connections =
+    databaseConnector === undefined
+      ? undefined
+      : new DatabaseConnectionService({
+          db,
+          repository: new PostgresDatabaseConnectionRepository(db),
+          connector: databaseConnector,
+        });
+  const sync = createSourceSyncService(
+    db,
+    documents,
+    connectors,
+    gate,
+    connections === undefined
+      ? undefined
+      : (source) => effectiveSourceConfig(source, connections),
+  );
   const gateway = createModelGatewayServices(db, {
     driver: new OpenAiCompatibleDriver(),
   });
@@ -91,6 +171,7 @@ export function createWorkerComponents(
     documents,
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
+    gate,
   });
   const graphDirectory = createGraphDirectory(db);
   const extractionRepository = new PostgresExtractionRepository(db);
@@ -114,6 +195,8 @@ export function createWorkerComponents(
       db,
       outbox,
       repository: new PostgresProcessingRepository(db),
+      catalog,
+      gate,
       enqueue: (input) => parseQueue.enqueue(input),
     }),
   );
@@ -126,7 +209,33 @@ export function createWorkerComponents(
     createPassagePublishHandler({ db, outbox, service: passage.service }),
   );
 
+  // Memory auto-extraction (design §10.2.4): jobs are only enqueued after an
+  // authorized chat turn, and the worker runs the internal system path, so the
+  // write service trusts the queue and allows the routed namespace.
+  const catalogService = new CatalogService({ db, repository: new PostgresCatalogRepository(db) });
+  const memoryRepository = new PostgresMemoryRepository(db);
+  // memory_reembed job (design §10.3): the same gateway instance builds the
+  // vector projection for a given embedding profile.
+  const memoryEmbedding = new MemoryEmbeddingService({
+    gateway: createMemoryEmbeddingGateway(gateway.gateway),
+    repository: new PostgresMemoryVectorRepository(db),
+  });
+  const memoryWrite = new MemoryWriteService({
+    db,
+    repository: memoryRepository,
+    namespaceAccess: { require: async () => true },
+    agentDirectory: new PostgresAgentRepository(db),
+    catalog: catalogService,
+    // Post-commit projection like the backend; failures degrade silently (no logger).
+    embedding: memoryEmbedding,
+  });
+  const memoryExtraction = new MemoryExtractionService({
+    writeService: memoryWrite,
+    agentDirectory: new PostgresAgentRepository(db),
+  });
+
   const handlers: Record<string, JobHandler> = {
+    [PARSE_DOCUMENT_JOB_TYPE]: createDocumentParseHandler(db, storage),
     [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage),
     [SYNC_JOB_TYPE]: async (job) => {
       const payload = job.payload as { syncRecordId?: number };
@@ -164,11 +273,30 @@ export function createWorkerComponents(
         }
       }
     },
+    [STORAGE_CLEANUP_JOB_TYPE]: createStorageCleanupHandler({
+      cleanup: new CleanupService({
+        db,
+        repository: new PostgresStorageRepository(db),
+        storage,
+        catalog: catalogService,
+      }),
+    }),
+    [MEMORY_EXTRACT_JOB_TYPE]: createMemoryExtractHandler({ service: memoryExtraction }),
+    [MEMORY_REEMBED_JOB_TYPE]: createMemoryReembedHandler({ service: memoryEmbedding }),
+    [MEMORY_COMPACTION_JOB_TYPE]: createMemoryCompactionHandler({
+      service: new MemoryCompactionService({
+        db,
+        repository: memoryRepository,
+        catalog: catalogService,
+      }),
+    }),
   };
 
   return {
     handlers,
+    catalog,
     plugins,
+    gate,
     pipelineEnabled: enabled,
     ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
     registerConsumers(registry) {
@@ -177,7 +305,7 @@ export function createWorkerComponents(
         service: passage.service,
         pipelineEnabled: enabled,
       });
-      registerExtractionConsumers(registry, { trigger: extractionService });
+      registerExtractionConsumers(registry, { trigger: extractionService, gate });
       if (!enabled) {
         return;
       }
@@ -185,6 +313,7 @@ export function createWorkerComponents(
         db,
         repository: pipeline.repository,
         outbox,
+        gate,
       });
       registry.register("pipeline.step.completed", "pipeline-orchestrator", async (event) => {
         const payload = event.payload as {

@@ -69,7 +69,9 @@ export const EditableAvatar: FC<
         />
       )}
       {loading ? null : (
-        <div
+        <button
+          type='button'
+          aria-label='更换图标'
           className={cn('text-xs', styles.agentAvatorMask)}
           onClick={() => {
             if (loading) return
@@ -84,7 +86,7 @@ export const EditableAvatar: FC<
           更换
           <br />
           图标
-        </div>
+        </button>
       )}
     </div>
   )

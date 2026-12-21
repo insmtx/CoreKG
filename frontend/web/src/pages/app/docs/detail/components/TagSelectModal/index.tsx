@@ -191,15 +191,15 @@ export default function TagSelectModal({
             />
           )}
         </div>
-        <div className='flex gap-2 justify-end items-center pt-4 border-t border-gray-200 mt-4'>
+        <div className='flex gap-2 justify-end items-center pt-4 border-t border-[var(--color-border)] mt-4'>
           <button
-            className='px-6 py-2 bg-[#F5F5F5] text-[#0C1F17] rounded-md text-sm cursor-pointer font-medium hover:bg-[#F5F5F5]'
+            className='px-6 py-2 bg-[var(--color-bg-page)] text-[var(--color-text-primary)] rounded-md text-sm cursor-pointer font-medium hover:bg-[var(--color-bg-page)]'
             onClick={onCancel}
           >
             取消
           </button>
           <button
-            className='px-6 py-2 bg-[var(--color-primary)] text-white rounded-md text-sm cursor-pointer font-medium hover:bg-[var(--color-primary)]'
+            className='px-6 py-2 bg-[var(--color-primary)] text-[var(--color-bg-surface)] rounded-md text-sm cursor-pointer font-medium hover:bg-[var(--color-primary)]'
             onClick={handleConfirm}
           >
             确定

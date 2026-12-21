@@ -50,24 +50,24 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
       okText={okText}
       okButtonProps={{
         className:
-          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-5 !py-2 !font-medium text-[#ffffff]',
+          'bg-[var(--color-primary)] hover:!bg-[var(--color-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !px-5 !py-2 !font-medium text-[var(--color-bg-surface)]',
         danger: false,
       }}
       cancelButtonProps={{
         className:
-          '!bg-[#F5F5F5] text-[#0C1F17] !w-[77px] !h-[32px] !rounded-md !text-sm !border-none !px-4 !py-2 !font-medium',
+          '!bg-[var(--color-bg-page)] text-[var(--color-text-primary)] !w-[77px] !h-[32px] !rounded-md !text-sm !border-none !px-4 !py-2 !font-medium',
       }}
       cancelText='取消'
     >
       <div className='relative'>
         <div className='flex justify-between'>
-          <div className='text-[22px] font-[500] mb-2 text-[#000000E5]'>
+          <div className='text-[22px] font-[500] mb-2 text-[var(--color-text-primary)]'>
             {title}
           </div>
           <ApiKeyWarning2 className='w-[26px] h-[26px]' />
         </div>
-        <div className='h-[0.5px] w-[calc(100%+48px)] bg-[#C9CDD4] mt-4 -mx-6'></div>
-        <div className='mt-6 text-base text-[#616373] mb-22 font-medium fontFamily-pingFangSC'>
+        <div className='h-[0.5px] w-[calc(100%+48px)] bg-[var(--color-border)] mt-4 -mx-6'></div>
+        <div className='mt-6 text-base text-[var(--color-text-secondary)] mb-22 font-medium fontFamily-pingFangSC'>
           {confirmText}
         </div>
       </div>

@@ -94,10 +94,10 @@ export const CustomDialogInput = forwardRef<any, CustomDialogInputProps>(
     }, [value, calculateRows])
 
     return (
-      <div className={cn('w-[50vw]', className)} style={style}>
+      <div className={cn('w-[50vw] max-w-[calc(100vw-2rem)]', className)} style={style}>
         <div
           ref={ref}
-          className='bg-[rgba(255,255,255,0.42)] relative rounded-[20px] w-full border border-[#e6e8f0] border-solid shadow-[0px_4px_10px_0px_rgba(0,0,0,0.1)] transition-all duration-300 ease-in-out min-h-[128px]'
+          className='bg-[color-mix(in_srgb,var(--color-bg-surface)_80%,transparent)] relative rounded-[20px] w-full border border-[var(--color-border)] border-solid shadow-lg transition-all duration-300 ease-in-out min-h-[128px]'
         >
           <div className='relative w-full p-4 pb-14 pt-2.5'>
             {/* prefix区域 */}
@@ -144,7 +144,7 @@ export const CustomDialogInput = forwardRef<any, CustomDialogInputProps>(
               />
               {/* AI问答/AI搜索标签 - 跟随滚动一起移动 */}
               <div
-                className='absolute left-0 top-0 pointer-events-none text-[#7445e0] text-[16px] font-medium z-10'
+                className='absolute left-0 top-0 pointer-events-none text-[var(--color-primary)] text-[16px] font-medium z-10'
                 style={{
                   fontFamily: 'var(--font-sans)',
                   lineHeight: '24px',

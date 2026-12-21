@@ -74,7 +74,7 @@ export const Tables: FC<{
             <span className='flex gap-4'>
               {/* <QABtn name={db_name} forest_id={forest_id} /> */}
               <Button
-                className='!border-0 !bg-[transparent] font-[500] hover:text-[#CC5DE8]'
+                className='!border-0 !bg-[transparent] font-[500] hover:text-[var(--color-primary)]'
                 onClick={(e) => {
                   e.stopPropagation()
                   navigate(forest_table_name)

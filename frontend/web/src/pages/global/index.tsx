@@ -1,5 +1,5 @@
 import { FC, useState, useRef, useEffect, useLayoutEffect } from 'react'
-import { message, Upload, Tooltip } from 'antd'
+import { Button, message, Upload, Tooltip } from 'antd'
 import { Input } from 'antd'
 import { CloseCircleFilled, LoadingOutlined } from '@ant-design/icons'
 import { useMemoizedFn } from 'ahooks'
@@ -77,15 +77,15 @@ const SimpleAIDialog: FC<{
       <div className='flex flex-col gap-2.5 overflow-hidden flex-1'>
         <span className='font-medium'>Pilot</span>
         {showLoading && (
-          <div className='flex items-center gap-2 text-xs text-[#919497]'>
-            <span className='inline-block w-3.5 h-3.5 rounded-full border-2 border-[#E5E7EB] border-t-[#B97CFF] animate-spin' />
+          <div className='flex items-center gap-2 text-xs text-[var(--color-text-tertiary)]'>
+            <span className='inline-block w-3.5 h-3.5 rounded-full border-2 border-[var(--color-border)] border-t-[var(--color-primary)] animate-spin' />
             <span>加载中...</span>
           </div>
         )}
         {content && (
           <MarkdownPreview
             content={content}
-            className='p-0! bg-white!'
+            className='p-0! bg-[var(--color-bg-surface)]!'
             disableReference={true}
           />
         )}
@@ -98,15 +98,16 @@ const SimpleAIDialog: FC<{
           <div className='mt-4'>
             {sub_question.map((question, index) => (
               <div key={index} className='mb-[6px] flex items-center'>
-                <div
-                  className='min-h-[30px] flex items-center gap-[6px] leading-[30px] text-sm text-[#0C1F17] rounded-[6px] px-[10px] py-[4px] bg-[#0000000D] cursor-pointer whitespace-normal break-words hover:bg-[#0000001A] transition-colors'
+                <Button
+                  type='text'
+                  className='min-h-[30px] !h-auto flex items-center gap-[6px] leading-[30px] text-sm text-[var(--color-text-primary)] rounded-[6px] px-[10px] py-[4px] bg-[var(--color-primary-bg)] hover:bg-[var(--color-primary-bg)] whitespace-normal break-words transition-colors'
                   onClick={() => {
                     onQuestionClick?.(question)
                   }}
                 >
-                  <span className='flex-1'>{question}</span>
+                  <span className='flex-1 text-left'>{question}</span>
                   <ArrowRight className='flex-shrink-0' />
-                </div>
+                </Button>
               </div>
             ))}
           </div>
@@ -127,12 +128,12 @@ const SimpleUserDialog: FC<{ value: UserDialog }> = ({ value }) => {
       <div className='flex flex-col gap-2.5'>
         <span className='flex items-center justify-end'>
           <span className='font-medium'>{MOCK_USER.name}</span>
-          <span className='text-[#919497] text-xs ml-1'>{time}</span>
+          <span className='text-[var(--color-text-tertiary)] text-xs ml-1'>{time}</span>
         </span>
         {/* 附件展示 */}
         <AttachmentList attachments={attachments || []} />
         {content && (
-          <MarkdownPreview content={content} className='p-0! bg-white!' />
+          <MarkdownPreview content={content} className='p-0! bg-[var(--color-bg-surface)]!' />
         )}
       </div>
     </div>
@@ -165,7 +166,7 @@ const SimpleDialogInput: FC<{
   attachments = [],
   onRemoveAttachment,
   defaultRows = 4,
-  borderColor = 'rgb(230,178,243)',
+  borderColor = 'var(--color-border)',
   showShadow = true,
   maxLength = 500,
 }) => {
@@ -198,11 +199,11 @@ const SimpleDialogInput: FC<{
   return (
     <div
       className={cn(
-        'bg-white p-3 rounded-xl',
+        'bg-[var(--color-bg-surface)] p-3 rounded-xl',
         'overflow-auto transition-all duration-300 ease-in-out',
         'relative flex flex-col',
         showShadow
-          ? 'shadow-[0_0_10px_rgba(0,0,0,0.1)] focus-within:shadow-[0_0_20px_rgba(0,0,0,0.15)]'
+          ? 'shadow-[0_0_10px_var(--color-border)] focus-within:shadow-[0_0_20px_var(--color-border)]'
           : '',
         className,
       )}
@@ -226,7 +227,7 @@ const SimpleDialogInput: FC<{
         onChange={(e) => {
           onChange?.(e.target.value)
         }}
-        className={cn(inputStyles.input, 'placeholder:text-[#919497]')}
+        className={cn(inputStyles.input, 'placeholder:text-[var(--color-text-tertiary)]')}
         style={{
           height: inputHeight,
           maxHeight: inputHeight,
@@ -256,7 +257,7 @@ const SimpleDialogInput: FC<{
             }
           }}
           value={value}
-          className={cn(inputStyles.input, 'placeholder:text-[#919497]')}
+          className={cn(inputStyles.input, 'placeholder:text-[var(--color-text-tertiary)]')}
           style={{
             lineHeight: `${lineHeight}px`,
           }}
@@ -458,7 +459,7 @@ const GlobalPage: FC = () => {
   }
 
   return (
-    <div className='w-full h-full flex flex-col bg-[#ffffff] overflow-hidden'>
+    <div className='w-full h-full flex flex-col bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] overflow-hidden'>
       {/* 欢迎页面或对话页面 */}
       <div className='flex-1 flex flex-col overflow-hidden p-6 pb-0'>
         {isFirstQuestion ? (
@@ -477,7 +478,7 @@ const GlobalPage: FC = () => {
                 t('project.greeting', { project_name: '', app_name })}
             </div>
             <SimpleDialogInput
-              className={cn('w-[850px] mt-18 mx-auto')}
+              className={cn('w-[min(850px,calc(100vw-32px))] mt-18 mx-auto')}
               value={inputValue}
               onChange={setInputValue}
               onEnter={handleSend}
@@ -528,7 +529,7 @@ const GlobalPage: FC = () => {
             maxLength={qaInputMaxLength}
             placeholder='输入内容并发送（或按Enter），即可生成回答'
             defaultRows={3}
-            borderColor='#E3E6ED'
+            borderColor='var(--color-border)'
             showShadow={false}
           >
             {renderSendButton()}

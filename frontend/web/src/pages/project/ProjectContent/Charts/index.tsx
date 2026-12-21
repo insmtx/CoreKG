@@ -13,6 +13,7 @@ import DragMoveIcon from './images/drag.svg?react'
 export const Charts: FC<Style> = (props) => {
   const { className, style } = props
   const { t } = useTranslation('pages')
+  const { t: tC } = useTranslation('common')
   const {
     data: { charts },
   } = useProject()
@@ -22,7 +23,7 @@ export const Charts: FC<Style> = (props) => {
         <div>
           <NoDataIcon />
         </div>
-        <div className='text-[#616373] font-[400] text-[14px] leading-[1]'>
+        <div className='text-[var(--color-text-tertiary)] font-[400] text-[14px] leading-[1]'>
           暂无相关图表～
         </div>
       </div>
@@ -36,11 +37,11 @@ export const Charts: FC<Style> = (props) => {
       )}
       style={style}
     >
-      {/* <div className='w-full h-[150px] flex flex-col items-center bg-white text-center'>
+      {/* <div className='w-full h-[150px] flex flex-col items-center bg-[var(--color-bg-surface)] text-center'>
         <span className='text-lg font-bold mt-5'>
           {t('project.graph.title')}
         </span>
-        <div className='text-xs text-[#919497] mt-2.5 w-[555px]'>
+        <div className='text-xs text-[var(--color-text-tertiary)] mt-2.5 w-[555px]'>
           {t('project.graph.desc')}
         </div>
       </div> */}
@@ -68,11 +69,11 @@ const ChartsInner: FC = () => {
         const { option, id } = charts.find((item) => item.layout.i === i) ?? {}
         return (
           <ErrorBoundary fallback={null}>
-            <div className='w-full h-full bg-white rounded p-2 flex flex-col'>
+            <div className='w-full h-full bg-[var(--color-bg-surface)] rounded p-2 flex flex-col'>
               <span className='flex  justify-between items-center gap-2'>
                 <div
-                  className='text-[12px] 
-                font-medium text-[#3c4149] 
+                  className='text-[12px]
+                font-medium text-[var(--color-text-secondary)]
                 whitespace-nowrap overflow-hidden text-ellipsis'
                 >
                   {option?.title?.text}
@@ -80,10 +81,14 @@ const ChartsInner: FC = () => {
                 {/* 抓取用的class */}
                 <div className='flex items-center gap-2'>
                   <DragMoveIcon className='drag-handle cursor-grab' />
-                  <DeleteIcon
-                    className='cursor-pointer'
+                  <button
+                    type='button'
+                    aria-label={tC('button.delete', { target: '' })}
+                    className='cursor-pointer border-0 bg-transparent p-0'
                     onClick={() => chartsOperators.del(id!)}
-                  />
+                  >
+                    <DeleteIcon />
+                  </button>
                 </div>
               </span>
               <EChartsReact className='flex-1' option={option} />

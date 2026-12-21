@@ -1,5 +1,5 @@
 import { FC } from 'react'
-import { Breadcrumb, Input, Tag, Tooltip, Typography } from 'antd'
+import { Breadcrumb, Button, Input, Tag } from 'antd'
 import { ColumnProps } from 'antd/es/table'
 import { Table } from 'antd/lib'
 import { usePagination } from 'ahooks'
@@ -52,11 +52,7 @@ const OrderManagement: FC = () => {
         title: '订单状态',
         render: (_, record) => {
           // 只查成功的
-          return (
-            <div className='py-0.5 px-2.5 inline rounded-full bg-[#D7F5E5] text-[#13A374]'>
-              已完成
-            </div>
-          )
+          return <Tag color='success'>已完成</Tag>
         },
       },
       {
@@ -79,25 +75,26 @@ const OrderManagement: FC = () => {
 
   return (
     <div className='w-full h-full flex flex-col'>
-      <div className='h-[50px] bg-[#fff] border-b border-b-[#EFF1F4] px-[16px] flex items-center'>
+      <div className='h-[50px] bg-[var(--color-bg-surface)] border-b border-b-[var(--color-border)] px-[16px] flex items-center'>
         <Breadcrumb
           className={accountBindingsStyles.accountBindingsHeader}
           separator={<Sep />}
           items={[
             {
               title: (
-                <span
-                  className='cursor-pointer'
+                <Button
+                  type='link'
+                  className='p-0 h-auto'
                   onClick={() => {
                     nav(-1)
                   }}
                 >
                   {t('app.sidebar.project')}
-                </span>
+                </Button>
               ),
             },
             {
-              title: <span className='cursor-pointer'>订单管理</span>,
+              title: <span>订单管理</span>,
             },
           ]}
         />

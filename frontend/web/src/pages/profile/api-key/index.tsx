@@ -179,7 +179,7 @@ export default function ApiKeyManagement() {
   const columns: ColumnsType<ApiKeyItem> = [
     {
       title: (
-        <div className='font-[400] text-[#0A1A3A] text-base mr-1'>
+        <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>
           {t('profile.name')}
         </div>
       ),
@@ -191,7 +191,7 @@ export default function ApiKeyManagement() {
     },
     {
       title: (
-        <div className='font-[400] text-[#0A1A3A] text-base mr-1'>
+        <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>
           {t('profile.apiKey')}
         </div>
       ),
@@ -203,7 +203,7 @@ export default function ApiKeyManagement() {
     },
     {
       title: (
-        <div className='font-[400] text-[#0A1A3A] text-base mr-1'>
+        <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>
           {t('profile.createdTime')}
         </div>
       ),
@@ -215,7 +215,7 @@ export default function ApiKeyManagement() {
     },
     {
       title: (
-        <div className='font-[400] text-[#0A1A3A] text-base mr-1'>
+        <div className='font-[400] text-[var(--color-text-primary)] text-base mr-1'>
           {t('profile.expirationTime')}
         </div>
       ),
@@ -227,19 +227,22 @@ export default function ApiKeyManagement() {
     },
     {
       title: (
-        <div className='font-[400] text-[#0A1A3A] text-base'>
+        <div className='font-[400] text-[var(--color-text-primary)] text-base'>
           {t('profile.operation')}
         </div>
       ),
       key: 'action',
       width: '18%',
       render: (_, record) => (
-        <span
-          className='text-[#0A1A3A] hover:text-[#F53F3F] !text-base cursor-pointer'
+        <Button
+          type='link'
+          danger
+          size='small'
+          className='!px-0 !text-base'
           onClick={() => handleDelete(record.ID)}
         >
           {tC('button.delete')}
-        </span>
+        </Button>
       ),
     },
   ]
@@ -293,13 +296,13 @@ export default function ApiKeyManagement() {
       content: (
         <div className='relative'>
           <div className='flex justify-between'>
-            <div className='text-[22px] font-[500] mb-2 text-[#000000E5]'>
+            <div className='text-[22px] font-[500] mb-2 text-[var(--color-text-primary)]'>
               {tC('button.confirmDelete')}
             </div>
             <img src={apiKeyWarning2} alt='warning' className='w-6 h-6' />
           </div>
-          <div className='h-[0.5px] w-[calc(100%+48px)] bg-[#C9CDD4] mt-4 -mx-6'></div>
-          <div className='mt-6 text-base text-[#616373] mb-22 font-medium fontFamily-pingFangSC'>
+          <div className='h-[0.5px] w-[calc(100%+48px)] bg-[var(--color-border)] mt-4 -mx-6'></div>
+          <div className='mt-6 text-base text-[var(--color-text-secondary)] mb-22 font-medium fontFamily-pingFangSC'>
             {t('profile.deleteApiKeyCautionAuthFail')}
           </div>
         </div>
@@ -307,12 +310,12 @@ export default function ApiKeyManagement() {
       okText: tC('button.confirmDelete'),
       okButtonProps: {
         className:
-          'bg-[var(--color-primary)] hover:bg-[var(--color-primary)] !w-26 !h-[42px] !rounded-lg !text-base !px-4 !py-1',
+          'bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] !w-26 !h-[42px] !rounded-lg !text-base !px-4 !py-1',
         danger: false,
       },
       cancelButtonProps: {
         className:
-          '!bg-[#F4F9FF] text-[#616373] !w-22 !h-[42px] !rounded !text-base !border-none !px-4 !py-1 !font-medium',
+          '!bg-[var(--color-primary-bg)] text-[var(--color-text-secondary)] !w-22 !h-[42px] !rounded !text-base !border-none !px-4 !py-1 !font-medium',
       },
       cancelText: tC('button.cancel'),
       onOk: async () => {
@@ -413,7 +416,7 @@ export default function ApiKeyManagement() {
 
   return (
     <div
-      className='w-[calc(100vw-200px)] h-[calc(100vh-64px)] p-4 sm:p-4 overflow-hidden'
+      className='w-full h-[calc(100vh-64px)] p-4 sm:p-4 overflow-hidden'
       style={{
         backgroundImage: `url(${bg.url})`,
         backgroundSize: 'cover',
@@ -428,18 +431,18 @@ export default function ApiKeyManagement() {
       />
 
       {/* 内容区域 */}
-      <div className='bg-white h-auto rounded-lg px-6 py-8 flex flex-col'>
+      <div className='bg-[var(--color-bg-surface)] h-auto rounded-lg px-6 py-8 flex flex-col'>
         {/* 操作按钮 */}
         <div className='flex justify-between mb-8'>
           <Button
             onClick={handleCreateApiKey}
-            className='w-28 !h-10 !bg-[var(--color-primary)] !text-white flex items-center justify-center !font-500 !text-base !rounded'
+            className='w-28 !h-10 !bg-[var(--color-primary)] !text-[var(--color-bg-surface)] flex items-center justify-center !font-500 !text-base !rounded'
           >
             {tC('button.create', { target: t('profile.apiKey') })}
           </Button>
 
           <Tooltip title={t('profile.accountBalance')}>
-            <Button className='flex items-center text-gray-700 font-normal border-gray-300 !rounded !text-base'>
+            <Button className='flex items-center text-[var(--color-text-secondary)] font-normal border-[var(--color-border)] !rounded !text-base'>
               <span>
                 <img
                   src={apiKeyQuantity}
@@ -465,7 +468,7 @@ export default function ApiKeyManagement() {
             onPageChange={handlePageChange}
             onTableChange={handleTableChange}
             loading={loading}
-            className='bg-white api-key-table'
+            className='bg-[var(--color-bg-surface)] api-key-table'
             {...(isAlertClosed
               ? {
                 tableHeight: {

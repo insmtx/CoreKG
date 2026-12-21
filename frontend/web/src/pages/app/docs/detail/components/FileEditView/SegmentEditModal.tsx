@@ -243,20 +243,22 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
       <div className='relative py-1'>
         {/* 标题栏 */}
         <div className='flex items-center justify-between mb-4'>
-          <h2 className="font-['Inter'] text-[#1e1f28] text-[16px] leading-[24px] font-medium">
+          <h2 className="font-['Inter'] text-[var(--color-text-primary)] text-[16px] leading-[24px] font-medium">
             {t('app.docs.segmentEdit.editSegment', { segmentTitle })}
           </h2>
           <button
+            type='button'
+            aria-label='关闭'
             onClick={handleCancel}
             className='cursor-pointer mt-[-20px] mr-[-4px]'
           >
-            <CloseOutlined className='text-[#616373] text-base' />
+            <CloseOutlined className='text-[var(--color-text-secondary)] text-base' />
           </button>
         </div>
 
         {/* 说明文字 */}
-        <div className="mb-4 font-['PingFang_SC'] text-[#616373] text-sm leading-[22px]">
-          <span className='rounded bg-[#EFF0F6] px-2 py-1 font-normal'>
+        <div className="mb-4 font-['PingFang_SC'] text-[var(--color-text-secondary)] text-sm leading-[22px]">
+          <span className='rounded bg-[var(--color-bg-page)] px-2 py-1 font-normal'>
             {t('app.docs.segmentEdit.editWarning')}
           </span>
         </div>
@@ -265,7 +267,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
         <div className='mb-[6px]'>
           <div className={isImageSegment ? 'flex gap-1' : ''}>
             {isImageSegment && (
-              <div className='w-[40%] flex items-center justify-center border border-[#d7d9e5] rounded-md p-2 bg-transparent'>
+              <div className='w-[40%] flex items-center justify-center border border-[var(--color-border)] rounded-md p-2 bg-transparent'>
                 <Image
                   src={imageUrl}
                   alt='segment'
@@ -278,7 +280,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
             <div
               className={`relative border rounded-md overflow-hidden ${isImageSegment ? 'w-[60%]' : 'w-full'}`}
               style={{
-                borderColor: hasError ? '#F12623' : '#d7d9e5',
+                borderColor: hasError ? 'var(--color-danger)' : 'var(--color-border)',
               }}
             >
               {/* 内容区域 - 可滚动 */}
@@ -294,7 +296,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
                 <style>
                   {`
                     .segment-edit-modal .ant-input::placeholder {
-                      color: #616373 !important;
+                      color: var(--color-text-secondary) !important;
                     }
                   `}
                 </style>
@@ -310,7 +312,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
                             {tableData.headers.map((header, index) => (
                               <th
                                 key={`header-${index}`}
-                                className='border border-[#d7d9e5] bg-[#F8F9FD] p-2 text-left whitespace-nowrap'
+                                className='border border-[var(--color-border)] bg-[var(--color-bg-page)] p-2 text-left whitespace-nowrap'
                               >
                                 <Input
                                   value={header}
@@ -333,7 +335,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
                               {tableData.headers.map((_, colIndex) => (
                                 <td
                                   key={`cell-${rowIndex}-${colIndex}`}
-                                  className='border border-[#d7d9e5] p-2 whitespace-nowrap'
+                                  className='border border-[var(--color-border)] p-2 whitespace-nowrap'
                                 >
                                   <Input
                                     value={row[colIndex] ?? ''}
@@ -371,7 +373,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
                       padding: '0 4px 0 0',
                       minHeight: '100%',
                       fontWeight: 'normal',
-                      color: '#1E1F28',
+                      color: 'var(--color-text-primary)',
                     }}
                   />
                 )}
@@ -379,12 +381,12 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
 
               {/* 字符计数 - 固定在底部，不跟随滚动 */}
               <div
-                className='flex justify-end px-3 bg-white pb-[5px]'
+                className='flex justify-end px-3 bg-[var(--color-bg-surface)] pb-[5px]'
                 style={{
-                  borderColor: '#e6e6e6',
+                  borderColor: 'var(--color-border)',
                 }}
               >
-                <span className="font-['PingFang_SC'] text-[#616373] text-[12px] leading-[20px] font-normal">
+                <span className="font-['PingFang_SC'] text-[var(--color-text-secondary)] text-[12px] leading-[20px] font-normal">
                   {t('app.docs.segmentEdit.charCount', {
                     current: currentChars,
                     max: MAX_CHARS,
@@ -396,7 +398,7 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
 
           {/* 错误提示 */}
           {hasError && isEmpty && (
-            <div className="mt-1 font-['PingFang_SC'] text-[#FF3B33] text-base font-normal leading-[24px]">
+            <div className="mt-1 font-['PingFang_SC'] text-[var(--color-danger)] text-base font-normal leading-[24px]">
               {t('app.docs.segmentEdit.cannotBeEmpty')}
             </div>
           )}
@@ -414,8 +416,8 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
               width: '64px',
               height: '34px',
               padding: '5px 16px',
-              backgroundColor: '#EFF0F6',
-              color: '#616373',
+              backgroundColor: 'var(--color-bg-page)',
+              color: 'var(--color-text-secondary)',
               fontWeight: 'medium',
               border: 'none',
             }}
@@ -435,9 +437,9 @@ const SegmentEditModal: React.FC<SegmentEditModalProps> = ({
               padding: '5px 16px',
               fontWeight: 'medium',
               backgroundColor:
-                isEmpty || currentChars > MAX_CHARS ? '#EFF0F6' : 'var(--color-primary)',
+                isEmpty || currentChars > MAX_CHARS ? 'var(--color-bg-page)' : 'var(--color-primary)',
               color:
-                isEmpty || currentChars > MAX_CHARS ? '#FFFFFF' : '#FFFFFF',
+                isEmpty || currentChars > MAX_CHARS ? 'var(--color-bg-surface)' : 'var(--color-bg-surface)',
             }}
           >
             {loading

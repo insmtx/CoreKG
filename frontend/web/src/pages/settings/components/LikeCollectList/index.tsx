@@ -107,7 +107,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
     },
     {
       title: (
-        <div className='flex items-center gap-[4px] text-[#000000] font-semibold'>
+        <div className='flex items-center gap-[4px] text-[var(--color-text-primary)] font-semibold'>
           分段规则
           <Tooltip
             title={
@@ -118,7 +118,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
               </div>
             }
           >
-            <HelpIcon className='cursor-pointer w-3.5 h-3.5' />
+            <HelpIcon className='w-3.5 h-3.5' />
           </Tooltip>
         </div>
       ),
@@ -145,7 +145,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
       width: 200,
       render: (tagList: any[]) => {
         if (!tagList || tagList.length === 0) {
-          return <span className='text-[#919497]'>-</span>
+          return <span className='text-[var(--color-text-tertiary)]'>-</span>
         }
         const tagNames = tagList
           .map((tag: any) => tag.tag_name || tag.name || '')
@@ -201,20 +201,21 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
   ]
 
   return (
-    <div className='w-full h-full flex flex-col bg-[#FAFAFA]'>
-      <div className='w-full h-12 bg-white flex items-center px-5 pt-[2px] border-b border-[#EFF1F4]'>
+    <div className='w-full h-full flex flex-col bg-[var(--color-bg-page)]'>
+      <div className='w-full h-12 bg-[var(--color-bg-surface)] flex items-center px-5 pt-[2px] border-b border-[var(--color-border)]'>
         <Breadcrumb
           className={styles.layoutHeader}
           separator={<SeparatorIcon />}
           items={[
             {
               title: (
-                <span
-                  className='text-sm cursor-pointer hover:text-[var(--color-primary)] font-medium text-[var(--color-text-primary)]'
+                <Button
+                  type='link'
+                  className='p-0 h-auto text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-primary)]'
                   onClick={() => navigate('/')}
                 >
                   问答
-                </span>
+                </Button>
               ),
             },
             {
@@ -228,7 +229,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
         />
       </div>
       <div className='flex-1 overflow-auto p-6'>
-        <div className='flex flex-col h-full bg-white rounded-lg shadow-sm overflow-hidden'>
+        <div className='flex flex-col h-full bg-[var(--color-bg-surface)] rounded-lg shadow-sm overflow-hidden'>
           <Table
             columns={columns}
             dataSource={data?.data || []}
@@ -238,7 +239,7 @@ const LikeCollectList: FC<LikeCollectListProps> = ({
             tableLayout='fixed'
             className='flex-1 overflow-auto'
           />
-          <div className='p-4 border-t border-[#EFF1F4] flex justify-end'>
+          <div className='p-4 border-t border-[var(--color-border)] flex justify-end'>
             <Pagination
               current={page}
               pageSize={pageSize}

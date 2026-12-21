@@ -92,7 +92,7 @@ export default function Usage() {
       <div className='w-full flex-none flex items-center mb-5'>
         <Button
           type='primary'
-          className='!rounded flex items-center justify-center !gap-2.5 !py-4.5 hover:!bg-[var(--color-primary)] hover:!text-white'
+          className='!rounded flex items-center justify-center !gap-2.5 !py-4.5 hover:!bg-[var(--color-primary)] hover:!text-[var(--color-bg-surface)]'
         >
           <img
             src={apiKeyQuantity}
@@ -118,14 +118,13 @@ export default function Usage() {
             {usageList.map((item) => (
               <div
                 key={item.id}
-                className='bg-white rounded-xl p-4 flex flex-col'
-                style={{ boxShadow: '0px 0px 10px rgba(0, 0, 0, 0.05)' }}
+                className='bg-[var(--color-bg-surface)] border border-[var(--color-border)] shadow-sm rounded-xl p-4 flex flex-col'
               >
-                <div className='text-2xl font-medium text-center mb-8 text-[#1A1A1A]'>
+                <div className='text-2xl font-medium text-center mb-8 text-[var(--color-text-primary)]'>
                   {item.title}
                 </div>
 
-                <div className='flex flex-row justify-center items-center gap-4 mb-8 text-base font-medium text-[#3780F1]'>
+                <div className='flex flex-row justify-center items-center gap-4 mb-8 text-base font-medium text-[var(--color-primary)]'>
                   <span>
                     {t('profile.currentBalance', { target: ':' })}{' '}
                     {item.currentQuota}
@@ -137,12 +136,8 @@ export default function Usage() {
                 </div>
 
                 <button
-                  className='w-full p-3 rounded-full text-white font-medium cursor-pointer'
-                  style={{
-                    background:
-                      'linear-gradient(90deg, #008BFC 0%, #008BFE 100%)',
-                    boxShadow: 'inset 0 0 15.1px 0 rgba(255, 255, 255, 0.71)',
-                  }}
+                  type='button'
+                  className='w-full p-3 rounded-full border-0 text-[var(--color-bg-surface)] bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] font-medium cursor-pointer'
                   onClick={() => handleBuyClick(item)}
                   tabIndex={0}
                   aria-label={t('profile.buyImmediately')}

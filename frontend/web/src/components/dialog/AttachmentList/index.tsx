@@ -52,13 +52,13 @@ export const AttachmentList: FC<AttachmentListProps> = ({
         <div
           key={index}
           className={cn(
-            'flex items-center gap-2 bg-[#F7F7F7] border border-[#EFF1F4] rounded-lg px-2 py-1.5',
-            'hover:bg-[#F0F0F0] transition-colors cursor-pointer',
+            'flex items-center gap-2 bg-[var(--color-bg-page)] border border-[var(--color-border)] rounded-lg px-2 py-1.5',
+            'hover:bg-[var(--color-primary-bg)] transition-colors cursor-pointer',
             'max-w-[200px] group relative',
           )}
           onClick={() => handleFileClick(file)}
         >
-          <div className='flex-shrink-0 w-8 h-8 rounded overflow-hidden bg-white flex items-center justify-center relative'>
+          <div className='flex-shrink-0 w-8 h-8 rounded overflow-hidden bg-[var(--color-bg-surface)] flex items-center justify-center relative'>
             {file.type === 'image' && file.url ? (
               <Image
                 src={file.url}
@@ -72,7 +72,7 @@ export const AttachmentList: FC<AttachmentListProps> = ({
                     }
                   },
                   mask: (
-                    <div className='flex flex-col items-center justify-center text-white'>
+                    <div className='flex flex-col items-center justify-center text-[var(--color-bg-surface)]'>
                       <EyeOutlined className='text-xs mb-0.5' />
                       <span className='text-[10px] scale-90'>预览</span>
                     </div>
@@ -87,19 +87,21 @@ export const AttachmentList: FC<AttachmentListProps> = ({
               </div>
             )}
           </div>
-          <span className='text-xs text-[#0C1F17] truncate flex-1'>
+          <span className='text-xs text-[var(--color-text-primary)] truncate flex-1'>
             {file.name}
           </span>
 
           {(file.loading || canRemove) && (
             <div className='relative shrink-0 size-4 ml-1 flex items-center justify-center'>
               {file.loading && (
-                <LoadingOutlined className='text-blue-500 text-sm group-hover:invisible' />
+                <LoadingOutlined className='text-[var(--color-primary)] text-sm group-hover:invisible' />
               )}
               {canRemove && (
-                <CloseCircleFilled
+                <button
+                  type='button'
+                  aria-label='移除附件'
                   className={cn(
-                    'absolute text-[#919497] hover:text-[#616373] cursor-pointer',
+                    'absolute text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)] cursor-pointer',
                     file.loading
                       ? 'invisible group-hover:visible'
                       : 'opacity-0 group-hover:opacity-100',
@@ -108,7 +110,9 @@ export const AttachmentList: FC<AttachmentListProps> = ({
                     e.stopPropagation()
                     onRemove?.(index)
                   }}
-                />
+                >
+                  <CloseCircleFilled />
+                </button>
               )}
             </div>
           )}

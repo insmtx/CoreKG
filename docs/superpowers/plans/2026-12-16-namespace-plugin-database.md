@@ -648,7 +648,7 @@ export function updateNamespacePlugin(
   input: { enabled?: boolean; config?: unknown },
 ): Promise<NamespacePluginResponse>;
 ```
-- `NamespaceCapabilitiesPage`：调用 `listNamespacePlugins(id)`；admin 渲染每个插件卡片（`key`、`version`、`enabled` Switch）；Switch 调 `updateNamespacePlugin(id, key, { enabled })` 成功更新本地列表；根据 `enabled === false` 隐藏该插件 `ui.entry` 对应的写入口链接，仍显示“已停用（数据只读）”提示；`ui.entry` 映射：`tags -> /settings/tag-group`、`lexicon -> /settings/synonym`、`qa -> /namespaces/:id/docs`、`excel -> /namespaces/:id/docs`、`graph -> /graphs`、`workflows -> /namespaces/:id/workflows`、`database -> /namespaces/:id/database`（Task 13 建页）。普通成员只读展示启停状态，不显示 Switch。
+- `NamespaceCapabilitiesPage`：调用 `listNamespacePlugins(id)`；admin 渲染每个插件卡片（`key`、`version`、`enabled` Switch）；Switch 调 `updateNamespacePlugin(id, key, { enabled })` 成功更新本地列表；根据 `enabled === false` 隐藏该插件 `ui.entry` 对应的写入口链接，仍显示“已停用（数据只读）”提示；`ui.entry` 映射：`tags -> /settings/tag-group`、`lexicon -> /settings/synonym`、`qa -> /namespaces/:id/docs`、`excel -> /namespaces/:id/docs`、`graph -> /graph`、`workflows -> /namespaces/:id/workflows`、`database -> /namespaces/:id/database`（Task 13 建页）。普通成员只读展示启停状态，不显示 Switch。
 - `NamespaceLayout` 导航：调用插件列表的后备加载失败时不隐藏入口（避免误伤）；若成功且 `processing.workflow` 停用则隐藏「工作流」导航项，否则显示。
 - 全局 `SettingsSidebar` 移除标签分类/标签/同义词/行业名词入口；旧 `/settings/tag*` 等路由保留过渡，不删页面文件。
 

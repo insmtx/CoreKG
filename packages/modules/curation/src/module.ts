@@ -1,4 +1,9 @@
-import type { Db, ModuleDefinition } from "@corekg/framework";
+import {
+  allowAllPluginGate,
+  type Db,
+  type ModuleDefinition,
+  type NamespacePluginGate,
+} from "@corekg/framework";
 import { CurationService } from "./application/curation-service.js";
 import type { CandidateStore, GraphDirectory, PublicationWriter } from "./application/ports.js";
 import { PostgresCurationRepository } from "./infrastructure/postgres-curation.repository.js";
@@ -14,6 +19,8 @@ export interface CurationModuleDeps {
   writer: (db: Db) => PublicationWriter;
   authenticator: (db: Db) => CurationAuthenticator;
   authorizer: (db: Db) => CurationAuthorizer;
+  /** Capability gate for curation writes; defaults to allow-all. */
+  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
 }
 
 export function createCurationModule(deps: CurationModuleDeps): ModuleDefinition {
@@ -26,6 +33,12 @@ export function createCurationModule(deps: CurationModuleDeps): ModuleDefinition
       }
       const db = context.db;
       const directory = deps.directory(db);
+      const gate =
+        deps.gate === undefined
+          ? allowAllPluginGate
+          : typeof deps.gate === "function"
+            ? deps.gate(db)
+            : deps.gate;
       registerCurationRoutes(app, {
         service: new CurationService(
           deps.candidates(db),
@@ -36,6 +49,7 @@ export function createCurationModule(deps: CurationModuleDeps): ModuleDefinition
         directory,
         authenticator: deps.authenticator(db),
         authorizer: deps.authorizer(db),
+        gate,
       });
     },
   };

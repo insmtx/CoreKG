@@ -138,13 +138,13 @@ const WordCloudPage: React.FC<WordCloudPageProps> = ({
     if (activeTab === 'wordcloud') {
       items.push({
         title: (
-          <span className='text-[#000000E5] font-medium text-base'>词云</span>
+          <span className='text-[var(--color-text-primary)] font-medium text-base'>词云</span>
         ),
       })
     } else {
       items.push({
         title: (
-          <span className='text-[#000000E5] font-medium text-base'>
+          <span className='text-[var(--color-text-primary)] font-medium text-base'>
             知识图谱
           </span>
         ),
@@ -155,7 +155,7 @@ const WordCloudPage: React.FC<WordCloudPageProps> = ({
   }
 
   return (
-    <div className='overflow-hidden h-full p-4 bg-white'>
+    <div className='overflow-hidden h-full p-4 bg-[var(--color-bg-surface)]'>
       <div className='w-full h-full rounded-lg overflow-hidden flex flex-col gap-5'>
         {/* 顶部导航区域 */}
         <div className='flex-shrink-0 flex items-center justify-between p-1'>
@@ -166,15 +166,15 @@ const WordCloudPage: React.FC<WordCloudPageProps> = ({
             items={getBreadcrumbItems()}
           />
           {/* Tab 切换按钮 - 参考knownow项目样式，位置在右上角 */}
-          <div className='flex overflow-hidden rounded-md border border-black/10'>
+          <div className='flex overflow-hidden rounded-md border border-[var(--color-border)]'>
             <button
-              className={`cursor-pointer w-15 h-9 px-4 font-medium text-sm transition-colors duration-300 !border-none ${activeTab === 'wordcloud' ? 'bg-[var(--color-primary)] font-medium text-white' : 'text-[var(--color-primary)] bg-black/[0.02] hover:text-[#1677ff]'}`}
+              className={`cursor-pointer w-15 h-9 px-4 font-medium text-sm transition-colors duration-300 !border-none ${activeTab === 'wordcloud' ? 'bg-[var(--color-primary)] font-medium text-[var(--color-bg-surface)]' : 'text-[var(--color-primary)] bg-[var(--color-bg-page)] hover:text-[var(--color-primary)]'}`}
               onClick={() => handleTabChange('wordcloud')}
             >
               词云
             </button>
             <button
-              className={`cursor-pointer w-26 h-9 px-4 text-sm font-medium transition-colors duration-300 !border-none ${activeTab === 'graph' ? 'bg-[var(--color-primary)] font-medium text-white' : 'text-[var(--color-primary)] bg-black/[0.02] hover:text-[#1677ff]'}`}
+              className={`cursor-pointer w-26 h-9 px-4 text-sm font-medium transition-colors duration-300 !border-none ${activeTab === 'graph' ? 'bg-[var(--color-primary)] font-medium text-[var(--color-bg-surface)]' : 'text-[var(--color-primary)] bg-[var(--color-bg-page)] hover:text-[var(--color-primary)]'}`}
               onClick={() => handleTabChange('graph')}
             >
               知识图谱
@@ -183,12 +183,12 @@ const WordCloudPage: React.FC<WordCloudPageProps> = ({
         </div>
 
         {/* 主要内容区域 */}
-        <div className='flex-1 overflow-hidden relative bg-[#F5F7FA] rounded-lg'>
+        <div className='flex-1 overflow-hidden relative bg-[var(--color-bg-page)] rounded-lg'>
           {/* 一键回归视角按钮 */}
           <div className='absolute top-4 right-4 z-10'>
             <button
               onClick={handleResetView}
-              className='bg-white hover:bg-gray-100 text-gray-800 font-semibold py-1 px-3 border border-gray-200 rounded shadow text-sm flex items-center'
+              className='bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-page)] text-[var(--color-text-primary)] font-semibold py-1 px-3 border border-[var(--color-border)] rounded shadow text-sm flex items-center'
             >
               <HomeOutlined style={{ marginRight: 4 }} />
               重置视图

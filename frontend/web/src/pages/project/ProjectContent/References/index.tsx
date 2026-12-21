@@ -52,8 +52,17 @@ export default memo(function References() {
     return (
       <div
         key={chunk.chunk_id}
-        className='rounded-[6px] cursor-pointer hover:bg-[#f7f7f7] p-[8px]'
+        role='button'
+        tabIndex={0}
+        aria-label={reference.file_name}
+        className='rounded-[6px] cursor-pointer hover:bg-[var(--color-bg-page)] p-[8px]'
         onClick={() => handleOpenFile(reference, chunk)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            handleOpenFile(reference, chunk)
+          }
+        }}
       >
         {!['image', 'video'].includes(chunk.type) && (
           <div
@@ -129,12 +138,12 @@ export default memo(function References() {
                 )}
 
                 <div className='flex gap-[8px] h-[30px] justify-between items-center'>
-                  <div className='text-[#919497] text-[14px] leading-[1]  overflow-hidden whitespace-nowrap text-ellipsis max-w-[11em]'>
+                  <div className='text-[var(--color-text-tertiary)] text-[14px] leading-[1]  overflow-hidden whitespace-nowrap text-ellipsis max-w-[11em]'>
                     {reference?.user_name ? reference.user_name : ''}
                   </div>
                   {reference?.created_at &&
                     !reference.created_at.includes('0001') && (
-                      <div className='text-[#919497] text-[14px] leading-[1]'>
+                      <div className='text-[var(--color-text-tertiary)] text-[14px] leading-[1]'>
                         {dayjs(reference.created_at).format('YYYY/M/DD HH:mm')}
                       </div>
                     )}

@@ -1,41 +1,92 @@
-export const PARSERS = ["mineru", "plaintext", "excel"] as const;
-export type ParserName = (typeof PARSERS)[number];
+import {
+  createPluginCatalog,
+  type ParserExecution,
+  type PluginCatalog,
+  type PluginManifest,
+} from "@corekg/framework";
+import {
+  PARSERS,
+  parserNameOfPluginKey,
+  parserPluginKey,
+  parserPluginManifests,
+  parserPluginManifestOf,
+  type ParserName,
+} from "./parser-plugins.js";
+
+export { PARSERS, parserPluginKey, parserPluginManifestOf, parserPluginManifests };
+export type { ParserExecution, ParserName };
 
 export type ParserRoute = ParserName | { unsupported: string };
 
-const MINERU_MIMES = new Set(["application/pdf"]);
-const PLAINTEXT_MIMES = new Set(["text/plain", "text/markdown"]);
-const EXCEL_MIMES = new Set([
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "text/csv",
-]);
+export interface ParserResolution {
+  name: ParserName;
+  plugin: PluginManifest;
+  execution: ParserExecution;
+}
+
+export interface ParserResolver {
+  resolve(input: { mimeType: string; fileName: string }): ParserResolution | { unsupported: string };
+}
+
+export function createBuiltInParserCatalog(): PluginCatalog {
+  return createPluginCatalog(parserPluginManifests);
+}
 
 /**
- * Mime wins; the extension is only a fallback when the client sent a generic
- * type. Unknown input is reported explicitly instead of becoming an empty doc.
+ * Builds a resolver from registered parser plugin manifests: mime wins, and
+ * the extension is only a fallback when no manifest claims the mime.
  */
-export function routeParser(input: { mimeType: string; fileName: string }): ParserRoute {
-  const mime = input.mimeType.split(";")[0]!.trim().toLowerCase();
-  if (MINERU_MIMES.has(mime)) {
-    return "mineru";
-  }
-  if (PLAINTEXT_MIMES.has(mime)) {
-    return "plaintext";
-  }
-  if (EXCEL_MIMES.has(mime)) {
-    return "excel";
-  }
-  const extension = extensionOf(input.fileName);
-  if (extension === "pdf") {
-    return "mineru";
-  }
-  if (extension === "txt" || extension === "md") {
-    return "plaintext";
-  }
-  if (extension === "xlsx" || extension === "csv") {
-    return "excel";
-  }
-  return { unsupported: input.mimeType === "" ? extension || "unknown" : input.mimeType };
+export function createParserResolver(
+  catalog: PluginCatalog = createBuiltInParserCatalog(),
+): ParserResolver {
+  const plugins = catalog
+    .list()
+    .flatMap((plugin) => {
+      if (!plugin.kinds.includes("parser") || plugin.parser === undefined) {
+        return [];
+      }
+      const name = parserNameOfPluginKey(plugin.key);
+      return name === undefined ? [] : [{ name, plugin }];
+    });
+
+  return {
+    resolve(input) {
+      const mime = input.mimeType.split(";")[0]!.trim().toLowerCase();
+      if (mime !== "") {
+        const byMime = plugins.find(({ plugin }) =>
+          plugin.parser!.mimeTypes.some((item) => item.toLowerCase() === mime),
+        );
+        if (byMime !== undefined) {
+          return resolutionOf(byMime.name, byMime.plugin);
+        }
+      }
+      const extension = extensionOf(input.fileName);
+      if (extension !== "") {
+        const byExtension = plugins.find(({ plugin }) =>
+          plugin.parser!.extensions.some((item) => item.toLowerCase() === extension),
+        );
+        if (byExtension !== undefined) {
+          return resolutionOf(byExtension.name, byExtension.plugin);
+        }
+      }
+      return { unsupported: input.mimeType === "" ? extension || "unknown" : input.mimeType };
+    },
+  };
+}
+
+const defaultResolver = createParserResolver();
+
+/** Backwards-compatible helper; accepts a resolver to honour a custom catalog. */
+export function routeParser(
+  input: { mimeType: string; fileName: string },
+  resolver: ParserResolver = defaultResolver,
+): ParserRoute {
+  const resolved = resolver.resolve(input);
+  return "unsupported" in resolved ? resolved : resolved.name;
+}
+
+function resolutionOf(name: string, plugin: PluginManifest): ParserResolution {
+  return { name, plugin, execution: plugin.parser!.execution };
 }
 
 function extensionOf(fileName: string): string {

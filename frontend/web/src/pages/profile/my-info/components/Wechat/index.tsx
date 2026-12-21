@@ -33,32 +33,37 @@ export const WeChat: FC<WeChat> = (props) => {
   // if (!appId) return null
   return (
     <>
-      <div className='flex items-center justify-between py-2 md:py-2.5 bg-[#FAFAFA] px-[8px] md:px-[10px] rounded-[6px]'>
+      <div className='flex items-center justify-between py-2 md:py-2.5 bg-[var(--color-bg-page)] px-[8px] md:px-[10px] rounded-[6px]'>
         <div className='flex gap-[8px] md:gap-[10px] flex-col'>
-          <span className='text-[#0C1F17] font-[500] text-[14px] md:text-[16px] leading-[20px] md:leading-[22px]'>
+          <span className='text-[var(--color-text-primary)] font-[500] text-[14px] md:text-[16px] leading-[20px] md:leading-[22px]'>
             {t('profile.wechatName')}
           </span>
-          <div className='w-[32px] h-[32px]'>
+          <button
+            type='button'
+            aria-label={t('profile.changeWechatBinding')}
+            className='w-[32px] h-[32px] cursor-pointer bg-transparent border-0 p-0'
+            onClick={changeWX}
+          >
             <img
               src={weChatIcon}
               alt={t('profile.wechat')}
-              className='w-full h-full cursor-pointer'
-              onClick={changeWX}
+              className='w-full h-full'
             />
-          </div>
+          </button>
         </div>
         <div className='flex gap-2.5 h-[60px] md:h-[64px] items-left justify-center pt-[32px] md:pt-[36px] px-[8px] md:px-[10px] rounded'>
-          <span
+          <button
+            type='button'
             onClick={changeWX}
-            className='cursor-pointer text-[#0C1F17] font-[500] text-[14px] md:text-[16px] leading-[20px] md:leading-[24px] whitespace-nowrap'
+            className='cursor-pointer bg-transparent border-0 p-0 text-[var(--color-text-primary)] font-[500] text-[14px] md:text-[16px] leading-[20px] md:leading-[24px] whitespace-nowrap'
           >
             {t('profile.changeWechatBinding')}
-          </span>
+          </button>
         </div>
       </div>
       <Modal
         title={
-          <div className='text-[22px] font-[500] text-[#1D2129]'>
+          <div className='text-[22px] font-[500] text-[var(--color-text-primary)]'>
             {t('profile.validPassword')}
           </div>
         }
@@ -103,7 +108,7 @@ export const WeChat: FC<WeChat> = (props) => {
           >
             <Input.Password
               placeholder={t('profile.pleaseEnterOriginalPassword')}
-              className='h-[32px] border  border-[#E3E6ED]  hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[#0C1F17]'
+              className='h-[32px] border  border-[var(--color-border)]  hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] !rounded-[4px] placeholder:text-[var(--color-text-primary)]'
               // prefix={<UserOutlined style={iconStyle} />}
               iconRender={(visible) => (visible ? <EyeIcon /> : <EyeOutIcon />)}
             />
