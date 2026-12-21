@@ -32,7 +32,7 @@ import type {
 import { useTranslation } from 'react-i18next'
 import { PageState } from '../../components/PageState'
 import { SchemaForm } from '../../components/SchemaForm'
-import { initialSchemaValue, validateSchemaValue } from '../../components/schemaForm'
+import { initialSchemaValue, validateSchemaValue } from '../../components/schemaFormUtils'
 import { color, radius, space } from '../../design/tokens'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'

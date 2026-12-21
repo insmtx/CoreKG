@@ -6,7 +6,7 @@ import {
   initialSchemaValue,
   schemaHasUnsupported,
   validateSchemaValue,
-} from '../src/v3/components/schemaForm'
+} from '../src/v3/components/schemaFormUtils'
 import { SchemaForm } from '../src/v3/components/SchemaForm'
 import { initTestI18n } from './i18n'
 import i18n from '../src/locales'

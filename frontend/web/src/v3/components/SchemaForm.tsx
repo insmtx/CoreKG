@@ -2,7 +2,7 @@ import type { PluginConfigSchema } from '@corekg/contracts'
 import { Alert, Form, Input, InputNumber, Select, Switch, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { space } from '../design/tokens'
-import { isFieldUnsupported } from './schemaForm'
+import { isFieldUnsupported } from './schemaFormUtils'
 
 export interface SchemaFormProps {
   schema: PluginConfigSchema

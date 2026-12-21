@@ -18,7 +18,7 @@ import {
   initialSchemaValue,
   schemaHasUnsupported,
   validateSchemaValue,
-} from '../../components/schemaForm'
+} from '../../components/schemaFormUtils'
 import {
   canAccessPluginEntry as canAccessEntry,
   entryOfPlugin as entryOf,
