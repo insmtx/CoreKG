@@ -58,51 +58,56 @@ export class CoreKgClient {
 
   /** One transport for both services; the caller picks the host, never a fallback. */
   async request<T>(service: Service, path: string, options: RequestOptions): Promise<T> {
-    const url = new URL(`/${this.apiVersion}${path}`, this.baseURLs[service]);
+    return this.send<T>(`/${this.apiVersion}${path}`, service, options);
+  }
+
+  /** Public `/api` facade kept outside the `/v3` management surface. */
+  async requestApi<T>(path: string, options: RequestOptions): Promise<T> {
+    return this.send<T>(`/api${path}`, "corekg", options);
+  }
+
+  /** Multipart upload; fetch sets the boundary, so no content-type here. */
+  async requestForm<T>(service: Service, path: string, form: FormData): Promise<T> {
+    return this.sendForm<T>(`/${this.apiVersion}${path}`, service, form);
+  }
+
+  async requestFormApi<T>(path: string, form: FormData): Promise<T> {
+    return this.sendForm<T>(`/api${path}`, "corekg", form);
+  }
+
+  private async send<T>(path: string, service: Service, options: RequestOptions): Promise<T> {
+    const url = new URL(path, this.baseURLs[service]);
     for (const [key, value] of Object.entries(options.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
-
     const headers: Record<string, string> = { accept: "application/json" };
     if (this.apiKey !== undefined) headers.authorization = `Bearer ${this.apiKey}`;
     if (this.trace !== undefined) headers["x-trace-id"] = this.trace;
     if (options.body !== undefined) headers["content-type"] = "application/json";
-
     const response = await this.doFetch(url, {
       method: options.method,
       headers,
       signal: AbortSignal.timeout(this.timeoutMs),
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
     });
-
-    if (!response.ok) {
-      throw await toSdkError(response);
-    }
-    if (response.status === 204) {
-      return undefined as T;
-    }
+    if (!response.ok) throw await toSdkError(response);
+    if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   }
 
-  /** Multipart upload; fetch sets the boundary, so no content-type here. */
-  async requestForm<T>(service: Service, path: string, form: FormData): Promise<T> {
-    const url = new URL(`/${this.apiVersion}${path}`, this.baseURLs[service]);
+  private async sendForm<T>(path: string, service: Service, form: FormData): Promise<T> {
+    const url = new URL(path, this.baseURLs[service]);
     const headers: Record<string, string> = { accept: "application/json" };
     if (this.apiKey !== undefined) headers.authorization = `Bearer ${this.apiKey}`;
     if (this.trace !== undefined) headers["x-trace-id"] = this.trace;
-
     const response = await this.doFetch(url, {
       method: "POST",
       headers,
       signal: AbortSignal.timeout(this.timeoutMs),
       body: form,
     });
-    if (!response.ok) {
-      throw await toSdkError(response);
-    }
-    if (response.status === 204) {
-      return undefined as T;
-    }
+    if (!response.ok) throw await toSdkError(response);
+    if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   }
 }

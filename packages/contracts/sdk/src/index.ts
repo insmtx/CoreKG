@@ -8,3 +8,5 @@ export { queryGraph } from "./graph.js";
 export { createMcpTools } from "./mcp.js";
 export type { McpToolDefinition } from "./mcp.js";
 export { retrieve } from "./retrieval.js";
+
+export { createKbMcpTools } from "./mcp-kb.js";

@@ -68,10 +68,11 @@ export function createParseEnqueuer(
     env?: NodeJS.ProcessEnv;
     leaseMs?: number;
   },
-): { enqueue: ParseService["enqueue"] } {
+): { enqueue: ParseService["enqueue"]; reparse: ParseService["reparse"] } {
   const services = createProcessingServices(db, deps);
   return {
     enqueue: (input) => services.parse.enqueue(input),
+    reparse: (input) => services.parse.reparse(input),
   };
 }
 

@@ -2,7 +2,7 @@ import { AppError, type Db, type ModuleDefinition } from "@corekg/framework";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpClient, type McpBaseURLs } from "./client.js";
-import { createMcpServer } from "./server.js";
+import { createKbMcpServer, createMcpServer } from "./server.js";
 
 /** Structural copy of the tenancy authenticator; the backend injects it. */
 export interface McpAuthenticator {
@@ -35,7 +35,9 @@ export function createMcpModule(deps: McpModuleDeps): ModuleDefinition {
         insgraph: env.INSGRAPH_BASE_URL?.trim() || "http://127.0.0.1:8081",
       };
 
-      const handler = async (
+      const handlerWith = (
+        serverFor: (client: ReturnType<typeof createMcpClient>) => ReturnType<typeof createMcpServer>,
+      ) => async (
         request: FastifyRequest,
         reply: FastifyReply,
       ): Promise<void> => {
@@ -54,7 +56,7 @@ export function createMcpModule(deps: McpModuleDeps): ModuleDefinition {
           baseURLs,
           ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
         });
-        const server = createMcpServer(client);
+        const server = serverFor(client);
         const transport = new StreamableHTTPServerTransport({
           enableJsonResponse: true,
         });
@@ -88,8 +90,11 @@ export function createMcpModule(deps: McpModuleDeps): ModuleDefinition {
         }
       };
 
+      const handler = handlerWith((client) => createMcpServer(client));
+      const kbHandler = handlerWith((client) => createKbMcpServer(client));
       app.post("/v3/mcp", handler);
       app.post("/v3/keapi/mcp", handler);
+      app.post("/api/mcp", kbHandler);
     },
   };
 }

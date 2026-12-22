@@ -235,7 +235,7 @@ describe("PassageService index/publish split", () => {
       versionStatus: "superseded",
       indexStatus: "indexed",
     };
-    let switchInput: { allowSuperseded?: boolean; versionId: number } | undefined;
+    let switchInput: { allowSuperseded?: boolean | undefined; versionId: number } | undefined;
     const service = new PassageService({
       db: fakeDb,
       storage: {

@@ -350,6 +350,38 @@ export class DocumentService {
     return this.deps.repository.listVersions(document.id);
   }
 
+  /** Re-runs parsing (and therefore indexing) on the current version. */
+  async reparse(input: {
+    orgId: number;
+    namespaceId: number;
+    actorId: number;
+    publicId: string;
+  }): Promise<{ versionPublicId: string; taskId?: string }> {
+    const document = await this.get(input.orgId, input.namespaceId, input.publicId);
+    const version =
+      document.currentVersionId === null
+        ? undefined
+        : await this.deps.repository.findVersionById(document.currentVersionId);
+    if (version === undefined) {
+      throw CONFLICT("version_not_found");
+    }
+    if (this.deps.parseQueue.reparse === undefined) {
+      throw new AppError("not_implemented", 501, "reparse_unavailable");
+    }
+    const result = await this.deps.parseQueue.reparse({ versionId: version.id });
+    const taskId =
+      typeof result === "object" &&
+      result !== null &&
+      "jobPublicId" in result &&
+      typeof (result as { jobPublicId?: unknown }).jobPublicId === "string"
+        ? (result as { jobPublicId: string }).jobPublicId
+        : undefined;
+    return {
+      versionPublicId: version.publicId,
+      ...(taskId === undefined ? {} : { taskId }),
+    };
+  }
+
   /** Index metrics written by the passage module after a version finishes indexing. */
   async recordIndexStats(input: {
     versionId: number;

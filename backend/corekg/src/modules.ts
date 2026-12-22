@@ -119,8 +119,11 @@ import {
   createSpaceDirectory,
   createTenancyAuthenticator,
   createTenancyModule,
+  type DepartmentService,
+  type TenancyService,
 } from "@corekg/tenancy";
 import { createRuntimeModule } from "./runtime.js";
+import { createApiFacadeModule } from "./api/module.js";
 import { createMcpModule } from "./mcp/module.js";
 import { createLegacyModule } from "./legacy/module.js";
 
@@ -193,6 +196,7 @@ function pluginRuntimeStoragePort(services: StorageModuleServices): PluginRuntim
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
+const tenancyServices: { tenancy?: TenancyService; departments?: DepartmentService } = {};
 // Filled by createPassageModule; document rollback routes call it lazily.
 const passageServicesHolder: { services?: PassageServices } = {};
 // Filled by createChatModule; memory/query wiring (later tasks) reads it lazily.
@@ -308,6 +312,10 @@ export const modules: readonly ModuleDefinition[] = [
       github: createGithubOAuthProvider(),
     },
     spaceAccess: (db) => createSpaceAclService(db),
+    onServices: (services) => {
+      tenancyServices.tenancy = services.tenancy;
+      tenancyServices.departments = services.departments;
+    },
   }),
   createPermissionModule(),
   createAuditModule({
@@ -715,6 +723,17 @@ export const modules: readonly ModuleDefinition[] = [
         },
       },
     }),
+  }),
+  createApiFacadeModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    tenancy: () => tenancyServices.tenancy,
+    departments: () => tenancyServices.departments,
+    members: (db) => createMemberDirectory(db),
+    acl: (db) => createResourceAclService(db),
+    documents: () => accessServices.documents,
+    retrieval: () => retrieval.service,
+    chunks: (db) => createPassageList(db),
   }),
   createLegacyModule({
     services: () => ({

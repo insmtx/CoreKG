@@ -126,6 +126,8 @@ export interface ParseEnqueuer {
     mimeType: string;
     fileName: string;
   }): Promise<unknown>;
+  /** Resets parse state and enqueues a fresh parse job when supported. */
+  reparse?(input: { versionId: number }): Promise<unknown>;
 }
 
 /** Implemented by the pipeline module; starts a run instead of enqueuing parse directly. */

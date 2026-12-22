@@ -39,6 +39,11 @@ export interface TenancyModuleDeps {
   oauth?: Partial<Record<string, OAuthProvider>>;
   /** Injected by the assembly layer; absent only when permission is disabled. */
   spaceAccess?: (db: Db) => SpaceAccessPort;
+  /** Lets the composition root reuse namespace/department services in API facades. */
+  onServices?: (services: {
+    tenancy: TenancyService;
+    departments: DepartmentService;
+  }) => void;
 }
 
 function unavailable(): never {
@@ -124,11 +129,12 @@ export function createTenancyModule(deps: TenancyModuleDeps = {}): ModuleDefinit
         return;
       }
       const services = createServices(context.db, deps, context.config.serviceIdentitySecret);
-      registerTenancyRoutes(
-        app,
-        new TenancyService(services.tenancy, deps.spaceAccess?.(context.db)),
-        services.authenticator,
+      const tenancyService = new TenancyService(
+        services.tenancy,
+        deps.spaceAccess?.(context.db),
       );
+      deps.onServices?.({ tenancy: tenancyService, departments: services.departments });
+      registerTenancyRoutes(app, tenancyService, services.authenticator);
       registerAuthRoutes(app, {
         accounts: services.accounts,
         oauth: services.oauth,

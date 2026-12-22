@@ -5,6 +5,7 @@ import type { AclAction, Id, ResourceType } from "@corekg/shared";
 import type {
   AclQuery,
   PermissionRepository,
+  ResourceAclGrant,
   ResourceAclState,
   ResourceAclTarget,
   VisibleResourceQuery,
@@ -445,6 +446,24 @@ export class PostgresPermissionRepository implements PermissionRepository {
       return;
     }
     await this.db.transaction().execute(apply);
+  }
+
+  async upsertResourceAcl(input: ResourceAclGrant): Promise<void> {
+    const namespaceId = targetNamespaceId(input);
+    await sql`
+      insert into resource_acl
+        (public_id, org_id, namespace_id, resource_type, resource_id,
+         subject_type, subject_id, action, effect, created_by)
+      values
+        (${createId()}, ${input.orgId}, ${namespaceId}, ${input.resourceType}, ${input.resourceId},
+         ${input.subjectType}, ${input.subjectId}, ${input.action}, ${input.effect}, ${input.actorId})
+      on conflict (resource_type, resource_id, subject_type, subject_id, action)
+      do update set
+        effect = excluded.effect,
+        namespace_id = excluded.namespace_id,
+        created_by = excluded.created_by,
+        expires_at = null
+    `.execute(this.db);
   }
 
   async getSpaceScope(orgId: Id, namespaceId: Id): Promise<"company" | "custom"> {

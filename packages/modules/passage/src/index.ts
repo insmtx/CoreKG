@@ -48,6 +48,9 @@ export type { PassageModuleDeps, PassageServices } from "./module.js";
 export { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
 export { createPassageList } from "./infrastructure/postgres-passage-list.js";
 export type {
+  ChunkListItem,
+  ChunkListInput,
+  ChunkListPage,
   PassageListItem,
   PassageListPage,
   PassageListPort,

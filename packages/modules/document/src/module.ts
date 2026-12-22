@@ -84,7 +84,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
       const maxBytes = Number(env.UPLOAD_MAX_BYTES);
       const fileSize =
         Number.isSafeInteger(maxBytes) && maxBytes > 0 ? maxBytes : DEFAULT_UPLOAD_MAX_BYTES;
-      app.register(multipart, { limits: { fileSize, files: 1, fields: 10 } });
+      app.register(multipart, { limits: { fileSize, files: 20, fields: 20 } });
 
       const gate = deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db);
       const service = new DocumentService({

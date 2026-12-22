@@ -96,6 +96,16 @@ export interface PermissionRepository {
   replaceResourceBans(
     input: ResourceAclTarget & { actorId: Id; bans: Id[] },
   ): Promise<void>;
+  /** Upserts one explicit resource ACL row (user/department/company allow or deny). */
+  upsertResourceAcl(input: ResourceAclGrant): Promise<void>;
+}
+
+export interface ResourceAclGrant extends ResourceAclTarget {
+  subjectType: "user" | "group" | "service_account" | "api_key" | "department" | "company";
+  subjectId: Id;
+  action: AclAction;
+  effect: "allow" | "deny";
+  actorId: Id;
 }
 
 export interface ResourceAclTarget {
