@@ -91,7 +91,12 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
       const gateway = resolve(deps.gateway, db);
       const gate =
         deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db);
-      const search = new PostgresPassageSearch(db);
+      const searchTimeoutRaw = Number(env.SEARCH_STATEMENT_TIMEOUT_MS);
+      const search = new PostgresPassageSearch(db, {
+        ...(Number.isFinite(searchTimeoutRaw) && searchTimeoutRaw > 0
+          ? { statementTimeoutMs: searchTimeoutRaw }
+          : {}),
+      });
       const lexicon = new LexiconService(new PostgresLexiconRepository(db));
       const importer = new LexiconImportService({ lexicon, gateway });
       const service = new RetrievalService({

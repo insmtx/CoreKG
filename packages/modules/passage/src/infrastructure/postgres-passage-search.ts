@@ -27,8 +27,15 @@ interface HitRow {
   score: number | string;
 }
 
-// Matches the retrieval SLO; a retriever that blows it is dropped as degraded.
-const SEARCH_STATEMENT_TIMEOUT = "2000ms";
+// A retriever that blows this budget is dropped as degraded; 5s accommodates
+// remote PostgreSQL latency while still bounding pathological scans.
+const DEFAULT_SEARCH_STATEMENT_TIMEOUT_MS = 5_000;
+const MIN_SEARCH_STATEMENT_TIMEOUT_MS = 500;
+const MAX_SEARCH_STATEMENT_TIMEOUT_MS = 30_000;
+
+export interface PostgresPassageSearchOptions {
+  statementTimeoutMs?: number;
+}
 
 const hitOf = (row: HitRow): PassageHit => ({
   chunkId: Number(row.chunk_id),
@@ -57,7 +64,20 @@ const hitOf = (row: HitRow): PassageHit => ({
  * version of an active document in a caller-visible space.
  */
 export class PostgresPassageSearch implements PassageSearchPort {
-  constructor(private readonly db: Db) {}
+  private readonly statementTimeoutMs: number;
+
+  constructor(
+    private readonly db: Db,
+    options: PostgresPassageSearchOptions = {},
+  ) {
+    const requested = options.statementTimeoutMs ?? DEFAULT_SEARCH_STATEMENT_TIMEOUT_MS;
+    this.statementTimeoutMs = Number.isFinite(requested)
+      ? Math.min(
+          Math.max(Math.round(requested), MIN_SEARCH_STATEMENT_TIMEOUT_MS),
+          MAX_SEARCH_STATEMENT_TIMEOUT_MS,
+        )
+      : DEFAULT_SEARCH_STATEMENT_TIMEOUT_MS;
+  }
 
   async vectorAvailable(): Promise<{ enabled: boolean; reason: string }> {
     const result = await sql<{ available: boolean }>`
@@ -81,7 +101,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
       // keyword queries starve every other request on the same database.
       await sql`
         select
-          set_config('statement_timeout', ${SEARCH_STATEMENT_TIMEOUT}, true),
+          set_config('statement_timeout', ${`${this.statementTimeoutMs}ms`}, true),
           set_config('max_parallel_workers_per_gather', '0', true)
       `.execute(trx);
       const result = await sql<HitRow>`
@@ -161,7 +181,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
       // every row shares one embedding profile. SET LOCAL keeps it in this trx.
       await sql`
         select
-          set_config('statement_timeout', ${SEARCH_STATEMENT_TIMEOUT}, true),
+          set_config('statement_timeout', ${`${this.statementTimeoutMs}ms`}, true),
           set_config('random_page_cost', '1.1', true),
           set_config('enable_seqscan', 'off', true),
           set_config('enable_bitmapscan', 'off', true)

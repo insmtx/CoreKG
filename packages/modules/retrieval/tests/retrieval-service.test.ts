@@ -88,6 +88,30 @@ const input = {
 };
 
 describe("RetrievalService", () => {
+  it("clips long passages before sending them to the reranker", async () => {
+    let seen: string[] = [];
+    const longContent = "甲".repeat(5000);
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [hit(1, 1, { content: longContent })],
+        vector: async () => [],
+      },
+      reranker: {
+        rerank: async ({ documents }) => {
+          seen = documents;
+          return documents.map((_, index) => ({ index, score: 0.9 }));
+        },
+      },
+    }).query(input);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toHaveLength(2000);
+    expect(result.degraded).toEqual([]);
+    expect(result.items[0]!.scores.rerank).toBe(0.9);
+    // Returned passage content stays complete even though rerank input is clipped.
+    expect(result.items[0]!.content).toHaveLength(5000);
+  });
+
   it("calls the onQuery audit hook and never fails retrieval when the hook throws", async () => {
     const events: Array<{ mode: string; count: number }> = [];
     const result = await service({

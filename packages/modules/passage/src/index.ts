@@ -56,6 +56,7 @@ export type {
   PassageListPort,
 } from "./application/list-port.js";
 export { PostgresPassageSearch } from "./infrastructure/postgres-passage-search.js";
+export type { PostgresPassageSearchOptions } from "./infrastructure/postgres-passage-search.js";
 export type {
   PassageHit,
   PassageSearchFilter,

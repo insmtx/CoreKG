@@ -49,3 +49,10 @@
 - 命名空间 `TKhpH5zH0Zez` 中 59 个解析失败的老 Office 文档（56 `.doc` + 3 `.xls`）通过 `POST /api/file/:id/reparse` 批量重新入队 57 个（跳过 2 个 `~$` Office 所有者临时文件）。
 - 57 个文档全部转换并解析完成（3 个 `.xls` 也成功导入）；随后进入 `index` 队列，文档解析阶段无失败。
 - 期间发现并由 `excel-parser.ts` 修复：`专业英语字典.xls`（4.8MB）转换后存在大量格式空行/空列（`rowCount=1430`、`columnCount=257` 但实际仅约 300 个非空单元格），旧的稠密 `rowCount*columnCount` 扫描会拖死 TS worker；改为仅遍历非空格子并预设单元格上限后解析约 0.34s，`钻井词典2004第一版.xls`（8.6MB）也成功转换，转换输入上限调整为默认 128MiB（`LIBREOFFICE_MAX_BYTES`）。
+
+## 检索降级修复（2026-12-22 追加）
+
+- 现象：大语料（145 文档 / 4062 chunks / 2092 passages，含 17 万字符超长 passage）查询「汇报模板」时出现 `timeout_partial` 与 `rerank_unavailable`，前端显示 0.00 相关度。
+- 根因：① 重排请求把完整 passage 原文发给 reranker，超长 passage 超过模型 8194 tokens 上下文，上游返回 400；② 远端 PostgreSQL 延迟下 2s `statement_timeout` 偶发超时。
+- 修复：重排候选按文档裁剪至 2000 字符（原文返回不变）；`PostgresPassageSearch` 的 `statement_timeout` 默认 5000ms 并支持 `SEARCH_STATEMENT_TIMEOUT_MS`（500–30000ms）。
+- 验证：修复后 semantic/exact 模式连续查询 `degraded=[]`，重排分数正常（例如 0.872/0.395/0.296），单次约 2.6–3.4s；retrieval 测试 102 passed。

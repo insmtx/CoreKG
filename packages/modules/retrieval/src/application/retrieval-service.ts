@@ -22,6 +22,8 @@ import { DEFAULT_TOP_K, fuseRankings } from "../domain/rrf.js";
 import type { QaHit, RetrievalServiceDeps } from "./ports.js";
 
 const MAX_TOP_K = 100;
+/** Rerank models have a bounded context window; long passages are clipped per document. */
+const RERANK_DOCUMENT_MAX_CHARS = 2000;
 
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 
@@ -344,7 +346,7 @@ export class RetrievalService {
       results = await this.deps.reranker.rerank({
         orgId,
         query,
-        documents: pool.map((item) => item.content),
+        documents: pool.map((item) => rerankDocumentText(item.content)),
       });
     } catch {
       results = null;
@@ -389,6 +391,12 @@ export class RetrievalService {
 interface RankedItem extends RetrievalItem {
   truncated: boolean;
   rerank: number | null;
+}
+
+function rerankDocumentText(content: string): string {
+  return content.length <= RERANK_DOCUMENT_MAX_CHARS
+    ? content
+    : content.slice(0, RERANK_DOCUMENT_MAX_CHARS);
 }
 
 function qaItemOf(hit: QaHit): RankedItem {

@@ -64,6 +64,7 @@ make up                                             # 构建镜像并起 PG/MinI
 | `LIBREOFFICE_TIMEOUT_MS` | `120000` | 单次 LibreOffice 转换超时 |
 | `LIBREOFFICE_MAX_BYTES` | `134217728` | 老 Office 文件转换输入上限（默认 128 MiB） |
 | `WORKER_METRICS_PORT` | `9465` | TS worker Prometheus 指标端口（避免与 backend 9464 冲突） |
+| `SEARCH_STATEMENT_TIMEOUT_MS` | `5000` | 检索 SQL statement_timeout（毫秒），超时该路检索降级为部分结果 |
 | `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | 空 | 三项齐全且库空时初始化管理员 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 空 | 留空只生成 trace id |
 | `METRICS_PORT` | `9464` | Prometheus 指标端口 |
