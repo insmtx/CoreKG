@@ -125,11 +125,12 @@ export class PostgresDocumentRepository implements DocumentRepository {
   }): Promise<Document> {
     const result = await sql<DocumentRow>`
       insert into documents (
-        public_id, org_id, namespace_id, source_id, title, mime_type, metadata
+        public_id, org_id, namespace_id, source_id, title, mime_type, metadata, dept_id
       ) values (
         ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.sourceId},
         ${input.title}, ${input.mimeType},
-        ${JSON.stringify(input.metadata ?? {})}::jsonb
+        ${JSON.stringify(input.metadata ?? {})}::jsonb,
+        (select dept_id from namespaces where id = ${input.namespaceId})
       ) returning *
     `.execute(trx);
     return documentOf(result.rows[0]!);

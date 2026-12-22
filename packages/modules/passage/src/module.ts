@@ -13,7 +13,7 @@ import {
   createPassageIndexEnqueuer,
   type PassageIndexEnqueuer,
 } from "./application/index-enqueuer.js";
-import type { DocumentIndexPort, EvidenceWriter } from "./application/ports.js";
+import type { ChunkAclPort, DocumentIndexPort, EvidenceWriter } from "./application/ports.js";
 import { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
 import { ElasticsearchIndexService } from "./application/elasticsearch-index-service.js";
 import type { ElasticsearchIndexOptions } from "./application/elasticsearch-ports.js";
@@ -26,6 +26,7 @@ export interface PassageServiceDepsInput {
   gateway: ModelGatewayService;
   evidence: EvidenceWriter;
   gate?: NamespacePluginGate;
+  chunkAcl?: ChunkAclPort;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -47,6 +48,7 @@ export function createPassageServices(deps: PassageServiceDepsInput): PassageSer
       gateway: deps.gateway,
       evidence: deps.evidence,
       gate: deps.gate ?? allowAllPluginGate,
+      ...(deps.chunkAcl === undefined ? {} : { chunkAcl: deps.chunkAcl }),
       embedBatchSize: embedBatchSizeFromEnv(deps.env),
     }),
     enqueuer: createPassageIndexEnqueuer(deps.db, { jobs }),
@@ -62,6 +64,8 @@ export interface PassageModuleDeps {
   evidence: Resolvable<EvidenceWriter>;
   /** Namespace plugin gate for chunker strategies; defaults to allow-all. */
   gate?: Resolvable<NamespacePluginGate>;
+  /** Resolves index-time chunk ACL columns; defaults to space-visible. */
+  chunkAcl?: Resolvable<ChunkAclPort>;
   /** Optional Elasticsearch projection config; enables reconcile route when present. */
   elasticsearch?: Resolvable<Omit<ElasticsearchIndexOptions, "db"> | undefined>;
   /** Defaults to `INTERNAL_API_TOKEN`; without it the internal routes stay off. */
@@ -90,6 +94,9 @@ export function createPassageModule(deps: PassageModuleDeps): ModuleDefinition {
         evidence: resolve(deps.evidence, context.db),
         gate:
           deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db),
+        ...(deps.chunkAcl === undefined
+          ? {}
+          : { chunkAcl: resolve(deps.chunkAcl, context.db) }),
         env: deps.env ?? process.env,
       });
       const elasticsearchConfig =

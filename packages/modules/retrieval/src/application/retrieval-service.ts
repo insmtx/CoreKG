@@ -105,6 +105,7 @@ export class RetrievalService {
       namespaceIds: acl.allowedNamespaceIds,
       deniedDocumentIds: acl.deniedDocumentIds,
       subjectIds: [input.aclSubject.id],
+      departmentIds: acl.departmentIds ?? [],
       query: searchQuery,
       limit: Math.max(this.config.candidateLimit, topK),
       minSimilarity: this.config.vectorSimilarityThreshold,

@@ -55,6 +55,7 @@ function passageItem(n: number, content = `passage ${n}`): RetrievalItem {
     namespaceId: 42,
     content,
     contentType: "markdown",
+    headingPath: [],
     pageStart: null,
     pageEnd: null,
     scores: { recall: 0.5, rerank: null, final: 0.75 },
@@ -63,7 +64,7 @@ function passageItem(n: number, content = `passage ${n}`): RetrievalItem {
 }
 
 const retrievalOutput = (items: RetrievalItem[]): RetrievalOutput => ({
-  mode: "fast",
+  mode: "semantic",
   degraded: [],
   tookMs: 1,
   items,

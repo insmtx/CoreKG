@@ -77,6 +77,31 @@ export interface StoredChunk {
   content: string;
 }
 
+export interface ChunkAcl {
+  visibility: "space" | "restricted";
+  aclRead: number[];
+  aclDeptRead: number[];
+  aclOrg: boolean;
+  aclTruncated: boolean;
+}
+
+/** Resolves the index-time ACL columns written onto every chunk of a version. */
+export interface ChunkAclPort {
+  resolve(input: {
+    orgId: number;
+    namespaceId: number;
+    documentId: number;
+  }): Promise<ChunkAcl>;
+}
+
+export const DEFAULT_CHUNK_ACL: ChunkAcl = {
+  visibility: "space",
+  aclRead: [],
+  aclDeptRead: [],
+  aclOrg: false,
+  aclTruncated: false,
+};
+
 export interface ReembedCandidate {
   chunkId: number;
   content: string;
@@ -98,6 +123,7 @@ export interface PassageRepository {
       chunkerVersion: string;
       profileId: number | null;
       chunkStatus: "pending" | "lexical";
+      chunkAcl?: ChunkAcl;
     },
   ): Promise<{ passageIds: number[]; chunks: StoredChunk[] }>;
   setChunkStatuses(trx: Trx, chunkIds: number[], status: "embedded" | "failed"): Promise<void>;
@@ -131,6 +157,8 @@ export interface PassageServiceDeps {
   evidence: EvidenceWriter;
   /** Namespace plugin gate for the selected chunker strategy; defaults to allow-all. */
   gate?: NamespacePluginGate;
+  /** Index-time chunk ACL resolver; defaults to space-visible with empty grants. */
+  chunkAcl?: ChunkAclPort;
   /** Texts sent to the embedding gateway per request (default 16). */
   embedBatchSize?: number;
   now?: () => Date;

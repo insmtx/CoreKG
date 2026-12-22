@@ -104,6 +104,7 @@ import {
 } from "@corekg/storage";
 import {
   createAuthorizer,
+  createChunkAclResolver,
   createPermissionModule,
   createPermissionService,
   createResourceAclService,
@@ -443,6 +444,7 @@ export const modules: readonly ModuleDefinition[] = [
     },
     evidence: (db) => createPassageEvidenceWriter(db),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    chunkAcl: (db) => createChunkAclResolver(db),
     ...(elasticsearchConfig === undefined || elasticsearchClient === undefined
       ? {}
       : {

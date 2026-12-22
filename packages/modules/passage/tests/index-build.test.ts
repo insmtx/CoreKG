@@ -152,6 +152,74 @@ describe("PassageService index/publish split", () => {
     ).rejects.toMatchObject({ code: "invalid_argument", message: "chunker_version_invalid" });
   });
 
+  it("resolves chunk ACL at index time and passes it to saveVersion", async () => {
+    const version: PassageVersionContext = {
+      versionId: 9,
+      documentId: 7,
+      orgId: 1,
+      namespaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "pending",
+    };
+    const aclCalls: Array<Record<string, number>> = [];
+    let savedAcl: unknown;
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {
+        get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
+        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
+      } as never,
+      repository: {
+        findVersionContext: async () => version,
+        saveVersion: async (
+          _trx: Trx,
+          input: { chunkAcl?: unknown },
+        ) => {
+          savedAcl = input.chunkAcl;
+          return {
+            passageIds: [10],
+            chunks: [{ chunkId: 20, passageId: 10, content: "text" }],
+          };
+        },
+      } as unknown as PassageRepository,
+      outbox: { append: async () => {} },
+      documents: {
+        setIndexStatus: async () => {},
+        switchCurrentVersion: async () => ({ previousVersionId: null }),
+      },
+      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
+      evidence: { writePassages: async () => {} } as EvidenceWriter,
+      chunkAcl: {
+        resolve: async (input) => {
+          aclCalls.push(input);
+          return {
+            visibility: "space",
+            aclRead: [3],
+            aclDeptRead: [4, 5],
+            aclOrg: true,
+            aclTruncated: false,
+          };
+        },
+      },
+    });
+
+    await service.buildVersion({ versionId: version.versionId, publish: false });
+    expect(aclCalls).toEqual([{ orgId: 1, namespaceId: 2, documentId: 7 }]);
+    expect(savedAcl).toEqual({
+      visibility: "space",
+      aclRead: [3],
+      aclDeptRead: [4, 5],
+      aclOrg: true,
+      aclTruncated: false,
+    });
+  });
+
   it("does not invalidate a version when it is rebuilt while already current", async () => {
     const version: PassageVersionContext = {
       versionId: 8,

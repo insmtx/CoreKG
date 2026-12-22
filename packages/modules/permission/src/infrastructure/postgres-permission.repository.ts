@@ -146,15 +146,81 @@ export class PostgresPermissionRepository implements PermissionRepository {
     });
   }
 
+  async listSubjectDepartments(
+    orgId: Id,
+    subjectType: string,
+    subjectId: Id,
+  ): Promise<Id[]> {
+    const userId =
+      subjectType === "user"
+        ? subjectId
+        : subjectType === "api_key"
+          ? await this.apiKeyCreator(orgId, subjectId)
+          : undefined;
+    if (userId === undefined) {
+      return [];
+    }
+    const result = await sql<{ id: string }>`
+      with recursive dept_tree as (
+        select d.id, d.parent_id
+        from employees e
+        join employee_departments ed on ed.employee_id = e.id
+        join departments d on d.id = ed.department_id
+        where e.org_id = ${orgId}
+          and e.user_id = ${userId}
+          and e.status = 'active'
+          and d.status = 'active'
+        union
+        select parent.id, parent.parent_id
+        from departments parent
+        join dept_tree child on parent.id = child.parent_id
+        where parent.status = 'active'
+      )
+      select distinct id from dept_tree order by id
+    `.execute(this.db);
+    return result.rows.map((row) => Number(row.id));
+  }
+
+  private async apiKeyCreator(orgId: Id, keyId: Id): Promise<Id | undefined> {
+    const result = await sql<{ created_by: string | null }>`
+      select created_by from api_keys where id = ${keyId} and org_id = ${orgId}
+    `.execute(this.db);
+    const createdBy = result.rows[0]?.created_by;
+    return createdBy === null || createdBy === undefined ? undefined : Number(createdBy);
+  }
+
+  /** Subject itself plus inherited department chain and company/org subject. */
+  private async expandedSubjects(
+    orgId: Id,
+    subjectType: string,
+    subjectId: Id,
+  ): Promise<Array<{ type: string; id: Id }>> {
+    const departments = await this.listSubjectDepartments(orgId, subjectType, subjectId);
+    const subjects: Array<{ type: string; id: Id }> = [{ type: subjectType, id: subjectId }];
+    for (const departmentId of departments) {
+      subjects.push({ type: "department", id: departmentId });
+    }
+    subjects.push({ type: "company", id: orgId });
+    return subjects;
+  }
+
   async findAcl(query: AclQuery): Promise<AclRow[]> {
+    const subjects = await this.expandedSubjects(
+      query.orgId,
+      query.subjectType,
+      query.subjectId,
+    );
+    const pairs = sql.join(
+      subjects.map((subject) => sql`(${subject.type}, ${subject.id}::bigint)`),
+      sql`, `,
+    );
     const result = await sql<{ id: string; effect: string }>`
       select id, effect from resource_acl
       where org_id = ${query.orgId}
         and namespace_id = ${query.namespaceId}
         and resource_type = ${query.resourceType}
         and resource_id = ${query.resourceId}
-        and subject_type = ${query.subjectType}
-        and subject_id = ${query.subjectId}
+        and (subject_type, subject_id) in (${pairs})
         and action = ${query.action}
         and (expires_at is null or expires_at > now())
       order by effect desc
@@ -173,13 +239,17 @@ export class PostgresPermissionRepository implements PermissionRepository {
     action: AclAction,
     resourceType: ResourceType,
   ): Promise<Id | undefined> {
+    const subjects = await this.expandedSubjects(orgId, subjectType, subjectId);
+    const pairs = sql.join(
+      subjects.map((subject) => sql`(${subject.type}, ${subject.id}::bigint)`),
+      sql`, `,
+    );
     const result = await sql<{ role_id: string }>`
       select rp.role_id
       from role_bindings rb
       join role_permissions rp on rp.role_id = rb.role_id
       where rb.org_id = ${orgId}
-        and rb.subject_type = ${subjectType}
-        and rb.subject_id = ${subjectId}
+        and (rb.subject_type, rb.subject_id) in (${pairs})
         and rb.namespace_id in (0, ${namespaceId})
         and (rp.action = ${action} or rp.action = '*')
         and rp.resource_type in ('*', ${resourceType})
@@ -216,29 +286,31 @@ export class PostgresPermissionRepository implements PermissionRepository {
     subjectId: Id,
     action: AclAction,
   ): Promise<Id[]> {
+    const subjects = await this.expandedSubjects(orgId, subjectType, subjectId);
+    const pairs = sql.join(
+      subjects.map((subject) => sql`(${subject.type}, ${subject.id}::bigint)`),
+      sql`, `,
+    );
     const result = await sql<{ namespace_id: string }>`
       select id as namespace_id from namespaces
       where org_id = ${orgId} and status = 'active'
         and exists (
           select 1 from role_bindings rb
           where rb.org_id = ${orgId}
-            and rb.subject_type = ${subjectType}
-            and rb.subject_id = ${subjectId}
+            and (rb.subject_type, rb.subject_id) in (${pairs})
             and rb.namespace_id = 0
         )
       union
       select rb.namespace_id from role_bindings rb
       where rb.org_id = ${orgId}
-        and rb.subject_type = ${subjectType}
-        and rb.subject_id = ${subjectId}
+        and (rb.subject_type, rb.subject_id) in (${pairs})
         and rb.namespace_id > 0
       union
       select g.dst_namespace_id as namespace_id from namespace_grants g
       join role_bindings rb
         on rb.namespace_id = g.src_namespace_id
       where rb.org_id = ${orgId}
-        and rb.subject_type = ${subjectType}
-        and rb.subject_id = ${subjectId}
+        and (rb.subject_type, rb.subject_id) in (${pairs})
         and g.action = ${action}
       union
       select id as namespace_id from namespaces
@@ -254,11 +326,19 @@ export class PostgresPermissionRepository implements PermissionRepository {
     if (query.namespaceIds.length === 0) {
       return { allow: [], deny: [] };
     }
+    const subjects = await this.expandedSubjects(
+      query.orgId,
+      query.subjectType,
+      query.subjectId,
+    );
+    const pairs = sql.join(
+      subjects.map((subject) => sql`(${subject.type}, ${subject.id}::bigint)`),
+      sql`, `,
+    );
     const result = await sql<{ resource_id: string; effect: string }>`
       select resource_id, effect from resource_acl
       where org_id = ${query.orgId}
-        and subject_type = ${query.subjectType}
-        and subject_id = ${query.subjectId}
+        and (subject_type, subject_id) in (${pairs})
         and resource_type = ${query.resourceType}
         and action = ${query.action}
         and namespace_id = any(${query.namespaceIds}::bigint[])

@@ -86,6 +86,8 @@ export class ElasticsearchPassageSearch implements ElasticsearchKeywordPort {
                 should: [
                   { term: { visibility: "space" } },
                   { terms: { acl_read: filter.subjectIds } },
+                  { terms: { acl_dept_read: filter.departmentIds ?? [] } },
+                  { term: { acl_org: true } },
                   { term: { acl_truncated: true } },
                 ],
                 minimum_should_match: 1,

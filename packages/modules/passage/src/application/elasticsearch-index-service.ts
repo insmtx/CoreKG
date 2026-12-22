@@ -36,6 +36,8 @@ interface ChunkRow {
   content_type: string;
   visibility: string;
   acl_read: string[] | number[];
+  acl_dept_read: string[] | number[];
+  acl_org: boolean;
   acl_truncated: boolean;
   chunk_status: string;
   passage_status: string;
@@ -87,8 +89,8 @@ function documentOf(row: ChunkRow, updatedAt: string) {
     status: "active",
     visibility: row.visibility,
     acl_read: numberArray(row.acl_read),
-    acl_dept_read: [],
-    acl_org: false,
+    acl_dept_read: numberArray(row.acl_dept_read),
+    acl_org: row.acl_org === true,
     acl_truncated: row.acl_truncated,
     document_status: row.document_status,
     version_status: row.version_status,
@@ -162,7 +164,7 @@ export class ElasticsearchIndexService {
         ns.public_id as namespace_public_id, d.title as document_title,
         c.content, p.content as passage_content, p.heading_path,
         p.page_start, p.page_end, p.block_refs, p.content_type,
-        c.visibility, c.acl_read, c.acl_truncated,
+        c.visibility, c.acl_read, c.acl_dept_read, c.acl_org, c.acl_truncated,
         c.status as chunk_status, p.status as passage_status,
         v.status as version_status, d.status as document_status,
         c.chunker_version, c.profile_id as embedding_profile_id,

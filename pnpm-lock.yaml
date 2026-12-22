@@ -229,6 +229,9 @@ importers:
       '@corekg/passage':
         specifier: workspace:*
         version: link:../../../packages/modules/passage
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../../../packages/modules/permission
       '@corekg/pipeline':
         specifier: workspace:*
         version: link:../../../packages/modules/pipeline

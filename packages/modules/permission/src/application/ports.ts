@@ -68,6 +68,12 @@ export interface PermissionRepository {
     subjectId: Id,
     action: AclAction,
   ): Promise<Id[]>;
+  /** Department chain (self + ancestors) owned by the subject's employee, for ACL inheritance. */
+  listSubjectDepartments(
+    orgId: Id,
+    subjectType: string,
+    subjectId: Id,
+  ): Promise<Id[]>;
   listAclResourceIds(query: VisibleResourceQuery): Promise<{ allow: Id[]; deny: Id[] }>;
   listSpaceUserRoles(
     orgId: Id,

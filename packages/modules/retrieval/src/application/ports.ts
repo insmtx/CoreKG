@@ -62,6 +62,8 @@ export interface RetrievalAclPort {
     allowedNamespaceIds: number[];
     skippedNamespaceIds: number[];
     deniedDocumentIds: number[];
+    departmentIds?: number[];
+    companyId?: number;
   }>;
   canReadDocuments(input: {
     subject: { orgId: number; type: "user" | "api_key"; id: number };

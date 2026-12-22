@@ -72,6 +72,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
 
   async keyword(filter: PassageSearchFilter): Promise<PassageHit[]> {
     const namespaceIds = filter.namespaceIds ?? [];
+    const departmentIds = filter.departmentIds ?? [];
     if (namespaceIds.length === 0) {
       return [];
     }
@@ -124,6 +125,8 @@ export class PostgresPassageSearch implements PassageSearchPort {
             c.acl_truncated
             or c.visibility = 'space'
             or c.acl_read && ${filter.subjectIds}::bigint[]
+            or c.acl_dept_read && ${departmentIds}::bigint[]
+            or c.acl_org
           )
           and (
             c.content_tsv @@ plainto_tsquery('simple', ${filter.query})
@@ -139,6 +142,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
 
   async vector(filter: PassageSearchFilter, embedding: number[]): Promise<PassageHit[]> {
     const namespaceIds = filter.namespaceIds ?? [];
+    const departmentIds = filter.departmentIds ?? [];
     if (namespaceIds.length === 0 || filter.profileId === null) {
       return [];
     }
@@ -183,6 +187,8 @@ export class PostgresPassageSearch implements PassageSearchPort {
               c.acl_truncated
               or c.visibility = 'space'
               or c.acl_read && ${filter.subjectIds}::bigint[]
+              or c.acl_dept_read && ${departmentIds}::bigint[]
+              or c.acl_org
             )
             and (
               ${maxDistance}::double precision is null

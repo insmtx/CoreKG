@@ -5,6 +5,8 @@ export interface PassageSearchFilter {
   deniedDocumentIds: number[];
   /** Subject ids used against `chunks.acl_read`. */
   subjectIds: number[];
+  /** Department ids (self + ancestors) used against `chunks.acl_dept_read`. */
+  departmentIds?: number[];
   query: string;
   limit: number;
   /** Minimum cosine similarity for vector candidates; null/0 disables filtering. */

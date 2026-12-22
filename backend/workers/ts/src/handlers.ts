@@ -13,6 +13,7 @@ import {
 import { createNamespacePluginGate } from "@corekg/plugin";
 import { createDocumentIngest, documentManifests } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
+import { createChunkAclResolver } from "@corekg/permission";
 import {
   createExtractionEnqueuer,
   createExtractionRunner,
@@ -184,6 +185,7 @@ export function createWorkerComponents(
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
     gate,
+    chunkAcl: createChunkAclResolver(db),
     env,
   });
   const elasticsearchConfig = resolveElasticsearchConfig(env);

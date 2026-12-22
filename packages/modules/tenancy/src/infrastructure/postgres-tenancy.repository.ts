@@ -195,10 +195,22 @@ export class PostgresTenancyRepository implements TenancyRepository {
   }): Promise<Namespace> {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<NamespaceRow>`
-        insert into namespaces (public_id, org_id, name, description, created_by)
+        insert into namespaces (public_id, org_id, name, description, created_by, dept_id)
         values (
           ${publicId}, ${input.orgId}, ${input.name}, ${input.description ?? ""},
-          ${input.createdBy ?? 0}
+          ${input.createdBy ?? 0},
+          (
+            select d.id
+            from employees e
+            join employee_departments ed on ed.employee_id = e.id
+            join departments d on d.id = ed.department_id
+            where e.org_id = ${input.orgId}
+              and e.user_id = ${input.createdBy ?? 0}
+              and e.status = 'active'
+              and d.status = 'active'
+            order by ed.is_primary desc, d.id
+            limit 1
+          )
         )
         on conflict (public_id) do nothing
         returning id, public_id, org_id, name, description, status, created_at

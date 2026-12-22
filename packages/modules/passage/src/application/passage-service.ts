@@ -15,12 +15,14 @@ import {
   MAX_EMBED_BATCH_SIZE,
   type PassageDraft,
 } from "../domain/passage.js";
-import type {
-  BuildResult,
-  PassageServiceDeps,
-  PassageVersionContext,
-  StoredChunk,
-  Trx,
+import {
+  DEFAULT_CHUNK_ACL,
+  type BuildResult,
+  type ChunkAcl,
+  type PassageServiceDeps,
+  type PassageVersionContext,
+  type StoredChunk,
+  type Trx,
 } from "./ports.js";
 
 const NOT_FOUND = (): AppError => new AppError("version_not_found", 404, "version_not_found");
@@ -100,6 +102,7 @@ export class PassageService {
       const useVectors =
         profile !== undefined && (await this.deps.repository.vectorsAvailable());
       const profileId = useVectors ? (profile?.id ?? null) : null;
+      const chunkAcl = await this.resolveChunkAcl(version);
       const saved = await withTransaction(this.deps.db, (trx) =>
         this.deps.repository.saveVersion(trx, {
           version,
@@ -107,6 +110,7 @@ export class PassageService {
           chunkerVersion,
           profileId,
           chunkStatus: useVectors ? "pending" : "lexical",
+          chunkAcl,
         }),
       );
 
@@ -331,6 +335,29 @@ export class PassageService {
       await this.deps.repository.setChunkStatuses(trx, failedIds, "failed");
     });
     return { embeddedCount: embeddedIds.length, failedCount: failedIds.length };
+  }
+
+  private async resolveChunkAcl(version: PassageVersionContext): Promise<ChunkAcl> {
+    if (this.deps.chunkAcl === undefined) {
+      return { ...DEFAULT_CHUNK_ACL, aclRead: [], aclDeptRead: [] };
+    }
+    try {
+      return await this.deps.chunkAcl.resolve({
+        orgId: version.orgId,
+        namespaceId: version.namespaceId,
+        documentId: version.documentId,
+      });
+    } catch {
+      // Fail closed when ACL resolution fails: mark truncated so retrieval
+      // falls back to per-document checks instead of widening access.
+      return {
+        visibility: "space",
+        aclRead: [],
+        aclDeptRead: [],
+        aclOrg: false,
+        aclTruncated: true,
+      };
+    }
   }
 
   private async loadIr(version: PassageVersionContext) {
