@@ -911,6 +911,7 @@
           "uploaded": "文档已上传",
           "uploadedMany": "已上传 {{count}} 份文档",
           "uploadFailed": "上传失败：{{reason}}",
+          "uploadProgress": "正在上传 {{done}} / {{total}}，请保持页面打开",
           "partialUploadFailed": "已上传 {{success}} 份，{{failed}} 份失败：{{reason}}",
           "dropHint": "拖拽文件到此处，或点击选择文件",
           "dropHintSecondary": "支持一次选择多个文件，也可选择整个文件夹",

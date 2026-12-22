@@ -889,6 +889,7 @@
           "uploaded": "Document uploaded",
           "uploadedMany": "{{count}} documents uploaded",
           "uploadFailed": "Upload failed: {{reason}}",
+          "uploadProgress": "Uploading {{done}} / {{total}}; please keep this page open",
           "partialUploadFailed": "{{success}} uploaded, {{failed}} failed: {{reason}}",
           "dropHint": "Drag files here, or click to choose files",
           "dropHintSecondary": "Select multiple files at once, or choose a whole folder",

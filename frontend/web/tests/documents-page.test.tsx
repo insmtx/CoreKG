@@ -516,6 +516,53 @@ describe('DocumentsPage', () => {
     expect((folderForm.get('file') as File).name).toBe('c.pdf')
   })
 
+  it('selects folder files when File.lastModifiedDate is a read-only accessor', async () => {
+    const calls = stubFetch([
+      pluginRoute,
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/documents',
+        body: {
+          document: doc({ id: 'doc_new' }),
+          version: version({ id: '9', version_no: 9 }),
+          parse_status: 'uploaded',
+        },
+      },
+      listRoute([doc()]),
+    ])
+    const container = await render()
+    await click(buttonByText(container, '上传文档')!)
+    const modal = () => document.body.querySelector('.ant-modal-content')!
+    const folderInput = modal().querySelector<HTMLInputElement>(
+      'input[aria-label="选择文件夹"]',
+    )!
+    const nested = new File(['c'], 'c.pdf', { type: 'application/pdf' })
+    Object.defineProperty(nested, 'webkitRelativePath', { value: '资料/子目录/c.pdf' })
+    const proto = File.prototype as unknown as Record<string, unknown>
+    const previous = Object.getOwnPropertyDescriptor(proto, 'lastModifiedDate')
+    Object.defineProperty(proto, 'lastModifiedDate', {
+      configurable: true,
+      get() {
+        return new Date()
+      },
+    })
+    try {
+      await selectFiles(folderInput, [nested])
+      expect(modal().textContent).toContain('资料/子目录/c.pdf')
+      await click(buttonByText(modal(), '上传')!)
+      const form = calls
+        .filter((call) => call.url === '/v3/documents' && call.init.method === 'POST')
+        .at(-1)?.init.body as FormData
+      expect((form.get('file') as File).name).toBe('c.pdf')
+    } finally {
+      if (previous === undefined) {
+        delete proto.lastModifiedDate
+      } else {
+        Object.defineProperty(proto, 'lastModifiedDate', previous)
+      }
+    }
+  })
+
   it('opens ?doc= drawer with versions, preview, switch current and saves tags', async () => {
     const openSpy = vi.fn()
     vi.stubGlobal('open', openSpy)

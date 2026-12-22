@@ -88,6 +88,9 @@ export function DocumentsPage(): ReactNode {
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  )
   const folderInputRef = useRef<HTMLInputElement>(null)
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const dragState = useRef<{
@@ -217,6 +220,7 @@ export function DocumentsPage(): ReactNode {
     setUploadFiles([])
     setUploadTitle('')
     setUploadError(null)
+    setUploadProgress(null)
     setDragOffset({ x: 0, y: 0 })
     setUploadOpen(true)
   }
@@ -236,6 +240,7 @@ export function DocumentsPage(): ReactNode {
       setUploadFiles([])
       setUploadTitle('')
       setUploadError(null)
+      setUploadProgress(null)
       setDragOffset({ x: 0, y: 0 })
       setUploadOpen(true)
     }
@@ -271,14 +276,16 @@ export function DocumentsPage(): ReactNode {
     const added: UploadFile[] = Array.from(fileList).map((file) => {
       folderUidSeed += 1
       const uid = `folder-${folderUidSeed}`
+      // File.lastModifiedDate is a read-only accessor in real browsers (Chrome/Edge
+      // throw on assignment), so only attach the non-standard antd uid property.
+      const originFileObj = Object.assign(file, { uid }) as NonNullable<
+        UploadFile['originFileObj']
+      >
       return {
         uid,
         name: file.webkitRelativePath || file.name,
         size: file.size,
-        originFileObj: Object.assign(file, {
-          uid,
-          lastModifiedDate: new Date(file.lastModified),
-        }),
+        originFileObj,
       }
     })
     setUploadFiles((prev) => [...prev, ...added])
@@ -298,19 +305,34 @@ export function DocumentsPage(): ReactNode {
       files.length === 1 && uploadTitle.trim() !== '' ? uploadTitle.trim() : undefined
     setUploading(true)
     setUploadError(null)
+    setUploadProgress({ done: 0, total: files.length })
     const failed: UploadFile[] = []
     const reasons: string[] = []
     let succeeded = 0
-    for (const item of files) {
-      try {
-        await uploadDocument(id, item.originFileObj, { title })
-        succeeded += 1
-      } catch (caught) {
-        failed.push(item)
-        reasons.push(`${item.name}：${reasonOf(caught, '')}`)
+    let completed = 0
+    let nextIndex = 0
+    const worker = async () => {
+      while (nextIndex < files.length) {
+        const index = nextIndex
+        nextIndex += 1
+        const item = files[index]
+        if (item === undefined) break
+        try {
+          await uploadDocument(id, item.originFileObj, { title })
+          succeeded += 1
+        } catch (caught) {
+          failed.push(item)
+          reasons.push(`${item.name}：${reasonOf(caught, '')}`)
+        } finally {
+          completed += 1
+          setUploadProgress({ done: completed, total: files.length })
+        }
       }
     }
+    const concurrency = Math.min(4, files.length)
+    await Promise.all(Array.from({ length: concurrency }, () => worker()))
     setUploading(false)
+    setUploadProgress(null)
     if (succeeded > 0) refreshList()
     if (failed.length === 0) {
       message.success(
@@ -648,6 +670,17 @@ export function DocumentsPage(): ReactNode {
               type="error"
               showIcon
               message={uploadError}
+              style={{ marginBottom: space.md }}
+            />
+          )}
+          {uploading && uploadProgress !== null && (
+            <Alert
+              type="info"
+              showIcon
+              message={t('v3.namespace.pages.docs.uploadProgress', {
+                done: uploadProgress.done,
+                total: uploadProgress.total,
+              })}
               style={{ marginBottom: space.md }}
             />
           )}
