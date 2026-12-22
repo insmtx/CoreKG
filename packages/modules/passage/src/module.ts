@@ -8,7 +8,7 @@ import {
   type ObjectStoragePort,
 } from "@corekg/framework";
 import type { ModelGatewayService } from "@corekg/model-gateway";
-import { PassageService } from "./application/passage-service.js";
+import { PassageService, embedBatchSizeFromEnv } from "./application/passage-service.js";
 import {
   createPassageIndexEnqueuer,
   type PassageIndexEnqueuer,
@@ -26,6 +26,7 @@ export interface PassageServiceDepsInput {
   gateway: ModelGatewayService;
   evidence: EvidenceWriter;
   gate?: NamespacePluginGate;
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface PassageServices {
@@ -46,6 +47,7 @@ export function createPassageServices(deps: PassageServiceDepsInput): PassageSer
       gateway: deps.gateway,
       evidence: deps.evidence,
       gate: deps.gate ?? allowAllPluginGate,
+      embedBatchSize: embedBatchSizeFromEnv(deps.env),
     }),
     enqueuer: createPassageIndexEnqueuer(deps.db, { jobs }),
   };
@@ -88,6 +90,7 @@ export function createPassageModule(deps: PassageModuleDeps): ModuleDefinition {
         evidence: resolve(deps.evidence, context.db),
         gate:
           deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db),
+        env: deps.env ?? process.env,
       });
       const elasticsearchConfig =
         deps.elasticsearch === undefined

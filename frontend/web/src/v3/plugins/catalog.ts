@@ -30,6 +30,7 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.parserHtml'
   | 'v3.namespace.pluginNames.passageIndex'
   | 'v3.namespace.pluginNames.chunkerV1'
+  | 'v3.namespace.pluginNames.chunkerV2'
   | 'v3.namespace.pluginNames.chunkerHeadingV1'
   | 'v3.namespace.pluginNames.chunkerWindowV1'
   | 'v3.namespace.pluginNames.passagePublish'
@@ -65,6 +66,7 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.parserHtml'
   | 'v3.namespace.pluginDescriptions.passageIndex'
   | 'v3.namespace.pluginDescriptions.chunkerV1'
+  | 'v3.namespace.pluginDescriptions.chunkerV2'
   | 'v3.namespace.pluginDescriptions.chunkerHeadingV1'
   | 'v3.namespace.pluginDescriptions.chunkerWindowV1'
   | 'v3.namespace.pluginDescriptions.passagePublish'
@@ -230,6 +232,12 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV1`,
   },
   {
+    key: 'chunker.v2',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.chunkerV2`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV2`,
+  },
+  {
     key: 'chunker.heading-v1',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.chunkerHeadingV1`,
@@ -351,6 +359,7 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'parser.html',
       'passage.index',
       'chunker.v1',
+      'chunker.v2',
       'chunker.heading-v1',
       'chunker.window-v1',
       'passage.publish',

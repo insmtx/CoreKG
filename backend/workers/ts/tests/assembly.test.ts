@@ -18,6 +18,7 @@ describe("worker pipeline assembly", () => {
     expect(components.catalog.list().map((manifest) => manifest.key).sort()).toEqual([
       "chunker.heading-v1",
       "chunker.v1",
+      "chunker.v2",
       "chunker.window-v1",
       "document.excel",
       "document.qa",

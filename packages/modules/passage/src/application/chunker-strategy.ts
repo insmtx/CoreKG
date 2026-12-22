@@ -4,12 +4,14 @@ import { z } from "zod";
 import {
   CHUNKER_VERSION,
   HEADING_CHUNKER_VERSION,
+  LEGACY_CHUNKER_VERSION,
   WINDOW_CHUNKER_VERSION,
   type ChunkerVersionId,
   type PassageDraft,
 } from "../domain/passage.js";
 import {
   buildHeadingPassages,
+  buildLegacyPassages,
   buildPassages,
   buildWindowPassages,
 } from "./chunker.js";
@@ -39,6 +41,11 @@ export interface ChunkerStrategy {
 
 /** Built-in deterministic chunkers; add a strategy here and to CHUNKER_VERSION_IDS. */
 export const chunkerStrategies: readonly ChunkerStrategy[] = [
+  {
+    id: LEGACY_CHUNKER_VERSION,
+    manifest: manifestOf(LEGACY_CHUNKER_VERSION),
+    build: buildLegacyPassages,
+  },
   { id: CHUNKER_VERSION, manifest: manifestOf(CHUNKER_VERSION), build: buildPassages },
   {
     id: HEADING_CHUNKER_VERSION,

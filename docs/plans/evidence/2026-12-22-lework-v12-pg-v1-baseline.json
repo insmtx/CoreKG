@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-22T02:59:20.779Z",
+  "generatedAt": "2026-12-22T03:23:07.472Z",
   "dataset": {
-    "version": "lework-v12-pg-exact",
-    "hash": "58ac0d3e3cca24bd5ec9b020ba4be044c57b627415749634a2b07efbf95af2e2",
+    "version": "lework-v12-pg-v1",
+    "hash": "96e4938d1441002c9871d9e7b2c7b1adfa45228b234632d19526b92e5ede3379",
     "itemCount": 50,
     "evaluatedCount": 50
   },
@@ -31,7 +31,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "iFE8CIC25OWh"
+        "b5"
       ],
       "expectedEvidence": [
         "b5"
@@ -156,8 +156,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1713.2815999999998,
-      "retrievalTookMs": 1456
+      "durationMs": 1601.5203000000001,
+      "retrievalTookMs": 1340
     },
     {
       "index": 1,
@@ -166,7 +166,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "iFE8CIC25OWh"
+        "b5"
       ],
       "expectedEvidence": [
         "b5"
@@ -291,8 +291,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1399.9767000000002,
-      "retrievalTookMs": 1205
+      "durationMs": 1439.7528,
+      "retrievalTookMs": 1201
     },
     {
       "index": 2,
@@ -301,7 +301,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "iFE8CIC25OWh"
+        "b5"
       ],
       "expectedEvidence": [
         "b5"
@@ -426,8 +426,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1326.5756999999999,
-      "retrievalTookMs": 1126
+      "durationMs": 2056.5537999999997,
+      "retrievalTookMs": 1743
     },
     {
       "index": 3,
@@ -436,7 +436,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "EvYbinBgJzFI"
+        "b9"
       ],
       "expectedEvidence": [
         "b9"
@@ -561,8 +561,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1280.3477999999996,
-      "retrievalTookMs": 1124
+      "durationMs": 1583.0361000000003,
+      "retrievalTookMs": 1362
     },
     {
       "index": 4,
@@ -571,7 +571,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "EvYbinBgJzFI"
+        "b9"
       ],
       "expectedEvidence": [
         "b9"
@@ -696,8 +696,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1272.5793000000003,
-      "retrievalTookMs": 1110
+      "durationMs": 1521.1297999999997,
+      "retrievalTookMs": 1314
     },
     {
       "index": 5,
@@ -706,7 +706,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "kSBNfuoOHFc5"
+        "b13"
       ],
       "expectedEvidence": [
         "b13"
@@ -831,8 +831,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1361.137200000001,
-      "retrievalTookMs": 1118
+      "durationMs": 1380.1952,
+      "retrievalTookMs": 1180
     },
     {
       "index": 6,
@@ -841,7 +841,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "kSBNfuoOHFc5"
+        "b13"
       ],
       "expectedEvidence": [
         "b13"
@@ -966,8 +966,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1484.5716000000011,
-      "retrievalTookMs": 1274
+      "durationMs": 1348.9800000000014,
+      "retrievalTookMs": 1147
     },
     {
       "index": 7,
@@ -976,7 +976,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "kSBNfuoOHFc5"
+        "b13"
       ],
       "expectedEvidence": [
         "b13"
@@ -1101,8 +1101,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1282.005000000001,
-      "retrievalTookMs": 1100
+      "durationMs": 1411.5465999999997,
+      "retrievalTookMs": 1216
     },
     {
       "index": 8,
@@ -1111,7 +1111,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "VFFzMAytFlgh"
+        "b16"
       ],
       "expectedEvidence": [
         "b16"
@@ -1236,8 +1236,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1308.9343000000008,
-      "retrievalTookMs": 1092
+      "durationMs": 1557.9827000000005,
+      "retrievalTookMs": 1324
     },
     {
       "index": 9,
@@ -1246,7 +1246,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "VFFzMAytFlgh"
+        "b16"
       ],
       "expectedEvidence": [
         "b16"
@@ -1371,8 +1371,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1284.1741999999995,
-      "retrievalTookMs": 1115
+      "durationMs": 1471.9923,
+      "retrievalTookMs": 1272
     },
     {
       "index": 10,
@@ -1381,7 +1381,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "F2a7DEx13L67"
+        "b20"
       ],
       "expectedEvidence": [
         "b20"
@@ -1506,8 +1506,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1268.3333000000002,
-      "retrievalTookMs": 1103
+      "durationMs": 1639.1515999999992,
+      "retrievalTookMs": 1434
     },
     {
       "index": 11,
@@ -1516,7 +1516,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "F2a7DEx13L67"
+        "b20"
       ],
       "expectedEvidence": [
         "b20"
@@ -1641,8 +1641,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1660.4664000000012,
-      "retrievalTookMs": 1434
+      "durationMs": 1576.4264000000003,
+      "retrievalTookMs": 1388
     },
     {
       "index": 12,
@@ -1651,7 +1651,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "fcyHNQNoupKT"
+        "b24"
       ],
       "expectedEvidence": [
         "b24"
@@ -1776,8 +1776,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1434.2206000000006,
-      "retrievalTookMs": 1271
+      "durationMs": 1314.5800999999992,
+      "retrievalTookMs": 1130
     },
     {
       "index": 13,
@@ -1786,7 +1786,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "fcyHNQNoupKT"
+        "b24"
       ],
       "expectedEvidence": [
         "b24"
@@ -1911,8 +1911,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1300.1462000000029,
-      "retrievalTookMs": 1113
+      "durationMs": 1268.8233,
+      "retrievalTookMs": 1069
     },
     {
       "index": 14,
@@ -1921,7 +1921,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "8HBMQ5Z0LjYh"
+        "b27"
       ],
       "expectedEvidence": [
         "b27"
@@ -2046,8 +2046,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1301.5519999999997,
-      "retrievalTookMs": 1111
+      "durationMs": 1317.5976999999984,
+      "retrievalTookMs": 1095
     },
     {
       "index": 15,
@@ -2056,7 +2056,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "8HBMQ5Z0LjYh"
+        "b27"
       ],
       "expectedEvidence": [
         "b27"
@@ -2181,8 +2181,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1550.827400000002,
-      "retrievalTookMs": 1357
+      "durationMs": 1281.186099999999,
+      "retrievalTookMs": 1110
     },
     {
       "index": 16,
@@ -2191,7 +2191,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "oyqYIYzA2sT6"
+        "b30"
       ],
       "expectedEvidence": [
         "b30"
@@ -2316,8 +2316,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1519.568800000001,
-      "retrievalTookMs": 1319
+      "durationMs": 1406.9664000000012,
+      "retrievalTookMs": 1202
     },
     {
       "index": 17,
@@ -2326,7 +2326,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "oyqYIYzA2sT6"
+        "b30"
       ],
       "expectedEvidence": [
         "b30"
@@ -2451,8 +2451,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1378.4671999999991,
-      "retrievalTookMs": 1171
+      "durationMs": 1319.5219999999972,
+      "retrievalTookMs": 1131
     },
     {
       "index": 18,
@@ -2461,7 +2461,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Wv7KMbiq1DUV"
+        "b35"
       ],
       "expectedEvidence": [
         "b35"
@@ -2586,8 +2586,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1291.258099999999,
-      "retrievalTookMs": 1117
+      "durationMs": 1390.4997000000003,
+      "retrievalTookMs": 1172
     },
     {
       "index": 19,
@@ -2596,7 +2596,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Wv7KMbiq1DUV"
+        "b35"
       ],
       "expectedEvidence": [
         "b35"
@@ -2721,8 +2721,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1418.1827999999987,
-      "retrievalTookMs": 1225
+      "durationMs": 1620.440200000001,
+      "retrievalTookMs": 1183
     },
     {
       "index": 20,
@@ -2731,7 +2731,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "SpdXS4cR4Cgw"
+        "b38"
       ],
       "expectedEvidence": [
         "b38"
@@ -2856,8 +2856,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1324.834799999997,
-      "retrievalTookMs": 1105
+      "durationMs": 1277.5627999999997,
+      "retrievalTookMs": 1097
     },
     {
       "index": 21,
@@ -2866,7 +2866,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "SpdXS4cR4Cgw"
+        "b38"
       ],
       "expectedEvidence": [
         "b38"
@@ -2991,8 +2991,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1289.5468,
-      "retrievalTookMs": 1109
+      "durationMs": 1416.5169000000024,
+      "retrievalTookMs": 1229
     },
     {
       "index": 22,
@@ -3001,7 +3001,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Pyg226ZFmTyG"
+        "b41"
       ],
       "expectedEvidence": [
         "b41"
@@ -3126,8 +3126,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1332.1221000000005,
-      "retrievalTookMs": 1144
+      "durationMs": 1446.993099999996,
+      "retrievalTookMs": 1252
     },
     {
       "index": 23,
@@ -3136,7 +3136,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Pyg226ZFmTyG"
+        "b41"
       ],
       "expectedEvidence": [
         "b41"
@@ -3261,8 +3261,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1557.007700000002,
-      "retrievalTookMs": 1350
+      "durationMs": 1394.226800000004,
+      "retrievalTookMs": 1214
     },
     {
       "index": 24,
@@ -3271,7 +3271,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Pyg226ZFmTyG"
+        "b41"
       ],
       "expectedEvidence": [
         "b41"
@@ -3396,8 +3396,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1832.7922000000035,
-      "retrievalTookMs": 1307
+      "durationMs": 1668.4199999999983,
+      "retrievalTookMs": 1437
     },
     {
       "index": 25,
@@ -3406,7 +3406,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "UjWGDuxfUWhV"
+        "b46"
       ],
       "expectedEvidence": [
         "b46"
@@ -3531,8 +3531,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 2444.099000000002,
-      "retrievalTookMs": 2247
+      "durationMs": 1384.4230000000025,
+      "retrievalTookMs": 1119
     },
     {
       "index": 26,
@@ -3541,7 +3541,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "UjWGDuxfUWhV"
+        "b46"
       ],
       "expectedEvidence": [
         "b46"
@@ -3666,8 +3666,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1507.8579000000027,
-      "retrievalTookMs": 1296
+      "durationMs": 1573.0320999999967,
+      "retrievalTookMs": 1407
     },
     {
       "index": 27,
@@ -3676,7 +3676,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "ArPHbnoVB4WP"
+        "b49"
       ],
       "expectedEvidence": [
         "b49"
@@ -3801,8 +3801,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1326.7527000000046,
-      "retrievalTookMs": 1154
+      "durationMs": 1460.4357999999993,
+      "retrievalTookMs": 1229
     },
     {
       "index": 28,
@@ -3811,7 +3811,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "ArPHbnoVB4WP"
+        "b49"
       ],
       "expectedEvidence": [
         "b49"
@@ -3936,8 +3936,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1328.8067999999985,
-      "retrievalTookMs": 1139
+      "durationMs": 1282.3565000000017,
+      "retrievalTookMs": 1066
     },
     {
       "index": 29,
@@ -3946,7 +3946,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "MUa1FeqwDqpS"
+        "b52"
       ],
       "expectedEvidence": [
         "b52"
@@ -4071,8 +4071,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1460.9159999999974,
-      "retrievalTookMs": 1248
+      "durationMs": 1304.9161999999997,
+      "retrievalTookMs": 1117
     },
     {
       "index": 30,
@@ -4081,7 +4081,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "MUa1FeqwDqpS"
+        "b52"
       ],
       "expectedEvidence": [
         "b52"
@@ -4206,8 +4206,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1339.4838000000018,
-      "retrievalTookMs": 1142
+      "durationMs": 1262.3585999999996,
+      "retrievalTookMs": 1089
     },
     {
       "index": 31,
@@ -4216,7 +4216,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "9XhfZRvP9el3"
+        "b61"
       ],
       "expectedEvidence": [
         "b61"
@@ -4341,8 +4341,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1350.2430000000022,
-      "retrievalTookMs": 1175
+      "durationMs": 1526.6385999999984,
+      "retrievalTookMs": 1326
     },
     {
       "index": 32,
@@ -4351,7 +4351,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "9XhfZRvP9el3"
+        "b61"
       ],
       "expectedEvidence": [
         "b61"
@@ -4476,8 +4476,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1735.2112000000052,
-      "retrievalTookMs": 1263
+      "durationMs": 1496.695200000002,
+      "retrievalTookMs": 1292
     },
     {
       "index": 33,
@@ -4486,7 +4486,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "4pfEcCqXFxiV"
+        "b65"
       ],
       "expectedEvidence": [
         "b65"
@@ -4611,8 +4611,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1411.606399999997,
-      "retrievalTookMs": 1199
+      "durationMs": 1417.5360999999975,
+      "retrievalTookMs": 1219
     },
     {
       "index": 34,
@@ -4621,7 +4621,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "4pfEcCqXFxiV"
+        "b65"
       ],
       "expectedEvidence": [
         "b65"
@@ -4746,8 +4746,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1546.3585999999996,
-      "retrievalTookMs": 1350
+      "durationMs": 1386.142399999997,
+      "retrievalTookMs": 1171
     },
     {
       "index": 35,
@@ -4756,7 +4756,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "jBV2HKRwpLWi"
+        "b69"
       ],
       "expectedEvidence": [
         "b69"
@@ -4881,8 +4881,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1599.2183000000005,
-      "retrievalTookMs": 1309
+      "durationMs": 1322.6546000000017,
+      "retrievalTookMs": 1127
     },
     {
       "index": 36,
@@ -4891,7 +4891,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "jBV2HKRwpLWi"
+        "b69"
       ],
       "expectedEvidence": [
         "b69"
@@ -5016,8 +5016,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1672.3196000000025,
-      "retrievalTookMs": 1400
+      "durationMs": 1422.0144,
+      "retrievalTookMs": 1222
     },
     {
       "index": 37,
@@ -5026,7 +5026,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "aHCNWl1EIv6P"
+        "b74"
       ],
       "expectedEvidence": [
         "b74"
@@ -5151,8 +5151,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1363.2140999999974,
-      "retrievalTookMs": 1136
+      "durationMs": 1399.3318,
+      "retrievalTookMs": 1170
     },
     {
       "index": 38,
@@ -5161,7 +5161,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "aHCNWl1EIv6P"
+        "b74"
       ],
       "expectedEvidence": [
         "b74"
@@ -5286,8 +5286,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1344.816899999998,
-      "retrievalTookMs": 1126
+      "durationMs": 1306.8954999999987,
+      "retrievalTookMs": 1118
     },
     {
       "index": 39,
@@ -5296,7 +5296,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "adiL6MHFvnM4"
+        "b76"
       ],
       "expectedEvidence": [
         "b76"
@@ -5421,8 +5421,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1428.4011000000028,
-      "retrievalTookMs": 1224
+      "durationMs": 1633.0985999999975,
+      "retrievalTookMs": 1419
     },
     {
       "index": 40,
@@ -5431,7 +5431,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "adiL6MHFvnM4"
+        "b76"
       ],
       "expectedEvidence": [
         "b76"
@@ -5556,8 +5556,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1806.371500000001,
-      "retrievalTookMs": 1576
+      "durationMs": 1286.4567000000025,
+      "retrievalTookMs": 1097
     },
     {
       "index": 41,
@@ -5566,7 +5566,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "B7xAPBg9ITr0"
+        "b79"
       ],
       "expectedEvidence": [
         "b79"
@@ -5691,8 +5691,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1320.565999999999,
-      "retrievalTookMs": 1135
+      "durationMs": 1454.208200000001,
+      "retrievalTookMs": 1247
     },
     {
       "index": 42,
@@ -5701,7 +5701,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "B7xAPBg9ITr0"
+        "b79"
       ],
       "expectedEvidence": [
         "b79"
@@ -5826,8 +5826,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1323.6966999999931,
-      "retrievalTookMs": 1126
+      "durationMs": 1428.0466000000015,
+      "retrievalTookMs": 1239
     },
     {
       "index": 43,
@@ -5836,7 +5836,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "c4zz4OXdBB1M"
+        "b84"
       ],
       "expectedEvidence": [
         "b84"
@@ -5961,8 +5961,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1493.099000000002,
-      "retrievalTookMs": 1311
+      "durationMs": 1339.2690999999977,
+      "retrievalTookMs": 1137
     },
     {
       "index": 44,
@@ -5971,7 +5971,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "GSmxZQHlPsVd"
+        "b87"
       ],
       "expectedEvidence": [
         "b87"
@@ -6096,8 +6096,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 2105.8366999999926,
-      "retrievalTookMs": 1915
+      "durationMs": 1391.8392999999996,
+      "retrievalTookMs": 1168
     },
     {
       "index": 45,
@@ -6106,7 +6106,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "GSmxZQHlPsVd"
+        "b87"
       ],
       "expectedEvidence": [
         "b87"
@@ -6231,8 +6231,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1498.8301999999967,
-      "retrievalTookMs": 1235
+      "durationMs": 1455.8179999999993,
+      "retrievalTookMs": 1284
     },
     {
       "index": 46,
@@ -6241,7 +6241,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "4aURcMmaZa20"
+        "b92"
       ],
       "expectedEvidence": [
         "b92"
@@ -6366,8 +6366,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1395.5976000000082,
-      "retrievalTookMs": 1211
+      "durationMs": 1439.9125000000058,
+      "retrievalTookMs": 1132
     },
     {
       "index": 47,
@@ -6376,7 +6376,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "pxFo1iWd1Omx"
+        "b98"
       ],
       "expectedEvidence": [
         "b98"
@@ -6501,8 +6501,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1361.9373999999953,
-      "retrievalTookMs": 1192
+      "durationMs": 1208.0887999999977,
+      "retrievalTookMs": 1026
     },
     {
       "index": 48,
@@ -6511,7 +6511,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "8fyhnugYaMTN"
+        "b100"
       ],
       "expectedEvidence": [
         "b100"
@@ -6636,8 +6636,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1472.5938999999926,
-      "retrievalTookMs": 1265
+      "durationMs": 1383.4046999999991,
+      "retrievalTookMs": 1175
     },
     {
       "index": 49,
@@ -6646,7 +6646,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "K274V4esdU74"
+        "b102"
       ],
       "expectedEvidence": [
         "b102"
@@ -6771,9 +6771,9 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1326.6736000000092,
-      "retrievalTookMs": 1123
+      "durationMs": 1361.8349000000017,
+      "retrievalTookMs": 1183
     }
   ],
-  "durationMs": 73143.7469
+  "durationMs": 71644.57430000001
 }

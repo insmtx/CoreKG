@@ -184,6 +184,7 @@ export function createWorkerComponents(
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
     gate,
+    env,
   });
   const elasticsearchConfig = resolveElasticsearchConfig(env);
   const elasticsearchClient = createElasticsearchClient(env);

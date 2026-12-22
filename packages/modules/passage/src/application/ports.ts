@@ -131,6 +131,8 @@ export interface PassageServiceDeps {
   evidence: EvidenceWriter;
   /** Namespace plugin gate for the selected chunker strategy; defaults to allow-all. */
   gate?: NamespacePluginGate;
+  /** Texts sent to the embedding gateway per request (default 16). */
+  embedBatchSize?: number;
   now?: () => Date;
 }
 

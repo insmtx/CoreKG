@@ -10,7 +10,9 @@ import { documentIrSchema } from "@corekg/contracts";
 import { chunkPassages, resolveChunkerStrategy } from "./chunker-strategy.js";
 import {
   CHUNKER_VERSION,
+  DEFAULT_EMBED_BATCH_SIZE,
   EMBED_DIMENSIONS,
+  MAX_EMBED_BATCH_SIZE,
   type PassageDraft,
 } from "../domain/passage.js";
 import type {
@@ -38,10 +40,12 @@ const EMPTY: BuildResult = {
 export class PassageService {
   private readonly outbox: OutboxWriter;
   private readonly now: () => Date;
+  private readonly embedBatchSize: number;
 
   constructor(private readonly deps: PassageServiceDeps) {
     this.outbox = deps.outbox;
     this.now = deps.now ?? (() => new Date());
+    this.embedBatchSize = normalizeEmbedBatchSize(deps.embedBatchSize);
   }
 
   /**
@@ -192,7 +196,10 @@ export class PassageService {
       // either the new version becomes current and old rows/vectors are gone,
       // or the switch rolls back and the old version keeps serving.
       onSwitched: async (trx, { previousVersionId }) => {
-        if (previousVersionId === null) {
+        // Rebuilding the version that is already current must not invalidate
+        // the rows that were just written; old chunker_version rows were
+        // already invalidated inside saveVersion.
+        if (previousVersionId === null || previousVersionId === version.versionId) {
           return;
         }
         await this.deps.repository.invalidateVersion(trx, previousVersionId);
@@ -234,8 +241,8 @@ export class PassageService {
     });
     let embedded = 0;
     let failed = 0;
-    for (let offset = 0; offset < candidates.length; offset += 64) {
-      const batch = candidates.slice(offset, offset + 64);
+    for (let offset = 0; offset < candidates.length; offset += this.embedBatchSize) {
+      const batch = candidates.slice(offset, offset + this.embedBatchSize);
       const result = await this.deps.gateway.embed({
         orgId: input.orgId,
         profileId: input.profileId,
@@ -295,26 +302,29 @@ export class PassageService {
     if (chunks.length === 0) {
       return { embeddedCount: 0, failedCount: 0 };
     }
-    const result = await this.deps.gateway.embed({
-      orgId: version.orgId,
-      profileId,
-      texts: chunks.map((chunk) => chunk.content),
-    });
     const vectors: Array<{ chunkId: number; profileId: number; embedding: number[] }> = [];
     const embeddedIds: number[] = [];
     const failedIds: number[] = [];
-    result.vectors.forEach((vector, index) => {
-      const chunk = chunks[index];
-      if (chunk === undefined) {
-        return;
-      }
-      if (vector === null || vector.length !== EMBED_DIMENSIONS) {
-        failedIds.push(chunk.chunkId);
-        return;
-      }
-      vectors.push({ chunkId: chunk.chunkId, profileId, embedding: vector });
-      embeddedIds.push(chunk.chunkId);
-    });
+    for (let offset = 0; offset < chunks.length; offset += this.embedBatchSize) {
+      const batch = chunks.slice(offset, offset + this.embedBatchSize);
+      const result = await this.deps.gateway.embed({
+        orgId: version.orgId,
+        profileId,
+        texts: batch.map((chunk) => chunk.content),
+      });
+      result.vectors.forEach((vector, index) => {
+        const chunk = batch[index];
+        if (chunk === undefined) {
+          return;
+        }
+        if (vector === null || vector.length !== EMBED_DIMENSIONS) {
+          failedIds.push(chunk.chunkId);
+          return;
+        }
+        vectors.push({ chunkId: chunk.chunkId, profileId, embedding: vector });
+        embeddedIds.push(chunk.chunkId);
+      });
+    }
     await this.deps.repository.upsertVectors(vectors);
     await withTransaction(this.deps.db, async (trx) => {
       await this.deps.repository.setChunkStatuses(trx, embeddedIds, "embedded");
@@ -394,4 +404,19 @@ export class PassageService {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+export function normalizeEmbedBatchSize(value: number | undefined): number {
+  if (value === undefined || !Number.isInteger(value) || value < 1) {
+    return DEFAULT_EMBED_BATCH_SIZE;
+  }
+  return Math.min(value, MAX_EMBED_BATCH_SIZE);
+}
+
+export function embedBatchSizeFromEnv(env: NodeJS.ProcessEnv | undefined): number {
+  const raw = env?.EMBEDDING_BATCH_SIZE;
+  if (raw === undefined || raw.trim() === "") {
+    return DEFAULT_EMBED_BATCH_SIZE;
+  }
+  return normalizeEmbedBatchSize(Number(raw));
 }

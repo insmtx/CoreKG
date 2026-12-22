@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-22T02:55:22.690Z",
+  "generatedAt": "2026-12-22T03:41:35.716Z",
   "dataset": {
-    "version": "lework-v12-pg",
-    "hash": "58ac0d3e3cca24bd5ec9b020ba4be044c57b627415749634a2b07efbf95af2e2",
+    "version": "lework-v12-es-v2",
+    "hash": "96e4938d1441002c9871d9e7b2c7b1adfa45228b234632d19526b92e5ede3379",
     "itemCount": 50,
     "evaluatedCount": 50
   },
@@ -31,7 +31,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "iFE8CIC25OWh"
+        "b5"
       ],
       "expectedEvidence": [
         "b5"
@@ -40,7 +40,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9990234375,
@@ -51,10 +51,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.79638671875,
+          "score": 0.7978515625,
           "evidenceIds": [
             "rsF6rCzIYmnk",
             "b65"
@@ -62,7 +62,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.70703125,
@@ -73,10 +73,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0987548828125,
+          "score": 0.09857177734375,
           "evidenceIds": [
             "nTsmgKYH3lpJ",
             "b79"
@@ -84,10 +84,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "aHCNWl1EIv6P",
+          "passagePublicId": "ls6jRdmrTvFG",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.09222412109375,
+          "score": 0.09271240234375,
           "evidenceIds": [
             "P8ghGTJlqFGU",
             "b74"
@@ -95,10 +95,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0726318359375,
+          "score": 0.07275390625,
           "evidenceIds": [
             "NrwGUEtZAHkm",
             "b84"
@@ -106,10 +106,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "1Df5W8m3oKEw",
+          "passagePublicId": "yGBW0XE62ARO",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.04217529296875,
+          "score": 0.042236328125,
           "evidenceIds": [
             "mDWITDCtLG9K",
             "b1"
@@ -117,10 +117,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.026763916015625,
+          "score": 0.0266571044921875,
           "evidenceIds": [
             "2xSb2kvV9Oq6",
             "b76"
@@ -128,10 +128,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.016845703125,
+          "score": 0.0169219970703125,
           "evidenceIds": [
             "Ss6ac3pEr586",
             "b92"
@@ -139,10 +139,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.005687713623046875,
+          "score": 0.005706787109375,
           "evidenceIds": [
             "5tCb18t87niO",
             "b13"
@@ -156,8 +156,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1970.9468,
-      "retrievalTookMs": 1702
+      "durationMs": 1522.1525000000001,
+      "retrievalTookMs": 1276
     },
     {
       "index": 1,
@@ -166,7 +166,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "iFE8CIC25OWh"
+        "b5"
       ],
       "expectedEvidence": [
         "b5"
@@ -175,7 +175,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.98046875,
@@ -186,7 +186,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0018672943115234375,
@@ -197,7 +197,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0006985664367675781,
@@ -208,7 +208,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.000396728515625,
@@ -219,7 +219,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0003447532653808594,
@@ -230,7 +230,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00033283233642578125,
@@ -241,7 +241,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0003275871276855469,
@@ -252,7 +252,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0003199577331542969,
@@ -263,7 +263,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00031495094299316406,
@@ -274,7 +274,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00023233890533447266,
@@ -291,8 +291,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1658.6979999999999,
-      "retrievalTookMs": 1457
+      "durationMs": 1395.9452,
+      "retrievalTookMs": 1222
     },
     {
       "index": 2,
@@ -301,7 +301,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "iFE8CIC25OWh"
+        "b5"
       ],
       "expectedEvidence": [
         "b5"
@@ -310,7 +310,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99365234375,
@@ -321,7 +321,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.3330078125,
@@ -332,7 +332,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.07763671875,
@@ -343,7 +343,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.030731201171875,
@@ -354,7 +354,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0083770751953125,
@@ -365,7 +365,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00800323486328125,
@@ -376,7 +376,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.005619049072265625,
@@ -387,7 +387,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0015916824340820312,
@@ -398,7 +398,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0011882781982421875,
@@ -409,7 +409,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0011510848999023438,
@@ -426,8 +426,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1610.4252000000001,
-      "retrievalTookMs": 1435
+      "durationMs": 1316.1724,
+      "retrievalTookMs": 1135
     },
     {
       "index": 3,
@@ -436,7 +436,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "EvYbinBgJzFI"
+        "b9"
       ],
       "expectedEvidence": [
         "b9"
@@ -445,7 +445,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.3447265625,
@@ -456,7 +456,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.07781982421875,
@@ -467,7 +467,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "1Df5W8m3oKEw",
+          "passagePublicId": "yGBW0XE62ARO",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00609588623046875,
@@ -478,7 +478,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.003749847412109375,
@@ -489,7 +489,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0030879974365234375,
@@ -500,7 +500,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0026111602783203125,
@@ -511,7 +511,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0017547607421875,
@@ -522,7 +522,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0013513565063476562,
@@ -533,7 +533,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.001201629638671875,
@@ -544,7 +544,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0010814666748046875,
@@ -561,8 +561,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1546.3836000000001,
-      "retrievalTookMs": 1369
+      "durationMs": 1854.3256000000001,
+      "retrievalTookMs": 1618
     },
     {
       "index": 4,
@@ -571,7 +571,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "EvYbinBgJzFI"
+        "b9"
       ],
       "expectedEvidence": [
         "b9"
@@ -580,7 +580,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9912109375,
@@ -591,7 +591,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0007581710815429688,
@@ -602,7 +602,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0002148151397705078,
@@ -613,7 +613,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00018525123596191406,
@@ -624,7 +624,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00015473365783691406,
@@ -635,7 +635,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00006973743438720703,
@@ -646,7 +646,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0000483393669128418,
@@ -657,7 +657,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.000043332576751708984,
@@ -668,7 +668,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00003820657730102539,
@@ -679,7 +679,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00002753734588623047,
@@ -696,8 +696,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1451.1508999999996,
-      "retrievalTookMs": 1278
+      "durationMs": 1317.2897000000003,
+      "retrievalTookMs": 1108
     },
     {
       "index": 5,
@@ -706,7 +706,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "kSBNfuoOHFc5"
+        "b13"
       ],
       "expectedEvidence": [
         "b13"
@@ -715,7 +715,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.861328125,
@@ -726,10 +726,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.36181640625,
+          "score": 0.361572265625,
           "evidenceIds": [
             "NrwGUEtZAHkm",
             "b84"
@@ -737,7 +737,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.059112548828125,
@@ -748,7 +748,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.05780029296875,
@@ -759,7 +759,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.027435302734375,
@@ -770,10 +770,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.01348114013671875,
+          "score": 0.0135345458984375,
           "evidenceIds": [
             "C2LX81CWSZS1",
             "b46"
@@ -781,7 +781,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00847625732421875,
@@ -792,7 +792,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00809478759765625,
@@ -803,7 +803,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.005001068115234375,
@@ -814,10 +814,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "aHCNWl1EIv6P",
+          "passagePublicId": "ls6jRdmrTvFG",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00482940673828125,
+          "score": 0.004848480224609375,
           "evidenceIds": [
             "P8ghGTJlqFGU",
             "b74"
@@ -831,8 +831,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1405.8068000000003,
-      "retrievalTookMs": 1200
+      "durationMs": 2304.727999999999,
+      "retrievalTookMs": 2133
     },
     {
       "index": 6,
@@ -841,7 +841,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "kSBNfuoOHFc5"
+        "b13"
       ],
       "expectedEvidence": [
         "b13"
@@ -850,7 +850,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.6435546875,
@@ -861,7 +861,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0160980224609375,
@@ -872,7 +872,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01302337646484375,
@@ -883,7 +883,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00878143310546875,
@@ -894,7 +894,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0082855224609375,
@@ -905,7 +905,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00734710693359375,
@@ -916,7 +916,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.006145477294921875,
@@ -927,7 +927,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0011510848999023438,
@@ -938,7 +938,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0011157989501953125,
@@ -949,7 +949,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0009965896606445312,
@@ -966,8 +966,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1331.5231999999996,
-      "retrievalTookMs": 1134
+      "durationMs": 1594.6229999999996,
+      "retrievalTookMs": 1390
     },
     {
       "index": 7,
@@ -976,7 +976,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "kSBNfuoOHFc5"
+        "b13"
       ],
       "expectedEvidence": [
         "b13"
@@ -985,7 +985,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1317138671875,
@@ -996,7 +996,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.07366943359375,
@@ -1007,7 +1007,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0413818359375,
@@ -1018,7 +1018,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.021575927734375,
@@ -1029,7 +1029,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0165252685546875,
@@ -1040,7 +1040,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00937652587890625,
@@ -1051,7 +1051,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00919342041015625,
@@ -1062,7 +1062,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0045928955078125,
@@ -1073,7 +1073,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00260162353515625,
@@ -1084,7 +1084,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.002590179443359375,
@@ -1101,8 +1101,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1554.8557,
-      "retrievalTookMs": 1097
+      "durationMs": 1514.3184,
+      "retrievalTookMs": 1287
     },
     {
       "index": 8,
@@ -1111,7 +1111,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "VFFzMAytFlgh"
+        "b16"
       ],
       "expectedEvidence": [
         "b16"
@@ -1120,7 +1120,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.94970703125,
@@ -1131,7 +1131,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.81591796875,
@@ -1142,7 +1142,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.58349609375,
@@ -1153,7 +1153,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.475341796875,
@@ -1164,7 +1164,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.4609375,
@@ -1175,7 +1175,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.306396484375,
@@ -1186,7 +1186,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.216552734375,
@@ -1197,7 +1197,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.06927490234375,
@@ -1208,7 +1208,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01229095458984375,
@@ -1219,7 +1219,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01085662841796875,
@@ -1236,8 +1236,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1826.2762999999995,
-      "retrievalTookMs": 1621
+      "durationMs": 1792.7191999999995,
+      "retrievalTookMs": 1575
     },
     {
       "index": 9,
@@ -1246,7 +1246,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "VFFzMAytFlgh"
+        "b16"
       ],
       "expectedEvidence": [
         "b16"
@@ -1255,7 +1255,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.98095703125,
@@ -1266,7 +1266,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00930023193359375,
@@ -1277,7 +1277,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0035800933837890625,
@@ -1288,7 +1288,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.003376007080078125,
@@ -1299,7 +1299,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0022335052490234375,
@@ -1310,7 +1310,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0021152496337890625,
@@ -1321,7 +1321,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0020904541015625,
@@ -1332,7 +1332,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.001720428466796875,
@@ -1343,7 +1343,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.001506805419921875,
@@ -1354,7 +1354,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0014438629150390625,
@@ -1371,8 +1371,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1488.8364000000001,
-      "retrievalTookMs": 1275
+      "durationMs": 1411.6309,
+      "retrievalTookMs": 1229
     },
     {
       "index": 10,
@@ -1381,7 +1381,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "F2a7DEx13L67"
+        "b20"
       ],
       "expectedEvidence": [
         "b20"
@@ -1390,7 +1390,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99609375,
@@ -1401,10 +1401,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.86083984375,
+          "score": 0.861328125,
           "evidenceIds": [
             "kqt1k5fu7d1N",
             "b41"
@@ -1412,10 +1412,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.7919921875,
+          "score": 0.79150390625,
           "evidenceIds": [
             "FavXXDQ04nsH",
             "b61"
@@ -1423,10 +1423,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.264404296875,
+          "score": 0.264892578125,
           "evidenceIds": [
             "BhzdVstm1BNm",
             "b27"
@@ -1434,10 +1434,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.1669921875,
+          "score": 0.16650390625,
           "evidenceIds": [
             "396Z4FUp1Ba4",
             "b49"
@@ -1445,7 +1445,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0156707763671875,
@@ -1456,7 +1456,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.006984710693359375,
@@ -1467,7 +1467,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00646209716796875,
@@ -1478,10 +1478,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00547027587890625,
+          "score": 0.0054473876953125,
           "evidenceIds": [
             "sukkbgxxJnxC",
             "b102"
@@ -1489,10 +1489,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.005001068115234375,
+          "score": 0.0050201416015625,
           "evidenceIds": [
             "2xSb2kvV9Oq6",
             "b76"
@@ -1506,8 +1506,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1423.561600000001,
-      "retrievalTookMs": 1227
+      "durationMs": 1532.8273000000008,
+      "retrievalTookMs": 1368
     },
     {
       "index": 11,
@@ -1516,7 +1516,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "F2a7DEx13L67"
+        "b20"
       ],
       "expectedEvidence": [
         "b20"
@@ -1525,7 +1525,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.98828125,
@@ -1536,7 +1536,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.493896484375,
@@ -1547,10 +1547,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.3896484375,
+          "score": 0.389892578125,
           "evidenceIds": [
             "sukkbgxxJnxC",
             "b102"
@@ -1558,10 +1558,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.2359619140625,
+          "score": 0.2366943359375,
           "evidenceIds": [
             "0ub8QiLOtzod",
             "b69"
@@ -1569,10 +1569,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.235595703125,
+          "score": 0.2354736328125,
           "evidenceIds": [
             "FavXXDQ04nsH",
             "b61"
@@ -1580,10 +1580,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.2322998046875,
+          "score": 0.2325439453125,
           "evidenceIds": [
             "2xSb2kvV9Oq6",
             "b76"
@@ -1591,10 +1591,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.1295166015625,
+          "score": 0.12939453125,
           "evidenceIds": [
             "r1hH8504xBKH",
             "b16"
@@ -1602,10 +1602,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.1236572265625,
+          "score": 0.12335205078125,
           "evidenceIds": [
             "2IXxX3sPSvOt",
             "b35"
@@ -1613,10 +1613,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0982666015625,
+          "score": 0.09808349609375,
           "evidenceIds": [
             "kqt1k5fu7d1N",
             "b41"
@@ -1624,10 +1624,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.06744384765625,
+          "score": 0.06732177734375,
           "evidenceIds": [
             "nTsmgKYH3lpJ",
             "b79"
@@ -1641,8 +1641,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1438.1568000000007,
-      "retrievalTookMs": 1237
+      "durationMs": 1492.6440000000002,
+      "retrievalTookMs": 1264
     },
     {
       "index": 12,
@@ -1651,7 +1651,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "fcyHNQNoupKT"
+        "b24"
       ],
       "expectedEvidence": [
         "b24"
@@ -1660,7 +1660,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9853515625,
@@ -1671,7 +1671,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.66943359375,
@@ -1682,7 +1682,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.583984375,
@@ -1693,7 +1693,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.2042236328125,
@@ -1704,7 +1704,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1953125,
@@ -1715,7 +1715,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1746826171875,
@@ -1726,7 +1726,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1474609375,
@@ -1737,7 +1737,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.09893798828125,
@@ -1748,7 +1748,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.051666259765625,
@@ -1759,7 +1759,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.034088134765625,
@@ -1776,8 +1776,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1483.0534999999982,
-      "retrievalTookMs": 1309
+      "durationMs": 1271.7151000000013,
+      "retrievalTookMs": 1077
     },
     {
       "index": 13,
@@ -1786,7 +1786,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "fcyHNQNoupKT"
+        "b24"
       ],
       "expectedEvidence": [
         "b24"
@@ -1795,7 +1795,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.74267578125,
@@ -1806,7 +1806,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.53076171875,
@@ -1817,7 +1817,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0197601318359375,
@@ -1828,7 +1828,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0021152496337890625,
@@ -1839,7 +1839,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0018529891967773438,
@@ -1850,7 +1850,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0016040802001953125,
@@ -1861,7 +1861,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0009737014770507812,
@@ -1872,7 +1872,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0009622573852539062,
@@ -1883,7 +1883,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0008072853088378906,
@@ -1894,7 +1894,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0006361007690429688,
@@ -1911,8 +1911,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1611.6889999999985,
-      "retrievalTookMs": 1386
+      "durationMs": 1332.0947000000015,
+      "retrievalTookMs": 1160
     },
     {
       "index": 14,
@@ -1921,7 +1921,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "8HBMQ5Z0LjYh"
+        "b27"
       ],
       "expectedEvidence": [
         "b27"
@@ -1930,7 +1930,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9873046875,
@@ -1941,7 +1941,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.254638671875,
@@ -1952,7 +1952,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1351318359375,
@@ -1963,7 +1963,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.04052734375,
@@ -1974,7 +1974,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0165252685546875,
@@ -1985,7 +1985,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01056671142578125,
@@ -1996,7 +1996,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "oyqYIYzA2sT6",
+          "passagePublicId": "S0bUIHVeTPeK",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00997161865234375,
@@ -2007,7 +2007,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0039005279541015625,
@@ -2018,7 +2018,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.003429412841796875,
@@ -2029,7 +2029,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0027370452880859375,
@@ -2046,8 +2046,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1982.341199999999,
-      "retrievalTookMs": 1448
+      "durationMs": 1470.7528999999995,
+      "retrievalTookMs": 1260
     },
     {
       "index": 15,
@@ -2056,7 +2056,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "8HBMQ5Z0LjYh"
+        "b27"
       ],
       "expectedEvidence": [
         "b27"
@@ -2065,7 +2065,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9921875,
@@ -2076,7 +2076,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.48828125,
@@ -2087,7 +2087,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.442138671875,
@@ -2098,7 +2098,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1339111328125,
@@ -2109,7 +2109,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.07421875,
@@ -2120,7 +2120,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0092315673828125,
@@ -2131,7 +2131,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00595855712890625,
@@ -2142,7 +2142,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0045928955078125,
@@ -2153,7 +2153,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.004398345947265625,
@@ -2164,7 +2164,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.004314422607421875,
@@ -2181,8 +2181,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1370.3708000000006,
-      "retrievalTookMs": 1173
+      "durationMs": 1305.4740999999995,
+      "retrievalTookMs": 1115
     },
     {
       "index": 16,
@@ -2191,7 +2191,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "oyqYIYzA2sT6"
+        "b30"
       ],
       "expectedEvidence": [
         "b30"
@@ -2200,7 +2200,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "oyqYIYzA2sT6",
+          "passagePublicId": "S0bUIHVeTPeK",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99658203125,
@@ -2211,7 +2211,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.90869140625,
@@ -2222,7 +2222,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.583984375,
@@ -2233,7 +2233,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.398681640625,
@@ -2244,7 +2244,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.033843994140625,
@@ -2255,7 +2255,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0295867919921875,
@@ -2266,7 +2266,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01214599609375,
@@ -2277,7 +2277,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.007038116455078125,
@@ -2288,7 +2288,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.006984710693359375,
@@ -2299,7 +2299,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.006313323974609375,
@@ -2316,8 +2316,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1535.5092000000004,
-      "retrievalTookMs": 1327
+      "durationMs": 1663.4784999999974,
+      "retrievalTookMs": 1449
     },
     {
       "index": 17,
@@ -2326,7 +2326,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "oyqYIYzA2sT6"
+        "b30"
       ],
       "expectedEvidence": [
         "b30"
@@ -2335,7 +2335,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "oyqYIYzA2sT6",
+          "passagePublicId": "S0bUIHVeTPeK",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9873046875,
@@ -2346,7 +2346,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.07476806640625,
@@ -2357,10 +2357,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.07464599609375,
+          "score": 0.07421875,
           "evidenceIds": [
             "r1hH8504xBKH",
             "b16"
@@ -2368,10 +2368,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.005489349365234375,
+          "score": 0.005512237548828125,
           "evidenceIds": [
             "2IXxX3sPSvOt",
             "b35"
@@ -2379,7 +2379,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.005062103271484375,
@@ -2390,10 +2390,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00424957275390625,
+          "score": 0.00426483154296875,
           "evidenceIds": [
             "qoB2Uz1fo8vS",
             "b20"
@@ -2401,7 +2401,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.004070281982421875,
@@ -2412,7 +2412,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.003040313720703125,
@@ -2423,10 +2423,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00263214111328125,
+          "score": 0.0026416778564453125,
           "evidenceIds": [
             "e34dwc2bLXdU",
             "b100"
@@ -2434,10 +2434,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0020503997802734375,
+          "score": 0.0020427703857421875,
           "evidenceIds": [
             "rsF6rCzIYmnk",
             "b65"
@@ -2451,8 +2451,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1527.867900000001,
-      "retrievalTookMs": 1330
+      "durationMs": 1737.525999999998,
+      "retrievalTookMs": 1500
     },
     {
       "index": 18,
@@ -2461,7 +2461,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Wv7KMbiq1DUV"
+        "b35"
       ],
       "expectedEvidence": [
         "b35"
@@ -2470,7 +2470,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9990234375,
@@ -2481,7 +2481,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.97607421875,
@@ -2492,7 +2492,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.85791015625,
@@ -2503,7 +2503,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1431884765625,
@@ -2514,7 +2514,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0633544921875,
@@ -2525,7 +2525,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "oyqYIYzA2sT6",
+          "passagePublicId": "S0bUIHVeTPeK",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.046630859375,
@@ -2536,7 +2536,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.02886962890625,
@@ -2547,7 +2547,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01422882080078125,
@@ -2558,7 +2558,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00621795654296875,
@@ -2569,7 +2569,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0059356689453125,
@@ -2586,8 +2586,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1343.6945000000014,
-      "retrievalTookMs": 1153
+      "durationMs": 1544.6154000000024,
+      "retrievalTookMs": 1343
     },
     {
       "index": 19,
@@ -2596,7 +2596,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Wv7KMbiq1DUV"
+        "b35"
       ],
       "expectedEvidence": [
         "b35"
@@ -2605,7 +2605,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99365234375,
@@ -2616,7 +2616,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.323486328125,
@@ -2627,7 +2627,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.2237548828125,
@@ -2638,7 +2638,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00803375244140625,
@@ -2649,7 +2649,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.003692626953125,
@@ -2660,7 +2660,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.001495361328125,
@@ -2671,7 +2671,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0010480880737304688,
@@ -2682,7 +2682,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0007853507995605469,
@@ -2693,7 +2693,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "oyqYIYzA2sT6",
+          "passagePublicId": "S0bUIHVeTPeK",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0005769729614257812,
@@ -2704,7 +2704,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00046563148498535156,
@@ -2721,8 +2721,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1380.0440000000017,
-      "retrievalTookMs": 1172
+      "durationMs": 1386.3981999999996,
+      "retrievalTookMs": 1188
     },
     {
       "index": 20,
@@ -2731,7 +2731,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "SpdXS4cR4Cgw"
+        "b38"
       ],
       "expectedEvidence": [
         "b38"
@@ -2740,7 +2740,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9970703125,
@@ -2751,10 +2751,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.478515625,
+          "score": 0.478271484375,
           "evidenceIds": [
             "FavXXDQ04nsH",
             "b61"
@@ -2762,10 +2762,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.34033203125,
+          "score": 0.33984375,
           "evidenceIds": [
             "e34dwc2bLXdU",
             "b100"
@@ -2773,7 +2773,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.2333984375,
@@ -2784,7 +2784,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01036834716796875,
@@ -2795,10 +2795,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.006168365478515625,
+          "score": 0.006145477294921875,
           "evidenceIds": [
             "qIHONpAHujXT",
             "b24"
@@ -2806,10 +2806,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00547027587890625,
+          "score": 0.005489349365234375,
           "evidenceIds": [
             "qoB2Uz1fo8vS",
             "b20"
@@ -2817,7 +2817,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.005161285400390625,
@@ -2828,7 +2828,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.001934051513671875,
@@ -2839,10 +2839,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0016422271728515625,
+          "score": 0.0016489028930664062,
           "evidenceIds": [
             "xzSxhZSBNkRh",
             "b87"
@@ -2856,8 +2856,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1382.591999999997,
-      "retrievalTookMs": 1203
+      "durationMs": 1321.9006000000008,
+      "retrievalTookMs": 1086
     },
     {
       "index": 21,
@@ -2866,7 +2866,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "SpdXS4cR4Cgw"
+        "b38"
       ],
       "expectedEvidence": [
         "b38"
@@ -2875,7 +2875,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.97998046875,
@@ -2886,10 +2886,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.82421875,
+          "score": 0.82373046875,
           "evidenceIds": [
             "e34dwc2bLXdU",
             "b100"
@@ -2897,10 +2897,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.474365234375,
+          "score": 0.474853515625,
           "evidenceIds": [
             "FavXXDQ04nsH",
             "b61"
@@ -2908,10 +2908,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.063232421875,
+          "score": 0.0633544921875,
           "evidenceIds": [
             "396Z4FUp1Ba4",
             "b49"
@@ -2919,7 +2919,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.041839599609375,
@@ -2930,7 +2930,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.008880615234375,
@@ -2941,10 +2941,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00426483154296875,
+          "score": 0.00424957275390625,
           "evidenceIds": [
             "sukkbgxxJnxC",
             "b102"
@@ -2952,7 +2952,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.004199981689453125,
@@ -2963,10 +2963,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0018749237060546875,
+          "score": 0.0018672943115234375,
           "evidenceIds": [
             "xzSxhZSBNkRh",
             "b87"
@@ -2974,10 +2974,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.001155853271484375,
+          "score": 0.0011510848999023438,
           "evidenceIds": [
             "NrwGUEtZAHkm",
             "b84"
@@ -2991,8 +2991,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1279.2216999999982,
-      "retrievalTookMs": 1102
+      "durationMs": 1385.3882000000012,
+      "retrievalTookMs": 1218
     },
     {
       "index": 22,
@@ -3001,7 +3001,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Pyg226ZFmTyG"
+        "b41"
       ],
       "expectedEvidence": [
         "b41"
@@ -3010,7 +3010,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99560546875,
@@ -3021,7 +3021,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.3876953125,
@@ -3032,7 +3032,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.37646484375,
@@ -3043,7 +3043,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.192138671875,
@@ -3054,7 +3054,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.11553955078125,
@@ -3065,7 +3065,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.11553955078125,
@@ -3076,7 +3076,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.11376953125,
@@ -3087,7 +3087,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.09619140625,
@@ -3098,7 +3098,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.06304931640625,
@@ -3109,7 +3109,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.045013427734375,
@@ -3126,8 +3126,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1610.4844000000012,
-      "retrievalTookMs": 1433
+      "durationMs": 1336.8966,
+      "retrievalTookMs": 1130
     },
     {
       "index": 23,
@@ -3136,7 +3136,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Pyg226ZFmTyG"
+        "b41"
       ],
       "expectedEvidence": [
         "b41"
@@ -3145,7 +3145,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.984375,
@@ -3156,7 +3156,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1650390625,
@@ -3167,7 +3167,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.156982421875,
@@ -3178,7 +3178,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.09271240234375,
@@ -3189,7 +3189,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.078369140625,
@@ -3200,7 +3200,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.053802490234375,
@@ -3211,7 +3211,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.044769287109375,
@@ -3222,7 +3222,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0074310302734375,
@@ -3233,7 +3233,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.006771087646484375,
@@ -3244,7 +3244,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.006168365478515625,
@@ -3261,8 +3261,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1750.6112999999968,
-      "retrievalTookMs": 1550
+      "durationMs": 1344.1238999999987,
+      "retrievalTookMs": 1157
     },
     {
       "index": 24,
@@ -3271,7 +3271,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "Pyg226ZFmTyG"
+        "b41"
       ],
       "expectedEvidence": [
         "b41"
@@ -3280,7 +3280,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99267578125,
@@ -3291,7 +3291,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.5439453125,
@@ -3302,7 +3302,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.30224609375,
@@ -3313,7 +3313,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.182373046875,
@@ -3324,7 +3324,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.16455078125,
@@ -3335,7 +3335,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0489501953125,
@@ -3346,7 +3346,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.048492431640625,
@@ -3357,7 +3357,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0309600830078125,
@@ -3368,7 +3368,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0210113525390625,
@@ -3379,7 +3379,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.013275146484375,
@@ -3396,8 +3396,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1444.9225000000006,
-      "retrievalTookMs": 1270
+      "durationMs": 1859.5676999999996,
+      "retrievalTookMs": 1670
     },
     {
       "index": 25,
@@ -3406,7 +3406,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "UjWGDuxfUWhV"
+        "b46"
       ],
       "expectedEvidence": [
         "b46"
@@ -3415,7 +3415,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99951171875,
@@ -3426,10 +3426,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.246337890625,
+          "score": 0.2462158203125,
           "evidenceIds": [
             "396Z4FUp1Ba4",
             "b49"
@@ -3437,10 +3437,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.094482421875,
+          "score": 0.0948486328125,
           "evidenceIds": [
             "kqt1k5fu7d1N",
             "b41"
@@ -3448,7 +3448,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.001483917236328125,
@@ -3459,10 +3459,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0013093948364257812,
+          "score": 0.0013151168823242188,
           "evidenceIds": [
             "FavXXDQ04nsH",
             "b61"
@@ -3470,10 +3470,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0009698867797851562,
+          "score": 0.0009737014770507812,
           "evidenceIds": [
             "r1hH8504xBKH",
             "b16"
@@ -3481,10 +3481,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0009145736694335938,
+          "score": 0.0009183883666992188,
           "evidenceIds": [
             "BJfFGJuixgmz",
             "b52"
@@ -3492,7 +3492,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0006289482116699219,
@@ -3503,7 +3503,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0006046295166015625,
@@ -3514,10 +3514,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0005192756652832031,
+          "score": 0.0005173683166503906,
           "evidenceIds": [
             "xzSxhZSBNkRh",
             "b87"
@@ -3531,8 +3531,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1378.4982999999993,
-      "retrievalTookMs": 1194
+      "durationMs": 1681.7684000000008,
+      "retrievalTookMs": 1460
     },
     {
       "index": 26,
@@ -3541,7 +3541,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "UjWGDuxfUWhV"
+        "b46"
       ],
       "expectedEvidence": [
         "b46"
@@ -3550,7 +3550,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9990234375,
@@ -3561,7 +3561,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.359375,
@@ -3572,7 +3572,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.302734375,
@@ -3583,7 +3583,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0225372314453125,
@@ -3594,7 +3594,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00945281982421875,
@@ -3605,7 +3605,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.007259368896484375,
@@ -3616,7 +3616,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00714874267578125,
@@ -3627,7 +3627,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0070953369140625,
@@ -3638,7 +3638,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0020198822021484375,
@@ -3649,7 +3649,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0017547607421875,
@@ -3666,8 +3666,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1710.8891000000003,
-      "retrievalTookMs": 1509
+      "durationMs": 1655.336599999995,
+      "retrievalTookMs": 1462
     },
     {
       "index": 27,
@@ -3676,7 +3676,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "ArPHbnoVB4WP"
+        "b49"
       ],
       "expectedEvidence": [
         "b49"
@@ -3685,7 +3685,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.93701171875,
@@ -3696,7 +3696,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.916015625,
@@ -3707,7 +3707,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.6591796875,
@@ -3718,7 +3718,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.55908203125,
@@ -3729,7 +3729,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.5498046875,
@@ -3740,7 +3740,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1663818359375,
@@ -3751,7 +3751,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.135986328125,
@@ -3762,7 +3762,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.08270263671875,
@@ -3773,7 +3773,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "oyqYIYzA2sT6",
+          "passagePublicId": "S0bUIHVeTPeK",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.063232421875,
@@ -3784,7 +3784,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.051849365234375,
@@ -3801,8 +3801,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1712.8465999999971,
-      "retrievalTookMs": 1470
+      "durationMs": 1914.1593999999968,
+      "retrievalTookMs": 1675
     },
     {
       "index": 28,
@@ -3811,7 +3811,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "ArPHbnoVB4WP"
+        "b49"
       ],
       "expectedEvidence": [
         "b49"
@@ -3820,7 +3820,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.98388671875,
@@ -3831,7 +3831,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.791015625,
@@ -3842,7 +3842,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.6591796875,
@@ -3853,7 +3853,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.056976318359375,
@@ -3864,7 +3864,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.039794921875,
@@ -3875,7 +3875,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0394287109375,
@@ -3886,7 +3886,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.030914306640625,
@@ -3897,7 +3897,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01129150390625,
@@ -3908,7 +3908,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00908660888671875,
@@ -3919,7 +3919,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00669097900390625,
@@ -3936,8 +3936,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1524.3757000000041,
-      "retrievalTookMs": 1319
+      "durationMs": 1377.756699999998,
+      "retrievalTookMs": 1157
     },
     {
       "index": 29,
@@ -3946,7 +3946,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "MUa1FeqwDqpS"
+        "b52"
       ],
       "expectedEvidence": [
         "b52"
@@ -3955,7 +3955,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99853515625,
@@ -3966,7 +3966,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.64501953125,
@@ -3977,7 +3977,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.4697265625,
@@ -3988,7 +3988,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.169677734375,
@@ -3999,7 +3999,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0987548828125,
@@ -4010,7 +4010,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.07891845703125,
@@ -4021,7 +4021,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.07806396484375,
@@ -4032,7 +4032,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "aHCNWl1EIv6P",
+          "passagePublicId": "ls6jRdmrTvFG",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0701904296875,
@@ -4043,7 +4043,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0546875,
@@ -4054,7 +4054,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0526123046875,
@@ -4071,8 +4071,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1348.2309000000023,
-      "retrievalTookMs": 1112
+      "durationMs": 1483.9874999999956,
+      "retrievalTookMs": 1274
     },
     {
       "index": 30,
@@ -4081,7 +4081,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "MUa1FeqwDqpS"
+        "b52"
       ],
       "expectedEvidence": [
         "b52"
@@ -4090,7 +4090,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99755859375,
@@ -4101,7 +4101,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.2359619140625,
@@ -4112,10 +4112,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.08251953125,
+          "score": 0.0823974609375,
           "evidenceIds": [
             "NrwGUEtZAHkm",
             "b84"
@@ -4123,10 +4123,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0604248046875,
+          "score": 0.060302734375,
           "evidenceIds": [
             "2xSb2kvV9Oq6",
             "b76"
@@ -4134,10 +4134,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.053192138671875,
+          "score": 0.053314208984375,
           "evidenceIds": [
             "iz4rCnf5AdKJ",
             "b98"
@@ -4145,10 +4145,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00763702392578125,
+          "score": 0.00766754150390625,
           "evidenceIds": [
             "mns9ZxVbEOdz",
             "b38"
@@ -4156,10 +4156,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00469970703125,
+          "score": 0.004718780517578125,
           "evidenceIds": [
             "xzSxhZSBNkRh",
             "b87"
@@ -4167,10 +4167,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0020999908447265625,
+          "score": 0.00208282470703125,
           "evidenceIds": [
             "5tCb18t87niO",
             "b13"
@@ -4178,7 +4178,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0014495849609375,
@@ -4189,10 +4189,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.000820159912109375,
+          "score": 0.0008230209350585938,
           "evidenceIds": [
             "r1hH8504xBKH",
             "b16"
@@ -4206,8 +4206,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1493.8237999999983,
-      "retrievalTookMs": 1269
+      "durationMs": 1619.8882999999987,
+      "retrievalTookMs": 1422
     },
     {
       "index": 31,
@@ -4216,7 +4216,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "9XhfZRvP9el3"
+        "b61"
       ],
       "expectedEvidence": [
         "b61"
@@ -4225,7 +4225,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.982421875,
@@ -4236,7 +4236,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.8251953125,
@@ -4247,10 +4247,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.77294921875,
+          "score": 0.7724609375,
           "evidenceIds": [
             "qoB2Uz1fo8vS",
             "b20"
@@ -4258,10 +4258,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.166015625,
+          "score": 0.1658935546875,
           "evidenceIds": [
             "2xSb2kvV9Oq6",
             "b76"
@@ -4269,7 +4269,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01267242431640625,
@@ -4280,7 +4280,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00989532470703125,
@@ -4291,7 +4291,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0078125,
@@ -4302,10 +4302,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00605010986328125,
+          "score": 0.006072998046875,
           "evidenceIds": [
             "xzSxhZSBNkRh",
             "b87"
@@ -4313,7 +4313,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0059356689453125,
@@ -4324,7 +4324,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0050811767578125,
@@ -4341,8 +4341,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1552.9138999999996,
-      "retrievalTookMs": 1361
+      "durationMs": 1338.0013999999937,
+      "retrievalTookMs": 1124
     },
     {
       "index": 32,
@@ -4351,7 +4351,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "9XhfZRvP9el3"
+        "b61"
       ],
       "expectedEvidence": [
         "b61"
@@ -4360,7 +4360,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9482421875,
@@ -4371,7 +4371,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.44287109375,
@@ -4382,7 +4382,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1171875,
@@ -4393,7 +4393,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.028106689453125,
@@ -4404,7 +4404,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0070648193359375,
@@ -4415,7 +4415,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.004680633544921875,
@@ -4426,7 +4426,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0033111572265625,
@@ -4437,7 +4437,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.003147125244140625,
@@ -4448,7 +4448,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00250244140625,
@@ -4459,7 +4459,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0018243789672851562,
@@ -4476,8 +4476,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1564.2073000000019,
-      "retrievalTookMs": 1351
+      "durationMs": 1378.7462999999989,
+      "retrievalTookMs": 1193
     },
     {
       "index": 33,
@@ -4486,7 +4486,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "4pfEcCqXFxiV"
+        "b65"
       ],
       "expectedEvidence": [
         "b65"
@@ -4495,7 +4495,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99951171875,
@@ -4506,7 +4506,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.5478515625,
@@ -4517,7 +4517,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.27392578125,
@@ -4528,7 +4528,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.26123046875,
@@ -4539,7 +4539,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.04351806640625,
@@ -4550,7 +4550,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0211181640625,
@@ -4561,7 +4561,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0196380615234375,
@@ -4572,7 +4572,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.010528564453125,
@@ -4583,7 +4583,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00634002685546875,
@@ -4594,7 +4594,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0015850067138671875,
@@ -4611,8 +4611,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1636.9065000000046,
-      "retrievalTookMs": 1376
+      "durationMs": 1886.0708999999988,
+      "retrievalTookMs": 1664
     },
     {
       "index": 34,
@@ -4621,7 +4621,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "4pfEcCqXFxiV"
+        "b65"
       ],
       "expectedEvidence": [
         "b65"
@@ -4630,7 +4630,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99072265625,
@@ -4641,7 +4641,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01519012451171875,
@@ -4652,7 +4652,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0125732421875,
@@ -4663,7 +4663,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "aHCNWl1EIv6P",
+          "passagePublicId": "ls6jRdmrTvFG",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00787353515625,
@@ -4674,7 +4674,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0033893585205078125,
@@ -4685,7 +4685,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0033512115478515625,
@@ -4696,7 +4696,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "fcyHNQNoupKT",
+          "passagePublicId": "fDaktS6uBnsr",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00260162353515625,
@@ -4707,7 +4707,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0025501251220703125,
@@ -4718,7 +4718,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00243377685546875,
@@ -4729,7 +4729,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0016937255859375,
@@ -4746,8 +4746,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1483.5637999999963,
-      "retrievalTookMs": 1292
+      "durationMs": 1348.7833000000028,
+      "retrievalTookMs": 1148
     },
     {
       "index": 35,
@@ -4756,7 +4756,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "jBV2HKRwpLWi"
+        "b69"
       ],
       "expectedEvidence": [
         "b69"
@@ -4765,7 +4765,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9423828125,
@@ -4776,7 +4776,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.08990478515625,
@@ -4787,7 +4787,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.04400634765625,
@@ -4798,7 +4798,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.03839111328125,
@@ -4809,7 +4809,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.02386474609375,
@@ -4820,7 +4820,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0185089111328125,
@@ -4831,7 +4831,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01036834716796875,
@@ -4842,7 +4842,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "oyqYIYzA2sT6",
+          "passagePublicId": "S0bUIHVeTPeK",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00847625732421875,
@@ -4853,7 +4853,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.004886627197265625,
@@ -4864,7 +4864,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0022335052490234375,
@@ -4881,8 +4881,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 2113.388500000001,
-      "retrievalTookMs": 1929
+      "durationMs": 2196.224699999999,
+      "retrievalTookMs": 2015
     },
     {
       "index": 36,
@@ -4891,7 +4891,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "jBV2HKRwpLWi"
+        "b69"
       ],
       "expectedEvidence": [
         "b69"
@@ -4900,10 +4900,10 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.837890625,
+          "score": 0.83837890625,
           "evidenceIds": [
             "0ub8QiLOtzod",
             "b69"
@@ -4911,7 +4911,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.004924774169921875,
@@ -4922,10 +4922,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "oyqYIYzA2sT6",
+          "passagePublicId": "S0bUIHVeTPeK",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0016355514526367188,
+          "score": 0.0016422271728515625,
           "evidenceIds": [
             "EYzJaE00QyL5",
             "b30"
@@ -4933,7 +4933,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0013780593872070312,
@@ -4944,10 +4944,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0008134841918945312,
+          "score": 0.0008106231689453125,
           "evidenceIds": [
             "sukkbgxxJnxC",
             "b102"
@@ -4955,10 +4955,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0008039474487304688,
+          "score": 0.00080108642578125,
           "evidenceIds": [
             "r1hH8504xBKH",
             "b16"
@@ -4966,7 +4966,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0004839897155761719,
@@ -4977,7 +4977,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00048041343688964844,
@@ -4988,7 +4988,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0004582405090332031,
@@ -4999,13 +4999,13 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "ls6jRdmrTvFG",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0003597736358642578,
+          "score": 0.0004189014434814453,
           "evidenceIds": [
-            "BhzdVstm1BNm",
-            "b27"
+            "P8ghGTJlqFGU",
+            "b74"
           ]
         }
       ],
@@ -5016,8 +5016,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1861.2285000000047,
-      "retrievalTookMs": 1675
+      "durationMs": 1311.1491000000024,
+      "retrievalTookMs": 1140
     },
     {
       "index": 37,
@@ -5026,7 +5026,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "aHCNWl1EIv6P"
+        "b74"
       ],
       "expectedEvidence": [
         "b74"
@@ -5035,7 +5035,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "aHCNWl1EIv6P",
+          "passagePublicId": "ls6jRdmrTvFG",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.98681640625,
@@ -5046,10 +5046,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.075439453125,
+          "score": 0.07501220703125,
           "evidenceIds": [
             "Ss6ac3pEr586",
             "b92"
@@ -5057,10 +5057,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.041778564453125,
+          "score": 0.042022705078125,
           "evidenceIds": [
             "5tCb18t87niO",
             "b13"
@@ -5068,7 +5068,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.035888671875,
@@ -5079,7 +5079,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.03271484375,
@@ -5090,7 +5090,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00930023193359375,
@@ -5101,7 +5101,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.006744384765625,
@@ -5112,10 +5112,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00455474853515625,
+          "score": 0.004573822021484375,
           "evidenceIds": [
             "NrwGUEtZAHkm",
             "b84"
@@ -5123,7 +5123,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0011119842529296875,
@@ -5134,10 +5134,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0007266998291015625,
+          "score": 0.0007295608520507812,
           "evidenceIds": [
             "xzSxhZSBNkRh",
             "b87"
@@ -5151,8 +5151,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1440.1802000000025,
-      "retrievalTookMs": 1258
+      "durationMs": 1337.4465000000055,
+      "retrievalTookMs": 1165
     },
     {
       "index": 38,
@@ -5161,7 +5161,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "aHCNWl1EIv6P"
+        "b74"
       ],
       "expectedEvidence": [
         "b74"
@@ -5170,7 +5170,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "aHCNWl1EIv6P",
+          "passagePublicId": "ls6jRdmrTvFG",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99853515625,
@@ -5181,10 +5181,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0200958251953125,
+          "score": 0.0201416015625,
           "evidenceIds": [
             "I0Salal3dRFb",
             "b5"
@@ -5192,10 +5192,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.01029205322265625,
+          "score": 0.0102081298828125,
           "evidenceIds": [
             "5tCb18t87niO",
             "b13"
@@ -5203,7 +5203,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0083160400390625,
@@ -5214,10 +5214,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00464630126953125,
+          "score": 0.004665374755859375,
           "evidenceIds": [
             "xzSxhZSBNkRh",
             "b87"
@@ -5225,10 +5225,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0030879974365234375,
+          "score": 0.00307464599609375,
           "evidenceIds": [
             "iz4rCnf5AdKJ",
             "b98"
@@ -5236,10 +5236,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0011119842529296875,
+          "score": 0.0011157989501953125,
           "evidenceIds": [
             "BJfFGJuixgmz",
             "b52"
@@ -5247,10 +5247,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.000743865966796875,
+          "score": 0.0007410049438476562,
           "evidenceIds": [
             "e34dwc2bLXdU",
             "b100"
@@ -5258,10 +5258,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0005974769592285156,
+          "score": 0.0005931854248046875,
           "evidenceIds": [
             "sukkbgxxJnxC",
             "b102"
@@ -5269,10 +5269,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0005254745483398438,
+          "score": 0.0005235671997070312,
           "evidenceIds": [
             "rsF6rCzIYmnk",
             "b65"
@@ -5286,8 +5286,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1471.4407999999967,
-      "retrievalTookMs": 1228
+      "durationMs": 1330.0766999999978,
+      "retrievalTookMs": 1082
     },
     {
       "index": 39,
@@ -5296,7 +5296,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "adiL6MHFvnM4"
+        "b76"
       ],
       "expectedEvidence": [
         "b76"
@@ -5305,7 +5305,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9873046875,
@@ -5316,7 +5316,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.939453125,
@@ -5327,7 +5327,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.2418212890625,
@@ -5338,7 +5338,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.09857177734375,
@@ -5349,7 +5349,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.04248046875,
@@ -5360,7 +5360,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.024658203125,
@@ -5371,7 +5371,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.015899658203125,
@@ -5382,7 +5382,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01056671142578125,
@@ -5393,7 +5393,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0027256011962890625,
@@ -5404,7 +5404,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0018243789672851562,
@@ -5421,8 +5421,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 2243.2511000000013,
-      "retrievalTookMs": 1981
+      "durationMs": 1439.1212999999989,
+      "retrievalTookMs": 1230
     },
     {
       "index": 40,
@@ -5431,7 +5431,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "adiL6MHFvnM4"
+        "b76"
       ],
       "expectedEvidence": [
         "b76"
@@ -5440,7 +5440,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.94873046875,
@@ -5451,7 +5451,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.2237548828125,
@@ -5462,7 +5462,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.081787109375,
@@ -5473,7 +5473,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.050140380859375,
@@ -5484,7 +5484,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0235595703125,
@@ -5495,7 +5495,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0092315673828125,
@@ -5506,7 +5506,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00878143310546875,
@@ -5517,7 +5517,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0045928955078125,
@@ -5528,7 +5528,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "F2a7DEx13L67",
+          "passagePublicId": "5ws4oq70PGYp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0016231536865234375,
@@ -5539,7 +5539,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00030303001403808594,
@@ -5556,8 +5556,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1425.9621999999945,
-      "retrievalTookMs": 1210
+      "durationMs": 1302.897100000002,
+      "retrievalTookMs": 1125
     },
     {
       "index": 41,
@@ -5566,7 +5566,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "B7xAPBg9ITr0"
+        "b79"
       ],
       "expectedEvidence": [
         "b79"
@@ -5575,7 +5575,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.99755859375,
@@ -5586,7 +5586,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.001956939697265625,
@@ -5597,7 +5597,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0018310546875,
@@ -5608,7 +5608,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0012845993041992188,
@@ -5619,7 +5619,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0006852149963378906,
@@ -5630,7 +5630,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0006361007690429688,
@@ -5641,7 +5641,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0006046295166015625,
@@ -5652,7 +5652,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0005998611450195312,
@@ -5663,7 +5663,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00043892860412597656,
@@ -5674,7 +5674,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0003936290740966797,
@@ -5691,8 +5691,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1484.5497000000032,
-      "retrievalTookMs": 1277
+      "durationMs": 1280.9819000000061,
+      "retrievalTookMs": 1119
     },
     {
       "index": 42,
@@ -5701,7 +5701,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "B7xAPBg9ITr0"
+        "b79"
       ],
       "expectedEvidence": [
         "b79"
@@ -5710,7 +5710,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "B7xAPBg9ITr0",
+          "passagePublicId": "WtuCKT2s1Vb2",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.429443359375,
@@ -5721,7 +5721,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.011871337890625,
@@ -5732,7 +5732,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0082855224609375,
@@ -5743,7 +5743,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.005260467529296875,
@@ -5754,7 +5754,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.004215240478515625,
@@ -5765,7 +5765,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0032863616943359375,
@@ -5776,10 +5776,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0027675628662109375,
+          "score": 0.0027790069580078125,
           "evidenceIds": [
             "bL1I2aPmLp6K",
             "b9"
@@ -5787,10 +5787,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0027256011962890625,
+          "score": 0.0027141571044921875,
           "evidenceIds": [
             "sukkbgxxJnxC",
             "b102"
@@ -5798,10 +5798,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00234222412109375,
+          "score": 0.0023326873779296875,
           "evidenceIds": [
             "0ub8QiLOtzod",
             "b69"
@@ -5809,10 +5809,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0020351409912109375,
+          "score": 0.0020427703857421875,
           "evidenceIds": [
             "BJfFGJuixgmz",
             "b52"
@@ -5826,8 +5826,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1347.385300000009,
-      "retrievalTookMs": 1170
+      "durationMs": 1627.7407999999923,
+      "retrievalTookMs": 1445
     },
     {
       "index": 43,
@@ -5836,7 +5836,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "c4zz4OXdBB1M"
+        "b84"
       ],
       "expectedEvidence": [
         "b84"
@@ -5845,7 +5845,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9921875,
@@ -5856,7 +5856,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.76806640625,
@@ -5867,7 +5867,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.2132568359375,
@@ -5878,7 +5878,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1678466796875,
@@ -5889,7 +5889,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1568603515625,
@@ -5900,7 +5900,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.08404541015625,
@@ -5911,7 +5911,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.06597900390625,
@@ -5922,7 +5922,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0283355712890625,
@@ -5933,7 +5933,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.018585205078125,
@@ -5944,7 +5944,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01433563232421875,
@@ -5961,8 +5961,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1870.336500000005,
-      "retrievalTookMs": 1388
+      "durationMs": 1801.0154000000039,
+      "retrievalTookMs": 1623
     },
     {
       "index": 44,
@@ -5971,7 +5971,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "GSmxZQHlPsVd"
+        "b87"
       ],
       "expectedEvidence": [
         "b87"
@@ -5980,7 +5980,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.91357421875,
@@ -5991,7 +5991,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.50537109375,
@@ -6002,10 +6002,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.290771484375,
+          "score": 0.29052734375,
           "evidenceIds": [
             "Ss6ac3pEr586",
             "b92"
@@ -6013,7 +6013,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "aHCNWl1EIv6P",
+          "passagePublicId": "ls6jRdmrTvFG",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.1654052734375,
@@ -6024,10 +6024,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.1494140625,
+          "score": 0.1492919921875,
           "evidenceIds": [
             "5tCb18t87niO",
             "b13"
@@ -6035,7 +6035,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0162200927734375,
@@ -6046,10 +6046,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.004116058349609375,
+          "score": 0.004100799560546875,
           "evidenceIds": [
             "2xSb2kvV9Oq6",
             "b76"
@@ -6057,10 +6057,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0020999908447265625,
+          "score": 0.0020904541015625,
           "evidenceIds": [
             "NrwGUEtZAHkm",
             "b84"
@@ -6068,10 +6068,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0008072853088378906,
+          "score": 0.0008106231689453125,
           "evidenceIds": [
             "BJfFGJuixgmz",
             "b52"
@@ -6079,13 +6079,13 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0006985664367675781,
+          "score": 0.000720977783203125,
           "evidenceIds": [
-            "e34dwc2bLXdU",
-            "b100"
+            "sukkbgxxJnxC",
+            "b102"
           ]
         }
       ],
@@ -6096,8 +6096,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1305.6719000000012,
-      "retrievalTookMs": 1126
+      "durationMs": 1297.3859999999986,
+      "retrievalTookMs": 1096
     },
     {
       "index": 45,
@@ -6106,7 +6106,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "GSmxZQHlPsVd"
+        "b87"
       ],
       "expectedEvidence": [
         "b87"
@@ -6115,7 +6115,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.9521484375,
@@ -6126,10 +6126,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0037078857421875,
+          "score": 0.003692626953125,
           "evidenceIds": [
             "e34dwc2bLXdU",
             "b100"
@@ -6137,7 +6137,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0024929046630859375,
@@ -6148,10 +6148,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0011835098266601562,
+          "score": 0.001178741455078125,
           "evidenceIds": [
             "iz4rCnf5AdKJ",
             "b98"
@@ -6159,10 +6159,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0004820823669433594,
+          "score": 0.00048041343688964844,
           "evidenceIds": [
             "2IXxX3sPSvOt",
             "b35"
@@ -6170,7 +6170,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00047850608825683594,
@@ -6181,7 +6181,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0004546642303466797,
@@ -6192,10 +6192,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "Pyg226ZFmTyG",
+          "passagePublicId": "HjB4ge7w1Pwf",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0003612041473388672,
+          "score": 0.00035834312438964844,
           "evidenceIds": [
             "kqt1k5fu7d1N",
             "b41"
@@ -6203,7 +6203,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00033283233642578125,
@@ -6214,7 +6214,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0002472400665283203,
@@ -6231,8 +6231,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1559.0693000000028,
-      "retrievalTookMs": 1359
+      "durationMs": 1749.9866000000038,
+      "retrievalTookMs": 1340
     },
     {
       "index": 46,
@@ -6241,7 +6241,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "4aURcMmaZa20"
+        "b92"
       ],
       "expectedEvidence": [
         "b92"
@@ -6250,10 +6250,10 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.9638671875,
+          "score": 0.96435546875,
           "evidenceIds": [
             "Ss6ac3pEr586",
             "b92"
@@ -6261,10 +6261,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0751953125,
+          "score": 0.0753173828125,
           "evidenceIds": [
             "iz4rCnf5AdKJ",
             "b98"
@@ -6272,7 +6272,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.005344390869140625,
@@ -6283,7 +6283,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0011425018310546875,
@@ -6294,7 +6294,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0008864402770996094,
@@ -6305,10 +6305,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0007123947143554688,
+          "score": 0.0007181167602539062,
           "evidenceIds": [
             "e34dwc2bLXdU",
             "b100"
@@ -6316,10 +6316,10 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0005998611450195312,
+          "score": 0.0005974769592285156,
           "evidenceIds": [
             "NrwGUEtZAHkm",
             "b84"
@@ -6327,10 +6327,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "GSmxZQHlPsVd",
+          "passagePublicId": "fhoo1FHFMnFp",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00043392181396484375,
+          "score": 0.0004355907440185547,
           "evidenceIds": [
             "xzSxhZSBNkRh",
             "b87"
@@ -6338,7 +6338,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "iFE8CIC25OWh",
+          "passagePublicId": "6KMkBUV8LiAY",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00036263465881347656,
@@ -6349,7 +6349,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0003077983856201172,
@@ -6366,8 +6366,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1301.0967999999993,
-      "retrievalTookMs": 1123
+      "durationMs": 1561.0252000000037,
+      "retrievalTookMs": 1358
     },
     {
       "index": 47,
@@ -6376,7 +6376,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "pxFo1iWd1Omx"
+        "b98"
       ],
       "expectedEvidence": [
         "b98"
@@ -6385,7 +6385,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "pxFo1iWd1Omx",
+          "passagePublicId": "FiVeMv5tTRN1",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.96337890625,
@@ -6396,10 +6396,10 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.219970703125,
+          "score": 0.2203369140625,
           "evidenceIds": [
             "e34dwc2bLXdU",
             "b100"
@@ -6407,10 +6407,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.006168365478515625,
+          "score": 0.006191253662109375,
           "evidenceIds": [
             "0ub8QiLOtzod",
             "b69"
@@ -6418,10 +6418,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "4pfEcCqXFxiV",
+          "passagePublicId": "fzfYP1Mahbfl",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00572967529296875,
+          "score": 0.00577545166015625,
           "evidenceIds": [
             "rsF6rCzIYmnk",
             "b65"
@@ -6429,10 +6429,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0011920928955078125,
+          "score": 0.0011968612670898438,
           "evidenceIds": [
             "r1hH8504xBKH",
             "b16"
@@ -6440,10 +6440,10 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0008525848388671875,
+          "score": 0.0008559226989746094,
           "evidenceIds": [
             "bL1I2aPmLp6K",
             "b9"
@@ -6451,7 +6451,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0007734298706054688,
@@ -6462,10 +6462,10 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "adiL6MHFvnM4",
+          "passagePublicId": "J6nKhX1AbOHB",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0005316734313964844,
+          "score": 0.0005335807800292969,
           "evidenceIds": [
             "2xSb2kvV9Oq6",
             "b76"
@@ -6473,10 +6473,10 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0004582405090332031,
+          "score": 0.0004565715789794922,
           "evidenceIds": [
             "C2LX81CWSZS1",
             "b46"
@@ -6484,10 +6484,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.0003275871276855469,
+          "score": 0.00033020973205566406,
           "evidenceIds": [
             "FavXXDQ04nsH",
             "b61"
@@ -6501,8 +6501,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1671.9167000000016,
-      "retrievalTookMs": 1473
+      "durationMs": 1303.976800000004,
+      "retrievalTookMs": 1093
     },
     {
       "index": 48,
@@ -6511,7 +6511,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "8fyhnugYaMTN"
+        "b100"
       ],
       "expectedEvidence": [
         "b100"
@@ -6520,7 +6520,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.98779296875,
@@ -6531,7 +6531,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "SpdXS4cR4Cgw",
+          "passagePublicId": "KdsZipdja9jx",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.921875,
@@ -6542,10 +6542,10 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.1771240234375,
+          "score": 0.1773681640625,
           "evidenceIds": [
             "FavXXDQ04nsH",
             "b61"
@@ -6553,10 +6553,10 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "ArPHbnoVB4WP",
+          "passagePublicId": "0XXbNauUiwIJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.053497314453125,
+          "score": 0.0535888671875,
           "evidenceIds": [
             "396Z4FUp1Ba4",
             "b49"
@@ -6564,10 +6564,10 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "MUa1FeqwDqpS",
+          "passagePublicId": "eaWe4CtufkVE",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00818634033203125,
+          "score": 0.00821685791015625,
           "evidenceIds": [
             "BJfFGJuixgmz",
             "b52"
@@ -6575,7 +6575,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0034961700439453125,
@@ -6586,7 +6586,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "kSBNfuoOHFc5",
+          "passagePublicId": "VOWFxI9jHW0d",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0024051666259765625,
@@ -6597,7 +6597,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "c4zz4OXdBB1M",
+          "passagePublicId": "zP8d1U2pR91g",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0020904541015625,
@@ -6608,7 +6608,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0016489028930664062,
@@ -6619,10 +6619,10 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
-          "score": 0.00130462646484375,
+          "score": 0.0012998580932617188,
           "evidenceIds": [
             "Ss6ac3pEr586",
             "b92"
@@ -6636,8 +6636,8 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 1715.0976999999984,
-      "retrievalTookMs": 1537
+      "durationMs": 1327.9210999999923,
+      "retrievalTookMs": 1127
     },
     {
       "index": 49,
@@ -6646,7 +6646,7 @@
         "eb8i1Bqa0XPp"
       ],
       "goldIds": [
-        "K274V4esdU74"
+        "b102"
       ],
       "expectedEvidence": [
         "b102"
@@ -6655,7 +6655,7 @@
       "retrieved": [
         {
           "rank": 1,
-          "passagePublicId": "K274V4esdU74",
+          "passagePublicId": "dZKj1pguKCrT",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.896484375,
@@ -6666,7 +6666,7 @@
         },
         {
           "rank": 2,
-          "passagePublicId": "4aURcMmaZa20",
+          "passagePublicId": "aJoeTnKAon5P",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.01142120361328125,
@@ -6677,7 +6677,7 @@
         },
         {
           "rank": 3,
-          "passagePublicId": "VFFzMAytFlgh",
+          "passagePublicId": "6CFIcdxCUJFi",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.00323486328125,
@@ -6688,7 +6688,7 @@
         },
         {
           "rank": 4,
-          "passagePublicId": "jBV2HKRwpLWi",
+          "passagePublicId": "ERBZbZbTeZwR",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0032100677490234375,
@@ -6699,7 +6699,7 @@
         },
         {
           "rank": 5,
-          "passagePublicId": "EvYbinBgJzFI",
+          "passagePublicId": "kI8azhnqv5vt",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0024051666259765625,
@@ -6710,7 +6710,7 @@
         },
         {
           "rank": 6,
-          "passagePublicId": "UjWGDuxfUWhV",
+          "passagePublicId": "m1rPTo3Dqsgg",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0017824172973632812,
@@ -6721,7 +6721,7 @@
         },
         {
           "rank": 7,
-          "passagePublicId": "Wv7KMbiq1DUV",
+          "passagePublicId": "nmAuGpiprNuP",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0015611648559570312,
@@ -6732,7 +6732,7 @@
         },
         {
           "rank": 8,
-          "passagePublicId": "9XhfZRvP9el3",
+          "passagePublicId": "H4ybpjsyS26D",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0014162063598632812,
@@ -6743,7 +6743,7 @@
         },
         {
           "rank": 9,
-          "passagePublicId": "8fyhnugYaMTN",
+          "passagePublicId": "JixLCVz71TZq",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0012693405151367188,
@@ -6754,7 +6754,7 @@
         },
         {
           "rank": 10,
-          "passagePublicId": "8HBMQ5Z0LjYh",
+          "passagePublicId": "EB6fci18pJVJ",
           "documentPublicId": "RKW4OvIHfbWz",
           "documentVersionPublicId": "8qIN545w0vFp",
           "score": 0.0011968612670898438,
@@ -6771,9 +6771,9 @@
         "permissionLeakageIds": [],
         "permissionLeakageCount": 0
       },
-      "durationMs": 2245.379700000005,
-      "retrievalTookMs": 1309
+      "durationMs": 1277.3706999999995,
+      "retrievalTookMs": 1101
     }
   ],
-  "durationMs": 78876.97379999999
+  "durationMs": 75843.0881
 }

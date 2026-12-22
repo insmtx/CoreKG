@@ -137,8 +137,8 @@ describe("PassageService index/publish split", () => {
     ]);
     expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
     expect(events[0]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
-    expect(saved[0]?.chunkerVersion).toBe("v1");
-    expect(saved[0]?.passages[0]?.chunkerVersion).toBe("v1");
+    expect(saved[0]?.chunkerVersion).toBe("v2");
+    expect(saved[0]?.passages[0]?.chunkerVersion).toBe("v2");
 
     await service.buildVersion({
       versionId: version.versionId,
@@ -150,6 +150,139 @@ describe("PassageService index/publish split", () => {
     await expect(
       service.buildVersion({ versionId: version.versionId, chunkerVersion: "nope" }),
     ).rejects.toMatchObject({ code: "invalid_argument", message: "chunker_version_invalid" });
+  });
+
+  it("does not invalidate a version when it is rebuilt while already current", async () => {
+    const version: PassageVersionContext = {
+      versionId: 8,
+      documentId: 6,
+      orgId: 1,
+      namespaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "pending",
+    };
+    const invalidated: number[] = [];
+    const events: EventEnvelope[] = [];
+    const repository = {
+      findVersionContext: async () => version,
+      saveVersion: async () => ({
+        passageIds: [10],
+        chunks: [{ chunkId: 20, passageId: 10, content: "text" }],
+      }),
+      invalidateVersion: async (_trx: Trx, versionId: number) => {
+        invalidated.push(versionId);
+        return 1;
+      },
+      countPassages: async () => 1,
+    } as unknown as PassageRepository;
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {
+        get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
+        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
+      } as never,
+      repository,
+      outbox: {
+        append: async (_trx, event) => {
+          events.push(event);
+        },
+      },
+      documents: {
+        setIndexStatus: async () => {},
+        switchCurrentVersion: async (input) => {
+          await input.onSwitched?.({} as Trx, {
+            previousVersionId: version.versionId,
+          });
+          return { previousVersionId: version.versionId };
+        },
+      },
+      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
+      evidence: { writePassages: async () => {} } as EvidenceWriter,
+    });
+
+    await service.buildVersion({ versionId: version.versionId });
+    expect(invalidated).toEqual([]);
+    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
+  });
+
+  it("embeds chunks in configurable batches", async () => {
+    const version: PassageVersionContext = {
+      versionId: 6,
+      documentId: 4,
+      orgId: 1,
+      namespaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "pending",
+    };
+    const batchSizes: number[] = [];
+    const upserted: number[] = [];
+    const statusCalls: Array<{ ids: number[]; status: string }> = [];
+    const repository = {
+      findVersionContext: async () => version,
+      vectorsAvailable: async () => true,
+      saveVersion: async () => ({
+        passageIds: [10],
+        chunks: [
+          { chunkId: 1, passageId: 10, content: "one" },
+          { chunkId: 2, passageId: 10, content: "two" },
+          { chunkId: 3, passageId: 10, content: "three" },
+        ],
+      }),
+      upsertVectors: async (items: Array<{ chunkId: number }>) => {
+        upserted.push(...items.map((item) => item.chunkId));
+      },
+      setChunkStatuses: async (_trx: Trx, ids: number[], status: string) => {
+        statusCalls.push({ ids, status });
+      },
+    } as unknown as PassageRepository;
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {
+        get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
+        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
+      } as never,
+      repository,
+      outbox: { append: async () => {} },
+      documents: {
+        setIndexStatus: async () => {},
+        switchCurrentVersion: async () => ({ previousVersionId: null }),
+      },
+      gateway: {
+        primaryProfile: async () => ({ id: 7, dimensions: 1024 }),
+        embed: async (input: { texts: string[] }) => {
+          batchSizes.push(input.texts.length);
+          return {
+            vectors: input.texts.map(() => Array.from({ length: 1024 }, (_, i) => (i === 0 ? 1 : 0))),
+          };
+        },
+      } as unknown as ModelGatewayService,
+      evidence: { writePassages: async () => {} } as EvidenceWriter,
+      embedBatchSize: 2,
+    });
+
+    const result = await service.buildVersion({
+      versionId: version.versionId,
+      publish: false,
+    });
+    expect(batchSizes).toEqual([2, 1]);
+    expect(upserted).toEqual([1, 2, 3]);
+    expect(statusCalls).toEqual([
+      { ids: [1, 2, 3], status: "embedded" },
+      { ids: [], status: "failed" },
+    ]);
+    expect(result.embeddedCount).toBe(3);
   });
 
   it("gates the selected chunker plugin in the version namespace", async () => {
@@ -239,11 +372,11 @@ describe("PassageService index/publish split", () => {
       publish: false,
       chunkerVersion: "heading-v1",
     });
-    expect(saved.map((item) => item.chunkerVersion)).toEqual(["v1", "heading-v1"]);
+    expect(saved.map((item) => item.chunkerVersion)).toEqual(["v2", "heading-v1"]);
     expect(statuses).toEqual(["indexing", "indexed", "indexing", "indexed"]);
     expect(calls).toEqual([
       [2, "chunker.heading-v1"],
-      [2, "chunker.v1"],
+      [2, "chunker.v2"],
       [2, "chunker.heading-v1"],
     ]);
   });

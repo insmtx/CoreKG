@@ -64,6 +64,7 @@ const expectedKeys = [
   "parser.html",
   "passage.index",
   "chunker.v1",
+  "chunker.v2",
   "chunker.heading-v1",
   "chunker.window-v1",
   "passage.publish",
