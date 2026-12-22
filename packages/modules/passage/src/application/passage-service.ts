@@ -59,6 +59,7 @@ export class PassageService {
     actorId?: number;
     publish?: boolean;
     chunkerVersion?: string;
+    allowInactive?: boolean;
   }): Promise<BuildResult> {
     const chunkerVersion = input.chunkerVersion ?? CHUNKER_VERSION;
     const strategy = resolveChunkerStrategy(chunkerVersion);
@@ -76,7 +77,7 @@ export class PassageService {
     if (
       version.contentKind !== "text" ||
       version.parseStatus !== "parsed" ||
-      version.versionStatus !== "active"
+      (version.versionStatus !== "active" && input.allowInactive !== true)
     ) {
       return EMPTY;
     }
@@ -130,7 +131,13 @@ export class PassageService {
       });
       await this.writeEvidence(version, saved.passageIds, passages);
       if (input.publish !== false) {
-        await this.publishBuilt(version, input.actorId ?? 0, profileId, passages.length);
+        await this.publishBuilt(
+          version,
+          input.actorId ?? 0,
+          profileId,
+          passages.length,
+          input.allowInactive === true,
+        );
       }
       indexed = true;
       return {
@@ -179,11 +186,35 @@ export class PassageService {
     await this.publishBuilt(version, input.actorId ?? 0, null, passageCount);
   }
 
+  /** Rebuilds a superseded version from its stored IR, then makes it current again. */
+  async rollbackVersion(input: { versionId: number; actorId?: number }): Promise<BuildResult> {
+    const version = await this.deps.repository.findVersionContext(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    if (version.versionStatus === "invalid") {
+      throw new AppError("version_not_rollbackable", 409, "version_not_rollbackable");
+    }
+    if (version.contentKind !== "text") {
+      throw new AppError("version_not_rollbackable", 409, "version_not_rollbackable");
+    }
+    if (version.parseStatus !== "parsed") {
+      throw new AppError("version_not_indexed", 409, "version_not_indexed");
+    }
+    return this.buildVersion({
+      versionId: version.versionId,
+      actorId: input.actorId ?? 0,
+      publish: true,
+      allowInactive: true,
+    });
+  }
+
   private async publishBuilt(
     version: PassageVersionContext,
     actorId: number,
     embeddingProfileId: number | null,
     passageCount?: number,
+    allowSuperseded = false,
   ): Promise<void> {
     await this.deps.documents.switchCurrentVersion({
       orgId: version.orgId,
@@ -192,6 +223,7 @@ export class PassageService {
       documentId: version.documentId,
       versionId: version.versionId,
       embeddingProfileId,
+      ...(allowSuperseded ? { allowSuperseded: true } : {}),
       audit: {
         action: "passage.publish",
         reason: "passage.publish",

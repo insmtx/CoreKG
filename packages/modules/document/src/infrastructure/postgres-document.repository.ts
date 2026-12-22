@@ -306,6 +306,10 @@ export class PostgresDocumentRepository implements DocumentRepository {
       update documents set current_version_id = ${versionId}, updated_at = now()
       where id = ${documentId}
     `.execute(trx);
+    await sql`
+      update document_versions set status = 'active', updated_at = now()
+      where id = ${versionId} and status = 'superseded'
+    `.execute(trx);
     if (previous !== null && Number(previous) !== versionId) {
       await sql`
         update document_versions set status = 'superseded', updated_at = now()

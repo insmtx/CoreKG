@@ -47,6 +47,7 @@ export interface DocumentIndexPort {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    allowSuperseded?: boolean;
     audit?: {
       action: string;
       reason?: string;

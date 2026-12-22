@@ -68,6 +68,8 @@ export interface PassageModuleDeps {
   chunkAcl?: Resolvable<ChunkAclPort>;
   /** Optional Elasticsearch projection config; enables reconcile route when present. */
   elasticsearch?: Resolvable<Omit<ElasticsearchIndexOptions, "db"> | undefined>;
+  /** Lets the composition root keep the built services (e.g. rollback wiring). */
+  onServices?: (services: PassageServices) => void;
   /** Defaults to `INTERNAL_API_TOKEN`; without it the internal routes stay off. */
   token?: string;
   env?: NodeJS.ProcessEnv;
@@ -99,6 +101,7 @@ export function createPassageModule(deps: PassageModuleDeps): ModuleDefinition {
           : { chunkAcl: resolve(deps.chunkAcl, context.db) }),
         env: deps.env ?? process.env,
       });
+      deps.onServices?.(services);
       const elasticsearchConfig =
         deps.elasticsearch === undefined
           ? undefined

@@ -16,7 +16,7 @@ import { QaPairService } from "./application/qa-pair-service.js";
 import { TagImportService } from "./application/tag-import-service.js";
 import { TagService } from "./application/tag-service.js";
 import { UploadService } from "./application/upload-service.js";
-import type { ParseEnqueuer, PipelineStarter } from "./application/ports.js";
+import type { ParseEnqueuer, PipelineStarter, VersionRestorer } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
 import { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
@@ -61,6 +61,8 @@ export interface DocumentModuleDeps {
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
   /** Model gateway for tag smart import; unresolved calls fail with model_not_configured. */
   gateway?: ImportModelGateway | ((db: Db) => ImportModelGateway);
+  /** Rebuilds an older version before switching current back to it (rollback). */
+  versionRestorer?: VersionRestorer | ((db: Db) => VersionRestorer);
   /** Lets the backend hand the service to an adapter without a second assembly. */
   onService?: (service: DocumentService) => void;
   env?: NodeJS.ProcessEnv;
@@ -99,6 +101,9 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
           : { pipelineStarter: resolve(deps.pipelineStarter, context.db) }),
         excel: new PostgresExcelRepository(context.db),
         gate,
+        ...(deps.versionRestorer === undefined
+          ? {}
+          : { versionRestorer: resolve(deps.versionRestorer, context.db) }),
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);

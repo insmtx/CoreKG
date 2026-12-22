@@ -220,6 +220,52 @@ describe("PassageService index/publish split", () => {
     });
   });
 
+  it("rebuilds a superseded version and switches back for rollback", async () => {
+    const version: PassageVersionContext = {
+      versionId: 7,
+      documentId: 5,
+      orgId: 1,
+      namespaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "superseded",
+      indexStatus: "indexed",
+    };
+    let switchInput: { allowSuperseded?: boolean; versionId: number } | undefined;
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {
+        get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
+        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
+      } as never,
+      repository: {
+        findVersionContext: async () => version,
+        saveVersion: async () => ({
+          passageIds: [10],
+          chunks: [{ chunkId: 20, passageId: 10, content: "text" }],
+        }),
+      } as unknown as PassageRepository,
+      outbox: { append: async () => {} },
+      documents: {
+        setIndexStatus: async () => {},
+        switchCurrentVersion: async (input) => {
+          switchInput = { versionId: input.versionId, allowSuperseded: input.allowSuperseded };
+          return { previousVersionId: 8 };
+        },
+      },
+      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
+      evidence: { writePassages: async () => {} } as EvidenceWriter,
+    });
+
+    const result = await service.rollbackVersion({ versionId: version.versionId, actorId: 3 });
+    expect(result.passageCount).toBe(1);
+    expect(switchInput).toEqual({ versionId: 7, allowSuperseded: true });
+  });
+
   it("does not invalidate a version when it is rebuilt while already current", async () => {
     const version: PassageVersionContext = {
       versionId: 8,

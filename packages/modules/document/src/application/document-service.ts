@@ -387,6 +387,21 @@ export class DocumentService {
     if (version === undefined) {
       throw NOT_FOUND();
     }
+    const directlySwitchable =
+      version.indexStatus === "indexed" && version.status === "active";
+    if (!directlySwitchable && version.id !== document.currentVersionId) {
+      if (version.parseStatus !== "parsed" || version.status === "invalid") {
+        throw CONFLICT("version_not_indexed");
+      }
+      if (this.deps.versionRestorer === undefined) {
+        throw CONFLICT("version_not_indexed");
+      }
+      const previousVersionId = document.currentVersionId;
+      await this.deps.versionRestorer.restore({ versionId: version.id, actorId });
+      const refreshed =
+        (await this.deps.repository.findDocumentById(document.id)) ?? document;
+      return { document: refreshed, previousVersionId };
+    }
     const { previousVersionId } = await this.switchCurrentVersion({
       orgId,
       namespaceId,
@@ -409,6 +424,8 @@ export class DocumentService {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    /** Set during rollback: the target version is already parsed and re-indexed. */
+    allowSuperseded?: boolean;
     /** Extra audit row written in the same transaction (e.g. passage publish). */
     audit?: {
       action: string;
@@ -433,7 +450,13 @@ export class DocumentService {
     if (version === undefined || version.documentId !== document.id) {
       throw NOT_FOUND();
     }
-    if (!canSwitchCurrent(version)) {
+    const switchable =
+      canSwitchCurrent(version) ||
+      (input.allowSuperseded === true &&
+        version.status === "superseded" &&
+        version.parseStatus === "parsed" &&
+        version.indexStatus === "indexed");
+    if (!switchable) {
       throw CONFLICT("version_not_indexed");
     }
     return withTransaction(this.deps.db, async (trx) => {

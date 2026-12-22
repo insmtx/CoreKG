@@ -176,6 +176,11 @@ export interface ExcelTableRepository {
   purgeDocument(trx: Trx, documentId: number): Promise<void>;
 }
 
+/** Rebuilds an older version's index before switching current back to it. */
+export interface VersionRestorer {
+  restore(input: { versionId: number; actorId: number }): Promise<void>;
+}
+
 export interface DocumentServiceDeps {
   db: Db;
   repository: DocumentRepository;
@@ -187,6 +192,8 @@ export interface DocumentServiceDeps {
   excel?: ExcelTableRepository;
   /** Namespace plugin gate; excel uploads need `document.excel`, text needs `source.file`. */
   gate?: NamespacePluginGate;
+  /** Rebuilds a superseded version before switching current to it. */
+  versionRestorer?: VersionRestorer;
   now?: () => Date;
 }
 

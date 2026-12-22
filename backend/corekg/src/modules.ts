@@ -44,6 +44,7 @@ import {
   ElasticsearchPassageSearch,
   passageIndexManifest,
   passagePublishManifest,
+  type PassageServices,
 } from "@corekg/passage";
 import {
   createNamespacePluginGate,
@@ -192,6 +193,8 @@ function pluginRuntimeStoragePort(services: StorageModuleServices): PluginRuntim
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
+// Filled by createPassageModule; document rollback routes call it lazily.
+const passageServicesHolder: { services?: PassageServices } = {};
 // Filled by createChatModule; memory/query wiring (later tasks) reads it lazily.
 export const agentDirectoryHolder: { directory?: AgentDirectory } = {};
 // Filled by createMemoryModule; the chat turn hook reads it lazily (memory
@@ -413,6 +416,15 @@ export const modules: readonly ModuleDefinition[] = [
       }
       return services.gateway;
     },
+    versionRestorer: () => ({
+      async restore(input) {
+        const services = passageServicesHolder.services;
+        if (services === undefined) {
+          throw new AppError("internal_error", 500, "passage_service_not_ready");
+        }
+        await services.service.rollbackVersion(input);
+      },
+    }),
     onService: (service) => {
       accessServices.documents = service;
     },
@@ -445,6 +457,9 @@ export const modules: readonly ModuleDefinition[] = [
     evidence: (db) => createPassageEvidenceWriter(db),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     chunkAcl: (db) => createChunkAclResolver(db),
+    onServices: (services) => {
+      passageServicesHolder.services = services;
+    },
     ...(elasticsearchConfig === undefined || elasticsearchClient === undefined
       ? {}
       : {
