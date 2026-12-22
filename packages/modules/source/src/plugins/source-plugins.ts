@@ -21,7 +21,10 @@ function sourceManifest(type: Parameters<typeof sourcePluginKey>[0]): PluginMani
   };
 }
 
-export const sourceFileManifest: PluginManifest = sourceManifest("file");
+export const sourceFileManifest: PluginManifest = {
+  ...sourceManifest("file"),
+  ui: { entry: "docs" },
+};
 export const sourceManualManifest: PluginManifest = sourceManifest("manual");
 export const sourceWebManifest: PluginManifest = sourceManifest("web");
 export const sourceApiManifest: PluginManifest = sourceManifest("api");

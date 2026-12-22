@@ -17,6 +17,7 @@ interface HitRow {
   namespace_id: string;
   content: string;
   content_type: string;
+  heading_path: string[];
   page_start: number | null;
   page_end: number | null;
   block_refs: string[];
@@ -40,6 +41,7 @@ const hitOf = (row: HitRow): PassageHit => ({
   namespaceId: Number(row.namespace_id),
   content: row.content,
   contentType: row.content_type,
+  headingPath: row.heading_path ?? [],
   pageStart: row.page_start,
   pageEnd: row.page_end,
   blockRefs: row.block_refs,
@@ -93,6 +95,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
           c.namespace_id,
           p.content,
           p.content_type,
+          p.heading_path,
           p.page_start,
           p.page_end,
           p.block_refs,
@@ -101,7 +104,9 @@ export class PostgresPassageSearch implements PassageSearchPort {
           p.token_count,
           greatest(
             ts_rank_cd(c.content_tsv, plainto_tsquery('simple', ${filter.query})),
-            similarity(c.content, ${filter.query})
+            similarity(c.content, ${filter.query}),
+            word_similarity(${filter.query}, c.content),
+            case when c.content ilike '%' || ${filter.query} || '%' then 0.01 else 0 end
           ) as score
         from chunks c
         join passages p on p.id = c.passage_id
@@ -142,6 +147,11 @@ export class PostgresPassageSearch implements PassageSearchPort {
     // after filtering. Above 1000 the planner drops HNSW for a parallel sort.
     // shortcut: heavy ACL denial can under-fill; raise the factor with care.
     const candidates = Math.min(Math.max(filter.limit * 10, 500), 1_000);
+    const minSimilarity =
+      filter.minSimilarity !== undefined && filter.minSimilarity !== null && filter.minSimilarity > 0
+        ? filter.minSimilarity
+        : null;
+    const maxDistance = minSimilarity === null ? null : 1 - minSimilarity;
     return withTransaction(this.db, async (trx) => {
       // HNSW must drive the scan; the planner otherwise picks a full scan when
       // every row shares one embedding profile. SET LOCAL keeps it in this trx.
@@ -157,15 +167,26 @@ export class PostgresPassageSearch implements PassageSearchPort {
           select cv.chunk_id, cv.embedding <=> ${vector}::vector as distance
           from chunk_vectors cv
           join chunks c on c.id = cv.chunk_id and c.profile_id = cv.profile_id
+          join passages p on p.id = c.passage_id
+          join document_versions v on v.id = c.document_version_id
+          join documents d on d.id = c.document_id
           where cv.profile_id = ${filter.profileId}
             and c.org_id = ${filter.orgId}
             and c.namespace_id = any(${namespaceIds}::bigint[])
             and c.status = 'embedded'
+            and d.current_version_id = v.id
+            and d.status = 'active'
+            and v.status = 'active'
+            and p.status = 'active'
             and not (c.document_id = any(${filter.deniedDocumentIds}::bigint[]))
             and (
               c.acl_truncated
               or c.visibility = 'space'
               or c.acl_read && ${filter.subjectIds}::bigint[]
+            )
+            and (
+              ${maxDistance}::double precision is null
+              or cv.embedding <=> ${vector}::vector <= ${maxDistance}::double precision
             )
           order by cv.embedding <=> ${vector}::vector
           limit ${candidates}
@@ -181,6 +202,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
           c.namespace_id,
           p.content,
           p.content_type,
+          p.heading_path,
           p.page_start,
           p.page_end,
           p.block_refs,

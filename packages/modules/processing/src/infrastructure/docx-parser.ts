@@ -24,6 +24,7 @@ export function parseDocx(input: {
   if (documentXml === undefined || documentXml.trim() === "") {
     throw new ParserError("invalid_docx");
   }
+  const styleHeadings = parseStyleHeadings(zip);
 
   const blocks: IrBlockInput[] = [];
   for (const match of documentXml.matchAll(BODY_TOKEN)) {
@@ -40,7 +41,10 @@ export function parseDocx(input: {
       continue;
     }
     const style = STYLE_TOKEN.exec(token)?.[1];
-    const headingLevel = headingLevelOf(style);
+    const headingLevel =
+      outlineLevelOf(token) ??
+      (style === undefined ? undefined : styleHeadings.get(style)) ??
+      headingLevelOf(style);
     if (headingLevel !== undefined) {
       blocks.push({ type: "heading", text, level: headingLevel, location: location() });
     } else if (/<w:numPr\b/.test(token)) {
@@ -118,15 +122,47 @@ function normalizeParagraph(text: string): string {
     .trim();
 }
 
+function parseStyleHeadings(zip: ZipReader): Map<string, number> {
+  const stylesXml = zip.read("word/styles.xml")?.toString("utf8");
+  const headings = new Map<string, number>();
+  if (stylesXml === undefined) {
+    return headings;
+  }
+  for (const match of stylesXml.matchAll(/<w:style\b[\s\S]*?<\/w:style>/gi)) {
+    const block = match[0];
+    const id = /\bw:styleId="([^"]+)"/i.exec(block)?.[1];
+    if (id === undefined) {
+      continue;
+    }
+    const name = /<w:name\b[^>]*\bw:val="([^"]+)"/i.exec(block)?.[1];
+    const level = headingLevelOf(name) ?? outlineLevelOf(block);
+    if (level !== undefined) {
+      headings.set(id, level);
+    }
+  }
+  return headings;
+}
+
 function headingLevelOf(style: string | undefined): number | undefined {
   if (style === undefined) {
     return undefined;
   }
-  if (style.toLowerCase() === "title") {
+  const normalized = style.trim().toLowerCase();
+  if (normalized === "title") {
     return 1;
   }
-  const match = /^heading\s*([1-9])$/i.exec(style.trim());
+  const match = /^heading\s*([1-9])$/i.exec(normalized);
   return match === null ? undefined : Number(match[1]);
+}
+
+/** Word stores heading outline levels 0-based (0 = Heading 1, 9 = body text). */
+function outlineLevelOf(xml: string): number | undefined {
+  const match = /<w:outlineLvl\b[^>]*\bw:val="(\d+)"[^>]*>/i.exec(xml);
+  if (match === null) {
+    return undefined;
+  }
+  const value = Number(match[1]);
+  return value >= 0 && value <= 8 ? value + 1 : undefined;
 }
 
 function location(): IrLocation {

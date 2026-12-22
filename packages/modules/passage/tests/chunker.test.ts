@@ -77,6 +77,21 @@ describe("buildPassages", () => {
     expect(passages[0]!.blockRefs).toEqual(["b1", "b2", "b3"]);
   });
 
+  it("keeps formula blocks in their own chunk", () => {
+    const passages = buildPassages(
+      ir([
+        { type: "paragraph", text: "Intro" },
+        { type: "formula", text: "E = mc^2" },
+        { type: "paragraph", text: "After" },
+      ]),
+    );
+    expect(passages[0]!.chunks.map((chunk) => chunk.content)).toEqual([
+      "Intro",
+      "E = mc^2",
+      "After",
+    ]);
+  });
+
   it("splits a long paragraph into chunks below the token budget", () => {
     const passages = buildPassages(ir([{ type: "paragraph", text: "a".repeat(3000) }]));
     const chunks = passages[0]!.chunks;

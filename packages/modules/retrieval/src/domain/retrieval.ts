@@ -1,8 +1,10 @@
-export type RetrievalMode = "fast" | "adaptive" | "agentic";
+export type RetrievalMode = "semantic" | "exact" | "fast" | "adaptive" | "agentic";
+export type EffectiveRetrievalMode = "semantic" | "exact";
 
 export type RetrievalDegradation =
   | "rerank_unavailable"
   | "vector_unavailable"
+  | "es_unavailable"
   | "timeout_partial"
   | "all_retrievers_failed"
   | "skipped_spaces"
@@ -36,6 +38,7 @@ export interface RetrievalItem {
   namespaceId: number;
   content: string;
   contentType: string;
+  headingPath: string[];
   /** Passage creation time; absent on non-search items. */
   createdAt?: Date | undefined;
   /** Token count recorded at indexing time. */
@@ -51,7 +54,7 @@ export interface RetrievalItem {
 }
 
 export interface RetrievalOutput {
-  mode: "fast";
+  mode: EffectiveRetrievalMode;
   degraded: RetrievalDegradation[];
   tookMs: number;
   items: RetrievalItem[];

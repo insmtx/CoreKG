@@ -61,6 +61,7 @@
         "documentExcel": "Excel tables",
         "documentQa": "Q&A pairs",
         "retrievalLexicon": "Lexicon",
+        "retrieverEs": "ES full-text search",
         "semanticGraph": "Semantic graph",
         "parserMineru": "MinerU PDF",
         "parserPlaintext": "Plain text",
@@ -95,6 +96,7 @@
         "documentExcel": "Manage Excel sheets and table Q&A; also exposes the Excel sidebar entry.",
         "documentQa": "Manage Q&A pairs; also exposes the Q&A pairs sidebar entry.",
         "retrievalLexicon": "Manage synonyms and industry terms to improve recall; also exposes the lexicon sidebar entry.",
+        "retrieverEs": "Elasticsearch keyword retriever (BM25 + IK Chinese analyzer), opt-in per namespace with automatic PostgreSQL fallback.",
         "semanticGraph": "Extract entities and relations from documents and manage the graph; also exposes the graph sidebar entry.",
         "parserMineru": "Parse PDF files into structured document content.",
         "parserPlaintext": "Parse plain text and Markdown files.",
@@ -1029,6 +1031,7 @@
           "degradedTitle": "Some retrieval capabilities are degraded; results may be incomplete",
           "degraded": {
             "rerank_unavailable": "Rerank service unavailable",
+            "es_unavailable": "Elasticsearch unavailable",
             "vector_unavailable": "Vector search unavailable",
             "timeout_partial": "Some retrievers timed out",
             "all_retrievers_failed": "All retrievers failed",

@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next'
 import { PageState } from '../../components/PageState'
 import { space } from '../../design/tokens'
 import { statusLabel } from '../../status'
+import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 import {
@@ -41,6 +42,7 @@ import { getDocumentTags, getTagTree, setDocumentTags } from '@/api/v3/domains/t
 
 const PAGE_SIZE = 20
 const TAGS_PLUGIN_KEY = 'document.tags'
+const SOURCE_FILE_PLUGIN_KEY = 'source.file'
 let folderUidSeed = 0
 
 function reasonOf(caught: unknown, fallback: string): string {
@@ -69,6 +71,9 @@ export function DocumentsPage(): ReactNode {
   const isAdmin = namespace?.is_admin === true
   const pluginEntry = useNamespacePluginsStore((state) => state.entries[id])
   const loadPlugins = useNamespacePluginsStore((state) => state.load)
+  const pluginsLoaded = pluginEntry?.loaded === true && pluginEntry.error === null
+  const sourceFilePlugin = pluginEntry?.items.find((item) => item.key === SOURCE_FILE_PLUGIN_KEY)
+  const sourceFileEnabled = pluginsLoaded && sourceFilePlugin?.enabled === true
 
   const [items, setItems] = useState<DocumentResponse[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
@@ -208,6 +213,7 @@ export function DocumentsPage(): ReactNode {
   }
 
   const openUpload = () => {
+    if (!sourceFileEnabled) return
     setUploadFiles([])
     setUploadTitle('')
     setUploadError(null)
@@ -216,10 +222,16 @@ export function DocumentsPage(): ReactNode {
   }
 
   useEffect(() => {
+    if (!pluginsLoaded) return
+    if (!sourceFileEnabled && uploadOpen) setUploadOpen(false)
+  }, [pluginsLoaded, sourceFileEnabled, uploadOpen])
+
+  useEffect(() => {
     if (searchParams.get('upload') !== '1') return
+    if (!pluginsLoaded) return
     const next = new URLSearchParams(searchParams)
     next.delete('upload')
-    if (isAdmin) {
+    if (isAdmin && sourceFileEnabled) {
       next.delete('doc')
       setUploadFiles([])
       setUploadTitle('')
@@ -228,7 +240,7 @@ export function DocumentsPage(): ReactNode {
       setUploadOpen(true)
     }
     setSearchParams(next, { replace: true })
-  }, [isAdmin, searchParams, setSearchParams])
+  }, [isAdmin, pluginsLoaded, searchParams, setSearchParams, sourceFileEnabled])
 
   const startDrag = (clientX: number, clientY: number) => {
     dragState.current = {
@@ -273,6 +285,7 @@ export function DocumentsPage(): ReactNode {
   }
 
   const submitUpload = async () => {
+    if (!sourceFileEnabled) return
     const files = uploadFiles.filter(
       (item): item is UploadFile & { originFileObj: NonNullable<UploadFile['originFileObj']> } =>
         item.originFileObj !== undefined,
@@ -536,13 +549,19 @@ export function DocumentsPage(): ReactNode {
           <p className="v3-page-subtitle">{t('v3.namespace.pages.docs.subtitle')}</p>
         </div>
         <div className="v3-page-actions">
-          {isAdmin && !isEmpty && (
+          {isAdmin && sourceFileEnabled && !isEmpty && (
             <Button type="primary" onClick={openUpload}>
               {t('v3.namespace.pages.docs.upload')}
             </Button>
           )}
         </div>
       </div>
+
+      {pluginsLoaded && !sourceFileEnabled && (
+        <div style={{ marginBottom: space.md }}>
+          <DisabledPluginNotice namespaceId={id} pluginKey={SOURCE_FILE_PLUGIN_KEY} />
+        </div>
+      )}
 
       <Input.Search
         aria-label={t('v3.namespace.pages.docs.searchPlaceholder')}
@@ -566,7 +585,7 @@ export function DocumentsPage(): ReactNode {
               : t('v3.namespace.pages.docs.emptyMember')
           }
           action={
-            isAdmin ? (
+            isAdmin && sourceFileEnabled ? (
               <Button type="primary" onClick={openUpload}>
                 {t('v3.namespace.pages.docs.upload')}
               </Button>
@@ -750,7 +769,7 @@ export function DocumentsPage(): ReactNode {
                 />
               </div>
 
-              {isAdmin && (
+              {isAdmin && sourceFileEnabled && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
                   {versionUploadError !== null && (
                     <Alert type="error" showIcon message={versionUploadError} />

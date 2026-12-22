@@ -6,7 +6,8 @@ export type PluginKind =
   | "transform"
   | "index"
   | "publisher"
-  | "capability";
+  | "capability"
+  | "retriever";
 
 export type PluginUiEntry =
   | "database"
@@ -15,7 +16,8 @@ export type PluginUiEntry =
   | "lexicon"
   | "excel"
   | "qa"
-  | "graph";
+  | "graph"
+  | "docs";
 
 export type ParserExecution = "pipeline" | "excel" | "document";
 

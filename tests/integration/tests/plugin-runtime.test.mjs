@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { multipart } from "./support/client.mjs";
-import { createContext, uniqueName } from "./support/context.mjs";
+import { createContext, uniqueName, waitForVersion } from "./support/context.mjs";
 
 const PLUGIN_KEY = "document.tags";
 
@@ -30,6 +30,9 @@ test("namespace plugin list reports catalog entries and update validates body", 
   assert.ok(tags, "document.tags plugin missing");
   assert.equal(tags.enabled, true);
   assert.equal(typeof tags.version, "string");
+  const sourceFile = listed.items.find((item) => item.key === "source.file");
+  assert.ok(sourceFile, "source.file plugin missing");
+  assert.deepEqual(sourceFile.ui, { entry: "docs" });
 
   const empty = await ctx.client.request(`${pluginsBase}/${PLUGIN_KEY}`, {
     method: "PUT",
@@ -185,6 +188,48 @@ test("runtime authentication rejects missing, malformed, mismatched and under-sc
   });
   assert.equal(writeDenied.status, 403);
   assert.equal(writeDenied.body.code, "plugin_scope_denied");
+});
+
+test("source.file toggle gates document uploads while existing documents stay readable", async () => {
+  const upload = (name, body) =>
+    ctx.client.post(
+      "/v3/documents",
+      multipart(
+        { namespace_id: ctx.namespaceId },
+        { name, mime: "text/plain", body },
+      ),
+      { raw: true },
+    );
+  const existing = await upload("existing.txt", "source-file-plugin-existing-marker");
+  await waitForVersion(ctx.client, existing.document.id);
+  const sourceFileBase = `${pluginsBase}/source.file`;
+
+  await ctx.client.put(sourceFileBase, { enabled: false });
+  try {
+    const blocked = await ctx.client.request("/v3/documents", {
+      method: "POST",
+      body: multipart(
+        { namespace_id: ctx.namespaceId },
+        { name: "blocked.txt", mime: "text/plain", body: "blocked marker" },
+      ),
+      raw: true,
+    });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.code, "plugin_disabled");
+    assert.equal(blocked.body.message, "plugin_disabled:source.file");
+
+    const readable = await ctx.client.get(`/v3/documents/${existing.document.id}`);
+    assert.equal(readable.document.id, existing.document.id);
+    const passages = await ctx.client.get(
+      `/v3/documents/${existing.document.id}/passages`,
+    );
+    assert.ok(passages.items.length > 0, "existing passages should stay readable");
+  } finally {
+    await ctx.client.put(sourceFileBase, { enabled: true });
+  }
+
+  const restored = await upload("restored.txt", "source-file-plugin-restored-marker");
+  assert.equal(typeof restored.document.id, "string");
 });
 
 test("disabling a plugin blocks runtime access and writes, but keeps reads", async () => {

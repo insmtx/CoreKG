@@ -22,7 +22,7 @@ function tempDir(): string {
 function fakeFetch(passage: string): typeof fetch {
   return async () => {
     const payload: RetrievalQueryResponse = {
-      mode: "fast",
+      mode: "semantic",
       degraded: [],
       took_ms: 5,
       trace_id: "trace",
@@ -34,6 +34,7 @@ function fakeFetch(passage: string): typeof fetch {
           namespace_id: "Ns",
           content: "content",
           content_type: "text",
+          heading_path: [],
           page_start: 1,
           page_end: 1,
           scores: { recall: 0.1, rerank: 0.9, final: 0.9 },

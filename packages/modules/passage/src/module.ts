@@ -15,6 +15,8 @@ import {
 } from "./application/index-enqueuer.js";
 import type { DocumentIndexPort, EvidenceWriter } from "./application/ports.js";
 import { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
+import { ElasticsearchIndexService } from "./application/elasticsearch-index-service.js";
+import type { ElasticsearchIndexOptions } from "./application/elasticsearch-ports.js";
 import { registerIndexRoutes } from "./interfaces/index.routes.js";
 
 export interface PassageServiceDepsInput {
@@ -58,6 +60,8 @@ export interface PassageModuleDeps {
   evidence: Resolvable<EvidenceWriter>;
   /** Namespace plugin gate for chunker strategies; defaults to allow-all. */
   gate?: Resolvable<NamespacePluginGate>;
+  /** Optional Elasticsearch projection config; enables reconcile route when present. */
+  elasticsearch?: Resolvable<Omit<ElasticsearchIndexOptions, "db"> | undefined>;
   /** Defaults to `INTERNAL_API_TOKEN`; without it the internal routes stay off. */
   token?: string;
   env?: NodeJS.ProcessEnv;
@@ -85,7 +89,22 @@ export function createPassageModule(deps: PassageModuleDeps): ModuleDefinition {
         gate:
           deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db),
       });
-      registerIndexRoutes(app, { ...services, token });
+      const elasticsearchConfig =
+        deps.elasticsearch === undefined
+          ? undefined
+          : resolve(deps.elasticsearch, context.db);
+      registerIndexRoutes(app, {
+        ...services,
+        token,
+        ...(elasticsearchConfig === undefined
+          ? {}
+          : {
+              elasticsearch: new ElasticsearchIndexService({
+                db: context.db,
+                ...elasticsearchConfig,
+              }),
+            }),
+      });
     },
   };
 }

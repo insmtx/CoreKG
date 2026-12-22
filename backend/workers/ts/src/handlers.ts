@@ -22,9 +22,11 @@ import {
   registerExtractionConsumers,
 } from "@corekg/extraction";
 import {
+  createElasticsearchClient,
   createObjectStorage,
   createSourceConnectors,
   OpenAiCompatibleDriver,
+  resolveElasticsearchConfig,
 } from "@corekg/integrations";
 import { createModelGatewayServices } from "@corekg/model-gateway";
 import {
@@ -46,13 +48,19 @@ import {
 import {
   INDEX_JOB_TYPE,
   REEMBED_JOB_TYPE,
+  SEARCH_PROJECTION_JOB_TYPE,
+  SEARCH_RECONCILE_JOB_TYPE,
+  ElasticsearchIndexService,
   chunkerStrategyManifests,
+  createElasticsearchReconcileJobHandler,
+  createElasticsearchSyncJobHandler,
   createIndexJobHandler,
   createPassageIndexHandler,
   createPassagePublishHandler,
   createPassageServices,
   passageIndexManifest,
   passagePublishManifest,
+  registerElasticsearchConsumers,
   registerPassageConsumers,
 } from "@corekg/passage";
 import {
@@ -85,7 +93,10 @@ import {
   createMemoryExtractHandler,
   createMemoryReembedHandler,
 } from "@corekg/memory";
-import { retrievalLexiconManifest } from "@corekg/retrieval";
+import {
+  elasticsearchRetrieverManifest,
+  retrievalLexiconManifest,
+} from "@corekg/retrieval";
 import { CatalogService, PostgresCatalogRepository } from "@corekg/catalog";
 import {
   CleanupService,
@@ -129,6 +140,7 @@ export function createWorkerComponents(
     ...sourceManifests,
     ...documentManifests,
     retrievalLexiconManifest,
+    elasticsearchRetrieverManifest,
     semanticGraphManifest,
   ]);
   const plugins = createPluginRegistry();
@@ -173,6 +185,17 @@ export function createWorkerComponents(
     evidence: createPassageEvidenceWriter(db),
     gate,
   });
+  const elasticsearchConfig = resolveElasticsearchConfig(env);
+  const elasticsearchClient = createElasticsearchClient(env);
+  const elasticsearchService =
+    elasticsearchConfig === undefined || elasticsearchClient === undefined
+      ? undefined
+      : new ElasticsearchIndexService({
+          db,
+          client: elasticsearchClient,
+          index: elasticsearchConfig.index,
+          refresh: elasticsearchConfig.refresh,
+        });
   const graphDirectory = createGraphDirectory(db);
   const extractionRepository = new PostgresExtractionRepository(db);
   const extractionService = new ExtractionService(
@@ -283,6 +306,17 @@ export function createWorkerComponents(
     }),
     [MEMORY_EXTRACT_JOB_TYPE]: createMemoryExtractHandler({ service: memoryExtraction }),
     [MEMORY_REEMBED_JOB_TYPE]: createMemoryReembedHandler({ service: memoryEmbedding }),
+    ...(elasticsearchService === undefined
+      ? {}
+      : {
+          [SEARCH_PROJECTION_JOB_TYPE]: createElasticsearchSyncJobHandler({
+            service: elasticsearchService,
+          }),
+          [SEARCH_RECONCILE_JOB_TYPE]: createElasticsearchReconcileJobHandler({
+            service: elasticsearchService,
+          }),
+          // Reconcile and projection can also be triggered by the queue below.
+        }),
     [MEMORY_COMPACTION_JOB_TYPE]: createMemoryCompactionHandler({
       service: new MemoryCompactionService({
         db,
@@ -306,6 +340,9 @@ export function createWorkerComponents(
         pipelineEnabled: enabled,
       });
       registerExtractionConsumers(registry, { trigger: extractionService, gate });
+      if (elasticsearchService !== undefined) {
+        registerElasticsearchConsumers(registry, { jobs: new PostgresJobQueue(db) });
+      }
       if (!enabled) {
         return;
       }

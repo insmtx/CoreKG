@@ -41,6 +41,7 @@ const hit = (chunkId: number, passageId: number, overrides: Partial<PassageHit> 
   namespaceId: 1,
   content: `content ${passageId}`,
   contentType: "text",
+  headingPath: [],
   pageStart: null,
   pageEnd: null,
   blockRefs: [],
@@ -179,10 +180,91 @@ describe("RetrievalService", () => {
     expect(result.items.map((item) => item.passageId)).toEqual([1]);
   });
 
-  it("falls back to fast for adaptive and agentic modes", async () => {
+  it("falls back to semantic for adaptive and agentic modes", async () => {
     const result = await service().query({ ...input, mode: "adaptive" });
-    expect(result.mode).toBe("fast");
+    expect(result.mode).toBe("semantic");
     expect(result.degraded).toContain("mode_fast_fallback");
+  });
+
+  it("moves duplicate chunks of one passage out of RRF rank slots", async () => {
+    const result = await service({
+      reranker: { rerank: async () => null },
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(1, 10, { content: "long passage 10" }),
+          hit(2, 10, { content: "long passage 10" }),
+          hit(3, 20),
+        ],
+        vector: async () => [hit(4, 30)],
+      },
+    }).query(input);
+
+    expect(result.items.map((item) => item.passageId).sort((a, b) => a - b)).toEqual([
+      10, 20, 30,
+    ]);
+    expect(new Set(result.items.map((item) => item.passageId)).size).toBe(3);
+  });
+
+  it("swaps vector and keyword weights between semantic and exact modes", async () => {
+    const make = (mode: "semantic" | "exact") =>
+      service({
+        reranker: { rerank: async () => null },
+        search: {
+          vectorAvailable: async () => ({ enabled: true, reason: "" }),
+          keyword: async () => [hit(1, 1)],
+          vector: async () => [hit(2, 2)],
+        },
+      }).query({ ...input, mode });
+
+    const semantic = await make("semantic");
+    expect(semantic.mode).toBe("semantic");
+    expect(semantic.items.map((item) => item.passageId)).toEqual([2, 1]);
+
+    const exact = await make("exact");
+    expect(exact.mode).toBe("exact");
+    expect(exact.items.map((item) => item.passageId)).toEqual([1, 2]);
+  });
+
+  it("passes candidate limit, threshold and heading path through", async () => {
+    let seen: PassageSearchFilter | undefined;
+    const result = await service({
+      config: { candidateLimit: 50, vectorSimilarityThreshold: 0.42 },
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async (filter) => {
+          seen = filter;
+          return [hit(1, 1, { headingPath: ["Guide", "Intro"] })];
+        },
+        vector: async () => [hit(2, 2)],
+      },
+      reranker: { rerank: async () => null },
+    }).query({ ...input, topK: 10 });
+
+    expect(seen).toMatchObject({ limit: 50, minSimilarity: 0.42 });
+    const item = result.items.find((candidate) => candidate.passageId === 1);
+    expect(item?.headingPath).toEqual(["Guide", "Intro"]);
+  });
+
+  it("uses configured RRF k and rerank candidate pool", async () => {
+    const rerankSizes: number[] = [];
+    const result = await service({
+      config: { rrfK: 10, rerankCandidates: 2 },
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [hit(1, 1), hit(2, 2), hit(3, 3)],
+        vector: async () => [],
+      },
+      reranker: {
+        rerank: async ({ documents }) => {
+          rerankSizes.push(documents.length);
+          return documents.map((_, index) => ({ index, score: 1 - index }));
+        },
+      },
+    }).query({ ...input, topK: 3 });
+
+    expect(rerankSizes).toEqual([2]);
+    expect(result.items).toHaveLength(3);
   });
 
   it("marks skipped_spaces and returns empty when nothing is visible", async () => {
@@ -267,6 +349,8 @@ describe("RetrievalService", () => {
       deniedDocumentIds: [4],
       subjectIds: [9],
       query: "hello",
+      limit: 50,
+      minSimilarity: 0.3,
     });
   });
 
@@ -421,6 +505,78 @@ describe("RetrievalService", () => {
     expect(expandCalls).toBe(1);
     expect(searchQuery).toBe("expanded");
     expect(enabled.items).toEqual([]);
+  });
+
+  it("uses ES keyword retrieval when retriever.es is enabled", async () => {
+    let esCalls = 0;
+    let pgCalls = 0;
+    const result = await service({
+      esSearch: {
+        keyword: async () => {
+          esCalls += 1;
+          return [hit(1, 1)];
+        },
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => {
+          pgCalls += 1;
+          return [];
+        },
+        vector: async () => [],
+      },
+    }).query(input);
+
+    expect(esCalls).toBe(1);
+    expect(pgCalls).toBe(0);
+    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(result.degraded).not.toContain("es_unavailable");
+  });
+
+  it("marks es_unavailable and falls back to PG keyword when ES fails", async () => {
+    let pgCalls = 0;
+    const result = await service({
+      esSearch: {
+        keyword: async () => {
+          throw new Error("es down");
+        },
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => {
+          pgCalls += 1;
+          return [hit(1, 1)];
+        },
+        vector: async () => [],
+      },
+      reranker: { rerank: async () => null },
+    }).query(input);
+
+    expect(pgCalls).toBe(1);
+    expect(result.degraded).toContain("es_unavailable");
+    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+  });
+
+  it("keeps PG keyword when retriever.es is disabled for the namespace", async () => {
+    let esCalls = 0;
+    const result = await service({
+      gate: pluginGate(["1:retriever.es"]),
+      esSearch: {
+        keyword: async () => {
+          esCalls += 1;
+          return [hit(99, 99)];
+        },
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [hit(1, 1)],
+        vector: async () => [],
+      },
+    }).query(input);
+
+    expect(esCalls).toBe(0);
+    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(result.degraded).not.toContain("es_unavailable");
   });
 
   it("fails closed for lexicon expansion when the gate errors", async () => {

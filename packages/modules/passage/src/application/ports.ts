@@ -46,6 +46,11 @@ export interface DocumentIndexPort {
       reason?: string;
       after?: Record<string, unknown>;
     };
+    /** Runs inside the switch transaction, e.g. invalidating the previous version. */
+    onSwitched?: (
+      trx: Trx,
+      result: { previousVersionId: number | null },
+    ) => Promise<void>;
   }): Promise<{ previousVersionId: number | null }>;
 }
 

@@ -1,5 +1,10 @@
 export { fuseRankings, RRF_K, RERANK_CANDIDATES, DEFAULT_TOP_K } from "./domain/rrf.js";
-export type { FusedRank } from "./domain/rrf.js";
+export type { FusedRank, FuseRankingsOptions } from "./domain/rrf.js";
+export {
+  DEFAULT_RETRIEVAL_CONFIG,
+  resolveRetrievalConfig,
+} from "./domain/retrieval-config.js";
+export type { RetrievalConfig, EffectiveRetrievalMode } from "./domain/retrieval-config.js";
 export type {
   RetrievalDegradation,
   RetrievalEvidenceRef,
@@ -45,7 +50,10 @@ export type {
   UpdateLexiconGroup,
 } from "./application/ports.js";
 export { registerLexiconRoutes } from "./interfaces/lexicon.routes.js";
-export { retrievalLexiconManifest } from "./plugins/retrieval-plugins.js";
+export {
+  elasticsearchRetrieverManifest,
+  retrievalLexiconManifest,
+} from "./plugins/retrieval-plugins.js";
 export type {
   LexiconAuthorizerLike,
   LexiconRouteDeps,

@@ -47,6 +47,10 @@ export interface DocumentIngest {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    onSwitched?: (
+      trx: import("./application/ports.js").Trx,
+      result: { previousVersionId: number | null },
+    ) => Promise<void>;
   }): Promise<{ previousVersionId: number | null }>;
 }
 

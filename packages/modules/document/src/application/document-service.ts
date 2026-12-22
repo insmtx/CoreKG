@@ -23,6 +23,7 @@ import type {
   CreateDocumentResult,
   DocumentServiceDeps,
   ListDocumentsFilter,
+  Trx,
   VersionUpload,
 } from "./ports.js";
 
@@ -37,14 +38,20 @@ export class DocumentService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  /** Excel uploads need `document.excel`, text uploads need `source.file`; both fail before any write. */
+  /**
+   * Every uploaded document needs `source.file`; Excel content additionally
+   * needs `document.excel`. Checks run before any database or storage write.
+   */
   private async requireContentEnabled(
     namespaceId: number,
     mimeType: string,
     fileName: string,
   ): Promise<void> {
-    const key = contentKindOf(mimeType, fileName) === "excel" ? "document.excel" : "source.file";
-    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(namespaceId, key);
+    const gate = this.deps.gate ?? allowAllPluginGate;
+    await gate.requireEnabled(namespaceId, "source.file");
+    if (contentKindOf(mimeType, fileName) === "excel") {
+      await gate.requireEnabled(namespaceId, "document.excel");
+    }
   }
 
   async create(input: CreateDocumentInput): Promise<CreateDocumentResult> {
@@ -385,6 +392,11 @@ export class DocumentService {
       reason?: string;
       after?: Record<string, unknown>;
     };
+    /** Runs inside the switch transaction; a thrown error rolls back the switch. */
+    onSwitched?: (
+      trx: Trx,
+      result: { previousVersionId: number | null },
+    ) => Promise<void>;
   }): Promise<{ previousVersionId: number | null }> {
     const document = await this.deps.repository.findDocumentById(input.documentId);
     if (
@@ -444,6 +456,9 @@ export class DocumentService {
         embedding_profile_id:
           input.embeddingProfileId === null ? null : String(input.embeddingProfileId),
       });
+      if (input.onSwitched !== undefined) {
+        await input.onSwitched(trx, previous);
+      }
       return previous;
     });
   }

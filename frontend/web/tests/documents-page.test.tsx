@@ -239,7 +239,13 @@ async function chooseOption(root: ParentNode, optionText: string) {
 const pluginRoute: RouteStub = {
   method: 'GET',
   match: (url) => url === '/v3/namespaces/ns1/plugins',
-  body: { items: [plugin('document.tags', true)] },
+  body: { items: [plugin('document.tags', true), plugin('source.file', true)] },
+}
+
+const sourceFileDisabledPluginRoute: RouteStub = {
+  method: 'GET',
+  match: (url) => url === '/v3/namespaces/ns1/plugins',
+  body: { items: [plugin('document.tags', true), plugin('source.file', false)] },
 }
 
 const listRoute = (items: unknown[], nextCursor: string | null = null): RouteStub => ({
@@ -374,6 +380,39 @@ describe('DocumentsPage', () => {
     await render('/namespaces/ns1/docs?upload=1')
     expect(document.body.querySelector('.ant-modal-content')?.textContent).toContain('上传文档')
     expect(locationText()).not.toContain('upload=1')
+  })
+
+  it('hides upload actions and shows a read-only notice when source.file is disabled', async () => {
+    stubFetch([sourceFileDisabledPluginRoute, listRoute([doc()])])
+    const container = await render('/namespaces/ns1/docs?upload=1')
+    expect(container.textContent).toContain('合同管理.pdf')
+    expect(container.textContent).toContain('文件上传')
+    expect(container.textContent).toContain('已停用')
+    expect(buttonByText(container, '上传文档')).toBeUndefined()
+    expect(document.body.querySelector('.ant-modal-content')).toBeNull()
+  })
+
+  it('hides the version upload action when source.file is disabled', async () => {
+    stubFetch([
+      sourceFileDisabledPluginRoute,
+      listRoute([doc()]),
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/documents/doc1',
+        body: { document: doc(), versions: [version()] },
+      },
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/documents/doc1/tags',
+        body: { tag_ids: [] },
+      },
+      tagTreeRoute,
+    ])
+    await render('/namespaces/ns1/docs?doc=doc1')
+    const drawer = document.body.querySelector('.ant-drawer-content')
+    expect(drawer).not.toBeNull()
+    expect(drawer!.textContent).toContain('合同管理.pdf')
+    expect(drawer!.textContent).not.toContain('上传新版本')
   })
 
   it('uploads a document, refreshes and keeps modal errors', async () => {

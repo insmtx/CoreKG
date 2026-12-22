@@ -16,6 +16,7 @@ function retrievalItem(passage: string, score = 0.9): RetrievalItemResponse {
     namespace_id: "Ns",
     content: "content",
     content_type: "text",
+    heading_path: [],
     page_start: 1,
     page_end: 1,
     scores: { recall: 0.1, rerank: score, final: score },
@@ -26,7 +27,7 @@ function retrievalItem(passage: string, score = 0.9): RetrievalItemResponse {
 }
 
 function response(items: RetrievalItemResponse[], tookMs = 7): RetrievalQueryResponse {
-  return { mode: "fast", degraded: [], took_ms: tookMs, trace_id: "trace", items };
+  return { mode: "semantic", degraded: [], took_ms: tookMs, trace_id: "trace", items };
 }
 
 function dataset() {

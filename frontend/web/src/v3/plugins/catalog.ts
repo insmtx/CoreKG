@@ -8,6 +8,7 @@ export type PluginEntry =
   | 'graph'
   | 'workflows'
   | 'database'
+  | 'docs'
 
 export type PluginNameKey =
   | 'v3.namespace.pluginNames.sourceFile'
@@ -37,6 +38,7 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.documentExcel'
   | 'v3.namespace.pluginNames.documentQa'
   | 'v3.namespace.pluginNames.retrievalLexicon'
+  | 'v3.namespace.pluginNames.retrieverEs'
   | 'v3.namespace.pluginNames.semanticGraph'
   | 'v3.namespace.pluginNames.chatForestAgent'
   | 'v3.namespace.pluginNames.chatAgent'
@@ -71,6 +73,7 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.documentExcel'
   | 'v3.namespace.pluginDescriptions.documentQa'
   | 'v3.namespace.pluginDescriptions.retrievalLexicon'
+  | 'v3.namespace.pluginDescriptions.retrieverEs'
   | 'v3.namespace.pluginDescriptions.semanticGraph'
   | 'v3.namespace.pluginDescriptions.chatForestAgent'
   | 'v3.namespace.pluginDescriptions.chatAgent'
@@ -104,6 +107,7 @@ const ENTRY_SEGMENTS: Record<PluginEntry, string> = {
   graph: 'graph',
   workflows: 'workflows',
   database: 'database',
+  docs: 'docs',
 }
 
 const PREFIX = 'v3.namespace'
@@ -114,6 +118,7 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     group: 'source',
     nameKey: `${PREFIX}.pluginNames.sourceFile`,
     descriptionKey: `${PREFIX}.pluginDescriptions.sourceFile`,
+    entry: 'docs',
   },
   {
     key: 'source.web',
@@ -278,6 +283,12 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     entry: 'lexicon',
   },
   {
+    key: 'retriever.es',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.retrieverEs`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.retrieverEs`,
+  },
+  {
     key: 'semantic.graph',
     group: 'knowledge',
     nameKey: `${PREFIX}.pluginNames.semanticGraph`,
@@ -354,6 +365,7 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'document.excel',
       'document.qa',
       'retrieval.lexicon',
+      'retriever.es',
       'semantic.graph',
       'chat.forest_agent',
       'chat.agent',

@@ -11,6 +11,7 @@ const PLUGIN_KINDS = new Set([
   "index",
   "publisher",
   "capability",
+  "retriever",
 ]);
 
 const UI_ENTRIES = new Set([
@@ -21,6 +22,7 @@ const UI_ENTRIES = new Set([
   "excel",
   "qa",
   "graph",
+  "docs",
 ]);
 
 const CONTENT_KINDS = new Set(["text", "excel"]);

@@ -1,7 +1,11 @@
 import type { NamespacePluginGate } from "@corekg/framework";
-import type { PassageSearchPort } from "@corekg/passage";
+import type {
+  ElasticsearchKeywordPort,
+  PassageSearchPort,
+} from "@corekg/passage";
 import type { LexiconEntry, LexiconKind, SynonymGroup } from "../domain/lexicon.js";
 import type { RetrievalEvidenceRef } from "../domain/retrieval.js";
+import type { RetrievalConfig } from "../domain/retrieval-config.js";
 
 export interface NewLexiconGroup {
   orgId: number;
@@ -115,6 +119,8 @@ export interface QaSearchPort {
 
 export interface RetrievalServiceDeps {
   search: PassageSearchPort;
+  /** Optional ES keyword retriever; per-namespace opt-in via `retriever.es`. */
+  esSearch?: ElasticsearchKeywordPort;
   qa: QaSearchPort;
   acl: RetrievalAclPort;
   embedder: QueryEmbedder;
@@ -124,5 +130,7 @@ export interface RetrievalServiceDeps {
   expand?: QueryExpansionPort;
   /** Gates lexicon expansion and QA retrieval per namespace; defaults to allow-all. */
   gate?: NamespacePluginGate;
+  /** Retrieval tuning; omitted fields fall back to DEFAULT_RETRIEVAL_CONFIG. */
+  config?: Partial<RetrievalConfig>;
   now?: () => Date;
 }

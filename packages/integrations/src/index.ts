@@ -76,3 +76,14 @@ export type {
   WebSearchResultItem,
   WebTools,
 } from "./web-tools/web-tools.js";
+export {
+  DEFAULT_ELASTICSEARCH_INDEX,
+  ElasticsearchClient,
+  createElasticsearchClient,
+  resolveElasticsearchConfig,
+} from "./elasticsearch/client.js";
+export type {
+  ElasticsearchClientOptions,
+  ElasticsearchConfig,
+  ElasticsearchRequestOptions,
+} from "./elasticsearch/client.js";

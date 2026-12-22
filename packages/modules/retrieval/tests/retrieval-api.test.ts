@@ -7,7 +7,7 @@ import { registerRetrievalRoutes } from "../src/interfaces/retrieval.routes.js";
 const TOKEN = "test-internal-token";
 
 const output = (): RetrievalOutput => ({
-  mode: "fast",
+  mode: "semantic",
   degraded: [],
   tookMs: 12,
   items: [
@@ -21,6 +21,7 @@ const output = (): RetrievalOutput => ({
       namespaceId: 10,
       content: "policy",
       contentType: "text",
+      headingPath: ["Policy", "Coverage"],
       pageStart: 1,
       pageEnd: 1,
       scores: { recall: 0.03, rerank: 0.9, final: 0.9 },
@@ -149,6 +150,7 @@ describe("retrieval routes", () => {
       document_public_id: "Dd8",
       document_version_public_id: "Vv9",
       namespace_id: "Ns10",
+      heading_path: ["Policy", "Coverage"],
     });
     expect(body.items[0]).not.toHaveProperty("passage_id");
     expect(captured[0]).toMatchObject({ namespaceIds: [10], topK: 5 });

@@ -272,6 +272,11 @@ export class PostgresDocumentRepository implements DocumentRepository {
         where id = ${Number(previous)} and status = 'active'
       `.execute(trx);
     }
+    // Defensive: only the newly selected version may remain active.
+    await sql`
+      update document_versions set status = 'superseded', updated_at = now()
+      where document_id = ${documentId} and id <> ${versionId} and status = 'active'
+    `.execute(trx);
     return { previousVersionId: previous === null ? null : Number(previous) };
   }
 

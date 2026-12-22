@@ -41,6 +41,7 @@ import {
   chunkerStrategyManifests,
   createPassageList,
   createPassageModule,
+  ElasticsearchPassageSearch,
   passageIndexManifest,
   passagePublishManifest,
 } from "@corekg/passage";
@@ -53,7 +54,11 @@ import {
   type PluginServiceDirectory,
   type PluginServiceInvoker,
 } from "@corekg/plugin";
-import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
+import {
+  createRetrievalModule,
+  elasticsearchRetrieverManifest,
+  retrievalLexiconManifest,
+} from "@corekg/retrieval";
 import { createQueryModule } from "@corekg/query";
 import type { RetrievalService } from "@corekg/retrieval";
 import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
@@ -72,6 +77,7 @@ import {
 } from "@corekg/pipeline";
 import {
   createAliyunSmsSender,
+  createElasticsearchClient,
   createGithubOAuthProvider,
   createObjectStorage,
   createSourceConnectors,
@@ -79,6 +85,7 @@ import {
   createWechatOAuthProvider,
   createWebTools,
   OpenAiCompatibleDriver,
+  resolveElasticsearchConfig,
 } from "@corekg/integrations";
 import {
   createModelGatewayModule,
@@ -118,6 +125,15 @@ import { createLegacyModule } from "./legacy/module.js";
 // 业务模块在 packages/modules 落地后登记到这里，由 bootstrap 装配。
 // 外部 provider 在 backend 注入，模块本身不依赖 integrations。
 const storage = createObjectStorage();
+const elasticsearchConfig = resolveElasticsearchConfig();
+const elasticsearchClient = createElasticsearchClient();
+const elasticsearchSearch =
+  elasticsearchConfig === undefined || elasticsearchClient === undefined
+    ? undefined
+    : new ElasticsearchPassageSearch({
+        client: elasticsearchClient,
+        index: elasticsearchConfig.index,
+      });
 // model-gateway registers before context, so the holder is filled by then.
 const modelGateway: { services?: ModelGatewayServices } = {};
 // storage registers before plugin, so the plugin runtime holder is filled by then.
@@ -203,6 +219,7 @@ const pipelineCatalog = createPluginCatalog([
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,
+  elasticsearchRetrieverManifest,
   semanticGraphManifest,
   ...chatManifests,
 ]);
@@ -426,6 +443,15 @@ export const modules: readonly ModuleDefinition[] = [
     },
     evidence: (db) => createPassageEvidenceWriter(db),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    ...(elasticsearchConfig === undefined || elasticsearchClient === undefined
+      ? {}
+      : {
+          elasticsearch: {
+            client: elasticsearchClient,
+            index: elasticsearchConfig.index,
+            refresh: elasticsearchConfig.refresh,
+          },
+        }),
   }),
   createRetrievalModule({
     gateway: () => {
@@ -441,6 +467,7 @@ export const modules: readonly ModuleDefinition[] = [
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    ...(elasticsearchSearch === undefined ? {} : { esSearch: elasticsearchSearch }),
     onService: (service) => {
       retrieval.service = service;
     },

@@ -41,6 +41,7 @@ const ENTRY_LABEL_KEYS: Record<
   | 'v3.namespace.nav.graph'
   | 'v3.namespace.nav.workflows'
   | 'v3.namespace.nav.database'
+  | 'v3.namespace.nav.docs'
 > = {
   tags: 'v3.namespace.nav.tags',
   lexicon: 'v3.namespace.nav.lexicon',
@@ -49,6 +50,7 @@ const ENTRY_LABEL_KEYS: Record<
   graph: 'v3.namespace.nav.graph',
   workflows: 'v3.namespace.nav.workflows',
   database: 'v3.namespace.nav.database',
+  docs: 'v3.namespace.nav.docs',
 }
 
 function configDraftOf(plugin: NamespacePluginResponse): Record<string, unknown> {

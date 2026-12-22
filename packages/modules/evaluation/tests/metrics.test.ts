@@ -32,6 +32,7 @@ function result(
     namespace_id: "Ns",
     content: "content",
     content_type: "text",
+    heading_path: [],
     page_start: 1,
     page_end: 1,
     scores: { recall: overrides.score ?? 1, rerank: null, final: overrides.score ?? 1 },

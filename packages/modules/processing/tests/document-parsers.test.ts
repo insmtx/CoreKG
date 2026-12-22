@@ -85,6 +85,31 @@ describe("docx parser", () => {
     });
   });
 
+  it("resolves heading levels from styles.xml names and paragraph outlineLvl", () => {
+    const bytes = zipOf({
+      "word/styles.xml": `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:style w:type="paragraph" w:styleId="1"><w:name w:val="Normal"/></w:style>
+        <w:style w:type="paragraph" w:styleId="2"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>
+        <w:style w:type="paragraph" w:styleId="3"><w:name w:val="heading 2"/></w:style>
+      </w:styles>`,
+      "word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+        <w:p><w:pPr><w:pStyle w:val="2"/></w:pPr><w:r><w:t>Section</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="3"/></w:pPr><w:r><w:t>Subsection</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="1"/><w:outlineLvl w:val="2"/></w:pPr><w:r><w:t>Outline heading</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="1"/><w:outlineLvl w:val="9"/></w:pPr><w:r><w:t>Body</w:t></w:r></w:p>
+      </w:body></w:document>`,
+    });
+    const ir = validateIr(
+      parseDocx({ bytes, documentVersionId: 8, fileName: "styled.docx" }),
+    );
+    expect(ir.blocks.map((block) => [block.type, block.level ?? null, block.text])).toEqual([
+      ["heading", 1, "Section"],
+      ["heading", 2, "Subsection"],
+      ["heading", 3, "Outline heading"],
+      ["paragraph", null, "Body"],
+    ]);
+  });
+
   it("rejects a corrupt or contentless docx", () => {
     expect(() =>
       parseDocx({ bytes: Buffer.from("not a zip"), documentVersionId: 1, fileName: "a.docx" }),

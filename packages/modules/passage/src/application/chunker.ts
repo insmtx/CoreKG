@@ -215,7 +215,7 @@ function chunksOf(blocks: RenderableBlock[]): ChunkDraft[] {
       }
       continue;
     }
-    if (block.type === "figure") {
+    if (block.type === "figure" || block.type === "formula") {
       flush();
       push(block.text, [block.id]);
       continue;

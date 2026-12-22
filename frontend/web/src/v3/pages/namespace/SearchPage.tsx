@@ -49,6 +49,7 @@ import {
 const DEGRADED_REASONS: readonly RetrievalDegradationName[] = [
   'rerank_unavailable',
   'vector_unavailable',
+  'es_unavailable',
   'timeout_partial',
   'all_retrievers_failed',
   'skipped_spaces',

@@ -6,28 +6,47 @@ import {
 import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
 import { estimateTokens } from "@corekg/passage";
 import {
+  type EffectiveRetrievalMode,
   type RetrievalDegradation,
   type RetrievalEvidenceRef,
   type RetrievalInput,
   type RetrievalItem,
+  type RetrievalMode,
   type RetrievalOutput,
 } from "../domain/retrieval.js";
-import { DEFAULT_TOP_K, RERANK_CANDIDATES, fuseRankings } from "../domain/rrf.js";
+import {
+  DEFAULT_RETRIEVAL_CONFIG,
+  type RetrievalConfig,
+} from "../domain/retrieval-config.js";
+import { DEFAULT_TOP_K, fuseRankings } from "../domain/rrf.js";
 import type { QaHit, RetrievalServiceDeps } from "./ports.js";
 
 const MAX_TOP_K = 100;
-const MIN_CANDIDATES = 50;
-const MAX_CANDIDATES = 200;
 
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 
 export class RetrievalService {
   private readonly now: () => Date;
   private readonly gate: NamespacePluginGate;
+  private readonly config: RetrievalConfig;
 
   constructor(private readonly deps: RetrievalServiceDeps) {
     this.now = deps.now ?? (() => new Date());
     this.gate = deps.gate ?? allowAllPluginGate;
+    this.config = { ...DEFAULT_RETRIEVAL_CONFIG, ...deps.config };
+  }
+
+  private resolveMode(
+    requested: RetrievalMode | undefined,
+    degraded: Set<RetrievalDegradation>,
+  ): EffectiveRetrievalMode {
+    if (requested === "exact") return "exact";
+    if (requested === "semantic" || requested === "fast") return "semantic";
+    if (requested === "adaptive" || requested === "agentic") {
+      degraded.add("mode_fast_fallback");
+      return this.config.defaultMode;
+    }
+    return this.config.defaultMode;
   }
 
   async query(input: RetrievalInput): Promise<RetrievalOutput> {
@@ -49,9 +68,11 @@ export class RetrievalService {
     );
     const topK = clamp(input.topK ?? DEFAULT_TOP_K, 1, MAX_TOP_K);
     const degraded = new Set<RetrievalDegradation>();
-    if (input.mode !== undefined && input.mode !== "fast") {
-      degraded.add("mode_fast_fallback");
-    }
+    const mode = this.resolveMode(input.mode, degraded);
+    const vectorWeight =
+      mode === "exact" ? this.config.rrfKeywordWeight : this.config.rrfSemanticWeight;
+    const keywordWeight =
+      mode === "exact" ? this.config.rrfSemanticWeight : this.config.rrfKeywordWeight;
 
     const acl = await this.deps.acl.filterNamespaces({
       subject: { orgId: input.orgId, ...input.aclSubject },
@@ -61,7 +82,7 @@ export class RetrievalService {
       degraded.add("skipped_spaces");
     }
     if (acl.allowedNamespaceIds.length === 0) {
-      return this.output(degraded, [], started);
+      return this.output(mode, degraded, [], started);
     }
 
     const vectorStatus = await this.deps.search.vectorAvailable();
@@ -85,16 +106,54 @@ export class RetrievalService {
       deniedDocumentIds: acl.deniedDocumentIds,
       subjectIds: [input.aclSubject.id],
       query: searchQuery,
-      limit: clamp(topK * 4, MIN_CANDIDATES, MAX_CANDIDATES),
+      limit: Math.max(this.config.candidateLimit, topK),
+      minSimilarity: this.config.vectorSimilarityThreshold,
       profileId: embedding?.profileId ?? null,
     };
 
-    const retrievers: Array<{ name: "keyword" | "vector"; run: () => Promise<PassageHit[]> }> = [
-      { name: "keyword", run: () => this.deps.search.keyword(filter) },
-    ];
+    const retrievers: Array<{
+      name: "keyword" | "es_keyword" | "vector";
+      weight: number;
+      run: () => Promise<PassageHit[]>;
+    }> = [];
+    const esSearch = this.deps.esSearch;
+    const esNamespaces =
+      esSearch === undefined
+        ? []
+        : await this.enabledNamespaces(acl.allowedNamespaceIds, "retriever.es");
+    if (esSearch !== undefined && esNamespaces.length > 0) {
+      retrievers.push({
+        name: "es_keyword",
+        weight: keywordWeight,
+        run: async () => {
+          try {
+            return await esSearch.keyword({ ...filter, namespaceIds: esNamespaces });
+          } catch {
+            degraded.add("es_unavailable");
+            return this.deps.search.keyword({ ...filter, namespaceIds: esNamespaces });
+          }
+        },
+      });
+    }
+    const pgNamespaces = acl.allowedNamespaceIds.filter(
+      (namespaceId) => !esNamespaces.includes(namespaceId),
+    );
+    if (pgNamespaces.length > 0 || retrievers.length === 0) {
+      const pgKeywordNamespaces =
+        pgNamespaces.length > 0 ? pgNamespaces : acl.allowedNamespaceIds;
+      retrievers.push({
+        name: "keyword",
+        weight: keywordWeight,
+        run: () => this.deps.search.keyword({ ...filter, namespaceIds: pgKeywordNamespaces }),
+      });
+    }
     if (embedding !== null) {
       const vector = embedding.vector;
-      retrievers.push({ name: "vector", run: () => this.deps.search.vector(filter, vector) });
+      retrievers.push({
+        name: "vector",
+        weight: vectorWeight,
+        run: () => this.deps.search.vector(filter, vector),
+      });
     }
 
     // QA is additive: a failure there must not fail the passage retrievers.
@@ -117,22 +176,31 @@ export class RetrievalService {
             .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
 
     const settled = await Promise.allSettled(retrievers.map((retriever) => retriever.run()));
-    const hitsById = new Map<number, PassageHit>();
+    const hitsByPassageId = new Map<number, PassageHit>();
     const rankings: number[][] = [];
+    const weights: number[] = [];
     let failures = 0;
-    settled.forEach((result) => {
+    settled.forEach((result, index) => {
       if (result.status === "rejected") {
         failures += 1;
         return;
       }
-      const hits = result.value;
-      if (hits.length === 0) {
+      const retriever = retrievers[index];
+      const seenPassages = new Set<number>();
+      const passageHits: PassageHit[] = [];
+      for (const hit of result.value) {
+        if (seenPassages.has(hit.passageId)) continue;
+        seenPassages.add(hit.passageId);
+        passageHits.push(hit);
+        if (!hitsByPassageId.has(hit.passageId)) {
+          hitsByPassageId.set(hit.passageId, hit);
+        }
+      }
+      if (passageHits.length === 0 || retriever === undefined) {
         return;
       }
-      for (const hit of hits) {
-        hitsById.set(hit.chunkId, hit);
-      }
-      rankings.push(hits.map((hit) => hit.chunkId));
+      rankings.push(passageHits.map((hit) => hit.passageId));
+      weights.push(retriever.weight);
     });
     const qa = await qaHits;
     if (!qa.ok) {
@@ -151,12 +219,21 @@ export class RetrievalService {
       degraded.add("timeout_partial");
     }
 
-    const passageItems =
-      rankings.length === 0 ? [] : this.aggregate(fuseRankings(rankings), hitsById);
+    const fused =
+      rankings.length === 0
+        ? []
+        : fuseRankings(rankings, { k: this.config.rrfK, weights });
+    const passageItems: RankedItem[] = [];
+    for (const rank of fused) {
+      const hit = hitsByPassageId.get(rank.id);
+      if (hit !== undefined) {
+        passageItems.push(itemOf(hit, rank.score));
+      }
+    }
     let candidates = [...qaItems, ...passageItems];
     candidates = await this.dropUnreadableTruncated(candidates, input);
     if (candidates.length === 0) {
-      return this.output(degraded, [], started);
+      return this.output(mode, degraded, [], started);
     }
 
     const reranked = await this.rerank(input.orgId, searchQuery, candidates, degraded);
@@ -174,7 +251,7 @@ export class RetrievalService {
     const items: RetrievalItem[] = ordered.map((item) =>
       toPublicItem(item, evidence.get(item.passageId) ?? []),
     );
-    return this.output(degraded, items, started);
+    return this.output(mode, degraded, items, started);
   }
 
   private async expand(
@@ -215,23 +292,6 @@ export class RetrievalService {
     return enabled;
   }
 
-  private aggregate(
-    fused: ReturnType<typeof fuseRankings>,
-    hitsById: Map<number, PassageHit>,
-  ): RankedItem[] {
-    const seen = new Set<number>();
-    const items: RankedItem[] = [];
-    for (const rank of fused) {
-      const hit = hitsById.get(rank.chunkId);
-      if (hit === undefined || seen.has(hit.passageId)) {
-        continue;
-      }
-      seen.add(hit.passageId);
-      items.push(itemOf(hit, rank.score));
-    }
-    return items;
-  }
-
   /** Only `acl_truncated` candidates need the per-document fallback; fail closed. */
   private async dropUnreadableTruncated(
     items: RankedItem[],
@@ -262,8 +322,8 @@ export class RetrievalService {
     items: RankedItem[],
     degraded: Set<RetrievalDegradation>,
   ): Promise<RankedItem[]> {
-    const pool = items.slice(0, RERANK_CANDIDATES);
-    const tail = items.slice(RERANK_CANDIDATES);
+    const pool = items.slice(0, this.config.rerankCandidates);
+    const tail = items.slice(this.config.rerankCandidates);
     let results: Array<{ index: number; score: number }> | null = null;
     try {
       results = await this.deps.reranker.rerank({
@@ -296,12 +356,13 @@ export class RetrievalService {
   }
 
   private output(
+    mode: EffectiveRetrievalMode,
     degraded: Set<RetrievalDegradation>,
     items: RetrievalItem[],
     started: number,
   ): RetrievalOutput {
     return {
-      mode: "fast",
+      mode,
       degraded: [...degraded],
       tookMs: this.now().getTime() - started,
       items,
@@ -327,6 +388,7 @@ function qaItemOf(hit: QaHit): RankedItem {
     namespaceId: hit.namespaceId,
     content: hit.answer,
     contentType: "qa",
+    headingPath: [],
     createdAt: hit.createdAt,
     tokenCount: estimateTokens(hit.answer),
     pageStart: null,
@@ -350,6 +412,7 @@ function itemOf(hit: PassageHit, recall: number): RankedItem {
     namespaceId: hit.namespaceId,
     content: hit.content,
     contentType: hit.contentType,
+    headingPath: hit.headingPath,
     ...(hit.createdAt === undefined ? {} : { createdAt: hit.createdAt }),
     ...(hit.tokenCount === undefined ? {} : { tokenCount: hit.tokenCount }),
     pageStart: hit.pageStart,
@@ -372,6 +435,7 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
     namespaceId,
     content,
     contentType,
+    headingPath,
     createdAt,
     tokenCount,
     pageStart,
@@ -388,6 +452,7 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
     namespaceId,
     content,
     contentType,
+    headingPath,
     ...(createdAt === undefined ? {} : { createdAt }),
     ...(tokenCount === undefined ? {} : { tokenCount }),
     pageStart,

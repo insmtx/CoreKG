@@ -8,6 +8,10 @@ import {
 import { LexiconImportService } from "./application/lexicon-import-service.js";
 import { LexiconService } from "./application/lexicon-service.js";
 import { RetrievalService } from "./application/retrieval-service.js";
+import {
+  resolveRetrievalConfig,
+  type RetrievalConfig,
+} from "./domain/retrieval-config.js";
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
 import { PostgresLexiconRepository } from "./infrastructure/postgres-lexicon.repository.js";
 import { PostgresQaSearch } from "./infrastructure/postgres-qa-search.js";
@@ -15,7 +19,7 @@ import {
   registerLexiconRoutes,
   type LexiconAuthorizerLike,
 } from "./interfaces/lexicon.routes.js";
-import { PostgresPassageSearch } from "@corekg/passage";
+import { PostgresPassageSearch, type ElasticsearchKeywordPort } from "@corekg/passage";
 import {
   registerRetrievalRoutes,
   type RetrievalAuthenticator,
@@ -60,10 +64,14 @@ export interface RetrievalModuleDeps {
   authorizer: Resolvable<LexiconAuthorizerLike>;
   /** Namespace plugin gate for lexicon/QA capabilities; defaults to allow-all. */
   gate?: Resolvable<NamespacePluginGate>;
+  /** Optional ES keyword retriever; gated per namespace by `retriever.es`. */
+  esSearch?: Resolvable<ElasticsearchKeywordPort>;
   /** Lets the backend hand the same engine to chat/context without a second assembly. */
   onService?: (service: RetrievalService) => void;
   /** Defaults to `INTERNAL_API_TOKEN`; without it internal routes stay off. */
   token?: string;
+  /** Retrieval tuning overrides; env values are read when omitted. */
+  config?: Partial<RetrievalConfig>;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -76,6 +84,7 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
         return;
       }
       const db = context.db;
+      const env = deps.env ?? process.env;
       const gateway = resolve(deps.gateway, db);
       const gate =
         deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, db);
@@ -89,6 +98,10 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
         evidence: resolve(deps.evidence, db),
         expand: lexicon,
         gate,
+        ...(deps.esSearch === undefined
+          ? {}
+          : { esSearch: resolve(deps.esSearch, db) }),
+        config: { ...resolveRetrievalConfig(env), ...deps.config },
         embedder: {
           async embed({ orgId, query }) {
             const profile = await gateway.primaryProfile(orgId, "embedding");
@@ -140,7 +153,7 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
         service,
         authenticator: resolve(deps.authenticator, db),
         spaces: resolve(deps.spaces, db),
-        token: deps.token ?? (deps.env ?? process.env).INTERNAL_API_TOKEN ?? "",
+        token: deps.token ?? env.INTERNAL_API_TOKEN ?? "",
       });
 
       app.healthChecks.push(async () => {

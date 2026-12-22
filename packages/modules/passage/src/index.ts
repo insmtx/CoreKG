@@ -81,3 +81,24 @@ export {
   passagePublishManifest,
 } from "./plugins/publish-plugin.js";
 export type { PassagePublishHandlerDeps } from "./plugins/publish-plugin.js";
+export { ElasticsearchPassageSearch } from "./application/elasticsearch-passage-search.js";
+export { ElasticsearchIndexService } from "./application/elasticsearch-index-service.js";
+export type {
+  EsReconcileResult,
+  EsSyncResult,
+} from "./application/elasticsearch-index-service.js";
+export type {
+  ElasticsearchChunkClient,
+  ElasticsearchIndexOptions,
+  ElasticsearchKeywordPort,
+  EsSearchHit,
+  EsSearchResponse,
+} from "./application/elasticsearch-ports.js";
+export {
+  SEARCH_PROJECTION_JOB_TYPE,
+  SEARCH_PROJECTION_QUEUE,
+  SEARCH_RECONCILE_JOB_TYPE,
+  createElasticsearchReconcileJobHandler,
+  createElasticsearchSyncJobHandler,
+  registerElasticsearchConsumers,
+} from "./application/elasticsearch-consumers.js";

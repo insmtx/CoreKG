@@ -18,6 +18,7 @@ import type {
   PassageServiceDeps,
   PassageVersionContext,
   StoredChunk,
+  Trx,
 } from "./ports.js";
 
 const NOT_FOUND = (): AppError => new AppError("version_not_found", 404, "version_not_found");
@@ -170,7 +171,7 @@ export class PassageService {
     embeddingProfileId: number | null,
     passageCount?: number,
   ): Promise<void> {
-    const switched = await this.deps.documents.switchCurrentVersion({
+    await this.deps.documents.switchCurrentVersion({
       orgId: version.orgId,
       namespaceId: version.namespaceId,
       actorId,
@@ -187,10 +188,19 @@ export class PassageService {
           embedding_profile_id: embeddingProfileId,
         },
       },
+      // Invalidate the previous version in the same transaction as the switch:
+      // either the new version becomes current and old rows/vectors are gone,
+      // or the switch rolls back and the old version keeps serving.
+      onSwitched: async (trx, { previousVersionId }) => {
+        if (previousVersionId === null) {
+          return;
+        }
+        await this.deps.repository.invalidateVersion(trx, previousVersionId);
+        await this.emitInTransaction(trx, version, "passage.invalidated", {
+          document_version_id: String(previousVersionId),
+        });
+      },
     });
-    if (switched.previousVersionId !== null) {
-      await this.invalidateVersion({ versionId: switched.previousVersionId });
-    }
     if (version.contentKind === "text") {
       await this.emit(version, "passage.created", {
         document_version_id: String(version.versionId),
@@ -356,20 +366,29 @@ export class PassageService {
     payload: Record<string, unknown>,
   ): Promise<void> {
     await withTransaction(this.deps.db, (trx) =>
-      this.outbox.append(trx, {
-        event_id: createId(),
-        event_type: eventType,
-        event_version: 1,
-        aggregate_type: "document",
-        aggregate_id: String(version.documentId),
-        aggregate_version: version.versionNo,
-        org_id: String(version.orgId),
-        namespace_id: String(version.namespaceId),
-        occurred_at: this.now().toISOString(),
-        trace_id: getRequestContext()?.traceId ?? createId(),
-        payload,
-      }),
+      this.emitInTransaction(trx, version, eventType, payload),
     );
+  }
+
+  private async emitInTransaction(
+    trx: Trx,
+    version: PassageVersionContext,
+    eventType: "passage.created" | "passage.invalidated",
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    await this.outbox.append(trx, {
+      event_id: createId(),
+      event_type: eventType,
+      event_version: 1,
+      aggregate_type: "document",
+      aggregate_id: String(version.documentId),
+      aggregate_version: version.versionNo,
+      org_id: String(version.orgId),
+      namespace_id: String(version.namespaceId),
+      occurred_at: this.now().toISOString(),
+      trace_id: getRequestContext()?.traceId ?? createId(),
+      payload,
+    });
   }
 }
 
