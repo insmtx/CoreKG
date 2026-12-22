@@ -37,4 +37,9 @@
 - Parser Router 新增 `doc`/`ppt`/`xls`（`parser.doc`/`parser.ppt`/`parser.xls`），分别走 `parse_document`（转 docx/pptx 后复用 TS 解析器）与 `parse_excel`（转 xlsx 后复用表格导入）；内置插件目录更新为 42 个。
 - 新增 `LegacyOfficeConverter` 端口与 `createLibreOfficeConverter`：headless `soffice --convert-to`、独立 `UserInstallation` profile 与临时目录、120s 超时、8MiB 输入上限、`LIBREOFFICE_BIN`/`SOFFICE_BIN`/常见路径自动发现；缺失时明确报 `office_converter_unavailable`。
 - 单测：`@corekg/processing` 37 passed（含转换器成功/超时/ENOENT/stderr/超限用例）；`@corekg/workers-ts` 3 passed；前端插件目录与 UI 测试通过。
-- 本机当前未安装 LibreOffice：尝试静默安装官方 MSI 因当前 shell 非管理员失败（Windows Installer 2503/1603）；部署时需安装 LibreOffice 或设置 `LIBREOFFICE_BIN` 指向 `soffice.exe`。真实 `.doc/.ppt/.xls` 转换验收待二进制就绪后补跑。
+- 已通过 UAC 提权安装 LibreOffice 25.8.7.3（`C:\Program Files\LibreOffice\program\soffice.exe`，自动发现无需额外配置）。
+- 真实验收：用 LibreOffice 生成 `legacy-report.doc`/`legacy-deck.ppt`/`legacy-sheet.xls` 并上传到临时命名空间：
+  - `.doc` → `parser_version=docx@1.0.0`、`parsed/indexed`、1 passage/chunk，正文保留；
+  - `.ppt` → `parser_version=pptx@1.0.0`、`parsed/indexed`、1 passage/chunk，正文保留；
+  - `.xls` → `parser_version=excel@1`、`parsed`，`excel_sheets` 成功导入 `Data` 表（2 行 × 2 列，符合 Excel 不进文本索引的既有行为）。
+  - 测试文档已删除、临时命名空间已归档。
