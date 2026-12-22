@@ -71,3 +71,22 @@ export {
   mediaTransformManifests,
   multimodalTransformManifest,
 } from "./plugins/media-plugins.js";
+export {
+  LEGACY_OFFICE_TARGETS,
+  MODERN_OFFICE_MIME,
+  OfficeConversionError,
+  isLegacyOfficeParser,
+  modernFileName,
+} from "./application/office-converter.js";
+export type {
+  LegacyOfficeConversionInput,
+  LegacyOfficeConversionResult,
+  LegacyOfficeConverter,
+  LegacyOfficeSourceParser,
+  LegacyOfficeTarget,
+} from "./application/office-converter.js";
+export {
+  createLibreOfficeConverter,
+  resolveLibreOfficeBinary,
+} from "./infrastructure/libreoffice-converter.js";
+export type { LibreOfficeConverterOptions } from "./infrastructure/libreoffice-converter.js";

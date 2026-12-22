@@ -157,9 +157,11 @@ describe("parser router", () => {
   });
 
   it("reports unsupported types instead of degrading", () => {
-    expect(routeParser({ mimeType: "application/msword", fileName: "a.doc" })).toEqual({
-      unsupported: "application/msword",
-    });
+    expect(routeParser({ mimeType: "application/msword", fileName: "a.doc" })).toBe("doc");
+    expect(routeParser({ mimeType: "application/vnd.ms-powerpoint", fileName: "a.ppt" })).toBe(
+      "ppt",
+    );
+    expect(routeParser({ mimeType: "", fileName: "legacy.xls" })).toBe("xls");
     expect(routeParser({ mimeType: "image/heic", fileName: "a.heic" })).toEqual({
       unsupported: "image/heic",
     });

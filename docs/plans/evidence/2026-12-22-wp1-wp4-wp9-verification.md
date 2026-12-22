@@ -31,3 +31,10 @@
 - `POST /internal/v3/search/reconcile` 返回 `{"versionsSynced":9,"chunksIndexed":202,"staleDeleted":0,"durationMs":3237,"completedAt":"..."}`。
 - `GET /internal/v3/search/reconcile/status` 与 `/healthz` 暴露 `last_reconcile`。
 - Prometheus 9464 出现 `search_reconcile_runs_total{outcome="success"} 1`、`search_reconcile_duration` 直方图等指标；TS worker 9465 遥测已启动。
+
+## 老 Office 格式（LibreOffice 转换层，2026-12-22 追加）
+
+- Parser Router 新增 `doc`/`ppt`/`xls`（`parser.doc`/`parser.ppt`/`parser.xls`），分别走 `parse_document`（转 docx/pptx 后复用 TS 解析器）与 `parse_excel`（转 xlsx 后复用表格导入）；内置插件目录更新为 42 个。
+- 新增 `LegacyOfficeConverter` 端口与 `createLibreOfficeConverter`：headless `soffice --convert-to`、独立 `UserInstallation` profile 与临时目录、120s 超时、8MiB 输入上限、`LIBREOFFICE_BIN`/`SOFFICE_BIN`/常见路径自动发现；缺失时明确报 `office_converter_unavailable`。
+- 单测：`@corekg/processing` 37 passed（含转换器成功/超时/ENOENT/stderr/超限用例）；`@corekg/workers-ts` 3 passed；前端插件目录与 UI 测试通过。
+- 本机当前未安装 LibreOffice：尝试静默安装官方 MSI 因当前 shell 非管理员失败（Windows Installer 2503/1603）；部署时需安装 LibreOffice 或设置 `LIBREOFFICE_BIN` 指向 `soffice.exe`。真实 `.doc/.ppt/.xls` 转换验收待二进制就绪后补跑。

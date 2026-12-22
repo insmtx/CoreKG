@@ -149,7 +149,7 @@ describe.skipIf(!url)("parse orchestration", () => {
         mime_type, storage_uri
       ) values (
         ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 2, ${pid()},
-        'application/msword', 'file:///tmp/word.doc'
+        'application/vnd.oasis.opendocument.text', 'file:///tmp/word.odt'
       ) returning id
     `.execute(db);
     const unsupportedVersion = Number(other.rows[0]!.id);
@@ -158,17 +158,20 @@ describe.skipIf(!url)("parse orchestration", () => {
       orgId,
       namespaceId,
       versionId: unsupportedVersion,
-      mimeType: "application/msword",
-      fileName: "word.doc",
+      mimeType: "application/vnd.oasis.opendocument.text",
+      fileName: "word.odt",
     });
-    expect(result).toEqual({ enqueued: false, error: "unsupported application/msword" });
+    expect(result).toEqual({
+      enqueued: false,
+      error: "unsupported application/vnd.oasis.opendocument.text",
+    });
 
     const row = await sql<{ parse_status: string; parse_error: string }>`
       select parse_status, parse_error from document_versions where id = ${unsupportedVersion}
     `.execute(db);
     expect(row.rows[0]).toEqual({
       parse_status: "failed",
-      parse_error: "unsupported application/msword",
+      parse_error: "unsupported application/vnd.oasis.opendocument.text",
     });
     const jobs = await sql<{ count: string }>`
       select count(*) from jobs where idempotency_key = ${`parse:${unsupportedVersion}`}

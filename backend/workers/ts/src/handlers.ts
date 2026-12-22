@@ -41,6 +41,7 @@ import {
   PARSE_DOCUMENT_JOB_TYPE,
   PARSE_EXCEL_JOB_TYPE,
   PostgresProcessingRepository,
+  createLibreOfficeConverter,
   createParseEnqueuer,
   createParserRouterHandler,
   mediaTransformManifests,
@@ -262,9 +263,10 @@ export function createWorkerComponents(
     agentDirectory: new PostgresAgentRepository(db),
   });
 
+  const officeConverter = createLibreOfficeConverter({ env });
   const handlers: Record<string, JobHandler> = {
-    [PARSE_DOCUMENT_JOB_TYPE]: createDocumentParseHandler(db, storage),
-    [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage),
+    [PARSE_DOCUMENT_JOB_TYPE]: createDocumentParseHandler(db, storage, { officeConverter }),
+    [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage, { officeConverter }),
     [SYNC_JOB_TYPE]: async (job) => {
       const payload = job.payload as { syncRecordId?: number };
       if (!Number.isInteger(payload.syncRecordId)) {

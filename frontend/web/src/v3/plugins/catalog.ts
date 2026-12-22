@@ -28,6 +28,9 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.parserDocx'
   | 'v3.namespace.pluginNames.parserPptx'
   | 'v3.namespace.pluginNames.parserHtml'
+  | 'v3.namespace.pluginNames.parserXls'
+  | 'v3.namespace.pluginNames.parserPpt'
+  | 'v3.namespace.pluginNames.parserDoc'
   | 'v3.namespace.pluginNames.transformMultimodal'
   | 'v3.namespace.pluginNames.transformAsr'
   | 'v3.namespace.pluginNames.parserVideo'
@@ -69,6 +72,9 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.parserDocx'
   | 'v3.namespace.pluginDescriptions.parserPptx'
   | 'v3.namespace.pluginDescriptions.parserHtml'
+  | 'v3.namespace.pluginDescriptions.parserXls'
+  | 'v3.namespace.pluginDescriptions.parserPpt'
+  | 'v3.namespace.pluginDescriptions.parserDoc'
   | 'v3.namespace.pluginDescriptions.transformMultimodal'
   | 'v3.namespace.pluginDescriptions.transformAsr'
   | 'v3.namespace.pluginDescriptions.parserVideo'
@@ -248,6 +254,24 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.parserAudio`,
   },
   {
+    key: 'parser.doc',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserDoc`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserDoc`,
+  },
+  {
+    key: 'parser.ppt',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserPpt`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserPpt`,
+  },
+  {
+    key: 'parser.xls',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserXls`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserXls`,
+  },
+  {
     key: 'passage.index',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.passageIndex`,
@@ -400,6 +424,9 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'parser.image',
       'parser.video',
       'parser.audio',
+      'parser.doc',
+      'parser.ppt',
+      'parser.xls',
       'passage.index',
       'chunker.v1',
       'chunker.v2',

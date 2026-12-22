@@ -11,6 +11,9 @@ export const PARSERS = [
   "image",
   "video",
   "audio",
+  "doc",
+  "ppt",
+  "xls",
 ] as const;
 export type ParserName = (typeof PARSERS)[number] | (string & {});
 export type { ParserExecution };
@@ -146,6 +149,27 @@ const SPECS: ParserPluginSpec[] = [
     extensions: ["mp3", "wav", "m4a", "ogg", "flac", "aac"],
     execution: "pipeline",
     supports: ["text"],
+  },
+  {
+    name: "doc",
+    mimeTypes: ["application/msword"],
+    extensions: ["doc", "dot"],
+    execution: "document",
+    supports: ["text"],
+  },
+  {
+    name: "ppt",
+    mimeTypes: ["application/vnd.ms-powerpoint"],
+    extensions: ["ppt", "pot"],
+    execution: "document",
+    supports: ["text"],
+  },
+  {
+    name: "xls",
+    mimeTypes: ["application/vnd.ms-excel"],
+    extensions: ["xls", "xlt"],
+    execution: "excel",
+    supports: ["excel"],
   },
 ];
 
