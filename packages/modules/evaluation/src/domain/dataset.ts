@@ -13,6 +13,7 @@ export const evaluationDatasetLineSchema = z.object({
   gold_ids: z.array(z.string().min(1)),
   expected_evidence: z.array(z.string().min(1)),
   forbidden_ids: z.array(z.string().min(1)).optional(),
+  mode: z.enum(["semantic", "exact", "fast", "adaptive", "agentic"]).optional(),
 });
 
 export type EvaluationDatasetItem = z.infer<typeof evaluationDatasetLineSchema>;

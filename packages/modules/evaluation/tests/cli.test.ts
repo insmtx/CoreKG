@@ -144,4 +144,48 @@ describe("evaluation CLI", () => {
     expect(gate.passed).toBe(false);
     expect(gate.failures.map((failure) => failure.code)).toContain("permission_leakage");
   });
+
+  it("passes --mode to the retrieval request", async () => {
+    const dir = tempDir();
+    const datasetPath = join(dir, "dataset.jsonl");
+    const reportPath = join(dir, "report.json");
+    writeFileSync(
+      datasetPath,
+      `${JSON.stringify({
+        query: "q",
+        namespace_ids: ["Ns"],
+        filters: {},
+        gold_ids: ["Pp1"],
+        expected_evidence: ["Ev1"],
+      })}\n`,
+    );
+    let sentBody: Record<string, unknown> = {};
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return fakeFetch("Pp1")(_input, init);
+    };
+    const code = await main(
+      [
+        "--dataset",
+        datasetPath,
+        "--base-url",
+        "http://corekg.test",
+        "--token",
+        "token",
+        "--out",
+        reportPath,
+        "--mode",
+        "exact",
+      ],
+      {
+        fetch: fetchImpl,
+        stdout: () => undefined,
+        stderr: () => undefined,
+        now: () => new Date("2026-12-18T00:00:00.000Z"),
+        monotonic: () => 0,
+      },
+    );
+    expect(code).toBe(0);
+    expect(sentBody.mode).toBe("exact");
+  });
 });

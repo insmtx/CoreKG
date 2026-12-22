@@ -6,7 +6,7 @@ import {
   METRIC_TOP_K,
 } from "../domain/metrics.js";
 import type { EvaluationReport, EvaluationReportDetail } from "../domain/report.js";
-import type { EvaluationRetrievalPort } from "./ports.js";
+import type { EvaluationRetrievalPort, RetrievalMode } from "./ports.js";
 
 export interface RunEvaluationOptions {
   port: EvaluationRetrievalPort;
@@ -15,6 +15,8 @@ export interface RunEvaluationOptions {
   datasetVersion?: string;
   topK?: number;
   limit?: number;
+  /** Overrides the per-item dataset mode for the whole run. */
+  mode?: RetrievalMode;
   now?: () => Date;
   monotonic?: () => number;
 }
@@ -50,11 +52,13 @@ export async function runEvaluation(
       continue;
     }
     const itemStartedAt = monotonic();
+    const mode = options.mode ?? item.mode;
     const response = await options.port.query({
       query: item.query,
       namespaceIds: item.namespace_ids,
       filters: item.filters,
       topK,
+      ...(mode === undefined ? {} : { mode }),
     });
     const durationMs = monotonic() - itemStartedAt;
     details.push({
