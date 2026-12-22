@@ -32,11 +32,14 @@ import { useNamespaceStore } from '../../namespace/store'
 import {
   deleteDocument,
   getDocument,
+  getDocumentContent,
   getPreviewUrl,
+  listDocumentPassages,
   listDocuments,
   switchCurrentVersion,
   uploadDocument,
   uploadDocumentVersion,
+  type DocumentPassageItem,
 } from '@/api/v3/domains/documents'
 import { getDocumentTags, getTagTree, setDocumentTags } from '@/api/v3/domains/tags'
 
@@ -47,6 +50,16 @@ let folderUidSeed = 0
 
 function reasonOf(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message !== '' ? caught.message : fallback
+}
+
+function hasPendingStatus(versions: DocumentVersionResponse[]): boolean {
+  return versions.some(
+    (version) =>
+      version.parse_status === 'uploaded' ||
+      version.parse_status === 'parsing' ||
+      version.index_status === 'pending' ||
+      version.index_status === 'indexing',
+  )
 }
 
 function isCurrentVersion(
@@ -117,6 +130,13 @@ export function DocumentsPage(): ReactNode {
   const [uploadingVersion, setUploadingVersion] = useState(false)
 
   const [deleting, setDeleting] = useState(false)
+
+  const [previewVersion, setPreviewVersion] = useState<DocumentVersionResponse | null>(null)
+  const [previewItems, setPreviewItems] = useState<DocumentPassageItem[]>([])
+  const [previewCursor, setPreviewCursor] = useState<string | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewLoadingMore, setPreviewLoadingMore] = useState(false)
 
   const refreshList = useCallback(() => setListToken((value) => value + 1), [])
   const refreshDetail = useCallback(() => setDetailToken((value) => value + 1), [])
@@ -207,6 +227,29 @@ export function DocumentsPage(): ReactNode {
       cancelled = true
     }
   }, [id, docParam, detailToken])
+
+  useEffect(() => {
+    if (id === '' || docParam === null || docParam === '' || detail === null) return
+    if (!hasPendingStatus(detail.versions)) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void getDocument(docParam)
+        .then((res) => {
+          if (cancelled) return
+          setDetail(res)
+          if (!hasPendingStatus(res.versions)) refreshList()
+        })
+        .catch(() => {
+          if (!cancelled) {
+            // Transient polling failures leave the drawer usable; the next timer retries.
+          }
+        })
+    }, 2500)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [detail, docParam, id, refreshList])
 
   const setDocParam = (docId: string | null) => {
     const next = new URLSearchParams(searchParams)
@@ -377,18 +420,88 @@ export function DocumentsPage(): ReactNode {
     }
   }
 
-  const handlePreview = async (versionNo: number) => {
+  const openOriginalVersion = async (versionNo: number) => {
     if (docParam === null) return
+    // Open the tab inside the click gesture so popup blockers allow it while the
+    // signed URL / file content is fetched asynchronously.
+    const previewTab = window.open('', '_blank')
+    let blobUrl: string | null = null
     try {
       const res = await getPreviewUrl(docParam, versionNo)
-      window.open(res.url, '_blank', 'noopener,noreferrer')
+      let targetUrl = res.url
+      if (!/^https?:\/\//i.test(targetUrl)) {
+        // Local storage returns file:// URLs that browsers refuse to open from
+        // an http(s) page; stream the version through the authenticated API.
+        const blob = await getDocumentContent(docParam, versionNo)
+        blobUrl = URL.createObjectURL(blob)
+        targetUrl = blobUrl
+      }
+      if (previewTab !== null && previewTab !== undefined) {
+        previewTab.opener = null
+        previewTab.location.href = targetUrl
+      } else {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer')
+      }
+      if (blobUrl !== null) {
+        const urlToRevoke = blobUrl
+        window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 60_000)
+      }
     } catch (caught) {
+      previewTab?.close()
+      if (blobUrl !== null) URL.revokeObjectURL(blobUrl)
       message.error(
         t('v3.namespace.pages.docs.previewFailed', {
           reason: reasonOf(caught, ''),
         }),
       )
     }
+  }
+
+  const loadPreviewPassages = async (
+    version: DocumentVersionResponse,
+    cursor: string | undefined,
+    append: boolean,
+  ) => {
+    if (docParam === null) return
+    if (append) setPreviewLoadingMore(true)
+    else setPreviewLoading(true)
+    if (!append) setPreviewError(null)
+    try {
+      const res = await listDocumentPassages(docParam, {
+        version_id: version.id,
+        limit: 100,
+        ...(cursor === undefined ? {} : { cursor }),
+      })
+      setPreviewItems((prev) => (append ? [...prev, ...res.items] : res.items))
+      setPreviewCursor(res.next_cursor)
+    } catch (caught) {
+      if (append) {
+        message.error(t('v3.namespace.pages.docs.previewFailed', { reason: reasonOf(caught, '') }))
+      } else {
+        setPreviewItems([])
+        setPreviewCursor(null)
+        setPreviewError(reasonOf(caught, ''))
+      }
+    } finally {
+      if (append) setPreviewLoadingMore(false)
+      else setPreviewLoading(false)
+    }
+  }
+
+  const openPreview = (version: DocumentVersionResponse) => {
+    setPreviewVersion(version)
+    setPreviewItems([])
+    setPreviewCursor(null)
+    setPreviewError(null)
+    setPreviewLoading(true)
+    void loadPreviewPassages(version, undefined, false)
+  }
+
+  const closePreview = () => {
+    setPreviewVersion(null)
+    setPreviewItems([])
+    setPreviewCursor(null)
+    setPreviewError(null)
   }
 
   const handleSwitchCurrent = async (versionNo: number) => {
@@ -457,6 +570,7 @@ export function DocumentsPage(): ReactNode {
     try {
       await deleteDocument(docParam)
       message.success(t('v3.namespace.pages.docs.deleted'))
+      closePreview()
       setDocParam(null)
       refreshList()
     } catch (caught) {
@@ -540,7 +654,7 @@ export function DocumentsPage(): ReactNode {
       key: 'actions',
       render: (_: unknown, row: DocumentVersionResponse) => (
         <Space>
-          <Button type="link" size="small" onClick={() => void handlePreview(row.version_no)}>
+          <Button type="link" size="small" onClick={() => openPreview(row)}>
             {t('v3.namespace.pages.docs.preview')}
           </Button>
           {isAdmin &&
@@ -746,12 +860,74 @@ export function DocumentsPage(): ReactNode {
         </Modal>
       )}
 
+      {previewVersion !== null && (
+        <Modal
+          open
+          centered
+          width={820}
+          title={t('v3.namespace.pages.docs.previewTitle')}
+          onCancel={closePreview}
+          footer={[
+            <Button key="original" onClick={() => void openOriginalVersion(previewVersion.version_no)}>
+              {t('v3.namespace.pages.docs.previewOpenOriginal')}
+            </Button>,
+            <Button key="close" type="primary" onClick={closePreview}>
+              {t('v3.namespace.pages.docs.close')}
+            </Button>,
+          ]}
+        >
+          {previewLoading ? (
+            <PageState kind="loading" rows={3} />
+          ) : previewError !== null ? (
+            <Alert type="error" showIcon message={previewError} />
+          ) : previewItems.length === 0 ? (
+            <Typography.Text type="secondary">
+              {t('v3.namespace.pages.docs.previewEmpty')}
+            </Typography.Text>
+          ) : (
+            <div style={{ maxHeight: '60vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: space.sm }}>
+              {previewItems.map((item) => (
+                <div
+                  key={item.public_id}
+                  style={{
+                    border: '1px solid var(--color-border)',
+                    borderRadius: 8,
+                    padding: space.md,
+                  }}
+                >
+                  <Typography.Text type="secondary" style={{ display: 'block', marginBottom: space.xs }}>
+                    #{item.section_no}
+                    {item.page_start !== null
+                      ? ` · ${t('v3.namespace.pages.docs.previewPage', { page: item.page_start })}`
+                      : ''}
+                  </Typography.Text>
+                  <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
+                    {item.content}
+                  </Typography.Paragraph>
+                </div>
+              ))}
+              {previewCursor !== null && (
+                <Button
+                  loading={previewLoadingMore}
+                  onClick={() => void loadPreviewPassages(previewVersion, previewCursor, true)}
+                >
+                  {t('v3.namespace.pages.docs.previewLoadMore')}
+                </Button>
+              )}
+            </div>
+          )}
+        </Modal>
+      )}
+
       {docParam !== null && docParam !== '' && (
         <Drawer
           open
           size="large"
           title={t('v3.namespace.pages.docs.detailTitle')}
-          onClose={() => setDocParam(null)}
+          onClose={() => {
+            closePreview()
+            setDocParam(null)
+          }}
           footer={
             isAdmin && detail !== null ? (
               <Popconfirm
@@ -789,9 +965,14 @@ export function DocumentsPage(): ReactNode {
               </div>
 
               <div>
-                <Typography.Title level={5}>
-                  {t('v3.namespace.pages.docs.versionsTitle')}
-                </Typography.Title>
+                <Space align="center" style={{ marginBottom: space.xs }}>
+                  <Typography.Title level={5} style={{ margin: 0 }}>
+                    {t('v3.namespace.pages.docs.versionsTitle')}
+                  </Typography.Title>
+                  <Button size="small" loading={detailLoading} onClick={refreshDetail}>
+                    {t('v3.namespace.pages.docs.refreshStatus')}
+                  </Button>
+                </Space>
                 <Table<DocumentVersionResponse>
                   rowKey="id"
                   size="small"

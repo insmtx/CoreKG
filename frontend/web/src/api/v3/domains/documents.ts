@@ -5,7 +5,7 @@ import type {
   DocumentUploadResponse,
   PreviewUrlResponse,
 } from '@corekg/contracts'
-import { multipart, queryOf, rest } from '../client'
+import { fetchBlob, multipart, queryOf, rest } from '../client'
 
 const enc = encodeURIComponent
 
@@ -68,6 +68,33 @@ export function getPreviewUrl(
   return rest(
     'GET',
     `/v3/documents/${enc(id)}/versions/${versionNo}/preview-url${queryOf({ expires })}`,
+  )
+}
+
+export function getDocumentContent(id: string, versionNo: number): Promise<Blob> {
+  return fetchBlob(`/v3/documents/${enc(id)}/versions/${versionNo}/content`)
+}
+
+export interface DocumentPassageItem {
+  public_id: string
+  section_no: number
+  content: string
+  content_type: string
+  page_start: number | null
+  page_end: number | null
+}
+
+export function listDocumentPassages(
+  id: string,
+  query: { version_id?: string; cursor?: string; limit?: number } = {},
+): Promise<{ items: DocumentPassageItem[]; next_cursor: string | null }> {
+  return rest(
+    'GET',
+    `/v3/documents/${enc(id)}/passages${queryOf({
+      version_id: query.version_id,
+      cursor: query.cursor,
+      limit: query.limit,
+    })}`,
   )
 }
 

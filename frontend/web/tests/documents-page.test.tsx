@@ -591,6 +591,23 @@ describe('DocumentsPage', () => {
       tagTreeRoute,
       {
         method: 'GET',
+        match: (url) => url.startsWith('/v3/documents/doc1/passages'),
+        body: {
+          items: [
+            {
+              public_id: 'p1',
+              section_no: 1,
+              content: '解析后的文档预览内容',
+              content_type: 'text',
+              page_start: 1,
+              page_end: 1,
+            },
+          ],
+          next_cursor: null,
+        },
+      },
+      {
+        method: 'GET',
         match: (url) => url.startsWith('/v3/documents/doc1/versions/1/preview-url'),
         body: { url: 'https://files/doc1-v1.pdf', expires_in: 300 },
       },
@@ -621,8 +638,14 @@ describe('DocumentsPage', () => {
     )
     expect(previewButtons.length).toBeGreaterThanOrEqual(1)
     await click(previewButtons[0]!)
+    const previewModal = () => document.body.querySelector('.ant-modal-content')!
+    expect(previewModal().textContent).toContain('文档预览')
+    expect(previewModal().textContent).toContain('解析后的文档预览内容')
+    expect(calls.some((call) => call.url.includes('/v3/documents/doc1/passages'))).toBe(true)
+    await click(buttonByText(previewModal(), '打开原文件')!)
     expect(calls.some((call) => call.url.includes('/versions/1/preview-url'))).toBe(true)
     expect(openSpy).toHaveBeenCalledWith('https://files/doc1-v1.pdf', '_blank', 'noopener,noreferrer')
+    await click(buttonByText(previewModal(), '关闭')!)
 
     const setCurrentButtons = Array.from(drawer().querySelectorAll('button')).filter(
       (button) => button.textContent?.replace(/\s+/g, '') === '设为当前',

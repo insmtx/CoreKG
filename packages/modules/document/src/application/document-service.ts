@@ -333,6 +333,25 @@ export class DocumentService {
     );
   }
 
+  /** Streams an uploaded version's original bytes through the authenticated API. */
+  async versionContent(
+    orgId: number,
+    publicId: string,
+    versionNo: number,
+  ): Promise<{ body: Buffer; mimeType: string; filename: string }> {
+    const document = await this.getByPublicId(orgId, publicId);
+    const version = await this.deps.repository.findVersionByNo(document.id, versionNo);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    const body = await this.deps.storage.get(this.deps.storage.keyOf(version.storageUri));
+    return {
+      body,
+      mimeType: version.mimeType || document.mimeType || "application/octet-stream",
+      filename: document.title || `document-v${versionNo}`,
+    };
+  }
+
   async get(orgId: number, namespaceId: number, publicId: string): Promise<Document> {
     const document = await this.deps.repository.findDocumentAnyStatus(orgId, namespaceId, publicId);
     if (document === undefined || document.status !== "active") {

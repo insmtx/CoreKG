@@ -246,6 +246,27 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     },
   );
 
+  app.get(
+    "/v3/documents/:id/versions/:versionId/content",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const principal = principalOf(request);
+      const { id, versionId } = request.params as { id: string; versionId: string };
+      const document = await deps.service.getByPublicId(principal.orgId, id);
+      await authorize(request, "read", "document", document.id, document.namespaceId);
+      const versionNo = Number(versionId);
+      if (!Number.isInteger(versionNo) || versionNo <= 0) {
+        throw invalid("invalid_version");
+      }
+      const content = await deps.service.versionContent(principal.orgId, id, versionNo);
+      return reply
+        .type(content.mimeType)
+        .header("cache-control", "private, max-age=300")
+        .header("content-disposition", contentDisposition(content.filename))
+        .send(content.body);
+    },
+  );
+
   app.delete("/v3/documents/:id", { preHandler: authenticate }, async (request, reply) => {
     const principal = principalOf(request);
     const { id } = request.params as { id: string };
@@ -433,6 +454,18 @@ function objectOf(value: unknown): Record<string, unknown> {
     return {};
   }
   return value as Record<string, unknown>;
+}
+
+function contentDisposition(name: string): string {
+  const cleaned = (name || "document").replace(/[\r\n"\\]/g, "_").slice(0, 200);
+  const ascii = Array.from(cleaned, (char) =>
+    char.charCodeAt(0) >= 0x20 && char.charCodeAt(0) <= 0x7e ? char : "_",
+  ).join("");
+  const encoded = encodeURIComponent(cleaned).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 function stringField(value: unknown): string | undefined {
