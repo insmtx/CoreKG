@@ -12,6 +12,7 @@ function logOf(overrides: Partial<AuditLog> = {}): AuditLog {
   return {
     id: 11,
     orgId: 7,
+    deptId: 4,
     namespaceId: 3,
     actorId: 5,
     action: "document.delete",
@@ -116,6 +117,7 @@ describe("audit routes", () => {
         {
           id: "11",
           org_id: "7",
+          dept_id: "4",
           namespace_id: "3",
           actor_id: "5",
           resource_type: "document",
@@ -159,6 +161,65 @@ describe("audit routes", () => {
       decision: { reason: "ok", token: "[REDACTED]" },
     });
     await app.close();
+  });
+
+  it("exports filtered logs as JSONL and CSV with redaction", async () => {
+    const { app, repository } = harness();
+    repository.logs = [logOf()];
+    const jsonl = await app.inject({
+      method: "GET",
+      url: "/v3/audit-logs/export?format=jsonl&dept_id=4&action=document.delete&limit=10",
+      headers: auth,
+    });
+    expect(jsonl.statusCode).toBe(200);
+    expect(jsonl.headers["content-type"]).toContain("application/x-ndjson");
+    expect(jsonl.headers["content-disposition"]).toContain('attachment; filename="audit-logs-');
+    expect(jsonl.headers["x-export-count"]).toBe("1");
+    expect(repository.queries.at(-1)).toMatchObject({
+      orgId: 7,
+      deptId: 4,
+      action: "document.delete",
+      limit: 10,
+    });
+    const line = JSON.parse(jsonl.body.trim()) as Record<string, unknown>;
+    expect(line).toMatchObject({
+      id: "11",
+      org_id: "7",
+      dept_id: "4",
+      namespace_id: "3",
+      after: { email: "[REDACTED]", status: "deleted" },
+    });
+
+    const csv = await app.inject({
+      method: "GET",
+      url: "/v3/audit-logs/export?format=csv&limit=10",
+      headers: auth,
+    });
+    expect(csv.statusCode).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    expect(csv.body.split("\r\n")[0]).toBe(
+      "id,created_at,org_id,dept_id,namespace_id,actor_id,action,resource_type,resource_id,trace_id,before,after,decision",
+    );
+    expect(csv.body).toContain('"{""email"":""[REDACTED]"",""status"":""deleted""}"');
+  });
+
+  it("rejects invalid export queries and non-admin callers", async () => {
+    const { app } = harness();
+    const bad = await app.inject({
+      method: "GET",
+      url: "/v3/audit-logs/export?format=xml",
+      headers: auth,
+    });
+    expect(bad.statusCode).toBe(400);
+    const viewer = harness({ principal: { orgId: 7, userId: 2, sysRole: "member" } });
+    const forbidden = await viewer.app.inject({
+      method: "GET",
+      url: "/v3/audit-logs/export",
+      headers: auth,
+    });
+    expect(forbidden.statusCode).toBe(403);
+    await app.close();
+    await viewer.app.close();
   });
 
   it("returns 404 for another org's log and 400 for an invalid id", async () => {

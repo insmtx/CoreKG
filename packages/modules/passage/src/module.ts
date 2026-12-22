@@ -106,18 +106,33 @@ export function createPassageModule(deps: PassageModuleDeps): ModuleDefinition {
         deps.elasticsearch === undefined
           ? undefined
           : resolve(deps.elasticsearch, context.db);
+      const elasticsearchService =
+        elasticsearchConfig === undefined
+          ? undefined
+          : new ElasticsearchIndexService({
+              db: context.db,
+              ...elasticsearchConfig,
+            });
       registerIndexRoutes(app, {
         ...services,
         token,
-        ...(elasticsearchConfig === undefined
+        ...(elasticsearchService === undefined
           ? {}
-          : {
-              elasticsearch: new ElasticsearchIndexService({
-                db: context.db,
-                ...elasticsearchConfig,
-              }),
-            }),
+          : { elasticsearch: elasticsearchService }),
       });
+      if (elasticsearchService !== undefined) {
+        app.healthChecks.push(async () => {
+          const last = elasticsearchService.lastReconcileStatus();
+          return {
+            search: {
+              elasticsearch: {
+                configured: true,
+                ...(last === undefined ? {} : { last_reconcile: last }),
+              },
+            },
+          };
+        });
+      }
     },
   };
 }

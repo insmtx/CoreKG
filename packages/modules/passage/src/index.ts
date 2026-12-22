@@ -92,6 +92,7 @@ export { ElasticsearchPassageSearch } from "./application/elasticsearch-passage-
 export { ElasticsearchIndexService } from "./application/elasticsearch-index-service.js";
 export type {
   EsReconcileResult,
+  EsReconcileStatus,
   EsSyncResult,
 } from "./application/elasticsearch-index-service.js";
 export type {

@@ -3,6 +3,7 @@ import type { Id } from "@corekg/shared";
 export interface AuditLog {
   id: Id;
   orgId: Id;
+  deptId: Id | null;
   namespaceId: Id | null;
   actorId: Id | null;
   action: string;
@@ -27,6 +28,7 @@ export interface AuditLogQuery {
   resourceType?: string;
   resourceId?: Id;
   actorId?: Id;
+  deptId?: Id;
   action?: string;
   namespaceId?: Id;
   from?: Date;

@@ -82,7 +82,7 @@ export class RetrievalService {
       degraded.add("skipped_spaces");
     }
     if (acl.allowedNamespaceIds.length === 0) {
-      return this.output(mode, degraded, [], started);
+      return this.finish(input, this.output(mode, degraded, [], started));
     }
 
     const vectorStatus = await this.deps.search.vectorAvailable();
@@ -234,7 +234,7 @@ export class RetrievalService {
     let candidates = [...qaItems, ...passageItems];
     candidates = await this.dropUnreadableTruncated(candidates, input);
     if (candidates.length === 0) {
-      return this.output(mode, degraded, [], started);
+      return this.finish(input, this.output(mode, degraded, [], started));
     }
 
     const reranked = await this.rerank(input.orgId, searchQuery, candidates, degraded);
@@ -252,7 +252,21 @@ export class RetrievalService {
     const items: RetrievalItem[] = ordered.map((item) =>
       toPublicItem(item, evidence.get(item.passageId) ?? []),
     );
-    return this.output(mode, degraded, items, started);
+    return this.finish(input, this.output(mode, degraded, items, started));
+  }
+
+  private async finish(
+    input: RetrievalInput,
+    output: RetrievalOutput,
+  ): Promise<RetrievalOutput> {
+    if (this.deps.onQuery !== undefined) {
+      try {
+        await this.deps.onQuery({ input, output });
+      } catch {
+        // Audit side effects must never fail or delay a retrieval response.
+      }
+    }
+    return output;
   }
 
   private async expand(

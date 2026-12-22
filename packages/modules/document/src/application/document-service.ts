@@ -358,10 +358,13 @@ export class DocumentService {
     publicId: string;
   }): Promise<{ versionPublicId: string; taskId?: string }> {
     const document = await this.get(input.orgId, input.namespaceId, input.publicId);
+    const versions = await this.deps.repository.listVersions(document.id);
+    // A version whose first parse failed has no current_version_id yet; allow
+    // reparsing the newest uploaded version so a later parser/ASR fix can recover it.
     const version =
       document.currentVersionId === null
-        ? undefined
-        : await this.deps.repository.findVersionById(document.currentVersionId);
+        ? versions[0]
+        : versions.find((item) => item.id === document.currentVersionId) ?? versions[0];
     if (version === undefined) {
       throw CONFLICT("version_not_found");
     }
@@ -376,6 +379,21 @@ export class DocumentService {
       typeof (result as { jobPublicId?: unknown }).jobPublicId === "string"
         ? (result as { jobPublicId: string }).jobPublicId
         : undefined;
+    await withTransaction(this.deps.db, async (trx) => {
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId,
+        action: "document.reparse",
+        resourceType: "document",
+        resourceId: document.id,
+        after: {
+          version_id: version.publicId,
+          version_no: version.versionNo,
+          ...(taskId === undefined ? {} : { task_id: taskId }),
+        },
+      });
+    });
     return {
       versionPublicId: version.publicId,
       ...(taskId === undefined ? {} : { taskId }),

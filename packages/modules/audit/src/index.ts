@@ -2,7 +2,10 @@ export { createAuditModule } from "./module.js";
 export type { AuditModuleDeps } from "./module.js";
 export { AuditService } from "./application/audit-service.js";
 export type {
+  AuditLogExport,
+  AuditLogExportFormat,
   AuditLogPage,
+  ExportAuditLogsInput,
   ListAuditLogsInput,
 } from "./application/audit-service.js";
 export type { AuditLogRepository } from "./application/ports.js";

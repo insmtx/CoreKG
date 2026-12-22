@@ -22,6 +22,8 @@ export type {
   QueryExpansionPort,
   RerankPort,
   RetrievalAclPort,
+  RetrievalQueryEvent,
+  RetrievalQueryHook,
   RetrievalServiceDeps,
 } from "./application/ports.js";
 export { createRetrievalModule } from "./module.js";

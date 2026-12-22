@@ -51,6 +51,7 @@ describe("audit list SQL", () => {
         resourceType: "document",
         resourceId: 9,
         actorId: 5,
+        deptId: 4,
         action: "document.delete",
         namespaceId: 3,
         from,
@@ -64,16 +65,18 @@ describe("audit list SQL", () => {
     expect(compiled.sql).toContain("resource_type = $2");
     expect(compiled.sql).toContain("resource_id = $3");
     expect(compiled.sql).toContain("actor_id = $4");
-    expect(compiled.sql).toContain("action = $5");
-    expect(compiled.sql).toContain("namespace_id = $6");
-    expect(compiled.sql).toContain("created_at >= $7");
-    expect(compiled.sql).toContain("created_at <= $8");
-    expect(compiled.sql).toContain("(created_at, id) < ($9::timestamptz, $10)");
+    expect(compiled.sql).toContain("dept_id = $5");
+    expect(compiled.sql).toContain("action = $6");
+    expect(compiled.sql).toContain("namespace_id = $7");
+    expect(compiled.sql).toContain("created_at >= $8");
+    expect(compiled.sql).toContain("created_at <= $9");
+    expect(compiled.sql).toContain("(created_at, id) < ($10::timestamptz, $11)");
     expect(compiled.parameters).toEqual([
       7,
       "document",
       9,
       5,
+      4,
       "document.delete",
       3,
       from,
@@ -90,6 +93,7 @@ describe("PostgresAuditRepository", () => {
       {
         id: "11",
         org_id: "7",
+        dept_id: "4",
         namespace_id: "3",
         actor_id: "5",
         action: "document.delete",
@@ -114,6 +118,7 @@ describe("PostgresAuditRepository", () => {
       {
         id: 11,
         orgId: 7,
+        deptId: 4,
         namespaceId: 3,
         actorId: 5,
         action: "document.delete",

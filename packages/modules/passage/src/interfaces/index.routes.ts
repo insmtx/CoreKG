@@ -79,6 +79,20 @@ export function registerIndexRoutes(app: AppServer, deps: IndexRouteDeps): void 
       namespaceId === undefined ? {} : { namespaceId },
     );
   });
+
+  app.get(
+    "/internal/v3/search/reconcile/status",
+    { preHandler: internal },
+    async () => {
+      if (deps.elasticsearch === undefined) {
+        throw new AppError("not_implemented", 501, "elasticsearch_not_configured");
+      }
+      return {
+        configured: true,
+        last: deps.elasticsearch.lastReconcileStatus() ?? null,
+      };
+    },
+  );
 }
 
 function objectOf(value: unknown): Record<string, unknown> {

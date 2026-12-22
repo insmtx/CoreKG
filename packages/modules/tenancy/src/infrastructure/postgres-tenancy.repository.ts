@@ -1,5 +1,5 @@
-import { sql } from "kysely";
-import { withPublicIdRetry, type Db } from "@corekg/framework";
+import { sql, type Transaction } from "kysely";
+import { withPublicIdRetry, type Database, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { TenancyRepository } from "../application/ports.js";
 import {
@@ -59,6 +59,20 @@ const NAMESPACE_COLUMNS = sql`id, public_id, org_id, name, description, status, 
 
 export class PostgresTenancyRepository implements TenancyRepository {
   constructor(private readonly db: Db) {}
+
+  async runInTransaction<T>(
+    fn: (
+      repo: TenancyRepository,
+      trx: Transaction<Database>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    if (this.db.isTransaction) {
+      return fn(this, this.db as unknown as Transaction<Database>);
+    }
+    return this.db.transaction().execute((trx) =>
+      fn(new PostgresTenancyRepository(trx as unknown as Db), trx),
+    );
+  }
 
   async findPrincipalByKeyHash(keyHash: string): Promise<Principal | undefined> {
     const result = await sql<PrincipalRow>`

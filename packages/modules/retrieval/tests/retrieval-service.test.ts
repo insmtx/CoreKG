@@ -88,6 +88,18 @@ const input = {
 };
 
 describe("RetrievalService", () => {
+  it("calls the onQuery audit hook and never fails retrieval when the hook throws", async () => {
+    const events: Array<{ mode: string; count: number }> = [];
+    const result = await service({
+      onQuery: async ({ output }) => {
+        events.push({ mode: output.mode, count: output.items.length });
+        throw new Error("audit storage unavailable");
+      },
+    }).query(input);
+    expect(result.items).toEqual([]);
+    expect(events).toEqual([{ mode: "semantic", count: 0 }]);
+  });
+
   it("fuses keyword and vector, reranks and returns evidence", async () => {
     let evidenceCalls = 0;
     const result = await service({

@@ -7,6 +7,7 @@ function logOf(overrides: Partial<AuditLog> = {}): AuditLog {
   return {
     id: 11,
     orgId: 7,
+    deptId: 4,
     namespaceId: 3,
     actorId: 5,
     action: "document.delete",
@@ -142,6 +143,51 @@ describe("AuditService", () => {
     await expect(service.list({ orgId: 7, cursor: "not-a-cursor" })).rejects.toMatchObject({
       status: 400,
     });
+  });
+
+  it("exports filtered rows in keyset batches with dept filter and redaction", async () => {
+    const repository = new FakeRepository();
+    repository.logs = [
+      logOf({ id: 12, deptId: 4, after: { email: "a@example.com", status: "deleted" } }),
+      logOf({ id: 11, deptId: 4 }),
+    ];
+    const service = new AuditService(repository);
+    const result = await service.export({ orgId: 7, deptId: 4, format: "jsonl", limit: 2 });
+    expect(repository.queries).toEqual([
+      { orgId: 7, deptId: 4, limit: 2 },
+    ]);
+    expect(result.count).toBe(2);
+    expect(result.contentType).toContain("application/x-ndjson");
+    const lines = result.body.trim().split("\n").map((line) => JSON.parse(line));
+    expect(lines[0]).toMatchObject({
+      id: "12",
+      dept_id: "4",
+      after: { email: "[REDACTED]", status: "deleted" },
+    });
+
+    repository.logs = [logOf({ action: "=cmd|' /C calc'!A0", after: { note: "a,b" } })];
+    const csv = await service.export({ orgId: 7, format: "csv", limit: 10 });
+    expect(csv.contentType).toContain("text/csv");
+    expect(csv.body).toContain("'=cmd|' /C calc'!A0");
+    expect(csv.body).toContain('"{""note"":""a,b""}"');
+  });
+
+  it("validates export format, limit and time range", async () => {
+    const service = new AuditService(new FakeRepository());
+    await expect(
+      service.export({ orgId: 7, format: "xml" as "csv" }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(service.export({ orgId: 7, limit: 0 })).rejects.toMatchObject({ status: 400 });
+    await expect(service.export({ orgId: 7, limit: 10001 })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(
+      service.export({
+        orgId: 7,
+        from: new Date("2026-12-19T00:00:00.000Z"),
+        to: new Date("2026-12-18T00:00:00.000Z"),
+      }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 
   it("gets one log only inside the caller org and redacts stored values", async () => {

@@ -53,7 +53,14 @@ make up                                             # 构建镜像并起 PG/MinI
 | `PARSE_LEASE_MS` | `1800000` | 解析任务租约 |
 | `JOB_QUEUES` | `parse_excel,parse_document,source_sync,index,extract,maintenance,memory` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
 | `JOB_CONCURRENCY` | `2` | worker 并发 |
-| `MINERU_ENDPOINT` | 空 | 扫描件 OCR；空时只能解析 txt/md |
+| `MINERU_ENDPOINT` | 空 | MinerU 地址（`/file_parse`）；4.x 异步接口由 `MINERU_API_MODE=auto/async` 自动或显式启用 |
+| `MINERU_API_MODE` | `auto` | `auto` / `sync` / `async`；`async` 走 `/tasks` 提交、轮询、取结果 |
+| `MINERU_BACKEND` / `MINERU_LANG_LIST` | 空 / `ch` | MinerU 4.x 解析参数；`backend` 为空时用服务端默认 |
+| `MULTIMODAL_BASE_URL` | 空 | 图片/视频/图表多模态描述网关（OpenAI 兼容 `/chat/completions`）；空则图片/视频解析报 `multimodal_unavailable` |
+| `MULTIMODAL_MODEL` / `MULTIMODAL_OCR_MODEL` | `qwen3-vl-plus` / 空 | 视觉模型；可选 `OCR_MODEL` 先做逐字 OCR |
+| `MULTIMODAL_API_KEY` | 空 | 缺省复用 `MODEL_API_KEY`；不会入库 |
+| `ASR_ENDPOINT` / `ASR_MODEL` / `ASR_API_KEY` | 空 / `whisper-1` / 空 | OpenAI 兼容 `/audio/transcriptions`；ASR 服务未确认时留空，音频版本明确失败为 `asr_unavailable` |
+| `WORKER_METRICS_PORT` | `9465` | TS worker Prometheus 指标端口（避免与 backend 9464 冲突） |
 | `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | 空 | 三项齐全且库空时初始化管理员 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 空 | 留空只生成 trace id |
 | `METRICS_PORT` | `9464` | Prometheus 指标端口 |

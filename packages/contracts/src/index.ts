@@ -1,10 +1,12 @@
 export { ERROR_STATUS, statusOf } from "./errors.js";
 export {
+  auditLogExportQuerySchema,
   auditLogListQuerySchema,
   auditLogListResponseSchema,
   auditLogResponseSchema,
 } from "./api/audit.js";
 export type {
+  AuditLogExportQuery,
   AuditLogListQuery,
   AuditLogListResponse,
   AuditLogResponse,

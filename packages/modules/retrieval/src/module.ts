@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
 import {
   allowAllPluginGate,
   readImportText,
+  withTransaction,
+  writeAuditLog,
   type Db,
   type ModuleDefinition,
   type NamespacePluginGate,
@@ -102,6 +105,39 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
           ? {}
           : { esSearch: resolve(deps.esSearch, db) }),
         config: { ...resolveRetrievalConfig(env), ...deps.config },
+        onQuery: async ({ input, output }) => {
+          try {
+            await withTransaction(db, async (trx) => {
+              const singleNamespace =
+                input.namespaceIds.length === 1 ? (input.namespaceIds[0] ?? null) : null;
+              await writeAuditLog(trx, {
+                orgId: input.orgId,
+                namespaceId: singleNamespace,
+                actorId: input.aclSubject.type === "user" ? input.aclSubject.id : null,
+                action: "retrieval.query",
+                resourceType: "namespace",
+                resourceId: singleNamespace,
+                after: {
+                  mode: output.mode,
+                  requested_mode: input.mode ?? null,
+                  top_k: input.topK ?? null,
+                  include_evidence: input.includeEvidence ?? null,
+                  namespace_ids: input.namespaceIds,
+                  subject_type: input.aclSubject.type,
+                  subject_id: input.aclSubject.id,
+                  result_count: output.items.length,
+                  degraded: output.degraded,
+                  took_ms: output.tookMs,
+                  query_sha256: createHash("sha256").update(input.query).digest("hex"),
+                  query_length: input.query.length,
+                },
+                decision: { allowed: true, result_count: output.items.length },
+              });
+            });
+          } catch (error) {
+            context.logger.warn({ err: error }, "retrieval audit failed");
+          }
+        },
         embedder: {
           async embed({ orgId, query }) {
             const profile = await gateway.primaryProfile(orgId, "embedding");

@@ -4,7 +4,11 @@ import type {
   PassageSearchPort,
 } from "@corekg/passage";
 import type { LexiconEntry, LexiconKind, SynonymGroup } from "../domain/lexicon.js";
-import type { RetrievalEvidenceRef } from "../domain/retrieval.js";
+import type {
+  RetrievalEvidenceRef,
+  RetrievalInput,
+  RetrievalOutput,
+} from "../domain/retrieval.js";
 import type { RetrievalConfig } from "../domain/retrieval-config.js";
 
 export interface NewLexiconGroup {
@@ -119,6 +123,14 @@ export interface QaSearchPort {
   }): Promise<QaHit[]>;
 }
 
+/** Side-channel hook invoked after a query completes; must not fail retrieval. */
+export interface RetrievalQueryEvent {
+  input: RetrievalInput;
+  output: RetrievalOutput;
+}
+
+export type RetrievalQueryHook = (event: RetrievalQueryEvent) => Promise<void> | void;
+
 export interface RetrievalServiceDeps {
   search: PassageSearchPort;
   /** Optional ES keyword retriever; per-namespace opt-in via `retriever.es`. */
@@ -134,5 +146,7 @@ export interface RetrievalServiceDeps {
   gate?: NamespacePluginGate;
   /** Retrieval tuning; omitted fields fall back to DEFAULT_RETRIEVAL_CONFIG. */
   config?: Partial<RetrievalConfig>;
+  /** Optional post-query hook used for sensitive-access audit. */
+  onQuery?: RetrievalQueryHook;
   now?: () => Date;
 }
