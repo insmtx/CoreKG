@@ -88,6 +88,7 @@ export class PassageService {
     }
 
     let indexed = false;
+    const startedAt = this.now().getTime();
     try {
       const ir = await this.loadIr(version);
       if (ir.document_version_id !== version.versionId) {
@@ -121,6 +122,11 @@ export class PassageService {
       await this.deps.documents.setIndexStatus({
         versionId: version.versionId,
         status: "indexed",
+      });
+      await this.deps.documents.recordIndexStats?.({
+        versionId: version.versionId,
+        chunkCount: saved.chunks.length,
+        durationMs: this.now().getTime() - startedAt,
       });
       await this.writeEvidence(version, saved.passageIds, passages);
       if (input.publish !== false) {

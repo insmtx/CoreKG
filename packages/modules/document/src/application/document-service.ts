@@ -56,6 +56,18 @@ export class DocumentService {
 
   async create(input: CreateDocumentInput): Promise<CreateDocumentResult> {
     await this.requireContentEnabled(input.namespaceId, input.mimeType, input.fileName);
+    const contentHash = sha256(input.body);
+    // Same bytes anywhere in the namespace reuse the existing document/version.
+    const existingByHash = await this.deps.repository.findVersionByNamespaceHash(
+      input.namespaceId,
+      contentHash,
+    );
+    if (existingByHash !== undefined) {
+      const document = await this.deps.repository.findDocumentById(existingByHash.documentId);
+      if (document !== undefined && document.status === "active") {
+        return { document, version: existingByHash, created: false };
+      }
+    }
     const existingNode = await this.deps.repository.findNodeByName(
       input.namespaceId,
       input.parentId,
@@ -73,7 +85,6 @@ export class DocumentService {
     }
 
     const publicId = createId();
-    const contentHash = sha256(input.body);
     const key = storageKeyOf({
       orgId: input.orgId,
       namespaceId: input.namespaceId,
@@ -133,8 +144,8 @@ export class DocumentService {
         });
         return { document, version };
       });
-      await this.enqueueParse(created.document, created.version, input.fileName);
-      return { ...created, created: true };
+      const taskId = await this.enqueueParse(created.document, created.version, input.fileName);
+      return { ...created, created: true, ...(taskId === undefined ? {} : { taskId }) };
     } catch (error) {
       // A concurrent first upload of the same name won the unique node index.
       if (uniqueViolation(error, "uk_document_nodes_namespace_parent_name")) {
@@ -229,8 +240,8 @@ export class DocumentService {
         });
         return { document, version };
       });
-      await this.enqueueParse(created.document, created.version, input.fileName);
-      return { ...created, created: true };
+      const taskId = await this.enqueueParse(created.document, created.version, input.fileName);
+      return { ...created, created: true, ...(taskId === undefined ? {} : { taskId }) };
     } catch (error) {
       if (uniqueViolation(error, "uk_document_versions_hash")) {
         const raced = await this.deps.repository.findVersionByHash(document.id, contentHash);
@@ -337,6 +348,18 @@ export class DocumentService {
   async versions(orgId: number, namespaceId: number, publicId: string): Promise<DocumentVersion[]> {
     const document = await this.get(orgId, namespaceId, publicId);
     return this.deps.repository.listVersions(document.id);
+  }
+
+  /** Index metrics written by the passage module after a version finishes indexing. */
+  async recordIndexStats(input: {
+    versionId: number;
+    chunkCount: number;
+    durationMs: number;
+  }): Promise<void> {
+    await this.deps.repository.setIndexStats(input.versionId, {
+      chunkCount: input.chunkCount,
+      durationMs: input.durationMs,
+    });
   }
 
   /** Indexing progress is written by the passage module through this use case. */
@@ -725,7 +748,7 @@ export class DocumentService {
     document: Document,
     version: DocumentVersion,
     fileName: string,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     if (this.deps.pipelineStarter !== undefined) {
       await this.deps.pipelineStarter.start({
         orgId: document.orgId,
@@ -736,15 +759,24 @@ export class DocumentService {
         fileName,
         contentKind: contentKindOf(version.mimeType, fileName),
       });
-      return;
+      return undefined;
     }
-    await this.deps.parseQueue.enqueue({
+    const result = await this.deps.parseQueue.enqueue({
       orgId: document.orgId,
       namespaceId: document.namespaceId,
       versionId: version.id,
       mimeType: version.mimeType,
       fileName,
     });
+    if (
+      typeof result === "object" &&
+      result !== null &&
+      "jobPublicId" in result &&
+      typeof (result as { jobPublicId?: unknown }).jobPublicId === "string"
+    ) {
+      return (result as { jobPublicId: string }).jobPublicId;
+    }
+    return undefined;
   }
 
   private async appendEvent(

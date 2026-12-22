@@ -34,6 +34,12 @@ export interface DocumentIndexPort {
     status: "indexing" | "indexed" | "failed";
     error?: string;
   }): Promise<void>;
+  /** Optional index metrics hook (chunk count + elapsed milliseconds). */
+  recordIndexStats?(input: {
+    versionId: number;
+    chunkCount: number;
+    durationMs: number;
+  }): Promise<void>;
   switchCurrentVersion(input: {
     orgId: number;
     namespaceId: number;

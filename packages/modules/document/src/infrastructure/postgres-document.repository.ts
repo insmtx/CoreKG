@@ -41,6 +41,10 @@ interface VersionRow {
   index_error: string;
   status: DocumentVersion["status"];
   parse_error: string;
+  page_count: number;
+  chunk_count: number;
+  parse_duration_ms: string;
+  index_duration_ms: string;
   created_at: Date;
 }
 
@@ -94,6 +98,10 @@ const versionOf = (row: VersionRow): DocumentVersion => ({
   indexError: row.index_error,
   status: row.status,
   parseError: row.parse_error,
+  pageCount: Number(row.page_count ?? 0),
+  chunkCount: Number(row.chunk_count ?? 0),
+  parseDurationMs: Number(row.parse_duration_ms ?? 0),
+  indexDurationMs: Number(row.index_duration_ms ?? 0),
   createdAt: row.created_at,
 });
 
@@ -215,6 +223,24 @@ export class PostgresDocumentRepository implements DocumentRepository {
     return result.rows[0] === undefined ? undefined : versionOf(result.rows[0]);
   }
 
+  async findVersionByNamespaceHash(
+    namespaceId: number,
+    contentHash: string,
+  ): Promise<DocumentVersion | undefined> {
+    const result = await sql<VersionRow>`
+      select v.*
+      from document_versions v
+      join documents d on d.id = v.document_id
+      where v.namespace_id = ${namespaceId}
+        and v.content_hash = ${contentHash}
+        and d.status = 'active'
+        and v.status = 'active'
+      order by v.id desc
+      limit 1
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : versionOf(result.rows[0]);
+  }
+
   async findVersionByNo(
     documentId: number,
     versionNo: number,
@@ -241,6 +267,19 @@ export class PostgresDocumentRepository implements DocumentRepository {
     await sql`
       update document_versions
       set index_status = ${status}, index_error = ${error}, updated_at = now()
+      where id = ${versionId}
+    `.execute(this.db);
+  }
+
+  async setIndexStats(
+    versionId: number,
+    stats: { chunkCount: number; durationMs: number },
+  ): Promise<void> {
+    await sql`
+      update document_versions set
+        chunk_count = greatest(0, ${stats.chunkCount}),
+        index_duration_ms = greatest(0, ${Math.round(stats.durationMs)}),
+        updated_at = now()
       where id = ${versionId}
     `.execute(this.db);
   }

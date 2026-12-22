@@ -39,6 +39,7 @@ export interface CreateDocumentResult {
   document: Document;
   version: DocumentVersion;
   created: boolean;
+  taskId?: string;
 }
 
 export interface ListDocumentsFilter {
@@ -74,12 +75,20 @@ export interface DocumentRepository {
   findDocumentById(id: number): Promise<Document | undefined>;
   listDocuments(namespaceId: number, filter: ListDocumentsFilter): Promise<Document[]>;
   findVersionByHash(documentId: number, contentHash: string): Promise<DocumentVersion | undefined>;
+  findVersionByNamespaceHash(
+    namespaceId: number,
+    contentHash: string,
+  ): Promise<DocumentVersion | undefined>;
   findVersionByNo(documentId: number, versionNo: number): Promise<DocumentVersion | undefined>;
   findVersionById(id: number): Promise<DocumentVersion | undefined>;
   setIndexStatus(
     versionId: number,
     status: DocumentVersion["indexStatus"],
     error: string,
+  ): Promise<void>;
+  setIndexStats(
+    versionId: number,
+    stats: { chunkCount: number; durationMs: number },
   ): Promise<void>;
   listVersions(documentId: number): Promise<DocumentVersion[]>;
   setCurrentVersion(trx: Trx, documentId: number, versionId: number): Promise<{ previousVersionId: number | null }>;

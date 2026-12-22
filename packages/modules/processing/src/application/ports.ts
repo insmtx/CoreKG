@@ -13,6 +13,7 @@ export interface VersionContext {
   documentPublicId: string;
   versionNo: number;
   storageUri: string;
+  irUri: string;
   mimeType: string;
   parseStatus: "uploaded" | "parsing" | "parsed" | "failed";
   fileName: string;
@@ -23,6 +24,8 @@ export interface ParseJob {
   publicId: string;
   workerId: string;
   status: "running" | "succeeded";
+  attempts: number;
+  maxAttempts: number;
   payload: {
     documentVersionId: number;
     parser: ParserName;
@@ -54,12 +57,14 @@ export interface ExcelImportPort {
 
 export interface ProcessingRepository {
   findVersion(versionId: number): Promise<VersionContext | undefined>;
+  markParsing(versionId: number): Promise<void>;
   markUnsupported(versionId: number, error: string): Promise<void>;
   markParsed(
     trx: Trx,
-    input: { versionId: number; irUri: string; parserVersion: string },
+    input: { versionId: number; irUri: string; parserVersion: string; pageCount?: number },
   ): Promise<void>;
   markFailed(trx: Trx, versionId: number, error: string): Promise<void>;
   markExcelParsed(trx: Trx, versionId: number, parserVersion: string): Promise<void>;
+  resetForReparse(versionId: number): Promise<void>;
   findJob(publicId: string): Promise<ParseJob | undefined>;
 }

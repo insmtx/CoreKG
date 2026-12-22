@@ -82,7 +82,13 @@ export class ParseService {
     mimeType: string;
     fileName: string;
     pipeline?: ParsePipelineMeta;
-  }): Promise<{ enqueued: boolean; parser?: ParserName; error?: string }> {
+    force?: boolean;
+  }): Promise<{
+    enqueued: boolean;
+    parser?: ParserName;
+    error?: string;
+    jobPublicId?: string;
+  }> {
     const namespaceId = input.namespaceId;
     if (namespaceId === undefined) {
       throw new AppError("invalid_argument", 400, "namespace_id_required");
@@ -115,7 +121,9 @@ export class ParseService {
       namespaceId,
       idempotencyKey:
         pipeline === undefined
-          ? `parse:${input.versionId}`
+          ? input.force === true
+            ? `parse:${input.versionId}:reparse:${Date.now()}`
+            : `parse:${input.versionId}`
           : `parse:${pipeline.runId}:${pipeline.stepNo}`,
       payload: {
         documentVersionId: input.versionId,
@@ -128,9 +136,33 @@ export class ParseService {
               stepNo: pipeline.stepNo,
             }),
       },
-      maxAttempts: 5,
+      maxAttempts: 3,
     });
-    return { enqueued: result.created, parser: route };
+    return { enqueued: result.created, parser: route, jobPublicId: result.job.publicId };
+  }
+
+  /** Resets an active version and enqueues a fresh parse job (new idempotency key). */
+  async reparse(input: {
+    versionId: number;
+  }): Promise<{
+    enqueued: boolean;
+    parser?: ParserName;
+    error?: string;
+    jobPublicId?: string;
+  }> {
+    const version = await this.deps.repository.findVersion(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND("version_not_found");
+    }
+    await this.deps.repository.resetForReparse(version.versionId);
+    return this.enqueue({
+      orgId: version.orgId,
+      namespaceId: version.namespaceId,
+      versionId: version.versionId,
+      mimeType: version.mimeType,
+      fileName: version.fileName,
+      force: true,
+    });
   }
 
   async claim(input: { workerId: string; limit: number }): Promise<ParseTask[]> {
@@ -151,6 +183,7 @@ export class ParseService {
         await this.deps.jobs.fail(job.id, "version_not_found", input.workerId);
         continue;
       }
+      await this.deps.repository.markParsing(version.versionId);
       tasks.push({
         taskId: job.publicId,
         versionId: version.versionId,
@@ -197,6 +230,12 @@ export class ParseService {
         versionId: version.versionId,
         irUri,
         parserVersion: `${documentIr.metadata.parser}@${documentIr.metadata.parser_version}`,
+        pageCount:
+          documentIr.metadata.page_count > 0
+            ? documentIr.metadata.page_count
+            : documentIr.blocks.length > 0
+              ? 1
+              : 0,
       });
       await this.outbox.append(trx, {
         event_id: createId(),
@@ -218,6 +257,7 @@ export class ParseService {
           parser: documentIr.metadata.parser,
           partial: documentIr.metadata.partial,
           block_count: documentIr.blocks.length,
+          ...(version.irUri === "" ? {} : { reparse: true }),
         },
       });
       await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
@@ -292,9 +332,13 @@ export class ParseService {
     const job = await this.taskOf(taskId, workerId);
     const version = await this.deps.repository.findVersion(job.payload.documentVersionId);
     const message = error.trim() === "" ? "parse failed" : error;
+    const terminal = job.attempts >= job.maxAttempts;
     if (version !== undefined && version.parseStatus !== "parsed") {
       await withTransaction(this.deps.db, async (trx) => {
         await this.deps.repository.markFailed(trx, version.versionId, message);
+        if (!terminal) {
+          return;
+        }
         await this.outbox.append(trx, {
           event_id: createId(),
           event_type: "document.parsed_failed",
@@ -318,7 +362,12 @@ export class ParseService {
         });
       });
     }
-    await this.deps.jobs.fail(job.id, message, workerId);
+    if (terminal) {
+      await this.deps.jobs.fail(job.id, message, workerId);
+      return;
+    }
+    const backoffMs = Math.min(60_000, 1_000 * 2 ** Math.max(0, job.attempts - 1));
+    await this.deps.jobs.retry(job.id, message, backoffMs, workerId);
   }
 
   private async appendPipelineStep(

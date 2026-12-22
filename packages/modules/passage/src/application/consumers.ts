@@ -14,7 +14,11 @@ export function registerPassageConsumers(
 ): void {
   if (deps.pipelineEnabled !== true) {
     registry.register("document.parsed", "passage-index", async (event) => {
-      const payload = event.payload as { kind?: string; version_id?: string };
+      const payload = event.payload as {
+        kind?: string;
+        version_id?: string;
+        reparse?: boolean;
+      };
       if (payload.kind !== "text") {
         return;
       }
@@ -22,7 +26,10 @@ export function registerPassageConsumers(
       if (!Number.isInteger(versionId) || versionId <= 0) {
         throw new Error("document.parsed missing version_id");
       }
-      await deps.enqueuer.submit(versionId);
+      await deps.enqueuer.submit(
+        versionId,
+        payload.reparse === true ? { reparseKey: event.event_id } : undefined,
+      );
     });
   }
 

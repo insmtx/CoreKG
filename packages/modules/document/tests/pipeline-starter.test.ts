@@ -110,6 +110,7 @@ function makeRepo(): DocumentRepository {
     findDocumentAnyStatus: async (_orgId: number, _spaceId: number, publicId: string) =>
       documents.find((doc) => doc.publicId === publicId),
     findVersionByHash: async () => undefined,
+    findVersionByNamespaceHash: async () => undefined,
     listVersions: async () => versions,
     listDocuments: async () => documents,
   } as unknown as DocumentRepository;
