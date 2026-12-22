@@ -293,7 +293,7 @@ describe('namespace plugins UI', () => {
       '处理流程',
       '知识能力',
       '已启用 9 / 10',
-      '已启用 13 / 14',
+      '已启用 18 / 19',
       '已启用 9 / 10',
       '标签与分类',
       '管理标签分类与标签',
@@ -308,7 +308,7 @@ describe('namespace plugins UI', () => {
     expect(container.querySelector('a[href="/namespaces/ns1/tags"]')).not.toBeNull()
     expect(container.querySelector('a[href="/settings/tag-group"]')).toBeNull()
     expect(container.querySelector('a[href="/graph"]')).toBeNull()
-    expect(container.querySelectorAll('[data-plugin-key]')).toHaveLength(34)
+    expect(container.querySelectorAll('[data-plugin-key]')).toHaveLength(39)
   })
 
   it('toggles a plugin, updates the shared store and shows a read-only entry after disabling', async () => {

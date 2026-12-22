@@ -160,9 +160,12 @@ describe("parser router", () => {
     expect(routeParser({ mimeType: "application/msword", fileName: "a.doc" })).toEqual({
       unsupported: "application/msword",
     });
-    expect(routeParser({ mimeType: "image/png", fileName: "a.png" })).toEqual({
-      unsupported: "image/png",
+    expect(routeParser({ mimeType: "image/heic", fileName: "a.heic" })).toEqual({
+      unsupported: "image/heic",
     });
+    expect(routeParser({ mimeType: "image/png", fileName: "a.png" })).toBe("image");
+    expect(routeParser({ mimeType: "video/mp4", fileName: "clip.bin" })).toBe("video");
+    expect(routeParser({ mimeType: "", fileName: "voice.m4a" })).toBe("audio");
     expect(routeParser({ mimeType: "", fileName: "a.ofd" })).toEqual({ unsupported: "ofd" });
   });
 });

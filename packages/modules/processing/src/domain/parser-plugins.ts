@@ -1,7 +1,17 @@
 import { z } from "zod";
 import type { ParserExecution, PluginManifest } from "@corekg/framework";
 
-export const PARSERS = ["mineru", "plaintext", "excel", "docx", "pptx", "html"] as const;
+export const PARSERS = [
+  "mineru",
+  "plaintext",
+  "excel",
+  "docx",
+  "pptx",
+  "html",
+  "image",
+  "video",
+  "audio",
+] as const;
 export type ParserName = (typeof PARSERS)[number] | (string & {});
 export type { ParserExecution };
 
@@ -91,6 +101,50 @@ const SPECS: ParserPluginSpec[] = [
     mimeTypes: ["text/html", "application/xhtml+xml"],
     extensions: ["html", "htm"],
     execution: "document",
+    supports: ["text"],
+  },
+  {
+    name: "image",
+    mimeTypes: [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/bmp",
+      "image/gif",
+      "image/tiff",
+    ],
+    extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"],
+    execution: "pipeline",
+    supports: ["text"],
+  },
+  {
+    name: "video",
+    mimeTypes: [
+      "video/mp4",
+      "video/quicktime",
+      "video/webm",
+      "video/x-matroska",
+      "video/x-msvideo",
+    ],
+    extensions: ["mp4", "mov", "webm", "mkv", "avi"],
+    execution: "pipeline",
+    supports: ["text"],
+  },
+  {
+    name: "audio",
+    mimeTypes: [
+      "audio/mpeg",
+      "audio/wav",
+      "audio/x-wav",
+      "audio/mp4",
+      "audio/m4a",
+      "audio/x-m4a",
+      "audio/ogg",
+      "audio/flac",
+      "audio/aac",
+    ],
+    extensions: ["mp3", "wav", "m4a", "ogg", "flac", "aac"],
+    execution: "pipeline",
     supports: ["text"],
   },
 ];

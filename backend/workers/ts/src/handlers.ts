@@ -43,6 +43,7 @@ import {
   PostgresProcessingRepository,
   createParseEnqueuer,
   createParserRouterHandler,
+  mediaTransformManifests,
   parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
@@ -135,6 +136,7 @@ export function createWorkerComponents(
     processingWorkflowManifest,
     parserRouterManifest,
     ...parserPluginManifests,
+    ...mediaTransformManifests,
     passageIndexManifest,
     ...chunkerStrategyManifests,
     passagePublishManifest,

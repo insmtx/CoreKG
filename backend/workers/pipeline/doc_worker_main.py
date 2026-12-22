@@ -21,6 +21,12 @@ except ImportError:  # keep the module importable in test environments
 from corekg_analyser.analyser_process import find_output_files, process_pdf_task_api
 from corekg_analyser.bbox import convert_bbox_to_dpi
 from corekg_analyser.ir import build_ir, build_plaintext_ir
+from corekg_analyser.media import (
+    build_audio_ir,
+    build_image_ir,
+    build_video_ir,
+    enrich_figures,
+)
 from corekg_analyser.v3_client import V3TaskClient
 
 _stop_requested = False
@@ -49,13 +55,23 @@ def build_task_ir(task, data):
     if parser == "mineru":
         return _build_mineru_ir(task, data)
 
+    mime_type = task.get("mimeType") or ""
+    if parser == "image":
+        return build_image_ir(version_id, data, file_name=file_name, mime_type=mime_type)
+    if parser == "video":
+        return build_video_ir(version_id, data, file_name=file_name, mime_type=mime_type)
+    if parser == "audio":
+        return build_audio_ir(version_id, data, file_name=file_name, mime_type=mime_type)
+
     raise ValueError(f"unsupported parser: {parser}")
 
 
 def _build_mineru_ir(task, data):
+    file_name = task.get("fileName", "")
     workdir = tempfile.mkdtemp(prefix="corekg-pipeline-")
     try:
-        pdf_path = os.path.join(workdir, "source.pdf")
+        suffix = _source_suffix(file_name)
+        pdf_path = os.path.join(workdir, f"source{suffix}")
         with open(pdf_path, "wb") as file:
             file.write(data)
 
@@ -80,9 +96,17 @@ def _build_mineru_ir(task, data):
             "page_count": _pdf_page_count(result.get("origin_path") or pdf_path),
             "parser_version": os.environ.get("MINERU_PARSER_VERSION", "mineru"),
         }
-        return build_ir(task["versionId"], content_list, metadata)
+        ir = build_ir(task["versionId"], content_list, metadata)
+        return enrich_figures(ir, result.get("images_path"))
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+def _source_suffix(file_name):
+    suffix = os.path.splitext(str(file_name or ""))[1].lower()
+    if suffix and all(char.isalnum() and ord(char) < 128 for char in suffix):
+        return suffix
+    return ".pdf"
 
 
 def _pdf_page_count(pdf_path):

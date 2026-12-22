@@ -119,9 +119,10 @@ export function registerApiFacadeRoutes(app: AppServer, deps: ApiFacadeDeps): vo
     await authorize(principal, "read", "document", document.id, document.namespaceId);
     const versions = await deps.documents.versions(principal.orgId, document.namespaceId, id);
     const current =
-      document.currentVersionId === null
+      (document.currentVersionId === null
         ? undefined
-        : versions.find((version) => version.id === document.currentVersionId);
+        : versions.find((version) => version.id === document.currentVersionId)) ??
+      versions[0];
     return {
       document: {
         id: document.publicId,

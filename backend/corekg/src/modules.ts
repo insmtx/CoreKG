@@ -66,6 +66,7 @@ import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
 import {
   createParseEnqueuer,
   createProcessingModule,
+  mediaTransformManifests,
   parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
@@ -221,6 +222,7 @@ const pipelineCatalog = createPluginCatalog([
   processingWorkflowManifest,
   parserRouterManifest,
   ...parserPluginManifests,
+  ...mediaTransformManifests,
   passageIndexManifest,
   ...chunkerStrategyManifests,
   passagePublishManifest,

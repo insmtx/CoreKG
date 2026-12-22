@@ -24,12 +24,15 @@ describe("worker pipeline assembly", () => {
       "document.qa",
       "document.tags",
       "parser-router",
+      "parser.audio",
       "parser.docx",
       "parser.excel",
       "parser.html",
+      "parser.image",
       "parser.mineru",
       "parser.plaintext",
       "parser.pptx",
+      "parser.video",
       "passage.index",
       "passage.publish",
       "processing.workflow",
@@ -46,6 +49,8 @@ describe("worker pipeline assembly", () => {
       "source.manual",
       "source.slack",
       "source.web",
+      "transform.asr",
+      "transform.multimodal",
     ]);
     expect(components.handlers["document.index"]).toBeTypeOf("function");
     expect(components.handlers["document.parse_excel"]).toBeTypeOf("function");

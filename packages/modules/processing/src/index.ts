@@ -66,3 +66,8 @@ export {
 } from "./plugins/parser-router-plugin.js";
 export type { ParserRouterHandlerDeps } from "./plugins/parser-router-plugin.js";
 export type { ParsePipelineMeta } from "./application/parse-service.js";
+export {
+  asrTransformManifest,
+  mediaTransformManifests,
+  multimodalTransformManifest,
+} from "./plugins/media-plugins.js";

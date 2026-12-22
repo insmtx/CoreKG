@@ -28,6 +28,11 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.parserDocx'
   | 'v3.namespace.pluginNames.parserPptx'
   | 'v3.namespace.pluginNames.parserHtml'
+  | 'v3.namespace.pluginNames.transformMultimodal'
+  | 'v3.namespace.pluginNames.transformAsr'
+  | 'v3.namespace.pluginNames.parserVideo'
+  | 'v3.namespace.pluginNames.parserImage'
+  | 'v3.namespace.pluginNames.parserAudio'
   | 'v3.namespace.pluginNames.passageIndex'
   | 'v3.namespace.pluginNames.chunkerV1'
   | 'v3.namespace.pluginNames.chunkerV2'
@@ -64,6 +69,11 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.parserDocx'
   | 'v3.namespace.pluginDescriptions.parserPptx'
   | 'v3.namespace.pluginDescriptions.parserHtml'
+  | 'v3.namespace.pluginDescriptions.transformMultimodal'
+  | 'v3.namespace.pluginDescriptions.transformAsr'
+  | 'v3.namespace.pluginDescriptions.parserVideo'
+  | 'v3.namespace.pluginDescriptions.parserImage'
+  | 'v3.namespace.pluginDescriptions.parserAudio'
   | 'v3.namespace.pluginDescriptions.passageIndex'
   | 'v3.namespace.pluginDescriptions.chunkerV1'
   | 'v3.namespace.pluginDescriptions.chunkerV2'
@@ -220,6 +230,24 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.parserHtml`,
   },
   {
+    key: 'parser.image',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserImage`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserImage`,
+  },
+  {
+    key: 'parser.video',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserVideo`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserVideo`,
+  },
+  {
+    key: 'parser.audio',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserAudio`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserAudio`,
+  },
+  {
     key: 'passage.index',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.passageIndex`,
@@ -261,6 +289,18 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     nameKey: `${PREFIX}.pluginNames.processingWorkflow`,
     descriptionKey: `${PREFIX}.pluginDescriptions.processingWorkflow`,
     entry: 'workflows',
+  },
+  {
+    key: 'transform.multimodal',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.transformMultimodal`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.transformMultimodal`,
+  },
+  {
+    key: 'transform.asr',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.transformAsr`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.transformAsr`,
   },
   {
     key: 'document.tags',
@@ -357,6 +397,9 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'parser.docx',
       'parser.pptx',
       'parser.html',
+      'parser.image',
+      'parser.video',
+      'parser.audio',
       'passage.index',
       'chunker.v1',
       'chunker.v2',
@@ -364,6 +407,8 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'chunker.window-v1',
       'passage.publish',
       'processing.workflow',
+      'transform.multimodal',
+      'transform.asr',
     ],
   },
   {
