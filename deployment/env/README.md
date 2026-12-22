@@ -62,6 +62,7 @@ make up                                             # 构建镜像并起 PG/MinI
 | `ASR_ENDPOINT` / `ASR_MODEL` / `ASR_API_KEY` | 空 / `whisper-1` / 空 | OpenAI 兼容 `/audio/transcriptions`；ASR 服务未确认时留空，音频版本明确失败为 `asr_unavailable` |
 | `LIBREOFFICE_BIN` / `SOFFICE_BIN` | 空 | LibreOffice/soffice 可执行文件；为空自动搜索 PATH 与常见安装路径（Windows: `C:\Program Files\LibreOffice\program\soffice.exe`）；用于 `.doc/.ppt/.xls` 转 OOXML |
 | `LIBREOFFICE_TIMEOUT_MS` | `120000` | 单次 LibreOffice 转换超时 |
+| `LIBREOFFICE_MAX_BYTES` | `134217728` | 老 Office 文件转换输入上限（默认 128 MiB） |
 | `WORKER_METRICS_PORT` | `9465` | TS worker Prometheus 指标端口（避免与 backend 9464 冲突） |
 | `BOOTSTRAP_ORG_NAME` / `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | 空 | 三项齐全且库空时初始化管理员 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 空 | 留空只生成 trace id |

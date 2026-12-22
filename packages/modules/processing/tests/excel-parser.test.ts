@@ -55,6 +55,23 @@ describe("xlsx parser", () => {
     expect(sheet!.rows).toEqual([["bold text", null, "link"]]);
   });
 
+  it("ignores formatting-only far cells and reads sparse rows/columns", async () => {
+    const bytes = await xlsxOf((workbook) => {
+      const sheet = workbook.addWorksheet("Sparse");
+      sheet.getCell(1, 1).value = "name";
+      sheet.getCell(1, 2).value = "value";
+      sheet.getCell(2, 1).value = "alpha";
+      sheet.getCell(2, 2).value = 1;
+      // Formatting far outside the populated range must not widen the matrix.
+      const formatted = sheet.getCell(3000, 500);
+      formatted.value = "";
+      formatted.font = { bold: true };
+    });
+    const [sheet] = await parseWorkbook({ bytes, mimeType: XLSX_MIME, fileName: "sparse.xlsx" });
+    expect(sheet!.columns).toHaveLength(2);
+    expect(sheet!.rows).toEqual([["alpha", "1"]]);
+  });
+
   it("rejects more than 50 sheets and more than one million cells", async () => {
     const bytes = await xlsxOf((workbook) => {
       for (let index = 0; index < 51; index += 1) {

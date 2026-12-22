@@ -92,6 +92,7 @@ describe("legacy Office converter", () => {
     let invoked = false;
     const converter = createLibreOfficeConverter({
       binary: "soffice",
+      maxBytes: 1024,
       execFile: (_binary, _args, _options, callback: ExecCallback) => {
         invoked = true;
         callback(null, "", "");
@@ -99,7 +100,7 @@ describe("legacy Office converter", () => {
     });
     await expect(
       converter.convert({
-        bytes: Buffer.alloc(8 * 1024 * 1024 + 1),
+        bytes: Buffer.alloc(1025),
         fileName: "huge.doc",
         target: "docx",
       }),

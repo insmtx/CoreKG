@@ -35,7 +35,7 @@
 ## 老 Office 格式（LibreOffice 转换层，2026-12-22 追加）
 
 - Parser Router 新增 `doc`/`ppt`/`xls`（`parser.doc`/`parser.ppt`/`parser.xls`），分别走 `parse_document`（转 docx/pptx 后复用 TS 解析器）与 `parse_excel`（转 xlsx 后复用表格导入）；内置插件目录更新为 42 个。
-- 新增 `LegacyOfficeConverter` 端口与 `createLibreOfficeConverter`：headless `soffice --convert-to`、独立 `UserInstallation` profile 与临时目录、120s 超时、8MiB 输入上限、`LIBREOFFICE_BIN`/`SOFFICE_BIN`/常见路径自动发现；缺失时明确报 `office_converter_unavailable`。
+- 新增 `LegacyOfficeConverter` 端口与 `createLibreOfficeConverter`：headless `soffice --convert-to`、独立 `UserInstallation` profile 与临时目录、120s 超时、默认 128MiB 输入上限、`LIBREOFFICE_BIN`/`SOFFICE_BIN`/常见路径自动发现；缺失时明确报 `office_converter_unavailable`。
 - 单测：`@corekg/processing` 37 passed（含转换器成功/超时/ENOENT/stderr/超限用例）；`@corekg/workers-ts` 3 passed；前端插件目录与 UI 测试通过。
 - 已通过 UAC 提权安装 LibreOffice 25.8.7.3（`C:\Program Files\LibreOffice\program\soffice.exe`，自动发现无需额外配置）。
 - 真实验收：用 LibreOffice 生成 `legacy-report.doc`/`legacy-deck.ppt`/`legacy-sheet.xls` 并上传到临时命名空间：
@@ -43,3 +43,9 @@
   - `.ppt` → `parser_version=pptx@1.0.0`、`parsed/indexed`、1 passage/chunk，正文保留；
   - `.xls` → `parser_version=excel@1`、`parsed`，`excel_sheets` 成功导入 `Data` 表（2 行 × 2 列，符合 Excel 不进文本索引的既有行为）。
   - 测试文档已删除、临时命名空间已归档。
+
+## 历史失败老 Office 批量重解析（2026-12-22 追加）
+
+- 命名空间 `TKhpH5zH0Zez` 中 59 个解析失败的老 Office 文档（56 `.doc` + 3 `.xls`）通过 `POST /api/file/:id/reparse` 批量重新入队 57 个（跳过 2 个 `~$` Office 所有者临时文件）。
+- 57 个文档全部转换并解析完成（3 个 `.xls` 也成功导入）；随后进入 `index` 队列，文档解析阶段无失败。
+- 期间发现并由 `excel-parser.ts` 修复：`专业英语字典.xls`（4.8MB）转换后存在大量格式空行/空列（`rowCount=1430`、`columnCount=257` 但实际仅约 300 个非空单元格），旧的稠密 `rowCount*columnCount` 扫描会拖死 TS worker；改为仅遍历非空格子并预设单元格上限后解析约 0.34s，`钻井词典2004第一版.xls`（8.6MB）也成功转换，转换输入上限调整为默认 128MiB（`LIBREOFFICE_MAX_BYTES`）。

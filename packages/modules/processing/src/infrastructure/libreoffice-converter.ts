@@ -34,10 +34,11 @@ export interface LibreOfficeConverterOptions {
   /** Skips binary discovery when given. */
   binary?: string;
   timeoutMs?: number;
+  maxBytes?: number;
 }
 
 const DEFAULT_TIMEOUT_MS = 120_000;
-const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+const DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
 const WINDOWS_CANDIDATES = [
   "C:\\Program Files\\LibreOffice\\program\\soffice.exe",
   "C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe",
@@ -92,9 +93,11 @@ export function createLibreOfficeConverter(
   const env = options.env ?? process.env;
   const execFile = options.execFile ?? (nodeExecFile as unknown as ExecFileLike);
   const timeoutMs = options.timeoutMs ?? positiveInt(env.LIBREOFFICE_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
+  const maxBytes =
+    options.maxBytes ?? positiveInt(env.LIBREOFFICE_MAX_BYTES, DEFAULT_MAX_BYTES);
   return {
     async convert(input: LegacyOfficeConversionInput): Promise<LegacyOfficeConversionResult> {
-      if (input.bytes.byteLength > MAX_OUTPUT_BYTES) {
+      if (input.bytes.byteLength > maxBytes) {
         throw new OfficeConversionError("office_conversion_file_too_large");
       }
       const target = input.target;
