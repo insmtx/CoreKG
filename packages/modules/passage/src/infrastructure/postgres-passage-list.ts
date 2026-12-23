@@ -12,6 +12,7 @@ interface Row {
   section_no: number;
   content: string;
   content_type: string;
+  heading_path: string[];
   page_start: number | null;
   page_end: number | null;
 }
@@ -47,7 +48,7 @@ export function createPassageList(db: Db): PassageListPort {
 
       const result = await sql<Row>`
         select p.public_id, p.section_no, p.content, p.content_type,
-               p.page_start, p.page_end
+               p.heading_path, p.page_start, p.page_end
         from passages p
         where p.org_id = ${input.orgId}
           and p.namespace_id = ${namespaceId}
@@ -65,6 +66,7 @@ export function createPassageList(db: Db): PassageListPort {
         sectionNo: row.section_no,
         content: row.content,
         contentType: row.content_type,
+        headingPath: row.heading_path ?? [],
         pageStart: row.page_start,
         pageEnd: row.page_end,
       }));

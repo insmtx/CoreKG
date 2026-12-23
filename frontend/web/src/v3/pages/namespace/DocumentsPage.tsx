@@ -52,6 +52,26 @@ function reasonOf(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message !== '' ? caught.message : fallback
 }
 
+interface PreviewTarget {
+  passageId?: string
+  blockId?: string
+  page?: number
+}
+
+function matchesPreviewTarget(
+  item: DocumentPassageItem,
+  target: PreviewTarget | null,
+): boolean {
+  if (target === null) return false
+  if (target.passageId !== undefined && target.passageId !== '') {
+    return item.public_id === target.passageId
+  }
+  if (target.page !== undefined) {
+    return item.page_start === target.page || item.page_end === target.page
+  }
+  return false
+}
+
 function hasPendingStatus(versions: DocumentVersionResponse[]): boolean {
   return versions.some(
     (version) =>
@@ -77,6 +97,11 @@ export function DocumentsPage(): ReactNode {
   const [searchParams, setSearchParams] = useSearchParams()
   const qParam = searchParams.get('q') ?? ''
   const docParam = searchParams.get('doc')
+  const locateVersion = searchParams.get('version') ?? ''
+  const locatePassage = searchParams.get('passage') ?? ''
+  const locateBlock = searchParams.get('block') ?? ''
+  const locatePageRaw = searchParams.get('page') ?? ''
+  const locatePage = /^\d+$/.test(locatePageRaw) ? Number(locatePageRaw) : undefined
 
   const namespace = useNamespaceStore((state) =>
     state.namespaces.find((item) => item.id === id),
@@ -137,6 +162,8 @@ export function DocumentsPage(): ReactNode {
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [previewLoadingMore, setPreviewLoadingMore] = useState(false)
+  const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null)
+  const openedLocateKey = useRef<string | null>(null)
 
   const refreshList = useCallback(() => setListToken((value) => value + 1), [])
   const refreshDetail = useCallback(() => setDetailToken((value) => value + 1), [])
@@ -420,7 +447,7 @@ export function DocumentsPage(): ReactNode {
     }
   }
 
-  const openOriginalVersion = async (versionNo: number) => {
+  const openOriginalVersion = async (versionNo: number, page?: number) => {
     if (docParam === null) return
     // Open the tab inside the click gesture so popup blockers allow it while the
     // signed URL / file content is fetched asynchronously.
@@ -435,6 +462,13 @@ export function DocumentsPage(): ReactNode {
         const blob = await getDocumentContent(docParam, versionNo)
         blobUrl = URL.createObjectURL(blob)
         targetUrl = blobUrl
+      }
+      if (
+        page !== undefined &&
+        previewVersion?.mime_type === 'application/pdf' &&
+        !targetUrl.includes('#')
+      ) {
+        targetUrl = `${targetUrl}#page=${page}`
       }
       if (previewTab !== null && previewTab !== undefined) {
         previewTab.opener = null
@@ -461,19 +495,48 @@ export function DocumentsPage(): ReactNode {
     version: DocumentVersionResponse,
     cursor: string | undefined,
     append: boolean,
+    target: PreviewTarget | null = null,
   ) => {
     if (docParam === null) return
     if (append) setPreviewLoadingMore(true)
-    else setPreviewLoading(true)
-    if (!append) setPreviewError(null)
+    else {
+      setPreviewLoading(true)
+      setPreviewError(null)
+    }
     try {
-      const res = await listDocumentPassages(docParam, {
-        version_id: version.id,
-        limit: 100,
-        ...(cursor === undefined ? {} : { cursor }),
-      })
-      setPreviewItems((prev) => (append ? [...prev, ...res.items] : res.items))
-      setPreviewCursor(res.next_cursor)
+      if (append) {
+        const res = await listDocumentPassages(docParam, {
+          version_id: version.id,
+          limit: 100,
+          ...(cursor === undefined ? {} : { cursor }),
+        })
+        setPreviewItems((prev) => [...prev, ...res.items])
+        setPreviewCursor(res.next_cursor)
+        return
+      }
+      const collected: DocumentPassageItem[] = []
+      let next: string | null = null
+      let currentCursor: string | undefined
+      const maxPages = target?.passageId !== undefined ? 20 : 1
+      for (let pageNo = 0; pageNo < maxPages; pageNo += 1) {
+        const res = await listDocumentPassages(docParam, {
+          version_id: version.id,
+          limit: 100,
+          ...(currentCursor === undefined ? {} : { cursor: currentCursor }),
+        })
+        collected.push(...res.items)
+        next = res.next_cursor
+        if (
+          target?.passageId !== undefined &&
+          res.items.some((item) => item.public_id === target.passageId)
+        ) {
+          break
+        }
+        if (next === null) break
+        currentCursor = next
+      }
+      setPreviewItems(collected)
+      setPreviewCursor(next)
     } catch (caught) {
       if (append) {
         message.error(t('v3.namespace.pages.docs.previewFailed', { reason: reasonOf(caught, '') }))
@@ -489,6 +552,7 @@ export function DocumentsPage(): ReactNode {
   }
 
   const openPreview = (version: DocumentVersionResponse) => {
+    setPreviewTarget(null)
     setPreviewVersion(version)
     setPreviewItems([])
     setPreviewCursor(null)
@@ -502,7 +566,67 @@ export function DocumentsPage(): ReactNode {
     setPreviewItems([])
     setPreviewCursor(null)
     setPreviewError(null)
+    setPreviewTarget(null)
+    if (locateVersion !== '' || locatePassage !== '' || locateBlock !== '' || locatePageRaw !== '') {
+      const next = new URLSearchParams(searchParams)
+      for (const key of ['version', 'passage', 'block', 'page']) next.delete(key)
+      setSearchParams(next, { replace: true })
+    }
   }
+
+  useEffect(() => {
+    if (id === '' || docParam === null || docParam === '' || detail === null) return
+    if (locateVersion === '' && locatePassage === '') return
+    const key = `${docParam}:${locateVersion}:${locatePassage}:${locateBlock}:${locatePageRaw}`
+    if (openedLocateKey.current === key) return
+    const version =
+      locateVersion !== ''
+        ? detail.versions.find(
+            (candidate) =>
+              candidate.id === locateVersion ||
+              String(candidate.version_no) === locateVersion,
+          )
+        : detail.versions.find(
+            (candidate) => String(candidate.id) === String(detail.document.current_version_id),
+          ) ?? detail.versions[0]
+    if (version === undefined) return
+    openedLocateKey.current = key
+    const target: PreviewTarget = {
+      ...(locatePassage !== '' ? { passageId: locatePassage } : {}),
+      ...(locateBlock !== '' ? { blockId: locateBlock } : {}),
+      ...(locatePage !== undefined ? { page: locatePage } : {}),
+    }
+    setPreviewTarget(target)
+    setPreviewVersion(version)
+    setPreviewItems([])
+    setPreviewCursor(null)
+    setPreviewError(null)
+    setPreviewLoading(true)
+    void loadPreviewPassages(version, undefined, false, target)
+  }, [
+    detail,
+    docParam,
+    id,
+    locateVersion,
+    locatePassage,
+    locateBlock,
+    locatePage,
+    locatePageRaw,
+  ])
+
+  useEffect(() => {
+    if (previewVersion === null || previewTarget === null) return
+    const targetItem = previewItems.find((item) =>
+      matchesPreviewTarget(item, previewTarget),
+    )
+    if (targetItem === undefined) return
+    const element = document.querySelector<HTMLElement>(
+      `[data-passage-id="${targetItem.public_id}"]`,
+    )
+    if (element !== null && typeof element.scrollIntoView === 'function') {
+      element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  }, [previewItems, previewVersion, previewTarget])
 
   const handleSwitchCurrent = async (versionNo: number) => {
     if (docParam === null) return
@@ -675,6 +799,10 @@ export function DocumentsPage(): ReactNode {
     },
   ]
 
+  const locatedPreviewItem =
+    previewTarget === null
+      ? undefined
+      : previewItems.find((item) => matchesPreviewTarget(item, previewTarget))
   const isEmpty = !loading && listError === null && items.length === 0
 
   return (
@@ -868,7 +996,12 @@ export function DocumentsPage(): ReactNode {
           title={t('v3.namespace.pages.docs.previewTitle')}
           onCancel={closePreview}
           footer={[
-            <Button key="original" onClick={() => void openOriginalVersion(previewVersion.version_no)}>
+            <Button
+              key="original"
+              onClick={() =>
+                void openOriginalVersion(previewVersion.version_no, previewTarget?.page)
+              }
+            >
               {t('v3.namespace.pages.docs.previewOpenOriginal')}
             </Button>,
             <Button key="close" type="primary" onClick={closePreview}>
@@ -876,6 +1009,25 @@ export function DocumentsPage(): ReactNode {
             </Button>,
           ]}
         >
+          {previewTarget !== null && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: space.sm }}
+              message={t('v3.namespace.pages.docs.previewLocateMessage', {
+                page: locatedPreviewItem?.page_start ?? previewTarget.page ?? '-',
+                block: previewTarget.blockId ?? '-',
+              })}
+              {...(locatedPreviewItem?.heading_path !== undefined &&
+              locatedPreviewItem.heading_path.length > 0
+                ? {
+                    description: t('v3.namespace.pages.docs.previewHeadingPath', {
+                      path: locatedPreviewItem.heading_path.join(' / '),
+                    }),
+                  }
+                : {})}
+            />
+          )}
           {previewLoading ? (
             <PageState kind="loading" rows={3} />
           ) : previewError !== null ? (
@@ -886,26 +1038,45 @@ export function DocumentsPage(): ReactNode {
             </Typography.Text>
           ) : (
             <div style={{ maxHeight: '60vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: space.sm }}>
-              {previewItems.map((item) => (
-                <div
-                  key={item.public_id}
-                  style={{
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 8,
-                    padding: space.md,
-                  }}
-                >
-                  <Typography.Text type="secondary" style={{ display: 'block', marginBottom: space.xs }}>
-                    #{item.section_no}
-                    {item.page_start !== null
-                      ? ` · ${t('v3.namespace.pages.docs.previewPage', { page: item.page_start })}`
-                      : ''}
-                  </Typography.Text>
-                  <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
-                    {item.content}
-                  </Typography.Paragraph>
-                </div>
-              ))}
+              {previewItems.map((item) => {
+                const isTarget = matchesPreviewTarget(item, previewTarget)
+                return (
+                  <div
+                    key={item.public_id}
+                    data-passage-id={item.public_id}
+                    style={{
+                      border: isTarget
+                        ? '2px solid var(--color-primary)'
+                        : '1px solid var(--color-border)',
+                      borderRadius: 8,
+                      padding: space.md,
+                      ...(isTarget ? { background: 'var(--color-bg-page)' } : {}),
+                    }}
+                  >
+                    <Space size="small" wrap style={{ marginBottom: space.xs }}>
+                      <Typography.Text type="secondary">
+                        #{item.section_no}
+                        {item.page_start !== null
+                          ? ` · ${t('v3.namespace.pages.docs.previewPage', { page: item.page_start })}`
+                          : ''}
+                      </Typography.Text>
+                      {item.heading_path !== undefined && item.heading_path.length > 0 && (
+                        <Typography.Text type="secondary">
+                          {item.heading_path.join(' / ')}
+                        </Typography.Text>
+                      )}
+                      {isTarget && (
+                        <Tag color="blue">
+                          {t('v3.namespace.pages.docs.previewMatchTag')}
+                        </Tag>
+                      )}
+                    </Space>
+                    <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
+                      {item.content}
+                    </Typography.Paragraph>
+                  </div>
+                )
+              })}
               {previewCursor !== null && (
                 <Button
                   loading={previewLoadingMore}

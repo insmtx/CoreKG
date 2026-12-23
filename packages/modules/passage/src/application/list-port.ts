@@ -4,6 +4,7 @@ export interface PassageListItem {
   sectionNo: number;
   content: string;
   contentType: string;
+  headingPath: string[];
   pageStart: number | null;
   pageEnd: number | null;
 }

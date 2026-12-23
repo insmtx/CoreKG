@@ -88,6 +88,44 @@ const input = {
 };
 
 describe("RetrievalService", () => {
+  it("ranks a section heading match above title-only matches and demotes TOC hits", async () => {
+    const seenDocs: string[] = [];
+    const toc = Array.from({ length: 5 }, (_, index) => `第${index + 1}章 概述 ${index + 1}`).join("\n");
+    const result = await service({
+      config: { rerankCandidates: 1 },
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(1, 1, {
+            documentTitle: "钻机技术协议.docx",
+            headingPath: ["第一部分钻机技术方案", "2适用标准"],
+            content: "第一部分钻机技术方案 2适用标准 所有标准以其最新有效版本为准",
+          }),
+          hit(2, 2, {
+            documentTitle: "钻机技术协议.docx",
+            headingPath: ["第二部分钻机主要部件技术性能及结构", "动力猫道（用户自备）"],
+            content: "第二部分钻机主要部件技术性能及结构 动力猫道 基本参数",
+          }),
+          hit(3, 3, {
+            documentTitle: "钻机技术协议.docx",
+            headingPath: ["目录"],
+            content: `目录\n${toc}`,
+          }),
+        ],
+        vector: async () => [],
+      },
+      reranker: {
+        rerank: async ({ documents }) => {
+          seenDocs.push(...documents);
+          return documents.map((_, index) => ({ index, score: 0.5 }));
+        },
+      },
+    }).query({ ...input, query: "钻机技术协议第二部分内容是什么", topK: 3 });
+
+    expect(seenDocs.some((doc) => doc.includes("动力猫道"))).toBe(true);
+    expect(result.items.map((item) => item.passageId)).toEqual([2, 1, 3]);
+  });
+
   it("prioritizes exact filename matches and sends titles to the reranker", async () => {
     let rerankDocs: string[] = [];
     const result = await service({

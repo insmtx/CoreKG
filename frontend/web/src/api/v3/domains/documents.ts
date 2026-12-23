@@ -80,6 +80,7 @@ export interface DocumentPassageItem {
   section_no: number
   content: string
   content_type: string
+  heading_path?: string[]
   page_start: number | null
   page_end: number | null
 }

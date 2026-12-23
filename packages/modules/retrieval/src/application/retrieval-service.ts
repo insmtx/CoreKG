@@ -72,6 +72,7 @@ export class RetrievalService {
     const topK = clamp(input.topK ?? DEFAULT_TOP_K, 1, MAX_TOP_K);
     const degraded = new Set<RetrievalDegradation>();
     const mode = this.resolveMode(input.mode, degraded);
+    const asksToc = /目录|大纲|章节列表|contents|table of contents/i.test(query);
     const vectorWeight =
       mode === "exact" ? this.config.rrfKeywordWeight : this.config.rrfSemanticWeight;
     const keywordWeight =
@@ -231,7 +232,7 @@ export class RetrievalService {
     for (const rank of fused) {
       const hit = hitsByPassageId.get(rank.id);
       if (hit !== undefined) {
-        passageItems.push(itemOf(hit, rank.score, query));
+        passageItems.push(itemOf(hit, rank.score, query, asksToc));
       }
     }
     let candidates = [...qaItems, ...passageItems];
@@ -375,8 +376,25 @@ export class RetrievalService {
     items: RankedItem[],
     degraded: Set<RetrievalDegradation>,
   ): Promise<RankedItem[]> {
-    const pool = items.slice(0, this.config.rerankCandidates);
-    const tail = items.slice(this.config.rerankCandidates);
+    const firstPool = items.slice(0, this.config.rerankCandidates);
+    const rest = items.slice(this.config.rerankCandidates);
+    const headingMatches = rest.filter((item) => item.headingMatch && !item.isToc);
+    let pool = firstPool;
+    let tail = rest;
+    if (headingMatches.length > 0) {
+      // Ensure passages whose heading path matches the question (e.g. "第二部分...")
+      // enter the rerank pool even when their raw recall fell below the cutoff.
+      const selected: RankedItem[] = [];
+      const selectedSet = new Set<RankedItem>();
+      for (const item of [...headingMatches, ...firstPool]) {
+        if (selectedSet.has(item)) continue;
+        selectedSet.add(item);
+        selected.push(item);
+        if (selected.length >= this.config.rerankCandidates) break;
+      }
+      pool = selected;
+      tail = items.filter((item) => !selectedSet.has(item));
+    }
     let results: Array<{ index: number; score: number }> | null = null;
     try {
       results = await this.deps.reranker.rerank({
@@ -429,6 +447,8 @@ interface RankedItem extends RetrievalItem {
   truncated: boolean;
   rerank: number | null;
   titleMatch: boolean;
+  headingMatch: boolean;
+  isToc: boolean;
 }
 
 function normalizeTitleText(value: string): string {
@@ -436,6 +456,51 @@ function normalizeTitleText(value: string): string {
     .toLowerCase()
     .replace(/\.[a-z0-9]{1,6}$/i, "")
     .replace(/[\s\-_.·（）()【】\[\]《》]+/g, "");
+}
+
+function trigramsOf(value: string): string[] {
+  const result: string[] = [];
+  for (let index = 0; index + 3 <= value.length; index += 1) {
+    result.push(value.slice(index, index + 3));
+  }
+  return result;
+}
+
+function headingMatchesQuery(
+  headingPath: string[],
+  query: string,
+  documentTitle?: string,
+): boolean {
+  if (headingPath.length === 0) return false;
+  const q = normalizeTitleText(query.trim());
+  if (q.length < 3) return false;
+  // Ignore trigrams that merely repeat the document title (e.g. "钻机技术" from
+  // "钻机技术协议...") so a generic title mention does not mark every heading as a match.
+  const title = documentTitle === undefined ? "" : normalizeTitleText(documentTitle.trim());
+  const titleTrigrams = new Set(title.length >= 3 ? trigramsOf(title) : []);
+  const queryTrigrams = new Set(trigramsOf(q).filter((trigram) => !titleTrigrams.has(trigram)));
+  if (queryTrigrams.size === 0) return false;
+  for (const heading of headingPath) {
+    const h = normalizeTitleText(heading.trim());
+    if (h.length < 3) continue;
+    for (const trigram of trigramsOf(h)) {
+      if (queryTrigrams.has(trigram)) return true;
+    }
+  }
+  return false;
+}
+
+function isTocContent(content: string): boolean {
+  const head = content.slice(0, 160);
+  if (!/目录|contents|table of contents/i.test(head)) return false;
+  const lines = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const pageLines = lines.filter(
+    (line) => line.length <= 100 && /\d+\s*$/.test(line),
+  );
+  return pageLines.length >= 3;
 }
 
 function titleMatchesQuery(title: string | undefined, query: string): boolean {
@@ -479,10 +544,17 @@ function qaItemOf(hit: QaHit): RankedItem {
     truncated: false,
     rerank: null,
     titleMatch: false,
+    headingMatch: false,
+    isToc: false,
   };
 }
 
-function itemOf(hit: PassageHit, recall: number, query: string): RankedItem {
+function itemOf(
+  hit: PassageHit,
+  recall: number,
+  query: string,
+  asksToc: boolean,
+): RankedItem {
   return {
     passageId: hit.passageId,
     passagePublicId: hit.passagePublicId,
@@ -504,6 +576,8 @@ function itemOf(hit: PassageHit, recall: number, query: string): RankedItem {
     truncated: hit.aclTruncated,
     rerank: null,
     titleMatch: titleMatchesQuery(hit.documentTitle, query),
+    headingMatch: headingMatchesQuery(hit.headingPath, query, hit.documentTitle),
+    isToc: !asksToc && isTocContent(hit.content),
   };
 }
 
@@ -546,8 +620,14 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
 }
 
 function compareItems(a: RankedItem, b: RankedItem): number {
+  if (a.isToc !== b.isToc) {
+    return a.isToc ? 1 : -1;
+  }
   if (a.titleMatch !== b.titleMatch) {
     return a.titleMatch ? -1 : 1;
+  }
+  if (a.headingMatch !== b.headingMatch) {
+    return a.headingMatch ? -1 : 1;
   }
   if (a.rerank !== null && b.rerank !== null) {
     if (a.rerank !== b.rerank) {

@@ -279,9 +279,16 @@ describe('SearchPage', () => {
     expect(container.textContent).toContain('custom_reason')
     expect(container.textContent).toContain('chunk')
     const link = container.querySelector<HTMLAnchorElement>(
-      'a[href="/namespaces/ns1/docs?doc=doc1"]',
+      'a[href^="/namespaces/ns1/docs?"]',
     )
     expect(link?.textContent).toBe('年度预算.pdf')
+    const href = link?.getAttribute('href') ?? ''
+    const query = new URLSearchParams(href.split('?')[1] ?? '')
+    expect(query.get('doc')).toBe('doc1')
+    expect(query.get('version')).toBe('ver1')
+    expect(query.get('passage')).toBe('pass1')
+    expect(query.get('block')).toBe('b1')
+    expect(query.get('page')).toBe('4')
   }, 15000)
 
   it('ignores stale retrieval responses when a newer query resolves first', async () => {

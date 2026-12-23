@@ -8,6 +8,7 @@ export interface PassageListItem {
   sectionNo: number;
   content: string;
   contentType: string;
+  headingPath: string[];
   pageStart: number | null;
   pageEnd: number | null;
 }
@@ -86,6 +87,7 @@ function itemDto(item: PassageListItem): Record<string, unknown> {
     section_no: item.sectionNo,
     content: item.content,
     content_type: item.contentType,
+    heading_path: item.headingPath,
     page_start: item.pageStart,
     page_end: item.pageEnd,
   };

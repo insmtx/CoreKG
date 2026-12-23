@@ -563,6 +563,89 @@ describe('DocumentsPage', () => {
     }
   })
 
+  it('opens and highlights the located passage from search deep-link parameters', async () => {
+    const openSpy = vi.fn()
+    vi.stubGlobal('open', openSpy)
+    const detailBody = {
+      document: doc({ current_version_id: 1 }),
+      versions: [version()],
+    }
+    const calls = stubFetch([
+      pluginRoute,
+      listRoute([doc()]),
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/documents/doc1',
+        body: detailBody,
+      },
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/documents/doc1/tags',
+        body: { tag_ids: [] },
+      },
+      tagTreeRoute,
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/documents/doc1/passages'),
+        body: {
+          items: [
+            {
+              public_id: 'p1',
+              section_no: 1,
+              content: '第一部分内容',
+              content_type: 'text',
+              heading_path: ['第一部分'],
+              page_start: 1,
+              page_end: 1,
+            },
+            {
+              public_id: 'p2',
+              section_no: 2,
+              content: '第二部分详细内容',
+              content_type: 'text',
+              heading_path: ['第二部分钻机主要部件技术性能及结构', '动力猫道'],
+              page_start: 2,
+              page_end: 2,
+            },
+          ],
+          next_cursor: null,
+        },
+      },
+      {
+        method: 'GET',
+        match: (url) => url.startsWith('/v3/documents/doc1/versions/1/preview-url'),
+        body: { url: 'https://files/doc1-v1.pdf', expires_in: 300 },
+      },
+    ])
+    await render(
+      '/namespaces/ns1/docs?doc=doc1&version=1&passage=p2&block=b7&page=2',
+    )
+    await flush()
+    const modal = document.body.querySelector('.ant-modal-content')
+    expect(modal?.textContent).toContain('文档预览')
+    expect(modal?.textContent).toContain('命中位置：第 2 页 · 块 b7')
+    expect(modal?.textContent).toContain('标题路径：第二部分钻机主要部件技术性能及结构 / 动力猫道')
+    const located = modal?.querySelector('[data-passage-id="p2"]')
+    expect(located?.textContent).toContain('第二部分详细内容')
+    expect(located?.textContent).toContain('命中位置')
+    expect(modal?.querySelector('[data-passage-id="p1"]')?.textContent).not.toContain(
+      '命中位置',
+    )
+    expect(
+      calls.some(
+        (call) =>
+          call.url.startsWith('/v3/documents/doc1/passages') &&
+          call.url.includes('version_id=1'),
+      ),
+    ).toBe(true)
+    await click(buttonByText(modal!, '打开原文件')!)
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://files/doc1-v1.pdf#page=2',
+      '_blank',
+      'noopener,noreferrer',
+    )
+  })
+
   it('opens ?doc= drawer with versions, preview, switch current and saves tags', async () => {
     const openSpy = vi.fn()
     vi.stubGlobal('open', openSpy)
