@@ -37,6 +37,9 @@ function hitOf(hit: EsSearchHit): PassageHit | undefined {
     passagePublicId: String(source.passage_public_id ?? ""),
     documentId: Number(source.document_id ?? 0),
     documentPublicId: String(source.document_public_id ?? ""),
+    ...(typeof source.document_title === "string"
+      ? { documentTitle: source.document_title }
+      : {}),
     documentVersionId: Number(source.document_version_id ?? 0),
     documentVersionPublicId: String(source.document_version_public_id ?? ""),
     namespaceId: Number(source.namespace_id ?? 0),
@@ -101,7 +104,7 @@ export class ElasticsearchPassageSearch implements ElasticsearchKeywordPort {
             {
               multi_match: {
                 query: filter.query,
-                fields: ["content^2", "heading_path^1.5", "document_title"],
+                fields: ["content^2", "heading_path^1.5", "document_title^3"],
                 type: "best_fields",
               },
             },

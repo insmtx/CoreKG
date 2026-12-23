@@ -21,6 +21,7 @@ export interface PassageHit {
   passagePublicId: string;
   documentId: number;
   documentPublicId: string;
+  documentTitle?: string | undefined;
   documentVersionId: number;
   documentVersionPublicId: string;
   namespaceId: number;

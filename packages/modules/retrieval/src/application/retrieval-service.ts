@@ -231,7 +231,7 @@ export class RetrievalService {
     for (const rank of fused) {
       const hit = hitsByPassageId.get(rank.id);
       if (hit !== undefined) {
-        passageItems.push(itemOf(hit, rank.score));
+        passageItems.push(itemOf(hit, rank.score, query));
       }
     }
     let candidates = [...qaItems, ...passageItems];
@@ -382,7 +382,7 @@ export class RetrievalService {
       results = await this.deps.reranker.rerank({
         orgId,
         query,
-        documents: pool.map((item) => rerankDocumentText(item.content)),
+        documents: pool.map((item) => rerankDocumentText(item)),
       });
     } catch {
       results = null;
@@ -425,14 +425,35 @@ export class RetrievalService {
 
 /** Internal item adds the transient truncation flag used by the ACL fallback. */
 interface RankedItem extends RetrievalItem {
+  documentTitle?: string | undefined;
   truncated: boolean;
   rerank: number | null;
+  titleMatch: boolean;
 }
 
-function rerankDocumentText(content: string): string {
-  return content.length <= RERANK_DOCUMENT_MAX_CHARS
-    ? content
-    : content.slice(0, RERANK_DOCUMENT_MAX_CHARS);
+function normalizeTitleText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\.[a-z0-9]{1,6}$/i, "")
+    .replace(/[\s\-_.·（）()【】\[\]《》]+/g, "");
+}
+
+function titleMatchesQuery(title: string | undefined, query: string): boolean {
+  if (title === undefined || title.trim() === "") return false;
+  const q = normalizeTitleText(query.trim());
+  const t = normalizeTitleText(title.trim());
+  if (q.length < 2 || t.length < 2) return false;
+  return t.includes(q) || (t.length >= 4 && q.includes(t));
+}
+
+function rerankDocumentText(item: RankedItem): string {
+  const content =
+    item.content.length <= RERANK_DOCUMENT_MAX_CHARS
+      ? item.content
+      : item.content.slice(0, RERANK_DOCUMENT_MAX_CHARS);
+  const title = item.documentTitle?.trim();
+  if (title === undefined || title === "") return content;
+  return `${title}\n${content}`.slice(0, RERANK_DOCUMENT_MAX_CHARS);
 }
 
 function qaItemOf(hit: QaHit): RankedItem {
@@ -457,15 +478,17 @@ function qaItemOf(hit: QaHit): RankedItem {
     evidence: [],
     truncated: false,
     rerank: null,
+    titleMatch: false,
   };
 }
 
-function itemOf(hit: PassageHit, recall: number): RankedItem {
+function itemOf(hit: PassageHit, recall: number, query: string): RankedItem {
   return {
     passageId: hit.passageId,
     passagePublicId: hit.passagePublicId,
     documentId: hit.documentId,
     documentPublicId: hit.documentPublicId,
+    ...(hit.documentTitle === undefined ? {} : { documentTitle: hit.documentTitle }),
     documentVersionId: hit.documentVersionId,
     documentVersionPublicId: hit.documentVersionPublicId,
     namespaceId: hit.namespaceId,
@@ -480,6 +503,7 @@ function itemOf(hit: PassageHit, recall: number): RankedItem {
     evidence: [],
     truncated: hit.aclTruncated,
     rerank: null,
+    titleMatch: titleMatchesQuery(hit.documentTitle, query),
   };
 }
 
@@ -522,6 +546,9 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
 }
 
 function compareItems(a: RankedItem, b: RankedItem): number {
+  if (a.titleMatch !== b.titleMatch) {
+    return a.titleMatch ? -1 : 1;
+  }
   if (a.rerank !== null && b.rerank !== null) {
     if (a.rerank !== b.rerank) {
       return b.rerank - a.rerank;

@@ -12,6 +12,7 @@ interface HitRow {
   passage_public_id: string;
   document_id: string;
   document_public_id: string;
+  document_title: string;
   document_version_id: string;
   document_version_public_id: string;
   namespace_id: string;
@@ -43,6 +44,7 @@ const hitOf = (row: HitRow): PassageHit => ({
   passagePublicId: row.passage_public_id,
   documentId: Number(row.document_id),
   documentPublicId: row.document_public_id,
+  documentTitle: row.document_title,
   documentVersionId: Number(row.document_version_id),
   documentVersionPublicId: row.document_version_public_id,
   namespaceId: Number(row.namespace_id),
@@ -111,6 +113,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
           p.public_id as passage_public_id,
           d.id as document_id,
           d.public_id as document_public_id,
+          d.title as document_title,
           v.id as document_version_id,
           v.public_id as document_version_public_id,
           c.namespace_id,
@@ -127,6 +130,9 @@ export class PostgresPassageSearch implements PassageSearchPort {
             ts_rank_cd(c.content_tsv, plainto_tsquery('simple', ${filter.query})),
             similarity(c.content, ${filter.query}),
             word_similarity(${filter.query}, c.content),
+            similarity(d.title, ${filter.query}),
+            word_similarity(${filter.query}, d.title),
+            case when d.title ilike '%' || ${filter.query} || '%' then 1.0 else 0 end,
             case when c.content ilike '%' || ${filter.query} || '%' then 0.01 else 0 end
           ) as score
         from chunks c
@@ -152,6 +158,9 @@ export class PostgresPassageSearch implements PassageSearchPort {
             c.content_tsv @@ plainto_tsquery('simple', ${filter.query})
             or c.content % ${filter.query}
             or c.content ilike '%' || ${filter.query} || '%'
+            or d.title % ${filter.query}
+            or d.title ilike '%' || ${filter.query} || '%'
+            or word_similarity(${filter.query}, d.title) >= 0.5
           )
         order by score desc, c.id
         limit ${filter.limit}
@@ -223,6 +232,7 @@ export class PostgresPassageSearch implements PassageSearchPort {
           p.public_id as passage_public_id,
           d.id as document_id,
           d.public_id as document_public_id,
+          d.title as document_title,
           v.id as document_version_id,
           v.public_id as document_version_public_id,
           c.namespace_id,

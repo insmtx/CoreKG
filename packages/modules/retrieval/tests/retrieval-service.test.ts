@@ -88,6 +88,37 @@ const input = {
 };
 
 describe("RetrievalService", () => {
+  it("prioritizes exact filename matches and sends titles to the reranker", async () => {
+    let rerankDocs: string[] = [];
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(1, 1, {
+            documentTitle: "随机资料清单.docx",
+            content: "随机资料包含以下文件",
+          }),
+          hit(2, 2, {
+            documentTitle: "配套清单及随机文件.docx",
+            content: "设备清单表格",
+          }),
+        ],
+        vector: async () => [],
+      },
+      reranker: {
+        rerank: async ({ documents }) => {
+          rerankDocs = documents;
+          // The reranker prefers the non-title candidate; title match must still win.
+          return documents.map((_, index) => ({ index, score: index === 0 ? 0.99 : 0.1 }));
+        },
+      },
+    }).query({ ...input, query: "配套清单及随机文件" });
+    expect(rerankDocs[1]).toContain("配套清单及随机文件.docx");
+    expect(result.items[0]?.passagePublicId).toBe("P2");
+    expect(result.items[0]?.scores.rerank).toBe(0.1);
+    expect(result.items[1]?.passagePublicId).toBe("P1");
+  });
+
   it("attaches structured content blocks resolved from the version IR", async () => {
     let requested: Array<{ key: number; blockRefs: string[] }> = [];
     const result = await service({
