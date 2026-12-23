@@ -41,6 +41,26 @@ describe("xlsx parser", () => {
     });
   });
 
+  it("skips merged title and metadata rows when finding the header", async () => {
+    const bytes = await xlsxOf((workbook) => {
+      const sheet = workbook.addWorksheet("清单");
+      sheet.addRow(["表1：钻机配套清单", "表1：钻机配套清单", "表1：钻机配套清单"]);
+      sheet.addRow(["序号", "设备", "数量"]);
+      sheet.addRow(["1", "井架", "1"]);
+    });
+    const [sheet] = await parseWorkbook({ bytes, mimeType: XLSX_MIME, fileName: "list.xlsx" });
+    expect(sheet).toMatchObject({
+      name: "清单",
+      headerRow: 2,
+      columns: [
+        { sourceName: "序号", name: "c1" },
+        { sourceName: "设备", name: "c2" },
+        { sourceName: "数量", name: "c3" },
+      ],
+      rows: [["1", "井架", "1"]],
+    });
+  });
+
   it("keeps placeholders and joins rich text", async () => {
     const bytes = await xlsxOf((workbook) => {
       const sheet = workbook.addWorksheet("Mixed");

@@ -308,7 +308,9 @@ describe("parser-router plugin", () => {
         },
         fail: async () => {},
       } as never,
-      storage: {} as never,
+      storage: {
+        put: async ({ key }: { key: string }) => ({ uri: `local://${key}` }),
+      } as never,
       repository: {
         findJob: async () => job,
         findVersion: async () => ({

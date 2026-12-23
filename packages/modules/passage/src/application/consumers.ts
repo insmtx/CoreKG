@@ -2,7 +2,7 @@ import type { ConsumerRegistry } from "@corekg/framework";
 import type { PassageIndexEnqueuer } from "./index-enqueuer.js";
 import type { PassageService } from "./passage-service.js";
 
-/** Enqueues indexing for parsed text versions; Excel versions are not indexed. */
+/** Enqueues indexing for parsed text and Excel versions. */
 export function registerPassageConsumers(
   registry: ConsumerRegistry,
   deps: {
@@ -19,7 +19,7 @@ export function registerPassageConsumers(
         version_id?: string;
         reparse?: boolean;
       };
-      if (payload.kind !== "text") {
+      if (payload.kind !== "text" && payload.kind !== "excel") {
         return;
       }
       const versionId = Number(payload.version_id);

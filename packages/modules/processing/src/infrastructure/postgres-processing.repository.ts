@@ -101,11 +101,18 @@ export class PostgresProcessingRepository implements ProcessingRepository {
     `.execute(trx);
   }
 
-  async markExcelParsed(trx: Trx, versionId: number, parserVersion: string): Promise<void> {
+  async markExcelParsed(
+    trx: Trx,
+    versionId: number,
+    parserVersion: string,
+    input?: { irUri?: string; pageCount?: number },
+  ): Promise<void> {
     await sql`
       update document_versions set
         parse_status = 'parsed', parse_error = '', content_kind = 'excel',
         parser_version = ${parserVersion},
+        ir_uri = coalesce(${input?.irUri ?? null}, ir_uri),
+        page_count = coalesce(${input?.pageCount ?? null}, page_count),
         parse_duration_ms = case
           when parse_started_at is null then parse_duration_ms
           else greatest(0, floor(extract(epoch from (now() - parse_started_at)) * 1000))::bigint

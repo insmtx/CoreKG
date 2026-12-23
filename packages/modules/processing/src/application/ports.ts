@@ -64,7 +64,12 @@ export interface ProcessingRepository {
     input: { versionId: number; irUri: string; parserVersion: string; pageCount?: number },
   ): Promise<void>;
   markFailed(trx: Trx, versionId: number, error: string): Promise<void>;
-  markExcelParsed(trx: Trx, versionId: number, parserVersion: string): Promise<void>;
+  markExcelParsed(
+    trx: Trx,
+    versionId: number,
+    parserVersion: string,
+    input?: { irUri?: string; pageCount?: number },
+  ): Promise<void>;
   resetForReparse(versionId: number): Promise<void>;
   findJob(publicId: string): Promise<ParseJob | undefined>;
 }

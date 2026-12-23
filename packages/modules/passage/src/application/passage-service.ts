@@ -75,7 +75,6 @@ export class PassageService {
       strategy.manifest.key,
     );
     if (
-      version.contentKind !== "text" ||
       version.parseStatus !== "parsed" ||
       (version.versionStatus !== "active" && input.allowInactive !== true)
     ) {
@@ -250,12 +249,10 @@ export class PassageService {
         });
       },
     });
-    if (version.contentKind === "text") {
-      await this.emit(version, "passage.created", {
-        document_version_id: String(version.versionId),
-        passage_count: passageCount ?? 0,
-      });
-    }
+    await this.emit(version, "passage.created", {
+      document_version_id: String(version.versionId),
+      passage_count: passageCount ?? 0,
+    });
   }
 
   /** Fills lexical/failed chunks for one profile; safe to run repeatedly. */

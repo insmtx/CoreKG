@@ -495,7 +495,7 @@ describe("PassageService index/publish split", () => {
     ]);
   });
 
-  it("publishes excel by switching current without passage.created", async () => {
+  it("publishes excel by switching current and emitting passage.created", async () => {
     const statuses: string[] = [];
     const switches: number[] = [];
     const events: EventEnvelope[] = [];
@@ -539,6 +539,6 @@ describe("PassageService index/publish split", () => {
     await service.publishVersion({ versionId: version.versionId });
     expect(statuses).toEqual(["indexed"]);
     expect(switches).toEqual([7]);
-    expect(events).toEqual([]);
+    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
   });
 });

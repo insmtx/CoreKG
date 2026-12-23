@@ -55,6 +55,7 @@ export { parseCsv } from "./infrastructure/csv-parser.js";
 export { parseDocx } from "./infrastructure/docx-parser.js";
 export { parsePptx } from "./infrastructure/pptx-parser.js";
 export { parseHtml } from "./infrastructure/html-parser.js";
+export { EXCEL_ROWS_PER_PASSAGE, buildExcelIr } from "./infrastructure/excel-ir.js";
 export { ParserError, buildDocumentIr } from "./domain/document-ir.js";
 export type { IrBlockInput, IrLocation } from "./domain/document-ir.js";
 export { runParserHandler } from "./plugins/parser-handlers.js";

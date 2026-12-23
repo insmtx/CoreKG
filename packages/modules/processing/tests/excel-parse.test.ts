@@ -120,7 +120,7 @@ describe.skipIf(!url)("excel parse orchestration", () => {
     expect(version.rows[0]).toEqual({
       content_kind: "excel",
       parse_status: "parsed",
-      parser_version: "excel@1",
+      parser_version: "excel@1.1.0",
     });
 
     const sheetRows = await sql<{

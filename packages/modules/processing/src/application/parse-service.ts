@@ -17,6 +17,7 @@ import {
   type ParserResolver,
 } from "../domain/parser-router.js";
 import type { ParsedSheet } from "../domain/excel.js";
+import { buildExcelIr } from "../infrastructure/excel-ir.js";
 import type {
   ExcelImportPort,
   ParseJob,
@@ -309,6 +310,12 @@ export class ParseService {
     if (importer === undefined) {
       throw new AppError("internal_error", 500, "excel_importer_missing");
     }
+    const documentIr = buildExcelIr({
+      documentVersionId: version.versionId,
+      fileName: version.fileName,
+      sheets,
+    });
+    const irUri = await this.writeIr(version, documentIr);
     await withTransaction(this.deps.db, async (trx) => {
       const imported = await importer.importSheets(
         trx,
@@ -320,7 +327,10 @@ export class ParseService {
         },
         sheets,
       );
-      await this.deps.repository.markExcelParsed(trx, version.versionId, "excel@1");
+      await this.deps.repository.markExcelParsed(trx, version.versionId, "excel@1.1.0", {
+        irUri,
+        pageCount: documentIr.metadata.page_count,
+      });
       await this.outbox.append(trx, {
         event_id: createId(),
         event_type: "document.parsed",
@@ -336,6 +346,12 @@ export class ParseService {
           document_id: String(version.documentId),
           version_id: String(version.versionId),
           kind: "excel",
+          ir_uri: irUri,
+          ir_version: documentIr.ir_version,
+          parser: documentIr.metadata.parser,
+          partial: documentIr.metadata.partial,
+          block_count: documentIr.blocks.length,
+          ...(version.irUri === "" ? {} : { reparse: true }),
           sheets: imported.map((sheet) => ({
             id: String(sheet.id),
             name: sheet.name,
@@ -345,6 +361,7 @@ export class ParseService {
       await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
         outputs: {
           kind: "excel",
+          ir_uri: irUri,
           sheets: imported.map((sheet) => ({ id: String(sheet.id), name: sheet.name })),
         },
       });
