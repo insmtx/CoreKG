@@ -62,6 +62,10 @@ function reasonOf(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message !== '' ? caught.message : fallback
 }
 
+function isRowRangeHeading(headingPath: string[] | undefined): boolean {
+  return Array.isArray(headingPath) && headingPath.some((entry) => /^行 \d+/.test(entry))
+}
+
 function sourceLocationPath(
   namespaceId: string,
   item: RetrievalItemResponse,
@@ -79,7 +83,9 @@ function sourceLocationPath(
   const block = blockId ?? item.evidence[0]?.block_id ?? ''
   if (block !== '') params.set('block', block)
   const page = pageOverride ?? item.page_start
-  if (page !== null) params.set('page', String(page))
+  if (page !== null && !isRowRangeHeading(item.heading_path)) {
+    params.set('page', String(page))
+  }
   return `/namespaces/${encodeURIComponent(namespaceId)}/docs?${params.toString()}`
 }
 
@@ -876,7 +882,7 @@ export function SearchPage(): ReactNode {
           const sourceLink = sourceLocationPath(id, item)
           const headingPath = Array.isArray(item.heading_path) ? item.heading_path : []
           const page =
-            item.page_start === null
+            item.page_start === null || isRowRangeHeading(headingPath)
               ? null
               : item.page_end !== null && item.page_end !== item.page_start
                 ? t('v3.namespace.pages.search.pageRange', {

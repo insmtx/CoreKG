@@ -122,7 +122,7 @@ export class ExcelQaService {
         ? ""
         : whereClause(columns.map((column) => column.name), terms);
       const sql =
-        `select row_no as "行号", ${columns
+        `select (row_no + ${sheet.headerRow}) as "行号", ${columns
           .map((column, index) => `${quoteIdent(column.name)} as ${quoteIdent(aliases[index]!)}`)
           .join(", ")} from ${sheet.dataTable}${where} order by row_no asc limit 100`;
       const result = await this.deps.tables.runSelect(sql, allowedTables);
@@ -153,7 +153,7 @@ export class ExcelQaService {
           : `${quoteIdent(column.name)} as "列${index + 1}"`;
       });
       const sql =
-        `select row_no as "行号", ${selectColumns.join(", ")} from ${sheet.dataTable}${where} order by row_no asc limit 100`;
+        `select (row_no + ${sheet.headerRow}) as "行号", ${selectColumns.join(", ")} from ${sheet.dataTable}${where} order by row_no asc limit 100`;
       statements.push(sql);
       const result = await this.deps.tables.runSelect(sql, allowedTables);
       for (const row of result.rows) {

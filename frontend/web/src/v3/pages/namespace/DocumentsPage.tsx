@@ -74,6 +74,19 @@ function matchesPreviewTarget(
   return false
 }
 
+function isRowRangePassage(item: DocumentPassageItem): boolean {
+  return (
+    Array.isArray(item.heading_path) &&
+    item.heading_path.some((entry) => /^行 \d+/.test(entry))
+  )
+}
+
+function rowRangeLabel(item: DocumentPassageItem): string {
+  if (!Array.isArray(item.heading_path)) return '-'
+  const rowEntry = [...item.heading_path].reverse().find((entry) => /^行 \d+/.test(entry))
+  return rowEntry ?? '-'
+}
+
 function pageRangeLabel(item: DocumentPassageItem): string {
   if (item.page_start === null) return '-'
   if (item.page_end === null || item.page_end === item.page_start) {
@@ -1024,12 +1037,21 @@ export function DocumentsPage(): ReactNode {
               type="info"
               showIcon
               style={{ marginBottom: space.sm }}
-              message={t('v3.namespace.pages.docs.previewLocateMessage', {
-                page:
-                  previewTarget.page ??
-                  (locatedPreviewItem === undefined ? '-' : pageRangeLabel(locatedPreviewItem)),
-                block: previewTarget.blockId ?? '-',
-              })}
+              message={
+                locatedPreviewItem !== undefined && isRowRangePassage(locatedPreviewItem)
+                  ? t('v3.namespace.pages.docs.previewLocateMessageRow', {
+                      location: rowRangeLabel(locatedPreviewItem),
+                      block: previewTarget.blockId ?? '-',
+                    })
+                  : t('v3.namespace.pages.docs.previewLocateMessage', {
+                      page:
+                        previewTarget.page ??
+                        (locatedPreviewItem === undefined
+                          ? '-'
+                          : pageRangeLabel(locatedPreviewItem)),
+                      block: previewTarget.blockId ?? '-',
+                    })
+              }
               {...(locatedPreviewItem?.heading_path !== undefined &&
               locatedPreviewItem.heading_path.length > 0
                 ? {
@@ -1068,7 +1090,7 @@ export function DocumentsPage(): ReactNode {
                     <Space size="small" wrap style={{ marginBottom: space.xs }}>
                       <Typography.Text type="secondary">
                         #{item.section_no}
-                        {item.page_start !== null
+                        {item.page_start !== null && !isRowRangePassage(item)
                           ? ` · ${t('v3.namespace.pages.docs.previewPage', { page: pageRangeLabel(item) })}`
                           : ''}
                       </Typography.Text>

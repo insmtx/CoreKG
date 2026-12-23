@@ -953,6 +953,7 @@
           "previewOpenOriginal": "打开原文件",
           "previewMatchTag": "命中位置",
           "previewLocateMessage": "命中位置：第 {{page}} 页 · 块 {{block}}",
+          "previewLocateMessageRow": "命中位置：{{location}} · 块 {{block}}",
           "previewHeadingPath": "标题路径：{{path}}",
           "previewEmpty": "暂无可预览的解析内容，解析完成后会自动出现。",
           "previewFailed": "获取预览地址失败：{{reason}}",

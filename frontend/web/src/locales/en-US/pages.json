@@ -931,6 +931,7 @@
           "previewOpenOriginal": "Open original file",
           "previewMatchTag": "Matched location",
           "previewLocateMessage": "Matched location: page {{page}} · block {{block}}",
+          "previewLocateMessageRow": "Matched location: {{location}} · block {{block}}",
           "previewHeadingPath": "Heading path: {{path}}",
           "previewEmpty": "No parsed content yet. It will appear after parsing completes.",
           "previewFailed": "Failed to get preview URL: {{reason}}",

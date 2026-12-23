@@ -129,6 +129,7 @@ describe("excel qa service", () => {
     expect(result.rows).toEqual([["1", "alice", "30"]]);
     expect(result.columns).toEqual(["行号", "name", "age"]);
     expect(result.sql).toContain("from excel_data_1");
+    expect(result.sql).toContain("row_no + 1");
     expect(result.sql).toContain("ilike");
     expect(seen.allowed).toEqual(["excel_data_1"]);
   });
