@@ -28,6 +28,26 @@ export interface RetrievalEvidenceRef {
   blockId: string;
 }
 
+export interface RetrievalTableBlock {
+  header_rows: number;
+  cells: string[][];
+}
+
+export interface RetrievalFigureBlock {
+  caption: string;
+  image_url: string | null;
+}
+
+export interface RetrievalContentBlock {
+  block_id: string;
+  type: string;
+  page: number | null;
+  bbox: [number, number, number, number] | null;
+  text?: string;
+  table?: RetrievalTableBlock;
+  figure?: RetrievalFigureBlock;
+}
+
 export interface RetrievalItem {
   passageId: number;
   passagePublicId: string;
@@ -51,6 +71,8 @@ export interface RetrievalItem {
     final: number;
   };
   evidence: RetrievalEvidenceRef[];
+  /** Structured source blocks (table/figure/text) resolved from the version IR. */
+  contentBlocks?: RetrievalContentBlock[] | undefined;
 }
 
 export interface RetrievalOutput {

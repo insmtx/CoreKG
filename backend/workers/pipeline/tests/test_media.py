@@ -194,3 +194,66 @@ def test_mineru_tasks_url_and_fields(monkeypatch):
     assert fields["image_analysis"] == "false"
     assert fields["return_content_list"] == "true"
     assert fields["response_format_zip"] == "true"
+
+
+def test_persist_figure_assets_uploads_and_rewrites_storage_uri(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    (images / "fig1.png").write_bytes(_png_bytes())
+    ir = {
+        "metadata": {"partial": False},
+        "blocks": [
+            {
+                "id": "b2",
+                "type": "figure",
+                "figure": {"storage_uri": "images/fig1.png", "caption": "流程"},
+            }
+        ],
+    }
+    seen = {}
+
+    def upload(name, content, mime):
+        seen["name"] = name
+        seen["mime"] = mime
+        seen["size"] = len(content)
+        return "file:///storage/org/1/space/2/documents/doc/v1/assets/fig1.png"
+
+    media.persist_figure_assets(ir, images, upload)
+    assert ir["blocks"][0]["figure"]["storage_uri"] == (
+        "file:///storage/org/1/space/2/documents/doc/v1/assets/fig1.png"
+    )
+    assert seen["name"] == "figures/b2-fig1.png"
+    assert seen["mime"] == "image/png"
+    assert seen["size"] > 0
+
+
+def test_build_video_ir_uploads_keyframes_when_uploader_present(monkeypatch):
+    monkeypatch.setenv("MULTIMODAL_BASE_URL", "http://vision.test/v1")
+    monkeypatch.setattr(
+        media,
+        "extract_keyframes",
+        lambda data, file_name="video": [
+            {"frame_number": 0, "timestamp_seconds": 0.0, "bytes": b"a"},
+        ],
+    )
+    monkeypatch.setattr(
+        media,
+        "describe_image_frame",
+        lambda frame_bytes, time_label: ("关键帧", "qwen3-vl-plus"),
+    )
+    uploaded = []
+
+    def upload(name, content, mime):
+        uploaded.append((name, content, mime))
+        return "file:///storage/frame_000000.jpg"
+
+    ir = media.build_video_ir(
+        11,
+        b"video",
+        file_name="demo.mp4",
+        mime_type="video/mp4",
+        upload_asset=upload,
+    )
+    figure = [block for block in ir["blocks"] if block["type"] == "figure"][0]
+    assert figure["figure"]["storage_uri"] == "file:///storage/frame_000000.jpg"
+    assert uploaded == [("video/frame_000000.jpg", b"a", "image/jpeg")]

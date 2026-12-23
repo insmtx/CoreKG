@@ -26,6 +26,7 @@ from corekg_analyser.media import (
     build_image_ir,
     build_video_ir,
     enrich_figures,
+    persist_figure_assets,
 )
 from corekg_analyser.v3_client import V3TaskClient
 
@@ -43,7 +44,7 @@ def interrupt_handler(*args, **kwargs):
         os._exit(1)
 
 
-def build_task_ir(task, data):
+def build_task_ir(task, data, client=None):
     parser = task.get("parser")
     file_name = task.get("fileName", "")
     version_id = task["versionId"]
@@ -52,21 +53,44 @@ def build_task_ir(task, data):
         text = data.decode("utf-8", errors="replace")
         return build_plaintext_ir(version_id, text, {"title": file_name})
 
+    upload_asset = _asset_uploader(client, version_id)
     if parser == "mineru":
-        return _build_mineru_ir(task, data)
+        return _build_mineru_ir(task, data, upload_asset)
 
     mime_type = task.get("mimeType") or ""
     if parser == "image":
-        return build_image_ir(version_id, data, file_name=file_name, mime_type=mime_type)
+        return build_image_ir(
+            version_id,
+            data,
+            file_name=file_name,
+            mime_type=mime_type,
+            upload_asset=upload_asset,
+        )
     if parser == "video":
-        return build_video_ir(version_id, data, file_name=file_name, mime_type=mime_type)
+        return build_video_ir(
+            version_id,
+            data,
+            file_name=file_name,
+            mime_type=mime_type,
+            upload_asset=upload_asset,
+        )
     if parser == "audio":
         return build_audio_ir(version_id, data, file_name=file_name, mime_type=mime_type)
 
     raise ValueError(f"unsupported parser: {parser}")
 
 
-def _build_mineru_ir(task, data):
+def _asset_uploader(client, version_id):
+    if client is None:
+        return None
+
+    def upload(name, content, mime_type="application/octet-stream"):
+        return client.upload_asset(version_id, name, content, mime_type)
+
+    return upload
+
+
+def _build_mineru_ir(task, data, upload_asset=None):
     file_name = task.get("fileName", "")
     workdir = tempfile.mkdtemp(prefix="corekg-pipeline-")
     try:
@@ -97,7 +121,8 @@ def _build_mineru_ir(task, data):
             "parser_version": os.environ.get("MINERU_PARSER_VERSION", "mineru"),
         }
         ir = build_ir(task["versionId"], content_list, metadata)
-        return enrich_figures(ir, result.get("images_path"))
+        ir = enrich_figures(ir, result.get("images_path"))
+        return persist_figure_assets(ir, result.get("images_path"), upload_asset)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
@@ -120,7 +145,7 @@ def _pdf_page_count(pdf_path):
 
 def process_task(client, task):
     data = client.download_source(task)
-    ir = build_task_ir(task, data)
+    ir = build_task_ir(task, data, client)
     client.complete(task, ir)
 
 

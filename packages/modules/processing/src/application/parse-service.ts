@@ -197,6 +197,30 @@ export class ParseService {
     return tasks;
   }
 
+  /** Stores a parser-produced asset (e.g. a figure image) under the version. */
+  async storeAsset(input: {
+    versionId: number;
+    fileName: string;
+    mimeType: string;
+    body: Buffer;
+  }): Promise<{ uri: string }> {
+    const version = await this.deps.repository.findVersion(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND("version_not_found");
+    }
+    if (input.body.byteLength === 0) {
+      throw new AppError("invalid_argument", 400, "asset_body_required");
+    }
+    const name = safeAssetPath(input.fileName);
+    const key = `org/${version.orgId}/space/${version.namespaceId}/documents/${version.documentPublicId}/v${version.versionNo}/assets/${name}`;
+    const stored = await this.deps.storage.put({
+      key,
+      body: input.body,
+      contentType: input.mimeType === "" ? "application/octet-stream" : input.mimeType,
+    });
+    return { uri: stored.uri };
+  }
+
   async source(
     taskId: string,
     workerId: string,
@@ -458,4 +482,15 @@ function idOf(value: unknown): string | undefined {
     return String(value);
   }
   return undefined;
+}
+
+function safeAssetPath(fileName: string): string {
+  const parts = String(fileName || "")
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((part) => part !== "" && part !== "." && part !== "..")
+    .map((part) => part.replace(/[^A-Za-z0-9._-]/g, "_"))
+    .filter((part) => part !== "");
+  const joined = parts.join("/").slice(0, 240);
+  return joined === "" ? `asset-${Date.now()}` : joined;
 }

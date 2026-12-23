@@ -1,5 +1,6 @@
 """IR builders for image/video/audio documents and figure enrichment."""
 
+import mimetypes
 import os
 import re
 import tempfile
@@ -27,12 +28,29 @@ DEFAULT_VIDEO_PHASH_THRESHOLD = 5
 DEFAULT_VIDEO_MAX_KEYFRAMES = 12
 
 
-def build_image_ir(version_id, data, file_name="", mime_type=None, title=None):
+def build_image_ir(
+    version_id,
+    data,
+    file_name="",
+    mime_type=None,
+    title=None,
+    upload_asset=None,
+):
     """Standalone image -> heading + figure block with OCR/description text."""
     if not multimodal_available():
         raise MultimodalError("multimodal_unavailable")
     text, model = describe_document_image(data, mime_type=mime_type)
     document_title = (title or file_name or "image").strip() or "image"
+    storage_uri = file_name or "source/image"
+    if upload_asset is not None:
+        uploaded = _upload_asset(
+            upload_asset,
+            f"image/{Path(file_name or 'image').name}",
+            data,
+            mime_type or "image/png",
+        )
+        if uploaded:
+            storage_uri = uploaded
     blocks = [
         {
             "type": "heading",
@@ -44,7 +62,7 @@ def build_image_ir(version_id, data, file_name="", mime_type=None, title=None):
             "type": "figure",
             "text": text,
             "location": _location(1),
-            "figure": {"storage_uri": file_name or "source/image", "caption": text},
+            "figure": {"storage_uri": storage_uri, "caption": text},
         },
     ]
     return _build_ir(
@@ -98,7 +116,14 @@ def build_audio_ir(version_id, data, file_name="", mime_type=None, title=None):
     )
 
 
-def build_video_ir(version_id, data, file_name="", mime_type=None, title=None):
+def build_video_ir(
+    version_id,
+    data,
+    file_name="",
+    mime_type=None,
+    title=None,
+    upload_asset=None,
+):
     """Video -> phash keyframes + multimodal descriptions per keyframe."""
     if not multimodal_available():
         raise MultimodalError("multimodal_unavailable")
@@ -136,13 +161,23 @@ def build_video_ir(version_id, data, file_name="", mime_type=None, title=None):
                 "location": _location(ordinal),
             }
         )
+        storage_uri = f"video/frame_{frame['frame_number']:06d}.jpg"
+        if upload_asset is not None:
+            uploaded = _upload_asset(
+                upload_asset,
+                storage_uri,
+                frame["bytes"],
+                "image/jpeg",
+            )
+            if uploaded:
+                storage_uri = uploaded
         blocks.append(
             {
                 "type": "figure",
                 "text": description,
                 "location": _location(ordinal),
                 "figure": {
-                    "storage_uri": f"video/frame_{frame['frame_number']:06d}.jpg",
+                    "storage_uri": storage_uri,
                     "caption": description,
                 },
             }
@@ -276,6 +311,47 @@ def enrich_figures(ir, images_dir):
         if isinstance(metadata, dict):
             metadata["partial"] = True
     return ir
+
+
+def persist_figure_assets(ir, images_dir, upload_asset):
+    """Uploads referenced figure images to object storage and rewrites URIs.
+
+    Best effort: a failed asset upload keeps the original relative URI so the
+    document still indexes and remains searchable by its description text.
+    """
+    if upload_asset is None:
+        return ir
+    images_root = Path(str(images_dir or ""))
+    for block in ir.get("blocks", []):
+        if not isinstance(block, dict) or block.get("type") != "figure":
+            continue
+        figure = block.get("figure")
+        if not isinstance(figure, dict):
+            continue
+        uri = str(figure.get("storage_uri") or "").strip()
+        if uri == "" or "://" in uri:
+            continue
+        image_path = _find_image(images_root, uri) if images_root.exists() else None
+        if image_path is None:
+            continue
+        mime_type = mimetypes.guess_type(str(image_path))[0] or "image/jpeg"
+        uploaded = _upload_asset(
+            upload_asset,
+            f"figures/{block.get('id', 'b')}-{image_path.name}",
+            image_path.read_bytes(),
+            mime_type,
+        )
+        if uploaded:
+            figure["storage_uri"] = uploaded
+    return ir
+
+
+def _upload_asset(upload_asset, name, content, mime_type):
+    try:
+        return upload_asset(name, content, mime_type)
+    except Exception as error:
+        logger.warning("asset upload failed for %s: %s", name, error)
+        return None
 
 
 def _find_image(images_root, storage_uri):

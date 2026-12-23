@@ -88,6 +88,47 @@ const input = {
 };
 
 describe("RetrievalService", () => {
+  it("attaches structured content blocks resolved from the version IR", async () => {
+    let requested: Array<{ key: number; blockRefs: string[] }> = [];
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [hit(1, 1, { blockRefs: ["b2"] })],
+        vector: async () => [],
+      },
+      assets: {
+        resolve: async ({ items }) => {
+          requested = items.map((item) => ({ key: item.key, blockRefs: item.blockRefs }));
+          return new Map([
+            [
+              1,
+              [
+                {
+                  block_id: "b2",
+                  type: "table",
+                  page: 1,
+                  bbox: [0, 0, 10, 10],
+                  table: { header_rows: 1, cells: [["名称", "数量"], ["钻机", "1"]] },
+                },
+              ],
+            ],
+          ]);
+        },
+      },
+    }).query(input);
+    expect(requested).toEqual([{ key: 1, blockRefs: ["b2"] }]);
+    expect(result.items[0]?.contentBlocks).toEqual([
+      {
+        block_id: "b2",
+        type: "table",
+        page: 1,
+        bbox: [0, 0, 10, 10],
+        table: { header_rows: 1, cells: [["名称", "数量"], ["钻机", "1"]] },
+      },
+    ]);
+    expect(result.items[0]?.content).toBe("content 1");
+  });
+
   it("clips long passages before sending them to the reranker", async () => {
     let seen: string[] = [];
     const longContent = "甲".repeat(5000);

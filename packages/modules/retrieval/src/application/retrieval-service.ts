@@ -7,6 +7,7 @@ import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
 import { estimateTokens } from "@corekg/passage";
 import {
   type EffectiveRetrievalMode,
+  type RetrievalContentBlock,
   type RetrievalDegradation,
   type RetrievalEvidenceRef,
   type RetrievalInput,
@@ -251,10 +252,45 @@ export class RetrievalService {
               .map((item) => item.passageId),
           });
 
-    const items: RetrievalItem[] = ordered.map((item) =>
-      toPublicItem(item, evidence.get(item.passageId) ?? []),
+    const contentBlocks = await this.resolveContentBlocks(
+      input.orgId,
+      ordered,
+      hitsByPassageId,
     );
+    const items: RetrievalItem[] = ordered.map((item) => {
+      const mapped = toPublicItem(item, evidence.get(item.passageId) ?? []);
+      const blocks = contentBlocks.get(item.passageId);
+      return blocks !== undefined && blocks.length > 0
+        ? { ...mapped, contentBlocks: blocks }
+        : mapped;
+    });
     return this.finish(input, this.output(mode, degraded, items, started));
+  }
+
+  private async resolveContentBlocks(
+    orgId: number,
+    items: RankedItem[],
+    hitsByPassageId: Map<number, PassageHit>,
+  ): Promise<Map<number, RetrievalContentBlock[]>> {
+    if (this.deps.assets === undefined) return new Map();
+    const requests = items.flatMap((item) => {
+      const hit = hitsByPassageId.get(item.passageId);
+      if (hit === undefined || hit.blockRefs.length === 0) return [];
+      return [
+        {
+          key: item.passageId,
+          documentVersionPublicId: item.documentVersionPublicId,
+          blockRefs: hit.blockRefs,
+        },
+      ];
+    });
+    if (requests.length === 0) return new Map();
+    try {
+      return await this.deps.assets.resolve({ orgId, items: requests });
+    } catch {
+      // Structured blocks are a display enhancement; never fail retrieval for them.
+      return new Map();
+    }
   }
 
   private async finish(

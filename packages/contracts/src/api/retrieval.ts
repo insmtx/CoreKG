@@ -55,6 +55,27 @@ export interface RetrievalEvidenceResponse {
   block_id: string;
 }
 
+export interface RetrievalTableBlockResponse {
+  header_rows: number;
+  cells: string[][];
+}
+
+export interface RetrievalFigureBlockResponse {
+  caption: string;
+  image_url: string | null;
+}
+
+/** Structured IR block attached to a search hit for table/figure rendering. */
+export interface RetrievalContentBlockResponse {
+  block_id: string;
+  type: string;
+  page: number | null;
+  bbox: [number, number, number, number] | null;
+  text?: string;
+  table?: RetrievalTableBlockResponse;
+  figure?: RetrievalFigureBlockResponse;
+}
+
 /** Public item: no internal auto-increment ids leave the boundary. */
 export interface RetrievalItemResponse {
   passage_public_id: string;
@@ -68,6 +89,7 @@ export interface RetrievalItemResponse {
   page_end: number | null;
   scores: RetrievalScores;
   evidence: RetrievalEvidenceResponse[];
+  content_blocks?: RetrievalContentBlockResponse[] | undefined;
 }
 
 export interface RetrievalQueryResponse {
@@ -94,6 +116,7 @@ export interface InternalRetrievalItemResponse {
   page_end: number | null;
   scores: RetrievalScores;
   evidence: RetrievalEvidenceResponse[];
+  content_blocks?: RetrievalContentBlockResponse[] | undefined;
 }
 
 export interface InternalRetrievalQueryResponse {

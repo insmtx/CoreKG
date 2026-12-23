@@ -9,8 +9,16 @@ export interface ParseRouteDeps {
 }
 
 const IR_BODY_LIMIT = 64 * 1024 * 1024;
+const ASSET_BODY_LIMIT = 64 * 1024 * 1024;
 
 export function registerParseRoutes(app: AppServer, deps: ParseRouteDeps): void {
+  app.addContentTypeParser(
+    "application/octet-stream",
+    { parseAs: "buffer", bodyLimit: ASSET_BODY_LIMIT },
+    (_request, body, done) => {
+      done(null, body);
+    },
+  );
   const internal = async (request: FastifyRequest): Promise<void> => {
     const header = request.headers["x-internal-token"];
     const value = typeof header === "string" ? header : "";
@@ -69,6 +77,41 @@ export function registerParseRoutes(app: AppServer, deps: ParseRouteDeps): void 
         requiredString(body, "error"),
       );
       return { ok: true };
+    },
+  );
+
+  app.post(
+    "/internal/v3/pipeline/versions/:versionId/assets",
+    { preHandler: internal, bodyLimit: ASSET_BODY_LIMIT },
+    async (request) => {
+      const { versionId } = request.params as { versionId: string };
+      const parsed = Number(versionId);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new AppError("invalid_argument", 400, "version_id_invalid");
+      }
+      const rawName = request.headers["x-asset-name"];
+      const encodedName = typeof rawName === "string" ? rawName : "";
+      let fileName = "asset";
+      try {
+        const decoded = decodeURIComponent(encodedName).trim();
+        if (decoded !== "") fileName = decoded;
+      } catch {
+        fileName = encodedName.trim() || "asset";
+      }
+      const rawMime = request.headers["x-asset-mime"];
+      const mimeType = typeof rawMime === "string" && rawMime !== ""
+        ? rawMime
+        : "application/octet-stream";
+      const body = Buffer.isBuffer(request.body)
+        ? request.body
+        : Buffer.from(typeof request.body === "string" ? request.body : "");
+      const stored = await deps.service.storeAsset({
+        versionId: parsed,
+        fileName,
+        mimeType,
+        body,
+      });
+      return { uri: stored.uri };
     },
   );
 

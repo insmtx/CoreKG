@@ -444,12 +444,15 @@ export type {
   InternalRetrievalItemResponse,
   InternalRetrievalQueryRequest,
   InternalRetrievalQueryResponse,
+  RetrievalContentBlockResponse,
   RetrievalDegradationName,
   RetrievalEvidenceResponse,
+  RetrievalFigureBlockResponse,
   RetrievalItemResponse,
   RetrievalQueryRequest,
   RetrievalQueryResponse,
   RetrievalScores,
+  RetrievalTableBlockResponse,
 } from "./api/retrieval.js";
 export {
   EVENT_TYPES,

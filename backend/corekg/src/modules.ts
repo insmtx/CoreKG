@@ -495,6 +495,7 @@ export const modules: readonly ModuleDefinition[] = [
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     ...(elasticsearchSearch === undefined ? {} : { esSearch: elasticsearchSearch }),
+    storage,
     onService: (service) => {
       retrieval.service = service;
     },

@@ -6,12 +6,15 @@ export {
 } from "./domain/retrieval-config.js";
 export type { RetrievalConfig, EffectiveRetrievalMode } from "./domain/retrieval-config.js";
 export type {
+  RetrievalContentBlock,
   RetrievalDegradation,
   RetrievalEvidenceRef,
+  RetrievalFigureBlock,
   RetrievalInput,
   RetrievalItem,
   RetrievalMode,
   RetrievalOutput,
+  RetrievalTableBlock,
 } from "./domain/retrieval.js";
 export { RetrievalService } from "./application/retrieval-service.js";
 export type {
@@ -22,6 +25,8 @@ export type {
   QueryExpansionPort,
   RerankPort,
   RetrievalAclPort,
+  RetrievalAssetPort,
+  RetrievalContentRequestItem,
   RetrievalQueryEvent,
   RetrievalQueryHook,
   RetrievalServiceDeps,

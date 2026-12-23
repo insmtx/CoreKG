@@ -33,6 +33,7 @@ import type {
 } from '@corekg/contracts'
 import { useTranslation } from 'react-i18next'
 import { color, fontSize, radius, space } from '../../design/tokens'
+import { SearchResultContent } from '../../components/SearchResultContent'
 import { HttpError } from '@/api/v3/client'
 import { getDocument } from '@/api/v3/domains/documents'
 import { queryRetrieval } from '@/api/v3/domains/retrieval'
@@ -888,7 +889,7 @@ export function SearchPage(): ReactNode {
                   gap: space.sm,
                 }}
               >
-                <div style={{ whiteSpace: 'pre-wrap' }}>{item.content}</div>
+                <SearchResultContent item={item} />
                 <div
                   style={{
                     display: 'flex',

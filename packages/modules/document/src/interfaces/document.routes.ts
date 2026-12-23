@@ -267,6 +267,35 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
     },
   );
 
+  app.get(
+    "/v3/documents/:id/versions/:versionId/blocks/:blockId/asset",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const principal = principalOf(request);
+      const { id, versionId, blockId } = request.params as {
+        id: string;
+        versionId: string;
+        blockId: string;
+      };
+      const document = await deps.service.getByPublicId(principal.orgId, id);
+      await authorize(request, "read", "document", document.id, document.namespaceId);
+      const versionNo = Number(versionId);
+      if (!Number.isInteger(versionNo) || versionNo <= 0) {
+        throw invalid("invalid_version");
+      }
+      const asset = await deps.service.versionBlockAsset({
+        orgId: principal.orgId,
+        publicId: id,
+        versionNo,
+        blockId,
+      });
+      return reply
+        .type(asset.mimeType)
+        .header("cache-control", "private, max-age=300")
+        .send(asset.body);
+    },
+  );
+
   app.delete("/v3/documents/:id", { preHandler: authenticate }, async (request, reply) => {
     const principal = principalOf(request);
     const { id } = request.params as { id: string };

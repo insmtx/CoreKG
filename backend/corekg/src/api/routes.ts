@@ -281,6 +281,7 @@ export function registerApiFacadeRoutes(app: AppServer, deps: ApiFacadeDeps): vo
           page: evidence.page,
           block_id: evidence.blockId,
         })),
+        ...(item.contentBlocks === undefined ? {} : { content_blocks: item.contentBlocks }),
       })),
     };
   });

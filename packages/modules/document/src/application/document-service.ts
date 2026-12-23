@@ -333,6 +333,72 @@ export class DocumentService {
     );
   }
 
+  /** Streams a figure block's persisted image asset through the authenticated API. */
+  async versionBlockAsset(input: {
+    orgId: number;
+    publicId: string;
+    versionNo: number;
+    blockId: string;
+  }): Promise<{ body: Buffer; mimeType: string; filename: string }> {
+    const document = await this.getByPublicId(input.orgId, input.publicId);
+    const version = await this.deps.repository.findVersionByNo(document.id, input.versionNo);
+    if (version === undefined || version.irUri === "") {
+      throw NOT_FOUND();
+    }
+    let ir: Record<string, unknown>;
+    try {
+      const raw = await this.deps.storage.get(this.deps.storage.keyOf(version.irUri));
+      const parsed: unknown = JSON.parse(raw.toString("utf8"));
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new Error("ir");
+      }
+      ir = parsed as Record<string, unknown>;
+    } catch {
+      throw NOT_FOUND();
+    }
+    const blocks = Array.isArray(ir.blocks) ? ir.blocks : [];
+    const block = blocks.find(
+      (item): item is Record<string, unknown> =>
+        typeof item === "object" &&
+        item !== null &&
+        !Array.isArray(item) &&
+        (item as Record<string, unknown>).id === input.blockId,
+    );
+    if (block === undefined || block.type !== "figure") {
+      throw NOT_FOUND();
+    }
+    const figure =
+      typeof block.figure === "object" && block.figure !== null && !Array.isArray(block.figure)
+        ? (block.figure as Record<string, unknown>)
+        : {};
+    const storageUri =
+      typeof figure.storage_uri === "string" ? figure.storage_uri : "";
+    let body: Buffer | undefined;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(storageUri)) {
+      try {
+        body = await this.deps.storage.get(this.deps.storage.keyOf(storageUri));
+      } catch {
+        body = undefined;
+      }
+    }
+    // Existing standalone image documents may still point at the original file.
+    if (body === undefined && version.mimeType.startsWith("image/")) {
+      try {
+        body = await this.deps.storage.get(this.deps.storage.keyOf(version.storageUri));
+      } catch {
+        body = undefined;
+      }
+    }
+    if (body === undefined) {
+      throw NOT_FOUND();
+    }
+    return {
+      body,
+      mimeType: mimeTypeOfAsset(storageUri, version.mimeType),
+      filename: document.title || `block-${input.blockId}`,
+    };
+  }
+
   /** Streams an uploaded version's original bytes through the authenticated API. */
   async versionContent(
     orgId: number,
@@ -917,4 +983,15 @@ function uniqueViolation(error: unknown, constraint: string): boolean {
   }
   const record = error as Record<string, unknown>;
   return record.code === "23505" && record.constraint === constraint;
+}
+
+function mimeTypeOfAsset(storageUri: string, fallback: string): string {
+  const lower = storageUri.toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".bmp")) return "image/bmp";
+  if (lower.endsWith(".tif") || lower.endsWith(".tiff")) return "image/tiff";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  return fallback.startsWith("image/") ? fallback : "image/jpeg";
 }

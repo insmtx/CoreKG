@@ -127,6 +127,7 @@ function publicItem(
     page_end: item.pageEnd,
     scores: item.scores,
     evidence: evidence(item.evidence),
+    ...(item.contentBlocks === undefined ? {} : { content_blocks: item.contentBlocks }),
   };
 }
 
@@ -146,6 +147,7 @@ function internalItem(item: RetrievalItem): InternalRetrievalItemResponse {
     page_end: item.pageEnd,
     scores: item.scores,
     evidence: evidence(item.evidence),
+    ...(item.contentBlocks === undefined ? {} : { content_blocks: item.contentBlocks }),
   };
 }
 

@@ -7,6 +7,7 @@ import {
   type Db,
   type ModuleDefinition,
   type NamespacePluginGate,
+  type ObjectStoragePort,
 } from "@corekg/framework";
 import { LexiconImportService } from "./application/lexicon-import-service.js";
 import { LexiconService } from "./application/lexicon-service.js";
@@ -18,6 +19,7 @@ import {
 import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
 import { PostgresLexiconRepository } from "./infrastructure/postgres-lexicon.repository.js";
 import { PostgresQaSearch } from "./infrastructure/postgres-qa-search.js";
+import { createIrAssetResolver } from "./infrastructure/ir-asset-resolver.js";
 import {
   registerLexiconRoutes,
   type LexiconAuthorizerLike,
@@ -69,6 +71,8 @@ export interface RetrievalModuleDeps {
   gate?: Resolvable<NamespacePluginGate>;
   /** Optional ES keyword retriever; gated per namespace by `retriever.es`. */
   esSearch?: Resolvable<ElasticsearchKeywordPort>;
+  /** Object storage used to resolve structured IR blocks for search results. */
+  storage?: ObjectStoragePort;
   /** Lets the backend hand the same engine to chat/context without a second assembly. */
   onService?: (service: RetrievalService) => void;
   /** Defaults to `INTERNAL_API_TOKEN`; without it internal routes stay off. */
@@ -109,6 +113,9 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
         ...(deps.esSearch === undefined
           ? {}
           : { esSearch: resolve(deps.esSearch, db) }),
+        ...(deps.storage === undefined
+          ? {}
+          : { assets: createIrAssetResolver({ db, storage: deps.storage }) }),
         config: { ...resolveRetrievalConfig(env), ...deps.config },
         onQuery: async ({ input, output }) => {
           try {

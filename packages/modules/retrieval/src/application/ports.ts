@@ -5,6 +5,7 @@ import type {
 } from "@corekg/passage";
 import type { LexiconEntry, LexiconKind, SynonymGroup } from "../domain/lexicon.js";
 import type {
+  RetrievalContentBlock,
   RetrievalEvidenceRef,
   RetrievalInput,
   RetrievalOutput,
@@ -131,6 +132,21 @@ export interface RetrievalQueryEvent {
 
 export type RetrievalQueryHook = (event: RetrievalQueryEvent) => Promise<void> | void;
 
+export interface RetrievalContentRequestItem {
+  /** Caller-defined key, typically the passage id. */
+  key: number;
+  documentVersionPublicId: string;
+  blockRefs: string[];
+}
+
+/** Resolves structured IR blocks for matched passages (tables, figures, text). */
+export interface RetrievalAssetPort {
+  resolve(input: {
+    orgId: number;
+    items: RetrievalContentRequestItem[];
+  }): Promise<Map<number, RetrievalContentBlock[]>>;
+}
+
 export interface RetrievalServiceDeps {
   search: PassageSearchPort;
   /** Optional ES keyword retriever; per-namespace opt-in via `retriever.es`. */
@@ -148,5 +164,7 @@ export interface RetrievalServiceDeps {
   config?: Partial<RetrievalConfig>;
   /** Optional post-query hook used for sensitive-access audit. */
   onQuery?: RetrievalQueryHook;
+  /** Optional structured block resolver (tables/figures from stored IR). */
+  assets?: RetrievalAssetPort;
   now?: () => Date;
 }
