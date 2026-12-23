@@ -35,7 +35,7 @@ const TEXT_TYPES = new Set([
  * tables/figures/formulas isolated, and paragraphs split at sentence boundaries.
  */
 export function buildPassages(ir: DocumentIr): PassageDraft[] {
-  return buildSectionPassages(ir, CHUNKER_VERSION, chunksOfV2);
+  return buildSectionPassages(ir, CHUNKER_VERSION, chunksOfV2, { splitLists: true });
 }
 
 /** Legacy v1 chunker kept for reprocessing documents indexed before v2. */
@@ -63,6 +63,7 @@ function buildSectionPassages(
   ir: DocumentIr,
   chunkerVersion: ChunkerVersionId,
   chunksFor: (blocks: RenderableBlock[]) => ChunkDraft[],
+  options: { splitLists?: boolean } = {},
 ): PassageDraft[] {
   const passages: PassageDraft[] = [];
   for (const section of sectionsOf(ir.blocks)) {
@@ -72,30 +73,61 @@ function buildSectionPassages(
     if (rendered.length === 0) {
       continue;
     }
-    const chunks = chunksFor(rendered);
-    if (chunks.length === 0) {
-      continue;
+    const groups =
+      options.splitLists === true && rendered.some((block) => block.type === "list")
+        ? splitListGroups(rendered)
+        : [rendered];
+    for (const group of groups) {
+      const chunks = chunksFor(group);
+      if (chunks.length === 0) {
+        continue;
+      }
+      const headingLine = section.headingPath.join(" / ");
+      const body = group.map((block) => block.text).join("\n");
+      const content = headingLine === "" ? body : `${headingLine}\n${body}`;
+      const pages = group.map((block) => block.page);
+      const first = group[0]!;
+      passages.push({
+        sectionNo: passages.length + 1,
+        headingPath: section.headingPath,
+        content,
+        contentType: contentTypeOf(group),
+        tokenCount: estimateTokens(content),
+        pageStart: Math.min(...pages),
+        pageEnd: Math.max(...pages),
+        blockRefs: unique(group.map((block) => block.id)),
+        firstBbox: first.bbox,
+        chunkerVersion,
+        chunks,
+      });
     }
-    const headingLine = section.headingPath.join(" / ");
-    const body = rendered.map((block) => block.text).join("\n");
-    const content = headingLine === "" ? body : `${headingLine}\n${body}`;
-    const pages = rendered.map((block) => block.page);
-    const first = rendered[0]!;
-    passages.push({
-      sectionNo: passages.length + 1,
-      headingPath: section.headingPath,
-      content,
-      contentType: contentTypeOf(rendered),
-      tokenCount: estimateTokens(content),
-      pageStart: Math.min(...pages),
-      pageEnd: Math.max(...pages),
-      blockRefs: unique(rendered.map((block) => block.id)),
-      firstBbox: first.bbox,
-      chunkerVersion,
-      chunks,
-    });
   }
   return passages;
+}
+
+/**
+ * Fine-grained v2 passages: each numbered list item becomes its own passage
+ * (repeating the heading path) while consecutive non-list blocks stay grouped.
+ */
+function splitListGroups(blocks: RenderableBlock[]): RenderableBlock[][] {
+  const groups: RenderableBlock[][] = [];
+  let current: RenderableBlock[] = [];
+  const flush = (): void => {
+    if (current.length > 0) {
+      groups.push(current);
+      current = [];
+    }
+  };
+  for (const block of blocks) {
+    if (block.type === "list") {
+      flush();
+      groups.push([block]);
+    } else {
+      current.push(block);
+    }
+  }
+  flush();
+  return groups;
 }
 
 /** Rewrites nested headings as inline heading blocks so only top-level headings start sections. */

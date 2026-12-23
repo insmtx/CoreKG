@@ -67,7 +67,7 @@ describe("docx parser", () => {
     const ir = validateIr(
       parseDocx({ bytes, documentVersionId: 7, fileName: "report.docx" }),
     );
-    expect(ir.metadata).toMatchObject({ parser: "docx", parser_version: "1.0.0", title: "report.docx" });
+    expect(ir.metadata).toMatchObject({ parser: "docx", parser_version: "1.1.0", title: "report.docx" });
     expect(ir.blocks.map((block) => block.type)).toEqual([
       "heading",
       "paragraph",
@@ -107,6 +107,45 @@ describe("docx parser", () => {
       ["heading", 2, "Subsection"],
       ["heading", 3, "Outline heading"],
       ["paragraph", null, "Body"],
+    ]);
+  });
+
+  it("restores numbering labels, nested heading levels and TOC page numbers", () => {
+    const bytes = zipOf({
+      "docProps/app.xml": "<Properties><Pages>23</Pages></Properties>",
+      "word/styles.xml": `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:style w:type="paragraph" w:styleId="H1"><w:name w:val="heading 1"/></w:style>
+        <w:style w:type="paragraph" w:styleId="H2"><w:name w:val="heading 2"/></w:style>
+      </w:styles>`,
+      "word/numbering.xml": `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:abstractNum w:abstractNumId="10"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1"/></w:lvl></w:abstractNum>
+        <w:abstractNum w:abstractNumId="11"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/></w:lvl></w:abstractNum>
+        <w:num w:numId="52"><w:abstractNumId w:val="10"/></w:num>
+        <w:num w:numId="53"><w:abstractNumId w:val="11"/></w:num>
+      </w:numbering>`,
+      "word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+        <w:p><w:r><w:t>Part 1 1</w:t></w:r></w:p>
+        <w:p><w:r><w:t>一、HSE 17</w:t></w:r></w:p>
+        <w:p><w:r><w:t>1 HSE 17</w:t></w:r></w:p>
+        <w:p><w:r><w:t>2 Quality 18</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>Part 1</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="H2"/></w:pPr><w:r><w:t>一、HSE</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="H2"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="52"/></w:numPr></w:pPr><w:r><w:t>HSE</w:t></w:r></w:p>
+        <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="53"/></w:numPr></w:pPr><w:r><w:t>first item</w:t></w:r></w:p>
+        <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="53"/></w:numPr></w:pPr><w:r><w:t>second item</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="H2"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="52"/></w:numPr></w:pPr><w:r><w:t>Quality</w:t></w:r></w:p>
+      </w:body></w:document>`,
+    });
+    const ir = validateIr(parseDocx({ bytes, documentVersionId: 9, fileName: "nested.docx" }));
+    expect(ir.metadata.page_count).toBe(23);
+    const content = ir.blocks.slice(4);
+    expect(content.map((block) => [block.type, block.level ?? null, block.text, block.location.page])).toEqual([
+      ["heading", 1, "Part 1", 1],
+      ["heading", 2, "一、HSE", 17],
+      ["heading", 3, "1 HSE", 17],
+      ["list", null, "1) first item", 17],
+      ["list", null, "2) second item", 17],
+      ["heading", 3, "2 Quality", 18],
     ]);
   });
 

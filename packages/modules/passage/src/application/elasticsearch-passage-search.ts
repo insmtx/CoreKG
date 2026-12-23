@@ -104,7 +104,7 @@ export class ElasticsearchPassageSearch implements ElasticsearchKeywordPort {
             {
               multi_match: {
                 query: filter.query,
-                fields: ["content^2", "heading_path^1.5", "document_title^6"],
+                fields: ["content^2", "heading_path^10", "document_title^6"],
                 type: "best_fields",
               },
             },

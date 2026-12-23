@@ -20,7 +20,7 @@ export const DEFAULT_RETRIEVAL_CONFIG: RetrievalConfig = {
   rrfSemanticWeight: 0.7,
   rrfKeywordWeight: 0.3,
   vectorSimilarityThreshold: 0.3,
-  candidateLimit: 50,
+  candidateLimit: 200,
   rerankCandidates: RERANK_CANDIDATES,
   defaultMode: "semantic",
 };

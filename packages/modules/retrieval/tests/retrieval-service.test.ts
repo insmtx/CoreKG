@@ -495,7 +495,7 @@ describe("RetrievalService", () => {
       deniedDocumentIds: [4],
       subjectIds: [9],
       query: "hello",
-      limit: 50,
+      limit: 200,
       minSimilarity: 0.3,
     });
   });

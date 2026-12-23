@@ -378,15 +378,29 @@ export class RetrievalService {
   ): Promise<RankedItem[]> {
     const firstPool = items.slice(0, this.config.rerankCandidates);
     const rest = items.slice(this.config.rerankCandidates);
-    const headingMatches = rest.filter((item) => item.headingMatch && !item.isToc);
+    const titleHeadingMatches = items.filter(
+      (item) => item.headingMatch && item.titleMatch && !item.isToc,
+    );
+    const headingMatches = items.filter(
+      (item) => item.headingMatch && !item.titleMatch && !item.isToc,
+    );
+    const titleMatches = rest.filter(
+      (item) => item.titleMatch && !item.headingMatch && !item.isToc,
+    );
     let pool = firstPool;
     let tail = rest;
-    if (headingMatches.length > 0) {
-      // Ensure passages whose heading path matches the question (e.g. "第二部分...")
-      // enter the rerank pool even when their raw recall fell below the cutoff.
+    if (titleHeadingMatches.length > 0 || headingMatches.length > 0 || titleMatches.length > 0) {
+      // Ensure passages whose title/heading path matches the question (e.g.
+      // "钻机技术协议第二部分...") enter the rerank pool even when their raw
+      // recall fell below the cutoff.
       const selected: RankedItem[] = [];
       const selectedSet = new Set<RankedItem>();
-      for (const item of [...headingMatches, ...firstPool]) {
+      for (const item of [
+        ...titleHeadingMatches,
+        ...titleMatches,
+        ...headingMatches,
+        ...firstPool,
+      ]) {
         if (selectedSet.has(item)) continue;
         selectedSet.add(item);
         selected.push(item);

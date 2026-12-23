@@ -77,6 +77,26 @@ describe("buildPassages", () => {
     expect(passages[0]!.blockRefs).toEqual(["b1", "b2", "b3"]);
   });
 
+  it("splits list items into separate passages sharing the heading path", () => {
+    const passages = buildPassages(
+      ir([
+        { type: "heading", level: 1, text: "HSE" },
+        { type: "paragraph", text: "Intro" },
+        { type: "list", text: "1) first item" },
+        { type: "list", text: "2) second item" },
+        { type: "paragraph", text: "Outro" },
+      ]),
+    );
+    expect(passages.map((passage) => passage.content)).toEqual([
+      "HSE\nIntro",
+      "HSE\n1) first item",
+      "HSE\n2) second item",
+      "HSE\nOutro",
+    ]);
+    expect(passages.every((passage) => passage.headingPath[0] === "HSE")).toBe(true);
+    expect(passages.map((passage) => passage.sectionNo)).toEqual([1, 2, 3, 4]);
+  });
+
   it("keeps formula blocks in their own chunk", () => {
     const passages = buildPassages(
       ir([
