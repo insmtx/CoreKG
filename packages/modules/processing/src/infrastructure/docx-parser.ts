@@ -183,8 +183,11 @@ export function parseDocx(input: {
   }
 
   const pagesMetadata = parsePageCount(zip);
-  const pageCount =
-    pagesMetadata ?? Math.max(1, ...pending.map((item) => item.block.location?.page ?? 1));
+  const observedMaxPage = Math.max(
+    1,
+    ...pending.map((item) => item.block.location?.page ?? 1),
+  );
+  const pageCount = Math.max(pagesMetadata ?? 1, observedMaxPage);
   return buildDocumentIr({
     documentVersionId: input.documentVersionId,
     title: input.fileName,

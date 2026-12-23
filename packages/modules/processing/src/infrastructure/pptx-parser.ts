@@ -33,35 +33,62 @@ export function parsePptx(input: {
       throw new ParserError("invalid_pptx");
     }
     const page = index + 1;
+    const slideBlocks: IrBlockInput[] = [];
+    let autoNumber = 0;
+    let autoNumberStart = 1;
     for (const match of slideXml.matchAll(SLIDE_TOKEN)) {
       const token = match[0];
       if (token.startsWith("<a:tbl")) {
         const table = parseTable(token, page);
         if (table !== undefined) {
-          blocks.push(table);
+          slideBlocks.push(table);
         }
         continue;
       }
       const isTitle = /<p:ph\b[^>]*type="(?:title|ctrTitle)"/i.test(token);
       for (const paragraphMatch of token.matchAll(PARAGRAPH_TOKEN)) {
-        const text = paragraphText(paragraphMatch[0]);
+        let text = paragraphText(paragraphMatch[0]);
         if (text === "") {
           continue;
         }
-        blocks.push(
+        if (!isTitle) {
+          const bullet = bulletOf(paragraphMatch[0]);
+          if (bullet !== "" && bullet !== "numbered") {
+            text = `${bullet} ${text}`;
+          } else if (bullet === "numbered") {
+            if (autoNumber === 0) {
+              autoNumber = autoNumberStart;
+            } else {
+              autoNumber += 1;
+            }
+            text = `${autoNumber}. ${text}`;
+          }
+        }
+        slideBlocks.push(
           isTitle
             ? { type: "heading", text, level: 1, location: location(page) }
             : { type: "paragraph", text, location: location(page) },
         );
       }
     }
+    if (slideBlocks.length > 0 && !slideBlocks.some((block) => block.type === "heading")) {
+      // Decks stored as text boxes often have no title placeholder. Give each
+      // slide a section marker so passages/pages never merge across slides.
+      slideBlocks.unshift({
+        type: "heading",
+        text: `幻灯片 ${page}`,
+        level: 1,
+        location: location(page),
+      });
+    }
+    blocks.push(...slideBlocks);
   });
 
   return buildDocumentIr({
     documentVersionId: input.documentVersionId,
     title: input.fileName,
     parser: "pptx",
-    parserVersion: "1.0.0",
+    parserVersion: "1.1.0",
     pageCount: slidePaths.length,
     blocks,
   });
@@ -96,6 +123,22 @@ function orderedSlides(zip: ZipReader): string[] {
     .names()
     .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
     .sort((a, b) => slideNumber(a) - slideNumber(b));
+}
+
+
+function bulletOf(paragraphXml: string): string {
+  const pPr = /<a:pPr\b[\s\S]*?<\/a:pPr>/i.exec(paragraphXml)?.[0] ?? "";
+  if (/<a:buNone\b/i.test(pPr)) {
+    return "";
+  }
+  if (/<a:buAutoNum\b/i.test(pPr)) {
+    return "numbered";
+  }
+  const charMatch = /<a:buChar\b[^>]*\bchar="([^"]*)"/i.exec(pPr);
+  if (charMatch !== null) {
+    return decodeEntities(charMatch[1] ?? "") || "•";
+  }
+  return "";
 }
 
 function normalizeSlidePath(target: string): string {

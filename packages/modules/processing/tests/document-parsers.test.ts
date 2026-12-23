@@ -201,6 +201,36 @@ describe("pptx parser", () => {
     expect(ir.blocks[3]!.location!.page).toBe(2);
   });
 
+  it("splits slides without title placeholders and keeps bullet markers", () => {
+    const bytes = zipOf({
+      "ppt/presentation.xml": `<p:presentation xmlns:p="p" xmlns:r="r">
+        <p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/></p:sldIdLst>
+      </p:presentation>`,
+      "ppt/_rels/presentation.xml.rels": `<Relationships>
+        <Relationship Id="rId1" Type="slide" Target="slides/slide1.xml"/>
+        <Relationship Id="rId2" Type="slide" Target="slides/slide2.xml"/>
+      </Relationships>`,
+      "ppt/slides/slide1.xml": `<p:sld xmlns:p="p" xmlns:a="a">
+        <p:sp><p:txBody><a:p><a:r><a:t>Cover</a:t></a:r></a:p></p:txBody></p:sp>
+      </p:sld>`,
+      "ppt/slides/slide2.xml": `<p:sld xmlns:p="p" xmlns:a="a">
+        <p:sp><p:txBody>
+          <a:p><a:pPr><a:buChar char="•"/></a:pPr><a:r><a:t>First bullet</a:t></a:r></a:p>
+          <a:p><a:pPr><a:buAutoNum type="arabicPeriod"/></a:pPr><a:r><a:t>Step</a:t></a:r></a:p>
+        </p:txBody></p:sp>
+      </p:sld>`,
+    });
+    const ir = validateIr(parsePptx({ bytes, documentVersionId: 10, fileName: "plain.pptx" }));
+    expect(ir.metadata).toMatchObject({ parser_version: "1.1.0", page_count: 2 });
+    expect(ir.blocks.map((block) => [block.type, block.level ?? null, block.text, block.location.page])).toEqual([
+      ["heading", 1, "幻灯片 1", 1],
+      ["paragraph", null, "Cover", 1],
+      ["heading", 1, "幻灯片 2", 2],
+      ["paragraph", null, "• First bullet", 2],
+      ["paragraph", null, "1. Step", 2],
+    ]);
+  });
+
   it("rejects a zip without slides", () => {
     return expect(
       runParserHandler("pptx", {

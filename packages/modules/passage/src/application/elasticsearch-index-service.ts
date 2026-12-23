@@ -233,13 +233,45 @@ export class ElasticsearchIndexService {
     const chunkIds = rows.rows.map((row) => Number(row.chunk_id));
     await this.deleteVersion(versionId);
     if (rows.rows.length > 0) {
-      const operations = rows.rows.flatMap((row) => [
-        { index: { _index: this.index, _id: row.chunk_id } },
-        documentOf(row, updatedAt),
-      ]);
-      await this.client.bulk(this.index, operations, { refresh: this.refresh });
+      await this.bulkInBatches(rows.rows, updatedAt);
     }
     return { indexed: rows.rows.length, chunkIds, deleted: false };
+  }
+
+  /**
+   * Large passages repeat their full text on every chunk document; sending a
+   * whole version in one bulk request can exceed the ES HTTP timeout. Split by
+   * document count and payload bytes while keeping each batch individually fast.
+   */
+  private async bulkInBatches(rows: readonly ChunkRow[], updatedAt: string): Promise<void> {
+    const maxDocs = 50;
+    const maxBytes = 400_000;
+    let operations: Array<Record<string, unknown>> = [];
+    let bytes = 0;
+    let count = 0;
+    const flush = async (): Promise<void> => {
+      if (operations.length === 0) {
+        return;
+      }
+      await this.client.bulk(this.index, operations, { refresh: this.refresh });
+      operations = [];
+      bytes = 0;
+      count = 0;
+    };
+    for (const row of rows) {
+      const document = documentOf(row, updatedAt);
+      const size = Buffer.byteLength(JSON.stringify(document), "utf8") + 64;
+      if (operations.length > 0 && (count >= maxDocs || bytes + size > maxBytes)) {
+        await flush();
+      }
+      operations.push(
+        { index: { _index: this.index, _id: row.chunk_id } },
+        document,
+      );
+      bytes += size;
+      count += 1;
+    }
+    await flush();
   }
 
   async reconcile(input: { namespaceId?: number } = {}): Promise<EsReconcileResult> {

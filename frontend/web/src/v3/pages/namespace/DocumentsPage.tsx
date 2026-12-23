@@ -67,9 +67,19 @@ function matchesPreviewTarget(
     return item.public_id === target.passageId
   }
   if (target.page !== undefined) {
-    return item.page_start === target.page || item.page_end === target.page
+    if (item.page_start === null) return false
+    const end = item.page_end ?? item.page_start
+    return target.page >= item.page_start && target.page <= end
   }
   return false
+}
+
+function pageRangeLabel(item: DocumentPassageItem): string {
+  if (item.page_start === null) return '-'
+  if (item.page_end === null || item.page_end === item.page_start) {
+    return String(item.page_start)
+  }
+  return `${item.page_start}–${item.page_end}`
 }
 
 function hasPendingStatus(versions: DocumentVersionResponse[]): boolean {
@@ -1015,7 +1025,9 @@ export function DocumentsPage(): ReactNode {
               showIcon
               style={{ marginBottom: space.sm }}
               message={t('v3.namespace.pages.docs.previewLocateMessage', {
-                page: locatedPreviewItem?.page_start ?? previewTarget.page ?? '-',
+                page:
+                  previewTarget.page ??
+                  (locatedPreviewItem === undefined ? '-' : pageRangeLabel(locatedPreviewItem)),
                 block: previewTarget.blockId ?? '-',
               })}
               {...(locatedPreviewItem?.heading_path !== undefined &&
@@ -1057,7 +1069,7 @@ export function DocumentsPage(): ReactNode {
                       <Typography.Text type="secondary">
                         #{item.section_no}
                         {item.page_start !== null
-                          ? ` · ${t('v3.namespace.pages.docs.previewPage', { page: item.page_start })}`
+                          ? ` · ${t('v3.namespace.pages.docs.previewPage', { page: pageRangeLabel(item) })}`
                           : ''}
                       </Typography.Text>
                       {item.heading_path !== undefined && item.heading_path.length > 0 && (
