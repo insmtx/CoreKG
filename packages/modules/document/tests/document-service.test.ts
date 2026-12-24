@@ -36,7 +36,9 @@ describe.skipIf(!url)("document service", () => {
     keyOf: (uri) => uri.replace(/^file:\/\//, ""),
   };
 
-  const service = (): DocumentService =>
+  const service = (
+    versionRestorer?: { restore: (input: { versionId: number; actorId: number }) => Promise<void> },
+  ): DocumentService =>
     new DocumentService({
       db,
       repository: repo,
@@ -48,6 +50,7 @@ describe.skipIf(!url)("document service", () => {
         },
       },
       now: () => clock,
+      ...(versionRestorer === undefined ? {} : { versionRestorer }),
     });
 
   beforeAll(async () => {
@@ -153,7 +156,9 @@ describe.skipIf(!url)("document service", () => {
     ).rejects.toMatchObject({ status: 409 });
 
     await sql`
-      update document_versions set index_status = 'indexed' where document_id = ${first.document.id}
+      update document_versions
+      set parse_status = 'parsed', index_status = 'indexed'
+      where document_id = ${first.document.id}
     `.execute(db);
     await service().switchCurrent(orgId, namespaceId, 0, first.document.publicId, 1);
     const afterFirst = await sql<{ current_version_id: string }>`
@@ -161,7 +166,31 @@ describe.skipIf(!url)("document service", () => {
     `.execute(db);
     expect(Number(afterFirst.rows[0]!.current_version_id)).toBe(first.version.id);
 
-    await service().switchCurrent(orgId, namespaceId, 0, second.document.publicId, 2);
+    // A superseded version is rebuilt by the restorer before it becomes current.
+    const restored: number[] = [];
+    const restoring = service({
+      restore: async ({ versionId }) => {
+        restored.push(versionId);
+        await service().switchCurrentVersion({
+          orgId,
+          namespaceId,
+          actorId: 0,
+          documentId: first.document.id,
+          versionId,
+          embeddingProfileId: null,
+          allowSuperseded: true,
+        });
+      },
+    });
+    const switched = await restoring.switchCurrent(
+      orgId,
+      namespaceId,
+      0,
+      second.document.publicId,
+      2,
+    );
+    expect(restored).toEqual([second.version.id]);
+    expect(switched.document.currentVersionId).toBe(second.version.id);
     const versions = await sql<{ id: string; status: string }>`
       select id, status from document_versions
       where document_id = ${first.document.id} order by version_no

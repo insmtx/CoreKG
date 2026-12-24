@@ -93,7 +93,8 @@ describe.skipIf(!url)("excel parse orchestration", () => {
       mimeType: "text/csv",
       fileName: "data.csv",
     });
-    expect(enqueued).toEqual({ enqueued: true, parser: "excel" });
+    expect(enqueued).toMatchObject({ enqueued: true, parser: "excel" });
+    expect(enqueued.jobPublicId).toBeTypeOf("string");
 
     const queue = new PostgresJobQueue(db);
     const jobs = await queue.claim({

@@ -268,10 +268,10 @@ describe.skipIf(!url)("parse orchestration", () => {
     const row = await sql<{ parse_status: string }>`
       select parse_status from document_versions where id = ${badVersion}
     `.execute(db);
-    expect(row.rows[0]!.parse_status).toBe("uploaded");
+    expect(row.rows[0]!.parse_status).toBe("parsing");
   });
 
-  it("records a failure and emits document.parsed_failed", async () => {
+  it("records a failure and emits document.parsed_failed after retries", async () => {
     const next = await sql<{ id: string }>`
       insert into document_versions (
         public_id, org_id, namespace_id, document_id, version_no, content_hash,
@@ -283,8 +283,13 @@ describe.skipIf(!url)("parse orchestration", () => {
     `.execute(db);
     const failVersion = Number(next.rows[0]!.id);
     await enqueue(failVersion);
-    const [task] = await service.claim({ workerId: "w3", limit: 1 });
-    await service.fail(task!.taskId, "w3", "mineru timeout");
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const [task] = await service.claim({ workerId: "w3", limit: 1 });
+      await service.fail(task!.taskId, "w3", "mineru timeout");
+      if (attempt < 3) {
+        await sql`update jobs set available_at = now() where public_id = ${task!.taskId}`.execute(db);
+      }
+    }
 
     const row = await sql<{ parse_status: string; parse_error: string }>`
       select parse_status, parse_error from document_versions where id = ${failVersion}
