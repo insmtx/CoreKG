@@ -13,7 +13,11 @@ import {
 } from "@corekg/framework";
 // Aggregated from each module's public entry; this union is exactly what the
 // backends build (corekg pipelineCatalog + workers + insgraph catalogs).
-import { parserPluginManifests, parserRouterManifest } from "@corekg/processing";
+import {
+  mediaTransformManifests,
+  parserPluginManifests,
+  parserRouterManifest,
+} from "@corekg/processing";
 import { processingWorkflowManifest } from "@corekg/pipeline";
 import {
   chunkerStrategyManifests,
@@ -41,6 +45,7 @@ const builtInManifests: PluginManifest[] = [
   processingWorkflowManifest,
   parserRouterManifest,
   ...parserPluginManifests,
+  ...mediaTransformManifests,
   passageIndexManifest,
   ...chunkerStrategyManifests,
   passagePublishManifest,
@@ -62,6 +67,14 @@ const expectedKeys = [
   "parser.docx",
   "parser.pptx",
   "parser.html",
+  "parser.image",
+  "parser.video",
+  "parser.audio",
+  "parser.doc",
+  "parser.ppt",
+  "parser.xls",
+  "transform.multimodal",
+  "transform.asr",
   "passage.index",
   "chunker.v1",
   "chunker.v2",
