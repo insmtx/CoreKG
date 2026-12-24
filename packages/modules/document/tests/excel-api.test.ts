@@ -173,6 +173,7 @@ describe.skipIf(!url)("excel viewer api", () => {
         {
           id: sheetPublicId,
           document_id: documentPublicId,
+          document_title: "people.xlsx",
           sheet_index: 0,
           name: "People",
           header_row: 1,
