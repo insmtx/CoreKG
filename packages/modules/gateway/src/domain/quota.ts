@@ -5,14 +5,22 @@ const READ_PATHS = new Set([
   "/v3/context/resolve",
   "/v3/excel/ask",
   "/v3/graph/query",
+  "/api/search",
 ]);
+
+const API_UPLOAD_PATH = /^\/api\/forest\/[^/]+\/file$/;
 
 /**
  * Bulk uploads get their own bucket so a slow import cannot exhaust the
  * per-request rate a normal client relies on.
  */
 export function bucketForPath(method: string, path: string): GatewayBucket {
-  if (method === "POST" && (path === "/v3/documents" || path.startsWith("/v3/documents/import"))) {
+  if (
+    method === "POST" &&
+    (path === "/v3/documents" ||
+      path.startsWith("/v3/documents/import") ||
+      API_UPLOAD_PATH.test(path))
+  ) {
     return "batch";
   }
   if (method === "GET" || (method === "POST" && READ_PATHS.has(path))) {

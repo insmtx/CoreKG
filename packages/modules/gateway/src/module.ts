@@ -34,9 +34,9 @@ interface CallState {
 
 const SKIP_PREFIXES = ["/v3/auth/", "/v3/bootstrap", "/v3/bootstrap/", "/healthz"];
 
-/** Only keyed `/v3` traffic is metered; login and health stay unthrottled. */
+/** Only keyed `/v3` and public `/api` traffic is metered; login and health stay unthrottled. */
 function shouldSkip(path: string): boolean {
-  if (!path.startsWith("/v3/")) return true;
+  if (!path.startsWith("/v3/") && !path.startsWith("/api/")) return true;
   return SKIP_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 

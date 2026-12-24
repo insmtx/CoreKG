@@ -24,6 +24,15 @@ describe("bucketForPath", () => {
     expect(bucketForPath("POST", "/v3/chat/sessions")).toBe("write");
     expect(bucketForPath("DELETE", "/v3/documents/1")).toBe("write");
   });
+
+  it("meters public /api facade paths", () => {
+    expect(bucketForPath("POST", "/api/search")).toBe("read");
+    expect(bucketForPath("GET", "/api/forest")).toBe("read");
+    expect(bucketForPath("GET", "/api/file/f1")).toBe("read");
+    expect(bucketForPath("POST", "/api/forest")).toBe("write");
+    expect(bucketForPath("POST", "/api/file/f1/reparse")).toBe("write");
+    expect(bucketForPath("POST", "/api/forest/f1/file")).toBe("batch");
+  });
 });
 
 describe("GatewayService", () => {

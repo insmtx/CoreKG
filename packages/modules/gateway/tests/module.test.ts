@@ -19,6 +19,7 @@ describeDb("gateway module hooks", () => {
       name: "echo",
       register(server) {
         server.get("/v3/echo", async () => ({ ok: true }));
+        server.get("/api/echo", async () => ({ ok: true }));
       },
     };
     app = createApplication({
@@ -33,7 +34,14 @@ describeDb("gateway module hooks", () => {
         createGatewayModule({
           authenticator: () => ({
             async authenticate() {},
-            principalOf: () => ({ orgId: ORG, apiKeyId: KEY, namespaceId: 42 }),
+            principalOf: (request) => {
+              const header = request.headers["x-test-key"];
+              return {
+                orgId: ORG,
+                apiKeyId: typeof header === "string" && header !== "" ? Number(header) : KEY,
+                namespaceId: 42,
+              };
+            },
           }),
           rateLimit: 2,
           windowSeconds: 60,
@@ -68,5 +76,26 @@ describeDb("gateway module hooks", () => {
       select distinct namespace_id from api_call_logs
     `.execute(db());
     expect(scopes.rows).toEqual([{ namespace_id: "42" }]);
+  });
+
+  it("limits and logs API-key calls to the public /api facade", async () => {
+    const headers = { "x-test-key": "902" };
+    const results = [];
+    for (let index = 0; index < 3; index += 1) {
+      results.push(await app.app.inject({ method: "GET", url: "/api/echo", headers }));
+    }
+
+    expect(results.map((item) => item.statusCode)).toEqual([200, 200, 429]);
+    expect(results[2]?.headers["retry-after"]).toBeDefined();
+
+    await expect
+      .poll(async () => {
+        const logs = await sql<{ count: string; path: string }>`
+          select count(*)::text as count, min(path) as path
+          from api_call_logs where api_key_id = 902
+        `.execute(db());
+        return logs.rows[0];
+      })
+      .toEqual({ count: "3", path: "/api/echo" });
   });
 });
