@@ -31,12 +31,19 @@ beforeAll(async () => {
   await initTestI18n()
 })
 
+const roots: Array<ReturnType<typeof createRoot>> = []
+
 beforeEach(() => {
   localStorage.clear()
   useNamespaceStore.setState({ currentId: 'ns1' })
 })
 
-afterEach(() => {
+afterEach(async () => {
+  for (const root of roots.splice(0)) {
+    await act(async () => {
+      root.unmount()
+    })
+  }
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
   createGraph.mockClear()
@@ -53,6 +60,7 @@ async function renderPage() {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
+  roots.push(root)
   await act(async () => {
     root.render(
       createElement(
