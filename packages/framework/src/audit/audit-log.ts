@@ -112,14 +112,26 @@ export async function writeAuditLog(
   await sql`
     insert into audit_logs (
       org_id, namespace_id, actor_id, action, resource_type, resource_id,
-      "before", "after", decision, trace_id
+      "before", "after", decision, trace_id, dept_id
     ) values (
       ${entry.orgId}, ${entry.namespaceId ?? null}, ${entry.actorId ?? null},
       ${entry.action}, ${entry.resourceType}, ${entry.resourceId ?? null},
       ${before}::jsonb,
       ${after}::jsonb,
       ${decision}::jsonb,
-      ${entry.traceId ?? getRequestContext()?.traceId ?? null}
+      ${entry.traceId ?? getRequestContext()?.traceId ?? null},
+      (
+        select d.id
+        from employees e
+        join employee_departments ed on ed.employee_id = e.id
+        join departments d on d.id = ed.department_id
+        where e.org_id = ${entry.orgId}
+          and e.user_id = ${entry.actorId ?? 0}
+          and e.status = 'active'
+          and d.status = 'active'
+        order by ed.is_primary desc, d.id
+        limit 1
+      )
     )
   `.execute(trx);
 }

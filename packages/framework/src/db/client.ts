@@ -15,6 +15,7 @@ export function createDb(url: string, options: DbOptions = {}): Db {
   const pool = new pg.Pool({
     connectionString: url,
     connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
+    keepAlive: true,
     ...(options.max === undefined ? {} : { max: options.max }),
   });
   // An idle connection dropped by the server emits "error"; without a listener
@@ -25,6 +26,11 @@ export function createDb(url: string, options: DbOptions = {}): Db {
       console.error("database pool error", error);
     });
   pool.on("error", onPoolError);
+  // pg-pool removes its idle error listener while a client is checked out, so a
+  // connection reset during an in-flight query would otherwise crash the process.
+  pool.on("connect", (client) => {
+    client.on("error", onPoolError);
+  });
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
 }
 

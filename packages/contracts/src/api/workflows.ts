@@ -24,6 +24,7 @@ export const workflowStepKindSchema = z.enum([
   "index",
   "publisher",
   "capability",
+  "retriever",
 ]);
 
 export const workflowStageSchema = z.object({

@@ -1,3 +1,5 @@
+import type { Transaction } from "kysely";
+import type { Database } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { Namespace, Organization, Principal, User } from "../domain/tenancy.js";
 
@@ -12,8 +14,14 @@ export type {
   UpdateLoginSettingInput,
 } from "./ports/login-setting-repository.js";
 
+export type TenancyTrx = Transaction<Database>;
+
 /** Persistence port. One implementation per store; PostgreSQL is authoritative. */
 export interface TenancyRepository {
+  /** Runs namespace mutations and their audit row in one transaction when supported. */
+  runInTransaction?<T>(
+    fn: (repo: TenancyRepository, trx: TenancyTrx) => Promise<T>,
+  ): Promise<T>;
   findPrincipalByKeyHash(keyHash: string): Promise<Principal | undefined>;
   getOrganization(orgId: Id): Promise<Organization | undefined>;
   getUser(userId: Id): Promise<User | undefined>;

@@ -47,7 +47,7 @@ describe.skipIf(!url)("passage index enqueuer", () => {
     expect(rows.rows[0]!.payload).toEqual({ versionId: 42 });
   });
 
-  it("enqueues parsed text versions and ignores Excel", async () => {
+  it("enqueues parsed text and Excel versions", async () => {
     const enqueuer = createPassageIndexEnqueuer(db);
     const registry = new ConsumerRegistry();
     const invalidated: number[] = [];
@@ -68,7 +68,7 @@ describe.skipIf(!url)("passage index enqueuer", () => {
     const ids = await sql<{ payload: { versionId: number } }>`
       select payload from jobs where job_type = 'document.index' order by id
     `.execute(db);
-    expect(ids.rows.map((row) => row.payload.versionId)).toEqual([42, 55]);
+    expect(ids.rows.map((row) => row.payload.versionId)).toEqual([42, 55, 56]);
 
     const deleted = registry.consumersFor("document.deleted")[0]!.handler;
     await deleted({ ...event("text", 0), event_type: "document.deleted", payload: { document_id: "77" } });

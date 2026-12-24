@@ -32,6 +32,14 @@ describe("read filter sql", () => {
     expect(compiled).not.toContain("api_key_scopes");
   });
 
+  it("expands ACL subjects to department chain and company", () => {
+    const compiled = sql`select ${filter.readableSql("document", user, "r")} as ok`.compile(db).sql;
+    expect(compiled).toContain("dept_tree");
+    expect(compiled).toContain("subject_type = 'department'");
+    expect(compiled).toContain("subject_type = 'company'");
+    expect(compiled).toContain("employee_departments");
+  });
+
   it("adds the key scope when the caller is an api key", () => {
     const compiled = sql`select ${filter.readableSql(
       "entity",

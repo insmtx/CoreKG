@@ -228,7 +228,7 @@ def _block(item):
             "table": {"header_rows": header_rows, "cells": cells},
         }
 
-    if item_type == "image":
+    if item_type in ("image", "chart"):
         return {
             "type": "figure",
             "text": "",

@@ -114,6 +114,26 @@ describe("excel qa service", () => {
     ).rejects.toMatchObject({ message: "model_did_not_return_select" });
   });
 
+  it("falls back to keyword row search when the QA model is not configured", async () => {
+    const seen: { sql?: string; allowed?: string[] } = {};
+    const service = new ExcelQaService({
+      tables: fakeTables({ columns: ["行号", "name", "age"], rows: [["1", "alice", "30"]] }, seen),
+      chat: {
+        async chat() {
+          throw new AppError("model_not_configured", 503, "model_not_configured");
+        },
+      },
+    });
+    const result = await service.ask({ orgId: 7, sheets: [sheet], question: "Alice" });
+    expect(result.answer).toContain("未配置问答模型");
+    expect(result.rows).toEqual([["1", "alice", "30"]]);
+    expect(result.columns).toEqual(["行号", "name", "age"]);
+    expect(result.sql).toContain("from excel_data_1");
+    expect(result.sql).toContain("row_no + 1");
+    expect(result.sql).toContain("ilike");
+    expect(seen.allowed).toEqual(["excel_data_1"]);
+  });
+
   it("requires a question and at least one sheet", async () => {
     const service = new ExcelQaService({
       tables: fakeTables({ columns: [], rows: [] }),

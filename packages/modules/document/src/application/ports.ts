@@ -39,6 +39,7 @@ export interface CreateDocumentResult {
   document: Document;
   version: DocumentVersion;
   created: boolean;
+  taskId?: string;
 }
 
 export interface ListDocumentsFilter {
@@ -74,12 +75,20 @@ export interface DocumentRepository {
   findDocumentById(id: number): Promise<Document | undefined>;
   listDocuments(namespaceId: number, filter: ListDocumentsFilter): Promise<Document[]>;
   findVersionByHash(documentId: number, contentHash: string): Promise<DocumentVersion | undefined>;
+  findVersionByNamespaceHash(
+    namespaceId: number,
+    contentHash: string,
+  ): Promise<DocumentVersion | undefined>;
   findVersionByNo(documentId: number, versionNo: number): Promise<DocumentVersion | undefined>;
   findVersionById(id: number): Promise<DocumentVersion | undefined>;
   setIndexStatus(
     versionId: number,
     status: DocumentVersion["indexStatus"],
     error: string,
+  ): Promise<void>;
+  setIndexStats(
+    versionId: number,
+    stats: { chunkCount: number; durationMs: number },
   ): Promise<void>;
   listVersions(documentId: number): Promise<DocumentVersion[]>;
   setCurrentVersion(trx: Trx, documentId: number, versionId: number): Promise<{ previousVersionId: number | null }>;
@@ -117,6 +126,8 @@ export interface ParseEnqueuer {
     mimeType: string;
     fileName: string;
   }): Promise<unknown>;
+  /** Resets parse state and enqueues a fresh parse job when supported. */
+  reparse?(input: { versionId: number }): Promise<unknown>;
 }
 
 /** Implemented by the pipeline module; starts a run instead of enqueuing parse directly. */
@@ -167,6 +178,11 @@ export interface ExcelTableRepository {
   purgeDocument(trx: Trx, documentId: number): Promise<void>;
 }
 
+/** Rebuilds an older version's index before switching current back to it. */
+export interface VersionRestorer {
+  restore(input: { versionId: number; actorId: number }): Promise<void>;
+}
+
 export interface DocumentServiceDeps {
   db: Db;
   repository: DocumentRepository;
@@ -178,6 +194,8 @@ export interface DocumentServiceDeps {
   excel?: ExcelTableRepository;
   /** Namespace plugin gate; excel uploads need `document.excel`, text needs `source.file`. */
   gate?: NamespacePluginGate;
+  /** Rebuilds a superseded version before switching current to it. */
+  versionRestorer?: VersionRestorer;
   now?: () => Date;
 }
 

@@ -1,0 +1,50 @@
+{"query": "宝石项目要在 LeWork SaaS 中建设的知识库包含哪三件事？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b5"], "expected_evidence": ["b5"]}
+{"query": "为什么现有的 corekg 实现不能直接拿来用？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b5"], "expected_evidence": ["b5"]}
+{"query": "甲方明确要求不要 corekg 产品里的哪些复杂功能？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b5"], "expected_evidence": ["b5"]}
+{"query": "轻量知识库一期建设要达成什么目标？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b9"], "expected_evidence": ["b9"]}
+{"query": "二期什么时候启动，是否需要推倒重来？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b9"], "expected_evidence": ["b9"]}
+{"query": "本期知识库管理模块包含哪些操作？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b13"], "expected_evidence": ["b13"]}
+{"query": "本期明确不做的功能有哪些？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b13"], "expected_evidence": ["b13"]}
+{"query": "文档解析本期支持什么格式，不支持哪些能力？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b13"], "expected_evidence": ["b13"]}
+{"query": "调研基线用的 RAGFlow 实例在方案中起什么作用？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b16"], "expected_evidence": ["b16"]}
+{"query": "调研样本为什么选择《Attention Is All You Need》这篇论文？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b16"], "expected_evidence": ["b16"]}
+{"query": "把切块大小从 512 调到 256 后，块的数量和内容边界发生了什么变化？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b20"], "expected_evidence": ["b20"]}
+{"query": "RAGFlow 分块器为什么无法避免跨章节切块？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b20"], "expected_evidence": ["b20"]}
+{"query": "RAGFlow 数据集的默认分隔符和重叠百分比是多少？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b24"], "expected_evidence": ["b24"]}
+{"query": "相邻块零重叠会带来什么问题？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b24"], "expected_evidence": ["b24"]}
+{"query": "为什么块太大会稀释向量信号导致检索失配？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b27"], "expected_evidence": ["b27"]}
+{"query": "512 配置下单个块最大能超过多少字？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b27"], "expected_evidence": ["b27"]}
+{"query": "混合检索打分公式里 Term 与 Vector 的权重系数分别是多少？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b30"], "expected_evidence": ["b30"]}
+{"query": "关键词权重偏高会怎样影响纯语义查询的命中？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b30"], "expected_evidence": ["b30"]}
+{"query": "阈值设为 20 时 37 个块里召回了多少个？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b35"], "expected_evidence": ["b35"]}
+{"query": "为什么说默认阈值过低相当于不做过滤？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b35"], "expected_evidence": ["b35"]}
+{"query": "双栏论文首页解析后为什么会出现内容乱序？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b38"], "expected_evidence": ["b38"]}
+{"query": "双栏排版解析乱序会影响哪些类型的文档？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b38"], "expected_evidence": ["b38"]}
+{"query": "RAGFlow 的 MySQL 库 rag_flow 一共多少张表？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b41"], "expected_evidence": ["b41"]}
+{"query": "RAGFlow 的文档正文和切块结果分别存放在哪里？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b41"], "expected_evidence": ["b41"]}
+{"query": "RAGFlow 数据库里有没有 chunk 表，这说明为什么不能照搬它的数据结构？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b41"], "expected_evidence": ["b41"]}
+{"query": "对方 52 张表按功能可以归为哪八组？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b46"], "expected_evidence": ["b46"]}
+{"query": "本项目只做三件事对应多少张表，这体现了什么差距？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b46"], "expected_evidence": ["b46"]}
+{"query": "调研结论汇总里建议的块大小和重叠比例是多少？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b49"], "expected_evidence": ["b49"]}
+{"query": "调研发现切块跨章节问题后对应的设计决策是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b49"], "expected_evidence": ["b49"]}
+{"query": "为什么技术选型选择 MinerU 作为解析引擎？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b52"], "expected_evidence": ["b52"]}
+{"query": "MinerU 解析后产出哪四类文件？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b52"], "expected_evidence": ["b52"]}
+{"query": "结构感知切块的硬边界规则和块大小范围是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b61"], "expected_evidence": ["b61"]}
+{"query": "切块重叠比例 10~15% 是按什么对齐的？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b61"], "expected_evidence": ["b61"]}
+{"query": "向量存储为什么选择复用 Postgres + pgvector 而不是新建向量库？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b65"], "expected_evidence": ["b65"]}
+{"query": "环境配置项 PROMPT_CATALOG_EMBEDDING_MODEL 实际调用的模型是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b65"], "expected_evidence": ["b65"]}
+{"query": "混合检索包含哪两路召回，全文召回用了什么技术？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b69"], "expected_evidence": ["b69"]}
+{"query": "为什么融合方式选 RRF 而不是直接比较分数绝对值？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b69"], "expected_evidence": ["b69"]}
+{"query": "对话侧如何用自然语言触发上传文档？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b74"], "expected_evidence": ["b74"]}
+{"query": "服务集成为什么选择 MCP 协议？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b74"], "expected_evidence": ["b74"]}
+{"query": "RAGFlow 需要部署哪些组件，与自建轻量方案相比部署体量差多少？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b76"], "expected_evidence": ["b76"]}
+{"query": "RAGFlow 使用什么开源许可，嵌入商业 SaaS 有什么风险？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b76"], "expected_evidence": ["b76"]}
+{"query": "与主流开源方案横向对比的唯一判断标准是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b79"], "expected_evidence": ["b79"]}
+{"query": "对比表中哪个方案中间件数量最少？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b79"], "expected_evidence": ["b79"]}
+{"query": "能力矩阵中知识库管理、文档解析与切块、检索分别对应哪些系统行为？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b84"], "expected_evidence": ["b84"]}
+{"query": "五个 MCP 工具的名称和用途分别是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b87"], "expected_evidence": ["b87"]}
+{"query": "kb.upload 和 kb.search 的入参与返回是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b87"], "expected_evidence": ["b87"]}
+{"query": "管理界面为什么说三屏就够，三屏分别是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b92"], "expected_evidence": ["b92"]}
+{"query": "实施计划中 P0 阶段的内容、交付物和工期是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b98"], "expected_evidence": ["b98"]}
+{"query": "风险应对里如何处理双栏版面解析乱序和扫描件 OCR 错字？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b100"], "expected_evidence": ["b100"]}
+{"query": "验收标准中检索准确率要求是什么？", "namespace_ids": ["eb8i1Bqa0XPp"], "filters": {}, "gold_ids": ["b102"], "expected_evidence": ["b102"]}

@@ -122,10 +122,12 @@ function publicItem(
     namespace_id: namespacePublicIds.get(item.namespaceId) ?? "",
     content: item.content,
     content_type: item.contentType,
+    heading_path: item.headingPath,
     page_start: item.pageStart,
     page_end: item.pageEnd,
     scores: item.scores,
     evidence: evidence(item.evidence),
+    ...(item.contentBlocks === undefined ? {} : { content_blocks: item.contentBlocks }),
   };
 }
 
@@ -140,10 +142,12 @@ function internalItem(item: RetrievalItem): InternalRetrievalItemResponse {
     namespace_id: item.namespaceId,
     content: item.content,
     content_type: item.contentType,
+    heading_path: item.headingPath,
     page_start: item.pageStart,
     page_end: item.pageEnd,
     scores: item.scores,
     evidence: evidence(item.evidence),
+    ...(item.contentBlocks === undefined ? {} : { content_blocks: item.contentBlocks }),
   };
 }
 

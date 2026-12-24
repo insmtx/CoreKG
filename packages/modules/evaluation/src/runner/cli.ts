@@ -6,6 +6,7 @@ import { parseEvaluationDataset } from "../domain/dataset.js";
 import { evaluateGate, type GateThresholds } from "../domain/gate.js";
 import type { EvaluationReport } from "../domain/report.js";
 import { runEvaluation } from "../application/evaluation-runner.js";
+import type { RetrievalMode } from "../application/ports.js";
 import { HttpRetrievalClient } from "../infrastructure/http-retrieval-client.js";
 
 export interface CliDeps {
@@ -21,7 +22,7 @@ const USAGE = `corekg-eval
 用法:
   corekg-eval --dataset <file.jsonl> --base-url <url> --token <token> --out <report.json>
     [--baseline <baseline-report.json>] [--dataset-version <version>]
-    [--limit <n>] [--top-k <n>]
+    [--limit <n>] [--top-k <n>] [--mode <semantic|exact|fast|adaptive|agentic>]
     [--max-recall-drop <fraction>] [--max-permission-leakage <count>]
 
 环境变量: COREKG_API_BASE_URL, COREKG_API_KEY`;
@@ -66,6 +67,7 @@ export async function main(
     });
     const limit = optionalInteger(flags.get("--limit"), "--limit");
     const topK = optionalInteger(flags.get("--top-k"), "--top-k");
+    const mode = optionalMode(flags.get("--mode"));
     const report = await runEvaluation({
       port: client,
       items: dataset.items,
@@ -73,6 +75,7 @@ export async function main(
       datasetVersion: flags.get("--dataset-version") ?? "unversioned",
       ...(limit === undefined ? {} : { limit }),
       ...(topK === undefined ? {} : { topK }),
+      ...(mode === undefined ? {} : { mode }),
       ...(deps.now === undefined ? {} : { now: deps.now }),
       ...(deps.monotonic === undefined ? {} : { monotonic: deps.monotonic }),
     });
@@ -157,6 +160,18 @@ function optionalNumber(value: string | undefined, flag: string): number | undef
     throw new Error(`${flag} must be a finite number`);
   }
   return parsed;
+}
+
+const RETRIEVAL_MODES = ["semantic", "exact", "fast", "adaptive", "agentic"] as const;
+
+function optionalMode(value: string | undefined): RetrievalMode | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!(RETRIEVAL_MODES as readonly string[]).includes(value)) {
+    throw new Error(`--mode must be one of ${RETRIEVAL_MODES.join(", ")}`);
+  }
+  return value as RetrievalMode;
 }
 
 function readBaseline(path: string): EvaluationReport {

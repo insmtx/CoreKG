@@ -137,6 +137,20 @@ export class DepartmentService {
     });
   }
 
+  /** Resolves department public ids to internal ids; unknown ids fail as not_found. */
+  async resolveIds(orgId: Id, publicIds: string[]): Promise<Id[]> {
+    const unique = [...new Set(publicIds)];
+    const ids: Id[] = [];
+    for (const publicId of unique) {
+      const department = await this.deps.organizations.findDepartmentByPublicId(orgId, publicId);
+      if (department === undefined) {
+        throw new AppError("not_found", 404, "department_not_found");
+      }
+      ids.push(department.id);
+    }
+    return ids;
+  }
+
   private async requireDepartment(orgId: Id, publicId: string): Promise<Department> {
     const department = await this.deps.organizations.findDepartmentByPublicId(orgId, publicId);
     if (department === undefined) {

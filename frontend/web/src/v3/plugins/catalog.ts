@@ -8,6 +8,7 @@ export type PluginEntry =
   | 'graph'
   | 'workflows'
   | 'database'
+  | 'docs'
 
 export type PluginNameKey =
   | 'v3.namespace.pluginNames.sourceFile'
@@ -27,8 +28,17 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.parserDocx'
   | 'v3.namespace.pluginNames.parserPptx'
   | 'v3.namespace.pluginNames.parserHtml'
+  | 'v3.namespace.pluginNames.parserXls'
+  | 'v3.namespace.pluginNames.parserPpt'
+  | 'v3.namespace.pluginNames.parserDoc'
+  | 'v3.namespace.pluginNames.transformMultimodal'
+  | 'v3.namespace.pluginNames.transformAsr'
+  | 'v3.namespace.pluginNames.parserVideo'
+  | 'v3.namespace.pluginNames.parserImage'
+  | 'v3.namespace.pluginNames.parserAudio'
   | 'v3.namespace.pluginNames.passageIndex'
   | 'v3.namespace.pluginNames.chunkerV1'
+  | 'v3.namespace.pluginNames.chunkerV2'
   | 'v3.namespace.pluginNames.chunkerHeadingV1'
   | 'v3.namespace.pluginNames.chunkerWindowV1'
   | 'v3.namespace.pluginNames.passagePublish'
@@ -37,6 +47,7 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.documentExcel'
   | 'v3.namespace.pluginNames.documentQa'
   | 'v3.namespace.pluginNames.retrievalLexicon'
+  | 'v3.namespace.pluginNames.retrieverEs'
   | 'v3.namespace.pluginNames.semanticGraph'
   | 'v3.namespace.pluginNames.chatForestAgent'
   | 'v3.namespace.pluginNames.chatAgent'
@@ -61,8 +72,17 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.parserDocx'
   | 'v3.namespace.pluginDescriptions.parserPptx'
   | 'v3.namespace.pluginDescriptions.parserHtml'
+  | 'v3.namespace.pluginDescriptions.parserXls'
+  | 'v3.namespace.pluginDescriptions.parserPpt'
+  | 'v3.namespace.pluginDescriptions.parserDoc'
+  | 'v3.namespace.pluginDescriptions.transformMultimodal'
+  | 'v3.namespace.pluginDescriptions.transformAsr'
+  | 'v3.namespace.pluginDescriptions.parserVideo'
+  | 'v3.namespace.pluginDescriptions.parserImage'
+  | 'v3.namespace.pluginDescriptions.parserAudio'
   | 'v3.namespace.pluginDescriptions.passageIndex'
   | 'v3.namespace.pluginDescriptions.chunkerV1'
+  | 'v3.namespace.pluginDescriptions.chunkerV2'
   | 'v3.namespace.pluginDescriptions.chunkerHeadingV1'
   | 'v3.namespace.pluginDescriptions.chunkerWindowV1'
   | 'v3.namespace.pluginDescriptions.passagePublish'
@@ -71,6 +91,7 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.documentExcel'
   | 'v3.namespace.pluginDescriptions.documentQa'
   | 'v3.namespace.pluginDescriptions.retrievalLexicon'
+  | 'v3.namespace.pluginDescriptions.retrieverEs'
   | 'v3.namespace.pluginDescriptions.semanticGraph'
   | 'v3.namespace.pluginDescriptions.chatForestAgent'
   | 'v3.namespace.pluginDescriptions.chatAgent'
@@ -104,6 +125,7 @@ const ENTRY_SEGMENTS: Record<PluginEntry, string> = {
   graph: 'graph',
   workflows: 'workflows',
   database: 'database',
+  docs: 'docs',
 }
 
 const PREFIX = 'v3.namespace'
@@ -114,6 +136,7 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     group: 'source',
     nameKey: `${PREFIX}.pluginNames.sourceFile`,
     descriptionKey: `${PREFIX}.pluginDescriptions.sourceFile`,
+    entry: 'docs',
   },
   {
     key: 'source.web',
@@ -213,6 +236,42 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.parserHtml`,
   },
   {
+    key: 'parser.image',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserImage`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserImage`,
+  },
+  {
+    key: 'parser.video',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserVideo`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserVideo`,
+  },
+  {
+    key: 'parser.audio',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserAudio`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserAudio`,
+  },
+  {
+    key: 'parser.doc',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserDoc`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserDoc`,
+  },
+  {
+    key: 'parser.ppt',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserPpt`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserPpt`,
+  },
+  {
+    key: 'parser.xls',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.parserXls`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.parserXls`,
+  },
+  {
     key: 'passage.index',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.passageIndex`,
@@ -223,6 +282,12 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.chunkerV1`,
     descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV1`,
+  },
+  {
+    key: 'chunker.v2',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.chunkerV2`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV2`,
   },
   {
     key: 'chunker.heading-v1',
@@ -248,6 +313,18 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     nameKey: `${PREFIX}.pluginNames.processingWorkflow`,
     descriptionKey: `${PREFIX}.pluginDescriptions.processingWorkflow`,
     entry: 'workflows',
+  },
+  {
+    key: 'transform.multimodal',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.transformMultimodal`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.transformMultimodal`,
+  },
+  {
+    key: 'transform.asr',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.transformAsr`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.transformAsr`,
   },
   {
     key: 'document.tags',
@@ -276,6 +353,12 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     nameKey: `${PREFIX}.pluginNames.retrievalLexicon`,
     descriptionKey: `${PREFIX}.pluginDescriptions.retrievalLexicon`,
     entry: 'lexicon',
+  },
+  {
+    key: 'retriever.es',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.retrieverEs`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.retrieverEs`,
   },
   {
     key: 'semantic.graph',
@@ -338,12 +421,21 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'parser.docx',
       'parser.pptx',
       'parser.html',
+      'parser.image',
+      'parser.video',
+      'parser.audio',
+      'parser.doc',
+      'parser.ppt',
+      'parser.xls',
       'passage.index',
       'chunker.v1',
+      'chunker.v2',
       'chunker.heading-v1',
       'chunker.window-v1',
       'passage.publish',
       'processing.workflow',
+      'transform.multimodal',
+      'transform.asr',
     ],
   },
   {
@@ -354,6 +446,7 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'document.excel',
       'document.qa',
       'retrieval.lexicon',
+      'retriever.es',
       'semantic.graph',
       'chat.forest_agent',
       'chat.agent',

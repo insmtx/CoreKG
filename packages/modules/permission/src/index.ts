@@ -12,6 +12,8 @@ export type { SpaceAcl, SpaceAclActor } from "./application/space-acl-service.js
 export { createRetrievalAcl } from "./retrieval-acl.js";
 export type { RetrievalAclPort, RetrievalAclSubject } from "./retrieval-acl.js";
 export { createPostgresReadFilter } from "./infrastructure/postgres-read-filter.js";
+export { createChunkAclResolver } from "./infrastructure/postgres-chunk-acl-resolver.js";
+export type { ChunkAcl, ChunkAclResolver } from "./infrastructure/postgres-chunk-acl-resolver.js";
 export { createAuthorizer } from "./application/authorizer.js";
 export type {
   AuthorizeInput,

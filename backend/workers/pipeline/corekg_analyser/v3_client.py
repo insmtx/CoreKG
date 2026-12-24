@@ -40,6 +40,23 @@ class V3TaskClient:
         response.raise_for_status()
         return response.content
 
+    def upload_asset(self, version_id, name, content, mime_type="application/octet-stream"):
+        """Stores a parser-produced asset (e.g. a figure image) for a version."""
+        headers = self._headers()
+        headers["x-asset-name"] = urllib.parse.quote(str(name), safe="")
+        headers["x-asset-mime"] = mime_type or "application/octet-stream"
+        headers["content-type"] = "application/octet-stream"
+        response = _requests().post(
+            self._url(f"/internal/v3/pipeline/versions/{int(version_id)}/assets"),
+            headers=headers,
+            data=content,
+            timeout=max(self.timeout, 60),
+        )
+        response.raise_for_status()
+        body = response.json()
+        uri = body.get("uri") if isinstance(body, dict) else None
+        return uri if isinstance(uri, str) and uri != "" else None
+
     def complete(self, task, ir):
         response = _requests().post(
             self._task_url(task, "complete"),

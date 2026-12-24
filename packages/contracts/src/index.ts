@@ -1,10 +1,12 @@
 export { ERROR_STATUS, statusOf } from "./errors.js";
 export {
+  auditLogExportQuerySchema,
   auditLogListQuerySchema,
   auditLogListResponseSchema,
   auditLogResponseSchema,
 } from "./api/audit.js";
 export type {
+  AuditLogExportQuery,
   AuditLogListQuery,
   AuditLogListResponse,
   AuditLogResponse,
@@ -442,12 +444,15 @@ export type {
   InternalRetrievalItemResponse,
   InternalRetrievalQueryRequest,
   InternalRetrievalQueryResponse,
+  RetrievalContentBlockResponse,
   RetrievalDegradationName,
   RetrievalEvidenceResponse,
+  RetrievalFigureBlockResponse,
   RetrievalItemResponse,
   RetrievalQueryRequest,
   RetrievalQueryResponse,
   RetrievalScores,
+  RetrievalTableBlockResponse,
 } from "./api/retrieval.js";
 export {
   EVENT_TYPES,

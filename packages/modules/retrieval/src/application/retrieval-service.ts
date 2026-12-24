@@ -6,28 +6,50 @@ import {
 import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
 import { estimateTokens } from "@corekg/passage";
 import {
+  type EffectiveRetrievalMode,
+  type RetrievalContentBlock,
   type RetrievalDegradation,
   type RetrievalEvidenceRef,
   type RetrievalInput,
   type RetrievalItem,
+  type RetrievalMode,
   type RetrievalOutput,
 } from "../domain/retrieval.js";
-import { DEFAULT_TOP_K, RERANK_CANDIDATES, fuseRankings } from "../domain/rrf.js";
+import {
+  DEFAULT_RETRIEVAL_CONFIG,
+  type RetrievalConfig,
+} from "../domain/retrieval-config.js";
+import { DEFAULT_TOP_K, fuseRankings } from "../domain/rrf.js";
 import type { QaHit, RetrievalServiceDeps } from "./ports.js";
 
 const MAX_TOP_K = 100;
-const MIN_CANDIDATES = 50;
-const MAX_CANDIDATES = 200;
+/** Rerank models have a bounded context window; long passages are clipped per document. */
+const RERANK_DOCUMENT_MAX_CHARS = 2000;
 
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 
 export class RetrievalService {
   private readonly now: () => Date;
   private readonly gate: NamespacePluginGate;
+  private readonly config: RetrievalConfig;
 
   constructor(private readonly deps: RetrievalServiceDeps) {
     this.now = deps.now ?? (() => new Date());
     this.gate = deps.gate ?? allowAllPluginGate;
+    this.config = { ...DEFAULT_RETRIEVAL_CONFIG, ...deps.config };
+  }
+
+  private resolveMode(
+    requested: RetrievalMode | undefined,
+    degraded: Set<RetrievalDegradation>,
+  ): EffectiveRetrievalMode {
+    if (requested === "exact") return "exact";
+    if (requested === "semantic" || requested === "fast") return "semantic";
+    if (requested === "adaptive" || requested === "agentic") {
+      degraded.add("mode_fast_fallback");
+      return this.config.defaultMode;
+    }
+    return this.config.defaultMode;
   }
 
   async query(input: RetrievalInput): Promise<RetrievalOutput> {
@@ -49,9 +71,12 @@ export class RetrievalService {
     );
     const topK = clamp(input.topK ?? DEFAULT_TOP_K, 1, MAX_TOP_K);
     const degraded = new Set<RetrievalDegradation>();
-    if (input.mode !== undefined && input.mode !== "fast") {
-      degraded.add("mode_fast_fallback");
-    }
+    const mode = this.resolveMode(input.mode, degraded);
+    const asksToc = /目录|大纲|章节列表|contents|table of contents/i.test(query);
+    const vectorWeight =
+      mode === "exact" ? this.config.rrfKeywordWeight : this.config.rrfSemanticWeight;
+    const keywordWeight =
+      mode === "exact" ? this.config.rrfSemanticWeight : this.config.rrfKeywordWeight;
 
     const acl = await this.deps.acl.filterNamespaces({
       subject: { orgId: input.orgId, ...input.aclSubject },
@@ -61,7 +86,7 @@ export class RetrievalService {
       degraded.add("skipped_spaces");
     }
     if (acl.allowedNamespaceIds.length === 0) {
-      return this.output(degraded, [], started);
+      return this.finish(input, this.output(mode, degraded, [], started));
     }
 
     const vectorStatus = await this.deps.search.vectorAvailable();
@@ -84,17 +109,56 @@ export class RetrievalService {
       namespaceIds: acl.allowedNamespaceIds,
       deniedDocumentIds: acl.deniedDocumentIds,
       subjectIds: [input.aclSubject.id],
+      departmentIds: acl.departmentIds ?? [],
       query: searchQuery,
-      limit: clamp(topK * 4, MIN_CANDIDATES, MAX_CANDIDATES),
+      limit: Math.max(this.config.candidateLimit, topK),
+      minSimilarity: this.config.vectorSimilarityThreshold,
       profileId: embedding?.profileId ?? null,
     };
 
-    const retrievers: Array<{ name: "keyword" | "vector"; run: () => Promise<PassageHit[]> }> = [
-      { name: "keyword", run: () => this.deps.search.keyword(filter) },
-    ];
+    const retrievers: Array<{
+      name: "keyword" | "es_keyword" | "vector";
+      weight: number;
+      run: () => Promise<PassageHit[]>;
+    }> = [];
+    const esSearch = this.deps.esSearch;
+    const esNamespaces =
+      esSearch === undefined
+        ? []
+        : await this.enabledNamespaces(acl.allowedNamespaceIds, "retriever.es");
+    if (esSearch !== undefined && esNamespaces.length > 0) {
+      retrievers.push({
+        name: "es_keyword",
+        weight: keywordWeight,
+        run: async () => {
+          try {
+            return await esSearch.keyword({ ...filter, namespaceIds: esNamespaces });
+          } catch {
+            degraded.add("es_unavailable");
+            return this.deps.search.keyword({ ...filter, namespaceIds: esNamespaces });
+          }
+        },
+      });
+    }
+    const pgNamespaces = acl.allowedNamespaceIds.filter(
+      (namespaceId) => !esNamespaces.includes(namespaceId),
+    );
+    if (pgNamespaces.length > 0 || retrievers.length === 0) {
+      const pgKeywordNamespaces =
+        pgNamespaces.length > 0 ? pgNamespaces : acl.allowedNamespaceIds;
+      retrievers.push({
+        name: "keyword",
+        weight: keywordWeight,
+        run: () => this.deps.search.keyword({ ...filter, namespaceIds: pgKeywordNamespaces }),
+      });
+    }
     if (embedding !== null) {
       const vector = embedding.vector;
-      retrievers.push({ name: "vector", run: () => this.deps.search.vector(filter, vector) });
+      retrievers.push({
+        name: "vector",
+        weight: vectorWeight,
+        run: () => this.deps.search.vector(filter, vector),
+      });
     }
 
     // QA is additive: a failure there must not fail the passage retrievers.
@@ -117,22 +181,31 @@ export class RetrievalService {
             .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
 
     const settled = await Promise.allSettled(retrievers.map((retriever) => retriever.run()));
-    const hitsById = new Map<number, PassageHit>();
+    const hitsByPassageId = new Map<number, PassageHit>();
     const rankings: number[][] = [];
+    const weights: number[] = [];
     let failures = 0;
-    settled.forEach((result) => {
+    settled.forEach((result, index) => {
       if (result.status === "rejected") {
         failures += 1;
         return;
       }
-      const hits = result.value;
-      if (hits.length === 0) {
+      const retriever = retrievers[index];
+      const seenPassages = new Set<number>();
+      const passageHits: PassageHit[] = [];
+      for (const hit of result.value) {
+        if (seenPassages.has(hit.passageId)) continue;
+        seenPassages.add(hit.passageId);
+        passageHits.push(hit);
+        if (!hitsByPassageId.has(hit.passageId)) {
+          hitsByPassageId.set(hit.passageId, hit);
+        }
+      }
+      if (passageHits.length === 0 || retriever === undefined) {
         return;
       }
-      for (const hit of hits) {
-        hitsById.set(hit.chunkId, hit);
-      }
-      rankings.push(hits.map((hit) => hit.chunkId));
+      rankings.push(passageHits.map((hit) => hit.passageId));
+      weights.push(retriever.weight);
     });
     const qa = await qaHits;
     if (!qa.ok) {
@@ -151,12 +224,21 @@ export class RetrievalService {
       degraded.add("timeout_partial");
     }
 
-    const passageItems =
-      rankings.length === 0 ? [] : this.aggregate(fuseRankings(rankings), hitsById);
+    const fused =
+      rankings.length === 0
+        ? []
+        : fuseRankings(rankings, { k: this.config.rrfK, weights });
+    const passageItems: RankedItem[] = [];
+    for (const rank of fused) {
+      const hit = hitsByPassageId.get(rank.id);
+      if (hit !== undefined) {
+        passageItems.push(itemOf(hit, rank.score, query, asksToc));
+      }
+    }
     let candidates = [...qaItems, ...passageItems];
     candidates = await this.dropUnreadableTruncated(candidates, input);
     if (candidates.length === 0) {
-      return this.output(degraded, [], started);
+      return this.finish(input, this.output(mode, degraded, [], started));
     }
 
     const reranked = await this.rerank(input.orgId, searchQuery, candidates, degraded);
@@ -171,10 +253,59 @@ export class RetrievalService {
               .map((item) => item.passageId),
           });
 
-    const items: RetrievalItem[] = ordered.map((item) =>
-      toPublicItem(item, evidence.get(item.passageId) ?? []),
+    const contentBlocks = await this.resolveContentBlocks(
+      input.orgId,
+      ordered,
+      hitsByPassageId,
     );
-    return this.output(degraded, items, started);
+    const items: RetrievalItem[] = ordered.map((item) => {
+      const mapped = toPublicItem(item, evidence.get(item.passageId) ?? []);
+      const blocks = contentBlocks.get(item.passageId);
+      return blocks !== undefined && blocks.length > 0
+        ? { ...mapped, contentBlocks: blocks }
+        : mapped;
+    });
+    return this.finish(input, this.output(mode, degraded, items, started));
+  }
+
+  private async resolveContentBlocks(
+    orgId: number,
+    items: RankedItem[],
+    hitsByPassageId: Map<number, PassageHit>,
+  ): Promise<Map<number, RetrievalContentBlock[]>> {
+    if (this.deps.assets === undefined) return new Map();
+    const requests = items.flatMap((item) => {
+      const hit = hitsByPassageId.get(item.passageId);
+      if (hit === undefined || hit.blockRefs.length === 0) return [];
+      return [
+        {
+          key: item.passageId,
+          documentVersionPublicId: item.documentVersionPublicId,
+          blockRefs: hit.blockRefs,
+        },
+      ];
+    });
+    if (requests.length === 0) return new Map();
+    try {
+      return await this.deps.assets.resolve({ orgId, items: requests });
+    } catch {
+      // Structured blocks are a display enhancement; never fail retrieval for them.
+      return new Map();
+    }
+  }
+
+  private async finish(
+    input: RetrievalInput,
+    output: RetrievalOutput,
+  ): Promise<RetrievalOutput> {
+    if (this.deps.onQuery !== undefined) {
+      try {
+        await this.deps.onQuery({ input, output });
+      } catch {
+        // Audit side effects must never fail or delay a retrieval response.
+      }
+    }
+    return output;
   }
 
   private async expand(
@@ -215,23 +346,6 @@ export class RetrievalService {
     return enabled;
   }
 
-  private aggregate(
-    fused: ReturnType<typeof fuseRankings>,
-    hitsById: Map<number, PassageHit>,
-  ): RankedItem[] {
-    const seen = new Set<number>();
-    const items: RankedItem[] = [];
-    for (const rank of fused) {
-      const hit = hitsById.get(rank.chunkId);
-      if (hit === undefined || seen.has(hit.passageId)) {
-        continue;
-      }
-      seen.add(hit.passageId);
-      items.push(itemOf(hit, rank.score));
-    }
-    return items;
-  }
-
   /** Only `acl_truncated` candidates need the per-document fallback; fail closed. */
   private async dropUnreadableTruncated(
     items: RankedItem[],
@@ -262,14 +376,45 @@ export class RetrievalService {
     items: RankedItem[],
     degraded: Set<RetrievalDegradation>,
   ): Promise<RankedItem[]> {
-    const pool = items.slice(0, RERANK_CANDIDATES);
-    const tail = items.slice(RERANK_CANDIDATES);
+    const firstPool = items.slice(0, this.config.rerankCandidates);
+    const rest = items.slice(this.config.rerankCandidates);
+    const titleHeadingMatches = items.filter(
+      (item) => item.headingMatch && item.titleMatch && !item.isToc,
+    );
+    const headingMatches = items.filter(
+      (item) => item.headingMatch && !item.titleMatch && !item.isToc,
+    );
+    const titleMatches = rest.filter(
+      (item) => item.titleMatch && !item.headingMatch && !item.isToc,
+    );
+    let pool = firstPool;
+    let tail = rest;
+    if (titleHeadingMatches.length > 0 || headingMatches.length > 0 || titleMatches.length > 0) {
+      // Ensure passages whose title/heading path matches the question (e.g.
+      // "钻机技术协议第二部分...") enter the rerank pool even when their raw
+      // recall fell below the cutoff.
+      const selected: RankedItem[] = [];
+      const selectedSet = new Set<RankedItem>();
+      for (const item of [
+        ...titleHeadingMatches,
+        ...titleMatches,
+        ...headingMatches,
+        ...firstPool,
+      ]) {
+        if (selectedSet.has(item)) continue;
+        selectedSet.add(item);
+        selected.push(item);
+        if (selected.length >= this.config.rerankCandidates) break;
+      }
+      pool = selected;
+      tail = items.filter((item) => !selectedSet.has(item));
+    }
     let results: Array<{ index: number; score: number }> | null = null;
     try {
       results = await this.deps.reranker.rerank({
         orgId,
         query,
-        documents: pool.map((item) => item.content),
+        documents: pool.map((item) => rerankDocumentText(item)),
       });
     } catch {
       results = null;
@@ -296,12 +441,13 @@ export class RetrievalService {
   }
 
   private output(
+    mode: EffectiveRetrievalMode,
     degraded: Set<RetrievalDegradation>,
     items: RetrievalItem[],
     started: number,
   ): RetrievalOutput {
     return {
-      mode: "fast",
+      mode,
       degraded: [...degraded],
       tookMs: this.now().getTime() - started,
       items,
@@ -311,8 +457,82 @@ export class RetrievalService {
 
 /** Internal item adds the transient truncation flag used by the ACL fallback. */
 interface RankedItem extends RetrievalItem {
+  documentTitle?: string | undefined;
   truncated: boolean;
   rerank: number | null;
+  titleMatch: boolean;
+  headingMatch: boolean;
+  isToc: boolean;
+}
+
+function normalizeTitleText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\.[a-z0-9]{1,6}$/i, "")
+    .replace(/[\s\-_.·（）()【】\[\]《》]+/g, "");
+}
+
+function trigramsOf(value: string): string[] {
+  const result: string[] = [];
+  for (let index = 0; index + 3 <= value.length; index += 1) {
+    result.push(value.slice(index, index + 3));
+  }
+  return result;
+}
+
+function headingMatchesQuery(
+  headingPath: string[],
+  query: string,
+  documentTitle?: string,
+): boolean {
+  if (headingPath.length === 0) return false;
+  const q = normalizeTitleText(query.trim());
+  if (q.length < 3) return false;
+  // Ignore trigrams that merely repeat the document title (e.g. "钻机技术" from
+  // "钻机技术协议...") so a generic title mention does not mark every heading as a match.
+  const title = documentTitle === undefined ? "" : normalizeTitleText(documentTitle.trim());
+  const titleTrigrams = new Set(title.length >= 3 ? trigramsOf(title) : []);
+  const queryTrigrams = new Set(trigramsOf(q).filter((trigram) => !titleTrigrams.has(trigram)));
+  if (queryTrigrams.size === 0) return false;
+  for (const heading of headingPath) {
+    const h = normalizeTitleText(heading.trim());
+    if (h.length < 3) continue;
+    for (const trigram of trigramsOf(h)) {
+      if (queryTrigrams.has(trigram)) return true;
+    }
+  }
+  return false;
+}
+
+function isTocContent(content: string): boolean {
+  const head = content.slice(0, 160);
+  if (!/目录|contents|table of contents/i.test(head)) return false;
+  const lines = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const pageLines = lines.filter(
+    (line) => line.length <= 100 && /\d+\s*$/.test(line),
+  );
+  return pageLines.length >= 3;
+}
+
+function titleMatchesQuery(title: string | undefined, query: string): boolean {
+  if (title === undefined || title.trim() === "") return false;
+  const q = normalizeTitleText(query.trim());
+  const t = normalizeTitleText(title.trim());
+  if (q.length < 2 || t.length < 2) return false;
+  return t.includes(q) || (t.length >= 4 && q.includes(t));
+}
+
+function rerankDocumentText(item: RankedItem): string {
+  const content =
+    item.content.length <= RERANK_DOCUMENT_MAX_CHARS
+      ? item.content
+      : item.content.slice(0, RERANK_DOCUMENT_MAX_CHARS);
+  const title = item.documentTitle?.trim();
+  if (title === undefined || title === "") return content;
+  return `${title}\n${content}`.slice(0, RERANK_DOCUMENT_MAX_CHARS);
 }
 
 function qaItemOf(hit: QaHit): RankedItem {
@@ -327,6 +547,7 @@ function qaItemOf(hit: QaHit): RankedItem {
     namespaceId: hit.namespaceId,
     content: hit.answer,
     contentType: "qa",
+    headingPath: [],
     createdAt: hit.createdAt,
     tokenCount: estimateTokens(hit.answer),
     pageStart: null,
@@ -336,20 +557,30 @@ function qaItemOf(hit: QaHit): RankedItem {
     evidence: [],
     truncated: false,
     rerank: null,
+    titleMatch: false,
+    headingMatch: false,
+    isToc: false,
   };
 }
 
-function itemOf(hit: PassageHit, recall: number): RankedItem {
+function itemOf(
+  hit: PassageHit,
+  recall: number,
+  query: string,
+  asksToc: boolean,
+): RankedItem {
   return {
     passageId: hit.passageId,
     passagePublicId: hit.passagePublicId,
     documentId: hit.documentId,
     documentPublicId: hit.documentPublicId,
+    ...(hit.documentTitle === undefined ? {} : { documentTitle: hit.documentTitle }),
     documentVersionId: hit.documentVersionId,
     documentVersionPublicId: hit.documentVersionPublicId,
     namespaceId: hit.namespaceId,
     content: hit.content,
     contentType: hit.contentType,
+    headingPath: hit.headingPath,
     ...(hit.createdAt === undefined ? {} : { createdAt: hit.createdAt }),
     ...(hit.tokenCount === undefined ? {} : { tokenCount: hit.tokenCount }),
     pageStart: hit.pageStart,
@@ -358,6 +589,9 @@ function itemOf(hit: PassageHit, recall: number): RankedItem {
     evidence: [],
     truncated: hit.aclTruncated,
     rerank: null,
+    titleMatch: titleMatchesQuery(hit.documentTitle, query),
+    headingMatch: headingMatchesQuery(hit.headingPath, query, hit.documentTitle),
+    isToc: !asksToc && isTocContent(hit.content),
   };
 }
 
@@ -372,6 +606,7 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
     namespaceId,
     content,
     contentType,
+    headingPath,
     createdAt,
     tokenCount,
     pageStart,
@@ -388,6 +623,7 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
     namespaceId,
     content,
     contentType,
+    headingPath,
     ...(createdAt === undefined ? {} : { createdAt }),
     ...(tokenCount === undefined ? {} : { tokenCount }),
     pageStart,
@@ -398,6 +634,15 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
 }
 
 function compareItems(a: RankedItem, b: RankedItem): number {
+  if (a.isToc !== b.isToc) {
+    return a.isToc ? 1 : -1;
+  }
+  if (a.titleMatch !== b.titleMatch) {
+    return a.titleMatch ? -1 : 1;
+  }
+  if (a.headingMatch !== b.headingMatch) {
+    return a.headingMatch ? -1 : 1;
+  }
   if (a.rerank !== null && b.rerank !== null) {
     if (a.rerank !== b.rerank) {
       return b.rerank - a.rerank;

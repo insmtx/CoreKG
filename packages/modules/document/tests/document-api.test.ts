@@ -292,6 +292,16 @@ describe.skipIf(!url)("document api", () => {
     const body = preview.json() as { url: string; expires_in: number };
     expect(body.expires_in).toBe(60);
     expect(body.url.startsWith("file://")).toBe(true);
+
+    const content = await app.inject({
+      method: "GET",
+      url: `/v3/documents/${publicId}/versions/1/content`,
+      headers: { authorization: "Bearer admin" },
+    });
+    expect(content.statusCode).toBe(200);
+    expect(content.headers["content-type"]).toContain("text/plain");
+    expect(content.headers["content-disposition"]).toContain("inline;");
+    expect(content.body).toBe("listing");
   });
 
   it("reads one tree node with its parent and document", async () => {

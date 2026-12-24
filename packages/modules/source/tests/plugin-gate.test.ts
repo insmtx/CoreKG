@@ -297,7 +297,11 @@ describe("source plugin manifests", () => {
       expect(manifest.kinds).toEqual(["source"]);
       expect(manifest.resourceTypes).toEqual(["source"]);
       expect(manifest.secretRefs).toBeUndefined();
-      expect(manifest.ui).toBeUndefined();
+      if (manifest.key === "source.file") {
+        expect(manifest.ui).toEqual({ entry: "docs" });
+      } else {
+        expect(manifest.ui).toBeUndefined();
+      }
     }
   });
 });

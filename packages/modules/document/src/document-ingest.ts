@@ -40,6 +40,11 @@ export interface DocumentIngest {
     status: "indexing" | "indexed" | "failed";
     error?: string;
   }): Promise<void>;
+  recordIndexStats?(input: {
+    versionId: number;
+    chunkCount: number;
+    durationMs: number;
+  }): Promise<void>;
   switchCurrentVersion(input: {
     orgId: number;
     namespaceId: number;
@@ -47,6 +52,10 @@ export interface DocumentIngest {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    onSwitched?: (
+      trx: import("./application/ports.js").Trx,
+      result: { previousVersionId: number | null },
+    ) => Promise<void>;
   }): Promise<{ previousVersionId: number | null }>;
 }
 
@@ -111,6 +120,9 @@ export function createDocumentIngest(deps: {
     },
     async setIndexStatus(input) {
       await service.setIndexStatus(input);
+    },
+    async recordIndexStats(input) {
+      await service.recordIndexStats(input);
     },
     async switchCurrentVersion(input) {
       return service.switchCurrentVersion(input);

@@ -15,6 +15,8 @@ export interface RetrievalAclPort {
     allowedNamespaceIds: number[];
     skippedNamespaceIds: number[];
     deniedDocumentIds: number[];
+    departmentIds?: number[];
+    companyId?: number;
   }>;
   /** Returns the subset of candidate documents the subject may read. */
   canReadDocuments(input: {
@@ -36,11 +38,17 @@ export function createRetrievalAcl(service: PermissionService): RetrievalAclPort
       subjectId: subject.id,
       action: "read",
     });
+    const scope = await service.subjectScope({
+      orgId: subject.orgId,
+      subjectType: subject.type,
+      subjectId: subject.id,
+    });
     return {
       type: subject.type,
       id: subject.id,
       orgId: subject.orgId,
       namespaceIds,
+      ...scope,
     };
   };
 
@@ -75,7 +83,13 @@ export function createRetrievalAcl(service: PermissionService): RetrievalAclPort
               resourceType: "document",
               action: "read",
             });
-      return { allowedNamespaceIds, skippedNamespaceIds, deniedDocumentIds };
+      return {
+        allowedNamespaceIds,
+        skippedNamespaceIds,
+        deniedDocumentIds,
+        departmentIds: base.departmentIds,
+        companyId: base.companyId,
+      };
     },
 
     async canReadDocuments({ subject, documents }) {

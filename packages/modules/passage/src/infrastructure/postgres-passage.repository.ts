@@ -2,6 +2,7 @@ import { sql } from "kysely";
 import { createId, type Db } from "@corekg/framework";
 import type { PassageDraft } from "../domain/passage.js";
 import type {
+  ChunkAcl,
   PassageRepository,
   PassageVersionContext,
   ReembedCandidate,
@@ -83,10 +84,18 @@ export class PostgresPassageRepository implements PassageRepository {
       chunkerVersion: string;
       profileId: number | null;
       chunkStatus: "pending" | "lexical";
+      chunkAcl?: ChunkAcl;
     },
   ): Promise<{ passageIds: number[]; chunks: StoredChunk[] }> {
     const version = input.version;
     const chunkerVersion = input.chunkerVersion;
+    const chunkAcl = input.chunkAcl ?? {
+      visibility: "space" as const,
+      aclRead: [],
+      aclDeptRead: [],
+      aclOrg: false,
+      aclTruncated: false,
+    };
     // Dropping the old chunks first also drops their vectors through the FK.
     await sql`delete from chunks where document_version_id = ${version.versionId}`.execute(trx);
     await sql`
@@ -137,12 +146,15 @@ export class PostgresPassageRepository implements PassageRepository {
         const row = await sql<{ id: string }>`
           insert into chunks (
             public_id, org_id, namespace_id, document_id, document_version_id,
-            passage_id, profile_id, chunker_version, sequence, content, token_count, status
+            passage_id, profile_id, chunker_version, sequence, content, token_count, status,
+            visibility, acl_read, acl_dept_read, acl_org, acl_truncated
           ) values (
             ${createId()}, ${version.orgId}, ${version.namespaceId},
             ${version.documentId},
             ${version.versionId}, ${passageId}, ${input.profileId}, ${passage.chunkerVersion},
-            ${chunk.sequence}, ${chunk.content}, ${chunk.tokenCount}, ${input.chunkStatus}
+            ${chunk.sequence}, ${chunk.content}, ${chunk.tokenCount}, ${input.chunkStatus},
+            ${chunkAcl.visibility}, ${chunkAcl.aclRead}::bigint[],
+            ${chunkAcl.aclDeptRead}::bigint[], ${chunkAcl.aclOrg}, ${chunkAcl.aclTruncated}
           )
           returning id
         `.execute(trx);

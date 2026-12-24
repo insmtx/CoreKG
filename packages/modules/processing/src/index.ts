@@ -55,6 +55,7 @@ export { parseCsv } from "./infrastructure/csv-parser.js";
 export { parseDocx } from "./infrastructure/docx-parser.js";
 export { parsePptx } from "./infrastructure/pptx-parser.js";
 export { parseHtml } from "./infrastructure/html-parser.js";
+export { EXCEL_ROWS_PER_PASSAGE, buildExcelIr } from "./infrastructure/excel-ir.js";
 export { ParserError, buildDocumentIr } from "./domain/document-ir.js";
 export type { IrBlockInput, IrLocation } from "./domain/document-ir.js";
 export { runParserHandler } from "./plugins/parser-handlers.js";
@@ -66,3 +67,27 @@ export {
 } from "./plugins/parser-router-plugin.js";
 export type { ParserRouterHandlerDeps } from "./plugins/parser-router-plugin.js";
 export type { ParsePipelineMeta } from "./application/parse-service.js";
+export {
+  asrTransformManifest,
+  mediaTransformManifests,
+  multimodalTransformManifest,
+} from "./plugins/media-plugins.js";
+export {
+  LEGACY_OFFICE_TARGETS,
+  MODERN_OFFICE_MIME,
+  OfficeConversionError,
+  isLegacyOfficeParser,
+  modernFileName,
+} from "./application/office-converter.js";
+export type {
+  LegacyOfficeConversionInput,
+  LegacyOfficeConversionResult,
+  LegacyOfficeConverter,
+  LegacyOfficeSourceParser,
+  LegacyOfficeTarget,
+} from "./application/office-converter.js";
+export {
+  createLibreOfficeConverter,
+  resolveLibreOfficeBinary,
+} from "./infrastructure/libreoffice-converter.js";
+export type { LibreOfficeConverterOptions } from "./infrastructure/libreoffice-converter.js";

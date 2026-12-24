@@ -1,6 +1,6 @@
 import { writeAuditLog } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { PermissionRepository, ResourceAclState, ResourceAclTarget } from "./ports.js";
+import type { PermissionRepository, ResourceAclGrant, ResourceAclState, ResourceAclTarget } from "./ports.js";
 
 export interface ResourceAcl extends ResourceAclState {
   scope: "company" | "custom";
@@ -28,6 +28,27 @@ export class ResourceAclService {
 
   async read(target: ResourceAclTarget): Promise<ResourceAcl> {
     return this.readFrom(this.repo, target);
+  }
+
+  /** Upserts an explicit grant/deny for a user, department or company subject. */
+  async grant(input: ResourceAclGrant): Promise<ResourceAcl> {
+    const namespaceId = input.namespaceId ?? 0;
+    return this.repo.runInTransaction(async (repo, trx) => {
+      const before = await this.readFrom(repo, { ...input, namespaceId });
+      await repo.upsertResourceAcl({ ...input, namespaceId });
+      const after = await this.readFrom(repo, { ...input, namespaceId });
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId: namespaceId === 0 ? null : namespaceId,
+        actorId: input.actorId,
+        action: "resource.acl.granted",
+        resourceType: input.resourceType,
+        resourceId: input.resourceId,
+        before,
+        after,
+      });
+      return after;
+    });
   }
 
   async replaceBans(

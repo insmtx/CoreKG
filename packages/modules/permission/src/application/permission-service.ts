@@ -207,6 +207,20 @@ export class PermissionService {
     return allow.filter((id) => !denied.has(id));
   }
 
+  /** Department chain and company scope inherited by the caller's ACL subjects. */
+  async subjectScope(input: {
+    orgId: Id;
+    subjectType: "user" | "api_key" | "service_account";
+    subjectId: Id;
+  }): Promise<{ departmentIds: Id[]; companyId: Id }> {
+    const departmentIds = await this.repo.listSubjectDepartments(
+      input.orgId,
+      input.subjectType,
+      input.subjectId,
+    );
+    return { departmentIds, companyId: input.orgId };
+  }
+
   async seed(): Promise<void> {
     for (const orgId of await this.repo.listOrgIds()) {
       await this.repo.ensureSystemRoles(orgId);

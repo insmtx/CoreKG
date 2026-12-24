@@ -23,6 +23,7 @@ import type {
   CreateDocumentResult,
   DocumentServiceDeps,
   ListDocumentsFilter,
+  Trx,
   VersionUpload,
 } from "./ports.js";
 
@@ -37,18 +38,36 @@ export class DocumentService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  /** Excel uploads need `document.excel`, text uploads need `source.file`; both fail before any write. */
+  /**
+   * Every uploaded document needs `source.file`; Excel content additionally
+   * needs `document.excel`. Checks run before any database or storage write.
+   */
   private async requireContentEnabled(
     namespaceId: number,
     mimeType: string,
     fileName: string,
   ): Promise<void> {
-    const key = contentKindOf(mimeType, fileName) === "excel" ? "document.excel" : "source.file";
-    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(namespaceId, key);
+    const gate = this.deps.gate ?? allowAllPluginGate;
+    await gate.requireEnabled(namespaceId, "source.file");
+    if (contentKindOf(mimeType, fileName) === "excel") {
+      await gate.requireEnabled(namespaceId, "document.excel");
+    }
   }
 
   async create(input: CreateDocumentInput): Promise<CreateDocumentResult> {
     await this.requireContentEnabled(input.namespaceId, input.mimeType, input.fileName);
+    const contentHash = sha256(input.body);
+    // Same bytes anywhere in the namespace reuse the existing document/version.
+    const existingByHash = await this.deps.repository.findVersionByNamespaceHash(
+      input.namespaceId,
+      contentHash,
+    );
+    if (existingByHash !== undefined) {
+      const document = await this.deps.repository.findDocumentById(existingByHash.documentId);
+      if (document !== undefined && document.status === "active") {
+        return { document, version: existingByHash, created: false };
+      }
+    }
     const existingNode = await this.deps.repository.findNodeByName(
       input.namespaceId,
       input.parentId,
@@ -66,7 +85,6 @@ export class DocumentService {
     }
 
     const publicId = createId();
-    const contentHash = sha256(input.body);
     const key = storageKeyOf({
       orgId: input.orgId,
       namespaceId: input.namespaceId,
@@ -126,8 +144,8 @@ export class DocumentService {
         });
         return { document, version };
       });
-      await this.enqueueParse(created.document, created.version, input.fileName);
-      return { ...created, created: true };
+      const taskId = await this.enqueueParse(created.document, created.version, input.fileName);
+      return { ...created, created: true, ...(taskId === undefined ? {} : { taskId }) };
     } catch (error) {
       // A concurrent first upload of the same name won the unique node index.
       if (uniqueViolation(error, "uk_document_nodes_namespace_parent_name")) {
@@ -222,8 +240,8 @@ export class DocumentService {
         });
         return { document, version };
       });
-      await this.enqueueParse(created.document, created.version, input.fileName);
-      return { ...created, created: true };
+      const taskId = await this.enqueueParse(created.document, created.version, input.fileName);
+      return { ...created, created: true, ...(taskId === undefined ? {} : { taskId }) };
     } catch (error) {
       if (uniqueViolation(error, "uk_document_versions_hash")) {
         const raced = await this.deps.repository.findVersionByHash(document.id, contentHash);
@@ -315,6 +333,91 @@ export class DocumentService {
     );
   }
 
+  /** Streams a figure block's persisted image asset through the authenticated API. */
+  async versionBlockAsset(input: {
+    orgId: number;
+    publicId: string;
+    versionNo: number;
+    blockId: string;
+  }): Promise<{ body: Buffer; mimeType: string; filename: string }> {
+    const document = await this.getByPublicId(input.orgId, input.publicId);
+    const version = await this.deps.repository.findVersionByNo(document.id, input.versionNo);
+    if (version === undefined || version.irUri === "") {
+      throw NOT_FOUND();
+    }
+    let ir: Record<string, unknown>;
+    try {
+      const raw = await this.deps.storage.get(this.deps.storage.keyOf(version.irUri));
+      const parsed: unknown = JSON.parse(raw.toString("utf8"));
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new Error("ir");
+      }
+      ir = parsed as Record<string, unknown>;
+    } catch {
+      throw NOT_FOUND();
+    }
+    const blocks = Array.isArray(ir.blocks) ? ir.blocks : [];
+    const block = blocks.find(
+      (item): item is Record<string, unknown> =>
+        typeof item === "object" &&
+        item !== null &&
+        !Array.isArray(item) &&
+        (item as Record<string, unknown>).id === input.blockId,
+    );
+    if (block === undefined || block.type !== "figure") {
+      throw NOT_FOUND();
+    }
+    const figure =
+      typeof block.figure === "object" && block.figure !== null && !Array.isArray(block.figure)
+        ? (block.figure as Record<string, unknown>)
+        : {};
+    const storageUri =
+      typeof figure.storage_uri === "string" ? figure.storage_uri : "";
+    let body: Buffer | undefined;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(storageUri)) {
+      try {
+        body = await this.deps.storage.get(this.deps.storage.keyOf(storageUri));
+      } catch {
+        body = undefined;
+      }
+    }
+    // Existing standalone image documents may still point at the original file.
+    if (body === undefined && version.mimeType.startsWith("image/")) {
+      try {
+        body = await this.deps.storage.get(this.deps.storage.keyOf(version.storageUri));
+      } catch {
+        body = undefined;
+      }
+    }
+    if (body === undefined) {
+      throw NOT_FOUND();
+    }
+    return {
+      body,
+      mimeType: mimeTypeOfAsset(storageUri, version.mimeType),
+      filename: document.title || `block-${input.blockId}`,
+    };
+  }
+
+  /** Streams an uploaded version's original bytes through the authenticated API. */
+  async versionContent(
+    orgId: number,
+    publicId: string,
+    versionNo: number,
+  ): Promise<{ body: Buffer; mimeType: string; filename: string }> {
+    const document = await this.getByPublicId(orgId, publicId);
+    const version = await this.deps.repository.findVersionByNo(document.id, versionNo);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    const body = await this.deps.storage.get(this.deps.storage.keyOf(version.storageUri));
+    return {
+      body,
+      mimeType: version.mimeType || document.mimeType || "application/octet-stream",
+      filename: document.title || `document-v${versionNo}`,
+    };
+  }
+
   async get(orgId: number, namespaceId: number, publicId: string): Promise<Document> {
     const document = await this.deps.repository.findDocumentAnyStatus(orgId, namespaceId, publicId);
     if (document === undefined || document.status !== "active") {
@@ -330,6 +433,68 @@ export class DocumentService {
   async versions(orgId: number, namespaceId: number, publicId: string): Promise<DocumentVersion[]> {
     const document = await this.get(orgId, namespaceId, publicId);
     return this.deps.repository.listVersions(document.id);
+  }
+
+  /** Re-runs parsing (and therefore indexing) on the current version. */
+  async reparse(input: {
+    orgId: number;
+    namespaceId: number;
+    actorId: number;
+    publicId: string;
+  }): Promise<{ versionPublicId: string; taskId?: string }> {
+    const document = await this.get(input.orgId, input.namespaceId, input.publicId);
+    const versions = await this.deps.repository.listVersions(document.id);
+    // A version whose first parse failed has no current_version_id yet; allow
+    // reparsing the newest uploaded version so a later parser/ASR fix can recover it.
+    const version =
+      document.currentVersionId === null
+        ? versions[0]
+        : versions.find((item) => item.id === document.currentVersionId) ?? versions[0];
+    if (version === undefined) {
+      throw CONFLICT("version_not_found");
+    }
+    if (this.deps.parseQueue.reparse === undefined) {
+      throw new AppError("not_implemented", 501, "reparse_unavailable");
+    }
+    const result = await this.deps.parseQueue.reparse({ versionId: version.id });
+    const taskId =
+      typeof result === "object" &&
+      result !== null &&
+      "jobPublicId" in result &&
+      typeof (result as { jobPublicId?: unknown }).jobPublicId === "string"
+        ? (result as { jobPublicId: string }).jobPublicId
+        : undefined;
+    await withTransaction(this.deps.db, async (trx) => {
+      await writeAuditLog(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId,
+        action: "document.reparse",
+        resourceType: "document",
+        resourceId: document.id,
+        after: {
+          version_id: version.publicId,
+          version_no: version.versionNo,
+          ...(taskId === undefined ? {} : { task_id: taskId }),
+        },
+      });
+    });
+    return {
+      versionPublicId: version.publicId,
+      ...(taskId === undefined ? {} : { taskId }),
+    };
+  }
+
+  /** Index metrics written by the passage module after a version finishes indexing. */
+  async recordIndexStats(input: {
+    versionId: number;
+    chunkCount: number;
+    durationMs: number;
+  }): Promise<void> {
+    await this.deps.repository.setIndexStats(input.versionId, {
+      chunkCount: input.chunkCount,
+      durationMs: input.durationMs,
+    });
   }
 
   /** Indexing progress is written by the passage module through this use case. */
@@ -357,6 +522,21 @@ export class DocumentService {
     if (version === undefined) {
       throw NOT_FOUND();
     }
+    const directlySwitchable =
+      version.indexStatus === "indexed" && version.status === "active";
+    if (!directlySwitchable && version.id !== document.currentVersionId) {
+      if (version.parseStatus !== "parsed" || version.status === "invalid") {
+        throw CONFLICT("version_not_indexed");
+      }
+      if (this.deps.versionRestorer === undefined) {
+        throw CONFLICT("version_not_indexed");
+      }
+      const previousVersionId = document.currentVersionId;
+      await this.deps.versionRestorer.restore({ versionId: version.id, actorId });
+      const refreshed =
+        (await this.deps.repository.findDocumentById(document.id)) ?? document;
+      return { document: refreshed, previousVersionId };
+    }
     const { previousVersionId } = await this.switchCurrentVersion({
       orgId,
       namespaceId,
@@ -379,12 +559,19 @@ export class DocumentService {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    /** Set during rollback: the target version is already parsed and re-indexed. */
+    allowSuperseded?: boolean;
     /** Extra audit row written in the same transaction (e.g. passage publish). */
     audit?: {
       action: string;
       reason?: string;
       after?: Record<string, unknown>;
     };
+    /** Runs inside the switch transaction; a thrown error rolls back the switch. */
+    onSwitched?: (
+      trx: Trx,
+      result: { previousVersionId: number | null },
+    ) => Promise<void>;
   }): Promise<{ previousVersionId: number | null }> {
     const document = await this.deps.repository.findDocumentById(input.documentId);
     if (
@@ -398,7 +585,13 @@ export class DocumentService {
     if (version === undefined || version.documentId !== document.id) {
       throw NOT_FOUND();
     }
-    if (!canSwitchCurrent(version)) {
+    const switchable =
+      canSwitchCurrent(version) ||
+      (input.allowSuperseded === true &&
+        version.status === "superseded" &&
+        version.parseStatus === "parsed" &&
+        version.indexStatus === "indexed");
+    if (!switchable) {
       throw CONFLICT("version_not_indexed");
     }
     return withTransaction(this.deps.db, async (trx) => {
@@ -444,6 +637,9 @@ export class DocumentService {
         embedding_profile_id:
           input.embeddingProfileId === null ? null : String(input.embeddingProfileId),
       });
+      if (input.onSwitched !== undefined) {
+        await input.onSwitched(trx, previous);
+      }
       return previous;
     });
   }
@@ -710,7 +906,7 @@ export class DocumentService {
     document: Document,
     version: DocumentVersion,
     fileName: string,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     if (this.deps.pipelineStarter !== undefined) {
       await this.deps.pipelineStarter.start({
         orgId: document.orgId,
@@ -721,15 +917,24 @@ export class DocumentService {
         fileName,
         contentKind: contentKindOf(version.mimeType, fileName),
       });
-      return;
+      return undefined;
     }
-    await this.deps.parseQueue.enqueue({
+    const result = await this.deps.parseQueue.enqueue({
       orgId: document.orgId,
       namespaceId: document.namespaceId,
       versionId: version.id,
       mimeType: version.mimeType,
       fileName,
     });
+    if (
+      typeof result === "object" &&
+      result !== null &&
+      "jobPublicId" in result &&
+      typeof (result as { jobPublicId?: unknown }).jobPublicId === "string"
+    ) {
+      return (result as { jobPublicId: string }).jobPublicId;
+    }
+    return undefined;
   }
 
   private async appendEvent(
@@ -778,4 +983,15 @@ function uniqueViolation(error: unknown, constraint: string): boolean {
   }
   const record = error as Record<string, unknown>;
   return record.code === "23505" && record.constraint === constraint;
+}
+
+function mimeTypeOfAsset(storageUri: string, fallback: string): string {
+  const lower = storageUri.toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".bmp")) return "image/bmp";
+  if (lower.endsWith(".tif") || lower.endsWith(".tiff")) return "image/tiff";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  return fallback.startsWith("image/") ? fallback : "image/jpeg";
 }

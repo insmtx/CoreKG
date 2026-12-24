@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { documentIrSchema, type DocumentIr, type IrBlock } from "@corekg/contracts";
-import { buildPassages } from "../src/application/chunker.js";
+import { buildLegacyPassages, buildPassages } from "../src/application/chunker.js";
 import { MAX_CHUNK_TOKENS } from "../src/domain/passage.js";
 
 type BlockInput = Partial<Omit<IrBlock, "id" | "order">> & { type: IrBlock["type"] };
@@ -77,6 +77,41 @@ describe("buildPassages", () => {
     expect(passages[0]!.blockRefs).toEqual(["b1", "b2", "b3"]);
   });
 
+  it("splits list items into separate passages sharing the heading path", () => {
+    const passages = buildPassages(
+      ir([
+        { type: "heading", level: 1, text: "HSE" },
+        { type: "paragraph", text: "Intro" },
+        { type: "list", text: "1) first item" },
+        { type: "list", text: "2) second item" },
+        { type: "paragraph", text: "Outro" },
+      ]),
+    );
+    expect(passages.map((passage) => passage.content)).toEqual([
+      "HSE\nIntro",
+      "HSE\n1) first item",
+      "HSE\n2) second item",
+      "HSE\nOutro",
+    ]);
+    expect(passages.every((passage) => passage.headingPath[0] === "HSE")).toBe(true);
+    expect(passages.map((passage) => passage.sectionNo)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("keeps formula blocks in their own chunk", () => {
+    const passages = buildPassages(
+      ir([
+        { type: "paragraph", text: "Intro" },
+        { type: "formula", text: "E = mc^2" },
+        { type: "paragraph", text: "After" },
+      ]),
+    );
+    expect(passages[0]!.chunks.map((chunk) => chunk.content)).toEqual([
+      "Intro",
+      "E = mc^2",
+      "After",
+    ]);
+  });
+
   it("splits a long paragraph into chunks below the token budget", () => {
     const passages = buildPassages(ir([{ type: "paragraph", text: "a".repeat(3000) }]));
     const chunks = passages[0]!.chunks;
@@ -145,5 +180,31 @@ describe("buildPassages", () => {
       { type: "table", table: { header_rows: 1, cells: [["x"], ["y"]] } },
     ]);
     expect(buildPassages(input)).toEqual(buildPassages(input));
+  });
+
+  it("v2 splits oversized paragraphs only at sentence boundaries", () => {
+    const sentence = "这是一个用于验证句子边界切分的完整句子。";
+    const passages = buildPassages(
+      ir([{ type: "paragraph", text: sentence.repeat(120) }]),
+    );
+    const chunks = passages[0]!.chunks;
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(chunk.content.endsWith("。")).toBe(true);
+      expect(chunk.tokenCount).toBeLessThanOrEqual(MAX_CHUNK_TOKENS);
+    }
+    expect(passages[0]!.chunkerVersion).toBe("v2");
+  });
+
+  it("keeps the legacy v1 strategy available with its original formula behavior", () => {
+    const input = ir([
+      { type: "paragraph", text: "Intro" },
+      { type: "formula", text: "E = mc^2" },
+      { type: "paragraph", text: "After" },
+    ]);
+    const legacy = buildLegacyPassages(input);
+    expect(legacy[0]!.chunkerVersion).toBe("v1");
+    expect(legacy[0]!.chunks).toHaveLength(1);
+    expect(legacy[0]!.chunks[0]!.content).toContain("E = mc^2");
   });
 });

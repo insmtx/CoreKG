@@ -24,13 +24,21 @@ export { AppError, toApiError } from "./errors/app-error.js";
 export type { ApiErrorBody } from "./errors/app-error.js";
 
 export {
+  recordElasticsearchSync,
   recordHttpRequest,
   recordPermissionDenied,
+  recordSearchReconcile,
   setSpanIdentity,
   shutdownTelemetry,
   startTelemetry,
 } from "./observability/telemetry.js";
-export type { HttpRequestMetric, Telemetry, TelemetryOptions } from "./observability/telemetry.js";
+export type {
+  ElasticsearchSyncMetric,
+  HttpRequestMetric,
+  SearchReconcileMetric,
+  Telemetry,
+  TelemetryOptions,
+} from "./observability/telemetry.js";
 
 export { createId, isPublicId, withPublicIdRetry } from "./id/public-id.js";
 

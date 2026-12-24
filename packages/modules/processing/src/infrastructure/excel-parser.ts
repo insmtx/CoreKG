@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import {
   ExcelParseError,
   assertExcelLimits,
+  excelSheetLimitError,
   sheetFromMatrix,
   type ParsedSheet,
 } from "../domain/excel.js";
@@ -47,15 +48,36 @@ export async function parseXlsx(bytes: Buffer): Promise<ParsedSheet[]> {
     throw new ExcelParseError("invalid_xlsx");
   }
   const sheets: ParsedSheet[] = [];
+  let estimatedCells = 0;
   workbook.worksheets.forEach((worksheet, index) => {
-    const matrix: string[][] = [];
-    for (let rowNumber = 1; rowNumber <= worksheet.rowCount; rowNumber += 1) {
-      const row = worksheet.getRow(rowNumber);
+    // Legacy .xls/.xlsx exports often carry formatting across hundreds of
+    // columns and thousands of empty rows. Walk only populated cells instead of
+    // iterating rowCount * columnCount, which can hang the worker on dictionaries.
+    const rows = new Map<number, string[]>();
+    let maxRow = 0;
+    let maxColumn = 0;
+    worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       const cells: string[] = [];
-      for (let column = 1; column <= worksheet.columnCount; column += 1) {
-        cells.push(cellText(row.getCell(column).value));
-      }
-      matrix.push(cells);
+      row.eachCell({ includeEmpty: false }, (cell, columnNumber) => {
+        const text = cellText(cell.value);
+        if (text === "") return;
+        if (columnNumber > maxColumn) maxColumn = columnNumber;
+        cells[columnNumber - 1] = text;
+      });
+      if (cells.length === 0) return;
+      if (rowNumber > maxRow) maxRow = rowNumber;
+      rows.set(rowNumber, cells);
+    });
+    if (rows.size === 0) return;
+    const sheetCells = maxRow * maxColumn;
+    estimatedCells += sheetCells;
+    const limitError = excelSheetLimitError(sheets.length + 1, estimatedCells);
+    if (limitError !== undefined) {
+      throw new ExcelParseError(limitError);
+    }
+    const matrix: string[][] = [];
+    for (let rowNumber = 1; rowNumber <= maxRow; rowNumber += 1) {
+      matrix.push(rows.get(rowNumber) ?? []);
     }
     const sheet = sheetFromMatrix({ index, name: worksheet.name, matrix });
     if (sheet !== undefined) {

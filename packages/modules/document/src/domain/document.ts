@@ -39,6 +39,10 @@ export interface DocumentVersion {
   indexError: string;
   status: VersionStatus;
   parseError: string;
+  pageCount?: number;
+  chunkCount?: number;
+  parseDurationMs?: number;
+  indexDurationMs?: number;
   createdAt: Date;
 }
 

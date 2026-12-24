@@ -71,6 +71,19 @@ export async function rest<T>(
   return (await response.json()) as T
 }
 
+/** Authenticated binary download; returns the body as a Blob. */
+export async function fetchBlob(path: string): Promise<Blob> {
+  const response = await fetch(path, { headers: headers() })
+  if (response.status === 401) {
+    toLogin()
+    throw await errorFrom(response)
+  }
+  if (!response.ok) {
+    throw await errorFrom(response)
+  }
+  return response.blob()
+}
+
 export async function multipart<T>(path: string, form: FormData): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',

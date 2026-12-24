@@ -22,7 +22,10 @@ import {
 } from "@corekg/passage";
 import { sourceManifests } from "@corekg/source";
 import { documentManifests } from "@corekg/document";
-import { retrievalLexiconManifest } from "@corekg/retrieval";
+import {
+  elasticsearchRetrieverManifest,
+  retrievalLexiconManifest,
+} from "@corekg/retrieval";
 import { semanticGraphManifest } from "@corekg/semantic";
 import { chatManifests } from "@corekg/chat";
 import { NamespacePluginService } from "../src/application/plugin-service.js";
@@ -44,6 +47,7 @@ const builtInManifests: PluginManifest[] = [
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,
+  elasticsearchRetrieverManifest,
   semanticGraphManifest,
   ...chatManifests,
 ];
@@ -60,6 +64,7 @@ const expectedKeys = [
   "parser.html",
   "passage.index",
   "chunker.v1",
+  "chunker.v2",
   "chunker.heading-v1",
   "chunker.window-v1",
   "passage.publish",
@@ -77,6 +82,7 @@ const expectedKeys = [
   "document.excel",
   "document.qa",
   "retrieval.lexicon",
+  "retriever.es",
   "semantic.graph",
   "chat.forest_agent",
   "chat.agent",

@@ -41,8 +41,10 @@ import {
   chunkerStrategyManifests,
   createPassageList,
   createPassageModule,
+  ElasticsearchPassageSearch,
   passageIndexManifest,
   passagePublishManifest,
+  type PassageServices,
 } from "@corekg/passage";
 import {
   createNamespacePluginGate,
@@ -53,13 +55,18 @@ import {
   type PluginServiceDirectory,
   type PluginServiceInvoker,
 } from "@corekg/plugin";
-import { createRetrievalModule, retrievalLexiconManifest } from "@corekg/retrieval";
+import {
+  createRetrievalModule,
+  elasticsearchRetrieverManifest,
+  retrievalLexiconManifest,
+} from "@corekg/retrieval";
 import { createQueryModule } from "@corekg/query";
 import type { RetrievalService } from "@corekg/retrieval";
 import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
 import {
   createParseEnqueuer,
   createProcessingModule,
+  mediaTransformManifests,
   parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
@@ -72,6 +79,7 @@ import {
 } from "@corekg/pipeline";
 import {
   createAliyunSmsSender,
+  createElasticsearchClient,
   createGithubOAuthProvider,
   createObjectStorage,
   createSourceConnectors,
@@ -79,6 +87,7 @@ import {
   createWechatOAuthProvider,
   createWebTools,
   OpenAiCompatibleDriver,
+  resolveElasticsearchConfig,
 } from "@corekg/integrations";
 import {
   createModelGatewayModule,
@@ -97,6 +106,7 @@ import {
 } from "@corekg/storage";
 import {
   createAuthorizer,
+  createChunkAclResolver,
   createPermissionModule,
   createPermissionService,
   createResourceAclService,
@@ -110,14 +120,26 @@ import {
   createSpaceDirectory,
   createTenancyAuthenticator,
   createTenancyModule,
+  type DepartmentService,
+  type TenancyService,
 } from "@corekg/tenancy";
 import { createRuntimeModule } from "./runtime.js";
+import { createApiFacadeModule } from "./api/module.js";
 import { createMcpModule } from "./mcp/module.js";
 import { createLegacyModule } from "./legacy/module.js";
 
 // 业务模块在 packages/modules 落地后登记到这里，由 bootstrap 装配。
 // 外部 provider 在 backend 注入，模块本身不依赖 integrations。
 const storage = createObjectStorage();
+const elasticsearchConfig = resolveElasticsearchConfig();
+const elasticsearchClient = createElasticsearchClient();
+const elasticsearchSearch =
+  elasticsearchConfig === undefined || elasticsearchClient === undefined
+    ? undefined
+    : new ElasticsearchPassageSearch({
+        client: elasticsearchClient,
+        index: elasticsearchConfig.index,
+      });
 // model-gateway registers before context, so the holder is filled by then.
 const modelGateway: { services?: ModelGatewayServices } = {};
 // storage registers before plugin, so the plugin runtime holder is filled by then.
@@ -175,6 +197,9 @@ function pluginRuntimeStoragePort(services: StorageModuleServices): PluginRuntim
 const retrieval: { service?: RetrievalService } = {};
 const contextServices: { context?: ContextService; excel?: ExcelQaService } = {};
 const accessServices: { documents?: DocumentService; chat?: ChatService } = {};
+const tenancyServices: { tenancy?: TenancyService; departments?: DepartmentService } = {};
+// Filled by createPassageModule; document rollback routes call it lazily.
+const passageServicesHolder: { services?: PassageServices } = {};
 // Filled by createChatModule; memory/query wiring (later tasks) reads it lazily.
 export const agentDirectoryHolder: { directory?: AgentDirectory } = {};
 // Filled by createMemoryModule; the chat turn hook reads it lazily (memory
@@ -197,12 +222,14 @@ const pipelineCatalog = createPluginCatalog([
   processingWorkflowManifest,
   parserRouterManifest,
   ...parserPluginManifests,
+  ...mediaTransformManifests,
   passageIndexManifest,
   ...chunkerStrategyManifests,
   passagePublishManifest,
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,
+  elasticsearchRetrieverManifest,
   semanticGraphManifest,
   ...chatManifests,
 ]);
@@ -287,6 +314,10 @@ export const modules: readonly ModuleDefinition[] = [
       github: createGithubOAuthProvider(),
     },
     spaceAccess: (db) => createSpaceAclService(db),
+    onServices: (services) => {
+      tenancyServices.tenancy = services.tenancy;
+      tenancyServices.departments = services.departments;
+    },
   }),
   createPermissionModule(),
   createAuditModule({
@@ -395,6 +426,15 @@ export const modules: readonly ModuleDefinition[] = [
       }
       return services.gateway;
     },
+    versionRestorer: () => ({
+      async restore(input) {
+        const services = passageServicesHolder.services;
+        if (services === undefined) {
+          throw new AppError("internal_error", 500, "passage_service_not_ready");
+        }
+        await services.service.rollbackVersion(input);
+      },
+    }),
     onService: (service) => {
       accessServices.documents = service;
     },
@@ -426,6 +466,19 @@ export const modules: readonly ModuleDefinition[] = [
     },
     evidence: (db) => createPassageEvidenceWriter(db),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    chunkAcl: (db) => createChunkAclResolver(db),
+    onServices: (services) => {
+      passageServicesHolder.services = services;
+    },
+    ...(elasticsearchConfig === undefined || elasticsearchClient === undefined
+      ? {}
+      : {
+          elasticsearch: {
+            client: elasticsearchClient,
+            index: elasticsearchConfig.index,
+            refresh: elasticsearchConfig.refresh,
+          },
+        }),
   }),
   createRetrievalModule({
     gateway: () => {
@@ -441,6 +494,8 @@ export const modules: readonly ModuleDefinition[] = [
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    ...(elasticsearchSearch === undefined ? {} : { esSearch: elasticsearchSearch }),
+    storage,
     onService: (service) => {
       retrieval.service = service;
     },
@@ -671,6 +726,17 @@ export const modules: readonly ModuleDefinition[] = [
         },
       },
     }),
+  }),
+  createApiFacadeModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    tenancy: () => tenancyServices.tenancy,
+    departments: () => tenancyServices.departments,
+    members: (db) => createMemberDirectory(db),
+    acl: (db) => createResourceAclService(db),
+    documents: () => accessServices.documents,
+    retrieval: () => retrieval.service,
+    chunks: (db) => createPassageList(db),
   }),
   createLegacyModule({
     services: () => ({

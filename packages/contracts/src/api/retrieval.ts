@@ -1,10 +1,18 @@
 import { z } from "zod";
 
+export const retrievalModeSchema = z.enum([
+  "semantic",
+  "exact",
+  "fast",
+  "adaptive",
+  "agentic",
+]);
+
 /** Public request: namespace public ids and the query. Org comes from the credential. */
 export const retrievalQuerySchema = z.object({
   namespace_ids: z.array(z.string().min(1)).min(1).max(50),
   query: z.string().trim().min(1).max(2000),
-  mode: z.enum(["fast", "adaptive", "agentic"]).optional(),
+  mode: retrievalModeSchema.optional(),
   top_k: z.number().int().min(1).max(100).optional(),
   include_evidence: z.boolean().optional(),
 });
@@ -16,7 +24,7 @@ export const internalRetrievalQuerySchema = z.object({
   subject_type: z.enum(["user", "api_key"]),
   subject_id: z.number().int().positive(),
   query: z.string().trim().min(1).max(2000),
-  mode: z.enum(["fast", "adaptive", "agentic"]).optional(),
+  mode: retrievalModeSchema.optional(),
   top_k: z.number().int().min(1).max(100).optional(),
   include_evidence: z.boolean().optional(),
 });
@@ -27,6 +35,7 @@ export type InternalRetrievalQueryRequest = z.infer<typeof internalRetrievalQuer
 export type RetrievalDegradationName =
   | "rerank_unavailable"
   | "vector_unavailable"
+  | "es_unavailable"
   | "timeout_partial"
   | "all_retrievers_failed"
   | "skipped_spaces"
@@ -46,6 +55,27 @@ export interface RetrievalEvidenceResponse {
   block_id: string;
 }
 
+export interface RetrievalTableBlockResponse {
+  header_rows: number;
+  cells: string[][];
+}
+
+export interface RetrievalFigureBlockResponse {
+  caption: string;
+  image_url: string | null;
+}
+
+/** Structured IR block attached to a search hit for table/figure rendering. */
+export interface RetrievalContentBlockResponse {
+  block_id: string;
+  type: string;
+  page: number | null;
+  bbox: [number, number, number, number] | null;
+  text?: string;
+  table?: RetrievalTableBlockResponse;
+  figure?: RetrievalFigureBlockResponse;
+}
+
 /** Public item: no internal auto-increment ids leave the boundary. */
 export interface RetrievalItemResponse {
   passage_public_id: string;
@@ -54,14 +84,16 @@ export interface RetrievalItemResponse {
   namespace_id: string;
   content: string;
   content_type: string;
+  heading_path: string[];
   page_start: number | null;
   page_end: number | null;
   scores: RetrievalScores;
   evidence: RetrievalEvidenceResponse[];
+  content_blocks?: RetrievalContentBlockResponse[] | undefined;
 }
 
 export interface RetrievalQueryResponse {
-  mode: "fast";
+  mode: "semantic" | "exact";
   degraded: RetrievalDegradationName[];
   took_ms: number;
   trace_id: string;
@@ -79,14 +111,16 @@ export interface InternalRetrievalItemResponse {
   namespace_id: number;
   content: string;
   content_type: string;
+  heading_path: string[];
   page_start: number | null;
   page_end: number | null;
   scores: RetrievalScores;
   evidence: RetrievalEvidenceResponse[];
+  content_blocks?: RetrievalContentBlockResponse[] | undefined;
 }
 
 export interface InternalRetrievalQueryResponse {
-  mode: "fast";
+  mode: "semantic" | "exact";
   degraded: RetrievalDegradationName[];
   took_ms: number;
   items: InternalRetrievalItemResponse[];

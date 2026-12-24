@@ -17,6 +17,7 @@ import {
   type ParserResolver,
 } from "../domain/parser-router.js";
 import type { ParsedSheet } from "../domain/excel.js";
+import { buildExcelIr } from "../infrastructure/excel-ir.js";
 import type {
   ExcelImportPort,
   ParseJob,
@@ -82,7 +83,13 @@ export class ParseService {
     mimeType: string;
     fileName: string;
     pipeline?: ParsePipelineMeta;
-  }): Promise<{ enqueued: boolean; parser?: ParserName; error?: string }> {
+    force?: boolean;
+  }): Promise<{
+    enqueued: boolean;
+    parser?: ParserName;
+    error?: string;
+    jobPublicId?: string;
+  }> {
     const namespaceId = input.namespaceId;
     if (namespaceId === undefined) {
       throw new AppError("invalid_argument", 400, "namespace_id_required");
@@ -115,7 +122,9 @@ export class ParseService {
       namespaceId,
       idempotencyKey:
         pipeline === undefined
-          ? `parse:${input.versionId}`
+          ? input.force === true
+            ? `parse:${input.versionId}:reparse:${Date.now()}`
+            : `parse:${input.versionId}`
           : `parse:${pipeline.runId}:${pipeline.stepNo}`,
       payload: {
         documentVersionId: input.versionId,
@@ -128,9 +137,33 @@ export class ParseService {
               stepNo: pipeline.stepNo,
             }),
       },
-      maxAttempts: 5,
+      maxAttempts: 3,
     });
-    return { enqueued: result.created, parser: route };
+    return { enqueued: result.created, parser: route, jobPublicId: result.job.publicId };
+  }
+
+  /** Resets an active version and enqueues a fresh parse job (new idempotency key). */
+  async reparse(input: {
+    versionId: number;
+  }): Promise<{
+    enqueued: boolean;
+    parser?: ParserName;
+    error?: string;
+    jobPublicId?: string;
+  }> {
+    const version = await this.deps.repository.findVersion(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND("version_not_found");
+    }
+    await this.deps.repository.resetForReparse(version.versionId);
+    return this.enqueue({
+      orgId: version.orgId,
+      namespaceId: version.namespaceId,
+      versionId: version.versionId,
+      mimeType: version.mimeType,
+      fileName: version.fileName,
+      force: true,
+    });
   }
 
   async claim(input: { workerId: string; limit: number }): Promise<ParseTask[]> {
@@ -151,6 +184,7 @@ export class ParseService {
         await this.deps.jobs.fail(job.id, "version_not_found", input.workerId);
         continue;
       }
+      await this.deps.repository.markParsing(version.versionId);
       tasks.push({
         taskId: job.publicId,
         versionId: version.versionId,
@@ -162,6 +196,30 @@ export class ParseService {
       });
     }
     return tasks;
+  }
+
+  /** Stores a parser-produced asset (e.g. a figure image) under the version. */
+  async storeAsset(input: {
+    versionId: number;
+    fileName: string;
+    mimeType: string;
+    body: Buffer;
+  }): Promise<{ uri: string }> {
+    const version = await this.deps.repository.findVersion(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND("version_not_found");
+    }
+    if (input.body.byteLength === 0) {
+      throw new AppError("invalid_argument", 400, "asset_body_required");
+    }
+    const name = safeAssetPath(input.fileName);
+    const key = `org/${version.orgId}/space/${version.namespaceId}/documents/${version.documentPublicId}/v${version.versionNo}/assets/${name}`;
+    const stored = await this.deps.storage.put({
+      key,
+      body: input.body,
+      contentType: input.mimeType === "" ? "application/octet-stream" : input.mimeType,
+    });
+    return { uri: stored.uri };
   }
 
   async source(
@@ -197,6 +255,12 @@ export class ParseService {
         versionId: version.versionId,
         irUri,
         parserVersion: `${documentIr.metadata.parser}@${documentIr.metadata.parser_version}`,
+        pageCount:
+          documentIr.metadata.page_count > 0
+            ? documentIr.metadata.page_count
+            : documentIr.blocks.length > 0
+              ? 1
+              : 0,
       });
       await this.outbox.append(trx, {
         event_id: createId(),
@@ -218,6 +282,7 @@ export class ParseService {
           parser: documentIr.metadata.parser,
           partial: documentIr.metadata.partial,
           block_count: documentIr.blocks.length,
+          ...(version.irUri === "" ? {} : { reparse: true }),
         },
       });
       await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
@@ -245,6 +310,12 @@ export class ParseService {
     if (importer === undefined) {
       throw new AppError("internal_error", 500, "excel_importer_missing");
     }
+    const documentIr = buildExcelIr({
+      documentVersionId: version.versionId,
+      fileName: version.fileName,
+      sheets,
+    });
+    const irUri = await this.writeIr(version, documentIr);
     await withTransaction(this.deps.db, async (trx) => {
       const imported = await importer.importSheets(
         trx,
@@ -256,7 +327,10 @@ export class ParseService {
         },
         sheets,
       );
-      await this.deps.repository.markExcelParsed(trx, version.versionId, "excel@1");
+      await this.deps.repository.markExcelParsed(trx, version.versionId, "excel@1.1.0", {
+        irUri,
+        pageCount: documentIr.metadata.page_count,
+      });
       await this.outbox.append(trx, {
         event_id: createId(),
         event_type: "document.parsed",
@@ -272,6 +346,12 @@ export class ParseService {
           document_id: String(version.documentId),
           version_id: String(version.versionId),
           kind: "excel",
+          ir_uri: irUri,
+          ir_version: documentIr.ir_version,
+          parser: documentIr.metadata.parser,
+          partial: documentIr.metadata.partial,
+          block_count: documentIr.blocks.length,
+          ...(version.irUri === "" ? {} : { reparse: true }),
           sheets: imported.map((sheet) => ({
             id: String(sheet.id),
             name: sheet.name,
@@ -281,6 +361,7 @@ export class ParseService {
       await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
         outputs: {
           kind: "excel",
+          ir_uri: irUri,
           sheets: imported.map((sheet) => ({ id: String(sheet.id), name: sheet.name })),
         },
       });
@@ -292,9 +373,13 @@ export class ParseService {
     const job = await this.taskOf(taskId, workerId);
     const version = await this.deps.repository.findVersion(job.payload.documentVersionId);
     const message = error.trim() === "" ? "parse failed" : error;
+    const terminal = job.attempts >= job.maxAttempts;
     if (version !== undefined && version.parseStatus !== "parsed") {
       await withTransaction(this.deps.db, async (trx) => {
         await this.deps.repository.markFailed(trx, version.versionId, message);
+        if (!terminal) {
+          return;
+        }
         await this.outbox.append(trx, {
           event_id: createId(),
           event_type: "document.parsed_failed",
@@ -318,7 +403,12 @@ export class ParseService {
         });
       });
     }
-    await this.deps.jobs.fail(job.id, message, workerId);
+    if (terminal) {
+      await this.deps.jobs.fail(job.id, message, workerId);
+      return;
+    }
+    const backoffMs = Math.min(60_000, 1_000 * 2 ** Math.max(0, job.attempts - 1));
+    await this.deps.jobs.retry(job.id, message, backoffMs, workerId);
   }
 
   private async appendPipelineStep(
@@ -409,4 +499,15 @@ function idOf(value: unknown): string | undefined {
     return String(value);
   }
   return undefined;
+}
+
+function safeAssetPath(fileName: string): string {
+  const parts = String(fileName || "")
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((part) => part !== "" && part !== "." && part !== "..")
+    .map((part) => part.replace(/[^A-Za-z0-9._-]/g, "_"))
+    .filter((part) => part !== "");
+  const joined = parts.join("/").slice(0, 240);
+  return joined === "" ? `asset-${Date.now()}` : joined;
 }

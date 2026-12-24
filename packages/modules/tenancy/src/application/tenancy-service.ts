@@ -1,8 +1,8 @@
-import { AppError } from "@corekg/framework";
+import { AppError, writeAuditLog } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { Namespace, Organization, Principal, User } from "../domain/tenancy.js";
 import { requireSysAdmin } from "./admin-policy.js";
-import type { TenancyRepository } from "./ports.js";
+import type { TenancyRepository, TenancyTrx } from "./ports.js";
 import type { SpaceAccessActor, SpaceAccessPort } from "./space-access.js";
 
 export interface Whoami {
@@ -166,7 +166,22 @@ export class TenancyService {
     await this.assertWritable(principal, existing.id);
     let namespace: Namespace | undefined;
     try {
-      namespace = await this.repo.updateNamespace(principal.orgId, publicId, patch);
+      namespace = await this.withNamespaceTransaction(
+        (repo) => repo.updateNamespace(principal.orgId, publicId, patch),
+        async (updated, trx) => {
+          if (updated === undefined) return;
+          await writeAuditLog(trx, {
+            orgId: principal.orgId,
+            namespaceId: updated.id,
+            actorId: principal.userId,
+            action: "namespace.updated",
+            resourceType: "namespace",
+            resourceId: updated.id,
+            before: { name: existing.name, description: existing.description },
+            after: { name: updated.name, description: updated.description },
+          });
+        },
+      );
     } catch (error) {
       throw mapUniqueViolation(error);
     }
@@ -179,17 +194,62 @@ export class TenancyService {
   async archiveNamespace(principal: Principal, publicId: string): Promise<void> {
     const existing = await this.getNamespace(principal, publicId);
     await this.assertWritable(principal, existing.id);
-    const archived = await this.repo.archiveNamespace(principal.orgId, publicId);
+    const archived = await this.withNamespaceTransaction(
+      (repo) => repo.archiveNamespace(principal.orgId, publicId),
+      async (result, trx) => {
+        if (!result) return;
+        await writeAuditLog(trx, {
+          orgId: principal.orgId,
+          namespaceId: existing.id,
+          actorId: principal.userId,
+          action: "namespace.archived",
+          resourceType: "namespace",
+          resourceId: existing.id,
+          before: { name: existing.name, status: "active" },
+          after: { name: existing.name, status: "archived" },
+        });
+      },
+    );
     if (!archived) {
       throw new AppError("not_found", 404, "namespace not found");
     }
   }
 
   async archiveNamespaceById(orgId: Id, namespaceId: Id): Promise<void> {
-    const archived = await this.repo.archiveNamespaceById(orgId, namespaceId);
+    const archived = await this.withNamespaceTransaction(
+      (repo) => repo.archiveNamespaceById(orgId, namespaceId),
+      async (result, trx) => {
+        if (!result) return;
+        await writeAuditLog(trx, {
+          orgId,
+          namespaceId,
+          actorId: null,
+          action: "namespace.archived",
+          resourceType: "namespace",
+          resourceId: namespaceId,
+          after: { status: "archived" },
+        });
+      },
+    );
     if (!archived) {
       throw new AppError("not_found", 404, "namespace not found");
     }
+  }
+
+  private async withNamespaceTransaction<T>(
+    run: (repo: TenancyRepository) => Promise<T>,
+    audit: (result: T, trx: TenancyTrx) => Promise<void>,
+  ): Promise<T> {
+    if (this.repo.runInTransaction === undefined) {
+      // Fakes without transaction support skip audit; runtime PostgreSQL always
+      // implements runInTransaction.
+      return run(this.repo);
+    }
+    return this.repo.runInTransaction(async (repo, trx) => {
+      const result = await run(repo);
+      await audit(result, trx);
+      return result;
+    });
   }
 
   private async insertNamespace(
@@ -199,12 +259,30 @@ export class TenancyService {
   ): Promise<Namespace> {
     let namespace: Namespace;
     try {
-      namespace = await this.repo.createNamespace({
-        orgId,
-        name: input.name,
-        ...(input.description === undefined ? {} : { description: input.description }),
-        ...(creatorUserId === undefined ? {} : { createdBy: creatorUserId }),
-      });
+      namespace = await this.withNamespaceTransaction(
+        (repo) =>
+          repo.createNamespace({
+            orgId,
+            name: input.name,
+            ...(input.description === undefined ? {} : { description: input.description }),
+            ...(creatorUserId === undefined ? {} : { createdBy: creatorUserId }),
+          }),
+        async (created, trx) => {
+          await writeAuditLog(trx, {
+            orgId,
+            namespaceId: created.id,
+            actorId: creatorUserId ?? null,
+            action: "namespace.created",
+            resourceType: "namespace",
+            resourceId: created.id,
+            after: {
+              public_id: created.publicId,
+              name: created.name,
+              description: created.description,
+            },
+          });
+        },
+      );
     } catch (error) {
       throw mapUniqueViolation(error);
     }

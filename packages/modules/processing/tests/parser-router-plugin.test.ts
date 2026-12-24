@@ -43,6 +43,7 @@ const versionOf = (mimeType: string, fileName: string): VersionContext => ({
   documentPublicId: "doc",
   versionNo: 1,
   storageUri: "file:///source",
+  irUri: "",
   mimeType,
   parseStatus: "uploaded",
   fileName,
@@ -289,6 +290,8 @@ describe("parser-router plugin", () => {
       publicId: "task1",
       workerId: "worker",
       status: "running",
+      attempts: 1,
+      maxAttempts: 3,
       payload: {
         documentVersionId: 42,
         parser: "excel",
@@ -305,7 +308,9 @@ describe("parser-router plugin", () => {
         },
         fail: async () => {},
       } as never,
-      storage: {} as never,
+      storage: {
+        put: async ({ key }: { key: string }) => ({ uri: `local://${key}` }),
+      } as never,
       repository: {
         findJob: async () => job,
         findVersion: async () => ({

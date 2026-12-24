@@ -116,6 +116,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       document: documentDto(result.document, await namespacePublicId(principal.orgId, namespaceId)),
       version: versionDto(result.version),
       parse_status: result.version.parseStatus,
+      ...(result.taskId === undefined ? {} : { task_id: result.taskId }),
     };
   });
 
@@ -189,6 +190,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       document: documentDto(result.document, await namespacePublicId(principal.orgId, document.namespaceId)),
       version: versionDto(result.version),
       parse_status: result.version.parseStatus,
+      ...(result.taskId === undefined ? {} : { task_id: result.taskId }),
     };
   });
 
@@ -241,6 +243,56 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
         url: await deps.service.previewUrl(principal.orgId, id, versionNo, expires),
         expires_in: expires,
       };
+    },
+  );
+
+  app.get(
+    "/v3/documents/:id/versions/:versionId/content",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const principal = principalOf(request);
+      const { id, versionId } = request.params as { id: string; versionId: string };
+      const document = await deps.service.getByPublicId(principal.orgId, id);
+      await authorize(request, "read", "document", document.id, document.namespaceId);
+      const versionNo = Number(versionId);
+      if (!Number.isInteger(versionNo) || versionNo <= 0) {
+        throw invalid("invalid_version");
+      }
+      const content = await deps.service.versionContent(principal.orgId, id, versionNo);
+      return reply
+        .type(content.mimeType)
+        .header("cache-control", "private, max-age=300")
+        .header("content-disposition", contentDisposition(content.filename))
+        .send(content.body);
+    },
+  );
+
+  app.get(
+    "/v3/documents/:id/versions/:versionId/blocks/:blockId/asset",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const principal = principalOf(request);
+      const { id, versionId, blockId } = request.params as {
+        id: string;
+        versionId: string;
+        blockId: string;
+      };
+      const document = await deps.service.getByPublicId(principal.orgId, id);
+      await authorize(request, "read", "document", document.id, document.namespaceId);
+      const versionNo = Number(versionId);
+      if (!Number.isInteger(versionNo) || versionNo <= 0) {
+        throw invalid("invalid_version");
+      }
+      const asset = await deps.service.versionBlockAsset({
+        orgId: principal.orgId,
+        publicId: id,
+        versionNo,
+        blockId,
+      });
+      return reply
+        .type(asset.mimeType)
+        .header("cache-control", "private, max-age=300")
+        .send(asset.body);
     },
   );
 
@@ -431,6 +483,18 @@ function objectOf(value: unknown): Record<string, unknown> {
     return {};
   }
   return value as Record<string, unknown>;
+}
+
+function contentDisposition(name: string): string {
+  const cleaned = (name || "document").replace(/[\r\n"\\]/g, "_").slice(0, 200);
+  const ascii = Array.from(cleaned, (char) =>
+    char.charCodeAt(0) >= 0x20 && char.charCodeAt(0) <= 0x7e ? char : "_",
+  ).join("");
+  const encoded = encodeURIComponent(cleaned).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 function stringField(value: unknown): string | undefined {

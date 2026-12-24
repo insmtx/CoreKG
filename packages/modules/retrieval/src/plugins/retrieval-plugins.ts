@@ -8,6 +8,18 @@ import {
 
 const strictConfig = z.strictObject({});
 
+/** Optional Elasticsearch keyword retriever; opt-in per namespace, PG stays fallback. */
+export const elasticsearchRetrieverManifest: PluginManifest = {
+  key: "retriever.es",
+  version: "1.0.0",
+  kinds: ["retriever"],
+  configSchema: strictConfig,
+  inputs: [],
+  outputs: [],
+  resourceTypes: ["chunk"],
+  defaultEnabled: false,
+};
+
 export const retrievalLexiconManifest: PluginManifest = {
   key: "retrieval.lexicon",
   version: "1.0.0",

@@ -38,7 +38,7 @@ const step: StepRequest = {
   kind: "index",
   plugin: "passage.index",
   pluginVersion: "1.0.0",
-  config: { chunkerVersion: "v1" },
+  config: { chunkerVersion: "v2" },
   inputs: { document_version_id: "42" },
 };
 
@@ -93,11 +93,14 @@ describe("passage.index plugin", () => {
       passageIndexManifest.configSchema.safeParse({ chunkerVersion: "window-v1" }).success,
     ).toBe(true);
     expect(passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v2" }).success).toBe(
+      true,
+    );
+    expect(passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v9" }).success).toBe(
       false,
     );
     expect(
       (passageIndexManifest.configSchema.parse({}) as { chunkerVersion: string }).chunkerVersion,
-    ).toBe("v1");
+    ).toBe("v2");
   });
 
   it("submits an index job carrying pipeline metadata", async () => {

@@ -7,6 +7,7 @@ import type { AuditLog, AuditLogQuery } from "../domain/audit-log.js";
 interface AuditRow {
   id: string;
   org_id: string;
+  dept_id: string | null;
   namespace_id: string | null;
   actor_id: string | null;
   action: string;
@@ -21,7 +22,7 @@ interface AuditRow {
 }
 
 const SELECT_COLUMNS = sql`
-  id, org_id, namespace_id, actor_id, action, resource_type, resource_id,
+  id, org_id, dept_id, namespace_id, actor_id, action, resource_type, resource_id,
   "before", "after", decision, trace_id, created_at,
   created_at::text as created_at_text
 `;
@@ -30,6 +31,7 @@ function logOf(row: AuditRow): AuditLog {
   return {
     id: Number(row.id),
     orgId: Number(row.org_id),
+    deptId: row.dept_id === null ? null : Number(row.dept_id),
     namespaceId: row.namespace_id === null ? null : Number(row.namespace_id),
     actorId: row.actor_id === null ? null : Number(row.actor_id),
     action: row.action,
@@ -55,6 +57,9 @@ export function buildAuditListWhere(query: AuditLogQuery): RawBuilder<unknown> {
   }
   if (query.actorId !== undefined) {
     conditions.push(sql`actor_id = ${query.actorId}`);
+  }
+  if (query.deptId !== undefined) {
+    conditions.push(sql`dept_id = ${query.deptId}`);
   }
   if (query.action !== undefined) {
     conditions.push(sql`action = ${query.action}`);

@@ -26,6 +26,35 @@ export function createPostgresReadFilter(): {
       const ref = sql.ref(ALIASES[alias]);
       const namespaceId = sql`${ref}.namespace_id`;
       const subject = subjectOf(caller);
+      const ownerUserId =
+        caller.apiKeyId === undefined
+          ? sql`${caller.userId}::bigint`
+          : sql`(select created_by from api_keys where id = ${caller.apiKeyId} and org_id = ${caller.orgId})`;
+      const departmentIds = sql`(
+        with recursive dept_tree as (
+          select d.id, d.parent_id
+          from employees emp
+          join employee_departments ed on ed.employee_id = emp.id
+          join departments d on d.id = ed.department_id
+          where emp.org_id = ${caller.orgId}
+            and emp.user_id = ${ownerUserId}
+            and emp.status = 'active'
+            and d.status = 'active'
+          union
+          select parent.id, parent.parent_id
+          from departments parent
+          join dept_tree child on parent.id = child.parent_id
+          where parent.status = 'active'
+        )
+        select id from dept_tree
+      )`;
+      const subjectMatches = (columnType: RawBuilder<unknown>, columnId: RawBuilder<unknown>) => sql`
+        (
+          (${columnType} = ${subject.type} and ${columnId} = ${subject.id})
+          or (${columnType} = 'department' and ${columnId} in ${departmentIds})
+          or (${columnType} = 'company' and ${columnId} = ${caller.orgId})
+        )
+      `;
       const acl = (effect: "allow" | "deny") => sql`
         exists (
           select 1 from resource_acl a
@@ -35,8 +64,7 @@ export function createPostgresReadFilter(): {
             and a.resource_id = ${ref}.id
             and a.action = 'read'
             and (a.expires_at is null or a.expires_at > now())
-            and a.subject_type = ${subject.type}
-            and a.subject_id = ${subject.id}
+            and ${subjectMatches(sql`a.subject_type`, sql`a.subject_id`)}
             and a.effect = ${effect}
         )
       `;
@@ -46,8 +74,7 @@ export function createPostgresReadFilter(): {
           join role_permissions rp on rp.role_id = rb.role_id
           where rb.org_id = ${ref}.org_id
             and rb.namespace_id in (0, ${namespaceId})
-            and rb.subject_type = ${subject.type}
-            and rb.subject_id = ${subject.id}
+            and ${subjectMatches(sql`rb.subject_type`, sql`rb.subject_id`)}
             and (rp.action = 'read' or rp.action = '*')
             and rp.resource_type in ('*', ${resourceType})
         )

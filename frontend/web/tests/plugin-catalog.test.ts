@@ -18,8 +18,8 @@ function valueAt(root: unknown, key: string): unknown {
 }
 
 describe('built-in plugin catalog', () => {
-  it('lists the 32 built-in plugins in three fixed groups', () => {
-    expect(PLUGIN_GROUPS.map((group) => group.keys.length)).toEqual([10, 13, 9])
+  it('lists the 42 built-in plugins in three fixed groups', () => {
+    expect(PLUGIN_GROUPS.map((group) => group.keys.length)).toEqual([10, 22, 10])
     expect(PLUGIN_GROUPS.map((group) => group.id)).toEqual([
       'source',
       'processing',
@@ -27,9 +27,9 @@ describe('built-in plugin catalog', () => {
     ])
     const grouped = PLUGIN_GROUPS.flatMap((group) => [...group.keys])
     const catalogKeys = PLUGIN_CATALOG.map((entry) => entry.key)
-    expect(catalogKeys).toHaveLength(32)
+    expect(catalogKeys).toHaveLength(42)
     expect(grouped).toEqual(catalogKeys)
-    expect(new Set(catalogKeys).size).toBe(32)
+    expect(new Set(catalogKeys).size).toBe(42)
   })
 
   it('has non-empty zh-CN and en-US names and descriptions for every plugin', () => {
@@ -46,9 +46,11 @@ describe('built-in plugin catalog', () => {
 
   it('builds namespace-scoped entry paths', () => {
     expect(pluginEntryPath('ns_1', 'tags')).toBe('/namespaces/ns_1/tags')
+    expect(pluginEntryPath('ns_1', 'docs')).toBe('/namespaces/ns_1/docs')
     expect(pluginEntryPath('ns_1', 'graph', '/detail?id=g1')).toBe(
       '/namespaces/ns_1/graph/detail?id=g1',
     )
     expect(pluginEntryPath('ns 1', 'database')).toBe('/namespaces/ns%201/database')
+    expect(getPluginCatalogEntry('source.file')?.entry).toBe('docs')
   })
 })

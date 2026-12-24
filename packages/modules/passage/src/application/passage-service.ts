@@ -10,14 +10,19 @@ import { documentIrSchema } from "@corekg/contracts";
 import { chunkPassages, resolveChunkerStrategy } from "./chunker-strategy.js";
 import {
   CHUNKER_VERSION,
+  DEFAULT_EMBED_BATCH_SIZE,
   EMBED_DIMENSIONS,
+  MAX_EMBED_BATCH_SIZE,
   type PassageDraft,
 } from "../domain/passage.js";
-import type {
-  BuildResult,
-  PassageServiceDeps,
-  PassageVersionContext,
-  StoredChunk,
+import {
+  DEFAULT_CHUNK_ACL,
+  type BuildResult,
+  type ChunkAcl,
+  type PassageServiceDeps,
+  type PassageVersionContext,
+  type StoredChunk,
+  type Trx,
 } from "./ports.js";
 
 const NOT_FOUND = (): AppError => new AppError("version_not_found", 404, "version_not_found");
@@ -37,10 +42,12 @@ const EMPTY: BuildResult = {
 export class PassageService {
   private readonly outbox: OutboxWriter;
   private readonly now: () => Date;
+  private readonly embedBatchSize: number;
 
   constructor(private readonly deps: PassageServiceDeps) {
     this.outbox = deps.outbox;
     this.now = deps.now ?? (() => new Date());
+    this.embedBatchSize = normalizeEmbedBatchSize(deps.embedBatchSize);
   }
 
   /**
@@ -52,6 +59,7 @@ export class PassageService {
     actorId?: number;
     publish?: boolean;
     chunkerVersion?: string;
+    allowInactive?: boolean;
   }): Promise<BuildResult> {
     const chunkerVersion = input.chunkerVersion ?? CHUNKER_VERSION;
     const strategy = resolveChunkerStrategy(chunkerVersion);
@@ -67,9 +75,8 @@ export class PassageService {
       strategy.manifest.key,
     );
     if (
-      version.contentKind !== "text" ||
       version.parseStatus !== "parsed" ||
-      version.versionStatus !== "active"
+      (version.versionStatus !== "active" && input.allowInactive !== true)
     ) {
       return EMPTY;
     }
@@ -81,6 +88,7 @@ export class PassageService {
     }
 
     let indexed = false;
+    const startedAt = this.now().getTime();
     try {
       const ir = await this.loadIr(version);
       if (ir.document_version_id !== version.versionId) {
@@ -95,6 +103,7 @@ export class PassageService {
       const useVectors =
         profile !== undefined && (await this.deps.repository.vectorsAvailable());
       const profileId = useVectors ? (profile?.id ?? null) : null;
+      const chunkAcl = await this.resolveChunkAcl(version);
       const saved = await withTransaction(this.deps.db, (trx) =>
         this.deps.repository.saveVersion(trx, {
           version,
@@ -102,6 +111,7 @@ export class PassageService {
           chunkerVersion,
           profileId,
           chunkStatus: useVectors ? "pending" : "lexical",
+          chunkAcl,
         }),
       );
 
@@ -113,9 +123,20 @@ export class PassageService {
         versionId: version.versionId,
         status: "indexed",
       });
+      await this.deps.documents.recordIndexStats?.({
+        versionId: version.versionId,
+        chunkCount: saved.chunks.length,
+        durationMs: this.now().getTime() - startedAt,
+      });
       await this.writeEvidence(version, saved.passageIds, passages);
       if (input.publish !== false) {
-        await this.publishBuilt(version, input.actorId ?? 0, profileId, passages.length);
+        await this.publishBuilt(
+          version,
+          input.actorId ?? 0,
+          profileId,
+          passages.length,
+          input.allowInactive === true,
+        );
       }
       indexed = true;
       return {
@@ -164,19 +185,44 @@ export class PassageService {
     await this.publishBuilt(version, input.actorId ?? 0, null, passageCount);
   }
 
+  /** Rebuilds a superseded version from its stored IR, then makes it current again. */
+  async rollbackVersion(input: { versionId: number; actorId?: number }): Promise<BuildResult> {
+    const version = await this.deps.repository.findVersionContext(input.versionId);
+    if (version === undefined) {
+      throw NOT_FOUND();
+    }
+    if (version.versionStatus === "invalid") {
+      throw new AppError("version_not_rollbackable", 409, "version_not_rollbackable");
+    }
+    if (version.contentKind !== "text") {
+      throw new AppError("version_not_rollbackable", 409, "version_not_rollbackable");
+    }
+    if (version.parseStatus !== "parsed") {
+      throw new AppError("version_not_indexed", 409, "version_not_indexed");
+    }
+    return this.buildVersion({
+      versionId: version.versionId,
+      actorId: input.actorId ?? 0,
+      publish: true,
+      allowInactive: true,
+    });
+  }
+
   private async publishBuilt(
     version: PassageVersionContext,
     actorId: number,
     embeddingProfileId: number | null,
     passageCount?: number,
+    allowSuperseded = false,
   ): Promise<void> {
-    const switched = await this.deps.documents.switchCurrentVersion({
+    await this.deps.documents.switchCurrentVersion({
       orgId: version.orgId,
       namespaceId: version.namespaceId,
       actorId,
       documentId: version.documentId,
       versionId: version.versionId,
       embeddingProfileId,
+      ...(allowSuperseded ? { allowSuperseded: true } : {}),
       audit: {
         action: "passage.publish",
         reason: "passage.publish",
@@ -187,16 +233,26 @@ export class PassageService {
           embedding_profile_id: embeddingProfileId,
         },
       },
+      // Invalidate the previous version in the same transaction as the switch:
+      // either the new version becomes current and old rows/vectors are gone,
+      // or the switch rolls back and the old version keeps serving.
+      onSwitched: async (trx, { previousVersionId }) => {
+        // Rebuilding the version that is already current must not invalidate
+        // the rows that were just written; old chunker_version rows were
+        // already invalidated inside saveVersion.
+        if (previousVersionId === null || previousVersionId === version.versionId) {
+          return;
+        }
+        await this.deps.repository.invalidateVersion(trx, previousVersionId);
+        await this.emitInTransaction(trx, version, "passage.invalidated", {
+          document_version_id: String(previousVersionId),
+        });
+      },
     });
-    if (switched.previousVersionId !== null) {
-      await this.invalidateVersion({ versionId: switched.previousVersionId });
-    }
-    if (version.contentKind === "text") {
-      await this.emit(version, "passage.created", {
-        document_version_id: String(version.versionId),
-        passage_count: passageCount ?? 0,
-      });
-    }
+    await this.emit(version, "passage.created", {
+      document_version_id: String(version.versionId),
+      passage_count: passageCount ?? 0,
+    });
   }
 
   /** Fills lexical/failed chunks for one profile; safe to run repeatedly. */
@@ -224,8 +280,8 @@ export class PassageService {
     });
     let embedded = 0;
     let failed = 0;
-    for (let offset = 0; offset < candidates.length; offset += 64) {
-      const batch = candidates.slice(offset, offset + 64);
+    for (let offset = 0; offset < candidates.length; offset += this.embedBatchSize) {
+      const batch = candidates.slice(offset, offset + this.embedBatchSize);
       const result = await this.deps.gateway.embed({
         orgId: input.orgId,
         profileId: input.profileId,
@@ -285,32 +341,58 @@ export class PassageService {
     if (chunks.length === 0) {
       return { embeddedCount: 0, failedCount: 0 };
     }
-    const result = await this.deps.gateway.embed({
-      orgId: version.orgId,
-      profileId,
-      texts: chunks.map((chunk) => chunk.content),
-    });
     const vectors: Array<{ chunkId: number; profileId: number; embedding: number[] }> = [];
     const embeddedIds: number[] = [];
     const failedIds: number[] = [];
-    result.vectors.forEach((vector, index) => {
-      const chunk = chunks[index];
-      if (chunk === undefined) {
-        return;
-      }
-      if (vector === null || vector.length !== EMBED_DIMENSIONS) {
-        failedIds.push(chunk.chunkId);
-        return;
-      }
-      vectors.push({ chunkId: chunk.chunkId, profileId, embedding: vector });
-      embeddedIds.push(chunk.chunkId);
-    });
+    for (let offset = 0; offset < chunks.length; offset += this.embedBatchSize) {
+      const batch = chunks.slice(offset, offset + this.embedBatchSize);
+      const result = await this.deps.gateway.embed({
+        orgId: version.orgId,
+        profileId,
+        texts: batch.map((chunk) => chunk.content),
+      });
+      result.vectors.forEach((vector, index) => {
+        const chunk = batch[index];
+        if (chunk === undefined) {
+          return;
+        }
+        if (vector === null || vector.length !== EMBED_DIMENSIONS) {
+          failedIds.push(chunk.chunkId);
+          return;
+        }
+        vectors.push({ chunkId: chunk.chunkId, profileId, embedding: vector });
+        embeddedIds.push(chunk.chunkId);
+      });
+    }
     await this.deps.repository.upsertVectors(vectors);
     await withTransaction(this.deps.db, async (trx) => {
       await this.deps.repository.setChunkStatuses(trx, embeddedIds, "embedded");
       await this.deps.repository.setChunkStatuses(trx, failedIds, "failed");
     });
     return { embeddedCount: embeddedIds.length, failedCount: failedIds.length };
+  }
+
+  private async resolveChunkAcl(version: PassageVersionContext): Promise<ChunkAcl> {
+    if (this.deps.chunkAcl === undefined) {
+      return { ...DEFAULT_CHUNK_ACL, aclRead: [], aclDeptRead: [] };
+    }
+    try {
+      return await this.deps.chunkAcl.resolve({
+        orgId: version.orgId,
+        namespaceId: version.namespaceId,
+        documentId: version.documentId,
+      });
+    } catch {
+      // Fail closed when ACL resolution fails: mark truncated so retrieval
+      // falls back to per-document checks instead of widening access.
+      return {
+        visibility: "space",
+        aclRead: [],
+        aclDeptRead: [],
+        aclOrg: false,
+        aclTruncated: true,
+      };
+    }
   }
 
   private async loadIr(version: PassageVersionContext) {
@@ -356,23 +438,47 @@ export class PassageService {
     payload: Record<string, unknown>,
   ): Promise<void> {
     await withTransaction(this.deps.db, (trx) =>
-      this.outbox.append(trx, {
-        event_id: createId(),
-        event_type: eventType,
-        event_version: 1,
-        aggregate_type: "document",
-        aggregate_id: String(version.documentId),
-        aggregate_version: version.versionNo,
-        org_id: String(version.orgId),
-        namespace_id: String(version.namespaceId),
-        occurred_at: this.now().toISOString(),
-        trace_id: getRequestContext()?.traceId ?? createId(),
-        payload,
-      }),
+      this.emitInTransaction(trx, version, eventType, payload),
     );
+  }
+
+  private async emitInTransaction(
+    trx: Trx,
+    version: PassageVersionContext,
+    eventType: "passage.created" | "passage.invalidated",
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    await this.outbox.append(trx, {
+      event_id: createId(),
+      event_type: eventType,
+      event_version: 1,
+      aggregate_type: "document",
+      aggregate_id: String(version.documentId),
+      aggregate_version: version.versionNo,
+      org_id: String(version.orgId),
+      namespace_id: String(version.namespaceId),
+      occurred_at: this.now().toISOString(),
+      trace_id: getRequestContext()?.traceId ?? createId(),
+      payload,
+    });
   }
 }
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+export function normalizeEmbedBatchSize(value: number | undefined): number {
+  if (value === undefined || !Number.isInteger(value) || value < 1) {
+    return DEFAULT_EMBED_BATCH_SIZE;
+  }
+  return Math.min(value, MAX_EMBED_BATCH_SIZE);
+}
+
+export function embedBatchSizeFromEnv(env: NodeJS.ProcessEnv | undefined): number {
+  const raw = env?.EMBEDDING_BATCH_SIZE;
+  if (raw === undefined || raw.trim() === "") {
+    return DEFAULT_EMBED_BATCH_SIZE;
+  }
+  return normalizeEmbedBatchSize(Number(raw));
 }

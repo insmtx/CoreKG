@@ -6,7 +6,7 @@ import {
 
 export type { RetrievalQueryRequest, RetrievalQueryResponse };
 
-export type RetrievalMode = "fast" | "adaptive" | "agentic";
+export type RetrievalMode = "semantic" | "exact" | "fast" | "adaptive" | "agentic";
 
 export interface EvaluationRetrievalRequest {
   query: string;

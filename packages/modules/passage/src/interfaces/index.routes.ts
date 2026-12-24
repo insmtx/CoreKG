@@ -3,12 +3,14 @@ import { AppError, type AppServer } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { PassageIndexEnqueuer } from "../application/index-enqueuer.js";
 import type { PassageService } from "../application/passage-service.js";
+import type { ElasticsearchIndexService } from "../application/elasticsearch-index-service.js";
 import { resolveChunkerStrategy } from "../application/chunker-strategy.js";
 
 export interface IndexRouteDeps {
   service: PassageService;
   enqueuer: PassageIndexEnqueuer;
   token: string;
+  elasticsearch?: ElasticsearchIndexService;
 }
 
 /** Internal operations routes: manual reindex/backfill and reembed enqueue. */
@@ -59,6 +61,38 @@ export function registerIndexRoutes(app: AppServer, deps: IndexRouteDeps): void 
     const profileId = positiveInteger(body, "profile_id");
     return deps.enqueuer.submitReembed({ orgId, profileId });
   });
+
+  app.post("/internal/v3/search/reconcile", { preHandler: internal }, async (request) => {
+    if (deps.elasticsearch === undefined) {
+      throw new AppError("not_implemented", 501, "elasticsearch_not_configured");
+    }
+    const body = objectOf(request.body);
+    const raw = body.namespace_id;
+    const namespaceId = raw === undefined ? undefined : Number(raw);
+    if (
+      namespaceId !== undefined &&
+      (!Number.isInteger(namespaceId) || namespaceId <= 0)
+    ) {
+      throw new AppError("invalid_argument", 400, "namespace_id_invalid");
+    }
+    return deps.elasticsearch.reconcile(
+      namespaceId === undefined ? {} : { namespaceId },
+    );
+  });
+
+  app.get(
+    "/internal/v3/search/reconcile/status",
+    { preHandler: internal },
+    async () => {
+      if (deps.elasticsearch === undefined) {
+        throw new AppError("not_implemented", 501, "elasticsearch_not_configured");
+      }
+      return {
+        configured: true,
+        last: deps.elasticsearch.lastReconcileStatus() ?? null,
+      };
+    },
+  );
 }
 
 function objectOf(value: unknown): Record<string, unknown> {

@@ -41,6 +41,26 @@ describe("xlsx parser", () => {
     });
   });
 
+  it("skips merged title and metadata rows when finding the header", async () => {
+    const bytes = await xlsxOf((workbook) => {
+      const sheet = workbook.addWorksheet("清单");
+      sheet.addRow(["表1：钻机配套清单", "表1：钻机配套清单", "表1：钻机配套清单"]);
+      sheet.addRow(["序号", "设备", "数量"]);
+      sheet.addRow(["1", "井架", "1"]);
+    });
+    const [sheet] = await parseWorkbook({ bytes, mimeType: XLSX_MIME, fileName: "list.xlsx" });
+    expect(sheet).toMatchObject({
+      name: "清单",
+      headerRow: 2,
+      columns: [
+        { sourceName: "序号", name: "c1" },
+        { sourceName: "设备", name: "c2" },
+        { sourceName: "数量", name: "c3" },
+      ],
+      rows: [["1", "井架", "1"]],
+    });
+  });
+
   it("keeps placeholders and joins rich text", async () => {
     const bytes = await xlsxOf((workbook) => {
       const sheet = workbook.addWorksheet("Mixed");
@@ -53,6 +73,23 @@ describe("xlsx parser", () => {
     });
     const [sheet] = await parseWorkbook({ bytes, mimeType: XLSX_MIME, fileName: "x.xlsx" });
     expect(sheet!.rows).toEqual([["bold text", null, "link"]]);
+  });
+
+  it("ignores formatting-only far cells and reads sparse rows/columns", async () => {
+    const bytes = await xlsxOf((workbook) => {
+      const sheet = workbook.addWorksheet("Sparse");
+      sheet.getCell(1, 1).value = "name";
+      sheet.getCell(1, 2).value = "value";
+      sheet.getCell(2, 1).value = "alpha";
+      sheet.getCell(2, 2).value = 1;
+      // Formatting far outside the populated range must not widen the matrix.
+      const formatted = sheet.getCell(3000, 500);
+      formatted.value = "";
+      formatted.font = { bold: true };
+    });
+    const [sheet] = await parseWorkbook({ bytes, mimeType: XLSX_MIME, fileName: "sparse.xlsx" });
+    expect(sheet!.columns).toHaveLength(2);
+    expect(sheet!.rows).toEqual([["alpha", "1"]]);
   });
 
   it("rejects more than 50 sheets and more than one million cells", async () => {

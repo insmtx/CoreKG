@@ -3,6 +3,7 @@ import { estimateTokens } from "../domain/estimate.js";
 import {
   CHUNKER_VERSION,
   HEADING_CHUNKER_VERSION,
+  LEGACY_CHUNKER_VERSION,
   MAX_CHUNK_TOKENS,
   WINDOW_CHUNKER_VERSION,
   WINDOW_CHUNK_TOKENS,
@@ -29,9 +30,19 @@ const TEXT_TYPES = new Set([
   "unknown",
 ]);
 
-/** Default deterministic chunker: one passage per heading section. */
+/**
+ * Default deterministic chunker (v2): one passage per heading section,
+ * tables/figures/formulas isolated, and paragraphs split at sentence boundaries.
+ */
 export function buildPassages(ir: DocumentIr): PassageDraft[] {
-  return buildSectionPassages(ir, CHUNKER_VERSION, chunksOf);
+  return buildSectionPassages(ir, CHUNKER_VERSION, chunksOfV2, { splitLists: true });
+}
+
+/** Legacy v1 chunker kept for reprocessing documents indexed before v2. */
+export function buildLegacyPassages(ir: DocumentIr): PassageDraft[] {
+  return buildSectionPassages(ir, LEGACY_CHUNKER_VERSION, (blocks) =>
+    chunksOf(blocks, { formulaStandalone: false }),
+  );
 }
 
 /** Groups nested subsections under their top-level heading into one passage. */
@@ -39,7 +50,7 @@ export function buildHeadingPassages(ir: DocumentIr): PassageDraft[] {
   return buildSectionPassages(
     { ...ir, blocks: groupedBlocksOf(ir.blocks) },
     HEADING_CHUNKER_VERSION,
-    chunksOf,
+    (blocks) => chunksOf(blocks, { formulaStandalone: false }),
   );
 }
 
@@ -52,6 +63,7 @@ function buildSectionPassages(
   ir: DocumentIr,
   chunkerVersion: ChunkerVersionId,
   chunksFor: (blocks: RenderableBlock[]) => ChunkDraft[],
+  options: { splitLists?: boolean } = {},
 ): PassageDraft[] {
   const passages: PassageDraft[] = [];
   for (const section of sectionsOf(ir.blocks)) {
@@ -61,30 +73,61 @@ function buildSectionPassages(
     if (rendered.length === 0) {
       continue;
     }
-    const chunks = chunksFor(rendered);
-    if (chunks.length === 0) {
-      continue;
+    const groups =
+      options.splitLists === true && rendered.some((block) => block.type === "list")
+        ? splitListGroups(rendered)
+        : [rendered];
+    for (const group of groups) {
+      const chunks = chunksFor(group);
+      if (chunks.length === 0) {
+        continue;
+      }
+      const headingLine = section.headingPath.join(" / ");
+      const body = group.map((block) => block.text).join("\n");
+      const content = headingLine === "" ? body : `${headingLine}\n${body}`;
+      const pages = group.map((block) => block.page);
+      const first = group[0]!;
+      passages.push({
+        sectionNo: passages.length + 1,
+        headingPath: section.headingPath,
+        content,
+        contentType: contentTypeOf(group),
+        tokenCount: estimateTokens(content),
+        pageStart: Math.min(...pages),
+        pageEnd: Math.max(...pages),
+        blockRefs: unique(group.map((block) => block.id)),
+        firstBbox: first.bbox,
+        chunkerVersion,
+        chunks,
+      });
     }
-    const headingLine = section.headingPath.join(" / ");
-    const body = rendered.map((block) => block.text).join("\n");
-    const content = headingLine === "" ? body : `${headingLine}\n${body}`;
-    const pages = rendered.map((block) => block.page);
-    const first = rendered[0]!;
-    passages.push({
-      sectionNo: passages.length + 1,
-      headingPath: section.headingPath,
-      content,
-      contentType: contentTypeOf(rendered),
-      tokenCount: estimateTokens(content),
-      pageStart: Math.min(...pages),
-      pageEnd: Math.max(...pages),
-      blockRefs: unique(rendered.map((block) => block.id)),
-      firstBbox: first.bbox,
-      chunkerVersion,
-      chunks,
-    });
   }
   return passages;
+}
+
+/**
+ * Fine-grained v2 passages: each numbered list item becomes its own passage
+ * (repeating the heading path) while consecutive non-list blocks stay grouped.
+ */
+function splitListGroups(blocks: RenderableBlock[]): RenderableBlock[][] {
+  const groups: RenderableBlock[][] = [];
+  let current: RenderableBlock[] = [];
+  const flush = (): void => {
+    if (current.length > 0) {
+      groups.push(current);
+      current = [];
+    }
+  };
+  for (const block of blocks) {
+    if (block.type === "list") {
+      flush();
+      groups.push([block]);
+    } else {
+      current.push(block);
+    }
+  }
+  flush();
+  return groups;
 }
 
 /** Rewrites nested headings as inline heading blocks so only top-level headings start sections. */
@@ -178,7 +221,10 @@ function tableRowsFromIr(block: IrBlock): string[] {
   return table.cells.map((row) => row.map((cell) => cell.trim()).join(" | "));
 }
 
-function chunksOf(blocks: RenderableBlock[]): ChunkDraft[] {
+function chunksOf(
+  blocks: RenderableBlock[],
+  options: { formulaStandalone?: boolean } = {},
+): ChunkDraft[] {
   const chunks: ChunkDraft[] = [];
   let buffer: RenderableBlock[] = [];
   let bufferTokens = 0;
@@ -215,7 +261,10 @@ function chunksOf(blocks: RenderableBlock[]): ChunkDraft[] {
       }
       continue;
     }
-    if (block.type === "figure") {
+    if (
+      block.type === "figure" ||
+      (options.formulaStandalone === true && block.type === "formula")
+    ) {
       flush();
       push(block.text, [block.id]);
       continue;
@@ -236,6 +285,125 @@ function chunksOf(blocks: RenderableBlock[]): ChunkDraft[] {
   }
   flush();
   return chunks;
+}
+
+/**
+ * V2 chunking: tables/figure/formula are isolated like v1, while text blocks
+ * are packed at sentence boundaries so a chunk never cuts a sentence unless a
+ * single sentence exceeds the token budget.
+ */
+function chunksOfV2(blocks: RenderableBlock[]): ChunkDraft[] {
+  const chunks: ChunkDraft[] = [];
+  const push = (content: string, blockRefs: string[]): void => {
+    const trimmed = content.trim();
+    if (trimmed === "") {
+      return;
+    }
+    chunks.push({
+      sequence: chunks.length,
+      content: trimmed,
+      tokenCount: estimateTokens(trimmed),
+      blockRefs: unique(blockRefs),
+    });
+  };
+
+  let buffer = "";
+  let bufferRefs: string[] = [];
+  let lastUnit = "";
+  const flush = (): void => {
+    if (buffer === "") {
+      return;
+    }
+    push(buffer, bufferRefs);
+    buffer = "";
+    bufferRefs = [];
+    lastUnit = "";
+  };
+  const appendUnit = (unit: string, blockId: string): void => {
+    const separator = buffer === "" ? "" : sentenceSeparator(lastUnit, unit);
+    const next = `${buffer}${separator}${unit}`;
+    buffer = next;
+    bufferRefs.push(blockId);
+    lastUnit = unit;
+  };
+
+  for (const block of blocks) {
+    if (block.type === "table") {
+      flush();
+      for (const part of splitTable(block)) {
+        push(part, [block.id]);
+      }
+      continue;
+    }
+    if (block.type === "figure" || block.type === "formula") {
+      flush();
+      push(block.text, [block.id]);
+      continue;
+    }
+    for (const unit of splitSentences(block.text)) {
+      const unitTokens = estimateTokens(unit);
+      if (unitTokens > MAX_CHUNK_TOKENS) {
+        flush();
+        for (const piece of hardSplit(unit)) {
+          push(piece, [block.id]);
+        }
+        continue;
+      }
+      const separator = buffer === "" ? "" : sentenceSeparator(lastUnit, unit);
+      if (
+        buffer !== "" &&
+        estimateTokens(`${buffer}${separator}${unit}`) > MAX_CHUNK_TOKENS
+      ) {
+        flush();
+      }
+      appendUnit(unit, block.id);
+    }
+  }
+  flush();
+  return chunks;
+}
+
+/** Splits text into sentence units while keeping punctuation with its sentence. */
+function splitSentences(text: string): string[] {
+  const units: string[] = [];
+  let start = 0;
+  const sentenceEnd = new Set(["。", "！", "？", "!", "?", "；", ";"]);
+  const closing = new Set(["”", "’", '"', "'", "）", ")", "】", "]"]);
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]!;
+    if (sentenceEnd.has(char)) {
+      let end = index + 1;
+      while (end < text.length && closing.has(text[end]!)) {
+        end += 1;
+      }
+      const unit = text.slice(start, end).trim();
+      if (unit !== "") {
+        units.push(unit);
+      }
+      start = end;
+      index = end - 1;
+      continue;
+    }
+    if (char === "\n" || char === "\r") {
+      const unit = text.slice(start, index).trim();
+      if (unit !== "") {
+        units.push(unit);
+      }
+      start = index + 1;
+    }
+  }
+  const tail = text.slice(start).trim();
+  if (tail !== "") {
+    units.push(tail);
+  }
+  return units;
+}
+
+function sentenceSeparator(previous: string, next: string): string {
+  if (previous === "") {
+    return "";
+  }
+  return /[A-Za-z0-9]$/u.test(previous) && /^[A-Za-z0-9]/u.test(next) ? " " : "";
 }
 
 function windowChunksOf(blocks: RenderableBlock[]): ChunkDraft[] {

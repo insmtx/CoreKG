@@ -102,3 +102,21 @@ def test_non_2xx_raises_http_error(monkeypatch):
 
     with pytest.raises(requests.HTTPError):
         make_client().claim()
+
+
+def test_upload_asset_posts_raw_body_with_headers(monkeypatch):
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append((url, kwargs))
+        return FakeResponse({"uri": "file:///storage/asset.jpg"})
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    uri = make_client().upload_asset(12, "figures/b2-fig 1.jpg", b"jpeg-bytes", "image/jpeg")
+    assert uri == "file:///storage/asset.jpg"
+    assert calls[0][0].endswith("/internal/v3/pipeline/versions/12/assets")
+    assert calls[0][1]["headers"]["x-internal-token"] == "secret"
+    assert calls[0][1]["headers"]["x-asset-name"] == "figures%2Fb2-fig%201.jpg"
+    assert calls[0][1]["headers"]["x-asset-mime"] == "image/jpeg"
+    assert calls[0][1]["headers"]["content-type"] == "application/octet-stream"
+    assert calls[0][1]["data"] == b"jpeg-bytes"

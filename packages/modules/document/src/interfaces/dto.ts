@@ -31,6 +31,14 @@ export const versionDto = (version: DocumentVersion): DocumentVersionResponse =>
   index_status: version.indexStatus,
   status: version.status,
   parse_error: version.parseError,
+  ...(version.pageCount === undefined ? {} : { page_count: version.pageCount }),
+  ...(version.chunkCount === undefined ? {} : { chunk_count: version.chunkCount }),
+  ...(version.parseDurationMs === undefined
+    ? {}
+    : { parse_duration_ms: version.parseDurationMs }),
+  ...(version.indexDurationMs === undefined
+    ? {}
+    : { index_duration_ms: version.indexDurationMs }),
   created_at: version.createdAt.toISOString(),
 });
 

@@ -47,6 +47,19 @@ const disabledGate: NamespacePluginGate = {
   },
 };
 
+const gateOnlyDisabled = (...keys: string[]): NamespacePluginGate => {
+  const disabled = new Set(keys);
+  return {
+    isEnabled: async (_ns, key) => !disabled.has(key),
+    isAnyEnabled: async (_ns, candidateKeys) => candidateKeys.some((key) => !disabled.has(key)),
+    requireEnabled: async (_ns, key) => {
+      if (disabled.has(key)) {
+        throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
+      }
+    },
+  };
+};
+
 describe("document capability manifests", () => {
   it("matches the declared keys and resource types", () => {
     expect(documentTagsManifest.key).toBe("document.tags");
@@ -134,8 +147,8 @@ describe("DocumentService content gating", () => {
 
   const excelMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-  it("rejects an excel upload with plugin_disabled:document.excel before writing", async () => {
-    const { service, spy } = makeService(disabledGate);
+  it("rejects an excel upload with plugin_disabled:document.excel when only excel is disabled", async () => {
+    const { service, spy } = makeService(gateOnlyDisabled("document.excel"));
     await expect(
       service.create({
         orgId: 1,
@@ -148,6 +161,24 @@ describe("DocumentService content gating", () => {
         body: Buffer.from("x"),
       }),
     ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:document.excel" });
+    expect(spy.createDocument).toBe(0);
+    expect(spy.put).toBe(0);
+  });
+
+  it("rejects an excel upload with source.file disabled before checking document.excel", async () => {
+    const { service, spy } = makeService(gateOnlyDisabled("source.file"));
+    await expect(
+      service.create({
+        orgId: 1,
+        namespaceId: 100,
+        actorId: 1,
+        title: "sheet.xlsx",
+        parentId: null,
+        fileName: "sheet.xlsx",
+        mimeType: excelMime,
+        body: Buffer.from("x"),
+      }),
+    ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:source.file" });
     expect(spy.createDocument).toBe(0);
     expect(spy.put).toBe(0);
   });
@@ -170,16 +201,27 @@ describe("DocumentService content gating", () => {
   });
 
   it("gates addVersion the same way", async () => {
-    const { service, spy } = makeService(disabledGate);
+    const excelOnly = makeService(gateOnlyDisabled("document.excel"));
     await expect(
-      service.addVersion(1, 100, "doc_1", {
+      excelOnly.service.addVersion(1, 100, "doc_1", {
         actorId: 1,
         fileName: "sheet.xlsx",
         mimeType: excelMime,
         body: Buffer.from("x"),
       }),
     ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:document.excel" });
-    expect(spy.createDocument).toBe(0);
+    expect(excelOnly.spy.createDocument).toBe(0);
+
+    const sourceOff = makeService(gateOnlyDisabled("source.file"));
+    await expect(
+      sourceOff.service.addVersion(1, 100, "doc_1", {
+        actorId: 1,
+        fileName: "sheet.xlsx",
+        mimeType: excelMime,
+        body: Buffer.from("x"),
+      }),
+    ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:source.file" });
+    expect(sourceOff.spy.createDocument).toBe(0);
   });
 });
 
@@ -189,7 +231,7 @@ describe("createDocumentIngest content gating", () => {
   } as unknown as Db;
   const excelMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-  const makeIngest = () => {
+  const makeIngest = (gate: NamespacePluginGate = disabledGate) => {
     let put = 0;
     const ingest = createDocumentIngest({
       db: fakeDb,
@@ -200,13 +242,13 @@ describe("createDocumentIngest content gating", () => {
         },
       } as never,
       parseQueue: { async enqueue() {} },
-      gate: disabledGate,
+      gate,
     });
     return { ingest, putCalls: () => put };
   };
 
   it("rejects an excel sync ingest with plugin_disabled:document.excel before writing", async () => {
-    const { ingest, putCalls } = makeIngest();
+    const { ingest, putCalls } = makeIngest(gateOnlyDisabled("document.excel"));
     await expect(
       ingest.create({
         orgId: 1,
@@ -219,6 +261,23 @@ describe("createDocumentIngest content gating", () => {
         actorId: 1,
       }),
     ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:document.excel" });
+    expect(putCalls()).toBe(0);
+  });
+
+  it("rejects an excel sync ingest with plugin_disabled:source.file when source.file is disabled", async () => {
+    const { ingest, putCalls } = makeIngest(gateOnlyDisabled("source.file"));
+    await expect(
+      ingest.create({
+        orgId: 1,
+        namespaceId: 100,
+        sourceId: 5,
+        title: "sheet.xlsx",
+        fileName: "sheet.xlsx",
+        mimeType: excelMime,
+        body: Buffer.from("x"),
+        actorId: 1,
+      }),
+    ).rejects.toMatchObject({ status: 409, message: "plugin_disabled:source.file" });
     expect(putCalls()).toBe(0);
   });
 

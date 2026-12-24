@@ -68,7 +68,15 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
         ${input.evidenceType}, ${input.content}, ${input.contentHash},
         ${JSON.stringify(input.provenance ?? {})}::jsonb, ${input.confidence ?? null}
       )
-      on conflict do nothing
+      on conflict (namespace_id, document_version_id, block_id, evidence_type)
+        where document_version_id is not null and block_id <> ''
+      do update set
+        passage_id = excluded.passage_id,
+        page = excluded.page,
+        bbox = excluded.bbox,
+        content = excluded.content,
+        content_hash = excluded.content_hash,
+        status = 'active'
       returning *
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : evidenceOf(result.rows[0]);

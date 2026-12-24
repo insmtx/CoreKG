@@ -122,6 +122,31 @@ test("duplicate upload keeps one version; explicit update adds one", async () =>
   assert.ok(second.version.version_no > before.items[0].version_no);
   const afterUpdate = await ctx.client.get(`/v3/documents/${first.document.id}/versions`);
   assert.equal(afterUpdate.items.length, before.items.length + 1);
+  await waitForVersion(ctx.client, first.document.id);
+
+  const oldHits = await ctx.client.post("/v3/retrieval/query", {
+    namespace_ids: [namespace.id],
+    query: "version-one-marker",
+    top_k: 5,
+  });
+  assert.equal(
+    oldHits.items.some((item) => item.content.includes("version-one-marker")),
+    false,
+    "old version content must not be retrievable",
+  );
+  const newHits = await ctx.client.post("/v3/retrieval/query", {
+    namespace_ids: [namespace.id],
+    query: "version-two-marker",
+    top_k: 5,
+  });
+  assert.ok(
+    newHits.items.some(
+      (item) =>
+        item.content.includes("version-two-marker") &&
+        item.document_version_public_id === second.version.id,
+    ),
+    "new version should be retrievable",
+  );
 });
 
 test("soft delete hides the document from retrieval and purge requires force", async () => {

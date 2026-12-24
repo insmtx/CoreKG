@@ -1,9 +1,12 @@
 export {
   CHUNKER_VERSION,
   CHUNKER_VERSION_IDS,
+  DEFAULT_EMBED_BATCH_SIZE,
   EMBED_DIMENSIONS,
   HEADING_CHUNKER_VERSION,
+  LEGACY_CHUNKER_VERSION,
   MAX_CHUNK_TOKENS,
+  MAX_EMBED_BATCH_SIZE,
   WINDOW_CHUNKER_VERSION,
   WINDOW_CHUNK_TOKENS,
   WINDOW_OVERLAP_TOKENS,
@@ -18,6 +21,7 @@ export type {
 export { estimateTokens } from "./domain/estimate.js";
 export {
   buildHeadingPassages,
+  buildLegacyPassages,
   buildPassages,
   buildWindowPassages,
 } from "./application/chunker.js";
@@ -44,11 +48,15 @@ export type { PassageModuleDeps, PassageServices } from "./module.js";
 export { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
 export { createPassageList } from "./infrastructure/postgres-passage-list.js";
 export type {
+  ChunkListItem,
+  ChunkListInput,
+  ChunkListPage,
   PassageListItem,
   PassageListPage,
   PassageListPort,
 } from "./application/list-port.js";
 export { PostgresPassageSearch } from "./infrastructure/postgres-passage-search.js";
+export type { PostgresPassageSearchOptions } from "./infrastructure/postgres-passage-search.js";
 export type {
   PassageHit,
   PassageSearchFilter,
@@ -81,3 +89,25 @@ export {
   passagePublishManifest,
 } from "./plugins/publish-plugin.js";
 export type { PassagePublishHandlerDeps } from "./plugins/publish-plugin.js";
+export { ElasticsearchPassageSearch } from "./application/elasticsearch-passage-search.js";
+export { ElasticsearchIndexService } from "./application/elasticsearch-index-service.js";
+export type {
+  EsReconcileResult,
+  EsReconcileStatus,
+  EsSyncResult,
+} from "./application/elasticsearch-index-service.js";
+export type {
+  ElasticsearchChunkClient,
+  ElasticsearchIndexOptions,
+  ElasticsearchKeywordPort,
+  EsSearchHit,
+  EsSearchResponse,
+} from "./application/elasticsearch-ports.js";
+export {
+  SEARCH_PROJECTION_JOB_TYPE,
+  SEARCH_PROJECTION_QUEUE,
+  SEARCH_RECONCILE_JOB_TYPE,
+  createElasticsearchReconcileJobHandler,
+  createElasticsearchSyncJobHandler,
+  registerElasticsearchConsumers,
+} from "./application/elasticsearch-consumers.js";

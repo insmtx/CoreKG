@@ -52,9 +52,28 @@ export interface TelemetryOptions {
   metricReaders?: MetricReader[];
 }
 
+export interface SearchReconcileMetric {
+  versionsSynced: number;
+  chunksIndexed: number;
+  staleDeleted: number;
+  durationMs: number;
+  ok: boolean;
+  error?: string;
+}
+
+export interface ElasticsearchSyncMetric {
+  indexed: number;
+  deleted: boolean;
+  durationMs: number;
+  ok: boolean;
+  error?: string;
+}
+
 export interface Telemetry {
   recordHttpRequest(input: HttpRequestMetric): void;
   recordPermissionDenied(): void;
+  recordSearchReconcile(input: SearchReconcileMetric): void;
+  recordElasticsearchSync(input: ElasticsearchSyncMetric): void;
   shutdown(): Promise<void>;
 }
 
@@ -122,6 +141,34 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   const permissionDenied: Counter = meter.createCounter("permission.denied", {
     description: "Requests rejected by authorization",
   });
+  const reconcileRuns: Counter = meter.createCounter("search.reconcile.runs", {
+    description: "Elasticsearch reconcile runs by outcome",
+  });
+  const reconcileDuration: Histogram = meter.createHistogram("search.reconcile.duration", {
+    description: "Duration of Elasticsearch reconcile runs",
+    unit: "s",
+    advice: { explicitBucketBoundaries: DURATION_BUCKETS },
+  });
+  const reconcileVersions: Counter = meter.createCounter("search.reconcile.versions_synced", {
+    description: "Document versions re-projected during reconcile",
+  });
+  const reconcileChunks: Counter = meter.createCounter("search.reconcile.chunks_indexed", {
+    description: "Chunks indexed during reconcile",
+  });
+  const reconcileStale: Counter = meter.createCounter("search.reconcile.stale_deleted", {
+    description: "Stale Elasticsearch documents deleted during reconcile",
+  });
+  const esSyncRuns: Counter = meter.createCounter("search.es.sync.runs", {
+    description: "Elasticsearch projection sync runs by outcome",
+  });
+  const esSyncDuration: Histogram = meter.createHistogram("search.es.sync.duration", {
+    description: "Duration of Elasticsearch projection syncs",
+    unit: "s",
+    advice: { explicitBucketBoundaries: DURATION_BUCKETS },
+  });
+  const esSyncChunks: Counter = meter.createCounter("search.es.sync.chunks_indexed", {
+    description: "Chunks written to Elasticsearch by projection syncs",
+  });
 
   const telemetry: Telemetry = {
     recordHttpRequest(input) {
@@ -133,6 +180,24 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     },
     recordPermissionDenied() {
       permissionDenied.add(1);
+    },
+    recordSearchReconcile(input) {
+      const attrs: Attributes = { outcome: input.ok ? "success" : "failure" };
+      reconcileRuns.add(1, attrs);
+      reconcileDuration.record(input.durationMs / 1000, attrs);
+      if (input.ok) {
+        reconcileVersions.add(Math.max(0, input.versionsSynced), attrs);
+        reconcileChunks.add(Math.max(0, input.chunksIndexed), attrs);
+        reconcileStale.add(Math.max(0, input.staleDeleted), attrs);
+      }
+    },
+    recordElasticsearchSync(input) {
+      const attrs: Attributes = { outcome: input.ok ? "success" : "failure" };
+      esSyncRuns.add(1, attrs);
+      esSyncDuration.record(input.durationMs / 1000, attrs);
+      if (input.ok) {
+        esSyncChunks.add(Math.max(0, input.indexed), attrs);
+      }
     },
     shutdown: async () => {
       if (active?.sdk !== sdk) {
@@ -162,6 +227,14 @@ export function recordHttpRequest(input: HttpRequestMetric): void {
 
 export function recordPermissionDenied(): void {
   active?.telemetry.recordPermissionDenied();
+}
+
+export function recordSearchReconcile(input: SearchReconcileMetric): void {
+  active?.telemetry.recordSearchReconcile(input);
+}
+
+export function recordElasticsearchSync(input: ElasticsearchSyncMetric): void {
+  active?.telemetry.recordElasticsearchSync(input);
 }
 
 /** Adds public identity attributes to the active span, when there is one. */

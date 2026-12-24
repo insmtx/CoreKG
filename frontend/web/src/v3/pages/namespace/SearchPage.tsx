@@ -33,6 +33,7 @@ import type {
 } from '@corekg/contracts'
 import { useTranslation } from 'react-i18next'
 import { color, fontSize, radius, space } from '../../design/tokens'
+import { SearchResultContent } from '../../components/SearchResultContent'
 import { HttpError } from '@/api/v3/client'
 import { getDocument } from '@/api/v3/domains/documents'
 import { queryRetrieval } from '@/api/v3/domains/retrieval'
@@ -49,6 +50,7 @@ import {
 const DEGRADED_REASONS: readonly RetrievalDegradationName[] = [
   'rerank_unavailable',
   'vector_unavailable',
+  'es_unavailable',
   'timeout_partial',
   'all_retrievers_failed',
   'skipped_spaces',
@@ -58,6 +60,33 @@ const DEGRADED_REASONS: readonly RetrievalDegradationName[] = [
 
 function reasonOf(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message !== '' ? caught.message : fallback
+}
+
+function isRowRangeHeading(headingPath: string[] | undefined): boolean {
+  return Array.isArray(headingPath) && headingPath.some((entry) => /^行 \d+/.test(entry))
+}
+
+function sourceLocationPath(
+  namespaceId: string,
+  item: RetrievalItemResponse,
+  blockId?: string,
+  pageOverride?: number | null,
+): string {
+  const params = new URLSearchParams()
+  params.set('doc', item.document_public_id)
+  if (item.document_version_public_id !== '') {
+    params.set('version', item.document_version_public_id)
+  }
+  if (item.passage_public_id !== '') {
+    params.set('passage', item.passage_public_id)
+  }
+  const block = blockId ?? item.evidence[0]?.block_id ?? ''
+  if (block !== '') params.set('block', block)
+  const page = pageOverride ?? item.page_start
+  if (page !== null && !isRowRangeHeading(item.heading_path)) {
+    params.set('page', String(page))
+  }
+  return `/namespaces/${encodeURIComponent(namespaceId)}/docs?${params.toString()}`
 }
 
 function shortId(id: string): string {
@@ -850,8 +879,10 @@ export function SearchPage(): ReactNode {
         {items.map((item, index) => {
           const docId = item.document_public_id
           const title = titles[docId] ?? (titleCache.current.get(docId) || shortId(docId))
+          const sourceLink = sourceLocationPath(id, item)
+          const headingPath = Array.isArray(item.heading_path) ? item.heading_path : []
           const page =
-            item.page_start === null
+            item.page_start === null || isRowRangeHeading(headingPath)
               ? null
               : item.page_end !== null && item.page_end !== item.page_start
                 ? t('v3.namespace.pages.search.pageRange', {
@@ -867,7 +898,7 @@ export function SearchPage(): ReactNode {
               size="small"
               title={
                 <Link
-                  to={`/namespaces/${encodeURIComponent(id)}/docs?doc=${encodeURIComponent(docId)}`}
+                  to={sourceLink}
                 >
                   {title}
                 </Link>
@@ -887,7 +918,7 @@ export function SearchPage(): ReactNode {
                   gap: space.sm,
                 }}
               >
-                <div style={{ whiteSpace: 'pre-wrap' }}>{item.content}</div>
+                <SearchResultContent item={item} />
                 <div
                   style={{
                     display: 'flex',
@@ -899,13 +930,26 @@ export function SearchPage(): ReactNode {
                   {page !== null && (
                     <Typography.Text type="secondary">{page}</Typography.Text>
                   )}
+                  {headingPath.length > 0 && (
+                    <Typography.Text type="secondary">
+                      {headingPath.join(' / ')}
+                    </Typography.Text>
+                  )}
+                  <Link to={sourceLink} style={{ color: 'var(--color-primary)' }}>
+                    {t('v3.namespace.pages.search.locateSource')}
+                  </Link>
                   {item.evidence.length > 0 && (
                     <Space size="small" wrap>
                       <Typography.Text type="secondary">
                         {t('v3.namespace.pages.search.evidence')}
                       </Typography.Text>
                       {item.evidence.map((evidence) => (
-                        <Tag key={evidence.public_id}>{evidence.type}</Tag>
+                        <Link
+                          key={evidence.public_id}
+                          to={sourceLocationPath(id, item, evidence.block_id, evidence.page)}
+                        >
+                          <Tag>{evidence.type}</Tag>
+                        </Link>
                       ))}
                     </Space>
                   )}

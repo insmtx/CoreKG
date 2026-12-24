@@ -1,5 +1,5 @@
-import { sql } from "kysely";
-import { withPublicIdRetry, type Db } from "@corekg/framework";
+import { sql, type Transaction } from "kysely";
+import { withPublicIdRetry, type Database, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { TenancyRepository } from "../application/ports.js";
 import {
@@ -59,6 +59,20 @@ const NAMESPACE_COLUMNS = sql`id, public_id, org_id, name, description, status, 
 
 export class PostgresTenancyRepository implements TenancyRepository {
   constructor(private readonly db: Db) {}
+
+  async runInTransaction<T>(
+    fn: (
+      repo: TenancyRepository,
+      trx: Transaction<Database>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    if (this.db.isTransaction) {
+      return fn(this, this.db as unknown as Transaction<Database>);
+    }
+    return this.db.transaction().execute((trx) =>
+      fn(new PostgresTenancyRepository(trx as unknown as Db), trx),
+    );
+  }
 
   async findPrincipalByKeyHash(keyHash: string): Promise<Principal | undefined> {
     const result = await sql<PrincipalRow>`
@@ -195,10 +209,22 @@ export class PostgresTenancyRepository implements TenancyRepository {
   }): Promise<Namespace> {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<NamespaceRow>`
-        insert into namespaces (public_id, org_id, name, description, created_by)
+        insert into namespaces (public_id, org_id, name, description, created_by, dept_id)
         values (
           ${publicId}, ${input.orgId}, ${input.name}, ${input.description ?? ""},
-          ${input.createdBy ?? 0}
+          ${input.createdBy ?? 0},
+          (
+            select d.id
+            from employees e
+            join employee_departments ed on ed.employee_id = e.id
+            join departments d on d.id = ed.department_id
+            where e.org_id = ${input.orgId}
+              and e.user_id = ${input.createdBy ?? 0}
+              and e.status = 'active'
+              and d.status = 'active'
+            order by ed.is_primary desc, d.id
+            limit 1
+          )
         )
         on conflict (public_id) do nothing
         returning id, public_id, org_id, name, description, status, created_at

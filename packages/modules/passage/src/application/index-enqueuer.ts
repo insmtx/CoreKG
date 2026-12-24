@@ -9,7 +9,7 @@ export const REEMBED_JOB_TYPE = "index.reembed";
 export interface PassageIndexEnqueuer {
   submit(
     versionId: number,
-    options?: { chunkerVersion?: string },
+    options?: { chunkerVersion?: string; reparseKey?: string },
   ): Promise<{ created: boolean }>;
   submitReembed(input: { orgId: number; profileId: number }): Promise<{ created: boolean }>;
 }
@@ -30,7 +30,10 @@ export function createPassageIndexEnqueuer(
       const result = await jobs.submit({
         queue: INDEX_QUEUE,
         jobType: INDEX_JOB_TYPE,
-        idempotencyKey: `index:${versionId}:${chunkerVersion}`,
+        idempotencyKey:
+          options.reparseKey === undefined
+            ? `index:${versionId}:${chunkerVersion}`
+            : `index:${versionId}:${chunkerVersion}:${options.reparseKey}`,
         payload:
           chunkerVersion === CHUNKER_VERSION
             ? { versionId }

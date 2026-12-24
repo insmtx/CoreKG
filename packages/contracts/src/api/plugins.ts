@@ -7,6 +7,7 @@ export const pluginKindSchema = z.enum([
   "index",
   "publisher",
   "capability",
+  "retriever",
 ]);
 
 export interface PluginConfigFieldSchema {

@@ -156,7 +156,14 @@ export class OutboxPublisher {
     }
 
     // A newer version of the same aggregate already landed: drop the stale one.
-    if (await this.hasNewerPublished(event)) {
+    // Reparse events are explicit operator actions and may target an older
+    // active version even when a superseded version has a higher version_no.
+    const isReparse =
+      event.event_type === "document.parsed" &&
+      typeof row.payload === "object" &&
+      row.payload !== null &&
+      (row.payload as { reparse?: unknown }).reparse === true;
+    if (!isReparse && (await this.hasNewerPublished(event))) {
       await this.markPublished(row.id);
       return true;
     }

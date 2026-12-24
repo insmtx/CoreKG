@@ -10,6 +10,8 @@ import {
   destroyDb,
   loadServerConfig,
   runMigrations,
+  shutdownTelemetry,
+  startTelemetry,
 } from "@corekg/framework";
 import { createWorkerComponents } from "./handlers.js";
 
@@ -17,6 +19,13 @@ const config = loadServerConfig("workers");
 if (config.databaseUrl === undefined) {
   throw new Error("DATABASE_URL is required for the worker");
 }
+
+// Worker metrics are opt-in per process; default to 9465 so a co-located backend
+// can keep the standard 9464 Prometheus port.
+if (process.env.METRICS_PORT === undefined) {
+  process.env.METRICS_PORT = process.env.WORKER_METRICS_PORT ?? "9465";
+}
+startTelemetry({ service: "corekg-worker" });
 
 const db = createDb(config.databaseUrl);
 const migrationsDir =
@@ -32,7 +41,7 @@ const handlers = components.handlers;
 // worker owns excel/document parsing, indexing and the other queues.
 const queues = (
   process.env.JOB_QUEUES ??
-  "parse_excel,parse_document,source_sync,index,extract,maintenance,memory"
+  "parse_excel,parse_document,source_sync,index,extract,maintenance,memory,search_projection"
 )
   .split(",")
   .map((queue) => queue.trim())
@@ -70,6 +79,7 @@ async function shutdown(): Promise<void> {
   await publisher.stop();
   await components.close();
   await destroyDb(db);
+  await shutdownTelemetry();
 }
 
 process.once("SIGTERM", () => {

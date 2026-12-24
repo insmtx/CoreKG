@@ -1,4 +1,6 @@
 export { createTenancyModule, TenancyModule, createTenancyAuthenticator } from "./module.js";
+export { TenancyService } from "./application/tenancy-service.js";
+export { DepartmentService } from "./application/department-service.js";
 export { createSpaceDirectory } from "./space-directory.js";
 export type { SpaceDirectory } from "./space-directory.js";
 export { createMemberDirectory } from "./member-directory.js";
@@ -15,3 +17,5 @@ export type {
   ApiKeyDirectory,
   ApiKeyDirectoryEntry,
 } from "./application/api-key-directory.js";
+
+export type { Principal } from "./domain/auth.js";

@@ -1,7 +1,16 @@
 import type { NamespacePluginGate } from "@corekg/framework";
-import type { PassageSearchPort } from "@corekg/passage";
+import type {
+  ElasticsearchKeywordPort,
+  PassageSearchPort,
+} from "@corekg/passage";
 import type { LexiconEntry, LexiconKind, SynonymGroup } from "../domain/lexicon.js";
-import type { RetrievalEvidenceRef } from "../domain/retrieval.js";
+import type {
+  RetrievalContentBlock,
+  RetrievalEvidenceRef,
+  RetrievalInput,
+  RetrievalOutput,
+} from "../domain/retrieval.js";
+import type { RetrievalConfig } from "../domain/retrieval-config.js";
 
 export interface NewLexiconGroup {
   orgId: number;
@@ -58,6 +67,8 @@ export interface RetrievalAclPort {
     allowedNamespaceIds: number[];
     skippedNamespaceIds: number[];
     deniedDocumentIds: number[];
+    departmentIds?: number[];
+    companyId?: number;
   }>;
   canReadDocuments(input: {
     subject: { orgId: number; type: "user" | "api_key"; id: number };
@@ -113,8 +124,33 @@ export interface QaSearchPort {
   }): Promise<QaHit[]>;
 }
 
+/** Side-channel hook invoked after a query completes; must not fail retrieval. */
+export interface RetrievalQueryEvent {
+  input: RetrievalInput;
+  output: RetrievalOutput;
+}
+
+export type RetrievalQueryHook = (event: RetrievalQueryEvent) => Promise<void> | void;
+
+export interface RetrievalContentRequestItem {
+  /** Caller-defined key, typically the passage id. */
+  key: number;
+  documentVersionPublicId: string;
+  blockRefs: string[];
+}
+
+/** Resolves structured IR blocks for matched passages (tables, figures, text). */
+export interface RetrievalAssetPort {
+  resolve(input: {
+    orgId: number;
+    items: RetrievalContentRequestItem[];
+  }): Promise<Map<number, RetrievalContentBlock[]>>;
+}
+
 export interface RetrievalServiceDeps {
   search: PassageSearchPort;
+  /** Optional ES keyword retriever; per-namespace opt-in via `retriever.es`. */
+  esSearch?: ElasticsearchKeywordPort;
   qa: QaSearchPort;
   acl: RetrievalAclPort;
   embedder: QueryEmbedder;
@@ -124,5 +160,11 @@ export interface RetrievalServiceDeps {
   expand?: QueryExpansionPort;
   /** Gates lexicon expansion and QA retrieval per namespace; defaults to allow-all. */
   gate?: NamespacePluginGate;
+  /** Retrieval tuning; omitted fields fall back to DEFAULT_RETRIEVAL_CONFIG. */
+  config?: Partial<RetrievalConfig>;
+  /** Optional post-query hook used for sensitive-access audit. */
+  onQuery?: RetrievalQueryHook;
+  /** Optional structured block resolver (tables/figures from stored IR). */
+  assets?: RetrievalAssetPort;
   now?: () => Date;
 }

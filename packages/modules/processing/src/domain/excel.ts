@@ -52,8 +52,33 @@ export function assertExcelLimits(sheets: readonly ParsedSheet[]): void {
   }
 }
 
+
+function headerRowIndexOf(matrix: string[][]): number {
+  let firstNonEmpty = -1;
+  for (let index = 0; index < matrix.length; index += 1) {
+    const values = (matrix[index] ?? [])
+      .map((cell) => cell.trim())
+      .filter((cell) => cell !== "");
+    if (values.length === 0) {
+      continue;
+    }
+    if (firstNonEmpty === -1) {
+      firstNonEmpty = index;
+    }
+    if (values.length < 2) {
+      continue;
+    }
+    const distinct = new Set(values).size;
+    if (distinct >= Math.min(3, values.length)) {
+      return index;
+    }
+  }
+  return firstNonEmpty;
+}
+
 /**
- * Turns a raw string matrix into a sheet: header is the first non-empty row,
+ * Turns a raw string matrix into a sheet: header is the first non-empty row
+ * that looks like a table header (skipping merged title/metadata banners),
  * trailing empty rows are dropped, and every row is padded to the widest one.
  */
 export function sheetFromMatrix(input: {
@@ -61,7 +86,7 @@ export function sheetFromMatrix(input: {
   name: string;
   matrix: string[][];
 }): ParsedSheet | undefined {
-  const headerIndex = input.matrix.findIndex((row) => row.some((cell) => cell.trim() !== ""));
+  const headerIndex = headerRowIndexOf(input.matrix);
   if (headerIndex === -1) {
     return undefined;
   }

@@ -28,6 +28,10 @@ export interface DocumentVersionResponse {
   index_status: IndexStatus;
   status: VersionStatus;
   parse_error: string;
+  page_count?: number;
+  chunk_count?: number;
+  parse_duration_ms?: number;
+  index_duration_ms?: number;
   created_at: string;
 }
 
@@ -35,6 +39,7 @@ export interface DocumentUploadResponse {
   document: DocumentResponse;
   version: DocumentVersionResponse;
   parse_status: ParseStatus;
+  task_id?: string;
 }
 
 export interface DocumentDetailResponse {
