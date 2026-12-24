@@ -514,7 +514,7 @@ export function DocumentsPage(): ReactNode {
     }
   }
 
-  const loadPreviewPassages = async (
+  const loadPreviewPassages = useCallback(async (
     version: DocumentVersionResponse,
     cursor: string | undefined,
     append: boolean,
@@ -572,7 +572,7 @@ export function DocumentsPage(): ReactNode {
       if (append) setPreviewLoadingMore(false)
       else setPreviewLoading(false)
     }
-  }
+  }, [docParam, message, t])
 
   const openPreview = (version: DocumentVersionResponse) => {
     setPreviewTarget(null)
@@ -635,6 +635,7 @@ export function DocumentsPage(): ReactNode {
     locateBlock,
     locatePage,
     locatePageRaw,
+    loadPreviewPassages,
   ])
 
   useEffect(() => {

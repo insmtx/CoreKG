@@ -3,8 +3,8 @@ import {
   type DocumentIr,
   type IrBlockInput,
   type IrLocation,
-} from "../domain/document-ir.js";
-import type { ParsedSheet } from "../domain/excel.js";
+} from "./document-ir.js";
+import type { ParsedSheet } from "./excel.js";
 
 /** Rows per reading passage; every passage repeats the header row in its table. */
 export const EXCEL_ROWS_PER_PASSAGE = 10;

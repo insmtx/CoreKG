@@ -35,7 +35,7 @@ export function parsePptx(input: {
     const page = index + 1;
     const slideBlocks: IrBlockInput[] = [];
     let autoNumber = 0;
-    let autoNumberStart = 1;
+    const autoNumberStart = 1;
     for (const match of slideXml.matchAll(SLIDE_TOKEN)) {
       const token = match[0];
       if (token.startsWith("<a:tbl")) {

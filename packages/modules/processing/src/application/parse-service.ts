@@ -17,7 +17,7 @@ import {
   type ParserResolver,
 } from "../domain/parser-router.js";
 import type { ParsedSheet } from "../domain/excel.js";
-import { buildExcelIr } from "../infrastructure/excel-ir.js";
+import { buildExcelIr } from "../domain/excel-ir.js";
 import type {
   ExcelImportPort,
   ParseJob,
