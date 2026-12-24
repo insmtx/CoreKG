@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,7 +12,7 @@ import {
   type DatabaseEngineTarget,
 } from "../src/source-connectors/index.js";
 
-const dir = mkdtempSync("/tmp/opencode/db-engine-");
+const dir = mkdtempSync(join(tmpdir(), "corekg-db-engine-"));
 const dbPath = join(dir, "test.sqlite");
 
 const target = (over: Partial<DatabaseEngineTarget> = {}): DatabaseEngineTarget => ({

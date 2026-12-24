@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -9,7 +10,7 @@ import {
   validateDatabaseConfigShape,
 } from "../src/source-connectors/index.js";
 
-const dir = mkdtempSync("/tmp/opencode/db-table-sync-");
+const dir = mkdtempSync(join(tmpdir(), "corekg-db-table-sync-"));
 const sqlitePath = join(dir, "tables.sqlite");
 const sqliteRef = "SOURCE_TABLE_SYNC_SQLITE";
 const orders = { name: "orders", primary_key: "id", columns: ["id", "name", "note"] };

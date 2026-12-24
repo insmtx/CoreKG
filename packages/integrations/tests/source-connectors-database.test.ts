@@ -70,7 +70,7 @@ describe.skipIf(!pgUrl)("database connector (postgres)", () => {
       `${pgTable}:1`,
       `${pgTable}:2`,
     ]);
-    expect(first.nextCursor).toEqual({ table: 0, after: 2 });
+    expect(first.nextCursor).toEqual({ table: 0, after: "2" });
     expect(first.exhausted).toBe(false);
     const fetched = await databaseSourceConnector.fetch(first.items[0]!);
     expect(JSON.parse(fetched.bytes.toString("utf8"))).toEqual({ id: "1", name: "a" });

@@ -1,4 +1,5 @@
 import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,7 +18,7 @@ import {
   type DatabaseEngineTarget,
 } from "../src/source-connectors/index.js";
 
-const dir = mkdtempSync("/tmp/opencode/db-connector-");
+const dir = mkdtempSync(join(tmpdir(), "corekg-db-connector-"));
 const sqlitePath = join(dir, "connector.sqlite");
 const sqliteRef = "SOURCE_ENGINE_SQLITE";
 

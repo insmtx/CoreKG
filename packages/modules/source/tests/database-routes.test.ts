@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -1209,7 +1210,7 @@ describe("namespace database connection routes", () => {
 });
 
 describe("database routes with a real sqlite schema", () => {
-  const dir = mkdtempSync("/tmp/opencode/db-routes-");
+  const dir = mkdtempSync(join(tmpdir(), "corekg-db-routes-"));
   const dbPath = join(dir, "schema.sqlite");
   const dsnRef = "SOURCE_ROUTE_SQLITE";
   let app: ReturnType<typeof createServer>;
