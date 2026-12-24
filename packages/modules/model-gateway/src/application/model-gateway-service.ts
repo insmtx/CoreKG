@@ -415,6 +415,7 @@ export class ModelGatewayService {
       apiKey,
       model: profile.model,
       messages: input.messages,
+      settings: profile.settings,
       ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
       ...(input.maxTokens === undefined ? {} : { maxTokens: input.maxTokens }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
@@ -424,12 +425,14 @@ export class ModelGatewayService {
   private async callChat(
     profile: ModelProfile,
     input: { messages: ChatMessage[]; temperature?: number; maxTokens?: number },
-  ): Promise<ChatResult> {    const { baseUrl, apiKey } = await this.connectionOf(profile);
+  ): Promise<ChatResult> {
+    const { baseUrl, apiKey } = await this.connectionOf(profile);
     return this.options.driver.chat({
       baseUrl,
       apiKey,
       model: profile.model,
       messages: input.messages,
+      settings: profile.settings,
       ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
       ...(input.maxTokens === undefined ? {} : { maxTokens: input.maxTokens }),
     });
@@ -454,6 +457,7 @@ export class ModelGatewayService {
         ...request.messages.map((message) => ({ ...message })),
       ],
       tools: request.tools,
+      settings: profile.settings,
       ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
       ...(request.maxTokens === undefined ? {} : { maxTokens: request.maxTokens }),
       ...(request.signal === undefined ? {} : { signal: request.signal }),

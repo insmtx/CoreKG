@@ -539,7 +539,7 @@ describe('namespace database page UI', () => {
     expect(findButton(container, '编辑')).toBeUndefined()
   })
 
-  it('shows all four drivers and tests unsaved drafts through the draft API', async () => {
+  it('shows all five drivers and tests unsaved drafts through the draft API', async () => {
     setupNamespace(true)
     const calls = stubFetch(
       connectionRoutes([
@@ -572,7 +572,9 @@ describe('namespace database page UI', () => {
     const options = Array.from(
       document.querySelectorAll('.ant-select-item-option-content'),
     ).map((node) => node.textContent)
-    expect(options).toEqual(expect.arrayContaining(['PostgreSQL', 'MySQL', 'MariaDB', 'SQLite']))
+    expect(options).toEqual(
+      expect.arrayContaining(['PostgreSQL', 'MySQL', 'MariaDB', 'SQLite', 'ClickHouse']),
+    )
 
     const dsnInput = modal!.querySelector<HTMLInputElement>('input[aria-label="DSN 引用"]')
     expect(dsnInput).not.toBeNull()

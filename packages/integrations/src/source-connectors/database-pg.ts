@@ -1,5 +1,7 @@
 import { Pool as PgPool, type PoolClient } from "pg";
 import { AppError } from "@corekg/framework";
+import type { DatabaseDriverAdapter } from "./database-driver.js";
+import { urlFingerprintMaterial } from "./database-driver.js";
 import { DEFAULT_READONLY_LIMITS } from "./database-query.js";
 import type {
   DatabaseColumnInfo,
@@ -310,3 +312,18 @@ export async function testPgEngine(target: DatabaseEngineTarget): Promise<Databa
     elapsedMs: elapsedSince(start),
   };
 }
+
+export const postgresDatabaseDriverAdapter: DatabaseDriverAdapter = {
+  driver: "postgres",
+  dsnSchemes: ["postgres", "postgresql"],
+  quoteIdentifier,
+  placeholder: (position) => `$${position}`,
+  fingerprintMaterial: urlFingerprintMaterial,
+  runQuery: runPgQuery,
+  runExecute: runPgExecute,
+  describeTables: describePgTables,
+  describeColumns: describePgColumns,
+  readRows: readPgTableRows,
+  test: testPgEngine,
+  close: closePgPools,
+};

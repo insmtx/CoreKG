@@ -173,6 +173,29 @@ describe("openai compatible chat", () => {
     });
   });
 
+  it("forwards model settings with openai parameter names", async () => {
+    const driver = new OpenAiCompatibleDriver({ timeoutMs: 1_000 });
+    await driver.chat({
+      baseUrl,
+      apiKey: "secret-key",
+      model: "qwen3.8-flash",
+      messages: [{ role: "user", content: "hello" }],
+      settings: {
+        topP: 0.95,
+        frequencyPenalty: 0.1,
+        presencePenalty: 0,
+        model: "override",
+      },
+    });
+
+    expect(captured[0]!.body).toMatchObject({
+      model: "qwen3.8-flash",
+      top_p: 0.95,
+      frequency_penalty: 0.1,
+      presence_penalty: 0,
+    });
+  });
+
   it("sends tools and parses tool calls", async () => {
     const driver = new OpenAiCompatibleDriver({ timeoutMs: 1_000 });
     const result = await driver.chatTools({

@@ -4,6 +4,7 @@ export { LocalObjectStorage } from "./object-storage/local-storage.js";
 export { S3ObjectStorage } from "./object-storage/s3-storage.js";
 export type { S3ObjectStorageOptions } from "./object-storage/s3-storage.js";
 export { ModelDriverError, OpenAiCompatibleDriver } from "./model-gateway/openai-compatible.js";
+export type { ModelSettings } from "./model-gateway/types.js";
 export type { OpenAiCompatibleOptions } from "./model-gateway/openai-compatible.js";
 export type {
   ChatMessage,
@@ -42,6 +43,8 @@ export {
   createSlackSourceConnector,
   createSourceConnectors,
   databaseConfigOf,
+  databaseDriverAdapter,
+  databaseDriverForDsn,
   databaseSourceConnector,
   DEFAULT_READONLY_LIMITS,
   fetchPublicUrl,
@@ -49,6 +52,8 @@ export {
   gmailSourceConnector,
   googleDriveSourceConnector,
   manualSourceConnector,
+  registerDatabaseDriverAdapter,
+  registeredDatabaseDriverAdapters,
   slackSourceConnector,
   truncateRows,
   validateDatabaseConfigShape,
@@ -62,6 +67,12 @@ export type {
   DatabaseTableConfig,
   ReadonlyQueryResult,
 } from "./source-connectors/database.js";
+export type {
+  DatabaseDriverAdapter,
+  DatabaseQueryInput,
+  DatabaseRowLimits,
+  DatabaseRowPage,
+} from "./source-connectors/database-driver.js";
 export type {
   SourceConnector,
   SourceConnectorType,

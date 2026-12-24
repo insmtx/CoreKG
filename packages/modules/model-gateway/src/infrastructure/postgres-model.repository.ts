@@ -22,7 +22,9 @@ interface ProviderRow {
   org_id: string;
   type: ModelProvider["type"];
   name: string;
+  package: string;
   base_url: string;
+  settings: ModelProvider["settings"];
   secret_ref: string;
   api_key_ciphertext: string;
   status: ModelProvider["status"];
@@ -37,6 +39,9 @@ interface ProfileRow {
   provider_id: string;
   scene: ModelProfile["scene"];
   model: string;
+  name: string;
+  capabilities: ModelProfile["capabilities"];
+  settings: ModelProfile["settings"];
   dimensions: number | null;
   normalization: string;
   distance_metric: ModelProfile["distanceMetric"];
@@ -98,10 +103,12 @@ export class PostgresModelRepository implements ModelRepository {
   async createProvider(orgId: Id, values: ProviderValues): Promise<ModelProvider> {
     const result = await sql<ProviderRow>`
       insert into model_providers (
-        public_id, org_id, type, name, base_url, secret_ref, api_key_ciphertext, status
+        public_id, org_id, type, name, package, base_url, settings, secret_ref,
+        api_key_ciphertext, status
       ) values (
-        ${createId()}, ${orgId}, ${values.type}, ${values.name}, ${values.baseUrl},
-        ${values.secretRef}, ${values.apiKeyCiphertext}, ${values.status}
+        ${createId()}, ${orgId}, ${values.type}, ${values.name}, ${values.package},
+        ${values.baseUrl}, ${JSON.stringify(values.settings)}::jsonb, ${values.secretRef},
+        ${values.apiKeyCiphertext}, ${values.status}
       )
       returning *
     `.execute(this.db);
@@ -117,7 +124,9 @@ export class PostgresModelRepository implements ModelRepository {
       update model_providers set
         type = ${values.type},
         name = ${values.name},
+        package = ${values.package},
         base_url = ${values.baseUrl},
+        settings = ${JSON.stringify(values.settings)}::jsonb,
         secret_ref = ${values.secretRef},
         api_key_ciphertext = ${values.apiKeyCiphertext},
         status = ${values.status},
@@ -167,12 +176,14 @@ export class PostgresModelRepository implements ModelRepository {
   async createProfile(orgId: Id, values: ProfileValues): Promise<ModelProfile> {
     const result = await sql<ProfileRow>`
       insert into model_profiles (
-        public_id, org_id, provider_id, scene, model, dimensions, normalization,
-        distance_metric, version, price_in_per_1k, price_out_per_1k,
-        fallback_profile_id, is_primary, status
+        public_id, org_id, provider_id, scene, model, name, capabilities, settings,
+        dimensions, normalization, distance_metric, version, price_in_per_1k,
+        price_out_per_1k, fallback_profile_id, is_primary, status
       ) values (
         ${createId()}, ${orgId}, ${values.providerId}, ${values.scene}, ${values.model},
-        ${values.dimensions}, ${values.normalization}, ${values.distanceMetric},
+        ${values.name}, ${JSON.stringify(values.capabilities)}::jsonb,
+        ${JSON.stringify(values.settings)}::jsonb, ${values.dimensions},
+        ${values.normalization}, ${values.distanceMetric},
         ${values.version}, ${values.priceInPer1k}, ${values.priceOutPer1k},
         ${values.fallbackProfileId}, ${values.isPrimary}, ${values.status}
       )
@@ -191,6 +202,9 @@ export class PostgresModelRepository implements ModelRepository {
         provider_id = ${values.providerId},
         scene = ${values.scene},
         model = ${values.model},
+        name = ${values.name},
+        capabilities = ${JSON.stringify(values.capabilities)}::jsonb,
+        settings = ${JSON.stringify(values.settings)}::jsonb,
         dimensions = ${values.dimensions},
         normalization = ${values.normalization},
         distance_metric = ${values.distanceMetric},
@@ -359,7 +373,9 @@ function toProvider(row: ProviderRow): ModelProvider {
     orgId: Number(row.org_id),
     type: row.type,
     name: row.name,
+    package: row.package ?? "",
     baseUrl: row.base_url,
+    settings: (row.settings ?? {}) as ModelProvider["settings"],
     secretRef: row.secret_ref,
     apiKeyCiphertext: row.api_key_ciphertext,
     status: row.status,
@@ -376,6 +392,9 @@ function toProfile(row: ProfileRow): ModelProfile {
     providerId: Number(row.provider_id),
     scene: row.scene,
     model: row.model,
+    name: row.name ?? "",
+    capabilities: (row.capabilities ?? { input: ["text"], output: ["text"] }) as ModelProfile["capabilities"],
+    settings: (row.settings ?? {}) as ModelProfile["settings"],
     dimensions: row.dimensions,
     normalization: row.normalization,
     distanceMetric: row.distance_metric,

@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
-import { isAbsolute, basename } from "node:path";
+import { basename } from "node:path";
 import { AppError } from "@corekg/framework";
-import { closeMysqlPools } from "./database-mysql.js";
+import {
+  closeDatabaseDriverPools,
+  databaseDriverAdapter,
+  databaseDriverForDsn,
+} from "./database-drivers.js";
 import {
   describeDatabaseColumns,
   describeDatabaseTables,
@@ -11,7 +15,6 @@ import {
   runDatabaseQuery,
   testDatabaseEngine,
 } from "./database-engine.js";
-import { closePgPools } from "./database-pg.js";
 import { DEFAULT_READONLY_LIMITS, validateDatabaseQuery } from "./database-query.js";
 import { resolveSqlitePath } from "./database-sqlite.js";
 import type {
@@ -88,7 +91,10 @@ export function validateDatabaseConfigShape(
   if (!/^SOURCE_[A-Z0-9_]+$/.test(dsnRef)) {
     throw INVALID_CONFIG("dsn_ref_must_start_with_SOURCE_");
   }
-  const schema = identifierOf(requiredString(value, "schema"), "schema");
+  if (typeof value.schema !== "string") {
+    throw INVALID_CONFIG("schema_required");
+  }
+  const schema = value.schema === "" ? "" : identifierOf(value.schema, "schema");
   const tables = tablesOf(value.tables, opts.allowEmptyTables === true);
   const batchSize = value.batch_size === undefined ? 200 : batchSizeOf(value.batch_size);
   const syncMode = syncModeOf(value);
@@ -105,25 +111,16 @@ export function databaseConfigOf(
 }
 
 function driverOf(dsn: string): DatabaseDriver {
-  if (isAbsolute(dsn) || dsn.startsWith("sqlite:")) {
-    return "sqlite";
+  const driver = databaseDriverForDsn(dsn);
+  if (driver !== undefined) {
+    return driver;
   }
-  let scheme: string;
   try {
-    scheme = new URL(dsn).protocol.slice(0, -1).toLowerCase();
+    new URL(dsn);
   } catch {
     throw INVALID_CONFIG("dsn_ref_must_hold_a_valid_url");
   }
-  if (scheme === "postgres" || scheme === "postgresql") {
-    return "postgres";
-  }
-  if (scheme === "mysql" || scheme === "mysql2") {
-    return "mysql";
-  }
-  if (scheme === "mariadb") {
-    return "mariadb";
-  }
-  throw INVALID_CONFIG("dsn_must_be_postgres_mysql_mariadb_or_sqlite");
+  throw INVALID_CONFIG("dsn_must_be_postgres_mysql_mariadb_sqlite_or_clickhouse");
 }
 
 function identifierOf(value: string, label: string): string {
@@ -767,7 +764,9 @@ async function selectRows(
       : query.limit === undefined
         ? ""
         : ` limit ${query.limit}`;
-  const text = `select ${columns} from ${quoteOf(config.driver, config.schema)}.${quoteOf(
+  const schemaPrefix =
+    config.schema === "" ? "" : `${quoteOf(config.driver, config.schema)}.`;
+  const text = `select ${columns} from ${schemaPrefix}${quoteOf(
     config.driver,
     table.name,
   )}${where} order by ${orderBy} asc${page}`;
@@ -787,16 +786,14 @@ async function selectRows(
 }
 
 function quoteOf(driver: DatabaseDriver, identifier: string): string {
-  return driver === "postgres" || driver === "sqlite"
-    ? `"${identifier.replace(/"/g, '""')}"`
-    : `\`${identifier.replace(/`/g, "``")}\``;
+  return databaseDriverAdapter(driver).quoteIdentifier(identifier);
 }
 
 function placeholderOf(driver: DatabaseDriver, position: number): string {
-  return driver === "postgres" ? `$${position}` : "?";
+  return databaseDriverAdapter(driver).placeholder(position);
 }
 
 /** Tests and graceful shutdown close every cached pool. */
 export async function closeDatabaseConnectionPools(): Promise<void> {
-  await Promise.allSettled([closePgPools(), closeMysqlPools()]);
+  await closeDatabaseDriverPools();
 }

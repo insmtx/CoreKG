@@ -489,7 +489,13 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       throw INVALID("schema_must_be_an_identifier");
     }
     const schema = rawSchema.trim() === "" ? this.defaultSchema(driver) : rawSchema.trim();
-    if (!(schema === "" && (driver === "mysql" || driver === "mariadb")) && !IDENTIFIER.test(schema)) {
+    if (
+      !(
+        schema === "" &&
+        (driver === "mysql" || driver === "mariadb" || driver === "clickhouse")
+      ) &&
+      !IDENTIFIER.test(schema)
+    ) {
       throw INVALID("schema_must_be_an_identifier");
     }
     const allowedTables = this.validatedTables(values.allowedTables);

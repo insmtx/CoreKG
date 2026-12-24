@@ -3,6 +3,7 @@ import type {
   ChatResult,
   ChatStreamChunk,
   ModelDriver,
+  ModelSettings,
   RankedDocument,
   ToolCall,
   ToolChatMessage,
@@ -56,6 +57,34 @@ interface RerankResponse {
   results?: Array<{ index: number; score?: number; relevance_score?: number }>;
 }
 
+const SETTINGS_ALIASES: Record<string, string> = {
+  topP: "top_p",
+  frequencyPenalty: "frequency_penalty",
+  presencePenalty: "presence_penalty",
+};
+const RESERVED_SETTINGS = new Set([
+  "model",
+  "messages",
+  "tools",
+  "stream",
+  "input",
+  "query",
+  "documents",
+  "top_n",
+]);
+
+function settingsPayload(settings: ModelSettings | undefined): Record<string, unknown> {
+  if (settings === undefined) return {};
+  const payload: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(settings)) {
+    if (value === undefined) continue;
+    const mapped = SETTINGS_ALIASES[key] ?? key;
+    if (RESERVED_SETTINGS.has(mapped)) continue;
+    payload[mapped] = value;
+  }
+  return payload;
+}
+
 /**
  * OpenAI-compatible chat/embeddings plus the Cohere/Jina style /rerank.
  * Request bodies and keys are never logged.
@@ -74,6 +103,7 @@ export class OpenAiCompatibleDriver implements ModelDriver {
     messages: ChatMessage[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): Promise<ChatResult> {
     const data = await this.post<ChatResponse>(
@@ -81,6 +111,7 @@ export class OpenAiCompatibleDriver implements ModelDriver {
       "/chat/completions",
       input.apiKey,
       {
+        ...settingsPayload(input.settings),
         model: input.model,
         messages: input.messages,
         ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
@@ -107,6 +138,7 @@ export class OpenAiCompatibleDriver implements ModelDriver {
     tools: ToolSpec[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): Promise<ToolChatResult> {
     const data = await this.post<ChatToolsResponse>(
@@ -114,6 +146,7 @@ export class OpenAiCompatibleDriver implements ModelDriver {
       "/chat/completions",
       input.apiKey,
       {
+        ...settingsPayload(input.settings),
         model: input.model,
         messages: input.messages.map(toolMessageBody),
         tools: input.tools.map((tool) => ({
@@ -162,6 +195,7 @@ export class OpenAiCompatibleDriver implements ModelDriver {
     messages: ChatMessage[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): AsyncGenerator<ChatStreamChunk> {
     const url = `${input.baseUrl.replace(/\/+$/, "")}/chat/completions`;
@@ -174,6 +208,7 @@ export class OpenAiCompatibleDriver implements ModelDriver {
           authorization: `Bearer ${input.apiKey}`,
         },
         body: JSON.stringify({
+          ...settingsPayload(input.settings),
           model: input.model,
           messages: input.messages,
           stream: true,

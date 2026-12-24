@@ -1,10 +1,12 @@
 import type { Id } from "@corekg/shared";
 import type {
+  ModelCapabilities,
   ModelProfile,
   ModelProvider,
   ModelProviderType,
   ModelQuota,
   ModelScene,
+  ModelSettings,
   ModelStatus,
   ModelUsage,
   UsageTotals,
@@ -70,6 +72,7 @@ export interface ModelDriver {
     messages: ChatMessage[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): Promise<ChatResult>;
 
@@ -80,6 +83,7 @@ export interface ModelDriver {
     messages: ChatMessage[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): AsyncGenerator<ChatStreamChunk>;
 
@@ -91,6 +95,7 @@ export interface ModelDriver {
     tools: ToolSpec[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): Promise<ToolChatResult>;
 
@@ -127,7 +132,9 @@ export interface SecretCipher {
 export interface ProviderValues {
   type: ModelProviderType;
   name: string;
+  package: string;
   baseUrl: string;
+  settings: ModelSettings;
   secretRef: string;
   /** Empty when the key comes from the env var named by secretRef. */
   apiKeyCiphertext: string;
@@ -138,6 +145,9 @@ export interface ProfileValues {
   providerId: Id;
   scene: ModelScene;
   model: string;
+  name: string;
+  capabilities: ModelCapabilities;
+  settings: ModelSettings;
   dimensions: number | null;
   normalization: string;
   distanceMetric: "cosine" | "l2" | "ip";

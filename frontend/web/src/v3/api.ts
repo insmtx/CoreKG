@@ -217,8 +217,11 @@ export interface ModelProviderRow {
   id: string;
   type: string;
   name: string;
+  package: string;
   base_url: string;
+  settings: Record<string, unknown>;
   secret_ref: string;
+  has_api_key?: boolean;
   status: string;
 }
 
@@ -227,6 +230,9 @@ export interface ModelProfileRow {
   provider_id: string;
   scene: string;
   model: string;
+  name: string;
+  capabilities: { input: string[]; output: string[] };
+  settings: Record<string, unknown>;
   dimensions: number | null;
   version: number;
   price_in_per_1k: number;
@@ -259,8 +265,12 @@ export function listModelProviders(): Promise<{ items: ModelProviderRow[] }> {
 
 export function createModelProvider(input: {
   name: string;
-  base_url: string;
+  type?: string;
+  package?: string;
+  base_url?: string;
+  settings?: Record<string, unknown>;
   secret_ref?: string;
+  api_key?: string;
 }): Promise<ModelProviderRow> {
   return post("/v3/models/providers", input);
 }
@@ -277,6 +287,9 @@ export function createModelProfile(input: {
   provider_id: string;
   scene: string;
   model: string;
+  name?: string;
+  capabilities?: { input: string[]; output: string[] };
+  settings?: Record<string, unknown>;
   dimensions?: number | null;
   price_in_per_1k?: number;
   price_out_per_1k?: number;

@@ -8,13 +8,28 @@ export type ModelProviderType = (typeof PROVIDER_TYPES)[number];
 
 export type ModelStatus = "active" | "disabled";
 
+export interface ModelCapabilities {
+  input: string[];
+  output: string[];
+}
+
+export type ModelSettings = Record<string, unknown>;
+
+export function defaultModelCapabilities(): ModelCapabilities {
+  return { input: ["text"], output: ["text"] };
+}
+
 export interface ModelProvider {
   id: Id;
   publicId: string;
   orgId: Id;
   type: ModelProviderType;
   name: string;
+  /** Adapter package identifier, e.g. `aisdk:@ai-sdk/openai-compatible`. */
+  package: string;
   baseUrl: string;
+  /** Non-secret provider extensions; baseURL/apiKey stay in dedicated columns. */
+  settings: ModelSettings;
   /** Environment variable name; the key itself never reaches the database. */
   secretRef: string;
   /** AES-GCM ciphertext set from the admin API; empty when secretRef is used. */
@@ -31,6 +46,11 @@ export interface ModelProfile {
   providerId: Id;
   scene: ModelScene;
   model: string;
+  /** Display name; falls back to `model` in the UI when empty. */
+  name: string;
+  capabilities: ModelCapabilities;
+  /** Sampling defaults forwarded to the upstream driver. */
+  settings: ModelSettings;
   dimensions: number | null;
   normalization: string;
   distanceMetric: "cosine" | "l2" | "ip";

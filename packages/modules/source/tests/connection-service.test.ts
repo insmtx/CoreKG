@@ -202,6 +202,13 @@ describe.skipIf(!url)("database connections", () => {
     });
     expect(mysqlDefault.schemaName).toBe("");
 
+    const clickhouseDefault = await create({
+      name: `clickhouse-${pid()}`,
+      driver: "clickhouse",
+      schemaName: "",
+    });
+    expect(clickhouseDefault.schemaName).toBe("");
+
     const sqliteDefault = await create({
       name: `sqlite-${pid()}`,
       driver: "sqlite",

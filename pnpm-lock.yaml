@@ -142,7 +142,7 @@ importers:
         version: 9.4.0
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
-        version: 1.32.2(supports-color@5.5.0)(zod@4.6.7)
+        version: 1.32.2(zod@4.6.7)
     devDependencies:
       fastify:
         specifier: ^5.12.8
@@ -708,6 +708,9 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.1184.0
         version: 3.1184.0
+      '@clickhouse/client':
+        specifier: ^1.26.0
+        version: 1.26.0
       '@corekg/framework':
         specifier: workspace:*
         version: link:../framework
@@ -1880,6 +1883,10 @@ packages:
 
   '@cfcs/core@0.0.6':
     resolution: {integrity: sha512-FxfJMwoLB8MEMConeXUCqtMGqxdtePQxRBOiGip9ULcYYam3WfCgoY6xdnMaSkYvRvmosp5iuG+TiPofm65+Pw==}
+
+  '@clickhouse/client@1.26.0':
+    resolution: {integrity: sha512-3utFAT/UXuGpiX4TyqOAmaxq+Qt8mi82Fyyt2ZJk9pVGc70UASSVavkVM03Sm4KC0ij1Z6iE4Z/3YbbO1tJI0A==}
+    engines: {node: '>=22'}
 
   '@csstools/color-helpers@5.0.1':
     resolution: {integrity: sha512-MKtmkA0BX87PKaO1NFRTFH+UnkgnmySQOvNxJubsadusqPEC2aJ9MOQiMceZJJ6oitUl/i0L6u0M1IrmAOmgBA==}
@@ -8541,6 +8548,8 @@ snapshots:
     dependencies:
       '@egjs/component': 3.0.5
 
+  '@clickhouse/client@1.26.0': {}
+
   '@csstools/color-helpers@5.0.1': {}
 
   '@csstools/css-calc@2.1.1(@csstools/css-parser-algorithms@3.0.4(@csstools/css-tokenizer@3.0.3))(@csstools/css-tokenizer@3.0.3)':
@@ -8795,7 +8804,7 @@ snapshots:
       protobufjs: 7.6.6
       ws: 8.23.1
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(supports-color@5.5.0)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.2(zod@4.6.7)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -8942,7 +8951,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@modelcontextprotocol/sdk@1.32.2(supports-color@5.5.0)(zod@4.6.7)':
+  '@modelcontextprotocol/sdk@1.32.2(zod@4.6.7)':
     dependencies:
       '@hono/node-server': 2.1.11(hono@4.13.23)
       ajv: 8.20.0
@@ -8952,8 +8961,8 @@ snapshots:
       cross-spawn: 7.1.2
       eventsource: 3.0.2
       eventsource-parser: 3.1.1
-      express: 5.3.0(supports-color@5.5.0)
-      express-rate-limit: 8.7.5(express@5.3.0(supports-color@5.5.0))(supports-color@5.5.0)
+      express: 5.3.0
+      express-rate-limit: 8.7.5(express@5.3.0)
       hono: 4.13.23
       jose: 6.2.19
       json-schema-typed: 8.0.2
@@ -10480,7 +10489,7 @@ snapshots:
 
   bluebird@3.4.7: {}
 
-  body-parser@2.4.0(supports-color@5.5.0):
+  body-parser@2.4.0:
     dependencies:
       bytes: 3.1.2
       content-type: 2.1.0
@@ -11407,18 +11416,18 @@ snapshots:
 
   expect-type@1.4.0: {}
 
-  express-rate-limit@8.7.5(express@5.3.0(supports-color@5.5.0))(supports-color@5.5.0):
+  express-rate-limit@8.7.5(express@5.3.0):
     dependencies:
       debug: 4.4.3(supports-color@5.5.0)
-      express: 5.3.0(supports-color@5.5.0)
+      express: 5.3.0
       ip-address: 10.7.7
     transitivePeerDependencies:
       - supports-color
 
-  express@5.3.0(supports-color@5.5.0):
+  express@5.3.0:
     dependencies:
       accepts: 2.0.0
-      body-parser: 2.4.0(supports-color@5.5.0)
+      body-parser: 2.4.0
       content-disposition: 2.0.1
       content-type: 2.1.0
       cookie: 0.7.1
@@ -11428,7 +11437,7 @@ snapshots:
       encodeurl: 2.0.3
       escape-html: 1.0.3
       etag: 1.8.1
-      finalhandler: 2.1.1(supports-color@5.5.0)
+      finalhandler: 2.1.1
       fresh: 2.0.0
       http-errors: 2.0.1
       merge-descriptors: 2.0.0
@@ -11439,8 +11448,8 @@ snapshots:
       proxy-addr: 2.0.8
       qs: 6.17.1
       range-parser: 1.3.0
-      router: 2.3.0(supports-color@5.5.0)
-      send: 1.2.1(supports-color@5.5.0)
+      router: 2.3.0
+      send: 1.2.1
       serve-static: 2.2.1
       statuses: 2.0.1
       type-is: 2.1.0
@@ -11530,7 +11539,7 @@ snapshots:
 
   file-saver@2.0.5: {}
 
-  finalhandler@2.1.1(supports-color@5.5.0):
+  finalhandler@2.1.1:
     dependencies:
       debug: 4.4.3(supports-color@5.5.0)
       encodeurl: 2.0.3
@@ -14137,7 +14146,7 @@ snapshots:
       '@rollup/rollup-win32-x64-msvc': 4.69.3
       fsevents: 2.3.3
 
-  router@2.3.0(supports-color@5.5.0):
+  router@2.3.0:
     dependencies:
       debug: 4.4.3(supports-color@5.5.0)
       depd: 2.0.0
@@ -14320,7 +14329,7 @@ snapshots:
 
   semver@7.8.6: {}
 
-  send@1.2.1(supports-color@5.5.0):
+  send@1.2.1:
     dependencies:
       debug: 4.4.3(supports-color@5.5.0)
       encodeurl: 2.0.3
@@ -14341,7 +14350,7 @@ snapshots:
       encodeurl: 2.0.3
       escape-html: 1.0.3
       parseurl: 1.3.3
-      send: 1.2.1(supports-color@5.5.0)
+      send: 1.2.1
     transitivePeerDependencies:
       - supports-color
 

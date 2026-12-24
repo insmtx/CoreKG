@@ -27,7 +27,9 @@ export function registerModelRoutes(app: AppServer, deps: ModelRouteDeps): void 
     const provider = await deps.admin.createProvider(principalOf(request), {
       ...optionalField("type", stringValue(body.type) as ModelProviderType | undefined),
       name: requiredString(body, "name"),
-      baseUrl: requiredString(body, "base_url"),
+      ...optionalField("package", stringValue(body.package)),
+      ...optionalField("baseUrl", stringValue(body.base_url)),
+      ...optionalField("settings", objectValue(body.settings, "settings")),
       ...optionalField("secretRef", stringValue(body.secret_ref)),
       ...optionalField("apiKey", stringValue(body.api_key)),
     });
@@ -57,6 +59,11 @@ export function registerModelRoutes(app: AppServer, deps: ModelRouteDeps): void 
     assignString(body, "secret_ref", (value) => (input.secretRef = value));
     assignString(body, "api_key", (value) => (input.apiKey = value));
     assignString(body, "type", (value) => (input.type = value as ModelProviderType));
+    assignString(body, "package", (value) => (input.package = value));
+    const settings = objectValue(body.settings, "settings");
+    if (settings !== undefined) {
+      input.settings = settings;
+    }
     assignString(body, "status", (value) => {
       input.status = value as NonNullable<ProviderInput["status"]>;
     });
@@ -172,6 +179,19 @@ function stringValue(value: unknown): string | undefined {
   return value;
 }
 
+function objectValue(
+  value: unknown,
+  field: string,
+): Record<string, unknown> | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new AppError("invalid_argument", 400, `${field}_must_be_object`);
+  }
+  return value as Record<string, unknown>;
+}
+
 function nullableNumber(value: unknown): number | null {
   if (value === undefined || value === null) {
     return null;
@@ -239,6 +259,15 @@ function profileInput(body: Record<string, unknown>, partial: boolean): ProfileI
       throw new AppError("invalid_argument", 400, "model_required");
     }
     input.model = model;
+  }
+  assignString(body, "name", (value) => (input.name = value));
+  const capabilities = objectValue(body.capabilities, "capabilities");
+  if (capabilities !== undefined) {
+    input.capabilities = capabilities as unknown as NonNullable<ProfileInput["capabilities"]>;
+  }
+  const settings = objectValue(body.settings, "settings");
+  if (settings !== undefined) {
+    input.settings = settings;
   }
   assignString(body, "normalization", (value) => (input.normalization = value));
   assignString(body, "distance_metric", (value) => {

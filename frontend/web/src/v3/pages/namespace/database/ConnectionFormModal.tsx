@@ -193,6 +193,7 @@ export function ConnectionFormModal({
               { value: 'mysql', label: 'MySQL' },
               { value: 'mariadb', label: 'MariaDB' },
               { value: 'sqlite', label: 'SQLite' },
+              { value: 'clickhouse', label: 'ClickHouse' },
             ]}
           />
         </Form.Item>

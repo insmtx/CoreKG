@@ -1,4 +1,4 @@
-export type DatabaseDriver = "postgres" | "mysql" | "mariadb" | "sqlite";
+export type DatabaseDriver = "postgres" | "mysql" | "mariadb" | "sqlite" | "clickhouse";
 
 export interface DatabaseEngineTarget {
   driver: DatabaseDriver;

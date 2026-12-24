@@ -1,5 +1,7 @@
 import mysql from "mysql2/promise";
 import { AppError } from "@corekg/framework";
+import type { DatabaseDriverAdapter } from "./database-driver.js";
+import { urlFingerprintMaterial } from "./database-driver.js";
 import { DEFAULT_READONLY_LIMITS } from "./database-query.js";
 import type {
   DatabaseColumnInfo,
@@ -368,3 +370,33 @@ export async function testMysqlEngine(target: DatabaseEngineTarget): Promise<Dat
     elapsedMs: elapsedSince(start),
   };
 }
+
+function mysqlDatabaseDriverAdapterOf(
+  driver: "mysql" | "mariadb",
+  dsnSchemes: readonly string[],
+): DatabaseDriverAdapter {
+  return {
+    driver,
+    dsnSchemes,
+    quoteIdentifier,
+    placeholder: () => "?",
+    fingerprintMaterial: urlFingerprintMaterial,
+    runQuery: runMysqlQuery,
+    runExecute: runMysqlExecute,
+    describeTables: describeMysqlTables,
+    describeColumns: describeMysqlColumns,
+    readRows: (target, table, offset, limit) =>
+      readMysqlTableRows(target, table, offset, limit, driver),
+    test: testMysqlEngine,
+    close: closeMysqlPools,
+  };
+}
+
+export const mysqlDatabaseDriverAdapter = mysqlDatabaseDriverAdapterOf("mysql", [
+  "mysql",
+  "mysql2",
+]);
+
+export const mariadbDatabaseDriverAdapter = mysqlDatabaseDriverAdapterOf("mariadb", [
+  "mariadb",
+]);

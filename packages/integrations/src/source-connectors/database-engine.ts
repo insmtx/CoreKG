@@ -1,30 +1,6 @@
 import { createHash } from "node:crypto";
-import {
-  describeMysqlColumns,
-  describeMysqlTables,
-  readMysqlTableRows,
-  runMysqlExecute,
-  runMysqlQuery,
-  testMysqlEngine,
-} from "./database-mysql.js";
-import {
-  describePgColumns,
-  describePgTables,
-  readPgTableRows,
-  runPgExecute,
-  runPgQuery,
-  testPgEngine,
-} from "./database-pg.js";
+import { databaseDriverAdapter } from "./database-drivers.js";
 import { assertSingleSqlStatement, validateDatabaseQuery } from "./database-query.js";
-import {
-  describeSqliteColumns,
-  describeSqliteTables,
-  readSqliteTableRows,
-  resolveSqlitePath,
-  runSqliteExecute,
-  runSqliteQuery,
-  testSqliteEngine,
-} from "./database-sqlite.js";
 import type {
   DatabaseColumnInfo,
   DatabaseEngineTarget,
@@ -43,40 +19,11 @@ export type {
   DatabaseTestResult,
 } from "./database-types.js";
 
-const PASSWORD_QUERY_KEYS = new Set([
-  "password",
-  "passwd",
-  "pwd",
-  "sslpassword",
-  "sslpasswordcallback",
-]);
-
 /** Stable hash of non-secret connection target parts. */
 export async function databaseTargetFingerprint(
   target: DatabaseEngineTarget,
 ): Promise<string> {
-  let material: string;
-  if (target.driver === "sqlite") {
-    material = `sqlite|${resolveSqlitePath(target.dsn)}|${target.schema}`;
-  } else {
-    const url = new URL(target.dsn);
-    const scheme = url.protocol.slice(0, -1).toLowerCase();
-    const protocol = scheme === "postgresql" ? "postgres" : scheme;
-    const sorted = [...url.searchParams.entries()]
-      .filter(([key]) => !PASSWORD_QUERY_KEYS.has(key.toLowerCase()))
-      .sort(([a], [b]) => a.localeCompare(b));
-    const params = sorted.map(([key, value]) => `${key}=${value}`).join("&");
-    material = [
-      target.driver,
-      protocol,
-      url.hostname,
-      url.port,
-      url.pathname,
-      decodeURIComponent(url.username),
-      target.schema,
-      params,
-    ].join("|");
-  }
+  const material = databaseDriverAdapter(target.driver).fingerprintMaterial(target);
   return createHash("sha256").update(material).digest("hex");
 }
 
@@ -89,38 +36,36 @@ export async function runDatabaseQuery(
   input: { sql: string; params?: unknown },
   limits?: { maxRows: number; maxBytes: number },
 ): Promise<DatabaseQueryResult> {
-  if (target.driver === "sqlite") return runSqliteQuery(target, input, limits);
-  validateDatabaseQuery(input.sql, readonlyWhitelist(target));
-  if (target.driver === "postgres") return runPgQuery(target, input, limits);
-  return runMysqlQuery(target, input, limits);
+  const adapter = databaseDriverAdapter(target.driver);
+  if (adapter.selfValidatesSql !== true) {
+    validateDatabaseQuery(input.sql, readonlyWhitelist(target));
+  }
+  return adapter.runQuery(target, input, limits);
 }
 
 export async function runDatabaseExecute(
   target: DatabaseEngineTarget,
   input: { sql: string; params?: unknown },
 ): Promise<DatabaseQueryResult> {
-  if (target.driver === "sqlite") return runSqliteExecute(target, input);
-  assertSingleSqlStatement(input.sql);
-  if (target.driver === "postgres") return runPgExecute(target, input);
-  return runMysqlExecute(target, input);
+  const adapter = databaseDriverAdapter(target.driver);
+  if (adapter.selfValidatesSql !== true) {
+    assertSingleSqlStatement(input.sql);
+  }
+  return adapter.runExecute(target, input);
 }
 
 export async function describeDatabaseTables(
   target: DatabaseEngineTarget,
   opts: { search?: string; offset?: number } = {},
 ): Promise<DatabaseSchemaPage> {
-  if (target.driver === "sqlite") return describeSqliteTables(target, opts);
-  if (target.driver === "postgres") return describePgTables(target, opts);
-  return describeMysqlTables(target, opts);
+  return databaseDriverAdapter(target.driver).describeTables(target, opts);
 }
 
 export async function describeDatabaseColumns(
   target: DatabaseEngineTarget,
   table: string,
 ): Promise<DatabaseColumnInfo[]> {
-  if (target.driver === "sqlite") return describeSqliteColumns(target, table);
-  if (target.driver === "postgres") return describePgColumns(target, table);
-  return describeMysqlColumns(target, table);
+  return databaseDriverAdapter(target.driver).describeColumns(target, table);
 }
 
 export async function readDatabaseTableRows(
@@ -129,17 +74,11 @@ export async function readDatabaseTableRows(
   offset: number,
   limit: number,
 ): Promise<{ columns: string[]; rows: (string | null)[][] }> {
-  if (target.driver === "sqlite") return readSqliteTableRows(target, table, offset, limit);
-  if (target.driver === "postgres") {
-    return readPgTableRows(target, table, offset, limit);
-  }
-  return readMysqlTableRows(target, table, offset, limit, target.driver);
+  return databaseDriverAdapter(target.driver).readRows(target, table, offset, limit);
 }
 
 export async function testDatabaseEngine(
   target: DatabaseEngineTarget,
 ): Promise<DatabaseTestResult> {
-  if (target.driver === "sqlite") return testSqliteEngine(target);
-  if (target.driver === "postgres") return testPgEngine(target);
-  return testMysqlEngine(target);
+  return databaseDriverAdapter(target.driver).test(target);
 }

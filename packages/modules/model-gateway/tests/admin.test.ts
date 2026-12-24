@@ -21,8 +21,14 @@ const encryptionKey = randomBytes(32).toString("base64");
 
 class FakeDriver implements ModelDriver {
   lastApiKey = "";
-  async chat(input: { apiKey: string }): Promise<ChatResult> {
+  lastSettings: Record<string, unknown> | undefined;
+  async chat(input: {
+    apiKey: string;
+    model: string;
+    settings?: Record<string, unknown>;
+  }): Promise<ChatResult> {
     this.lastApiKey = input.apiKey;
+    this.lastSettings = input.settings;
     return { content: "pong", tokensIn: 1, tokensOut: 1 };
   }
   async *chatStream() {
@@ -273,6 +279,97 @@ describe.skipIf(!url)("model admin API", () => {
     `.execute(db);
     expect(stored.rows[0]!.api_key_ciphertext).toMatch(/^v1\./);
     expect(stored.rows[0]!.api_key_ciphertext).not.toContain("plain-secret");
+  });
+
+  it("records provider package, settings and encrypted key from config-style settings", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/models/providers",
+      payload: {
+        name: "compatible",
+        package: "aisdk:@ai-sdk/openai-compatible",
+        settings: {
+          baseURL: "https://models.test/v1",
+          apiKey: "settings-secret",
+          timeoutMs: 5000,
+        },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    const created = response.json() as {
+      id: string;
+      package: string;
+      base_url: string;
+      settings: Record<string, unknown>;
+      has_api_key: boolean;
+    };
+    expect(created).toMatchObject({
+      package: "aisdk:@ai-sdk/openai-compatible",
+      base_url: "https://models.test/v1",
+      settings: { timeoutMs: 5000 },
+      has_api_key: true,
+    });
+    expect(JSON.stringify(created)).not.toContain("settings-secret");
+
+    const stored = await sql<{ api_key_ciphertext: string; settings: Record<string, unknown> }>`
+      select api_key_ciphertext, settings from model_providers where public_id = ${created.id}
+    `.execute(db);
+    expect(stored.rows[0]!.api_key_ciphertext).toMatch(/^v1\./);
+    expect(JSON.stringify(stored.rows[0]!.settings)).not.toContain("settings-secret");
+    expect(JSON.stringify(stored.rows[0]!.settings)).not.toContain("models.test");
+
+    const profileId = await createProfile(created.id);
+    const probe = await app.inject({
+      method: "POST",
+      url: `/v3/models/profiles/${profileId}/test`,
+    });
+    expect((probe.json() as { ok: boolean }).ok).toBe(true);
+    expect(driver.lastApiKey).toBe("settings-secret");
+  });
+
+  it("records and forwards profile name, capabilities and settings", async () => {
+    const providerId = await createProvider();
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/models/profiles",
+      payload: {
+        provider_id: providerId,
+        scene: "qa",
+        model: "qwen3.8-flash",
+        name: "qwen3.8-flash",
+        capabilities: { input: ["text", "image"], output: ["text"] },
+        settings: { topP: 0.95, frequencyPenalty: 0.1, presencePenalty: 0 },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      model: "qwen3.8-flash",
+      name: "qwen3.8-flash",
+      capabilities: { input: ["text", "image"], output: ["text"] },
+      settings: { topP: 0.95, frequencyPenalty: 0.1, presencePenalty: 0 },
+    });
+    const profileId = (response.json() as { id: string }).id;
+
+    const list = await app.inject({ method: "GET", url: "/v3/models/profiles" });
+    expect((list.json() as { items: unknown[] }).items).toEqual([
+      expect.objectContaining({
+        id: profileId,
+        name: "qwen3.8-flash",
+        capabilities: { input: ["text", "image"], output: ["text"] },
+        settings: { topP: 0.95, frequencyPenalty: 0.1, presencePenalty: 0 },
+      }),
+    ]);
+
+    const probe = await app.inject({
+      method: "POST",
+      url: `/v3/models/profiles/${profileId}/test`,
+    });
+    expect((probe.json() as { ok: boolean }).ok).toBe(true);
+    expect(driver.lastSettings).toEqual({
+      topP: 0.95,
+      frequencyPenalty: 0.1,
+      presencePenalty: 0,
+    });
   });
 
   it("uses the decrypted provider key for calls", async () => {

@@ -59,12 +59,19 @@ export function ModelsPage() {
   const [busy, setBusy] = useState<string | null>(null)
 
   const [providerName, setProviderName] = useState('')
+  const [providerPackage, setProviderPackage] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  const [providerSettings, setProviderSettings] = useState('{}')
   const [secretRef, setSecretRef] = useState('')
 
   const [providerId, setProviderId] = useState('')
   const [scene, setScene] = useState<string>('qa')
   const [model, setModel] = useState('')
+  const [modelName, setModelName] = useState('')
+  const [capabilitiesInput, setCapabilitiesInput] = useState('text')
+  const [capabilitiesOutput, setCapabilitiesOutput] = useState('text')
+  const [profileSettings, setProfileSettings] = useState('{}')
   const [dimensions, setDimensions] = useState('')
   const [priceIn, setPriceIn] = useState('0')
   const [priceOut, setPriceOut] = useState('0')
@@ -114,7 +121,13 @@ export function ModelsPage() {
 
   async function addProvider() {
     setProviderError(null)
-    if (providerName.trim() === '' || baseUrl.trim() === '') {
+    const settings = parseJsonObject(providerSettings)
+    if (settings === null) {
+      setProviderError('供应商设置需为 JSON 对象')
+      return
+    }
+    const settingsBaseUrl = typeof settings.baseURL === 'string' ? settings.baseURL : ''
+    if (providerName.trim() === '' || (baseUrl.trim() === '' && settingsBaseUrl === '')) {
       setProviderError('请填写供应商名称与 Base URL')
       return
     }
@@ -122,11 +135,17 @@ export function ModelsPage() {
     try {
       await createModelProvider({
         name: providerName,
-        base_url: baseUrl,
+        ...(providerPackage.trim() === '' ? {} : { package: providerPackage.trim() }),
+        ...(baseUrl.trim() === '' ? {} : { base_url: baseUrl }),
+        settings,
+        ...(apiKey === '' ? {} : { api_key: apiKey }),
         ...(secretRef === '' ? {} : { secret_ref: secretRef }),
       })
       setProviderName('')
+      setProviderPackage('')
       setBaseUrl('')
+      setApiKey('')
+      setProviderSettings('{}')
       setSecretRef('')
       message.success('供应商已创建')
       await refresh()
@@ -158,18 +177,34 @@ export function ModelsPage() {
       setProfileError('价格需为非负数字')
       return
     }
+    const settings = parseJsonObject(profileSettings)
+    if (settings === null) {
+      setProfileError('模型设置需为 JSON 对象')
+      return
+    }
+    const inputModalities = splitModalities(capabilitiesInput)
+    const outputModalities = splitModalities(capabilitiesOutput)
+    if (inputModalities.length === 0 || outputModalities.length === 0) {
+      setProfileError('输入与输出能力不能为空')
+      return
+    }
     setBusy('profile')
     try {
       await createModelProfile({
         provider_id: providerId,
         scene,
         model,
+        ...(modelName.trim() === '' ? {} : { name: modelName.trim() }),
+        capabilities: { input: inputModalities, output: outputModalities },
+        settings,
         dimensions: dims,
         price_in_per_1k: pin,
         price_out_per_1k: pout,
         is_primary: isPrimary,
       })
       setModel('')
+      setModelName('')
+      setProfileSettings('{}')
       setDimensions('')
       message.success('模型档案已创建')
       await refresh()
@@ -263,8 +298,10 @@ export function ModelsPage() {
   const providerColumns: NonNullable<TableProps<ModelProviderRow>['columns']> = [
     { title: '名称', dataIndex: 'name' },
     { title: '类型', dataIndex: 'type' },
+    { title: '适配器包', render: (_, row) => row.package || '-' },
     { title: 'Base URL', dataIndex: 'base_url' },
-    { title: '密钥变量', render: (_, row) => row.secret_ref || '-' },
+    { title: '设置', render: (_, row) => JSON.stringify(row.settings ?? {}) },
+    { title: '密钥', render: (_, row) => (row.has_api_key ? '已配置' : row.secret_ref || '-') },
     { title: '状态', dataIndex: 'status', render: (value: string) => statusLabel(value) },
     {
       title: '操作',
@@ -288,6 +325,13 @@ export function ModelsPage() {
   const profileColumns: NonNullable<TableProps<ModelProfileRow>['columns']> = [
     { title: '场景', dataIndex: 'scene' },
     { title: '模型', dataIndex: 'model' },
+    { title: '名称', render: (_, row) => row.name || '-' },
+    {
+      title: '能力',
+      render: (_, row) =>
+        `${(row.capabilities?.input ?? []).join(',')} → ${(row.capabilities?.output ?? []).join(',')}`,
+    },
+    { title: '设置', render: (_, row) => JSON.stringify(row.settings ?? {}) },
     { title: '维度', render: (_, row) => row.dimensions ?? '-' },
     { title: '主用', render: (_, row) => (row.is_primary ? '是' : '否') },
     { title: '状态', dataIndex: 'status', render: (value: string) => statusLabel(value) },
@@ -382,11 +426,32 @@ export function ModelsPage() {
               onChange={(event) => setProviderName(event.target.value)}
             />
           </Form.Item>
+          <Form.Item label='适配器包' extra='例如 aisdk:@ai-sdk/openai-compatible'>
+            <Input
+              aria-label='适配器包'
+              value={providerPackage}
+              onChange={(event) => setProviderPackage(event.target.value)}
+            />
+          </Form.Item>
           <Form.Item label='Base URL'>
             <Input
               aria-label='Base URL'
               value={baseUrl}
               onChange={(event) => setBaseUrl(event.target.value)}
+            />
+          </Form.Item>
+          <Form.Item label='API Key' extra='只写不回，留空表示不修改或使用环境变量'>
+            <Input.Password
+              aria-label='API Key'
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+            />
+          </Form.Item>
+          <Form.Item label='扩展设置 JSON' extra='如 {"baseURL":"https://...","apiKey":"..."}'>
+            <Input.TextArea
+              aria-label='供应商设置 JSON'
+              value={providerSettings}
+              onChange={(event) => setProviderSettings(event.target.value)}
             />
           </Form.Item>
           <Form.Item label='密钥环境变量' extra='例如 MODEL_API_KEY'>
@@ -446,6 +511,34 @@ export function ModelsPage() {
               aria-label='模型'
               value={model}
               onChange={(event) => setModel(event.target.value)}
+            />
+          </Form.Item>
+          <Form.Item label='显示名称'>
+            <Input
+              aria-label='显示名称'
+              value={modelName}
+              onChange={(event) => setModelName(event.target.value)}
+            />
+          </Form.Item>
+          <Form.Item label='输入能力' extra='逗号分隔，如 text,image'>
+            <Input
+              aria-label='输入能力'
+              value={capabilitiesInput}
+              onChange={(event) => setCapabilitiesInput(event.target.value)}
+            />
+          </Form.Item>
+          <Form.Item label='输出能力' extra='逗号分隔，如 text'>
+            <Input
+              aria-label='输出能力'
+              value={capabilitiesOutput}
+              onChange={(event) => setCapabilitiesOutput(event.target.value)}
+            />
+          </Form.Item>
+          <Form.Item label='模型设置 JSON' extra='如 {"topP":0.95,"frequencyPenalty":0.1}'>
+            <Input.TextArea
+              aria-label='模型设置 JSON'
+              value={profileSettings}
+              onChange={(event) => setProfileSettings(event.target.value)}
             />
           </Form.Item>
           <Form.Item label='向量维度'>
@@ -556,6 +649,22 @@ export function ModelsPage() {
       </Card>
     </div>
   )
+}
+
+function parseJsonObject(value: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(value.trim() === '' ? '{}' : value) as unknown
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return null
+    }
+    return parsed as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+function splitModalities(value: string): string[] {
+  return [...new Set(value.split(',').map((item) => item.trim()).filter((item) => item !== ''))]
 }
 
 function optionalNumber(value: string): number | null {

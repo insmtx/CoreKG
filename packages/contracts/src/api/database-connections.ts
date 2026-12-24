@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const DATABASE_DRIVERS = ["postgres", "mysql", "mariadb", "sqlite"] as const;
+export const DATABASE_DRIVERS = ["postgres", "mysql", "mariadb", "sqlite", "clickhouse"] as const;
 export const DATABASE_GRANT_LEVELS = ["read", "ask", "write", "none"] as const;
 export const DATABASE_REQUEST_STATUSES = [
   "pending",

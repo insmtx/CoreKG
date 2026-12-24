@@ -55,6 +55,22 @@ export {
 } from "./database.js";
 export { validateDatabaseQuery } from "./database-query.js";
 export {
+  databaseDriverAdapter,
+  registerDatabaseDriverAdapter,
+  registeredDatabaseDriverAdapters,
+} from "./database-driver.js";
+export type {
+  DatabaseDriverAdapter,
+  DatabaseQueryInput,
+  DatabaseRowLimits,
+  DatabaseRowPage,
+} from "./database-driver.js";
+export {
+  databaseDriverForDsn,
+  closeDatabaseDriverPools,
+} from "./database-drivers.js";
+export { bindClickHouseQuery } from "./database-clickhouse.js";
+export {
   databaseTargetFingerprint,
   describeDatabaseColumns,
   describeDatabaseTables,

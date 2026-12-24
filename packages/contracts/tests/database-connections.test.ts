@@ -53,7 +53,13 @@ describe("database connection contracts", () => {
   });
 
   it("accepts all drivers and empty whitelist", () => {
-    expect([...DATABASE_DRIVERS]).toEqual(["postgres", "mysql", "mariadb", "sqlite"]);
+    expect([...DATABASE_DRIVERS]).toEqual([
+      "postgres",
+      "mysql",
+      "mariadb",
+      "sqlite",
+      "clickhouse",
+    ]);
     for (const driver of DATABASE_DRIVERS) {
       expect(
         databaseConnectionCreateSchema.safeParse({

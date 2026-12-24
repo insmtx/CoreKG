@@ -1,3 +1,5 @@
+export type ModelSettings = Record<string, unknown>;
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -55,6 +57,7 @@ export interface ModelDriver {
     messages: ChatMessage[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): Promise<ChatResult>;
 
@@ -65,6 +68,7 @@ export interface ModelDriver {
     messages: ChatMessage[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): AsyncGenerator<ChatStreamChunk>;
 
@@ -76,6 +80,7 @@ export interface ModelDriver {
     tools: ToolSpec[];
     temperature?: number;
     maxTokens?: number;
+    settings?: ModelSettings;
     signal?: AbortSignal;
   }): Promise<ToolChatResult>;
 

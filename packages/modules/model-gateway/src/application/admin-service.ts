@@ -4,13 +4,16 @@ import {
   MODEL_SCENES,
   PROVIDER_TYPES,
   assertProfileDimensions,
+  defaultModelCapabilities,
   isAllowedSecretRef,
   periodStart,
+  type ModelCapabilities,
   type ModelProfile,
   type ModelProvider,
   type ModelProviderType,
   type ModelQuota,
   type ModelScene,
+  type ModelSettings,
   type ModelStatus,
   type ModelUsage,
 } from "../domain/model.js";
@@ -20,7 +23,10 @@ import type { ModelGatewayService, ProbeResult } from "./model-gateway-service.j
 export interface ProviderInput {
   type?: ModelProviderType;
   name?: string;
+  package?: string;
   baseUrl?: string;
+  /** Extension settings; baseURL/apiKey are accepted here and moved to secure columns. */
+  settings?: ModelSettings;
   secretRef?: string;
   /** Plaintext key from the admin form; encrypted before it reaches the repository. */
   apiKey?: string;
@@ -31,6 +37,9 @@ export interface ProfileInput {
   providerId?: string;
   scene?: ModelScene;
   model?: string;
+  name?: string;
+  capabilities?: ModelCapabilities;
+  settings?: ModelSettings;
   dimensions?: number | null;
   normalization?: string;
   distanceMetric?: "cosine" | "l2" | "ip";
@@ -74,15 +83,21 @@ export class AdminService {
 
   async createProvider(principal: ModelPrincipal, input: ProviderInput): Promise<ModelProvider> {
     requireAdmin(principal);
+    const rawSettings = normalizeSettings(input.settings);
+    const baseUrl = requireText(
+      input.baseUrl ?? settingString(rawSettings, "baseURL"),
+      "base_url",
+    );
+    const apiKey = input.apiKey ?? settingString(rawSettings, "apiKey");
     const values: ProviderValues = {
       type: input.type ?? "openai_compatible",
       name: requireText(input.name, "name"),
-      baseUrl: requireText(input.baseUrl, "base_url"),
+      package: normalizeOptionalText(input.package),
+      baseUrl,
+      settings: withoutProviderSecrets(rawSettings),
       secretRef: input.secretRef ?? "",
       apiKeyCiphertext:
-        input.apiKey === undefined || input.apiKey.trim() === ""
-          ? ""
-          : this.encryptKey(input.apiKey),
+        apiKey === undefined || apiKey.trim() === "" ? "" : this.encryptKey(apiKey),
       status: input.status ?? "active",
     };
     validateProvider(values);
@@ -97,15 +112,26 @@ export class AdminService {
   ): Promise<ModelProvider> {
     requireAdmin(principal);
     const existing = await this.providerOrThrow(principal.orgId, publicId);
+    const rawSettings =
+      input.settings === undefined ? existing.settings : normalizeSettings(input.settings);
+    const baseUrl =
+      input.baseUrl ??
+      (input.settings === undefined ? undefined : settingString(rawSettings, "baseURL")) ??
+      existing.baseUrl;
+    const apiKey =
+      input.apiKey ??
+      (input.settings === undefined ? undefined : settingString(rawSettings, "apiKey"));
     const values: ProviderValues = {
       type: input.type ?? existing.type,
       name: input.name ?? existing.name,
-      baseUrl: input.baseUrl ?? existing.baseUrl,
+      package: input.package === undefined ? existing.package : normalizeOptionalText(input.package),
+      baseUrl,
+      settings: withoutProviderSecrets(rawSettings),
       secretRef: input.secretRef ?? existing.secretRef,
       apiKeyCiphertext:
-        input.apiKey === undefined || input.apiKey.trim() === ""
+        apiKey === undefined || apiKey.trim() === ""
           ? existing.apiKeyCiphertext
-          : this.encryptKey(input.apiKey),
+          : this.encryptKey(apiKey),
       status: input.status ?? existing.status,
     };
     validateProvider(values);
@@ -163,6 +189,9 @@ export class AdminService {
       {
         scene: input.scene,
         model,
+        name: "",
+        capabilities: defaultModelCapabilities(),
+        settings: {},
         dimensions: null,
         normalization: "none",
         distanceMetric: "cosine",
@@ -188,6 +217,9 @@ export class AdminService {
       providerId: existing.providerId,
       scene: existing.scene,
       model: existing.model,
+      name: existing.name,
+      capabilities: existing.capabilities,
+      settings: existing.settings,
       dimensions: existing.dimensions,
       normalization: existing.normalization,
       distanceMetric: existing.distanceMetric,
@@ -284,6 +316,13 @@ export class AdminService {
       providerId,
       scene: input.scene ?? fallback.scene,
       model: input.model ?? fallback.model,
+      name: input.name === undefined ? fallback.name : normalizeOptionalText(input.name),
+      capabilities:
+        input.capabilities === undefined
+          ? normalizeCapabilities(fallback.capabilities)
+          : normalizeCapabilities(input.capabilities),
+      settings:
+        input.settings === undefined ? { ...fallback.settings } : normalizeSettings(input.settings),
       dimensions: input.dimensions === undefined ? fallback.dimensions : input.dimensions,
       normalization: input.normalization ?? fallback.normalization,
       distanceMetric: input.distanceMetric ?? fallback.distanceMetric,
@@ -371,6 +410,63 @@ function requireText(value: string | undefined, field: string): string {
   return value.trim();
 }
 
+function normalizeOptionalText(value: string | undefined): string {
+  if (value === undefined) return "";
+  const trimmed = value.trim();
+  if (trimmed.length > 128) {
+    throw new AppError("invalid_argument", 400, "text_too_long");
+  }
+  return trimmed;
+}
+
+function normalizeSettings(value: ModelSettings | undefined): ModelSettings {
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new AppError("invalid_argument", 400, "settings_must_be_object");
+  }
+  return { ...value };
+}
+
+function settingString(settings: ModelSettings, key: string): string | undefined {
+  const value = settings[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") {
+    throw new AppError("invalid_argument", 400, `${key}_must_be_string`);
+  }
+  return value;
+}
+
+function withoutProviderSecrets(settings: ModelSettings): ModelSettings {
+  const rest = { ...settings };
+  delete rest.baseURL;
+  delete rest.apiKey;
+  return rest;
+}
+
+function normalizeCapabilities(value: ModelCapabilities | undefined): ModelCapabilities {
+  if (value === undefined) return defaultModelCapabilities();
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new AppError("invalid_argument", 400, "invalid_capabilities");
+  }
+  return {
+    input:
+      value.input === undefined
+        ? ["text"]
+        : normalizeModalities(value.input, "capabilities.input"),
+    output:
+      value.output === undefined
+        ? ["text"]
+        : normalizeModalities(value.output, "capabilities.output"),
+  };
+}
+
+function normalizeModalities(value: unknown, field: string): string[] {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item.trim() === "")) {
+    throw new AppError("invalid_argument", 400, `invalid_${field}`);
+  }
+  return [...new Set(value.map((item) => (item as string).trim()))];
+}
+
 function validateProvider(values: ProviderValues): void {
   if (!(PROVIDER_TYPES as readonly string[]).includes(values.type)) {
     throw new AppError("invalid_argument", 400, "invalid_provider_type");
@@ -393,6 +489,8 @@ function validateProfile(values: ProfileValues): void {
   if (values.model.trim() === "") {
     throw new AppError("invalid_argument", 400, "model_required");
   }
+  normalizeCapabilities(values.capabilities);
+  normalizeSettings(values.settings);
   if (!(values.distanceMetric === "cosine" || values.distanceMetric === "l2" || values.distanceMetric === "ip")) {
     throw new AppError("invalid_argument", 400, "invalid_distance_metric");
   }

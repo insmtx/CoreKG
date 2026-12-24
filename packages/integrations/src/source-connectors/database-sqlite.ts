@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { AppError } from "@corekg/framework";
+import type { DatabaseDriverAdapter } from "./database-driver.js";
 import { DEFAULT_READONLY_LIMITS, validateDatabaseQuery } from "./database-query.js";
 import type {
   DatabaseColumnInfo,
@@ -370,3 +371,25 @@ export async function testSqliteEngine(target: DatabaseEngineTarget): Promise<Da
     db.close();
   }
 }
+
+function quoteIdentifier(identifier: string): string {
+  return `"${identifier.replace(/"/g, '""')}"`;
+}
+
+export const sqliteDatabaseDriverAdapter: DatabaseDriverAdapter = {
+  driver: "sqlite",
+  dsnSchemes: [],
+  matchesDsn: (dsn) => isAbsolute(dsn) || dsn.startsWith("sqlite:"),
+  selfValidatesSql: true,
+  quoteIdentifier,
+  placeholder: () => "?",
+  fingerprintMaterial: (target) =>
+    `sqlite|${resolveSqlitePath(target.dsn)}|${target.schema}`,
+  runQuery: runSqliteQuery,
+  runExecute: runSqliteExecute,
+  describeTables: describeSqliteTables,
+  describeColumns: describeSqliteColumns,
+  readRows: readSqliteTableRows,
+  test: testSqliteEngine,
+  close: async () => undefined,
+};

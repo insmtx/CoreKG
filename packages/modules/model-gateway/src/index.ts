@@ -49,17 +49,20 @@ export {
   assertProfileDimensions,
   checkQuota,
   costOf,
+  defaultModelCapabilities,
   isAllowedSecretRef,
   periodStart,
 } from "./domain/model.js";
 export { isHttpUrl } from "@corekg/framework";
 export type {
   ModelCall,
+  ModelCapabilities,
   ModelProfile,
   ModelProvider,
   ModelProviderType,
   ModelQuota,
   ModelScene,
+  ModelSettings,
   ModelStatus,
   ModelUsage,
   QuotaCheck,
