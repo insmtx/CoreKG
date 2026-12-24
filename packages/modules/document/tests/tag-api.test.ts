@@ -242,6 +242,18 @@ describe.skipIf(!url)("tag api", () => {
     expect(rejected.status).toBe(400);
   });
 
+  it("hides tag counts and trees from a user without read permission", async () => {
+    for (const path of [
+      `/v3/tag-groups?namespace_id=${namespacePublicId}`,
+      `/v3/tag-groups?namespace_id=${namespacePublicId}&name=部门`,
+      `/v3/tags?namespace_id=${namespacePublicId}`,
+      `/v3/tags/tree?namespace_id=${namespacePublicId}`,
+    ]) {
+      const response = await request("Bearer nobody", "GET", path);
+      expect(response.status).toBe(403);
+    }
+  });
+
   it("attaches tags to a document with write permission only", async () => {
     const group = await request("Bearer admin", "POST", "/v3/tag-groups", {
       name: "标签",

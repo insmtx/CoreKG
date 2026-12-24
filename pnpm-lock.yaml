@@ -1370,6 +1370,9 @@ importers:
       '@corekg/model-gateway':
         specifier: workspace:*
         version: link:../model-gateway
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../permission
       kysely:
         specifier: ^0.29.9
         version: 0.29.9

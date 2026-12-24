@@ -36,6 +36,7 @@
     "@corekg/document": "workspace:*",
     "@corekg/evidence": "workspace:*",
     "@corekg/integrations": "workspace:*",
-    "@corekg/model-gateway": "workspace:*"
+    "@corekg/model-gateway": "workspace:*",
+    "@corekg/permission": "workspace:*"
   }
 }
