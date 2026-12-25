@@ -127,6 +127,9 @@ export class PipelineOrchestrator {
       if (created.publicId !== runPublicId) {
         return created;
       }
+      if (input.origin === "reparse") {
+        await this.deps.documentVersions.resetForReparse(trx, input.versionId);
+      }
       const steps = await this.deps.repository.createSteps(trx, created.id, resolvedStages);
       const first = steps[0];
       if (first === undefined) {

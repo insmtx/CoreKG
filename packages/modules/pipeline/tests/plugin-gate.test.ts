@@ -184,6 +184,7 @@ describe("processing chain has no namespace plugin gate", () => {
     } as unknown as PipelineRepository;
     const documentVersions: DocumentVersionPort = {
       setProfileVersion: async () => {},
+      resetForReparse: async () => {},
       findVersionContext: async () => undefined,
     };
     const outbox: OutboxWriter = {

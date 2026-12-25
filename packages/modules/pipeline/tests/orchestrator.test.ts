@@ -227,6 +227,7 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
 
 const documentVersions: DocumentVersionPort = {
   setProfileVersion: async () => {},
+  resetForReparse: async () => {},
   findVersionContext: async () => undefined,
 };
 
@@ -245,15 +246,22 @@ describe("PipelineOrchestrator", () => {
   it("starts a run, emits started+requested, and is idempotent", async () => {
     const outbox = new FakeOutbox();
     const state = makeRepo();
+    const resets: number[] = [];
     const orch = new PipelineOrchestrator({
       db: fakeDb,
       repository: state.repo,
       outbox,
       catalog: catalog(),
-      documentVersions,
+      documentVersions: {
+        ...documentVersions,
+        resetForReparse: async (_trx, versionId) => {
+          resets.push(versionId);
+        },
+      },
     });
     const first = await orch.start(startInput);
     const second = await orch.start(startInput);
+    expect(resets).toEqual([]);
     expect(second.id).toBe(first.id);
     expect(state.runs).toHaveLength(1);
     expect(outbox.events.map((event) => event.event_type)).toEqual([
@@ -295,21 +303,30 @@ describe("PipelineOrchestrator", () => {
   it("is idempotent per key and supersedes older runs on a new key", async () => {
     const outbox = new FakeOutbox();
     const state = makeRepo();
+    const resets: number[] = [];
     const orch = new PipelineOrchestrator({
       db: fakeDb,
       repository: state.repo,
       outbox,
       catalog: catalog(),
-      documentVersions,
+      documentVersions: {
+        ...documentVersions,
+        resetForReparse: async (_trx, versionId) => {
+          resets.push(versionId);
+        },
+      },
     });
     const first = await orch.start({ ...startInput, origin: "reparse", idempotencyKey: "k1" });
+    expect(resets).toEqual([4]);
     const same = await orch.start({ ...startInput, origin: "reparse", idempotencyKey: "k1" });
     expect(same.id).toBe(first.id);
+    expect(resets).toEqual([4]);
     expect(state.runs).toHaveLength(1);
     expect(state.generationOf()).toBe(1);
 
     const second = await orch.start({ ...startInput, origin: "reparse", idempotencyKey: "k2" });
     expect(second.id).not.toBe(first.id);
+    expect(resets).toEqual([4, 4]);
     expect(state.generationOf()).toBe(2);
     expect(state.runs.map((run) => [run.id, run.status, run.error])).toEqual([
       [first.id, "canceled", `superseded_by:${second.publicId}`],

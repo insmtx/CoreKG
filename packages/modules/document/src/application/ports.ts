@@ -86,7 +86,6 @@ export interface DocumentRepository {
     status: DocumentVersion["indexStatus"],
     error: string,
   ): Promise<void>;
-  resetVersionForReparse(trx: Trx, versionId: number): Promise<void>;
   setIndexStats(
     versionId: number,
     stats: { chunkCount: number; durationMs: number },

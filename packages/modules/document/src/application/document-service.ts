@@ -460,9 +460,6 @@ export class DocumentService {
     if (version === undefined) {
       throw CONFLICT("version_not_found");
     }
-    await withTransaction(this.deps.db, async (trx) => {
-      await this.deps.repository.resetVersionForReparse(trx, version.id);
-    });
     const fileName = document.title === "" ? "document" : document.title;
     const started = await this.deps.pipelineStarter.start({
       origin: "reparse",

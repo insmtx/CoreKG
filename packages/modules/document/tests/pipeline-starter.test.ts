@@ -112,7 +112,6 @@ function makeRepo(): DocumentRepository {
     findVersionByNamespaceHash: async () => undefined,
     listVersions: async () => versions,
     listDocuments: async () => documents,
-    resetVersionForReparse: async () => {},
   } as unknown as DocumentRepository;
 }
 

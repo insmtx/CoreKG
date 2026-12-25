@@ -261,16 +261,9 @@ describe.skipIf(!url)("document service", () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 
-  it("reparses by resetting version state and starting an idempotent reparse run", async () => {
+  it("reparse starts an idempotent reparse run and audits run_id", async () => {
     started.length = 0;
     const created = await service().create(upload("reparse.txt", "retry me"));
-    await sql`
-      update document_versions set
-        parse_status = 'failed', parse_error = 'boom', parse_started_at = now(),
-        parse_duration_ms = 1234, index_status = 'failed', index_error = 'index boom',
-        index_duration_ms = 567
-      where id = ${created.version.id}
-    `.execute(db);
 
     const first = await service().reparse({
       orgId,
@@ -285,28 +278,6 @@ describe.skipIf(!url)("document service", () => {
       versionId: created.version.id,
       origin: "reparse",
       idempotencyKey: "r1",
-    });
-    const reset = await sql<{
-      parse_status: string;
-      parse_error: string;
-      parse_started_at: Date | null;
-      parse_duration_ms: string;
-      index_status: string;
-      index_error: string;
-      index_duration_ms: string;
-    }>`
-      select parse_status, parse_error, parse_started_at, parse_duration_ms,
-        index_status, index_error, index_duration_ms
-      from document_versions where id = ${created.version.id}
-    `.execute(db);
-    expect(reset.rows[0]).toMatchObject({
-      parse_status: "uploaded",
-      parse_error: "",
-      parse_started_at: null,
-      parse_duration_ms: "0",
-      index_status: "pending",
-      index_error: "",
-      index_duration_ms: "0",
     });
     const audit = await sql<{ after: { run_id?: string } }>`
       select "after" from audit_logs

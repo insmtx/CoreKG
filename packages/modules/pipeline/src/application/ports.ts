@@ -110,6 +110,7 @@ export interface VersionContext {
 
 export interface DocumentVersionPort {
   setProfileVersion(trx: Trx, versionId: number, profileVersion: number): Promise<void>;
+  resetForReparse(trx: Trx, versionId: number): Promise<void>;
   findVersionContext(versionId: number): Promise<VersionContext | undefined>;
 }
 
