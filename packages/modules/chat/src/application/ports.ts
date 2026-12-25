@@ -271,6 +271,7 @@ export interface ContextPort {
       documentPublicId: string;
       documentVersionPublicId: string;
       content: string;
+      contentType?: string;
       headingPath?: string[];
       evidence: Array<{
         publicId: string;

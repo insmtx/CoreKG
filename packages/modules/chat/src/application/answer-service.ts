@@ -60,7 +60,7 @@ export class AnswerService {
     const references: ChatReference[] = [];
     const lines = context.items.map((item, index) => {
       const evidence = item.evidence[0];
-      const qa = item.evidence.length === 0;
+      const qa = item.contentType === "qa";
       references.push({
         refPublicId: item.passagePublicId,
         ...(qa ? {} : { passagePublicId: item.passagePublicId }),
@@ -172,18 +172,23 @@ export class AgentAnswer {
           continue;
         }
         const evidence = item.evidence[0];
+        const qa = item.contentType === "qa";
         references.set(item.passagePublicId, {
           refPublicId: item.passagePublicId,
-          passagePublicId: item.passagePublicId,
-          documentPublicId: item.documentPublicId,
-          documentVersionPublicId: item.documentVersionPublicId,
-          type: evidence?.type ?? "document_passage",
+          ...(qa ? {} : { passagePublicId: item.passagePublicId }),
+          ...(qa ? {} : { documentPublicId: item.documentPublicId }),
+          ...(qa ? {} : { documentVersionPublicId: item.documentVersionPublicId }),
+          type: qa ? "qa_pair" : (evidence?.type ?? "document_passage"),
           page: evidence?.page ?? null,
           blockId: evidence?.blockId ?? "",
           ...(item.headingPath === undefined ? {} : { headingPath: item.headingPath }),
           quote: item.content,
         });
-        blocks.push(`[${references.size}] ${item.content}`);
+        const heading =
+          item.headingPath === undefined || item.headingPath.length === 0
+            ? ""
+            : ` 标题：${item.headingPath.join(" / ")}`;
+        blocks.push(`[${references.size}]${heading} ${item.content}`);
       }
       for (const marker of context.degraded) {
         degraded.add(marker);

@@ -111,7 +111,7 @@ export class RetrievalService {
       subjectIds: [input.aclSubject.id],
       departmentIds: acl.departmentIds ?? [],
       query: searchQuery,
-      limit: Math.max(this.config.candidateLimit, topK),
+      limit: Math.max(this.config.candidateLimit, topK, partNumbersOf(query).length > 0 ? 100 : 0),
       minSimilarity: this.config.vectorSimilarityThreshold,
       profileId: embedding?.profileId ?? null,
     };
@@ -565,6 +565,7 @@ function qaItemOf(hit: QaHit): RankedItem {
 }
 
 const PART_QUERY = /第\s*([一二三四五六七八九十百零〇两\d]+)\s*部分/;
+const PART_QUERY_ALL = /第\s*([一二三四五六七八九十百零〇两\d]+)\s*部分/g;
 
 function parseChineseNumber(raw: string): number | undefined {
   const digits: Record<string, number> = {
@@ -604,12 +605,24 @@ function parseChineseNumber(raw: string): number | undefined {
   return total + current;
 }
 
+function parsePartNumber(raw: string): number | undefined {
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return parseChineseNumber(raw);
+}
+
 function partNumberOf(text: string): number | undefined {
   const match = PART_QUERY.exec(text);
   if (match === null) return undefined;
-  const raw = match[1]!;
-  if (/^\d+$/.test(raw)) return Number(raw);
-  return parseChineseNumber(raw);
+  return parsePartNumber(match[1]!);
+}
+
+function partNumbersOf(text: string): number[] {
+  const numbers = new Set<number>();
+  for (const match of text.matchAll(PART_QUERY_ALL)) {
+    const value = parsePartNumber(match[1]!);
+    if (value !== undefined) numbers.add(value);
+  }
+  return [...numbers];
 }
 
 function headingMatchesScopePhrase(heading: string, phrase: string): boolean {
@@ -617,21 +630,31 @@ function headingMatchesScopePhrase(heading: string, phrase: string): boolean {
   const match = PART_QUERY.exec(heading);
   const beyondPart =
     match === null ? normalizedHeading : normalizeTitleText(heading.slice(match.index + match[0].length));
-  if (beyondPart === "") return false;
+  if (beyondPart.length < 2 || phrase.length < 2) return false;
   return (
     beyondPart.includes(phrase) ||
-    phrase.includes(beyondPart) ||
+    (beyondPart.length >= 3 && phrase.includes(beyondPart)) ||
     normalizedHeading.includes(phrase)
   );
 }
 
+function itemMatchesPart(item: RankedItem, part: number): boolean {
+  if (item.headingPath.some((heading) => partNumberOf(heading) === part)) return true;
+  // v3 inlines deeper headings into content; only use the head of the content as fallback.
+  const head = item.content.slice(0, 500);
+  return partNumbersOf(head).includes(part);
+}
+
 /**
  * Restricts retrieval to an explicitly named document and/or part heading
- * ("第二部分..." / "钻机技术协议第三部分"). Without this, vector search pulls
- * passages from unrelated parts of the same or other documents.
+ * ("第二部分..." / "钻机技术协议第三部分"). If no candidate carries the named
+ * part (missing recall, inlined headings, different numbering), fall back to the
+ * original candidates instead of returning an empty result.
  */
 function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
-  const part = partNumberOf(query);
+  const parts = partNumbersOf(query);
+  if (parts.length === 0) return items;
+
   const normalizedQuery = normalizeTitleText(query);
   const titleCandidates = [
     ...new Set(
@@ -640,7 +663,6 @@ function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
         .filter((title) => title.length >= 4 && normalizedQuery.includes(title)),
     ),
   ].sort((a, b) => b.length - a.length);
-  if (part === undefined) return items;
 
   // Prefer the most specific title match so nested names do not over-broaden.
   const longest = titleCandidates[0];
@@ -648,17 +670,18 @@ function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
     longest === undefined
       ? undefined
       : new Set(titleCandidates.filter((title) => title.length === longest.length));
-  const scoped =
+  const titleScoped =
     titleFilter === undefined
       ? items
       : items.filter((item) => {
           const title = item.documentTitle === undefined ? "" : normalizeTitleText(item.documentTitle);
           return titleFilter.has(title);
         });
-  const partItems = scoped.filter((item) =>
-    item.headingPath.some((heading) => partNumberOf(heading) === part),
-  );
-  if (partItems.length === 0) return [];
+  const scoped = titleScoped.length > 0 ? titleScoped : items;
+  const partItems = scoped.filter((item) => parts.some((part) => itemMatchesPart(item, part)));
+  if (partItems.length === 0) return scoped;
+  if (parts.length > 1) return partItems;
+
   const partMatch = PART_QUERY.exec(query);
   const phraseRaw =
     partMatch === null ? "" : query.slice((partMatch.index ?? 0) + partMatch[0].length);

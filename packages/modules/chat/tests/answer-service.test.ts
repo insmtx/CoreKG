@@ -75,6 +75,61 @@ describe("answer service", () => {
     expect((await service.forest(input)).degraded).toEqual(["rerank_unavailable"]);
   });
 
+  it("identifies QA pairs by contentType and keeps location for evidence-less passages", async () => {
+    const service = new AnswerService({
+      context: {
+        async resolve() {
+          return {
+            degraded: [],
+            items: [
+              {
+                passagePublicId: "P1",
+                namespaceId: 10,
+                documentPublicId: "D1",
+                documentVersionPublicId: "V1",
+                content: "普通语段原文",
+                contentType: "text",
+                headingPath: ["第一章"],
+                evidence: [],
+              },
+              {
+                passagePublicId: "Q1",
+                namespaceId: 10,
+                documentPublicId: "Q1",
+                documentVersionPublicId: "",
+                content: "标准问答对答案",
+                contentType: "qa",
+                evidence: [],
+              },
+            ],
+          };
+        },
+      },
+      model: modelOf("ok[1][2]"),
+    });
+    const result = await service.forest(input);
+    expect(result.references).toEqual([
+      {
+        refPublicId: "P1",
+        passagePublicId: "P1",
+        documentPublicId: "D1",
+        documentVersionPublicId: "V1",
+        type: "document_passage",
+        page: null,
+        blockId: "",
+        headingPath: ["第一章"],
+        quote: "普通语段原文",
+      },
+      {
+        refPublicId: "Q1",
+        type: "qa_pair",
+        page: null,
+        blockId: "",
+        quote: "标准问答对答案",
+      },
+    ]);
+  });
+
   it("direct answers ask the model without retrieval", async () => {
     const model = modelOf("hello");
     const service = new AnswerService({

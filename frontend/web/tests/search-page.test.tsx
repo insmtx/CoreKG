@@ -509,6 +509,100 @@ describe('SearchPage', () => {
     ).toBe(false)
   }, 15000)
 
+  it('keeps qa_pair references in place so inline citations keep their original indexes', async () => {
+    stubFetch((url, init) => {
+      if (url.startsWith('/v3/chat/sessions?') && init.method === 'GET') {
+        return json(200, { items: [session('s1', '混合引用')], next_cursor: null })
+      }
+      if (url === '/v3/chat/sessions/s1/messages?limit=50' && init.method === 'GET') {
+        return json(200, {
+          items: [
+            chatMessage('m1', 'assistant', '回答 [1][2]', {
+              references: [
+                {
+                  ref_public_id: 'qa1',
+                  type: 'qa_pair',
+                  page: null,
+                  block_id: '',
+                  quote: '标准问答对原文答案',
+                },
+                {
+                  ref_public_id: 'doc1',
+                  type: 'doc',
+                  document_public_id: 'doc9',
+                  page: 2,
+                  block_id: 'b1',
+                  quote: '文档原文摘录',
+                },
+              ],
+            }),
+          ],
+          next_cursor: null,
+        })
+      }
+      throw new Error(`unexpected request: ${init.method} ${url}`)
+    })
+    const container = await render('/namespaces/ns1/search?tab=ask&session=s1')
+    const qaCitation = container.querySelector<HTMLElement>('[data-citation-index="1"]')
+    const docCitation = container.querySelector<HTMLElement>('[data-citation-index="2"]')
+    expect(qaCitation).not.toBeNull()
+    expect(docCitation).not.toBeNull()
+    await click(qaCitation!)
+    expect(document.body.textContent).toContain('标准问答对原文答案')
+    expect(
+      container.querySelector('a[href^="/namespaces/ns1/docs?doc=doc9"]'),
+    ).not.toBeNull()
+  }, 15000)
+
+  it('keeps the partial answer in the conversation when generation is stopped', async () => {
+    const encoder = new TextEncoder()
+    stubFetch((url, init) => {
+      if (url.startsWith('/v3/chat/sessions?') && init.method === 'GET') {
+        return json(200, { items: [], next_cursor: null })
+      }
+      if (url === '/v3/chat/sessions' && init.method === 'POST') {
+        return json(200, session('s_new', '停止测试'))
+      }
+      if (url === '/v3/chat/sessions/s_new/messages' && init.method === 'POST') {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'event: message\ndata: {"message_public_id":"m_a","role":"assistant"}\n\n',
+              ),
+            )
+            controller.enqueue(
+              encoder.encode('event: delta\ndata: {"content":"半截回答"}\n\n'),
+            )
+            init.signal?.addEventListener('abort', () => {
+              try {
+                controller.error(new DOMException('Aborted', 'AbortError'))
+              } catch {
+                // stream already closed
+              }
+            })
+          },
+        })
+        return new Response(body, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+        })
+      }
+      throw new Error(`unexpected request: ${init.method} ${url}`)
+    })
+    const container = await render('/namespaces/ns1/search?tab=ask')
+    const textarea = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="输入问题"]',
+    )!
+    await setInput(textarea, '会被停止的问题')
+    await click(buttonByText(container, '发送')!)
+    expect(container.textContent).toContain('半截回答')
+    await click(buttonByText(container, '停止')!)
+    expect(container.textContent).toContain('半截回答')
+    expect(container.textContent).not.toContain('提问失败')
+    expect(container.querySelector('[data-role="assistant"]')?.textContent).toContain('半截回答')
+  }, 15000)
+
   it('keeps the draft on send failure and retries the same question without recreating the session', async () => {
     let messageAttempts = 0
     let sessionCreates = 0

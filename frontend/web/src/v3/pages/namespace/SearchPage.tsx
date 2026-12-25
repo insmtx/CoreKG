@@ -192,6 +192,7 @@ export function SearchPage(): ReactNode {
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const abortRef = useRef<AbortController | null>(null)
+  const streamedContentRef = useRef('')
   const endRef = useRef<HTMLDivElement | null>(null)
   const pluginEntry = useNamespacePluginsStore((state) => state.entries[id])
   const qaPlugin = pluginEntry?.items.find((item) => item.key === 'chat.qa')
@@ -469,6 +470,7 @@ export function SearchPage(): ReactNode {
     setAskError(null)
     setPendingQuestion(question)
     setStreamingContent('')
+    streamedContentRef.current = ''
     const controller = new AbortController()
     abortRef.current = controller
     let activeSessionId = sessionId
@@ -486,13 +488,13 @@ export function SearchPage(): ReactNode {
       const res = await askChatMessageStream(activeSessionId, question, {
         mode: 'forest',
         signal: controller.signal,
-        onDelta: (delta) => setStreamingContent((previous) => previous + delta),
+        onDelta: (delta) => {
+          streamedContentRef.current += delta
+          setStreamingContent(streamedContentRef.current)
+        },
       })
       const references =
         res.message.references.length > 0 ? res.message.references : res.references
-      if (controller.signal.aborted) {
-        return
-      }
       setDraft('')
       setMessages((previous) => {
         const base = previous.filter(
@@ -504,7 +506,49 @@ export function SearchPage(): ReactNode {
       })
       setSessionsToken((value) => value + 1)
     } catch (caught) {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) {
+        const partial = streamedContentRef.current
+        const now = new Date().toISOString()
+        const localUserId = `local-user-${Date.now()}`
+        const localAssistantId = `local-assistant-${Date.now()}`
+        setDraft('')
+        setMessages((previous) => [
+          ...previous,
+          {
+            public_id: localUserId,
+            role: 'user',
+            content: question,
+            status: 'completed',
+            mode: 'forest',
+            references: [],
+            degraded: [],
+            tokens_in: 0,
+            tokens_out: 0,
+            error: '',
+            created_at: now,
+          },
+          {
+            public_id: localAssistantId,
+            role: 'assistant',
+            content: partial,
+            status: 'aborted',
+            mode: 'forest',
+            references: [],
+            degraded: [],
+            tokens_in: 0,
+            tokens_out: 0,
+            error: '',
+            created_at: now,
+          },
+        ])
+        if (activeSessionId !== null) {
+          // Reconcile with the server-saved aborted message when available.
+          void listChatMessages(activeSessionId, 50)
+            .then((body) => setMessages(body.items))
+            .catch(() => undefined)
+        }
+        return
+      }
       if (caught instanceof HttpError && caught.status === 404) {
         setSessionId(null)
         setMessages([])
@@ -519,6 +563,7 @@ export function SearchPage(): ReactNode {
       abortRef.current = null
       setPendingQuestion(null)
       setStreamingContent('')
+      streamedContentRef.current = ''
       setSending(false)
     }
   }
@@ -726,9 +771,8 @@ export function SearchPage(): ReactNode {
 
   const renderMessage = (item: ChatMessageResponse) => {
     const isUser = item.role === 'user'
-    const references = item.references.filter(
-      (ref) => ref.document_public_id !== undefined && ref.document_public_id !== '',
-    )
+    // Keep the original order: [n] markers index into this array by position.
+    const references = item.references
     return (
       <div
         key={item.public_id}

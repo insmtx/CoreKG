@@ -61,6 +61,7 @@ export interface ContextRetrievalPort {
       documentVersionPublicId: string;
       namespaceId: number;
       content: string;
+      contentType?: string;
       headingPath?: string[];
       tokenCount?: number | undefined;
       createdAt?: Date | undefined;
