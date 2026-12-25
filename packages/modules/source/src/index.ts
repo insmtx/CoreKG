@@ -17,6 +17,7 @@ export { PostgresDatabaseHistoryRepository } from "./infrastructure/postgres-dat
 export { PostgresDatabaseConnectionCleanupRepository } from "./infrastructure/postgres-database-cleanup.repository.js";
 export { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
 export {
+  DATABASE_CONNECTION_AUTHORIZATION_STATUSES,
   DATABASE_CONNECTION_STATUSES,
   DATABASE_DRIVERS,
   toTableRows,
@@ -54,6 +55,8 @@ export type {
 } from "./domain/source.js";
 export type {
   DatabaseConnection,
+  DatabaseConnectionAuthorization,
+  DatabaseConnectionAuthorizationStatus,
   DatabaseConnectionStatus,
   DatabaseDriver,
   DatabaseTableSpec,

@@ -77,7 +77,7 @@ function connectionFixture(overrides: Partial<DatabaseConnection> = {}): Databas
   };
 }
 
-type ConnectionsPort = Pick<DatabaseConnectionService, "getByPublicId">;
+type ConnectionsPort = Pick<DatabaseConnectionService, "resolveAuthorizedByPublicId">;
 
 function fakeConnections(connection: DatabaseConnection | undefined): {
   port: ConnectionsPort;
@@ -87,7 +87,7 @@ function fakeConnections(connection: DatabaseConnection | undefined): {
   return {
     calls,
     port: {
-      async getByPublicId(orgId, namespaceId, publicId) {
+      async resolveAuthorizedByPublicId(orgId, namespaceId, publicId) {
         calls.push([orgId, namespaceId, publicId]);
         if (connection === undefined) {
           throw new AppError(
@@ -346,7 +346,7 @@ describe("DatabaseSource", () => {
 
   it("treats a nullish connection lookup result as 404", async () => {
     const broken = {
-      getByPublicId: async () => undefined as unknown as DatabaseConnection,
+      resolveAuthorizedByPublicId: async () => undefined as unknown as DatabaseConnection,
     };
     const fake = fakeConnector(queryResult());
     const source = new DatabaseSource("olap", {

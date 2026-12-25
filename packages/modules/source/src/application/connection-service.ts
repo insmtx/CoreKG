@@ -13,6 +13,8 @@ import {
   DATABASE_DRIVERS,
   toTableRows,
   type DatabaseConnection,
+  type DatabaseConnectionAuthorization,
+  type DatabaseConnectionAuthorizationStatus,
   type DatabaseDriver,
   type DatabaseTableSpec,
 } from "../domain/connection.js";
@@ -30,6 +32,14 @@ import type {
 
 const NOT_FOUND = (): AppError =>
   new AppError("database_connection_not_found", 404, "database_connection_not_found");
+const AUTHORIZATION_NOT_FOUND = (): AppError =>
+  new AppError(
+    "database_connection_authorization_not_found",
+    404,
+    "database_connection_authorization_not_found",
+  );
+const DISABLED = (): AppError =>
+  new AppError("database_connection_disabled", 409, "database_connection_disabled");
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 const CONNECTION_FAILED = (): AppError =>
   new AppError("connection_failed", 400, "connection_failed");
@@ -113,6 +123,45 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     return connection;
   }
 
+  /** Runtime lookup: requires an active authorization in this namespace. */
+  async resolveAuthorizedByPublicId(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+  ): Promise<DatabaseConnection> {
+    const connection = await this.deps.repository.findAuthorizedByPublicId(
+      orgId,
+      namespaceId,
+      publicId,
+    );
+    if (connection === undefined) {
+      throw NOT_FOUND();
+    }
+    if (connection.status !== "active") {
+      throw DISABLED();
+    }
+    return connection;
+  }
+
+  async resolveAuthorizedById(
+    orgId: number,
+    namespaceId: number,
+    id: number,
+  ): Promise<DatabaseConnection> {
+    const connection = await this.deps.repository.findAuthorizedById(orgId, namespaceId, id);
+    if (connection === undefined) {
+      throw NOT_FOUND();
+    }
+    if (connection.status !== "active") {
+      throw DISABLED();
+    }
+    return connection;
+  }
+
+  async listAuthorized(orgId: number, namespaceId: number): Promise<DatabaseConnection[]> {
+    return this.deps.repository.listAuthorized(orgId, namespaceId);
+  }
+
   async create(input: {
     orgId: number;
     namespaceId: number;
@@ -134,8 +183,8 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       throw this.stableError(error);
     });
     const testedAt = new Date();
-    return withTransaction(this.deps.db, (trx) =>
-      this.deps.repository.insert(trx, {
+    return withTransaction(this.deps.db, async (trx) => {
+      const connection = await this.deps.repository.insert(trx, {
         publicId: createId(),
         orgId: input.orgId,
         namespaceId: input.namespaceId,
@@ -147,8 +196,16 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
         lastTestOk: true,
         lastTestedAt: testedAt,
         createdBy: input.actorId,
-      }),
-    );
+      });
+      await this.deps.repository.insertAuthorization(trx, {
+        publicId: createId(),
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        connectionId: connection.id,
+        createdBy: input.actorId,
+      });
+      return connection;
+    });
   }
 
   async update(input: {
@@ -211,7 +268,7 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       if (rotates) {
         return withTransaction(this.deps.db, async (trx) => {
           await this.deps.cleanup?.cleanupConnection(trx, current.id);
-          return this.deps.repository.replaceIdentity(trx, current.id, {
+          const rotated = await this.deps.repository.replaceIdentity(trx, current.id, {
             publicId: createId(),
             name,
             driver: target.driver,
@@ -220,6 +277,38 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
             allowedTables: target.allowedTables,
             createdBy: input.actorId ?? current.createdBy,
           });
+          const ownerAuthorization = await this.deps.repository.findAuthorization(
+            current.orgId,
+            current.namespaceId,
+            rotated.id,
+            trx,
+          );
+          if (ownerAuthorization === undefined) {
+            await this.deps.repository.insertAuthorization(trx, {
+              publicId: createId(),
+              orgId: current.orgId,
+              namespaceId: current.namespaceId,
+              connectionId: rotated.id,
+              createdBy: input.actorId ?? current.createdBy,
+            });
+          }
+          await writeAuditLog(trx, {
+            orgId: input.orgId,
+            namespaceId: input.namespaceId,
+            actorId: input.actorId ?? current.createdBy,
+            action: "db.connection.rotated",
+            resourceType: "database_connection",
+            resourceId: rotated.id,
+            before: {
+              connection_id: String(current.id),
+              connection_public_id: current.publicId,
+            },
+            after: {
+              connection_id: String(rotated.id),
+              connection_public_id: rotated.publicId,
+            },
+          });
+          return rotated;
         });
       }
       patch.driver = target.driver;
@@ -315,7 +404,7 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     publicId: string,
     opts: { search?: string; offset?: number } = {},
   ): Promise<DatabaseSchemaPage> {
-    const connection = await this.getByPublicId(orgId, namespaceId, publicId);
+    const connection = await this.resolveAuthorizedByPublicId(orgId, namespaceId, publicId);
     const page = await this.deps.connector.listSchemaTables(this.connectorConfig(connection), opts);
     if (connection.allowedTables.length === 0) {
       return page;
@@ -330,7 +419,7 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     publicId: string,
     table: string,
   ): Promise<DatabaseColumnInfo[]> {
-    const connection = await this.getByPublicId(orgId, namespaceId, publicId);
+    const connection = await this.resolveAuthorizedByPublicId(orgId, namespaceId, publicId);
     this.assertTableAllowed(connection, table);
     return this.deps.connector.describeTable(this.connectorConfig(connection), table);
   }
@@ -343,7 +432,7 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     offset: number,
     limit: number,
   ): Promise<{ columns: string[]; rows: (string | null)[][] }> {
-    const connection = await this.getByPublicId(orgId, namespaceId, publicId);
+    const connection = await this.resolveAuthorizedByPublicId(orgId, namespaceId, publicId);
     this.assertTableAllowed(connection, table);
     return this.deps.connector.readRows(this.connectorConfig(connection), table, offset, limit);
   }
@@ -366,7 +455,11 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     rowCount: number;
     elapsedMs: number;
   }> {
-    const connection = await this.getByPublicId(input.orgId, input.namespaceId, input.publicId);
+    const connection = await this.resolveAuthorizedByPublicId(
+      input.orgId,
+      input.namespaceId,
+      input.publicId,
+    );
     const startedAt = Date.now();
     const result = await this.deps.connector.queryReadonly(
       this.connectorConfig(connection),
@@ -433,7 +526,7 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     namespaceId: number;
     publicId: string;
   }): Promise<ResolvedDatabaseConnection | undefined> {
-    const connection = await this.deps.repository.findByPublicId(
+    const connection = await this.deps.repository.findAuthorizedByPublicId(
       input.orgId,
       input.namespaceId,
       input.publicId,
@@ -446,6 +539,209 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
       schema: connection.schemaName,
       tables: connection.allowedTables,
     };
+  }
+
+  async listAuthorizations(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+  ): Promise<DatabaseConnectionAuthorization[]> {
+    const connection = await this.getByPublicId(orgId, namespaceId, publicId);
+    return this.deps.repository.listAuthorizations(orgId, connection.id);
+  }
+
+  async grantAuthorization(input: {
+    orgId: number;
+    namespaceId: number;
+    publicId: string;
+    targetNamespaceId: number;
+    actorId: number;
+  }): Promise<DatabaseConnectionAuthorization> {
+    const connection = await this.getByPublicId(
+      input.orgId,
+      input.namespaceId,
+      input.publicId,
+    );
+    return withTransaction(this.deps.db, async (trx) => {
+      const existing = await this.deps.repository.findAuthorization(
+        input.orgId,
+        input.targetNamespaceId,
+        connection.id,
+        trx,
+      );
+      let authorization: DatabaseConnectionAuthorization;
+      let beforeStatus: DatabaseConnectionAuthorizationStatus | undefined;
+      if (existing === undefined) {
+        authorization = await this.deps.repository.insertAuthorization(trx, {
+          publicId: createId(),
+          orgId: input.orgId,
+          namespaceId: input.targetNamespaceId,
+          connectionId: connection.id,
+          createdBy: input.actorId,
+        });
+      } else if (existing.status === "active") {
+        return existing;
+      } else {
+        beforeStatus = existing.status;
+        const updated = await this.deps.repository.setAuthorizationStatus(
+          input.orgId,
+          connection.id,
+          input.targetNamespaceId,
+          "active",
+          trx,
+        );
+        if (updated === undefined) {
+          throw AUTHORIZATION_NOT_FOUND();
+        }
+        authorization = updated;
+      }
+      await this.auditAuthorization(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId,
+        connection,
+        targetNamespaceId: input.targetNamespaceId,
+        authorization,
+        action: "db.connection.authorization.granted",
+        ...(beforeStatus === undefined ? {} : { beforeStatus }),
+      });
+      return authorization;
+    });
+  }
+
+  async setAuthorizationStatus(input: {
+    orgId: number;
+    namespaceId: number;
+    publicId: string;
+    targetNamespaceId: number;
+    status: "active" | "disabled";
+    actorId: number;
+  }): Promise<DatabaseConnectionAuthorization> {
+    const connection = await this.getByPublicId(
+      input.orgId,
+      input.namespaceId,
+      input.publicId,
+    );
+    return withTransaction(this.deps.db, async (trx) => {
+      const existing = await this.deps.repository.findAuthorization(
+        input.orgId,
+        input.targetNamespaceId,
+        connection.id,
+        trx,
+      );
+      if (existing === undefined) {
+        throw AUTHORIZATION_NOT_FOUND();
+      }
+      if (existing.status === input.status) {
+        return existing;
+      }
+      const updated = await this.deps.repository.setAuthorizationStatus(
+        input.orgId,
+        connection.id,
+        input.targetNamespaceId,
+        input.status,
+        trx,
+      );
+      if (updated === undefined) {
+        throw AUTHORIZATION_NOT_FOUND();
+      }
+      await this.auditAuthorization(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId,
+        connection,
+        targetNamespaceId: input.targetNamespaceId,
+        authorization: updated,
+        beforeStatus: existing.status,
+        action:
+          input.status === "active"
+            ? "db.connection.authorization.granted"
+            : "db.connection.authorization.disabled",
+      });
+      return updated;
+    });
+  }
+
+  async revokeAuthorization(input: {
+    orgId: number;
+    namespaceId: number;
+    publicId: string;
+    targetNamespaceId: number;
+    actorId: number;
+  }): Promise<DatabaseConnectionAuthorization> {
+    const connection = await this.getByPublicId(
+      input.orgId,
+      input.namespaceId,
+      input.publicId,
+    );
+    return withTransaction(this.deps.db, async (trx) => {
+      const existing = await this.deps.repository.findAuthorization(
+        input.orgId,
+        input.targetNamespaceId,
+        connection.id,
+        trx,
+      );
+      if (existing === undefined) {
+        throw AUTHORIZATION_NOT_FOUND();
+      }
+      if (existing.status === "revoked") {
+        return existing;
+      }
+      const updated = await this.deps.repository.setAuthorizationStatus(
+        input.orgId,
+        connection.id,
+        input.targetNamespaceId,
+        "revoked",
+        trx,
+      );
+      if (updated === undefined) {
+        throw AUTHORIZATION_NOT_FOUND();
+      }
+      await this.auditAuthorization(trx, {
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        actorId: input.actorId,
+        connection,
+        targetNamespaceId: input.targetNamespaceId,
+        authorization: updated,
+        beforeStatus: existing.status,
+        action: "db.connection.authorization.revoked",
+      });
+      return updated;
+    });
+  }
+
+  private async auditAuthorization(
+    trx: Parameters<typeof writeAuditLog>[0],
+    input: {
+      orgId: number;
+      namespaceId: number;
+      actorId: number;
+      connection: DatabaseConnection;
+      targetNamespaceId: number;
+      authorization: DatabaseConnectionAuthorization;
+      beforeStatus?: DatabaseConnectionAuthorizationStatus;
+      action: string;
+    },
+  ): Promise<void> {
+    await writeAuditLog(trx, {
+      orgId: input.orgId,
+      namespaceId: input.namespaceId,
+      actorId: input.actorId,
+      action: input.action,
+      resourceType: "database_connection",
+      resourceId: input.connection.id,
+      ...(input.beforeStatus === undefined
+        ? {}
+        : { before: { authorization_status: input.beforeStatus } }),
+      after: {
+        connection_id: String(input.connection.id),
+        connection_public_id: input.connection.publicId,
+        target_namespace_id: String(input.targetNamespaceId),
+        authorization_id: String(input.authorization.id),
+        authorization_status: input.authorization.status,
+      },
+    });
   }
 
   private connectorConfig(

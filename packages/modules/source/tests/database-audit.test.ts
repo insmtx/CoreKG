@@ -121,7 +121,7 @@ describe("source read-only query audit", () => {
     const execution = new DatabaseExecutionService({
       db,
       connections: {
-        getByPublicId: async () => connection,
+        resolveAuthorizedByPublicId: async () => connection,
         listSchemaTables: async () => ({ items: [], truncated: false, offset: 0 }),
         describeTable: async () => [],
         readRows: async () => ({ columns: [], rows: [] }),
@@ -155,6 +155,8 @@ describe("source read-only query audit", () => {
     const { db, queries, outbox } = harness();
     const repository = {
       findByPublicId: async (orgId: number, namespaceId: number, publicId: string) =>
+        orgId === 7 && namespaceId === 3 && publicId === "conn1" ? connection : undefined,
+      findAuthorizedByPublicId: async (orgId: number, namespaceId: number, publicId: string) =>
         orgId === 7 && namespaceId === 3 && publicId === "conn1" ? connection : undefined,
     } as unknown as DatabaseConnectionRepository;
     const service = new DatabaseConnectionService({ db, repository, connector, outbox });

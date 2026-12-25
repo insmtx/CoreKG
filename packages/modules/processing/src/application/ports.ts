@@ -1,7 +1,19 @@
 import type { Transaction } from "kysely";
-import type { Database } from "@corekg/framework";
+import type {
+  Database,
+  ExternalOperationContext,
+  ExternalOperationExecuteOptions,
+} from "@corekg/framework";
 import type { ParserName } from "../domain/parser-router.js";
 import type { ParsedSheet } from "../domain/excel.js";
+
+export interface ExternalOperationRunner {
+  execute<T>(
+    input: ExternalOperationContext,
+    action: () => Promise<T>,
+    options?: ExternalOperationExecuteOptions,
+  ): Promise<T>;
+}
 
 export type Trx = Transaction<Database>;
 

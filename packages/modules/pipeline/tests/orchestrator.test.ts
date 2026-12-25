@@ -479,13 +479,20 @@ const publishedArtifact = (value: unknown = { document_version_id: "4" }): StepA
   value,
 });
 
-function orchestratorOf(state: ReturnType<typeof makeRepo>, outbox: FakeOutbox) {
+function orchestratorOf(
+  state: ReturnType<typeof makeRepo>,
+  outbox: FakeOutbox,
+  externalOperations: { listUnknown: () => Promise<unknown[]> } = {
+    listUnknown: async () => [],
+  },
+) {
   return new PipelineOrchestrator({
     db: state.db,
     repository: state.repo,
     outbox,
     catalog: catalog(),
     documentVersions,
+    externalOperations,
   });
 }
 
@@ -1030,6 +1037,63 @@ describe("PipelineOrchestrator", () => {
     noInputs.runs.push({ ...manualRun(singleParserSnapshot), status: "failed" });
     await expect(orchestratorOf(noInputs, outbox).retryStep("run", 2)).rejects.toMatchObject({
       code: "run_not_retryable",
+      status: 409,
+    });
+  });
+
+  it("refuses retryStep while the run has an unresolved external operation", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    const run = await orch.start(startInput);
+    await orch.handleFailed({
+      run_id: "1",
+      step_id: "10",
+      step_no: 1,
+      attempt_no: 1,
+      error: "provider timeout",
+    });
+
+    const blocked = orchestratorOf(state, outbox, {
+      listUnknown: async () => [{ operationKey: "op-unknown" }],
+    });
+    await expect(blocked.retryStep(run.publicId, 2)).rejects.toMatchObject({
+      code: "external_operation_unresolved",
+      status: 409,
+    });
+    expect(state.runs[0]!.status).toBe("failed");
+
+    const cleared = orchestratorOf(state, outbox);
+    const retried = await cleared.retryStep(run.publicId, 2);
+    expect(retried.status).toBe("running");
+  });
+
+  it("recoverExpiredAttempts marks unknown external operations unresolved instead of lease_expired", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    const run = await orch.start(startInput);
+    outbox.events.length = 0;
+    state.attempts[0]!.leaseExpiresAt = new Date(Date.now() - 1000);
+
+    const withUnknown = orchestratorOf(state, outbox, {
+      listUnknown: async () => [{ operationKey: "op-unknown" }],
+    });
+    expect(await withUnknown.recoverExpiredAttempts()).toBe(1);
+    expect(state.stepsOf()[0]).toMatchObject({
+      status: "failed",
+      error: "external_operation_unresolved",
+    });
+    expect(state.runs[0]).toMatchObject({
+      status: "failed",
+      error: "external_operation_unresolved",
+    });
+    expect(outbox.events[0]!.payload).toMatchObject({
+      error: "external_operation_unresolved",
+      retryable: false,
+    });
+    await expect(withUnknown.retryStep(run.publicId, 2)).rejects.toMatchObject({
+      code: "external_operation_unresolved",
       status: 409,
     });
   });

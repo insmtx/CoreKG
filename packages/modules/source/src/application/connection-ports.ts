@@ -1,5 +1,7 @@
 import type {
   DatabaseConnection,
+  DatabaseConnectionAuthorization,
+  DatabaseConnectionAuthorizationStatus,
   DatabaseConnectionStatus,
   DatabaseDriver,
   DatabaseTableSpec,
@@ -117,6 +119,44 @@ export interface DatabaseConnectionRepository {
     },
   ): Promise<DatabaseConnection>;
   softDelete(orgId: number, namespaceId: number, id: number, trx?: Trx): Promise<void>;
+  insertAuthorization(
+    trx: Trx,
+    input: {
+      publicId: string;
+      orgId: number;
+      namespaceId: number;
+      connectionId: number;
+      createdBy: number;
+    },
+  ): Promise<DatabaseConnectionAuthorization>;
+  findAuthorization(
+    orgId: number,
+    namespaceId: number,
+    connectionId: number,
+    trx?: Trx,
+  ): Promise<DatabaseConnectionAuthorization | undefined>;
+  listAuthorizations(
+    orgId: number,
+    connectionId: number,
+  ): Promise<DatabaseConnectionAuthorization[]>;
+  setAuthorizationStatus(
+    orgId: number,
+    connectionId: number,
+    namespaceId: number,
+    status: DatabaseConnectionAuthorizationStatus,
+    trx?: Trx,
+  ): Promise<DatabaseConnectionAuthorization | undefined>;
+  findAuthorizedById(
+    orgId: number,
+    namespaceId: number,
+    id: number,
+  ): Promise<DatabaseConnection | undefined>;
+  findAuthorizedByPublicId(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+  ): Promise<DatabaseConnection | undefined>;
+  listAuthorized(orgId: number, namespaceId: number): Promise<DatabaseConnection[]>;
 }
 
 export interface DatabaseConnectionCleanup {

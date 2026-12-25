@@ -136,6 +136,7 @@ describe("PassageService index/publish split", () => {
     };
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: storage as never,
       repository,
       outbox,
@@ -222,6 +223,7 @@ describe("PassageService index/publish split", () => {
     let savedAcl: unknown;
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: {
         get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
         keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
@@ -293,6 +295,7 @@ describe("PassageService index/publish split", () => {
     let switchInput: { allowSuperseded?: boolean | undefined; versionId: number } | undefined;
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: {
         get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
         keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
@@ -356,6 +359,7 @@ describe("PassageService index/publish split", () => {
     } as unknown as PassageRepository;
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: {
         get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
         keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
@@ -433,6 +437,7 @@ describe("PassageService index/publish split", () => {
     } as unknown as PassageRepository;
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: {
         get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
         keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
@@ -494,6 +499,7 @@ describe("PassageService index/publish split", () => {
     };
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: {} as never,
       repository: {
         findVersionContext: async () => version,
@@ -550,6 +556,7 @@ describe("PassageService index/publish split", () => {
     let irAvailable = true;
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: {
         get: async () => {
           if (!irAvailable) {
@@ -630,6 +637,7 @@ describe("PassageService index/publish split", () => {
       [];
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: {
         get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
         keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
@@ -682,6 +690,7 @@ describe("PassageService index/publish split", () => {
     const calls: string[] = [];
     const service = new PassageService({
       db: fakeDb,
+      externalOperations: { execute: async (_input, action) => action() },
       storage: {} as never,
       repository: {
         findVersionContext: async () => version,

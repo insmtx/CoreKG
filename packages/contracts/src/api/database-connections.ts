@@ -41,6 +41,29 @@ export const databaseConnectionResponseSchema = z.object({
   updated_at: z.string(),
 });
 
+export const databaseConnectionAuthorizationStatusSchema = z.enum([
+  "active",
+  "disabled",
+  "revoked",
+]);
+
+export const databaseConnectionAuthorizationResponseSchema = z.object({
+  id: z.string(),
+  connection_id: z.string(),
+  namespace_id: z.string(),
+  status: databaseConnectionAuthorizationStatusSchema,
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const databaseConnectionAuthorizationGrantSchema = z.object({
+  namespace_id: z.string().trim().min(1).max(64),
+});
+
+export const databaseConnectionAuthorizationUpdateSchema = z.object({
+  status: z.enum(["active", "disabled"]),
+});
+
 export const databaseConnectionTestResponseSchema = z.object({
   connection_status: z.enum(["valid", "invalid"]),
   failure_reason: z.string(),
@@ -101,4 +124,10 @@ export const databaseSavedQueryCreateSchema = z.object({
 });
 
 export type DatabaseConnectionResponse = z.infer<typeof databaseConnectionResponseSchema>;
+export type DatabaseConnectionAuthorizationResponse = z.infer<
+  typeof databaseConnectionAuthorizationResponseSchema
+>;
+export type DatabaseConnectionAuthorizationStatus = z.infer<
+  typeof databaseConnectionAuthorizationStatusSchema
+>;
 export type DatabaseDriver = (typeof DATABASE_DRIVERS)[number];

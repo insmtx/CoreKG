@@ -5,6 +5,16 @@ import type { PipelineRun, PipelineStep, RunStatus, StepAttempt } from "../domai
 
 export type Trx = Transaction<Database>;
 
+/** Minimal read view of the external operation ledger used before retries. */
+export interface ExternalOperationDirectory {
+  listUnknown(input: {
+    orgId: number;
+    namespaceId?: number;
+    pipelineRunId?: number;
+    limit?: number;
+  }): Promise<unknown[]>;
+}
+
 export interface InsertProfileInput {
   publicId: string;
   orgId: number;

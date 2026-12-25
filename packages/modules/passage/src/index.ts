@@ -71,6 +71,7 @@ export type {
   BuildResult,
   DocumentIndexPort,
   EvidenceWriter,
+  ExternalOperationRunner,
   PassageEvidence,
   PassageRepository,
   PassageServiceDeps,

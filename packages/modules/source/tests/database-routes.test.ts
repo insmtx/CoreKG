@@ -22,7 +22,10 @@ import type {
   DatabaseSavedQuery,
 } from "../src/application/database-history-ports.js";
 import type { Trx } from "../src/application/ports.js";
-import type { DatabaseConnection } from "../src/domain/connection.js";
+import type {
+  DatabaseConnection,
+  DatabaseConnectionAuthorization,
+} from "../src/domain/connection.js";
 import { registerDatabaseRoutes } from "../src/interfaces/database.routes.js";
 
 function harness(options: { pluginEnabled?: boolean } = {}) {
@@ -49,6 +52,25 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
   });
 
   let nextId = 10;
+  const authorizations = new Map<string, DatabaseConnectionAuthorization>();
+  let nextAuthorizationId = 100;
+  const authKey = (connectionId: number, namespaceId: number): string =>
+    `${connectionId}:${namespaceId}`;
+  const seedAuthorization = (connection: DatabaseConnection): void => {
+    authorizations.set(authKey(connection.id, connection.namespaceId), {
+      id: nextAuthorizationId++,
+      publicId: `auth${connection.id}`,
+      orgId: connection.orgId,
+      namespaceId: connection.namespaceId,
+      connectionId: connection.id,
+      status: "active",
+      createdBy: connection.createdBy,
+      createdAt: connection.createdAt,
+      updatedAt: connection.updatedAt,
+    });
+  };
+  seedAuthorization(rows.get("conn1")!);
+
   const repository: DatabaseConnectionRepository = {
     list: async (namespaceId) =>
       [...rows.values()].filter((c) => c.namespaceId === namespaceId && c.status !== "deleted"),
@@ -130,6 +152,16 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
         createdAt: new Date("2026-01-03T00:00:00.000Z"),
         updatedAt: new Date("2026-01-03T00:00:00.000Z"),
       };
+      for (const [key, authorization] of authorizations) {
+        if (authorization.connectionId === oldId) {
+          authorizations.delete(key);
+          authorizations.set(authKey(connection.id, authorization.namespaceId), {
+            ...authorization,
+            connectionId: connection.id,
+            updatedAt: connection.updatedAt,
+          });
+        }
+      }
       nextId += 1;
       rows.set(connection.publicId, connection);
       return connection;
@@ -139,7 +171,84 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
       if (found !== undefined) {
         rows.set(found.publicId, { ...found, status: "deleted" });
       }
+      for (const [key, authorization] of authorizations) {
+        if (authorization.connectionId === id) {
+          authorizations.set(key, { ...authorization, status: "revoked" });
+        }
+      }
     },
+    insertAuthorization: async (_trx, input) => {
+      const authorization: DatabaseConnectionAuthorization = {
+        id: nextAuthorizationId++,
+        publicId: input.publicId,
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        connectionId: input.connectionId,
+        status: "active",
+        createdBy: input.createdBy,
+        createdAt: new Date("2026-01-04T00:00:00.000Z"),
+        updatedAt: new Date("2026-01-04T00:00:00.000Z"),
+      };
+      authorizations.set(authKey(input.connectionId, input.namespaceId), authorization);
+      return authorization;
+    },
+    findAuthorization: async (orgId, namespaceId, connectionId) => {
+      const found = authorizations.get(authKey(connectionId, namespaceId));
+      return found !== undefined && found.orgId === orgId ? found : undefined;
+    },
+    listAuthorizations: async (orgId, connectionId) =>
+      [...authorizations.values()].filter(
+        (entry) => entry.orgId === orgId && entry.connectionId === connectionId,
+      ),
+    setAuthorizationStatus: async (orgId, connectionId, namespaceId, status) => {
+      const key = authKey(connectionId, namespaceId);
+      const found = authorizations.get(key);
+      if (found === undefined || found.orgId !== orgId) {
+        return undefined;
+      }
+      const updated: DatabaseConnectionAuthorization = {
+        ...found,
+        status,
+        updatedAt: new Date("2026-01-05T00:00:00.000Z"),
+      };
+      authorizations.set(key, updated);
+      return updated;
+    },
+    findAuthorizedById: async (orgId, namespaceId, id) => {
+      const connection = [...rows.values()].find(
+        (c) => c.id === id && c.orgId === orgId && c.status !== "deleted",
+      );
+      if (connection === undefined) return undefined;
+      const authorization = authorizations.get(authKey(id, namespaceId));
+      return authorization?.orgId === orgId && authorization.status === "active"
+        ? connection
+        : undefined;
+    },
+    findAuthorizedByPublicId: async (orgId, namespaceId, publicId) => {
+      const connection = rows.get(publicId);
+      if (
+        connection === undefined ||
+        connection.orgId !== orgId ||
+        connection.status === "deleted"
+      ) {
+        return undefined;
+      }
+      const authorization = authorizations.get(authKey(connection.id, namespaceId));
+      return authorization?.orgId === orgId && authorization.status === "active"
+        ? connection
+        : undefined;
+    },
+    listAuthorized: async (orgId, namespaceId) =>
+      [...rows.values()].filter((connection) => {
+        if (
+          connection.orgId !== orgId ||
+          connection.status !== "active"
+        ) {
+          return false;
+        }
+        const authorization = authorizations.get(authKey(connection.id, namespaceId));
+        return authorization?.orgId === orgId && authorization.status === "active";
+      }),
   };
 
   const testConfigs: unknown[] = [];
@@ -263,7 +372,10 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
     spaces: {
       resolve: async (_orgId, publicIds) =>
         publicIds[0] === "ns1" ? [2] : publicIds[0] === "ns2" ? [3] : [],
-      publicIds: async (_orgId, ids) => new Map(ids.map((id) => [id, `ns${id}`])),
+      publicIds: async (_orgId, ids) =>
+        new Map(
+          ids.map((id) => [id, id === 2 ? "ns1" : id === 3 ? "ns2" : `ns${id}`]),
+        ),
     },
     authorizer: {
       require: async (input) => {
@@ -1135,5 +1247,114 @@ describe("namespace database connection routes", () => {
         })
       ).statusCode,
     ).toBe(409);
+  });
+
+  it("manages connection authorizations for the owner namespace only", async () => {
+    const h = harness();
+    const listUrl = "/v3/namespaces/ns1/database/connections/conn1/authorizations";
+    const grantUrl = "/v3/namespaces/ns1/database/connections/conn1/authorizations";
+    const ns2RuntimeUrl = "/v3/namespaces/ns2/database/connections/conn1/tables";
+
+    const initial = await h.app.inject({ method: "GET", url: listUrl });
+    expect(initial.statusCode).toBe(200);
+    expect(initial.json()).toMatchObject({
+      items: [
+        {
+          id: expect.any(String),
+          connection_id: "conn1",
+          namespace_id: "ns1",
+          status: "active",
+        },
+      ],
+    });
+    expect(h.gateCalls).toEqual([]);
+
+    expect((await h.app.inject({ method: "GET", url: ns2RuntimeUrl })).statusCode).toBe(404);
+
+    const granted = await h.app.inject({
+      method: "POST",
+      url: grantUrl,
+      payload: { namespace_id: "ns2" },
+    });
+    expect(granted.statusCode).toBe(201);
+    expect(granted.json()).toMatchObject({
+      id: expect.any(String),
+      connection_id: "conn1",
+      namespace_id: "ns2",
+      status: "active",
+    });
+    expect((await h.app.inject({ method: "GET", url: ns2RuntimeUrl })).statusCode).toBe(200);
+
+    // Authorized namespaces still cannot manage the owner's connection.
+    const foreignManage = await h.app.inject({
+      method: "PATCH",
+      url: "/v3/namespaces/ns2/database/connections/conn1/authorizations/ns2",
+      payload: { status: "disabled" },
+    });
+    expect(foreignManage.statusCode).toBe(404);
+
+    const disabled = await h.app.inject({
+      method: "PATCH",
+      url: "/v3/namespaces/ns1/database/connections/conn1/authorizations/ns2",
+      payload: { status: "disabled" },
+    });
+    expect(disabled.statusCode).toBe(200);
+    expect(disabled.json()).toMatchObject({ namespace_id: "ns2", status: "disabled" });
+    expect((await h.app.inject({ method: "GET", url: ns2RuntimeUrl })).statusCode).toBe(404);
+
+    const active = await h.app.inject({
+      method: "PATCH",
+      url: "/v3/namespaces/ns1/database/connections/conn1/authorizations/ns2",
+      payload: { status: "active" },
+    });
+    expect(active.statusCode).toBe(200);
+    expect(active.json()).toMatchObject({ namespace_id: "ns2", status: "active" });
+    expect((await h.app.inject({ method: "GET", url: ns2RuntimeUrl })).statusCode).toBe(200);
+
+    const revoked = await h.app.inject({
+      method: "DELETE",
+      url: "/v3/namespaces/ns1/database/connections/conn1/authorizations/ns2",
+    });
+    expect(revoked.statusCode).toBe(204);
+    expect((await h.app.inject({ method: "GET", url: ns2RuntimeUrl })).statusCode).toBe(404);
+
+    const listed = await h.app.inject({ method: "GET", url: listUrl });
+    expect(listed.json()).toMatchObject({
+      items: [
+        { namespace_id: "ns1", status: "active" },
+        { namespace_id: "ns2", status: "revoked" },
+      ],
+    });
+
+    expect(
+      (
+        await h.app.inject({
+          method: "POST",
+          url: grantUrl,
+          payload: { namespace_id: "missing" },
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await h.app.inject({
+          method: "POST",
+          url: grantUrl,
+          payload: {},
+        })
+      ).statusCode,
+    ).toBe(400);
+
+    const off = harness({ pluginEnabled: false });
+    expect(
+      (
+        await off.app.inject({
+          method: "POST",
+          url: grantUrl,
+          payload: { namespace_id: "ns2" },
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect((await off.app.inject({ method: "GET", url: listUrl })).statusCode).toBe(200);
   });
 });

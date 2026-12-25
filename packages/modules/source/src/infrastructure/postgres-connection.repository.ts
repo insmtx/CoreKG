@@ -3,6 +3,8 @@ import { AppError, type Db } from "@corekg/framework";
 import {
   toTableRows,
   type DatabaseConnection,
+  type DatabaseConnectionAuthorization,
+  type DatabaseConnectionAuthorizationStatus,
   type DatabaseConnectionStatus,
   type DatabaseDriver,
   type DatabaseTableSpec,
@@ -78,6 +80,30 @@ const connectionOf = (row: ConnectionRow): DatabaseConnection => ({
   status: row.status,
   lastTestOk: row.last_test_ok ?? null,
   lastTestedAt: row.last_tested_at ?? null,
+  createdBy: Number(row.created_by),
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+interface AuthorizationRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  namespace_id: string;
+  connection_id: string;
+  status: DatabaseConnectionAuthorizationStatus;
+  created_by: string;
+  created_at: Date;
+  updated_at: Date;
+}
+
+const authorizationOf = (row: AuthorizationRow): DatabaseConnectionAuthorization => ({
+  id: Number(row.id),
+  publicId: row.public_id,
+  orgId: Number(row.org_id),
+  namespaceId: Number(row.namespace_id),
+  connectionId: Number(row.connection_id),
+  status: row.status,
   createdBy: Number(row.created_by),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -231,7 +257,7 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
     if (old.rows[0] === undefined) {
       throw new AppError("database_connection_not_found", 404, "database_connection_not_found");
     }
-    return this.insert(trx, {
+    const created = await this.insert(trx, {
       publicId: input.publicId,
       orgId: Number(old.rows[0].org_id),
       namespaceId: Number(old.rows[0].namespace_id),
@@ -244,6 +270,12 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
       lastTestedAt: new Date(),
       createdBy: input.createdBy,
     });
+    await sql`
+      update database_connection_authorizations
+      set connection_id = ${created.id}, updated_at = now()
+      where connection_id = ${oldId}
+    `.execute(trx);
+    return created;
   }
 
   async softDelete(
@@ -252,11 +284,124 @@ export class PostgresDatabaseConnectionRepository implements DatabaseConnectionR
     id: number,
     trx?: Trx,
   ): Promise<void> {
+    const db = trx ?? this.db;
     await sql`
       update database_connections
       set status = 'deleted', updated_at = now()
       where id = ${id} and org_id = ${orgId} and namespace_id = ${namespaceId}
+    `.execute(db);
+    await sql`
+      update database_connection_authorizations
+      set status = 'revoked', updated_at = now()
+      where connection_id = ${id} and org_id = ${orgId} and status <> 'revoked'
+    `.execute(db);
+  }
+
+  async insertAuthorization(
+    trx: Trx,
+    input: {
+      publicId: string;
+      orgId: number;
+      namespaceId: number;
+      connectionId: number;
+      createdBy: number;
+    },
+  ): Promise<DatabaseConnectionAuthorization> {
+    const result = await sql<AuthorizationRow>`
+      insert into database_connection_authorizations (
+        public_id, org_id, namespace_id, connection_id, status, created_by
+      ) values (
+        ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.connectionId},
+        'active', ${input.createdBy}
+      )
+      returning *
+    `.execute(trx);
+    return authorizationOf(result.rows[0]!);
+  }
+
+  async findAuthorization(
+    orgId: number,
+    namespaceId: number,
+    connectionId: number,
+    trx?: Trx,
+  ): Promise<DatabaseConnectionAuthorization | undefined> {
+    const result = await sql<AuthorizationRow>`
+      select * from database_connection_authorizations
+      where org_id = ${orgId} and namespace_id = ${namespaceId}
+        and connection_id = ${connectionId}
     `.execute(trx ?? this.db);
+    return result.rows[0] === undefined ? undefined : authorizationOf(result.rows[0]);
+  }
+
+  async listAuthorizations(
+    orgId: number,
+    connectionId: number,
+  ): Promise<DatabaseConnectionAuthorization[]> {
+    const result = await sql<AuthorizationRow>`
+      select * from database_connection_authorizations
+      where org_id = ${orgId} and connection_id = ${connectionId}
+      order by id
+    `.execute(this.db);
+    return result.rows.map(authorizationOf);
+  }
+
+  async setAuthorizationStatus(
+    orgId: number,
+    connectionId: number,
+    namespaceId: number,
+    status: DatabaseConnectionAuthorizationStatus,
+    trx?: Trx,
+  ): Promise<DatabaseConnectionAuthorization | undefined> {
+    const result = await sql<AuthorizationRow>`
+      update database_connection_authorizations
+      set status = ${status}, updated_at = now()
+      where org_id = ${orgId} and connection_id = ${connectionId}
+        and namespace_id = ${namespaceId}
+      returning *
+    `.execute(trx ?? this.db);
+    return result.rows[0] === undefined ? undefined : authorizationOf(result.rows[0]);
+  }
+
+  async findAuthorizedById(
+    orgId: number,
+    namespaceId: number,
+    id: number,
+  ): Promise<DatabaseConnection | undefined> {
+    const result = await sql<ConnectionRow>`
+      select c.* from database_connections c
+      join database_connection_authorizations a on a.connection_id = c.id
+      where c.id = ${id} and c.org_id = ${orgId} and c.status <> 'deleted'
+        and a.org_id = ${orgId} and a.namespace_id = ${namespaceId}
+        and a.status = 'active'
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : connectionOf(result.rows[0]);
+  }
+
+  async findAuthorizedByPublicId(
+    orgId: number,
+    namespaceId: number,
+    publicId: string,
+  ): Promise<DatabaseConnection | undefined> {
+    const result = await sql<ConnectionRow>`
+      select c.* from database_connections c
+      join database_connection_authorizations a on a.connection_id = c.id
+      where c.public_id = ${publicId} and c.org_id = ${orgId} and c.status <> 'deleted'
+        and a.org_id = ${orgId} and a.namespace_id = ${namespaceId}
+        and a.status = 'active'
+    `.execute(this.db);
+    return result.rows[0] === undefined ? undefined : connectionOf(result.rows[0]);
+  }
+
+  async listAuthorized(orgId: number, namespaceId: number): Promise<DatabaseConnection[]> {
+    const result = await sql<ConnectionRow>`
+      select distinct c.* from database_connections c
+      join database_connection_authorizations a on a.connection_id = c.id
+      where c.org_id = ${orgId} and c.status = 'active'
+        and a.org_id = ${orgId} and a.namespace_id = ${namespaceId}
+        and a.status = 'active'
+      order by c.id desc
+    `.execute(this.db);
+    return result.rows.map(connectionOf);
   }
 }
 

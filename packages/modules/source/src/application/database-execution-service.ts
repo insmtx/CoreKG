@@ -37,7 +37,7 @@ export interface DatabaseExecutionActor {
 export interface DatabaseExecutionDeps {
   db: Db;
   connections: {
-    getByPublicId(
+    resolveAuthorizedByPublicId(
       orgId: number,
       namespaceId: number,
       publicId: string,
@@ -81,7 +81,7 @@ export class DatabaseExecutionService {
     params?: unknown[],
   ): Promise<DatabaseQueryResult> {
     const validParams = this.validate(sql, params);
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       actor.orgId,
       actor.namespaceId,
       connectionPublicId,
@@ -145,7 +145,7 @@ export class DatabaseExecutionService {
     connectionPublicId: string,
     opts: { search?: string; offset?: number } = {},
   ): Promise<DatabaseSchemaPage> {
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       actor.orgId,
       actor.namespaceId,
       connectionPublicId,
@@ -184,7 +184,7 @@ export class DatabaseExecutionService {
     connectionPublicId: string,
     table: string,
   ): Promise<DatabaseColumnInfo[]> {
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       actor.orgId,
       actor.namespaceId,
       connectionPublicId,
@@ -225,7 +225,7 @@ export class DatabaseExecutionService {
     offset: number,
     limit: number,
   ): Promise<{ columns: string[]; rows: (string | null)[][] }> {
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       actor.orgId,
       actor.namespaceId,
       connectionPublicId,

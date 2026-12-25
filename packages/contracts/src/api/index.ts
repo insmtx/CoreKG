@@ -36,6 +36,10 @@ export type {
 export {
   DATABASE_DRIVERS,
   databaseColumnInfoSchema,
+  databaseConnectionAuthorizationGrantSchema,
+  databaseConnectionAuthorizationResponseSchema,
+  databaseConnectionAuthorizationStatusSchema,
+  databaseConnectionAuthorizationUpdateSchema,
   databaseConnectionCreateSchema,
   databaseConnectionResponseSchema,
   databaseConnectionTestResponseSchema,
@@ -50,6 +54,8 @@ export {
   databaseTableSchema,
 } from "./database-connections.js";
 export type {
+  DatabaseConnectionAuthorizationResponse,
+  DatabaseConnectionAuthorizationStatus,
   DatabaseConnectionResponse,
   DatabaseDriver,
 } from "./database-connections.js";

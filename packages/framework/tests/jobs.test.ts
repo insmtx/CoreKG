@@ -2,7 +2,13 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createDb, destroyDb, runMigrations, type Db } from "../src/index.js";
+import {
+  ExternalOperationUnknownError,
+  createDb,
+  destroyDb,
+  runMigrations,
+  type Db,
+} from "../src/index.js";
 import { JobRuntime } from "../src/jobs/job-runtime.js";
 import type { Job, JobHandler } from "../src/jobs/types.js";
 import { PostgresJobQueue } from "../src/jobs/postgres-job-queue.js";
@@ -310,5 +316,22 @@ describe.skipIf(!url)("postgres job runtime", () => {
 
     await jobs.runOnce();
     expect(await statusOf(submitted.job.id)).toBe("dead_letter");
+  });
+
+  it("fails without retrying a handler whose external result is unknown", async () => {
+    const submitted = await queue.submit({
+      queue: "parse",
+      jobType: "test.unknown",
+      maxAttempts: 5,
+    });
+    const jobs = runtime({
+      "test.unknown": async () => {
+        throw new ExternalOperationUnknownError("provider timeout");
+      },
+    });
+
+    await jobs.runOnce();
+    expect(await statusOf(submitted.job.id)).toBe("failed");
+    expect(await queue.claim({ queues: ["parse"], workerId: "w2", limit: 1 })).toHaveLength(0);
   });
 });

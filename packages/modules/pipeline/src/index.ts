@@ -15,6 +15,7 @@ export {
   identityStageConfigResolver,
   type CreateRunInput,
   type DocumentVersionPort,
+  type ExternalOperationDirectory,
   type InsertProfileInput,
   type LockedVersionForStart,
   type PipelineRepository,

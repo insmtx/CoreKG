@@ -23,12 +23,16 @@ const SNAPSHOT_KEEP = 12;
 const MAX_SAVED_SQL_BYTES = 131072;
 
 export interface DatabaseConnectionLookup {
-  getByPublicId(
+  resolveAuthorizedByPublicId(
     orgId: number,
     namespaceId: number,
     publicId: string,
   ): Promise<DatabaseConnection>;
-  getById(orgId: number, namespaceId: number, id: number): Promise<DatabaseConnection>;
+  resolveAuthorizedById(
+    orgId: number,
+    namespaceId: number,
+    id: number,
+  ): Promise<DatabaseConnection>;
 }
 
 export interface DatabaseHistoryRecordView extends DatabaseRecordSummary {
@@ -79,7 +83,7 @@ export class DatabaseHistoryService {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw INVALID("limit_must_be_1_to_100");
     }
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       orgId,
       namespaceId,
       connectionPublicId,
@@ -112,7 +116,7 @@ export class DatabaseHistoryService {
     }
     let connection: DatabaseConnection;
     try {
-      connection = await this.deps.connections.getById(
+      connection = await this.deps.connections.resolveAuthorizedById(
         orgId,
         namespaceId,
         record.connectionId,
@@ -146,7 +150,7 @@ export class DatabaseHistoryService {
     if (trimmed === "" || Buffer.byteLength(sql, "utf8") > MAX_SAVED_SQL_BYTES) {
       throw INVALID("invalid_request");
     }
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       orgId,
       namespaceId,
       connectionPublicId,
@@ -169,7 +173,7 @@ export class DatabaseHistoryService {
     namespaceId: number,
     connectionPublicId: string,
   ): Promise<DatabaseSavedQuery[]> {
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       orgId,
       namespaceId,
       connectionPublicId,
@@ -183,7 +187,7 @@ export class DatabaseHistoryService {
     connectionPublicId: string,
     savedPublicId: string,
   ): Promise<void> {
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       orgId,
       namespaceId,
       connectionPublicId,

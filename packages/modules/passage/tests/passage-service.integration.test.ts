@@ -6,6 +6,8 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentIrSchema, parseEvent, type DocumentIr } from "@corekg/contracts";
 import {
+  ExternalOperationService,
+  ExternalOperationUnknownError,
   PostgresOutboxWriter,
   createDb,
   destroyDb,
@@ -356,6 +358,80 @@ describe.skipIf(!url)("passage service", () => {
     expect(after.passages).toBe(before.passages);
     expect(after.chunks).toBe(before.chunks);
     expect(after.evidences).toBe(before.evidences);
+  });
+
+  it("replays embedding calls through external operations and leaves unknown results unresolved", async () => {
+    profileState = { id: profileId, dimensions: 1024, scene: "embedding" };
+    const documentId = await createDocument("Embed identity");
+    const versionId = await createVersion(documentId, 1, "text");
+    let calls = 0;
+    let failNext = false;
+    const flakyGateway = {
+      primaryProfile: async () => profileState,
+      profile: async (_orgId: number, id: number) =>
+        profileState === undefined || profileState.id !== id ? undefined : profileState,
+      embed: async ({ texts }: { texts: string[] }) => {
+        calls += 1;
+        if (failNext) {
+          failNext = false;
+          throw new Error("provider response lost");
+        }
+        return { vectors: texts.map(() => embedding()), failedIndices: [] };
+      },
+    } as unknown as ModelGatewayService;
+    const operations = new ExternalOperationService({ db });
+    const service = new PassageService({
+      db,
+      storage,
+      repository: new PostgresPassageRepository(db),
+      outbox: new PostgresOutboxWriter(),
+      documents: documents(),
+      gateway: flakyGateway,
+      evidence: createPassageEvidenceWriter(db),
+      externalOperations: operations,
+    });
+
+    await service.buildVersion({ versionId });
+    const firstCalls = calls;
+    expect(firstCalls).toBeGreaterThan(0);
+    await service.buildVersion({ versionId });
+    expect(calls).toBe(firstCalls);
+
+    const nextVersion = await createVersion(documentId, 2, "text");
+    failNext = true;
+    const beforeUnknown = calls;
+    await expect(service.buildVersion({ versionId: nextVersion })).rejects.toBeInstanceOf(
+      ExternalOperationUnknownError,
+    );
+    expect(calls).toBe(beforeUnknown + 1);
+    const pending = await sql<{ index_status: string }>`
+      select index_status from document_versions where id = ${nextVersion}
+    `.execute(db);
+    expect(pending.rows[0]!.index_status).not.toBe("failed");
+
+    await expect(service.buildVersion({ versionId: nextVersion })).rejects.toBeInstanceOf(
+      ExternalOperationUnknownError,
+    );
+    expect(calls).toBe(beforeUnknown + 1);
+
+    const unknowns = (await operations.listUnknown({ orgId, namespaceId })).filter((operation) =>
+      operation.operationKey.includes(`:${nextVersion}:`),
+    );
+    expect(unknowns.length).toBeGreaterThan(0);
+    for (const operation of unknowns) {
+      await operations.reconcile({
+        orgId,
+        operationKey: operation.operationKey,
+        status: "failed",
+        error: "confirmed no provider side effect",
+      });
+    }
+    await service.buildVersion({ versionId: nextVersion });
+    expect(calls).toBe(beforeUnknown + 2);
+    const indexed = await sql<{ index_status: string }>`
+      select index_status from document_versions where id = ${nextVersion}
+    `.execute(db);
+    expect(indexed.rows[0]!.index_status).toBe("indexed");
   });
 
   it("switches to the new version and invalidates the previous one", async () => {

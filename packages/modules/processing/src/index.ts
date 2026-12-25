@@ -46,6 +46,7 @@ export type { ProcessingModuleDeps, ProcessingServices } from "./module.js";
 export type {
   ExcelImportPort,
   ExcelImportedSheet,
+  ExternalOperationRunner,
   ParseJob,
   ProcessingRepository,
   VersionContext,

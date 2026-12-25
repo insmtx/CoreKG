@@ -1,5 +1,6 @@
 import {
   ConsumerRegistry,
+  ExternalOperationService,
   PostgresJobQueue,
   PostgresOutboxWriter,
   createPluginCatalog,
@@ -33,6 +34,7 @@ import { createModelGatewayServices } from "@corekg/model-gateway";
 import {
   createPipelineRuntime,
   registerPipelineDispatcher,
+  type PipelineOrchestrator,
   type PipelineStarter,
 } from "@corekg/pipeline";
 import {
@@ -115,6 +117,8 @@ export interface WorkerComponents {
   /** Per-namespace plugin enable/disable checks for job handlers. */
   gate: NamespacePluginGate;
   pipelineStarter: PipelineStarter;
+  orchestrator: PipelineOrchestrator;
+  externalOperations: ExternalOperationService;
   /** Registers outbox consumers; called before the publisher starts. */
   registerConsumers(registry: ConsumerRegistry): void;
   start(): void;
@@ -142,7 +146,8 @@ export function createWorkerComponents(
   ]);
   const plugins = createPluginRegistry();
   const gate = createNamespacePluginGate({ db, catalog });
-  const pipeline = createPipelineRuntime({ db, catalog });
+  const externalOperations = new ExternalOperationService({ db });
+  const pipeline = createPipelineRuntime({ db, catalog, externalOperations });
   const pipelineStarter = pipeline.starter;
   const parseQueue = createParseEnqueuer(db, { storage, parserCatalog: catalog });
   const documents = createDocumentIngest({
@@ -180,6 +185,7 @@ export function createWorkerComponents(
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
     chunkAcl: createChunkAclResolver(db),
+    externalOperations,
     env,
   });
   const elasticsearchConfig = resolveElasticsearchConfig(env);
@@ -257,8 +263,14 @@ export function createWorkerComponents(
 
   const officeConverter = createLibreOfficeConverter({ env });
   const handlers: Record<string, JobHandler> = {
-    [PARSE_DOCUMENT_JOB_TYPE]: createDocumentParseHandler(db, storage, { officeConverter }),
-    [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage, { officeConverter }),
+    [PARSE_DOCUMENT_JOB_TYPE]: createDocumentParseHandler(db, storage, {
+      officeConverter,
+      externalOperations,
+    }),
+    [PARSE_EXCEL_JOB_TYPE]: createExcelParseHandler(db, storage, {
+      officeConverter,
+      externalOperations,
+    }),
     [SYNC_JOB_TYPE]: async (job) => {
       const payload = job.payload as { syncRecordId?: number };
       if (!Number.isInteger(payload.syncRecordId)) {
@@ -331,6 +343,8 @@ export function createWorkerComponents(
     plugins,
     gate,
     pipelineStarter,
+    orchestrator: pipeline.orchestrator,
+    externalOperations,
     registerConsumers(registry) {
       registerPassageConsumers(registry, { service: passage.service });
       registerExtractionConsumers(registry, { trigger: extractionService, gate });

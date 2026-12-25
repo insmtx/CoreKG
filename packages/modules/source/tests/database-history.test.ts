@@ -236,7 +236,7 @@ function harness() {
   } as unknown as Db;
   let currentConnection = connection;
   const lookup = {
-    async getByPublicId(orgId: number, namespaceId: number, publicId: string) {
+    async resolveAuthorizedByPublicId(orgId: number, namespaceId: number, publicId: string) {
       if (
         orgId !== currentConnection.orgId ||
         namespaceId !== currentConnection.namespaceId ||
@@ -246,7 +246,7 @@ function harness() {
       }
       return currentConnection;
     },
-    async getById(orgId: number, namespaceId: number, id: number) {
+    async resolveAuthorizedById(orgId: number, namespaceId: number, id: number) {
       if (
         orgId !== currentConnection.orgId ||
         namespaceId !== currentConnection.namespaceId ||

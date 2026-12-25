@@ -83,6 +83,23 @@ export type {
   SubmitJobResult,
 } from "./jobs/types.js";
 
+export {
+  EXTERNAL_OPERATION_STATUSES,
+  ExternalOperationService,
+  ExternalOperationUnknownError,
+  PostgresExternalOperationRepository,
+  externalRequestHash,
+} from "./operations/index.js";
+export type {
+  ExternalOperation,
+  ExternalOperationClaimResult,
+  ExternalOperationContext,
+  ExternalOperationExecuteOptions,
+  ExternalOperationListInput,
+  ExternalOperationServiceDeps,
+  ExternalOperationStatus,
+} from "./operations/index.js";
+
 export { ConsumerRegistry } from "./event-bus/consumer-registry.js";
 export type { EventHandler, RegisteredConsumer } from "./event-bus/consumer-registry.js";
 export { OutboxPublisher, PostgresOutboxWriter } from "./event-bus/outbox-publisher.js";

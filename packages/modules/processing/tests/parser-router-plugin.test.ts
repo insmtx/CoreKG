@@ -443,6 +443,7 @@ describe("parser-router plugin", () => {
         markExcelParsed: async () => {},
       } as unknown as ProcessingRepository,
       internalBaseUrl: "http://corekg:8080",
+      externalOperations: { execute: async (_input, action) => action() },
       outbox: {
         append: async (_trx: Trx, event: EventEnvelope) => {
           events.push(event);
@@ -526,6 +527,7 @@ describe("parser-router plugin", () => {
         markParsed: async () => {},
       } as unknown as ProcessingRepository,
       internalBaseUrl: "http://corekg:8080",
+      externalOperations: { execute: async (_input, action) => action() },
       outbox: {
         append: async (_trx: Trx, event: EventEnvelope) => {
           events.push(event);

@@ -12,7 +12,12 @@ import {
   type PassageIndexEnqueuer,
 } from "./application/index-enqueuer.js";
 import { PassageIndexEvolutionService } from "./application/index-evolution-service.js";
-import type { ChunkAclPort, DocumentIndexPort, EvidenceWriter } from "./application/ports.js";
+import type {
+  ChunkAclPort,
+  DocumentIndexPort,
+  EvidenceWriter,
+  ExternalOperationRunner,
+} from "./application/ports.js";
 import { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
 import { ElasticsearchIndexService } from "./application/elasticsearch-index-service.js";
 import type { ElasticsearchIndexOptions } from "./application/elasticsearch-ports.js";
@@ -25,6 +30,7 @@ export interface PassageServiceDepsInput {
   gateway: ModelGatewayService;
   evidence: EvidenceWriter;
   chunkAcl?: ChunkAclPort;
+  externalOperations?: ExternalOperationRunner;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -49,6 +55,9 @@ export function createPassageServices(deps: PassageServiceDepsInput): PassageSer
       gateway: deps.gateway,
       evidence: deps.evidence,
       ...(deps.chunkAcl === undefined ? {} : { chunkAcl: deps.chunkAcl }),
+      ...(deps.externalOperations === undefined
+        ? {}
+        : { externalOperations: deps.externalOperations }),
       embedBatchSize: embedBatchSizeFromEnv(deps.env),
     }),
     enqueuer,

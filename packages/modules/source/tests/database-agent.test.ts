@@ -75,13 +75,13 @@ function harness(
 
   const connectionCalls: Array<{ orgId: number; namespaceId: number }> = [];
   const connectionService = {
-    async list(orgId: number, namespaceId: number) {
+    async listAuthorized(orgId: number, namespaceId: number) {
       connectionCalls.push({ orgId, namespaceId });
       return connections.filter(
         (entry) => entry.orgId === orgId && entry.namespaceId === namespaceId,
       );
     },
-  } as unknown as Pick<DatabaseConnectionService, "list">;
+  } as unknown as Pick<DatabaseConnectionService, "listAuthorized">;
 
   const executionCalls: Record<string, unknown[]> = {
     describeTables: [],

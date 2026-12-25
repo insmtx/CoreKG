@@ -4,6 +4,26 @@ export type DatabaseDriver = (typeof DATABASE_DRIVERS)[number];
 export const DATABASE_CONNECTION_STATUSES = ["active", "disabled", "deleted"] as const;
 export type DatabaseConnectionStatus = (typeof DATABASE_CONNECTION_STATUSES)[number];
 
+export const DATABASE_CONNECTION_AUTHORIZATION_STATUSES = [
+  "active",
+  "disabled",
+  "revoked",
+] as const;
+export type DatabaseConnectionAuthorizationStatus =
+  (typeof DATABASE_CONNECTION_AUTHORIZATION_STATUSES)[number];
+
+export interface DatabaseConnectionAuthorization {
+  id: number;
+  publicId: string;
+  orgId: number;
+  namespaceId: number;
+  connectionId: number;
+  status: DatabaseConnectionAuthorizationStatus;
+  createdBy: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface DatabaseTableSpec {
   name: string;
   primaryKey?: string;

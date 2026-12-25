@@ -7,6 +7,7 @@ import {
 } from "@corekg/contracts";
 import {
   AppError,
+  ExternalOperationService,
   createId,
   getRequestContext,
   withTransaction,
@@ -30,6 +31,7 @@ import { advanceAfterComplete, type PipelineRun, type PipelineStep, type RunStat
 import {
   identityStageConfigResolver,
   type DocumentVersionPort,
+  type ExternalOperationDirectory,
   type PipelineRepository,
   type PipelineStartInput,
   type StageConfigResolver,
@@ -42,6 +44,7 @@ export interface PipelineOrchestratorDeps {
   catalog: PluginCatalog;
   documentVersions: DocumentVersionPort;
   stageConfigResolver?: StageConfigResolver;
+  externalOperations?: ExternalOperationDirectory;
   now?: () => Date;
 }
 
@@ -179,10 +182,13 @@ function parseArtifacts(value: unknown): StepArtifact[] {
 export class PipelineOrchestrator {
   private readonly now: () => Date;
   private readonly resolver: StageConfigResolver;
+  private readonly externalOperations: ExternalOperationDirectory;
 
   constructor(private readonly deps: PipelineOrchestratorDeps) {
     this.now = deps.now ?? (() => new Date());
     this.resolver = deps.stageConfigResolver ?? identityStageConfigResolver;
+    this.externalOperations =
+      deps.externalOperations ?? new ExternalOperationService({ db: deps.db });
   }
 
   /** Lazily creates the built-in default profile and starts one idempotent run per version+key. */
@@ -468,6 +474,19 @@ export class PipelineOrchestrator {
       if (locked === undefined || locked.status !== "failed") {
         throw new AppError("run_not_retryable", 409, "run_not_retryable");
       }
+      const unknown = await this.externalOperations.listUnknown({
+        orgId: locked.orgId,
+        namespaceId,
+        pipelineRunId: locked.id,
+        limit: 1,
+      });
+      if (unknown.length > 0) {
+        throw new AppError(
+          "external_operation_unresolved",
+          409,
+          "external_operation_unresolved",
+        );
+      }
       const steps = await this.deps.repository.findSteps(run.id);
       // The earliest failed step blocks everything after it; only one should exist.
       const failed = steps
@@ -518,17 +537,30 @@ export class PipelineOrchestrator {
         if (step === undefined || step.status !== "running") {
           return false;
         }
-        const timedOut = await this.deps.repository.expireAttempt(trx, item.stepId, item.attemptNo);
+        const unknown = await this.externalOperations.listUnknown({
+          orgId: run.orgId,
+          namespaceId: run.namespaceId,
+          pipelineRunId: run.id,
+          limit: 1,
+        });
+        const reason =
+          unknown.length > 0 ? "external_operation_unresolved" : "lease_expired";
+        const timedOut = await this.deps.repository.expireAttempt(
+          trx,
+          item.stepId,
+          item.attemptNo,
+          reason,
+        );
         if (!timedOut) {
           return false;
         }
-        await this.deps.repository.markStepFailed(trx, item.stepId, "lease_expired");
-        const finished = await this.deps.repository.finishRun(trx, run.id, "failed", "lease_expired");
+        await this.deps.repository.markStepFailed(trx, item.stepId, reason);
+        const finished = await this.deps.repository.finishRun(trx, run.id, "failed", reason);
         if (!finished) {
           return false;
         }
-        await this.appendStepFailed(trx, run, step, "lease_expired", item.attemptNo, []);
-        await this.appendRunFailed(trx, run, "lease_expired", steps);
+        await this.appendStepFailed(trx, run, step, reason, item.attemptNo, []);
+        await this.appendRunFailed(trx, run, reason, steps);
         return true;
       });
       if (done) {

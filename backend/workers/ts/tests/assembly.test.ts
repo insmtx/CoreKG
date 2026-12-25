@@ -62,6 +62,8 @@ describe("worker pipeline assembly", () => {
   it("always enables the starter and pipeline consumers", () => {
     const components = createWorkerComponents(fakeDb, {});
     expect(components.pipelineStarter).toBeDefined();
+    expect(components.orchestrator).toBeDefined();
+    expect(components.externalOperations).toBeDefined();
     const consumers = new ConsumerRegistry();
     components.registerConsumers(consumers);
     expect(consumers.consumersFor("document.parsed")).toEqual([]);

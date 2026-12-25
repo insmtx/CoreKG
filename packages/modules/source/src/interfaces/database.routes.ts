@@ -5,6 +5,8 @@ import {
   type NamespacePluginGate,
 } from "@corekg/framework";
 import {
+  databaseConnectionAuthorizationGrantSchema,
+  databaseConnectionAuthorizationUpdateSchema,
   databaseConnectionCreateSchema,
   databaseConnectionUpdateSchema,
   databaseSavedQueryCreateSchema,
@@ -22,7 +24,12 @@ import type {
 import type { DatabaseHistoryService } from "../application/database-history-service.js";
 import type { DatabaseRecordSummary } from "../application/database-history-ports.js";
 import { sourcePluginKey } from "../domain/source.js";
-import { toTableRows, type DatabaseConnection, type DatabaseTableSpec } from "../domain/connection.js";
+import {
+  toTableRows,
+  type DatabaseConnection,
+  type DatabaseConnectionAuthorization,
+  type DatabaseTableSpec,
+} from "../domain/connection.js";
 import type { AuthorizerLike, SourceAuthenticator, SpaceDirectoryLike } from "./source.routes.js";
 import { limitOf, objectOf, offsetOf } from "./db-browser.routes.js";
 
@@ -71,6 +78,21 @@ function connectionDto(connection: DatabaseConnection, namespacePublicId: string
     last_tested_at: connection.lastTestedAt === null ? null : connection.lastTestedAt.toISOString(),
     created_at: connection.createdAt.toISOString(),
     updated_at: connection.updatedAt.toISOString(),
+  };
+}
+
+function authorizationDto(
+  authorization: DatabaseConnectionAuthorization,
+  connectionPublicId: string,
+  namespacePublicId: string,
+): Record<string, unknown> {
+  return {
+    id: authorization.publicId,
+    connection_id: connectionPublicId,
+    namespace_id: namespacePublicId,
+    status: authorization.status,
+    created_at: authorization.createdAt.toISOString(),
+    updated_at: authorization.updatedAt.toISOString(),
   };
 }
 
@@ -251,6 +273,112 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
       const { namespaceId } = await guard(request, "write", true);
       const { id } = request.params as { id: string };
       await deps.connections.softDelete(principal.orgId, namespaceId, id);
+      return reply.status(204).send();
+    },
+  );
+
+  const resolveTargetNamespace = async (
+    orgId: number,
+    namespacePublicId: string,
+  ): Promise<number> => {
+    const [targetNamespaceId] = await deps.spaces.resolve(orgId, [namespacePublicId]);
+    if (targetNamespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
+    }
+    return targetNamespaceId;
+  };
+
+  app.get(
+    "/v3/namespaces/:ns/database/connections/:id/authorizations",
+    { preHandler: authenticate },
+    async (request) => {
+      const principal = principalOf(request);
+      const { namespaceId } = await guard(request, "read", false);
+      const { id } = request.params as { id: string };
+      const items = await deps.connections.listAuthorizations(principal.orgId, namespaceId, id);
+      const publicIds = await deps.spaces.publicIds(
+        principal.orgId,
+        items.map((item) => item.namespaceId),
+      );
+      return {
+        items: items.map((item) =>
+          authorizationDto(
+            item,
+            id,
+            publicIds.get(item.namespaceId) ?? String(item.namespaceId),
+          ),
+        ),
+      };
+    },
+  );
+
+  app.post(
+    "/v3/namespaces/:ns/database/connections/:id/authorizations",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const principal = principalOf(request);
+      const { namespaceId } = await guard(request, "write", true);
+      const parsed = databaseConnectionAuthorizationGrantSchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        throw invalid("invalid_request");
+      }
+      const { id } = request.params as { id: string };
+      const targetNamespaceId = await resolveTargetNamespace(
+        principal.orgId,
+        parsed.data.namespace_id,
+      );
+      const authorization = await deps.connections.grantAuthorization({
+        orgId: principal.orgId,
+        namespaceId,
+        publicId: id,
+        targetNamespaceId,
+        actorId: principal.userId,
+      });
+      return reply
+        .status(201)
+        .send(authorizationDto(authorization, id, parsed.data.namespace_id));
+    },
+  );
+
+  app.patch(
+    "/v3/namespaces/:ns/database/connections/:id/authorizations/:targetNs",
+    { preHandler: authenticate },
+    async (request) => {
+      const principal = principalOf(request);
+      const { namespaceId } = await guard(request, "write", true);
+      const parsed = databaseConnectionAuthorizationUpdateSchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        throw invalid("invalid_request");
+      }
+      const { id, targetNs } = request.params as { id: string; targetNs: string };
+      const targetNamespaceId = await resolveTargetNamespace(principal.orgId, targetNs);
+      const authorization = await deps.connections.setAuthorizationStatus({
+        orgId: principal.orgId,
+        namespaceId,
+        publicId: id,
+        targetNamespaceId,
+        status: parsed.data.status,
+        actorId: principal.userId,
+      });
+      return authorizationDto(authorization, id, targetNs);
+    },
+  );
+
+  app.delete(
+    "/v3/namespaces/:ns/database/connections/:id/authorizations/:targetNs",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const principal = principalOf(request);
+      const { namespaceId } = await guard(request, "write", true);
+      const { id, targetNs } = request.params as { id: string; targetNs: string };
+      const targetNamespaceId = await resolveTargetNamespace(principal.orgId, targetNs);
+      await deps.connections.revokeAuthorization({
+        orgId: principal.orgId,
+        namespaceId,
+        publicId: id,
+        targetNamespaceId,
+        actorId: principal.userId,
+      });
       return reply.status(204).send();
     },
   );

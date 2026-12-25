@@ -11,6 +11,11 @@ const API_KEY_REQUIRED = (): AppError =>
   new AppError("permission_denied", 403, "api_key_required");
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 
+interface AccessibleConnection {
+  connection: DatabaseConnection;
+  namespaceId: number;
+}
+
 export interface DatabaseAgentConnection {
   id: string;
   name: string;
@@ -55,7 +60,7 @@ export type DatabaseAgentDescribeResult =
     };
 
 export interface DatabaseAgentServiceDeps {
-  connections: Pick<DatabaseConnectionService, "list">;
+  connections: Pick<DatabaseConnectionService, "listAuthorized">;
   execution: Pick<DatabaseExecutionService, "describeTables" | "describeColumns" | "query">;
   namespaceAccess: NamespaceAccess;
   namespacePublicIds: (orgId: number, namespaceIds: number[]) => Promise<Map<number, string>>;
@@ -68,14 +73,24 @@ export class DatabaseAgentService {
     actor: NamespacePrincipal,
     input: { namespaceId?: number; connection: string },
   ): Promise<DatabaseConnection> {
+    const found = await this.resolveAccessible(actor, input);
+    return found.connection;
+  }
+
+  private async resolveAccessible(
+    actor: NamespacePrincipal,
+    input: { namespaceId?: number; connection: string },
+  ): Promise<AccessibleConnection> {
     const candidates = await this.accessibleConnections(actor, input.namespaceId);
     const byPublicId = candidates.find(
-      (connection) => connection.publicId === input.connection,
+      (entry) => entry.connection.publicId === input.connection,
     );
     if (byPublicId !== undefined) {
       return byPublicId;
     }
-    const byName = candidates.filter((connection) => connection.name === input.connection);
+    const byName = candidates.filter(
+      (entry) => entry.connection.name === input.connection,
+    );
     if (byName.length !== 1) {
       throw ACCESS_DENIED();
     }
@@ -96,11 +111,11 @@ export class DatabaseAgentService {
       }
       return [
         {
-          id: entry.publicId,
-          name: entry.name,
+          id: entry.connection.publicId,
+          name: entry.connection.name,
           namespace_id: publicId,
-          kind: entry.driver,
-          parameter: parameterOf(entry.driver),
+          kind: entry.connection.driver,
+          parameter: parameterOf(entry.connection.driver),
         },
       ];
     });
@@ -110,8 +125,11 @@ export class DatabaseAgentService {
     actor: NamespacePrincipal,
     input: DatabaseAgentDescribeInput,
   ): Promise<DatabaseAgentDescribeResult> {
-    const connection = await this.resolveConnection(actor, input);
-    const executionActor = this.executionActor(actor, connection.namespaceId);
+    const { connection, namespaceId: accessNamespaceId } = await this.resolveAccessible(
+      actor,
+      input,
+    );
+    const executionActor = this.executionActor(actor, accessNamespaceId);
     if (input.table !== undefined) {
       if (input.table.trim() === "") {
         throw INVALID("invalid_request");
@@ -149,9 +167,12 @@ export class DatabaseAgentService {
     actor: NamespacePrincipal,
     input: DatabaseAgentSqlInput,
   ): Promise<DatabaseAgentQueryResult> {
-    const connection = await this.resolveConnection(actor, input);
+    const { connection, namespaceId: accessNamespaceId } = await this.resolveAccessible(
+      actor,
+      input,
+    );
     const result = await this.deps.execution.query(
-      this.executionActor(actor, connection.namespaceId),
+      this.executionActor(actor, accessNamespaceId),
       connection.publicId,
       input.sql,
       input.params,
@@ -168,7 +189,7 @@ export class DatabaseAgentService {
   private async accessibleConnections(
     actor: NamespacePrincipal,
     namespaceId: number | undefined,
-  ): Promise<DatabaseConnection[]> {
+  ): Promise<AccessibleConnection[]> {
     let namespaceIds: number[];
     if (namespaceId !== undefined) {
       await this.deps.namespaceAccess.requireRead(actor, namespaceId);
@@ -176,12 +197,12 @@ export class DatabaseAgentService {
     } else {
       namespaceIds = await this.deps.namespaceAccess.listReadableNamespaceIds(actor);
     }
-    const entries: DatabaseConnection[] = [];
+    const entries: AccessibleConnection[] = [];
     for (const id of namespaceIds) {
-      const connections = await this.deps.connections.list(actor.orgId, id);
+      const connections = await this.deps.connections.listAuthorized(actor.orgId, id);
       for (const connection of connections) {
         if (connection.status === "active") {
-          entries.push(connection);
+          entries.push({ connection, namespaceId: id });
         }
       }
     }

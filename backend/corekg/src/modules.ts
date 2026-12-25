@@ -669,12 +669,12 @@ export const modules: readonly ModuleDefinition[] = [
     // source_not_ready / storage_not_ready at query time, never at startup.
     database: () => ({
       connections: {
-        async getByPublicId(orgId, namespaceId, publicId) {
+        async resolveAuthorizedByPublicId(orgId, namespaceId, publicId) {
           const connections = sourceServices.services?.connections;
           if (connections === undefined) {
             throw new AppError("internal_error", 500, "source_not_ready");
           }
-          return connections.getByPublicId(orgId, namespaceId, publicId);
+          return connections.resolveAuthorizedByPublicId(orgId, namespaceId, publicId);
         },
       },
       connector: {

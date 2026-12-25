@@ -7,11 +7,13 @@ import {
   OfficeConversionError,
   createProcessingServices,
   parseWorkbook,
+  type ExternalOperationRunner,
   type LegacyOfficeConverter,
 } from "@corekg/processing";
 
 export interface ExcelParseHandlerOptions {
   officeConverter?: LegacyOfficeConverter;
+  externalOperations?: ExternalOperationRunner;
 }
 
 /**
@@ -28,6 +30,9 @@ export function createExcelParseHandler(
   const services = createProcessingServices(db, {
     storage,
     excelImporter: createExcelImporter(db),
+    ...(options.externalOperations === undefined
+      ? {}
+      : { externalOperations: options.externalOperations }),
   });
   return async (job) => {
     const payload = job.payload as { parser?: string };

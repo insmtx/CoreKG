@@ -280,15 +280,19 @@ export class PostgresPassageRepository implements PassageRepository {
   }): Promise<ReembedCandidate[]> {
     // Only published content is worth embedding: staged/invalid passages are
     // invisible and may belong to superseded runs.
-    const result = await sql<{ id: string; content: string }>`
-      select c.id, c.content from chunks c
+    const result = await sql<{ id: string; content: string; namespace_id: string }>`
+      select c.id, c.content, p.namespace_id from chunks c
       join passages p on p.id = c.passage_id
       where c.org_id = ${input.orgId} and c.status in ('lexical', 'failed')
         and p.status = 'active'
       order by c.id
       limit ${input.limit}
     `.execute(this.db);
-    return result.rows.map((row) => ({ chunkId: Number(row.id), content: row.content }));
+    return result.rows.map((row) => ({
+      chunkId: Number(row.id),
+      content: row.content,
+      namespaceId: Number(row.namespace_id),
+    }));
   }
 
   async markReembedded(input: {

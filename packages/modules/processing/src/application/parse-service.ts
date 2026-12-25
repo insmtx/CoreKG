@@ -1,6 +1,8 @@
 import {
   AppError,
+  ExternalOperationService,
   createId,
+  externalRequestHash,
   PostgresOutboxWriter,
   withTransaction,
   type Db,
@@ -20,6 +22,7 @@ import type { ParsedSheet } from "../domain/excel.js";
 import { buildExcelIr } from "../domain/excel-ir.js";
 import type {
   ExcelImportPort,
+  ExternalOperationRunner,
   ParseJob,
   ProcessingRepository,
   VersionContext,
@@ -53,6 +56,7 @@ export interface ParseServiceDeps {
   leaseMs?: number;
   excelImporter?: ExcelImportPort;
   parserResolver?: ParserResolver;
+  externalOperations?: ExternalOperationRunner;
 }
 
 export interface ParseTask {
@@ -71,10 +75,13 @@ const NOT_FOUND = (message: string): AppError =>
 export class ParseService {
   private readonly outbox: OutboxWriter;
   private readonly parserResolver: ParserResolver;
+  private readonly externalOperations: ExternalOperationRunner;
 
   constructor(private readonly deps: ParseServiceDeps) {
     this.outbox = deps.outbox ?? new PostgresOutboxWriter();
     this.parserResolver = deps.parserResolver ?? createParserResolver();
+    this.externalOperations =
+      deps.externalOperations ?? new ExternalOperationService({ db: deps.db });
   }
 
   async enqueue(input: {
@@ -186,11 +193,26 @@ export class ParseService {
     }
     const name = safeAssetPath(input.fileName);
     const key = `org/${version.orgId}/space/${version.namespaceId}/documents/${version.documentPublicId}/v${version.versionNo}/assets/${name}`;
-    const stored = await this.deps.storage.put({
-      key,
-      body: input.body,
-      contentType: input.mimeType === "" ? "application/octet-stream" : input.mimeType,
+    const contentType = input.mimeType === "" ? "application/octet-stream" : input.mimeType;
+    const bodyHash = externalRequestHash({
+      body: input.body.toString("base64"),
+      contentType,
     });
+    const stored = await this.externalOperations.execute(
+      {
+        orgId: version.orgId,
+        namespaceId: version.namespaceId,
+        operationType: "object_storage.put",
+        operationKey: `parse:asset:${version.versionId}:${key}:${bodyHash}`,
+        requestHash: bodyHash,
+      },
+      () =>
+        this.deps.storage.put({
+          key,
+          body: input.body,
+          contentType,
+        }),
+    );
     return { uri: stored.uri };
   }
 
@@ -221,7 +243,7 @@ export class ParseService {
     if (documentIr.document_version_id !== version.versionId) {
       throw new AppError("invalid_ir", 422, "document_version_mismatch");
     }
-    const irUri = await this.writeIr(version, documentIr);
+    const irUri = await this.writeIr(version, documentIr, job.payload);
     await withTransaction(this.deps.db, async (trx) => {
       await this.deps.repository.markParsed(trx, {
         versionId: version.versionId,
@@ -301,7 +323,7 @@ export class ParseService {
       fileName: version.fileName,
       sheets,
     });
-    const irUri = await this.writeIr(version, documentIr);
+    const irUri = await this.writeIr(version, documentIr, job.payload);
     await withTransaction(this.deps.db, async (trx) => {
       const imported = await importer.importSheets(
         trx,
@@ -466,13 +488,45 @@ export class ParseService {
     return job;
   }
 
-  private async writeIr(version: VersionContext, ir: DocumentIr): Promise<string> {
+  private async writeIr(
+    version: VersionContext,
+    ir: DocumentIr,
+    payload: ParseJob["payload"],
+  ): Promise<string> {
     const key = `org/${version.orgId}/space/${version.namespaceId}/documents/${version.documentPublicId}/v${version.versionNo}/ir.json`;
-    const stored = await this.deps.storage.put({
-      key,
-      body: Buffer.from(JSON.stringify(ir)),
-      contentType: "application/json",
+    const runId = idOf(payload.runId) ?? "manual";
+    const stepId = idOf(payload.stepId) ?? "0";
+    const attemptNo = positiveIntOf(payload.attemptNo) ?? 1;
+    const body = JSON.stringify(ir);
+    const requestHash = externalRequestHash({
+      kind: "ir",
+      orgId: version.orgId,
+      namespaceId: version.namespaceId,
+      versionId: version.versionId,
+      versionNo: version.versionNo,
+      body,
     });
+    const stored = await this.externalOperations.execute(
+      {
+        orgId: version.orgId,
+        namespaceId: version.namespaceId,
+        ...(numericIdOf(payload.runId) === undefined
+          ? {}
+          : { pipelineRunId: numericIdOf(payload.runId) as number }),
+        ...(numericIdOf(payload.stepId) === undefined
+          ? {}
+          : { stepId: numericIdOf(payload.stepId) as number }),
+        operationType: "object_storage.put",
+        operationKey: `parse:ir:${version.versionId}:${runId}:${stepId}:${attemptNo}`,
+        requestHash,
+      },
+      () =>
+        this.deps.storage.put({
+          key,
+          body: Buffer.from(body),
+          contentType: "application/json",
+        }),
+    );
     return stored.uri;
   }
 }
@@ -499,6 +553,16 @@ function idOf(value: unknown): string | undefined {
   }
   if (typeof value === "number" && Number.isFinite(value)) {
     return String(value);
+  }
+  return undefined;
+}
+
+function numericIdOf(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+    return value;
+  }
+  if (typeof value === "string" && /^\d+$/.test(value) && Number(value) > 0) {
+    return Number(value);
   }
   return undefined;
 }

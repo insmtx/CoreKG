@@ -20,7 +20,7 @@ import {
 export type DatabaseSourceKind = "database_connection" | "olap";
 
 export interface DatabaseSourceDeps {
-  connections: Pick<DatabaseConnectionService, "getByPublicId">;
+  connections: Pick<DatabaseConnectionService, "resolveAuthorizedByPublicId">;
   connector: Pick<DatabaseConnector, "queryReadonly" | "validateReadonlyQuery">;
 }
 
@@ -79,7 +79,7 @@ export class DatabaseSource implements QuerySourcePort {
     if (typeof connectionId !== "string" || connectionId.trim() === "") {
       throw INVALID_CAPS();
     }
-    const connection = await this.deps.connections.getByPublicId(
+    const connection = await this.deps.connections.resolveAuthorizedByPublicId(
       input.orgId,
       input.namespaceId,
       connectionId.trim(),

@@ -19,11 +19,13 @@ export interface ProcessingModuleDeps {
   env?: NodeJS.ProcessEnv;
   leaseMs?: number;
   parserCatalog?: PluginCatalog;
+  externalOperations?: import("./application/ports.js").ExternalOperationRunner;
 }
 
 export interface ProcessingExtraDeps {
   excelImporter?: import("./application/ports.js").ExcelImportPort;
   parserCatalog?: PluginCatalog;
+  externalOperations?: import("./application/ports.js").ExternalOperationRunner;
 }
 
 export interface ProcessingServices {
@@ -56,6 +58,9 @@ export function createProcessingServices(
       ...(deps.parserCatalog === undefined
         ? {}
         : { parserResolver: createParserResolver(deps.parserCatalog) }),
+      ...(deps.externalOperations === undefined
+        ? {}
+        : { externalOperations: deps.externalOperations }),
     }),
   };
 }
@@ -94,6 +99,9 @@ export function createProcessingModule(deps: ProcessingModuleDeps): ModuleDefini
         ...(deps.env === undefined ? {} : { env: deps.env }),
         ...(deps.leaseMs === undefined ? {} : { leaseMs: deps.leaseMs }),
         ...(deps.parserCatalog === undefined ? {} : { parserCatalog: deps.parserCatalog }),
+        ...(deps.externalOperations === undefined
+          ? {}
+          : { externalOperations: deps.externalOperations }),
       });
       registerParseRoutes(app, { service: services.parse, token });
     },

@@ -8,6 +8,8 @@ import {
   createDb,
   createServer,
   destroyDb,
+  ExternalOperationService,
+  ExternalOperationUnknownError,
   PostgresJobQueue,
   runMigrations,
   type Db,
@@ -351,6 +353,136 @@ describe.skipIf(!url)("parse orchestration", () => {
       error: "mineru timeout",
       retryable: false,
     });
+  });
+
+  it("does not repeat the IR object write when the external result is unknown or replayed", async () => {
+    const next = await sql<{ id: string }>`
+      insert into document_versions (
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
+        mime_type, storage_uri
+      ) values (
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 5, ${pid()},
+        'application/pdf', 'file:///tmp/replay.pdf'
+      ) returning id
+    `.execute(db);
+    const replayVersion = Number(next.rows[0]!.id);
+    await enqueue(replayVersion);
+    const operations = new ExternalOperationService({ db });
+    let puts = 0;
+    let failAfterWrite = true;
+    let writtenUri = "";
+    const flakyStorage: ObjectStoragePort = {
+      put: async (input) => {
+        puts += 1;
+        const stored = await storage.put(input);
+        writtenUri = stored.uri;
+        if (failAfterWrite) {
+          failAfterWrite = false;
+          throw new Error("response lost after write");
+        }
+        return stored;
+      },
+      get: (key) => storage.get(key),
+      delete: (key) => storage.delete(key),
+      signedUrl: (key, expires) => storage.signedUrl(key, expires),
+      keyOf: (uri) => storage.keyOf(uri),
+    };
+    const replayService = new ParseService({
+      db,
+      jobs: new PostgresJobQueue(db),
+      storage: flakyStorage,
+      repository: new PostgresProcessingRepository(db),
+      internalBaseUrl: "http://corekg:8080/",
+      externalOperations: operations,
+    });
+    const [task] = await replayService.claim({ workerId: "w4", limit: 1 });
+    await expect(
+      replayService.complete(task!.taskId, "w4", irOf(replayVersion)),
+    ).rejects.toBeInstanceOf(ExternalOperationUnknownError);
+    expect(puts).toBe(1);
+
+    const status = await sql<{ parse_status: string }>`
+      select parse_status from document_versions where id = ${replayVersion}
+    `.execute(db);
+    expect(status.rows[0]!.parse_status).toBe("parsing");
+    const unknowns = await operations.listUnknown({ orgId, namespaceId });
+    expect(unknowns).toHaveLength(1);
+
+    await operations.reconcile({
+      orgId,
+      operationKey: unknowns[0]!.operationKey,
+      status: "succeeded",
+      resultReference: { uri: writtenUri },
+    });
+    await replayService.complete(task!.taskId, "w4", irOf(replayVersion));
+    expect(puts).toBe(1);
+    const parsed = await sql<{ parse_status: string; ir_uri: string }>`
+      select parse_status, ir_uri from document_versions where id = ${replayVersion}
+    `.execute(db);
+    expect(parsed.rows[0]).toMatchObject({ parse_status: "parsed", ir_uri: writtenUri });
+  });
+
+  it("replays asset uploads through external operations", async () => {
+    const next = await sql<{ id: string }>`
+      insert into document_versions (
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
+        mime_type, storage_uri
+      ) values (
+        ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, 6, ${pid()},
+        'application/pdf', 'file:///tmp/asset.pdf'
+      ) returning id
+    `.execute(db);
+    const assetVersion = Number(next.rows[0]!.id);
+    const operations = new ExternalOperationService({ db });
+    let puts = 0;
+    let failAfterWrite = true;
+    let writtenUri = "";
+    const flakyStorage: ObjectStoragePort = {
+      put: async (input) => {
+        puts += 1;
+        const stored = await storage.put(input);
+        writtenUri = stored.uri;
+        if (failAfterWrite) {
+          failAfterWrite = false;
+          throw new Error("response lost after write");
+        }
+        return stored;
+      },
+      get: (key) => storage.get(key),
+      delete: (key) => storage.delete(key),
+      signedUrl: (key, expires) => storage.signedUrl(key, expires),
+      keyOf: (uri) => storage.keyOf(uri),
+    };
+    const assetService = new ParseService({
+      db,
+      jobs: new PostgresJobQueue(db),
+      storage: flakyStorage,
+      repository: new PostgresProcessingRepository(db),
+      internalBaseUrl: "http://corekg:8080/",
+      externalOperations: operations,
+    });
+    const input = {
+      versionId: assetVersion,
+      fileName: "figure.png",
+      mimeType: "image/png",
+      body: Buffer.from("png-bytes"),
+    };
+    await expect(assetService.storeAsset(input)).rejects.toBeInstanceOf(
+      ExternalOperationUnknownError,
+    );
+    expect(puts).toBe(1);
+    const unknowns = (await operations.listUnknown({ orgId, namespaceId })).filter((operation) =>
+      operation.operationKey.startsWith(`parse:asset:${assetVersion}:`),
+    );
+    expect(unknowns).toHaveLength(1);
+    await operations.reconcile({
+      orgId,
+      operationKey: unknowns[0]!.operationKey,
+      status: "succeeded",
+      resultReference: { uri: writtenUri },
+    });
+    expect(await assetService.storeAsset(input)).toEqual({ uri: writtenUri });
+    expect(puts).toBe(1);
   });
 
   it("guards the worker routes with the shared token", async () => {

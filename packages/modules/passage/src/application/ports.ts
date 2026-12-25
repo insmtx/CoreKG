@@ -2,6 +2,8 @@ import type { Transaction } from "kysely";
 import type {
   Database,
   Db,
+  ExternalOperationContext,
+  ExternalOperationExecuteOptions,
   ObjectStoragePort,
   OutboxWriter,
 } from "@corekg/framework";
@@ -9,6 +11,14 @@ import type { ModelGatewayService } from "@corekg/model-gateway";
 import type { ChunkDraft, PassageDraft } from "../domain/passage.js";
 
 export type Trx = Transaction<Database>;
+
+export interface ExternalOperationRunner {
+  execute<T>(
+    input: ExternalOperationContext,
+    action: () => Promise<T>,
+    options?: ExternalOperationExecuteOptions,
+  ): Promise<T>;
+}
 
 /** Everything indexing needs to know about the version it is about to read. */
 export interface PassageVersionContext {
@@ -134,6 +144,7 @@ export const DEFAULT_CHUNK_ACL: ChunkAcl = {
 export interface ReembedCandidate {
   chunkId: number;
   content: string;
+  namespaceId: number;
 }
 
 /** Locked document_versions row read inside the publish transaction. */
@@ -258,6 +269,7 @@ export interface PassageServiceDeps {
   chunkAcl?: ChunkAclPort;
   /** Texts sent to the embedding gateway per request (default 16). */
   embedBatchSize?: number;
+  externalOperations?: ExternalOperationRunner;
   now?: () => Date;
 }
 

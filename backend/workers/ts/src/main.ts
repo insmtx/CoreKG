@@ -14,6 +14,7 @@ import {
   startTelemetry,
 } from "@corekg/framework";
 import { createWorkerComponents } from "./handlers.js";
+import { startLeaseRecovery } from "./lease-recovery.js";
 
 const config = loadServerConfig("workers");
 if (config.databaseUrl === undefined) {
@@ -36,6 +37,15 @@ if (existsSync(migrationsDir)) {
 
 const components = createWorkerComponents(db);
 components.start();
+const leaseRecoveryIntervalMs = Number(process.env.PIPELINE_RECOVERY_INTERVAL_MS ?? 60_000);
+const stopLeaseRecovery =
+  Number.isFinite(leaseRecoveryIntervalMs) && leaseRecoveryIntervalMs > 0
+    ? startLeaseRecovery({
+        recover: () => components.orchestrator.recoverExpiredAttempts(),
+        intervalMs: leaseRecoveryIntervalMs,
+        onError: (error) => console.error("pipeline lease recovery error", error),
+      })
+    : () => undefined;
 const handlers = components.handlers;
 // `parse` is claimed by the Python pipeline via the internal parse API; the TS
 // worker owns excel/document parsing, indexing and the other queues.
@@ -75,6 +85,7 @@ async function shutdown(): Promise<void> {
     return;
   }
   closing = true;
+  stopLeaseRecovery();
   await runtime.stop();
   await publisher.stop();
   await components.close();

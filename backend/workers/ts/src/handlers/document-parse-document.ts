@@ -5,12 +5,14 @@ import {
   ParserError,
   createProcessingServices,
   runParserHandler,
+  type ExternalOperationRunner,
   type LegacyOfficeConverter,
   type ParserName,
 } from "@corekg/processing";
 
 export interface DocumentParseHandlerOptions {
   officeConverter?: LegacyOfficeConverter;
+  externalOperations?: ExternalOperationRunner;
 }
 
 /**
@@ -22,7 +24,12 @@ export function createDocumentParseHandler(
   storage: ObjectStoragePort,
   options: DocumentParseHandlerOptions = {},
 ): JobHandler {
-  const services = createProcessingServices(db, { storage });
+  const services = createProcessingServices(db, {
+    storage,
+    ...(options.externalOperations === undefined
+      ? {}
+      : { externalOperations: options.externalOperations }),
+  });
   return async (job) => {
     const payload = job.payload as { parser?: ParserName; documentVersionId?: number };
     if (typeof payload.parser !== "string" || payload.parser === "") {

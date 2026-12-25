@@ -1,3 +1,4 @@
+import { ExternalOperationUnknownError } from "../operations/types.js";
 import type { Job, JobHandler, JobQueue } from "./types.js";
 
 export interface JobRuntimeOptions {
@@ -97,12 +98,19 @@ export class JobRuntime {
       await handler(job);
       await this.options.queue.succeed(job.id, this.options.workerId);
     } catch (error) {
-      await this.options.queue.retry(
-        job.id,
-        asError(error).message,
-        this.backoff(job.attempts),
-        this.options.workerId,
-      );
+      const failure = asError(error);
+      // An unknown external result may already have produced a side effect;
+      // retrying automatically could duplicate billing or resources.
+      if (error instanceof ExternalOperationUnknownError) {
+        await this.options.queue.fail(job.id, failure.message, this.options.workerId);
+      } else {
+        await this.options.queue.retry(
+          job.id,
+          failure.message,
+          this.backoff(job.attempts),
+          this.options.workerId,
+        );
+      }
     } finally {
       clearInterval(lease);
     }

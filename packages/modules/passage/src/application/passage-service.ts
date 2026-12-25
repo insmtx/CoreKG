@@ -1,6 +1,9 @@
 import {
   AppError,
+  ExternalOperationService,
+  ExternalOperationUnknownError,
   createId,
+  externalRequestHash,
   getRequestContext,
   withTransaction,
   type OutboxWriter,
@@ -18,8 +21,10 @@ import {
   DEFAULT_CHUNK_ACL,
   type BuildResult,
   type ChunkAcl,
+  type ExternalOperationRunner,
   type PassageServiceDeps,
   type PassageVersionContext,
+  type ReembedCandidate,
   type StoredChunk,
   type Trx,
 } from "./ports.js";
@@ -43,11 +48,14 @@ export class PassageService {
   private readonly outbox: OutboxWriter;
   private readonly now: () => Date;
   private readonly embedBatchSize: number;
+  private readonly externalOperations: ExternalOperationRunner;
 
   constructor(private readonly deps: PassageServiceDeps) {
     this.outbox = deps.outbox;
     this.now = deps.now ?? (() => new Date());
     this.embedBatchSize = normalizeEmbedBatchSize(deps.embedBatchSize);
+    this.externalOperations =
+      deps.externalOperations ?? new ExternalOperationService({ db: deps.db });
   }
 
   /**
@@ -131,6 +139,7 @@ export class PassageService {
             profileId as number,
             saved.chunks,
             staged ? undefined : chunkerVersion,
+            input.runId,
           )
         : { embeddedCount: 0, failedCount: 0 };
 
@@ -174,7 +183,9 @@ export class PassageService {
         profileId,
       };
     } catch (error) {
-      if (!indexed && !staged) {
+      // An unknown external result may already have written vectors; leave the
+      // version in indexing instead of terminally failing it.
+      if (!indexed && !staged && !(error instanceof ExternalOperationUnknownError)) {
         await this.fail(version.versionId, messageOf(error));
       }
       throw error;
@@ -417,29 +428,55 @@ export class PassageService {
     });
     let embedded = 0;
     let failed = 0;
-    for (let offset = 0; offset < candidates.length; offset += this.embedBatchSize) {
-      const batch = candidates.slice(offset, offset + this.embedBatchSize);
-      const result = await this.deps.gateway.embed({
-        orgId: input.orgId,
-        profileId: input.profileId,
-        texts: batch.map((candidate) => candidate.content),
-      });
-      for (const [index, vector] of result.vectors.entries()) {
-        const candidate = batch[index];
-        if (candidate === undefined) {
-          continue;
-        }
-        if (vector === null || vector.length !== EMBED_DIMENSIONS) {
-          await this.deps.repository.markChunkFailed(candidate.chunkId);
-          failed += 1;
-          continue;
-        }
-        await this.deps.repository.markReembedded({
-          chunkId: candidate.chunkId,
+    const groups = new Map<number, ReembedCandidate[]>();
+    for (const candidate of candidates) {
+      const group = groups.get(candidate.namespaceId) ?? [];
+      group.push(candidate);
+      groups.set(candidate.namespaceId, group);
+    }
+    for (const [namespaceId, group] of groups) {
+      for (let offset = 0; offset < group.length; offset += this.embedBatchSize) {
+        const batch = group.slice(offset, offset + this.embedBatchSize);
+        const texts = batch.map((candidate) => candidate.content);
+        const requestHash = externalRequestHash({
+          orgId: input.orgId,
           profileId: input.profileId,
-          embedding: vector,
+          namespaceId,
+          chunkIds: batch.map((candidate) => candidate.chunkId),
+          texts,
         });
-        embedded += 1;
+        const result = await this.externalOperations.execute(
+          {
+            orgId: input.orgId,
+            namespaceId,
+            operationType: "embedding.create",
+            operationKey: `passage:reembed:${input.orgId}:${input.profileId}:${namespaceId}:${batch[0]!.chunkId}:${batch.length}:${requestHash}`,
+            requestHash,
+          },
+          () =>
+            this.deps.gateway.embed({
+              orgId: input.orgId,
+              profileId: input.profileId,
+              texts,
+            }),
+        );
+        for (const [index, vector] of result.vectors.entries()) {
+          const candidate = batch[index];
+          if (candidate === undefined) {
+            continue;
+          }
+          if (vector === null || vector.length !== EMBED_DIMENSIONS) {
+            await this.deps.repository.markChunkFailed(candidate.chunkId);
+            failed += 1;
+            continue;
+          }
+          await this.deps.repository.markReembedded({
+            chunkId: candidate.chunkId,
+            profileId: input.profileId,
+            embedding: vector,
+          });
+          embedded += 1;
+        }
       }
     }
     return { embedded, failed };
@@ -475,17 +512,36 @@ export class PassageService {
     profileId: number,
     chunks: StoredChunk[],
     chunkerVersion?: string,
+    runId?: number,
   ): Promise<{ embeddedCount: number; failedCount: number }> {
     const vectors: Array<{ chunkId: number; profileId: number; embedding: number[] }> = [];
     const embeddedIds: number[] = [];
     const failedIds: number[] = [];
     for (let offset = 0; offset < chunks.length; offset += this.embedBatchSize) {
       const batch = chunks.slice(offset, offset + this.embedBatchSize);
-      const result = await this.deps.gateway.embed({
-        orgId: version.orgId,
+      const texts = batch.map((chunk) => chunk.content);
+      const requestHash = externalRequestHash({
+        versionId: version.versionId,
         profileId,
-        texts: batch.map((chunk) => chunk.content),
+        runId: runId ?? null,
+        texts,
       });
+      const result = await this.externalOperations.execute(
+        {
+          orgId: version.orgId,
+          namespaceId: version.namespaceId,
+          ...(runId === undefined ? {} : { pipelineRunId: runId }),
+          operationType: "embedding.create",
+          operationKey: `passage:embed:${version.versionId}:${profileId}:${offset}:${requestHash}${runId === undefined ? "" : `:run:${runId}`}`,
+          requestHash,
+        },
+        () =>
+          this.deps.gateway.embed({
+            orgId: version.orgId,
+            profileId,
+            texts,
+          }),
+      );
       result.vectors.forEach((vector, index) => {
         const chunk = batch[index];
         if (chunk === undefined) {
