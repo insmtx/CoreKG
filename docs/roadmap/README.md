@@ -3,7 +3,7 @@
 **项目定位：企业级知识基础设施（Enterprise Knowledge Infrastructure）**
 
 >
-> 状态：**目标态能力清单**。v1 所有基础设施先用 PostgreSQL 实现（检索、图、消息、缓存），Elasticsearch / NATS / 独立图库按 `../V3_技术栈.md` 的适配器策略后置。
+> 状态：**目标态能力清单**，不是当前排期。文中 Workspace/Knowledge Space 旧模型统一映射为 `Organization → Namespace`（见 `../design/V3_0_命名空间与插件架构.md`）；v1 所有基础设施先用 PostgreSQL 实现（检索、图、消息、缓存），Elasticsearch / NATS / 独立图库按 `../V3_技术栈.md` 的适配器策略后置。
 >
 > 实施状态已回写（2026-12-21）：见[实施阶段 - 当前实施状态](实施阶段.md#当前实施状态2026-12-21)；Phase 0–2 基本完成，Phase 3–4、6–8 部分完成，Phase 5/9 未开始或仅局部起步。
 

@@ -1,6 +1,6 @@
 # CoreKG + InsGraph：企业知识基础设施重构架构设计与技术实施 PRD
 
-> 状态：**目标态设计，不是当前排期**。v1 范围以 `docs/plans/2026-12-04-v3-implementation.md` 为准；跨文档决策见 `docs/decisions/2026-12-04-v3-baseline.md`。文中历史迁移与旧模块划分章节只作背景，现行目录、包、迁移规则以 `V3_仓库目录划分.md`、`V3_0_模块索引.md`、`docs/contributing/migration-spec.md` 为准。
+> 状态：**目标态设计，不是当前排期**。v1 范围以 `docs/plans/2026-12-04-v3-implementation.md` 为准；跨文档决策见 `docs/decisions/2026-12-04-v3-baseline.md`。文中历史迁移与旧模块划分章节只作背景，现行目录、包、迁移规则以 `V3_仓库目录划分.md`、`V3_0_模块索引.md`、`docs/contributing/migration-spec.md` 为准。文中 Workspace/Knowledge Space 旧模型统一映射为 `Organization → Namespace`（见 `docs/design/V3_0_命名空间与插件架构.md`）；ES/NATS/Redis/独立图库为后置适配器，v1 以 PG 为权威与默认实现（见 `docs/V3_技术栈.md`）。
 
 - 架构方案 V1.0
 - 技术栈：TypeScript + Singer Framework

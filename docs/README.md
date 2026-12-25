@@ -41,8 +41,8 @@
 ## 设计文档
 
 - 总索引与统一约定：[docs/design/V3_0_模块索引.md](./design/V3_0_模块索引.md)（包清单、模块边界、ID、隔离列与全部子模块文档）。
-- 命名空间与插件架构：[docs/design/V3_0_命名空间与插件架构.md](./design/V3_0_命名空间与插件架构.md)（Organization → Namespace；插件服务、存储与数据库资源已落地，见 [docs/design/V3_0_命名空间与插件架构.md](./design/V3_0_命名空间与插件架构.md)）。
-- 决策日志：[docs/design/V3_0_核对报告.md](./design/V3_0_核对报告.md)。
+- 命名空间与插件架构：[docs/design/V3_0_命名空间与插件架构.md](./design/V3_0_命名空间与插件架构.md)（Organization → Namespace；插件、数据库只读能力与连接级授权均已落地，当前不支持跨 Namespace 资源共享）。
+- 决策日志（历史核对）：[docs/design/V3_0_核对报告.md](./design/V3_0_核对报告.md)。
 - 子模块方案按 `V3_<模块号>_<主题>.md` 放在 `docs/design/`，覆盖：
   - M1 Knowledge Core：`V3_1.1`–`V3_1.8`
   - M2 CoreKG：`V3_2.1`–`V3_2.6`
@@ -64,7 +64,7 @@
 | 文档 | 状态 / 内容 |
 | --- | --- |
 | [docs/plans/2026-12-04-v3-implementation.md](./plans/2026-12-04-v3-implementation.md) | 现行：v1 知识库主链路实施计划 |
-| [docs/plans/2026-12-04-v3-knowledge-graph.md](./plans/2026-12-04-v3-knowledge-graph.md) | 现行：知识图谱实施计划与核对状态 |
+| [docs/plans/2026-12-04-v3-knowledge-graph.md](./plans/2026-12-04-v3-knowledge-graph.md) | 知识图谱实施计划与核对状态 |
 | [docs/plans/2026-12-04-v3-m4-chat-context.md](./plans/2026-12-04-v3-m4-chat-context.md) | 已完成：M4 问答与会话 |
 | [docs/plans/2026-12-04-v3-m3-passage-retrieval.md](./plans/2026-12-04-v3-m3-passage-retrieval.md) | M3 语段与检索 |
 | [docs/plans/2026-12-04-v3-m7-access.md](./plans/2026-12-04-v3-m7-access.md) | M7 接入 |
@@ -73,16 +73,14 @@
 | [docs/plans/2026-12-04-logging-observability.md](./plans/2026-12-04-logging-observability.md) | 日志与可观测 |
 | [docs/plans/2026-12-05-v3-m8-acceptance.md](./plans/2026-12-05-v3-m8-acceptance.md) | M8 验收、部署与阻塞项记录 |
 | [docs/plans/2026-12-07-v3-frontend-interaction-baseline.md](./plans/2026-12-07-v3-frontend-interaction-baseline.md) | 前端交互基线 |
-| [docs/decisions/2026-12-04-v3-baseline.md](./decisions/2026-12-04-v3-baseline.md) | 现行架构决策与冲突裁决 |
-| [docs/decisions/2026-12-25-database-connection-authorization.md](./decisions/2026-12-25-database-connection-authorization.md) | ADR：数据库连接级资源授权模型（P0 待实施） |
-| [docs/decisions/2026-12-25-namespace-resource-sharing.md](./decisions/2026-12-25-namespace-resource-sharing.md) | ADR：当前不支持跨 Namespace 资源共享 |
-| [docs/decisions/2026-12-25-namespace-rls-deferral.md](./decisions/2026-12-25-namespace-rls-deferral.md) | ADR：Namespace 复合约束与 RLS 暂缓 |
 | [docs/plans/2026-12-24-CoreKG裁剪与研发设计文档智能平台集成方案.md](./plans/2026-12-24-CoreKG裁剪与研发设计文档智能平台集成方案.md) | 分析/迁移方案，非现行架构基线，未批准实施 |
-| `docs/superpowers/specs/`、`docs/superpowers/plans/` | 各主题设计与实施记录 |
+| `docs/superpowers/specs/`、`docs/superpowers/plans/` | 各主题设计与实施记录（只读历史） |
+
+> `docs/plans/` 中除现行计划外均为历史快照；其中切块 v1/v2 等已删除口径不代表现行实现，现行切块策略见 [docs/design/V3_2.4_语段与索引.md](./design/V3_2.4_语段与索引.md)。计划或历史文档与现行设计冲突时，以 `docs/decisions/2026-12-04-v3-baseline.md` 及其“唯一出处”为准。
 
 ## 历史与参考（只读）
 
-以下文档描述目标态设计或历史决策，只作结论参考；现行写法以 [docs/V3_技术栈.md](./V3_技术栈.md) 与 [docs/decisions/2026-12-04-v3-baseline.md](./decisions/2026-12-04-v3-baseline.md) 为准。
+以下文档描述目标态设计或历史决策，只作结论参考；现行写法以 [docs/V3_技术栈.md](./V3_技术栈.md)、[docs/design/V3_0_命名空间与插件架构.md](./design/V3_0_命名空间与插件架构.md) 与 [docs/decisions/2026-12-04-v3-baseline.md](./decisions/2026-12-04-v3-baseline.md) 为准。目标态文档中的 Workspace/Knowledge Space 旧措辞统一映射为 `Organization → Namespace`；ES/NATS/Redis/独立图库均为后置适配器，v1 以 PG 为权威与默认实现。
 
 | 目录 / 文档 | 内容 |
 | --- | --- |

@@ -1,5 +1,7 @@
 # LeWork V1.2 50 问检索基线（2026-12-22）
 
+> 历史实验证据：文件名与配置中的 `v1`/`v2` 指当时实验使用的切块策略；切块 `v1`/`v2` 已于 2026-12-25 删除（现行默认 `v3`）。本目录报告与 JSON 作为历史结果保留，不代表现行默认策略，见 `docs/design/V3_2.4_语段与索引.md`。
+
 ## 数据集
 
 - 文件：`packages/modules/evaluation/eval/datasets/lework-v12.jsonl`

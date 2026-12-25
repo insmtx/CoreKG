@@ -1,6 +1,6 @@
 # ADR：Namespace 资源隔离边界（2026-12-25）
 
-- 状态：已采纳；复合约束与隔离架构测试已实施（2026-12-25，`v3.5_0006__namespace_composite_constraints.sql`），遗留跨 Namespace 机制收敛仍是迁移缺口。
+- 状态：已采纳并完成收敛；复合约束与隔离架构测试已实施（2026-12-25，`v3.5_0006__namespace_composite_constraints.sql`），遗留机制已由 `v3.5_0010__converge_namespace_isolation.sql` 删除。
 - 关联：`docs/design/V3_0_命名空间与插件架构.md` §4.2、§4.5。
 
 ## 决策
@@ -15,7 +15,7 @@
 
 数据库设计保留未来扩展空间，但当前不引入资源级 ACL、权限继承与跨 Namespace 共享模型。
 
-## 现状与迁移缺口
+## 现状与收敛结果
 
 - 已实施：核心表 `UNIQUE (namespace_id, id)`、复合外键与缺失 Namespace 外键，以及跨 Namespace 插入拒绝与查询侧隔离架构 ratchet 测试；详见 `docs/decisions/2026-12-25-namespace-rls-deferral.md`。
-- 仍未收敛（迁移缺口）：现有 `namespace_grants` 跨 Namespace 授权读取、`namespaces.public_scope='company'` 组织范围可见，以及多 Namespace 检索/会话字段保留但不得新增依赖，后续按本决策收敛。
+- 已完成收敛：`v3.5_0010__converge_namespace_isolation.sql` 删除 `namespace_grants` 与 `namespaces.public_scope`，会话改为 `namespace_id`、项目绑定单个 `namespace_id`，检索/上下文/会话/评估请求统一为单个 `namespace_id`，并删除 `skipped_spaces`；无权限统一返回 403 `permission_denied` / `namespace_read_denied`。

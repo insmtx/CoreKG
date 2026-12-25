@@ -9,7 +9,7 @@
   - 仓库设计：`AGENTS.md`、`docs/V3_技术栈.md`、`docs/design/V3_0_模块索引.md`、`docs/design/V3_2.*`、`docs/design/V3_0_命名空间与插件架构.md`
 - 约定：本文默认以**当前活跃的 V3 TypeScript 代码**为二开落点。对齐稿中"Go / kb-api / kb-pipeline / Forest"等表述属于历史基线口径，差异与决策见 §2。
 - 变更（2026-12-17）：新增 §7.2 插件与卡槽落地口径，配套新增 WP11、M1/T1.9；D14 由"本次不启用插件配置面"改为"契约与门控落地、只挂内置插件"；§1.2 插件化表述同步修正。
-- 变更（2026-12-25，处理链单一化取代本稿相关口径）：pipeline 已成为**唯一入库链路**，`PIPELINE_ENABLED` 开关与旧事件驱动固定链路（`document.parsed → passage-index`）已删除；`/v3/processing-profiles`、`/v3/pipeline-runs` 为现行内部接口（含 purpose/Artifact 契约、staged/原子发布、attempts/重试），Workflows 调试页常驻；处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）与空壳 manifest（`processing.workflow`、`transform.multimodal/asr`、`chunker.*`）已删除，多模态/ASR 能力由 parser 内部实现。本稿中"保持 `PIPELINE_ENABLED=false`/不开放 profile/run/处理链门控"等处置为历史决策，凡标注"2026-12-25 已取代"处不再代表现行行为；现行设计见 `docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+- 变更（2026-12-25，处理链单一化取代本稿相关口径）：pipeline 已成为**唯一入库链路**，`PIPELINE_ENABLED` 开关与旧事件驱动固定链路（`document.parsed → passage-index`）已删除；`/v3/processing-profiles`、`/v3/pipeline-runs` 为现行内部接口（含 purpose/Artifact 契约、staged/原子发布、attempts/重试），Workflows 调试页常驻；处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）与空壳 manifest（`processing.workflow`、`transform.multimodal/asr`、`chunker.*`）已删除，多模态/ASR 能力由 parser 内部实现；切块策略 `v1`/`v2` 已删除，现行默认 `v3`（另有 `heading-v1`、`window-v1`）。本稿中"保持 `PIPELINE_ENABLED=false`/不开放 profile/run/处理链门控"以及切块 `v1`/`v2` 相关处置为历史决策，不再代表现行行为；现行设计见 `docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md` 与 `docs/design/V3_2.4_语段与索引.md`。
 
 ---
 

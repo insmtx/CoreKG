@@ -1,6 +1,6 @@
 # CoreKG V3 基线核对与 N2 差异清单
 
-> **2026-12-25 取代注**：pipeline 已成为唯一入库链路（`PIPELINE_ENABLED` 与旧 `document.parsed → passage-index` 链路删除）；处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）与空壳 manifest（`processing.workflow`、`transform.multimodal/asr`、`chunker.*`）已删除，Workflows 入口常驻。本文涉及上述内容的描述为历史快照，不代表现行行为；能力/来源插件门控不变。现行设计：`docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+> **2026-12-25 取代注**：pipeline 已成为唯一入库链路（`PIPELINE_ENABLED` 与旧 `document.parsed → passage-index` 链路删除）；处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）与空壳 manifest（`processing.workflow`、`transform.multimodal/asr`、`chunker.*`）已删除，Workflows 入口常驻；切块策略 `v1`/`v2` 已删除，现行默认 `v3`（另有 `heading-v1`、`window-v1`）。本文涉及上述内容的描述为历史快照，不代表现行行为；能力/来源插件门控不变。现行设计：`docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`、`docs/design/V3_2.4_语段与索引.md`。
 
 - 日期：2026-12-17（对应开发计划 N2）
 - 核对对象：`C:\coreKG\CoreKG` 当前 V3 TypeScript 代码（`backend/`、`packages/`、`database/`）
