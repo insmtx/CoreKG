@@ -89,6 +89,7 @@ describe.skipIf(!url)("qa pair api", () => {
     ]);
     const module = createDocumentModule({
       storage,
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       authenticator: {
         authenticate: async (request) => {
           const token = request.headers.authorization;

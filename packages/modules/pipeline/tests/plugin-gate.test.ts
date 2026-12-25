@@ -131,7 +131,16 @@ describe("processing chain has no namespace plugin gate", () => {
     let steps: PipelineStep[] = [];
     const repo = {
       findDefaultProfile: async () => profile,
-      findRunByVersion: async () => undefined,
+      lockVersionForStart: async () => ({
+        orgId: 1,
+        namespaceId: 2,
+        documentId: 3,
+        generation: 0,
+        contentKind: "text",
+      }),
+      bumpGeneration: async () => 1,
+      cancelRunningRuns: async () => 0,
+      findRunByIdempotencyKey: async () => undefined,
       createRun: async (_trx: Trx, input: {
         publicId: string;
         orgId: number;
@@ -190,6 +199,7 @@ describe("processing chain has no namespace plugin gate", () => {
       documentVersions,
     });
     const started = await orchestrator.start({
+      origin: "initial",
       orgId: 1,
       namespaceId: 2,
       documentId: 3,

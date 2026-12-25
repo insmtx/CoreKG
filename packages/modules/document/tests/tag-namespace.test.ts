@@ -129,6 +129,7 @@ describe.skipIf(!url)("tag namespace isolation", () => {
     app = createServer(config);
     createDocumentModule({
       storage: createObjectStorage({ STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: "/tmp" }),
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       authenticator: {
         authenticate: async (req) => {
           const token = req.headers.authorization;

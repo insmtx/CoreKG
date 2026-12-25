@@ -286,6 +286,7 @@ describe("parser-router plugin", () => {
       mimeType:
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       fileName: "report.docx",
+      pipeline: { runId: "7", stepId: "9", stepNo: 1 },
     });
     expect(result).toEqual({ enqueued: true, parser: "docx" });
     expect(submitted[0]).toMatchObject({

@@ -132,13 +132,18 @@ describe.skipIf(!url)("parse orchestration", () => {
     await rm(storageDir, { recursive: true, force: true });
   });
 
+  const pipeline = { runId: "7", stepId: "9", stepNo: 1 };
+  let runSeq = 100;
+
   async function enqueue(version = versionId): Promise<void> {
+    runSeq += 1;
     await service.enqueue({
       orgId,
       namespaceId,
       versionId: version,
       mimeType: "application/pdf",
       fileName: "report.pdf",
+      pipeline: { runId: String(runSeq), stepId: "9", stepNo: 1 },
     });
   }
 
@@ -160,6 +165,7 @@ describe.skipIf(!url)("parse orchestration", () => {
       versionId: unsupportedVersion,
       mimeType: "application/vnd.oasis.opendocument.text",
       fileName: "word.odt",
+      pipeline,
     });
     expect(result).toEqual({
       enqueued: false,
@@ -174,7 +180,8 @@ describe.skipIf(!url)("parse orchestration", () => {
       parse_error: "unsupported application/vnd.oasis.opendocument.text",
     });
     const jobs = await sql<{ count: string }>`
-      select count(*) from jobs where idempotency_key = ${`parse:${unsupportedVersion}`}
+      select count(*) from jobs
+      where payload->>'documentVersionId' = ${String(unsupportedVersion)}
     `.execute(db);
     expect(Number(jobs.rows[0]!.count)).toBe(0);
   });
@@ -186,6 +193,7 @@ describe.skipIf(!url)("parse orchestration", () => {
       versionId,
       mimeType: "application/pdf",
       fileName: "report.pdf",
+      pipeline,
     });
     expect(first.enqueued).toBe(true);
     expect(first.parser).toBe("mineru");
@@ -197,6 +205,7 @@ describe.skipIf(!url)("parse orchestration", () => {
           versionId,
           mimeType: "application/pdf",
           fileName: "report.pdf",
+          pipeline,
         })
       ).enqueued,
     ).toBe(false);

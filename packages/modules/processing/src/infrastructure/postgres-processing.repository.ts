@@ -122,16 +122,6 @@ export class PostgresProcessingRepository implements ProcessingRepository {
     `.execute(trx);
   }
 
-  async resetForReparse(versionId: number): Promise<void> {
-    await sql`
-      update document_versions set
-        parse_status = 'uploaded', parse_error = '', parse_started_at = null,
-        parse_duration_ms = 0, index_status = 'pending', index_error = '',
-        index_duration_ms = 0, updated_at = now()
-      where id = ${versionId} and status = 'active'
-    `.execute(this.db);
-  }
-
   async findJob(publicId: string): Promise<ParseJob | undefined> {
     const result = await sql<{
       id: string;

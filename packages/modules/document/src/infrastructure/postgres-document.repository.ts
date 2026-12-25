@@ -284,6 +284,16 @@ export class PostgresDocumentRepository implements DocumentRepository {
     `.execute(this.db);
   }
 
+  async resetVersionForReparse(trx: Trx, versionId: number): Promise<void> {
+    await sql`
+      update document_versions set
+        parse_status = 'uploaded', parse_error = '', parse_started_at = null,
+        parse_duration_ms = 0, index_status = 'pending', index_error = '',
+        index_duration_ms = 0, updated_at = now()
+      where id = ${versionId} and status = 'active'
+    `.execute(trx);
+  }
+
   async listVersions(documentId: number): Promise<DocumentVersion[]> {
     const result = await sql<VersionRow>`
       select * from document_versions

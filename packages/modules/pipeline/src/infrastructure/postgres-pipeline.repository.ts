@@ -4,6 +4,7 @@ import type {
   CreateRunInput,
   InsertProfileInput,
   ListRunsInput,
+  LockedVersionForStart,
   PipelineRepository,
   RunListRow,
   Trx,
@@ -212,17 +213,70 @@ export class PostgresPipelineRepository implements PipelineRepository {
     `.execute(trx);
   }
 
+  async lockVersionForStart(
+    trx: Trx,
+    versionId: number,
+  ): Promise<LockedVersionForStart | undefined> {
+    const result = await sql<{
+      org_id: string;
+      namespace_id: string;
+      document_id: string;
+      pipeline_generation: string;
+      content_kind: ContentKind;
+    }>`
+      select org_id, namespace_id, document_id, pipeline_generation, content_kind
+      from document_versions
+      where id = ${versionId}
+      for update
+    `.execute(trx);
+    const row = result.rows[0];
+    if (row === undefined) {
+      return undefined;
+    }
+    return {
+      orgId: Number(row.org_id),
+      namespaceId: Number(row.namespace_id),
+      documentId: Number(row.document_id),
+      generation: Number(row.pipeline_generation),
+      contentKind: row.content_kind,
+    };
+  }
+
+  async bumpGeneration(trx: Trx, versionId: number): Promise<number> {
+    const result = await sql<{ pipeline_generation: string }>`
+      update document_versions
+      set pipeline_generation = pipeline_generation + 1
+      where id = ${versionId}
+      returning pipeline_generation
+    `.execute(trx);
+    const row = result.rows[0];
+    if (row === undefined) {
+      throw new Error(`document version ${versionId} not found`);
+    }
+    return Number(row.pipeline_generation);
+  }
+
+  async cancelRunningRuns(trx: Trx, versionId: number, reason: string): Promise<number> {
+    const result = await sql`
+      update pipeline_runs set status = 'canceled', error = ${reason}, finished_at = now()
+      where document_version_id = ${versionId} and status = 'running'
+    `.execute(trx);
+    return Number(result.numAffectedRows ?? 0);
+  }
+
   async createRun(trx: Trx, input: CreateRunInput): Promise<PipelineRun> {
     const inserted = await sql<RunRow>`
       insert into pipeline_runs (
         public_id, org_id, namespace_id, document_id, document_version_id,
-        profile_id, profile_version
+        profile_id, profile_version, origin, idempotency_key, fence_token, plan_snapshot
       ) values (
         ${input.publicId}, ${input.orgId}, ${input.namespaceId},
         ${input.documentId},
-        ${input.documentVersionId}, ${input.profileId}, ${input.profileVersion}
+        ${input.documentVersionId}, ${input.profileId}, ${input.profileVersion},
+        ${input.origin}, ${input.idempotencyKey}, ${input.fenceToken},
+        ${JSON.stringify(input.planSnapshot ?? {})}::jsonb
       )
-      on conflict (document_version_id, profile_version) do nothing
+      on conflict (document_version_id, idempotency_key) do nothing
       returning *
     `.execute(trx);
     if (inserted.rows[0] !== undefined) {
@@ -231,7 +285,7 @@ export class PostgresPipelineRepository implements PipelineRepository {
     const existing = await sql<RunRow>`
       select * from pipeline_runs
       where document_version_id = ${input.documentVersionId}
-        and profile_version = ${input.profileVersion}
+        and idempotency_key = ${input.idempotencyKey}
     `.execute(trx);
     return runOf(existing.rows[0]!);
   }
@@ -327,13 +381,13 @@ export class PostgresPipelineRepository implements PipelineRepository {
     };
   }
 
-  async findRunByVersion(
+  async findRunByIdempotencyKey(
     versionId: number,
-    profileVersion: number,
+    key: string,
   ): Promise<PipelineRun | undefined> {
     const result = await sql<RunRow>`
       select * from pipeline_runs
-      where document_version_id = ${versionId} and profile_version = ${profileVersion}
+      where document_version_id = ${versionId} and idempotency_key = ${key}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : runOf(result.rows[0]);
   }

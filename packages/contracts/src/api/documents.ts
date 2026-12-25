@@ -39,7 +39,7 @@ export interface DocumentUploadResponse {
   document: DocumentResponse;
   version: DocumentVersionResponse;
   parse_status: ParseStatus;
-  task_id?: string;
+  run_id?: string;
 }
 
 export interface DocumentDetailResponse {

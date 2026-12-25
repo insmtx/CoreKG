@@ -116,7 +116,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       document: documentDto(result.document, await namespacePublicId(principal.orgId, namespaceId)),
       version: versionDto(result.version),
       parse_status: result.version.parseStatus,
-      ...(result.taskId === undefined ? {} : { task_id: result.taskId }),
+      ...(result.runId === undefined ? {} : { run_id: result.runId }),
     };
   });
 
@@ -190,7 +190,7 @@ export function registerDocumentRoutes(app: AppServer, deps: DocumentRouteDeps):
       document: documentDto(result.document, await namespacePublicId(principal.orgId, document.namespaceId)),
       version: versionDto(result.version),
       parse_status: result.version.parseStatus,
-      ...(result.taskId === undefined ? {} : { task_id: result.taskId }),
+      ...(result.runId === undefined ? {} : { run_id: result.runId }),
     };
   });
 

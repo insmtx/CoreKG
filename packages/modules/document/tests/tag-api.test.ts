@@ -111,6 +111,7 @@ describe.skipIf(!url)("tag api", () => {
     ]);
     const module = createDocumentModule({
       storage: createObjectStorage({ STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: "/tmp" }),
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       authenticator: {
         authenticate: async (req) => {
           if (!principals.has(req.headers.authorization ?? "")) {

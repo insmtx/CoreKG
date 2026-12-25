@@ -6,7 +6,6 @@ import { ProfileService } from "../src/application/profile-service.js";
 import type { InsertProfileInput, PipelineRepository } from "../src/application/ports.js";
 import type { ContentKind, ProcessingProfile, StageSpec } from "../src/domain/profile.js";
 import { registerProfileRoutes } from "../src/interfaces/profile.routes.js";
-import { createPipelineModule } from "../src/module.js";
 
 const fakeDb = {
   transaction: () => ({
@@ -429,29 +428,4 @@ describe("ProfileService", () => {
     await app.close();
   });
 
-  it("skips route registration when pipeline is disabled", () => {
-    const module = createPipelineModule({
-      catalog: createPluginCatalog(),
-      authenticator: {
-        authenticate: async () => {},
-        principalOf: () => ({ kind: "user", userId: 1, orgId: 1 }),
-      },
-      spaces: { resolve: async () => [1], publicIds: async () => new Map() },
-      authorizer: { require: async () => {} },
-      env: {},
-    });
-    const app = createServer({
-      service: "pipeline-disabled-test",
-      host: "127.0.0.1",
-      port: 0,
-      env: "test",
-      logLevel: "silent",
-    });
-    module.register?.(app, {
-      config: { service: "x", host: "127.0.0.1", port: 0, env: "test", logLevel: "silent" },
-      logger: app.log,
-      db: fakeDb,
-    });
-    expect(app.hasRoute({ method: "GET", url: "/v3/processing-profiles" })).toBe(false);
-  });
 });

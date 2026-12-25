@@ -19,6 +19,8 @@ export interface InsertProfileInput {
   createdBy: number;
 }
 
+export type RunOrigin = "initial" | "reparse";
+
 export interface CreateRunInput {
   publicId: string;
   orgId: number;
@@ -27,6 +29,18 @@ export interface CreateRunInput {
   documentVersionId: number;
   profileId: number;
   profileVersion: number;
+  origin: RunOrigin;
+  idempotencyKey: string;
+  fenceToken: number;
+  planSnapshot: unknown;
+}
+
+export interface LockedVersionForStart {
+  orgId: number;
+  namespaceId: number;
+  documentId: number;
+  generation: number;
+  contentKind: ContentKind;
 }
 
 export interface RunListRow {
@@ -61,12 +75,15 @@ export interface PipelineRepository {
     contentKind: ContentKind,
     profileId: number,
   ): Promise<void>;
+  lockVersionForStart(trx: Trx, versionId: number): Promise<LockedVersionForStart | undefined>;
+  bumpGeneration(trx: Trx, versionId: number): Promise<number>;
+  cancelRunningRuns(trx: Trx, versionId: number, reason: string): Promise<number>;
   createRun(trx: Trx, input: CreateRunInput): Promise<PipelineRun>;
   createSteps(trx: Trx, runId: number, stages: StageSpec[]): Promise<PipelineStep[]>;
   findRunByPublicId(namespaceId: number, publicId: string): Promise<PipelineRun | undefined>;
   findRunDetail(namespaceId: number, publicId: string): Promise<RunListRow | undefined>;
   listRuns(input: ListRunsInput): Promise<{ items: RunListRow[]; total: number }>;
-  findRunByVersion(versionId: number, profileVersion: number): Promise<PipelineRun | undefined>;
+  findRunByIdempotencyKey(versionId: number, key: string): Promise<PipelineRun | undefined>;
   findRunById(runId: number): Promise<PipelineRun | undefined>;
   findSteps(runId: number): Promise<PipelineStep[]>;
   markStepRunning(trx: Trx, stepId: number): Promise<void>;
@@ -109,6 +126,8 @@ export const identityStageConfigResolver: StageConfigResolver = {
 };
 
 export interface PipelineStartInput {
+  origin: RunOrigin;
+  idempotencyKey?: string;
   orgId: number;
   namespaceId: number;
   documentId: number;

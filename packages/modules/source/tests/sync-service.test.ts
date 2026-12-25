@@ -87,7 +87,7 @@ describe.skipIf(!url)("sync service", () => {
       documents: createDocumentIngest({
         db,
         storage: new LocalObjectStorage(storageDir),
-        parseQueue: { enqueue: async () => {} },
+        pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       }),
       outbox: new PostgresOutboxWriter(),
     });
@@ -265,7 +265,7 @@ describe.skipIf(!url)("sync service", () => {
       documents: createDocumentIngest({
         db,
         storage: new LocalObjectStorage(storageDir),
-        parseQueue: { enqueue: async () => {} },
+        pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       }),
       outbox: new PostgresOutboxWriter(),
     });

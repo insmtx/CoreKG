@@ -9,7 +9,7 @@ const pluginKeys = (components: ReturnType<typeof createWorkerComponents>): stri
 
 describe("worker pipeline assembly", () => {
   it("registers the four built-in plugins", () => {
-    const components = createWorkerComponents(fakeDb, { PIPELINE_ENABLED: "true" });
+    const components = createWorkerComponents(fakeDb, {});
     expect(pluginKeys(components)).toEqual([
       "excel.publish@1.0.0",
       "parser-router@1.0.0",
@@ -59,9 +59,8 @@ describe("worker pipeline assembly", () => {
     expect(components.handlers["memory_reembed"]).toBeTypeOf("function");
   });
 
-  it("enables the starter and pipeline consumers when PIPELINE_ENABLED=true", () => {
-    const components = createWorkerComponents(fakeDb, { PIPELINE_ENABLED: "true" });
-    expect(components.pipelineEnabled).toBe(true);
+  it("always enables the starter and pipeline consumers", () => {
+    const components = createWorkerComponents(fakeDb, {});
     expect(components.pipelineStarter).toBeDefined();
     const consumers = new ConsumerRegistry();
     components.registerConsumers(consumers);
@@ -83,19 +82,19 @@ describe("worker pipeline assembly", () => {
     ]);
   });
 
-  it("keeps the legacy path when PIPELINE_ENABLED is off", () => {
+  it("excludes retired stage and non-stage manifests from the catalog", () => {
     const components = createWorkerComponents(fakeDb, {});
-    expect(components.pipelineEnabled).toBe(false);
-    expect(components.pipelineStarter).toBeUndefined();
-    const consumers = new ConsumerRegistry();
-    components.registerConsumers(consumers);
-    expect(consumers.consumersFor("document.parsed").map((item) => item.consumer)).toEqual([
-      "passage-index",
-    ]);
-    expect(consumers.consumersFor("pipeline.step.requested")).toEqual([]);
-    expect(consumers.consumersFor("pipeline.step.completed")).toEqual([]);
-    expect(consumers.consumersFor("passage.created").map((item) => item.consumer)).toEqual([
-      "extraction",
-    ]);
+    const keys = components.catalog.list().map((manifest) => manifest.key);
+    for (const retired of [
+      "processing.workflow",
+      "transform.multimodal",
+      "transform.asr",
+      "chunker.v1",
+      "chunker.v2",
+      "chunker.heading-v1",
+      "chunker.window-v1",
+    ]) {
+      expect(keys).not.toContain(retired);
+    }
   });
 });

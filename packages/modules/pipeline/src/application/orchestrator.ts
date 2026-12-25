@@ -4,6 +4,7 @@ import {
   createId,
   getRequestContext,
   withTransaction,
+  type ArtifactContract,
   type Db,
   type OutboxWriter,
   type PluginCatalog,
@@ -27,6 +28,25 @@ export interface PipelineOrchestratorDeps {
   documentVersions: DocumentVersionPort;
   stageConfigResolver?: StageConfigResolver;
   now?: () => Date;
+}
+
+interface PlanSnapshot {
+  profile: {
+    id: number;
+    public_id: string;
+    name: string;
+    version: number;
+    purpose: ProcessingProfile["purpose"];
+    content_kind: ContentKind;
+  };
+  stages: Array<{
+    step_no: number;
+    kind: PipelineStep["kind"];
+    plugin: string;
+    config: Record<string, unknown>;
+    config_hash: string;
+    contract: { inputs: ArtifactContract[]; outputs: ArtifactContract[] };
+  }>;
 }
 
 const sha256 = (value: unknown): string =>
@@ -63,17 +83,34 @@ export class PipelineOrchestrator {
     this.resolver = deps.stageConfigResolver ?? identityStageConfigResolver;
   }
 
-  /** Lazily creates the built-in default profile and starts one run per version+profile version. */
+  /** Lazily creates the built-in default profile and starts one idempotent run per version+key. */
   async start(input: PipelineStartInput): Promise<PipelineRun> {
+    const idempotencyKey =
+      input.idempotencyKey ?? (input.origin === "initial" ? "initial" : createId());
     const profile = await this.resolveProfile(input);
-    const existing = await this.deps.repository.findRunByVersion(input.versionId, profile.version);
-    if (existing !== undefined) {
-      return existing;
-    }
-
-    const resolvedStages = await this.resolveStages(profile, input.versionId);
+    const { stages: resolvedStages, snapshot: planSnapshot } = await this.resolveStages(
+      profile,
+      input.versionId,
+    );
     const runPublicId = createId();
-    const run = await withTransaction(this.deps.db, async (trx) => {
+    return withTransaction(this.deps.db, async (trx) => {
+      const locked = await this.deps.repository.lockVersionForStart(trx, input.versionId);
+      if (locked === undefined) {
+        throw new Error(`document version ${input.versionId} not found`);
+      }
+      const existing = await this.deps.repository.findRunByIdempotencyKey(
+        input.versionId,
+        idempotencyKey,
+      );
+      if (existing !== undefined) {
+        return existing;
+      }
+      const fenceToken = await this.deps.repository.bumpGeneration(trx, input.versionId);
+      await this.deps.repository.cancelRunningRuns(
+        trx,
+        input.versionId,
+        `superseded_by:${runPublicId}`,
+      );
       const created = await this.deps.repository.createRun(trx, {
         publicId: runPublicId,
         orgId: input.orgId,
@@ -82,6 +119,10 @@ export class PipelineOrchestrator {
         documentVersionId: input.versionId,
         profileId: profile.id,
         profileVersion: profile.version,
+        origin: input.origin,
+        idempotencyKey,
+        fenceToken,
+        planSnapshot,
       });
       if (created.publicId !== runPublicId) {
         return created;
@@ -102,7 +143,6 @@ export class PipelineOrchestrator {
       await this.appendStepRequested(trx, created, first);
       return created;
     });
-    return run;
   }
 
   async handleCompleted(input: {
@@ -232,9 +272,13 @@ export class PipelineOrchestrator {
     }
   }
 
-  private async resolveStages(profile: ProcessingProfile, versionId: number): Promise<StageSpec[]> {
+  private async resolveStages(
+    profile: ProcessingProfile,
+    versionId: number,
+  ): Promise<{ stages: StageSpec[]; snapshot: PlanSnapshot }> {
     const plan = compilePlan(profile);
-    const resolved: StageSpec[] = [];
+    const stages: StageSpec[] = [];
+    const snapshotStages: PlanSnapshot["stages"] = [];
     for (const stage of plan.stages) {
       const { plugin, pluginVersion } = splitPlugin(stage.plugin);
       const manifest = this.deps.catalog.get(`${plugin}@${pluginVersion}`);
@@ -250,16 +294,38 @@ export class PipelineOrchestrator {
       if (!parsed.success) {
         throw new Error(`profile_invalid: invalid config for ${stage.plugin}: ${parsed.error.message}`);
       }
-      const snapshot = (parsed.data ?? {}) as Record<string, unknown>;
-      resolved.push({
+      const resolvedConfig = (parsed.data ?? {}) as Record<string, unknown>;
+      const configHash = sha256(resolvedConfig);
+      stages.push({
         kind: stage.kind,
         plugin: `${plugin}@${pluginVersion}`,
-        config: snapshot,
-        configHash: sha256(snapshot),
+        config: resolvedConfig,
+        configHash,
         inputRef: { document_version_id: String(versionId) },
       });
+      snapshotStages.push({
+        step_no: stages.length,
+        kind: stage.kind,
+        plugin: stage.plugin,
+        config: resolvedConfig,
+        config_hash: configHash,
+        contract: { inputs: manifest.inputs, outputs: manifest.outputs },
+      });
     }
-    return resolved;
+    return {
+      stages,
+      snapshot: {
+        profile: {
+          id: profile.id,
+          public_id: profile.publicId,
+          name: profile.name,
+          version: profile.version,
+          purpose: profile.purpose,
+          content_kind: profile.contentKind,
+        },
+        stages: snapshotStages,
+      },
+    };
   }
 
   private async appendStepRequested(

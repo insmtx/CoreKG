@@ -10,7 +10,7 @@ import { PostgresDocumentVersionPort } from "./infrastructure/postgres-document-
 import { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
 
 export interface PipelineStarter {
-  start(input: PipelineStartInput): Promise<void>;
+  start(input: PipelineStartInput): Promise<{ runPublicId: string; runId: number }>;
 }
 
 export interface PipelineRuntime {
@@ -47,7 +47,8 @@ export function createPipelineRuntime(deps: PipelineRuntimeDeps): PipelineRuntim
     orchestrator,
     starter: {
       start: async (input) => {
-        await orchestrator.start(input);
+        const run = await orchestrator.start(input);
+        return { runPublicId: run.publicId, runId: run.id };
       },
     },
   };

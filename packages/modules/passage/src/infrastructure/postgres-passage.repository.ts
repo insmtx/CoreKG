@@ -127,7 +127,7 @@ export class PostgresPassageRepository implements PassageRepository {
           ${passage.pageStart}, ${passage.pageEnd}, ${passage.blockRefs},
           ${passage.chunkerVersion}, 'active'
         )
-        on conflict (document_version_id, chunker_version, section_no) do update set
+        on conflict (document_version_id, run_id, chunker_version, section_no) do update set
           heading_path = excluded.heading_path,
           content = excluded.content,
           content_type = excluded.content_type,

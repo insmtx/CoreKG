@@ -89,7 +89,11 @@ function catalog(): PluginCatalog {
 function makeRepo(initialSteps: PipelineStep[] = []) {
   let profile: ProcessingProfile | undefined;
   const runs: PipelineRun[] = [];
+  const runKeys = new Map<number, string>();
+  const createRunInputs: Array<Parameters<PipelineRepository["createRun"]>[1]> = [];
   let steps: PipelineStep[] = initialSteps;
+  let generation = 0;
+  let nextRunId = 1;
   const repo: PipelineRepository = {
     insertProfile: async (_trx, input) => {
       profile = {
@@ -111,15 +115,38 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
     listProfiles: async () => (profile === undefined ? [] : [profile]),
     nextProfileVersion: async () => 1,
     setDefault: async () => {},
+    lockVersionForStart: async () => ({
+      orgId: 1,
+      namespaceId: 2,
+      documentId: 3,
+      generation,
+      contentKind: "text",
+    }),
+    bumpGeneration: async () => {
+      generation += 1;
+      return generation;
+    },
+    cancelRunningRuns: async (_trx, versionId, reason) => {
+      let canceled = 0;
+      for (const run of runs) {
+        if (run.documentVersionId === versionId && run.status === "running") {
+          run.status = "canceled";
+          run.error = reason;
+          canceled += 1;
+        }
+      }
+      return canceled;
+    },
     createRun: async (_trx, input) => {
       const existing = runs.find(
         (run) =>
           run.documentVersionId === input.documentVersionId &&
-          run.profileVersion === input.profileVersion,
+          runKeys.get(run.id) === input.idempotencyKey,
       );
       if (existing !== undefined) return existing;
+      createRunInputs.push(input);
       const run: PipelineRun = {
-        id: 1,
+        id: nextRunId++,
         publicId: input.publicId,
         orgId: input.orgId,
         namespaceId: input.namespaceId,
@@ -132,6 +159,7 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
         error: "",
       };
       runs.push(run);
+      runKeys.set(run.id, input.idempotencyKey);
       return run;
     },
     createSteps: async (_trx, _runId, stages: StageSpec[]) => {
@@ -150,11 +178,11 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
     findRunByPublicId: async () => runs[0],
     findRunDetail: async () => undefined,
     listRuns: async () => ({ items: [], total: 0 }),
-    findRunByVersion: async (versionId, profileVersion) =>
+    findRunByIdempotencyKey: async (versionId, key) =>
       runs.find(
-        (run) => run.documentVersionId === versionId && run.profileVersion === profileVersion,
+        (run) => run.documentVersionId === versionId && runKeys.get(run.id) === key,
       ),
-    findRunById: async () => runs[0],
+    findRunById: async (runId) => runs.find((run) => run.id === runId) ?? runs[0],
     findSteps: async () => steps,
     markStepRunning: async (_trx, stepId) => {
       const step = steps.find((item) => item.id === stepId);
@@ -187,7 +215,14 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
       return true;
     },
   };
-  return { repo, runs, stepsOf: () => steps, profileOf: () => profile };
+  return {
+    repo,
+    runs,
+    stepsOf: () => steps,
+    profileOf: () => profile,
+    createRunInputs,
+    generationOf: () => generation,
+  };
 }
 
 const documentVersions: DocumentVersionPort = {
@@ -196,6 +231,7 @@ const documentVersions: DocumentVersionPort = {
 };
 
 const startInput = {
+  origin: "initial" as const,
   orgId: 1,
   namespaceId: 2,
   documentId: 3,
@@ -231,6 +267,66 @@ describe("PipelineOrchestrator", () => {
     expect(state.stepsOf().every((step) => step.configHash?.length === 64 || step.configHash === "")).toBe(true);
     expect(state.profileOf()?.isDefault).toBe(true);
     expect(state.profileOf()?.purpose).toBe("document_ingestion");
+    const runInput = state.createRunInputs[0]!;
+    expect(runInput).toMatchObject({ origin: "initial", idempotencyKey: "initial", fenceToken: 1 });
+    const snapshot = runInput.planSnapshot as {
+      profile: Record<string, unknown>;
+      stages: Array<Record<string, unknown>>;
+    };
+    expect(snapshot.profile).toMatchObject({
+      name: "default",
+      version: 1,
+      purpose: "document_ingestion",
+      content_kind: "text",
+    });
+    expect(snapshot.stages.map((stage) => stage.plugin)).toEqual([
+      "parser-router@1.0.0",
+      "passage.index@1.0.0",
+      "passage.publish@1.0.0",
+    ]);
+    expect(snapshot.stages[0]).toMatchObject({
+      step_no: 1,
+      kind: "parser",
+      contract: { outputs: [{ key: "ir" }] },
+    });
+    expect(typeof snapshot.stages[0]!.config_hash).toBe("string");
+  });
+
+  it("is idempotent per key and supersedes older runs on a new key", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = new PipelineOrchestrator({
+      db: fakeDb,
+      repository: state.repo,
+      outbox,
+      catalog: catalog(),
+      documentVersions,
+    });
+    const first = await orch.start({ ...startInput, origin: "reparse", idempotencyKey: "k1" });
+    const same = await orch.start({ ...startInput, origin: "reparse", idempotencyKey: "k1" });
+    expect(same.id).toBe(first.id);
+    expect(state.runs).toHaveLength(1);
+    expect(state.generationOf()).toBe(1);
+
+    const second = await orch.start({ ...startInput, origin: "reparse", idempotencyKey: "k2" });
+    expect(second.id).not.toBe(first.id);
+    expect(state.generationOf()).toBe(2);
+    expect(state.runs.map((run) => [run.id, run.status, run.error])).toEqual([
+      [first.id, "canceled", `superseded_by:${second.publicId}`],
+      [second.id, "running", ""],
+    ]);
+    expect(
+      state.createRunInputs.map((input) => [input.origin, input.idempotencyKey, input.fenceToken]),
+    ).toEqual([
+      ["reparse", "k1", 1],
+      ["reparse", "k2", 2],
+    ]);
+    expect(outbox.events.map((event) => event.event_type)).toEqual([
+      "pipeline.run.started",
+      "pipeline.step.requested",
+      "pipeline.run.started",
+      "pipeline.step.requested",
+    ]);
   });
 
   it("uses parser -> excel.publish for the built-in excel default stages", () => {

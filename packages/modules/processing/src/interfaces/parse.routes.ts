@@ -115,18 +115,6 @@ export function registerParseRoutes(app: AppServer, deps: ParseRouteDeps): void 
     },
   );
 
-  app.post(
-    "/internal/v3/parse/versions/:versionId/reparse",
-    { preHandler: internal },
-    async (request) => {
-      const { versionId } = request.params as { versionId: string };
-      const parsed = Number(versionId);
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        throw new AppError("invalid_argument", 400, "version_id_invalid");
-      }
-      return deps.service.reparse({ versionId: parsed });
-    },
-  );
 }
 
 function contentDisposition(name: string): string {

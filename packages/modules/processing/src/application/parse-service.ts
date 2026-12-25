@@ -38,6 +38,7 @@ export interface ParsePipelineMeta {
   runId: string;
   stepId: string;
   stepNo: number;
+  attemptNo?: number;
   chain?: readonly ParserName[];
 }
 
@@ -82,8 +83,7 @@ export class ParseService {
     versionId: number;
     mimeType: string;
     fileName: string;
-    pipeline?: ParsePipelineMeta;
-    force?: boolean;
+    pipeline: ParsePipelineMeta;
   }): Promise<{
     enqueued: boolean;
     parser?: ParserName;
@@ -108,62 +108,30 @@ export class ParseService {
       return { enqueued: false, error };
     }
     const route = resolved.name;
-    if (input.pipeline?.chain !== undefined && !input.pipeline.chain.includes(route)) {
+    const pipeline = input.pipeline;
+    if (pipeline.chain !== undefined && !pipeline.chain.includes(route)) {
       const error = `unsupported parser for chain: ${route}`;
       await this.deps.repository.markUnsupported(input.versionId, error);
       return { enqueued: false, error };
     }
     const [queue, jobType] = queueFor(resolved.execution);
-    const pipeline = input.pipeline;
     const result = await this.deps.jobs.submit({
       queue,
       jobType,
       orgId: input.orgId,
       namespaceId,
-      idempotencyKey:
-        pipeline === undefined
-          ? input.force === true
-            ? `parse:${input.versionId}:reparse:${Date.now()}`
-            : `parse:${input.versionId}`
-          : `parse:${pipeline.runId}:${pipeline.stepNo}`,
+      idempotencyKey: `parse:${pipeline.runId}:${pipeline.stepNo}`,
       payload: {
         documentVersionId: input.versionId,
         parser: route,
-        ...(pipeline === undefined
-          ? {}
-          : {
-              runId: pipeline.runId,
-              stepId: pipeline.stepId,
-              stepNo: pipeline.stepNo,
-            }),
+        runId: pipeline.runId,
+        stepId: pipeline.stepId,
+        stepNo: pipeline.stepNo,
+        ...(pipeline.attemptNo === undefined ? {} : { attemptNo: pipeline.attemptNo }),
       },
       maxAttempts: 3,
     });
     return { enqueued: result.created, parser: route, jobPublicId: result.job.publicId };
-  }
-
-  /** Resets an active version and enqueues a fresh parse job (new idempotency key). */
-  async reparse(input: {
-    versionId: number;
-  }): Promise<{
-    enqueued: boolean;
-    parser?: ParserName;
-    error?: string;
-    jobPublicId?: string;
-  }> {
-    const version = await this.deps.repository.findVersion(input.versionId);
-    if (version === undefined) {
-      throw NOT_FOUND("version_not_found");
-    }
-    await this.deps.repository.resetForReparse(version.versionId);
-    return this.enqueue({
-      orgId: version.orgId,
-      namespaceId: version.namespaceId,
-      versionId: version.versionId,
-      mimeType: version.mimeType,
-      fileName: version.fileName,
-      force: true,
-    });
   }
 
   async claim(input: { workerId: string; limit: number }): Promise<ParseTask[]> {

@@ -3,7 +3,6 @@ import type { Db, OutboxWriter } from "@corekg/framework";
 import { DocumentService } from "../src/application/document-service.js";
 import type {
   DocumentRepository,
-  ParseEnqueuer,
   PipelineStarter,
 } from "../src/application/ports.js";
 
@@ -113,6 +112,7 @@ function makeRepo(): DocumentRepository {
     findVersionByNamespaceHash: async () => undefined,
     listVersions: async () => versions,
     listDocuments: async () => documents,
+    resetVersionForReparse: async () => {},
   } as unknown as DocumentRepository;
 }
 
@@ -128,17 +128,12 @@ const upload = {
 };
 
 describe("DocumentService pipeline starter", () => {
-  it("uses the pipeline starter for create and addVersion when injected", async () => {
-    const started: unknown[] = [];
-    const enqueued: unknown[] = [];
+  it("starts an initial pipeline run for create and addVersion", async () => {
+    const started: Parameters<PipelineStarter["start"]>[0][] = [];
     const starter: PipelineStarter = {
       start: async (input) => {
         started.push(input);
-      },
-    };
-    const parseQueue: ParseEnqueuer = {
-      enqueue: async (input) => {
-        enqueued.push(input);
+        return { runPublicId: `run-${started.length}`, runId: started.length };
       },
     };
     const service = new DocumentService({
@@ -146,7 +141,6 @@ describe("DocumentService pipeline starter", () => {
       repository: makeRepo(),
       storage,
       outbox,
-      parseQueue,
       pipelineStarter: starter,
     });
     const created = await service.create(upload);
@@ -158,39 +152,24 @@ describe("DocumentService pipeline starter", () => {
       versionId: created.version.id,
       contentKind: "text",
       fileName: "notes.txt",
+      origin: "initial",
+      idempotencyKey: "initial",
     });
-    expect(enqueued).toEqual([]);
+    expect(created.runId).toBe("run-1");
 
-    await service.addVersion(1, 2, created.document.publicId, {
+    const added = await service.addVersion(1, 2, created.document.publicId, {
       actorId: 3,
       fileName: "data.csv",
       mimeType: "text/csv",
       body: Buffer.from("a,b\n1,2\n"),
     });
     expect(started).toHaveLength(2);
-    expect(started[1]).toMatchObject({ contentKind: "excel", fileName: "data.csv" });
-    expect(enqueued).toEqual([]);
-  });
-
-  it("falls back to parseQueue when no starter is injected", async () => {
-    const enqueued: unknown[] = [];
-    const service = new DocumentService({
-      db: fakeDb,
-      repository: makeRepo(),
-      storage,
-      outbox,
-      parseQueue: {
-        enqueue: async (input) => {
-          enqueued.push(input);
-        },
-      },
+    expect(started[1]).toMatchObject({
+      contentKind: "excel",
+      fileName: "data.csv",
+      origin: "initial",
+      idempotencyKey: "initial",
     });
-    const created = await service.create(upload);
-    expect(enqueued).toHaveLength(1);
-    expect(enqueued[0]).toMatchObject({
-      versionId: created.version.id,
-      mimeType: "text/plain",
-      fileName: "notes.txt",
-    });
+    expect(added.runId).toBe("run-2");
   });
 });

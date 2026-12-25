@@ -71,7 +71,6 @@ import { createQueryModule } from "@corekg/query";
 import type { RetrievalService } from "@corekg/retrieval";
 import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
 import {
-  createParseEnqueuer,
   createProcessingModule,
   parserPluginManifests,
   parserRouterManifest,
@@ -79,7 +78,6 @@ import {
 import {
   createPipelineModule,
   createPipelineRuntime,
-  pipelineEnabled,
   type PipelineRuntime,
 } from "@corekg/pipeline";
 import {
@@ -244,7 +242,6 @@ const pipelineStarter = (db: Db) => {
   });
   return pipelineRuntime.runtime.starter;
 };
-const pipelineOn = pipelineEnabled();
 
 function namespaceAccessFor(db: Db): NamespaceAccess {
   const permission = createPermissionService(db);
@@ -431,9 +428,7 @@ export const modules: readonly ModuleDefinition[] = [
   }),
   createDocumentModule({
     storage,
-    parseQueue: (db) =>
-      createParseEnqueuer(db, { storage, parserCatalog: pipelineCatalog }),
-    ...(pipelineOn ? { pipelineStarter } : {}),
+    pipelineStarter,
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
@@ -475,8 +470,7 @@ export const modules: readonly ModuleDefinition[] = [
       createDocumentIngest({
         db,
         storage,
-        parseQueue: createParseEnqueuer(db, { storage, parserCatalog: pipelineCatalog }),
-        ...(pipelineOn ? { pipelineStarter: pipelineStarter(db) } : {}),
+        pipelineStarter: pipelineStarter(db),
         gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
       }),
     gateway: () => {

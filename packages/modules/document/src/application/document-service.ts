@@ -144,8 +144,8 @@ export class DocumentService {
         });
         return { document, version };
       });
-      const taskId = await this.enqueueParse(created.document, created.version, input.fileName);
-      return { ...created, created: true, ...(taskId === undefined ? {} : { taskId }) };
+      const runId = await this.enqueueParse(created.document, created.version, input.fileName);
+      return { ...created, created: true, runId };
     } catch (error) {
       // A concurrent first upload of the same name won the unique node index.
       if (uniqueViolation(error, "uk_document_nodes_namespace_parent_name")) {
@@ -240,8 +240,8 @@ export class DocumentService {
         });
         return { document, version };
       });
-      const taskId = await this.enqueueParse(created.document, created.version, input.fileName);
-      return { ...created, created: true, ...(taskId === undefined ? {} : { taskId }) };
+      const runId = await this.enqueueParse(created.document, created.version, input.fileName);
+      return { ...created, created: true, runId };
     } catch (error) {
       if (uniqueViolation(error, "uk_document_versions_hash")) {
         const raced = await this.deps.repository.findVersionByHash(document.id, contentHash);
@@ -435,13 +435,20 @@ export class DocumentService {
     return this.deps.repository.listVersions(document.id);
   }
 
-  /** Re-runs parsing (and therefore indexing) on the current version. */
+  /** Resets the current version and starts a new reparse run. */
   async reparse(input: {
     orgId: number;
     namespaceId: number;
     actorId: number;
     publicId: string;
-  }): Promise<{ versionPublicId: string; taskId?: string }> {
+    idempotencyKey?: string;
+  }): Promise<{ versionPublicId: string; runId: string }> {
+    if (
+      input.idempotencyKey !== undefined &&
+      (input.idempotencyKey.trim() === "" || input.idempotencyKey.length > 128)
+    ) {
+      throw INVALID("invalid_idempotency_key");
+    }
     const document = await this.get(input.orgId, input.namespaceId, input.publicId);
     const versions = await this.deps.repository.listVersions(document.id);
     // A version whose first parse failed has no current_version_id yet; allow
@@ -453,17 +460,21 @@ export class DocumentService {
     if (version === undefined) {
       throw CONFLICT("version_not_found");
     }
-    if (this.deps.parseQueue.reparse === undefined) {
-      throw new AppError("not_implemented", 501, "reparse_unavailable");
-    }
-    const result = await this.deps.parseQueue.reparse({ versionId: version.id });
-    const taskId =
-      typeof result === "object" &&
-      result !== null &&
-      "jobPublicId" in result &&
-      typeof (result as { jobPublicId?: unknown }).jobPublicId === "string"
-        ? (result as { jobPublicId: string }).jobPublicId
-        : undefined;
+    await withTransaction(this.deps.db, async (trx) => {
+      await this.deps.repository.resetVersionForReparse(trx, version.id);
+    });
+    const fileName = document.title === "" ? "document" : document.title;
+    const started = await this.deps.pipelineStarter.start({
+      origin: "reparse",
+      ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
+      orgId: input.orgId,
+      namespaceId: input.namespaceId,
+      documentId: document.id,
+      versionId: version.id,
+      mimeType: version.mimeType,
+      fileName,
+      contentKind: contentKindOf(version.mimeType, fileName),
+    });
     await withTransaction(this.deps.db, async (trx) => {
       await writeAuditLog(trx, {
         orgId: input.orgId,
@@ -475,13 +486,13 @@ export class DocumentService {
         after: {
           version_id: version.publicId,
           version_no: version.versionNo,
-          ...(taskId === undefined ? {} : { task_id: taskId }),
+          run_id: started.runPublicId,
         },
       });
     });
     return {
       versionPublicId: version.publicId,
-      ...(taskId === undefined ? {} : { taskId }),
+      runId: started.runPublicId,
     };
   }
 
@@ -906,35 +917,19 @@ export class DocumentService {
     document: Document,
     version: DocumentVersion,
     fileName: string,
-  ): Promise<string | undefined> {
-    if (this.deps.pipelineStarter !== undefined) {
-      await this.deps.pipelineStarter.start({
-        orgId: document.orgId,
-        namespaceId: document.namespaceId,
-        documentId: document.id,
-        versionId: version.id,
-        mimeType: version.mimeType,
-        fileName,
-        contentKind: contentKindOf(version.mimeType, fileName),
-      });
-      return undefined;
-    }
-    const result = await this.deps.parseQueue.enqueue({
+  ): Promise<string> {
+    const started = await this.deps.pipelineStarter.start({
+      origin: "initial",
+      idempotencyKey: "initial",
       orgId: document.orgId,
       namespaceId: document.namespaceId,
+      documentId: document.id,
       versionId: version.id,
       mimeType: version.mimeType,
       fileName,
+      contentKind: contentKindOf(version.mimeType, fileName),
     });
-    if (
-      typeof result === "object" &&
-      result !== null &&
-      "jobPublicId" in result &&
-      typeof (result as { jobPublicId?: unknown }).jobPublicId === "string"
-    ) {
-      return (result as { jobPublicId: string }).jobPublicId;
-    }
-    return undefined;
+    return started.runPublicId;
   }
 
   private async appendEvent(

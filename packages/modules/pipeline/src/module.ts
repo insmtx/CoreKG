@@ -10,16 +10,11 @@ import {
   type ProfileSpaceDirectoryLike,
 } from "./interfaces/profile.routes.js";
 
-export function pipelineEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.PIPELINE_ENABLED === "true";
-}
-
 export interface PipelineModuleDeps {
   catalog: PluginCatalog;
   authenticator: ProfileAuthenticator | ((db: Db) => ProfileAuthenticator);
   spaces: ProfileSpaceDirectoryLike | ((db: Db) => ProfileSpaceDirectoryLike);
   authorizer: ProfileAuthorizerLike | ((db: Db) => ProfileAuthorizerLike);
-  env?: NodeJS.ProcessEnv;
 }
 
 function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
@@ -32,10 +27,6 @@ export function createPipelineModule(deps: PipelineModuleDeps): ModuleDefinition
     register(app, context) {
       if (context.db === undefined) {
         context.logger.warn("pipeline module skipped: DATABASE_URL is not set");
-        return;
-      }
-      const env = deps.env ?? process.env;
-      if (!pipelineEnabled(env)) {
         return;
       }
       const repository = new PostgresPipelineRepository(context.db);

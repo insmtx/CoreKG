@@ -136,15 +136,20 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       ) returning id
     `.execute(db);
     const documentVersionId = Number(version.rows[0]!.id);
+    const documentId = Number(document.rows[0]!.id);
     const run = await withTransaction(db, (trx) =>
       repo.createRun(trx, {
         publicId: pid(),
         orgId,
         namespaceId,
-        documentId: Number(document.rows[0]!.id),
+        documentId,
         documentVersionId,
         profileId: profile.id,
         profileVersion: profile.version,
+        origin: "initial",
+        idempotencyKey: "initial",
+        fenceToken: 1,
+        planSnapshot: { profile: {}, stages: [] },
       }),
     );
     const again = await withTransaction(db, (trx) =>
@@ -152,13 +157,35 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
         publicId: pid(),
         orgId,
         namespaceId,
-        documentId: Number(document.rows[0]!.id),
+        documentId,
         documentVersionId,
         profileId: profile.id,
         profileVersion: profile.version,
+        origin: "initial",
+        idempotencyKey: "initial",
+        fenceToken: 1,
+        planSnapshot: {},
       }),
     );
     expect(again.id).toBe(run.id);
+    expect((await repo.findRunByIdempotencyKey(documentVersionId, "initial"))?.id).toBe(run.id);
+
+    const reparse = await withTransaction(db, (trx) =>
+      repo.createRun(trx, {
+        publicId: pid(),
+        orgId,
+        namespaceId,
+        documentId,
+        documentVersionId,
+        profileId: profile.id,
+        profileVersion: profile.version,
+        origin: "reparse",
+        idempotencyKey: "k1",
+        fenceToken: 2,
+        planSnapshot: {},
+      }),
+    );
+    expect(reparse.id).not.toBe(run.id);
 
     const steps = await withTransaction(db, (trx) =>
       repo.createSteps(trx, run.id, [
@@ -175,5 +202,30 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
     const updated = (await repo.findSteps(run.id))[0]!;
     expect(updated.status).toBe("succeeded");
     expect(updated.output).toEqual({ ir_uri: "file:///ir.json" });
+
+    const locked = await withTransaction(db, (trx) => repo.lockVersionForStart(trx, documentVersionId));
+    expect(locked).toEqual({
+      orgId,
+      namespaceId,
+      documentId,
+      generation: 0,
+      contentKind: "text",
+    });
+    const generation = await withTransaction(db, (trx) => repo.bumpGeneration(trx, documentVersionId));
+    expect(generation).toBe(1);
+    const lockedAgain = await withTransaction(db, (trx) =>
+      repo.lockVersionForStart(trx, documentVersionId),
+    );
+    expect(lockedAgain?.generation).toBe(1);
+
+    const canceled = await withTransaction(db, (trx) =>
+      repo.cancelRunningRuns(trx, documentVersionId, `superseded_by:${reparse.publicId}`),
+    );
+    expect(canceled).toBe(2);
+    expect((await repo.findRunByPublicId(namespaceId, run.publicId))?.status).toBe("canceled");
+    expect((await repo.findRunById(reparse.id))?.status).toBe("canceled");
+    expect((await repo.findRunById(reparse.id))?.error).toBe(
+      `superseded_by:${reparse.publicId}`,
+    );
   });
 });

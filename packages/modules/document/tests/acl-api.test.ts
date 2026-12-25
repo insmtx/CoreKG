@@ -110,6 +110,7 @@ describe.skipIf(!url)("document acl api", () => {
     ]);
     createDocumentModule({
       storage: createObjectStorage({ STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: "/tmp" }),
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       authenticator: {
         authenticate: async (request) => {
           if (!principals.has(request.headers.authorization ?? "")) {

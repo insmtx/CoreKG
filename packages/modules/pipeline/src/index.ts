@@ -16,9 +16,11 @@ export {
   type CreateRunInput,
   type DocumentVersionPort,
   type InsertProfileInput,
+  type LockedVersionForStart,
   type PipelineRepository,
   type PipelineServiceDeps,
   type PipelineStartInput,
+  type RunOrigin,
   type StageConfigResolver,
   type Trx,
   type VersionContext,
@@ -46,5 +48,5 @@ export type {
   ProfileRouteDeps,
   ProfileSpaceDirectoryLike,
 } from "./interfaces/profile.routes.js";
-export { createPipelineModule, pipelineEnabled } from "./module.js";
+export { createPipelineModule } from "./module.js";
 export type { PipelineModuleDeps } from "./module.js";

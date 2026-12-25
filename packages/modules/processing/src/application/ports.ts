@@ -70,6 +70,5 @@ export interface ProcessingRepository {
     parserVersion: string,
     input?: { irUri?: string; pageCount?: number },
   ): Promise<void>;
-  resetForReparse(versionId: number): Promise<void>;
   findJob(publicId: string): Promise<ParseJob | undefined>;
 }

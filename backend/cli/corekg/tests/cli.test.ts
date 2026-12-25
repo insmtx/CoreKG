@@ -159,7 +159,7 @@ describe("corekg CLI knowledge flow", () => {
           });
           return json({
             items: [{ forest_id: "f1", file_id: "file1", parse_status: "uploaded" }],
-            task_id: "task1",
+            run_id: "run1",
           });
         }) as typeof fetch,
       });
@@ -174,7 +174,7 @@ describe("corekg CLI knowledge flow", () => {
       expect((file as File).name).toBe("sample.txt");
       expect((file as File).type).toBe("text/plain");
       expect(await (file as File).text()).toBe("hello world");
-      expect(JSON.parse(stdout.lines[0] ?? "")).toMatchObject({ task_id: "task1" });
+      expect(JSON.parse(stdout.lines[0] ?? "")).toMatchObject({ run_id: "run1" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -331,7 +331,7 @@ describe("corekg CLI knowledge flow", () => {
       paths.push(`${init?.method ?? "GET"} ${url.pathname}`);
       if (url.pathname === "/api/forest") return json({ id: "f1", name: "flow" });
       if (url.pathname === "/api/forest/f1/file") {
-        return json({ items: [{ file_id: "file1" }], task_id: "task1" });
+        return json({ items: [{ file_id: "file1" }], run_id: "run1" });
       }
       if (url.pathname === "/api/file/file1" && url.searchParams.has("chunk_id")) {
         return json({ version_id: "v1", items: [{ chunk_id: "c1", content: "retrievable content" }] });

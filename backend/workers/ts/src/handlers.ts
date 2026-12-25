@@ -32,7 +32,6 @@ import {
 import { createModelGatewayServices } from "@corekg/model-gateway";
 import {
   createPipelineRuntime,
-  pipelineEnabled,
   registerPipelineDispatcher,
   type PipelineStarter,
 } from "@corekg/pipeline";
@@ -115,9 +114,7 @@ export interface WorkerComponents {
   plugins: PluginRegistry;
   /** Per-namespace plugin enable/disable checks for job handlers. */
   gate: NamespacePluginGate;
-  pipelineEnabled: boolean;
-  /** Present only when pipeline mode is on and document ingest uses it. */
-  pipelineStarter?: PipelineStarter;
+  pipelineStarter: PipelineStarter;
   /** Registers outbox consumers; called before the publisher starts. */
   registerConsumers(registry: ConsumerRegistry): void;
   start(): void;
@@ -129,7 +126,6 @@ export function createWorkerComponents(
   db: Db,
   env: NodeJS.ProcessEnv = process.env,
 ): WorkerComponents {
-  const enabled = pipelineEnabled(env);
   const storage = createObjectStorage();
   const outbox = new PostgresOutboxWriter();
   const catalog = createPluginCatalog([
@@ -147,13 +143,12 @@ export function createWorkerComponents(
   const plugins = createPluginRegistry();
   const gate = createNamespacePluginGate({ db, catalog });
   const pipeline = createPipelineRuntime({ db, catalog });
-  const pipelineStarter = enabled ? pipeline.starter : undefined;
+  const pipelineStarter = pipeline.starter;
   const parseQueue = createParseEnqueuer(db, { storage, parserCatalog: catalog });
   const documents = createDocumentIngest({
     db,
     storage,
-    parseQueue,
-    ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
+    pipelineStarter,
     gate,
   });
   const connectors = createSourceConnectors();
@@ -337,20 +332,12 @@ export function createWorkerComponents(
     catalog,
     plugins,
     gate,
-    pipelineEnabled: enabled,
-    ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
+    pipelineStarter,
     registerConsumers(registry) {
-      registerPassageConsumers(registry, {
-        enqueuer: passage.enqueuer,
-        service: passage.service,
-        pipelineEnabled: enabled,
-      });
+      registerPassageConsumers(registry, { service: passage.service });
       registerExtractionConsumers(registry, { trigger: extractionService, gate });
       if (elasticsearchService !== undefined) {
         registerElasticsearchConsumers(registry, { jobs: new PostgresJobQueue(db) });
-      }
-      if (!enabled) {
-        return;
       }
       registerPipelineDispatcher(registry, plugins, {
         db,

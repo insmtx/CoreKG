@@ -1,7 +1,7 @@
 import type { Db, NamespacePluginGate, ObjectStoragePort, OutboxWriter } from "@corekg/framework";
 import { PostgresOutboxWriter } from "@corekg/framework";
 import { DocumentService } from "./application/document-service.js";
-import type { ParseEnqueuer, PipelineStarter } from "./application/ports.js";
+import type { PipelineStarter } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 
 export interface IngestResult {
@@ -63,8 +63,7 @@ export interface DocumentIngest {
 export function createDocumentIngest(deps: {
   db: Db;
   storage: ObjectStoragePort;
-  parseQueue: ParseEnqueuer;
-  pipelineStarter?: PipelineStarter;
+  pipelineStarter: PipelineStarter;
   outbox?: OutboxWriter;
   gate?: NamespacePluginGate;
 }): DocumentIngest {
@@ -73,8 +72,7 @@ export function createDocumentIngest(deps: {
     repository: new PostgresDocumentRepository(deps.db),
     storage: deps.storage,
     outbox: deps.outbox ?? new PostgresOutboxWriter(),
-    parseQueue: deps.parseQueue,
-    ...(deps.pipelineStarter === undefined ? {} : { pipelineStarter: deps.pipelineStarter }),
+    pipelineStarter: deps.pipelineStarter,
     ...(deps.gate === undefined ? {} : { gate: deps.gate }),
   });
   const resultOf = (result: {

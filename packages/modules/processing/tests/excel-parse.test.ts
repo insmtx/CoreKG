@@ -92,6 +92,7 @@ describe.skipIf(!url)("excel parse orchestration", () => {
       versionId,
       mimeType: "text/csv",
       fileName: "data.csv",
+      pipeline: { runId: "7", stepId: "9", stepNo: 1 },
     });
     expect(enqueued).toMatchObject({ enqueued: true, parser: "excel" });
     expect(enqueued.jobPublicId).toBeTypeOf("string");
@@ -152,7 +153,7 @@ describe.skipIf(!url)("excel parse orchestration", () => {
 
   it("is idempotent when the worker retries the completion", async () => {
     const job = await sql<{ public_id: string }>`
-      select public_id from jobs where idempotency_key = ${`parse:${versionId}`}
+      select public_id from jobs where idempotency_key = ${"parse:7:1"}
     `.execute(db);
     const sheets = parseCsv(Buffer.from("name,age\nalice,30\n"), "data.csv");
     await services.parse.completeExcel(job.rows[0]!.public_id, WORKER, sheets);

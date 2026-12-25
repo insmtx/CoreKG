@@ -74,7 +74,7 @@ describe.skipIf(!url)("passage service", () => {
       repository: new PostgresDocumentRepository(db),
       storage,
       outbox: new PostgresOutboxWriter(),
-      parseQueue: { enqueue: async () => {} },
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
     });
 
   const passages = (): PassageService =>
