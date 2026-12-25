@@ -350,10 +350,14 @@ export function createWorkerComponents(
           attempt_no?: number;
           artifacts?: unknown;
         };
+        const stepNo = Number(payload.step_no);
+        if (!Number.isInteger(stepNo) || stepNo <= 0) {
+          return;
+        }
         await pipeline.orchestrator.handleCompleted({
           run_id: String(payload.run_id ?? ""),
           step_id: String(payload.step_id ?? ""),
-          step_no: Number(payload.step_no),
+          step_no: stepNo,
           attempt_no: payload.attempt_no,
           artifacts: payload.artifacts,
         });
@@ -366,10 +370,14 @@ export function createWorkerComponents(
           attempt_no?: number;
           error?: string;
         };
+        const stepNo = Number(payload.step_no);
+        if (!Number.isInteger(stepNo) || stepNo <= 0) {
+          return;
+        }
         await pipeline.orchestrator.handleFailed({
           run_id: String(payload.run_id ?? ""),
           step_id: String(payload.step_id ?? ""),
-          step_no: Number(payload.step_no),
+          step_no: stepNo,
           attempt_no: payload.attempt_no,
           error: String(payload.error ?? ""),
         });

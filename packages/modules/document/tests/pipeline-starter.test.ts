@@ -153,6 +153,7 @@ describe("DocumentService pipeline starter", () => {
       fileName: "notes.txt",
       origin: "initial",
       idempotencyKey: "initial",
+      actorId: 3,
     });
     expect(created.runId).toBe("run-1");
 
@@ -168,7 +169,40 @@ describe("DocumentService pipeline starter", () => {
       fileName: "data.csv",
       origin: "initial",
       idempotencyKey: "initial",
+      actorId: 3,
     });
     expect(added.runId).toBe("run-2");
+  });
+
+  it("passes the reparse actor into the pipeline start", async () => {
+    const started: Parameters<PipelineStarter["start"]>[0][] = [];
+    const starter: PipelineStarter = {
+      start: async (input) => {
+        started.push(input);
+        return { runPublicId: `run-${started.length}`, runId: started.length };
+      },
+    };
+    const service = new DocumentService({
+      db: fakeDb,
+      repository: makeRepo(),
+      storage,
+      outbox,
+      pipelineStarter: starter,
+    });
+    const created = await service.create(upload);
+    started.length = 0;
+    const reparsed = await service.reparse({
+      orgId: 1,
+      namespaceId: 2,
+      actorId: 9,
+      publicId: created.document.publicId,
+    });
+    expect(reparsed.runId).toBe("run-1");
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({
+      origin: "reparse",
+      versionId: created.version.id,
+      actorId: 9,
+    });
   });
 });

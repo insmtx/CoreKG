@@ -96,9 +96,10 @@ export function createIndexJobHandler(deps: IndexJobHandlerDeps): JobHandler {
     if (!Number.isInteger(payload.versionId)) {
       throw new Error("version_id_required");
     }
-    const meta = metaOf(payload);
     const versionId = payload.versionId as number;
+    let meta: StepMeta | undefined;
     try {
+      meta = metaOf(payload);
       const chunkerVersion =
         typeof payload.chunkerVersion === "string" && payload.chunkerVersion !== ""
           ? payload.chunkerVersion
@@ -132,9 +133,13 @@ export function createIndexJobHandler(deps: IndexJobHandlerDeps): JobHandler {
         });
       }
     } catch (error) {
-      if (meta !== undefined && job.attempts >= job.maxAttempts) {
-        await appendEvent(deps, job, meta, "pipeline.step.failed", now, {
-          error: error instanceof Error ? error.message : String(error),
+      const message = error instanceof Error ? error.message : String(error);
+      // Invalid meta can never succeed on retry, so it fails terminally at once.
+      const invalidMeta = message === "invalid_pipeline_meta";
+      const failureMeta = meta ?? (invalidMeta ? failureMetaOf(payload) : undefined);
+      if (failureMeta !== undefined && (invalidMeta || job.attempts >= job.maxAttempts)) {
+        await appendEvent(deps, job, failureMeta, "pipeline.step.failed", now, {
+          error: message,
           retryable: false,
         });
       }
@@ -182,6 +187,36 @@ function metaOf(payload: {
     stepId: payload.stepId,
     stepNo: payload.stepNo as number,
     attemptNo: payload.attemptNo as number,
+  };
+}
+
+/**
+ * Best-effort meta for a terminal failure event when metaOf rejected the payload.
+ * Without a usable run/step id no schema-valid event exists; the job throw and
+ * dead-letter remain the backstop. Invalid step/attempt numbers fall back to 1.
+ */
+function failureMetaOf(payload: {
+  runId?: string;
+  stepId?: string;
+  stepNo?: number;
+  attemptNo?: number;
+}): StepMeta | undefined {
+  if (
+    typeof payload.runId !== "string" ||
+    !Number.isInteger(Number(payload.runId)) ||
+    Number(payload.runId) <= 0 ||
+    typeof payload.stepId !== "string" ||
+    payload.stepId === ""
+  ) {
+    return undefined;
+  }
+  const positiveOrOne = (raw: unknown): number =>
+    typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : 1;
+  return {
+    runId: payload.runId,
+    stepId: payload.stepId,
+    stepNo: positiveOrOne(payload.stepNo),
+    attemptNo: positiveOrOne(payload.attemptNo),
   };
 }
 

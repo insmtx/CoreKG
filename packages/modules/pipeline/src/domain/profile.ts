@@ -31,22 +31,23 @@ export interface ProcessingProfile {
 
 const STAGE_KINDS: readonly PluginKind[] = ["parser", "transform", "index", "publisher"];
 
-// Mirrors the built-in artifact contracts in @corekg/contracts; module domain layers cannot import contracts.
-const DOCUMENT_VERSION: ArtifactContract = {
+// Mirrors the built-in artifact contracts in @corekg/contracts; module domain layers
+// cannot import contracts. Exported for the drift test (tests/artifacts.test.ts).
+export const DOCUMENT_VERSION: ArtifactContract = {
   key: "document_version",
   type: "corekg.document.version",
   schemaVersion: "1.0",
   required: true,
   cardinality: "one",
 };
-const IR: ArtifactContract = {
+export const IR: ArtifactContract = {
   key: "ir",
   type: "corekg.document.ir",
   schemaVersion: "1.0",
   required: true,
   cardinality: "one",
 };
-const PUBLISHED_VERSION: ArtifactContract = {
+export const PUBLISHED_VERSION: ArtifactContract = {
   key: "published_version",
   type: "corekg.document.publication",
   schemaVersion: "1.0",

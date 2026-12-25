@@ -144,7 +144,12 @@ export class DocumentService {
         });
         return { document, version };
       });
-      const runId = await this.enqueueParse(created.document, created.version, input.fileName);
+      const runId = await this.enqueueParse(
+        created.document,
+        created.version,
+        input.fileName,
+        input.actorId,
+      );
       return { ...created, created: true, runId };
     } catch (error) {
       // A concurrent first upload of the same name won the unique node index.
@@ -240,7 +245,12 @@ export class DocumentService {
         });
         return { document, version };
       });
-      const runId = await this.enqueueParse(created.document, created.version, input.fileName);
+      const runId = await this.enqueueParse(
+        created.document,
+        created.version,
+        input.fileName,
+        input.actorId,
+      );
       return { ...created, created: true, runId };
     } catch (error) {
       if (uniqueViolation(error, "uk_document_versions_hash")) {
@@ -471,6 +481,7 @@ export class DocumentService {
       mimeType: version.mimeType,
       fileName,
       contentKind: contentKindOf(version.mimeType, fileName),
+      actorId: input.actorId,
     });
     await withTransaction(this.deps.db, async (trx) => {
       await writeAuditLog(trx, {
@@ -933,6 +944,7 @@ export class DocumentService {
     document: Document,
     version: DocumentVersion,
     fileName: string,
+    actorId: number,
   ): Promise<string> {
     const started = await this.deps.pipelineStarter.start({
       origin: "initial",
@@ -944,6 +956,7 @@ export class DocumentService {
       mimeType: version.mimeType,
       fileName,
       contentKind: contentKindOf(version.mimeType, fileName),
+      actorId,
     });
     return started.runPublicId;
   }

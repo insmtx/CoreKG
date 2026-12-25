@@ -82,6 +82,64 @@ describe("worker pipeline assembly", () => {
     ]);
   });
 
+  it("drops step events with a non-positive-integer step_no before touching the orchestrator", async () => {
+    const queries: unknown[] = [];
+    const executor = {
+      getExecutor() {
+        return this;
+      },
+      withPlugins() {
+        return this;
+      },
+      transformQuery(node: unknown) {
+        return node;
+      },
+      compileQuery(node: unknown) {
+        return node;
+      },
+      executeQuery: async (query: unknown) => {
+        queries.push(query);
+        return { rows: [], numAffectedRows: 0n };
+      },
+    };
+    const recordingDb = {
+      getExecutor: () => executor,
+      transaction: () => ({
+        execute: async <T>(fn: (trx: unknown) => Promise<T>) => fn(executor),
+      }),
+    } as unknown as Db;
+    const components = createWorkerComponents(recordingDb, {});
+    const consumers = new ConsumerRegistry();
+    components.registerConsumers(consumers);
+
+    const completed = consumers.consumersFor("pipeline.step.completed")[0]!.handler;
+    const failed = consumers.consumersFor("pipeline.step.failed")[0]!.handler;
+    const envelope = (payload: Record<string, unknown>): Parameters<typeof completed>[0] =>
+      ({
+        event_id: "e1",
+        event_type: "pipeline.step.completed",
+        event_version: 1,
+        aggregate_type: "pipeline_step",
+        aggregate_id: "10",
+        aggregate_version: 1,
+        org_id: "1",
+        namespace_id: "2",
+        occurred_at: new Date().toISOString(),
+        trace_id: "t1",
+        payload,
+      }) as Parameters<typeof completed>[0];
+
+    for (const stepNo of [undefined, 0, -1, 1.5, "bogus", NaN]) {
+      await completed(envelope({ run_id: "1", step_id: "10", step_no: stepNo, attempt_no: 1, artifacts: [] }));
+      await failed(envelope({ run_id: "1", step_id: "10", step_no: stepNo, attempt_no: 1, error: "boom" }));
+    }
+    expect(queries).toEqual([]);
+
+    // A valid step_no reaches the orchestrator (which reads the run).
+    await completed(envelope({ run_id: "1", step_id: "10", step_no: 1, attempt_no: 1, artifacts: [] }));
+    expect(queries.length).toBeGreaterThan(0);
+  });
+
   it("excludes retired stage and non-stage manifests from the catalog", () => {
     const components = createWorkerComponents(fakeDb, {});
     const keys = components.catalog.list().map((manifest) => manifest.key);

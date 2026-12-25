@@ -375,6 +375,73 @@ describe("passage.index plugin", () => {
     expect(() => parseEvent(events[0]!)).not.toThrow();
   });
 
+  it("emits a terminal failure for present-but-invalid pipeline meta", async () => {
+    const events: EventEnvelope[] = [];
+    const calls: unknown[] = [];
+    const handler = createIndexJobHandler({
+      db: fakeDb,
+      outbox: {
+        append: async (_trx: Trx, event: EventEnvelope) => {
+          events.push(event);
+        },
+      } as OutboxWriter,
+      service: {
+        buildVersion: async (input) => {
+          calls.push(input);
+          return {
+            passageCount: 0,
+            chunkCount: 0,
+            embeddedCount: 0,
+            failedCount: 0,
+            profileId: null,
+          };
+        },
+      },
+    });
+    await expect(
+      handler(
+        jobOf({
+          attempts: 1,
+          maxAttempts: 5,
+          payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2, attemptNo: 0 },
+        }),
+      ),
+    ).rejects.toThrow("invalid_pipeline_meta");
+    expect(calls).toEqual([]);
+    expect(events.map((event) => event.event_type)).toEqual(["pipeline.step.failed"]);
+    expect(events[0]!.aggregate_id).toBe("12");
+    expect(events[0]!.payload).toMatchObject({
+      run_id: "7",
+      step_id: "12",
+      step_no: 2,
+      attempt_no: 1,
+      error: "invalid_pipeline_meta",
+      retryable: false,
+    });
+    expect(() => parseEvent(events[0]!)).not.toThrow();
+  });
+
+  it("keeps legacy no-meta failures free of pipeline events", async () => {
+    const events: EventEnvelope[] = [];
+    const handler = createIndexJobHandler({
+      db: fakeDb,
+      outbox: {
+        append: async (_trx: Trx, event: EventEnvelope) => {
+          events.push(event);
+        },
+      } as OutboxWriter,
+      service: {
+        buildVersion: async () => {
+          throw new Error("boom");
+        },
+      },
+    });
+    await expect(
+      handler(jobOf({ attempts: 5, maxAttempts: 5, payload: { versionId: 42 } })),
+    ).rejects.toThrow("boom");
+    expect(events).toEqual([]);
+  });
+
   it("keeps publish default for legacy index jobs", async () => {
     const calls: unknown[] = [];
     const handler = createIndexJobHandler({

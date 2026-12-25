@@ -543,11 +543,13 @@ export class PostgresPipelineRepository implements PipelineRepository {
     return Number(result.numAffectedRows ?? 0) > 0;
   }
 
-  async markStepFailed(trx: Trx, stepId: number, error: string): Promise<boolean> {
+  async markStepFailed(trx: Trx, stepId: number, error: string, attemptNo?: number): Promise<boolean> {
+    const attemptGuard = attemptNo ?? null;
     const result = await sql`
       update pipeline_steps set
         status = 'failed', error = ${error}, finished_at = now()
       where id = ${stepId} and status in ('pending', 'running')
+        and (${attemptGuard}::int is null or attempt_count = ${attemptGuard})
     `.execute(trx);
     return Number(result.numAffectedRows ?? 0) > 0;
   }
@@ -576,8 +578,9 @@ export class PostgresPipelineRepository implements PipelineRepository {
   }
 
   async createAttempt(trx: Trx, input: { stepId: number; attemptNo: number }): Promise<void> {
-    // Conflict-safe: a re-delivered requested event refreshes the running lease
-    // instead of duplicating or renumbering the attempt.
+    // Conflict-safe: a duplicate create for the same attempt refreshes the running
+    // lease instead of duplicating or renumbering it. Redelivered requested events
+    // go to the dispatcher, which does not call createAttempt.
     await sql`
       insert into pipeline_step_attempts (step_id, attempt_no, status, started_at, lease_expires_at)
       values (${input.stepId}, ${input.attemptNo}, 'running', now(), now() + ${ATTEMPT_LEASE_INTERVAL}::interval)

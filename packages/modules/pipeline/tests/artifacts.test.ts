@@ -7,6 +7,7 @@ import {
   resolveStepInputs,
   validateStepOutputs,
 } from "../src/domain/artifacts.js";
+import { DOCUMENT_VERSION, IR, PUBLISHED_VERSION } from "../src/domain/profile.js";
 
 const ir: StepArtifact = {
   key: "ir",
@@ -105,6 +106,16 @@ describe("resolveStepInputs", () => {
     expect(() => resolveStepInputs([ARTIFACTS.ir], {}, { ir: { ...ir, type: "wrong" } })).toThrow(
       /artifact_contract_violation: type mismatch for ir/,
     );
+  });
+});
+
+describe("domain artifact contract mirrors", () => {
+  // The domain layer cannot import @corekg/contracts (dependency boundary), so
+  // profile.ts keeps local copies; this drift test keeps them aligned.
+  it("match ARTIFACTS for every mirrored key", () => {
+    expect(DOCUMENT_VERSION).toEqual(ARTIFACTS.documentVersion);
+    expect(IR).toEqual(ARTIFACTS.ir);
+    expect(PUBLISHED_VERSION).toEqual(ARTIFACTS.publishedVersion);
   });
 });
 

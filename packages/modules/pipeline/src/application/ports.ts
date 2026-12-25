@@ -97,7 +97,8 @@ export interface PipelineRepository {
   updateStepInput(trx: Trx, stepId: number, input: unknown): Promise<void>;
   markStepRunning(trx: Trx, stepId: number): Promise<void>;
   markStepCompleted(trx: Trx, stepId: number, output: unknown): Promise<boolean>;
-  markStepFailed(trx: Trx, stepId: number, error: string): Promise<boolean>;
+  /** When attemptNo is given, only that attempt may fail the step (stale redelivery guard). */
+  markStepFailed(trx: Trx, stepId: number, error: string, attemptNo?: number): Promise<boolean>;
   markStepBlocked(trx: Trx, stepId: number, error: string): Promise<boolean>;
   finishRun(
     trx: Trx,
@@ -161,6 +162,8 @@ export interface PipelineStartInput {
   mimeType: string;
   fileName: string;
   contentKind: ContentKind;
+  /** Uploading/reparsing actor recorded on the run-initial document_version artifact. */
+  actorId?: number;
 }
 
 export interface PipelineServiceDeps {

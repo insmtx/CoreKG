@@ -116,6 +116,7 @@ function documentVersionArtifact(
   versionId: number,
   documentId: number,
   contentKind: ContentKind,
+  actorId?: number,
 ): StepArtifact {
   return {
     key: ARTIFACTS.documentVersion.key,
@@ -126,9 +127,14 @@ function documentVersionArtifact(
       document_version_id: String(versionId),
       document_id: String(documentId),
       content_kind: contentKind,
-      actor_id: 0,
+      actor_id: actorId ?? 0,
     },
   };
+}
+
+/** Monotonic run version: grows with every attempt, so retries never regress it. */
+function runAggregateVersion(steps: PipelineStep[]): number {
+  return 1 + steps.reduce((sum, step) => sum + (step.attemptCount ?? 0), 0);
 }
 
 function initialArtifactOf(run: PipelineRun): StepArtifact {
@@ -234,12 +240,13 @@ export class PipelineOrchestrator {
         input.versionId,
         input.documentId,
         input.contentKind,
+        input.actorId,
       );
       const initialInputs = { [initialArtifact.key]: initialArtifact };
       await this.deps.repository.insertArtifacts(trx, created.id, null, [initialArtifact]);
       await this.deps.repository.updateStepInput(trx, first.id, initialInputs);
       await this.deps.documentVersions.setProfileVersion(trx, input.versionId, profile.version);
-      await this.appendEvent(trx, "pipeline.run.started", "pipeline_run", created.id, profile.version, {
+      await this.appendEvent(trx, "pipeline.run.started", "pipeline_run", created.id, runAggregateVersion(steps), {
         run_id: String(created.id),
         document_version_id: String(input.versionId),
         profile_id: String(profile.id),
@@ -304,7 +311,7 @@ export class PipelineOrchestrator {
           currentAttempt,
           rawArtifacts.filter(isStepArtifact),
         );
-        await this.appendRunFailed(trx, run, error);
+        await this.appendRunFailed(trx, run, error, before);
       };
       let artifacts: StepArtifact[];
       let contract: StageContract;
@@ -349,8 +356,7 @@ export class PipelineOrchestrator {
         if (!finished) {
           return;
         }
-        const total = steps.length;
-        await this.appendEvent(trx, "pipeline.run.completed", "pipeline_run", run.id, total + 1, {
+        await this.appendEvent(trx, "pipeline.run.completed", "pipeline_run", run.id, runAggregateVersion(steps), {
           run_id: String(run.id),
           document_version_id: String(run.documentVersionId),
         }, run.orgId, run.namespaceId);
@@ -361,7 +367,13 @@ export class PipelineOrchestrator {
         return;
       }
       const ledger = await this.deps.repository.findArtifacts(run.id, trx);
-      const contextArtifacts = { [ARTIFACTS.documentVersion.key]: initialArtifactOf(run) };
+      // Prefer the persisted run-initial artifact so actor attribution survives retries.
+      const persistedInitial = ledger.find(
+        (artifact) => artifact.key === ARTIFACTS.documentVersion.key,
+      );
+      const contextArtifacts = {
+        [ARTIFACTS.documentVersion.key]: persistedInitial ?? initialArtifactOf(run),
+      };
       const producedArtifacts = artifactMapOf(
         ledger.filter((artifact) => artifact.key !== ARTIFACTS.documentVersion.key),
       );
@@ -378,7 +390,7 @@ export class PipelineOrchestrator {
         }
         // The next step never started an attempt; the event schema still needs a positive number.
         await this.appendStepFailed(trx, run, next, message, 1, []);
-        await this.appendRunFailed(trx, run, message);
+        await this.appendRunFailed(trx, run, message, steps);
         return;
       }
       await this.deps.repository.updateStepInput(trx, next.id, inputs);
@@ -438,7 +450,7 @@ export class PipelineOrchestrator {
       if (!finished) {
         return;
       }
-      await this.appendRunFailed(trx, run, input.error);
+      await this.appendRunFailed(trx, run, input.error, before);
     });
   }
 
@@ -516,7 +528,7 @@ export class PipelineOrchestrator {
           return false;
         }
         await this.appendStepFailed(trx, run, step, "lease_expired", item.attemptNo, []);
-        await this.appendRunFailed(trx, run, "lease_expired");
+        await this.appendRunFailed(trx, run, "lease_expired", steps);
         return true;
       });
       if (done) {
@@ -675,8 +687,9 @@ export class PipelineOrchestrator {
     trx: Parameters<Parameters<typeof withTransaction>[1]>[0],
     run: PipelineRun,
     error: string,
+    steps: PipelineStep[],
   ): Promise<void> {
-    await this.appendEvent(trx, "pipeline.run.failed", "pipeline_run", run.id, run.profileVersion + 1, {
+    await this.appendEvent(trx, "pipeline.run.failed", "pipeline_run", run.id, runAggregateVersion(steps), {
       run_id: String(run.id),
       error,
     }, run.orgId, run.namespaceId);

@@ -131,6 +131,7 @@ export interface PipelineStarter {
     mimeType: string;
     fileName: string;
     contentKind: "text" | "excel";
+    actorId?: number;
   }): Promise<{ runPublicId: string; runId: number }>;
 }
 

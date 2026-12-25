@@ -366,6 +366,10 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       [2, "running"],
     ]);
 
+    // A stale attempt failure must not clobber the newer running attempt.
+    expect(await withTransaction(db, (trx) => repo.markStepFailed(trx, stepId, "stale", 1))).toBe(false);
+    expect((await repo.findSteps(run.id))[0]!.status).toBe("running");
+
     expect(await repo.findExpiredAttempts(new Date(), 10)).toEqual([]);
     await sql`
       update pipeline_step_attempts set lease_expires_at = now() - interval '1 minute'
@@ -380,6 +384,10 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       status: "timed_out",
       error: "lease_expired",
     });
+
+    // The matching attempt still fails the step; omitting the guard keeps legacy behavior.
+    expect(await withTransaction(db, (trx) => repo.markStepFailed(trx, stepId, "lease_expired", 2))).toBe(true);
+    expect((await repo.findSteps(run.id))[0]).toMatchObject({ status: "failed", error: "lease_expired" });
 
     await withTransaction(db, (trx) => repo.finishRun(trx, run.id, "failed", "lease_expired"));
     const locked = await withTransaction(db, (trx) => repo.findRunByIdForUpdate(trx, run.id));

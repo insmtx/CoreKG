@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import {
+  ConsumerRegistry,
   createPluginCatalog,
+  createPluginRegistry,
   type ArtifactContract,
   type Db,
   type OutboxWriter,
   type PluginCatalog,
   type StepArtifact,
 } from "@corekg/framework";
+import { registerPipelineDispatcher } from "../src/application/dispatcher.js";
 import { PipelineOrchestrator, builtInDefaultStages } from "../src/application/orchestrator.js";
 import type {
   DocumentVersionPort,
@@ -225,9 +228,12 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
       step.output = output;
       return true;
     },
-    markStepFailed: async (_trx, stepId, error) => {
+    markStepFailed: async (_trx, stepId, error, attemptNo) => {
       const step = steps.find((item) => item.id === stepId);
       if (step === undefined || (step.status !== "pending" && step.status !== "running")) {
+        return false;
+      }
+      if (attemptNo !== undefined && (step.attemptCount ?? 0) !== attemptNo) {
         return false;
       }
       step.status = "failed";
@@ -1056,5 +1062,133 @@ describe("PipelineOrchestrator", () => {
     });
     expect(await orch.recoverExpiredAttempts()).toBe(0);
     expect(outbox.events).toHaveLength(2);
+  });
+
+  it("propagates actorId into the initial artifact and keeps it for later steps", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    await orch.start({ ...startInput, actorId: 7 });
+    expect(state.ledger[0]!.artifact.value).toMatchObject({ actor_id: 7 });
+    outbox.events.length = 0;
+    await orch.handleCompleted({
+      run_id: "1",
+      step_id: "10",
+      step_no: 1,
+      attempt_no: 1,
+      artifacts: [irArtifact()],
+    });
+    await orch.handleCompleted({
+      run_id: "1",
+      step_id: "11",
+      step_no: 2,
+      attempt_no: 1,
+      artifacts: [passagesArtifact()],
+    });
+    // The publish stage declares document_version as input; it must carry the actor.
+    const requested = outbox.events
+      .filter((event) => event.event_type === "pipeline.step.requested")
+      .at(-1)!;
+    const inputs = (requested.payload as { inputs: Record<string, StepArtifact> }).inputs;
+    expect(inputs.document_version!.value).toMatchObject({ actor_id: 7 });
+  });
+
+  it("dispatcher stale-attempt failure cannot strand a retried run", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    const run = await orch.start(startInput);
+    const staleRequested = outbox.events.find(
+      (event) => event.event_type === "pipeline.step.requested",
+    )!;
+    await orch.handleFailed({ run_id: "1", step_id: "10", step_no: 1, attempt_no: 1, error: "boom" });
+    await orch.retryStep(run.publicId, 2);
+    const currentRequested = outbox.events
+      .filter((event) => event.event_type === "pipeline.step.requested")
+      .at(-1)!;
+    outbox.events.length = 0;
+
+    const consumers = new ConsumerRegistry();
+    const plugins = createPluginRegistry();
+    plugins.register(
+      {
+        key: "parser-router",
+        version: "1.0.0",
+        kinds: ["parser"],
+        configSchema: z.strictObject({ chain: z.array(z.string()).min(1) }),
+        inputs: [ARTIFACTS.documentVersion],
+        outputs: [ARTIFACTS.ir],
+        supports: ["text", "excel"],
+        stage: true,
+      },
+      {
+        handle: async () => {
+          throw new Error("late boom");
+        },
+      },
+    );
+    registerPipelineDispatcher(consumers, plugins, {
+      db: state.db,
+      repository: state.repo,
+      outbox,
+    });
+    const dispatch = consumers.consumersFor("pipeline.step.requested")[0]!.handler;
+
+    await dispatch(staleRequested);
+    expect(state.stepsOf()[0]!.status).toBe("running");
+    expect(state.runs[0]!.status).toBe("running");
+    expect(outbox.events).toEqual([]);
+
+    await dispatch(currentRequested);
+    expect(state.stepsOf()[0]!.status).toBe("failed");
+    expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.step.failed"]);
+    await orch.handleFailed({ run_id: "1", step_id: "10", step_no: 1, attempt_no: 2, error: "late boom" });
+    expect(state.runs[0]!.status).toBe("failed");
+  });
+
+  it("run aggregate_version strictly increases across a retry to completion", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    const run = await orch.start(startInput);
+    await orch.handleFailed({ run_id: "1", step_id: "10", step_no: 1, attempt_no: 1, error: "boom" });
+    await orch.retryStep(run.publicId, 2);
+    await orch.handleCompleted({ run_id: "1", step_id: "10", step_no: 1, attempt_no: 2, artifacts: [irArtifact()] });
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 2, attempt_no: 1, artifacts: [passagesArtifact()] });
+    await orch.handleCompleted({ run_id: "1", step_id: "12", step_no: 3, attempt_no: 1, artifacts: [publishedArtifact()] });
+    expect(state.runs[0]!.status).toBe("succeeded");
+    const versions = outbox.events
+      .filter((event) => event.aggregate_type === "pipeline_run")
+      .map((event) => event.aggregate_version);
+    expect(versions).toEqual([1, 2, 5]);
+  });
+
+  it("run aggregate_version strictly increases across repeated failures", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    const run = await orch.start(startInput);
+    await orch.handleFailed({ run_id: "1", step_id: "10", step_no: 1, attempt_no: 1, error: "boom" });
+    await orch.retryStep(run.publicId, 2);
+    await orch.handleFailed({ run_id: "1", step_id: "10", step_no: 1, attempt_no: 2, error: "again" });
+    expect(state.runs[0]!.status).toBe("failed");
+    const versions = outbox.events
+      .filter((event) => event.aggregate_type === "pipeline_run")
+      .map((event) => event.aggregate_version);
+    expect(versions).toEqual([1, 2, 3]);
+  });
+
+  it("run aggregate_version increases from started to completed on a clean run", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    await orch.start(startInput);
+    await orch.handleCompleted({ run_id: "1", step_id: "10", step_no: 1, attempt_no: 1, artifacts: [irArtifact()] });
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 2, attempt_no: 1, artifacts: [passagesArtifact()] });
+    await orch.handleCompleted({ run_id: "1", step_id: "12", step_no: 3, attempt_no: 1, artifacts: [publishedArtifact()] });
+    const versions = outbox.events
+      .filter((event) => event.aggregate_type === "pipeline_run")
+      .map((event) => event.aggregate_version);
+    expect(versions).toEqual([1, 4]);
   });
 });

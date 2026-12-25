@@ -45,12 +45,17 @@ export function registerPipelineDispatcher(
     const runId = String(payload.run_id ?? "");
     const stepId = String(payload.step_id ?? "");
     const stepNo = Number(payload.step_no);
-    const attemptNo =
+    if (!Number.isInteger(stepNo) || stepNo <= 0) {
+      return;
+    }
+    const parsedAttemptNo =
       typeof payload.attempt_no === "number" &&
       Number.isInteger(payload.attempt_no) &&
       payload.attempt_no > 0
         ? payload.attempt_no
-        : 1;
+        : undefined;
+    // Execution keeps the legacy default; the failure guard only trusts a valid attempt.
+    const attemptNo = parsedAttemptNo ?? 1;
     const pluginName = String(payload.plugin ?? "");
     const pluginVersion = String(payload.plugin_version ?? "");
     const key = `${pluginName}@${pluginVersion}`;
@@ -82,7 +87,12 @@ export function registerPipelineDispatcher(
     };
     const failStep = async (message: string): Promise<void> => {
       await withTransaction(deps.db, async (trx) => {
-        const updated = await deps.repository.markStepFailed(trx, Number(stepId), message);
+        const updated = await deps.repository.markStepFailed(
+          trx,
+          Number(stepId),
+          message,
+          parsedAttemptNo,
+        );
         if (!updated) {
           return;
         }

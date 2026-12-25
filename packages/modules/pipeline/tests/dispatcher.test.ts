@@ -44,11 +44,11 @@ const irArtifact: StepArtifact = {
 
 function deps() {
   const events: EventEnvelope[] = [];
-  const failed: Array<{ stepId: number; error: string }> = [];
+  const failed: Array<{ stepId: number; error: string; attemptNo?: number | undefined }> = [];
   const completed: number[] = [];
   const repository = {
-    markStepFailed: async (_trx: Trx, stepId: number, error: string) => {
-      failed.push({ stepId, error });
+    markStepFailed: async (_trx: Trx, stepId: number, error: string, attemptNo?: number) => {
+      failed.push({ stepId, error, attemptNo });
       return true;
     },
     markStepCompleted: async (_trx: Trx, stepId: number) => {
@@ -204,5 +204,68 @@ describe("registerPipelineDispatcher", () => {
       expect(d.events.map((event) => event.event_type)).toEqual(["pipeline.step.failed"]);
       expect(d.events[0]!.payload).toMatchObject({ error: expected, retryable: false, attempt_no: 1 });
     }
+  });
+
+  it("ignores requested events whose step_no is not a positive integer", async () => {
+    const consumers = new ConsumerRegistry();
+    const plugins = createPluginRegistry();
+    const seen: StepRequest[] = [];
+    registerHandler(plugins, async (step) => {
+      seen.push(step);
+      return { status: "accepted" };
+    });
+    const d = deps();
+    registerPipelineDispatcher(consumers, plugins, d);
+    for (const stepNo of [undefined, 0, -1, 1.5, "bogus"]) {
+      await dispatch(consumers, requestedPayload({ step_no: stepNo }));
+    }
+    expect(seen).toEqual([]);
+    expect(d.failed).toEqual([]);
+    expect(d.events).toEqual([]);
+  });
+
+  it("cannot fail a newer attempt when a stale requested redelivery throws", async () => {
+    const consumers = new ConsumerRegistry();
+    const plugins = createPluginRegistry();
+    registerHandler(plugins, async () => {
+      throw new Error("boom");
+    });
+    const d = deps();
+    const step = { attemptCount: 2, status: "running" as "running" | "failed" };
+    d.repository.markStepFailed = async (
+      _trx: Trx,
+      stepId: number,
+      error: string,
+      attemptNo?: number,
+    ) => {
+      if (step.status !== "running") return false;
+      if (attemptNo !== undefined && step.attemptCount !== attemptNo) return false;
+      step.status = "failed";
+      d.failed.push({ stepId, error, attemptNo });
+      return true;
+    };
+    registerPipelineDispatcher(consumers, plugins, d);
+    await dispatch(consumers, requestedPayload({ attempt_no: 1 }));
+    expect(step.status).toBe("running");
+    expect(d.failed).toEqual([]);
+    expect(d.events).toEqual([]);
+    await dispatch(consumers, requestedPayload({ attempt_no: 2 }));
+    expect(step.status).toBe("failed");
+    expect(d.failed).toEqual([{ stepId: 9, error: "boom", attemptNo: 2 }]);
+    expect(d.events.map((event) => event.event_type)).toEqual(["pipeline.step.failed"]);
+  });
+
+  it("keeps legacy failure behavior when attempt_no is missing or invalid", async () => {
+    const consumers = new ConsumerRegistry();
+    const plugins = createPluginRegistry();
+    registerHandler(plugins, async () => {
+      throw new Error("boom");
+    });
+    const d = deps();
+    registerPipelineDispatcher(consumers, plugins, d);
+    await dispatch(consumers, requestedPayload({ attempt_no: "bogus" }));
+    expect(d.failed).toEqual([{ stepId: 9, error: "boom" }]);
+    expect(d.events.map((event) => event.event_type)).toEqual(["pipeline.step.failed"]);
+    expect(d.events[0]!.payload).toMatchObject({ attempt_no: 1 });
   });
 });

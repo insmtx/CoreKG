@@ -111,7 +111,7 @@ describe.skipIf(!url)("document service", () => {
   it("creates a document, node, audit and outbox event, then enqueues parse", async () => {
     clock = new Date();
     started.length = 0;
-    const result = await service().create(upload("report.txt", "hello"));
+    const result = await service().create({ ...upload("report.txt", "hello"), actorId: 9 });
     expect(result.created).toBe(true);
     expect(result.version.versionNo).toBe(1);
     expect(result.document.currentVersionId).toBeNull();
@@ -120,6 +120,7 @@ describe.skipIf(!url)("document service", () => {
       versionId: result.version.id,
       origin: "initial",
       idempotencyKey: "initial",
+      actorId: 9,
     });
     expect(result.runId).toBeDefined();
 
@@ -268,7 +269,7 @@ describe.skipIf(!url)("document service", () => {
     const first = await service().reparse({
       orgId,
       namespaceId,
-      actorId: 0,
+      actorId: 7,
       publicId: created.document.publicId,
       idempotencyKey: "r1",
     });
@@ -278,6 +279,7 @@ describe.skipIf(!url)("document service", () => {
       versionId: created.version.id,
       origin: "reparse",
       idempotencyKey: "r1",
+      actorId: 7,
     });
     const audit = await sql<{ after: { run_id?: string } }>`
       select "after" from audit_logs
