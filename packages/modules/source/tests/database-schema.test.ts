@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -174,7 +175,7 @@ describe.skipIf(!url)("database connection authorization backfill", () => {
     scoped.searchParams.set("options", `-c search_path=${backfillSchema}`);
     db = createDb(scoped.toString());
 
-    tempDir = await mkdtemp("/tmp/opencode/dbcap-mig-");
+    tempDir = await mkdtemp(join(tmpdir(), "dbcap-mig-"));
     for (const file of await readdir(migrationsDir)) {
       if (file < "v3.5_0007") {
         await copyFile(join(migrationsDir, file), join(tempDir, file));
