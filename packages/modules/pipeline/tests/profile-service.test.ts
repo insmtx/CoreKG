@@ -385,6 +385,50 @@ describe("ProfileService", () => {
     await app.close();
   });
 
+  it("preserves purpose on PUT omission and allows explicit override", async () => {
+    const existing = seededProfile({ purpose: "document_parsing" });
+    const state = makeRepo([existing]);
+    const app = createServer({
+      service: "pipeline-purpose-put-test",
+      host: "127.0.0.1",
+      port: 0,
+      env: "test",
+      logLevel: "silent",
+    });
+    registerProfileRoutes(
+      app,
+      routeDeps(new ProfileService({ db: fakeDb, repository: state.repo, catalog: catalog() })),
+    );
+    const preserved = await app.inject({
+      method: "PUT",
+      url: "/v3/processing-profiles/p1",
+      payload: {
+        namespace_id: "sp1",
+        stages: [
+          { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["plaintext"] } },
+        ],
+      },
+    });
+    expect(preserved.statusCode).toBe(200);
+    expect(preserved.json()).toMatchObject({ purpose: "document_parsing" });
+    const overridden = await app.inject({
+      method: "PUT",
+      url: "/v3/processing-profiles/p1",
+      payload: {
+        namespace_id: "sp1",
+        purpose: "custom",
+        stages: [
+          { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["plaintext"] } },
+          { kind: "index", plugin: "passage.index@1.0.0", config: {} },
+          { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
+        ],
+      },
+    });
+    expect(overridden.statusCode).toBe(200);
+    expect(overridden.json()).toMatchObject({ purpose: "custom" });
+    await app.close();
+  });
+
   it("skips route registration when pipeline is disabled", () => {
     const module = createPipelineModule({
       catalog: createPluginCatalog(),

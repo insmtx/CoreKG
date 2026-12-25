@@ -174,7 +174,9 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
       namespaceId,
       actorId: principal.userId,
       publicId: id,
-      purpose: parsed.data.purpose as ProfilePurpose,
+      ...(parsed.data.purpose === undefined
+        ? {}
+        : { purpose: parsed.data.purpose as ProfilePurpose }),
       stages: parsed.data.stages as StageSpec[],
       ...(parsed.data.corpus_governance === undefined
         ? {}

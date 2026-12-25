@@ -48,7 +48,7 @@ export const workflowProfileCreateSchema = z.object({
 
 export const workflowProfileVersionSchema = z.object({
   namespace_id: z.string().min(1),
-  purpose: workflowProfilePurposeSchema.default("document_ingestion"),
+  purpose: workflowProfilePurposeSchema.optional(),
   stages: z.array(workflowStageSchema).min(1).max(20),
   corpus_governance: z.unknown().optional(),
 });

@@ -69,7 +69,7 @@ describe("workflow contracts", () => {
     const version = { namespace_id: "ns1", stages: [parserStage] };
     const parsedVersion = workflowProfileVersionSchema.safeParse(version);
     expect(parsedVersion.success).toBe(true);
-    expect(parsedVersion.data?.purpose).toBe("document_ingestion");
+    expect(parsedVersion.data?.purpose).toBeUndefined();
     expect(workflowProfileVersionSchema.safeParse({ ...version, purpose: "custom" }).success).toBe(
       true,
     );
