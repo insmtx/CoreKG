@@ -2,7 +2,6 @@ import type { Transaction } from "kysely";
 import type {
   Database,
   Db,
-  NamespacePluginGate,
   ObjectStoragePort,
   OutboxWriter,
 } from "@corekg/framework";
@@ -162,8 +161,6 @@ export interface PassageServiceDeps {
   documents: DocumentIndexPort;
   gateway: ModelGatewayService;
   evidence: EvidenceWriter;
-  /** Namespace plugin gate for the selected chunker strategy; defaults to allow-all. */
-  gate?: NamespacePluginGate;
   /** Index-time chunk ACL resolver; defaults to space-visible with empty grants. */
   chunkAcl?: ChunkAclPort;
   /** Texts sent to the embedding gateway per request (default 16). */

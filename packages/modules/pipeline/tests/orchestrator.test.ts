@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import type { EventEnvelope } from "@corekg/contracts";
+import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import {
   createPluginCatalog,
+  type ArtifactContract,
   type Db,
   type OutboxWriter,
   type PluginCatalog,
 } from "@corekg/framework";
-import { PipelineOrchestrator } from "../src/application/orchestrator.js";
+import { PipelineOrchestrator, builtInDefaultStages } from "../src/application/orchestrator.js";
 import type {
   DocumentVersionPort,
   PipelineRepository,
   Trx,
 } from "../src/application/ports.js";
-import type { ProcessingProfile, StageSpec } from "../src/domain/profile.js";
+import { validateProfileStages, type ProcessingProfile, type StageSpec } from "../src/domain/profile.js";
 import type { PipelineRun, PipelineStep, RunStatus } from "../src/domain/run.js";
 
 class FakeOutbox implements OutboxWriter {
@@ -35,7 +36,18 @@ function catalog(): PluginCatalog {
     kinds: ("parser" | "index" | "publisher")[],
     supports: Array<"text" | "excel">,
     schema: z.ZodType,
-  ) => ({ key, version: "1.0.0", kinds, configSchema: schema, inputs: [], outputs: [], supports });
+    inputs: ArtifactContract[],
+    outputs: ArtifactContract[],
+  ) => ({
+    key,
+    version: "1.0.0",
+    kinds,
+    configSchema: schema,
+    inputs,
+    outputs,
+    supports,
+    stage: true,
+  });
   return createPluginCatalog([
     manifest(
       "parser-router",
@@ -44,14 +56,33 @@ function catalog(): PluginCatalog {
       z.strictObject({
         chain: z.array(z.enum(["mineru", "plaintext", "excel", "docx", "pptx", "html"])).min(1),
       }),
+      [ARTIFACTS.documentVersion],
+      [ARTIFACTS.ir],
     ),
     manifest(
       "passage.index",
       ["index"],
       ["text"],
       z.strictObject({ chunkerVersion: z.string().min(1) }),
+      [ARTIFACTS.ir],
+      [ARTIFACTS.passages],
     ),
-    manifest("passage.publish", ["publisher"], ["text", "excel"], z.strictObject({})),
+    manifest(
+      "passage.publish",
+      ["publisher"],
+      ["text"],
+      z.strictObject({}),
+      [ARTIFACTS.documentVersion, ARTIFACTS.passages],
+      [ARTIFACTS.publishedVersion],
+    ),
+    manifest(
+      "excel.publish",
+      ["publisher"],
+      ["excel"],
+      z.strictObject({}),
+      [ARTIFACTS.documentVersion, ARTIFACTS.ir],
+      [ARTIFACTS.publishedVersion],
+    ),
   ]);
 }
 
@@ -68,6 +99,7 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
         namespaceId: input.namespaceId,
         name: input.name,
         version: input.version,
+        purpose: input.purpose,
         contentKind: input.contentKind,
         stages: input.stages,
         isDefault: input.isDefault,
@@ -198,6 +230,29 @@ describe("PipelineOrchestrator", () => {
     expect(requested.payload).toMatchObject({ plugin: "parser-router", step_no: 1 });
     expect(state.stepsOf().every((step) => step.configHash?.length === 64 || step.configHash === "")).toBe(true);
     expect(state.profileOf()?.isDefault).toBe(true);
+    expect(state.profileOf()?.purpose).toBe("document_ingestion");
+  });
+
+  it("uses parser -> excel.publish for the built-in excel default stages", () => {
+    expect(builtInDefaultStages("excel").map((stage) => stage.plugin)).toEqual([
+      "parser-router@1.0.0",
+      "excel.publish@1.0.0",
+    ]);
+    expect(builtInDefaultStages("text").map((stage) => stage.plugin)).toEqual([
+      "parser-router@1.0.0",
+      "passage.index@1.0.0",
+      "passage.publish@1.0.0",
+    ]);
+    expect(() =>
+      validateProfileStages(
+        {
+          purpose: "document_ingestion",
+          contentKind: "excel",
+          stages: builtInDefaultStages("excel"),
+        },
+        catalog(),
+      ),
+    ).not.toThrow();
   });
 
   it("emits next requested after completed", async () => {

@@ -26,7 +26,12 @@ export {
 export { compilePlan } from "./domain/plan.js";
 export type { PipelinePlan } from "./domain/plan.js";
 export { validateProfileStages } from "./domain/profile.js";
-export type { ContentKind, ProcessingProfile, StageSpec } from "./domain/profile.js";
+export type {
+  ContentKind,
+  ProcessingProfile,
+  ProfilePurpose,
+  StageSpec,
+} from "./domain/profile.js";
 export { advanceAfterComplete, nextPending } from "./domain/run.js";
 export type { PipelineRun, PipelineStep, RunStatus, StepStatus } from "./domain/run.js";
 export { PostgresDocumentVersionPort } from "./infrastructure/postgres-document-version.port.js";

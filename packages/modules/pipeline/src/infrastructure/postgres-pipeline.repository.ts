@@ -8,7 +8,7 @@ import type {
   RunListRow,
   Trx,
 } from "../application/ports.js";
-import type { ContentKind, ProcessingProfile, StageSpec } from "../domain/profile.js";
+import type { ContentKind, ProcessingProfile, ProfilePurpose, StageSpec } from "../domain/profile.js";
 import type { PipelineRun, PipelineStep, RunStatus, StepStatus } from "../domain/run.js";
 
 interface ProfileRow {
@@ -18,6 +18,7 @@ interface ProfileRow {
   namespace_id: string;
   name: string;
   version: number;
+  purpose: ProfilePurpose;
   content_kind: ContentKind;
   stages: StageSpec[];
   corpus_governance: unknown;
@@ -66,6 +67,7 @@ const profileOf = (row: ProfileRow): ProcessingProfile => ({
   namespaceId: Number(row.namespace_id),
   name: row.name,
   version: row.version,
+  purpose: row.purpose,
   contentKind: row.content_kind,
   stages: row.stages,
   isDefault: row.is_default,
@@ -136,11 +138,11 @@ export class PostgresPipelineRepository implements PipelineRepository {
   async insertProfile(trx: Trx, input: InsertProfileInput): Promise<ProcessingProfile> {
     const result = await sql<ProfileRow>`
       insert into processing_profiles (
-        public_id, org_id, namespace_id, name, version, content_kind, stages,
+        public_id, org_id, namespace_id, name, version, purpose, content_kind, stages,
         corpus_governance, is_default, created_by
       ) values (
         ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.name},
-        ${input.version}, ${input.contentKind}, ${JSON.stringify(input.stages)}::jsonb,
+        ${input.version}, ${input.purpose}, ${input.contentKind}, ${JSON.stringify(input.stages)}::jsonb,
         ${JSON.stringify(input.corpusGovernance ?? {})}::jsonb, ${input.isDefault},
         ${input.createdBy}
       )

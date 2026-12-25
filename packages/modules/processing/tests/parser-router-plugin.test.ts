@@ -143,7 +143,7 @@ describe("parser-router plugin", () => {
     ]);
   });
 
-  it("submits docx through the chain and rejects when the parser plugin is disabled", async () => {
+  it("submits docx and html through the chain without parser plugin gates", async () => {
     const calls: unknown[] = [];
     const handler = createParserRouterHandler({
       db: fakeDb,
@@ -168,27 +168,23 @@ describe("parser-router plugin", () => {
       }),
     ]);
 
-    const events: EventEnvelope[] = [];
-    const disabled = createParserRouterHandler({
+    const html = createParserRouterHandler({
       db: fakeDb,
-      outbox: {
-        append: async (_trx: Trx, event: EventEnvelope) => {
-          events.push(event);
-        },
-      },
+      outbox: { append: async () => {} },
       repository: {
         findVersion: async () => versionOf("text/html", "page.html"),
         markUnsupported: async () => {},
       },
-      gate: {
-        isEnabled: async (_ns, key) => key !== "parser.html",
-        isAnyEnabled: async () => false,
-        requireEnabled: async () => {},
+      enqueue: async (input) => {
+        calls.push(input);
+        return { enqueued: true, parser: "html" };
       },
-      enqueue: async () => ({ enqueued: true, parser: "html" }),
     });
-    await disabled.handle(stepOf({ chain: ["html"] }));
-    expect(events[0]!.payload).toMatchObject({ error: "plugin_disabled:parser.html" });
+    await html.handle(stepOf({ chain: ["html"] }));
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual(
+      expect.objectContaining({ pipeline: expect.objectContaining({ chain: ["html"] }) }),
+    );
   });
 
   it("emits pipeline.step.failed when the chain does not support the mime", async () => {

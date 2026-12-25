@@ -1,13 +1,11 @@
 import type { EventEnvelope } from "@corekg/contracts";
 import {
   InProcessPluginHost,
-  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
   type ConsumerRegistry,
   type Db,
-  type NamespacePluginGate,
   type OutboxWriter,
   type PluginHost,
   type PluginRegistry,
@@ -15,14 +13,11 @@ import {
 } from "@corekg/framework";
 import type { PipelineRepository, Trx } from "./ports.js";
 
-const pluginKeyOf = (plugin: string): string => plugin.split("@")[0] ?? plugin;
-
 export interface PipelineDispatcherDeps {
   db: Db;
   repository: PipelineRepository;
   outbox: OutboxWriter;
   host?: PluginHost;
-  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 
@@ -32,7 +27,6 @@ export function registerPipelineDispatcher(
   deps: PipelineDispatcherDeps,
 ): void {
   const host = deps.host ?? new InProcessPluginHost();
-  const gate = deps.gate ?? allowAllPluginGate;
   const now = deps.now ?? (() => new Date());
 
   consumers.register("pipeline.step.requested", "pipeline-dispatcher", async (event) => {
@@ -83,11 +77,6 @@ export function registerPipelineDispatcher(
     const registered = plugins.get(key);
     if (registered === undefined) {
       await failStep(`unknown plugin ${key}`);
-      return;
-    }
-    const gateKey = pluginKeyOf(pluginName);
-    if (!(await gate.isEnabled(Number(event.namespace_id), gateKey))) {
-      await failStep(`plugin_disabled:${gateKey}`);
       return;
     }
     const step: StepRequest = {

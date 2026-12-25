@@ -1,6 +1,6 @@
 import type { Transaction } from "kysely";
 import type { Database, Db, PluginCatalog } from "@corekg/framework";
-import type { ContentKind, ProcessingProfile, StageSpec } from "../domain/profile.js";
+import type { ContentKind, ProcessingProfile, ProfilePurpose, StageSpec } from "../domain/profile.js";
 import type { PipelineRun, PipelineStep, RunStatus } from "../domain/run.js";
 
 export type Trx = Transaction<Database>;
@@ -11,6 +11,7 @@ export interface InsertProfileInput {
   namespaceId: number;
   name: string;
   version: number;
+  purpose: ProfilePurpose;
   contentKind: ContentKind;
   stages: StageSpec[];
   corpusGovernance?: unknown;

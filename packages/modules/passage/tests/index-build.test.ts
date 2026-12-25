@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventEnvelope } from "@corekg/contracts";
-import {
-  AppError,
-  type Db,
-  type NamespacePluginGate,
-  type OutboxWriter,
-} from "@corekg/framework";
+import { type Db, type OutboxWriter } from "@corekg/framework";
 import type { DocumentIr } from "@corekg/contracts";
 import type { ModelGatewayService } from "@corekg/model-gateway";
 import { PassageService } from "../src/application/passage-service.js";
@@ -397,102 +392,6 @@ describe("PassageService index/publish split", () => {
       { ids: [], status: "failed" },
     ]);
     expect(result.embeddedCount).toBe(3);
-  });
-
-  it("gates the selected chunker plugin in the version namespace", async () => {
-    const calls: Array<[number, string]> = [];
-    const disabled = new Set(["chunker.heading-v1"]);
-    const gate: NamespacePluginGate = {
-      isEnabled: async (namespaceId, key) => {
-        calls.push([namespaceId, key]);
-        return !disabled.has(key);
-      },
-      isAnyEnabled: async (namespaceId, keys) => {
-        for (const key of keys) {
-          if (await gate.isEnabled(namespaceId, key)) {
-            return true;
-          }
-        }
-        return false;
-      },
-      requireEnabled: async (namespaceId, key) => {
-        calls.push([namespaceId, key]);
-        if (disabled.has(key)) {
-          throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
-        }
-      },
-    };
-    const statuses: string[] = [];
-    const saved: Array<{ chunkerVersion: string }> = [];
-    const version: PassageVersionContext = {
-      versionId: 4,
-      documentId: 3,
-      orgId: 1,
-      namespaceId: 2,
-      versionNo: 1,
-      documentPublicId: "doc",
-      versionPublicId: "ver",
-      irUri: "file:///ir.json",
-      contentKind: "text",
-      parseStatus: "parsed",
-      versionStatus: "active",
-      indexStatus: "pending",
-    };
-    const service = new PassageService({
-      db: fakeDb,
-      storage: {
-        get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
-        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
-      } as never,
-      repository: {
-        findVersionContext: async () => version,
-        saveVersion: async (_trx: Trx, input: { chunkerVersion: string }) => {
-          saved.push({ chunkerVersion: input.chunkerVersion });
-          return {
-            passageIds: [10],
-            chunks: [{ chunkId: 20, passageId: 10, content: "text" }],
-          };
-        },
-      } as unknown as PassageRepository,
-      outbox: { append: async () => {} },
-      documents: {
-        setIndexStatus: async ({ status }) => {
-          statuses.push(status);
-        },
-        switchCurrentVersion: async () => ({ previousVersionId: null }),
-      },
-      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
-      evidence: { writePassages: async () => {} } as EvidenceWriter,
-      gate,
-    });
-
-    await expect(
-      service.buildVersion({
-        versionId: version.versionId,
-        publish: false,
-        chunkerVersion: "heading-v1",
-      }),
-    ).rejects.toMatchObject({
-      code: "plugin_disabled",
-      message: "plugin_disabled:chunker.heading-v1",
-    });
-    expect(saved).toEqual([]);
-    expect(statuses).toEqual([]);
-
-    await service.buildVersion({ versionId: version.versionId, publish: false });
-    disabled.delete("chunker.heading-v1");
-    await service.buildVersion({
-      versionId: version.versionId,
-      publish: false,
-      chunkerVersion: "heading-v1",
-    });
-    expect(saved.map((item) => item.chunkerVersion)).toEqual(["v2", "heading-v1"]);
-    expect(statuses).toEqual(["indexing", "indexed", "indexing", "indexed"]);
-    expect(calls).toEqual([
-      [2, "chunker.heading-v1"],
-      [2, "chunker.v2"],
-      [2, "chunker.heading-v1"],
-    ]);
   });
 
   it("publishes excel by switching current and emitting passage.created", async () => {

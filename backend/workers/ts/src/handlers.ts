@@ -146,7 +146,7 @@ export function createWorkerComponents(
   ]);
   const plugins = createPluginRegistry();
   const gate = createNamespacePluginGate({ db, catalog });
-  const pipeline = createPipelineRuntime({ db, catalog, gate });
+  const pipeline = createPipelineRuntime({ db, catalog });
   const pipelineStarter = enabled ? pipeline.starter : undefined;
   const parseQueue = createParseEnqueuer(db, { storage, parserCatalog: catalog });
   const documents = createDocumentIngest({
@@ -184,7 +184,6 @@ export function createWorkerComponents(
     documents,
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
-    gate,
     chunkAcl: createChunkAclResolver(db),
     env,
   });
@@ -222,7 +221,6 @@ export function createWorkerComponents(
       outbox,
       repository: new PostgresProcessingRepository(db),
       catalog,
-      gate,
       enqueue: (input) => parseQueue.enqueue(input),
     }),
   );
@@ -358,7 +356,6 @@ export function createWorkerComponents(
         db,
         repository: pipeline.repository,
         outbox,
-        gate,
       });
       registry.register("pipeline.step.completed", "pipeline-orchestrator", async (event) => {
         const payload = event.payload as {

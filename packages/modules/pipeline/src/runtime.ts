@@ -1,4 +1,4 @@
-import { PostgresOutboxWriter, type Db, type NamespacePluginGate, type PluginCatalog } from "@corekg/framework";
+import { PostgresOutboxWriter, type Db, type PluginCatalog } from "@corekg/framework";
 import { PipelineOrchestrator } from "./application/orchestrator.js";
 import {
   type DocumentVersionPort,
@@ -25,7 +25,6 @@ export interface PipelineRuntimeDeps {
   repository?: PipelineRepository;
   documentVersions?: DocumentVersionPort;
   stageConfigResolver?: StageConfigResolver;
-  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 
@@ -41,7 +40,6 @@ export function createPipelineRuntime(deps: PipelineRuntimeDeps): PipelineRuntim
     ...(deps.stageConfigResolver === undefined
       ? {}
       : { stageConfigResolver: deps.stageConfigResolver }),
-    ...(deps.gate === undefined ? {} : { gate: deps.gate }),
     ...(deps.now === undefined ? {} : { now: deps.now }),
   });
   return {

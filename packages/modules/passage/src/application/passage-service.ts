@@ -1,6 +1,5 @@
 import {
   AppError,
-  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
@@ -70,10 +69,6 @@ export class PassageService {
     if (version === undefined) {
       throw NOT_FOUND();
     }
-    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(
-      version.namespaceId,
-      `chunker.${strategy.id}`,
-    );
     if (
       version.parseStatus !== "parsed" ||
       (version.versionStatus !== "active" && input.allowInactive !== true)

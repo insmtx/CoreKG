@@ -1,7 +1,6 @@
 import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import type {
   Db,
-  NamespacePluginGate,
   OutboxWriter,
   PluginCatalog,
   PluginHandler,
@@ -13,7 +12,6 @@ import { z } from "zod";
 import {
   PARSERS,
   createParserResolver,
-  parserPluginKey,
   type ParserName,
   type ParserResolver,
 } from "../domain/parser-router.js";
@@ -41,7 +39,6 @@ export interface ParserRouterHandlerDeps {
   /** Custom catalog/resolver; defaults to the built-in parser plugin manifests. */
   catalog?: PluginCatalog;
   parserResolver?: ParserResolver;
-  gate?: NamespacePluginGate;
   enqueue: (input: {
     orgId: number;
     namespaceId?: number;
@@ -91,13 +88,6 @@ export function createParserRouterHandler(deps: ParserRouterHandlerDeps): Plugin
       const route = resolved.name;
       if (!chain.includes(route)) {
         const error = `unsupported parser for chain: ${route}`;
-        await deps.repository.markUnsupported(versionId, error);
-        await recordFailed(deps, step, error, now);
-        return;
-      }
-      const parserKey = parserPluginKey(route);
-      if (deps.gate !== undefined && !(await deps.gate.isEnabled(step.namespaceId, parserKey))) {
-        const error = `plugin_disabled:${parserKey}`;
         await deps.repository.markUnsupported(versionId, error);
         await recordFailed(deps, step, error, now);
         return;

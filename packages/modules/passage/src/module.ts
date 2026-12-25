@@ -1,10 +1,8 @@
 import {
   PostgresJobQueue,
   PostgresOutboxWriter,
-  allowAllPluginGate,
   type Db,
   type ModuleDefinition,
-  type NamespacePluginGate,
   type ObjectStoragePort,
 } from "@corekg/framework";
 import type { ModelGatewayService } from "@corekg/model-gateway";
@@ -25,7 +23,6 @@ export interface PassageServiceDepsInput {
   documents: DocumentIndexPort;
   gateway: ModelGatewayService;
   evidence: EvidenceWriter;
-  gate?: NamespacePluginGate;
   chunkAcl?: ChunkAclPort;
   env?: NodeJS.ProcessEnv;
 }
@@ -47,7 +44,6 @@ export function createPassageServices(deps: PassageServiceDepsInput): PassageSer
       documents: deps.documents,
       gateway: deps.gateway,
       evidence: deps.evidence,
-      gate: deps.gate ?? allowAllPluginGate,
       ...(deps.chunkAcl === undefined ? {} : { chunkAcl: deps.chunkAcl }),
       embedBatchSize: embedBatchSizeFromEnv(deps.env),
     }),
@@ -62,8 +58,6 @@ export interface PassageModuleDeps {
   documents: Resolvable<DocumentIndexPort>;
   gateway: Resolvable<ModelGatewayService>;
   evidence: Resolvable<EvidenceWriter>;
-  /** Namespace plugin gate for chunker strategies; defaults to allow-all. */
-  gate?: Resolvable<NamespacePluginGate>;
   /** Resolves index-time chunk ACL columns; defaults to space-visible. */
   chunkAcl?: Resolvable<ChunkAclPort>;
   /** Optional Elasticsearch projection config; enables reconcile route when present. */
@@ -94,8 +88,6 @@ export function createPassageModule(deps: PassageModuleDeps): ModuleDefinition {
         documents: resolve(deps.documents, context.db),
         gateway: resolve(deps.gateway, context.db),
         evidence: resolve(deps.evidence, context.db),
-        gate:
-          deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db),
         ...(deps.chunkAcl === undefined
           ? {}
           : { chunkAcl: resolve(deps.chunkAcl, context.db) }),

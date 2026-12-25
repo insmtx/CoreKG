@@ -1,4 +1,4 @@
-import type { Db, ModuleDefinition, NamespacePluginGate, PluginCatalog } from "@corekg/framework";
+import type { Db, ModuleDefinition, PluginCatalog } from "@corekg/framework";
 import { ProfileService } from "./application/profile-service.js";
 import { RunService } from "./application/run-service.js";
 import { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
@@ -19,7 +19,6 @@ export interface PipelineModuleDeps {
   authenticator: ProfileAuthenticator | ((db: Db) => ProfileAuthenticator);
   spaces: ProfileSpaceDirectoryLike | ((db: Db) => ProfileSpaceDirectoryLike);
   authorizer: ProfileAuthorizerLike | ((db: Db) => ProfileAuthorizerLike);
-  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
   env?: NodeJS.ProcessEnv;
 }
 
@@ -40,12 +39,10 @@ export function createPipelineModule(deps: PipelineModuleDeps): ModuleDefinition
         return;
       }
       const repository = new PostgresPipelineRepository(context.db);
-      const gate = deps.gate === undefined ? undefined : resolve(deps.gate, context.db);
       const service = new ProfileService({
         db: context.db,
         repository,
         catalog: deps.catalog,
-        ...(gate === undefined ? {} : { gate }),
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
@@ -55,7 +52,6 @@ export function createPipelineModule(deps: PipelineModuleDeps): ModuleDefinition
         authenticator,
         spaces,
         authorizer,
-        ...(gate === undefined ? {} : { gate }),
       });
       registerRunRoutes(app, {
         service: new RunService(repository),

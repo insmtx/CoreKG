@@ -241,7 +241,6 @@ const pipelineStarter = (db: Db) => {
   pipelineRuntime.runtime ??= createPipelineRuntime({
     db,
     catalog: pipelineCatalog,
-    gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
   });
   return pipelineRuntime.runtime.starter;
 };
@@ -410,7 +409,6 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
-    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
   }),
   createPluginModule({
     catalog: pipelineCatalog,
@@ -489,7 +487,6 @@ export const modules: readonly ModuleDefinition[] = [
       return services.gateway;
     },
     evidence: (db) => createPassageEvidenceWriter(db),
-    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     chunkAcl: (db) => createChunkAclResolver(db),
     onServices: (services) => {
       passageServicesHolder.services = services;

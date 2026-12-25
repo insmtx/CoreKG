@@ -60,6 +60,7 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
         namespaceId,
         name: "isolated",
         version: 1,
+        purpose: "document_ingestion",
         contentKind: "excel",
         stages,
         isDefault: true,
@@ -73,6 +74,7 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
         namespaceId: namespaceB,
         name: "isolated",
         version: 1,
+        purpose: "custom",
         contentKind: "excel",
         stages,
         isDefault: true,
@@ -80,7 +82,9 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       }),
     );
 
+    expect(profileA.purpose).toBe("document_ingestion");
     expect((await repo.findDefaultProfile(namespaceId, "excel"))?.id).toBe(profileA.id);
+    expect((await repo.findDefaultProfile(namespaceB, "excel"))?.purpose).toBe("custom");
     expect((await repo.findDefaultProfile(namespaceB, "excel"))?.id).toBe(profileB.id);
     expect((await repo.listProfiles(namespaceId)).map((p) => p.id)).toEqual([profileA.id]);
     expect((await repo.listProfiles(namespaceB)).map((p) => p.id)).toEqual([profileB.id]);
@@ -105,6 +109,7 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
         namespaceId,
         name: "default",
         version: 1,
+        purpose: "document_ingestion",
         contentKind: "text",
         stages: [
           { kind: "parser", plugin: "parser-router@1.0.0", config: {} },
