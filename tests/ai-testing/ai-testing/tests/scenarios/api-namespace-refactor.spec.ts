@@ -54,7 +54,6 @@ test('命名空间插件清单暴露 config_schema，配置保存与启停互不
           'parser-router',
           'passage.index',
           'passage.publish',
-          'processing.workflow',
           'retrieval.lexicon',
           'source.api',
           'source.business_record',

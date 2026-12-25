@@ -32,6 +32,16 @@ export class PostgresDocumentVersionPort implements DocumentVersionPort {
     `.execute(trx);
   }
 
+  async resetForReparse(trx: Trx, versionId: number): Promise<void> {
+    await sql`
+      update document_versions set
+        parse_status = 'uploaded', parse_error = '', parse_started_at = null,
+        parse_duration_ms = 0, index_status = 'pending', index_error = '',
+        index_duration_ms = 0, updated_at = now()
+      where id = ${versionId} and status = 'active'
+    `.execute(trx);
+  }
+
   async findVersionContext(versionId: number): Promise<VersionContext | undefined> {
     const result = await sql<VersionRow>`
       select v.id, v.org_id, v.namespace_id, v.namespace_id, v.document_id, v.mime_type,

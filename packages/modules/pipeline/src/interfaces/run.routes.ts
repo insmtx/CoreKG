@@ -125,4 +125,11 @@ export function registerRunRoutes(app: AppServer, deps: RunRouteDeps): void {
     await authorize(request, "read", namespaceId);
     return deps.service.get(namespaceId, id);
   });
+
+  app.post("/v3/pipeline-runs/:id/retry", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    const namespaceId = await namespaceIdOf(request);
+    await authorize(request, "write", namespaceId);
+    return deps.service.retry(namespaceId, id);
+  });
 }

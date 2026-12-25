@@ -1,5 +1,7 @@
 # M3 语段、索引与检索 — 任务级实施计划
 
+> **2026-12-25 取代注**：pipeline 已成为唯一入库链路，索引由 `passage.index` 阶段推进触发（staged 产物 + `passage.publish` 原子发布），旧 `document.parsed → passage-index` 消费者与 `PIPELINE_ENABLED` 开关已删除。本文的索引触发描述为历史快照，现行口径见 `docs/design/V3_2.4_语段与索引.md` 2026-12-25 回写与 `docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+
 - 状态：执行中
 - 上游计划：`docs/plans/2026-12-04-v3-v2-parity.md` 第七节
 - 设计出处：`docs/design/V3_2.4_语段与索引.md`、`docs/design/V3_2.5_检索.md`

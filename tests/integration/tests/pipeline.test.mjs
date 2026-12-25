@@ -177,7 +177,7 @@ test("excel ingest runs parser and publish without index and switches current ve
   );
   assert.deepEqual(
     run.steps.map((step) => step.plugin),
-    ["parser-router", "passage.publish"],
+    ["parser-router", "excel.publish"],
   );
   assert.ok(run.steps.every((step) => step.status === "succeeded"));
 
@@ -194,4 +194,44 @@ test("excel ingest runs parser and publish without index and switches current ve
      where d.public_id = ${literal(uploaded.document.id)}`,
   );
   assert.equal(currentVersion, uploaded.version.id);
+});
+
+test("reparse creates a new run, preserves history and honors the idempotency key", { skip }, async () => {
+  const namespace = await ctx.createNamespace(uniqueName("PipelineReparse"));
+  const uploaded = await upload(
+    namespace.id,
+    "reparse.txt",
+    "text/plain",
+    "pipeline single path reparse\n",
+  );
+  const firstRunId = await runIdForVersion(uploaded.version.id);
+  const firstRun = await waitForRun(firstRunId, namespace.id);
+  assert.equal(firstRun.status, "succeeded", `first run failed: ${JSON.stringify(firstRun)}`);
+
+  const idempotencyKey = `reparse-${Date.now()}`;
+  const reparsed = await ctx.client.post(`/api/file/${uploaded.document.id}/reparse`, {
+    idempotency_key: idempotencyKey,
+  });
+  assert.equal(reparsed.version_id, uploaded.version.id);
+  assert.notEqual(reparsed.run_id, firstRunId, "reparse must create a new run");
+  const secondRun = await waitForRun(reparsed.run_id, namespace.id);
+  assert.equal(secondRun.status, "succeeded", `reparse run failed: ${JSON.stringify(secondRun)}`);
+
+  // Same idempotency key returns the same run instead of creating a third one.
+  const repeated = await ctx.client.post(`/api/file/${uploaded.document.id}/reparse`, {
+    idempotency_key: idempotencyKey,
+  });
+  assert.equal(repeated.run_id, reparsed.run_id);
+
+  // Both runs stay visible via the API; the old run keeps its terminal state.
+  const history = await ctx.client.get(
+    `/v3/pipeline-runs?namespace_id=${namespace.id}&document_id=${uploaded.document.id}&limit=100`,
+  );
+  const ids = history.items.map((item) => item.id);
+  assert.ok(ids.includes(firstRunId), "first run missing from run history");
+  assert.ok(ids.includes(reparsed.run_id), "reparse run missing from run history");
+  const archived = await ctx.client.get(
+    `/v3/pipeline-runs/${firstRunId}?namespace_id=${namespace.id}`,
+  );
+  assert.equal(archived.status, "succeeded");
 });

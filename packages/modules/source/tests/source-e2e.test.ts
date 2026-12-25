@@ -139,7 +139,7 @@ describe.skipIf(!url)("source end to end", () => {
       createDocumentIngest({
         db,
         storage: createObjectStorage({ STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: storageDir }),
-        parseQueue: { enqueue: async () => {} },
+        pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       }),
       createSourceConnectors(),
     );

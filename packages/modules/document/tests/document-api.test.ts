@@ -117,9 +117,10 @@ describe.skipIf(!url)("document api", () => {
         publicIds: async () => new Map([[namespaceId, namespacePublicId]]),
       },
       authorizer: createAuthorizer(permission),
-      parseQueue: {
-        enqueue: async ({ versionId }) => {
-          enqueued.push(versionId);
+      pipelineStarter: {
+        start: async (input) => {
+          enqueued.push(input.versionId);
+          return { runPublicId: `run-${input.versionId}`, runId: input.versionId };
         },
       },
     });
@@ -192,6 +193,7 @@ describe.skipIf(!url)("document api", () => {
     const limited = createServer(limitedConfig);
     const module = createDocumentModule({
       storage,
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       authenticator: {
         authenticate: async () => {},
         principalOf: () => admin,
@@ -226,10 +228,12 @@ describe.skipIf(!url)("document api", () => {
     const created = first.json() as {
       document: { id: string; title: string };
       version: { id: string; version_no: number; parse_status: string };
+      run_id?: string;
     };
     expect(created.document.title).toBe("report.txt");
     expect(created.version.version_no).toBe(1);
     expect(created.version.parse_status).toBe("uploaded");
+    expect(created.run_id).toBeDefined();
     expect(enqueued).toHaveLength(1);
 
     const repo = new PostgresDocumentRepository(db);

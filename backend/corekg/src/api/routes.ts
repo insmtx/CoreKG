@@ -102,13 +102,13 @@ export function registerApiFacadeRoutes(app: AppServer, deps: ApiFacadeDeps): vo
         parse_status: result.version.parseStatus,
         index_status: result.version.indexStatus,
         created: result.created,
-        ...(result.taskId === undefined ? {} : { task_id: result.taskId }),
+        ...(result.runId === undefined ? {} : { run_id: result.runId }),
         status_url: `/api/file/${encodeURIComponent(result.document.publicId)}`,
       });
     }
     return {
       items,
-      ...(items[0]?.task_id === undefined ? {} : { task_id: items[0].task_id }),
+      ...(items[0]?.run_id === undefined ? {} : { run_id: items[0].run_id }),
     };
   });
 
@@ -177,16 +177,27 @@ export function registerApiFacadeRoutes(app: AppServer, deps: ApiFacadeDeps): vo
     const { id } = request.params as { id: string };
     const document = await deps.documents.getByPublicId(principal.orgId, id);
     await authorize(principal, "write", "document", document.id, document.namespaceId);
+    const body = objectOf(request.body);
+    const idempotencyKey = body.idempotency_key;
+    if (
+      idempotencyKey !== undefined &&
+      (typeof idempotencyKey !== "string" ||
+        idempotencyKey.trim() === "" ||
+        idempotencyKey.length > 128)
+    ) {
+      throw new AppError("invalid_argument", 400, "invalid_idempotency_key");
+    }
     const result = await deps.documents.reparse({
       orgId: principal.orgId,
       namespaceId: document.namespaceId,
       actorId: principal.userId,
       publicId: id,
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
     });
     return {
       file_id: id,
       version_id: result.versionPublicId,
-      ...(result.taskId === undefined ? {} : { task_id: result.taskId }),
+      run_id: result.runId,
     };
   });
 

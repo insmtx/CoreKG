@@ -45,10 +45,10 @@ import {
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
 import {
-  chunkerStrategyManifests,
   createPassageList,
   createPassageModule,
   ElasticsearchPassageSearch,
+  excelPublishManifest,
   passageIndexManifest,
   passagePublishManifest,
   type PassageServices,
@@ -71,17 +71,13 @@ import { createQueryModule } from "@corekg/query";
 import type { RetrievalService } from "@corekg/retrieval";
 import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
 import {
-  createParseEnqueuer,
   createProcessingModule,
-  mediaTransformManifests,
   parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
 import {
   createPipelineModule,
   createPipelineRuntime,
-  pipelineEnabled,
-  processingWorkflowManifest,
   type PipelineRuntime,
 } from "@corekg/pipeline";
 import {
@@ -225,13 +221,11 @@ function memoryAgentDirectory(): AgentDirectory {
 }
 
 const pipelineCatalog = createPluginCatalog([
-  processingWorkflowManifest,
   parserRouterManifest,
   ...parserPluginManifests,
-  ...mediaTransformManifests,
   passageIndexManifest,
-  ...chunkerStrategyManifests,
   passagePublishManifest,
+  excelPublishManifest,
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,
@@ -240,15 +234,14 @@ const pipelineCatalog = createPluginCatalog([
   ...chatManifests,
 ]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
-const pipelineStarter = (db: Db) => {
+const pipelineRuntimeFor = (db: Db): PipelineRuntime => {
   pipelineRuntime.runtime ??= createPipelineRuntime({
     db,
     catalog: pipelineCatalog,
-    gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
   });
-  return pipelineRuntime.runtime.starter;
+  return pipelineRuntime.runtime;
 };
-const pipelineOn = pipelineEnabled();
+const pipelineStarter = (db: Db) => pipelineRuntimeFor(db).starter;
 
 function namespaceAccessFor(db: Db): NamespaceAccess {
   const permission = createPermissionService(db);
@@ -412,7 +405,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
-    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+    orchestrator: (db) => pipelineRuntimeFor(db).orchestrator,
   }),
   createPluginModule({
     catalog: pipelineCatalog,
@@ -435,9 +428,7 @@ export const modules: readonly ModuleDefinition[] = [
   }),
   createDocumentModule({
     storage,
-    parseQueue: (db) =>
-      createParseEnqueuer(db, { storage, parserCatalog: pipelineCatalog }),
-    ...(pipelineOn ? { pipelineStarter } : {}),
+    pipelineStarter,
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
@@ -479,8 +470,7 @@ export const modules: readonly ModuleDefinition[] = [
       createDocumentIngest({
         db,
         storage,
-        parseQueue: createParseEnqueuer(db, { storage, parserCatalog: pipelineCatalog }),
-        ...(pipelineOn ? { pipelineStarter: pipelineStarter(db) } : {}),
+        pipelineStarter: pipelineStarter(db),
         gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
       }),
     gateway: () => {
@@ -491,7 +481,6 @@ export const modules: readonly ModuleDefinition[] = [
       return services.gateway;
     },
     evidence: (db) => createPassageEvidenceWriter(db),
-    gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     chunkAcl: (db) => createChunkAclResolver(db),
     onServices: (services) => {
       passageServicesHolder.services = services;

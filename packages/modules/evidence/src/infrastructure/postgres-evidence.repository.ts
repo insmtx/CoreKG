@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import type { Db } from "@corekg/framework";
 import type { Evidence, EvidenceLink, EvidenceType } from "../domain/evidence.js";
-import type { EvidenceRepository, NewEvidence } from "../application/ports.js";
+import type { EvidenceRepository, NewEvidence, Trx } from "../application/ports.js";
 
 interface EvidenceRow {
   id: string;
@@ -49,10 +49,13 @@ const evidenceOf = (row: EvidenceRow): Evidence => ({
 export class PostgresEvidenceRepository implements EvidenceRepository {
   constructor(private readonly db: Db) {}
 
-  async insert(input: NewEvidence & {
-    publicId: string;
-    contentHash: string;
-  }): Promise<Evidence | undefined> {
+  async insert(
+    input: NewEvidence & {
+      publicId: string;
+      contentHash: string;
+    },
+    trx?: Trx,
+  ): Promise<Evidence | undefined> {
     const namespaceId = input.namespaceId ?? 0;
     const result = await sql<EvidenceRow>`
       insert into evidences (
@@ -78,16 +81,19 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
         content_hash = excluded.content_hash,
         status = 'active'
       returning *
-    `.execute(this.db);
+    `.execute(trx ?? this.db);
     return result.rows[0] === undefined ? undefined : evidenceOf(result.rows[0]);
   }
 
-  async findByLocator(input: {
-    namespaceId: number;
-    documentVersionId: number;
-    blockId: string;
-    evidenceType: EvidenceType;
-  }): Promise<Evidence | undefined> {
+  async findByLocator(
+    input: {
+      namespaceId: number;
+      documentVersionId: number;
+      blockId: string;
+      evidenceType: EvidenceType;
+    },
+    trx?: Trx,
+  ): Promise<Evidence | undefined> {
     const result = await sql<EvidenceRow>`
       select * from evidences
       where namespace_id = ${input.namespaceId}
@@ -95,7 +101,7 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
         and block_id = ${input.blockId}
         and evidence_type = ${input.evidenceType}
       limit 1
-    `.execute(this.db);
+    `.execute(trx ?? this.db);
     return result.rows[0] === undefined ? undefined : evidenceOf(result.rows[0]);
   }
 
@@ -129,12 +135,12 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
     return result.rows.map(evidenceOf);
   }
 
-  async insertLink(evidenceId: number, link: EvidenceLink): Promise<void> {
+  async insertLink(evidenceId: number, link: EvidenceLink, trx?: Trx): Promise<void> {
     await sql`
       insert into evidence_links (evidence_id, target_type, target_id, relation)
       values (${evidenceId}, ${link.targetType}, ${link.targetId}, ${link.relation})
       on conflict do nothing
-    `.execute(this.db);
+    `.execute(trx ?? this.db);
   }
 
   async invalidate(orgId: number, namespaceId: number, ids: number[]): Promise<number> {
@@ -146,6 +152,20 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
       where org_id = ${orgId} and namespace_id = ${namespaceId}
         and id = any(${ids}) and status = 'active'
     `.execute(this.db);
+    return Number(result.numAffectedRows ?? 0);
+  }
+
+  async invalidateVersionPassages(
+    trx: Trx,
+    input: { namespaceId: number; documentVersionId: number },
+  ): Promise<number> {
+    const result = await sql`
+      update evidences set status = 'invalid'
+      where namespace_id = ${input.namespaceId}
+        and document_version_id = ${input.documentVersionId}
+        and evidence_type = 'document_passage'
+        and status = 'active'
+    `.execute(trx);
     return Number(result.numAffectedRows ?? 0);
   }
 

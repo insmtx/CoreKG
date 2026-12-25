@@ -32,8 +32,6 @@ import {
 import { createModelGatewayServices } from "@corekg/model-gateway";
 import {
   createPipelineRuntime,
-  pipelineEnabled,
-  processingWorkflowManifest,
   registerPipelineDispatcher,
   type PipelineStarter,
 } from "@corekg/pipeline";
@@ -44,7 +42,6 @@ import {
   createLibreOfficeConverter,
   createParseEnqueuer,
   createParserRouterHandler,
-  mediaTransformManifests,
   parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
@@ -54,13 +51,14 @@ import {
   SEARCH_PROJECTION_JOB_TYPE,
   SEARCH_RECONCILE_JOB_TYPE,
   ElasticsearchIndexService,
-  chunkerStrategyManifests,
   createElasticsearchReconcileJobHandler,
   createElasticsearchSyncJobHandler,
+  createExcelPublishHandler,
   createIndexJobHandler,
   createPassageIndexHandler,
   createPassagePublishHandler,
   createPassageServices,
+  excelPublishManifest,
   passageIndexManifest,
   passagePublishManifest,
   registerElasticsearchConsumers,
@@ -116,9 +114,7 @@ export interface WorkerComponents {
   plugins: PluginRegistry;
   /** Per-namespace plugin enable/disable checks for job handlers. */
   gate: NamespacePluginGate;
-  pipelineEnabled: boolean;
-  /** Present only when pipeline mode is on and document ingest uses it. */
-  pipelineStarter?: PipelineStarter;
+  pipelineStarter: PipelineStarter;
   /** Registers outbox consumers; called before the publisher starts. */
   registerConsumers(registry: ConsumerRegistry): void;
   start(): void;
@@ -130,17 +126,14 @@ export function createWorkerComponents(
   db: Db,
   env: NodeJS.ProcessEnv = process.env,
 ): WorkerComponents {
-  const enabled = pipelineEnabled(env);
   const storage = createObjectStorage();
   const outbox = new PostgresOutboxWriter();
   const catalog = createPluginCatalog([
-    processingWorkflowManifest,
     parserRouterManifest,
     ...parserPluginManifests,
-    ...mediaTransformManifests,
     passageIndexManifest,
-    ...chunkerStrategyManifests,
     passagePublishManifest,
+    excelPublishManifest,
     ...sourceManifests,
     ...documentManifests,
     retrievalLexiconManifest,
@@ -149,14 +142,13 @@ export function createWorkerComponents(
   ]);
   const plugins = createPluginRegistry();
   const gate = createNamespacePluginGate({ db, catalog });
-  const pipeline = createPipelineRuntime({ db, catalog, gate });
-  const pipelineStarter = enabled ? pipeline.starter : undefined;
+  const pipeline = createPipelineRuntime({ db, catalog });
+  const pipelineStarter = pipeline.starter;
   const parseQueue = createParseEnqueuer(db, { storage, parserCatalog: catalog });
   const documents = createDocumentIngest({
     db,
     storage,
-    parseQueue,
-    ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
+    pipelineStarter,
     gate,
   });
   const connectors = createSourceConnectors();
@@ -187,7 +179,6 @@ export function createWorkerComponents(
     documents,
     gateway: gateway.gateway,
     evidence: createPassageEvidenceWriter(db),
-    gate,
     chunkAcl: createChunkAclResolver(db),
     env,
   });
@@ -221,11 +212,8 @@ export function createWorkerComponents(
   plugins.register(
     parserRouterManifest,
     createParserRouterHandler({
-      db,
-      outbox,
       repository: new PostgresProcessingRepository(db),
       catalog,
-      gate,
       enqueue: (input) => parseQueue.enqueue(input),
     }),
   );
@@ -235,7 +223,11 @@ export function createWorkerComponents(
   );
   plugins.register(
     passagePublishManifest,
-    createPassagePublishHandler({ db, outbox, service: passage.service }),
+    createPassagePublishHandler({ service: passage.service }),
+  );
+  plugins.register(
+    excelPublishManifest,
+    createExcelPublishHandler({ service: passage.service }),
   );
 
   // Memory auto-extraction (design §10.2.4): jobs are only enqueued after an
@@ -338,39 +330,36 @@ export function createWorkerComponents(
     catalog,
     plugins,
     gate,
-    pipelineEnabled: enabled,
-    ...(pipelineStarter === undefined ? {} : { pipelineStarter }),
+    pipelineStarter,
     registerConsumers(registry) {
-      registerPassageConsumers(registry, {
-        enqueuer: passage.enqueuer,
-        service: passage.service,
-        pipelineEnabled: enabled,
-      });
+      registerPassageConsumers(registry, { service: passage.service });
       registerExtractionConsumers(registry, { trigger: extractionService, gate });
       if (elasticsearchService !== undefined) {
         registerElasticsearchConsumers(registry, { jobs: new PostgresJobQueue(db) });
-      }
-      if (!enabled) {
-        return;
       }
       registerPipelineDispatcher(registry, plugins, {
         db,
         repository: pipeline.repository,
         outbox,
-        gate,
       });
       registry.register("pipeline.step.completed", "pipeline-orchestrator", async (event) => {
         const payload = event.payload as {
           run_id?: string;
           step_id?: string;
           step_no?: number;
-          outputs?: unknown;
+          attempt_no?: number;
+          artifacts?: unknown;
         };
+        const stepNo = Number(payload.step_no);
+        if (!Number.isInteger(stepNo) || stepNo <= 0) {
+          return;
+        }
         await pipeline.orchestrator.handleCompleted({
           run_id: String(payload.run_id ?? ""),
           step_id: String(payload.step_id ?? ""),
-          step_no: Number(payload.step_no),
-          outputs: payload.outputs,
+          step_no: stepNo,
+          attempt_no: payload.attempt_no,
+          artifacts: payload.artifacts,
         });
       });
       registry.register("pipeline.step.failed", "pipeline-orchestrator", async (event) => {
@@ -378,12 +367,18 @@ export function createWorkerComponents(
           run_id?: string;
           step_id?: string;
           step_no?: number;
+          attempt_no?: number;
           error?: string;
         };
+        const stepNo = Number(payload.step_no);
+        if (!Number.isInteger(stepNo) || stepNo <= 0) {
+          return;
+        }
         await pipeline.orchestrator.handleFailed({
           run_id: String(payload.run_id ?? ""),
           step_id: String(payload.step_id ?? ""),
-          step_no: Number(payload.step_no),
+          step_no: stepNo,
+          attempt_no: payload.attempt_no,
           error: String(payload.error ?? ""),
         });
       });

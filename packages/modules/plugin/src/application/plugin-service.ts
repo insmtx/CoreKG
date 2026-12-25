@@ -142,6 +142,9 @@ function responseOf(
     config: row?.config ?? {},
     config_schema: schemaOf(manifest.configSchema),
     resource_types: [...(manifest.resourceTypes ?? [])],
+    stage: manifest.stage === true,
+    inputs: manifest.inputs.map((contract) => ({ ...contract })),
+    outputs: manifest.outputs.map((contract) => ({ ...contract })),
     ...(ui.entry === undefined && ui.settingsPage === undefined
       ? {}
       : {

@@ -29,9 +29,26 @@ const manifests: PluginManifest[] = [
     version: "1.0.0",
     kinds: ["capability"],
     configSchema: z.strictObject({ dsn_ref: z.string().optional() }),
-    inputs: [],
-    outputs: [],
     resourceTypes: ["demo_resource"],
+    stage: true,
+    inputs: [
+      {
+        key: "document_version",
+        type: "corekg.document.version",
+        schemaVersion: "1.0",
+        required: true,
+        cardinality: "one",
+      },
+    ],
+    outputs: [
+      {
+        key: "ir",
+        type: "corekg.document.ir",
+        schemaVersion: "1.0",
+        required: true,
+        cardinality: "one",
+      },
+    ],
     ui: { entry: "tags", settingsPage: "demo-settings" },
     defaultEnabled: true,
     import: {
@@ -75,6 +92,12 @@ describe("NamespacePluginService response mapping", () => {
       ],
     });
     expect(items[1]?.import).toBeUndefined();
+    expect(items[0]?.stage).toBe(true);
+    expect(items[0]?.inputs).toEqual(manifests[0]?.inputs);
+    expect(items[0]?.outputs).toEqual(manifests[0]?.outputs);
+    expect(items[1]?.stage).toBe(false);
+    expect(items[1]?.inputs).toEqual([]);
+    expect(items[1]?.outputs).toEqual([]);
   });
 });
 
@@ -131,6 +154,9 @@ describe.skipIf(!url)("NamespacePluginService", () => {
       version: "1.0.0",
       kinds: ["capability"],
       default_enabled: true,
+      stage: true,
+      inputs: manifests[0]?.inputs,
+      outputs: manifests[0]?.outputs,
       config: {},
       config_schema: {
         type: "object",

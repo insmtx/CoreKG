@@ -118,6 +118,7 @@ describe.skipIf(!url)("document end to end", () => {
     app = createServer(config);
     createDocumentModule({
       storage: new LocalObjectStorage(storageDir),
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       authenticator: {
         authenticate: async (request) => {
           if (request.headers.authorization !== "Bearer admin") {

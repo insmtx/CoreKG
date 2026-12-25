@@ -1,7 +1,7 @@
 # RAG 知识库模块技术选型与代码导览
 
 - 状态：参考文档（二次开发入门）
-- 日期：2026-12-16
+- 日期：2026-12-16（2026-12-25 同步入库链路：pipeline 唯一化，§3.1/§3.2 已按现行实现改写，设计见 `docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`；其余章节为 2026-12-16 快照，部分"未完成项"后续已落地）
 - 依据：当前仓库 V3 代码（`backend/`、`packages/`、`database/`）与 `docs/design/V3_*` 设计文档
 - 范围：CoreKG V3 的 RAG 知识库模块（文档接入 → 解析 → 切块 → 索引 → 检索 → 问答），不含语义图谱与前端逐页说明
 
@@ -140,40 +140,50 @@ Source → Document → DocumentVersion → IR（对象存储 JSON）
 
 ## 3. 入库链路（写路径）
 
-### 3.1 全流程
+### 3.1 全流程（2026-12-25 单一 pipeline 链路）
 
 ```
 POST /v3/documents (multipart)
   │  写对象存储 → 事务：documents + document_versions(v1, uploaded/pending)
   │                   + document_nodes + 审计 + outbox(document.uploaded)
   ▼
-enqueueParse —— 解析器路由（MIME 优先、扩展名兜底）
-  ├─ pdf / txt / md  → job: queue=parse,       document.parse        → Python worker
-  └─ xlsx / csv      → job: queue=parse_excel, document.parse_excel  → TS worker
+PipelineStarter.start({origin:"initial"}) —— 幂等键 initial，固化 plan_snapshot
+  │  创建 pipeline_runs + pipeline_steps，outbox(pipeline.run.started / pipeline.step.requested)
+  ▼
+parser-router 阶段 → ParseService.enqueue（payload 带 runId/stepId/stepNo/attemptNo/chain）
+  ├─ pdf / txt / md / 图片 / 视频 / 音频 → job: queue=parse        → Python worker
+  ├─ docx / pptx / html / doc / ppt     → job: queue=parse_document → TS worker
+  └─ xlsx / csv / xls                   → job: queue=parse_excel    → TS worker
   │
   ▼ 解析完成（POST /internal/.../complete，回传并校验 IR，写对象存储 ir.json）
-document_versions.parse_status = 'parsed'，outbox(document.parsed)
-  │  （非流水线）消费者 passage-index
+document_versions.parse_status = 'parsed'，outbox(document.parsed)（仅表示解析完成）
+  + pipeline.step.completed（同一事务，附 ir artifact 与 attempt_no）
   ▼
-job: queue=index, document.index → PassageService.buildVersion
-  1. 读 IR → 分节 → Passage → Chunk
+orchestrator 校验 Artifact 契约 → 推进 passage.index 阶段
+job: queue=index, document.index → PassageService.buildVersion（staged）
+  1. 读 IR → 分节 → Passage → Chunk（status='staged'，run_id 隔离，检索不可见）
   2. 若 pgvector + embedding profile 可用：调网关 embed → 写 chunk_vectors
      否则 chunk.status='lexical'（仅关键词可检索）
-  3. 写 evidences
-  4. buildVersion(publish=true)：documents.switchCurrentVersion
-     → 旧版本 superseded、旧 passage/chunk invalid、删旧向量
   ▼
-outbox(passage.created) / (index.switched) → 下游（如图谱抽取）
+passage.publish 阶段：校验 fencing（run.fence_token = pipeline_generation）后单事务
+  原子激活本 run passages、写证据、切换当前版本
+  → 旧版本/同版本其他 run 产物失效
+  ▼
+outbox(document.published / passage.created / index.switched) → 下游（如图谱抽取）
 ```
 
-### 3.2 两种编排模式
+Excel 版本不经 index：默认模板 `parser-router → excel.publish`，由 `excel.publish` 消费 `ir` 直接发布。重解析（`POST /api/file/:id/reparse`）以 `origin="reparse"` 新建 run（幂等键取请求或自动生成），历史 run 保留；失败步骤可 `POST /v3/pipeline-runs/:id/retry` 同 run 重试。
 
-| | 默认（`PIPELINE_ENABLED` 未开） | 流水线模式（`PIPELINE_ENABLED=true`） |
-|---|---|---|
-| 触发 | `DocumentService.enqueueParse` 直接提交 `parse` job | 创建 `pipeline_runs` + `pipeline_steps`，发 `pipeline.step.requested` |
-| 步骤推进 | 事件消费者：`document.parsed` → `passage-index` → 提交 `document.index`；索引完成自动发布 | `pipeline` 的 `orchestrator` 按 `processing_profiles.stages` 线性推进：`parser-router` → `passage.index`（publish=false）→ `passage.publish` |
-| 插件清单 | — | `parser-router@1.0.0`、`passage.index@1.0.0`、`passage.publish@1.0.0`（`packages/modules/pipeline` + 各模块 `plugins/`） |
-| 代码 | `packages/modules/passage/src/application/consumers.ts` | `packages/modules/pipeline/src/application/orchestrator.ts`、`dispatcher.ts` |
+### 3.2 单一编排路径
+
+`PIPELINE_ENABLED` 开关与旧事件驱动固定链路（`document.parsed → passage-index` 消费者）已于 2026-12-25 删除，pipeline 是唯一入库链路：
+
+| 项 | 现状 |
+|---|---|
+| 触发 | 上传/新版本/source 同步统一 `PipelineStarter.start({origin:"initial"})`；重解析 `origin:"reparse"` 每次新建 run（`idempotency_key` 幂等） |
+| 步骤推进 | `orchestrator` 按 `processing_profiles.stages` 线性推进，profile 带 `purpose` 终态校验与 Artifact 类型契约：文本默认 `parser-router → passage.index → passage.publish`，Excel 默认 `parser-router → excel.publish` |
+| 插件清单 | 阶段插件 `parser-router@1.0.0`、`passage.index@1.0.0`、`passage.publish@1.0.0`、`excel.publish@1.0.0`（`stage: true`）；`parser.*` 保留用于解析路由与配置校验（非阶段）；处理链不受 Namespace 插件启停门控，Handler 缺失明确失败 `handler_unavailable` |
+| 代码 | `packages/modules/pipeline/src/application/orchestrator.ts`、`dispatcher.ts`；`passage` 仅保留删除/投影类消费者 |
 
 ### 3.3 解析器矩阵
 
@@ -397,7 +407,7 @@ make demo          # 离线假模型演示全链路
 5. **`reembed` 未按 profile_id 过滤**（`postgres-passage.repository.ts:184`），多 embedding profile 并存时可能张冠李戴。
 6. **中文全文检索质量**：`simple` 配置不做中文分词，靠 pg_trgm + ILIKE，长文档召回和排序一般；可按 `SearchPort` 接 ES（`docs/V3_技术栈.md` 已列为下一阶段适配器）。
 7. **解析失败不重试**（`ParseService.fail` 直接终态），无"重新解析"接口；`parse_status='parsing'` 从未写入；Office（docx/pptx）/OCR/HTML/JSON 解析器未实现。
-8. **非流水线模式下 Excel 版本不会发布为当前版本**（`passage-index` 消费者跳过非 text，也没有别的消费者收尾）。
+8. **非流水线模式下 Excel 版本不会发布为当前版本**（`passage-index` 消费者跳过非 text，也没有别的消费者收尾）。（2026-12-25 已解决：非流水线模式删除，Excel 经 `excel.publish` 阶段发布。）
 9. **流式引用编号与 references 可能错位**：`prepareForest` 按全部 item 编号 `[n]`，但只有有 `evidence[0]` 的才 push 引用。
 10. **定时同步未实现**（`sources.schedule_cron` 只存不调度）；Excel 旧版本物理表被直接 drop，不支持版本回切。
 11. `graph`/`agent` 会话模式 501；`evaluation` 模块后置；QA 对没有版本/索引状态。

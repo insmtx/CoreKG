@@ -252,10 +252,10 @@ export class PostgresDocumentRepository implements DocumentRepository {
     return result.rows[0] === undefined ? undefined : versionOf(result.rows[0]);
   }
 
-  async findVersionById(id: number): Promise<DocumentVersion | undefined> {
+  async findVersionById(id: number, trx?: Trx): Promise<DocumentVersion | undefined> {
     const result = await sql<VersionRow>`
       select * from document_versions where id = ${id}
-    `.execute(this.db);
+    `.execute(trx ?? this.db);
     return result.rows[0] === undefined ? undefined : versionOf(result.rows[0]);
   }
 
@@ -269,6 +269,15 @@ export class PostgresDocumentRepository implements DocumentRepository {
       set index_status = ${status}, index_error = ${error}, updated_at = now()
       where id = ${versionId}
     `.execute(this.db);
+  }
+
+  async markPublished(trx: Trx, input: { versionId: number; runId: number }): Promise<void> {
+    await sql`
+      update document_versions
+      set index_status = 'indexed', index_error = '',
+          published_run_id = ${input.runId}, updated_at = now()
+      where id = ${input.versionId}
+    `.execute(trx);
   }
 
   async setIndexStats(

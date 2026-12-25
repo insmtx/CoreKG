@@ -55,14 +55,7 @@
         "sourceSlack": "Slack",
         "parserRouter": "Parser router",
         "passageIndex": "Chunking & indexing",
-        "chunkerV1": "Chunk strategy v1 (sectioned)",
-        "chunkerV2": "Chunker v2 (per-list-item, legacy)",
-        "chunkerHeadingV1": "Chunk strategy heading-v1 (grouped)",
-        "chunkerWindowV1": "Chunk strategy window-v1 (overlap)",
         "passagePublish": "Passage publishing",
-        "processingWorkflow": "Processing workflow",
-        "transformMultimodal": "Multimodal description",
-        "transformAsr": "Audio transcription",
         "documentTags": "Tags & categories",
         "documentExcel": "Excel tables",
         "documentQa": "Q&A pairs",
@@ -85,7 +78,6 @@
         "chatAgent": "Agent mode",
         "toolWebSearch": "Web search",
         "toolWebFetch": "Web fetch",
-        "chunkerV3": "Chunker v3 (paragraph groups, default)",
         "chatQa": "Q&A chat"
       },
       "pluginDescriptions": {
@@ -101,14 +93,7 @@
         "sourceSlack": "Sync messages from Slack channels.",
         "parserRouter": "Choose a parser by file type and route content to later stages.",
         "passageIndex": "Chunk parsed content and build the retrieval index.",
-        "chunkerV1": "Default chunker: one passage per heading section, split at block boundaries.",
-        "chunkerV2": "Legacy v2 strategy: heading boundaries and one passage per list item, retained for reproducible rebuilds.",
-        "chunkerHeadingV1": "Group nested subsections under their top-level heading and keep nested headings inline.",
-        "chunkerWindowV1": "Split content into fixed-size token windows with deterministic overlap.",
         "passagePublish": "Publish reviewed passages as searchable knowledge.",
-        "processingWorkflow": "Orchestrate parsing, chunking, indexing and publishing; also exposes the workflows sidebar entry.",
-        "transformMultimodal": "Add multimodal descriptions to figure and chart blocks in PDFs and other documents.",
-        "transformAsr": "Transcribe audio or video sound tracks into IR text blocks.",
         "documentTags": "Manage tag categories and tags for classification and filtering; also exposes the tags sidebar entry.",
         "documentExcel": "Manage Excel sheets and table Q&A; also exposes the Excel sidebar entry.",
         "documentQa": "Manage Q&A pairs; also exposes the Q&A pairs sidebar entry.",
@@ -131,7 +116,6 @@
         "chatAgent": "Allow the agent chat mode with the knowledge search tool in this namespace.",
         "toolWebSearch": "Enable the web search tool in agent chat, using the search provider configured for the namespace.",
         "toolWebFetch": "Enable the web fetch tool in agent chat for public http(s) pages only, with size and time limits.",
-        "chunkerV3": "Default strategy: groups content into reading passages at chapter level, keeps deeper subheadings inline, does not split every list item, and stores source text without prepended heading paths.",
         "chatQa": "Answers questions from the namespace knowledge base with source citations and saved history."
       },
       "pluginState": {
@@ -398,7 +382,7 @@
         },
         "workflows": {
           "title": "Processing workflows",
-          "description": "Orchestrate parsing, indexing and publishing stages by content type; enabled workflows run automatically when documents are ingested.",
+          "description": "自由編排處理階段（1–20 個），儲存時由伺服器驗證產物契約與用途；啟用的流程在文件入庫時自動執行。",
           "create": "New flow",
           "editAsNewVersion": "Edit as new version",
           "activate": "Activate",
@@ -426,7 +410,8 @@
             "index": "Index",
             "publisher": "Publisher",
             "source": "Source",
-            "capability": "Capability"
+            "capability": "Capability",
+            "retriever": "檢索"
           },
           "editor": {
             "createTitle": "New flow",
@@ -438,18 +423,19 @@
             "contentKind": "Content type",
             "stages": "Stages",
             "addStage": "Add stage",
-            "onlyEnabledPlugins": "Only enabled plugins can be added to a flow",
-            "noPlugins": "No enabled stage plugins available",
+            "noPlugins": "沒有可新增的階段外掛",
             "plugin": "Stage plugin",
             "moveUp": "Move up",
             "moveDown": "Move down",
             "removeStage": "Remove stage",
-            "parserFirst": "Exactly one parser stage is required and must be first",
-            "publisherLast": "Exactly one publisher stage is required and must be last",
-            "indexAtMostOne": "At most one index stage is allowed",
-            "excelOnly": "Excel content type only supports parser and publisher stages",
             "save": "Save",
-            "cancel": "Cancel"
+            "cancel": "Cancel",
+            "stagesRequired": "至少新增一個階段",
+            "stagesMax": "階段最多 {{max}} 個",
+            "stagePluginsHint": "可選外掛為具備階段資格（stage）的外掛，不受啟用狀態限制",
+            "pluginsLoadFailed": "外掛清單載入失敗：{{reason}}",
+            "pluginsLoading": "外掛清單載入中…",
+            "purpose": "用途"
           },
           "runs": {
             "loadFailed": "Failed to load runs",
@@ -490,7 +476,6 @@
               "blocked": "Blocked"
             },
             "config": "Config",
-            "output": "Output",
             "errorLabel": "Error",
             "summary": {
               "document": "Document",
@@ -500,7 +485,41 @@
               "startedAt": "Started",
               "finishedAt": "Finished",
               "error": "Error"
-            }
+            },
+            "duration": "耗時",
+            "durationMs": "{{value}} 毫秒",
+            "durationSeconds": "{{value}} 秒",
+            "configHash": "設定雜湊",
+            "attemptCount": "嘗試次數",
+            "attempts": "嘗試記錄",
+            "attemptNo": "第 {{no}} 次",
+            "attemptStatus": {
+              "running": "執行中",
+              "succeeded": "成功",
+              "failed": "失敗",
+              "timedOut": "逾時"
+            },
+            "attemptStartedAt": "開始",
+            "attemptFinishedAt": "結束",
+            "attemptLeaseExpiresAt": "租約到期",
+            "artifactsInput": "輸入產物",
+            "artifactsOutput": "輸出產物",
+            "artifactsEmpty": "無產物",
+            "artifactSchemaVersion": "Schema 版本",
+            "artifactValue": "值",
+            "cardinalityOne": "單個",
+            "cardinalityMany": "多個"
+          },
+          "purpose": "用途",
+          "purposeLabel": {
+            "document_ingestion": "文件入庫",
+            "document_parsing": "僅解析",
+            "custom": "自訂"
+          },
+          "purposeHint": {
+            "document_ingestion": "完整處理並發布文件，產出可檢索的語段。",
+            "document_parsing": "只解析文件產出 IR，不發布入庫。",
+            "custom": "實驗性組合，不保證入庫完整性。"
           }
         },
         "settings": {

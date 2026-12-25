@@ -1,6 +1,7 @@
 import type {
   WorkflowProfileCreateRequest,
   WorkflowProfileListResponse,
+  WorkflowProfilePurpose,
   WorkflowProfileResponse,
   WorkflowRunDetailResponse,
   WorkflowRunListResponse,
@@ -32,10 +33,13 @@ export function createWorkflowVersion(
   namespaceId: string,
   id: string,
   stages: WorkflowStage[],
+  purpose?: WorkflowProfilePurpose,
 ): Promise<WorkflowProfileResponse> {
   return rest('PUT', `/v3/processing-profiles/${enc(id)}`, {
     namespace_id: namespaceId,
     stages,
+    // omit purpose when unchanged so the server preserves the existing value
+    ...(purpose === undefined ? {} : { purpose }),
   })
 }
 

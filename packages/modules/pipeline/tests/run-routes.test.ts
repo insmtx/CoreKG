@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createServer } from "@corekg/framework";
+import { AppError, createServer } from "@corekg/framework";
 import { RunService } from "../src/application/run-service.js";
 import type { PipelineRepository } from "../src/application/ports.js";
+import type { PipelineRun, StepAttempt } from "../src/domain/run.js";
 import { registerRunRoutes } from "../src/interfaces/run.routes.js";
 
 const run = {
@@ -16,6 +17,10 @@ const run = {
   status: "succeeded" as const,
   currentStep: 1,
   error: "",
+  origin: "initial" as const,
+  idempotencyKey: "initial",
+  fenceToken: 1,
+  planSnapshot: {},
   startedAt: new Date("2026-01-01T00:00:00.000Z"),
   finishedAt: new Date("2026-01-01T00:00:01.000Z"),
 };
@@ -26,6 +31,22 @@ const runRow = {
   profileName: "默认流程",
   documentPublicId: "doc1",
   documentTitle: "a.txt",
+};
+
+const documentVersionArtifact = {
+  key: "document_version",
+  type: "corekg.document.version",
+  schema_version: "1.0",
+  cardinality: "one",
+  value: { document_version_id: "4", document_id: "3", content_kind: "text", actor_id: 0 },
+};
+
+const irArtifact = {
+  key: "ir",
+  type: "corekg.document.ir",
+  schema_version: "1.0",
+  cardinality: "one",
+  value: { ir_uri: "file:///ir.json" },
 };
 
 const steps = [
@@ -42,9 +63,35 @@ const steps = [
     config: { chain: ["plaintext"] },
     configHash: "abc",
     status: "succeeded" as const,
-    input: { document_version_id: "4" },
-    output: { ir_uri: "file:///ir.json" },
+    input: { document_version: documentVersionArtifact },
+    output: { ir: irArtifact },
     error: "",
+    startedAt: new Date("2026-01-01T00:00:00.000Z"),
+    finishedAt: new Date("2026-01-01T00:00:02.500Z"),
+    attemptCount: 2,
+  },
+];
+
+const attempts: StepAttempt[] = [
+  {
+    id: 1,
+    stepId: 11,
+    attemptNo: 1,
+    status: "failed",
+    error: "boom",
+    startedAt: new Date("2026-01-01T00:00:00.000Z"),
+    finishedAt: new Date("2026-01-01T00:00:01.000Z"),
+    leaseExpiresAt: null,
+  },
+  {
+    id: 2,
+    stepId: 11,
+    attemptNo: 2,
+    status: "succeeded",
+    error: "",
+    startedAt: new Date("2026-01-01T00:00:01.000Z"),
+    finishedAt: new Date("2026-01-01T00:00:02.500Z"),
+    leaseExpiresAt: null,
   },
 ];
 
@@ -61,11 +108,20 @@ function repository(
       total: input.status === "failed" ? 0 : 1,
     }),
     findSteps: async () => steps,
+    findAttempts: async (stepId: number) => (stepId === 11 ? attempts : []),
     ...overrides,
   } as unknown as PipelineRepository;
 }
 
-function app(repo: PipelineRepository = repository()) {
+interface RetryOrchestrator {
+  retryStep(publicId: string, namespaceId: number): Promise<PipelineRun>;
+}
+
+function app(
+  repo: PipelineRepository = repository(),
+  orchestrator?: RetryOrchestrator,
+  denyWrite = false,
+) {
   const server = createServer({
     service: "pipeline-run-test",
     host: "127.0.0.1",
@@ -74,7 +130,7 @@ function app(repo: PipelineRepository = repository()) {
     logLevel: "silent",
   });
   registerRunRoutes(server, {
-    service: new RunService(repo),
+    service: new RunService(repo, orchestrator),
     authenticator: {
       authenticate: async () => {},
       principalOf: () => ({ kind: "user", userId: 1, orgId: 1 }),
@@ -84,9 +140,8 @@ function app(repo: PipelineRepository = repository()) {
       publicIds: async () => new Map([[2, "sp1"]]),
     },
     authorizer: {
-      require: async ({ namespaceId }) => {
-        if (namespaceId !== 2) {
-          const { AppError } = await import("@corekg/framework");
+      require: async ({ namespaceId, action }) => {
+        if (namespaceId !== 2 || (denyWrite && action === "write")) {
           throw new AppError("forbidden", 403, "forbidden");
         }
       },
@@ -119,6 +174,27 @@ describe("pipeline run routes", () => {
           plugin: "parser-router",
           config_hash: "abc",
           status: "succeeded",
+          duration_ms: 2500,
+          attempt_count: 2,
+          attempts: [
+            {
+              attempt_no: 1,
+              status: "failed",
+              error: "boom",
+              started_at: "2026-01-01T00:00:00.000Z",
+              finished_at: "2026-01-01T00:00:01.000Z",
+              lease_expires_at: null,
+            },
+            {
+              attempt_no: 2,
+              status: "succeeded",
+              error: "",
+              started_at: "2026-01-01T00:00:01.000Z",
+              finished_at: "2026-01-01T00:00:02.500Z",
+              lease_expires_at: null,
+            },
+          ],
+          artifacts: { input: [documentVersionArtifact], output: [irArtifact] },
         },
       ],
     });
@@ -190,6 +266,71 @@ describe("pipeline run routes", () => {
       url: "/v3/pipeline-runs/nope?namespace_id=sp1",
     });
     expect(missingRun.statusCode).toBe(404);
+    await server.close();
+  });
+
+  it("POST retry requires write permission", async () => {
+    const calls: string[] = [];
+    const server = app(
+      repository(),
+      {
+        retryStep: async (publicId) => {
+          calls.push(publicId);
+          return run;
+        },
+      },
+      true,
+    );
+    const response = await server.inject({
+      method: "POST",
+      url: "/v3/pipeline-runs/run1/retry?namespace_id=sp1",
+    });
+    expect(response.statusCode).toBe(403);
+    expect(calls).toEqual([]);
+    await server.close();
+  });
+
+  it("POST retry returns the refreshed run detail", async () => {
+    const calls: Array<[string, number]> = [];
+    const server = app(repository(), {
+      retryStep: async (publicId, namespaceId) => {
+        calls.push([publicId, namespaceId]);
+        return run;
+      },
+    });
+    const response = await server.inject({
+      method: "POST",
+      url: "/v3/pipeline-runs/run1/retry?namespace_id=sp1",
+    });
+    expect(response.statusCode).toBe(200);
+    expect(calls).toEqual([["run1", 2]]);
+    expect(response.json()).toMatchObject({ id: "run1", steps: [{ step_no: 1 }] });
+    await server.close();
+  });
+
+  it("POST retry propagates a 409 from the orchestrator", async () => {
+    const server = app(repository(), {
+      retryStep: async () => {
+        throw new AppError("run_not_retryable", 409, "run_not_retryable");
+      },
+    });
+    const response = await server.inject({
+      method: "POST",
+      url: "/v3/pipeline-runs/run1/retry?namespace_id=sp1",
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: "run_not_retryable" });
+    await server.close();
+  });
+
+  it("POST retry without an orchestrator is 503", async () => {
+    const server = app();
+    const response = await server.inject({
+      method: "POST",
+      url: "/v3/pipeline-runs/run1/retry?namespace_id=sp1",
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({ code: "orchestrator_unavailable" });
     await server.close();
   });
 });

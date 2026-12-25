@@ -1,4 +1,4 @@
-import { PostgresOutboxWriter, type Db, type NamespacePluginGate, type PluginCatalog } from "@corekg/framework";
+import { PostgresOutboxWriter, type Db, type PluginCatalog } from "@corekg/framework";
 import { PipelineOrchestrator } from "./application/orchestrator.js";
 import {
   type DocumentVersionPort,
@@ -10,7 +10,7 @@ import { PostgresDocumentVersionPort } from "./infrastructure/postgres-document-
 import { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
 
 export interface PipelineStarter {
-  start(input: PipelineStartInput): Promise<void>;
+  start(input: PipelineStartInput): Promise<{ runPublicId: string; runId: number }>;
 }
 
 export interface PipelineRuntime {
@@ -25,7 +25,6 @@ export interface PipelineRuntimeDeps {
   repository?: PipelineRepository;
   documentVersions?: DocumentVersionPort;
   stageConfigResolver?: StageConfigResolver;
-  gate?: NamespacePluginGate;
   now?: () => Date;
 }
 
@@ -41,7 +40,6 @@ export function createPipelineRuntime(deps: PipelineRuntimeDeps): PipelineRuntim
     ...(deps.stageConfigResolver === undefined
       ? {}
       : { stageConfigResolver: deps.stageConfigResolver }),
-    ...(deps.gate === undefined ? {} : { gate: deps.gate }),
     ...(deps.now === undefined ? {} : { now: deps.now }),
   });
   return {
@@ -49,7 +47,8 @@ export function createPipelineRuntime(deps: PipelineRuntimeDeps): PipelineRuntim
     orchestrator,
     starter: {
       start: async (input) => {
-        await orchestrator.start(input);
+        const run = await orchestrator.start(input);
+        return { runPublicId: run.publicId, runId: run.id };
       },
     },
   };

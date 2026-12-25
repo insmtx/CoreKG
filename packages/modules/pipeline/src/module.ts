@@ -1,4 +1,5 @@
-import type { Db, ModuleDefinition, NamespacePluginGate, PluginCatalog } from "@corekg/framework";
+import type { Db, ModuleDefinition, PluginCatalog } from "@corekg/framework";
+import type { PipelineOrchestrator } from "./application/orchestrator.js";
 import { ProfileService } from "./application/profile-service.js";
 import { RunService } from "./application/run-service.js";
 import { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
@@ -10,17 +11,12 @@ import {
   type ProfileSpaceDirectoryLike,
 } from "./interfaces/profile.routes.js";
 
-export function pipelineEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.PIPELINE_ENABLED === "true";
-}
-
 export interface PipelineModuleDeps {
   catalog: PluginCatalog;
   authenticator: ProfileAuthenticator | ((db: Db) => ProfileAuthenticator);
   spaces: ProfileSpaceDirectoryLike | ((db: Db) => ProfileSpaceDirectoryLike);
   authorizer: ProfileAuthorizerLike | ((db: Db) => ProfileAuthorizerLike);
-  gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
-  env?: NodeJS.ProcessEnv;
+  orchestrator?: PipelineOrchestrator | ((db: Db) => PipelineOrchestrator);
 }
 
 function resolve<T>(value: T | ((db: Db) => T), db: Db): T {
@@ -35,30 +31,25 @@ export function createPipelineModule(deps: PipelineModuleDeps): ModuleDefinition
         context.logger.warn("pipeline module skipped: DATABASE_URL is not set");
         return;
       }
-      const env = deps.env ?? process.env;
-      if (!pipelineEnabled(env)) {
-        return;
-      }
       const repository = new PostgresPipelineRepository(context.db);
-      const gate = deps.gate === undefined ? undefined : resolve(deps.gate, context.db);
       const service = new ProfileService({
         db: context.db,
         repository,
         catalog: deps.catalog,
-        ...(gate === undefined ? {} : { gate }),
       });
       const authenticator = resolve(deps.authenticator, context.db);
       const spaces = resolve(deps.spaces, context.db);
       const authorizer = resolve(deps.authorizer, context.db);
+      const orchestrator =
+        deps.orchestrator === undefined ? undefined : resolve(deps.orchestrator, context.db);
       registerProfileRoutes(app, {
         service,
         authenticator,
         spaces,
         authorizer,
-        ...(gate === undefined ? {} : { gate }),
       });
       registerRunRoutes(app, {
-        service: new RunService(repository),
+        service: new RunService(repository, orchestrator),
         authenticator,
         spaces,
         authorizer,

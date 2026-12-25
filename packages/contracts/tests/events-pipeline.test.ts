@@ -14,6 +14,21 @@ const base = {
 };
 
 describe("pipeline events", () => {
+  const documentVersionArtifact = {
+    key: "document_version",
+    type: "corekg.document.version",
+    schema_version: "1.0",
+    cardinality: "one",
+    value: { document_version_id: "7", document_id: "3", content_kind: "text", actor_id: 0 },
+  };
+  const irArtifact = {
+    key: "ir",
+    type: "corekg.document.ir",
+    schema_version: "1.0",
+    cardinality: "one",
+    value: { ir_uri: "file:///ir.json" },
+  };
+
   it("accepts step requested", () => {
     expect(
       parseEvent({
@@ -23,9 +38,11 @@ describe("pipeline events", () => {
           run_id: "3",
           step_id: "12",
           step_no: 2,
+          attempt_no: 1,
           kind: "parser",
           plugin: "parser-router",
           plugin_version: "1.0.0",
+          inputs: { document_version: documentVersionArtifact },
         },
       }).event_type,
     ).toBe("pipeline.step.requested");
@@ -39,6 +56,81 @@ describe("pipeline events", () => {
         payload: { run_id: "3" },
       }),
     ).toThrow();
+  });
+
+  it("requires attempt_no and artifacts on step completed", () => {
+    const completed = {
+      run_id: "3",
+      step_id: "12",
+      step_no: 1,
+      attempt_no: 1,
+      artifacts: [irArtifact],
+      plugin: "parser-router",
+      plugin_version: "1.0.0",
+    };
+    expect(
+      parseEvent({ ...base, event_type: "pipeline.step.completed", payload: completed }).event_type,
+    ).toBe("pipeline.step.completed");
+    const noAttempt: Record<string, unknown> = { ...completed };
+    delete noAttempt.attempt_no;
+    expect(() =>
+      parseEvent({ ...base, event_type: "pipeline.step.completed", payload: noAttempt }),
+    ).toThrow();
+    const noArtifacts: Record<string, unknown> = { ...completed };
+    delete noArtifacts.artifacts;
+    expect(() =>
+      parseEvent({ ...base, event_type: "pipeline.step.completed", payload: noArtifacts }),
+    ).toThrow();
+    expect(() =>
+      parseEvent({
+        ...base,
+        event_type: "pipeline.step.completed",
+        payload: { ...completed, artifacts: [{ key: "ir" }] },
+      }),
+    ).toThrow();
+  });
+
+  it("requires attempt_no on step failed and accepts optional artifacts", () => {
+    const failed = {
+      run_id: "3",
+      step_id: "12",
+      step_no: 1,
+      attempt_no: 1,
+      error: "boom",
+      retryable: false,
+    };
+    expect(
+      parseEvent({ ...base, event_type: "pipeline.step.failed", payload: failed }).event_type,
+    ).toBe("pipeline.step.failed");
+    expect(
+      parseEvent({
+        ...base,
+        event_type: "pipeline.step.failed",
+        payload: { ...failed, artifacts: [irArtifact] },
+      }).event_type,
+    ).toBe("pipeline.step.failed");
+    const noAttempt: Record<string, unknown> = { ...failed };
+    delete noAttempt.attempt_no;
+    expect(() =>
+      parseEvent({ ...base, event_type: "pipeline.step.failed", payload: noAttempt }),
+    ).toThrow();
+  });
+
+  it("accepts document.published with optional run_id", () => {
+    expect(
+      parseEvent({
+        ...base,
+        event_type: "document.published",
+        payload: { document_id: "3", version_id: "7", run_id: "1" },
+      }).event_type,
+    ).toBe("document.published");
+    expect(
+      parseEvent({
+        ...base,
+        event_type: "document.published",
+        payload: { document_id: "3", version_id: "7" },
+      }).event_type,
+    ).toBe("document.published");
   });
 
   it("accepts run, failed and unpublished payloads", () => {

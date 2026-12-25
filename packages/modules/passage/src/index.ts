@@ -29,11 +29,8 @@ export {
   buildWindowPassages,
 } from "./application/chunker.js";
 export {
-  CHUNKER_PLUGIN_VERSION,
   chunkPassages,
   chunkerStrategies,
-  chunkerStrategyConfigSchema,
-  chunkerStrategyManifests,
   resolveChunkerStrategy,
 } from "./application/chunker-strategy.js";
 export type { ChunkerStrategy } from "./application/chunker-strategy.js";
@@ -97,6 +94,12 @@ export {
   passagePublishManifest,
 } from "./plugins/publish-plugin.js";
 export type { PassagePublishHandlerDeps } from "./plugins/publish-plugin.js";
+export {
+  EXCEL_PUBLISH_VERSION,
+  createExcelPublishHandler,
+  excelPublishManifest,
+} from "./plugins/excel-publish-plugin.js";
+export type { ExcelPublishHandlerDeps } from "./plugins/excel-publish-plugin.js";
 export { ElasticsearchPassageSearch } from "./application/elasticsearch-passage-search.js";
 export { ElasticsearchIndexService } from "./application/elasticsearch-index-service.js";
 export type {

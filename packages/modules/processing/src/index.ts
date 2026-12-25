@@ -68,11 +68,6 @@ export {
 export type { ParserRouterHandlerDeps } from "./plugins/parser-router-plugin.js";
 export type { ParsePipelineMeta } from "./application/parse-service.js";
 export {
-  asrTransformManifest,
-  mediaTransformManifests,
-  multimodalTransformManifest,
-} from "./plugins/media-plugins.js";
-export {
   LEGACY_OFFICE_TARGETS,
   MODERN_OFFICE_MIME,
   OfficeConversionError,

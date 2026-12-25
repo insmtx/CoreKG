@@ -1,6 +1,6 @@
 # 数据库能力复刻设计（duolo 核心 → corekg）
 
-> 历史设计（2026-12-17）。2026-12-25 已收口为只读知识源：移除写入执行、连接级授权、访问审批、SQLite 驱动与 `db_execute`/`db_request_*` MCP 工具，新增 `v3.5_0003__restrict_database_driver.sql`；现行行为以 `docs/design/V3_0_命名空间与插件架构.md` §4.3.2 与 `docs/design/V3_4.2_MCP与SDK.md` 为准。
+> 历史设计（2026-12-17）。2026-12-25 已收口为只读知识源：移除写入执行、连接级授权、访问审批、SQLite 驱动与 `db_execute`/`db_request_*` MCP 工具，新增 `v3.5_0005__restrict_database_driver.sql`；现行行为以 `docs/design/V3_0_命名空间与插件架构.md` §4.3.2 与 `docs/design/V3_4.2_MCP与SDK.md` 为准。
 
 - 日期：2026-12-17
 - 状态：已批准 / 实施完成（2026-12-17，Task 1–12）

@@ -108,6 +108,12 @@ describe('v3 typed API domains', () => {
     expect(calls[0]?.init.body).toBe(JSON.stringify({ namespace_id: 'ns1', stages }))
 
     stubFetch({})
+    await createWorkflowVersion('ns1', 'pf1', stages, 'document_parsing')
+    expect(calls[0]?.init.body).toBe(
+      JSON.stringify({ namespace_id: 'ns1', stages, purpose: 'document_parsing' }),
+    )
+
+    stubFetch({})
     await activateWorkflow('ns1', 'pf1')
     expect(calls[0]?.url).toBe('/v3/processing-profiles/pf1/activate')
     expect(calls[0]?.init.method).toBe('POST')

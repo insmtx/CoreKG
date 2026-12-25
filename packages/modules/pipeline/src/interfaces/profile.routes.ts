@@ -3,15 +3,10 @@ import {
   workflowProfileCreateSchema,
   workflowProfileVersionSchema,
 } from "@corekg/contracts";
-import {
-  allowAllPluginGate,
-  AppError,
-  type AppServer,
-  type NamespacePluginGate,
-} from "@corekg/framework";
+import { AppError, type AppServer } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { ProfileService } from "../application/profile-service.js";
-import type { ContentKind, ProcessingProfile, StageSpec } from "../domain/profile.js";
+import type { ContentKind, ProcessingProfile, ProfilePurpose, StageSpec } from "../domain/profile.js";
 
 export interface ProfilePrincipal {
   kind: "user" | "api_key";
@@ -46,7 +41,6 @@ export interface ProfileRouteDeps {
   authenticator: ProfileAuthenticator;
   spaces: ProfileSpaceDirectoryLike;
   authorizer: ProfileAuthorizerLike;
-  gate?: NamespacePluginGate;
 }
 
 const invalid = (message = "invalid_request"): AppError =>
@@ -64,6 +58,7 @@ function profileDto(profile: ProcessingProfile) {
     name: profile.name,
     version: profile.version,
     content_kind: profile.contentKind,
+    purpose: profile.purpose,
     stages: profile.stages.map((stage) => ({
       kind: stage.kind,
       plugin: stage.plugin,
@@ -77,10 +72,6 @@ function profileDto(profile: ProcessingProfile) {
 
 export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
-  const gate = deps.gate ?? allowAllPluginGate;
-
-  const requireWorkflowEnabled = (namespaceId: number): Promise<void> =>
-    gate.requireEnabled(namespaceId, "processing.workflow");
 
   const namespaceIdOf = async (request: FastifyRequest, raw: unknown): Promise<number> => {
     const publicId = typeof raw === "string" && raw !== "" ? raw : undefined;
@@ -147,13 +138,13 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
     const principal = principalOf(request);
     const namespaceId = await namespaceIdOf(request, parsed.data.namespace_id);
     await authorize(request, "write", namespaceId);
-    await requireWorkflowEnabled(namespaceId);
     const profile = await deps.service.create({
       orgId: principal.orgId,
       namespaceId,
       actorId: principal.userId,
       name: parsed.data.name,
       contentKind: (parsed.data.content_kind ?? "text") as ContentKind,
+      purpose: parsed.data.purpose as ProfilePurpose,
       stages: parsed.data.stages as StageSpec[],
     });
     return reply.status(201).send(await withNamespace(request, profile));
@@ -178,12 +169,14 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
     }
     const namespaceId = await namespaceIdOf(request, parsed.data.namespace_id);
     await authorize(request, "write", namespaceId);
-    await requireWorkflowEnabled(namespaceId);
     const profile = await deps.service.createVersion({
       orgId: principal.orgId,
       namespaceId,
       actorId: principal.userId,
       publicId: id,
+      ...(parsed.data.purpose === undefined
+        ? {}
+        : { purpose: parsed.data.purpose as ProfilePurpose }),
       stages: parsed.data.stages as StageSpec[],
       ...(parsed.data.corpus_governance === undefined
         ? {}
@@ -202,7 +195,6 @@ export function registerProfileRoutes(app: AppServer, deps: ProfileRouteDeps): v
       const query = objectOf(request.query);
       const namespaceId = await namespaceIdOf(request, namespaceField(body) ?? namespaceField(query));
       await authorize(request, "write", namespaceId);
-      await requireWorkflowEnabled(namespaceId);
       const profile = await deps.service.activate({
         orgId: principal.orgId,
         namespaceId,

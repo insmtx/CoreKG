@@ -1,6 +1,5 @@
 import {
   AppError,
-  allowAllPluginGate,
   createId,
   getRequestContext,
   withTransaction,
@@ -30,6 +29,7 @@ const UNSUPPORTED = (reason: string): AppError =>
   new AppError("index_failed", 409, reason);
 const VECTOR_MISSING = (): AppError =>
   new AppError("vector_unavailable", 409, "pgvector_not_installed");
+const SUPERSEDED = (): AppError => new AppError("run_superseded", 409, "run_superseded");
 
 const EMPTY: BuildResult = {
   passageCount: 0,
@@ -53,6 +53,8 @@ export class PassageService {
   /**
    * Builds passages/chunks for one parsed text version, writes vectors when an
    * embedding profile and pgvector exist, then makes the version current.
+   * With `runId` the build is staged for that pipeline run: rows stay invisible
+   * and the version's global index state is only touched by the fenced publish.
    */
   async buildVersion(input: {
     versionId: number;
@@ -60,20 +62,22 @@ export class PassageService {
     publish?: boolean;
     chunkerVersion?: string;
     allowInactive?: boolean;
+    runId?: number;
   }): Promise<BuildResult> {
     const chunkerVersion = input.chunkerVersion ?? CHUNKER_VERSION;
     const strategy = resolveChunkerStrategy(chunkerVersion);
     if (strategy === undefined) {
       throw new AppError("invalid_argument", 400, "chunker_version_invalid");
     }
+    const staged = input.runId !== undefined;
     const version = await this.deps.repository.findVersionContext(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND();
     }
-    await (this.deps.gate ?? allowAllPluginGate).requireEnabled(
-      version.namespaceId,
-      strategy.manifest.key,
-    );
+    // A re-delivered staged build must not downgrade this run's published rows.
+    if (staged && version.publishedRunId === input.runId) {
+      throw new AppError("run_already_published", 409, "run_already_published");
+    }
     if (
       version.parseStatus !== "parsed" ||
       (version.versionStatus !== "active" && input.allowInactive !== true)
@@ -83,7 +87,9 @@ export class PassageService {
 
     const profile = await this.deps.gateway.primaryProfile(version.orgId, "embedding");
     if (profile !== undefined && profile.dimensions !== EMBED_DIMENSIONS) {
-      await this.fail(version.versionId, "embedding_dimension_unsupported");
+      if (!staged) {
+        await this.fail(version.versionId, "embedding_dimension_unsupported");
+      }
       throw UNSUPPORTED("embedding_dimension_unsupported");
     }
 
@@ -94,10 +100,12 @@ export class PassageService {
       if (ir.document_version_id !== version.versionId) {
         throw new AppError("ir_version_mismatch", 409, "ir_version_mismatch");
       }
-      await this.deps.documents.setIndexStatus({
-        versionId: version.versionId,
-        status: "indexing",
-      });
+      if (!staged) {
+        await this.deps.documents.setIndexStatus({
+          versionId: version.versionId,
+          status: "indexing",
+        });
+      }
 
       const passages = chunkPassages(ir, chunkerVersion);
       const useVectors =
@@ -112,12 +120,31 @@ export class PassageService {
           profileId,
           chunkStatus: useVectors ? "pending" : "lexical",
           chunkAcl,
+          runId: input.runId ?? null,
+          status: staged ? "staged" : "active",
         }),
       );
 
       const embedded = useVectors
-        ? await this.embedChunks(version, profileId as number, saved.chunks, chunkerVersion)
+        ? await this.embedChunks(
+            version,
+            profileId as number,
+            saved.chunks,
+            staged ? undefined : chunkerVersion,
+          )
         : { embeddedCount: 0, failedCount: 0 };
+
+      if (staged) {
+        // Staged products are invisible; evidence, index status and the switch
+        // all belong to the fenced publish transaction.
+        return {
+          passageCount: passages.length,
+          chunkCount: saved.chunks.length,
+          embeddedCount: embedded.embeddedCount,
+          failedCount: embedded.failedCount,
+          profileId,
+        };
+      }
 
       await this.deps.documents.setIndexStatus({
         versionId: version.versionId,
@@ -147,7 +174,7 @@ export class PassageService {
         profileId,
       };
     } catch (error) {
-      if (!indexed) {
+      if (!indexed && !staged) {
         await this.fail(version.versionId, messageOf(error));
       }
       throw error;
@@ -159,10 +186,47 @@ export class PassageService {
    * invalidates the previous one and emits `passage.created` for text versions.
    * Excel versions only switch the current version.
    */
-  async publishVersion(input: { versionId: number; actorId?: number }): Promise<void> {
+  async publishVersion(input: {
+    versionId: number;
+    actorId?: number;
+    pipeline?: { runId: number; stepNo: number; attemptNo: number };
+  }): Promise<void> {
     const version = await this.deps.repository.findVersionContext(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND();
+    }
+    const runId = input.pipeline?.runId;
+    if (runId !== undefined) {
+      // Fenced pipeline publish: fence validation, activation, evidence,
+      // index state, the switch and all effect events commit or roll back
+      // together inside the switch transaction.
+      const passageCount =
+        version.contentKind === "text"
+          ? await this.deps.repository.countRunPassages(version.versionId, runId)
+          : undefined;
+      await this.publishBuilt(
+        version,
+        input.actorId ?? 0,
+        null,
+        passageCount,
+        false,
+        runId,
+        async (trx) => {
+          await this.assertPublishFence(trx, version.versionId, runId);
+          if (version.contentKind === "text") {
+            await this.deps.repository.activateRunPassages(trx, {
+              versionId: version.versionId,
+              runId,
+            });
+            await this.writeRunEvidence(trx, version, runId);
+          }
+          await this.deps.documents.markPublishedInTransaction(trx, {
+            versionId: version.versionId,
+            runId,
+          });
+        },
+      );
+      return;
     }
     if (version.versionStatus !== "active") {
       return;
@@ -175,14 +239,70 @@ export class PassageService {
         versionId: version.versionId,
         status: "indexed",
       });
-      await this.publishBuilt(version, input.actorId ?? 0, null);
+      await this.publishBuilt(version, input.actorId ?? 0, null, undefined, false);
       return;
     }
     if (version.parseStatus !== "parsed") {
       return;
     }
     const passageCount = await this.deps.repository.countPassages(version.versionId);
-    await this.publishBuilt(version, input.actorId ?? 0, null, passageCount);
+    await this.publishBuilt(version, input.actorId ?? 0, null, passageCount, false);
+  }
+
+  /**
+   * Publish fence (design §6.3): the run must still be running, own this
+   * version and carry the latest generation. A version reset by a newer
+   * run/reparse also fails the fence — unlike the legacy silent no-op, the
+   * pipeline step must fail explicitly instead of completing unpublished.
+   */
+  private async assertPublishFence(trx: Trx, versionId: number, runId: number): Promise<void> {
+    const locked = await this.deps.repository.lockVersionForPublish(trx, versionId);
+    if (locked === undefined) {
+      throw NOT_FOUND();
+    }
+    const run = await this.deps.repository.findRunForPublish(trx, runId);
+    if (
+      run === undefined ||
+      run.documentVersionId !== versionId ||
+      run.status !== "running" ||
+      run.fenceToken !== locked.generation
+    ) {
+      throw SUPERSEDED();
+    }
+    if (locked.versionStatus !== "active" || locked.parseStatus !== "parsed") {
+      throw SUPERSEDED();
+    }
+  }
+
+  /** Replaces the version's passage evidence with this run's, inside the publish tx. */
+  private async writeRunEvidence(
+    trx: Trx,
+    version: PassageVersionContext,
+    runId: number,
+  ): Promise<void> {
+    await this.deps.evidence.invalidateVersionPassages(trx, {
+      namespaceId: version.namespaceId,
+      documentVersionId: version.versionId,
+    });
+    const rows = await this.deps.repository.findRunPassagesForEvidence(trx, {
+      versionId: version.versionId,
+      runId,
+    });
+    // Passages do not store bbox; retrieval resolves citation boxes from the IR.
+    await this.deps.evidence.writePassages(
+      rows.map((row) => ({
+        orgId: version.orgId,
+        namespaceId: version.namespaceId,
+        documentId: version.documentId,
+        documentVersionId: version.versionId,
+        passageId: row.passageId,
+        blockId: row.blockId,
+        page: row.page,
+        bbox: null,
+        content: row.content,
+      })),
+      trx,
+    );
   }
 
   /** Rebuilds a superseded version from its stored IR, then makes it current again. */
@@ -214,6 +334,8 @@ export class PassageService {
     embeddingProfileId: number | null,
     passageCount?: number,
     allowSuperseded = false,
+    runId?: number,
+    beforeSwitch?: (trx: Trx) => Promise<void>,
   ): Promise<void> {
     await this.deps.documents.switchCurrentVersion({
       orgId: version.orgId,
@@ -223,6 +345,7 @@ export class PassageService {
       versionId: version.versionId,
       embeddingProfileId,
       ...(allowSuperseded ? { allowSuperseded: true } : {}),
+      ...(beforeSwitch === undefined ? {} : { beforeSwitch }),
       audit: {
         action: "passage.publish",
         reason: "passage.publish",
@@ -237,22 +360,36 @@ export class PassageService {
       // either the new version becomes current and old rows/vectors are gone,
       // or the switch rolls back and the old version keeps serving.
       onSwitched: async (trx, { previousVersionId }) => {
+        // Fires for every successful switch, including first publish and republish.
+        await this.emitInTransaction(trx, version, "document.published", {
+          document_id: String(version.documentId),
+          version_id: String(version.versionId),
+          ...(runId === undefined ? {} : { run_id: String(runId) }),
+        });
         // Rebuilding the version that is already current must not invalidate
         // the rows that were just written; old chunker_version rows were
         // already invalidated inside saveVersion.
-        if (previousVersionId === null || previousVersionId === version.versionId) {
-          return;
+        if (previousVersionId !== null && previousVersionId !== version.versionId) {
+          await this.deps.repository.invalidateVersion(trx, previousVersionId);
+          await this.emitInTransaction(trx, version, "passage.invalidated", {
+            document_version_id: String(previousVersionId),
+          });
         }
-        await this.deps.repository.invalidateVersion(trx, previousVersionId);
-        await this.emitInTransaction(trx, version, "passage.invalidated", {
-          document_version_id: String(previousVersionId),
-        });
+        // Pipeline publish keeps passage.created in the same atomic commit.
+        if (runId !== undefined) {
+          await this.emitInTransaction(trx, version, "passage.created", {
+            document_version_id: String(version.versionId),
+            passage_count: passageCount ?? 0,
+          });
+        }
       },
     });
-    await this.emit(version, "passage.created", {
-      document_version_id: String(version.versionId),
-      passage_count: passageCount ?? 0,
-    });
+    if (runId === undefined) {
+      await this.emit(version, "passage.created", {
+        document_version_id: String(version.versionId),
+        passage_count: passageCount ?? 0,
+      });
+    }
   }
 
   /** Fills lexical/failed chunks for one profile; safe to run repeatedly. */
@@ -337,7 +474,7 @@ export class PassageService {
     version: PassageVersionContext,
     profileId: number,
     chunks: StoredChunk[],
-    chunkerVersion: string,
+    chunkerVersion?: string,
   ): Promise<{ embeddedCount: number; failedCount: number }> {
     const vectors: Array<{ chunkId: number; profileId: number; embedding: number[] }> = [];
     const embeddedIds: number[] = [];
@@ -366,11 +503,13 @@ export class PassageService {
     await withTransaction(this.deps.db, async (trx) => {
       await this.deps.repository.setChunkStatuses(trx, embeddedIds, "embedded");
       await this.deps.repository.setChunkStatuses(trx, failedIds, "failed");
-      await this.deps.repository.finalizeChunkerVersion(
-        trx,
-        version.versionId,
-        chunkerVersion,
-      );
+      if (chunkerVersion !== undefined) {
+        await this.deps.repository.finalizeChunkerVersion(
+          trx,
+          version.versionId,
+          chunkerVersion,
+        );
+      }
     });
     return { embeddedCount: embeddedIds.length, failedCount: failedIds.length };
   }
@@ -437,7 +576,7 @@ export class PassageService {
 
   private async emit(
     version: PassageVersionContext,
-    eventType: "passage.created" | "passage.invalidated",
+    eventType: "passage.created" | "passage.invalidated" | "document.published",
     payload: Record<string, unknown>,
   ): Promise<void> {
     await withTransaction(this.deps.db, (trx) =>
@@ -448,7 +587,7 @@ export class PassageService {
   private async emitInTransaction(
     trx: Trx,
     version: PassageVersionContext,
-    eventType: "passage.created" | "passage.invalidated",
+    eventType: "passage.created" | "passage.invalidated" | "document.published",
     payload: Record<string, unknown>,
   ): Promise<void> {
     await this.outbox.append(trx, {

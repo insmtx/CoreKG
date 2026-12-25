@@ -86,7 +86,6 @@ test('能力与插件中心分组展示插件，schema 表单保存配置，启�
       'source.database',
       'parser-router',
       'passage.index',
-      'processing.workflow',
       'document.tags',
       'document.excel',
       'document.qa',

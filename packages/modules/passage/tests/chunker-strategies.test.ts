@@ -12,9 +12,9 @@ import {
 import {
   chunkPassages,
   chunkerStrategies,
-  chunkerStrategyManifests,
   resolveChunkerStrategy,
 } from "../src/application/chunker-strategy.js";
+import * as passage from "../src/index.js";
 import {
   buildHeadingPassages,
   buildPassages,
@@ -46,26 +46,15 @@ function ir(blocks: BlockInput[]): DocumentIr {
 }
 
 describe("chunker strategies", () => {
-  it("registers one manifest per supported strategy version", () => {
+  it("keeps one strategy per supported version without exporting chunker manifests", () => {
     expect(chunkerStrategies.map((strategy) => strategy.id)).toEqual([...CHUNKER_VERSION_IDS]);
-    expect(chunkerStrategyManifests.map((manifest) => manifest.key)).toEqual([
-      "chunker.v1",
-      "chunker.v2",
-      "chunker.v3",
-      "chunker.heading-v1",
-      "chunker.window-v1",
-    ]);
-    for (const manifest of chunkerStrategyManifests) {
-      expect(manifest.kinds).toEqual(["transform"]);
-      expect(manifest.supports).toEqual(["text"]);
-      expect(manifest.configSchema.safeParse({}).success).toBe(true);
-      expect(manifest.configSchema.safeParse({ extra: true }).success).toBe(false);
+    expect("chunkerStrategyManifests" in passage).toBe(false);
+    for (const strategy of chunkerStrategies) {
+      expect(strategy.build).toBeTypeOf("function");
     }
     expect(resolveChunkerStrategy(CHUNKER_VERSION)?.id).toBe("v3");
     expect(resolveChunkerStrategy("v1")?.build).toBeDefined();
-    expect(
-      resolveChunkerStrategy(HEADING_CHUNKER_VERSION)?.manifest.key,
-    ).toBe("chunker.heading-v1");
+    expect(resolveChunkerStrategy(HEADING_CHUNKER_VERSION)?.id).toBe("heading-v1");
     expect(resolveChunkerStrategy(WINDOW_CHUNKER_VERSION)?.id).toBe("window-v1");
     expect(resolveChunkerStrategy("unknown")).toBeUndefined();
   });

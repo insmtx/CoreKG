@@ -16,6 +16,7 @@ const AUTHORITATIVE_EVENT_TYPES = [
   "document.version_created",
   "document.deleted",
   "document.purged",
+  "document.published",
   "passage.created",
   "passage.invalidated",
   "index.switched",

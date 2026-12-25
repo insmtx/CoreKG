@@ -22,6 +22,9 @@ function plugin(key: string, enabled: boolean): NamespacePluginResponse {
     config: {},
     config_schema: { type: "object", properties: {}, additionalProperties: false },
     resource_types: [],
+    stage: false,
+    inputs: [],
+    outputs: [],
   }
 }
 
@@ -179,7 +182,7 @@ describe('sidebarSections', () => {
     expect(workbench).toContain('sources')
     expect(workbench).toContain('docs')
     expect(workbench).toContain('search')
-    expect(workbench).not.toContain('workflows')
+    expect(workbench).toContain('workflows')
     expect(capabilities).toContain('tags')
     expect(sections[1]!.items.find((item) => item.id === 'tags')?.path).toBe(
       '/namespaces/ns1/tags',
@@ -223,12 +226,38 @@ describe('sidebarSections', () => {
       'sources',
       'docs',
       'search',
+      'workflows',
       'capabilities',
       'chunks',
       'tasks',
       'acl',
       'settings',
     ])
+  })
+
+  it('always shows workflows in the workbench regardless of plugin state', () => {
+    const cases: Array<{
+      plugins: readonly NamespacePluginResponse[] | undefined
+      pluginsFailed: boolean
+    }> = [
+      { plugins: undefined, pluginsFailed: false },
+      { plugins: undefined, pluginsFailed: true },
+      { plugins: [], pluginsFailed: false },
+      { plugins: [plugin('document.tags', true)], pluginsFailed: false },
+      { plugins: [plugin('processing.workflow', false)], pluginsFailed: false },
+    ]
+    for (const input of cases) {
+      const sections = sidebarSections({
+        namespaceId: 'ns1',
+        isAdmin: false,
+        plugins: input.plugins,
+        pluginsFailed: input.pluginsFailed,
+      })
+      const workbench = sections[0]!.items
+      const workflows = workbench.find((item) => item.id === 'workflows')
+      expect(workflows).toBeDefined()
+      expect(workflows?.path).toBe('/namespaces/ns1/workflows')
+    }
   })
 })
 
@@ -282,6 +311,29 @@ describe('resolveNamespaceSwitch', () => {
         targetPluginsFailed: true,
       }),
     ).toEqual({ to: '/namespaces/ns2/docs?folder=f1' })
+  })
+
+  it('keeps workflows when switching even if target plugins are missing or failed', () => {
+    expect(
+      resolveNamespaceSwitch({
+        pathname: '/namespaces/ns1/workflows',
+        search: '?tab=runs',
+        targetNamespaceId: 'ns2',
+        targetIsAdmin: false,
+        targetPlugins: [],
+        targetPluginsFailed: false,
+      }),
+    ).toEqual({ to: '/namespaces/ns2/workflows?tab=runs' })
+    expect(
+      resolveNamespaceSwitch({
+        pathname: '/namespaces/ns1/workflows',
+        search: '',
+        targetNamespaceId: 'ns2',
+        targetIsAdmin: false,
+        targetPlugins: undefined,
+        targetPluginsFailed: true,
+      }),
+    ).toEqual({ to: '/namespaces/ns2/workflows' })
   })
 })
 

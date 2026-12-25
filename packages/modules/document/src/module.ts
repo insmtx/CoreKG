@@ -16,7 +16,7 @@ import { QaPairService } from "./application/qa-pair-service.js";
 import { TagImportService } from "./application/tag-import-service.js";
 import { TagService } from "./application/tag-service.js";
 import { UploadService } from "./application/upload-service.js";
-import type { ParseEnqueuer, PipelineStarter, VersionRestorer } from "./application/ports.js";
+import type { PipelineStarter, VersionRestorer } from "./application/ports.js";
 import { PostgresDocumentRepository } from "./infrastructure/postgres-document.repository.js";
 import { PostgresExcelRepository } from "./infrastructure/postgres-excel.repository.js";
 import { PostgresQaPairRepository } from "./infrastructure/postgres-qa-pair.repository.js";
@@ -49,9 +49,7 @@ export interface DocumentModuleDeps {
   authenticator: DocumentAuthenticator | ((db: Db) => DocumentAuthenticator);
   spaces: SpaceDirectoryLike | ((db: Db) => SpaceDirectoryLike);
   authorizer: AuthorizerLike | ((db: Db) => AuthorizerLike);
-  parseQueue?: ParseEnqueuer | ((db: Db) => ParseEnqueuer);
-  /** When set, ingest starts a pipeline run instead of calling parseQueue. */
-  pipelineStarter?: PipelineStarter | ((db: Db) => PipelineStarter);
+  pipelineStarter: PipelineStarter | ((db: Db) => PipelineStarter);
   /** Passage read port; without it the `/v3/documents/:id/passages` route stays off. */
   passages?: PassageListPort | ((db: Db) => PassageListPort);
   /** Document ACL admin and member lookup; both must be injected for the ACL routes. */
@@ -92,13 +90,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         repository: new PostgresDocumentRepository(context.db),
         storage: deps.storage,
         outbox: new PostgresOutboxWriter(),
-        parseQueue:
-          deps.parseQueue === undefined
-            ? { enqueue: async () => {} }
-            : resolve(deps.parseQueue, context.db),
-        ...(deps.pipelineStarter === undefined
-          ? {}
-          : { pipelineStarter: resolve(deps.pipelineStarter, context.db) }),
+        pipelineStarter: resolve(deps.pipelineStarter, context.db),
         excel: new PostgresExcelRepository(context.db),
         gate,
         ...(deps.versionRestorer === undefined
