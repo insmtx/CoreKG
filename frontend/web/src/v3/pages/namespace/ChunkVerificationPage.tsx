@@ -309,6 +309,12 @@ export function ChunkVerificationPage(): ReactNode {
     )
   }
 
+  const refreshAction = (
+    <Button onClick={() => setReloadToken((value) => value + 1)}>
+      {t('v3.namespace.pages.chunks.refresh')}
+    </Button>
+  )
+
   let content: ReactNode
   if (docParam === '') {
     content = (
@@ -319,6 +325,7 @@ export function ChunkVerificationPage(): ReactNode {
             ? 'v3.namespace.pages.chunks.noDocuments'
             : 'v3.namespace.pages.chunks.selectPromptTitle',
         )}
+        action={documents.length === 0 ? refreshAction : undefined}
       />
     )
   } else if (detailLoading) {
@@ -342,7 +349,13 @@ export function ChunkVerificationPage(): ReactNode {
       />
     )
   } else if (detail !== null && detail.versions.length === 0) {
-    content = <PageState kind="empty" title={t('v3.namespace.pages.chunks.emptyTitle')} />
+    content = (
+      <PageState
+        kind="empty"
+        title={t('v3.namespace.pages.chunks.emptyTitle')}
+        action={refreshAction}
+      />
+    )
   } else if (passagesLoading) {
     content = <PageState kind="loading" />
   } else if (passagesFailure?.kind === 'forbidden') {
@@ -364,7 +377,13 @@ export function ChunkVerificationPage(): ReactNode {
       />
     )
   } else if (items.length === 0) {
-    content = <PageState kind="empty" title={t('v3.namespace.pages.chunks.emptyTitle')} />
+    content = (
+      <PageState
+        kind="empty"
+        title={t('v3.namespace.pages.chunks.emptyTitle')}
+        action={refreshAction}
+      />
+    )
   } else {
     content = (
       <Space direction="vertical" size={space.lg} style={{ width: '100%' }}>

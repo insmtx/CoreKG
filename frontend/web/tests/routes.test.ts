@@ -38,6 +38,9 @@ describe('router', () => {
       '/namespaces/:id/workflows',
       '/namespaces/:id/capabilities',
       '/namespaces/:id/settings',
+      '/namespaces/:id/tasks',
+      '/namespaces/:id/chunks',
+      '/namespaces/:id/acl',
       '/settings/model',
       '/settings/my-likes',
       '/settings/profile/my-info',
@@ -50,6 +53,7 @@ describe('router', () => {
       '/admin/jwt-settings',
       '/admin/integrations',
       '/admin/models',
+      '/admin/audit',
       '/bootstrap',
     ]) {
       expect(paths, `missing route ${expected}`).toContain(expected)
