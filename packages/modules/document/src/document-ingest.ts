@@ -45,6 +45,11 @@ export interface DocumentIngest {
     chunkCount: number;
     durationMs: number;
   }): Promise<void>;
+  /** Fenced pipeline publish: indexed + published_run_id inside the publish transaction. */
+  markPublishedInTransaction(
+    trx: import("./application/ports.js").Trx,
+    input: { versionId: number; runId: number },
+  ): Promise<void>;
   switchCurrentVersion(input: {
     orgId: number;
     namespaceId: number;
@@ -52,6 +57,7 @@ export interface DocumentIngest {
     documentId: number;
     versionId: number;
     embeddingProfileId: number | null;
+    beforeSwitch?: (trx: import("./application/ports.js").Trx) => Promise<void>;
     onSwitched?: (
       trx: import("./application/ports.js").Trx,
       result: { previousVersionId: number | null },
@@ -121,6 +127,9 @@ export function createDocumentIngest(deps: {
     },
     async recordIndexStats(input) {
       await service.recordIndexStats(input);
+    },
+    async markPublishedInTransaction(trx, input) {
+      await service.markPublishedInTransaction(trx, input);
     },
     async switchCurrentVersion(input) {
       return service.switchCurrentVersion(input);

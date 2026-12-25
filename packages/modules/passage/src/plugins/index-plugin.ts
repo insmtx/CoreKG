@@ -107,6 +107,7 @@ export function createIndexJobHandler(deps: IndexJobHandlerDeps): JobHandler {
         versionId,
         actorId: Number.isInteger(payload.actorId) ? (payload.actorId as number) : 0,
         publish: meta === undefined,
+        ...(meta === undefined ? {} : { runId: Number(meta.runId) }),
         ...(chunkerVersion === undefined || chunkerVersion === CHUNKER_VERSION
           ? {}
           : { chunkerVersion }),
@@ -165,7 +166,8 @@ function metaOf(payload: {
   }
   if (
     typeof payload.runId !== "string" ||
-    payload.runId === "" ||
+    !Number.isInteger(Number(payload.runId)) ||
+    Number(payload.runId) <= 0 ||
     typeof payload.stepId !== "string" ||
     payload.stepId === "" ||
     !Number.isInteger(payload.stepNo) ||

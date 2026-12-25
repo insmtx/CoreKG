@@ -6,7 +6,7 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentIrSchema, type DocumentIr } from "@corekg/contracts";
 import { DocumentService, PostgresDocumentRepository } from "@corekg/document";
-import { EvidenceService, PostgresEvidenceRepository, createPassageEvidenceLookup } from "@corekg/evidence";
+import { createPassageEvidenceLookup, createPassageEvidenceWriter } from "@corekg/evidence";
 import {
   PostgresOutboxWriter,
   createDb,
@@ -20,8 +20,6 @@ import {
   PassageService,
   PostgresPassageRepository,
   PostgresPassageSearch,
-  type EvidenceWriter,
-  type PassageEvidence,
 } from "@corekg/passage";
 import { RetrievalService } from "../src/application/retrieval-service.js";
 import type { RetrievalServiceDeps } from "../src/application/ports.js";
@@ -40,7 +38,6 @@ describe.skipIf(!url)("retrieval integration", () => {
   let profileId: number;
   let storage: LocalObjectStorage;
   let storageDir: string;
-  let evidence: EvidenceService;
 
   const gateway = {
     primaryProfile: async () => ({ id: profileId, dimensions: 1024, scene: "embedding" }),
@@ -51,26 +48,6 @@ describe.skipIf(!url)("retrieval integration", () => {
       failedIndices: [],
     }),
   } as unknown as ModelGatewayService;
-
-  const evidenceWriter: EvidenceWriter = {
-    writePassages: (items: PassageEvidence[]) =>
-      evidence
-        .createBatch(
-          items.map((item) => ({
-            orgId: item.orgId,
-            namespaceId: item.namespaceId,
-            documentId: item.documentId,
-            documentVersionId: item.documentVersionId,
-            passageId: item.passageId,
-            blockId: item.blockId,
-            page: item.page,
-            bbox: item.bbox,
-            evidenceType: "document_passage" as const,
-            content: item.content,
-          })),
-        )
-        .then(() => undefined),
-  };
 
   const documents = (): DocumentService =>
     new DocumentService({
@@ -89,7 +66,7 @@ describe.skipIf(!url)("retrieval integration", () => {
       outbox: new PostgresOutboxWriter(),
       documents: documents(),
       gateway,
-      evidence: evidenceWriter,
+      evidence: createPassageEvidenceWriter(db),
     });
 
   beforeAll(async () => {
@@ -102,7 +79,6 @@ describe.skipIf(!url)("retrieval integration", () => {
     await runMigrations(db, join(repoRoot, "database/migrations"));
     storageDir = await mkdtemp(join(tmpdir(), "retrieval-"));
     storage = new LocalObjectStorage(storageDir);
-    evidence = new EvidenceService(new PostgresEvidenceRepository(db));
 
     const org = await sql<{ id: string }>`
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id

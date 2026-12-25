@@ -518,6 +518,14 @@ export class DocumentService {
     );
   }
 
+  /** Fenced pipeline publish: indexed + published_run_id inside the publish transaction. */
+  async markPublishedInTransaction(
+    trx: Trx,
+    input: { versionId: number; runId: number },
+  ): Promise<void> {
+    await this.deps.repository.markPublished(trx, input);
+  }
+
   async switchCurrent(
     orgId: number,
     namespaceId: number,
@@ -575,6 +583,12 @@ export class DocumentService {
       reason?: string;
       after?: Record<string, unknown>;
     };
+    /**
+     * Runs inside the switch transaction before the switchable check; the
+     * fenced passage publish validates run/generation and marks the version
+     * indexed here. A thrown error rolls back the whole switch.
+     */
+    beforeSwitch?: (trx: Trx) => Promise<void>;
     /** Runs inside the switch transaction; a thrown error rolls back the switch. */
     onSwitched?: (
       trx: Trx,
@@ -589,20 +603,25 @@ export class DocumentService {
     ) {
       throw NOT_FOUND();
     }
-    const version = await this.deps.repository.findVersionById(input.versionId);
-    if (version === undefined || version.documentId !== document.id) {
-      throw NOT_FOUND();
-    }
-    const switchable =
-      canSwitchCurrent(version) ||
-      (input.allowSuperseded === true &&
-        version.status === "superseded" &&
-        version.parseStatus === "parsed" &&
-        version.indexStatus === "indexed");
-    if (!switchable) {
-      throw CONFLICT("version_not_indexed");
-    }
     return withTransaction(this.deps.db, async (trx) => {
+      if (input.beforeSwitch !== undefined) {
+        await input.beforeSwitch(trx);
+      }
+      // Re-read on the transaction: beforeSwitch may have marked the version
+      // indexed, and the switchable decision must see the live row.
+      const version = await this.deps.repository.findVersionById(input.versionId, trx);
+      if (version === undefined || version.documentId !== document.id) {
+        throw NOT_FOUND();
+      }
+      const switchable =
+        canSwitchCurrent(version) ||
+        (input.allowSuperseded === true &&
+          version.status === "superseded" &&
+          version.parseStatus === "parsed" &&
+          version.indexStatus === "indexed");
+      if (!switchable) {
+        throw CONFLICT("version_not_indexed");
+      }
       const previous = await this.deps.repository.setCurrentVersion(
         trx,
         document.id,

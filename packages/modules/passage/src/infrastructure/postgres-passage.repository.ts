@@ -5,7 +5,10 @@ import type {
   ChunkAcl,
   PassageRepository,
   PassageVersionContext,
+  PublishRunFence,
+  PublishVersionLock,
   ReembedCandidate,
+  RunPassageEvidenceInput,
   StoredChunk,
   Trx,
 } from "../application/ports.js";
@@ -85,10 +88,14 @@ export class PostgresPassageRepository implements PassageRepository {
       profileId: number | null;
       chunkStatus: "pending" | "lexical";
       chunkAcl?: ChunkAcl;
+      runId?: number | null;
+      status?: "active" | "staged";
     },
   ): Promise<{ passageIds: number[]; chunks: StoredChunk[] }> {
     const version = input.version;
     const chunkerVersion = input.chunkerVersion;
+    const runId = input.runId ?? null;
+    const status = input.status ?? "active";
     const chunkAcl = input.chunkAcl ?? {
       visibility: "space" as const,
       aclRead: [],
@@ -96,17 +103,24 @@ export class PostgresPassageRepository implements PassageRepository {
       aclOrg: false,
       aclTruncated: false,
     };
-    // Dropping the old chunks first also drops their vectors through the FK.
-    await sql`delete from chunks where document_version_id = ${version.versionId}`.execute(trx);
+    // Cleanup is scoped to this run (NULL = direct builds): other runs' staged
+    // products must survive. Dropping old chunks also drops their vectors via FK.
+    await sql`
+      delete from chunks
+      where document_version_id = ${version.versionId}
+        and run_id is not distinct from ${runId}
+    `.execute(trx);
     await sql`
       update passages set status = 'invalid', updated_at = now()
       where document_version_id = ${version.versionId}
+        and run_id is not distinct from ${runId}
         and chunker_version <> ${chunkerVersion}
-        and status = 'active'
+        and status <> 'invalid'
     `.execute(trx);
     await sql`
       delete from passages
       where document_version_id = ${version.versionId}
+        and run_id is not distinct from ${runId}
         and chunker_version = ${chunkerVersion}
         and section_no > ${input.passages.length}
     `.execute(trx);
@@ -118,14 +132,14 @@ export class PostgresPassageRepository implements PassageRepository {
         insert into passages (
           public_id, org_id, namespace_id, document_id, document_version_id,
           section_no, heading_path, content, content_type, token_count, page_start,
-          page_end, block_refs, chunker_version, status
+          page_end, block_refs, chunker_version, status, run_id
         ) values (
           ${createId()}, ${version.orgId}, ${version.namespaceId},
           ${version.documentId},
           ${version.versionId}, ${passage.sectionNo}, ${passage.headingPath},
           ${passage.content}, ${passage.contentType}, ${passage.tokenCount},
           ${passage.pageStart}, ${passage.pageEnd}, ${passage.blockRefs},
-          ${passage.chunkerVersion}, 'active'
+          ${passage.chunkerVersion}, ${status}, ${runId}
         )
         on conflict (document_version_id, run_id, chunker_version, section_no) do update set
           heading_path = excluded.heading_path,
@@ -135,7 +149,7 @@ export class PostgresPassageRepository implements PassageRepository {
           page_start = excluded.page_start,
           page_end = excluded.page_end,
           block_refs = excluded.block_refs,
-          status = 'active',
+          status = excluded.status,
           updated_at = now()
         returning id
       `.execute(trx);
@@ -147,14 +161,15 @@ export class PostgresPassageRepository implements PassageRepository {
           insert into chunks (
             public_id, org_id, namespace_id, document_id, document_version_id,
             passage_id, profile_id, chunker_version, sequence, content, token_count, status,
-            visibility, acl_read, acl_dept_read, acl_org, acl_truncated
+            visibility, acl_read, acl_dept_read, acl_org, acl_truncated, run_id
           ) values (
             ${createId()}, ${version.orgId}, ${version.namespaceId},
             ${version.documentId},
             ${version.versionId}, ${passageId}, ${input.profileId}, ${passage.chunkerVersion},
             ${chunk.sequence}, ${chunk.content}, ${chunk.tokenCount}, ${input.chunkStatus},
             ${chunkAcl.visibility}, ${chunkAcl.aclRead}::bigint[],
-            ${chunkAcl.aclDeptRead}::bigint[], ${chunkAcl.aclOrg}, ${chunkAcl.aclTruncated}
+            ${chunkAcl.aclDeptRead}::bigint[], ${chunkAcl.aclOrg}, ${chunkAcl.aclTruncated},
+            ${runId}
           )
           returning id
         `.execute(trx);
@@ -201,10 +216,14 @@ export class PostgresPassageRepository implements PassageRepository {
     profileId: number;
     limit: number;
   }): Promise<ReembedCandidate[]> {
+    // Only published content is worth embedding: staged/invalid passages are
+    // invisible and may belong to superseded runs.
     const result = await sql<{ id: string; content: string }>`
-      select id, content from chunks
-      where org_id = ${input.orgId} and status in ('lexical', 'failed')
-      order by id
+      select c.id, c.content from chunks c
+      join passages p on p.id = c.passage_id
+      where c.org_id = ${input.orgId} and c.status in ('lexical', 'failed')
+        and p.status = 'active'
+      order by c.id
       limit ${input.limit}
     `.execute(this.db);
     return result.rows.map((row) => ({ chunkId: Number(row.id), content: row.content }));
@@ -262,6 +281,134 @@ export class PostgresPassageRepository implements PassageRepository {
       where document_version_id = ${versionId} and status = 'active'
     `.execute(this.db);
     return Number(result.rows[0]?.count ?? 0);
+  }
+
+  async countRunPassages(versionId: number, runId: number | null): Promise<number> {
+    const result = await sql<{ count: string }>`
+      select count(*) as count from passages
+      where document_version_id = ${versionId}
+        and run_id is not distinct from ${runId}
+        and status in ('active', 'staged')
+    `.execute(this.db);
+    return Number(result.rows[0]?.count ?? 0);
+  }
+
+  async activateRunPassages(
+    trx: Trx,
+    input: { versionId: number; runId: number },
+  ): Promise<void> {
+    const { versionId, runId } = input;
+    await sql`
+      update passages set status = 'active', updated_at = now()
+      where document_version_id = ${versionId} and run_id = ${runId} and status = 'staged'
+    `.execute(trx);
+    // Other runs and direct NULL-run rows must never serve after this publish.
+    await sql`
+      update passages set status = 'invalid', updated_at = now()
+      where document_version_id = ${versionId}
+        and run_id is distinct from ${runId}
+        and status <> 'invalid'
+    `.execute(trx);
+    await sql`
+      update chunks set status = 'invalid', updated_at = now()
+      where document_version_id = ${versionId}
+        and run_id is distinct from ${runId}
+        and status <> 'invalid'
+    `.execute(trx);
+    if (await this.vectorsAvailable()) {
+      await sql`
+        delete from chunk_vectors
+        where chunk_id in (
+          select id from chunks
+          where document_version_id = ${versionId} and run_id is distinct from ${runId}
+        )
+      `.execute(trx);
+    }
+  }
+
+  async lockVersionForPublish(
+    trx: Trx,
+    versionId: number,
+  ): Promise<PublishVersionLock | undefined> {
+    const result = await sql<{
+      pipeline_generation: string;
+      published_run_id: string | null;
+      content_kind: PublishVersionLock["contentKind"];
+      parse_status: string;
+      version_status: string;
+      document_id: string;
+      org_id: string;
+      namespace_id: string;
+      version_no: number;
+      ir_uri: string;
+    }>`
+      select pipeline_generation, published_run_id, content_kind, parse_status,
+             status as version_status, document_id, org_id, namespace_id, version_no, ir_uri
+      from document_versions
+      where id = ${versionId}
+      for update
+    `.execute(trx);
+    const row = result.rows[0];
+    if (row === undefined) {
+      return undefined;
+    }
+    return {
+      generation: Number(row.pipeline_generation),
+      publishedRunId: row.published_run_id === null ? null : Number(row.published_run_id),
+      contentKind: row.content_kind,
+      parseStatus: row.parse_status,
+      versionStatus: row.version_status,
+      documentId: Number(row.document_id),
+      orgId: Number(row.org_id),
+      namespaceId: Number(row.namespace_id),
+      versionNo: row.version_no,
+      irUri: row.ir_uri,
+    };
+  }
+
+  async findRunForPublish(trx: Trx, runId: number): Promise<PublishRunFence | undefined> {
+    const result = await sql<{
+      status: string;
+      fence_token: string;
+      document_version_id: string;
+    }>`
+      select status, fence_token, document_version_id
+      from pipeline_runs
+      where id = ${runId}
+    `.execute(trx);
+    const row = result.rows[0];
+    if (row === undefined) {
+      return undefined;
+    }
+    return {
+      status: row.status,
+      fenceToken: Number(row.fence_token),
+      documentVersionId: Number(row.document_version_id),
+    };
+  }
+
+  async findRunPassagesForEvidence(
+    trx: Trx,
+    input: { versionId: number; runId: number },
+  ): Promise<RunPassageEvidenceInput[]> {
+    const result = await sql<{
+      id: string;
+      content: string;
+      block_refs: string[];
+      page_start: number | null;
+    }>`
+      select id, content, block_refs, page_start from passages
+      where document_version_id = ${input.versionId}
+        and run_id = ${input.runId}
+        and status = 'active'
+      order by section_no
+    `.execute(trx);
+    return result.rows.map((row) => ({
+      passageId: Number(row.id),
+      content: row.content,
+      blockId: row.block_refs[0] ?? "",
+      page: row.page_start,
+    }));
   }
 }
 

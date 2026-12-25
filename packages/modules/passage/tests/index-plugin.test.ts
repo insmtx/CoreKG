@@ -205,7 +205,7 @@ describe("passage.index plugin", () => {
       },
     });
     await handler(jobOf({}));
-    expect(calls).toEqual([{ versionId: 42, actorId: 0, publish: false }]);
+    expect(calls).toEqual([{ versionId: 42, actorId: 0, publish: false, runId: 7 }]);
     expect(events.map((event) => event.event_type)).toEqual(["pipeline.step.completed"]);
     expect(events[0]!.aggregate_id).toBe("12");
     expect(events[0]!.payload).toEqual({
@@ -316,8 +316,31 @@ describe("passage.index plugin", () => {
       }),
     );
     expect(calls).toEqual([
-      { versionId: 42, actorId: 0, publish: false, chunkerVersion: "window-v1" },
+      { versionId: 42, actorId: 0, publish: false, chunkerVersion: "window-v1", runId: 7 },
     ]);
+  });
+
+  it("rejects a non-numeric run id in pipeline metadata", async () => {
+    const handler = createIndexJobHandler({
+      db: fakeDb,
+      outbox: { append: async () => {} },
+      service: {
+        buildVersion: async () => ({
+          passageCount: 0,
+          chunkCount: 0,
+          embeddedCount: 0,
+          failedCount: 0,
+          profileId: null,
+        }),
+      },
+    });
+    await expect(
+      handler(
+        jobOf({
+          payload: { versionId: 42, runId: "abc", stepId: "12", stepNo: 2, attemptNo: 1 },
+        }),
+      ),
+    ).rejects.toThrow("invalid_pipeline_meta");
   });
 
   it("emits step.failed only on the final attempt", async () => {

@@ -80,12 +80,14 @@ export interface DocumentRepository {
     contentHash: string,
   ): Promise<DocumentVersion | undefined>;
   findVersionByNo(documentId: number, versionNo: number): Promise<DocumentVersion | undefined>;
-  findVersionById(id: number): Promise<DocumentVersion | undefined>;
+  findVersionById(id: number, trx?: Trx): Promise<DocumentVersion | undefined>;
   setIndexStatus(
     versionId: number,
     status: DocumentVersion["indexStatus"],
     error: string,
   ): Promise<void>;
+  /** Fenced pipeline publish: indexed + published_run_id inside the publish transaction. */
+  markPublished(trx: Trx, input: { versionId: number; runId: number }): Promise<void>;
   setIndexStats(
     versionId: number,
     stats: { chunkCount: number; durationMs: number },

@@ -39,6 +39,14 @@ export interface DocumentIndexPort {
     chunkCount: number;
     durationMs: number;
   }): Promise<void>;
+  /**
+   * Fenced pipeline publish: marks the version indexed and points
+   * published_run_id at the run, inside the publish transaction.
+   */
+  markPublishedInTransaction(
+    trx: Trx,
+    input: { versionId: number; runId: number },
+  ): Promise<void>;
   switchCurrentVersion(input: {
     orgId: number;
     namespaceId: number;
@@ -52,6 +60,11 @@ export interface DocumentIndexPort {
       reason?: string;
       after?: Record<string, unknown>;
     };
+    /**
+     * Runs inside the switch transaction before the switchable check; the
+     * fenced publish validates run/generation and activates passages here.
+     */
+    beforeSwitch?: (trx: Trx) => Promise<void>;
     /** Runs inside the switch transaction, e.g. invalidating the previous version. */
     onSwitched?: (
       trx: Trx,
@@ -74,7 +87,15 @@ export interface PassageEvidence {
 
 /** Implemented by the evidence module. Locator-idempotent. */
 export interface EvidenceWriter {
-  writePassages(items: PassageEvidence[]): Promise<void>;
+  writePassages(items: PassageEvidence[], trx?: Trx): Promise<void>;
+  /**
+   * Invalidates the version's previous document_passage evidence so a
+   * republish leaves only the new run's evidence active.
+   */
+  invalidateVersionPassages(
+    trx: Trx,
+    input: { namespaceId: number; documentVersionId: number },
+  ): Promise<number>;
 }
 
 export interface StoredChunk {
@@ -113,13 +134,44 @@ export interface ReembedCandidate {
   content: string;
 }
 
+/** Locked document_versions row read inside the publish transaction. */
+export interface PublishVersionLock {
+  generation: number;
+  publishedRunId: number | null;
+  contentKind: "text" | "excel";
+  parseStatus: string;
+  versionStatus: string;
+  documentId: number;
+  orgId: number;
+  namespaceId: number;
+  versionNo: number;
+  irUri: string;
+}
+
+/** Fence fields of a pipeline run read inside the publish transaction. */
+export interface PublishRunFence {
+  status: string;
+  fenceToken: number;
+  documentVersionId: number;
+}
+
+/** Activated passage fields needed to write evidence at publish time. */
+export interface RunPassageEvidenceInput {
+  passageId: number;
+  content: string;
+  blockId: string;
+  page: number | null;
+}
+
 export interface PassageRepository {
   findVersionContext(versionId: number): Promise<PassageVersionContext | undefined>;
   /** True when pgvector and the chunk_vectors table are both present. */
   vectorsAvailable(): Promise<boolean>;
   /**
-   * Replaces the version's chunks and upserts its passages in one transaction.
+   * Replaces this run's chunks and upserts its passages in one transaction.
    * Passage ids survive a rerun because the upsert keys on the section.
+   * Cleanup is scoped to `runId` (NULL = direct builds) so other runs'
+   * staged products survive; `status` defaults to active for direct builds.
    */
   saveVersion(
     trx: Trx,
@@ -130,6 +182,8 @@ export interface PassageRepository {
       profileId: number | null;
       chunkStatus: "pending" | "lexical";
       chunkAcl?: ChunkAcl;
+      runId?: number | null;
+      status?: "active" | "staged";
     },
   ): Promise<{ passageIds: number[]; chunks: StoredChunk[] }>;
   setChunkStatuses(trx: Trx, chunkIds: number[], status: "embedded" | "failed"): Promise<void>;
@@ -151,6 +205,23 @@ export interface PassageRepository {
   /** All non-invalid versions for a document, used when the document is deleted. */
   versionIdsForDocument(documentId: number): Promise<number[]>;
   countPassages(versionId: number): Promise<number>;
+  /**
+   * Publishable passages of one run: staged before publish, active after.
+   * NULL runId counts direct (non-pipeline) builds.
+   */
+  countRunPassages(versionId: number, runId: number | null): Promise<number>;
+  /**
+   * Activates this run's staged passages and invalidates every other run's
+   * (and direct NULL-run) passages/chunks/vectors of the same version.
+   */
+  activateRunPassages(trx: Trx, input: { versionId: number; runId: number }): Promise<void>;
+  /** SELECT ... FOR UPDATE on document_versions for the publish fence check. */
+  lockVersionForPublish(trx: Trx, versionId: number): Promise<PublishVersionLock | undefined>;
+  findRunForPublish(trx: Trx, runId: number): Promise<PublishRunFence | undefined>;
+  findRunPassagesForEvidence(
+    trx: Trx,
+    input: { versionId: number; runId: number },
+  ): Promise<RunPassageEvidenceInput[]>;
 }
 
 export interface PassageServiceDeps {
