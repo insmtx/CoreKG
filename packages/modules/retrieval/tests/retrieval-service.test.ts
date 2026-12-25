@@ -868,5 +868,44 @@ describe("RetrievalService", () => {
       },
     }).query({ ...input, query: "第一部分 A 讲了什么" });
     expect(shortHeading.items.map((item) => item.passageId).sort()).toEqual([4, 5]);
+
+    const phraseScoped = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(6, 6, { headingPath: ["第一部分 总则"], content: "总则内容" }),
+          hit(7, 7, { headingPath: ["第一部分 其他"], content: "其他内容" }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分 总则 讲了什么 文档 知识库" });
+    expect(phraseScoped.items.map((item) => item.passageId)).toEqual([6]);
+  });
+
+  it("keeps QA hits when scoping passage candidates to a named part", async () => {
+    const result = await service({
+      qa: {
+        search: async () => [
+          {
+            publicId: "QA1",
+            namespaceId: 1,
+            question: "第一部分 总则 是什么",
+            answer: "标准问答对答案",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            score: 0.9,
+          },
+        ],
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(1, 1, { headingPath: ["第一部分 总则"], content: "总则内容" }),
+          hit(2, 2, { headingPath: ["第二部分 技术要求"], content: "技术要求内容" }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分 总则 讲了什么 文档 知识库" });
+
+    expect(result.items.map((item) => item.passagePublicId).sort()).toEqual(["P1", "QA1"]);
   });
 });

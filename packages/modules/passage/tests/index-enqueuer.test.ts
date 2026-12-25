@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ConsumerRegistry, createDb, destroyDb, runMigrations, type Db } from "@corekg/framework";
 import { createPassageIndexEnqueuer } from "../src/application/index-enqueuer.js";
 import { registerPassageConsumers } from "../src/application/consumers.js";
+import { CHUNKER_VERSION } from "../src/domain/passage.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `passage_enqueue_${randomBytes(4).toString("hex")}`;
@@ -39,7 +40,7 @@ describe.skipIf(!url)("passage index enqueuer", () => {
 
     const rows = await sql<{ queue: string; job_type: string; payload: unknown; count: string }>`
       select queue, job_type, payload, count(*) over () as count
-      from jobs where idempotency_key = 'index:42:v2'
+      from jobs where idempotency_key = ${`index:42:${CHUNKER_VERSION}`}
     `.execute(db);
     expect(rows.rows).toHaveLength(1);
     expect(rows.rows[0]!.queue).toBe("index");

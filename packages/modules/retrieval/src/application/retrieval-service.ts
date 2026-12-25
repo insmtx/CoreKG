@@ -625,17 +625,12 @@ function partNumbersOf(text: string): number[] {
   return [...numbers];
 }
 
-function headingMatchesScopePhrase(heading: string, phrase: string): boolean {
+function headingMatchesScopeQuery(heading: string, normalizedQuery: string): boolean {
   const normalizedHeading = normalizeTitleText(heading.trim());
   const match = PART_QUERY.exec(heading);
   const beyondPart =
     match === null ? normalizedHeading : normalizeTitleText(heading.slice(match.index + match[0].length));
-  if (beyondPart.length < 2 || phrase.length < 2) return false;
-  return (
-    beyondPart.includes(phrase) ||
-    (beyondPart.length >= 3 && phrase.includes(beyondPart)) ||
-    normalizedHeading.includes(phrase)
-  );
+  return beyondPart.length >= 2 && normalizedQuery.includes(beyondPart);
 }
 
 function itemMatchesPart(item: RankedItem, part: number): boolean {
@@ -655,10 +650,12 @@ function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
   const parts = partNumbersOf(query);
   if (parts.length === 0) return items;
 
+  // QA answers carry no heading hierarchy; keep them instead of scoping them out.
+  const passages = items.filter((item) => item.passageId > 0);
   const normalizedQuery = normalizeTitleText(query);
   const titleCandidates = [
     ...new Set(
-      items
+      passages
         .map((item) => (item.documentTitle === undefined ? "" : normalizeTitleText(item.documentTitle)))
         .filter((title) => title.length >= 4 && normalizedQuery.includes(title)),
     ),
@@ -672,25 +669,26 @@ function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
       : new Set(titleCandidates.filter((title) => title.length === longest.length));
   const titleScoped =
     titleFilter === undefined
-      ? items
-      : items.filter((item) => {
+      ? passages
+      : passages.filter((item) => {
           const title = item.documentTitle === undefined ? "" : normalizeTitleText(item.documentTitle);
           return titleFilter.has(title);
         });
-  const scoped = titleScoped.length > 0 ? titleScoped : items;
+  const scoped = titleScoped.length > 0 ? titleScoped : passages;
   const partItems = scoped.filter((item) => parts.some((part) => itemMatchesPart(item, part)));
-  if (partItems.length === 0) return scoped;
-  if (parts.length > 1) return partItems;
-
-  const partMatch = PART_QUERY.exec(query);
-  const phraseRaw =
-    partMatch === null ? "" : query.slice((partMatch.index ?? 0) + partMatch[0].length);
-  const phrase = normalizeTitleText(phraseRaw);
-  if (phrase.length < 2) return partItems;
-  const phraseItems = partItems.filter((item) =>
-    item.headingPath.some((heading) => headingMatchesScopePhrase(heading, phrase)),
+  const keep = new Set(
+    partItems.length === 0
+      ? scoped
+      : parts.length > 1
+        ? partItems
+        : (() => {
+            const phraseItems = partItems.filter((item) =>
+              item.headingPath.some((heading) => headingMatchesScopeQuery(heading, normalizedQuery)),
+            );
+            return phraseItems.length > 0 ? phraseItems : partItems;
+          })(),
   );
-  return phraseItems.length > 0 ? phraseItems : partItems;
+  return items.filter((item) => item.passageId === 0 || keep.has(item));
 }
 
 function itemOf(

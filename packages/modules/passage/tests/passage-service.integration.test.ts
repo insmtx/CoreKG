@@ -226,8 +226,8 @@ describe.skipIf(!url)("passage service", () => {
 
     const first = await passages().buildVersion({ versionId });
     expect(first.profileId).toBeNull();
-    expect(first.passageCount).toBeGreaterThan(0);
-    expect(first.chunkCount).toBe(first.passageCount * 2);
+    expect(first.passageCount).toBe(2);
+    expect(first.chunkCount).toBe(first.passageCount);
 
     const lexical = await sql<{ status: string; profile_id: string | null }>`
       select status, profile_id from chunks where document_version_id = ${versionId} order by id

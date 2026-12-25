@@ -134,7 +134,18 @@ describe("chat streaming service", () => {
     await task;
 
     expect(events).toEqual([]);
-    expect(repository.messages[1]).toMatchObject({ status: "aborted" });
+    expect(repository.messages[1]).toMatchObject({
+      status: "aborted",
+      references: [
+        {
+          refPublicId: "P1",
+          passagePublicId: "P1",
+          documentPublicId: "D1",
+          documentVersionPublicId: "V1",
+          type: "document_passage",
+        },
+      ],
+    });
   });
 
   it("yields one error event after the first delta and no done", async () => {

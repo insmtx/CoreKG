@@ -559,12 +559,20 @@ describe('SearchPage', () => {
 
   it('keeps the partial answer in the conversation when generation is stopped', async () => {
     const encoder = new TextEncoder()
+    let messageFetches = 0
     stubFetch((url, init) => {
       if (url.startsWith('/v3/chat/sessions?') && init.method === 'GET') {
         return json(200, { items: [], next_cursor: null })
       }
       if (url === '/v3/chat/sessions' && init.method === 'POST') {
         return json(200, session('s_new', '停止测试'))
+      }
+      if (url === '/v3/chat/sessions/s_new/messages' && init.method === 'GET') {
+        messageFetches += 1
+        return json(200, {
+          items: [chatMessage('old1', 'assistant', '旧消息')],
+          next_cursor: null,
+        })
       }
       if (url === '/v3/chat/sessions/s_new/messages' && init.method === 'POST') {
         const body = new ReadableStream<Uint8Array>({
@@ -603,6 +611,8 @@ describe('SearchPage', () => {
     await click(buttonByText(container, '停止')!)
     expect(container.textContent).toContain('半截回答')
     expect(container.textContent).not.toContain('提问失败')
+    expect(container.textContent).not.toContain('旧消息')
+    expect(messageFetches).toBe(0)
     expect(container.querySelector('[data-role="assistant"]')?.textContent).toContain('半截回答')
   }, 15000)
 

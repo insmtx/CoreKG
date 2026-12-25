@@ -541,12 +541,6 @@ export function SearchPage(): ReactNode {
             created_at: now,
           },
         ])
-        if (activeSessionId !== null) {
-          // Reconcile with the server-saved aborted message when available.
-          void listChatMessages(activeSessionId, 50)
-            .then((body) => setMessages(body.items))
-            .catch(() => undefined)
-        }
         return
       }
       if (caught instanceof HttpError && caught.status === 404) {
