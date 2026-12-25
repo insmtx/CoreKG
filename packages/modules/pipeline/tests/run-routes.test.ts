@@ -16,6 +16,10 @@ const run = {
   status: "succeeded" as const,
   currentStep: 1,
   error: "",
+  origin: "initial" as const,
+  idempotencyKey: "initial",
+  fenceToken: 1,
+  planSnapshot: {},
   startedAt: new Date("2026-01-01T00:00:00.000Z"),
   finishedAt: new Date("2026-01-01T00:00:01.000Z"),
 };
@@ -26,6 +30,22 @@ const runRow = {
   profileName: "默认流程",
   documentPublicId: "doc1",
   documentTitle: "a.txt",
+};
+
+const documentVersionArtifact = {
+  key: "document_version",
+  type: "corekg.document.version",
+  schema_version: "1.0",
+  cardinality: "one",
+  value: { document_version_id: "4", document_id: "3", content_kind: "text", actor_id: 0 },
+};
+
+const irArtifact = {
+  key: "ir",
+  type: "corekg.document.ir",
+  schema_version: "1.0",
+  cardinality: "one",
+  value: { ir_uri: "file:///ir.json" },
 };
 
 const steps = [
@@ -42,9 +62,12 @@ const steps = [
     config: { chain: ["plaintext"] },
     configHash: "abc",
     status: "succeeded" as const,
-    input: { document_version_id: "4" },
-    output: { ir_uri: "file:///ir.json" },
+    input: { document_version: documentVersionArtifact },
+    output: { ir: irArtifact },
     error: "",
+    startedAt: new Date("2026-01-01T00:00:00.000Z"),
+    finishedAt: new Date("2026-01-01T00:00:02.500Z"),
+    attemptCount: 1,
   },
 ];
 
@@ -119,6 +142,10 @@ describe("pipeline run routes", () => {
           plugin: "parser-router",
           config_hash: "abc",
           status: "succeeded",
+          duration_ms: 2500,
+          attempt_count: 1,
+          attempts: [],
+          artifacts: { input: [documentVersionArtifact], output: [irArtifact] },
         },
       ],
     });

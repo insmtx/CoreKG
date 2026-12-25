@@ -19,6 +19,10 @@ export interface PipelineStep {
   input?: unknown;
   output?: unknown;
   error?: string;
+  startedAt?: Date | null;
+  finishedAt?: Date | null;
+  attemptCount?: number;
+  leaseExpiresAt?: Date | null;
 }
 
 export interface PipelineRun {
@@ -33,6 +37,10 @@ export interface PipelineRun {
   status: RunStatus;
   currentStep: number;
   error: string;
+  origin: "initial" | "reparse";
+  idempotencyKey: string;
+  fenceToken: number;
+  planSnapshot: unknown;
   startedAt?: Date;
   finishedAt?: Date | null;
 }

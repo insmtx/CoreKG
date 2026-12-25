@@ -1,5 +1,5 @@
 import { sql } from "kysely";
-import { createId, type Db } from "@corekg/framework";
+import { createId, type Db, type StepArtifact } from "@corekg/framework";
 import type {
   CreateRunInput,
   InsertProfileInput,
@@ -39,6 +39,10 @@ interface RunRow {
   status: RunStatus;
   current_step: number;
   error: string;
+  origin: PipelineRun["origin"];
+  idempotency_key: string;
+  fence_token: string | number;
+  plan_snapshot: unknown;
   started_at: Date;
   finished_at: Date | null;
 }
@@ -59,6 +63,18 @@ interface StepRow {
   input_ref: unknown;
   output_ref: unknown;
   error: string;
+  started_at: Date | null;
+  finished_at: Date | null;
+  attempt_count: number;
+  lease_expires_at: Date | null;
+}
+
+interface ArtifactRow {
+  key: string;
+  type: string;
+  schema_version: string;
+  cardinality: StepArtifact["cardinality"];
+  value: unknown;
 }
 
 const profileOf = (row: ProfileRow): ProcessingProfile => ({
@@ -88,6 +104,10 @@ const runOf = (row: RunRow): PipelineRun => ({
   status: row.status,
   currentStep: row.current_step,
   error: row.error,
+  origin: row.origin,
+  idempotencyKey: row.idempotency_key,
+  fenceToken: Number(row.fence_token),
+  planSnapshot: row.plan_snapshot,
   startedAt: row.started_at,
   finishedAt: row.finished_at,
 });
@@ -123,6 +143,10 @@ const stepOf = (row: StepRow): PipelineStep => ({
   input: row.input_ref,
   output: row.output_ref,
   error: row.error,
+  startedAt: row.started_at,
+  finishedAt: row.finished_at,
+  attemptCount: row.attempt_count,
+  leaseExpiresAt: row.lease_expires_at,
 });
 
 function splitPlugin(value: string): { plugin: string; pluginVersion: string } {
@@ -406,6 +430,59 @@ export class PostgresPipelineRepository implements PipelineRepository {
       order by step_no asc
     `.execute(this.db);
     return result.rows.map(stepOf);
+  }
+
+  async insertArtifacts(
+    trx: Trx,
+    runId: number,
+    stepId: number | null,
+    artifacts: StepArtifact[],
+  ): Promise<void> {
+    if (artifacts.length === 0) {
+      return;
+    }
+    const runResult = await sql<{ org_id: string; namespace_id: string }>`
+      select org_id, namespace_id from pipeline_runs where id = ${runId}
+    `.execute(trx);
+    const run = runResult.rows[0];
+    if (run === undefined) {
+      throw new Error(`pipeline run ${runId} not found`);
+    }
+    for (const artifact of artifacts) {
+      await sql`
+        insert into pipeline_artifacts (
+          public_id, org_id, namespace_id, run_id, step_id,
+          "key", type, schema_version, cardinality, value
+        ) values (
+          ${createId()}, ${Number(run.org_id)}, ${Number(run.namespace_id)}, ${runId}, ${stepId},
+          ${artifact.key}, ${artifact.type}, ${artifact.schema_version}, ${artifact.cardinality},
+          ${JSON.stringify(artifact.value ?? null)}::jsonb
+        )
+      `.execute(trx);
+    }
+  }
+
+  async findArtifacts(runId: number): Promise<StepArtifact[]> {
+    const result = await sql<ArtifactRow>`
+      select "key", type, schema_version, cardinality, value
+      from pipeline_artifacts
+      where run_id = ${runId}
+      order by id asc
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      key: row.key,
+      type: row.type,
+      schema_version: row.schema_version,
+      cardinality: row.cardinality,
+      value: row.value,
+    }));
+  }
+
+  async updateStepInput(trx: Trx, stepId: number, input: unknown): Promise<void> {
+    await sql`
+      update pipeline_steps set input_ref = ${JSON.stringify(input ?? {})}::jsonb
+      where id = ${stepId}
+    `.execute(trx);
   }
 
   async markStepRunning(trx: Trx, stepId: number): Promise<void> {

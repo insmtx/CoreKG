@@ -27,6 +27,13 @@ export {
 } from "./application/ports.js";
 export { compilePlan } from "./domain/plan.js";
 export type { PipelinePlan } from "./domain/plan.js";
+export {
+  artifactContractViolation,
+  artifactMapOf,
+  isStepArtifact,
+  resolveStepInputs,
+  validateStepOutputs,
+} from "./domain/artifacts.js";
 export { validateProfileStages } from "./domain/profile.js";
 export type {
   ContentKind,

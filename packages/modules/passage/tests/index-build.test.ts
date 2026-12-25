@@ -97,6 +97,7 @@ describe("PassageService index/publish split", () => {
           auditAction: input.audit?.action,
           auditReason: input.audit?.reason,
         });
+        await input.onSwitched?.({} as Trx, { previousVersionId: null });
         return { previousVersionId: null };
       },
     };
@@ -121,7 +122,11 @@ describe("PassageService index/publish split", () => {
     expect(switches).toEqual([]);
     expect(events).toEqual([]);
 
-    await service.publishVersion({ versionId: version.versionId, actorId: 9 });
+    await service.publishVersion({
+      versionId: version.versionId,
+      actorId: 9,
+      pipeline: { runId: 7, stepNo: 3, attemptNo: 1 },
+    });
     expect(switches).toEqual([
       {
         versionId: version.versionId,
@@ -130,8 +135,12 @@ describe("PassageService index/publish split", () => {
         auditReason: "passage.publish",
       },
     ]);
-    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
-    expect(events[0]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
+    expect(events.map((event) => event.event_type)).toEqual([
+      "document.published",
+      "passage.created",
+    ]);
+    expect(events[0]!.payload).toEqual({ document_id: "3", version_id: "4", run_id: "7" });
+    expect(events[1]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
     expect(saved[0]?.chunkerVersion).toBe("v2");
     expect(saved[0]?.passages[0]?.chunkerVersion).toBe("v2");
 
@@ -317,7 +326,11 @@ describe("PassageService index/publish split", () => {
 
     await service.buildVersion({ versionId: version.versionId });
     expect(invalidated).toEqual([]);
-    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
+    expect(events.map((event) => event.event_type)).toEqual([
+      "document.published",
+      "passage.created",
+    ]);
+    expect(events[0]!.payload).toEqual({ document_id: "6", version_id: "8" });
   });
 
   it("embeds chunks in configurable batches", async () => {
@@ -429,6 +442,7 @@ describe("PassageService index/publish split", () => {
         },
         switchCurrentVersion: async (input) => {
           switches.push(input.versionId);
+          await input.onSwitched?.({} as Trx, { previousVersionId: null });
           return { previousVersionId: null };
         },
       },
@@ -438,6 +452,10 @@ describe("PassageService index/publish split", () => {
     await service.publishVersion({ versionId: version.versionId });
     expect(statuses).toEqual(["indexed"]);
     expect(switches).toEqual([7]);
-    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
+    expect(events.map((event) => event.event_type)).toEqual([
+      "document.published",
+      "passage.created",
+    ]);
+    expect(events[0]!.payload).toEqual({ document_id: "3", version_id: "7" });
   });
 });

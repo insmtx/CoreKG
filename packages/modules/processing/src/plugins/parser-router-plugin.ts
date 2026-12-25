@@ -1,13 +1,12 @@
-import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
-import type {
-  Db,
-  OutboxWriter,
-  PluginCatalog,
-  PluginHandler,
-  PluginManifest,
-  StepRequest,
+import { ARTIFACTS } from "@corekg/contracts";
+import {
+  AppError,
+  type PluginCatalog,
+  type PluginHandler,
+  type PluginManifest,
+  type PluginStepResult,
+  type StepRequest,
 } from "@corekg/framework";
-import { createId, getRequestContext, withTransaction } from "@corekg/framework";
 import { z } from "zod";
 import {
   PARSERS,
@@ -33,8 +32,6 @@ export const parserRouterManifest: PluginManifest = {
 };
 
 export interface ParserRouterHandlerDeps {
-  db: Db;
-  outbox: OutboxWriter;
   repository: Pick<ProcessingRepository, "findVersion" | "markUnsupported">;
   /** Custom catalog/resolver; defaults to the built-in parser plugin manifests. */
   catalog?: PluginCatalog;
@@ -52,45 +49,38 @@ export interface ParserRouterHandlerDeps {
       chain: readonly ParserName[];
     };
   }) => Promise<{ enqueued: boolean; parser?: ParserName; error?: string }>;
-  now?: () => Date;
 }
 
 export function createParserRouterHandler(deps: ParserRouterHandlerDeps): PluginHandler {
-  const now = deps.now ?? (() => new Date());
   const resolver =
     deps.parserResolver ??
     createParserResolver(deps.catalog ?? undefined);
   return {
-    async handle(step: StepRequest): Promise<void> {
+    async handle(step: StepRequest): Promise<PluginStepResult> {
       const config = parserRouterManifest.configSchema.safeParse(step.config);
       if (!config.success) {
-        await recordFailed(deps, step, "invalid_parser_config", now);
-        return;
+        throw new AppError("invalid_parser_config", 400, "invalid_parser_config");
       }
       const chain = (config.data as { chain: ParserName[] }).chain;
       const versionId = versionIdOf(step.inputs);
       if (versionId === undefined) {
-        await recordFailed(deps, step, "document_version_id_required", now);
-        return;
+        throw new AppError("document_version_required", 400, "document_version_required");
       }
       const version = await deps.repository.findVersion(versionId);
       if (version === undefined) {
-        await recordFailed(deps, step, "version_not_found", now);
-        return;
+        throw new AppError("version_not_found", 404, "version_not_found");
       }
       const resolved = resolver.resolve({ mimeType: version.mimeType, fileName: version.fileName });
       if ("unsupported" in resolved) {
         const error = `unsupported ${resolved.unsupported}`;
         await deps.repository.markUnsupported(versionId, error);
-        await recordFailed(deps, step, error, now);
-        return;
+        throw new AppError(error, 422, error);
       }
       const route = resolved.name;
       if (!chain.includes(route)) {
         const error = `unsupported parser for chain: ${route}`;
         await deps.repository.markUnsupported(versionId, error);
-        await recordFailed(deps, step, error, now);
-        return;
+        throw new AppError(error, 422, error);
       }
       const namespaceId = step.namespaceId;
       const result = await deps.enqueue({
@@ -108,8 +98,9 @@ export function createParserRouterHandler(deps: ParserRouterHandlerDeps): Plugin
       });
       if (result.error !== undefined) {
         await deps.repository.markUnsupported(versionId, result.error);
-        await recordFailed(deps, step, result.error, now);
+        throw new AppError(result.error, 422, result.error);
       }
+      return { status: "accepted" };
     },
   };
 }
@@ -119,39 +110,26 @@ function versionIdOf(inputs: unknown): number | undefined {
     return undefined;
   }
   const record = inputs as Record<string, unknown>;
-  const raw = record.document_version_id ?? record.version_id ?? record.versionId;
-  const parsed = typeof raw === "number" ? raw : Number(raw);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const artifact = record.document_version;
+  if (typeof artifact === "object" && artifact !== null) {
+    const value = (artifact as Record<string, unknown>).value;
+    if (typeof value === "object" && value !== null) {
+      const fromArtifact = positiveInt(
+        (value as Record<string, unknown>).document_version_id ??
+          (value as Record<string, unknown>).version_id,
+      );
+      if (fromArtifact !== undefined) {
+        return fromArtifact;
+      }
+    }
+  }
+  // Legacy flat inputs kept for callers that predate the artifact map.
+  return positiveInt(record.document_version_id ?? record.version_id ?? record.versionId);
 }
 
-async function recordFailed(
-  deps: ParserRouterHandlerDeps,
-  step: StepRequest,
-  error: string,
-  now: () => Date,
-): Promise<void> {
-  await withTransaction(deps.db, async (trx) => {
-    const event: EventEnvelope = {
-      event_id: createId(),
-      event_type: "pipeline.step.failed",
-      event_version: 1,
-      aggregate_type: "pipeline_step",
-      aggregate_id: step.stepId,
-      aggregate_version: 1,
-      org_id: String(step.orgId),
-      namespace_id: String(step.namespaceId),
-      occurred_at: now().toISOString(),
-      trace_id: getRequestContext()?.traceId ?? createId(),
-      payload: {
-        run_id: step.runId,
-        step_id: step.stepId,
-        step_no: step.stepNo,
-        error,
-        retryable: false,
-      },
-    };
-    await deps.outbox.append(trx, event);
-  });
+function positiveInt(raw: unknown): number | undefined {
+  const parsed = typeof raw === "number" ? raw : Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 export { PARSER_ROUTER_VERSION };

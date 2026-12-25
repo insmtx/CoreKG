@@ -169,6 +169,10 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
     );
     expect(again.id).toBe(run.id);
     expect((await repo.findRunByIdempotencyKey(documentVersionId, "initial"))?.id).toBe(run.id);
+    expect(run.origin).toBe("initial");
+    expect(run.idempotencyKey).toBe("initial");
+    expect(run.fenceToken).toBe(1);
+    expect(run.planSnapshot).toEqual({ profile: {}, stages: [] });
 
     const reparse = await withTransaction(db, (trx) =>
       repo.createRun(trx, {
@@ -186,6 +190,8 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       }),
     );
     expect(reparse.id).not.toBe(run.id);
+    expect(reparse.origin).toBe("reparse");
+    expect(reparse.fenceToken).toBe(2);
 
     const steps = await withTransaction(db, (trx) =>
       repo.createSteps(trx, run.id, [
@@ -202,6 +208,42 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
     const updated = (await repo.findSteps(run.id))[0]!;
     expect(updated.status).toBe("succeeded");
     expect(updated.output).toEqual({ ir_uri: "file:///ir.json" });
+    expect(updated.finishedAt).toBeInstanceOf(Date);
+    expect(updated.attemptCount).toBe(0);
+
+    const initialArtifact = {
+      key: "document_version",
+      type: "corekg.document.version",
+      schema_version: "1.0",
+      cardinality: "one" as const,
+      value: { document_version_id: String(documentVersionId), document_id: String(documentId) },
+    };
+    const irArtifact = {
+      key: "ir",
+      type: "corekg.document.ir",
+      schema_version: "1.0",
+      cardinality: "one" as const,
+      value: { ir_uri: "file:///ir.json" },
+    };
+    await withTransaction(db, async (trx) => {
+      await repo.insertArtifacts(trx, run.id, null, [initialArtifact]);
+      await repo.insertArtifacts(trx, run.id, steps[0]!.id, [irArtifact]);
+      await repo.updateStepInput(trx, steps[1]!.id, { ir: irArtifact });
+    });
+    expect(await repo.findArtifacts(run.id)).toEqual([initialArtifact, irArtifact]);
+    expect((await repo.findSteps(run.id))[1]!.input).toEqual({ ir: irArtifact });
+    const artifactRows = await sql<{
+      org_id: string;
+      namespace_id: string;
+      step_id: string | null;
+    }>`
+      select org_id, namespace_id, step_id from pipeline_artifacts
+      where run_id = ${run.id} order by id
+    `.execute(db);
+    expect(artifactRows.rows).toEqual([
+      { org_id: String(orgId), namespace_id: String(namespaceId), step_id: null },
+      { org_id: String(orgId), namespace_id: String(namespaceId), step_id: String(steps[0]!.id) },
+    ]);
 
     const locked = await withTransaction(db, (trx) => repo.lockVersionForStart(trx, documentVersionId));
     expect(locked).toEqual({

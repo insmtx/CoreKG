@@ -1,47 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
-import type { Db, OutboxWriter, StepRequest } from "@corekg/framework";
-import type { Trx } from "../src/application/ports.js";
+import { ARTIFACTS } from "@corekg/contracts";
+import type { StepArtifact, StepRequest } from "@corekg/framework";
 import {
-  EXCEL_PUBLISH_VERSION,
   createExcelPublishHandler,
   excelPublishManifest,
 } from "../src/plugins/excel-publish-plugin.js";
 import { passageIndexManifest } from "../src/plugins/index-plugin.js";
 import { passagePublishManifest } from "../src/plugins/publish-plugin.js";
 
-const fakeTrx = {
-  getExecutor() {
-    return this;
-  },
-  withPlugins() {
-    return this;
-  },
-  transformQuery(node: unknown) {
-    return node;
-  },
-  compileQuery(node: unknown) {
-    return node;
-  },
-  executeQuery: async () => ({ rows: [], numAffectedRows: 0n }),
+const documentVersionArtifact: StepArtifact = {
+  key: "document_version",
+  type: ARTIFACTS.documentVersion.type,
+  schema_version: "1.0",
+  cardinality: "one",
+  value: { document_version_id: "42", document_id: "3", content_kind: "excel", actor_id: 0 },
 };
-const fakeDb = {
-  transaction: () => ({
-    execute: <T>(fn: (trx: unknown) => Promise<T>) => fn(fakeTrx),
-  }),
-} as unknown as Db;
 
 const excelStep: StepRequest = {
   runId: "7",
   stepId: "14",
   stepNo: 2,
+  attemptNo: 1,
   orgId: 1,
   namespaceId: 2,
   kind: "publisher",
   plugin: "excel.publish",
   pluginVersion: "1.0.0",
   config: {},
-  inputs: { document_version_id: "42" },
+  inputs: { document_version: documentVersionArtifact },
 };
 
 describe("built-in stage manifests", () => {
@@ -85,54 +71,41 @@ describe("built-in stage manifests", () => {
 });
 
 describe("excel.publish plugin", () => {
-  it("publishes through PassageService and emits step.completed", async () => {
-    const events: EventEnvelope[] = [];
+  it("publishes through PassageService and returns the published_version artifact", async () => {
     const calls: unknown[] = [];
     const handler = createExcelPublishHandler({
-      db: fakeDb,
-      outbox: {
-        append: async (_trx: Trx, event: EventEnvelope) => {
-          events.push(event);
-        },
-      } as OutboxWriter,
       service: {
         publishVersion: async (input) => {
           calls.push(input);
         },
       },
     });
-    await handler.handle(excelStep);
-    expect(calls).toEqual([{ versionId: 42, actorId: 0 }]);
-    expect(events.map((event) => event.event_type)).toEqual(["pipeline.step.completed"]);
-    expect(events[0]!.payload).toMatchObject({
-      run_id: "7",
-      step_id: "14",
-      step_no: 2,
-      plugin: "excel.publish",
-      plugin_version: EXCEL_PUBLISH_VERSION,
+    const result = await handler.handle(excelStep);
+    expect(calls).toEqual([
+      { versionId: 42, actorId: 0, pipeline: { runId: 7, stepNo: 2, attemptNo: 1 } },
+    ]);
+    expect(result).toEqual({
+      status: "completed",
+      artifacts: [
+        {
+          key: "published_version",
+          type: ARTIFACTS.publishedVersion.type,
+          schema_version: "1.0",
+          cardinality: "one",
+          value: { version_id: "42", run_id: "7" },
+        },
+      ],
     });
   });
 
-  it("emits step.failed when publishVersion throws", async () => {
-    const events: EventEnvelope[] = [];
+  it("propagates publishVersion errors to the dispatcher", async () => {
     const handler = createExcelPublishHandler({
-      db: fakeDb,
-      outbox: {
-        append: async (_trx: Trx, event: EventEnvelope) => {
-          events.push(event);
-        },
-      } as OutboxWriter,
       service: {
         publishVersion: async () => {
           throw new Error("version_not_indexed");
         },
       },
     });
-    await handler.handle(excelStep);
-    expect(events.map((event) => event.event_type)).toEqual(["pipeline.step.failed"]);
-    expect(events[0]!.payload).toMatchObject({
-      error: "version_not_indexed",
-      retryable: false,
-    });
+    await expect(handler.handle(excelStep)).rejects.toThrow("version_not_indexed");
   });
 });

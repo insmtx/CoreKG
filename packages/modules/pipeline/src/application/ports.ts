@@ -1,5 +1,5 @@
 import type { Transaction } from "kysely";
-import type { Database, Db, PluginCatalog } from "@corekg/framework";
+import type { Database, Db, PluginCatalog, StepArtifact } from "@corekg/framework";
 import type { ContentKind, ProcessingProfile, ProfilePurpose, StageSpec } from "../domain/profile.js";
 import type { PipelineRun, PipelineStep, RunStatus } from "../domain/run.js";
 
@@ -86,6 +86,14 @@ export interface PipelineRepository {
   findRunByIdempotencyKey(versionId: number, key: string): Promise<PipelineRun | undefined>;
   findRunById(runId: number): Promise<PipelineRun | undefined>;
   findSteps(runId: number): Promise<PipelineStep[]>;
+  insertArtifacts(
+    trx: Trx,
+    runId: number,
+    stepId: number | null,
+    artifacts: StepArtifact[],
+  ): Promise<void>;
+  findArtifacts(runId: number): Promise<StepArtifact[]>;
+  updateStepInput(trx: Trx, stepId: number, input: unknown): Promise<void>;
   markStepRunning(trx: Trx, stepId: number): Promise<void>;
   markStepCompleted(trx: Trx, stepId: number, output: unknown): Promise<boolean>;
   markStepFailed(trx: Trx, stepId: number, error: string): Promise<boolean>;

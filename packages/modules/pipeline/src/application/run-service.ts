@@ -4,10 +4,26 @@ import type {
   WorkflowRunSummaryResponse,
   WorkflowStepResponse,
 } from "@corekg/contracts";
-import { AppError } from "@corekg/framework";
+import { AppError, type StepArtifact } from "@corekg/framework";
+import { isStepArtifact } from "../domain/artifacts.js";
 import type { ListRunsInput, PipelineRepository, RunListRow } from "./ports.js";
 
 const NOT_FOUND = (): AppError => new AppError("not_found", 404, "run_not_found");
+
+/** input_ref/output_ref hold canonical artifact maps; legacy shapes yield no artifacts. */
+const artifactsOf = (ref: unknown): StepArtifact[] => {
+  if (typeof ref !== "object" || ref === null) {
+    return [];
+  }
+  return Object.values(ref as Record<string, unknown>).filter(isStepArtifact);
+};
+
+const durationMsOf = (step: { startedAt?: Date | null; finishedAt?: Date | null }): number => {
+  if (step.startedAt == null || step.finishedAt == null) {
+    return 0;
+  }
+  return Math.max(0, step.finishedAt.getTime() - step.startedAt.getTime());
+};
 
 const summaryOf = (row: RunListRow): WorkflowRunSummaryResponse => ({
   id: row.run.publicId,
@@ -62,10 +78,10 @@ export class RunService {
           input: step.input,
           output: step.output,
           error: step.error ?? "",
-          duration_ms: 0,
-          attempt_count: 0,
+          duration_ms: durationMsOf(step),
+          attempt_count: step.attemptCount ?? 0,
           attempts: [],
-          artifacts: { input: [], output: [] },
+          artifacts: { input: artifactsOf(step.input), output: artifactsOf(step.output) },
         }),
       ),
     };

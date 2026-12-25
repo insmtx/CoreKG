@@ -12,7 +12,7 @@ import { ProfileService } from "../src/application/profile-service.js";
 import { PipelineOrchestrator } from "../src/application/orchestrator.js";
 import { registerPipelineDispatcher } from "../src/application/dispatcher.js";
 import * as pipeline from "../src/index.js";
-import type { DocumentVersionPort, PipelineRepository, Trx } from "../src/application/ports.js";
+import type { CreateRunInput, DocumentVersionPort, PipelineRepository, Trx } from "../src/application/ports.js";
 import type { PipelineRun, PipelineStep } from "../src/domain/run.js";
 import type { ProcessingProfile, StageSpec } from "../src/domain/profile.js";
 
@@ -141,15 +141,7 @@ describe("processing chain has no namespace plugin gate", () => {
       bumpGeneration: async () => 1,
       cancelRunningRuns: async () => 0,
       findRunByIdempotencyKey: async () => undefined,
-      createRun: async (_trx: Trx, input: {
-        publicId: string;
-        orgId: number;
-        namespaceId: number;
-        documentId: number;
-        documentVersionId: number;
-        profileId: number;
-        profileVersion: number;
-      }) => {
+      createRun: async (_trx: Trx, input: CreateRunInput) => {
         run = {
           id: 1,
           publicId: input.publicId,
@@ -162,6 +154,10 @@ describe("processing chain has no namespace plugin gate", () => {
           status: "running",
           currentStep: 0,
           error: "",
+          origin: input.origin,
+          idempotencyKey: input.idempotencyKey,
+          fenceToken: input.fenceToken,
+          planSnapshot: input.planSnapshot,
         };
         return run;
       },
@@ -181,6 +177,8 @@ describe("processing chain has no namespace plugin gate", () => {
         const step = steps.find((item) => item.id === stepId);
         if (step !== undefined) step.status = "running";
       },
+      insertArtifacts: async () => {},
+      updateStepInput: async () => {},
     } as unknown as PipelineRepository;
     const documentVersions: DocumentVersionPort = {
       setProfileVersion: async () => {},
@@ -234,6 +232,7 @@ describe("processing chain has no namespace plugin gate", () => {
       {
         handle: async () => {
           handled += 1;
+          return { status: "accepted" };
         },
       },
     );

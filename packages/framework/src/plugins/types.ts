@@ -70,10 +70,24 @@ export interface PluginManifest {
   import?: PluginImportCapability;
 }
 
+/** Runtime artifact instance; the manifest contract uses camelCase schemaVersion. */
+export interface StepArtifact {
+  key: string;
+  type: string;
+  schema_version: string;
+  cardinality: "one" | "many";
+  value: unknown;
+}
+
+export type PluginStepResult =
+  | { status: "completed"; artifacts: StepArtifact[] }
+  | { status: "accepted" };
+
 export interface StepRequest {
   runId: string;
   stepId: string;
   stepNo: number;
+  attemptNo: number;
   orgId: number;
   namespaceId: number;
   kind: PluginKind;
@@ -84,5 +98,5 @@ export interface StepRequest {
 }
 
 export interface PluginHandler {
-  handle(step: StepRequest): Promise<void>;
+  handle(step: StepRequest): Promise<PluginStepResult>;
 }

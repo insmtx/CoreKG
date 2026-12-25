@@ -25,8 +25,5 @@ export type ExcelPublishHandlerDeps = PassagePublishHandlerDeps;
 export function createExcelPublishHandler(
   deps: ExcelPublishHandlerDeps,
 ): PluginHandler {
-  return createPublisherHandler(deps, {
-    plugin: "excel.publish",
-    pluginVersion: EXCEL_PUBLISH_VERSION,
-  });
+  return createPublisherHandler(deps);
 }

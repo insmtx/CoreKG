@@ -1,12 +1,9 @@
-import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
+import { ARTIFACTS } from "@corekg/contracts";
 import {
-  createId,
-  getRequestContext,
-  withTransaction,
-  type Db,
-  type OutboxWriter,
+  AppError,
   type PluginHandler,
   type PluginManifest,
+  type PluginStepResult,
   type StepRequest,
 } from "@corekg/framework";
 import { z } from "zod";
@@ -27,103 +24,73 @@ export const passagePublishManifest: PluginManifest = {
 };
 
 export interface PassagePublishHandlerDeps {
-  db: Db;
-  outbox: OutboxWriter;
   service: Pick<PassageService, "publishVersion">;
   now?: () => Date;
-}
-
-export interface PublisherHandlerMeta {
-  plugin: string;
-  pluginVersion: string;
 }
 
 export function createPassagePublishHandler(
   deps: PassagePublishHandlerDeps,
 ): PluginHandler {
-  return createPublisherHandler(deps, {
-    plugin: "passage.publish",
-    pluginVersion: PASSAGE_PUBLISH_VERSION,
-  });
+  return createPublisherHandler(deps);
 }
 
 /** Shared version-publish handler; the manifest decides which plugin key it runs under. */
-export function createPublisherHandler(
-  deps: PassagePublishHandlerDeps,
-  metadata: PublisherHandlerMeta,
-): PluginHandler {
-  const now = deps.now ?? (() => new Date());
+export function createPublisherHandler(deps: PassagePublishHandlerDeps): PluginHandler {
   return {
-    async handle(step: StepRequest): Promise<void> {
-      const versionId = versionIdOf(step.inputs);
-      if (versionId === undefined) {
-        await appendEvent(deps, step, "pipeline.step.failed", now, {
-          error: "document_version_id_required",
-          retryable: false,
-        });
-        return;
+    async handle(step: StepRequest): Promise<PluginStepResult> {
+      const version = documentVersionOf(step.inputs);
+      if (version === undefined) {
+        throw new AppError(
+          "document_version_required",
+          400,
+          "document_version_required",
+        );
       }
-      try {
-        await deps.service.publishVersion({ versionId, actorId: actorIdOf(step) });
-        await appendEvent(deps, step, "pipeline.step.completed", now, {
-          plugin: metadata.plugin,
-          plugin_version: metadata.pluginVersion,
-          outputs: { version_id: String(versionId) },
-        });
-      } catch (error) {
-        await appendEvent(deps, step, "pipeline.step.failed", now, {
-          error: error instanceof Error ? error.message : String(error),
-          retryable: false,
-        });
-      }
+      await deps.service.publishVersion({
+        versionId: version.versionId,
+        actorId: version.actorId,
+        pipeline: {
+          runId: Number(step.runId),
+          stepNo: step.stepNo,
+          attemptNo: step.attemptNo,
+        },
+      });
+      return {
+        status: "completed",
+        artifacts: [
+          {
+            key: ARTIFACTS.publishedVersion.key,
+            type: ARTIFACTS.publishedVersion.type,
+            schema_version: ARTIFACTS.publishedVersion.schemaVersion,
+            cardinality: ARTIFACTS.publishedVersion.cardinality,
+            value: { version_id: String(version.versionId), run_id: step.runId },
+          },
+        ],
+      };
     },
   };
 }
 
-function versionIdOf(inputs: unknown): number | undefined {
+function documentVersionOf(
+  inputs: unknown,
+): { versionId: number; actorId: number } | undefined {
   if (typeof inputs !== "object" || inputs === null) {
     return undefined;
   }
-  const record = inputs as Record<string, unknown>;
-  const raw = record.document_version_id ?? record.version_id ?? record.versionId;
-  const parsed = typeof raw === "number" ? raw : Number(raw);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
-function actorIdOf(step: StepRequest): number {
-  if (typeof step.inputs !== "object" || step.inputs === null) {
-    return 0;
+  const artifact = (inputs as Record<string, unknown>).document_version;
+  if (typeof artifact !== "object" || artifact === null) {
+    return undefined;
   }
-  const parsed = Number((step.inputs as Record<string, unknown>).actor_id ?? 0);
-  return Number.isInteger(parsed) ? parsed : 0;
-}
-
-async function appendEvent(
-  deps: PassagePublishHandlerDeps,
-  step: StepRequest,
-  eventType: "pipeline.step.completed" | "pipeline.step.failed",
-  now: () => Date,
-  extra: Record<string, unknown>,
-): Promise<void> {
-  await withTransaction(deps.db, async (trx) => {
-    const event: EventEnvelope = {
-      event_id: createId(),
-      event_type: eventType,
-      event_version: 1,
-      aggregate_type: "pipeline_step",
-      aggregate_id: step.stepId,
-      aggregate_version: 1,
-      org_id: String(step.orgId),
-      namespace_id: String(step.namespaceId),
-      occurred_at: now().toISOString(),
-      trace_id: getRequestContext()?.traceId ?? createId(),
-      payload: {
-        run_id: step.runId,
-        step_id: step.stepId,
-        step_no: step.stepNo,
-        ...extra,
-      },
-    };
-    await deps.outbox.append(trx, event);
-  });
+  const value = (artifact as Record<string, unknown>).value;
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  const raw = record.document_version_id ?? record.version_id;
+  const versionId = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isInteger(versionId) || versionId <= 0) {
+    return undefined;
+  }
+  const actor = Number(record.actor_id ?? 0);
+  return { versionId, actorId: Number.isInteger(actor) ? actor : 0 };
 }

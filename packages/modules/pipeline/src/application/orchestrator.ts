@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import type { EventEnvelope, EventType } from "@corekg/contracts";
+import {
+  ARTIFACTS,
+  artifactContractSchema,
+  type EventEnvelope,
+  type EventType,
+} from "@corekg/contracts";
 import {
   createId,
   getRequestContext,
@@ -8,7 +13,16 @@ import {
   type Db,
   type OutboxWriter,
   type PluginCatalog,
+  type StepArtifact,
 } from "@corekg/framework";
+import { z } from "zod";
+import {
+  artifactContractViolation,
+  artifactMapOf,
+  isStepArtifact,
+  resolveStepInputs,
+  validateStepOutputs,
+} from "../domain/artifacts.js";
 import { compilePlan } from "../domain/plan.js";
 import { validateProfileStages, type ContentKind, type ProcessingProfile, type StageSpec } from "../domain/profile.js";
 import { advanceAfterComplete, type PipelineRun, type PipelineStep, type RunStatus } from "../domain/run.js";
@@ -30,6 +44,11 @@ export interface PipelineOrchestratorDeps {
   now?: () => Date;
 }
 
+interface StageContract {
+  inputs: ArtifactContract[];
+  outputs: ArtifactContract[];
+}
+
 interface PlanSnapshot {
   profile: {
     id: number;
@@ -45,9 +64,26 @@ interface PlanSnapshot {
     plugin: string;
     config: Record<string, unknown>;
     config_hash: string;
-    contract: { inputs: ArtifactContract[]; outputs: ArtifactContract[] };
+    contract: StageContract;
   }>;
 }
+
+/** Tolerates extra snapshot fields; contracts must stay camelCase and complete. */
+const planSnapshotSchema = z.looseObject({
+  profile: z
+    .looseObject({ content_kind: z.enum(["text", "excel"]).optional() })
+    .optional(),
+  stages: z.array(
+    z.looseObject({
+      step_no: z.number().int().positive(),
+      plugin: z.string().min(1),
+      contract: z.object({
+        inputs: z.array(artifactContractSchema),
+        outputs: z.array(artifactContractSchema),
+      }),
+    }),
+  ),
+});
 
 const sha256 = (value: unknown): string =>
   createHash("sha256").update(JSON.stringify(value ?? {})).digest("hex");
@@ -74,6 +110,65 @@ export function builtInDefaultStages(contentKind: ContentKind): StageSpec[] {
   ];
 }
 
+/** Run-initial context artifact (design §5.2); persisted with step_id NULL. */
+function documentVersionArtifact(
+  versionId: number,
+  documentId: number,
+  contentKind: ContentKind,
+): StepArtifact {
+  return {
+    key: ARTIFACTS.documentVersion.key,
+    type: ARTIFACTS.documentVersion.type,
+    schema_version: ARTIFACTS.documentVersion.schemaVersion,
+    cardinality: ARTIFACTS.documentVersion.cardinality,
+    value: {
+      document_version_id: String(versionId),
+      document_id: String(documentId),
+      content_kind: contentKind,
+      actor_id: 0,
+    },
+  };
+}
+
+function initialArtifactOf(run: PipelineRun): StepArtifact {
+  const parsed = planSnapshotSchema.safeParse(run.planSnapshot);
+  const contentKind =
+    parsed.success && parsed.data.profile?.content_kind !== undefined
+      ? parsed.data.profile.content_kind
+      : "text";
+  return documentVersionArtifact(run.documentVersionId, run.documentId, contentKind);
+}
+
+function stageContractOf(planSnapshot: unknown, step: PipelineStep): StageContract {
+  const parsed = planSnapshotSchema.safeParse(planSnapshot);
+  if (!parsed.success) {
+    throw artifactContractViolation(`plan snapshot invalid for step ${step.id}`);
+  }
+  const stage =
+    parsed.data.stages.find((item) => item.step_no === step.stepNo) ??
+    parsed.data.stages.find(
+      (item) => item.plugin === `${step.plugin}@${step.pluginVersion}`,
+    );
+  if (stage === undefined) {
+    throw artifactContractViolation(`plan snapshot missing contract for step ${step.id}`);
+  }
+  return stage.contract;
+}
+
+function parseArtifacts(value: unknown): StepArtifact[] {
+  if (!Array.isArray(value)) {
+    throw artifactContractViolation("artifacts must be an array");
+  }
+  const artifacts: StepArtifact[] = [];
+  for (const item of value) {
+    if (!isStepArtifact(item)) {
+      throw artifactContractViolation(`invalid artifact structure: ${JSON.stringify(item)}`);
+    }
+    artifacts.push(item);
+  }
+  return artifacts;
+}
+
 export class PipelineOrchestrator {
   private readonly now: () => Date;
   private readonly resolver: StageConfigResolver;
@@ -90,7 +185,6 @@ export class PipelineOrchestrator {
     const profile = await this.resolveProfile(input);
     const { stages: resolvedStages, snapshot: planSnapshot } = await this.resolveStages(
       profile,
-      input.versionId,
     );
     const runPublicId = createId();
     return withTransaction(this.deps.db, async (trx) => {
@@ -135,6 +229,14 @@ export class PipelineOrchestrator {
       if (first === undefined) {
         throw new Error("profile_invalid: stages are empty");
       }
+      const initialArtifact = documentVersionArtifact(
+        input.versionId,
+        input.documentId,
+        input.contentKind,
+      );
+      const initialInputs = { [initialArtifact.key]: initialArtifact };
+      await this.deps.repository.insertArtifacts(trx, created.id, null, [initialArtifact]);
+      await this.deps.repository.updateStepInput(trx, first.id, initialInputs);
       await this.deps.documentVersions.setProfileVersion(trx, input.versionId, profile.version);
       await this.deps.repository.markStepRunning(trx, first.id);
       await this.appendEvent(trx, "pipeline.run.started", "pipeline_run", created.id, profile.version, {
@@ -143,7 +245,7 @@ export class PipelineOrchestrator {
         profile_id: String(profile.id),
         profile_version: profile.version,
       }, created.orgId, created.namespaceId);
-      await this.appendStepRequested(trx, created, first);
+      await this.appendStepRequested(trx, created, first, initialInputs);
       return created;
     });
   }
@@ -151,8 +253,9 @@ export class PipelineOrchestrator {
   async handleCompleted(input: {
     run_id: string;
     step_id: string;
-    step_no?: number;
-    outputs?: unknown;
+    step_no?: number | undefined;
+    attempt_no?: number | undefined;
+    artifacts?: unknown;
   }): Promise<void> {
     const runId = Number(input.run_id);
     const stepId = Number(input.step_id);
@@ -169,7 +272,53 @@ export class PipelineOrchestrator {
       if (target === undefined || target.status !== "running") {
         return;
       }
-      const updated = await this.deps.repository.markStepCompleted(trx, stepId, input.outputs ?? {});
+      if (input.step_no !== undefined && input.step_no !== target.stepNo) {
+        return;
+      }
+      // Task 6 runs every step on attempt 1; Task 9 replaces this with attempt records.
+      if (input.attempt_no !== undefined && input.attempt_no !== 1) {
+        return;
+      }
+      const rawArtifacts = Array.isArray(input.artifacts) ? input.artifacts : [];
+      const failTarget = async (error: string): Promise<void> => {
+        await this.deps.repository.markStepFailed(trx, stepId, error);
+        const finished = await this.deps.repository.finishRun(trx, run.id, "failed", error);
+        if (!finished) {
+          return;
+        }
+        await this.appendStepFailed(
+          trx,
+          run,
+          target,
+          error,
+          input.attempt_no ?? 1,
+          rawArtifacts.filter(isStepArtifact),
+        );
+        await this.appendRunFailed(trx, run, error);
+      };
+      let artifacts: StepArtifact[];
+      let contract: StageContract;
+      try {
+        artifacts = parseArtifacts(input.artifacts);
+        contract = stageContractOf(run.planSnapshot, target);
+        validateStepOutputs(contract.outputs, artifacts);
+        const persisted = await this.deps.repository.findArtifacts(run.id);
+        const persistedKeys = new Set(persisted.map((artifact) => artifact.key));
+        for (const artifact of artifacts) {
+          if (persistedKeys.has(artifact.key)) {
+            throw artifactContractViolation(`artifact key already produced: ${artifact.key}`);
+          }
+        }
+      } catch (error) {
+        await failTarget(error instanceof Error ? error.message : String(error));
+        return;
+      }
+      await this.deps.repository.insertArtifacts(trx, run.id, stepId, artifacts);
+      const updated = await this.deps.repository.markStepCompleted(
+        trx,
+        stepId,
+        artifactMapOf(artifacts),
+      );
       if (!updated) {
         return;
       }
@@ -193,15 +342,37 @@ export class PipelineOrchestrator {
       if (next === undefined) {
         return;
       }
+      const ledger = await this.deps.repository.findArtifacts(run.id);
+      const contextArtifacts = { [ARTIFACTS.documentVersion.key]: initialArtifactOf(run) };
+      const producedArtifacts = artifactMapOf(
+        ledger.filter((artifact) => artifact.key !== ARTIFACTS.documentVersion.key),
+      );
+      let inputs: Record<string, StepArtifact>;
+      try {
+        const nextContract = stageContractOf(run.planSnapshot, next);
+        inputs = resolveStepInputs(nextContract.inputs, contextArtifacts, producedArtifacts);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await this.deps.repository.markStepFailed(trx, next.id, message);
+        const finished = await this.deps.repository.finishRun(trx, run.id, "failed", message);
+        if (!finished) {
+          return;
+        }
+        await this.appendStepFailed(trx, run, next, message, 1, []);
+        await this.appendRunFailed(trx, run, message);
+        return;
+      }
+      await this.deps.repository.updateStepInput(trx, next.id, inputs);
       await this.deps.repository.markStepRunning(trx, next.id);
-      await this.appendStepRequested(trx, run, next);
+      await this.appendStepRequested(trx, run, next, inputs);
     });
   }
 
   async handleFailed(input: {
     run_id: string;
     step_id: string;
-    step_no?: number;
+    step_no?: number | undefined;
+    attempt_no?: number | undefined;
     error: string;
   }): Promise<void> {
     const runId = Number(input.run_id);
@@ -219,6 +390,13 @@ export class PipelineOrchestrator {
       if (target === undefined) {
         return;
       }
+      if (input.step_no !== undefined && input.step_no !== target.stepNo) {
+        return;
+      }
+      // Task 6 runs every step on attempt 1; Task 9 replaces this with attempt records.
+      if (input.attempt_no !== undefined && input.attempt_no !== 1) {
+        return;
+      }
       if (target.status !== "failed") {
         if (target.status !== "running") {
           return;
@@ -232,10 +410,7 @@ export class PipelineOrchestrator {
       if (!finished) {
         return;
       }
-      await this.appendEvent(trx, "pipeline.run.failed", "pipeline_run", run.id, run.profileVersion + 1, {
-        run_id: String(run.id),
-        error: input.error,
-      }, run.orgId, run.namespaceId);
+      await this.appendRunFailed(trx, run, input.error);
     });
   }
 
@@ -277,7 +452,6 @@ export class PipelineOrchestrator {
 
   private async resolveStages(
     profile: ProcessingProfile,
-    versionId: number,
   ): Promise<{ stages: StageSpec[]; snapshot: PlanSnapshot }> {
     const plan = compilePlan(profile);
     const stages: StageSpec[] = [];
@@ -304,7 +478,6 @@ export class PipelineOrchestrator {
         plugin: `${plugin}@${pluginVersion}`,
         config: resolvedConfig,
         configHash,
-        inputRef: { document_version_id: String(versionId) },
       });
       snapshotStages.push({
         step_no: stages.length,
@@ -312,7 +485,10 @@ export class PipelineOrchestrator {
         plugin: stage.plugin,
         config: resolvedConfig,
         config_hash: configHash,
-        contract: { inputs: manifest.inputs, outputs: manifest.outputs },
+        contract: {
+          inputs: manifest.inputs.map((contract) => ({ ...contract })),
+          outputs: manifest.outputs.map((contract) => ({ ...contract })),
+        },
       });
     }
     return {
@@ -335,16 +511,48 @@ export class PipelineOrchestrator {
     trx: Parameters<Parameters<typeof withTransaction>[1]>[0],
     run: PipelineRun,
     step: PipelineStep,
+    inputs: Record<string, StepArtifact>,
   ): Promise<void> {
     await this.appendEvent(trx, "pipeline.step.requested", "pipeline_step", step.id, 1, {
       run_id: String(run.id),
       step_id: String(step.id),
       step_no: step.stepNo,
+      attempt_no: 1,
       kind: step.kind,
       plugin: step.plugin,
       plugin_version: step.pluginVersion,
       config: step.config ?? {},
-      inputs: step.input ?? {},
+      inputs,
+    }, run.orgId, run.namespaceId);
+  }
+
+  private async appendStepFailed(
+    trx: Parameters<Parameters<typeof withTransaction>[1]>[0],
+    run: PipelineRun,
+    step: PipelineStep,
+    error: string,
+    attemptNo: number,
+    artifacts: StepArtifact[],
+  ): Promise<void> {
+    await this.appendEvent(trx, "pipeline.step.failed", "pipeline_step", step.id, 1, {
+      run_id: String(run.id),
+      step_id: String(step.id),
+      step_no: step.stepNo,
+      attempt_no: attemptNo,
+      error,
+      retryable: false,
+      artifacts,
+    }, run.orgId, run.namespaceId);
+  }
+
+  private async appendRunFailed(
+    trx: Parameters<Parameters<typeof withTransaction>[1]>[0],
+    run: PipelineRun,
+    error: string,
+  ): Promise<void> {
+    await this.appendEvent(trx, "pipeline.run.failed", "pipeline_run", run.id, run.profileVersion + 1, {
+      run_id: String(run.id),
+      error,
     }, run.orgId, run.namespaceId);
   }
 

@@ -154,7 +154,11 @@ export class PassageService {
    * invalidates the previous one and emits `passage.created` for text versions.
    * Excel versions only switch the current version.
    */
-  async publishVersion(input: { versionId: number; actorId?: number }): Promise<void> {
+  async publishVersion(input: {
+    versionId: number;
+    actorId?: number;
+    pipeline?: { runId: number; stepNo: number; attemptNo: number };
+  }): Promise<void> {
     const version = await this.deps.repository.findVersionContext(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND();
@@ -170,14 +174,14 @@ export class PassageService {
         versionId: version.versionId,
         status: "indexed",
       });
-      await this.publishBuilt(version, input.actorId ?? 0, null);
+      await this.publishBuilt(version, input.actorId ?? 0, null, undefined, false, input.pipeline?.runId);
       return;
     }
     if (version.parseStatus !== "parsed") {
       return;
     }
     const passageCount = await this.deps.repository.countPassages(version.versionId);
-    await this.publishBuilt(version, input.actorId ?? 0, null, passageCount);
+    await this.publishBuilt(version, input.actorId ?? 0, null, passageCount, false, input.pipeline?.runId);
   }
 
   /** Rebuilds a superseded version from its stored IR, then makes it current again. */
@@ -209,6 +213,7 @@ export class PassageService {
     embeddingProfileId: number | null,
     passageCount?: number,
     allowSuperseded = false,
+    runId?: number,
   ): Promise<void> {
     await this.deps.documents.switchCurrentVersion({
       orgId: version.orgId,
@@ -232,6 +237,12 @@ export class PassageService {
       // either the new version becomes current and old rows/vectors are gone,
       // or the switch rolls back and the old version keeps serving.
       onSwitched: async (trx, { previousVersionId }) => {
+        // Fires for every successful switch, including first publish and republish.
+        await this.emitInTransaction(trx, version, "document.published", {
+          document_id: String(version.documentId),
+          version_id: String(version.versionId),
+          ...(runId === undefined ? {} : { run_id: String(runId) }),
+        });
         // Rebuilding the version that is already current must not invalidate
         // the rows that were just written; old chunker_version rows were
         // already invalidated inside saveVersion.
@@ -429,7 +440,7 @@ export class PassageService {
 
   private async emit(
     version: PassageVersionContext,
-    eventType: "passage.created" | "passage.invalidated",
+    eventType: "passage.created" | "passage.invalidated" | "document.published",
     payload: Record<string, unknown>,
   ): Promise<void> {
     await withTransaction(this.deps.db, (trx) =>
@@ -440,7 +451,7 @@ export class PassageService {
   private async emitInTransaction(
     trx: Trx,
     version: PassageVersionContext,
-    eventType: "passage.created" | "passage.invalidated",
+    eventType: "passage.created" | "passage.invalidated" | "document.published",
     payload: Record<string, unknown>,
   ): Promise<void> {
     await this.outbox.append(trx, {

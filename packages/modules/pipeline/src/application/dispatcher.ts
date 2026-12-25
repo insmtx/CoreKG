@@ -1,5 +1,6 @@
 import type { EventEnvelope } from "@corekg/contracts";
 import {
+  AppError,
   InProcessPluginHost,
   createId,
   getRequestContext,
@@ -34,6 +35,7 @@ export function registerPipelineDispatcher(
       run_id?: string;
       step_id?: string;
       step_no?: number;
+      attempt_no?: number;
       kind?: StepRequest["kind"];
       plugin?: string;
       plugin_version?: string;
@@ -43,46 +45,63 @@ export function registerPipelineDispatcher(
     const runId = String(payload.run_id ?? "");
     const stepId = String(payload.step_id ?? "");
     const stepNo = Number(payload.step_no);
+    const attemptNo =
+      typeof payload.attempt_no === "number" &&
+      Number.isInteger(payload.attempt_no) &&
+      payload.attempt_no > 0
+        ? payload.attempt_no
+        : 1;
     const pluginName = String(payload.plugin ?? "");
     const pluginVersion = String(payload.plugin_version ?? "");
     const key = `${pluginName}@${pluginVersion}`;
+    const appendStepEvent = async (
+      trx: Parameters<Parameters<typeof withTransaction>[1]>[0],
+      eventType: "pipeline.step.completed" | "pipeline.step.failed",
+      extra: Record<string, unknown>,
+    ): Promise<void> => {
+      const envelope: EventEnvelope = {
+        event_id: createId(),
+        event_type: eventType,
+        event_version: 1,
+        aggregate_type: "pipeline_step",
+        aggregate_id: stepId,
+        aggregate_version: 1,
+        org_id: event.org_id,
+        namespace_id: event.namespace_id,
+        occurred_at: now().toISOString(),
+        trace_id: getRequestContext()?.traceId ?? createId(),
+        payload: {
+          run_id: runId,
+          step_id: stepId,
+          step_no: stepNo,
+          attempt_no: attemptNo,
+          ...extra,
+        },
+      };
+      await deps.outbox.append(trx, envelope);
+    };
     const failStep = async (message: string): Promise<void> => {
       await withTransaction(deps.db, async (trx) => {
         const updated = await deps.repository.markStepFailed(trx, Number(stepId), message);
         if (!updated) {
           return;
         }
-        const failed: EventEnvelope = {
-          event_id: createId(),
-          event_type: "pipeline.step.failed",
-          event_version: 1,
-          aggregate_type: "pipeline_step",
-          aggregate_id: stepId,
-          aggregate_version: 1,
-          org_id: event.org_id,
-          namespace_id: event.namespace_id,
-          occurred_at: now().toISOString(),
-          trace_id: getRequestContext()?.traceId ?? createId(),
-          payload: {
-            run_id: runId,
-            step_id: stepId,
-            step_no: stepNo,
-            error: message,
-            retryable: false,
-          },
-        };
-        await deps.outbox.append(trx, failed);
+        await appendStepEvent(trx, "pipeline.step.failed", {
+          error: message,
+          retryable: false,
+        });
       });
     };
     const registered = plugins.get(key);
     if (registered === undefined) {
-      await failStep(`unknown plugin ${key}`);
+      await failStep(`handler_unavailable:${key}`);
       return;
     }
     const step: StepRequest = {
       runId,
       stepId,
       stepNo,
+      attemptNo,
       orgId: Number(event.org_id),
       namespaceId: Number(event.namespace_id),
       kind: (payload.kind ?? registered.manifest.kinds[0]) as StepRequest["kind"],
@@ -91,7 +110,31 @@ export function registerPipelineDispatcher(
       config: payload.config ?? {},
       inputs: payload.inputs ?? {},
     };
-    await host.execute(registered.manifest, registered.handler, step);
+    let result;
+    try {
+      result = await host.execute(registered.manifest, registered.handler, step);
+    } catch (error) {
+      // AppError codes (e.g. run_superseded) are the stable failure vocabulary.
+      const message =
+        error instanceof AppError
+          ? error.code
+          : error instanceof Error
+            ? error.message
+            : String(error);
+      await failStep(message);
+      return;
+    }
+    if (result.status === "accepted") {
+      // Async handlers report completion later via their own step events.
+      return;
+    }
+    await withTransaction(deps.db, async (trx) => {
+      await appendStepEvent(trx, "pipeline.step.completed", {
+        artifacts: result.artifacts,
+        plugin: pluginName,
+        plugin_version: pluginVersion,
+      });
+    });
   });
 }
 

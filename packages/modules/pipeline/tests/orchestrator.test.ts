@@ -7,6 +7,7 @@ import {
   type Db,
   type OutboxWriter,
   type PluginCatalog,
+  type StepArtifact,
 } from "@corekg/framework";
 import { PipelineOrchestrator, builtInDefaultStages } from "../src/application/orchestrator.js";
 import type {
@@ -86,10 +87,16 @@ function catalog(): PluginCatalog {
   ]);
 }
 
+interface LedgerEntry {
+  runId: number;
+  stepId: number | null;
+  artifact: StepArtifact;
+}
+
 function makeRepo(initialSteps: PipelineStep[] = []) {
   let profile: ProcessingProfile | undefined;
   const runs: PipelineRun[] = [];
-  const runKeys = new Map<number, string>();
+  const ledger: LedgerEntry[] = [];
   const createRunInputs: Array<Parameters<PipelineRepository["createRun"]>[1]> = [];
   let steps: PipelineStep[] = initialSteps;
   let generation = 0;
@@ -141,7 +148,7 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
       const existing = runs.find(
         (run) =>
           run.documentVersionId === input.documentVersionId &&
-          runKeys.get(run.id) === input.idempotencyKey,
+          run.idempotencyKey === input.idempotencyKey,
       );
       if (existing !== undefined) return existing;
       createRunInputs.push(input);
@@ -157,9 +164,12 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
         status: "running",
         currentStep: 0,
         error: "",
+        origin: input.origin,
+        idempotencyKey: input.idempotencyKey,
+        fenceToken: input.fenceToken,
+        planSnapshot: input.planSnapshot,
       };
       runs.push(run);
-      runKeys.set(run.id, input.idempotencyKey);
       return run;
     },
     createSteps: async (_trx, _runId, stages: StageSpec[]) => {
@@ -180,10 +190,21 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
     listRuns: async () => ({ items: [], total: 0 }),
     findRunByIdempotencyKey: async (versionId, key) =>
       runs.find(
-        (run) => run.documentVersionId === versionId && runKeys.get(run.id) === key,
+        (run) => run.documentVersionId === versionId && run.idempotencyKey === key,
       ),
     findRunById: async (runId) => runs.find((run) => run.id === runId) ?? runs[0],
     findSteps: async () => steps,
+    insertArtifacts: async (_trx, runId, stepId, artifacts) => {
+      for (const artifact of artifacts) {
+        ledger.push({ runId, stepId, artifact });
+      }
+    },
+    findArtifacts: async (runId) =>
+      ledger.filter((entry) => entry.runId === runId).map((entry) => entry.artifact),
+    updateStepInput: async (_trx, stepId, input) => {
+      const step = steps.find((item) => item.id === stepId);
+      if (step !== undefined) step.input = input;
+    },
     markStepRunning: async (_trx, stepId) => {
       const step = steps.find((item) => item.id === stepId);
       if (step !== undefined) step.status = "running";
@@ -218,6 +239,7 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
   return {
     repo,
     runs,
+    ledger,
     stepsOf: () => steps,
     profileOf: () => profile,
     createRunInputs,
@@ -241,6 +263,88 @@ const startInput = {
   fileName: "a.txt",
   contentKind: "text" as const,
 };
+
+const irArtifact = (value: unknown = { ir_uri: "file:///ir.json" }): StepArtifact => ({
+  key: "ir",
+  type: ARTIFACTS.ir.type,
+  schema_version: "1.0",
+  cardinality: "one",
+  value,
+});
+
+function snapshotOf(
+  stages: Array<{
+    stepNo: number;
+    plugin: string;
+    inputs?: ArtifactContract[];
+    outputs?: ArtifactContract[];
+  }>,
+): unknown {
+  return {
+    profile: {
+      id: 1,
+      public_id: "pf",
+      name: "default",
+      version: 1,
+      purpose: "document_ingestion",
+      content_kind: "text",
+    },
+    stages: stages.map((stage) => ({
+      step_no: stage.stepNo,
+      kind: "parser",
+      plugin: stage.plugin,
+      config: {},
+      config_hash: "",
+      contract: { inputs: stage.inputs ?? [], outputs: stage.outputs ?? [] },
+    })),
+  };
+}
+
+function manualRun(planSnapshot: unknown): PipelineRun {
+  return {
+    id: 1,
+    publicId: "run",
+    orgId: 1,
+    namespaceId: 2,
+    documentId: 3,
+    documentVersionId: 4,
+    profileId: 1,
+    profileVersion: 1,
+    status: "running",
+    currentStep: 1,
+    error: "",
+    origin: "initial",
+    idempotencyKey: "initial",
+    fenceToken: 1,
+    planSnapshot,
+  };
+}
+
+const singleParserSnapshot = snapshotOf([
+  { stepNo: 1, plugin: "p@1", outputs: [ARTIFACTS.ir] },
+]);
+
+function parserStep(id: number, stepNo: number, status: PipelineStep["status"] = "running"): PipelineStep {
+  return {
+    id,
+    stepNo,
+    kind: "parser",
+    plugin: "p",
+    pluginVersion: "1",
+    config: {},
+    status,
+  };
+}
+
+function orchestratorOf(state: ReturnType<typeof makeRepo>, outbox: FakeOutbox) {
+  return new PipelineOrchestrator({
+    db: fakeDb,
+    repository: state.repo,
+    outbox,
+    catalog: catalog(),
+    documentVersions,
+  });
+}
 
 describe("PipelineOrchestrator", () => {
   it("starts a run, emits started+requested, and is idempotent", async () => {
@@ -271,7 +375,11 @@ describe("PipelineOrchestrator", () => {
     const requested = outbox.events[1]!;
     expect(requested.aggregate_type).toBe("pipeline_step");
     expect(requested.aggregate_id).toBe("10");
-    expect(requested.payload).toMatchObject({ plugin: "parser-router", step_no: 1 });
+    expect(requested.payload).toMatchObject({
+      plugin: "parser-router",
+      step_no: 1,
+      attempt_no: 1,
+    });
     expect(state.stepsOf().every((step) => step.configHash?.length === 64 || step.configHash === "")).toBe(true);
     expect(state.profileOf()?.isDefault).toBe(true);
     expect(state.profileOf()?.purpose).toBe("document_ingestion");
@@ -298,6 +406,29 @@ describe("PipelineOrchestrator", () => {
       contract: { outputs: [{ key: "ir" }] },
     });
     expect(typeof snapshot.stages[0]!.config_hash).toBe("string");
+  });
+
+  it("persists the initial document_version artifact and canonical first inputs", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    await orch.start(startInput);
+    expect(state.ledger).toHaveLength(1);
+    expect(state.ledger[0]!.stepId).toBeNull();
+    expect(state.ledger[0]!.artifact).toEqual({
+      key: "document_version",
+      type: "corekg.document.version",
+      schema_version: "1.0",
+      cardinality: "one",
+      value: { document_version_id: "4", document_id: "3", content_kind: "text", actor_id: 0 },
+    });
+    const first = state.stepsOf()[0]!;
+    expect(first.input).toEqual({ document_version: state.ledger[0]!.artifact });
+    const requested = outbox.events.find((event) => event.event_type === "pipeline.step.requested")!;
+    expect(requested.payload).toMatchObject({
+      attempt_no: 1,
+      inputs: { document_version: state.ledger[0]!.artifact },
+    });
   });
 
   it("is idempotent per key and supersedes older runs on a new key", async () => {
@@ -368,95 +499,190 @@ describe("PipelineOrchestrator", () => {
     ).not.toThrow();
   });
 
-  it("emits next requested after completed", async () => {
+  it("emits next requested with resolved artifact inputs after completed", async () => {
     const outbox = new FakeOutbox();
     const state = makeRepo();
-    const orch = new PipelineOrchestrator({
-      db: fakeDb,
-      repository: state.repo,
-      outbox,
-      catalog: catalog(),
-      documentVersions,
-    });
+    const orch = orchestratorOf(state, outbox);
     await orch.start(startInput);
     outbox.events.length = 0;
-    await orch.handleCompleted({ run_id: "1", step_id: "10", step_no: 1 });
+    const ir = irArtifact();
+    await orch.handleCompleted({ run_id: "1", step_id: "10", step_no: 1, artifacts: [ir] });
     expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.step.requested"]);
-    expect(outbox.events[0]!.payload).toMatchObject({ step_no: 2, plugin: "passage.index" });
+    expect(outbox.events[0]!.payload).toMatchObject({
+      step_no: 2,
+      plugin: "passage.index",
+      attempt_no: 1,
+      inputs: { ir },
+    });
+    expect(state.stepsOf()[1]!.input).toEqual({ ir });
+    expect(state.ledger.map((entry) => [entry.stepId, entry.artifact.key])).toEqual([
+      [null, "document_version"],
+      [10, "ir"],
+    ]);
   });
 
   it("finishes run when last step completes and ignores repeats", async () => {
     const outbox = new FakeOutbox();
-    const state = makeRepo([
-      {
-        id: 11,
-        stepNo: 1,
-        kind: "parser",
-        plugin: "p",
-        pluginVersion: "1",
-        config: {},
-        status: "running",
-      },
-    ]);
-    state.runs.push({
-      id: 1,
-      publicId: "run",
-      orgId: 1,
-      namespaceId: 2,
-      documentId: 3,
-      documentVersionId: 4,
-      profileId: 1,
-      profileVersion: 1,
-      status: "running",
-      currentStep: 1,
-      error: "",
-    });
-    const orch = new PipelineOrchestrator({
-      db: fakeDb,
-      repository: state.repo,
-      outbox,
-      catalog: catalog(),
-      documentVersions,
-    });
-    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1 });
+    const state = makeRepo([parserStep(11, 1)]);
+    state.runs.push(manualRun(singleParserSnapshot));
+    const orch = orchestratorOf(state, outbox);
+    const ir = irArtifact();
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1, artifacts: [ir] });
     expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.run.completed"]);
-    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1 });
+    expect(state.stepsOf()[0]!.output).toEqual({ ir });
+    expect(state.ledger.map((entry) => [entry.stepId, entry.artifact.key])).toEqual([[11, "ir"]]);
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1, artifacts: [ir] });
     expect(outbox.events).toHaveLength(1);
+  });
+
+  it("fails step and run when required outputs are missing", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([parserStep(11, 1)]);
+    state.runs.push(manualRun(singleParserSnapshot));
+    const orch = orchestratorOf(state, outbox);
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1, artifacts: [] });
+    expect(state.stepsOf()[0]!.status).toBe("failed");
+    expect(state.stepsOf()[0]!.error).toMatch(/artifact_contract_violation: missing required output ir/);
+    expect(state.runs[0]!.status).toBe("failed");
+    expect(outbox.events.map((event) => event.event_type)).toEqual([
+      "pipeline.step.failed",
+      "pipeline.run.failed",
+    ]);
+    expect(outbox.events[0]!.payload).toMatchObject({
+      step_id: "11",
+      attempt_no: 1,
+      retryable: false,
+      artifacts: [],
+    });
+    expect(state.ledger).toEqual([]);
+  });
+
+  it("fails on undeclared, duplicated or mismatched artifacts", async () => {
+    const cases: Array<{ artifacts: unknown; error: RegExp }> = [
+      {
+        artifacts: [irArtifact(), { ...irArtifact(), key: "extra" }],
+        error: /artifact_contract_violation: undeclared output extra/,
+      },
+      {
+        artifacts: [irArtifact(), irArtifact()],
+        error: /artifact_contract_violation: duplicate artifact key ir/,
+      },
+      {
+        artifacts: [{ ...irArtifact(), schema_version: "2.0" }],
+        error: /artifact_contract_violation: schema_version mismatch for ir/,
+      },
+      {
+        artifacts: [{ key: "ir" }],
+        error: /artifact_contract_violation: invalid artifact structure/,
+      },
+      {
+        artifacts: "not-an-array",
+        error: /artifact_contract_violation: artifacts must be an array/,
+      },
+    ];
+    for (const testCase of cases) {
+      const outbox = new FakeOutbox();
+      const state = makeRepo([parserStep(11, 1)]);
+      state.runs.push(manualRun(singleParserSnapshot));
+      const orch = orchestratorOf(state, outbox);
+      await orch.handleCompleted({
+        run_id: "1",
+        step_id: "11",
+        step_no: 1,
+        artifacts: testCase.artifacts,
+      });
+      expect(state.stepsOf()[0]!.status).toBe("failed");
+      expect(state.stepsOf()[0]!.error).toMatch(testCase.error);
+      expect(state.runs[0]!.status).toBe("failed");
+      expect(outbox.events.map((event) => event.event_type)).toEqual([
+        "pipeline.step.failed",
+        "pipeline.run.failed",
+      ]);
+    }
+  });
+
+  it("fails when the plan snapshot is invalid or missing the step contract", async () => {
+    for (const snapshot of [{}, snapshotOf([{ stepNo: 9, plugin: "other@1", outputs: [ARTIFACTS.ir] }])]) {
+      const outbox = new FakeOutbox();
+      const state = makeRepo([parserStep(11, 1)]);
+      state.runs.push(manualRun(snapshot));
+      const orch = orchestratorOf(state, outbox);
+      await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1, artifacts: [irArtifact()] });
+      expect(state.stepsOf()[0]!.status).toBe("failed");
+      expect(state.stepsOf()[0]!.error).toMatch(/artifact_contract_violation: plan snapshot/);
+      expect(state.runs[0]!.status).toBe("failed");
+    }
+  });
+
+  it("rejects artifact keys already persisted in the run ledger", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([parserStep(11, 1), parserStep(12, 2, "pending")]);
+    state.runs.push(
+      manualRun(
+        snapshotOf([
+          { stepNo: 1, plugin: "p@1", outputs: [ARTIFACTS.ir] },
+          { stepNo: 2, plugin: "p@1", outputs: [ARTIFACTS.ir] },
+        ]),
+      ),
+    );
+    const orch = orchestratorOf(state, outbox);
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1, artifacts: [irArtifact()] });
+    outbox.events.length = 0;
+    await orch.handleCompleted({ run_id: "1", step_id: "12", step_no: 2, artifacts: [irArtifact()] });
+    expect(state.stepsOf()[1]!.status).toBe("failed");
+    expect(state.stepsOf()[1]!.error).toMatch(
+      /artifact_contract_violation: artifact key already produced: ir/,
+    );
+    expect(state.runs[0]!.status).toBe("failed");
+    expect(outbox.events.map((event) => event.event_type)).toEqual([
+      "pipeline.step.failed",
+      "pipeline.run.failed",
+    ]);
+  });
+
+  it("fails the next step when its required inputs cannot be resolved", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([parserStep(11, 1), parserStep(12, 2, "pending")]);
+    state.runs.push(
+      manualRun(
+        snapshotOf([
+          { stepNo: 1, plugin: "p@1", outputs: [ARTIFACTS.ir] },
+          { stepNo: 2, plugin: "p@1", inputs: [ARTIFACTS.passages], outputs: [ARTIFACTS.passages] },
+        ]),
+      ),
+    );
+    const orch = orchestratorOf(state, outbox);
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1, artifacts: [irArtifact()] });
+    expect(state.stepsOf()[0]!.status).toBe("succeeded");
+    expect(state.stepsOf()[1]!.status).toBe("failed");
+    expect(state.stepsOf()[1]!.error).toMatch(
+      /artifact_contract_violation: missing required input passages/,
+    );
+    expect(state.runs[0]!.status).toBe("failed");
+    expect(outbox.events.map((event) => event.event_type)).toEqual([
+      "pipeline.step.failed",
+      "pipeline.run.failed",
+    ]);
+    expect(outbox.events[0]!.payload).toMatchObject({ step_id: "12", step_no: 2, attempt_no: 1 });
+  });
+
+  it("ignores completions with mismatched step_no or attempt_no", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([parserStep(11, 1)]);
+    state.runs.push(manualRun(singleParserSnapshot));
+    const orch = orchestratorOf(state, outbox);
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 2, artifacts: [irArtifact()] });
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 1, attempt_no: 2, artifacts: [irArtifact()] });
+    expect(outbox.events).toEqual([]);
+    expect(state.stepsOf()[0]!.status).toBe("running");
+    expect(state.runs[0]!.status).toBe("running");
   });
 
   it("fails run on step failed and ignores later failures", async () => {
     const outbox = new FakeOutbox();
-    const state = makeRepo([
-      {
-        id: 11,
-        stepNo: 1,
-        kind: "parser",
-        plugin: "p",
-        pluginVersion: "1",
-        config: {},
-        status: "running",
-      },
-    ]);
-    state.runs.push({
-      id: 1,
-      publicId: "run",
-      orgId: 1,
-      namespaceId: 2,
-      documentId: 3,
-      documentVersionId: 4,
-      profileId: 1,
-      profileVersion: 1,
-      status: "running",
-      currentStep: 1,
-      error: "",
-    });
-    const orch = new PipelineOrchestrator({
-      db: fakeDb,
-      repository: state.repo,
-      outbox,
-      catalog: catalog(),
-      documentVersions,
-    });
+    const state = makeRepo([parserStep(11, 1)]);
+    state.runs.push(manualRun(singleParserSnapshot));
+    const orch = orchestratorOf(state, outbox);
     await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "boom" });
     expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.run.failed"]);
     expect(state.runs[0]!.status).toBe("failed");
@@ -464,88 +690,34 @@ describe("PipelineOrchestrator", () => {
     expect(outbox.events).toHaveLength(1);
   });
 
+  it("ignores failures with mismatched attempt_no", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo([parserStep(11, 1)]);
+    state.runs.push(manualRun(singleParserSnapshot));
+    const orch = orchestratorOf(state, outbox);
+    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, attempt_no: 3, error: "boom" });
+    expect(outbox.events).toEqual([]);
+    expect(state.stepsOf()[0]!.status).toBe("running");
+    expect(state.runs[0]!.status).toBe("running");
+  });
+
   it("finishes the run when the step was already marked failed by the dispatcher", async () => {
     const outbox = new FakeOutbox();
-    const state = makeRepo([
-      {
-        id: 11,
-        stepNo: 1,
-        kind: "parser",
-        plugin: "p",
-        pluginVersion: "1",
-        config: {},
-        status: "failed",
-        error: "unknown plugin",
-      },
-    ]);
-    state.runs.push({
-      id: 1,
-      publicId: "run",
-      orgId: 1,
-      namespaceId: 2,
-      documentId: 3,
-      documentVersionId: 4,
-      profileId: 1,
-      profileVersion: 1,
-      status: "running",
-      currentStep: 1,
-      error: "",
-    });
-    const orch = new PipelineOrchestrator({
-      db: fakeDb,
-      repository: state.repo,
-      outbox,
-      catalog: catalog(),
-      documentVersions,
-    });
-    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "unknown plugin" });
+    const state = makeRepo([parserStep(11, 1, "failed")]);
+    state.stepsOf()[0]!.error = "handler_unavailable:x@1";
+    state.runs.push(manualRun(singleParserSnapshot));
+    const orch = orchestratorOf(state, outbox);
+    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "handler_unavailable:x@1" });
     expect(state.runs[0]!.status).toBe("failed");
     expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.run.failed"]);
   });
 
   it("ignores completed events for pending or non-running steps", async () => {
     const outbox = new FakeOutbox();
-    const state = makeRepo([
-      {
-        id: 10,
-        stepNo: 1,
-        kind: "parser",
-        plugin: "p",
-        pluginVersion: "1",
-        config: {},
-        status: "running",
-      },
-      {
-        id: 11,
-        stepNo: 2,
-        kind: "index",
-        plugin: "p",
-        pluginVersion: "1",
-        config: {},
-        status: "pending",
-      },
-    ]);
-    state.runs.push({
-      id: 1,
-      publicId: "run",
-      orgId: 1,
-      namespaceId: 2,
-      documentId: 3,
-      documentVersionId: 4,
-      profileId: 1,
-      profileVersion: 1,
-      status: "running",
-      currentStep: 1,
-      error: "",
-    });
-    const orch = new PipelineOrchestrator({
-      db: fakeDb,
-      repository: state.repo,
-      outbox,
-      catalog: catalog(),
-      documentVersions,
-    });
-    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 2 });
+    const state = makeRepo([parserStep(10, 1), parserStep(11, 2, "pending")]);
+    state.runs.push(manualRun(singleParserSnapshot));
+    const orch = orchestratorOf(state, outbox);
+    await orch.handleCompleted({ run_id: "1", step_id: "11", step_no: 2, artifacts: [irArtifact()] });
     expect(outbox.events).toEqual([]);
     expect(state.stepsOf()[1]!.status).toBe("pending");
   });

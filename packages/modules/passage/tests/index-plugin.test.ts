@@ -29,17 +29,26 @@ const fakeDb = {
   }),
 } as unknown as Db;
 
+const irArtifact = {
+  key: "ir",
+  type: "corekg.document.ir",
+  schema_version: "1.0",
+  cardinality: "one",
+  value: { version_id: "42", ir_uri: "file:///ir.json" },
+};
+
 const step: StepRequest = {
   runId: "7",
   stepId: "12",
   stepNo: 2,
+  attemptNo: 1,
   orgId: 1,
   namespaceId: 2,
   kind: "index",
   plugin: "passage.index",
   pluginVersion: "1.0.0",
   config: { chunkerVersion: "v2" },
-  inputs: { document_version_id: "42" },
+  inputs: { ir: irArtifact },
 };
 
 const jobOf = (overrides: Partial<Job>): Job =>
@@ -103,7 +112,7 @@ describe("passage.index plugin", () => {
     ).toBe("v2");
   });
 
-  it("submits an index job carrying pipeline metadata", async () => {
+  it("submits an index job carrying pipeline metadata and returns accepted", async () => {
     const submitted: unknown[] = [];
     const handler = createPassageIndexHandler({
       jobs: {
@@ -113,7 +122,8 @@ describe("passage.index plugin", () => {
         },
       } as never,
     });
-    await handler.handle(step);
+    const result = await handler.handle(step);
+    expect(result).toEqual({ status: "accepted" });
     expect(submitted).toEqual([
       expect.objectContaining({
         queue: "index",
@@ -124,6 +134,26 @@ describe("passage.index plugin", () => {
         payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2 },
       }),
     ]);
+  });
+
+  it("accepts legacy flat inputs and rejects missing version with AppError", async () => {
+    const submitted: unknown[] = [];
+    const handler = createPassageIndexHandler({
+      jobs: {
+        submit: async (input: unknown) => {
+          submitted.push(input);
+          return { created: true, job: {} };
+        },
+      } as never,
+    });
+    await handler.handle({ ...step, inputs: { document_version_id: "42" } });
+    expect(submitted).toHaveLength(1);
+    await expect(handler.handle({ ...step, inputs: {} })).rejects.toMatchObject({
+      code: "document_version_required",
+    });
+    await expect(
+      handler.handle({ ...step, inputs: { ir: { ...irArtifact, value: {} } } }),
+    ).rejects.toMatchObject({ code: "document_version_required" });
   });
 
   it("forwards a non-default chunker strategy in the index job", async () => {

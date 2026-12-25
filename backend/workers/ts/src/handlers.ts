@@ -212,8 +212,6 @@ export function createWorkerComponents(
   plugins.register(
     parserRouterManifest,
     createParserRouterHandler({
-      db,
-      outbox,
       repository: new PostgresProcessingRepository(db),
       catalog,
       enqueue: (input) => parseQueue.enqueue(input),
@@ -225,11 +223,11 @@ export function createWorkerComponents(
   );
   plugins.register(
     passagePublishManifest,
-    createPassagePublishHandler({ db, outbox, service: passage.service }),
+    createPassagePublishHandler({ service: passage.service }),
   );
   plugins.register(
     excelPublishManifest,
-    createExcelPublishHandler({ db, outbox, service: passage.service }),
+    createExcelPublishHandler({ service: passage.service }),
   );
 
   // Memory auto-extraction (design §10.2.4): jobs are only enqueued after an
@@ -349,13 +347,15 @@ export function createWorkerComponents(
           run_id?: string;
           step_id?: string;
           step_no?: number;
-          outputs?: unknown;
+          attempt_no?: number;
+          artifacts?: unknown;
         };
         await pipeline.orchestrator.handleCompleted({
           run_id: String(payload.run_id ?? ""),
           step_id: String(payload.step_id ?? ""),
           step_no: Number(payload.step_no),
-          outputs: payload.outputs,
+          attempt_no: payload.attempt_no,
+          artifacts: payload.artifacts,
         });
       });
       registry.register("pipeline.step.failed", "pipeline-orchestrator", async (event) => {
@@ -363,12 +363,14 @@ export function createWorkerComponents(
           run_id?: string;
           step_id?: string;
           step_no?: number;
+          attempt_no?: number;
           error?: string;
         };
         await pipeline.orchestrator.handleFailed({
           run_id: String(payload.run_id ?? ""),
           step_id: String(payload.step_id ?? ""),
           step_no: Number(payload.step_no),
+          attempt_no: payload.attempt_no,
           error: String(payload.error ?? ""),
         });
       });

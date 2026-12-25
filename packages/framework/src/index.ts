@@ -104,7 +104,9 @@ export type {
   PluginHandler,
   PluginKind,
   PluginManifest,
+  PluginStepResult,
   PluginUiEntry,
+  StepArtifact,
   StepRequest,
 } from "./plugins/types.js";
 

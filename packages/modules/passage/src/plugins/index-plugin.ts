@@ -1,5 +1,6 @@
 import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import {
+  AppError,
   createId,
   getRequestContext,
   withTransaction,
@@ -9,6 +10,7 @@ import {
   type OutboxWriter,
   type PluginHandler,
   type PluginManifest,
+  type PluginStepResult,
   type StepRequest,
 } from "@corekg/framework";
 import { z } from "zod";
@@ -39,10 +41,10 @@ export interface PassageIndexHandlerDeps {
 
 export function createPassageIndexHandler(deps: PassageIndexHandlerDeps): PluginHandler {
   return {
-    async handle(step: StepRequest): Promise<void> {
+    async handle(step: StepRequest): Promise<PluginStepResult> {
       const versionId = versionIdOf(step.inputs);
       if (versionId === undefined) {
-        throw new Error("document_version_id_required");
+        throw new AppError("document_version_required", 400, "document_version_required");
       }
       const namespaceId = step.namespaceId;
       const config = passageIndexManifest.configSchema.parse(step.config ?? {}) as {
@@ -65,6 +67,7 @@ export function createPassageIndexHandler(deps: PassageIndexHandlerDeps): Plugin
         },
         maxAttempts: 5,
       });
+      return { status: "accepted" };
     },
   };
 }
@@ -185,7 +188,22 @@ function versionIdOf(inputs: unknown): number | undefined {
     return undefined;
   }
   const record = inputs as Record<string, unknown>;
-  const raw = record.document_version_id ?? record.version_id ?? record.versionId;
+  const ir = record.ir;
+  if (typeof ir === "object" && ir !== null) {
+    const value = (ir as Record<string, unknown>).value;
+    if (typeof value === "object" && value !== null) {
+      const irValue = value as Record<string, unknown>;
+      const fromIr = positiveInt(irValue.version_id ?? irValue.document_version_id);
+      if (fromIr !== undefined) {
+        return fromIr;
+      }
+    }
+  }
+  // Legacy flat inputs kept for callers that predate the artifact map.
+  return positiveInt(record.document_version_id ?? record.version_id ?? record.versionId);
+}
+
+function positiveInt(raw: unknown): number | undefined {
   const parsed = typeof raw === "number" ? raw : Number(raw);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }

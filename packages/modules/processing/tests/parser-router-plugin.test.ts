@@ -51,17 +51,26 @@ const versionOf = (mimeType: string, fileName: string): VersionContext => ({
   fileName,
 });
 
+const documentVersionArtifact = {
+  key: "document_version",
+  type: "corekg.document.version",
+  schema_version: "1.0",
+  cardinality: "one",
+  value: { document_version_id: "42", document_id: "3", content_kind: "text", actor_id: 0 },
+};
+
 const stepOf = (config: unknown): StepRequest => ({
   runId: "7",
   stepId: "9",
   stepNo: 1,
+  attemptNo: 1,
   orgId: 1,
   namespaceId: 2,
   kind: "parser",
   plugin: "parser-router",
   pluginVersion: "1.0.0",
   config,
-  inputs: { document_version_id: "42" },
+  inputs: { document_version: documentVersionArtifact },
 });
 
 describe("parser-router plugin", () => {
@@ -99,8 +108,6 @@ describe("parser-router plugin", () => {
   it("submits csv through the excel route with pipeline metadata", async () => {
     const calls: unknown[] = [];
     const handler = createParserRouterHandler({
-      db: fakeDb,
-      outbox: { append: async () => {} },
       repository: {
         findVersion: async () => versionOf("text/csv", "data.csv"),
         markUnsupported: async () => {},
@@ -110,7 +117,8 @@ describe("parser-router plugin", () => {
         return { enqueued: true, parser: "excel" };
       },
     });
-    await handler.handle(stepOf({ chain: ["excel"] }));
+    const result = await handler.handle(stepOf({ chain: ["excel"] }));
+    expect(result).toEqual({ status: "accepted" });
     expect(calls).toEqual([
       expect.objectContaining({
         versionId: 42,
@@ -123,8 +131,6 @@ describe("parser-router plugin", () => {
   it("submits pdf through the parse queue route", async () => {
     const calls: unknown[] = [];
     const handler = createParserRouterHandler({
-      db: fakeDb,
-      outbox: { append: async () => {} },
       repository: {
         findVersion: async () => versionOf("application/pdf", "report.pdf"),
         markUnsupported: async () => {},
@@ -134,7 +140,8 @@ describe("parser-router plugin", () => {
         return { enqueued: true, parser: "mineru" };
       },
     });
-    await handler.handle(stepOf({ chain: ["mineru", "plaintext"] }));
+    const result = await handler.handle(stepOf({ chain: ["mineru", "plaintext"] }));
+    expect(result).toEqual({ status: "accepted" });
     expect(calls).toEqual([
       expect.objectContaining({
         mimeType: "application/pdf",
@@ -146,8 +153,6 @@ describe("parser-router plugin", () => {
   it("submits docx and html through the chain without parser plugin gates", async () => {
     const calls: unknown[] = [];
     const handler = createParserRouterHandler({
-      db: fakeDb,
-      outbox: { append: async () => {} },
       repository: {
         findVersion: async () =>
           versionOf(
@@ -169,8 +174,6 @@ describe("parser-router plugin", () => {
     ]);
 
     const html = createParserRouterHandler({
-      db: fakeDb,
-      outbox: { append: async () => {} },
       repository: {
         findVersion: async () => versionOf("text/html", "page.html"),
         markUnsupported: async () => {},
@@ -187,17 +190,30 @@ describe("parser-router plugin", () => {
     );
   });
 
-  it("emits pipeline.step.failed when the chain does not support the mime", async () => {
-    const events: EventEnvelope[] = [];
+  it("still accepts legacy flat inputs", async () => {
+    const calls: unknown[] = [];
+    const handler = createParserRouterHandler({
+      repository: {
+        findVersion: async () => versionOf("text/plain", "notes.txt"),
+        markUnsupported: async () => {},
+      },
+      enqueue: async (input) => {
+        calls.push(input);
+        return { enqueued: true, parser: "plaintext" };
+      },
+    });
+    const result = await handler.handle({
+      ...stepOf({ chain: ["plaintext"] }),
+      inputs: { document_version_id: "42" },
+    });
+    expect(result).toEqual({ status: "accepted" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("rejects with unsupported and marks the version when the chain misses the mime", async () => {
     const calls: unknown[] = [];
     const unsupported: Array<{ versionId: number; error: string }> = [];
     const handler = createParserRouterHandler({
-      db: fakeDb,
-      outbox: {
-        append: async (_trx: Trx, event: EventEnvelope) => {
-          events.push(event);
-        },
-      },
       repository: {
         findVersion: async () => versionOf("application/pdf", "report.pdf"),
         markUnsupported: async (versionId, error) => {
@@ -209,14 +225,52 @@ describe("parser-router plugin", () => {
         return { enqueued: true, parser: "mineru" };
       },
     });
-    await handler.handle(stepOf({ chain: ["plaintext"] }));
+    await expect(handler.handle(stepOf({ chain: ["plaintext"] }))).rejects.toMatchObject({
+      code: "unsupported parser for chain: mineru",
+    });
     expect(calls).toEqual([]);
     expect(unsupported).toEqual([
       { versionId: 42, error: "unsupported parser for chain: mineru" },
     ]);
-    expect(events.map((event) => event.event_type)).toEqual(["pipeline.step.failed"]);
-    expect(events[0]!.aggregate_id).toBe("9");
-    expect(events[0]!.payload).toMatchObject({ step_id: "9", step_no: 1, retryable: false });
+  });
+
+  it("rejects invalid config, missing version input and unknown versions with AppError codes", async () => {
+    const repository = {
+      findVersion: async () => versionOf("text/plain", "notes.txt"),
+      markUnsupported: async () => {},
+    };
+    const enqueue = async () => ({ enqueued: true });
+    const handler = createParserRouterHandler({ repository, enqueue });
+    await expect(handler.handle(stepOf({ chain: [] }))).rejects.toMatchObject({
+      code: "invalid_parser_config",
+    });
+    await expect(
+      handler.handle({ ...stepOf({ chain: ["plaintext"] }), inputs: {} }),
+    ).rejects.toMatchObject({ code: "document_version_required" });
+    const missing = createParserRouterHandler({
+      repository: { findVersion: async () => undefined, markUnsupported: async () => {} },
+      enqueue,
+    });
+    await expect(missing.handle(stepOf({ chain: ["plaintext"] }))).rejects.toMatchObject({
+      code: "version_not_found",
+    });
+  });
+
+  it("marks unsupported and rejects when enqueue reports an error", async () => {
+    const unsupported: Array<{ versionId: number; error: string }> = [];
+    const handler = createParserRouterHandler({
+      repository: {
+        findVersion: async () => versionOf("text/plain", "notes.txt"),
+        markUnsupported: async (versionId, error) => {
+          unsupported.push({ versionId, error });
+        },
+      },
+      enqueue: async () => ({ enqueued: false, error: "parse_queue_unavailable" }),
+    });
+    await expect(handler.handle(stepOf({ chain: ["plaintext"] }))).rejects.toMatchObject({
+      code: "parse_queue_unavailable",
+    });
+    expect(unsupported).toEqual([{ versionId: 42, error: "parse_queue_unavailable" }]);
   });
 
   it("uses pipeline idempotency key and payload metadata when enqueuing", async () => {
