@@ -11,19 +11,80 @@ export const CHAT_MESSAGE_STATUSES = [
 ] as const;
 export type ChatMessageStatus = (typeof CHAT_MESSAGE_STATUSES)[number];
 
-/** Citation snapshot; only public ids, no internal keys. */
-export interface ChatReference {
-  /** Stable id of whatever was cited: a passage or a sheet. */
+interface ChatReferenceBase {
+  /** Stable id of whatever was cited: a passage, QA pair, sheet or graph node. */
   refPublicId: string;
   type: string;
-  /** Passage sources fill these; sheet sources leave them empty. */
-  passagePublicId?: string;
-  documentPublicId?: string;
-  documentVersionPublicId?: string;
   page: number | null;
   blockId: string;
-  headingPath?: string[];
   quote?: string;
+}
+
+export interface PassageChatReference extends ChatReferenceBase {
+  kind: "passage";
+  passagePublicId: string;
+  documentPublicId?: string;
+  documentVersionPublicId?: string;
+  headingPath?: string[];
+}
+
+export interface QaChatReference extends ChatReferenceBase {
+  kind: "qa";
+}
+
+/** Non-document citations: Excel sheets and graph entities/relations/evidence. */
+export interface ExternalChatReference extends ChatReferenceBase {
+  kind: "external";
+}
+
+/** Citation snapshot; only public ids, no internal keys. */
+export type ChatReference =
+  | PassageChatReference
+  | QaChatReference
+  | ExternalChatReference;
+
+/** Reads references stored before the explicit `kind` discriminant existed. */
+export function normalizeChatReference(raw: unknown): ChatReference {
+  const value = raw as {
+    kind?: unknown;
+    refPublicId: string;
+    type: string;
+    passagePublicId?: string;
+    documentPublicId?: string;
+    documentVersionPublicId?: string;
+    page: number | null;
+    blockId: string;
+    headingPath?: string[];
+    quote?: string;
+  };
+  if (value.kind === "passage" || value.kind === "qa" || value.kind === "external") {
+    return value as ChatReference;
+  }
+  const base = {
+    refPublicId: value.refPublicId,
+    type: value.type,
+    page: value.page,
+    blockId: value.blockId,
+    ...(value.quote === undefined ? {} : { quote: value.quote }),
+  };
+  if (value.type === "qa_pair") {
+    return { ...base, kind: "qa" };
+  }
+  if (typeof value.passagePublicId === "string") {
+    return {
+      ...base,
+      kind: "passage",
+      passagePublicId: value.passagePublicId,
+      ...(value.documentPublicId === undefined
+        ? {}
+        : { documentPublicId: value.documentPublicId }),
+      ...(value.documentVersionPublicId === undefined
+        ? {}
+        : { documentVersionPublicId: value.documentVersionPublicId }),
+      ...(value.headingPath === undefined ? {} : { headingPath: value.headingPath }),
+    };
+  }
+  return { ...base, kind: "external" };
 }
 
 export interface ChatMessage {

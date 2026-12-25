@@ -24,8 +24,8 @@ export interface ContextResolveInput {
   topK?: number | undefined;
 }
 
-export interface ContextPackageItem {
-  type: "passage";
+export interface PassageContextPackageItem {
+  kind: "passage";
   passagePublicId: string;
   namespaceId: number;
   documentPublicId: string;
@@ -36,6 +36,27 @@ export interface ContextPackageItem {
   score: number;
   evidence: Array<{ publicId: string; type: string; page: number | null; blockId: string }>;
 }
+
+export interface QaContextPackageItem {
+  kind: "qa";
+  qaPublicId: string;
+  namespaceId: number;
+  question: string;
+  content: string;
+  score: number;
+}
+
+export type ContextPackageItem = PassageContextPackageItem | QaContextPackageItem;
+
+function itemKey(item: ContextPackageItem | ContextRetrievalPortItem): string {
+  return item.kind === "qa"
+    ? `qa:${item.qaPublicId}`
+    : `passage:${item.passagePublicId}`;
+}
+
+type ContextRetrievalPortItem = Awaited<
+  ReturnType<ContextRetrievalPort["query"]>
+>["items"][number];
 
 export interface ContextPackage {
   items: ContextPackageItem[];
@@ -86,12 +107,24 @@ export class ContextService {
     const seen = new Set<string>();
     const scored: ContextPackageItem[] = [];
     for (const item of result.items) {
-      if (seen.has(item.passagePublicId)) {
+      const key = itemKey(item);
+      if (seen.has(key)) {
         continue;
       }
-      seen.add(item.passagePublicId);
+      seen.add(key);
+      if (item.kind === "qa") {
+        scored.push({
+          kind: "qa",
+          qaPublicId: item.qaPublicId,
+          namespaceId: item.namespaceId,
+          question: item.question,
+          content: item.content,
+          score: template.score(item, input.task.subjects, now),
+        });
+        continue;
+      }
       scored.push({
-        type: "passage",
+        kind: "passage",
         passagePublicId: item.passagePublicId,
         namespaceId: item.namespaceId,
         documentPublicId: item.documentPublicId,
@@ -108,18 +141,18 @@ export class ContextService {
         })),
       });
     }
-    scored.sort((a, b) => b.score - a.score || a.passagePublicId.localeCompare(b.passagePublicId));
+    scored.sort((a, b) => b.score - a.score || itemKey(a).localeCompare(itemKey(b)));
 
     const tokens = new Map<string, number>();
     result.items.forEach((item) => {
-      tokens.set(item.passagePublicId, item.tokenCount ?? 0);
+      tokens.set(itemKey(item), item.tokenCount ?? 0);
     });
 
     const items: ContextPackageItem[] = [];
     let totalTokens = 0;
     let droppedItems = 0;
     for (const item of scored) {
-      const cost = tokens.get(item.passagePublicId) ?? 0;
+      const cost = tokens.get(itemKey(item)) ?? 0;
       if (totalTokens + cost > maxTokens) {
         droppedItems += 1;
         continue;

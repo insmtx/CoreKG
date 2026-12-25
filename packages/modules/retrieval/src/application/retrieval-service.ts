@@ -249,9 +249,9 @@ export class RetrievalService {
         ? new Map()
         : await this.deps.evidence.byPassages({
             orgId: input.orgId,
-            passageIds: ordered
-              .filter((item) => item.passageId > 0)
-              .map((item) => item.passageId),
+            passageIds: ordered.flatMap((item) =>
+              item.kind === "passage" ? [item.passageId] : [],
+            ),
           });
 
     const contentBlocks = await this.resolveContentBlocks(
@@ -260,9 +260,12 @@ export class RetrievalService {
       hitsByPassageId,
     );
     const items: RetrievalItem[] = ordered.map((item) => {
+      if (item.kind === "qa") {
+        return toPublicItem(item, []);
+      }
       const mapped = toPublicItem(item, evidence.get(item.passageId) ?? []);
       const blocks = contentBlocks.get(item.passageId);
-      return blocks !== undefined && blocks.length > 0
+      return mapped.kind === "passage" && blocks !== undefined && blocks.length > 0
         ? { ...mapped, contentBlocks: blocks }
         : mapped;
     });
@@ -276,6 +279,7 @@ export class RetrievalService {
   ): Promise<Map<number, RetrievalContentBlock[]>> {
     if (this.deps.assets === undefined) return new Map();
     const requests = items.flatMap((item) => {
+      if (item.kind !== "passage") return [];
       const hit = hitsByPassageId.get(item.passageId);
       if (hit === undefined || hit.blockRefs.length === 0) return [];
       return [
@@ -352,7 +356,10 @@ export class RetrievalService {
     items: RankedItem[],
     input: RetrievalInput,
   ): Promise<RankedItem[]> {
-    const truncated = items.filter((item) => item.truncated);
+    const truncated = items.filter(
+      (item): item is RankedItem & { kind: "passage" } =>
+        item.kind === "passage" && item.truncated,
+    );
     if (truncated.length === 0) {
       return items;
     }
@@ -368,7 +375,10 @@ export class RetrievalService {
     } catch {
       readable = new Set();
     }
-    return items.filter((item) => !item.truncated || readable.has(item.documentId));
+    return items.filter(
+      (item) =>
+        item.kind === "qa" || !item.truncated || readable.has(item.documentId),
+    );
   }
 
   private async rerank(
@@ -457,14 +467,14 @@ export class RetrievalService {
 }
 
 /** Internal item adds the transient truncation flag used by the ACL fallback. */
-interface RankedItem extends RetrievalItem {
+type RankedItem = RetrievalItem & {
   documentTitle?: string | undefined;
   truncated: boolean;
   rerank: number | null;
   titleMatch: boolean;
   headingMatch: boolean;
   isToc: boolean;
-}
+};
 
 function normalizeTitleText(value: string): string {
   return value
@@ -531,31 +541,22 @@ function rerankDocumentText(item: RankedItem): string {
     item.content.length <= RERANK_DOCUMENT_MAX_CHARS
       ? item.content
       : item.content.slice(0, RERANK_DOCUMENT_MAX_CHARS);
-  const title = item.documentTitle?.trim();
+  const title = item.kind === "passage" ? item.documentTitle?.trim() : undefined;
   if (title === undefined || title === "") return content;
   return `${title}\n${content}`.slice(0, RERANK_DOCUMENT_MAX_CHARS);
 }
 
 function qaItemOf(hit: QaHit): RankedItem {
   return {
-    // QA rows are not passages; zero ids keep them out of passage lookups.
-    passageId: 0,
-    passagePublicId: hit.publicId,
-    documentId: 0,
-    documentPublicId: hit.publicId,
-    documentVersionId: 0,
-    documentVersionPublicId: "",
+    kind: "qa",
+    qaPublicId: hit.publicId,
+    question: hit.question,
     namespaceId: hit.namespaceId,
     content: hit.answer,
-    contentType: "qa",
-    headingPath: [],
     createdAt: hit.createdAt,
     tokenCount: estimateTokens(hit.answer),
-    pageStart: null,
-    pageEnd: null,
     // A stored answer is an exact question match; rank it ahead of passages.
     scores: { recall: 1 + hit.score, rerank: null, final: 1 + hit.score },
-    evidence: [],
     truncated: false,
     rerank: null,
     titleMatch: false,
@@ -625,20 +626,29 @@ function partNumbersOf(text: string): number[] {
   return [...numbers];
 }
 
-function headingMatchesScopePhrase(heading: string, phrase: string): boolean {
+const TEMPLATE_KEYWORDS = /文档|知识库|售后|产品/g;
+const QUESTION_PHRASES =
+  /(?:讲|说|写|介绍|描述|说明|列举|列出|概括|总结)(?:了)?(?:什么|哪些|啥)?|是什么|有什么|有哪些|怎么样|如何|有什么区别|的区别|有什么不同|内容是什么|吗|呢/g;
+
+/** Strips template keywords and question tails so only the requested scope remains. */
+function scopeQueryText(query: string): string {
+  return normalizeTitleText(
+    query.replace(TEMPLATE_KEYWORDS, "").replace(QUESTION_PHRASES, ""),
+  );
+}
+
+function headingMatchesScopeQuery(heading: string, scopeQuery: string): boolean {
   const normalizedHeading = normalizeTitleText(heading.trim());
   const match = PART_QUERY.exec(heading);
   const beyondPart =
     match === null ? normalizedHeading : normalizeTitleText(heading.slice(match.index + match[0].length));
-  if (beyondPart.length < 2 || phrase.length < 2) return false;
-  return (
-    beyondPart.includes(phrase) ||
-    (beyondPart.length >= 3 && phrase.includes(beyondPart)) ||
-    normalizedHeading.includes(phrase)
-  );
+  if (beyondPart.length === 0) return false;
+  // Single-letter headings such as "A" are meaningful; single CJK characters are too noisy.
+  if (beyondPart.length === 1 && !/[a-z0-9]/.test(beyondPart)) return false;
+  return scopeQuery.includes(beyondPart);
 }
 
-function itemMatchesPart(item: RankedItem, part: number): boolean {
+function itemMatchesPart(item: RankedItem & { kind: "passage" }, part: number): boolean {
   if (item.headingPath.some((heading) => partNumberOf(heading) === part)) return true;
   // v3 inlines deeper headings into content; only use the head of the content as fallback.
   const head = item.content.slice(0, 500);
@@ -655,12 +665,17 @@ function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
   const parts = partNumbersOf(query);
   if (parts.length === 0) return items;
 
-  const normalizedQuery = normalizeTitleText(query);
+  // QA answers carry no heading hierarchy; keep them instead of scoping them out.
+  const passages = items.filter(
+    (item): item is RankedItem & { kind: "passage" } => item.kind === "passage",
+  );
+  // Drop question tails and template keywords so heading phrases match reliably.
+  const scopeQuery = scopeQueryText(query);
   const titleCandidates = [
     ...new Set(
-      items
+      passages
         .map((item) => (item.documentTitle === undefined ? "" : normalizeTitleText(item.documentTitle)))
-        .filter((title) => title.length >= 4 && normalizedQuery.includes(title)),
+        .filter((title) => title.length >= 4 && scopeQuery.includes(title)),
     ),
   ].sort((a, b) => b.length - a.length);
 
@@ -672,25 +687,26 @@ function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
       : new Set(titleCandidates.filter((title) => title.length === longest.length));
   const titleScoped =
     titleFilter === undefined
-      ? items
-      : items.filter((item) => {
+      ? passages
+      : passages.filter((item) => {
           const title = item.documentTitle === undefined ? "" : normalizeTitleText(item.documentTitle);
           return titleFilter.has(title);
         });
-  const scoped = titleScoped.length > 0 ? titleScoped : items;
+  const scoped = titleScoped.length > 0 ? titleScoped : passages;
   const partItems = scoped.filter((item) => parts.some((part) => itemMatchesPart(item, part)));
-  if (partItems.length === 0) return scoped;
-  if (parts.length > 1) return partItems;
-
-  const partMatch = PART_QUERY.exec(query);
-  const phraseRaw =
-    partMatch === null ? "" : query.slice((partMatch.index ?? 0) + partMatch[0].length);
-  const phrase = normalizeTitleText(phraseRaw);
-  if (phrase.length < 2) return partItems;
-  const phraseItems = partItems.filter((item) =>
-    item.headingPath.some((heading) => headingMatchesScopePhrase(heading, phrase)),
+  const keep = new Set(
+    partItems.length === 0
+      ? scoped
+      : parts.length > 1
+        ? partItems
+        : (() => {
+            const phraseItems = partItems.filter((item) =>
+              item.headingPath.some((heading) => headingMatchesScopeQuery(heading, scopeQuery)),
+            );
+            return phraseItems.length > 0 ? phraseItems : partItems;
+          })(),
   );
-  return phraseItems.length > 0 ? phraseItems : partItems;
+  return items.filter((item) => item.kind === "qa" || keep.has(item));
 }
 
 function itemOf(
@@ -700,6 +716,7 @@ function itemOf(
   asksToc: boolean,
 ): RankedItem {
   return {
+    kind: "passage",
     passageId: hit.passageId,
     passagePublicId: hit.passagePublicId,
     documentId: hit.documentId,
@@ -726,6 +743,19 @@ function itemOf(
 }
 
 function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): RetrievalItem {
+  if (item.kind === "qa") {
+    const { qaPublicId, namespaceId, content, question, createdAt, tokenCount, scores } = item;
+    return {
+      kind: "qa",
+      qaPublicId,
+      question,
+      namespaceId,
+      content,
+      ...(createdAt === undefined ? {} : { createdAt }),
+      ...(tokenCount === undefined ? {} : { tokenCount }),
+      scores,
+    };
+  }
   const {
     passageId,
     passagePublicId,
@@ -744,6 +774,7 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
     scores,
   } = item;
   return {
+    kind: "passage",
     passageId,
     passagePublicId,
     documentId,
@@ -785,7 +816,13 @@ function compareItems(a: RankedItem, b: RankedItem): number {
   if (a.scores.recall !== b.scores.recall) {
     return b.scores.recall - a.scores.recall;
   }
-  return a.passageId - b.passageId;
+  if (a.kind === "qa" && b.kind === "qa") {
+    return a.qaPublicId.localeCompare(b.qaPublicId);
+  }
+  if (a.kind === "passage" && b.kind === "passage") {
+    return a.passageId - b.passageId;
+  }
+  return a.kind === "qa" ? -1 : 1;
 }
 
 function clamp(value: number, min: number, max: number): number {

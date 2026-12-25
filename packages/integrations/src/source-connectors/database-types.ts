@@ -1,4 +1,4 @@
-export type DatabaseDriver = "postgres" | "mysql" | "mariadb" | "sqlite" | "clickhouse";
+export type DatabaseDriver = "postgres" | "mysql" | "mariadb" | "clickhouse";
 
 export interface DatabaseEngineTarget {
   driver: DatabaseDriver;
@@ -13,7 +13,6 @@ export interface DatabaseQueryResult {
   truncated: boolean;
   rowCount: number;
   elapsedMs: number;
-  affected?: number;
 }
 
 export interface DatabaseTableInfo {

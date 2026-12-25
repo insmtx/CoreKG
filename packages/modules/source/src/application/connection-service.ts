@@ -514,9 +514,6 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     if (driver === "postgres") {
       return "public";
     }
-    if (driver === "sqlite") {
-      return "main";
-    }
     return "";
   }
 

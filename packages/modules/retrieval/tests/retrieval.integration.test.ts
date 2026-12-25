@@ -23,6 +23,10 @@ import {
 } from "@corekg/passage";
 import { RetrievalService } from "../src/application/retrieval-service.js";
 import type { RetrievalServiceDeps } from "../src/application/ports.js";
+import type { RetrievalItem } from "../src/domain/retrieval.js";
+
+const passageItems = (items: RetrievalItem[]): Extract<RetrievalItem, { kind: "passage" }>[] =>
+  items.filter((item): item is Extract<RetrievalItem, { kind: "passage" }> => item.kind === "passage");
 import { PostgresQaSearch } from "../src/infrastructure/postgres-qa-search.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -205,11 +209,12 @@ describe.skipIf(!url)("retrieval integration", () => {
     const result = await service().query({ ...input() });
     expect(result.degraded).toEqual([]);
     expect(result.items).toHaveLength(1);
-    expect(result.items[0]!.documentId).toBe(created.documentId);
-    expect(result.items[0]!.scores.recall).toBeGreaterThan(0);
-    expect(result.items[0]!.scores.rerank).not.toBeNull();
-    expect(result.items[0]!.evidence).toHaveLength(1);
-    expect(result.items[0]!.evidence[0]!.type).toBe("document_passage");
+    const first = passageItems(result.items)[0]!;
+    expect(first.documentId).toBe(created.documentId);
+    expect(first.scores.recall).toBeGreaterThan(0);
+    expect(first.scores.rerank).not.toBeNull();
+    expect(first.evidence).toHaveLength(1);
+    expect(first.evidence[0]!.type).toBe("document_passage");
   });
 
   it("honours denied documents and skipped spaces", async () => {
@@ -241,7 +246,7 @@ describe.skipIf(!url)("retrieval integration", () => {
 
     const result = await service({}, "none").query({ ...input() });
     expect(result.degraded).toContain("vector_unavailable");
-    expect(result.items.some((item) => item.documentId === created.documentId)).toBe(true);
+    expect(passageItems(result.items).some((item) => item.documentId === created.documentId)).toBe(true);
   });
 
   it("does not return documents that are no longer active", async () => {
@@ -283,10 +288,11 @@ describe.skipIf(!url)("retrieval integration", () => {
       ...input(),
       query: "reimbursement process",
     });
-    const qa = result.items.find((item) => item.contentType === "qa");
+    const qa = result.items.find((item) => item.kind === "qa");
     expect(qa).toBeDefined();
-    expect(qa!.content).toBe("Use the portal.");
-    expect(qa!.documentPublicId).toBe(main.rows[0]!.public_id);
-    expect(qa!.evidence).toEqual([]);
+    if (qa?.kind !== "qa") throw new Error("expected qa item");
+    expect(qa.content).toBe("Use the portal.");
+    expect(qa.qaPublicId).toBe(main.rows[0]!.public_id);
+    expect(qa).not.toHaveProperty("evidence");
   });
 });

@@ -17,6 +17,7 @@ function contextOf(): ContextPort {
         degraded: ["rerank_unavailable"],
         items: [
           {
+            kind: "passage",
             passagePublicId: "P1",
             namespaceId: 10,
             documentPublicId: "D1",
@@ -78,11 +79,11 @@ describe("chat service", () => {
       tokensOut: 7,
       degraded: ["rerank_unavailable"],
     });
-    expect(answer.references[0]?.passagePublicId).toBe("P1");
+    expect(answer.references[0]).toMatchObject({ kind: "passage", passagePublicId: "P1" });
     expect(repository.sessions[0]!.title).toBe("退货政策是什么？");
     expect(repository.messages.map((message) => message.role)).toEqual(["user", "assistant"]);
     const stored = await repository.findMessageByPublicId(1, answer.publicId);
-    expect(stored?.references[0]?.documentVersionPublicId).toBe("V1");
+    expect(stored?.references[0]).toMatchObject({ kind: "passage", documentVersionPublicId: "V1" });
   });
 
   it("answers direct mode without references", async () => {

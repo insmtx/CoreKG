@@ -276,24 +276,38 @@ export function registerApiFacadeRoutes(app: AppServer, deps: ApiFacadeDeps): vo
       mode: result.mode,
       degraded: result.degraded,
       took_ms: result.tookMs,
-      items: result.items.map((item) => ({
-        passage_public_id: item.passagePublicId,
-        document_public_id: item.documentPublicId,
-        document_version_public_id: item.documentVersionPublicId,
-        content: item.content,
-        content_type: item.contentType,
-        heading_path: item.headingPath,
-        page_start: item.pageStart,
-        page_end: item.pageEnd,
-        scores: item.scores,
-        evidence: item.evidence.map((evidence) => ({
-          public_id: evidence.publicId,
-          type: evidence.type,
-          page: evidence.page,
-          block_id: evidence.blockId,
-        })),
-        ...(item.contentBlocks === undefined ? {} : { content_blocks: item.contentBlocks }),
-      })),
+      items: result.items.map((item) =>
+        item.kind === "qa"
+          ? {
+              kind: "qa" as const,
+              qa_public_id: item.qaPublicId,
+              namespace_id: String(item.namespaceId),
+              question: item.question,
+              content: item.content,
+              scores: item.scores,
+            }
+          : {
+              kind: "passage" as const,
+              passage_public_id: item.passagePublicId,
+              document_public_id: item.documentPublicId,
+              document_version_public_id: item.documentVersionPublicId,
+              content: item.content,
+              content_type: item.contentType,
+              heading_path: item.headingPath,
+              page_start: item.pageStart,
+              page_end: item.pageEnd,
+              scores: item.scores,
+              evidence: item.evidence.map((evidence) => ({
+                public_id: evidence.publicId,
+                type: evidence.type,
+                page: evidence.page,
+                block_id: evidence.blockId,
+              })),
+              ...(item.contentBlocks === undefined
+                ? {}
+                : { content_blocks: item.contentBlocks }),
+            },
+      ),
     };
   });
 

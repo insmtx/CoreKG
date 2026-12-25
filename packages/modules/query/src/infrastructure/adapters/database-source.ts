@@ -3,7 +3,6 @@ import {
   databaseConnectorConfig,
   type DatabaseConnectionService,
   type DatabaseConnector,
-  type DatabaseGrantService,
   type DatabaseQueryResult,
 } from "@corekg/source";
 import {
@@ -13,7 +12,6 @@ import {
   truncateResult,
   type QueryExecutionInput,
   type QueryExecutionResult,
-  type QueryPrincipal,
   type QuerySourceDescriptor,
   type QuerySourcePort,
 } from "../../domain/query.js";
@@ -24,8 +22,6 @@ export type DatabaseSourceKind = "database_connection" | "olap";
 export interface DatabaseSourceDeps {
   connections: Pick<DatabaseConnectionService, "getByPublicId">;
   connector: Pick<DatabaseConnector, "queryReadonly" | "validateReadonlyQuery">;
-  /** Missing grants fail closed for api_key principals. */
-  grants?: Pick<DatabaseGrantService, "effectiveLevelForConnection">;
 }
 
 /** Same bound as the contracts queryRun params array. */
@@ -40,16 +36,6 @@ const CONNECTION_NOT_FOUND = (): AppError =>
   new AppError("database_connection_not_found", 404, "database_connection_not_found");
 const CONNECTION_DISABLED = (): AppError =>
   new AppError("database_connection_disabled", 409, "database_connection_disabled");
-const GRANT_DENIED = (): AppError =>
-  new AppError("database_grant_denied", 403, "database_grant_denied");
-
-const requireApiKeyId = (principal: QueryPrincipal): number => {
-  if (principal.apiKeyId === undefined) {
-    throw new AppError("api_key_principal_required", 403, "api_key_principal_required");
-  }
-  return principal.apiKeyId;
-};
-
 /** JSON scalars only: objects/arrays/undefined never reach the driver. */
 const isScalarParam = (value: unknown): boolean =>
   value === null ||
@@ -104,13 +90,6 @@ export class DatabaseSource implements QuerySourcePort {
     }
     if (connection.status !== "active") {
       throw CONNECTION_DISABLED();
-    }
-    if (input.principal.kind === "api_key") {
-      const apiKeyId = requireApiKeyId(input.principal);
-      if (this.deps.grants === undefined) throw GRANT_DENIED();
-      const level = await this.deps.grants.effectiveLevelForConnection(connection, apiKeyId);
-      // "ask" needs an interactive approval the query path cannot offer.
-      if (level !== "read" && level !== "write") throw GRANT_DENIED();
     }
     const sqlText = input.query ?? input.input?.sql;
     if (typeof sqlText !== "string" || sqlText.trim() === "") {

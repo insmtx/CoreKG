@@ -281,7 +281,7 @@ export function SqlWorkspace({ namespaceId, connection }: SqlWorkspaceProps) {
       render: (_, row) => (
         <span>
           {row.row_count} 行
-          {row.affected_rows === null ? '' : ` / 影响 ${row.affected_rows} 行`} · {row.elapsed_ms} ms
+          {row.elapsed_ms} ms
         </span>
       ),
     },
@@ -388,7 +388,7 @@ export function SqlWorkspace({ namespaceId, connection }: SqlWorkspaceProps) {
             <Space wrap>
               <Typography.Text style={{ color: color.textTertiary, fontSize: fontSize.small }}>
                 {result.row_count} 行 · 耗时 {result.elapsed_ms} ms
-                {result.affected === undefined ? '' : ` · 影响 ${result.affected} 行`}
+                
               </Typography.Text>
               {result.columns.length > 0 && (
                 <Button

@@ -11,6 +11,7 @@ import {
   createPassageIndexEnqueuer,
   type PassageIndexEnqueuer,
 } from "./application/index-enqueuer.js";
+import { PassageIndexEvolutionService } from "./application/index-evolution-service.js";
 import type { ChunkAclPort, DocumentIndexPort, EvidenceWriter } from "./application/ports.js";
 import { PostgresPassageRepository } from "./infrastructure/postgres-passage.repository.js";
 import { ElasticsearchIndexService } from "./application/elasticsearch-index-service.js";
@@ -30,16 +31,19 @@ export interface PassageServiceDepsInput {
 export interface PassageServices {
   service: PassageService;
   enqueuer: PassageIndexEnqueuer;
+  evolution: PassageIndexEvolutionService;
 }
 
 /** Builds the indexing service and its job enqueuer from a live database. */
 export function createPassageServices(deps: PassageServiceDepsInput): PassageServices {
   const jobs = new PostgresJobQueue(deps.db);
+  const repository = new PostgresPassageRepository(deps.db);
+  const enqueuer = createPassageIndexEnqueuer(deps.db, { jobs });
   return {
     service: new PassageService({
       db: deps.db,
       storage: deps.storage,
-      repository: new PostgresPassageRepository(deps.db),
+      repository,
       outbox: new PostgresOutboxWriter(),
       documents: deps.documents,
       gateway: deps.gateway,
@@ -47,7 +51,8 @@ export function createPassageServices(deps: PassageServiceDepsInput): PassageSer
       ...(deps.chunkAcl === undefined ? {} : { chunkAcl: deps.chunkAcl }),
       embedBatchSize: embedBatchSizeFromEnv(deps.env),
     }),
-    enqueuer: createPassageIndexEnqueuer(deps.db, { jobs }),
+    enqueuer,
+    evolution: new PassageIndexEvolutionService({ repository, enqueuer }),
   };
 }
 

@@ -1,12 +1,13 @@
 import { sql, type RawBuilder } from "kysely";
 import { createId, withPublicIdRetry, type Db } from "@corekg/framework";
-import type {
-  ChatFeedback,
-  ChatMessage,
-  ChatMessageStatus,
-  ChatRating,
-  ChatReference,
-  ChatRole,
+import {
+  normalizeChatReference,
+  type ChatFeedback,
+  type ChatMessage,
+  type ChatMessageStatus,
+  type ChatRating,
+  type ChatReference,
+  type ChatRole,
 } from "../domain/message.js";
 import type { ChatMode, ChatProject, ChatProjectStatus, ChatSession, ChatSessionStatus } from "../domain/session.js";
 import type {
@@ -109,7 +110,7 @@ const messageOf = (row: MessageRow): ChatMessage => ({
   status: row.status,
   mode: row.mode,
   modelProfileId: row.model_profile_id === null ? null : Number(row.model_profile_id),
-  references: row.citations,
+  references: row.citations.map(normalizeChatReference),
   degraded: row.degraded,
   tokensIn: row.tokens_in,
   tokensOut: row.tokens_out,

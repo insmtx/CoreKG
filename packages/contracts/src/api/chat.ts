@@ -34,18 +34,36 @@ export const chatAskSchema = z.object({
 export type ChatSessionCreateRequest = z.infer<typeof chatSessionCreateSchema>;
 export type ChatAskRequest = z.infer<typeof chatAskSchema>;
 
-/** Only public ids cross the API boundary. */
-export interface ChatReferenceResponse {
+interface ChatReferenceResponseBase {
   ref_public_id: string;
   type: string;
-  passage_public_id?: string;
-  document_public_id?: string;
-  document_version_public_id?: string;
   page: number | null;
   block_id: string;
-  heading_path?: string[];
   quote?: string;
 }
+
+export interface ChatPassageReferenceResponse extends ChatReferenceResponseBase {
+  kind: "passage";
+  passage_public_id: string;
+  document_public_id?: string;
+  document_version_public_id?: string;
+  heading_path?: string[];
+}
+
+export interface ChatQaReferenceResponse extends ChatReferenceResponseBase {
+  kind: "qa";
+}
+
+/** Excel sheets and graph citations without a passage/document location. */
+export interface ChatExternalReferenceResponse extends ChatReferenceResponseBase {
+  kind: "external";
+}
+
+/** Only public ids cross the API boundary. */
+export type ChatReferenceResponse =
+  | ChatPassageReferenceResponse
+  | ChatQaReferenceResponse
+  | ChatExternalReferenceResponse;
 
 export interface ChatMessageResponse {
   public_id: string;

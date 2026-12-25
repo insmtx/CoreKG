@@ -1,8 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import mysql from "mysql2/promise";
+import { Pool as PgPool } from "pg";
 import { AppError } from "@corekg/framework";
 import {
   closeDatabaseConnectionPools,
@@ -11,27 +9,15 @@ import {
   describeDatabaseColumns,
   describeDatabaseTables,
   readDatabaseTableRows,
-  runDatabaseExecute,
   runDatabaseQuery,
   testDatabaseEngine,
   validateDatabaseConfigShape,
   type DatabaseEngineTarget,
 } from "../src/source-connectors/index.js";
 
-const dir = mkdtempSync(join(tmpdir(), "corekg-db-connector-"));
-const sqlitePath = join(dir, "connector.sqlite");
-const sqliteRef = "SOURCE_ENGINE_SQLITE";
-
-describe("unified database connector (sqlite)", () => {
-  process.env[sqliteRef] = sqlitePath;
-
-  const connectorConfig = {
-    dsn_ref: sqliteRef,
-    schema: "main",
-    tables: [],
-  };
-
+describe("database connector config", () => {
   it("validates sync configs require tables while interactive configs may be empty", () => {
+    const connectorConfig = { dsn_ref: "SOURCE_ENGINE_PG", schema: "public", tables: [] };
     expect(() => validateDatabaseConfigShape(connectorConfig)).toThrow(/tables_required/);
     expect(
       validateDatabaseConfigShape(connectorConfig, { allowEmptyTables: true }).tables,
@@ -47,7 +33,6 @@ describe("unified database connector (sqlite)", () => {
     for (const [ref, dsn] of Object.entries(refs)) {
       process.env[ref] = dsn;
     }
-    process.env[sqliteRef] = sqlitePath;
     const drivers = Object.keys(refs).map((ref) => {
       const config = databaseConfigOf(
         { dsn_ref: ref, schema: "public", tables: [] },
@@ -56,72 +41,22 @@ describe("unified database connector (sqlite)", () => {
       return config.driver;
     });
     expect(drivers).toEqual(["postgres", "mysql", "mariadb"]);
-    expect(
-      databaseConfigOf(connectorConfig, { allowEmptyTables: true }).driver,
-    ).toBe("sqlite");
+    expect(() =>
+      validateDatabaseConfigShape(
+        { dsn_ref: "SOURCE_ENGINE_X", schema: "main", tables: [] },
+        { allowEmptyTables: true },
+      ),
+    ).not.toThrow();
   });
 
-  it("tests, fingerprints, suggests a name and browses through the connector", async () => {
-    const db = new DatabaseSync(sqlitePath);
-    db.exec(`
-      create table items (id integer primary key, name text);
-      create table orders (id integer primary key, title text);
-      insert into items values (1, 'a'), (2, null);
-    `);
-    db.close();
-
-    const tested = await databaseSourceConnector.testConnection(connectorConfig);
-    expect(tested.version.toLowerCase()).toContain("sqlite");
-    expect(tested.tableCount).toBe(2);
-    const fingerprint = await databaseSourceConnector.targetFingerprint(connectorConfig);
-    expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
-    expect(await databaseSourceConnector.suggestName(connectorConfig)).toBe(
-      basename(sqlitePath),
-    );
-    const tables = await databaseSourceConnector.listSchemaTables(connectorConfig, {
-      search: "it",
-    });
-    expect(tables.items).toEqual([{ name: "items" }]);
-    const columns = await databaseSourceConnector.describeTable(connectorConfig, "items");
-    expect(columns.map((column) => column.name)).toEqual(["id", "name"]);
-    const rows = await databaseSourceConnector.readRows(connectorConfig, "items", 0, 10);
-    expect(rows).toEqual({
-      columns: ["id", "name"],
-      rows: [
-        ["1", "a"],
-        ["2", null],
-      ],
-    });
-    const queried = await databaseSourceConnector.queryReadonly(
-      connectorConfig,
-      "select id, name from items order by id",
-    );
-    expect(queried.rows).toEqual([
-      ["1", "a"],
-      ["2", null],
-    ]);
-  });
-
-  it("executes writes and keeps whitelist filtering when tables are configured", async () => {
-    const inserted = await databaseSourceConnector.execute(
-      connectorConfig,
-      "insert into items (id, name) values (?, ?)",
-      [3, "c"],
-    );
-    expect(inserted.affected).toBe(1);
-
-    const restricted = {
-      ...connectorConfig,
-      tables: [{ name: "items", primary_key: "id", columns: ["id", "name"] }],
-    };
-    const tables = await databaseSourceConnector.listSchemaTables(restricted, {});
-    expect(tables.items).toEqual([{ name: "items" }]);
-    await expect(
-      databaseSourceConnector.describeTable(restricted, "orders"),
-    ).rejects.toMatchObject({ code: "table_not_allowed" });
-    await expect(
-      databaseSourceConnector.readRows(restricted, "orders", 0, 10),
-    ).rejects.toMatchObject({ code: "table_not_allowed" });
+  it("rejects SQLite DSNs as an unsupported driver", () => {
+    process.env.SOURCE_DSN_SQLITE = "sqlite:///tmp/connector.sqlite";
+    expect(() =>
+      databaseConfigOf(
+        { dsn_ref: "SOURCE_DSN_SQLITE", schema: "main", tables: [] },
+        { allowEmptyTables: true },
+      ),
+    ).toThrow(/dsn_must_be_postgres_mysql_mariadb_or_clickhouse/);
   });
 });
 
@@ -138,28 +73,23 @@ const pgTarget = (table: string): DatabaseEngineTarget => ({
 
 describe.skipIf(!pgDsn)("postgres database engine", () => {
   const table = `engine_pg_${Date.now().toString(36)}`;
+  let pool: PgPool;
 
   beforeAll(async () => {
-    await runDatabaseExecute(
-      { driver: "postgres", dsn: pgDsn as string, schema: "public", allowedTables: [] },
-      {
-        sql: `create table "${table}" (id integer primary key, name text, amount numeric(10,2), raw bytea)`,
-      },
+    pool = new PgPool({ connectionString: pgDsn });
+    await pool.query(
+      `create table "${table}" (id integer primary key, name text, amount numeric(10,2), raw bytea)`,
     );
-    await runDatabaseExecute(
-      { driver: "postgres", dsn: pgDsn as string, schema: "public", allowedTables: [] },
-      {
-        sql: `insert into "${table}" (id, name, amount, raw) values (1, 'alpha', 12.30, decode('0102', 'hex')), (2, null, null, null)`,
-      },
+    await pool.query(
+      `insert into "${table}" (id, name, amount, raw) values (1, 'alpha', 12.30, decode('0102', 'hex')), (2, null, null, null)`,
     );
   });
 
   afterAll(async () => {
-    if (!pgDsn) return;
-    await runDatabaseExecute(
-      { driver: "postgres", dsn: pgDsn, schema: "public", allowedTables: [] },
-      { sql: `drop table if exists "${table}"` },
-    ).catch(() => undefined);
+    if (pgDsn && pool !== undefined) {
+      await pool.query(`drop table if exists "${table}"`).catch(() => undefined);
+      await pool.end();
+    }
     await closeDatabaseConnectionPools();
   });
 
@@ -178,24 +108,11 @@ describe.skipIf(!pgDsn)("postgres database engine", () => {
     await expect(
       runDatabaseQuery(pgTarget(table), { sql: "set statement_timeout = 1" }),
     ).rejects.toMatchObject({ message: "read_only_statement" });
-  });
-
-  it("executes writes and rolls back failures", async () => {
-    const inserted = await runDatabaseExecute(pgTarget(table), {
-      sql: `insert into "${table}" (id, name) values ($1, $2)`,
-      params: [3, "gamma"],
-    });
-    expect(inserted.affected).toBe(1);
     await expect(
-      runDatabaseExecute(pgTarget(table), {
-        sql: `insert into "${table}" (id, name) values ($1, $2)`,
-        params: [1, "dup"],
+      runDatabaseQuery(pgTarget(table), {
+        sql: `insert into "${table}" (id, name) values (3, 'gamma')`,
       }),
-    ).rejects.toMatchObject({ code: "query_failed" });
-    const count = await runDatabaseQuery(pgTarget(table), {
-      sql: `select count(*) as c from "${table}"`,
-    });
-    expect(count.rows).toEqual([["3"]]);
+    ).rejects.toMatchObject({ message: "read_only_statement" });
   });
 
   it("does not leak DSN or SQL text in errors", async () => {
@@ -207,7 +124,7 @@ describe.skipIf(!pgDsn)("postgres database engine", () => {
     });
   });
 
-  it("browses schema, describes columns and reads rows", async () => {
+  it("browses schema, describes columns, reads rows and enforces the whitelist", async () => {
     const tables = await describeDatabaseTables(pgTarget(table), { search: table });
     expect(tables.items.map((item) => item.name)).toEqual([table]);
     await expect(
@@ -225,10 +142,21 @@ describe.skipIf(!pgDsn)("postgres database engine", () => {
     ]);
     const rows = await readDatabaseTableRows(pgTarget(table), table, 0, 10);
     expect(rows.columns).toEqual(["id", "name", "amount", "raw"]);
-    expect(rows.rows).toHaveLength(3);
+    expect(rows.rows).toHaveLength(2);
     const tested = await testDatabaseEngine(pgTarget(table));
     expect(tested.version).toContain("PostgreSQL");
     expect(tested.tableCount).toBe(1);
+    process.env.SOURCE_TEST_PG_WHITELIST = pgDsn as string;
+    await expect(
+      databaseSourceConnector.describeTable(
+        {
+          dsn_ref: "SOURCE_TEST_PG_WHITELIST",
+          schema: "public",
+          tables: [{ name: "only_other", primary_key: "id", columns: ["id"] }],
+        },
+        table,
+      ),
+    ).rejects.toMatchObject({ code: "table_not_allowed" });
   });
 });
 
@@ -240,44 +168,37 @@ describe.skipIf(!mysqlDsn)("mysql database engine", () => {
     schema: mysqlDsn ? new URL(mysqlDsn).pathname.replace("/", "") : "",
     allowedTables: [table],
   };
+  let connection: mysql.Connection;
 
   beforeAll(async () => {
-    await runDatabaseExecute(
-      { ...target, allowedTables: [] },
-      { sql: `create table \`${table}\` (id int primary key, name varchar(32), amount decimal(10,2))` },
+    connection = await mysql.createConnection(mysqlDsn as string);
+    await connection.execute(
+      `create table \`${table}\` (id int primary key, name varchar(32), amount decimal(10,2))`,
     );
-    await runDatabaseExecute(
-      { ...target, allowedTables: [] },
-      { sql: `insert into \`${table}\` (id, name, amount) values (1, 'alpha', 12.30), (2, null, null)` },
+    await connection.execute(
+      `insert into \`${table}\` (id, name, amount) values (1, 'alpha', 12.30), (2, null, null)`,
     );
   });
 
   afterAll(async () => {
-    if (!mysqlDsn) return;
-    await runDatabaseExecute(
-      { ...target, allowedTables: [] },
-      { sql: `drop table if exists \`${table}\`` },
-    ).catch(() => undefined);
+    if (mysqlDsn && connection !== undefined) {
+      await connection.execute(`drop table if exists \`${table}\``).catch(() => undefined);
+      await connection.end();
+    }
     await closeDatabaseConnectionPools();
   });
 
-  it("queries nulls and exact decimal text and executes writes", async () => {
+  it("queries nulls and exact decimal text", async () => {
     const result = await runDatabaseQuery(target, {
       sql: `select id, name, amount from \`${table}\` order by id`,
     });
     expect(result.rows[0]).toEqual(["1", "alpha", "12.30"]);
     expect(result.rows[1]).toEqual(["2", null, null]);
-    const inserted = await runDatabaseExecute(target, {
-      sql: `insert into \`${table}\` (id, name) values (?, ?)`,
-      params: [3, "gamma"],
-    });
-    expect(inserted.affected).toBe(1);
     await expect(
-      runDatabaseExecute(target, {
-        sql: `insert into \`${table}\` (id, name) values (?, ?)`,
-        params: [1, "dup"],
+      runDatabaseQuery(target, {
+        sql: `insert into \`${table}\` (id, name) values (3, 'gamma')`,
       }),
-    ).rejects.toMatchObject({ code: "query_failed" });
+    ).rejects.toMatchObject({ message: "read_only_statement" });
   });
 });
 

@@ -51,6 +51,16 @@ export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): v
     );
     const items: ContextItemResponse[] = resolved.items.map((item) => {
       const namespacePublicId = publicIds.get(item.namespaceId) ?? "";
+      if (item.kind === "qa") {
+        return {
+          type: "qa",
+          ref_public_id: item.qaPublicId,
+          namespace_id: namespacePublicId,
+          question: item.question,
+          content: item.content,
+          score: item.score,
+        };
+      }
       return {
         type: "passage",
         ref_public_id: item.passagePublicId,

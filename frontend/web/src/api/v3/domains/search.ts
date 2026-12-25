@@ -1,16 +1,10 @@
+import type { RetrievalItemResponse } from '@corekg/contracts'
 import { rest } from '../client'
 import { numericId, publicIdOf } from '../legacy-ids'
 import { documentInfoOf, rememberDocument } from '../sse'
 import { currentNamespaceId } from '@/v3/namespace/store'
 
-interface RetrievalItem {
-  passage_public_id: string
-  document_public_id: string
-  namespace_id?: string
-  content: string
-  page_start: number | null
-  scores: { final: number }
-}
+type PassageRetrievalItem = Extract<RetrievalItemResponse, { kind: 'passage' }>
 
 interface NamespaceSummary {
   id: string
@@ -26,7 +20,7 @@ interface SearchHit {
   score: number
 }
 
-async function warmDocuments(items: RetrievalItem[]): Promise<void> {
+async function warmDocuments(items: PassageRetrievalItem[]): Promise<void> {
   const ids = [...new Set(items.map((item) => item.document_public_id))]
   await Promise.all(
     ids.filter((id) => documentInfoOf(id) === undefined).map(async (id) => {
@@ -50,13 +44,16 @@ async function search(namespaceIds: string[], query: string): Promise<SearchHit[
   if (namespaceIds.length === 0 || !query.trim()) {
     return []
   }
-  const body = await rest<{ items: RetrievalItem[] }>('POST', '/v3/retrieval/query', {
+  const body = await rest<{ items: RetrievalItemResponse[] }>('POST', '/v3/retrieval/query', {
     namespace_ids: namespaceIds,
     query,
     top_k: 20,
   })
-  await warmDocuments(body.items)
-  return body.items.map((item) => {
+  const passages = body.items.filter(
+    (item): item is PassageRetrievalItem => item.kind === 'passage',
+  )
+  await warmDocuments(passages)
+  return passages.map((item) => {
     const info = documentInfoOf(item.document_public_id)
     const namespaceId = info?.namespaceId ?? item.namespace_id ?? ''
     return {

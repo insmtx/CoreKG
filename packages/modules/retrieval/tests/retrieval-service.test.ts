@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AppError, type NamespacePluginGate } from "@corekg/framework";
 import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
 import { RetrievalService } from "../src/application/retrieval-service.js";
+import type { RetrievalItem } from "../src/domain/retrieval.js";
 import type { RetrievalServiceDeps } from "../src/application/ports.js";
 
 function pluginGate(
@@ -49,6 +50,25 @@ const hit = (chunkId: number, passageId: number, overrides: Partial<PassageHit> 
   score: 1,
   ...overrides,
 });
+
+type PassageItem = Extract<RetrievalItem, { kind: "passage" }>;
+
+function passageIds(items: RetrievalItem[]): number[] {
+  return items.flatMap((item) => (item.kind === "passage" ? [item.passageId] : []));
+}
+
+function passageItem(items: RetrievalItem[], passageId: number): PassageItem | undefined {
+  return items.find(
+    (item): item is PassageItem =>
+      item.kind === "passage" && item.passageId === passageId,
+  );
+}
+
+function publicIds(items: RetrievalItem[]): string[] {
+  return items.map((item) =>
+    item.kind === "qa" ? item.qaPublicId : item.passagePublicId,
+  );
+}
 
 function service(overrides: Partial<RetrievalServiceDeps> = {}): RetrievalService {
   const deps: RetrievalServiceDeps = {
@@ -124,7 +144,7 @@ describe("RetrievalService", () => {
 
     expect(seenDocs.some((doc) => doc.includes("动力猫道"))).toBe(true);
     // An explicit part reference scopes candidates to matching headings only.
-    expect(result.items.map((item) => item.passageId)).toEqual([2]);
+    expect(passageIds(result.items)).toEqual([2]);
   });
 
   it("prioritizes exact filename matches and sends titles to the reranker", async () => {
@@ -153,9 +173,9 @@ describe("RetrievalService", () => {
       },
     }).query({ ...input, query: "配套清单及随机文件" });
     expect(rerankDocs[1]).toContain("配套清单及随机文件.docx");
-    expect(result.items[0]?.passagePublicId).toBe("P2");
+    expect(publicIds(result.items)[0]).toBe("P2");
     expect(result.items[0]?.scores.rerank).toBe(0.1);
-    expect(result.items[1]?.passagePublicId).toBe("P1");
+    expect(publicIds(result.items)[1]).toBe("P1");
   });
 
   it("attaches structured content blocks resolved from the version IR", async () => {
@@ -187,7 +207,8 @@ describe("RetrievalService", () => {
       },
     }).query(input);
     expect(requested).toEqual([{ key: 1, blockRefs: ["b2"] }]);
-    expect(result.items[0]?.contentBlocks).toEqual([
+    expect(result.items[0]).toMatchObject({ kind: "passage" });
+    expect(passageItem(result.items, 1)?.contentBlocks).toEqual([
       {
         block_id: "b2",
         type: "table",
@@ -256,7 +277,8 @@ describe("RetrievalService", () => {
     expect(result.items).toHaveLength(3);
     expect(result.items[0]!.scores.rerank).not.toBeNull();
     expect(evidenceCalls).toBe(1);
-    expect(result.items.find((item) => item.passageId === 1)!.evidence).toHaveLength(1);
+    const evidenceItem = passageItem(result.items, 1);
+    expect(evidenceItem?.evidence).toHaveLength(1);
   });
 
   it("keeps RRF order and marks rerank_unavailable when rerank fails", async () => {
@@ -274,7 +296,7 @@ describe("RetrievalService", () => {
     }).query(input);
 
     expect(result.degraded).toContain("rerank_unavailable");
-    expect(result.items.map((item) => item.passageId)).toEqual([1, 2]);
+    expect(passageIds(result.items)).toEqual([1, 2]);
     expect(result.items.every((item) => item.scores.rerank === null)).toBe(true);
   });
 
@@ -324,7 +346,7 @@ describe("RetrievalService", () => {
     }).query(input);
 
     expect(result.degraded).toContain("timeout_partial");
-    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(passageIds(result.items)).toEqual([1]);
   });
 
   it("falls back to semantic for adaptive and agentic modes", async () => {
@@ -347,10 +369,10 @@ describe("RetrievalService", () => {
       },
     }).query(input);
 
-    expect(result.items.map((item) => item.passageId).sort((a, b) => a - b)).toEqual([
+    expect(passageIds(result.items).sort((a, b) => a - b)).toEqual([
       10, 20, 30,
     ]);
-    expect(new Set(result.items.map((item) => item.passageId)).size).toBe(3);
+    expect(new Set(passageIds(result.items)).size).toBe(3);
   });
 
   it("swaps vector and keyword weights between semantic and exact modes", async () => {
@@ -366,11 +388,11 @@ describe("RetrievalService", () => {
 
     const semantic = await make("semantic");
     expect(semantic.mode).toBe("semantic");
-    expect(semantic.items.map((item) => item.passageId)).toEqual([2, 1]);
+    expect(passageIds(semantic.items)).toEqual([2, 1]);
 
     const exact = await make("exact");
     expect(exact.mode).toBe("exact");
-    expect(exact.items.map((item) => item.passageId)).toEqual([1, 2]);
+    expect(passageIds(exact.items)).toEqual([1, 2]);
   });
 
   it("passes candidate limit, threshold and heading path through", async () => {
@@ -389,7 +411,7 @@ describe("RetrievalService", () => {
     }).query({ ...input, topK: 10 });
 
     expect(seen).toMatchObject({ limit: 50, minSimilarity: 0.42 });
-    const item = result.items.find((candidate) => candidate.passageId === 1);
+    const item = passageItem(result.items, 1);
     expect(item?.headingPath).toEqual(["Guide", "Intro"]);
   });
 
@@ -447,7 +469,7 @@ describe("RetrievalService", () => {
       },
     }).query(input);
 
-    expect(result.items.map((item) => item.passageId)).toEqual([2]);
+    expect(passageIds(result.items)).toEqual([2]);
   });
 
   it("skips evidence lookup when include_evidence is false", async () => {
@@ -558,12 +580,13 @@ describe("RetrievalService", () => {
     }).query(input);
 
     expect(result.items[0]).toMatchObject({
-      passagePublicId: "QA1",
-      contentType: "qa",
+      kind: "qa",
+      qaPublicId: "QA1",
+      question: "hello?",
       content: "stored answer",
-      evidence: [],
     });
-    expect(result.items[1]!.passageId).toBe(1);
+    expect(result.items[0]).not.toHaveProperty("passageId");
+    expect(passageItem(result.items, 1)).toBeDefined();
     // QA rows never reach the passage evidence lookup.
     expect(evidenceIds[0]).toEqual([1]);
   });
@@ -608,7 +631,7 @@ describe("RetrievalService", () => {
     }).query(input);
 
     expect(result.degraded).toContain("qa_unavailable");
-    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(passageIds(result.items)).toEqual([1]);
   });
 
   it("skips lexicon expansion when retrieval.lexicon is disabled", async () => {
@@ -635,7 +658,7 @@ describe("RetrievalService", () => {
 
     expect(expandCalls).toBe(0);
     expect(searchQuery).toBe("hello");
-    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(passageIds(result.items)).toEqual([1]);
 
     const enabled = await service({
       expand,
@@ -676,7 +699,7 @@ describe("RetrievalService", () => {
 
     expect(esCalls).toBe(1);
     expect(pgCalls).toBe(0);
-    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(passageIds(result.items)).toEqual([1]);
     expect(result.degraded).not.toContain("es_unavailable");
   });
 
@@ -701,7 +724,7 @@ describe("RetrievalService", () => {
 
     expect(pgCalls).toBe(1);
     expect(result.degraded).toContain("es_unavailable");
-    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(passageIds(result.items)).toEqual([1]);
   });
 
   it("keeps PG keyword when retriever.es is disabled for the namespace", async () => {
@@ -722,7 +745,7 @@ describe("RetrievalService", () => {
     }).query(input);
 
     expect(esCalls).toBe(0);
-    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(passageIds(result.items)).toEqual([1]);
     expect(result.degraded).not.toContain("es_unavailable");
   });
 
@@ -777,7 +800,7 @@ describe("RetrievalService", () => {
     }).query({ ...input, namespaceIds: [1, 2] });
 
     expect(qaNamespaces).toEqual([2]);
-    expect(result.items.map((item) => item.passagePublicId)).toEqual(["QA1"]);
+    expect(publicIds(result.items)).toEqual(["QA1"]);
   });
 
   it("does not call the QA store when document.qa is disabled everywhere", async () => {
@@ -798,7 +821,7 @@ describe("RetrievalService", () => {
     }).query(input);
 
     expect(qaCalls).toBe(0);
-    expect(result.items.map((item) => item.passageId)).toEqual([1]);
+    expect(passageIds(result.items)).toEqual([1]);
   });
 
   it("falls back to unscoped candidates when the named part is absent", async () => {
@@ -820,7 +843,7 @@ describe("RetrievalService", () => {
         vector: async () => [],
       },
     }).query({ ...input, query: "第一部分讲了什么" });
-    expect(result.items.map((item) => item.passageId)).toEqual([1, 2]);
+    expect(passageIds(result.items)).toEqual([1, 2]);
   });
 
   it("matches part headings inlined into v3 passage content", async () => {
@@ -840,7 +863,7 @@ describe("RetrievalService", () => {
         vector: async () => [],
       },
     }).query({ ...input, query: "第一部分 总则" });
-    expect(result.items.map((item) => item.passageId)).toEqual([2]);
+    expect(passageIds(result.items)).toEqual([2]);
   });
 
   it("accepts multiple part references and does not over-match short heading remainders", async () => {
@@ -855,7 +878,7 @@ describe("RetrievalService", () => {
         vector: async () => [],
       },
     }).query({ ...input, query: "第一部分和第三部分有什么区别" });
-    expect(result.items.map((item) => item.passageId)).toEqual([1, 3]);
+    expect(passageIds(result.items)).toEqual([1, 3]);
 
     const shortHeading = await service({
       search: {
@@ -867,6 +890,45 @@ describe("RetrievalService", () => {
         vector: async () => [],
       },
     }).query({ ...input, query: "第一部分 A 讲了什么" });
-    expect(shortHeading.items.map((item) => item.passageId).sort()).toEqual([4, 5]);
+    expect(passageIds(shortHeading.items).sort()).toEqual([4]);
+
+    const phraseScoped = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(6, 6, { headingPath: ["第一部分 总则"], content: "总则内容" }),
+          hit(7, 7, { headingPath: ["第一部分 其他"], content: "其他内容" }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分 总则 讲了什么 文档 知识库" });
+    expect(passageIds(phraseScoped.items)).toEqual([6]);
+  });
+
+  it("keeps QA hits when scoping passage candidates to a named part", async () => {
+    const result = await service({
+      qa: {
+        search: async () => [
+          {
+            publicId: "QA1",
+            namespaceId: 1,
+            question: "第一部分 总则 是什么",
+            answer: "标准问答对答案",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            score: 0.9,
+          },
+        ],
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(1, 1, { headingPath: ["第一部分 总则"], content: "总则内容" }),
+          hit(2, 2, { headingPath: ["第二部分 技术要求"], content: "技术要求内容" }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分 总则 讲了什么 文档 知识库" });
+
+    expect(publicIds(result.items).sort()).toEqual(["P1", "QA1"]);
   });
 });

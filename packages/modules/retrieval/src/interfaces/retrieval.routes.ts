@@ -115,11 +115,23 @@ function publicItem(
   item: RetrievalItem,
   namespacePublicIds: Map<number, string>,
 ): RetrievalItemResponse {
+  const namespaceId = namespacePublicIds.get(item.namespaceId) ?? "";
+  if (item.kind === "qa") {
+    return {
+      kind: "qa",
+      qa_public_id: item.qaPublicId,
+      namespace_id: namespaceId,
+      question: item.question,
+      content: item.content,
+      scores: item.scores,
+    };
+  }
   return {
+    kind: "passage",
     passage_public_id: item.passagePublicId,
     document_public_id: item.documentPublicId,
     document_version_public_id: item.documentVersionPublicId,
-    namespace_id: namespacePublicIds.get(item.namespaceId) ?? "",
+    namespace_id: namespaceId,
     content: item.content,
     content_type: item.contentType,
     heading_path: item.headingPath,
@@ -132,7 +144,18 @@ function publicItem(
 }
 
 function internalItem(item: RetrievalItem): InternalRetrievalItemResponse {
+  if (item.kind === "qa") {
+    return {
+      kind: "qa",
+      qa_public_id: item.qaPublicId,
+      namespace_id: item.namespaceId,
+      question: item.question,
+      content: item.content,
+      scores: item.scores,
+    };
+  }
   return {
+    kind: "passage",
     passage_id: item.passageId,
     passage_public_id: item.passagePublicId,
     document_id: item.documentId,

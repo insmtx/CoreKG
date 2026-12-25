@@ -127,7 +127,6 @@ function fakeHistoryRepository(): DatabaseHistoryRepository & {
         hasResult: (input.result ?? null) !== null,
         createdAt: now,
         result: input.result ?? null,
-        requestPublicId: input.requestPublicId ?? null,
         status: "active",
         createdOrder: order++,
       };
@@ -280,9 +279,6 @@ function harness() {
     },
     async queryReadonly() {
       return { columns: [], rows: [], truncated: false, rowCount: 0, elapsedMs: 1 };
-    },
-    async execute() {
-      return { columns: [], rows: [], truncated: false, rowCount: 0, elapsedMs: 1, affected: 0 };
     },
   };
   const service = new DatabaseHistoryService({

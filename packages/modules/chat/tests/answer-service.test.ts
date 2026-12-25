@@ -16,6 +16,7 @@ function contextOf(items: Array<{ id: string; content: string }> = [], degraded:
       return {
         degraded,
         items: items.map((item) => ({
+          kind: "passage" as const,
           passagePublicId: item.id,
           namespaceId: 10,
           documentPublicId: `D${item.id}`,
@@ -50,6 +51,7 @@ describe("answer service", () => {
     expect(result.content).toBe("14 天[1]");
     expect(result.references).toEqual([
       {
+        kind: "passage",
         refPublicId: "P1",
         passagePublicId: "P1",
         documentPublicId: "DP1",
@@ -75,7 +77,7 @@ describe("answer service", () => {
     expect((await service.forest(input)).degraded).toEqual(["rerank_unavailable"]);
   });
 
-  it("identifies QA pairs by contentType and keeps location for evidence-less passages", async () => {
+  it("distinguishes QA pairs by kind and keeps location for evidence-less passages", async () => {
     const service = new AnswerService({
       context: {
         async resolve() {
@@ -83,6 +85,7 @@ describe("answer service", () => {
             degraded: [],
             items: [
               {
+                kind: "passage",
                 passagePublicId: "P1",
                 namespaceId: 10,
                 documentPublicId: "D1",
@@ -93,13 +96,11 @@ describe("answer service", () => {
                 evidence: [],
               },
               {
-                passagePublicId: "Q1",
+                kind: "qa",
+                qaPublicId: "Q1",
                 namespaceId: 10,
-                documentPublicId: "Q1",
-                documentVersionPublicId: "",
+                question: "标准问答问题",
                 content: "标准问答对答案",
-                contentType: "qa",
-                evidence: [],
               },
             ],
           };
@@ -110,6 +111,7 @@ describe("answer service", () => {
     const result = await service.forest(input);
     expect(result.references).toEqual([
       {
+        kind: "passage",
         refPublicId: "P1",
         passagePublicId: "P1",
         documentPublicId: "D1",
@@ -121,6 +123,7 @@ describe("answer service", () => {
         quote: "普通语段原文",
       },
       {
+        kind: "qa",
         refPublicId: "Q1",
         type: "qa_pair",
         page: null,

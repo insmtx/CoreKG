@@ -31,7 +31,7 @@ describe("excel chat mode", () => {
 
     expect(result.answer.content).toBe("excel answer");
     expect(result.answer.references).toEqual([
-      { refPublicId: "Sh1", type: "excel_sheet", page: null, blockId: "" },
+      { kind: "external", refPublicId: "Sh1", type: "excel_sheet", page: null, blockId: "" },
     ]);
     expect(result.excel).toMatchObject({ sql: "select 1", columns: ["c1"], rows: [["1"]] });
     expect(model.chatCalls).toHaveLength(0);

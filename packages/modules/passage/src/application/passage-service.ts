@@ -126,7 +126,12 @@ export class PassageService {
       );
 
       const embedded = useVectors
-        ? await this.embedChunks(version, profileId as number, saved.chunks)
+        ? await this.embedChunks(
+            version,
+            profileId as number,
+            saved.chunks,
+            staged ? undefined : chunkerVersion,
+          )
         : { embeddedCount: 0, failedCount: 0 };
 
       if (staged) {
@@ -469,10 +474,8 @@ export class PassageService {
     version: PassageVersionContext,
     profileId: number,
     chunks: StoredChunk[],
+    chunkerVersion?: string,
   ): Promise<{ embeddedCount: number; failedCount: number }> {
-    if (chunks.length === 0) {
-      return { embeddedCount: 0, failedCount: 0 };
-    }
     const vectors: Array<{ chunkId: number; profileId: number; embedding: number[] }> = [];
     const embeddedIds: number[] = [];
     const failedIds: number[] = [];
@@ -500,6 +503,13 @@ export class PassageService {
     await withTransaction(this.deps.db, async (trx) => {
       await this.deps.repository.setChunkStatuses(trx, embeddedIds, "embedded");
       await this.deps.repository.setChunkStatuses(trx, failedIds, "failed");
+      if (chunkerVersion !== undefined) {
+        await this.deps.repository.finalizeChunkerVersion(
+          trx,
+          version.versionId,
+          chunkerVersion,
+        );
+      }
     });
     return { embeddedCount: embeddedIds.length, failedCount: failedIds.length };
   }

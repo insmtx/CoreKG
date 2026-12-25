@@ -72,9 +72,11 @@ function isRowRangeHeading(headingPath: string[] | undefined): boolean {
   return Array.isArray(headingPath) && headingPath.some((entry) => /^行 \d+/.test(entry))
 }
 
+type PassageRetrievalItem = Extract<RetrievalItemResponse, { kind: 'passage' }>
+
 function sourceLocationPath(
   namespaceId: string,
-  item: RetrievalItemResponse,
+  item: PassageRetrievalItem,
   blockId?: string,
   pageOverride?: number | null,
 ): string {
@@ -316,7 +318,7 @@ export function SearchPage(): ReactNode {
     const missing = Array.from(
       new Set(
         items
-          .map((item) => item.document_public_id)
+          .flatMap((item) => (item.kind === 'passage' ? [item.document_public_id] : []))
           .filter((docId) => docId !== '' && !titleCache.current.has(docId)),
       ),
     )
@@ -541,12 +543,6 @@ export function SearchPage(): ReactNode {
             created_at: now,
           },
         ])
-        if (activeSessionId !== null) {
-          // Reconcile with the server-saved aborted message when available.
-          void listChatMessages(activeSessionId, 50)
-            .then((body) => setMessages(body.items))
-            .catch(() => undefined)
-        }
         return
       }
       if (caught instanceof HttpError && caught.status === 404) {
@@ -1011,6 +1007,31 @@ export function SearchPage(): ReactNode {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
         {items.map((item, index) => {
+          if (item.kind === 'qa') {
+            return (
+              <Card
+                key={`qa-${item.qa_public_id}-${index}`}
+                size="small"
+                title={
+                  <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+                    {t('v3.namespace.pages.search.qaReference')}
+                  </Tag>
+                }
+                extra={
+                  <Typography.Text type="secondary">
+                    {t('v3.namespace.pages.search.score', {
+                      score: item.scores.final.toFixed(2),
+                    })}
+                  </Typography.Text>
+                }
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
+                  <Typography.Text strong>{item.question}</Typography.Text>
+                  <SearchResultContent item={item} />
+                </div>
+              </Card>
+            )
+          }
           const docId = item.document_public_id
           const title = titles[docId] ?? (titleCache.current.get(docId) || shortId(docId))
           const sourceLink = sourceLocationPath(id, item)

@@ -12,11 +12,8 @@ const NAMES = [
   "create_dir",
   "create_forest",
   "db_describe",
-  "db_execute",
   "db_list_connections",
   "db_query",
-  "db_request_access",
-  "db_request_status",
   "delete_chat",
   "delete_forest",
   "delete_path",
@@ -43,7 +40,6 @@ const WRITE = new Set([
   "create_chat_message",
   "create_dir",
   "create_forest",
-  "db_execute",
   "delete_chat",
   "delete_forest",
   "delete_path",
@@ -60,7 +56,7 @@ function fakeClient() {
 }
 
 describe("createMcpTools", () => {
-  it("registers exactly the 32 documented tools", () => {
+  it("registers exactly the 29 documented tools", () => {
     const names = createMcpTools()
       .map((tool) => tool.name)
       .sort();
@@ -142,38 +138,6 @@ describe("createMcpTools", () => {
       },
     });
 
-    await tool("db_execute")?.handler(client, {
-      connection: "conn1",
-      sql: "update orders set amount = $1",
-      params: [12],
-    });
-    expect(client.request).toHaveBeenLastCalledWith("corekg", "/database/execute", {
-      method: "POST",
-      body: { connection: "conn1", sql: "update orders set amount = $1", params: [12] },
-    });
-
-    await tool("db_request_access")?.handler(client, {
-      namespace_id: "ns1",
-      reason: "sync",
-      sql: "select id from orders",
-      params: [1],
-    });
-    expect(client.request).toHaveBeenLastCalledWith("corekg", "/database/access-requests", {
-      method: "POST",
-      body: {
-        namespace_id: "ns1",
-        reason: "sync",
-        sql: "select id from orders",
-        params: [1],
-      },
-    });
-
-    await tool("db_request_status")?.handler(client, { request: "req1" });
-    expect(client.request).toHaveBeenLastCalledWith(
-      "corekg",
-      "/database/access-requests/req1",
-      { method: "GET" },
-    );
   });
 
   it("exposes the documented database input schemas", () => {
@@ -183,11 +147,5 @@ describe("createMcpTools", () => {
     ]);
     expect(tools.get("db_describe")?.inputSchema.required).toEqual(["connection"]);
     expect(tools.get("db_query")?.inputSchema.required).toEqual(["connection", "sql"]);
-    expect(tools.get("db_execute")?.inputSchema.required).toEqual(["connection", "sql"]);
-    expect(tools.get("db_request_access")?.inputSchema.required).toEqual([
-      "namespace_id",
-      "reason",
-    ]);
-    expect(tools.get("db_request_status")?.inputSchema.required).toEqual(["request"]);
   });
 })

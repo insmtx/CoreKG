@@ -357,8 +357,8 @@ describe('database connections API', () => {
     await listDatabaseRows('ns1', 'c 1', 'orders 1', 0, 50)
     await queryDatabase('ns1', 'conn1', { sql: 'select 1' })
     await testDatabaseDraft('ns1', {
-      driver: 'sqlite',
-      dsn_ref: 'SOURCE_SQLITE',
+      driver: 'postgres',
+      dsn_ref: 'SOURCE_DRAFT',
       allowed_tables: [],
     })
     expect(await deleteDatabaseConnection('ns1', 'c 1')).toBeUndefined()
@@ -381,93 +381,14 @@ describe('database connections API', () => {
       (call) => call.init.method === 'POST' && call.url.endsWith('/connections/test'),
     )
     expect(JSON.parse(String(draft?.init.body))).toEqual({
-      driver: 'sqlite',
-      dsn_ref: 'SOURCE_SQLITE',
+      driver: 'postgres',
+      dsn_ref: 'SOURCE_DRAFT',
       allowed_tables: [],
     })
     const del = calls.find((call) => call.init.method === 'DELETE')
     expect(del?.url).toBe('/v3/namespaces/ns1/database/connections/c%201')
   })
 })
-
-
-function findRow(container: HTMLElement, text: string): HTMLTableRowElement | undefined {
-  return Array.from(container.querySelectorAll('tr')).find((row) =>
-    row.textContent?.includes(text),
-  )
-}
-
-async function clickTab(container: HTMLElement, label: string) {
-  const tab = Array.from(container.querySelectorAll('[role="tab"]')).find((node) =>
-    node.textContent?.includes(label),
-  )
-  expect(tab).toBeDefined()
-  await click(tab!)
-}
-
-async function chooseAntdOptionIn(selectRoot: ParentNode, label: string) {
-  const input = selectRoot.querySelector('[role="combobox"]')
-  const root = input?.closest('.ant-select') ?? selectRoot
-  const selector = root.querySelector('.ant-select-selector') ?? root
-  await act(() => {
-    selector.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-  })
-  await flush()
-  const options = Array.from(document.querySelectorAll('.ant-select-item-option')).filter(
-    (node) => node.textContent?.trim() === label,
-  )
-  expect(options.length).toBeGreaterThan(0)
-  const option = options[options.length - 1]!
-  await act(() => {
-    option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-    option.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    option.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-  })
-  await flush()
-}
-
-async function chooseAntdOption(container: HTMLElement, ariaLabel: string, label: string) {
-  const input = container.querySelector(`[aria-label="${ariaLabel}"]`)
-  expect(input).not.toBeNull()
-  await chooseAntdOptionIn(input!.closest('.ant-select') ?? input!, label)
-}
-
-const REQUEST_EXECUTE = {
-  id: 'req-exec',
-  request_kind: 'execute' as const,
-  action: 'execute' as const,
-  api_key: { id: 'key1', name: 'erp-agent' },
-  connection: { id: 'conn1', name: 'erp' },
-  reason: '同步订单状态',
-  sql: 'update orders set status = $1 where id = $2',
-  params_text: '["done", 1]',
-  params: [999],
-  status: 'pending' as const,
-  expires_at: '2026-12-17T00:10:00.000Z',
-  created_at: '2026-12-17T00:00:00.000Z',
-}
-
-const REQUEST_ACCESS = {
-  id: 'req-access',
-  request_kind: 'access' as const,
-  action: 'query' as const,
-  api_key: { id: 'key2', name: 'report-agent' },
-  connection: null,
-  reason: '对账查询',
-  sql: 'select id from orders where id = ?',
-  params_text: '[7]',
-  status: 'pending' as const,
-  expires_at: '2026-12-17T00:10:00.000Z',
-  created_at: '2026-12-17T00:00:00.000Z',
-}
-
-const REQUEST_LIST_ROUTES: RouteStub[] = [
-  {
-    method: 'GET',
-    match: (url) => url === '/v3/namespaces/ns1/database/requests',
-    body: { items: [REQUEST_EXECUTE, REQUEST_ACCESS] },
-  },
-]
 
 describe('namespace database page UI', () => {
   it('admin with enabled plugin lists connections and runs a readonly query', async () => {
@@ -479,7 +400,7 @@ describe('namespace database page UI', () => {
     expect(container.textContent).toContain('SOURCE_ERP')
     expect(container.textContent).toContain('成功')
     expect(container.textContent).toContain(
-      '数据库仅做只读权限，暂搁置 SQLite。',
+      '数据库仅做只读权限，不支持 SQLite。',
     )
     expect(findButton(container, '新建连接')).toBeDefined()
 

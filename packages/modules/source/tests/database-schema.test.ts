@@ -77,7 +77,7 @@ describe.skipIf(!url)("database capability schema", () => {
     expect(indexes.rows).toHaveLength(12);
   });
 
-  it("adds last_test columns and allows the five drivers", async () => {
+  it("adds last_test columns and allows only the four read-only drivers", async () => {
     const columns = await sql<{ column_name: string }>`
       select column_name from information_schema.columns
       where table_schema = ${schema} and table_name = 'database_connections'
@@ -96,8 +96,9 @@ describe.skipIf(!url)("database capability schema", () => {
         ${`conn-${randomBytes(4).toString("hex")}`}, ${driver}, 'SOURCE_TEST', 'main')
     `.execute(db);
 
-    await expect(insert("sqlite")).resolves.toBeDefined();
+    await expect(insert("postgres")).resolves.toBeDefined();
     await expect(insert("clickhouse")).resolves.toBeDefined();
-    await expect(insert("oracle")).rejects.toThrow();
+    await expect(insert("sqlite")).rejects.toThrow(/ck_database_connections_driver/);
+    await expect(insert("oracle")).rejects.toThrow(/ck_database_connections_driver/);
   });
 });

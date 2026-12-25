@@ -178,6 +178,9 @@ describe.skipIf(!pgUrl)("database connector (postgres)", () => {
     expect(rowsPage.items).toHaveLength(250);
     expect(rowsPage.nextCursor).toBeNull();
     expect(rowsPage.exhausted).toBe(true);
+    const first = rowsPage.items[0]!;
+    expect(first.externalId).toMatch(/^[^:]+:[0-9a-f]{64}$/);
+    expect(first.revision).toBe(first.externalId.split(":")[1]);
     const tablePage = await databaseSourceConnector.list({
       sourceId: 1,
       config: { ...viewConfig, sync_mode: "table" },
@@ -273,6 +276,9 @@ describe.skipIf(!mysqlUrl)("database connector (mysql)", () => {
     expect(rowsPage.items).toHaveLength(250);
     expect(rowsPage.nextCursor).toBeNull();
     expect(rowsPage.exhausted).toBe(true);
+    const first = rowsPage.items[0]!;
+    expect(first.externalId).toMatch(/^[^:]+:[0-9a-f]{64}$/);
+    expect(first.revision).toBe(first.externalId.split(":")[1]);
     const tablePage = await databaseSourceConnector.list({
       sourceId: 1,
       config: { ...viewConfig, sync_mode: "table" },

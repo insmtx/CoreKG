@@ -61,6 +61,10 @@ export async function runEvaluation(
       ...(mode === undefined ? {} : { mode }),
     });
     const durationMs = monotonic() - itemStartedAt;
+    const passages = response.items.filter(
+      (result): result is Extract<typeof result, { kind: "passage" }> =>
+        result.kind === "passage",
+    );
     details.push({
       index,
       query: item.query,
@@ -68,7 +72,7 @@ export async function runEvaluation(
       goldIds: item.gold_ids,
       expectedEvidence: item.expected_evidence,
       forbiddenIds: item.forbidden_ids ?? [],
-      retrieved: response.items.slice(0, topK).map((result, rankIndex) => ({
+      retrieved: passages.slice(0, topK).map((result, rankIndex) => ({
         rank: rankIndex + 1,
         passagePublicId: result.passage_public_id,
         documentPublicId: result.document_public_id,
@@ -78,7 +82,7 @@ export async function runEvaluation(
           [evidence.public_id, evidence.block_id].filter((id) => id !== ""),
         ),
       })),
-      metrics: evaluateQueryMetrics(item, response.items, topK),
+      metrics: evaluateQueryMetrics(item, passages, topK),
       durationMs,
       retrievalTookMs: response.took_ms,
     });

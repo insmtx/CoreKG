@@ -5,7 +5,7 @@ import { space } from '../design/tokens'
 import { AssetImage } from './AssetImage'
 
 export function SearchResultContent({ item }: { item: RetrievalItemResponse }): ReactNode {
-  const blocks = item.content_blocks ?? []
+  const blocks = item.kind === 'passage' ? (item.content_blocks ?? []) : []
   if (blocks.length === 0) {
     return <div style={{ whiteSpace: 'pre-wrap' }}>{item.content}</div>
   }

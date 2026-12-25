@@ -180,6 +180,7 @@ function tabByText(root: ParentNode, text: string): HTMLElement {
 }
 
 const retrievalItem = (overrides: Record<string, unknown> = {}) => ({
+  kind: 'passage',
   passage_public_id: 'pass1',
   document_public_id: 'doc1',
   document_version_public_id: 'ver1',
@@ -438,6 +439,7 @@ describe('SearchPage', () => {
         const answer = chatMessage('m2', 'assistant', '回答内容 [1]', {
           references: [
             {
+              kind: 'passage',
               ref_public_id: 'r1',
               type: 'doc',
               document_public_id: 'doc9',
@@ -520,6 +522,7 @@ describe('SearchPage', () => {
             chatMessage('m1', 'assistant', '回答 [1][2] `arr[0]` [2024]', {
               references: [
                 {
+                  kind: 'qa',
                   ref_public_id: 'qa1',
                   type: 'qa_pair',
                   page: null,
@@ -527,6 +530,7 @@ describe('SearchPage', () => {
                   quote: '标准问答对原文答案',
                 },
                 {
+                  kind: 'passage',
                   ref_public_id: 'doc1',
                   type: 'doc',
                   document_public_id: 'doc9',
@@ -559,12 +563,20 @@ describe('SearchPage', () => {
 
   it('keeps the partial answer in the conversation when generation is stopped', async () => {
     const encoder = new TextEncoder()
+    let messageFetches = 0
     stubFetch((url, init) => {
       if (url.startsWith('/v3/chat/sessions?') && init.method === 'GET') {
         return json(200, { items: [], next_cursor: null })
       }
       if (url === '/v3/chat/sessions' && init.method === 'POST') {
         return json(200, session('s_new', '停止测试'))
+      }
+      if (url === '/v3/chat/sessions/s_new/messages' && init.method === 'GET') {
+        messageFetches += 1
+        return json(200, {
+          items: [chatMessage('old1', 'assistant', '旧消息')],
+          next_cursor: null,
+        })
       }
       if (url === '/v3/chat/sessions/s_new/messages' && init.method === 'POST') {
         const body = new ReadableStream<Uint8Array>({
@@ -603,6 +615,8 @@ describe('SearchPage', () => {
     await click(buttonByText(container, '停止')!)
     expect(container.textContent).toContain('半截回答')
     expect(container.textContent).not.toContain('提问失败')
+    expect(container.textContent).not.toContain('旧消息')
+    expect(messageFetches).toBe(0)
     expect(container.querySelector('[data-role="assistant"]')?.textContent).toContain('半截回答')
   }, 15000)
 

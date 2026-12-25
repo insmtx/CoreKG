@@ -1,6 +1,37 @@
 import type { ChatReference } from "../domain/message.js";
-import type { ChatModelPort, ContextPort, PromptMessage } from "./ports.js";
+import type { ChatModelPort, ContextItem, ContextPort, PromptMessage } from "./ports.js";
 import { buildSystemPrompt } from "./prompt.js";
+
+function refPublicIdOf(item: ContextItem): string {
+  return item.kind === "qa" ? item.qaPublicId : item.passagePublicId;
+}
+
+/** Maps a context item to its citation snapshot without optional-field guessing. */
+export function chatReferenceOf(item: ContextItem): ChatReference {
+  if (item.kind === "qa") {
+    return {
+      kind: "qa",
+      refPublicId: item.qaPublicId,
+      type: "qa_pair",
+      page: null,
+      blockId: "",
+      quote: item.content,
+    };
+  }
+  const evidence = item.evidence[0];
+  return {
+    kind: "passage",
+    refPublicId: item.passagePublicId,
+    passagePublicId: item.passagePublicId,
+    documentPublicId: item.documentPublicId,
+    documentVersionPublicId: item.documentVersionPublicId,
+    type: evidence?.type ?? "document_passage",
+    page: evidence?.page ?? null,
+    blockId: evidence?.blockId ?? "",
+    ...(item.headingPath === undefined ? {} : { headingPath: item.headingPath }),
+    quote: item.content,
+  };
+}
 
 export interface AnswerDeps {
   context: ContextPort;
@@ -58,23 +89,12 @@ export class AnswerService {
 
     const references: ChatReference[] = [];
     const lines = context.items.map((item, index) => {
-      const evidence = item.evidence[0];
-      const qa = item.contentType === "qa";
-      references.push({
-        refPublicId: item.passagePublicId,
-        ...(qa ? {} : { passagePublicId: item.passagePublicId }),
-        ...(qa ? {} : { documentPublicId: item.documentPublicId }),
-        ...(qa ? {} : { documentVersionPublicId: item.documentVersionPublicId }),
-        type: qa ? "qa_pair" : (evidence?.type ?? "document_passage"),
-        page: evidence?.page ?? null,
-        blockId: evidence?.blockId ?? "",
-        ...(item.headingPath === undefined ? {} : { headingPath: item.headingPath }),
-        quote: item.content,
-      });
+      references.push(chatReferenceOf(item));
+      const headingPath = item.kind === "passage" ? item.headingPath : undefined;
       const heading =
-        item.headingPath === undefined || item.headingPath.length === 0
+        headingPath === undefined || headingPath.length === 0
           ? ""
-          : ` 标题：${item.headingPath.join(" / ")}`;
+          : ` 标题：${headingPath.join(" / ")}`;
       return `[${index + 1}]${heading} ${item.content}`;
     });
 
@@ -164,26 +184,16 @@ export class AgentAnswer {
         topK: 10,
       });
       for (const item of context.items) {
-        if (references.has(item.passagePublicId)) {
+        const refPublicId = refPublicIdOf(item);
+        if (references.has(refPublicId)) {
           continue;
         }
-        const evidence = item.evidence[0];
-        const qa = item.contentType === "qa";
-        references.set(item.passagePublicId, {
-          refPublicId: item.passagePublicId,
-          ...(qa ? {} : { passagePublicId: item.passagePublicId }),
-          ...(qa ? {} : { documentPublicId: item.documentPublicId }),
-          ...(qa ? {} : { documentVersionPublicId: item.documentVersionPublicId }),
-          type: qa ? "qa_pair" : (evidence?.type ?? "document_passage"),
-          page: evidence?.page ?? null,
-          blockId: evidence?.blockId ?? "",
-          ...(item.headingPath === undefined ? {} : { headingPath: item.headingPath }),
-          quote: item.content,
-        });
+        references.set(refPublicId, chatReferenceOf(item));
+        const headingPath = item.kind === "passage" ? item.headingPath : undefined;
         const heading =
-          item.headingPath === undefined || item.headingPath.length === 0
+          headingPath === undefined || headingPath.length === 0
             ? ""
-            : ` 标题：${item.headingPath.join(" / ")}`;
+            : ` 标题：${headingPath.join(" / ")}`;
         blocks.push(`[${references.size}]${heading} ${item.content}`);
       }
       for (const marker of context.degraded) {

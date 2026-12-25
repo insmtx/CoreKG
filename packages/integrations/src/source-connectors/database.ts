@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { basename } from "node:path";
 import { AppError } from "@corekg/framework";
 import {
   closeDatabaseDriverPools,
@@ -11,12 +10,10 @@ import {
   describeDatabaseTables,
   databaseTargetFingerprint,
   readDatabaseTableRows,
-  runDatabaseExecute,
   runDatabaseQuery,
   testDatabaseEngine,
 } from "./database-engine.js";
 import { DEFAULT_READONLY_LIMITS, validateDatabaseQuery } from "./database-query.js";
-import { resolveSqlitePath } from "./database-sqlite.js";
 import type {
   DatabaseColumnInfo,
   DatabaseDriver,
@@ -120,7 +117,7 @@ function driverOf(dsn: string): DatabaseDriver {
   } catch {
     throw INVALID_CONFIG("dsn_ref_must_hold_a_valid_url");
   }
-  throw INVALID_CONFIG("dsn_must_be_postgres_mysql_mariadb_sqlite_or_clickhouse");
+  throw INVALID_CONFIG("dsn_must_be_postgres_mysql_mariadb_or_clickhouse");
 }
 
 function identifierOf(value: string, label: string): string {
@@ -255,7 +252,6 @@ export interface DatabaseConnector extends SourceConnector {
   describeTable(config: unknown, table: string): Promise<DatabaseColumnInfo[]>;
   queryReadonly(config: unknown, sql: string, params?: unknown[]): Promise<ReadonlyQueryResult>;
   validateReadonlyQuery?(sql: string): void;
-  execute(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
 }
 
 function engineTargetOf(parsed: DatabaseConfig): DatabaseEngineTarget {
@@ -374,9 +370,6 @@ export function createDatabaseConnector(): DatabaseConnector {
     },
     async suggestName(config: unknown): Promise<string> {
       const { parsed, target } = interactionTargetOf(config);
-      if (parsed.driver === "sqlite") {
-        return basename(resolveSqlitePath(target.dsn));
-      }
       try {
         const url = new URL(target.dsn);
         const database = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
@@ -400,10 +393,6 @@ export function createDatabaseConnector(): DatabaseConnector {
     ): Promise<ReadonlyQueryResult> {
       const { target } = interactionTargetOf(config);
       return runDatabaseQuery(target, { sql, params });
-    },
-    async execute(config: unknown, sql: string, params: unknown[] = []) {
-      const { target } = interactionTargetOf(config);
-      return runDatabaseExecute(target, { sql, params });
     },
     validateReadonlyQuery(sql: string): void {
       validateDatabaseQuery(sql, null);

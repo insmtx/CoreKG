@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { databaseDriverAdapter } from "./database-drivers.js";
-import { assertSingleSqlStatement, validateDatabaseQuery } from "./database-query.js";
+import { validateDatabaseQuery } from "./database-query.js";
 import type {
   DatabaseColumnInfo,
   DatabaseEngineTarget,
@@ -41,17 +41,6 @@ export async function runDatabaseQuery(
     validateDatabaseQuery(input.sql, readonlyWhitelist(target));
   }
   return adapter.runQuery(target, input, limits);
-}
-
-export async function runDatabaseExecute(
-  target: DatabaseEngineTarget,
-  input: { sql: string; params?: unknown },
-): Promise<DatabaseQueryResult> {
-  const adapter = databaseDriverAdapter(target.driver);
-  if (adapter.selfValidatesSql !== true) {
-    assertSingleSqlStatement(input.sql);
-  }
-  return adapter.runExecute(target, input);
 }
 
 export async function describeDatabaseTables(

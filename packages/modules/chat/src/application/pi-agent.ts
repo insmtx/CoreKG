@@ -18,9 +18,10 @@ import {
   type AgentToolAudit,
   type AgentToolRegistry,
 } from "./agent-tools.js";
-import type {
-  AnswerInput,
-  AnswerResult,
+import {
+  chatReferenceOf,
+  type AnswerInput,
+  type AnswerResult,
 } from "./answer-service.js";
 import type {
   AgentPluginConfigPort,
@@ -148,20 +149,13 @@ export class PiAgentAnswer {
           }
           const lines: string[] = [];
           for (const item of context.items) {
-            let number = citationNumbers.get(item.passagePublicId);
+            const refPublicId =
+              item.kind === "qa" ? item.qaPublicId : item.passagePublicId;
+            let number = citationNumbers.get(refPublicId);
             if (number === undefined) {
               number = references.size + 1;
-              citationNumbers.set(item.passagePublicId, number);
-              const evidence = item.evidence[0];
-              references.set(item.passagePublicId, {
-                refPublicId: item.passagePublicId,
-                passagePublicId: item.passagePublicId,
-                documentPublicId: item.documentPublicId,
-                documentVersionPublicId: item.documentVersionPublicId,
-                type: evidence?.type ?? "document_passage",
-                page: evidence?.page ?? null,
-                blockId: evidence?.blockId ?? "",
-              });
+              citationNumbers.set(refPublicId, number);
+              references.set(refPublicId, chatReferenceOf(item));
             }
             lines.push(`[${number}] ${item.content}`);
           }

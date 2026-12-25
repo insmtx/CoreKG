@@ -45,6 +45,7 @@ export class GraphAnswer {
             ? ""
             : ` 属性 ${JSON.stringify(node.properties)}`;
         add(`(${bundle.graphName}) ${node.className} ${node.name}${properties}`, {
+          kind: "external",
           refPublicId: node.publicId,
           type: "graph_entity",
           page: null,
@@ -55,6 +56,7 @@ export class GraphAnswer {
         add(
           `(${bundle.graphName}) ${relation.subjectName} -[${relation.type}]-> ${relation.objectName}`,
           {
+            kind: "external",
             refPublicId: relation.publicId,
             type: "graph_relation",
             page: null,
@@ -65,6 +67,7 @@ export class GraphAnswer {
       for (const evidence of bundle.evidence) {
         const page = evidence.page === null ? "" : ` 第 ${evidence.page} 页`;
         add(`(${bundle.graphName}) 证据${page}：${evidence.content}`, {
+          kind: "external",
           refPublicId: evidence.publicId,
           type: "graph_evidence",
           page: evidence.page,

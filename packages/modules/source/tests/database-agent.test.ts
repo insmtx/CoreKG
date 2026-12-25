@@ -8,15 +8,8 @@ import { describe, expect, it } from "vitest";
 import { DatabaseAgentService } from "../src/application/database-agent-service.js";
 import type { DatabaseConnectionService } from "../src/application/connection-service.js";
 import type { DatabaseExecutionService } from "../src/application/database-execution-service.js";
-import type { DatabaseGrantService } from "../src/application/database-grant-service.js";
-import type {
-  DatabaseEnqueueResult,
-  DatabaseRequestService,
-  DatabaseRequestStatusResult,
-} from "../src/application/database-request-service.js";
 import type { NamespaceAccess, NamespacePrincipal } from "../src/application/namespace-access.js";
 import type { DatabaseConnection } from "../src/domain/connection.js";
-import type { DatabaseGrantLevel } from "../src/domain/database-grant.js";
 import { registerDatabaseAgentRoutes } from "../src/interfaces/database-agent.routes.js";
 import type { SourcePrincipal } from "../src/interfaces/source.routes.js";
 
@@ -33,6 +26,7 @@ function connectionOf(
   namespaceId: number,
   name: string,
   driver: DatabaseConnection["driver"],
+  status: DatabaseConnection["status"] = "active",
 ): DatabaseConnection {
   return {
     id,
@@ -44,7 +38,7 @@ function connectionOf(
     dsnRef: `SOURCE_${publicId.toUpperCase()}`,
     schemaName: "public",
     allowedTables: [],
-    status: "active",
+    status,
     lastTestOk: null,
     lastTestedAt: null,
     createdBy: 1,
@@ -63,11 +57,10 @@ function harness(
   const connections: DatabaseConnection[] = [
     connectionOf(5, "conn1", 2, "orders", "postgres"),
     connectionOf(6, "conn2", 2, "shared", "mysql"),
-    connectionOf(7, "conn3", 2, "shared", "sqlite"),
-    connectionOf(8, "conn4", 3, "reports", "mariadb"),
-    connectionOf(9, "conn5", 2, "hidden", "postgres"),
+    connectionOf(7, "conn3", 2, "shared", "mariadb"),
+    connectionOf(8, "conn4", 3, "reports", "postgres"),
+    connectionOf(10, "conn6", 2, "disabled", "postgres", "disabled"),
   ];
-  const levels = new Map<string, DatabaseGrantLevel>();
   const readable = options.readable ?? [2];
   const state = {
     readable,
@@ -78,14 +71,6 @@ function harness(
       userId: 7,
       orgId: 1,
     },
-  };
-  const setLevel = (
-    connectionPublicId: string,
-    level: DatabaseGrantLevel,
-    apiKeyId = 11,
-  ): void => {
-    const connection = connections.find((entry) => entry.publicId === connectionPublicId)!;
-    levels.set(`${connection.namespaceId}:${connection.id}:${apiKeyId}`, level);
   };
 
   const connectionCalls: Array<{ orgId: number; namespaceId: number }> = [];
@@ -98,17 +83,10 @@ function harness(
     },
   } as unknown as Pick<DatabaseConnectionService, "list">;
 
-  const grantService = {
-    async effectiveLevelForConnection(connection: DatabaseConnection, apiKeyId: number) {
-      return levels.get(`${connection.namespaceId}:${connection.id}:${apiKeyId}`) ?? "none";
-    },
-  } as unknown as Pick<DatabaseGrantService, "effectiveLevelForConnection">;
-
   const executionCalls: Record<string, unknown[]> = {
     describeTables: [],
     describeColumns: [],
     query: [],
-    execute: [],
   };
   const executionService = {
     async describeTables(actor: unknown, connectionId: string, opts: unknown) {
@@ -131,70 +109,9 @@ function harness(
         truncated: false,
         rowCount: 1,
         elapsedMs: 3,
-        recordId: "rec1",
       };
     },
-    async execute(actor: unknown, connectionId: string, sql: string, params: unknown) {
-      executionCalls.execute!.push({ actor, connectionId, sql, params });
-      return {
-        columns: [],
-        rows: [],
-        truncated: false,
-        rowCount: 0,
-        elapsedMs: 2,
-        affected: 1,
-        recordId: "rec2",
-      };
-    },
-  } as unknown as Pick<
-    DatabaseExecutionService,
-    "describeTables" | "describeColumns" | "query" | "execute"
-  >;
-
-  const enqueueExecuteCalls: unknown[] = [];
-  const enqueueAccessCalls: unknown[] = [];
-  const requestOwners = new Map<string, { apiKeyId: number; namespaceId?: number }>();
-  const requestAnswers = new Map<string, DatabaseRequestStatusResult>();
-  const consumed = new Set<string>();
-  const requestService = {
-    async enqueueExecute(...args: unknown[]): Promise<DatabaseEnqueueResult> {
-      enqueueExecuteCalls.push(args);
-      return { status: "pending", request: "req-exec", executed: false };
-    },
-    async enqueueAccess(...args: unknown[]): Promise<DatabaseEnqueueResult> {
-      enqueueAccessCalls.push(args);
-      return { status: "pending", request: "req-access", executed: false };
-    },
-    async status(
-      actor: { orgId: number; apiKeyId: number },
-      requestPublicId: string,
-    ): Promise<DatabaseRequestStatusResult> {
-      const owner = requestOwners.get(requestPublicId);
-      if (owner === undefined || owner.apiKeyId !== actor.apiKeyId) {
-        return { status: "unavailable", request: requestPublicId };
-      }
-      if (consumed.has(requestPublicId)) {
-        return { status: "unavailable", request: requestPublicId };
-      }
-      const answer = requestAnswers.get(requestPublicId);
-      if (answer === undefined) {
-        return { status: "pending", request: requestPublicId };
-      }
-      consumed.add(requestPublicId);
-      return answer;
-    },
-    async namespaceOfApiKeyRequest(
-      _orgId: number,
-      apiKeyId: number,
-      requestPublicId: string,
-    ): Promise<number | undefined> {
-      const owner = requestOwners.get(requestPublicId);
-      return owner?.apiKeyId === apiKeyId ? owner.namespaceId : undefined;
-    },
-  } as unknown as Pick<
-    DatabaseRequestService,
-    "enqueueExecute" | "enqueueAccess" | "status" | "namespaceOfApiKeyRequest"
-  >;
+  } as unknown as Pick<DatabaseExecutionService, "describeTables" | "describeColumns" | "query">;
 
   const readableChecks: NamespacePrincipal[] = [];
   const namespaceAccess: NamespaceAccess = {
@@ -214,9 +131,7 @@ function harness(
   ]);
   const agent = new DatabaseAgentService({
     connections: connectionService,
-    grants: grantService,
     execution: executionService,
-    requests: requestService,
     namespaceAccess,
     namespacePublicIds: async (_orgId, ids) =>
       new Map(ids.flatMap((id) => (publicIds.has(id) ? [[id, publicIds.get(id)!]] : []))),
@@ -275,31 +190,17 @@ function harness(
   return {
     app,
     agent,
-    state,
-    setLevel,
-    levels,
     connectionCalls,
     readableChecks,
     authorized,
     gateCalls,
     executionCalls,
-    enqueueExecuteCalls,
-    enqueueAccessCalls,
-    requestOwners,
-    requestAnswers,
-    consumed,
   };
 }
 
 describe("database agent service", () => {
-  it("lists authorized connections across readable namespaces with placeholders", async () => {
+  it("lists active connections across readable namespaces", async () => {
     const h = harness();
-    h.setLevel("conn1", "read");
-    h.setLevel("conn2", "ask");
-    h.setLevel("conn3", "write");
-    h.setLevel("conn4", "write");
-    h.setLevel("conn5", "none");
-
     const items = await h.agent.listConnections(API_KEY_ACTOR);
     expect(items).toEqual([
       {
@@ -308,7 +209,6 @@ describe("database agent service", () => {
         namespace_id: "ns1",
         kind: "postgres",
         parameter: "$1",
-        access: "read",
       },
       {
         id: "conn2",
@@ -316,15 +216,13 @@ describe("database agent service", () => {
         namespace_id: "ns1",
         kind: "mysql",
         parameter: "?",
-        access: "ask",
       },
       {
         id: "conn3",
         name: "shared",
         namespace_id: "ns1",
-        kind: "sqlite",
+        kind: "mariadb",
         parameter: "?",
-        access: "write",
       },
     ]);
     expect(await h.agent.listConnections(API_KEY_ACTOR, 2)).toEqual(items);
@@ -333,226 +231,82 @@ describe("database agent service", () => {
 
   it("denies operations when the API key cannot read the namespace", async () => {
     const h = harness({ readable: [] });
-    h.setLevel("conn1", "write");
-    h.setLevel("conn4", "write");
-
-    await expect(
-      h.agent.listConnections(API_KEY_ACTOR, 2),
-    ).rejects.toMatchObject({ status: 403, message: "permission_denied" });
-    expect(await h.agent.listConnections(API_KEY_ACTOR)).toEqual([]);
-    await expect(
-      h.agent.describe(API_KEY_ACTOR, { connection: "conn1" }),
-    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
+    await expect(h.agent.listConnections(API_KEY_ACTOR, 2)).rejects.toMatchObject({
+      status: 403,
+      message: "permission_denied",
+    });
     await expect(
       h.agent.query(API_KEY_ACTOR, { connection: "conn1", sql: "select 1" }),
-    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
-    await expect(
-      h.agent.execute(API_KEY_ACTOR, { connection: "conn1", sql: "update t set a = 1" }),
-    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
-    await expect(
-      h.agent.requestAccess(API_KEY_ACTOR, { namespaceId: 2, reason: "need data" }),
-    ).rejects.toMatchObject({ status: 403, message: "permission_denied" });
-    expect(h.executionCalls.execute).toEqual([]);
-    expect(h.enqueueExecuteCalls).toEqual([]);
-    expect(h.enqueueAccessCalls).toEqual([]);
+    ).rejects.toMatchObject({ status: 403 });
   });
 
-  it("enforces the connection-level none/read/ask/write matrix", async () => {
+  it("resolves connections by public id or unique active name and rejects ambiguous names", async () => {
     const h = harness();
-    for (const level of ["none", "read", "ask", "write"] as const) {
-      h.setLevel("conn1", level);
-      h.executionCalls.query!.length = 0;
-      h.executionCalls.execute!.length = 0;
-      h.executionCalls.describeTables!.length = 0;
-      h.enqueueExecuteCalls.length = 0;
-
-      if (level === "none") {
-        await expect(
-          h.agent.describe(API_KEY_ACTOR, { connection: "conn1" }),
-        ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
-        await expect(
-          h.agent.query(API_KEY_ACTOR, { connection: "conn1", sql: "select 1" }),
-        ).rejects.toMatchObject({ status: 403 });
-        await expect(
-          h.agent.execute(API_KEY_ACTOR, { connection: "conn1", sql: "update t set a = 1" }),
-        ).rejects.toMatchObject({ status: 403 });
-        continue;
-      }
-
-      const described = await h.agent.describe(API_KEY_ACTOR, {
-        connection: "conn1",
-        search: "ord",
-        offset: 2,
-      });
-      expect(described).toEqual({ items: [{ name: "orders" }], truncated: true, offset: 2 });
-      expect(h.executionCalls.describeTables![0]).toEqual({
-        actor: {
-          orgId: 1,
-          namespaceId: 2,
-          principalKind: "api_key",
-          principalId: 11,
-          actorId: 7,
-        },
-        connectionId: "conn1",
-        opts: { search: "ord", offset: 2 },
-      });
-
-      const columns = await h.agent.describe(API_KEY_ACTOR, {
-        connection: "conn1",
-        table: "orders",
-      });
-      expect(columns).toEqual({
-        items: [{ name: "id", data_type: "integer", nullable: false, primary_key: true }],
-      });
-
-      const queried = await h.agent.query(API_KEY_ACTOR, {
-        connection: "conn1",
-        sql: "select id from orders where id = $1",
-        params: [1],
-      });
-      expect(queried).toEqual({
-        columns: ["id", "amount"],
-        rows: [["1", null]],
-        truncated: false,
-        row_count: 1,
-        elapsed_ms: 3,
-        record_id: "rec1",
-      });
-
-      if (level === "read") {
-        await expect(
-          h.agent.execute(API_KEY_ACTOR, {
-            connection: "conn1",
-            sql: "update orders set amount = 1",
-          }),
-        ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
-        expect(h.executionCalls.execute).toEqual([]);
-        expect(h.enqueueExecuteCalls).toEqual([]);
-      } else if (level === "ask") {
-        const result = await h.agent.execute(API_KEY_ACTOR, {
-          connection: "conn1",
-          sql: "update orders set amount = $1",
-          params: [5],
-        });
-        expect(result).toEqual({ status: "pending", request: "req-exec", executed: false });
-        expect(h.enqueueExecuteCalls).toHaveLength(1);
-        expect(h.executionCalls.execute).toEqual([]);
-      } else {
-        const result = await h.agent.execute(API_KEY_ACTOR, {
-          connection: "conn1",
-          sql: "update orders set amount = $1",
-          params: [5],
-        });
-        expect(result).toEqual({
-          columns: [],
-          rows: [],
-          truncated: false,
-          row_count: 0,
-          elapsed_ms: 2,
-          record_id: "rec2",
-          affected: 1,
-        });
-        expect(h.executionCalls.execute).toEqual([
-          {
-            actor: {
-              orgId: 1,
-              namespaceId: 2,
-              principalKind: "api_key",
-              principalId: 11,
-              actorId: 7,
-            },
-            connectionId: "conn1",
-            sql: "update orders set amount = $1",
-            params: [5],
-          },
-        ]);
-        expect(h.enqueueExecuteCalls).toEqual([]);
-      }
-    }
+    expect((await h.agent.resolveConnection(API_KEY_ACTOR, { connection: "conn1" })).id).toBe(5);
+    expect((await h.agent.resolveConnection(API_KEY_ACTOR, { connection: "orders" })).id).toBe(5);
+    await expect(
+      h.agent.resolveConnection(API_KEY_ACTOR, { connection: "shared" }),
+    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
+    await expect(
+      h.agent.resolveConnection(API_KEY_ACTOR, { connection: "disabled" }),
+    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
+    await expect(
+      h.agent.resolveConnection(API_KEY_ACTOR, { connection: "reports" }),
+    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
   });
 
-  it("resolves by public id or unique name and hides ambiguous or unreadable connections", async () => {
+  it("describes tables/columns and runs readonly queries as the API key", async () => {
     const h = harness();
-    h.setLevel("conn1", "read");
-    h.setLevel("conn2", "read");
-    h.setLevel("conn3", "read");
-    h.setLevel("conn4", "write");
-
-    expect(
-      await h.agent.query(API_KEY_ACTOR, { connection: "orders", sql: "select 1" }),
-    ).toMatchObject({ record_id: "rec1" });
-    await expect(
-      h.agent.query(API_KEY_ACTOR, { connection: "conn1", sql: "select 1" }),
-    ).resolves.toMatchObject({ record_id: "rec1" });
-    await expect(
-      h.agent.query(API_KEY_ACTOR, { connection: "shared", sql: "select 1" }),
-    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
-    await expect(
-      h.agent.query(API_KEY_ACTOR, { connection: "missing", sql: "select 1" }),
-    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
-    await expect(
-      h.agent.query(API_KEY_ACTOR, { connection: "reports", sql: "select 1" }),
-    ).rejects.toMatchObject({ status: 403, message: "database_access_denied" });
-    await expect(
-      h.agent.query(API_KEY_ACTOR, {
-        namespaceId: 3,
-        connection: "reports",
-        sql: "select 1",
-      }),
-    ).rejects.toMatchObject({ status: 403, message: "permission_denied" });
-  });
-
-  it("forwards access requests and returns one-time status only to the owning key", async () => {
-    const h = harness();
-    const queued = await h.agent.requestAccess(API_KEY_ACTOR, {
+    const tables = await h.agent.describe(API_KEY_ACTOR, {
       namespaceId: 2,
-      reason: "sync orders",
-      sql: "select id from orders",
-      params: ["9007199254740993"],
+      connection: "orders",
+      search: "ord",
+      offset: 4,
     });
-    expect(queued).toEqual({ status: "pending", request: "req-access", executed: false });
-    expect(h.enqueueAccessCalls).toEqual([
-      [
-        { orgId: 1, apiKeyId: 11, userId: 7 },
-        {
-          namespaceId: 2,
-          reason: "sync orders",
-          sql: "select id from orders",
-          params: ["9007199254740993"],
-        },
-      ],
-    ]);
+    expect(tables).toEqual({ items: [{ name: "orders" }], truncated: true, offset: 4 });
+    expect(h.executionCalls.describeTables).toHaveLength(1);
+    expect(h.executionCalls.describeTables![0]).toMatchObject({
+      actor: {
+        orgId: 1,
+        namespaceId: 2,
+        principalKind: "api_key",
+        principalId: 11,
+        actorId: 7,
+      },
+      connectionId: "conn1",
+      opts: { search: "ord", offset: 4 },
+    });
 
-    h.requestOwners.set("req-owned", { apiKeyId: 11, namespaceId: 2 });
-    h.requestAnswers.set("req-owned", {
-      status: "granted",
-      request: "req-owned",
-      connection: { id: "conn1", name: "orders" },
+    const columns = await h.agent.describe(API_KEY_ACTOR, {
+      connection: "conn1",
+      table: "orders",
     });
-    h.requestOwners.set("req-other", { apiKeyId: 12, namespaceId: 2 });
-    expect(await h.agent.requestStatus(API_KEY_ACTOR, "req-other")).toEqual({
-      status: "unavailable",
-      request: "req-other",
+    expect(columns).toEqual({
+      items: [{ name: "id", data_type: "integer", nullable: false, primary_key: true }],
     });
-    expect(await h.agent.requestStatus(API_KEY_ACTOR, "req-owned")).toEqual({
-      status: "granted",
-      request: "req-owned",
-      connection: { id: "conn1", name: "orders" },
+    await expect(
+      h.agent.describe(API_KEY_ACTOR, { connection: "conn1", table: "  " }),
+    ).rejects.toMatchObject({ status: 400, message: "invalid_request" });
+
+    const query = await h.agent.query(API_KEY_ACTOR, {
+      connection: "orders",
+      sql: "select id, amount from orders where amount > $1",
+      params: [10],
     });
-    expect(await h.agent.requestStatus(API_KEY_ACTOR, "req-owned")).toEqual({
-      status: "unavailable",
-      request: "req-owned",
+    expect(query).toEqual({
+      columns: ["id", "amount"],
+      rows: [["1", null]],
+      truncated: false,
+      row_count: 1,
+      elapsed_ms: 3,
     });
+    expect(h.executionCalls.query).toHaveLength(1);
   });
 });
 
 describe("database agent routes", () => {
-  it("routes list/describe/query/execute/access-requests/status for API keys", async () => {
+  it("routes list/describe/query for API keys", async () => {
     const h = harness();
-    h.setLevel("conn1", "write");
-    h.requestOwners.set("req1", { apiKeyId: 11, namespaceId: 2 });
-    h.requestAnswers.set("req1", { status: "denied", request: "req1" });
-
     const list = await h.app.inject({
       method: "GET",
       url: "/v3/database/connections?namespace_id=ns1",
@@ -566,7 +320,20 @@ describe("database agent routes", () => {
           namespace_id: "ns1",
           kind: "postgres",
           parameter: "$1",
-          access: "write",
+        },
+        {
+          id: "conn2",
+          name: "shared",
+          namespace_id: "ns1",
+          kind: "mysql",
+          parameter: "?",
+        },
+        {
+          id: "conn3",
+          name: "shared",
+          namespace_id: "ns1",
+          kind: "mariadb",
+          parameter: "?",
         },
       ],
     });
@@ -599,46 +366,19 @@ describe("database agent routes", () => {
       truncated: false,
       row_count: 1,
       elapsed_ms: 3,
-      record_id: "rec1",
     });
 
-    const executed = await h.app.inject({
-      method: "POST",
-      url: "/v3/database/execute",
-      payload: { connection: "orders", sql: "update orders set amount = 1" },
-    });
-    expect(executed.statusCode).toBe(200);
-    expect(executed.json()).toMatchObject({ affected: 1, record_id: "rec2" });
-
-    const access = await h.app.inject({
-      method: "POST",
-      url: "/v3/database/access-requests",
-      payload: { namespace_id: "ns1", reason: "need sync" },
-    });
-    expect(access.statusCode).toBe(200);
-    expect(access.json()).toEqual({
-      status: "pending",
-      request: "req-access",
-      executed: false,
-    });
-
-    const status = await h.app.inject({
-      method: "GET",
-      url: "/v3/database/access-requests/req1",
-    });
-    expect(status.statusCode).toBe(200);
-    expect(status.json()).toEqual({ status: "denied", request: "req1" });
-    const again = await h.app.inject({
-      method: "GET",
-      url: "/v3/database/access-requests/req1",
-    });
-    expect(again.json()).toEqual({ status: "unavailable", request: "req1" });
+    for (const request of [
+      { method: "POST" as const, url: "/v3/database/execute", payload: { connection: "conn1", sql: "update orders set amount = 1" } },
+      { method: "POST" as const, url: "/v3/database/access-requests", payload: { namespace_id: "ns1", reason: "need access" } },
+      { method: "GET" as const, url: "/v3/database/access-requests/req1" },
+    ]) {
+      expect((await h.app.inject(request)).statusCode).toBe(404);
+    }
   });
 
   it("returns plugin_disabled before namespace ACL when the plugin is disabled", async () => {
     const h = harness({ pluginEnabled: false });
-    h.setLevel("conn1", "write");
-
     const list = await h.app.inject({
       method: "GET",
       url: "/v3/database/connections?namespace_id=ns1",
@@ -647,37 +387,11 @@ describe("database agent routes", () => {
     expect(list.json()).toMatchObject({ message: "plugin_disabled:source.database" });
     expect(h.authorized).toEqual([]);
 
-    const noNamespace = await h.app.inject({
-      method: "POST",
-      url: "/v3/database/query",
-      payload: { connection: "conn1", sql: "select 1" },
-    });
-    expect(noNamespace.statusCode).toBe(409);
-
     const blocked = harness({ pluginEnabled: false });
     const requests: { method: "GET" | "POST"; url: string; payload?: Record<string, unknown> }[] = [
       { method: "GET", url: "/v3/database/connections" },
-      {
-        method: "POST",
-        url: "/v3/database/describe",
-        payload: { connection: "conn1" },
-      },
-      {
-        method: "POST",
-        url: "/v3/database/query",
-        payload: { connection: "conn1", sql: "select 1" },
-      },
-      {
-        method: "POST",
-        url: "/v3/database/execute",
-        payload: { connection: "conn1", sql: "update orders set amount = 1" },
-      },
-      {
-        method: "POST",
-        url: "/v3/database/access-requests",
-        payload: { namespace_id: "ns1", reason: "need access" },
-      },
-      { method: "GET", url: "/v3/database/access-requests/missing" },
+      { method: "POST", url: "/v3/database/describe", payload: { connection: "conn1" } },
+      { method: "POST", url: "/v3/database/query", payload: { connection: "conn1", sql: "select 1" } },
     ];
     for (const entry of requests) {
       const response = await blocked.app.inject(entry);
@@ -687,24 +401,11 @@ describe("database agent routes", () => {
   });
 
   it("rejects JWT users on every agent route with 403", async () => {
-    const h = harness({
-      principal: { kind: "user", userId: 7, orgId: 1 },
-    });
+    const h = harness({ principal: { kind: "user", userId: 7, orgId: 1 } });
     const requests: { method: "GET" | "POST"; url: string; payload?: Record<string, unknown> }[] = [
       { method: "GET", url: "/v3/database/connections" },
       { method: "POST", url: "/v3/database/describe", payload: { connection: "conn1" } },
       { method: "POST", url: "/v3/database/query", payload: { connection: "conn1", sql: "select 1" } },
-      {
-        method: "POST",
-        url: "/v3/database/execute",
-        payload: { connection: "conn1", sql: "update t set a = 1" },
-      },
-      {
-        method: "POST",
-        url: "/v3/database/access-requests",
-        payload: { namespace_id: "ns1", reason: "need access" },
-      },
-      { method: "GET", url: "/v3/database/access-requests/req1" },
     ];
     for (const entry of requests) {
       const response = await h.app.inject(entry);
@@ -717,7 +418,6 @@ describe("database agent routes", () => {
 
   it("rejects unreadable namespace filters and invalid bodies", async () => {
     const h = harness({ readable: [2] });
-    h.setLevel("conn4", "write");
     const filtered = await h.app.inject({
       method: "GET",
       url: "/v3/database/connections?namespace_id=ns2",
@@ -731,12 +431,5 @@ describe("database agent routes", () => {
       payload: { connection: "conn1", sql: "", params: [{ nested: true }] },
     });
     expect(invalidBody.statusCode).toBe(400);
-
-    const missingNamespace = await h.app.inject({
-      method: "POST",
-      url: "/v3/database/access-requests",
-      payload: { reason: "need access" },
-    });
-    expect(missingNamespace.statusCode).toBe(400);
   });
 });

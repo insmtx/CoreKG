@@ -28,6 +28,7 @@ function fakeFetch(passage: string): typeof fetch {
       trace_id: "trace",
       items: [
         {
+          kind: "passage",
           passage_public_id: passage,
           document_public_id: "Dx1",
           document_version_public_id: "Vx1",

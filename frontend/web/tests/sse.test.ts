@@ -49,6 +49,7 @@ describe('V3 SSE to V2 lines', () => {
           {
             items: [
               {
+                kind: 'passage',
                 ref_public_id: 'ref_1',
                 type: 'document',
                 document_public_id: 'doc_a',

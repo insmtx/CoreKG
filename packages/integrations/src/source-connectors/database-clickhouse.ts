@@ -319,42 +319,6 @@ export async function runClickHouseQuery(
   return readClickHouseRows(target, input, limits);
 }
 
-function summaryCount(value: unknown): number {
-  const count = Number(value ?? 0);
-  return Number.isFinite(count) && count > 0 ? Math.trunc(count) : 0;
-}
-
-export async function runClickHouseExecute(
-  target: DatabaseEngineTarget,
-  input: DatabaseQueryInput,
-): Promise<DatabaseQueryResult> {
-  const start = performance.now();
-  const params = validateDatabaseParams(input.params);
-  const bound = bindClickHouseQuery(input.sql, params);
-  const client = clickhouseClientOf(target.dsn);
-  let summary;
-  try {
-    const result = await client.command({
-      query: bound.sql,
-      query_params: bound.queryParams,
-      clickhouse_settings: {
-        max_execution_time: DEFAULT_READONLY_LIMITS.timeoutMs / 1000,
-      },
-    });
-    summary = result.summary;
-  } catch (error) {
-    throw mapClickHouseError(error);
-  }
-  return {
-    columns: [],
-    rows: [],
-    truncated: false,
-    rowCount: 0,
-    elapsedMs: elapsedSince(start),
-    affected: summaryCount(summary?.written_rows),
-  };
-}
-
 export async function describeClickHouseTables(
   target: DatabaseEngineTarget,
   opts: { search?: string; offset?: number } = {},
@@ -485,7 +449,6 @@ export const clickhouseDatabaseDriverAdapter: DatabaseDriverAdapter = {
   placeholder: () => "?",
   fingerprintMaterial: urlFingerprintMaterial,
   runQuery: runClickHouseQuery,
-  runExecute: runClickHouseExecute,
   describeTables: describeClickHouseTables,
   describeColumns: describeClickHouseColumns,
   readRows: readClickHouseTableRows,

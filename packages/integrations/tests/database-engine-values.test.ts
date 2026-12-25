@@ -9,7 +9,7 @@ describe("database value formatting and params", () => {
     expect(formatDatabaseCell(null, "postgres")).toBeNull();
     expect(formatDatabaseCell(undefined, "postgres")).toBeNull();
     expect(formatDatabaseCell("123.4500", "postgres")).toBe("123.4500");
-    expect(formatDatabaseCell(9007199254740993n, "sqlite")).toBe("9007199254740993");
+    expect(formatDatabaseCell(9007199254740993n, "postgres")).toBe("9007199254740993");
     expect(formatDatabaseCell(Buffer.from([0, 255]), "mysql")).toBe("0x00ff");
     expect(formatDatabaseCell(new Date("2026-01-02T03:04:05.000Z"), "postgres")).toBe(
       "2026-01-02T03:04:05.000Z",

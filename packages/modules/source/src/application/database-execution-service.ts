@@ -20,7 +20,6 @@ import { databaseConnectorConfig } from "./connection-service.js";
 import type { DatabaseHistoryService } from "./database-history-service.js";
 import type {
   DatabasePrincipalKind,
-  DatabaseRecordAction,
   DatabaseResultSnapshot,
 } from "./database-history-ports.js";
 
@@ -33,10 +32,6 @@ export interface DatabaseExecutionActor {
   principalKind: DatabasePrincipalKind;
   principalId: number;
   actorId: number;
-}
-
-export interface DatabaseQueryResultWithRecord extends DatabaseQueryResult {
-  recordId: string;
 }
 
 export interface DatabaseExecutionDeps {
@@ -84,8 +79,7 @@ export class DatabaseExecutionService {
     connectionPublicId: string,
     sql: string,
     params?: unknown[],
-    requestPublicId?: string,
-  ): Promise<DatabaseQueryResultWithRecord> {
+  ): Promise<DatabaseQueryResult> {
     const validParams = this.validate(sql, params);
     const connection = await this.deps.connections.getByPublicId(
       actor.orgId,
@@ -112,21 +106,20 @@ export class DatabaseExecutionService {
         success: true,
         errorCode: null,
         rowCount,
-        affectedRows: result.affected ?? null,
+        affectedRows: null,
         elapsedMs,
         truncated: result.truncated,
         targetHash,
         ...(actor.principalKind === "api_key"
           ? { result: snapshotOf(result) }
           : {}),
-        ...(requestPublicId === undefined ? {} : { requestPublicId }),
       });
+      void recordId;
       return {
         ...result,
         rows: result.rows,
         rowCount,
         elapsedMs,
-        recordId,
       };
     } catch (error) {
       const stable = this.stableError(error, "query_failed");
@@ -142,78 +135,6 @@ export class DatabaseExecutionService {
         elapsedMs,
         truncated: false,
         targetHash,
-        ...(requestPublicId === undefined ? {} : { requestPublicId }),
-      });
-      throw stable;
-    }
-  }
-
-  async execute(
-    actor: DatabaseExecutionActor,
-    connectionPublicId: string,
-    sql: string,
-    params?: unknown[],
-    requestPublicId?: string,
-  ): Promise<DatabaseQueryResultWithRecord> {
-    const validParams = this.validate(sql, params);
-    const connection = await this.deps.connections.getByPublicId(
-      actor.orgId,
-      actor.namespaceId,
-      connectionPublicId,
-    );
-    let targetHash = "";
-    const startedAt = Date.now();
-    try {
-      targetHash = await this.deps.connector.targetFingerprint(
-        databaseConnectorConfig(connection),
-      );
-      const result = await this.deps.connector.execute(
-        databaseConnectorConfig(connection),
-        sql,
-        validParams,
-      );
-      const elapsedMs = elapsed(result.elapsedMs, startedAt);
-      const rowCount = normalizedRowCount(result);
-      const affected = result.affected ?? 0;
-      const recordId = await this.persist(actor, connection.id, {
-        action: "execute",
-        sql,
-        params: validParams,
-        success: true,
-        errorCode: null,
-        rowCount,
-        affectedRows: affected,
-        elapsedMs,
-        truncated: result.truncated,
-        targetHash,
-        ...(actor.principalKind === "api_key"
-          ? { result: snapshotOf(result) }
-          : {}),
-        ...(requestPublicId === undefined ? {} : { requestPublicId }),
-      });
-      return {
-        ...result,
-        rows: result.rows,
-        rowCount,
-        elapsedMs,
-        affected,
-        recordId,
-      };
-    } catch (error) {
-      const stable = this.stableError(error, "query_failed");
-      const elapsedMs = elapsed(undefined, startedAt);
-      await this.persist(actor, connection.id, {
-        action: "execute",
-        sql,
-        params: validParams,
-        success: false,
-        errorCode: stable.message,
-        rowCount: 0,
-        affectedRows: null,
-        elapsedMs,
-        truncated: false,
-        targetHash,
-        ...(requestPublicId === undefined ? {} : { requestPublicId }),
       });
       throw stable;
     }
@@ -378,7 +299,7 @@ export class DatabaseExecutionService {
     actor: DatabaseExecutionActor,
     connectionId: number,
     input: {
-      action: "query" | "execute";
+      action: "query";
       sql: string;
       params: unknown[];
       success: boolean;
@@ -389,7 +310,6 @@ export class DatabaseExecutionService {
       truncated: boolean;
       targetHash: string;
       result?: DatabaseResultSnapshot;
-      requestPublicId?: string;
     },
   ): Promise<string> {
     const sqlSha256 = createHash("sha256").update(input.sql).digest("hex");
@@ -414,9 +334,6 @@ export class DatabaseExecutionService {
           truncated: input.truncated,
           targetHash: input.targetHash,
           ...(input.result === undefined ? {} : { result: input.result }),
-          ...(input.requestPublicId === undefined
-            ? {}
-            : { requestPublicId: input.requestPublicId }),
         },
         trx,
       );
@@ -425,7 +342,7 @@ export class DatabaseExecutionService {
         orgId: actor.orgId,
         namespaceId: actor.namespaceId,
         actorId: actor.actorId,
-        action: input.action === "execute" ? "db.statement.executed" : "db.query.executed",
+        action: "db.query.executed",
         resourceType: "database_connection",
         resourceId: connectionId,
         after: {
@@ -433,7 +350,7 @@ export class DatabaseExecutionService {
           actor_id: String(actor.actorId),
           principal_kind: actor.principalKind,
           principal_id: String(actor.principalId),
-          action: input.action,
+          action: "query",
           success: input.success,
           error_code: input.errorCode,
           sql_sha256: sqlSha256,
@@ -516,7 +433,7 @@ export class DatabaseExecutionService {
     _sql: string,
     sqlSha256: string,
     input: {
-      action: "query" | "execute";
+      action: "query";
       success: boolean;
       errorCode: string | null;
       rowCount: number;
@@ -536,24 +453,6 @@ export class DatabaseExecutionService {
       occurred_at: new Date().toISOString(),
       trace_id: createId(),
     };
-    if (input.action === "execute") {
-      return {
-        ...base,
-        event_type: "db.statement.executed",
-        payload: {
-          connection_id: String(connectionId),
-          actor_id: String(actor.actorId),
-          principal_kind: actor.principalKind,
-          affected_rows: input.affectedRows ?? 0,
-          row_count: input.rowCount,
-          elapsed_ms: input.elapsedMs,
-          sql_sha256: sqlSha256,
-          success: input.success,
-          error_code: input.errorCode,
-          truncated: input.truncated,
-        },
-      };
-    }
     return {
       ...base,
       event_type: "db.query.executed",
@@ -630,4 +529,3 @@ function snapshotOf(result: DatabaseQueryResult): DatabaseResultSnapshot {
   return { columns: result.columns, rows: result.rows, truncated: result.truncated };
 }
 
-export type { DatabaseRecordAction };

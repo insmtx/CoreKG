@@ -25,7 +25,8 @@ export function documentInfoOf(id: string): DocumentInfo | undefined {
 
 /** Cache-only lookup so V2 render code can stay synchronous. */
 export function refOf(reference: ChatReferenceResponse): RefInfo {
-  const documentId = reference.document_public_id
+  const documentId =
+    reference.kind === 'passage' ? reference.document_public_id : undefined
   const info = documentId === undefined ? undefined : documents.get(documentId)
   return {
     forest_id: info === undefined || info.namespaceId === '' ? 0 : numericId(info.namespaceId),
@@ -36,7 +37,8 @@ export function refOf(reference: ChatReferenceResponse): RefInfo {
 
 /** Fetches a missing document title and returns the V2 reference. */
 export async function resolveRef(reference: ChatReferenceResponse): Promise<RefInfo> {
-  const documentId = reference.document_public_id
+  const documentId =
+    reference.kind === 'passage' ? reference.document_public_id : undefined
   if (documentId !== undefined && !documents.has(documentId)) {
     try {
       const body = await rest<{

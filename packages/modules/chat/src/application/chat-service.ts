@@ -247,7 +247,13 @@ export class ChatService {
       };
     } catch (error) {
       if (input.signal?.aborted === true) {
-        await this.updateMessage(started, { content, status: "aborted", tokensOut });
+        await this.updateMessage(started, {
+          content,
+          status: "aborted",
+          references: prepared.references,
+          degraded: prepared.degraded,
+          tokensOut,
+        });
         return;
       }
       await this.fail(started, error, content);
@@ -445,6 +451,7 @@ export class ChatService {
           tokensOut: 0,
           degraded: [],
           references: result.sheets.map((sheet) => ({
+            kind: "external",
             refPublicId: sheet.id,
             type: "excel_sheet",
             page: null,

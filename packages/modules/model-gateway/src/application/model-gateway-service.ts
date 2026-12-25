@@ -406,7 +406,7 @@ export class ModelGatewayService {
       messages: ChatMessage[];
       temperature?: number;
       maxTokens?: number;
-          signal?: AbortSignal;
+      signal?: AbortSignal;
     },
   ): AsyncGenerator<ChatStreamChunk> {
     const { baseUrl, apiKey } = await this.connectionOf(profile);
@@ -428,7 +428,7 @@ export class ModelGatewayService {
       messages: ChatMessage[];
       temperature?: number;
       maxTokens?: number;
-        },
+    },
   ): Promise<ChatResult> {
     const { baseUrl, apiKey } = await this.connectionOf(profile);
     return this.options.driver.chat({

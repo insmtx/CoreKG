@@ -249,6 +249,35 @@ export interface AgentPluginConfigPort {
   }): Promise<{ config: unknown } | undefined>;
 }
 
+export interface ContextEvidenceItem {
+  publicId: string;
+  type: string;
+  page: number | null;
+  blockId: string;
+}
+
+export interface PassageContextItem {
+  kind: "passage";
+  passagePublicId: string;
+  namespaceId: Id;
+  documentPublicId: string;
+  documentVersionPublicId: string;
+  content: string;
+  contentType?: string;
+  headingPath?: string[];
+  evidence: ContextEvidenceItem[];
+}
+
+export interface QaContextItem {
+  kind: "qa";
+  qaPublicId: string;
+  namespaceId: Id;
+  question: string;
+  content: string;
+}
+
+export type ContextItem = PassageContextItem | QaContextItem;
+
 /** Structural slice of `@corekg/context`; keeps chat off the Excel surface. */
 export interface ContextPort {
   resolve(input: {
@@ -263,21 +292,7 @@ export interface ContextPort {
     topK?: number;
   }): Promise<{
     degraded: string[];
-    items: Array<{
-      passagePublicId: string;
-      namespaceId: Id;
-      documentPublicId: string;
-      documentVersionPublicId: string;
-      content: string;
-      contentType?: string;
-      headingPath?: string[];
-      evidence: Array<{
-        publicId: string;
-        type: string;
-        page: number | null;
-        blockId: string;
-      }>;
-    }>;
+    items: ContextItem[];
   }>;
 }
 

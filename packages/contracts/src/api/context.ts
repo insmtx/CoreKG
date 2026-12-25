@@ -25,7 +25,7 @@ export interface ContextEvidenceResponse {
   block_id: string;
 }
 
-export interface ContextItemResponse {
+export interface ContextPassageItemResponse {
   type: "passage";
   ref_public_id: string;
   namespace_id: string;
@@ -35,6 +35,17 @@ export interface ContextItemResponse {
   score: number;
   evidence: ContextEvidenceResponse[];
 }
+
+export interface ContextQaItemResponse {
+  type: "qa";
+  ref_public_id: string;
+  namespace_id: string;
+  question: string;
+  content: string;
+  score: number;
+}
+
+export type ContextItemResponse = ContextPassageItemResponse | ContextQaItemResponse;
 
 export interface ContextResolveResponse {
   items: ContextItemResponse[];

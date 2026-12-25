@@ -118,7 +118,6 @@ import {
   createSpaceAclService,
 } from "@corekg/permission";
 import {
-  createApiKeyDirectory,
   createMemberDirectory,
   createSpaceDirectory,
   createTenancyAuthenticator,
@@ -378,7 +377,6 @@ export const modules: readonly ModuleDefinition[] = [
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
-    apiKeyDirectory: (db) => createApiKeyDirectory(db),
     namespaceAccess: (db) => namespaceAccessFor(db),
     onServices: (services) => {
       sourceServices.services = services;
@@ -677,15 +675,6 @@ export const modules: readonly ModuleDefinition[] = [
             throw new AppError("internal_error", 500, "source_not_ready");
           }
           return connections.getByPublicId(orgId, namespaceId, publicId);
-        },
-      },
-      grants: {
-        async effectiveLevelForConnection(connection, apiKeyId) {
-          const grants = sourceServices.services?.grants;
-          if (grants === undefined) {
-            throw new AppError("internal_error", 500, "source_not_ready");
-          }
-          return grants.effectiveLevelForConnection(connection, apiKeyId);
         },
       },
       connector: {

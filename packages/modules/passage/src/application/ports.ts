@@ -169,6 +169,8 @@ export interface PassageRepository {
    * Passage ids survive a rerun because the upsert keys on the section.
    * Cleanup is scoped to `runId` (NULL = direct builds) so other runs'
    * staged products survive; `status` defaults to active for direct builds.
+   * Direct builds keep other chunker versions searchable until
+   * finalizeChunkerVersion.
    */
   saveVersion(
     trx: Trx,
@@ -183,6 +185,12 @@ export interface PassageRepository {
       status?: "active" | "staged";
     },
   ): Promise<{ passageIds: number[]; chunks: StoredChunk[] }>;
+  /** Makes a direct build the sole active set: invalidates old chunkers/runs and drops stale chunks. */
+  finalizeChunkerVersion(
+    trx: Trx,
+    versionId: number,
+    chunkerVersion: string,
+  ): Promise<void>;
   setChunkStatuses(trx: Trx, chunkIds: number[], status: "embedded" | "failed"): Promise<void>;
   upsertVectors(
     items: Array<{ chunkId: number; profileId: number; embedding: number[] }>,
@@ -199,6 +207,23 @@ export interface PassageRepository {
   }): Promise<void>;
   markChunkFailed(chunkId: number): Promise<void>;
   invalidateVersion(trx: Trx, versionId: number): Promise<number>;
+  /** Current active text versions whose active passages use a non-target chunker version. */
+  findStaleChunkerVersions(input: {
+    targetChunkerVersion: string;
+    orgId?: number;
+    namespaceId?: number;
+    limit: number;
+    afterVersionId?: number;
+  }): Promise<{ versionIds: number[]; nextCursor: number | null }>;
+  chunkerStatus(input: {
+    targetChunkerVersion: string;
+    orgId?: number;
+    namespaceId?: number;
+  }): Promise<{
+    totalVersions: number;
+    staleVersions: number;
+    byChunkerVersion: Array<{ chunkerVersion: string; versions: number }>;
+  }>;
   /** All non-invalid versions for a document, used when the document is deleted. */
   versionIdsForDocument(documentId: number): Promise<number[]>;
   countPassages(versionId: number): Promise<number>;

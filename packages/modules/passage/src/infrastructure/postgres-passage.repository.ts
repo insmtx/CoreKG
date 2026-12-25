@@ -108,18 +108,29 @@ export class PostgresPassageRepository implements PassageRepository {
     };
     // Cleanup is scoped to this run (NULL = direct builds): other runs' staged
     // products must survive. Dropping old chunks also drops their vectors via FK.
-    await sql`
-      delete from chunks
-      where document_version_id = ${version.versionId}
-        and run_id is not distinct from ${runId}
-    `.execute(trx);
-    await sql`
-      update passages set status = 'invalid', updated_at = now()
-      where document_version_id = ${version.versionId}
-        and run_id is not distinct from ${runId}
-        and chunker_version <> ${chunkerVersion}
-        and status <> 'invalid'
-    `.execute(trx);
+    if (runId === null) {
+      // Direct builds replace only the target chunker's chunks; other chunker
+      // versions keep serving until finalizeChunkerVersion.
+      await sql`
+        delete from chunks
+        where document_version_id = ${version.versionId}
+          and run_id is null
+          and chunker_version = ${chunkerVersion}
+      `.execute(trx);
+    } else {
+      await sql`
+        delete from chunks
+        where document_version_id = ${version.versionId}
+          and run_id = ${runId}
+      `.execute(trx);
+      await sql`
+        update passages set status = 'invalid', updated_at = now()
+        where document_version_id = ${version.versionId}
+          and run_id = ${runId}
+          and chunker_version <> ${chunkerVersion}
+          and status <> 'invalid'
+      `.execute(trx);
+    }
     await sql`
       delete from passages
       where document_version_id = ${version.versionId}
@@ -127,38 +138,6 @@ export class PostgresPassageRepository implements PassageRepository {
         and chunker_version = ${chunkerVersion}
         and section_no > ${input.passages.length}
     `.execute(trx);
-    if (runId === null) {
-      // A direct rebuild/rollback supersedes any published run: invalidate other
-      // runs' ACTIVE passages/chunks and drop their vectors so only one active
-      // set remains. In-flight runs' staged rows are left untouched.
-      await sql`
-        update passages set status = 'invalid', updated_at = now()
-        where document_version_id = ${version.versionId}
-          and run_id is not null
-          and status = 'active'
-      `.execute(trx);
-      await sql`
-        update chunks c set status = 'invalid', updated_at = now()
-        from passages p
-        where c.passage_id = p.id
-          and c.document_version_id = ${version.versionId}
-          and c.run_id is not null
-          and c.status <> 'invalid'
-          and p.status = 'invalid'
-      `.execute(trx);
-      if (await this.vectorsAvailable()) {
-        await sql`
-          delete from chunk_vectors
-          where chunk_id in (
-            select c.id from chunks c
-            join passages p on p.id = c.passage_id
-            where c.document_version_id = ${version.versionId}
-              and c.run_id is not null
-              and p.status = 'invalid'
-          )
-        `.execute(trx);
-      }
-    }
 
     const passageIds: number[] = [];
     const chunks: StoredChunk[] = [];
@@ -218,7 +197,52 @@ export class PostgresPassageRepository implements PassageRepository {
         });
       }
     }
+    if (runId === null && input.chunkStatus === "lexical") {
+      await this.finalizeChunkerVersion(trx, version.versionId, chunkerVersion);
+    }
     return { passageIds, chunks };
+  }
+
+  async finalizeChunkerVersion(
+    trx: Trx,
+    versionId: number,
+    chunkerVersion: string,
+  ): Promise<void> {
+    // A direct build supersedes every other active set (old chunker versions
+    // and published runs), while leaving in-flight staged rows untouched.
+    await sql`
+      update passages set status = 'invalid', updated_at = now()
+      where document_version_id = ${versionId}
+        and status = 'active'
+        and not (run_id is null and chunker_version = ${chunkerVersion})
+    `.execute(trx);
+    await sql`
+      delete from chunks
+      where document_version_id = ${versionId}
+        and run_id is null
+        and chunker_version <> ${chunkerVersion}
+    `.execute(trx);
+    await sql`
+      update chunks c set status = 'invalid', updated_at = now()
+      from passages p
+      where c.passage_id = p.id
+        and c.document_version_id = ${versionId}
+        and c.run_id is not null
+        and c.status <> 'invalid'
+        and p.status = 'invalid'
+    `.execute(trx);
+    if (await this.vectorsAvailable()) {
+      await sql`
+        delete from chunk_vectors
+        where chunk_id in (
+          select c.id from chunks c
+          join passages p on p.id = c.passage_id
+          where c.document_version_id = ${versionId}
+            and c.run_id is not null
+            and p.status = 'invalid'
+        )
+      `.execute(trx);
+    }
   }
 
   async setChunkStatuses(
@@ -311,6 +335,107 @@ export class PostgresPassageRepository implements PassageRepository {
       order by id
     `.execute(this.db);
     return result.rows.map((row) => Number(row.id));
+  }
+
+  async findStaleChunkerVersions(input: {
+    targetChunkerVersion: string;
+    orgId?: number;
+    namespaceId?: number;
+    limit: number;
+    afterVersionId?: number;
+  }): Promise<{ versionIds: number[]; nextCursor: number | null }> {
+    const orgId = input.orgId ?? null;
+    const namespaceId = input.namespaceId ?? null;
+    const afterVersionId = input.afterVersionId ?? null;
+    const result = await sql<{ version_id: string }>`
+      select v.id as version_id
+      from document_versions v
+      join documents d on d.id = v.document_id
+      where d.current_version_id = v.id
+        and d.status = 'active'
+        and v.status = 'active'
+        and v.content_kind = 'text'
+        and v.parse_status = 'parsed'
+        and (${orgId}::bigint is null or v.org_id = ${orgId})
+        and (${namespaceId}::bigint is null or v.namespace_id = ${namespaceId})
+        and (${afterVersionId}::bigint is null or v.id > ${afterVersionId})
+        and exists (
+          select 1 from passages p
+          where p.document_version_id = v.id
+            and p.status = 'active'
+            and p.chunker_version <> ${input.targetChunkerVersion}
+        )
+      order by v.id
+      limit ${input.limit + 1}
+    `.execute(this.db);
+    const ids = result.rows.map((row) => Number(row.version_id));
+    const hasMore = ids.length > input.limit;
+    const versionIds = hasMore ? ids.slice(0, input.limit) : ids;
+    return {
+      versionIds,
+      nextCursor: hasMore ? (versionIds.at(-1) ?? null) : null,
+    };
+  }
+
+  async chunkerStatus(input: {
+    targetChunkerVersion: string;
+    orgId?: number;
+    namespaceId?: number;
+  }): Promise<{
+    totalVersions: number;
+    staleVersions: number;
+    byChunkerVersion: Array<{ chunkerVersion: string; versions: number }>;
+  }> {
+    const orgId = input.orgId ?? null;
+    const namespaceId = input.namespaceId ?? null;
+    const totals = await sql<{ total_versions: number; stale_versions: number }>`
+      select
+        count(*)::int as total_versions,
+        count(*) filter (
+          where exists (
+            select 1 from passages old
+            where old.document_version_id = v.id
+              and old.status = 'active'
+              and old.chunker_version <> ${input.targetChunkerVersion}
+          )
+        )::int as stale_versions
+      from document_versions v
+      join documents d on d.id = v.document_id
+      where d.current_version_id = v.id
+        and d.status = 'active'
+        and v.status = 'active'
+        and v.content_kind = 'text'
+        and v.parse_status = 'parsed'
+        and (${orgId}::bigint is null or v.org_id = ${orgId})
+        and (${namespaceId}::bigint is null or v.namespace_id = ${namespaceId})
+        and exists (
+          select 1 from passages p
+          where p.document_version_id = v.id and p.status = 'active'
+        )
+    `.execute(this.db);
+    const byVersion = await sql<{ chunker_version: string; versions: number }>`
+      select p.chunker_version, count(distinct v.id)::int as versions
+      from document_versions v
+      join documents d on d.id = v.document_id
+      join passages p on p.document_version_id = v.id and p.status = 'active'
+      where d.current_version_id = v.id
+        and d.status = 'active'
+        and v.status = 'active'
+        and v.content_kind = 'text'
+        and v.parse_status = 'parsed'
+        and (${orgId}::bigint is null or v.org_id = ${orgId})
+        and (${namespaceId}::bigint is null or v.namespace_id = ${namespaceId})
+      group by p.chunker_version
+      order by p.chunker_version
+    `.execute(this.db);
+    return {
+      totalVersions: Number(totals.rows[0]?.total_versions ?? 0),
+      staleVersions: Number(totals.rows[0]?.stale_versions ?? 0),
+      byChunkerVersion: byVersion.rows.map((row) => ({
+        chunkerVersion: row.chunker_version,
+        versions: Number(row.versions),
+      })),
+    };
   }
 
   async countPassages(versionId: number): Promise<number> {

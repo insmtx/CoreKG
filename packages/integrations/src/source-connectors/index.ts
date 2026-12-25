@@ -75,7 +75,6 @@ export {
   describeDatabaseColumns,
   describeDatabaseTables,
   readDatabaseTableRows,
-  runDatabaseExecute,
   runDatabaseQuery,
   testDatabaseEngine,
 } from "./database-engine.js";

@@ -76,8 +76,8 @@ export interface RetrievalContentBlockResponse {
   figure?: RetrievalFigureBlockResponse;
 }
 
-/** Public item: no internal auto-increment ids leave the boundary. */
-export interface RetrievalItemResponse {
+export interface RetrievalPassageItemResponse {
+  kind: "passage";
   passage_public_id: string;
   document_public_id: string;
   document_version_public_id: string;
@@ -92,6 +92,20 @@ export interface RetrievalItemResponse {
   content_blocks?: RetrievalContentBlockResponse[] | undefined;
 }
 
+export interface RetrievalQaItemResponse {
+  kind: "qa";
+  qa_public_id: string;
+  namespace_id: string;
+  question: string;
+  content: string;
+  scores: RetrievalScores;
+}
+
+/** Public item: no internal auto-increment ids leave the boundary. */
+export type RetrievalItemResponse =
+  | RetrievalPassageItemResponse
+  | RetrievalQaItemResponse;
+
 export interface RetrievalQueryResponse {
   mode: "semantic" | "exact";
   degraded: RetrievalDegradationName[];
@@ -100,8 +114,8 @@ export interface RetrievalQueryResponse {
   items: RetrievalItemResponse[];
 }
 
-/** Internal item keeps numeric ids for Context and other in-cluster callers. */
-export interface InternalRetrievalItemResponse {
+export interface InternalRetrievalPassageItemResponse {
+  kind: "passage";
   passage_id: number;
   passage_public_id: string;
   document_id: number;
@@ -118,6 +132,20 @@ export interface InternalRetrievalItemResponse {
   evidence: RetrievalEvidenceResponse[];
   content_blocks?: RetrievalContentBlockResponse[] | undefined;
 }
+
+export interface InternalRetrievalQaItemResponse {
+  kind: "qa";
+  qa_public_id: string;
+  namespace_id: number;
+  question: string;
+  content: string;
+  scores: RetrievalScores;
+}
+
+/** Internal item keeps numeric ids for Context and other in-cluster callers. */
+export type InternalRetrievalItemResponse =
+  | InternalRetrievalPassageItemResponse
+  | InternalRetrievalQaItemResponse;
 
 export interface InternalRetrievalQueryResponse {
   mode: "semantic" | "exact";
