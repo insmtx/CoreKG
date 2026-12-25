@@ -87,6 +87,9 @@ function plugin(overrides: Partial<NamespacePluginResponse>): NamespacePluginRes
     config: {},
     config_schema: { type: "object", properties: {}, additionalProperties: false },
     resource_types: [],
+    stage: false,
+    inputs: [],
+    outputs: [],
     ui: { entry: 'tags' },
     ...overrides,
   }
@@ -282,7 +285,7 @@ describe('namespace plugins UI', () => {
         method: 'GET',
         match: (url) => url === '/v3/namespaces/ns1/plugins',
         body: {
-          items: allBuiltins(['source.manual', 'processing.workflow', 'document.qa']),
+          items: allBuiltins(['source.manual', 'document.qa']),
         },
       },
     ])
@@ -293,7 +296,7 @@ describe('namespace plugins UI', () => {
       '处理流程',
       '知识能力',
       '已启用 9 / 10',
-      '已启用 22 / 23',
+      '已启用 15 / 15',
       '已启用 10 / 11',
       '标签与分类',
       '管理标签分类与标签',
@@ -308,7 +311,7 @@ describe('namespace plugins UI', () => {
     expect(container.querySelector('a[href="/namespaces/ns1/tags"]')).not.toBeNull()
     expect(container.querySelector('a[href="/settings/tag-group"]')).toBeNull()
     expect(container.querySelector('a[href="/graph"]')).toBeNull()
-    expect(container.querySelectorAll('[data-plugin-key]')).toHaveLength(44)
+    expect(container.querySelectorAll('[data-plugin-key]')).toHaveLength(36)
   })
 
   it('toggles a plugin, updates the shared store and shows a read-only entry after disabling', async () => {

@@ -19,6 +19,24 @@ export interface PipelineStep {
   input?: unknown;
   output?: unknown;
   error?: string;
+  startedAt?: Date | null;
+  finishedAt?: Date | null;
+  attemptCount?: number;
+  leaseExpiresAt?: Date | null;
+}
+
+export type StepAttemptStatus = "running" | "succeeded" | "failed" | "timed_out";
+
+/** One execution lease of a step; history is kept across retries (design §6.4). */
+export interface StepAttempt {
+  id?: number;
+  stepId: number;
+  attemptNo: number;
+  status: StepAttemptStatus;
+  error: string;
+  startedAt: Date;
+  finishedAt: Date | null;
+  leaseExpiresAt: Date | null;
 }
 
 export interface PipelineRun {
@@ -33,6 +51,10 @@ export interface PipelineRun {
   status: RunStatus;
   currentStep: number;
   error: string;
+  origin: "initial" | "reparse";
+  idempotencyKey: string;
+  fenceToken: number;
+  planSnapshot: unknown;
   startedAt?: Date;
   finishedAt?: Date | null;
 }

@@ -70,9 +70,7 @@ export function sidebarSections(input: {
     workbench.push(pluginItem('qa', 'qa'))
   }
   workbench.push(kernelItem('search'))
-  if (pluginEnabled('processing.workflow')) {
-    workbench.push(pluginItem('workflows', 'workflows'))
-  }
+  workbench.push(pluginItem('workflows', 'workflows'))
 
   const capabilities: SidebarItem[] = []
   if (isAdmin && pluginEnabled('document.tags')) {

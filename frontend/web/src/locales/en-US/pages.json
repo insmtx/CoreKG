@@ -622,14 +622,7 @@
         "sourceSlack": "Slack",
         "parserRouter": "Parser router",
         "passageIndex": "Chunking & indexing",
-        "chunkerV1": "Chunk strategy v1 (sectioned)",
-        "chunkerV2": "Chunker v2 (per-list-item, legacy)",
-        "chunkerHeadingV1": "Chunk strategy heading-v1 (grouped)",
-        "chunkerWindowV1": "Chunk strategy window-v1 (overlap)",
         "passagePublish": "Passage publishing",
-        "processingWorkflow": "Processing workflow",
-        "transformMultimodal": "Multimodal description",
-        "transformAsr": "Audio transcription",
         "documentTags": "Tags & categories",
         "documentExcel": "Excel tables",
         "documentQa": "Q&A pairs",
@@ -652,7 +645,6 @@
         "chatAgent": "Agent mode",
         "toolWebSearch": "Web search",
         "toolWebFetch": "Web fetch",
-        "chunkerV3": "Chunker v3 (paragraph groups, default)",
         "chatQa": "Q&A chat"
       },
       "pluginDescriptions": {
@@ -668,14 +660,7 @@
         "sourceSlack": "Sync messages from Slack channels.",
         "parserRouter": "Choose a parser by file type and route content to later stages.",
         "passageIndex": "Chunk parsed content and build the retrieval index.",
-        "chunkerV1": "Default chunker: one passage per heading section, split at block boundaries.",
-        "chunkerV2": "Legacy v2 strategy: heading boundaries and one passage per list item, retained for reproducible rebuilds.",
-        "chunkerHeadingV1": "Group nested subsections under their top-level heading and keep nested headings inline.",
-        "chunkerWindowV1": "Split content into fixed-size token windows with deterministic overlap.",
         "passagePublish": "Publish reviewed passages as searchable knowledge.",
-        "processingWorkflow": "Orchestrate parsing, chunking, indexing and publishing; also exposes the workflows sidebar entry.",
-        "transformMultimodal": "Add multimodal descriptions to figure and chart blocks in PDFs and other documents.",
-        "transformAsr": "Transcribe audio or video sound tracks into IR text blocks.",
         "documentTags": "Manage tag categories and tags for classification and filtering; also exposes the tags sidebar entry.",
         "documentExcel": "Manage Excel sheets and table Q&A; also exposes the Excel sidebar entry.",
         "documentQa": "Manage Q&A pairs; also exposes the Q&A pairs sidebar entry.",
@@ -698,7 +683,6 @@
         "chatAgent": "Allow the agent chat mode with the knowledge search tool in this namespace.",
         "toolWebSearch": "Enable the web search tool in agent chat, using the search provider configured for the namespace.",
         "toolWebFetch": "Enable the web fetch tool in agent chat for public http(s) pages only, with size and time limits.",
-        "chunkerV3": "Default strategy: groups content into reading passages at chapter level, keeps deeper subheadings inline, does not split every list item, and stores source text without prepended heading paths.",
         "chatQa": "Answers questions from the namespace knowledge base with source citations and saved history."
       },
       "pluginState": {
@@ -965,7 +949,7 @@
         },
         "workflows": {
           "title": "Processing workflows",
-          "description": "Orchestrate parsing, indexing and publishing stages by content type; enabled workflows run automatically when documents are ingested.",
+          "description": "Freely orchestrate processing stages (1–20); artifact contracts and purpose are validated server-side on save. Enabled workflows run automatically when documents are ingested.",
           "create": "New flow",
           "editAsNewVersion": "Edit as new version",
           "activate": "Activate",
@@ -993,7 +977,8 @@
             "index": "Index",
             "publisher": "Publisher",
             "source": "Source",
-            "capability": "Capability"
+            "capability": "Capability",
+            "retriever": "Retriever"
           },
           "editor": {
             "createTitle": "New flow",
@@ -1005,18 +990,19 @@
             "contentKind": "Content type",
             "stages": "Stages",
             "addStage": "Add stage",
-            "onlyEnabledPlugins": "Only enabled plugins can be added to a flow",
-            "noPlugins": "No enabled stage plugins available",
+            "noPlugins": "No stage plugins available",
             "plugin": "Stage plugin",
             "moveUp": "Move up",
             "moveDown": "Move down",
             "removeStage": "Remove stage",
-            "parserFirst": "Exactly one parser stage is required and must be first",
-            "publisherLast": "Exactly one publisher stage is required and must be last",
-            "indexAtMostOne": "At most one index stage is allowed",
-            "excelOnly": "Excel content type only supports parser and publisher stages",
             "save": "Save",
-            "cancel": "Cancel"
+            "cancel": "Cancel",
+            "stagesRequired": "Add at least one stage",
+            "stagesMax": "At most {{max}} stages",
+            "stagePluginsHint": "Candidates are plugins qualified as stages (stage), regardless of enabled state",
+            "pluginsLoadFailed": "Failed to load plugin list: {{reason}}",
+            "pluginsLoading": "Loading plugin list…",
+            "purpose": "Purpose"
           },
           "runs": {
             "loadFailed": "Failed to load runs",
@@ -1057,7 +1043,6 @@
               "blocked": "Blocked"
             },
             "config": "Config",
-            "output": "Output",
             "errorLabel": "Error",
             "summary": {
               "document": "Document",
@@ -1067,7 +1052,41 @@
               "startedAt": "Started",
               "finishedAt": "Finished",
               "error": "Error"
-            }
+            },
+            "duration": "Duration",
+            "durationMs": "{{value}} ms",
+            "durationSeconds": "{{value}} s",
+            "configHash": "Config hash",
+            "attemptCount": "Attempts",
+            "attempts": "Attempt history",
+            "attemptNo": "Attempt {{no}}",
+            "attemptStatus": {
+              "running": "Running",
+              "succeeded": "Succeeded",
+              "failed": "Failed",
+              "timedOut": "Timed out"
+            },
+            "attemptStartedAt": "Started",
+            "attemptFinishedAt": "Finished",
+            "attemptLeaseExpiresAt": "Lease expires",
+            "artifactsInput": "Input artifacts",
+            "artifactsOutput": "Output artifacts",
+            "artifactsEmpty": "No artifacts",
+            "artifactSchemaVersion": "Schema version",
+            "artifactValue": "Value",
+            "cardinalityOne": "one",
+            "cardinalityMany": "many"
+          },
+          "purpose": "Purpose",
+          "purposeLabel": {
+            "document_ingestion": "Document ingestion",
+            "document_parsing": "Parsing only",
+            "custom": "Custom"
+          },
+          "purposeHint": {
+            "document_ingestion": "Fully process and publish the document, producing searchable passages.",
+            "document_parsing": "Only parse the document into IR; nothing is published.",
+            "custom": "Experimental combination; ingestion completeness is not guaranteed."
           }
         },
         "settings": {

@@ -1,5 +1,7 @@
 # Namespace 优先的 V3 外壳与插件工作台交互设计
 
+> **2026-12-25 取代注**：Workflows 入口已常驻，不再由 `processing.workflow` 插件启停驱动（该 manifest 与处理链门控已删除，pipeline 为唯一入库链路）。本文涉及 workflows 插件门控/停用态的描述为历史快照，不代表现行行为；其余能力插件驱动导航的规则不变。现行设计：`docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+
 - 日期：2026-12-17
 - 状态：待批准（方案 A 已确认，交互细节待评审）
 - 范围：`frontend/web/src` 的 V3 外壳、Namespace 导航、能力与插件中心、插件入口与旧全局入口过渡

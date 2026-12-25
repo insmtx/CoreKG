@@ -2,6 +2,7 @@
 
 - 日期：2026-12-08
 - 状态：已评审通过。Plan 1（pipeline core）见 `docs/superpowers/plans/2026-12-08-pluginized-ingest-governance-pipeline.md`；Plan 2（governance）待 Plan 1 契约稳定后另行编写。
+- 2026-12-25 取代注：本设计的**双路径/灰度口径**（`PIPELINE_ENABLED` 开关、新旧链路并存、处理链插件门控）已被处理链单一化取代——pipeline 是唯一入库链路，开关与旧 `document.parsed → passage-index` 消费已删除，处理链相关 `NamespacePluginGate` 与空壳 manifest 已删除，excel 发布拆出 `excel.publish`。现行设计见 `docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`；下文相关段落保留为历史决策记录，标注处不再代表现行行为。
 - 范围：M2 CoreKG 的 source → document → processing → passage 知识化前置链路，新增轻量编排与治理能力
 - 依据：`docs/decisions/2026-12-04-v3-baseline.md`、`docs/V3_仓库目录划分.md`、`docs/design/V3_2.1_数据源.md`、`V3_2.2_文档.md`、`V3_2.3_处理.md`、`V3_2.4_语段与索引.md`、`V3_3.4_抽取.md`
 
@@ -172,7 +173,7 @@ interface PluginRegistry {
 | `pipeline`（新） | 拥有一切 profile / run / step / 编排 / dispatcher / PluginHost |
 | `governance`（新） | 拥有治理规则、发现、审核；注册文档级 transform handler；注册语料级 consumer |
 | `processing` | 注册 `parser-router` 插件（内部仍用 `routeParser` 选 mineru/plaintext/excel）；把 `ParseService` 包成 handler，提交 `parse`/`parse_excel` job；worker 回调事务里发 `pipeline.step.completed`，并保留 `document.parsed` |
-| `passage` | 注册 `passage.index` 与 `passage.publish` 插件；`index` job 完成写 passages/chunks/vectors/证据、置 `index_status='indexed'`、发 `step.completed`，**不再**在 `index` 内切当前版本；`publish` 处理器调用 `PassageService.publishVersion`（切换当前版本、失效旧版本、发 `passage.created`）；移除对 `document.parsed` 自动入队的旧消费（开关开启时） |
+| `passage` | 注册 `passage.index` 与 `passage.publish` 插件；`index` job 完成写 passages/chunks/vectors/证据、置 `index_status='indexed'`、发 `step.completed`，**不再**在 `index` 内切当前版本；`publish` 处理器调用 `PassageService.publishVersion`（切换当前版本、失效旧版本、发 `passage.created`）；移除对 `document.parsed` 自动入队的旧消费（开关开启时）（2026-12-25 已取代：永久删除；index 写 staged 产物、publish 原子发布并置 `index_status`） |
 | `document` | 不实现 publish 逻辑；ingest 后在事务外通过注入的 `PipelineStarter` Port（与现有 `ParseEnqueuer` 同型）启动 run，不再直接 `parse.Enqueue`；保留 `switchCurrentVersion` 给 `passage` 调用 |
 | `source` | 不变；其产出 document/version 后进入同一链。`SourceConnector` 先映射为 `source` 插件类型，但 v1 不强制走 pipeline 的 source 阶段 |
 | 组合根 | 见下 |
@@ -398,10 +399,10 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 ## 5. 兼容与迁移
 
 - 新迁移只增表与一列；无存量回填。`document_versions.profile_version` 默认 0 表示"旧路径产物"。
-- 灰度：`PIPELINE_ENABLED` 开关。关闭时走现有 parse→passage 老路径；开启时新上传（及 source 同步新建版本）走 pipeline。两条路径并存一个版本，避免一次性切换造成回归。
-- excel：v1 同样进入 `pipeline_runs` 账本，不走 transform/index，只 parser(excel)+`passage.publish`，与 2.3 现状一致。
-- 事件兼容：`document.parsed`、`passage.created`、`document.deleted` 名称与关键字段不变；`passage` 的旧 `document.parsed` 自动入队消费者在开关开启时不注册。
-- 回滚：关开关 + 不删新表；已产生的 `governed_ir_uri`、findings 保留，旧路径忽略即可。
+- 灰度：`PIPELINE_ENABLED` 开关。关闭时走现有 parse→passage 老路径；开启时新上传（及 source 同步新建版本）走 pipeline。两条路径并存一个版本，避免一次性切换造成回归。（2026-12-25 已取代：开关与旧链路删除，pipeline 唯一入库链路，不做双路径/灰度。）
+- excel：v1 同样进入 `pipeline_runs` 账本，不走 transform/index，只 parser(excel)+`passage.publish`，与 2.3 现状一致。（2026-12-25 更新：excel 发布拆出独立 `excel.publish` 阶段。）
+- 事件兼容：`document.parsed`、`passage.created`、`document.deleted` 名称与关键字段不变；`passage` 的旧 `document.parsed` 自动入队消费者在开关开启时不注册。（2026-12-25 已取代：该消费者永久删除；`document.parsed` 仅表示解析完成，发布语义由新事件 `document.published` 承载。）
+- 回滚：关开关 + 不删新表；已产生的 `governed_ir_uri`、findings 保留，旧路径忽略即可。（2026-12-25 已取代：无开关可关，回滚为回退旧镜像。）
 
 ## 6. 测试
 
@@ -421,7 +422,7 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 
 1. `framework/src/plugins`：manifest/registry/host 契约 + 单测。
 2. 迁移 0001–0003 + `document_versions.profile_version`；`pipeline` 域与仓储、编译、编排消费者（先只跑 parser→publisher 最小闭环）。
-3. `processing` 注册 `parser-router`（text+excel）、回调发 step.completed / step.failed；`document` 加 `PipelineStarter` Port；`PIPELINE_ENABLED` 灰度开关。
+3. `processing` 注册 `parser-router`（text+excel）、回调发 step.completed / step.failed；`document` 加 `PipelineStarter` Port；`PIPELINE_ENABLED` 灰度开关。（2026-12-25 已取代：开关删除，pipeline 始终装配。）
 4. `passage` 注册 `passage.index`，把 `buildVersion` 拆出"切当前版本"给 publisher，接 step.completed，移除旧自动入队。
 5. `governance` 文档级插件 + 规则版本 + findings + 审核接口。
 6. 语料级治理（dedup/quality）异步 consumer + 撤回逻辑。
@@ -453,7 +454,7 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 | 事件 envelope | step 事件 `aggregate_id=step_id`；run 事件 `run_id` | 避开 `hasNewerPublished` 静默丢弃 |
 | 进程归属 | API 只装配 manifests；workers 跑编排/consumers | 保存期可校验，推进单点无竞态 |
 | 权限资源 | 复用 `space` 的 read/write | 不扩 `ResourceType`，复用空间管理员角色 |
-| 灰度 | `PIPELINE_ENABLED` 双路径并存 | 降低一次性切换回归风险 |
+| 灰度 | `PIPELINE_ENABLED` 双路径并存 | 降低一次性切换回归风险（2026-12-25 已推翻：硬切单一链路，无现网负担，见取代注） |
 
 ## 10. Builder-check 结论（2026-12-08）
 
@@ -464,8 +465,8 @@ CREATE INDEX idx_governance_findings_doc ON governance_findings(document_id);
 为让 Plan 1 可直接实施，以下实现期冲突在设计层定稿：
 
 1. **publisher 归属**：`passage` 注册 `passage.publish@1.0.0`，调用 `PassageService.publishVersion`；`document` 不实现 `PublishService`；插件名由 `document.publish` 改为 `passage.publish`。
-2. **excel**：v1 进入 `pipeline_runs` 账本，阶段为 parser + `passage.publish`，`parser-router` manifest `supports: ['text','excel']`，`completeExcel` 同样发 `step.completed`。
+2. **excel**：v1 进入 `pipeline_runs` 账本，阶段为 parser + `passage.publish`，`parser-router` manifest `supports: ['text','excel']`，`completeExcel` 同样发 `step.completed`。（2026-12-25 更新：excel 发布拆出 `excel.publish`。）
 3. **配置校验**：`configSchema` 用 Zod schema；保存 profile 时对每个 stage 的 config 解析校验，非法 400；Plan 1 为三个内置插件提供 schema。
-4. **默认 profile 与入口**：`pipeline` 实现 `PipelineStarter.start`，懒建内建 default profile；`document` 所有 ingest 入口（上传、新版本、source 同步）统一在事务后调用注入的 starter；启用时不再注册旧 `document.parsed → index` 消费者。
+4. **默认 profile 与入口**：`pipeline` 实现 `PipelineStarter.start`，懒建内建 default profile；`document` 所有 ingest 入口（上传、新版本、source 同步）统一在事务后调用注入的 starter；启用时不再注册旧 `document.parsed → index` 消费者。（2026-12-25 已取代：无开关，旧消费者永久删除。）
 5. **失败与重试**：`step.failed` 只在终态发；job handler 在 `attempts >= maxAttempts` 发，callback 失败直接发，dispatcher 未知插件直接记失败；失败 run 的重试复用原 run，不新开行。
 6. **规则快照 seam**：Plan 1 的 `start` 预留可注入 `StageConfigResolver`，Plan 2 注入治理规则解析；Plan 1 不建 `governance_rules`/findings 表与 API。

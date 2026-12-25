@@ -12,6 +12,7 @@ import {
   type ObjectStoragePort,
 } from "@corekg/framework";
 import { DocumentService } from "../src/application/document-service.js";
+import type { PipelineStarter } from "../src/application/ports.js";
 import { PostgresDocumentRepository } from "../src/infrastructure/postgres-document.repository.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -26,7 +27,23 @@ describe.skipIf(!url)("document service", () => {
   let namespaceId: number;
   let repo: PostgresDocumentRepository;
   let clock: Date;
-  let enqueued: number[];
+  const started: Parameters<PipelineStarter["start"]>[0][] = [];
+  const runsByKey = new Map<string, { runPublicId: string; runId: number }>();
+  let nextRun = 1;
+  const starter: PipelineStarter = {
+    start: async (input) => {
+      started.push(input);
+      const key = `${input.versionId}:${input.idempotencyKey ?? ""}`;
+      const existing = runsByKey.get(key);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const run = { runPublicId: `run-${nextRun}`, runId: nextRun };
+      nextRun += 1;
+      runsByKey.set(key, run);
+      return run;
+    },
+  };
 
   const storage: ObjectStoragePort = {
     put: async ({ key, body }) => ({ uri: `file://${key}`, size: body.byteLength }),
@@ -44,11 +61,7 @@ describe.skipIf(!url)("document service", () => {
       repository: repo,
       storage,
       outbox: new PostgresOutboxWriter(),
-      parseQueue: {
-        enqueue: async ({ versionId }) => {
-          enqueued.push(versionId);
-        },
-      },
+      pipelineStarter: starter,
       now: () => clock,
       ...(versionRestorer === undefined ? {} : { versionRestorer }),
     });
@@ -97,12 +110,19 @@ describe.skipIf(!url)("document service", () => {
 
   it("creates a document, node, audit and outbox event, then enqueues parse", async () => {
     clock = new Date();
-    enqueued = [];
-    const result = await service().create(upload("report.txt", "hello"));
+    started.length = 0;
+    const result = await service().create({ ...upload("report.txt", "hello"), actorId: 9 });
     expect(result.created).toBe(true);
     expect(result.version.versionNo).toBe(1);
     expect(result.document.currentVersionId).toBeNull();
-    expect(enqueued).toEqual([result.version.id]);
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({
+      versionId: result.version.id,
+      origin: "initial",
+      idempotencyKey: "initial",
+      actorId: 9,
+    });
+    expect(result.runId).toBeDefined();
 
     const node = await sql<{ id: string }>`
       select id from document_nodes where document_id = ${result.document.id}
@@ -130,7 +150,7 @@ describe.skipIf(!url)("document service", () => {
   });
 
   it("deduplicates the same bytes and appends a new version otherwise", async () => {
-    enqueued = [];
+    started.length = 0;
     const first = await service().create(upload("notes.txt", "same"));
     const again = await service().create(upload("notes.txt", "same"));
     expect(again.created).toBe(false);
@@ -140,6 +160,12 @@ describe.skipIf(!url)("document service", () => {
     expect(second.created).toBe(true);
     expect(second.version.versionNo).toBe(2);
     expect(second.document.currentVersionId).toBeNull();
+    expect(started).toHaveLength(2);
+    expect(started[1]).toMatchObject({
+      versionId: second.version.id,
+      origin: "initial",
+      idempotencyKey: "initial",
+    });
     expect(
       (await sql<{ event_type: string }>`
         select event_type from outbox_events
@@ -236,6 +262,51 @@ describe.skipIf(!url)("document service", () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 
+  it("reparse starts an idempotent reparse run and audits run_id", async () => {
+    started.length = 0;
+    const created = await service().create(upload("reparse.txt", "retry me"));
+
+    const first = await service().reparse({
+      orgId,
+      namespaceId,
+      actorId: 7,
+      publicId: created.document.publicId,
+      idempotencyKey: "r1",
+    });
+    expect(first.versionPublicId).toBe(created.version.publicId);
+    expect(first.runId).toBeDefined();
+    expect(started[started.length - 1]).toMatchObject({
+      versionId: created.version.id,
+      origin: "reparse",
+      idempotencyKey: "r1",
+      actorId: 7,
+    });
+    const audit = await sql<{ after: { run_id?: string } }>`
+      select "after" from audit_logs
+      where action = 'document.reparse' and resource_id = ${created.document.id}
+      order by id desc limit 1
+    `.execute(db);
+    expect(audit.rows[0]!.after.run_id).toBe(first.runId);
+
+    const same = await service().reparse({
+      orgId,
+      namespaceId,
+      actorId: 0,
+      publicId: created.document.publicId,
+      idempotencyKey: "r1",
+    });
+    expect(same.runId).toBe(first.runId);
+
+    const next = await service().reparse({
+      orgId,
+      namespaceId,
+      actorId: 0,
+      publicId: created.document.publicId,
+      idempotencyKey: "r2",
+    });
+    expect(next.runId).not.toBe(first.runId);
+  });
+
   it("soft deletes idempotently and invalidates evidences", async () => {
     const created = await service().create(upload("delete.txt", "bye"));
     await sql`
@@ -265,7 +336,7 @@ describe.skipIf(!url)("document service", () => {
   });
 
   it("enforces the purge window, requires a reason to force, and audits storage uris", async () => {
-    enqueued = [];
+    started.length = 0;
     const created = await service().create(upload("purge.txt", "gone"));
     clock = new Date("2026-12-04T12:00:00Z");
     await service().softDelete(orgId, namespaceId, 0, created.document.publicId);

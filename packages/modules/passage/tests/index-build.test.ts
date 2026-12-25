@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventEnvelope } from "@corekg/contracts";
-import {
-  AppError,
-  type Db,
-  type NamespacePluginGate,
-  type OutboxWriter,
-} from "@corekg/framework";
+import { type Db, type OutboxWriter } from "@corekg/framework";
 import type { DocumentIr } from "@corekg/contracts";
 import type { ModelGatewayService } from "@corekg/model-gateway";
 import { PassageService } from "../src/application/passage-service.js";
@@ -73,6 +68,7 @@ describe("PassageService index/publish split", () => {
       chunkerVersion: string;
       passages: Array<{ chunkerVersion: string }>;
     }> = [];
+    const publishCalls: string[] = [];
     const repository = {
       findVersionContext: async (id: number) => (id === version.versionId ? version : undefined),
       saveVersion: async (
@@ -86,6 +82,28 @@ describe("PassageService index/publish split", () => {
         };
       },
       countPassages: async () => 1,
+      countRunPassages: async () => 1,
+      lockVersionForPublish: async () => {
+        publishCalls.push("lock");
+        return {
+          generation: 2,
+          publishedRunId: null,
+          contentKind: "text",
+          parseStatus: "parsed",
+          versionStatus: "active",
+        };
+      },
+      findRunForPublish: async () => {
+        publishCalls.push("fence");
+        return { status: "running", fenceToken: 2, documentVersionId: version.versionId };
+      },
+      activateRunPassages: async () => {
+        publishCalls.push("activate");
+      },
+      findRunPassagesForEvidence: async () => {
+        publishCalls.push("evidence-read");
+        return [{ passageId: 10, content: "reimbursement policy text", blockId: "b1", page: 1 }];
+      },
     } as unknown as PassageRepository;
     const storage = {
       get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
@@ -95,6 +113,9 @@ describe("PassageService index/publish split", () => {
       setIndexStatus: async ({ status }) => {
         statuses.push(status);
       },
+      markPublishedInTransaction: async () => {
+        publishCalls.push("mark-published");
+      },
       switchCurrentVersion: async (input) => {
         switches.push({
           versionId: input.versionId,
@@ -102,6 +123,9 @@ describe("PassageService index/publish split", () => {
           auditAction: input.audit?.action,
           auditReason: input.audit?.reason,
         });
+        await input.beforeSwitch?.({} as Trx);
+        publishCalls.push("switch");
+        await input.onSwitched?.({} as Trx, { previousVersionId: null });
         return { previousVersionId: null };
       },
     };
@@ -117,7 +141,15 @@ describe("PassageService index/publish split", () => {
       outbox,
       documents,
       gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
-      evidence: { writePassages: async () => {} } as EvidenceWriter,
+      evidence: {
+        writePassages: async () => {
+          publishCalls.push("evidence-write");
+        },
+        invalidateVersionPassages: async () => {
+          publishCalls.push("evidence-invalidate");
+          return 0;
+        },
+      } as EvidenceWriter,
     });
 
     const built = await service.buildVersion({ versionId: version.versionId, publish: false });
@@ -125,8 +157,13 @@ describe("PassageService index/publish split", () => {
     expect(statuses).toEqual(["indexing", "indexed"]);
     expect(switches).toEqual([]);
     expect(events).toEqual([]);
+    publishCalls.length = 0;
 
-    await service.publishVersion({ versionId: version.versionId, actorId: 9 });
+    await service.publishVersion({
+      versionId: version.versionId,
+      actorId: 9,
+      pipeline: { runId: 7, stepNo: 3, attemptNo: 1 },
+    });
     expect(switches).toEqual([
       {
         versionId: version.versionId,
@@ -135,8 +172,22 @@ describe("PassageService index/publish split", () => {
         auditReason: "passage.publish",
       },
     ]);
-    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
-    expect(events[0]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
+    expect(publishCalls).toEqual([
+      "lock",
+      "fence",
+      "activate",
+      "evidence-invalidate",
+      "evidence-read",
+      "evidence-write",
+      "mark-published",
+      "switch",
+    ]);
+    expect(events.map((event) => event.event_type)).toEqual([
+      "document.published",
+      "passage.created",
+    ]);
+    expect(events[0]!.payload).toEqual({ document_id: "3", version_id: "4", run_id: "7" });
+    expect(events[1]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
     expect(saved[0]?.chunkerVersion).toBe("v3");
     expect(saved[0]?.passages[0]?.chunkerVersion).toBe("v3");
 
@@ -191,10 +242,14 @@ describe("PassageService index/publish split", () => {
       outbox: { append: async () => {} },
       documents: {
         setIndexStatus: async () => {},
+        markPublishedInTransaction: async () => {},
         switchCurrentVersion: async () => ({ previousVersionId: null }),
       },
       gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
-      evidence: { writePassages: async () => {} } as EvidenceWriter,
+      evidence: {
+        writePassages: async () => {},
+        invalidateVersionPassages: async () => 0,
+      } as EvidenceWriter,
       chunkAcl: {
         resolve: async (input) => {
           aclCalls.push(input);
@@ -252,13 +307,17 @@ describe("PassageService index/publish split", () => {
       outbox: { append: async () => {} },
       documents: {
         setIndexStatus: async () => {},
+        markPublishedInTransaction: async () => {},
         switchCurrentVersion: async (input) => {
           switchInput = { versionId: input.versionId, allowSuperseded: input.allowSuperseded };
           return { previousVersionId: 8 };
         },
       },
       gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
-      evidence: { writePassages: async () => {} } as EvidenceWriter,
+      evidence: {
+        writePassages: async () => {},
+        invalidateVersionPassages: async () => 0,
+      } as EvidenceWriter,
     });
 
     const result = await service.rollbackVersion({ versionId: version.versionId, actorId: 3 });
@@ -309,6 +368,7 @@ describe("PassageService index/publish split", () => {
       },
       documents: {
         setIndexStatus: async () => {},
+        markPublishedInTransaction: async () => {},
         switchCurrentVersion: async (input) => {
           await input.onSwitched?.({} as Trx, {
             previousVersionId: version.versionId,
@@ -317,12 +377,19 @@ describe("PassageService index/publish split", () => {
         },
       },
       gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
-      evidence: { writePassages: async () => {} } as EvidenceWriter,
+      evidence: {
+        writePassages: async () => {},
+        invalidateVersionPassages: async () => 0,
+      } as EvidenceWriter,
     });
 
     await service.buildVersion({ versionId: version.versionId });
     expect(invalidated).toEqual([]);
-    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
+    expect(events.map((event) => event.event_type)).toEqual([
+      "document.published",
+      "passage.created",
+    ]);
+    expect(events[0]!.payload).toEqual({ document_id: "6", version_id: "8" });
   });
 
   it("embeds chunks in configurable batches", async () => {
@@ -371,6 +438,7 @@ describe("PassageService index/publish split", () => {
       outbox: { append: async () => {} },
       documents: {
         setIndexStatus: async () => {},
+        markPublishedInTransaction: async () => {},
         switchCurrentVersion: async () => ({ previousVersionId: null }),
       },
       gateway: {
@@ -382,7 +450,10 @@ describe("PassageService index/publish split", () => {
           };
         },
       } as unknown as ModelGatewayService,
-      evidence: { writePassages: async () => {} } as EvidenceWriter,
+      evidence: {
+        writePassages: async () => {},
+        invalidateVersionPassages: async () => 0,
+      } as EvidenceWriter,
       embedBatchSize: 2,
     });
 
@@ -397,102 +468,6 @@ describe("PassageService index/publish split", () => {
       { ids: [], status: "failed" },
     ]);
     expect(result.embeddedCount).toBe(3);
-  });
-
-  it("gates the selected chunker plugin in the version namespace", async () => {
-    const calls: Array<[number, string]> = [];
-    const disabled = new Set(["chunker.heading-v1"]);
-    const gate: NamespacePluginGate = {
-      isEnabled: async (namespaceId, key) => {
-        calls.push([namespaceId, key]);
-        return !disabled.has(key);
-      },
-      isAnyEnabled: async (namespaceId, keys) => {
-        for (const key of keys) {
-          if (await gate.isEnabled(namespaceId, key)) {
-            return true;
-          }
-        }
-        return false;
-      },
-      requireEnabled: async (namespaceId, key) => {
-        calls.push([namespaceId, key]);
-        if (disabled.has(key)) {
-          throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
-        }
-      },
-    };
-    const statuses: string[] = [];
-    const saved: Array<{ chunkerVersion: string }> = [];
-    const version: PassageVersionContext = {
-      versionId: 4,
-      documentId: 3,
-      orgId: 1,
-      namespaceId: 2,
-      versionNo: 1,
-      documentPublicId: "doc",
-      versionPublicId: "ver",
-      irUri: "file:///ir.json",
-      contentKind: "text",
-      parseStatus: "parsed",
-      versionStatus: "active",
-      indexStatus: "pending",
-    };
-    const service = new PassageService({
-      db: fakeDb,
-      storage: {
-        get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
-        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
-      } as never,
-      repository: {
-        findVersionContext: async () => version,
-        saveVersion: async (_trx: Trx, input: { chunkerVersion: string }) => {
-          saved.push({ chunkerVersion: input.chunkerVersion });
-          return {
-            passageIds: [10],
-            chunks: [{ chunkId: 20, passageId: 10, content: "text" }],
-          };
-        },
-      } as unknown as PassageRepository,
-      outbox: { append: async () => {} },
-      documents: {
-        setIndexStatus: async ({ status }) => {
-          statuses.push(status);
-        },
-        switchCurrentVersion: async () => ({ previousVersionId: null }),
-      },
-      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
-      evidence: { writePassages: async () => {} } as EvidenceWriter,
-      gate,
-    });
-
-    await expect(
-      service.buildVersion({
-        versionId: version.versionId,
-        publish: false,
-        chunkerVersion: "heading-v1",
-      }),
-    ).rejects.toMatchObject({
-      code: "plugin_disabled",
-      message: "plugin_disabled:chunker.heading-v1",
-    });
-    expect(saved).toEqual([]);
-    expect(statuses).toEqual([]);
-
-    await service.buildVersion({ versionId: version.versionId, publish: false });
-    disabled.delete("chunker.heading-v1");
-    await service.buildVersion({
-      versionId: version.versionId,
-      publish: false,
-      chunkerVersion: "heading-v1",
-    });
-    expect(saved.map((item) => item.chunkerVersion)).toEqual(["v3", "heading-v1"]);
-    expect(statuses).toEqual(["indexing", "indexed", "indexing", "indexed"]);
-    expect(calls).toEqual([
-      [2, "chunker.heading-v1"],
-      [2, "chunker.v3"],
-      [2, "chunker.heading-v1"],
-    ]);
   });
 
   it("publishes excel by switching current and emitting passage.created", async () => {
@@ -528,8 +503,10 @@ describe("PassageService index/publish split", () => {
         setIndexStatus: async ({ status }) => {
           statuses.push(status);
         },
+        markPublishedInTransaction: async () => {},
         switchCurrentVersion: async (input) => {
           switches.push(input.versionId);
+          await input.onSwitched?.({} as Trx, { previousVersionId: null });
           return { previousVersionId: null };
         },
       },
@@ -539,6 +516,210 @@ describe("PassageService index/publish split", () => {
     await service.publishVersion({ versionId: version.versionId });
     expect(statuses).toEqual(["indexed"]);
     expect(switches).toEqual([7]);
-    expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
+    expect(events.map((event) => event.event_type)).toEqual([
+      "document.published",
+      "passage.created",
+    ]);
+    expect(events[0]!.payload).toEqual({ document_id: "3", version_id: "7" });
+  });
+
+  it("staged builds write run-scoped rows without touching version state", async () => {
+    const version: PassageVersionContext = {
+      versionId: 11,
+      documentId: 8,
+      orgId: 1,
+      namespaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "pending",
+    };
+    const statuses: string[] = [];
+    const saveInputs: Array<{ runId?: number | null | undefined; status?: string | undefined }> =
+      [];
+    const evidenceCalls: string[] = [];
+    const switches: number[] = [];
+    let irAvailable = true;
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {
+        get: async () => {
+          if (!irAvailable) {
+            throw new Error("storage_down");
+          }
+          return Buffer.from(JSON.stringify(irOf(version.versionId)));
+        },
+        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
+      } as never,
+      repository: {
+        findVersionContext: async () => version,
+        saveVersion: async (_trx: Trx, input: { runId?: number | null; status?: string }) => {
+          saveInputs.push({ runId: input.runId, status: input.status });
+          return {
+            passageIds: [10],
+            chunks: [{ chunkId: 20, passageId: 10, content: "text" }],
+          };
+        },
+      } as unknown as PassageRepository,
+      outbox: { append: async () => {} },
+      documents: {
+        setIndexStatus: async ({ status }) => {
+          statuses.push(status);
+        },
+        markPublishedInTransaction: async () => {},
+        switchCurrentVersion: async (input) => {
+          switches.push(input.versionId);
+          return { previousVersionId: null };
+        },
+      },
+      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
+      evidence: {
+        writePassages: async () => {
+          evidenceCalls.push("write");
+        },
+        invalidateVersionPassages: async () => {
+          evidenceCalls.push("invalidate");
+          return 0;
+        },
+      } as EvidenceWriter,
+    });
+
+    const built = await service.buildVersion({
+      versionId: version.versionId,
+      publish: false,
+      runId: 7,
+    });
+    expect(built.passageCount).toBe(1);
+    expect(saveInputs).toEqual([{ runId: 7, status: "staged" }]);
+    expect(statuses).toEqual([]);
+    expect(evidenceCalls).toEqual([]);
+    expect(switches).toEqual([]);
+
+    irAvailable = false;
+    await expect(
+      service.buildVersion({ versionId: version.versionId, publish: false, runId: 7 }),
+    ).rejects.toThrow("storage_down");
+    expect(statuses).toEqual([]);
+  });
+
+  it("refuses a staged rebuild for an already-published run", async () => {
+    const version: PassageVersionContext = {
+      versionId: 13,
+      documentId: 10,
+      orgId: 1,
+      namespaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "indexed",
+      publishedRunId: 7,
+    };
+    const saveInputs: Array<{ runId?: number | null | undefined; status?: string | undefined }> =
+      [];
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {
+        get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
+        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
+      } as never,
+      repository: {
+        findVersionContext: async () => version,
+        saveVersion: async (_trx: Trx, input: { runId?: number | null; status?: string }) => {
+          saveInputs.push({ runId: input.runId, status: input.status });
+          return { passageIds: [10], chunks: [] };
+        },
+      } as unknown as PassageRepository,
+      outbox: { append: async () => {} },
+      documents: {
+        setIndexStatus: async () => {},
+        markPublishedInTransaction: async () => {},
+        switchCurrentVersion: async () => ({ previousVersionId: null }),
+      },
+      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
+      evidence: {
+        writePassages: async () => {},
+        invalidateVersionPassages: async () => 0,
+      } as EvidenceWriter,
+    });
+
+    await expect(
+      service.buildVersion({ versionId: version.versionId, publish: false, runId: 7 }),
+    ).rejects.toMatchObject({ code: "run_already_published", status: 409 });
+    expect(saveInputs).toEqual([]);
+
+    // A different run may still stage its own rows for the same version.
+    await service.buildVersion({ versionId: version.versionId, publish: false, runId: 8 });
+    expect(saveInputs).toEqual([{ runId: 8, status: "staged" }]);
+  });
+
+  it("rejects pipeline publish when the run fence is stale", async () => {
+    const version: PassageVersionContext = {
+      versionId: 12,
+      documentId: 9,
+      orgId: 1,
+      namespaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "pending",
+    };
+    const calls: string[] = [];
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {} as never,
+      repository: {
+        findVersionContext: async () => version,
+        countRunPassages: async () => 1,
+        lockVersionForPublish: async () => ({
+          generation: 3,
+          publishedRunId: null,
+          contentKind: "text",
+          parseStatus: "parsed",
+          versionStatus: "active",
+        }),
+        findRunForPublish: async () => ({
+          status: "running",
+          fenceToken: 2,
+          documentVersionId: version.versionId,
+        }),
+        activateRunPassages: async () => {
+          calls.push("activate");
+        },
+      } as unknown as PassageRepository,
+      outbox: { append: async () => {} },
+      documents: {
+        setIndexStatus: async () => {},
+        markPublishedInTransaction: async () => {
+          calls.push("mark-published");
+        },
+        switchCurrentVersion: async (input) => {
+          await input.beforeSwitch?.({} as Trx);
+          calls.push("switch");
+          return { previousVersionId: null };
+        },
+      },
+      gateway: {} as ModelGatewayService,
+      evidence: {} as EvidenceWriter,
+    });
+
+    await expect(
+      service.publishVersion({
+        versionId: version.versionId,
+        pipeline: { runId: 7, stepNo: 3, attemptNo: 1 },
+      }),
+    ).rejects.toMatchObject({ code: "run_superseded" });
+    expect(calls).toEqual([]);
   });
 });

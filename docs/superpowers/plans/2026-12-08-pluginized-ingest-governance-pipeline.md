@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **2026-12-25 取代注**：pipeline 已成为唯一入库链路（`PIPELINE_ENABLED` 与旧 `document.parsed → passage-index` 链路删除）；处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）与空壳 manifest（`processing.workflow`、`transform.multimodal/asr`、`chunker.*`）已删除，Workflows 入口常驻。本计划涉及开关/双路径/处理链门控的描述为历史快照，不代表现行行为。现行设计：`docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+
 **Goal:** 把写死的 parse→passage 前置链改成由 `ProcessingProfile` 驱动、带持久化 run/step 账本与事件编排的插件流水线；本计划交付可跑通 parser→index→publish（excel 为 parser→publish）的核心链路、`PipelineStarter` 与 profile/run API，治理模块另立计划。
 
 **Architecture:** 新增 `pipeline` 模块拥有 profile、run/step 账本、`PipelineStarter`、编排与 dispatcher；插件契约放 `@corekg/framework`；`processing` 注册 `parser-router`，`passage` 注册 `passage.index` 与 `passage.publish`（调用 `PassageService.publishVersion`），`document` 只注入 `PipelineStarter` 不实现 publish。事件做阶段间传输（`pipeline.step.requested/completed/failed`），账本是顺序/幂等/重放的真相源；重活仍走现有 `jobs`，不新增队列。`StageConfigResolver` 钩子预留给 Plan 2 的治理规则快照。

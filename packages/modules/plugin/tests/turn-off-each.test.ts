@@ -13,14 +13,9 @@ import {
 } from "@corekg/framework";
 // Aggregated from each module's public entry; this union is exactly what the
 // backends build (corekg pipelineCatalog + workers + insgraph catalogs).
+import { parserPluginManifests, parserRouterManifest } from "@corekg/processing";
 import {
-  mediaTransformManifests,
-  parserPluginManifests,
-  parserRouterManifest,
-} from "@corekg/processing";
-import { processingWorkflowManifest } from "@corekg/pipeline";
-import {
-  chunkerStrategyManifests,
+  excelPublishManifest,
   passageIndexManifest,
   passagePublishManifest,
 } from "@corekg/passage";
@@ -42,13 +37,11 @@ const repoRoot = join(import.meta.dirname, "../../../..");
 const pid = (): string => randomBytes(6).toString("hex");
 
 const builtInManifests: PluginManifest[] = [
-  processingWorkflowManifest,
   parserRouterManifest,
   ...parserPluginManifests,
-  ...mediaTransformManifests,
   passageIndexManifest,
-  ...chunkerStrategyManifests,
   passagePublishManifest,
+  excelPublishManifest,
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,
@@ -59,50 +52,43 @@ const builtInManifests: PluginManifest[] = [
 
 // Locks the plugin inventory: adding a manifest without extending this matrix fails here.
 const expectedKeys = [
-  "chat.agent",
-  "chat.forest_agent",
-  "chat.qa",
-  "chunker.heading-v1",
-  "chunker.v1",
-  "chunker.v2",
-  "chunker.v3",
-  "chunker.window-v1",
-  "document.excel",
-  "document.qa",
-  "document.tags",
   "parser-router",
-  "parser.audio",
-  "parser.doc",
-  "parser.docx",
-  "parser.excel",
-  "parser.html",
-  "parser.image",
   "parser.mineru",
   "parser.plaintext",
-  "parser.ppt",
+  "parser.excel",
+  "parser.docx",
   "parser.pptx",
+  "parser.html",
+  "parser.image",
   "parser.video",
+  "parser.audio",
+  "parser.doc",
+  "parser.ppt",
   "parser.xls",
   "passage.index",
   "passage.publish",
-  "processing.workflow",
+  "excel.publish",
+  "source.file",
+  "source.manual",
+  "source.web",
+  "source.api",
+  "source.business_record",
+  "source.database",
+  "source.confluence",
+  "source.google_drive",
+  "source.gmail",
+  "source.slack",
+  "document.tags",
+  "document.excel",
+  "document.qa",
   "retrieval.lexicon",
   "retriever.es",
   "semantic.graph",
-  "source.api",
-  "source.business_record",
-  "source.confluence",
-  "source.database",
-  "source.file",
-  "source.gmail",
-  "source.google_drive",
-  "source.manual",
-  "source.slack",
-  "source.web",
-  "tool.web_fetch",
+  "chat.qa",
+  "chat.forest_agent",
+  "chat.agent",
   "tool.web_search",
-  "transform.asr",
-  "transform.multimodal",
+  "tool.web_fetch",
 ];
 
 describe("built-in manifest aggregation", () => {

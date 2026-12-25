@@ -1,25 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import type { EventEnvelope } from "@corekg/contracts";
+import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import {
-  AppError,
   ConsumerRegistry,
   createPluginCatalog,
   createPluginRegistry,
   type Db,
-  type NamespacePluginGate,
   type OutboxWriter,
-  type PluginCatalog,
 } from "@corekg/framework";
 import { ProfileService } from "../src/application/profile-service.js";
 import { PipelineOrchestrator } from "../src/application/orchestrator.js";
 import { registerPipelineDispatcher } from "../src/application/dispatcher.js";
-import { processingWorkflowManifest } from "../src/plugins/processing-workflow-plugin.js";
-import type {
-  DocumentVersionPort,
-  PipelineRepository,
-  Trx,
-} from "../src/application/ports.js";
+import * as pipeline from "../src/index.js";
+import type { CreateRunInput, DocumentVersionPort, PipelineRepository, Trx } from "../src/application/ports.js";
+import type { PipelineRun, PipelineStep } from "../src/domain/run.js";
 import type { ProcessingProfile, StageSpec } from "../src/domain/profile.js";
 
 const fakeDb = {
@@ -28,43 +22,44 @@ const fakeDb = {
   }),
 } as unknown as Db;
 
-const disabledGate = (keys: string[]): NamespacePluginGate => ({
-  isEnabled: async (_ns: number, key: string) => !keys.includes(key),
-  isAnyEnabled: async (_ns: number, pluginKeys: readonly string[]) =>
-    pluginKeys.some((key) => !keys.includes(key)),
-  requireEnabled: async (_ns: number, key: string) => {
-    if (keys.includes(key)) {
-      throw new AppError("plugin_disabled", 409, `plugin_disabled:${key}`);
-    }
-  },
-});
-
-function catalog(): PluginCatalog {
+function catalog() {
   return createPluginCatalog([
-    processingWorkflowManifest,
     {
       key: "parser-router",
       version: "1.0.0",
       kinds: ["parser"],
       configSchema: z.strictObject({ chain: z.array(z.string()).min(1) }),
-      inputs: [],
-      outputs: [],
+      inputs: [ARTIFACTS.documentVersion],
+      outputs: [ARTIFACTS.ir],
+      supports: ["text", "excel"],
+      stage: true,
+    },
+    {
+      key: "passage.index",
+      version: "1.0.0",
+      kinds: ["index"],
+      configSchema: z.strictObject({ chunkerVersion: z.string().optional() }),
+      inputs: [ARTIFACTS.ir],
+      outputs: [ARTIFACTS.passages],
       supports: ["text"],
+      stage: true,
     },
     {
       key: "passage.publish",
       version: "1.0.0",
       kinds: ["publisher"],
       configSchema: z.strictObject({}),
-      inputs: [],
-      outputs: [],
+      inputs: [ARTIFACTS.documentVersion, ARTIFACTS.passages],
+      outputs: [ARTIFACTS.publishedVersion],
       supports: ["text"],
+      stage: true,
     },
   ]);
 }
 
 const stages = (): StageSpec[] => [
   { kind: "parser", plugin: "parser-router@1.0.0", config: { chain: ["plaintext"] } },
+  { kind: "index", plugin: "passage.index@1.0.0", config: { chunkerVersion: "v2" } },
   { kind: "publisher", plugin: "passage.publish@1.0.0", config: {} },
 ];
 
@@ -75,182 +70,159 @@ const profile: ProcessingProfile = {
   namespaceId: 2,
   name: "wf",
   version: 1,
+  purpose: "document_ingestion",
   contentKind: "text",
   stages: stages(),
   isDefault: true,
 };
 
-const startInput = {
-  orgId: 1,
-  namespaceId: 2,
-  documentId: 3,
-  versionId: 4,
-  mimeType: "text/plain",
-  fileName: "a.txt",
-  contentKind: "text" as const,
-};
-
-function capture(error: unknown): AppError {
-  expect(error).toBeInstanceOf(AppError);
-  return error as AppError;
-}
-
-describe("processing.workflow plugin gate", () => {
-  it("registers the capability manifest with a strict config schema", () => {
-    const c = createPluginCatalog([processingWorkflowManifest]);
-    expect(c.get("processing.workflow@1.0.0")?.defaultEnabled).toBe(true);
-    expect(processingWorkflowManifest.configSchema.safeParse({}).success).toBe(true);
-    expect(processingWorkflowManifest.configSchema.safeParse({ extra: 1 }).success).toBe(false);
+describe("processing chain has no namespace plugin gate", () => {
+  it("no longer exports the retired processing.workflow manifest", () => {
+    expect("processingWorkflowManifest" in pipeline).toBe(false);
   });
 
-  it("profile create rejects a disabled stage plugin with 409", async () => {
-    const service = new ProfileService({
-      db: fakeDb,
-      repository: { findDefaultProfile: async () => undefined } as unknown as PipelineRepository,
-      catalog: catalog(),
-      gate: disabledGate(["parser-router"]),
-    });
-    const error = capture(
-      await service
-        .create({
-          orgId: 1,
-          namespaceId: 2,
-          actorId: 3,
-          name: "wf",
-          contentKind: "text",
-          stages: stages(),
-        })
-        .catch((e: unknown) => e),
-    );
-    expect(error.status).toBe(409);
-    expect(error.code).toBe("plugin_disabled");
-    expect(error.message).toBe("plugin_disabled:parser-router");
+  it("profile create/createVersion/activate work without plugin enable/disable state", async () => {
+    const repo = {
+      findDefaultProfile: async () => undefined,
+      findProfileByPublicId: async () => profile,
+      nextProfileVersion: async () => 1,
+      insertProfile: async (_trx: unknown, input: Record<string, unknown>) => ({
+        id: 2,
+        publicId: "pf2",
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        name: input.name,
+        version: input.version,
+        purpose: input.purpose,
+        contentKind: input.contentKind,
+        stages: input.stages,
+        isDefault: input.isDefault,
+      }),
+      setDefault: async () => {},
+    } as unknown as PipelineRepository;
+    const service = new ProfileService({ db: fakeDb, repository: repo, catalog: catalog() });
+    await expect(
+      service.create({
+        orgId: 1,
+        namespaceId: 2,
+        actorId: 3,
+        name: "wf",
+        contentKind: "text",
+        stages: stages(),
+      }),
+    ).resolves.toMatchObject({ purpose: "document_ingestion" });
+    await expect(
+      service.createVersion({
+        orgId: 1,
+        namespaceId: 2,
+        actorId: 3,
+        publicId: "pf1",
+        stages: stages(),
+      }),
+    ).resolves.toMatchObject({ purpose: "document_ingestion" });
+    await expect(
+      service.activate({ orgId: 1, namespaceId: 2, publicId: "pf1" }),
+    ).resolves.toMatchObject({ publicId: "pf1", isDefault: true });
   });
 
-  it("profile create rejects when processing.workflow is disabled with 409", async () => {
-    const service = new ProfileService({
-      db: fakeDb,
-      repository: { findDefaultProfile: async () => undefined } as unknown as PipelineRepository,
-      catalog: catalog(),
-      gate: disabledGate(["processing.workflow"]),
-    });
-    const error = capture(
-      await service
-        .create({
-          orgId: 1,
-          namespaceId: 2,
-          actorId: 3,
-          name: "wf",
-          contentKind: "text",
-          stages: stages(),
-        })
-        .catch((e: unknown) => e),
-    );
-    expect(error.status).toBe(409);
-    expect(error.code).toBe("plugin_disabled");
-    expect(error.message).toBe("plugin_disabled:processing.workflow");
-  });
-
-  it("profile createVersion rejects a disabled stage plugin with 409", async () => {
-    const service = new ProfileService({
-      db: fakeDb,
-      repository: { findProfileByPublicId: async () => profile } as unknown as PipelineRepository,
-      catalog: catalog(),
-      gate: disabledGate(["passage.publish"]),
-    });
-    const error = capture(
-      await service
-        .createVersion({
-          orgId: 1,
-          namespaceId: 2,
-          actorId: 3,
-          publicId: "pf1",
-          stages: stages(),
-        })
-        .catch((e: unknown) => e),
-    );
-    expect(error.status).toBe(409);
-    expect(error.code).toBe("plugin_disabled");
-    expect(error.message).toBe("plugin_disabled:passage.publish");
-  });
-
-  it("profile activate rejects with 409 when processing.workflow is disabled", async () => {
-    const service = new ProfileService({
-      db: fakeDb,
-      repository: {
-        findProfileByPublicId: async () => profile,
-      } as unknown as PipelineRepository,
-      catalog: catalog(),
-      gate: disabledGate(["processing.workflow"]),
-    });
-    const error = capture(
-      await service
-        .activate({ orgId: 1, namespaceId: 2, publicId: "pf1" })
-        .catch((e: unknown) => e),
-    );
-    expect(error.status).toBe(409);
-    expect(error.code).toBe("plugin_disabled");
-    expect(error.message).toBe("plugin_disabled:processing.workflow");
-  });
-
-  it("run start rejects with 409 and creates no run when processing.workflow is disabled", async () => {
-    let createRunCalls = 0;
-    let setProfileVersionCalls = 0;
-    const documentVersions: DocumentVersionPort = {
-      setProfileVersion: async () => {
-        setProfileVersionCalls += 1;
+  it("orchestrator starts a run with stage plugins and no processing.workflow gate", async () => {
+    const events: EventEnvelope[] = [];
+    let run: PipelineRun | undefined;
+    let steps: PipelineStep[] = [];
+    const repo = {
+      findDefaultProfile: async () => profile,
+      lockVersionForStart: async () => ({
+        orgId: 1,
+        namespaceId: 2,
+        documentId: 3,
+        generation: 0,
+        contentKind: "text",
+      }),
+      bumpGeneration: async () => 1,
+      cancelRunningRuns: async () => 0,
+      findRunByIdempotencyKey: async () => undefined,
+      createRun: async (_trx: Trx, input: CreateRunInput) => {
+        run = {
+          id: 1,
+          publicId: input.publicId,
+          orgId: input.orgId,
+          namespaceId: input.namespaceId,
+          documentId: input.documentId,
+          documentVersionId: input.documentVersionId,
+          profileId: input.profileId,
+          profileVersion: input.profileVersion,
+          status: "running",
+          currentStep: 0,
+          error: "",
+          origin: input.origin,
+          idempotencyKey: input.idempotencyKey,
+          fenceToken: input.fenceToken,
+          planSnapshot: input.planSnapshot,
+        };
+        return run;
       },
+      createSteps: async (_trx: Trx, _runId: number, specs: StageSpec[]) => {
+        steps = specs.map((spec, index) => ({
+          id: index + 10,
+          stepNo: index + 1,
+          kind: spec.kind,
+          plugin: spec.plugin.split("@")[0]!,
+          pluginVersion: spec.plugin.split("@")[1]!,
+          config: spec.config,
+          status: "pending",
+        }));
+        return steps;
+      },
+      markStepRunning: async (_trx: Trx, stepId: number) => {
+        const step = steps.find((item) => item.id === stepId);
+        if (step !== undefined) step.status = "running";
+      },
+      incrementAttemptCount: async (_trx: Trx, stepId: number) => {
+        const step = steps.find((item) => item.id === stepId);
+        if (step === undefined) return 1;
+        step.attemptCount = (step.attemptCount ?? 0) + 1;
+        return step.attemptCount;
+      },
+      createAttempt: async () => {},
+      insertArtifacts: async () => {},
+      updateStepInput: async () => {},
+    } as unknown as PipelineRepository;
+    const documentVersions: DocumentVersionPort = {
+      setProfileVersion: async () => {},
+      resetForReparse: async () => {},
       findVersionContext: async () => undefined,
+    };
+    const outbox: OutboxWriter = {
+      append: async (_trx: Trx, event: EventEnvelope) => {
+        events.push(event);
+      },
     };
     const orchestrator = new PipelineOrchestrator({
       db: fakeDb,
-      repository: {
-        findDefaultProfile: async () => profile,
-        findRunByVersion: async () => undefined,
-        createRun: async () => {
-          createRunCalls += 1;
-          throw new Error("createRun must not be called");
-        },
-      } as unknown as PipelineRepository,
-      outbox: { append: async () => {} } as OutboxWriter,
+      repository: repo,
+      outbox,
       catalog: catalog(),
       documentVersions,
-      gate: disabledGate(["processing.workflow"]),
     });
-    const error = capture(await orchestrator.start(startInput).catch((e: unknown) => e));
-    expect(error.status).toBe(409);
-    expect(error.code).toBe("plugin_disabled");
-    expect(createRunCalls).toBe(0);
-    expect(setProfileVersionCalls).toBe(0);
+    const started = await orchestrator.start({
+      origin: "initial",
+      orgId: 1,
+      namespaceId: 2,
+      documentId: 3,
+      versionId: 4,
+      mimeType: "text/plain",
+      fileName: "a.txt",
+      contentKind: "text",
+    });
+    expect(started.id).toBe(run?.id);
+    expect(steps.every((step) => step.status === "running" || step.status === "pending")).toBe(true);
+    expect(events.map((event) => event.event_type)).toEqual([
+      "pipeline.run.started",
+      "pipeline.step.requested",
+    ]);
   });
 
-  it("run start rejects with 409 when a stage plugin is disabled", async () => {
-    let createRunCalls = 0;
-    const orchestrator = new PipelineOrchestrator({
-      db: fakeDb,
-      repository: {
-        findDefaultProfile: async () => profile,
-        findRunByVersion: async () => undefined,
-        createRun: async () => {
-          createRunCalls += 1;
-          throw new Error("createRun must not be called");
-        },
-      } as unknown as PipelineRepository,
-      outbox: { append: async () => {} } as OutboxWriter,
-      catalog: catalog(),
-      documentVersions: {
-        setProfileVersion: async () => {},
-        findVersionContext: async () => undefined,
-      },
-      gate: disabledGate(["parser-router"]),
-    });
-    const error = capture(await orchestrator.start(startInput).catch((e: unknown) => e));
-    expect(error.status).toBe(409);
-    expect(error.message).toBe("plugin_disabled:parser-router");
-    expect(createRunCalls).toBe(0);
-  });
-
-  it("dispatcher fails the step with plugin_disabled and never calls the handler", async () => {
+  it("dispatcher invokes a registered stage handler without a plugin gate", async () => {
     const consumers = new ConsumerRegistry();
     const plugins = createPluginRegistry();
     let handled = 0;
@@ -267,27 +239,17 @@ describe("processing.workflow plugin gate", () => {
       {
         handle: async () => {
           handled += 1;
+          return { status: "accepted" };
         },
       },
     );
-    const events: EventEnvelope[] = [];
-    const failed: { stepId: number; error: string }[] = [];
     const repository = {
-      markStepFailed: async (_trx: Trx, stepId: number, error: string) => {
-        failed.push({ stepId, error });
-        return true;
-      },
+      markStepFailed: async () => true,
     } as unknown as PipelineRepository;
-    const outbox: OutboxWriter = {
-      append: async (_trx: Trx, event: EventEnvelope) => {
-        events.push(event);
-      },
-    };
     registerPipelineDispatcher(consumers, plugins, {
       db: fakeDb,
       repository,
-      outbox,
-      gate: disabledGate(["p"]),
+      outbox: { append: async () => {} },
     });
     const handler = consumers.consumersFor("pipeline.step.requested")[0]!.handler;
     await handler({
@@ -304,21 +266,12 @@ describe("processing.workflow plugin gate", () => {
       payload: {
         run_id: "1",
         step_id: "9",
-        step_no: 2,
+        step_no: 1,
         kind: "parser",
         plugin: "p",
         plugin_version: "1.0.0",
       },
     });
-    expect(handled).toBe(0);
-    expect(failed).toEqual([{ stepId: 9, error: "plugin_disabled:p" }]);
-    const failedEvent = events.find((event) => event.event_type === "pipeline.step.failed");
-    expect(failedEvent?.payload).toEqual({
-      run_id: "1",
-      step_id: "9",
-      step_no: 2,
-      error: "plugin_disabled:p",
-      retryable: false,
-    });
+    expect(handled).toBe(1);
   });
 });

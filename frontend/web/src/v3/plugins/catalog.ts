@@ -31,19 +31,11 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.parserXls'
   | 'v3.namespace.pluginNames.parserPpt'
   | 'v3.namespace.pluginNames.parserDoc'
-  | 'v3.namespace.pluginNames.transformMultimodal'
-  | 'v3.namespace.pluginNames.transformAsr'
   | 'v3.namespace.pluginNames.parserVideo'
   | 'v3.namespace.pluginNames.parserImage'
   | 'v3.namespace.pluginNames.parserAudio'
   | 'v3.namespace.pluginNames.passageIndex'
-  | 'v3.namespace.pluginNames.chunkerV1'
-  | 'v3.namespace.pluginNames.chunkerV2'
-  | 'v3.namespace.pluginNames.chunkerV3'
-  | 'v3.namespace.pluginNames.chunkerHeadingV1'
-  | 'v3.namespace.pluginNames.chunkerWindowV1'
   | 'v3.namespace.pluginNames.passagePublish'
-  | 'v3.namespace.pluginNames.processingWorkflow'
   | 'v3.namespace.pluginNames.documentTags'
   | 'v3.namespace.pluginNames.documentExcel'
   | 'v3.namespace.pluginNames.documentQa'
@@ -77,19 +69,11 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.parserXls'
   | 'v3.namespace.pluginDescriptions.parserPpt'
   | 'v3.namespace.pluginDescriptions.parserDoc'
-  | 'v3.namespace.pluginDescriptions.transformMultimodal'
-  | 'v3.namespace.pluginDescriptions.transformAsr'
   | 'v3.namespace.pluginDescriptions.parserVideo'
   | 'v3.namespace.pluginDescriptions.parserImage'
   | 'v3.namespace.pluginDescriptions.parserAudio'
   | 'v3.namespace.pluginDescriptions.passageIndex'
-  | 'v3.namespace.pluginDescriptions.chunkerV1'
-  | 'v3.namespace.pluginDescriptions.chunkerV2'
-  | 'v3.namespace.pluginDescriptions.chunkerV3'
-  | 'v3.namespace.pluginDescriptions.chunkerHeadingV1'
-  | 'v3.namespace.pluginDescriptions.chunkerWindowV1'
   | 'v3.namespace.pluginDescriptions.passagePublish'
-  | 'v3.namespace.pluginDescriptions.processingWorkflow'
   | 'v3.namespace.pluginDescriptions.documentTags'
   | 'v3.namespace.pluginDescriptions.documentExcel'
   | 'v3.namespace.pluginDescriptions.documentQa'
@@ -282,59 +266,10 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.passageIndex`,
   },
   {
-    key: 'chunker.v1',
-    group: 'processing',
-    nameKey: `${PREFIX}.pluginNames.chunkerV1`,
-    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV1`,
-  },
-  {
-    key: 'chunker.v2',
-    group: 'processing',
-    nameKey: `${PREFIX}.pluginNames.chunkerV2`,
-    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV2`,
-  },
-  {
-    key: 'chunker.v3',
-    group: 'processing',
-    nameKey: `${PREFIX}.pluginNames.chunkerV3`,
-    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV3`,
-  },
-  {
-    key: 'chunker.heading-v1',
-    group: 'processing',
-    nameKey: `${PREFIX}.pluginNames.chunkerHeadingV1`,
-    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerHeadingV1`,
-  },
-  {
-    key: 'chunker.window-v1',
-    group: 'processing',
-    nameKey: `${PREFIX}.pluginNames.chunkerWindowV1`,
-    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerWindowV1`,
-  },
-  {
     key: 'passage.publish',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.passagePublish`,
     descriptionKey: `${PREFIX}.pluginDescriptions.passagePublish`,
-  },
-  {
-    key: 'processing.workflow',
-    group: 'processing',
-    nameKey: `${PREFIX}.pluginNames.processingWorkflow`,
-    descriptionKey: `${PREFIX}.pluginDescriptions.processingWorkflow`,
-    entry: 'workflows',
-  },
-  {
-    key: 'transform.multimodal',
-    group: 'processing',
-    nameKey: `${PREFIX}.pluginNames.transformMultimodal`,
-    descriptionKey: `${PREFIX}.pluginDescriptions.transformMultimodal`,
-  },
-  {
-    key: 'transform.asr',
-    group: 'processing',
-    nameKey: `${PREFIX}.pluginNames.transformAsr`,
-    descriptionKey: `${PREFIX}.pluginDescriptions.transformAsr`,
   },
   {
     key: 'document.tags',
@@ -444,15 +379,7 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'parser.ppt',
       'parser.xls',
       'passage.index',
-      'chunker.v1',
-      'chunker.v2',
-      'chunker.v3',
-      'chunker.heading-v1',
-      'chunker.window-v1',
       'passage.publish',
-      'processing.workflow',
-      'transform.multimodal',
-      'transform.asr',
     ],
   },
   {

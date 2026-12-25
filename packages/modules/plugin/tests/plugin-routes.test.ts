@@ -13,9 +13,26 @@ const catalog = createPluginCatalog([
     version: "1.0.0",
     kinds: ["capability"],
     configSchema: z.strictObject({ limit: z.number().int().positive().optional() }),
-    inputs: [],
-    outputs: [],
     resourceTypes: ["tag_group", "tag"],
+    stage: true,
+    inputs: [
+      {
+        key: "document_version",
+        type: "corekg.document.version",
+        schemaVersion: "1.0",
+        required: true,
+        cardinality: "one",
+      },
+    ],
+    outputs: [
+      {
+        key: "ir",
+        type: "corekg.document.ir",
+        schemaVersion: "1.0",
+        required: true,
+        cardinality: "one",
+      },
+    ],
     ui: { entry: "tags", settingsPage: "tags-settings" },
     defaultEnabled: true,
   },
@@ -177,6 +194,25 @@ describe("plugin routes", () => {
         additionalProperties: false,
       },
       resource_types: ["tag_group", "tag"],
+      stage: true,
+      inputs: [
+        {
+          key: "document_version",
+          type: "corekg.document.version",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
+      outputs: [
+        {
+          key: "ir",
+          type: "corekg.document.ir",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
       ui: { entry: "tags", settings_page: "tags-settings" },
     });
     await app.close();

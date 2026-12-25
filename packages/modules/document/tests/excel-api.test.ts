@@ -127,6 +127,7 @@ describe.skipIf(!url)("excel viewer api", () => {
     ]);
     createDocumentModule({
       storage: new LocalObjectStorage(storageDir),
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       authenticator: {
         authenticate: async (request) => {
           if (!principals.has(request.headers.authorization ?? "")) {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ParserExecution, PluginManifest } from "@corekg/framework";
+import type { ArtifactContract, ParserExecution, PluginManifest } from "@corekg/framework";
 
 export const PARSERS = [
   "mineru",
@@ -42,14 +42,30 @@ interface ParserPluginSpec {
 
 const strictConfig = z.strictObject({});
 
+// Mirrors ARTIFACTS.documentVersion / ARTIFACTS.ir; domain layers cannot import contracts.
+const DOCUMENT_VERSION: ArtifactContract = {
+  key: "document_version",
+  type: "corekg.document.version",
+  schemaVersion: "1.0",
+  required: true,
+  cardinality: "one",
+};
+const IR: ArtifactContract = {
+  key: "ir",
+  type: "corekg.document.ir",
+  schemaVersion: "1.0",
+  required: true,
+  cardinality: "one",
+};
+
 function buildParserManifest(spec: ParserPluginSpec): PluginManifest {
   return {
     key: parserPluginKey(spec.name),
     version: "1.0.0",
     kinds: ["parser"],
     configSchema: strictConfig,
-    inputs: ["document_version"],
-    outputs: ["ir_uri"],
+    inputs: [DOCUMENT_VERSION],
+    outputs: [IR],
     supports: spec.supports,
     defaultEnabled: true,
     parser: {

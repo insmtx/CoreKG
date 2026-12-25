@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import type { Db } from "@corekg/framework";
 import { EvidenceService } from "./application/evidence-service.js";
+import type { Trx } from "./application/ports.js";
 import { PostgresEvidenceRepository } from "./infrastructure/postgres-evidence.repository.js";
 
 /** Structural input for passage evidence; mirrors the passage module's port. */
@@ -21,11 +22,15 @@ export interface PassageEvidenceInput {
  * module: the caller passes plain objects and evidence owns the write.
  */
 export function createPassageEvidenceWriter(db: Db): {
-  writePassages(items: PassageEvidenceInput[]): Promise<void>;
+  writePassages(items: PassageEvidenceInput[], trx?: Trx): Promise<void>;
+  invalidateVersionPassages(
+    trx: Trx,
+    input: { namespaceId: number; documentVersionId: number },
+  ): Promise<number>;
 } {
   const service = new EvidenceService(new PostgresEvidenceRepository(db));
   return {
-    async writePassages(items) {
+    async writePassages(items, trx) {
       await service.createBatch(
         items.map((item) => {
           const namespaceId = item.namespaceId;
@@ -45,7 +50,11 @@ export function createPassageEvidenceWriter(db: Db): {
           content: item.content,
           };
         }),
+        trx,
       );
+    },
+    async invalidateVersionPassages(trx, input) {
+      return service.invalidateVersionPassages(trx, input);
     },
   };
 }

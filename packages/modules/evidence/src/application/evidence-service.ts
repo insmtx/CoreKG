@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { AppError, createId } from "@corekg/framework";
 import { hasLocator, type Evidence, type VerifyResult } from "../domain/evidence.js";
-import type { EvidenceRepository, NewEvidence } from "./ports.js";
+import type { EvidenceRepository, NewEvidence, Trx } from "./ports.js";
 
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 const NOT_FOUND = (): AppError => new AppError("evidence_not_found", 404, "evidence_not_found");
@@ -13,7 +13,7 @@ export class EvidenceService {
    * Locator-idempotent batch insert: an existing evidence for the same
    * `(space, version, block, type)` is returned instead of duplicated.
    */
-  async createBatch(items: NewEvidence[]): Promise<Evidence[]> {
+  async createBatch(items: NewEvidence[], trx?: Trx): Promise<Evidence[]> {
     const created: Evidence[] = [];
     for (const item of items) {
       if (item.content.trim() === "") {
@@ -29,7 +29,7 @@ export class EvidenceService {
         namespaceId: namespaceId,
         publicId: createId(),
         contentHash,
-      });
+      }, trx);
       let evidence = inserted;
       if (evidence === undefined) {
         if (!hasLocator({ documentVersionId: item.documentVersionId ?? null, blockId: item.blockId ?? "" })) {
@@ -40,7 +40,7 @@ export class EvidenceService {
           documentVersionId: item.documentVersionId as number,
           blockId: item.blockId ?? "",
           evidenceType: item.evidenceType,
-        });
+        }, trx);
       }
       if (evidence === undefined) {
         throw INVALID("evidence_conflict_unresolved");
@@ -49,11 +49,19 @@ export class EvidenceService {
         await this.repository.insertLink(evidence.id, {
           ...link,
           relation: link.relation === "" ? "supports" : link.relation,
-        });
+        }, trx);
       }
       created.push(evidence);
     }
     return created;
+  }
+
+  /** Publish-time replacement: only the new run's passage evidence stays active. */
+  async invalidateVersionPassages(
+    trx: Trx,
+    input: { namespaceId: number; documentVersionId: number },
+  ): Promise<number> {
+    return this.repository.invalidateVersionPassages(trx, input);
   }
 
   async get(orgId: number, publicId: string): Promise<Evidence> {

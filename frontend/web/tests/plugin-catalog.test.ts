@@ -17,9 +17,20 @@ function valueAt(root: unknown, key: string): unknown {
   }, root)
 }
 
+const REMOVED_PLUGIN_KEYS = [
+  'processing.workflow',
+  'transform.multimodal',
+  'transform.asr',
+  'chunker.v1',
+  'chunker.v2',
+  'chunker.v3',
+  'chunker.heading-v1',
+  'chunker.window-v1',
+]
+
 describe('built-in plugin catalog', () => {
-  it('lists the 44 built-in plugins in three fixed groups', () => {
-    expect(PLUGIN_GROUPS.map((group) => group.keys.length)).toEqual([10, 23, 11])
+  it('lists the 36 built-in plugins in three fixed groups', () => {
+    expect(PLUGIN_GROUPS.map((group) => group.keys.length)).toEqual([10, 15, 11])
     expect(PLUGIN_GROUPS.map((group) => group.id)).toEqual([
       'source',
       'processing',
@@ -27,9 +38,23 @@ describe('built-in plugin catalog', () => {
     ])
     const grouped = PLUGIN_GROUPS.flatMap((group) => [...group.keys])
     const catalogKeys = PLUGIN_CATALOG.map((entry) => entry.key)
-    expect(catalogKeys).toHaveLength(44)
+    expect(catalogKeys).toHaveLength(36)
     expect(grouped).toEqual(catalogKeys)
-    expect(new Set(catalogKeys).size).toBe(44)
+    expect(new Set(catalogKeys).size).toBe(36)
+  })
+
+  it('drops the deleted pipeline plugin manifests but keeps remaining entries', () => {
+    const catalogKeys = PLUGIN_CATALOG.map((entry) => entry.key)
+    const grouped = PLUGIN_GROUPS.flatMap((group) => [...group.keys])
+    for (const key of REMOVED_PLUGIN_KEYS) {
+      expect(catalogKeys).not.toContain(key)
+      expect(grouped).not.toContain(key)
+      expect(getPluginCatalogEntry(key)).toBeUndefined()
+    }
+    expect(getPluginCatalogEntry('parser-router')).toBeDefined()
+    expect(getPluginCatalogEntry('passage.index')).toBeDefined()
+    expect(getPluginCatalogEntry('passage.publish')).toBeDefined()
+    expect(pluginEntryPath('ns_1', 'workflows')).toBe('/namespaces/ns_1/workflows')
   })
 
   it('has non-empty zh-CN and en-US names and descriptions for every plugin', () => {

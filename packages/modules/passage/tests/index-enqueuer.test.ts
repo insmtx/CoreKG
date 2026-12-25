@@ -39,7 +39,7 @@ describe.skipIf(!url)("passage index enqueuer", () => {
 
     const rows = await sql<{ queue: string; job_type: string; payload: unknown; count: string }>`
       select queue, job_type, payload, count(*) over () as count
-      from jobs where idempotency_key = 'index:42:v2'
+      from jobs where idempotency_key = 'index:42:v3'
     `.execute(db);
     expect(rows.rows).toHaveLength(1);
     expect(rows.rows[0]!.queue).toBe("index");
@@ -47,12 +47,10 @@ describe.skipIf(!url)("passage index enqueuer", () => {
     expect(rows.rows[0]!.payload).toEqual({ versionId: 42 });
   });
 
-  it("enqueues parsed text and Excel versions", async () => {
-    const enqueuer = createPassageIndexEnqueuer(db);
+  it("registers only the document.deleted invalidation consumer", async () => {
     const registry = new ConsumerRegistry();
     const invalidated: number[] = [];
     registerPassageConsumers(registry, {
-      enqueuer,
       service: {
         invalidateDocument: async ({ documentId }: { documentId: number }) => {
           invalidated.push(documentId);
@@ -60,20 +58,13 @@ describe.skipIf(!url)("passage index enqueuer", () => {
         },
       } as unknown as import("../src/application/passage-service.js").PassageService,
     });
-    const handler = registry.consumersFor("document.parsed")[0]!.handler;
-
-    await handler(event("text", 55));
-    await handler(event("excel", 56));
-
-    const ids = await sql<{ payload: { versionId: number } }>`
-      select payload from jobs where job_type = 'document.index' order by id
-    `.execute(db);
-    expect(ids.rows.map((row) => row.payload.versionId)).toEqual([42, 55, 56]);
+    expect(registry.consumersFor("document.parsed")).toEqual([]);
 
     const deleted = registry.consumersFor("document.deleted")[0]!.handler;
     await deleted({ ...event("text", 0), event_type: "document.deleted", payload: { document_id: "77" } });
     expect(invalidated).toEqual([77]);
   });
+
 });
 
 function event(kind: "text" | "excel", versionId: number) {

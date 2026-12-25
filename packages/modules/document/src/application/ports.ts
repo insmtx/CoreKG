@@ -39,7 +39,7 @@ export interface CreateDocumentResult {
   document: Document;
   version: DocumentVersion;
   created: boolean;
-  taskId?: string;
+  runId?: string;
 }
 
 export interface ListDocumentsFilter {
@@ -80,12 +80,14 @@ export interface DocumentRepository {
     contentHash: string,
   ): Promise<DocumentVersion | undefined>;
   findVersionByNo(documentId: number, versionNo: number): Promise<DocumentVersion | undefined>;
-  findVersionById(id: number): Promise<DocumentVersion | undefined>;
+  findVersionById(id: number, trx?: Trx): Promise<DocumentVersion | undefined>;
   setIndexStatus(
     versionId: number,
     status: DocumentVersion["indexStatus"],
     error: string,
   ): Promise<void>;
+  /** Fenced pipeline publish: indexed + published_run_id inside the publish transaction. */
+  markPublished(trx: Trx, input: { versionId: number; runId: number }): Promise<void>;
   setIndexStats(
     versionId: number,
     stats: { chunkCount: number; durationMs: number },
@@ -117,22 +119,11 @@ export interface DocumentRepository {
   deleteNode(trx: Trx, nodeId: number, now: Date): Promise<void>;
 }
 
-/** Implemented by the processing module; called after the business transaction commits. */
-export interface ParseEnqueuer {
-  enqueue(input: {
-    orgId: number;
-    namespaceId: number;
-    versionId: number;
-    mimeType: string;
-    fileName: string;
-  }): Promise<unknown>;
-  /** Resets parse state and enqueues a fresh parse job when supported. */
-  reparse?(input: { versionId: number }): Promise<unknown>;
-}
-
-/** Implemented by the pipeline module; starts a run instead of enqueuing parse directly. */
+/** Implemented by the pipeline module; starts the single ingestion run for a version. */
 export interface PipelineStarter {
   start(input: {
+    origin: "initial" | "reparse";
+    idempotencyKey?: string;
     orgId: number;
     namespaceId: number;
     documentId: number;
@@ -140,7 +131,8 @@ export interface PipelineStarter {
     mimeType: string;
     fileName: string;
     contentKind: "text" | "excel";
-  }): Promise<void>;
+    actorId?: number;
+  }): Promise<{ runPublicId: string; runId: number }>;
 }
 
 export interface ExcelVersionRef {
@@ -188,8 +180,7 @@ export interface DocumentServiceDeps {
   repository: DocumentRepository;
   storage: ObjectStoragePort;
   outbox: OutboxWriter;
-  parseQueue: ParseEnqueuer;
-  pipelineStarter?: PipelineStarter;
+  pipelineStarter: PipelineStarter;
   /** Present on deployments that accept Excel uploads; purge needs it to drop data tables. */
   excel?: ExcelTableRepository;
   /** Namespace plugin gate; excel uploads need `document.excel`, text needs `source.file`. */

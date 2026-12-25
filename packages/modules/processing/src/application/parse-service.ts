@@ -38,6 +38,7 @@ export interface ParsePipelineMeta {
   runId: string;
   stepId: string;
   stepNo: number;
+  attemptNo: number;
   chain?: readonly ParserName[];
 }
 
@@ -82,8 +83,7 @@ export class ParseService {
     versionId: number;
     mimeType: string;
     fileName: string;
-    pipeline?: ParsePipelineMeta;
-    force?: boolean;
+    pipeline: ParsePipelineMeta;
   }): Promise<{
     enqueued: boolean;
     parser?: ParserName;
@@ -93,6 +93,10 @@ export class ParseService {
     const namespaceId = input.namespaceId;
     if (namespaceId === undefined) {
       throw new AppError("invalid_argument", 400, "namespace_id_required");
+    }
+    const attemptNo = positiveIntOf(input.pipeline.attemptNo);
+    if (attemptNo === undefined) {
+      throw new AppError("invalid_argument", 400, "attempt_no_required");
     }
     const version = await this.deps.repository.findVersion(input.versionId);
     if (version === undefined) {
@@ -108,62 +112,30 @@ export class ParseService {
       return { enqueued: false, error };
     }
     const route = resolved.name;
-    if (input.pipeline?.chain !== undefined && !input.pipeline.chain.includes(route)) {
+    const pipeline = input.pipeline;
+    if (pipeline.chain !== undefined && !pipeline.chain.includes(route)) {
       const error = `unsupported parser for chain: ${route}`;
       await this.deps.repository.markUnsupported(input.versionId, error);
       return { enqueued: false, error };
     }
     const [queue, jobType] = queueFor(resolved.execution);
-    const pipeline = input.pipeline;
     const result = await this.deps.jobs.submit({
       queue,
       jobType,
       orgId: input.orgId,
       namespaceId,
-      idempotencyKey:
-        pipeline === undefined
-          ? input.force === true
-            ? `parse:${input.versionId}:reparse:${Date.now()}`
-            : `parse:${input.versionId}`
-          : `parse:${pipeline.runId}:${pipeline.stepNo}`,
+      idempotencyKey: `parse:${pipeline.runId}:${pipeline.stepNo}:${attemptNo}`,
       payload: {
         documentVersionId: input.versionId,
         parser: route,
-        ...(pipeline === undefined
-          ? {}
-          : {
-              runId: pipeline.runId,
-              stepId: pipeline.stepId,
-              stepNo: pipeline.stepNo,
-            }),
+        runId: pipeline.runId,
+        stepId: pipeline.stepId,
+        stepNo: pipeline.stepNo,
+        attemptNo,
       },
       maxAttempts: 3,
     });
     return { enqueued: result.created, parser: route, jobPublicId: result.job.publicId };
-  }
-
-  /** Resets an active version and enqueues a fresh parse job (new idempotency key). */
-  async reparse(input: {
-    versionId: number;
-  }): Promise<{
-    enqueued: boolean;
-    parser?: ParserName;
-    error?: string;
-    jobPublicId?: string;
-  }> {
-    const version = await this.deps.repository.findVersion(input.versionId);
-    if (version === undefined) {
-      throw NOT_FOUND("version_not_found");
-    }
-    await this.deps.repository.resetForReparse(version.versionId);
-    return this.enqueue({
-      orgId: version.orgId,
-      namespaceId: version.namespaceId,
-      versionId: version.versionId,
-      mimeType: version.mimeType,
-      fileName: version.fileName,
-      force: true,
-    });
   }
 
   async claim(input: { workerId: string; limit: number }): Promise<ParseTask[]> {
@@ -282,11 +254,25 @@ export class ParseService {
           parser: documentIr.metadata.parser,
           partial: documentIr.metadata.partial,
           block_count: documentIr.blocks.length,
-          ...(version.irUri === "" ? {} : { reparse: true }),
         },
       });
       await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
-        outputs: { ir_uri: irUri },
+        artifacts: [
+          {
+            key: "ir",
+            type: "corekg.document.ir",
+            schema_version: "1.0",
+            cardinality: "one",
+            value: {
+              ir_uri: irUri,
+              ir_version: documentIr.ir_version,
+              parser: documentIr.metadata.parser,
+              version_id: String(version.versionId),
+              document_version_id: String(version.versionId),
+              block_count: documentIr.blocks.length,
+            },
+          },
+        ],
       });
     });
     await this.deps.jobs.succeed(job.id, workerId);
@@ -351,7 +337,6 @@ export class ParseService {
           parser: documentIr.metadata.parser,
           partial: documentIr.metadata.partial,
           block_count: documentIr.blocks.length,
-          ...(version.irUri === "" ? {} : { reparse: true }),
           sheets: imported.map((sheet) => ({
             id: String(sheet.id),
             name: sheet.name,
@@ -359,11 +344,23 @@ export class ParseService {
         },
       });
       await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
-        outputs: {
-          kind: "excel",
-          ir_uri: irUri,
-          sheets: imported.map((sheet) => ({ id: String(sheet.id), name: sheet.name })),
-        },
+        artifacts: [
+          {
+            key: "ir",
+            type: "corekg.document.ir",
+            schema_version: "1.0",
+            cardinality: "one",
+            value: {
+              ir_uri: irUri,
+              ir_version: documentIr.ir_version,
+              parser: documentIr.metadata.parser,
+              version_id: String(version.versionId),
+              document_version_id: String(version.versionId),
+              kind: "excel",
+              sheets: imported.map((sheet) => ({ id: String(sheet.id), name: sheet.name })),
+            },
+          },
+        ],
       });
     });
     await this.deps.jobs.succeed(job.id, workerId);
@@ -439,6 +436,7 @@ export class ParseService {
         run_id: runId,
         step_id: stepId,
         step_no: stepNo as number,
+        attempt_no: positiveIntOf(payload.attemptNo) ?? 1,
         ...(eventType === "pipeline.step.completed"
           ? { plugin: "parser-router", plugin_version: PARSER_ROUTER_VERSION }
           : {}),
@@ -489,6 +487,10 @@ function queueFor(
     return [PARSE_DOCUMENT_QUEUE, PARSE_DOCUMENT_JOB_TYPE];
   }
   return [PARSE_QUEUE, PARSE_JOB_TYPE];
+}
+
+function positiveIntOf(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 function idOf(value: unknown): string | undefined {

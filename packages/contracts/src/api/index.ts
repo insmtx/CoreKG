@@ -12,6 +12,8 @@ export type {
   AuditLogResponse,
 } from "./audit.js";
 export type { ApiError } from "../errors.js";
+export { ARTIFACTS, artifactContractSchema } from "../artifacts.js";
+export type { ArtifactContract } from "../artifacts.js";
 export type { CursorPage, CursorQuery } from "../pagination.js";
 export {
   namespaceCreateSchema,
@@ -235,6 +237,7 @@ export {
   workflowContentKindSchema,
   workflowProfileCreateSchema,
   workflowProfileListResponseSchema,
+  workflowProfilePurposeSchema,
   workflowProfileResponseSchema,
   workflowProfileVersionSchema,
   workflowRunDetailResponseSchema,
@@ -244,6 +247,10 @@ export {
   workflowStageKindSchema,
   workflowStageResponseSchema,
   workflowStageSchema,
+  workflowStepArtifactSchema,
+  workflowStepArtifactsSchema,
+  workflowStepAttemptSchema,
+  workflowStepAttemptStatusSchema,
   workflowStepKindSchema,
   workflowStepResponseSchema,
   workflowStepStatusSchema,
@@ -251,6 +258,7 @@ export {
 export type {
   WorkflowProfileCreateRequest,
   WorkflowProfileListResponse,
+  WorkflowProfilePurpose,
   WorkflowProfileResponse,
   WorkflowProfileVersionRequest,
   WorkflowRunDetailResponse,
@@ -259,6 +267,10 @@ export type {
   WorkflowRunSummaryResponse,
   WorkflowStage,
   WorkflowStageResponse,
+  WorkflowStepArtifact,
+  WorkflowStepArtifacts,
+  WorkflowStepAttempt,
+  WorkflowStepAttemptStatus,
   WorkflowStepResponse,
   WorkflowStepStatus,
 } from "./workflows.js";

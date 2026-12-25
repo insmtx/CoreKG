@@ -1,15 +1,26 @@
 import { sql } from "kysely";
-import { createId, type Db } from "@corekg/framework";
+import { createId, type Db, type StepArtifact } from "@corekg/framework";
 import type {
   CreateRunInput,
   InsertProfileInput,
   ListRunsInput,
+  LockedVersionForStart,
   PipelineRepository,
   RunListRow,
   Trx,
 } from "../application/ports.js";
-import type { ContentKind, ProcessingProfile, StageSpec } from "../domain/profile.js";
-import type { PipelineRun, PipelineStep, RunStatus, StepStatus } from "../domain/run.js";
+import type { ContentKind, ProcessingProfile, ProfilePurpose, StageSpec } from "../domain/profile.js";
+import type {
+  PipelineRun,
+  PipelineStep,
+  RunStatus,
+  StepAttempt,
+  StepAttemptStatus,
+  StepStatus,
+} from "../domain/run.js";
+
+/** Execution lease granted to a worker when an attempt starts (design §6.4). */
+const ATTEMPT_LEASE_INTERVAL = "5 minutes";
 
 interface ProfileRow {
   id: string;
@@ -18,6 +29,7 @@ interface ProfileRow {
   namespace_id: string;
   name: string;
   version: number;
+  purpose: ProfilePurpose;
   content_kind: ContentKind;
   stages: StageSpec[];
   corpus_governance: unknown;
@@ -37,6 +49,10 @@ interface RunRow {
   status: RunStatus;
   current_step: number;
   error: string;
+  origin: PipelineRun["origin"];
+  idempotency_key: string;
+  fence_token: string | number;
+  plan_snapshot: unknown;
   started_at: Date;
   finished_at: Date | null;
 }
@@ -57,7 +73,41 @@ interface StepRow {
   input_ref: unknown;
   output_ref: unknown;
   error: string;
+  started_at: Date | null;
+  finished_at: Date | null;
+  attempt_count: number;
+  lease_expires_at: Date | null;
 }
+
+interface ArtifactRow {
+  key: string;
+  type: string;
+  schema_version: string;
+  cardinality: StepArtifact["cardinality"];
+  value: unknown;
+}
+
+interface AttemptRow {
+  id: string;
+  step_id: string;
+  attempt_no: number;
+  status: StepAttemptStatus;
+  error: string;
+  started_at: Date;
+  finished_at: Date | null;
+  lease_expires_at: Date | null;
+}
+
+const attemptOf = (row: AttemptRow): StepAttempt => ({
+  id: Number(row.id),
+  stepId: Number(row.step_id),
+  attemptNo: row.attempt_no,
+  status: row.status,
+  error: row.error,
+  startedAt: row.started_at,
+  finishedAt: row.finished_at,
+  leaseExpiresAt: row.lease_expires_at,
+});
 
 const profileOf = (row: ProfileRow): ProcessingProfile => ({
   id: Number(row.id),
@@ -66,6 +116,7 @@ const profileOf = (row: ProfileRow): ProcessingProfile => ({
   namespaceId: Number(row.namespace_id),
   name: row.name,
   version: row.version,
+  purpose: row.purpose,
   contentKind: row.content_kind,
   stages: row.stages,
   isDefault: row.is_default,
@@ -85,6 +136,10 @@ const runOf = (row: RunRow): PipelineRun => ({
   status: row.status,
   currentStep: row.current_step,
   error: row.error,
+  origin: row.origin,
+  idempotencyKey: row.idempotency_key,
+  fenceToken: Number(row.fence_token),
+  planSnapshot: row.plan_snapshot,
   startedAt: row.started_at,
   finishedAt: row.finished_at,
 });
@@ -120,6 +175,10 @@ const stepOf = (row: StepRow): PipelineStep => ({
   input: row.input_ref,
   output: row.output_ref,
   error: row.error,
+  startedAt: row.started_at,
+  finishedAt: row.finished_at,
+  attemptCount: row.attempt_count,
+  leaseExpiresAt: row.lease_expires_at,
 });
 
 function splitPlugin(value: string): { plugin: string; pluginVersion: string } {
@@ -136,11 +195,11 @@ export class PostgresPipelineRepository implements PipelineRepository {
   async insertProfile(trx: Trx, input: InsertProfileInput): Promise<ProcessingProfile> {
     const result = await sql<ProfileRow>`
       insert into processing_profiles (
-        public_id, org_id, namespace_id, name, version, content_kind, stages,
+        public_id, org_id, namespace_id, name, version, purpose, content_kind, stages,
         corpus_governance, is_default, created_by
       ) values (
         ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.name},
-        ${input.version}, ${input.contentKind}, ${JSON.stringify(input.stages)}::jsonb,
+        ${input.version}, ${input.purpose}, ${input.contentKind}, ${JSON.stringify(input.stages)}::jsonb,
         ${JSON.stringify(input.corpusGovernance ?? {})}::jsonb, ${input.isDefault},
         ${input.createdBy}
       )
@@ -210,17 +269,70 @@ export class PostgresPipelineRepository implements PipelineRepository {
     `.execute(trx);
   }
 
+  async lockVersionForStart(
+    trx: Trx,
+    versionId: number,
+  ): Promise<LockedVersionForStart | undefined> {
+    const result = await sql<{
+      org_id: string;
+      namespace_id: string;
+      document_id: string;
+      pipeline_generation: string;
+      content_kind: ContentKind;
+    }>`
+      select org_id, namespace_id, document_id, pipeline_generation, content_kind
+      from document_versions
+      where id = ${versionId}
+      for update
+    `.execute(trx);
+    const row = result.rows[0];
+    if (row === undefined) {
+      return undefined;
+    }
+    return {
+      orgId: Number(row.org_id),
+      namespaceId: Number(row.namespace_id),
+      documentId: Number(row.document_id),
+      generation: Number(row.pipeline_generation),
+      contentKind: row.content_kind,
+    };
+  }
+
+  async bumpGeneration(trx: Trx, versionId: number): Promise<number> {
+    const result = await sql<{ pipeline_generation: string }>`
+      update document_versions
+      set pipeline_generation = pipeline_generation + 1
+      where id = ${versionId}
+      returning pipeline_generation
+    `.execute(trx);
+    const row = result.rows[0];
+    if (row === undefined) {
+      throw new Error(`document version ${versionId} not found`);
+    }
+    return Number(row.pipeline_generation);
+  }
+
+  async cancelRunningRuns(trx: Trx, versionId: number, reason: string): Promise<number> {
+    const result = await sql`
+      update pipeline_runs set status = 'canceled', error = ${reason}, finished_at = now()
+      where document_version_id = ${versionId} and status = 'running'
+    `.execute(trx);
+    return Number(result.numAffectedRows ?? 0);
+  }
+
   async createRun(trx: Trx, input: CreateRunInput): Promise<PipelineRun> {
     const inserted = await sql<RunRow>`
       insert into pipeline_runs (
         public_id, org_id, namespace_id, document_id, document_version_id,
-        profile_id, profile_version
+        profile_id, profile_version, origin, idempotency_key, fence_token, plan_snapshot
       ) values (
         ${input.publicId}, ${input.orgId}, ${input.namespaceId},
         ${input.documentId},
-        ${input.documentVersionId}, ${input.profileId}, ${input.profileVersion}
+        ${input.documentVersionId}, ${input.profileId}, ${input.profileVersion},
+        ${input.origin}, ${input.idempotencyKey}, ${input.fenceToken},
+        ${JSON.stringify(input.planSnapshot ?? {})}::jsonb
       )
-      on conflict (document_version_id, profile_version) do nothing
+      on conflict (document_version_id, idempotency_key) do nothing
       returning *
     `.execute(trx);
     if (inserted.rows[0] !== undefined) {
@@ -229,7 +341,7 @@ export class PostgresPipelineRepository implements PipelineRepository {
     const existing = await sql<RunRow>`
       select * from pipeline_runs
       where document_version_id = ${input.documentVersionId}
-        and profile_version = ${input.profileVersion}
+        and idempotency_key = ${input.idempotencyKey}
     `.execute(trx);
     return runOf(existing.rows[0]!);
   }
@@ -325,13 +437,13 @@ export class PostgresPipelineRepository implements PipelineRepository {
     };
   }
 
-  async findRunByVersion(
+  async findRunByIdempotencyKey(
     versionId: number,
-    profileVersion: number,
+    key: string,
   ): Promise<PipelineRun | undefined> {
     const result = await sql<RunRow>`
       select * from pipeline_runs
-      where document_version_id = ${versionId} and profile_version = ${profileVersion}
+      where document_version_id = ${versionId} and idempotency_key = ${key}
     `.execute(this.db);
     return result.rows[0] === undefined ? undefined : runOf(result.rows[0]);
   }
@@ -350,6 +462,59 @@ export class PostgresPipelineRepository implements PipelineRepository {
       order by step_no asc
     `.execute(this.db);
     return result.rows.map(stepOf);
+  }
+
+  async insertArtifacts(
+    trx: Trx,
+    runId: number,
+    stepId: number | null,
+    artifacts: StepArtifact[],
+  ): Promise<void> {
+    if (artifacts.length === 0) {
+      return;
+    }
+    const runResult = await sql<{ org_id: string; namespace_id: string }>`
+      select org_id, namespace_id from pipeline_runs where id = ${runId}
+    `.execute(trx);
+    const run = runResult.rows[0];
+    if (run === undefined) {
+      throw new Error(`pipeline run ${runId} not found`);
+    }
+    for (const artifact of artifacts) {
+      await sql`
+        insert into pipeline_artifacts (
+          public_id, org_id, namespace_id, run_id, step_id,
+          "key", type, schema_version, cardinality, value
+        ) values (
+          ${createId()}, ${Number(run.org_id)}, ${Number(run.namespace_id)}, ${runId}, ${stepId},
+          ${artifact.key}, ${artifact.type}, ${artifact.schema_version}, ${artifact.cardinality},
+          ${JSON.stringify(artifact.value ?? null)}::jsonb
+        )
+      `.execute(trx);
+    }
+  }
+
+  async findArtifacts(runId: number, trx?: Trx): Promise<StepArtifact[]> {
+    const result = await sql<ArtifactRow>`
+      select "key", type, schema_version, cardinality, value
+      from pipeline_artifacts
+      where run_id = ${runId}
+      order by id asc
+    `.execute(trx ?? this.db);
+    return result.rows.map((row) => ({
+      key: row.key,
+      type: row.type,
+      schema_version: row.schema_version,
+      cardinality: row.cardinality,
+      value: row.value,
+    }));
+  }
+
+  async updateStepInput(trx: Trx, stepId: number, input: unknown): Promise<void> {
+    await sql`
+      update pipeline_steps set input_ref = ${JSON.stringify(input ?? {})}::jsonb
+      where id = ${stepId}
+    `.execute(trx);
   }
 
   async markStepRunning(trx: Trx, stepId: number): Promise<void> {
@@ -378,11 +543,13 @@ export class PostgresPipelineRepository implements PipelineRepository {
     return Number(result.numAffectedRows ?? 0) > 0;
   }
 
-  async markStepFailed(trx: Trx, stepId: number, error: string): Promise<boolean> {
+  async markStepFailed(trx: Trx, stepId: number, error: string, attemptNo?: number): Promise<boolean> {
+    const attemptGuard = attemptNo ?? null;
     const result = await sql`
       update pipeline_steps set
         status = 'failed', error = ${error}, finished_at = now()
       where id = ${stepId} and status in ('pending', 'running')
+        and (${attemptGuard}::int is null or attempt_count = ${attemptGuard})
     `.execute(trx);
     return Number(result.numAffectedRows ?? 0) > 0;
   }
@@ -406,6 +573,129 @@ export class PostgresPipelineRepository implements PipelineRepository {
       update pipeline_runs set
         status = ${status}, error = ${error}, finished_at = now()
       where id = ${runId} and status = 'running'
+    `.execute(trx);
+    return Number(result.numAffectedRows ?? 0) > 0;
+  }
+
+  async createAttempt(trx: Trx, input: { stepId: number; attemptNo: number }): Promise<void> {
+    // Conflict-safe: a duplicate create for the same attempt refreshes the running
+    // lease instead of duplicating or renumbering it. Redelivered requested events
+    // go to the dispatcher, which does not call createAttempt.
+    await sql`
+      insert into pipeline_step_attempts (step_id, attempt_no, status, started_at, lease_expires_at)
+      values (${input.stepId}, ${input.attemptNo}, 'running', now(), now() + ${ATTEMPT_LEASE_INTERVAL}::interval)
+      on conflict (step_id, attempt_no) do update
+        set lease_expires_at = excluded.lease_expires_at
+        where pipeline_step_attempts.status = 'running'
+    `.execute(trx);
+    await sql`
+      update pipeline_steps
+      set lease_expires_at = now() + ${ATTEMPT_LEASE_INTERVAL}::interval
+      where id = ${input.stepId}
+    `.execute(trx);
+  }
+
+  async completeAttempt(
+    trx: Trx,
+    input: { stepId: number; attemptNo: number; status: "succeeded" | "failed"; error?: string },
+  ): Promise<void> {
+    const result = await sql`
+      update pipeline_step_attempts set
+        status = ${input.status}, error = ${input.error ?? ""}, finished_at = now()
+      where step_id = ${input.stepId} and attempt_no = ${input.attemptNo} and status = 'running'
+    `.execute(trx);
+    if (Number(result.numAffectedRows ?? 0) > 0) {
+      await sql`
+        update pipeline_steps set lease_expires_at = null where id = ${input.stepId}
+      `.execute(trx);
+    }
+  }
+
+  async findAttempts(stepId: number): Promise<StepAttempt[]> {
+    const result = await sql<AttemptRow>`
+      select * from pipeline_step_attempts
+      where step_id = ${stepId}
+      order by attempt_no asc
+    `.execute(this.db);
+    return result.rows.map(attemptOf);
+  }
+
+  async incrementAttemptCount(trx: Trx, stepId: number): Promise<number> {
+    const result = await sql<{ attempt_count: number }>`
+      update pipeline_steps set attempt_count = attempt_count + 1
+      where id = ${stepId}
+      returning attempt_count
+    `.execute(trx);
+    const row = result.rows[0];
+    if (row === undefined) {
+      throw new Error(`pipeline step ${stepId} not found`);
+    }
+    return Number(row.attempt_count);
+  }
+
+  async resetStepForRetry(trx: Trx, stepId: number): Promise<boolean> {
+    const result = await sql`
+      update pipeline_steps set
+        status = 'pending', error = '', finished_at = null, lease_expires_at = null
+      where id = ${stepId} and status = 'failed'
+    `.execute(trx);
+    return Number(result.numAffectedRows ?? 0) > 0;
+  }
+
+  async findExpiredAttempts(
+    now: Date,
+    limit: number,
+  ): Promise<Array<{ stepId: number; runId: number; attemptNo: number }>> {
+    const result = await sql<{ step_id: string; run_id: string; attempt_no: number }>`
+      select a.step_id, s.run_id, a.attempt_no
+      from pipeline_step_attempts a
+      join pipeline_steps s on s.id = a.step_id
+      join pipeline_runs r on r.id = s.run_id
+      where a.status = 'running' and a.lease_expires_at < ${now}
+        and s.status = 'running' and r.status = 'running'
+      order by a.id asc
+      limit ${limit}
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      stepId: Number(row.step_id),
+      runId: Number(row.run_id),
+      attemptNo: row.attempt_no,
+    }));
+  }
+
+  async expireAttempt(
+    trx: Trx,
+    stepId: number,
+    attemptNo: number,
+    error?: string,
+  ): Promise<boolean> {
+    const result = await sql`
+      update pipeline_step_attempts set
+        status = 'timed_out', error = ${error ?? "lease_expired"}, finished_at = now()
+      where step_id = ${stepId} and attempt_no = ${attemptNo} and status = 'running'
+    `.execute(trx);
+    const expired = Number(result.numAffectedRows ?? 0) > 0;
+    if (expired) {
+      // Mirror completeAttempt: a closed attempt must not leave a stale step lease.
+      await sql`
+        update pipeline_steps set lease_expires_at = null where id = ${stepId}
+      `.execute(trx);
+    }
+    return expired;
+  }
+
+  async findRunByIdForUpdate(trx: Trx, runId: number): Promise<PipelineRun | undefined> {
+    const result = await sql<RunRow>`
+      select * from pipeline_runs where id = ${runId} for update
+    `.execute(trx);
+    return result.rows[0] === undefined ? undefined : runOf(result.rows[0]);
+  }
+
+  async resumeRunForRetry(trx: Trx, runId: number, stepNo: number): Promise<boolean> {
+    const result = await sql`
+      update pipeline_runs set
+        status = 'running', error = '', finished_at = null, current_step = ${stepNo}
+      where id = ${runId} and status = 'failed'
     `.execute(trx);
     return Number(result.numAffectedRows ?? 0) > 0;
   }

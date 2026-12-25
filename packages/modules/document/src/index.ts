@@ -56,7 +56,6 @@ export type {
   DocumentServiceDeps,
   DocumentTreeNode,
   ListDocumentsFilter,
-  ParseEnqueuer,
   PipelineStarter,
   QaPairListFilter,
   QaPairRepository,

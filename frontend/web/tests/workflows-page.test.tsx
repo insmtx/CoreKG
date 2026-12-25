@@ -61,22 +61,26 @@ const indexSchema = {
 
 function plugin(overrides: Partial<NamespacePluginResponse>): NamespacePluginResponse {
   return {
-    key: 'processing.workflow',
-    name: 'processing.workflow',
+    key: 'parser-router',
+    name: 'parser-router',
     version: '1.0.0',
-    kinds: ['capability'],
+    kinds: ['parser'],
     enabled: true,
     default_enabled: true,
     config: {},
     config_schema: { type: 'object', properties: {}, additionalProperties: false },
     resource_types: [],
+    stage: true,
+    inputs: [],
+    outputs: [],
     ...overrides,
   }
 }
 
-function plugins(workflowEnabled = true): NamespacePluginResponse[] {
+// No processing.workflow plugin: the page must work without it. Stage candidates
+// come from stage === true plugins regardless of enabled; non-stage plugins excluded.
+function plugins(): NamespacePluginResponse[] {
   return [
-    plugin({ enabled: workflowEnabled, ui: { entry: 'workflows' } }),
     plugin({
       key: 'parser-router',
       name: 'parser-router',
@@ -93,7 +97,18 @@ function plugins(workflowEnabled = true): NamespacePluginResponse[] {
       key: 'passage.publish',
       name: 'passage.publish',
       kinds: ['publisher'],
-      config_schema: { type: 'object', properties: {}, additionalProperties: false },
+    }),
+    plugin({
+      key: 'excel.publish',
+      name: 'excel.publish',
+      kinds: ['publisher'],
+      enabled: false,
+    }),
+    plugin({
+      key: 'document.tags',
+      name: 'document.tags',
+      kinds: ['capability'],
+      stage: false,
     }),
   ]
 }
@@ -104,6 +119,7 @@ function profile(overrides: Partial<WorkflowProfileResponse> = {}): WorkflowProf
     name: '默认文本流程',
     version: 1,
     content_kind: 'text',
+    purpose: 'document_ingestion',
     stages: [
       { kind: 'parser', plugin: 'parser-router@1.0.0', config: { chain: ['mineru'] } },
       { kind: 'publisher', plugin: 'passage.publish@1.0.0', config: {} },
@@ -116,10 +132,10 @@ function profile(overrides: Partial<WorkflowProfileResponse> = {}): WorkflowProf
   }
 }
 
-const pluginRoute = (enabled = true): RouteStub => ({
+const pluginRoute = (): RouteStub => ({
   method: 'GET',
   match: (url) => url === '/v3/namespaces/ns1/plugins',
-  body: { items: plugins(enabled) },
+  body: { items: plugins() },
 })
 
 function profilesRoute(items: WorkflowProfileResponse[]): RouteStub {
@@ -275,6 +291,14 @@ async function addStage(pluginName: string) {
   await click(option!)
 }
 
+function stagePluginValues(): string[] {
+  return Array.from(drawer().querySelectorAll('.workflow-stage')).map((stage) => {
+    const text = stage.querySelector('.ant-select-selection-item')?.textContent ?? ''
+    const match = /[A-Za-z0-9._-]+@[0-9][0-9A-Za-z._-]*/.exec(text)
+    return match?.[0] ?? text
+  })
+}
+
 beforeAll(async () => {
   await initTestI18n()
 })
@@ -299,7 +323,7 @@ afterEach(async () => {
 })
 
 describe('WorkflowsPage', () => {
-  it('groups profiles by name and lists versions, current badge and stage summary', async () => {
+  it('groups profiles by name and lists versions, current badge, purpose and stage summary', async () => {
     const second = profile({ id: 'p2', version: 2, is_default: false })
     const excel = profile({
       id: 'p3',
@@ -327,6 +351,7 @@ describe('WorkflowsPage', () => {
     )
     expect(versions).toEqual(['v2', 'v1'])
     expect(textCard!.textContent).toContain('当前启用')
+    expect(textCard!.textContent).toContain('文档入库')
     expect(textCard!.textContent).toContain('解析路由')
     expect(textCard!.textContent).toContain('parser-router@1.0.0')
     expect(textCard!.textContent).toContain('发布语段')
@@ -365,6 +390,7 @@ describe('WorkflowsPage', () => {
     await click(buttonByText(drawer(), '保存')!)
     const put = calls.find((call) => call.init.method === 'PUT')
     expect(put?.url).toBe('/v3/processing-profiles/p1')
+    // purpose unchanged -> omitted so the server preserves the existing value
     expect(JSON.parse(String(put?.init.body))).toEqual({
       namespace_id: 'ns1',
       stages: [
@@ -387,7 +413,73 @@ describe('WorkflowsPage', () => {
     ).toBeGreaterThanOrEqual(2)
   })
 
-  it('validates new flow stages and renders SchemaForm config in the stage', async () => {
+  it('sends purpose on edit-as-new-version when it changed', async () => {
+    const calls = stubFetch([
+      pluginRoute(),
+      profilesRoute([profile()]),
+      {
+        method: 'PUT',
+        match: (url) => url === '/v3/processing-profiles/p1',
+        body: profile({ id: 'p3', version: 2, purpose: 'custom', is_default: false }),
+      },
+    ])
+    const container = await render()
+    await click(buttonByText(container, '编辑为新版本')!)
+    const purposeSelect = drawer().querySelector<HTMLElement>(
+      '.workflow-purpose .ant-select-selector',
+    )!
+    await chooseOption(purposeSelect, '自定义')
+    await click(buttonByText(drawer(), '保存')!)
+    const put = calls.find((call) => call.init.method === 'PUT')
+    expect(JSON.parse(String(put?.init.body))).toEqual({
+      namespace_id: 'ns1',
+      purpose: 'custom',
+      stages: [
+        { kind: 'parser', plugin: 'parser-router@1.0.0', config: { chain: ['mineru'] } },
+        { kind: 'publisher', plugin: 'passage.publish@1.0.0', config: {} },
+      ],
+    })
+  })
+
+  it('does not client-reject duplicate stages and shows the backend validation error', async () => {
+    const calls = stubFetch([
+      pluginRoute(),
+      profilesRoute([]),
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/processing-profiles',
+        status: 400,
+        body: {
+          code: 'invalid_argument',
+          message:
+            'profile_invalid: duplicate output artifact published_version from passage.publish@1.0.0',
+        },
+      },
+    ])
+    const container = await render()
+    await click(buttonByText(container, '新建流程')!)
+    await setInput(drawer().querySelector<HTMLInputElement>('input[aria-label="流程名称"]')!, '新流程')
+    await addStage('发布语段')
+    await addStage('发布语段')
+    expect(drawer().querySelectorAll('.workflow-stage')).toHaveLength(2)
+    expect(drawer().textContent).not.toContain('发布阶段必须且只能有一个')
+
+    await click(buttonByText(drawer(), '保存')!)
+    const post = calls.find((call) => call.init.method === 'POST')
+    expect(post).toBeDefined()
+    expect(JSON.parse(String(post?.init.body)).stages).toEqual([
+      { kind: 'publisher', plugin: 'passage.publish@1.0.0', config: {} },
+      { kind: 'publisher', plugin: 'passage.publish@1.0.0', config: {} },
+    ])
+    expect(drawer().textContent).toContain(
+      'profile_invalid: duplicate output artifact published_version from passage.publish@1.0.0',
+    )
+    expect(
+      drawer().querySelector<HTMLInputElement>('input[aria-label="流程名称"]')!.value,
+    ).toBe('新流程')
+  }, 15000)
+
+  it('validates name and empty stages client-side and keeps schema config validation', async () => {
     const calls = stubFetch([
       pluginRoute(),
       profilesRoute([]),
@@ -399,40 +491,56 @@ describe('WorkflowsPage', () => {
     ])
     const container = await render()
     await click(buttonByText(container, '新建流程')!)
-    expect(drawer().textContent).toContain('新建流程')
 
     await click(buttonByText(drawer(), '保存')!)
     expect(drawer().textContent).toContain('请输入流程名称')
-    expect(drawer().textContent).toContain('解析阶段必须且只能有一个，并位于第一')
-    expect(drawer().textContent).toContain('发布阶段必须且只能有一个，并位于最后')
+    expect(drawer().textContent).toContain('至少添加一个阶段')
     expect(calls.filter((call) => call.init.method === 'POST')).toHaveLength(0)
 
     await setInput(drawer().querySelector<HTMLInputElement>('input[aria-label="流程名称"]')!, '新流程')
-    // Adding publisher first then parser violates parser-first and publisher-last rules.
-    await addStage('发布语段')
     await addStage('解析路由')
     await click(buttonByText(drawer(), '保存')!)
-    expect(drawer().textContent).toContain('解析阶段必须且只能有一个，并位于第一')
+    expect(drawer().textContent).toContain('必填项')
     expect(calls.filter((call) => call.init.method === 'POST')).toHaveLength(0)
+  }, 15000)
 
-    await click(buttonByText(drawer(), '取消')!)
+  it('adds, moves and removes stages freely and offers stage plugins regardless of enabled', async () => {
+    stubFetch([pluginRoute(), profilesRoute([])])
+    const container = await render()
     await click(buttonByText(container, '新建流程')!)
     await setInput(drawer().querySelector<HTMLInputElement>('input[aria-label="流程名称"]')!, '新流程')
     await addStage('解析路由')
-    await addStage('切块与索引')
-    await addStage('切块与索引')
     await addStage('发布语段')
-    expect(drawer().querySelectorAll('.workflow-stage')).toHaveLength(4)
-    expect(drawer().querySelector('.workflow-stage input[aria-label="chain"], .workflow-stage .ant-select-multiple')).not.toBeNull()
-    await click(buttonByText(drawer(), '保存')!)
-    expect(drawer().textContent).toContain('索引阶段最多一个')
-    expect(drawer().textContent).toContain('必填项')
+    await addStage('切块与索引')
+    expect(stagePluginValues()).toEqual([
+      'parser-router@1.0.0',
+      'passage.publish@1.0.0',
+      'passage.index@1.0.0',
+    ])
 
-    const contentSelect = drawer().querySelector<HTMLElement>('.workflow-content-kind .ant-select-selector')!
-    await chooseOption(contentSelect, 'Excel')
-    await click(buttonByText(drawer(), '保存')!)
-    expect(drawer().textContent).toContain('Excel 内容类型仅支持解析与发布阶段')
-    expect(calls.filter((call) => call.init.method === 'POST')).toHaveLength(0)
+    const stages = drawer().querySelectorAll('.workflow-stage')
+    await click(stages[2]!.querySelector<HTMLButtonElement>('button[aria-label="上移"]')!)
+    expect(stagePluginValues()).toEqual([
+      'parser-router@1.0.0',
+      'passage.index@1.0.0',
+      'passage.publish@1.0.0',
+    ])
+
+    const afterMove = drawer().querySelectorAll('.workflow-stage')
+    await click(afterMove[2]!.querySelector<HTMLButtonElement>('button[aria-label="删除阶段"]')!)
+    expect(stagePluginValues()).toEqual(['parser-router@1.0.0', 'passage.index@1.0.0'])
+
+    // disabled stage plugin is still offered; non-stage plugin is not
+    await addStage('excel.publish')
+    expect(stagePluginValues()).toEqual([
+      'parser-router@1.0.0',
+      'passage.index@1.0.0',
+      'excel.publish@1.0.0',
+    ])
+    const add = buttonByText(drawer(), '添加阶段')!
+    await click(add)
+    const menu = drawer().querySelector<HTMLElement>('.workflow-add-stage-menu')!
+    expect(menu.textContent).not.toContain('document.tags')
   }, 15000)
 
   it('creates a valid flow with configured stage after SchemaForm validation passes', async () => {
@@ -465,6 +573,7 @@ describe('WorkflowsPage', () => {
       namespace_id: 'ns1',
       name: '新流程',
       content_kind: 'text',
+      purpose: 'document_ingestion',
       stages: [
         { kind: 'parser', plugin: 'parser-router@1.0.0', config: { chain: ['mineru'] } },
         { kind: 'publisher', plugin: 'passage.publish@1.0.0', config: {} },
@@ -473,41 +582,35 @@ describe('WorkflowsPage', () => {
     expect(document.body.querySelector('.ant-drawer-content')).toBeNull()
   }, 15000)
 
-  it('keeps editor input, shows 409 error and reloads plugins', async () => {
+  it('creates a profile with the selected purpose', async () => {
     const calls = stubFetch([
       pluginRoute(),
       profilesRoute([]),
       {
         method: 'POST',
         match: (url) => url === '/v3/processing-profiles',
-        status: 409,
-        body: { code: 'plugin_disabled', message: 'plugin_disabled:parser-router' },
+        body: profile({ id: 'p9', version: 1, purpose: 'document_parsing' }),
       },
     ])
     const container = await render()
     await click(buttonByText(container, '新建流程')!)
-    await setInput(drawer().querySelector<HTMLInputElement>('input[aria-label="流程名称"]')!, '新流程')
+    await setInput(drawer().querySelector<HTMLInputElement>('input[aria-label="流程名称"]')!, '解析流程')
+    const purposeSelect = drawer().querySelector<HTMLElement>(
+      '.workflow-purpose .ant-select-selector',
+    )!
+    await chooseOption(purposeSelect, '仅解析')
+    expect(drawer().textContent).toContain('只解析文档')
     await addStage('解析路由')
-    await addStage('发布语段')
     const chainSelect = drawer().querySelector<HTMLElement>(
       '.workflow-stage .ant-select-multiple .ant-select-selector',
     )!
     await chooseOption(chainSelect, 'mineru')
     await click(buttonByText(drawer(), '保存')!)
-
-    expect(drawer().textContent).toContain('plugin_disabled:parser-router')
-    expect(
-      drawer().querySelector<HTMLInputElement>('input[aria-label="流程名称"]')!.value,
-    ).toBe('新流程')
-    expect(
-      calls.filter(
-        (call) =>
-          call.init.method === 'GET' && call.url === '/v3/namespaces/ns1/plugins',
-      ).length,
-    ).toBeGreaterThanOrEqual(2)
+    const post = calls.find((call) => call.init.method === 'POST')
+    expect(JSON.parse(String(post?.init.body)).purpose).toBe('document_parsing')
   }, 15000)
 
-  it('shows run history, filters by status and opens run detail steps', async () => {
+  it('shows run history, filters by status and opens run detail with duration, attempts and artifacts', async () => {
     const runs = {
       items: [
         {
@@ -564,8 +667,40 @@ describe('WorkflowsPage', () => {
               config_hash: 'h1',
               status: 'succeeded',
               input: {},
-              output: { pages: 3 },
+              output: {},
               error: '',
+              duration_ms: 1250,
+              attempt_count: 1,
+              attempts: [
+                {
+                  attempt_no: 1,
+                  status: 'succeeded',
+                  error: '',
+                  started_at: '2026-01-01T00:00:00.000Z',
+                  finished_at: '2026-01-01T00:00:01.250Z',
+                  lease_expires_at: '2026-01-01T00:01:00.000Z',
+                },
+              ],
+              artifacts: {
+                input: [
+                  {
+                    key: 'document_version',
+                    type: 'corekg.document.version',
+                    schema_version: '1.0',
+                    cardinality: 'one',
+                    value: { document_version_id: 'dv1' },
+                  },
+                ],
+                output: [
+                  {
+                    key: 'ir',
+                    type: 'corekg.document.ir',
+                    schema_version: '1.0',
+                    cardinality: 'one',
+                    value: { ir_uri: 's3://ir/1', parser: 'mineru' },
+                  },
+                ],
+              },
             },
             {
               id: 's2',
@@ -579,6 +714,27 @@ describe('WorkflowsPage', () => {
               input: {},
               output: {},
               error: 'boom',
+              duration_ms: 300,
+              attempt_count: 2,
+              attempts: [
+                {
+                  attempt_no: 1,
+                  status: 'timed_out',
+                  error: 'lease expired',
+                  started_at: '2026-01-01T00:00:02.000Z',
+                  finished_at: '2026-01-01T00:00:05.000Z',
+                  lease_expires_at: '2026-01-01T00:00:04.000Z',
+                },
+                {
+                  attempt_no: 2,
+                  status: 'failed',
+                  error: 'boom',
+                  started_at: '2026-01-01T00:00:06.000Z',
+                  finished_at: null,
+                  lease_expires_at: null,
+                },
+              ],
+              artifacts: { input: [], output: [] },
             },
           ],
         },
@@ -617,24 +773,71 @@ describe('WorkflowsPage', () => {
     expect(drawer().textContent).toContain('"mineru"')
     expect(drawer().textContent).toContain('第 2 步')
     expect(drawer().textContent).toContain('boom')
-    expect(drawer().textContent).toContain('"pages"')
+    // duration, config hash, attempts and artifacts
+    expect(drawer().textContent).toContain('1.25 秒')
+    expect(drawer().textContent).toContain('300 毫秒')
+    expect(drawer().textContent).toContain('h1')
+    expect(drawer().textContent).toContain('第 1 次')
+    expect(drawer().textContent).toContain('第 2 次')
+    expect(drawer().textContent).toContain('超时')
+    expect(drawer().textContent).toContain('lease expired')
+    expect(drawer().textContent).toContain('输入产物')
+    expect(drawer().textContent).toContain('输出产物')
+    expect(drawer().textContent).toContain('document_version')
+    expect(drawer().textContent).toContain('corekg.document.ir')
+    expect(drawer().textContent).toContain('"ir_uri"')
   }, 15000)
 
-  it('keeps data read-only and hides writes when processing.workflow is disabled', async () => {
-    stubFetch([pluginRoute(false), profilesRoute([profile()])])
+  it('renders and keeps admin writes without the processing.workflow plugin', async () => {
+    stubFetch([
+      pluginRoute(),
+      profilesRoute([profile(), profile({ id: 'p2', version: 2, is_default: false })]),
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/processing-profiles/p2/activate',
+        body: profile({ id: 'p2', version: 2, is_default: true }),
+      },
+    ])
     const container = await render()
 
-    expect(container.textContent).toContain('当前为只读视图')
     expect(container.textContent).toContain('默认文本流程')
-    expect(buttonByText(container, '新建流程')).toBeUndefined()
-    expect(buttonByText(container, '编辑为新版本')).toBeUndefined()
-    expect(buttonByText(container, '激活')).toBeUndefined()
-    expect(container.textContent).not.toContain('仅命名空间管理员')
+    expect(container.textContent).not.toContain('当前为只读视图')
+    expect(buttonByText(container, '新建流程')).toBeDefined()
+    expect(buttonByText(container, '编辑为新版本')).toBeDefined()
+    expect(buttonByText(container, '激活')).toBeDefined()
   })
+
+  it('renders when the plugin list fails and offers retry inside the stage menu', async () => {
+    const calls = stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/namespaces/ns1/plugins',
+        status: 500,
+        body: { code: 'internal', message: 'plugins down' },
+      },
+      profilesRoute([profile()]),
+    ])
+    const container = await render()
+
+    // page is not blocked by the plugin list failure
+    expect(container.textContent).toContain('默认文本流程')
+    await click(buttonByText(container, '新建流程')!)
+    await click(buttonByText(drawer(), '添加阶段')!)
+    const menu = drawer().querySelector<HTMLElement>('.workflow-add-stage-menu')!
+    expect(menu.textContent).toContain('plugins down')
+    const retry = buttonByText(menu, '重试')
+    expect(retry).toBeDefined()
+    await click(retry!)
+    expect(
+      calls.filter(
+        (call) => call.init.method === 'GET' && call.url === '/v3/namespaces/ns1/plugins',
+      ).length,
+    ).toBeGreaterThanOrEqual(2)
+  }, 15000)
 
   it('hides writes for non-admin members while keeping data visible', async () => {
     setup(false)
-    stubFetch([pluginRoute(true), profilesRoute([profile(), profile({ id: 'p2', version: 2, is_default: false })])])
+    stubFetch([pluginRoute(), profilesRoute([profile(), profile({ id: 'p2', version: 2, is_default: false })])])
     const container = await render()
 
     expect(container.textContent).not.toContain('当前为只读视图')

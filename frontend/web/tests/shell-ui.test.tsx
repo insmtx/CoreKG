@@ -23,6 +23,9 @@ function plugin(key: string, enabled: boolean): NamespacePluginResponse {
     config: {},
     config_schema: { type: "object", properties: {}, additionalProperties: false },
     resource_types: [],
+    stage: false,
+    inputs: [],
+    outputs: [],
   }
 }
 
@@ -233,7 +236,6 @@ describe('V3Shell', () => {
         plugin('document.tags', true),
         plugin('semantic.graph', false),
         plugin('source.database', true),
-        plugin('processing.workflow', true),
       ],
     })
     await renderShell('/namespaces/ns1/overview')
@@ -244,6 +246,7 @@ describe('V3Shell', () => {
     expect(hrefs).toContain('/namespaces/ns1/search')
     expect(hrefs).toContain('/namespaces/ns1/tags')
     expect(hrefs).toContain('/namespaces/ns1/database')
+    // workflows is always present, even without a processing.workflow plugin
     expect(hrefs).toContain('/namespaces/ns1/workflows')
     expect(hrefs).toContain('/namespaces/ns1/capabilities')
     expect(hrefs).toContain('/namespaces/ns1/settings')
@@ -283,6 +286,7 @@ describe('V3Shell', () => {
     await renderShell('/namespaces/ns1/overview')
     const hrefs = sidebarHrefs()
     expect(hrefs).toContain('/namespaces/ns1/overview')
+    expect(hrefs).toContain('/namespaces/ns1/workflows')
     expect(hrefs).not.toContain('/namespaces/ns1/tags')
     expect(pluginRequests).toBe(1)
     const retry = Array.from(document.body.querySelectorAll('button')).find((button) =>

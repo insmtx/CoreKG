@@ -4,22 +4,24 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { documentIrSchema, type DocumentIr } from "@corekg/contracts";
+import { documentIrSchema, parseEvent, type DocumentIr } from "@corekg/contracts";
 import {
   PostgresOutboxWriter,
   createDb,
   destroyDb,
   runMigrations,
+  withTransaction,
   type Db,
 } from "@corekg/framework";
 import { LocalObjectStorage } from "@corekg/integrations";
-import { EvidenceService, PostgresEvidenceRepository } from "@corekg/evidence";
+import { createPassageEvidenceWriter } from "@corekg/evidence";
 import type { ModelGatewayService } from "@corekg/model-gateway";
 import { DocumentService } from "@corekg/document";
 import { PostgresDocumentRepository } from "@corekg/document";
 import { PassageService } from "../src/application/passage-service.js";
-import type { EvidenceWriter, PassageEvidence } from "../src/application/ports.js";
 import { PostgresPassageRepository } from "../src/infrastructure/postgres-passage.repository.js";
+import { createPassageList } from "../src/infrastructure/postgres-passage-list.js";
+import { PostgresPassageSearch } from "../src/infrastructure/postgres-passage-search.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `passage_service_${randomBytes(4).toString("hex")}`;
@@ -36,7 +38,6 @@ describe.skipIf(!url)("passage service", () => {
   let storage: LocalObjectStorage;
   let storageDir: string;
   let profileState: { id: number; dimensions: number; scene: "embedding" } | undefined;
-  let evidence: EvidenceService;
 
   const gateway = {
     primaryProfile: async () => profileState,
@@ -48,33 +49,13 @@ describe.skipIf(!url)("passage service", () => {
     }),
   } as unknown as ModelGatewayService;
 
-  const evidenceWriter: EvidenceWriter = {
-    writePassages: (items: PassageEvidence[]) =>
-      evidence
-        .createBatch(
-          items.map((item) => ({
-            orgId: item.orgId,
-            namespaceId: item.namespaceId,
-            documentId: item.documentId,
-            documentVersionId: item.documentVersionId,
-            passageId: item.passageId,
-            blockId: item.blockId,
-            page: item.page,
-            bbox: item.bbox,
-            evidenceType: "document_passage" as const,
-            content: item.content,
-          })),
-        )
-        .then(() => undefined),
-  };
-
   const documents = (): DocumentService =>
     new DocumentService({
       db,
       repository: new PostgresDocumentRepository(db),
       storage,
       outbox: new PostgresOutboxWriter(),
-      parseQueue: { enqueue: async () => {} },
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
     });
 
   const passages = (): PassageService =>
@@ -85,7 +66,7 @@ describe.skipIf(!url)("passage service", () => {
       outbox: new PostgresOutboxWriter(),
       documents: documents(),
       gateway,
-      evidence: evidenceWriter,
+      evidence: createPassageEvidenceWriter(db),
     });
 
   beforeAll(async () => {
@@ -98,7 +79,6 @@ describe.skipIf(!url)("passage service", () => {
     await runMigrations(db, join(repoRoot, "database/migrations"));
     storageDir = await mkdtemp(join(tmpdir(), "passage-service-"));
     storage = new LocalObjectStorage(storageDir);
-    evidence = new EvidenceService(new PostgresEvidenceRepository(db));
 
     const org = await sql<{ id: string }>`
       insert into organizations (public_id, name) values (${pid()}, 'Acme') returning id
@@ -219,6 +199,100 @@ describe.skipIf(!url)("passage service", () => {
     return row.rows[0]!;
   }
 
+  async function createRunProfile(): Promise<number> {
+    const row = await sql<{ id: string }>`
+      insert into processing_profiles (
+        public_id, org_id, namespace_id, name, version, content_kind, stages
+      ) values (
+        ${pid()}, ${orgId}, ${namespaceId}, ${pid()}, 1, 'text', '[]'::jsonb
+      ) returning id
+    `.execute(db);
+    return Number(row.rows[0]!.id);
+  }
+
+  /** Mirrors pipeline start: bump generation, cancel running runs, insert the new run. */
+  async function startRun(
+    documentId: number,
+    versionId: number,
+    profileId: number,
+    idempotencyKey: string,
+  ): Promise<number> {
+    return withTransaction(db, async (trx) => {
+      const bumped = await sql<{ pipeline_generation: string }>`
+        update document_versions set pipeline_generation = pipeline_generation + 1
+        where id = ${versionId}
+        returning pipeline_generation
+      `.execute(trx);
+      const fenceToken = Number(bumped.rows[0]!.pipeline_generation);
+      await sql`
+        update pipeline_runs set status = 'canceled', error = 'superseded_by:new', finished_at = now()
+        where document_version_id = ${versionId} and status = 'running'
+      `.execute(trx);
+      const inserted = await sql<{ id: string }>`
+        insert into pipeline_runs (
+          public_id, org_id, namespace_id, document_id, document_version_id,
+          profile_id, profile_version, origin, idempotency_key, fence_token
+        ) values (
+          ${pid()}, ${orgId}, ${namespaceId}, ${documentId}, ${versionId},
+          ${profileId}, 1, 'reparse', ${idempotencyKey}, ${fenceToken}
+        ) returning id
+      `.execute(trx);
+      return Number(inserted.rows[0]!.id);
+    });
+  }
+
+  async function versionState(versionId: number, documentId: number) {
+    const row = await sql<{
+      index_status: string;
+      published_run_id: string | null;
+      current_version_id: string | null;
+      pipeline_generation: string;
+    }>`
+      select v.index_status, v.published_run_id, v.pipeline_generation, d.current_version_id
+      from document_versions v join documents d on d.id = ${documentId}
+      where v.id = ${versionId}
+    `.execute(db);
+    return row.rows[0]!;
+  }
+
+  async function publishedEvents(documentId: number) {
+    const rows = await sql<{
+      event_id: string;
+      event_type: string;
+      event_version: number;
+      aggregate_type: string;
+      aggregate_id: string;
+      aggregate_version: string;
+      org_id: string;
+      namespace_id: string;
+      occurred_at: Date;
+      trace_id: string;
+      payload: Record<string, unknown>;
+    }>`
+      select event_id, event_type, event_version, aggregate_type, aggregate_id,
+             aggregate_version, org_id, namespace_id, occurred_at, trace_id, payload
+      from outbox_events
+      where aggregate_id = ${String(documentId)}
+        and event_type in ('document.published', 'passage.created', 'passage.invalidated')
+      order by id
+    `.execute(db);
+    return rows.rows.map((row) =>
+      parseEvent({
+        event_id: row.event_id,
+        event_type: row.event_type,
+        event_version: row.event_version,
+        aggregate_type: row.aggregate_type,
+        aggregate_id: row.aggregate_id,
+        aggregate_version: Number(row.aggregate_version),
+        org_id: row.org_id,
+        namespace_id: row.namespace_id,
+        occurred_at: row.occurred_at.toISOString(),
+        trace_id: row.trace_id,
+        payload: row.payload,
+      }),
+    );
+  }
+
   it("indexes lexically without a profile, then reembeds idempotently", async () => {
     profileState = undefined;
     const documentId = await createDocument("Policy");
@@ -227,7 +301,7 @@ describe.skipIf(!url)("passage service", () => {
     const first = await passages().buildVersion({ versionId });
     expect(first.profileId).toBeNull();
     expect(first.passageCount).toBeGreaterThan(0);
-    expect(first.chunkCount).toBe(first.passageCount * 2);
+    expect(first.chunkCount).toBe(first.passageCount);
 
     const lexical = await sql<{ status: string; profile_id: string | null }>`
       select status, profile_id from chunks where document_version_id = ${versionId} order by id
@@ -352,4 +426,361 @@ describe.skipIf(!url)("passage service", () => {
     `.execute(db);
     expect(row.rows[0]!.index_status).toBe("pending");
   });
+  it("keeps staged run passages invisible until publish", async () => {
+    profileState = undefined;
+    const documentId = await createDocument("Staged");
+    const versionId = await createVersion(documentId, 1, "text");
+    const runProfileId = await createRunProfile();
+    const runA = await startRun(documentId, versionId, runProfileId, "staged-a");
+
+    const built = await passages().buildVersion({ versionId, publish: false, runId: runA });
+    expect(built.passageCount).toBeGreaterThan(0);
+    expect(built.chunkCount).toBeGreaterThan(0);
+
+    const rows = await sql<{ status: string; run_id: string }>`
+      select status, run_id from passages where document_version_id = ${versionId}
+    `.execute(db);
+    expect(rows.rows.length).toBe(built.passageCount);
+    for (const row of rows.rows) {
+      expect(row.status).toBe("staged");
+      expect(Number(row.run_id)).toBe(runA);
+    }
+    const chunkRows = await sql<{ status: string; run_id: string }>`
+      select status, run_id from chunks where document_version_id = ${versionId}
+    `.execute(db);
+    expect(chunkRows.rows.length).toBe(built.chunkCount);
+    for (const row of chunkRows.rows) {
+      expect(Number(row.run_id)).toBe(runA);
+    }
+
+    const repository = new PostgresPassageRepository(db);
+    expect(await repository.countPassages(versionId)).toBe(0);
+    expect(await repository.countRunPassages(versionId, runA)).toBe(built.passageCount);
+    const list = createPassageList(db);
+    const page = await list.listByVersion({ orgId, namespaceId, versionId, limit: 10 });
+    expect(page.items).toEqual([]);
+    const chunks = await list.listChunksByVersion({ orgId, namespaceId, versionId, limit: 10 });
+    expect(chunks.items).toEqual([]);
+    const search = new PostgresPassageSearch(db);
+    const hits = await search.keyword({
+      orgId,
+      namespaceIds: [namespaceId],
+      deniedDocumentIds: [],
+      subjectIds: [],
+      query: "reimbursement",
+      limit: 10,
+      profileId: null,
+    });
+    expect(hits.filter((hit) => hit.documentVersionId === versionId)).toEqual([]);
+
+    const state = await versionState(versionId, documentId);
+    expect(state.index_status).toBe("pending");
+    expect(state.current_version_id).toBeNull();
+    expect(state.published_run_id).toBeNull();
+    const evidenceRows = await sql<{ count: string }>`
+      select count(*) as count from evidences
+      where document_version_id = ${versionId} and evidence_type = 'document_passage'
+    `.execute(db);
+    expect(evidenceRows.rows[0]!.count).toBe("0");
+    expect(await publishedEvents(documentId)).toEqual([]);
+  });
+
+  it("rejects a superseded run publish without touching public state", async () => {
+    profileState = undefined;
+    const documentId = await createDocument("Superseded");
+    const versionId = await createVersion(documentId, 1, "text");
+    const runProfileId = await createRunProfile();
+    const runA = await startRun(documentId, versionId, runProfileId, "fence-a");
+    await passages().buildVersion({ versionId, publish: false, runId: runA });
+    const runB = await startRun(documentId, versionId, runProfileId, "fence-b");
+
+    const canceled = await sql<{ status: string }>`
+      select status from pipeline_runs where id = ${runA}
+    `.execute(db);
+    expect(canceled.rows[0]!.status).toBe("canceled");
+
+    await expect(
+      passages().publishVersion({
+        versionId,
+        pipeline: { runId: runA, stepNo: 3, attemptNo: 1 },
+      }),
+    ).rejects.toMatchObject({ code: "run_superseded" });
+
+    const state = await versionState(versionId, documentId);
+    expect(state.index_status).toBe("pending");
+    expect(state.current_version_id).toBeNull();
+    expect(state.published_run_id).toBeNull();
+    expect(Number(state.pipeline_generation)).toBe(2);
+    const rows = await sql<{ status: string }>`
+      select distinct status from passages where document_version_id = ${versionId}
+    `.execute(db);
+    expect(rows.rows.map((row) => row.status)).toEqual(["staged"]);
+    const evidenceRows = await sql<{ count: string }>`
+      select count(*) as count from evidences
+      where document_version_id = ${versionId} and evidence_type = 'document_passage'
+    `.execute(db);
+    expect(evidenceRows.rows[0]!.count).toBe("0");
+    expect(await publishedEvents(documentId)).toEqual([]);
+    expect(runB).not.toBe(runA);
+  });
+
+  it("publishes the latest run atomically and invalidates older runs", async () => {
+    profileState = { id: profileId, dimensions: 1024, scene: "embedding" };
+    const documentId = await createDocument("Latest wins");
+    const versionId = await createVersion(documentId, 1, "text");
+    const runProfileId = await createRunProfile();
+    const runA = await startRun(documentId, versionId, runProfileId, "atomic-a");
+    const builtA = await passages().buildVersion({ versionId, publish: false, runId: runA });
+    const runB = await startRun(documentId, versionId, runProfileId, "atomic-b");
+    const builtB = await passages().buildVersion({ versionId, publish: false, runId: runB });
+    expect(builtB.passageCount).toBeGreaterThan(0);
+
+    await passages().publishVersion({
+      versionId,
+      actorId: 9,
+      pipeline: { runId: runB, stepNo: 3, attemptNo: 1 },
+    });
+
+    const state = await versionState(versionId, documentId);
+    expect(state.index_status).toBe("indexed");
+    expect(Number(state.current_version_id)).toBe(versionId);
+    expect(Number(state.published_run_id)).toBe(runB);
+
+    const passageRows = await sql<{ id: string; status: string; run_id: string }>`
+      select id, status, run_id from passages where document_version_id = ${versionId}
+    `.execute(db);
+    const activeB = passageRows.rows.filter((row) => Number(row.run_id) === runB);
+    const oldA = passageRows.rows.filter((row) => Number(row.run_id) === runA);
+    expect(activeB.length).toBe(builtB.passageCount);
+    expect(oldA.length).toBe(builtA.passageCount);
+    for (const row of activeB) {
+      expect(row.status).toBe("active");
+    }
+    for (const row of oldA) {
+      expect(row.status).toBe("invalid");
+    }
+    const chunkRows = await sql<{ status: string; run_id: string }>`
+      select status, run_id from chunks where document_version_id = ${versionId}
+    `.execute(db);
+    for (const row of chunkRows.rows) {
+      expect(row.status).toBe(Number(row.run_id) === runB ? "embedded" : "invalid");
+    }
+    const vectors = await sql<{ count: string }>`
+      select count(*) as count from chunk_vectors cv
+      join chunks c on c.id = cv.chunk_id
+      where c.document_version_id = ${versionId}
+    `.execute(db);
+    expect(Number(vectors.rows[0]!.count)).toBe(builtB.chunkCount);
+
+    const repository = new PostgresPassageRepository(db);
+    expect(await repository.countPassages(versionId)).toBe(builtB.passageCount);
+    const page = await createPassageList(db).listByVersion({
+      orgId,
+      namespaceId,
+      versionId,
+      limit: 50,
+    });
+    expect(page.items.length).toBe(builtB.passageCount);
+    const hits = await new PostgresPassageSearch(db).keyword({
+      orgId,
+      namespaceIds: [namespaceId],
+      deniedDocumentIds: [],
+      subjectIds: [],
+      query: "reimbursement",
+      limit: 10,
+      profileId: null,
+    });
+    const ownHits = hits.filter((hit) => hit.documentVersionId === versionId);
+    expect(ownHits.length).toBeGreaterThan(0);
+
+    const bIds = new Set(activeB.map((row) => Number(row.id)));
+    const evidenceRows = await sql<{ passage_id: string; status: string }>`
+      select passage_id, status from evidences
+      where document_version_id = ${versionId} and evidence_type = 'document_passage'
+    `.execute(db);
+    expect(evidenceRows.rows.length).toBe(builtB.passageCount);
+    for (const row of evidenceRows.rows) {
+      expect(row.status).toBe("active");
+      expect(bIds.has(Number(row.passage_id))).toBe(true);
+    }
+
+    const events = await publishedEvents(documentId);
+    const published = events.filter((event) => event.event_type === "document.published");
+    expect(published.length).toBe(1);
+    expect(published[0]!.payload).toMatchObject({
+      document_id: String(documentId),
+      version_id: String(versionId),
+      run_id: String(runB),
+    });
+    const created = events.filter((event) => event.event_type === "passage.created");
+    expect(created.length).toBe(1);
+    expect(created[0]!.payload).toMatchObject({
+      document_version_id: String(versionId),
+      passage_count: builtB.passageCount,
+    });
+  });
+
+  it("allows only the latest of two concurrent staged runs to publish", async () => {
+    profileState = undefined;
+    const documentId = await createDocument("Concurrent reparse");
+    const versionId = await createVersion(documentId, 1, "text");
+    const runProfileId = await createRunProfile();
+    const runA = await startRun(documentId, versionId, runProfileId, "concurrent-a");
+    await passages().buildVersion({ versionId, publish: false, runId: runA });
+    const runB = await startRun(documentId, versionId, runProfileId, "concurrent-b");
+    await passages().buildVersion({ versionId, publish: false, runId: runB });
+    // Simulate A's worker still in flight: running again, but with the stale fence.
+    await sql`update pipeline_runs set status = 'running' where id = ${runA}`.execute(db);
+
+    await expect(
+      passages().publishVersion({
+        versionId,
+        pipeline: { runId: runA, stepNo: 3, attemptNo: 1 },
+      }),
+    ).rejects.toMatchObject({ code: "run_superseded" });
+    const midState = await versionState(versionId, documentId);
+    expect(midState.current_version_id).toBeNull();
+    expect(midState.index_status).toBe("pending");
+
+    await passages().publishVersion({
+      versionId,
+      pipeline: { runId: runB, stepNo: 3, attemptNo: 1 },
+    });
+    const state = await versionState(versionId, documentId);
+    expect(Number(state.published_run_id)).toBe(runB);
+    expect(state.index_status).toBe("indexed");
+    const rows = await sql<{ run_id: string; status: string }>`
+      select run_id, status from passages where document_version_id = ${versionId}
+    `.execute(db);
+    for (const row of rows.rows) {
+      expect(row.status).toBe(Number(row.run_id) === runB ? "active" : "invalid");
+    }
+  });
+
+  it("publishes excel through the fence and rejects stale runs", async () => {
+    profileState = undefined;
+    const documentId = await createDocument("Excel fence");
+    const versionId = await createVersion(documentId, 1, "excel");
+    await sql`
+      update document_versions set parse_status = 'parsed', status = 'active'
+      where id = ${versionId}
+    `.execute(db);
+    const runProfileId = await createRunProfile();
+    const runA = await startRun(documentId, versionId, runProfileId, "excel-a");
+
+    await passages().publishVersion({
+      versionId,
+      pipeline: { runId: runA, stepNo: 2, attemptNo: 1 },
+    });
+    const state = await versionState(versionId, documentId);
+    expect(state.index_status).toBe("indexed");
+    expect(Number(state.current_version_id)).toBe(versionId);
+    expect(Number(state.published_run_id)).toBe(runA);
+    const events = await publishedEvents(documentId);
+    expect(events.map((event) => event.event_type)).toContain("document.published");
+    expect(events[0]!.payload).toMatchObject({ run_id: String(runA) });
+    const passageRows = await sql<{ count: string }>`
+      select count(*) as count from passages where document_version_id = ${versionId}
+    `.execute(db);
+    expect(passageRows.rows[0]!.count).toBe("0");
+
+    const staleDocumentId = await createDocument("Excel stale");
+    const staleVersionId = await createVersion(staleDocumentId, 1, "excel");
+    await sql`
+      update document_versions set parse_status = 'parsed', status = 'active'
+      where id = ${staleVersionId}
+    `.execute(db);
+    const staleRun = await startRun(staleDocumentId, staleVersionId, runProfileId, "excel-stale");
+    await startRun(staleDocumentId, staleVersionId, runProfileId, "excel-newer");
+    await expect(
+      passages().publishVersion({
+        versionId: staleVersionId,
+        pipeline: { runId: staleRun, stepNo: 2, attemptNo: 1 },
+      }),
+    ).rejects.toMatchObject({ code: "run_superseded" });
+    const staleState = await versionState(staleVersionId, staleDocumentId);
+    expect(staleState.index_status).toBe("pending");
+    expect(staleState.current_version_id).toBeNull();
+    expect(staleState.published_run_id).toBeNull();
+  });
+
+  it("keeps legacy direct publish unchanged without pipeline meta", async () => {
+    profileState = undefined;
+    const documentId = await createDocument("Legacy publish");
+    const versionId = await createVersion(documentId, 1, "text");
+    const built = await passages().buildVersion({ versionId, publish: false });
+    expect(built.passageCount).toBeGreaterThan(0);
+
+    await passages().publishVersion({ versionId, actorId: 3 });
+    const state = await versionState(versionId, documentId);
+    expect(state.index_status).toBe("indexed");
+    expect(Number(state.current_version_id)).toBe(versionId);
+    expect(state.published_run_id).toBeNull();
+    const rows = await sql<{ status: string; run_id: string | null }>`
+      select status, run_id from passages where document_version_id = ${versionId}
+    `.execute(db);
+    for (const row of rows.rows) {
+      expect(row.status).toBe("active");
+      expect(row.run_id).toBeNull();
+    }
+    const events = await publishedEvents(documentId);
+    expect(events.map((event) => event.event_type)).toEqual([
+      "document.published",
+      "passage.created",
+    ]);
+    expect(events[0]!.payload).not.toHaveProperty("run_id");
+  });
+
+  it("direct rebuild / rollback after a pipeline publish keeps a single active set", async () => {
+    profileState = { id: profileId, dimensions: 1024, scene: "embedding" };
+    const documentId = await createDocument("Direct after pipeline");
+    const versionId = await createVersion(documentId, 1, "text");
+    const runProfileId = await createRunProfile();
+    const runB = await startRun(documentId, versionId, runProfileId, "direct-after-b");
+    await passages().buildVersion({ versionId, publish: false, runId: runB });
+    await passages().publishVersion({
+      versionId,
+      pipeline: { runId: runB, stepNo: 3, attemptNo: 1 },
+    });
+    expect(Number((await versionState(versionId, documentId)).published_run_id)).toBe(runB);
+
+    const assertSingleActiveSet = async (expectedPassages: number, expectedChunks: number) => {
+      const passageRows = await sql<{ status: string; run_id: string | null }>`
+        select status, run_id from passages where document_version_id = ${versionId}
+      `.execute(db);
+      const active = passageRows.rows.filter((row) => row.status === "active");
+      expect(active.length).toBe(expectedPassages);
+      for (const row of active) {
+        expect(row.run_id).toBeNull();
+      }
+      for (const row of passageRows.rows.filter((row) => Number(row.run_id) === runB)) {
+        expect(row.status).toBe("invalid");
+      }
+      const chunkRows = await sql<{ status: string; run_id: string | null }>`
+        select status, run_id from chunks where document_version_id = ${versionId}
+      `.execute(db);
+      for (const row of chunkRows.rows) {
+        expect(row.status).toBe(row.run_id === null ? "embedded" : "invalid");
+      }
+      const vectors = await sql<{ run_id: string | null }>`
+        select c.run_id from chunk_vectors cv join chunks c on c.id = cv.chunk_id
+        where c.document_version_id = ${versionId}
+      `.execute(db);
+      expect(vectors.rows.length).toBe(expectedChunks);
+      for (const row of vectors.rows) {
+        expect(row.run_id).toBeNull();
+      }
+      expect(await new PostgresPassageRepository(db).countPassages(versionId)).toBe(
+        expectedPassages,
+      );
+    };
+
+    const rebuilt = await passages().buildVersion({ versionId, publish: false });
+    expect(rebuilt.passageCount).toBeGreaterThan(0);
+    await assertSingleActiveSet(rebuilt.passageCount, rebuilt.chunkCount);
+
+    const rolledBack = await passages().rollbackVersion({ versionId });
+    await assertSingleActiveSet(rolledBack.passageCount, rolledBack.chunkCount);
+  });
+
 });

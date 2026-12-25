@@ -1,7 +1,11 @@
-import type { PluginHandler, PluginManifest, StepRequest } from "./types.js";
+import type { PluginHandler, PluginManifest, PluginStepResult, StepRequest } from "./types.js";
 
 export interface PluginHost {
-  execute(manifest: PluginManifest, handler: PluginHandler, step: StepRequest): Promise<void>;
+  execute(
+    manifest: PluginManifest,
+    handler: PluginHandler,
+    step: StepRequest,
+  ): Promise<PluginStepResult>;
 }
 
 export class InProcessPluginHost implements PluginHost {
@@ -9,7 +13,7 @@ export class InProcessPluginHost implements PluginHost {
     _manifest: PluginManifest,
     handler: PluginHandler,
     step: StepRequest,
-  ): Promise<void> {
-    await handler.handle(step);
+  ): Promise<PluginStepResult> {
+    return handler.handle(step);
   }
 }

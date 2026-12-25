@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **2026-12-25 取代注**：Workflows 入口已常驻，不再由 `processing.workflow` 插件启停驱动（该 manifest 与处理链门控已删除，pipeline 为唯一入库链路）。本计划涉及 workflows 插件门控的描述为历史快照，不代表现行行为；其余能力插件驱动导航的规则不变。现行设计：`docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+
 **Goal:** 把 CoreKG V3 前端外壳收口为“Namespace 优先的单侧栏工作台”，导航与页面入口由当前 Namespace 的已启用插件驱动，旧全局标签/词表/图谱/文档入口下线并重定向。
 
 **Architecture:** `AppLayout` 挂载新的 `V3Shell`（侧栏 + 顶栏 + 内容区）；插件状态放进 `v3/namespace/plugins.ts` 的 zustand store，由侧栏、能力与插件页、插件能力页共享，启停后即时联动。Namespace 路由适配层承载旧标签/词表页面与图谱/检索页面；旧的全局路径通过 `LegacyRedirects` 落到当前 Namespace 路由。

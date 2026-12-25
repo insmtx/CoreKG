@@ -1,5 +1,7 @@
 # Namespace 插件体系与数据库能力实施方案（按 CoreKG 现状改造）
 
+> **2026-12-25 取代注**：pipeline 已成为唯一入库链路（`PIPELINE_ENABLED` 与旧 `document.parsed → passage-index` 链路删除）；处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）与空壳 manifest（`processing.workflow`、`transform.multimodal/asr`、`chunker.*`）已删除，Workflows 入口常驻。本文涉及上述内容的描述为历史快照，不代表现行行为；能力/来源插件门控不变。现行设计：`docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+
 > 状态：已实施（2026-12-16，Task 1–14 落地于分支 `feat/namespace-plugin-database`；四项决策于 2026-12-16 确认，对应 M1 计划中的 M2/M3）。实际实现差异见 §7。
 > 依据：`docs/design/V3_0_命名空间与插件架构.md`、`docs/design/V3_0_产品与交互方案.md`、`docs/design/V3_0_模块索引.md`、`docs/decisions/2026-12-04-v3-baseline.md` §13、`docs/contributing/migration-spec.md`，以及当前代码（M1 已落地）。
 > 前置：`docs/plans/2026-12-15-namespace-m1.md` 的 Namespace 底座与 `v3.2_0004__contract_namespace.sql` 已实现；本方案不再处理旧 Workspace/Space 迁移。

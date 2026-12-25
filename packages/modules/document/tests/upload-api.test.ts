@@ -92,6 +92,7 @@ describe.skipIf(!url)("upload api", () => {
     ]);
     createDocumentModule({
       storage,
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       env: { PUBLIC_BASE_URL: "https://files.example.test" },
       authenticator: {
         authenticate: async (request) => {

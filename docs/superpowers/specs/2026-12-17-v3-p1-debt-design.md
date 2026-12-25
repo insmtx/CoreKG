@@ -1,5 +1,7 @@
 # V3 Namespace P1 债务清理设计
 
+> **2026-12-25 取代注**：处理链插件门控（`processing.workflow` 与阶段插件 gate）已删除，pipeline 为唯一入库链路，Workflows 页面常驻并升级为调试器（自由阶段编辑、purpose、artifacts/attempts 展示）。本文涉及工作流门控/停用态的描述为历史快照，不代表现行行为。现行设计：`docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+
 - 日期：2026-12-17
 - 状态：待批准
 - 范围：P0 遗留的四块 P1 债务——逐页重写 Namespace 页面、插件配置 schema 表单、命令面板文档搜索与快捷键、处理工作流编排与历史会话并入

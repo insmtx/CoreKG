@@ -3,6 +3,15 @@ import { eventEnvelopeSchema, internalIdSchema, type EventEnvelope } from "./env
 
 const count = z.number().int().nonnegative();
 
+/** Runtime artifact instance carried by pipeline step events (snake_case, design §5.5). */
+const stepArtifactSchema = z.object({
+  key: z.string().min(1),
+  type: z.string().min(1),
+  schema_version: z.string().min(1),
+  cardinality: z.enum(["one", "many"]),
+  value: z.unknown(),
+});
+
 /**
  * Payload schemas from docs/design/V3_1.6_事件.md. Objects are loose so adding a
  * field is backward compatible; removing or changing one needs a new event_version.
@@ -49,6 +58,11 @@ export const eventRegistry = {
   "document.purged": z.looseObject({
     document_id: internalIdSchema,
     reason: z.string().min(1),
+  }),
+  "document.published": z.looseObject({
+    document_id: internalIdSchema,
+    version_id: internalIdSchema,
+    run_id: internalIdSchema.optional(),
   }),
   "passage.created": z.looseObject({
     document_version_id: internalIdSchema,
@@ -109,24 +123,30 @@ export const eventRegistry = {
     run_id: internalIdSchema,
     step_id: internalIdSchema,
     step_no: z.number().int().positive(),
+    attempt_no: z.number().int().positive(),
     kind: z.string().min(1),
     plugin: z.string().min(1),
     plugin_version: z.string().min(1),
+    inputs: z.unknown(),
   }),
   "pipeline.step.completed": z.looseObject({
     run_id: internalIdSchema,
     step_id: internalIdSchema,
     step_no: z.number().int().positive(),
-    outputs: z.unknown(),
-    plugin: z.string().min(1),
-    plugin_version: z.string().min(1),
+    attempt_no: z.number().int().positive(),
+    artifacts: z.array(stepArtifactSchema),
+    outputs: z.unknown().optional(),
+    plugin: z.string().min(1).optional(),
+    plugin_version: z.string().min(1).optional(),
   }),
   "pipeline.step.failed": z.looseObject({
     run_id: internalIdSchema,
     step_id: internalIdSchema,
     step_no: z.number().int().positive(),
+    attempt_no: z.number().int().positive(),
     error: z.string().min(1),
     retryable: z.boolean(),
+    artifacts: z.array(stepArtifactSchema).optional(),
   }),
   "pipeline.run.completed": z.looseObject({
     run_id: internalIdSchema,
@@ -332,6 +352,7 @@ export const eventSamples: Record<EventType, unknown> = {
   "document.version_created": { document_id: "42", version_id: "99", version_no: 2 },
   "document.deleted": { document_id: "42" },
   "document.purged": { document_id: "42", reason: "gdpr request" },
+  "document.published": { document_id: "42", version_id: "99", run_id: "1" },
   "passage.created": { document_version_id: "99", passage_count: 5 },
   "passage.invalidated": { document_version_id: "99" },
   "index.switched": {
@@ -372,15 +393,34 @@ export const eventSamples: Record<EventType, unknown> = {
     run_id: "1",
     step_id: "4",
     step_no: 1,
+    attempt_no: 1,
     kind: "parser",
     plugin: "parser-router",
     plugin_version: "1.0.0",
+    inputs: {
+      document_version: {
+        key: "document_version",
+        type: "corekg.document.version",
+        schema_version: "1.0",
+        cardinality: "one",
+        value: { document_version_id: "2", document_id: "42", content_kind: "text", actor_id: 0 },
+      },
+    },
   },
   "pipeline.step.completed": {
     run_id: "1",
     step_id: "4",
     step_no: 1,
-    outputs: { ir_uri: "file:///ir.json" },
+    attempt_no: 1,
+    artifacts: [
+      {
+        key: "ir",
+        type: "corekg.document.ir",
+        schema_version: "1.0",
+        cardinality: "one",
+        value: { ir_uri: "file:///ir.json", ir_version: "1.0", parser: "plaintext" },
+      },
+    ],
     plugin: "parser-router",
     plugin_version: "1.0.0",
   },
@@ -388,6 +428,7 @@ export const eventSamples: Record<EventType, unknown> = {
     run_id: "1",
     step_id: "4",
     step_no: 1,
+    attempt_no: 1,
     error: "boom",
     retryable: false,
   },

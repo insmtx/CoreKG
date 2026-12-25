@@ -139,7 +139,7 @@ describe("DocumentService content gating", () => {
         },
       } as never,
       outbox: { async append() {} } as never,
-      parseQueue: { async enqueue() {} },
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       gate,
     });
     return { service, spy };
@@ -241,7 +241,7 @@ describe("createDocumentIngest content gating", () => {
           return { uri: "s3://x" };
         },
       } as never,
-      parseQueue: { async enqueue() {} },
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       gate,
     });
     return { ingest, putCalls: () => put };
@@ -385,6 +385,7 @@ describe.skipIf(!url)("tag and qa route gating", () => {
     app = createServer(config);
     createDocumentModule({
       storage: createObjectStorage({ STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: storageDir }),
+      pipelineStarter: { start: async () => ({ runPublicId: "run-test", runId: 1 }) },
       gate: disabledGate,
       authenticator: {
         authenticate: async (request) => {
