@@ -46,6 +46,7 @@ export interface ParserRouterHandlerDeps {
       runId: string;
       stepId: string;
       stepNo: number;
+      attemptNo: number;
       chain: readonly ParserName[];
     };
   }) => Promise<{ enqueued: boolean; parser?: ParserName; error?: string }>;
@@ -93,6 +94,7 @@ export function createParserRouterHandler(deps: ParserRouterHandlerDeps): Plugin
           runId: step.runId,
           stepId: step.stepId,
           stepNo: step.stepNo,
+          attemptNo: step.attemptNo,
           chain,
         },
       });

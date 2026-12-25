@@ -38,7 +38,7 @@ export interface ParsePipelineMeta {
   runId: string;
   stepId: string;
   stepNo: number;
-  attemptNo?: number;
+  attemptNo: number;
   chain?: readonly ParserName[];
 }
 
@@ -94,6 +94,10 @@ export class ParseService {
     if (namespaceId === undefined) {
       throw new AppError("invalid_argument", 400, "namespace_id_required");
     }
+    const attemptNo = positiveIntOf(input.pipeline.attemptNo);
+    if (attemptNo === undefined) {
+      throw new AppError("invalid_argument", 400, "attempt_no_required");
+    }
     const version = await this.deps.repository.findVersion(input.versionId);
     if (version === undefined) {
       throw NOT_FOUND("version_not_found");
@@ -120,14 +124,14 @@ export class ParseService {
       jobType,
       orgId: input.orgId,
       namespaceId,
-      idempotencyKey: `parse:${pipeline.runId}:${pipeline.stepNo}`,
+      idempotencyKey: `parse:${pipeline.runId}:${pipeline.stepNo}:${attemptNo}`,
       payload: {
         documentVersionId: input.versionId,
         parser: route,
         runId: pipeline.runId,
         stepId: pipeline.stepId,
         stepNo: pipeline.stepNo,
-        ...(pipeline.attemptNo === undefined ? {} : { attemptNo: pipeline.attemptNo }),
+        attemptNo,
       },
       maxAttempts: 3,
     });
@@ -250,11 +254,25 @@ export class ParseService {
           parser: documentIr.metadata.parser,
           partial: documentIr.metadata.partial,
           block_count: documentIr.blocks.length,
-          ...(version.irUri === "" ? {} : { reparse: true }),
         },
       });
       await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
-        outputs: { ir_uri: irUri },
+        artifacts: [
+          {
+            key: "ir",
+            type: "corekg.document.ir",
+            schema_version: "1.0",
+            cardinality: "one",
+            value: {
+              ir_uri: irUri,
+              ir_version: documentIr.ir_version,
+              parser: documentIr.metadata.parser,
+              version_id: String(version.versionId),
+              document_version_id: String(version.versionId),
+              block_count: documentIr.blocks.length,
+            },
+          },
+        ],
       });
     });
     await this.deps.jobs.succeed(job.id, workerId);
@@ -319,7 +337,6 @@ export class ParseService {
           parser: documentIr.metadata.parser,
           partial: documentIr.metadata.partial,
           block_count: documentIr.blocks.length,
-          ...(version.irUri === "" ? {} : { reparse: true }),
           sheets: imported.map((sheet) => ({
             id: String(sheet.id),
             name: sheet.name,
@@ -327,11 +344,23 @@ export class ParseService {
         },
       });
       await this.appendPipelineStep(trx, version, job.payload, "pipeline.step.completed", {
-        outputs: {
-          kind: "excel",
-          ir_uri: irUri,
-          sheets: imported.map((sheet) => ({ id: String(sheet.id), name: sheet.name })),
-        },
+        artifacts: [
+          {
+            key: "ir",
+            type: "corekg.document.ir",
+            schema_version: "1.0",
+            cardinality: "one",
+            value: {
+              ir_uri: irUri,
+              ir_version: documentIr.ir_version,
+              parser: documentIr.metadata.parser,
+              version_id: String(version.versionId),
+              document_version_id: String(version.versionId),
+              kind: "excel",
+              sheets: imported.map((sheet) => ({ id: String(sheet.id), name: sheet.name })),
+            },
+          },
+        ],
       });
     });
     await this.deps.jobs.succeed(job.id, workerId);
@@ -407,6 +436,7 @@ export class ParseService {
         run_id: runId,
         step_id: stepId,
         step_no: stepNo as number,
+        attempt_no: positiveIntOf(payload.attemptNo) ?? 1,
         ...(eventType === "pipeline.step.completed"
           ? { plugin: "parser-router", plugin_version: PARSER_ROUTER_VERSION }
           : {}),
@@ -457,6 +487,11 @@ function queueFor(
     return [PARSE_DOCUMENT_QUEUE, PARSE_DOCUMENT_JOB_TYPE];
   }
   return [PARSE_QUEUE, PARSE_JOB_TYPE];
+}
+
+function positiveIntOf(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 function idOf(value: unknown): string | undefined {

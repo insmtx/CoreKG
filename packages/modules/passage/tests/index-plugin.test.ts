@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EventEnvelope } from "@corekg/contracts";
+import { parseEvent, type EventEnvelope } from "@corekg/contracts";
 import type { Db, Job, OutboxWriter, StepRequest } from "@corekg/framework";
 import type { Trx } from "../src/application/ports.js";
 import {
@@ -59,10 +59,10 @@ const jobOf = (overrides: Partial<Job>): Job =>
     namespaceId: 2,
     queue: "index",
     jobType: "document.index",
-    payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2 },
+    payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2, attemptNo: 1 },
     status: "running",
     priority: 0,
-    idempotencyKey: "index:7:2",
+    idempotencyKey: "index:7:2:1",
     attempts: 1,
     maxAttempts: 5,
     availableAt: new Date(),
@@ -128,10 +128,10 @@ describe("passage.index plugin", () => {
       expect.objectContaining({
         queue: "index",
         jobType: "document.index",
-        idempotencyKey: "index:7:2",
+        idempotencyKey: "index:7:2:1",
         orgId: 1,
         namespaceId: 2,
-        payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2 },
+        payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2, attemptNo: 1 },
       }),
     ]);
   });
@@ -175,6 +175,7 @@ describe("passage.index plugin", () => {
           runId: "7",
           stepId: "12",
           stepNo: 2,
+          attemptNo: 1,
         },
       }),
     ]);
@@ -207,12 +208,81 @@ describe("passage.index plugin", () => {
     expect(calls).toEqual([{ versionId: 42, actorId: 0, publish: false }]);
     expect(events.map((event) => event.event_type)).toEqual(["pipeline.step.completed"]);
     expect(events[0]!.aggregate_id).toBe("12");
-    expect(events[0]!.payload).toMatchObject({
+    expect(events[0]!.payload).toEqual({
       run_id: "7",
       step_id: "12",
       step_no: 2,
+      attempt_no: 1,
+      artifacts: [
+        {
+          key: "passages",
+          type: "corekg.passages",
+          schema_version: "1.0",
+          cardinality: "one",
+          value: { version_id: "42", passage_count: 1, chunk_count: 1 },
+        },
+      ],
       plugin: "passage.index",
+      plugin_version: "1.0.0",
     });
+    expect(events[0]!.payload).not.toHaveProperty("outputs");
+    expect(() => parseEvent(events[0]!)).not.toThrow();
+  });
+
+  it("emits attempt_no from the job metadata and rejects partial metadata", async () => {
+    const events: EventEnvelope[] = [];
+    const handler = createIndexJobHandler({
+      db: fakeDb,
+      outbox: {
+        append: async (_trx: Trx, event: EventEnvelope) => {
+          events.push(event);
+        },
+      } as OutboxWriter,
+      service: {
+        buildVersion: async () => ({
+          passageCount: 2,
+          chunkCount: 3,
+          embeddedCount: 0,
+          failedCount: 0,
+          profileId: null,
+        }),
+      },
+    });
+    await handler(
+      jobOf({
+        payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2, attemptNo: 4 },
+      }),
+    );
+    expect(events[0]!.payload).toMatchObject({
+      attempt_no: 4,
+      artifacts: [
+        {
+          value: { version_id: "42", passage_count: 2, chunk_count: 3 },
+        },
+      ],
+    });
+
+    const calls: unknown[] = [];
+    const strict = createIndexJobHandler({
+      db: fakeDb,
+      outbox: { append: async () => {} },
+      service: {
+        buildVersion: async (input) => {
+          calls.push(input);
+          return {
+            passageCount: 0,
+            chunkCount: 0,
+            embeddedCount: 0,
+            failedCount: 0,
+            profileId: null,
+          };
+        },
+      },
+    });
+    await expect(
+      strict(jobOf({ payload: { versionId: 42, runId: "7", stepId: "12", stepNo: 2 } })),
+    ).rejects.toThrow("invalid_pipeline_meta");
+    expect(calls).toEqual([]);
   });
 
   it("forwards a job chunker strategy to buildVersion", async () => {
@@ -235,7 +305,14 @@ describe("passage.index plugin", () => {
     });
     await handler(
       jobOf({
-        payload: { versionId: 42, chunkerVersion: "window-v1", runId: "7", stepId: "12", stepNo: 2 },
+        payload: {
+          versionId: 42,
+          chunkerVersion: "window-v1",
+          runId: "7",
+          stepId: "12",
+          stepNo: 2,
+          attemptNo: 1,
+        },
       }),
     );
     expect(calls).toEqual([
@@ -264,7 +341,15 @@ describe("passage.index plugin", () => {
     await expect(handler(jobOf({ attempts: 5, maxAttempts: 5 }))).rejects.toThrow("boom");
     expect(events.map((event) => event.event_type)).toEqual(["pipeline.step.failed"]);
     expect(events[0]!.aggregate_id).toBe("12");
-    expect(events[0]!.payload).toMatchObject({ error: "boom", retryable: false });
+    expect(events[0]!.payload).toMatchObject({
+      run_id: "7",
+      step_id: "12",
+      step_no: 2,
+      attempt_no: 1,
+      error: "boom",
+      retryable: false,
+    });
+    expect(() => parseEvent(events[0]!)).not.toThrow();
   });
 
   it("keeps publish default for legacy index jobs", async () => {

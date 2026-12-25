@@ -713,10 +713,22 @@ describe("PipelineOrchestrator", () => {
     const state = makeRepo([parserStep(11, 1)]);
     state.runs.push(manualRun(singleParserSnapshot));
     const orch = orchestratorOf(state, outbox);
-    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "boom" });
+    await orch.handleFailed({
+      run_id: "1",
+      step_id: "11",
+      step_no: 1,
+      attempt_no: 1,
+      error: "boom",
+    });
     expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.run.failed"]);
     expect(state.runs[0]!.status).toBe("failed");
-    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "again" });
+    await orch.handleFailed({
+      run_id: "1",
+      step_id: "11",
+      step_no: 1,
+      attempt_no: 1,
+      error: "again",
+    });
     expect(outbox.events).toHaveLength(1);
   });
 
@@ -737,7 +749,13 @@ describe("PipelineOrchestrator", () => {
     state.stepsOf()[0]!.error = "handler_unavailable:x@1";
     state.runs.push(manualRun(singleParserSnapshot));
     const orch = orchestratorOf(state, outbox);
-    await orch.handleFailed({ run_id: "1", step_id: "11", step_no: 1, error: "handler_unavailable:x@1" });
+    await orch.handleFailed({
+      run_id: "1",
+      step_id: "11",
+      step_no: 1,
+      attempt_no: 1,
+      error: "handler_unavailable:x@1",
+    });
     expect(state.runs[0]!.status).toBe("failed");
     expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.run.failed"]);
   });

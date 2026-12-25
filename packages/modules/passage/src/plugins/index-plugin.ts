@@ -55,7 +55,7 @@ export function createPassageIndexHandler(deps: PassageIndexHandlerDeps): Plugin
         jobType: INDEX_JOB_TYPE,
         orgId: step.orgId,
         namespaceId: namespaceId,
-        idempotencyKey: `index:${step.runId}:${step.stepNo}`,
+        idempotencyKey: `index:${step.runId}:${step.stepNo}:${step.attemptNo}`,
         payload: {
           versionId,
           ...(config.chunkerVersion === CHUNKER_VERSION
@@ -64,6 +64,7 @@ export function createPassageIndexHandler(deps: PassageIndexHandlerDeps): Plugin
           runId: step.runId,
           stepId: step.stepId,
           stepNo: step.stepNo,
+          attemptNo: step.attemptNo,
         },
         maxAttempts: 5,
       });
@@ -90,6 +91,7 @@ export function createIndexJobHandler(deps: IndexJobHandlerDeps): JobHandler {
       runId?: string;
       stepId?: string;
       stepNo?: number;
+      attemptNo?: number;
     };
     if (!Number.isInteger(payload.versionId)) {
       throw new Error("version_id_required");
@@ -101,7 +103,7 @@ export function createIndexJobHandler(deps: IndexJobHandlerDeps): JobHandler {
         typeof payload.chunkerVersion === "string" && payload.chunkerVersion !== ""
           ? payload.chunkerVersion
           : undefined;
-      await deps.service.buildVersion({
+      const built = await deps.service.buildVersion({
         versionId,
         actorId: Number.isInteger(payload.actorId) ? (payload.actorId as number) : 0,
         publish: meta === undefined,
@@ -111,9 +113,21 @@ export function createIndexJobHandler(deps: IndexJobHandlerDeps): JobHandler {
       });
       if (meta !== undefined) {
         await appendEvent(deps, job, meta, "pipeline.step.completed", now, {
+          artifacts: [
+            {
+              key: "passages",
+              type: "corekg.passages",
+              schema_version: "1.0",
+              cardinality: "one",
+              value: {
+                version_id: String(versionId),
+                passage_count: built.passageCount,
+                chunk_count: built.chunkCount,
+              },
+            },
+          ],
           plugin: "passage.index",
           plugin_version: PASSAGE_INDEX_VERSION,
-          outputs: { version_id: String(versionId) },
         });
       }
     } catch (error) {
@@ -132,23 +146,40 @@ interface StepMeta {
   runId: string;
   stepId: string;
   stepNo: number;
+  attemptNo: number;
 }
 
-function metaOf(payload: { runId?: string; stepId?: string; stepNo?: number }): StepMeta | undefined {
+function metaOf(payload: {
+  runId?: string;
+  stepId?: string;
+  stepNo?: number;
+  attemptNo?: number;
+}): StepMeta | undefined {
+  const present =
+    payload.runId !== undefined ||
+    payload.stepId !== undefined ||
+    payload.stepNo !== undefined ||
+    payload.attemptNo !== undefined;
+  if (!present) {
+    return undefined;
+  }
   if (
     typeof payload.runId !== "string" ||
     payload.runId === "" ||
     typeof payload.stepId !== "string" ||
     payload.stepId === "" ||
     !Number.isInteger(payload.stepNo) ||
-    (payload.stepNo as number) <= 0
+    (payload.stepNo as number) <= 0 ||
+    !Number.isInteger(payload.attemptNo) ||
+    (payload.attemptNo as number) <= 0
   ) {
-    return undefined;
+    throw new Error("invalid_pipeline_meta");
   }
   return {
     runId: payload.runId,
     stepId: payload.stepId,
     stepNo: payload.stepNo as number,
+    attemptNo: payload.attemptNo as number,
   };
 }
 
@@ -176,6 +207,7 @@ async function appendEvent(
         run_id: meta.runId,
         step_id: meta.stepId,
         step_no: meta.stepNo,
+        attempt_no: meta.attemptNo,
         ...extra,
       },
     };

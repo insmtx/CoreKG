@@ -133,6 +133,7 @@ export class PostgresProcessingRepository implements ProcessingRepository {
         runId?: string;
         stepId?: string;
         stepNo?: number;
+        attemptNo?: number;
       };
       status: "running" | "succeeded";
       attempts: number;

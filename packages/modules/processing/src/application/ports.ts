@@ -32,6 +32,7 @@ export interface ParseJob {
     runId?: string;
     stepId?: string;
     stepNo?: number;
+    attemptNo?: number;
   };
 }
 

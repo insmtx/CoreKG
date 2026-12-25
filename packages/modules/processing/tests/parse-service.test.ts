@@ -132,7 +132,7 @@ describe.skipIf(!url)("parse orchestration", () => {
     await rm(storageDir, { recursive: true, force: true });
   });
 
-  const pipeline = { runId: "7", stepId: "9", stepNo: 1 };
+  const pipeline = { runId: "7", stepId: "9", stepNo: 1, attemptNo: 1 };
   let runSeq = 100;
 
   async function enqueue(version = versionId): Promise<void> {
@@ -143,7 +143,7 @@ describe.skipIf(!url)("parse orchestration", () => {
       versionId: version,
       mimeType: "application/pdf",
       fileName: "report.pdf",
-      pipeline: { runId: String(runSeq), stepId: "9", stepNo: 1 },
+      pipeline: { runId: String(runSeq), stepId: "9", stepNo: 1, attemptNo: 1 },
     });
   }
 
@@ -246,12 +246,44 @@ describe.skipIf(!url)("parse orchestration", () => {
 
     // A retried callback after a lost response is a no-op, not a second event.
     await service.complete(firstTask.taskId, "w1", irOf(versionId));
-    const events = await sql<{ event_type: string; payload: { ir_uri: string } }>`
+    const events = await sql<{
+      event_type: string;
+      payload: { ir_uri: string; reparse?: boolean };
+    }>`
       select event_type, payload from outbox_events
       where aggregate_id = ${documentId} and event_type = 'document.parsed'
     `.execute(db);
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0]!.payload.ir_uri).toBe(row.rows[0]!.ir_uri);
+    expect(events.rows[0]!.payload).not.toHaveProperty("reparse");
+
+    const completed = await sql<{ payload: Record<string, unknown> }>`
+      select payload from outbox_events
+      where event_type = 'pipeline.step.completed' and payload->>'step_id' = '9'
+    `.execute(db);
+    expect(completed.rows).toHaveLength(1);
+    expect(completed.rows[0]!.payload).toMatchObject({
+      run_id: "7",
+      step_id: "9",
+      step_no: 1,
+      attempt_no: 1,
+      artifacts: [
+        {
+          key: "ir",
+          type: "corekg.document.ir",
+          schema_version: "1.0",
+          cardinality: "one",
+          value: {
+            ir_uri: row.rows[0]!.ir_uri,
+            ir_version: "1.0",
+            parser: "mineru",
+            version_id: String(versionId),
+            document_version_id: String(versionId),
+            block_count: 1,
+          },
+        },
+      ],
+    });
   });
 
   it("rejects a malformed IR and keeps the version unparsed", async () => {
@@ -309,6 +341,16 @@ describe.skipIf(!url)("parse orchestration", () => {
       where aggregate_id = ${documentId} and event_type = 'document.parsed_failed'
     `.execute(db);
     expect(event.rows[0]!.payload.error).toBe("mineru timeout");
+    const stepFailed = await sql<{ payload: Record<string, unknown> }>`
+      select payload from outbox_events
+      where event_type = 'pipeline.step.failed' and payload->>'step_id' = '9'
+    `.execute(db);
+    expect(stepFailed.rows).toHaveLength(1);
+    expect(stepFailed.rows[0]!.payload).toMatchObject({
+      attempt_no: 1,
+      error: "mineru timeout",
+      retryable: false,
+    });
   });
 
   it("guards the worker routes with the shared token", async () => {
