@@ -37,7 +37,6 @@ interface Failure {
 }
 
 interface NamespaceAclForm {
-  public_scope: 'company' | 'custom'
   manager_ids: string[]
   scope_ids: string[]
 }
@@ -135,7 +134,6 @@ export function AclPage(): ReactNode {
         if (cancelled) return
         setNamespaceAcl(acl)
         nsForm.setFieldsValue({
-          public_scope: acl.public_scope,
           manager_ids: acl.manager_ids,
           scope_ids: acl.scope_ids,
         })
@@ -235,7 +233,6 @@ export function AclPage(): ReactNode {
     setNsSaveError(null)
     try {
       const updated = await updateNamespaceAcl(id, {
-        public_scope: values.public_scope,
         manager_ids: values.manager_ids ?? [],
         scope_ids: values.scope_ids ?? [],
       })
@@ -332,28 +329,10 @@ export function AclPage(): ReactNode {
     <Form<NamespaceAclForm>
       form={nsForm}
       layout="vertical"
-      initialValues={{ public_scope: 'custom', manager_ids: [], scope_ids: [] }}
+      initialValues={{ manager_ids: [], scope_ids: [] }}
       onFinish={(values) => void saveNamespace(values)}
       style={{ maxWidth: 720 }}
     >
-      <Form.Item
-        name="public_scope"
-        label={t('v3.namespace.pages.acl.scopeLabel')}
-      >
-        <Select
-          aria-label={t('v3.namespace.pages.acl.scopeLabel')}
-          options={[
-            {
-              value: 'company',
-              label: t('v3.namespace.pages.acl.scopeCompany'),
-            },
-            {
-              value: 'custom',
-              label: t('v3.namespace.pages.acl.scopeCustom'),
-            },
-          ]}
-        />
-      </Form.Item>
       <Form.Item name="manager_ids" label={t('v3.namespace.pages.acl.managerLabel')}>
         <Select
           aria-label={t('v3.namespace.pages.acl.managerLabel')}
@@ -453,9 +432,6 @@ export function AclPage(): ReactNode {
             optionFilterProp="label"
           />
         </Space>
-        <Typography.Text type="secondary">
-          {t('v3.namespace.pages.acl.scopeReadonly', { scope: docAcl.scope })}
-        </Typography.Text>
         <Typography.Text type="secondary">
           {allows.length === 0
             ? t('v3.namespace.pages.acl.noAllows')

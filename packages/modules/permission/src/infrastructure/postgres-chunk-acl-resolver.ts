@@ -27,16 +27,12 @@ const DEFAULT_CHUNK_ACL: ChunkAcl = {
 
 /**
  * Computes chunk ACL columns at index time from the document's explicit
- * resource ACL plus the namespace default (company scope). Document denies set
- * `aclTruncated` so retrieval falls back to per-document checks (fail closed).
+ * resource ACL. Document denies set `aclTruncated` so retrieval falls back to
+ * per-document checks (fail closed).
  */
 export function createChunkAclResolver(db: Db): ChunkAclResolver {
   return {
     async resolve({ orgId, namespaceId, documentId }) {
-      const namespace = await sql<{ public_scope: string }>`
-        select public_scope from namespaces
-        where id = ${namespaceId} and org_id = ${orgId}
-      `.execute(db);
       const rows = await sql<{
         subject_type: string;
         subject_id: string;
@@ -52,7 +48,7 @@ export function createChunkAclResolver(db: Db): ChunkAclResolver {
       `.execute(db);
       const aclRead = new Set<number>();
       const aclDeptRead = new Set<number>();
-      let aclOrg = namespace.rows[0]?.public_scope === "company";
+      let aclOrg = false;
       let aclTruncated = false;
       for (const row of rows.rows) {
         if (row.effect === "deny") {

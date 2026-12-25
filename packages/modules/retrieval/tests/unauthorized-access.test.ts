@@ -64,10 +64,10 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
     vector?: string;
   }
 
-  async function createNamespace(org: number, name: string, scope: "custom" | "company" = "custom") {
+  async function createNamespace(org: number, name: string) {
     const namespace = await sql<{ id: string }>`
-      insert into namespaces (public_id, org_id, name, public_scope)
-      values (${createId()}, ${org}, ${name}, ${scope}) returning id
+      insert into namespaces (public_id, org_id, name)
+      values (${createId()}, ${org}, ${name}) returning id
     `.execute(db);
     return Number(namespace.rows[0]!.id);
   }
@@ -208,7 +208,6 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
   let excelDocId: number;
   let deptDeniedDocId: number;
   let deptRestrictedDocId: number;
-  let companyDocId: number;
 
   beforeAll(async () => {
     const admin = createDb(url as string);
@@ -229,7 +228,7 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
     otherOrgId = Number(otherOrg.rows[0]!.id);
 
     spaceId = await createNamespace(orgId, "Team");
-    companySpaceId = await createNamespace(orgId, "Company", "company");
+    companySpaceId = await createNamespace(orgId, "Company");
     unreachableSpaceId = await createNamespace(orgId, "Private");
     otherSpaceId = await createNamespace(otherOrgId, "Other team");
 
@@ -304,13 +303,11 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
       content: "alpha companysecret salary",
       ac: [{ subjectType: "company", subjectId: orgId, effect: "deny" }],
     });
-    companyDocId = (
-      await seedDocument({
-        namespaceId: companySpaceId,
-        label: "alpha companypolicy",
-        content: "alpha companypolicy handbook",
-      })
-    ).documentId;
+    await seedDocument({
+      namespaceId: companySpaceId,
+      label: "alpha companypolicy",
+      content: "alpha companypolicy handbook",
+    });
     await seedDocument({
       org: otherOrgId,
       namespaceId: otherSpaceId,
@@ -338,111 +335,102 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
 
   const query = (input: {
     orgId?: number;
-    namespaceIds: number[];
+    namespaceId: number;
     query: string;
     userId: number;
   }) =>
     service().query({
       orgId: input.orgId ?? orgId,
-      namespaceIds: input.namespaceIds,
+      namespaceId: input.namespaceId,
       query: input.query,
       aclSubject: { type: "user", id: input.userId },
       includeEvidence: false,
     });
 
-  it("denies cross-org and unreachable spaces before retrieval", async () => {
-    const noRole = await query({ namespaceIds: [spaceId], query: "alpha visible", userId: outsider });
-    expect(noRole.items).toEqual([]);
-    expect(noRole.degraded).toContain("skipped_spaces");
+  it("denies cross-org and unreachable namespaces before retrieval", async () => {
+    await expect(
+      query({ namespaceId: spaceId, query: "alpha visible", userId: outsider }),
+    ).rejects.toMatchObject({ status: 403, message: "namespace_read_denied" });
 
-    const crossOrg = await query({
-      namespaceIds: [spaceId, otherSpaceId],
-      query: "alpha",
-      userId: viewer,
-    });
-    expect(crossOrg.degraded).toContain("skipped_spaces");
-    expect(crossOrg.items.map((item) => item.namespaceId)).toEqual(
-      crossOrg.items.map(() => spaceId),
-    );
-    expect(crossOrg.items.some((item) => item.content.includes("otherorgsecret"))).toBe(false);
+    await expect(
+      query({ namespaceId: otherSpaceId, query: "alpha", userId: viewer }),
+    ).rejects.toMatchObject({ status: 403, message: "namespace_read_denied" });
 
-    const foreign = await query({
-      orgId: otherOrgId,
-      namespaceIds: [spaceId],
-      query: "alpha visible",
-      userId: foreignUser,
-    });
-    expect(foreign.items).toEqual([]);
+    await expect(
+      query({
+        orgId: otherOrgId,
+        namespaceId: spaceId,
+        query: "alpha visible",
+        userId: foreignUser,
+      }),
+    ).rejects.toMatchObject({ status: 403, message: "namespace_read_denied" });
   });
 
   it("excludes denied documents for their target but keeps them for other viewers", async () => {
-    expect(await query({ namespaceIds: [spaceId], query: "deniedledger", userId: viewer })).toMatchObject({
+    expect(await query({ namespaceId: spaceId, query: "deniedledger", userId: viewer })).toMatchObject({
       items: [],
     });
     const allowed = await query({
-      namespaceIds: [spaceId],
+      namespaceId: spaceId,
       query: "deniedledger",
       userId: otherViewer,
     });
     expect(passages(allowed.items).map((item) => item.documentId)).toContain(deniedDocId);
 
-    expect(await query({ namespaceIds: [spaceId], query: "exceltable", userId: viewer })).toMatchObject({
+    expect(await query({ namespaceId: spaceId, query: "exceltable", userId: viewer })).toMatchObject({
       items: [],
     });
-    const excel = await query({ namespaceIds: [spaceId], query: "exceltable", userId: otherViewer });
+    const excel = await query({ namespaceId: spaceId, query: "exceltable", userId: otherViewer });
     expect(passages(excel.items).map((item) => item.documentId)).toContain(excelDocId);
   });
 
   it("applies parent department denies and department-only chunk ACLs", async () => {
-    expect(await query({ namespaceIds: [spaceId], query: "deptsecret", userId: deptMember })).toMatchObject({
+    expect(await query({ namespaceId: spaceId, query: "deptsecret", userId: deptMember })).toMatchObject({
       items: [],
     });
     const sibling = await query({
-      namespaceIds: [spaceId],
+      namespaceId: spaceId,
       query: "deptsecret",
       userId: otherViewer,
     });
     expect(passages(sibling.items).map((item) => item.documentId)).toContain(deptDeniedDocId);
 
     const inherited = await query({
-      namespaceIds: [spaceId],
+      namespaceId: spaceId,
       query: "deptallow",
       userId: deptMember,
     });
     expect(passages(inherited.items).map((item) => item.documentId)).toContain(deptRestrictedDocId);
-    expect(await query({ namespaceIds: [spaceId], query: "deptallow", userId: otherViewer })).toMatchObject({
+    expect(await query({ namespaceId: spaceId, query: "deptallow", userId: otherViewer })).toMatchObject({
       items: [],
     });
   });
 
-  it("lets org members read company spaces and enforces company denies", async () => {
-    const company = await query({
-      namespaceIds: [companySpaceId],
-      query: "companypolicy",
-      userId: companyMember,
-    });
-    expect(passages(company.items).map((item) => item.documentId)).toContain(companyDocId);
+  it("requires a role binding for namespaces and enforces company denies", async () => {
+    await expect(
+      query({ namespaceId: companySpaceId, query: "companypolicy", userId: companyMember }),
+    ).rejects.toMatchObject({ status: 403, message: "namespace_read_denied" });
 
-    const foreign = await query({
-      orgId: otherOrgId,
-      namespaceIds: [companySpaceId],
-      query: "companypolicy",
-      userId: foreignUser,
-    });
-    expect(foreign.items).toEqual([]);
-    expect(foreign.degraded).toContain("skipped_spaces");
+    await expect(
+      query({
+        orgId: otherOrgId,
+        namespaceId: companySpaceId,
+        query: "companypolicy",
+        userId: foreignUser,
+      }),
+    ).rejects.toMatchObject({ status: 403, message: "namespace_read_denied" });
 
     expect(
-      await query({ namespaceIds: [spaceId], query: "companysecret", userId: viewer }),
+      await query({ namespaceId: spaceId, query: "companysecret", userId: viewer }),
     ).toMatchObject({ items: [] });
     expect(
-      await query({ namespaceIds: [spaceId], query: "companysecret", userId: otherViewer }),
+      await query({ namespaceId: spaceId, query: "companysecret", userId: otherViewer }),
     ).toMatchObject({ items: [] });
   });
 
-  it("restricts QA retrieval to allowed namespaces", async () => {
+  it("restricts QA retrieval to the allowed namespace", async () => {
     const result = await query({
-      namespaceIds: [spaceId, unreachableSpaceId, otherSpaceId],
+      namespaceId: spaceId,
       query: "reset",
       userId: viewer,
     });
@@ -450,12 +438,12 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
     expect(qa.map((item) => item.content)).toEqual(["reset via main link"]);
     expect(qa[0]!.namespaceId).toBe(spaceId);
 
-    const outsiderResult = await query({
-      namespaceIds: [spaceId],
-      query: "reset",
-      userId: outsider,
-    });
-    expect(outsiderResult.items).toEqual([]);
+    await expect(
+      query({ namespaceId: unreachableSpaceId, query: "reset", userId: viewer }),
+    ).rejects.toMatchObject({ status: 403, message: "namespace_read_denied" });
+    await expect(
+      query({ namespaceId: spaceId, query: "reset", userId: outsider }),
+    ).rejects.toMatchObject({ status: 403, message: "namespace_read_denied" });
   });
 
   it("applies document deny to vector hits as well as keyword hits", async () => {
@@ -474,7 +462,7 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
     });
     const result = await service(JSON.parse(ALT_VECTOR) as number[]).query({
       orgId,
-      namespaceIds: [spaceId],
+      namespaceId: spaceId,
       query: "vectorprobe",
       aclSubject: { type: "user", id: viewer },
       includeEvidence: false,

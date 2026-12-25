@@ -57,18 +57,32 @@ describe.skipIf(!url)("chat schema", () => {
     expect(indexes.rows).toHaveLength(6);
   });
 
-  it("declares the namespace and status checks", async () => {
+  it("binds sessions and projects to a single namespace", async () => {
     const constraints = await sql<{ conname: string }>`
       select conname from pg_constraint
-      where conrelid = ${`${schema}.chat_sessions`}::regclass and contype = 'c'
+      where conrelid = ${`${schema}.chat_sessions`}::regclass
       order by conname
     `.execute(db);
-    expect(constraints.rows.map((row) => row.conname)).toEqual(
+    const names = constraints.rows.map((row) => row.conname);
+    expect(names).toEqual(
       expect.arrayContaining([
         "ck_chat_sessions_mode",
-        "ck_chat_sessions_namespaces",
         "ck_chat_sessions_status",
+        "fk_chat_sessions_namespace",
       ]),
     );
+    expect(names).not.toContain("ck_chat_sessions_namespaces");
+
+    const columns = await sql<{ column_name: string; is_nullable: string }>`
+      select column_name, is_nullable from information_schema.columns
+      where table_schema = ${schema}
+        and table_name in ('chat_sessions', 'chat_projects')
+        and column_name in ('namespace_id', 'namespace_ids')
+      order by table_name, column_name
+    `.execute(db);
+    expect(columns.rows).toEqual([
+      { column_name: "namespace_id", is_nullable: "NO" },
+      { column_name: "namespace_id", is_nullable: "NO" },
+    ]);
   });
 });

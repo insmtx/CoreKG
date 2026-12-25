@@ -34,7 +34,7 @@ export class FakeChatRepository implements ChatRepository {
       publicId: publicId(),
       orgId: input.orgId,
       userId: input.userId,
-      namespaceIds: input.namespaceIds,
+      namespaceId: input.namespaceId,
       projectId: input.projectId ?? null,
       mode: input.mode,
       title: input.title,
@@ -90,7 +90,7 @@ export class FakeChatRepository implements ChatRepository {
           session.userId === input.userId &&
           session.status === "active" &&
           (input.projectId === undefined || session.projectId === input.projectId) &&
-          (input.namespaceId === undefined || session.namespaceIds.includes(input.namespaceId)) &&
+          (input.namespaceId === undefined || session.namespaceId === input.namespaceId) &&
           (input.mode === undefined || session.mode === input.mode) &&
           (input.beforeId === undefined || session.id < input.beforeId),
       )
@@ -123,6 +123,7 @@ export class FakeChatRepository implements ChatRepository {
       publicId: publicId(),
       orgId: input.orgId,
       userId: input.userId,
+      namespaceId: input.namespaceId,
       name: input.name,
       status: "active",
       createdAt: now(),
@@ -193,25 +194,6 @@ export class FakeChatRepository implements ChatRepository {
       if (!moveToFree) session.status = "deleted";
     }
     return true;
-  }
-
-  async projectNamespaceIds(
-    orgId: number,
-    userId: number,
-    projectId: number,
-  ): Promise<number[]> {
-    const ids = new Set<number>();
-    for (const session of this.sessions) {
-      if (
-        session.orgId === orgId &&
-        session.userId === userId &&
-        session.projectId === projectId &&
-        session.status === "active"
-      ) {
-        session.namespaceIds.forEach((id) => ids.add(id));
-      }
-    }
-    return [...ids];
   }
 
   async appendMessage(input: NewMessage): Promise<ChatMessage> {

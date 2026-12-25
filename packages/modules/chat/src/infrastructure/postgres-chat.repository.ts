@@ -24,7 +24,7 @@ interface SessionRow {
   public_id: string;
   org_id: string;
   user_id: string;
-  namespace_ids: string[];
+  namespace_id: string;
   project_id: string | null;
   mode: ChatMode;
   title: string;
@@ -38,6 +38,7 @@ interface ProjectRow {
   public_id: string;
   org_id: string;
   user_id: string;
+  namespace_id: string;
   name: string;
   status: ChatProjectStatus;
   created_at: Date;
@@ -80,7 +81,7 @@ const sessionOf = (row: SessionRow): ChatSession => ({
   publicId: row.public_id,
   orgId: Number(row.org_id),
   userId: Number(row.user_id),
-  namespaceIds: (row.namespace_ids).map(Number),
+  namespaceId: Number(row.namespace_id),
   projectId: row.project_id === null ? null : Number(row.project_id),
   mode: row.mode,
   title: row.title,
@@ -94,6 +95,7 @@ const projectOf = (row: ProjectRow): ChatProject => ({
   publicId: row.public_id,
   orgId: Number(row.org_id),
   userId: Number(row.user_id),
+  namespaceId: Number(row.namespace_id),
   name: row.name,
   status: row.status,
   createdAt: row.created_at,
@@ -138,10 +140,10 @@ export class PostgresChatRepository implements ChatRepository {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<SessionRow>`
         insert into chat_sessions (
-          public_id, org_id, user_id, namespace_ids, mode, title, created_by, project_id
+          public_id, org_id, user_id, namespace_id, mode, title, created_by, project_id
         )
         values (
-          ${publicId}, ${input.orgId}, ${input.userId}, ${input.namespaceIds},
+          ${publicId}, ${input.orgId}, ${input.userId}, ${input.namespaceId},
           ${input.mode}, ${input.title}, ${input.userId}, ${input.projectId ?? null}
         )
         on conflict (public_id) do nothing
@@ -206,7 +208,7 @@ export class PostgresChatRepository implements ChatRepository {
     const namespace =
       input.namespaceId === undefined
         ? sql``
-        : sql`and ${input.namespaceId} = any(namespace_ids)`;
+        : sql`and namespace_id = ${input.namespaceId}`;
     const mode =
       input.mode === undefined ? sql`` : sql`and mode = ${input.mode}`;
     const result = await sql<SessionRow>`
@@ -259,8 +261,8 @@ export class PostgresChatRepository implements ChatRepository {
   async createProject(input: NewProject): Promise<ChatProject> {
     return withPublicIdRetry(async (publicId) => {
       const result = await sql<ProjectRow>`
-        insert into chat_projects (public_id, org_id, user_id, name)
-        values (${publicId}, ${input.orgId}, ${input.userId}, ${input.name})
+        insert into chat_projects (public_id, org_id, user_id, namespace_id, name)
+        values (${publicId}, ${input.orgId}, ${input.userId}, ${input.namespaceId}, ${input.name})
         on conflict (public_id) do nothing
         returning *
       `.execute(this.db);
@@ -336,19 +338,6 @@ export class PostgresChatRepository implements ChatRepository {
       }
       return true;
     });
-  }
-
-  async projectNamespaceIds(
-    orgId: number,
-    userId: number,
-    projectId: number,
-  ): Promise<number[]> {
-    const result = await sql<{ namespace_id: string }>`
-      select distinct unnest(namespace_ids) as namespace_id from chat_sessions
-      where org_id = ${orgId} and user_id = ${userId} and project_id = ${projectId}
-        and status = 'active'
-    `.execute(this.db);
-    return result.rows.map((row) => Number(row.namespace_id));
   }
 
   async appendMessage(input: NewMessage): Promise<ChatMessage> {

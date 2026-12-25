@@ -84,7 +84,7 @@ export type ContextRetrievalItem =
 export interface ContextRetrievalPort {
   query(input: {
     orgId: number;
-    namespaceIds: number[];
+    namespaceId: number;
     query: string;
     mode?: "fast" | "adaptive" | "agentic";
     topK?: number;

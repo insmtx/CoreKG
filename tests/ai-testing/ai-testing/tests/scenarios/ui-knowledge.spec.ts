@@ -65,7 +65,7 @@ test('命名空间检索问答、历史会话与文档详情页面可加载', as
     await live.client.waitForDocument(docId);
 
     const session = await live.client.post<{ public_id: string }>('/v3/chat/sessions', {
-      namespace_ids: [namespace.id],
+      namespace_id: namespace.id,
       title: 'UI 边界测试会话',
     });
     sessionId = session.public_id;

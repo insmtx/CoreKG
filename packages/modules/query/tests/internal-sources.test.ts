@@ -173,7 +173,7 @@ describe("InternalKnowledgeSource", () => {
 
     expect(calls[0]).toEqual({
       orgId: 3,
-      namespaceIds: [42],
+      namespaceId: 42,
       query: "revenue report",
       aclSubject: { type: "user", id: 7 },
       topK: 100,

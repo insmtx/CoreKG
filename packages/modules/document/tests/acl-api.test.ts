@@ -164,13 +164,13 @@ describe.skipIf(!url)("document acl api", () => {
   it("reads an empty acl", async () => {
     const response = await acl("GET");
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ scope: "custom", bans: [], allows: [] });
+    expect(response.json()).toEqual({ bans: [], allows: [] });
   });
 
   it("replaces bans and the permission core sees the deny", async () => {
     const response = await acl("PUT", documentPublicId, { bans: ["emp_a"] });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ scope: "custom", bans: ["emp_a"], allows: [] });
+    expect(response.json()).toEqual({ bans: ["emp_a"], allows: [] });
 
     const decision = await permission.check({
       subject: { type: "user", id: memberUserId, orgId, namespaceIds: [namespaceId] },

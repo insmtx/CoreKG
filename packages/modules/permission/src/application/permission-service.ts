@@ -11,7 +11,7 @@ export interface VisibleIdsInput {
 
 /**
  * RBAC + resource ACL decision core. Fixed precedence:
- * API-key scope → cross-namespace → explicit deny → explicit allow → role allow → deny.
+ * API-key scope → subject reachability → explicit deny → explicit allow → role allow → deny.
  */
 export class PermissionService {
   constructor(private readonly repo: PermissionRepository) {}
@@ -61,10 +61,6 @@ export class PermissionService {
       };
     }
 
-    if (action === "read" && (await this.repo.isCompanyScope(subject.orgId, namespaceId))) {
-      return { allowed: true, reason: "space_company_scope", matchedRule: { type: "default" } };
-    }
-
     const roleId = await this.repo.findAllowingRole(
       subject.orgId,
       subject.type,
@@ -91,7 +87,6 @@ export class PermissionService {
       input.orgId,
       input.subjectType,
       input.subjectId,
-      input.action,
     );
   }
 
@@ -138,7 +133,7 @@ export class PermissionService {
   async visibleIds(input: VisibleIdsInput): Promise<VisibleSet> {
     const { subject, action, resourceType } = input;
     const reachable = new Set(
-      await this.repo.listVisibleSpaces(subject.orgId, subject.type, subject.id, action),
+      await this.repo.listVisibleSpaces(subject.orgId, subject.type, subject.id),
     );
     const candidateIds = input.namespaceIds ?? [];
     const subjectIds = subject.namespaceIds;

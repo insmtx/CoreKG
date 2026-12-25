@@ -3,7 +3,7 @@ import type { AggregateMetrics, QueryMetrics } from "./metrics.js";
 export interface EvaluationReportDetail {
   index: number;
   query: string;
-  namespaceIds: string[];
+  namespaceId: string;
   goldIds: string[];
   expectedEvidence: string[];
   forbiddenIds: string[];

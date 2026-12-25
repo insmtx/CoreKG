@@ -8,7 +8,6 @@ import { rest } from '../client'
 export type Namespace = NamespaceResponse
 
 export interface NamespaceAcl {
-  public_scope: 'company' | 'custom'
   manager_ids: string[]
   scope_ids: string[]
 }

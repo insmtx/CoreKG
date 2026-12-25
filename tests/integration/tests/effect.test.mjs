@@ -56,7 +56,7 @@ after(() => {
 
 async function retrieve(query) {
   const result = await ctx.client.post("/v3/retrieval/query", {
-    namespace_ids: [namespaceId],
+    namespace_id: namespaceId,
     query,
     top_k: 5,
     include_evidence: true,
@@ -90,7 +90,7 @@ test("answers carry the expected fact and cite the source document", async () =>
   for (const item of EXPECTATIONS.qa) {
     const answer = await ctx.client.post("/v3/chat/completions", {
       messages: [{ role: "user", content: item.question }],
-      namespace_ids: [namespaceId],
+      namespace_id: namespaceId,
     });
     const text = answer.choices?.[0]?.message?.content ?? "";
     const hit = containsFact(text, item.fact);

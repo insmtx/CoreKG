@@ -72,12 +72,12 @@ describe("MCP streamable HTTP server", () => {
     await app.close();
   });
 
-  it("lists 32 tools and marks writes", async () => {
+  it("lists 29 tools and marks writes", async () => {
     const app = makeApp(async () => new Response("{}"));
     const { body } = await rpc(app, "tools/list", {});
     const result = body.result as { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
 
-    expect(result.tools).toHaveLength(32);
+    expect(result.tools).toHaveLength(29);
     expect(result.tools.find((tool) => tool.name === "search")?.annotations?.readOnlyHint).toBe(true);
     expect(result.tools.find((tool) => tool.name === "create_forest")?.annotations?.readOnlyHint).toBe(
       false,
@@ -95,7 +95,7 @@ describe("MCP streamable HTTP server", () => {
     const app = makeApp(fetchImpl);
     const { body } = await rpc(app, "tools/call", {
       name: "search",
-      arguments: { namespace_ids: ["spc1"], query: "hello" },
+      arguments: { namespace_id: "spc1", query: "hello" },
     });
 
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];

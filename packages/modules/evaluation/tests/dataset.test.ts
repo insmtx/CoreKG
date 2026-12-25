@@ -14,7 +14,7 @@ describe("parseEvaluationDataset", () => {
     expect(parsed.items).toHaveLength(4);
     expect(parsed.items[0]).toMatchObject({
       query: "报销标准是什么？",
-      namespace_ids: ["NsDemo"],
+      namespace_id: "NsDemo",
       filters: {},
       gold_ids: ["PpGold1"],
       expected_evidence: ["EvGold1"],
@@ -24,7 +24,7 @@ describe("parseEvaluationDataset", () => {
   });
 
   it("skips blank lines and keeps source line numbers in errors", () => {
-    const valid = '{"query":"q","namespace_ids":["Ns"],"filters":{},"gold_ids":[],"expected_evidence":[]}\n';
+    const valid = '{"query":"q","namespace_id":"Ns","filters":{},"gold_ids":[],"expected_evidence":[]}\n';
     const parsed = parseEvaluationDataset(`\n${valid}\n`);
     expect(parsed.items).toHaveLength(1);
     expect(() => parseEvaluationDataset(`${valid}\n{bad json}\n`)).toThrowError(
@@ -41,12 +41,12 @@ describe("parseEvaluationDataset", () => {
 
   it("rejects missing required keys and wrong types with line numbers", () => {
     const missingFilters =
-      '{"query":"q","namespace_ids":["Ns"],"gold_ids":[],"expected_evidence":[]}\n';
+      '{"query":"q","namespace_id":"Ns","gold_ids":[],"expected_evidence":[]}\n';
     expect(() => parseEvaluationDataset(missingFilters)).toThrowError(/line 1:.*filters/);
 
     const badGold = JSON.stringify({
       query: "q",
-      namespace_ids: ["Ns"],
+      namespace_id: "Ns",
       filters: {},
       gold_ids: "Pp1",
       expected_evidence: [],
@@ -55,7 +55,7 @@ describe("parseEvaluationDataset", () => {
 
     const badForbidden = JSON.stringify({
       query: "q",
-      namespace_ids: ["Ns"],
+      namespace_id: "Ns",
       filters: {},
       gold_ids: [],
       expected_evidence: [],
@@ -70,13 +70,13 @@ describe("parseEvaluationDataset", () => {
 
   it("hashes semantically identical datasets independently of whitespace or key order", () => {
     const first = parseEvaluationDataset(
-      '{"query":"q","namespace_ids":["Ns"],"filters":{"b":2,"a":1},"gold_ids":[],"expected_evidence":[]}\n',
+      '{"query":"q","namespace_id":"Ns","filters":{"b":2,"a":1},"gold_ids":[],"expected_evidence":[]}\n',
     );
     const second = parseEvaluationDataset(
-      '{"namespace_ids":["Ns"],"filters":{"a":1,"b":2},"query":"q","gold_ids":[],"expected_evidence":[]}\n',
+      '{"namespace_id":"Ns","filters":{"a":1,"b":2},"query":"q","gold_ids":[],"expected_evidence":[]}\n',
     );
     const changed = parseEvaluationDataset(
-      '{"query":"other","namespace_ids":["Ns"],"filters":{"a":1,"b":2},"gold_ids":[],"expected_evidence":[]}\n',
+      '{"query":"other","namespace_id":"Ns","filters":{"a":1,"b":2},"gold_ids":[],"expected_evidence":[]}\n',
     );
     expect(first.hash).toBe(second.hash);
     expect(first.hash).toBe(hashDatasetItems(first.items));

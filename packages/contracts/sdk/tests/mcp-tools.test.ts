@@ -72,11 +72,11 @@ describe("createMcpTools", () => {
   it("sends search to the retrieval query route", async () => {
     const client = fakeClient();
     const tool = createMcpTools().find((entry) => entry.name === "search");
-    await tool?.handler(client, { namespace_ids: ["spc1"], query: "hello" });
+    await tool?.handler(client, { namespace_id: "spc1", query: "hello" });
 
     expect(client.request).toHaveBeenCalledWith("corekg", "/retrieval/query", {
       method: "POST",
-      body: { namespace_ids: ["spc1"], query: "hello" },
+      body: { namespace_id: "spc1", query: "hello" },
     });
   });
 

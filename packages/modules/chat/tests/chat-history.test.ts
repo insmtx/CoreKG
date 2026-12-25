@@ -42,7 +42,7 @@ function appWith(options: {
 }
 
 async function sessionOf(service: ReturnType<typeof serviceWith>["service"], title: string) {
-  return service.createSession({ orgId: 1, userId: 2, namespaceIds: [10], mode: "forest", title });
+  return service.createSession({ orgId: 1, userId: 2, namespaceId: 10, mode: "forest", title });
 }
 
 describe("chat history routes", () => {
@@ -51,7 +51,7 @@ describe("chat history routes", () => {
     const first = await sessionOf(service, "First");
     const second = await sessionOf(service, "Second");
     const third = await sessionOf(service, "Third");
-    await service.createSession({ orgId: 1, userId: 9, namespaceIds: [10], mode: "forest" });
+    await service.createSession({ orgId: 1, userId: 9, namespaceId: 10, mode: "forest" });
 
     const page1 = await app.inject({ method: "GET", url: "/v3/chat/sessions?limit=2" });
     const body1 = page1.json() as { items: Array<{ public_id: string }>; next_cursor: string };
@@ -84,37 +84,35 @@ describe("chat history routes", () => {
     const ns1Session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
       title: "ns1",
     });
     const ns2Session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [11],
+      namespaceId: 11,
       mode: "forest",
       title: "ns2",
     });
-    const bothSession = await service.createSession({
+    const project = await repository.createProject({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10, 11],
-      mode: "forest",
-      title: "both",
+      namespaceId: 10,
+      name: "P",
     });
-    const project = await repository.createProject({ orgId: 1, userId: 2, name: "P" });
-    await repository.updateSession(1, 2, bothSession.id, { projectId: project.id });
+    await repository.updateSession(1, 2, ns1Session.id, { projectId: project.id });
 
     const ns1 = await app.inject({ method: "GET", url: "/v3/chat/sessions?namespace_id=ns1" });
     expect(ns1.statusCode).toBe(200);
     expect(
       (ns1.json() as { items: Array<{ public_id: string }> }).items.map((item) => item.public_id),
-    ).toEqual([bothSession.publicId, ns1Session.publicId]);
+    ).toEqual([ns1Session.publicId]);
 
     const all = await app.inject({ method: "GET", url: "/v3/chat/sessions" });
     expect(
       (all.json() as { items: Array<{ public_id: string }> }).items.map((item) => item.public_id),
-    ).toEqual([bothSession.publicId, ns2Session.publicId, ns1Session.publicId]);
+    ).toEqual([ns2Session.publicId, ns1Session.publicId]);
 
     const combined = await app.inject({
       method: "GET",
@@ -124,7 +122,7 @@ describe("chat history routes", () => {
       (combined.json() as { items: Array<{ public_id: string }> }).items.map(
         (item) => item.public_id,
       ),
-    ).toEqual([bothSession.publicId]);
+    ).toEqual([ns1Session.publicId]);
 
     const missing = await app.inject({ method: "GET", url: "/v3/chat/sessions?namespace_id=nope" });
     expect(missing.statusCode).toBe(404);
@@ -136,14 +134,14 @@ describe("chat history routes", () => {
     const qa = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
       title: "qa",
     });
     const direct = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "direct",
       title: "direct",
     });

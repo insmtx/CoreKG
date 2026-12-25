@@ -96,7 +96,7 @@ describe('search commands', () => {
 
     const request = calls.find((call) => call.url === '/v3/retrieval/query')!
     expect(JSON.parse(String(request.init.body))).toMatchObject({
-      namespace_ids: ['spc_s'],
+      namespace_id: 'spc_s',
       query: '预算',
     })
   })
@@ -128,7 +128,7 @@ describe('search commands', () => {
     expect(image.image_search_result).toEqual([])
   })
 
-  it('searches every namespace for a global query', async () => {
+  it('searches the first namespace for a global query', async () => {
     stubFetch([
       {
         method: 'GET',

@@ -16,14 +16,10 @@ describeDb("unauthorized access regression", () => {
     return Number(org.rows[0]!.id);
   }
 
-  async function createNamespace(
-    orgId: number,
-    name: string,
-    scope: "custom" | "company" = "custom",
-  ): Promise<number> {
+  async function createNamespace(orgId: number, name: string): Promise<number> {
     const namespace = await sql<{ id: string }>`
-      insert into namespaces (public_id, org_id, name, public_scope)
-      values (${createId()}, ${orgId}, ${name}, ${scope}) returning id
+      insert into namespaces (public_id, org_id, name)
+      values (${createId()}, ${orgId}, ${name}) returning id
     `.execute(db());
     return Number(namespace.rows[0]!.id);
   }
@@ -104,7 +100,7 @@ describeDb("unauthorized access regression", () => {
     const orgId = await createOrg("Acme");
     const otherOrgId = await createOrg("Other");
     const spaceId = await createNamespace(orgId, "Team");
-    const companySpaceId = await createNamespace(orgId, "Company", "company");
+    const companySpaceId = await createNamespace(orgId, "Company");
     const otherSpaceId = await createNamespace(otherOrgId, "Other");
     const permission = new PermissionService(new PostgresPermissionRepository(db()));
     await permission.seed();
@@ -256,7 +252,7 @@ describeDb("unauthorized access regression", () => {
       subjectId: f.childUser,
       action: "read",
     });
-    expect(childReachable).toEqual(expect.arrayContaining([f.spaceId, f.companySpaceId, deptSpaceId]));
+    expect(childReachable).toEqual(expect.arrayContaining([f.spaceId, deptSpaceId]));
 
     const siblingReachable = await f.permission.readableNamespaceIds({
       orgId: f.orgId,
@@ -264,7 +260,7 @@ describeDb("unauthorized access regression", () => {
       subjectId: f.siblingUser,
       action: "read",
     });
-    expect(siblingReachable).toEqual(expect.arrayContaining([f.spaceId, f.companySpaceId]));
+    expect(siblingReachable).toEqual([f.spaceId]);
     expect(siblingReachable).not.toContain(deptSpaceId);
 
     const foreignReachable = await f.permission.reachableNamespaceIds({
@@ -375,7 +371,7 @@ describeDb("unauthorized access regression", () => {
         namespaceId: f.companySpaceId,
         documentId: 304,
       }),
-    ).toMatchObject({ aclOrg: true, visibility: "space" });
+    ).toMatchObject({ aclOrg: false, visibility: "space" });
 
     expect(await resolve(305)).toEqual({
       visibility: "space",

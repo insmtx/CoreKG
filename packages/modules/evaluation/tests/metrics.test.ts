@@ -11,7 +11,7 @@ import {
 function item(overrides: Partial<EvaluationDatasetItem> = {}): EvaluationDatasetItem {
   return evaluationDatasetLineSchema.parse({
     query: "q",
-    namespace_ids: ["Ns"],
+    namespace_id: "Ns",
     filters: {},
     gold_ids: ["Pp1"],
     expected_evidence: ["Ev1"],

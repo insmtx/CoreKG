@@ -150,7 +150,7 @@ test("text ingest runs parser, index, publish and becomes retrievable", { skip }
   assert.notEqual(detail.document.current_version_id, null);
 
   const retrieval = await ctx.client.post("/v3/retrieval/query", {
-    namespace_ids: [namespace.id],
+    namespace_id: namespace.id,
     query: marker,
     top_k: 5,
   });

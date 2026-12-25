@@ -118,9 +118,8 @@ describe("TenancyService namespace access", () => {
       visibleSpaceIds: async () => [namespace.id],
       writableSpaceIds: async () => [namespace.id],
       bindCreator: async () => undefined,
-      read: async () => ({ scope: "custom", managerUserIds: [], viewerUserIds: [] }),
+      read: async () => ({ managerUserIds: [], viewerUserIds: [] }),
       write: async (input) => ({
-        scope: input.scope,
         managerUserIds: input.managerUserIds,
         viewerUserIds: input.viewerUserIds,
       }),
@@ -161,7 +160,6 @@ describe("TenancyService namespace access", () => {
       },
       access({ write }),
     ).updateNamespaceAcl(member, namespace.publicId, {
-      scope: "custom",
       managerIds: ["emp_owner"],
       viewerIds: ["emp_viewer"],
     });
@@ -170,12 +168,10 @@ describe("TenancyService namespace access", () => {
       orgId: 1,
       namespaceId: namespace.id,
       actor: { kind: "user", userId: 2 },
-      scope: "custom",
       managerUserIds: [2],
       viewerUserIds: [7],
     });
     expect(result).toEqual({
-      public_scope: "custom",
       manager_ids: ["emp_owner"],
       scope_ids: ["emp_viewer"],
     });
@@ -187,7 +183,6 @@ describe("TenancyService namespace access", () => {
         { findNamespaceByPublicId: async () => namespace, findUserIdsByEmployeePublicIds: async () => new Map() },
         access(),
       ).updateNamespaceAcl(member, namespace.publicId, {
-        scope: "custom",
         managerIds: ["emp_missing"],
         viewerIds: [],
       }),

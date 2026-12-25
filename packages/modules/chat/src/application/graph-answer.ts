@@ -17,7 +17,7 @@ export class GraphAnswer {
   async run(input: AnswerInput): Promise<AnswerResult> {
     const bundles = await this.deps.graph.collect({
       orgId: input.orgId,
-      namespaceIds: input.namespaceIds,
+      namespaceId: input.namespaceId,
       subject: input.subject,
       question: input.question,
     });

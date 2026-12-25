@@ -44,7 +44,7 @@ describe("corekg CLI", () => {
     const calls: Array<{ url: URL; body: unknown }> = [];
     const response = { items: [], next_cursor: null };
     const stdout = capture();
-    const code = await main(["retrieve", "hello", "--space", "spc1,spc2"], {
+    const code = await main(["retrieve", "hello", "--space", "spc1"], {
       env: ENV,
       stdout: stdout.write,
       stderr: () => undefined,
@@ -60,7 +60,7 @@ describe("corekg CLI", () => {
     expect(code).toBe(0);
     expect(calls[0]?.url.pathname).toBe("/v3/retrieval/query");
     expect(calls[0]?.body).toEqual({
-      namespace_ids: ["spc1", "spc2"],
+      namespace_id: "spc1",
       query: "hello",
     });
     expect(JSON.parse(stdout.lines[0] ?? "")).toEqual(response);
@@ -290,11 +290,11 @@ describe("corekg CLI knowledge flow", () => {
     });
   });
 
-  it("searches one or more forests and returns passages", async () => {
+  it("searches one forest and returns passages", async () => {
     const calls: Array<{ url: URL; body: unknown }> = [];
     const stdout = capture();
     const code = await main(
-      ["search", "hello", "world", "--forest", "f1", "--forest", "f2", "--top-k", "5", "--mode", "semantic"],
+      ["search", "hello", "world", "--forest", "f1", "--top-k", "5", "--mode", "semantic"],
       {
         env: ENV,
         stdout: stdout.write,
@@ -312,7 +312,7 @@ describe("corekg CLI knowledge flow", () => {
     expect(code).toBe(0);
     expect(calls[0]?.url.pathname).toBe("/api/search");
     expect(calls[0]?.body).toEqual({
-      forest_ids: ["f1", "f2"],
+      forest_ids: ["f1"],
       query: "hello world",
       top_k: 5,
       mode: "semantic",

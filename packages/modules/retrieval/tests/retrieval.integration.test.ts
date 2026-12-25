@@ -175,11 +175,12 @@ describe.skipIf(!url)("retrieval integration", () => {
       search: new PostgresPassageSearch(db),
       qa: new PostgresQaSearch(db),
       acl: {
-        filterNamespaces: async ({ namespaceIds }) => ({
-          allowedNamespaceIds: namespaceIds.filter((id) => id === namespaceId),
-          skippedNamespaceIds: namespaceIds.filter((id) => id !== namespaceId),
-          deniedDocumentIds: [],
-        }),
+        filterNamespaces: async ({ namespaceId: requested }) => {
+          if (requested !== namespaceId) {
+            throw new Error("namespace_read_denied");
+          }
+          return { deniedDocumentIds: [] };
+        },
         canReadDocuments: async ({ documents: candidates }) =>
           new Set(candidates.map((document) => document.documentId)),
       },
@@ -197,7 +198,7 @@ describe.skipIf(!url)("retrieval integration", () => {
 
   const input = () => ({
     orgId,
-    namespaceIds: [namespaceId],
+    namespaceId,
     query: "reimbursement",
     aclSubject: { type: "user" as const, id: 9 },
   });
@@ -217,18 +218,14 @@ describe.skipIf(!url)("retrieval integration", () => {
     expect(first.evidence[0]!.type).toBe("document_passage");
   });
 
-  it("honours denied documents and skipped spaces", async () => {
+  it("honours denied documents and unauthorized namespaces", async () => {
     const created = await createVersion("denied");
     await passages().buildVersion({ versionId: created.versionId });
 
     const denied = await service(
       {
         acl: {
-          filterNamespaces: async ({ namespaceIds }) => ({
-            allowedNamespaceIds: namespaceIds,
-            skippedNamespaceIds: [],
-            deniedDocumentIds: [created.documentId],
-          }),
+          filterNamespaces: async () => ({ deniedDocumentIds: [created.documentId] }),
           canReadDocuments: async () => new Set(),
         },
       },
@@ -236,8 +233,9 @@ describe.skipIf(!url)("retrieval integration", () => {
     ).query({ ...input(), query: "denied" });
     expect(denied.items).toEqual([]);
 
-    const skipped = await service({}, "none").query({ ...input(), namespaceIds: [namespaceId, 999999] });
-    expect(skipped.degraded).toContain("skipped_spaces");
+    await expect(
+      service({}, "none").query({ ...input(), namespaceId: 999999 }),
+    ).rejects.toThrow("namespace_read_denied");
   });
 
   it("keeps lexical recall working when there is no query embedding", async () => {

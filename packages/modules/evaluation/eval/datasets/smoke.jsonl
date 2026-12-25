@@ -1,4 +1,4 @@
-{"query":"报销标准是什么？","namespace_ids":["NsDemo"],"filters":{},"gold_ids":["PpGold1"],"expected_evidence":["EvGold1"]}
-{"query":"不存在的政策编号 X-999 是什么？","namespace_ids":["NsDemo"],"filters":{},"gold_ids":[],"expected_evidence":[]}
-{"query":"财务部差旅上限","namespace_ids":["NsDemo"],"filters":{"department":"finance"},"gold_ids":["DxFinance"],"expected_evidence":["EvFinance"],"forbidden_ids":["PpSecret"]}
-{"query":"受限文档内容","namespace_ids":["NsDemo"],"filters":{"visibility":"restricted"},"gold_ids":[],"expected_evidence":[],"forbidden_ids":["PpSecret"]}
+{"query":"报销标准是什么？","namespace_id":"NsDemo","filters":{},"gold_ids":["PpGold1"],"expected_evidence":["EvGold1"]}
+{"query":"不存在的政策编号 X-999 是什么？","namespace_id":"NsDemo","filters":{},"gold_ids":[],"expected_evidence":[]}
+{"query":"财务部差旅上限","namespace_id":"NsDemo","filters":{"department":"finance"},"gold_ids":["DxFinance"],"expected_evidence":["EvFinance"],"forbidden_ids":["PpSecret"]}
+{"query":"受限文档内容","namespace_id":"NsDemo","filters":{"visibility":"restricted"},"gold_ids":[],"expected_evidence":[],"forbidden_ids":["PpSecret"]}

@@ -7,7 +7,7 @@ import { FakeChatModel } from "./support/fake-model.js";
 import { contextWith, serviceWith } from "./support/chat-fixture.js";
 
 function agentSession(service: ChatService) {
-  return service.createSession({ orgId: 1, userId: 2, namespaceIds: [10], mode: "agent" });
+  return service.createSession({ orgId: 1, userId: 2, namespaceId: 10, mode: "agent" });
 }
 
 describe("agent mode with Pi Agent Core", () => {
@@ -163,7 +163,7 @@ describe("agent mode with Pi Agent Core", () => {
 
     await agent.run({
       orgId: 7,
-      namespaceIds: [10, 11],
+      namespaceId: 10,
       subject: { type: "api_key", id: 9 },
       question: "权限范围？",
     });
@@ -171,7 +171,7 @@ describe("agent mode with Pi Agent Core", () => {
     expect(calls).toEqual([
       {
         orgId: 7,
-        namespaceIds: [10, 11],
+        namespaceId: 10,
         subject: { type: "api_key", id: 9 },
         task: { type: "qa", subjects: [{ type: "query", name: "权限范围" }] },
         topK: 10,
@@ -205,7 +205,7 @@ describe("agent mode with Pi Agent Core", () => {
     const agent = new PiAgentAnswer({ context, model, maxToolCalls: 1 });
     const result = await agent.run({
       orgId: 1,
-      namespaceIds: [10],
+      namespaceId: 10,
       subject: { type: "user", id: 2 },
       question: "多搜几次",
     });
@@ -230,7 +230,7 @@ describe("agent mode with Pi Agent Core", () => {
     await expect(
       agent.run({
         orgId: 1,
-        namespaceIds: [10],
+        namespaceId: 10,
         subject: { type: "user", id: 2 },
         question: "slow",
       }),
@@ -250,7 +250,7 @@ describe("agent mode with Pi Agent Core", () => {
     await expect(
       agent.run({
         orgId: 1,
-        namespaceIds: [10],
+        namespaceId: 10,
         subject: { type: "user", id: 2 },
         question: "hi",
       }),
@@ -305,7 +305,7 @@ describe("agent mode with Pi Agent Core", () => {
       orgId: 1,
       subjectId: 2,
       subjectType: "user",
-      namespaceIds: [10],
+      namespaceId: 10,
       question: "hi",
       mode: "agent",
     });
@@ -321,7 +321,7 @@ describe("agent mode with Pi Agent Core", () => {
     await expect(
       agent.run({
         orgId: 1,
-        namespaceIds: [10],
+        namespaceId: 10,
         subject: { type: "user", id: 2 },
         question: "hi",
       }),

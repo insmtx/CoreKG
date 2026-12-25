@@ -125,7 +125,7 @@ test("duplicate upload keeps one version; explicit update adds one", async () =>
   await waitForVersion(ctx.client, first.document.id);
 
   const oldHits = await ctx.client.post("/v3/retrieval/query", {
-    namespace_ids: [namespace.id],
+    namespace_id: namespace.id,
     query: "version-one-marker",
     top_k: 5,
   });
@@ -135,7 +135,7 @@ test("duplicate upload keeps one version; explicit update adds one", async () =>
     "old version content must not be retrievable",
   );
   const newHits = await ctx.client.post("/v3/retrieval/query", {
-    namespace_ids: [namespace.id],
+    namespace_id: namespace.id,
     query: "version-two-marker",
     top_k: 5,
   });
@@ -158,7 +158,7 @@ test("soft delete hides the document from retrieval and purge requires force", a
   await ctx.client.request(`/v3/documents/${uploaded.document.id}`, { method: "DELETE" });
   await expectStatus(ctx.client.get(`/v3/documents/${uploaded.document.id}`), 404);
   const retrieval = await ctx.client.post("/v3/retrieval/query", {
-    namespace_ids: [namespace.id],
+    namespace_id: namespace.id,
     query: marker,
     top_k: 5,
   });
@@ -226,7 +226,7 @@ test("api key is rate limited with Retry-After", async () => {
 });
 
 test("invalid query parameters are client errors", async () => {
-  await expectStatus(ctx.client.post("/v3/retrieval/query", { namespace_ids: [ctx.namespaceId], query: "" }), 400);
+  await expectStatus(ctx.client.post("/v3/retrieval/query", { namespace_id: ctx.namespaceId, query: "" }), 400);
   await expectStatus(ctx.client.get("/v3/documents?namespace_id="), 400);
   await expectStatus(ctx.client.get(`/v3/extractions/${uniqueName("missing")}/candidates`), 404);
 });

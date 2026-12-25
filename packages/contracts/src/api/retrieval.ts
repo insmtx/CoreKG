@@ -10,7 +10,7 @@ export const retrievalModeSchema = z.enum([
 
 /** Public request: namespace public ids and the query. Org comes from the credential. */
 export const retrievalQuerySchema = z.object({
-  namespace_ids: z.array(z.string().min(1)).min(1).max(50),
+  namespace_id: z.string().min(1),
   query: z.string().trim().min(1).max(2000),
   mode: retrievalModeSchema.optional(),
   top_k: z.number().int().min(1).max(100).optional(),
@@ -20,7 +20,7 @@ export const retrievalQuerySchema = z.object({
 /** Internal request: numeric ids plus the ACL subject, no bearer token. */
 export const internalRetrievalQuerySchema = z.object({
   org_id: z.number().int().positive(),
-  namespace_ids: z.array(z.number().int().positive()).min(1).max(50),
+  namespace_id: z.number().int().positive(),
   subject_type: z.enum(["user", "api_key"]),
   subject_id: z.number().int().positive(),
   query: z.string().trim().min(1).max(2000),
@@ -38,7 +38,6 @@ export type RetrievalDegradationName =
   | "es_unavailable"
   | "timeout_partial"
   | "all_retrievers_failed"
-  | "skipped_spaces"
   | "mode_fast_fallback"
   | "qa_unavailable";
 

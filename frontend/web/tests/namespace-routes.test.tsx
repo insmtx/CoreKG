@@ -436,7 +436,7 @@ describe('namespace routes and legacy redirects', () => {
         body: {
           public_id: 'p1',
           name: '项目',
-          namespace_ids: ['ns2'],
+          namespace_id: 'ns2',
           created_at: '2026-12-17T00:00:00.000Z',
           updated_at: '2026-12-17T00:00:00.000Z',
         },

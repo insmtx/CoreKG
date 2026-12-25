@@ -3,7 +3,7 @@ import { FakeChatModel } from "./support/fake-model.js";
 import { serviceWith } from "./support/chat-fixture.js";
 
 async function agentSession(service: ReturnType<typeof serviceWith>["service"]) {
-  return service.createSession({ orgId: 1, userId: 2, namespaceIds: [10], mode: "forest_agent" });
+  return service.createSession({ orgId: 1, userId: 2, namespaceId: 10, mode: "forest_agent" });
 }
 
 describe("forest_agent mode", () => {

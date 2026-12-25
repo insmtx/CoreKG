@@ -65,7 +65,7 @@ describe("chat mode plugin gating", () => {
       service.createSession({
         orgId: 1,
         userId: 2,
-        namespaceIds: [10],
+        namespaceId: 10,
         mode: "graph",
       }),
     ).rejects.toMatchObject({
@@ -86,7 +86,7 @@ describe("chat mode plugin gating", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "graph",
     });
 
@@ -117,7 +117,7 @@ describe("chat mode plugin gating", () => {
     const input = {
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest_agent" as const,
     };
     await expect(service.createSession(input)).rejects.toMatchObject({
@@ -144,7 +144,7 @@ describe("chat mode plugin gating", () => {
       service.createSession({
         orgId: 1,
         userId: 2,
-        namespaceIds: [10, 11],
+        namespaceId: 10,
         mode: "agent",
       }),
     ).rejects.toMatchObject({
@@ -157,7 +157,7 @@ describe("chat mode plugin gating", () => {
         orgId: 1,
         subjectId: 2,
         subjectType: "user",
-        namespaceIds: [10],
+        namespaceId: 10,
         question: "hi",
         mode: "agent",
       }),
@@ -172,7 +172,7 @@ describe("chat mode plugin gating", () => {
       orgId: 1,
       subjectId: 2,
       subjectType: "user",
-      namespaceIds: [10],
+      namespaceId: 10,
       question: "hi",
       mode: "agent",
     });
@@ -186,7 +186,7 @@ describe("chat mode plugin gating", () => {
       service.createSession({
         orgId: 1,
         userId: 2,
-        namespaceIds: [10],
+        namespaceId: 10,
         mode: "forest",
       }),
     ).rejects.toMatchObject({
@@ -199,7 +199,7 @@ describe("chat mode plugin gating", () => {
     const forest = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     const { answer } = await service.ask({
@@ -218,7 +218,7 @@ describe("chat mode plugin gating", () => {
       service.createSession({
         orgId: 1,
         userId: 2,
-        namespaceIds: [10],
+        namespaceId: 10,
         mode: "excel",
       }),
     ).rejects.toMatchObject({
@@ -230,7 +230,7 @@ describe("chat mode plugin gating", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     const { answer } = await service.ask({

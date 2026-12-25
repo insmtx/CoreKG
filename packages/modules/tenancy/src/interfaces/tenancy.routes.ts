@@ -90,7 +90,6 @@ function registerNamespaceRoutes(
     const { id } = request.params as { id: string };
     const body = requireObject(request.body);
     return service.updateNamespaceAcl(principalOf(request), id, {
-      scope: readNamespaceScope(body.public_scope),
       managerIds: requireStringArray(body, "manager_ids"),
       viewerIds: requireStringArray(body, "scope_ids"),
     });
@@ -136,13 +135,6 @@ function namespaceDto(namespace: Namespace, isAdmin = false) {
     created_at: namespace.createdAt.toISOString(),
     is_admin: isAdmin,
   };
-}
-
-function readNamespaceScope(value: unknown): "company" | "custom" {
-  if (value === "company" || value === "custom") {
-    return value;
-  }
-  throw new AppError("invalid_argument", 400, "public_scope must be company or custom");
 }
 
 function requireStringArray(body: Record<string, unknown>, field: string): string[] {

@@ -24,12 +24,7 @@ export interface McpToolDefinition {
   handler: (client: CoreKgClient, input: unknown) => Promise<unknown>;
 }
 
-const namespaceIds = {
-  type: "array",
-  items: { type: "string" },
-  minItems: 1,
-  maxItems: 50,
-};
+const namespaceId = { type: "string" };
 
 const id = { type: "string" };
 const idList = { type: "array", items: { type: "string" }, minItems: 1 };
@@ -308,12 +303,12 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- chat ----
     {
       name: "create_chat",
-      description: "Create a chat session over one or more namespaces.",
+      description: "Create a chat session over one namespace.",
       inputSchema: {
         type: "object",
-        required: ["namespace_ids"],
+        required: ["namespace_id"],
         properties: {
-          namespace_ids: namespaceIds,
+          namespace_id: namespaceId,
           title: { type: "string" },
           mode: { type: "string", enum: ["forest", "direct", "excel", "forest_agent"] },
         },
@@ -324,7 +319,7 @@ export function createMcpTools(): McpToolDefinition[] {
         return client.request("corekg", "/chat/sessions", {
           method: "POST",
           body: {
-            namespace_ids: stringsOf(body, "namespace_ids"),
+            namespace_id: requiredString(body, "namespace_id"),
             ...(typeof body.title === "string" ? { title: body.title } : {}),
             ...(typeof body.mode === "string" ? { mode: body.mode } : {}),
           },
@@ -434,7 +429,7 @@ export function createMcpTools(): McpToolDefinition[] {
               properties: { role: { type: "string" }, content: { type: "string" } },
             },
           },
-          namespace_ids: namespaceIds,
+          namespace_id: namespaceId,
           mode: { type: "string" },
           model: { type: "string" },
         },
@@ -447,12 +442,12 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- search ----
     {
       name: "search",
-      description: "Search knowledge namespaces and return ranked passages.",
+      description: "Search one knowledge namespace and return ranked passages.",
       inputSchema: {
         type: "object",
-        required: ["namespace_ids", "query"],
+        required: ["namespace_id", "query"],
         properties: {
-          namespace_ids: namespaceIds,
+          namespace_id: namespaceId,
           query: { type: "string" },
           top_k: { type: "integer" },
         },
@@ -463,7 +458,7 @@ export function createMcpTools(): McpToolDefinition[] {
         return client.request("corekg", "/retrieval/query", {
           method: "POST",
           body: {
-            namespace_ids: stringsOf(body, "namespace_ids"),
+            namespace_id: requiredString(body, "namespace_id"),
             query: requiredString(body, "query"),
             ...(typeof body.top_k === "number" ? { top_k: body.top_k } : {}),
           },
@@ -474,12 +469,12 @@ export function createMcpTools(): McpToolDefinition[] {
     // ---- v3-only tools ----
     {
       name: "retrieve",
-      description: "Search the caller's knowledge namespaces and return passages with evidence.",
+      description: "Search one knowledge namespace and return passages with evidence.",
       inputSchema: {
         type: "object",
-        required: ["namespace_ids", "query"],
+        required: ["namespace_id", "query"],
         properties: {
-          namespace_ids: namespaceIds,
+          namespace_id: namespaceId,
           query: { type: "string" },
           mode: { type: "string", enum: ["fast", "adaptive", "agentic"] },
           top_k: { type: "integer" },
@@ -491,12 +486,12 @@ export function createMcpTools(): McpToolDefinition[] {
     },
     {
       name: "resolve_context",
-      description: "Assemble a token-bounded context for a task from the caller's namespaces.",
+      description: "Assemble a token-bounded context for a task from one namespace.",
       inputSchema: {
         type: "object",
-        required: ["namespace_ids", "task"],
+        required: ["namespace_id", "task"],
         properties: {
-          namespace_ids: namespaceIds,
+          namespace_id: namespaceId,
           task: {
             type: "object",
             required: ["type"],

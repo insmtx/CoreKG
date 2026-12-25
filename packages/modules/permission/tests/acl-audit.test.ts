@@ -41,10 +41,9 @@ describe("ACL audit instrumentation", () => {
     const queries: Compiled[] = [];
     const calls: string[] = [];
     const state: {
-      scope: "company" | "custom";
       managerUserIds: number[];
       viewerUserIds: number[];
-    } = { scope: "custom", managerUserIds: [1], viewerUserIds: [] };
+    } = { managerUserIds: [1], viewerUserIds: [] };
     const repo: PermissionRepository = {
       runInTransaction: async <T>(fn: (repo: PermissionRepository, trx: PermissionTrx) => Promise<T>): Promise<T> => {
         calls.push("tx:start");
@@ -52,7 +51,6 @@ describe("ACL audit instrumentation", () => {
         calls.push("tx:end");
         return result;
       },
-      getSpaceScope: async () => state.scope,
       listSpaceUserRoles: async () => [
         ...state.managerUserIds.map((userId) => ({ userId, roleName: "manager" })),
         ...state.viewerUserIds.map((userId) => ({ userId, roleName: "viewer" })),
@@ -61,13 +59,11 @@ describe("ACL audit instrumentation", () => {
         _orgId: number,
         _namespaceId: number,
         access: {
-          scope: "company" | "custom";
           managerUserIds: number[];
           viewerUserIds: number[];
         },
       ) => {
         calls.push("write");
-        state.scope = access.scope;
         state.managerUserIds = access.managerUserIds;
         state.viewerUserIds = access.viewerUserIds;
       },
@@ -82,12 +78,11 @@ describe("ACL audit instrumentation", () => {
       orgId: 7,
       namespaceId: 3,
       actor: { kind: "user", userId: 2 },
-      scope: "company",
       managerUserIds: [2],
       viewerUserIds: [4],
     });
 
-    expect(result).toEqual({ scope: "company", managerUserIds: [2], viewerUserIds: [4] });
+    expect(result).toEqual({ managerUserIds: [2], viewerUserIds: [4] });
     expect(calls).toEqual(["tx:start", "write", "tx:end"]);
     const audit = queries.find((query) => query.sql.includes("insert into audit_logs"));
     expect(audit).toBeDefined();
@@ -107,7 +102,6 @@ describe("ACL audit instrumentation", () => {
         calls.push("tx:end");
         return result;
       },
-      getSpaceScope: async () => "custom",
       listResourceAcl: async () => state,
       replaceResourceBans: async (
         input: ResourceAclTarget & { actorId: number; bans: number[] },

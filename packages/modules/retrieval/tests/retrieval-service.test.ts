@@ -79,9 +79,7 @@ function service(overrides: Partial<RetrievalServiceDeps> = {}): RetrievalServic
     },
     qa: { search: async () => [] },
     acl: {
-      filterNamespaces: async ({ namespaceIds }) => ({
-        allowedNamespaceIds: namespaceIds,
-        skippedNamespaceIds: [],
+      filterNamespaces: async () => ({
         deniedDocumentIds: [],
       }),
       canReadDocuments: async () => new Set<number>(),
@@ -102,7 +100,7 @@ function service(overrides: Partial<RetrievalServiceDeps> = {}): RetrievalServic
 
 const input = {
   orgId: 1,
-  namespaceIds: [1],
+  namespaceId: 1,
   query: "hello",
   aclSubject: { type: "user" as const, id: 9 },
 };
@@ -436,20 +434,19 @@ describe("RetrievalService", () => {
     expect(result.items).toHaveLength(3);
   });
 
-  it("marks skipped_spaces and returns empty when nothing is visible", async () => {
-    const result = await service({
+  it("propagates namespace_read_denied when the namespace is not visible", async () => {
+    const denied = service({
       acl: {
-        filterNamespaces: async ({ namespaceIds }) => ({
-          allowedNamespaceIds: [],
-          skippedNamespaceIds: namespaceIds,
-          deniedDocumentIds: [],
-        }),
+        filterNamespaces: async () => {
+          throw new AppError("permission_denied", 403, "namespace_read_denied");
+        },
         canReadDocuments: async () => new Set(),
       },
-    }).query(input);
-
-    expect(result.degraded).toContain("skipped_spaces");
-    expect(result.items).toEqual([]);
+    });
+    await expect(denied.query(input)).rejects.toMatchObject({
+      status: 403,
+      message: "namespace_read_denied",
+    });
   });
 
   it("drops truncated passages whose document the caller cannot read", async () => {
@@ -460,9 +457,7 @@ describe("RetrievalService", () => {
         vector: async () => [],
       },
       acl: {
-        filterNamespaces: async ({ namespaceIds }) => ({
-          allowedNamespaceIds: namespaceIds,
-          skippedNamespaceIds: [],
+        filterNamespaces: async () => ({
           deniedDocumentIds: [],
         }),
         canReadDocuments: async () => new Set([999]),
@@ -495,9 +490,7 @@ describe("RetrievalService", () => {
     let seen: PassageSearchFilter | undefined;
     await service({
       acl: {
-        filterNamespaces: async ({ namespaceIds }) => ({
-          allowedNamespaceIds: namespaceIds,
-          skippedNamespaceIds: [],
+        filterNamespaces: async () => ({
           deniedDocumentIds: [4],
         }),
         canReadDocuments: async () => new Set(),
@@ -523,31 +516,20 @@ describe("RetrievalService", () => {
     });
   });
 
-  it("searches only allowed namespaces and reports skipped ones", async () => {
+  it("searches only the requested namespace", async () => {
     let seen: PassageSearchFilter | undefined;
     const result = await service({
-      acl: {
-        filterNamespaces: async () => ({
-          allowedNamespaceIds: [1],
-          skippedNamespaceIds: [2],
-          deniedDocumentIds: [],
-        }),
-        canReadDocuments: async () => new Set(),
-      },
       search: {
         vectorAvailable: async () => ({ enabled: false, reason: "" }),
         keyword: async (filter) => {
           seen = filter;
-          return filter.namespaceIds?.includes(1)
-            ? [hit(1, 1, { namespaceId: 1 })]
-            : [];
+          return [hit(1, 1, { namespaceId: 1 })];
         },
         vector: async () => [],
       },
-    }).query({ ...input, namespaceIds: [1, 2] });
+    }).query(input);
 
     expect(seen?.namespaceIds).toEqual([1]);
-    expect(result.degraded).toContain("skipped_spaces");
     expect(result.items.map((item) => item.namespaceId)).toEqual([1]);
   });
 
@@ -591,7 +573,7 @@ describe("RetrievalService", () => {
     expect(evidenceIds[0]).toEqual([1]);
   });
 
-  it("expands only when exactly one namespace is selected", async () => {
+  it("expands using the requested namespace", async () => {
     const calls: Array<{ orgId: number; namespaceId: number; query: string }> = [];
     const expand = {
       expand: async (input: { orgId: number; namespaceId: number; query: string }) => {
@@ -600,10 +582,6 @@ describe("RetrievalService", () => {
       },
     };
 
-    const multi = await service({ expand }).query({ ...input, namespaceIds: [11, 12] });
-    expect(calls).toEqual([]);
-    expect(multi.items).toHaveLength(0);
-
     const single = await service({
       expand,
       search: {
@@ -611,7 +589,7 @@ describe("RetrievalService", () => {
         keyword: async () => [hit(1, 1, { namespaceId: 11 })],
         vector: async () => [],
       },
-    }).query({ ...input, namespaceIds: [11] });
+    }).query({ ...input, namespaceId: 11 });
     expect(calls).toEqual([{ orgId: 1, namespaceId: 11, query: "hello" }]);
     expect(single.items[0]!.namespaceId).toBe(11);
   });
@@ -774,7 +752,7 @@ describe("RetrievalService", () => {
     expect(searchQuery).toBe("hello");
   });
 
-  it("skips QA retrieval for namespaces with document.qa disabled", async () => {
+  it("retrieves QA for a namespace with document.qa enabled", async () => {
     let qaNamespaces: number[] | undefined;
     const qaHit = {
       publicId: "QA1",
@@ -797,7 +775,7 @@ describe("RetrievalService", () => {
         keyword: async () => [],
         vector: async () => [],
       },
-    }).query({ ...input, namespaceIds: [1, 2] });
+    }).query({ ...input, namespaceId: 2 });
 
     expect(qaNamespaces).toEqual([2]);
     expect(publicIds(result.items)).toEqual(["QA1"]);

@@ -8,7 +8,7 @@ import type { GraphQueryRepository } from "./graph-query-ports.js";
 
 export interface GraphChatReaderInput {
   orgId: Id;
-  namespaceIds: Id[];
+  namespaceId: Id;
   question: string;
 }
 
@@ -61,12 +61,12 @@ export class GraphChatReader {
   }
 
   async collect(input: GraphChatReaderInput): Promise<GraphChatBundle[]> {
-    if (input.namespaceIds.length === 0) {
+    if (!Number.isInteger(input.namespaceId) || input.namespaceId <= 0) {
       return [];
     }
     const page = await this.graphs.list({
       orgId: input.orgId,
-      namespaceIds: input.namespaceIds,
+      namespaceIds: [input.namespaceId],
       cursor: undefined,
       limit: MAX_GRAPHS,
     });

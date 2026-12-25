@@ -10,13 +10,13 @@ import type { AgentPluginConfigPort, AgentWebToolsPort } from "./ports.js";
 
 export interface AgentToolScope {
   orgId: Id;
-  namespaceIds: Id[];
+  namespaceId: Id;
   subject: { type: "user" | "api_key"; id: Id };
 }
 
 export interface AgentToolAuditEvent {
   orgId: Id;
-  namespaceIds: Id[];
+  namespaceId: Id;
   subject: { type: "user" | "api_key"; id: Id };
   tool: string;
   pluginKey: string | null;
@@ -67,27 +67,20 @@ export class AgentToolRegistry {
   }
 
   /**
-   * A tool is visible only when its plugin is enabled in every namespace in
-   * scope; config comes from the first namespace. Extensions cannot skip the gate.
+   * A tool is visible only when its plugin is enabled in the namespace in
+   * scope. Extensions cannot skip the gate.
    */
   async resolve(input: AgentToolResolveInput): Promise<AgentTool[]> {
-    if (input.namespaceIds.length === 0) {
+    if (!Number.isInteger(input.namespaceId) || input.namespaceId <= 0) {
       return [];
     }
-    const firstNamespace = input.namespaceIds[0]!;
     const enabledByKey = new Map<string, boolean>();
     const tools: AgentTool[] = [];
 
     for (const extension of this.list()) {
       let enabled = enabledByKey.get(extension.pluginKey);
       if (enabled === undefined) {
-        enabled = true;
-        for (const namespaceId of input.namespaceIds) {
-          if (!(await input.gate.isEnabled(namespaceId, extension.pluginKey))) {
-            enabled = false;
-            break;
-          }
-        }
+        enabled = await input.gate.isEnabled(input.namespaceId, extension.pluginKey);
         enabledByKey.set(extension.pluginKey, enabled);
       }
       if (!enabled) {
@@ -95,12 +88,12 @@ export class AgentToolRegistry {
       }
       const row = await input.configs.findActive({
         orgId: input.orgId,
-        namespaceId: firstNamespace,
+        namespaceId: input.namespaceId,
         pluginKey: extension.pluginKey,
       });
       const tool = extension.create({
         orgId: input.orgId,
-        namespaceIds: input.namespaceIds,
+        namespaceId: input.namespaceId,
         subject: input.subject,
         config: row?.config ?? {},
       });
@@ -241,7 +234,7 @@ export async function recordAudit(
   try {
     await audit({
       orgId: scope.orgId,
-      namespaceIds: scope.namespaceIds,
+      namespaceId: scope.namespaceId,
       subject: scope.subject,
       tool,
       pluginKey,

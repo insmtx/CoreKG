@@ -55,7 +55,7 @@ export async function runEvaluation(
     const mode = options.mode ?? item.mode;
     const response = await options.port.query({
       query: item.query,
-      namespaceIds: item.namespace_ids,
+      namespaceId: item.namespace_id,
       filters: item.filters,
       topK,
       ...(mode === undefined ? {} : { mode }),
@@ -68,7 +68,7 @@ export async function runEvaluation(
     details.push({
       index,
       query: item.query,
-      namespaceIds: item.namespace_ids,
+      namespaceId: item.namespace_id,
       goldIds: item.gold_ids,
       expectedEvidence: item.expected_evidence,
       forbiddenIds: item.forbidden_ids ?? [],

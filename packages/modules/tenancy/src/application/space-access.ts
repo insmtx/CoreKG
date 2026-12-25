@@ -7,7 +7,6 @@ export interface SpaceAccessActor {
 }
 
 export interface SpaceAclSnapshot {
-  scope: "company" | "custom";
   managerUserIds: Id[];
   viewerUserIds: Id[];
 }
@@ -25,7 +24,6 @@ export interface SpaceAccessPort {
     orgId: Id;
     namespaceId: Id;
     actor: SpaceAccessActor;
-    scope: "company" | "custom";
     managerUserIds: Id[];
     viewerUserIds: Id[];
   }): Promise<SpaceAclSnapshot>;

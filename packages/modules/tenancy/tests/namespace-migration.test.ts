@@ -94,9 +94,8 @@ describe.skipIf(!url)("namespace expand migration", () => {
       org_id: string;
       name: string;
       status: string;
-      public_scope: string;
     }>`
-      select id::text, public_id, org_id::text, name, status, public_scope
+      select id::text, public_id, org_id::text, name, status
       from namespaces order by id
     `.execute(db);
     expect(namespaces.rows).toEqual([
@@ -106,7 +105,6 @@ describe.skipIf(!url)("namespace expand migration", () => {
         org_id: "1",
         name: "Space A",
         status: "active",
-        public_scope: "company",
       },
       {
         id: "11",
@@ -114,7 +112,6 @@ describe.skipIf(!url)("namespace expand migration", () => {
         org_id: "1",
         name: "Space B",
         status: "active",
-        public_scope: "custom",
       },
       {
         id: "20",
@@ -122,7 +119,6 @@ describe.skipIf(!url)("namespace expand migration", () => {
         org_id: "2",
         name: "Archived",
         status: "archived",
-        public_scope: "custom",
       },
       {
         id: expect.any(String),
@@ -130,7 +126,6 @@ describe.skipIf(!url)("namespace expand migration", () => {
         org_id: "2",
         name: "默认命名空间",
         status: "active",
-        public_scope: "custom",
       },
     ]);
 
@@ -159,20 +154,6 @@ describe.skipIf(!url)("namespace expand migration", () => {
       select namespace_id::text from documents where id = 1
     `.execute(db);
     expect(document.rows[0]?.namespace_id).toBe("11");
-
-    const grants = await sql<{
-      id: string;
-      org_id: string;
-      src_namespace_id: string;
-      dst_namespace_id: string;
-      action: string;
-    }>`
-      select id::text, org_id::text, src_namespace_id::text, dst_namespace_id::text, action
-      from namespace_grants order by id
-    `.execute(db);
-    expect(grants.rows).toEqual([
-      { id: "1", org_id: "1", src_namespace_id: "10", dst_namespace_id: "11", action: "read" },
-    ]);
 
     const legacyTables = await sql<{ table_name: string }>`
       select table_name from information_schema.tables
@@ -213,12 +194,7 @@ describe.skipIf(!url)("namespace expand migration", () => {
         )
       order by indexname
     `.execute(db);
-    expect(currentIndexes.rows).toEqual([
-      { indexname: "idx_namespaces_org_scope" },
-      { indexname: "uk_entities_namespace_class_name" },
-      { indexname: "uk_namespace_grants_public_id" },
-      { indexname: "uk_namespace_grants_src_dst_action" },
-    ]);
+    expect(currentIndexes.rows).toEqual([{ indexname: "uk_entities_namespace_class_name" }]);
 
     await runMigrations(db, migrationsDir);
   });

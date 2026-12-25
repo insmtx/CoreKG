@@ -58,7 +58,7 @@ function appWith(captured: unknown[] = []) {
 }
 
 const body = {
-  namespace_ids: ["Ss1"],
+  namespace_id: "Ss1",
   task: { type: "qa", subjects: [] },
   max_tokens: 100,
 };
@@ -99,27 +99,27 @@ describe("context routes", () => {
     expect(json.items[0]).not.toHaveProperty("namespaceId");
     expect(captured[0]).toMatchObject({
       orgId: 1,
-      namespaceIds: [10],
+      namespaceId: 10,
       subject: { type: "user", id: 2 },
       maxTokens: 100,
     });
     await app.close();
   });
 
-  it("accepts namespace_ids and emits both namespace identifiers", async () => {
+  it("accepts namespace_id and emits the namespace identifier", async () => {
     const captured: unknown[] = [];
     const app = appWith(captured);
     const response = await app.inject({
       method: "POST",
       url: "/v3/context/resolve",
       headers: { authorization: "Bearer good" },
-      payload: { ...body, namespace_ids: ["Ss1"] },
+      payload: { ...body, namespace_id: "Ss1" },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json().items[0]).toMatchObject({
       namespace_id: "Ss1",
     });
-    expect(captured[0]).toMatchObject({ namespaceIds: [10] });
+    expect(captured[0]).toMatchObject({ namespaceId: 10 });
     await app.close();
   });
 
@@ -129,7 +129,7 @@ describe("context routes", () => {
       method: "POST",
       url: "/v3/context/resolve",
       headers: { authorization: "Bearer good" },
-      payload: { namespace_ids: ["Ss1"], task: { type: "nope" } },
+      payload: { namespace_id: "Ss1", task: { type: "nope" } },
     });
     expect(response.statusCode).toBe(400);
     await app.close();
@@ -141,7 +141,7 @@ describe("context routes", () => {
       method: "POST",
       url: "/v3/context/resolve",
       headers: { authorization: "Bearer good" },
-      payload: { ...body, namespace_ids: ["missing"] },
+      payload: { ...body, namespace_id: "missing" },
     });
     expect(response.statusCode).toBe(404);
     await app.close();

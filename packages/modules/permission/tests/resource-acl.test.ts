@@ -62,7 +62,6 @@ describeDb("resource acl", () => {
       bans: [userIds[1]!],
     });
 
-    expect(state.scope).toBe("custom");
     expect(state.bans).toEqual([userIds[1]]);
     expect(state.allows).toEqual([]);
     expect(await service.read(target)).toEqual(state);

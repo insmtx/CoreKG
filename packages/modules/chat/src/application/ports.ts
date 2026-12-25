@@ -17,7 +17,7 @@ import type {
 export interface NewSession {
   orgId: Id;
   userId: Id;
-  namespaceIds: Id[];
+  namespaceId: Id;
   mode: ChatMode;
   title: string;
   projectId?: Id | null;
@@ -32,6 +32,7 @@ export interface SessionPatch {
 export interface NewProject {
   orgId: Id;
   userId: Id;
+  namespaceId: Id;
   name: string;
 }
 
@@ -56,8 +57,6 @@ export interface ChatProjectRepository {
     projectId: Id,
     moveToFree: boolean,
   ): Promise<boolean>;
-  /** Namespaces used by the project's active sessions. */
-  projectNamespaceIds(orgId: Id, userId: Id, projectId: Id): Promise<Id[]>;
 }
 
 export interface ChatSessionRepository {
@@ -282,7 +281,7 @@ export type ContextItem = PassageContextItem | QaContextItem;
 export interface ContextPort {
   resolve(input: {
     orgId: Id;
-    namespaceIds: Id[];
+    namespaceId: Id;
     subject: { type: "user" | "api_key"; id: Id };
     task: {
       type: "qa" | "after_sales";
@@ -331,7 +330,7 @@ export interface GraphChatBundle {
 export interface GraphChatPort {
   collect(input: {
     orgId: Id;
-    namespaceIds: Id[];
+    namespaceId: Id;
     subject: { type: "user" | "api_key"; id: Id };
     question: string;
   }): Promise<GraphChatBundle[]>;

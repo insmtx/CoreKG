@@ -271,21 +271,10 @@ export class PostgresPermissionRepository implements PermissionRepository {
     return result.rows.length > 0;
   }
 
-  async isCompanyScope(orgId: Id, namespaceId: Id): Promise<boolean> {
-    const result = await sql<{ ok: number }>`
-      select 1 as ok from namespaces
-      where id = ${namespaceId} and org_id = ${orgId} and status = 'active'
-        and public_scope = 'company'
-      limit 1
-    `.execute(this.db);
-    return result.rows.length > 0;
-  }
-
   async listVisibleSpaces(
     orgId: Id,
     subjectType: string,
     subjectId: Id,
-    action: AclAction,
   ): Promise<Id[]> {
     const subjects = await this.expandedSubjects(orgId, subjectType, subjectId);
     const pairs = sql.join(
@@ -306,17 +295,6 @@ export class PostgresPermissionRepository implements PermissionRepository {
       where rb.org_id = ${orgId}
         and (rb.subject_type, rb.subject_id) in (${pairs})
         and rb.namespace_id > 0
-      union
-      select g.dst_namespace_id as namespace_id from namespace_grants g
-      join role_bindings rb
-        on rb.namespace_id = g.src_namespace_id
-      where rb.org_id = ${orgId}
-        and (rb.subject_type, rb.subject_id) in (${pairs})
-        and g.action = ${action}
-      union
-      select id as namespace_id from namespaces
-      where org_id = ${orgId} and status = 'active'
-        and public_scope = 'company' and ${action} = 'read'
     `.execute(this.db);
     return result.rows.map((row) => Number(row.namespace_id));
   }
@@ -466,19 +444,10 @@ export class PostgresPermissionRepository implements PermissionRepository {
     `.execute(this.db);
   }
 
-  async getSpaceScope(orgId: Id, namespaceId: Id): Promise<"company" | "custom"> {
-    const result = await sql<{ public_scope: string }>`
-      select public_scope from namespaces
-      where org_id = ${orgId} and id = ${namespaceId}
-    `.execute(this.db);
-    return result.rows[0]?.public_scope === "company" ? "company" : "custom";
-  }
-
   async setSpaceAccess(
     orgId: Id,
     namespaceId: Id,
     access: {
-      scope: "company" | "custom";
       managerUserIds: Id[];
       viewerUserIds: Id[];
     },
@@ -521,10 +490,6 @@ export class PostgresPermissionRepository implements PermissionRepository {
           on conflict (subject_type, subject_id, role_id, namespace_id) do nothing
         `.execute(trx);
       }
-      await sql`
-        update namespaces set public_scope = ${access.scope}, updated_at = now()
-        where org_id = ${orgId} and id = ${namespaceId}
-      `.execute(trx);
     };
     // A graph space is created inside the semantic transaction; reuse it instead of nesting.
     if (this.db.isTransaction) {

@@ -60,13 +60,10 @@ export interface PermissionRepository {
     resourceType: ResourceType,
   ): Promise<Id | undefined>;
   hasApiKeyScope(keyId: Id, namespaceId: Id, action: AclAction): Promise<boolean>;
-  /** True when the namespace is readable by every member of its org. */
-  isCompanyScope(orgId: Id, namespaceId: Id): Promise<boolean>;
   listVisibleSpaces(
     orgId: Id,
     subjectType: string,
     subjectId: Id,
-    action: AclAction,
   ): Promise<Id[]>;
   /** Department chain (self + ancestors) owned by the subject's employee, for ACL inheritance. */
   listSubjectDepartments(
@@ -79,17 +76,15 @@ export interface PermissionRepository {
     orgId: Id,
     namespaceId: Id,
   ): Promise<Array<{ userId: Id; roleName: string }>>;
-  /** Atomically replaces the namespace's scope and manager/viewer bindings. */
+  /** Atomically replaces the namespace's manager/viewer bindings. */
   setSpaceAccess(
     orgId: Id,
     namespaceId: Id,
     access: {
-      scope: "company" | "custom";
       managerUserIds: Id[];
       viewerUserIds: Id[];
     },
   ): Promise<void>;
-  getSpaceScope(orgId: Id, namespaceId: Id): Promise<"company" | "custom">;
   /** Explicit user-level read acl rows for one resource. */
   listResourceAcl(query: ResourceAclTarget): Promise<ResourceAclState>;
   /** Replaces the resource's deny list; bans win over prior allows. */

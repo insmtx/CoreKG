@@ -405,12 +405,12 @@ describe('management pages', () => {
       {
         method: 'GET',
         match: (url) => url === '/v3/namespaces/ns1/acl',
-        body: { public_scope: 'custom', manager_ids: ['m1'], scope_ids: ['m2'] },
+        body: { manager_ids: ['m1'], scope_ids: ['m2'] },
       },
       {
         method: 'PUT',
         match: (url) => url === '/v3/namespaces/ns1/acl',
-        body: { public_scope: 'custom', manager_ids: ['m1'], scope_ids: ['m2'] },
+        body: { manager_ids: ['m1'], scope_ids: ['m2'] },
       },
       {
         method: 'GET',
@@ -455,7 +455,7 @@ describe('management pages', () => {
       (call) => call.url === '/v3/namespaces/ns1/acl' && call.init.method === 'PUT',
     )
     expect(putNamespace?.init.body).toBe(
-      JSON.stringify({ public_scope: 'custom', manager_ids: ['m1'], scope_ids: ['m2'] }),
+      JSON.stringify({ manager_ids: ['m1'], scope_ids: ['m2'] }),
     )
 
     const docTab = Array.from(root.querySelectorAll('.ant-tabs-tab')).find((tab) =>

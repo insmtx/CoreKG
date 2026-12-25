@@ -1681,7 +1681,6 @@
             "vector_unavailable": "向量检索不可用",
             "timeout_partial": "部分检索超时",
             "all_retrievers_failed": "所有检索器均失败",
-            "skipped_spaces": "部分范围被跳过",
             "mode_fast_fallback": "已回退至快速模式",
             "qa_unavailable": "标准问答不可用"
           },

@@ -77,7 +77,7 @@ describe("chat turn-completed hook", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10, 20],
+      namespaceId: 10,
       mode: "forest",
     });
     const { answer } = await service.ask({
@@ -109,7 +109,7 @@ describe("chat turn-completed hook", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     const types = await collect(service, session.id);
@@ -132,7 +132,7 @@ describe("chat turn-completed hook", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     const { answer } = await service.ask({
@@ -155,7 +155,7 @@ describe("chat turn-completed hook", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     const { answer } = await service.ask({
@@ -182,7 +182,7 @@ describe("chat turn-completed hook", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     await expect(
@@ -201,7 +201,7 @@ describe("chat turn-completed hook", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     const controller = new AbortController();

@@ -85,25 +85,22 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
   const search: Handler = async (principal, request) => {
     const query = stringOf(request.query);
     const forestIds = numbersOf(request.forest_ids ?? request.forest_id);
-    if (forestIds.length === 0) {
+    if (forestIds.length !== 1) {
       throw new LegacyError(400, "keapi_invalid_forest_ids");
     }
     if (query === undefined) {
       throw new LegacyError(400, "keapi_empty_query");
     }
-    const namespaceIds = await Promise.all(
-      forestIds.map((legacyId) => resolveNamespace(principal, legacyId)),
-    );
+    const [legalForestId] = forestIds;
+    const namespaceId = await resolveNamespace(principal, legalForestId!);
     const subject = retrievalSubject(principal);
     const result = await deps.retrieval.query({
       orgId: principal.orgId,
-      namespaceIds,
+      namespaceId,
       query,
       aclSubject: subject,
     });
-    const forestByNamespace = new Map(
-      namespaceIds.map((namespaceId, index) => [namespaceId, forestIds[index]!]),
-    );
+    const forestByNamespace = new Map([[namespaceId, legalForestId!]]);
 
     const docSearchResult = (
       await Promise.all(
@@ -221,21 +218,23 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
       const document = await deps.documents.getById(principal.orgId, documentId);
       namespaceIds.add(document.namespaceId);
     }
-    for (const namespaceId of namespaceIds) {
-      await deps.authorizer.require({
-        principal,
-        action: "read",
-        resourceType: "space",
-        resourceId: namespaceId,
-        namespaceId,
-      });
+    if (namespaceIds.size !== 1) {
+      throw new LegacyError(400, "keapi_chat_scope_required");
     }
+    const [namespaceId] = [...namespaceIds];
+    await deps.authorizer.require({
+      principal,
+      action: "read",
+      resourceType: "space",
+      resourceId: namespaceId!,
+      namespaceId: namespaceId!,
+    });
 
     const name = stringOf(request.name);
     const session = await deps.chat.createSession({
       orgId: principal.orgId,
       userId: principal.userId,
-      namespaceIds: [...namespaceIds],
+      namespaceId: namespaceId!,
       mode: "forest",
       ...(name === undefined ? {} : { title: name }),
     });

@@ -1,3 +1,4 @@
+import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { PermissionService } from "./application/permission-service.js";
 
@@ -10,10 +11,8 @@ export interface RetrievalAclSubject {
 export interface RetrievalAclPort {
   filterNamespaces(input: {
     subject: RetrievalAclSubject;
-    namespaceIds: number[];
+    namespaceId: number;
   }): Promise<{
-    allowedNamespaceIds: number[];
-    skippedNamespaceIds: number[];
     deniedDocumentIds: number[];
     departmentIds?: number[];
     companyId?: number;
@@ -53,39 +52,28 @@ export function createRetrievalAcl(service: PermissionService): RetrievalAclPort
   };
 
   return {
-    async filterNamespaces({ subject, namespaceIds }) {
+    async filterNamespaces({ subject, namespaceId }) {
       const base = await subjectOf(subject);
       const reachable = new Set(base.namespaceIds);
-      const allowedNamespaceIds: number[] = [];
-      const skippedNamespaceIds: number[] = [];
-      for (const namespaceId of namespaceIds) {
-        if (!reachable.has(namespaceId)) {
-          skippedNamespaceIds.push(namespaceId);
-          continue;
-        }
+      let allowed = reachable.has(namespaceId);
+      if (allowed) {
         const decision = await service.check({
           subject: { ...base, namespaceIds: [namespaceId] },
           resource: { type: "space", id: namespaceId, namespaceId },
           action: "read",
         });
-        if (decision.allowed) {
-          allowedNamespaceIds.push(namespaceId);
-        } else {
-          skippedNamespaceIds.push(namespaceId);
-        }
+        allowed = decision.allowed;
       }
-      const deniedDocumentIds =
-        allowedNamespaceIds.length === 0
-          ? []
-          : await service.deniedResourceIds({
-              subject: { ...base, namespaceIds: allowedNamespaceIds },
-              namespaceIds: allowedNamespaceIds,
-              resourceType: "document",
-              action: "read",
-            });
+      if (!allowed) {
+        throw new AppError("permission_denied", 403, "namespace_read_denied");
+      }
+      const deniedDocumentIds = await service.deniedResourceIds({
+        subject: { ...base, namespaceIds: [namespaceId] },
+        namespaceIds: [namespaceId],
+        resourceType: "document",
+        action: "read",
+      });
       return {
-        allowedNamespaceIds,
-        skippedNamespaceIds,
         deniedDocumentIds,
         departmentIds: base.departmentIds,
         companyId: base.companyId,

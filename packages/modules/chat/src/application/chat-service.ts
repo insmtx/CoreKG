@@ -53,7 +53,7 @@ export interface TurnCompletedEvent {
 export interface CreateSessionInput {
   orgId: number;
   userId: number;
-  namespaceIds: number[];
+  namespaceId: number;
   mode: ChatMode;
   title?: string;
   projectId?: number | null;
@@ -81,7 +81,7 @@ export interface AnswerOnceInput {
   /** A user id or an api key id, matching `subject.type`. */
   subjectId: number;
   subjectType: "user" | "api_key";
-  namespaceIds: number[];
+  namespaceId?: number | undefined;
   question: string;
   mode?: ChatMode;
   sheets?: ExcelSheetRef[];
@@ -113,7 +113,7 @@ interface StartedAsk {
   userId: number;
   answerInput: {
     orgId: number;
-    namespaceIds: number[];
+    namespaceId: number;
     subject: { type: "user" | "api_key"; id: number };
     question: string;
   };
@@ -123,14 +123,14 @@ export class ChatService {
   constructor(private readonly deps: ChatServiceDeps) {}
 
   async createSession(input: CreateSessionInput): Promise<ChatSession> {
-    if (input.namespaceIds.length === 0) {
-      throw new AppError("invalid_argument", 400, "namespace_ids_required");
+    if (!Number.isInteger(input.namespaceId) || input.namespaceId <= 0) {
+      throw new AppError("invalid_argument", 400, "namespace_id_required");
     }
-    await this.requireModeCapability(input.mode, input.namespaceIds);
+    await this.requireModeCapability(input.mode, input.namespaceId);
     return this.deps.repository.createSession({
       orgId: input.orgId,
       userId: input.userId,
-      namespaceIds: input.namespaceIds,
+      namespaceId: input.namespaceId,
       mode: input.mode,
       title: input.title ?? "",
       ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
@@ -269,7 +269,7 @@ export class ChatService {
   private async start(input: AskInput): Promise<StartedAsk> {
     const session = await this.sessionOf(input.orgId, input.userId, input.sessionId);
     const mode = input.mode ?? session.mode;
-    await this.assertModeUsable(mode, session.namespaceIds);
+    await this.assertModeUsable(mode, session.namespaceId);
 
     const userMessage = await this.deps.repository.appendMessage({
       orgId: input.orgId,
@@ -297,11 +297,11 @@ export class ChatService {
       assistant,
       mode,
       sessionId: session.id,
-      namespaceId: session.namespaceIds[0] ?? 0,
+      namespaceId: session.namespaceId,
       userId: input.userId,
       answerInput: {
         orgId: input.orgId,
-        namespaceIds: session.namespaceIds,
+        namespaceId: session.namespaceId,
         subject: { type: "user", id: input.userId },
         question: input.question,
       },
@@ -315,11 +315,13 @@ export class ChatService {
   async answerOnce(
     input: AnswerOnceInput,
   ): Promise<AnswerResult & { excel?: AskResult["excel"] }> {
+    const namespaceId = input.namespaceId ?? 0;
+    const mode = input.mode ?? (namespaceId > 0 ? "forest" : "direct");
     const result = await this.runMode(
-      input.mode ?? "forest",
+      mode,
       {
         orgId: input.orgId,
-        namespaceIds: input.namespaceIds,
+        namespaceId,
         subject: { type: input.subjectType, id: input.subjectId },
         question: input.question,
       },
@@ -333,11 +335,12 @@ export class ChatService {
   async *answerOnceStream(
     input: AnswerOnceInput & { signal?: AbortSignal },
   ): AsyncGenerator<AnswerOnceEvent> {
-    const mode = input.mode ?? "forest";
-    await this.assertModeUsable(mode, input.namespaceIds);
+    const namespaceId = input.namespaceId ?? 0;
+    const mode = input.mode ?? (namespaceId > 0 ? "forest" : "direct");
+    await this.assertModeUsable(mode, namespaceId);
     const answerInput = {
       orgId: input.orgId,
-      namespaceIds: input.namespaceIds,
+      namespaceId,
       subject: { type: input.subjectType, id: input.subjectId },
       question: input.question,
     };
@@ -393,21 +396,21 @@ export class ChatService {
     sheets: ExcelSheetRef[] | undefined,
     signal?: AbortSignal,
   ): Promise<{ answer: AnswerResult; excel?: AskResult["excel"] }> {
-    await this.assertModeUsable(mode, answerInput.namespaceIds);
+    await this.assertModeUsable(mode, answerInput.namespaceId);
     return this.executeMode(mode, answerInput, sheets, signal);
   }
 
   /** Routes check this before resolving mode-specific inputs such as sheets. */
-  async assertModeEnabled(mode: ChatMode, namespaceIds: number[]): Promise<void> {
-    await this.requireModeCapability(mode, namespaceIds);
+  async assertModeEnabled(mode: ChatMode, namespaceId: number): Promise<void> {
+    await this.requireModeCapability(mode, namespaceId);
   }
 
   /** Gate first so a disabled graph capability is explicit 409, not 501. */
   private async assertModeUsable(
     mode: ChatMode,
-    namespaceIds: number[],
+    namespaceId: number,
   ): Promise<void> {
-    await this.requireModeCapability(mode, namespaceIds);
+    await this.requireModeCapability(mode, namespaceId);
     if (!isModeAvailable(mode)) {
       throw new AppError("not_implemented", 501, "capability_unavailable", {
         capability: `chat_mode:${mode}`,
@@ -417,16 +420,17 @@ export class ChatService {
 
   private async requireModeCapability(
     mode: ChatMode,
-    namespaceIds: number[],
+    namespaceId: number,
   ): Promise<void> {
     const pluginKey = modePluginKey(mode);
     if (pluginKey === undefined) {
       return;
     }
-    const gate = this.deps.gate ?? allowAllPluginGate;
-    for (const namespaceId of new Set(namespaceIds)) {
-      await gate.requireEnabled(namespaceId, pluginKey);
+    if (!Number.isInteger(namespaceId) || namespaceId <= 0) {
+      throw new AppError("invalid_argument", 400, "namespace_id_required");
     }
+    const gate = this.deps.gate ?? allowAllPluginGate;
+    await gate.requireEnabled(namespaceId, pluginKey);
   }
 
   private async executeMode(

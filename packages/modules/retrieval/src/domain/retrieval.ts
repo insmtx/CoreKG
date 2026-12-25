@@ -7,13 +7,12 @@ export type RetrievalDegradation =
   | "es_unavailable"
   | "timeout_partial"
   | "all_retrievers_failed"
-  | "skipped_spaces"
   | "mode_fast_fallback"
   | "qa_unavailable";
 
 export interface RetrievalInput {
   orgId: number;
-  namespaceIds: number[];
+  namespaceId: number;
   query: string;
   mode?: RetrievalMode | undefined;
   topK?: number | undefined;

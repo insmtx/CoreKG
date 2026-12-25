@@ -120,21 +120,19 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
         onQuery: async ({ input, output }) => {
           try {
             await withTransaction(db, async (trx) => {
-              const singleNamespace =
-                input.namespaceIds.length === 1 ? (input.namespaceIds[0] ?? null) : null;
               await writeAuditLog(trx, {
                 orgId: input.orgId,
-                namespaceId: singleNamespace,
+                namespaceId: input.namespaceId,
                 actorId: input.aclSubject.type === "user" ? input.aclSubject.id : null,
                 action: "retrieval.query",
                 resourceType: "namespace",
-                resourceId: singleNamespace,
+                resourceId: input.namespaceId,
                 after: {
                   mode: output.mode,
                   requested_mode: input.mode ?? null,
                   top_k: input.topK ?? null,
                   include_evidence: input.includeEvidence ?? null,
-                  namespace_ids: input.namespaceIds,
+                  namespace_id: input.namespaceId,
                   subject_type: input.aclSubject.type,
                   subject_id: input.aclSubject.id,
                   result_count: output.items.length,

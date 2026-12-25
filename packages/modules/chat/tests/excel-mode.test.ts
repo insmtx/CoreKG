@@ -17,7 +17,7 @@ describe("excel chat mode", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "excel",
     });
     const sheets = await fakeExcel.tables.findSheets(1, ["Sh1"]);
@@ -42,7 +42,7 @@ describe("excel chat mode", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "excel",
     });
     await expect(
@@ -57,7 +57,7 @@ describe("excel chat route", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "excel",
     });
     const app = createServer({

@@ -21,7 +21,7 @@ describe("graph chat mode", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "graph",
     });
     const { answer } = await service.ask({
@@ -34,7 +34,7 @@ describe("graph chat mode", () => {
     expect(calls).toEqual([
       {
         orgId: 1,
-        namespaceIds: [10],
+        namespaceId: 10,
         subject: { type: "user", id: 2 },
         question: "退货政策？",
       },
@@ -67,7 +67,7 @@ describe("graph chat mode", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "graph",
     });
     const events = [];

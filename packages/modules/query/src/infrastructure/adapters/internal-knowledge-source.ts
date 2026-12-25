@@ -69,7 +69,7 @@ export class InternalKnowledgeSource implements QuerySourcePort {
     try {
       output = await this.deps.retrieval.query({
         orgId: input.orgId,
-        namespaceIds: [input.namespaceId],
+        namespaceId: input.namespaceId,
         query,
         aclSubject,
         topK: Math.min(input.limits.maxRows, MAX_TOP_K),

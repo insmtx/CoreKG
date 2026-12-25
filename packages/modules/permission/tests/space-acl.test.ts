@@ -45,7 +45,7 @@ describeDb("space acl", () => {
     expect(await service.writableSpaceIds({ orgId, actor: { kind: "user", userId: ownerId } })).toContain(namespaceId);
   });
 
-  it("round-trips manager and viewer roles and scope", async () => {
+  it("round-trips manager and viewer roles", async () => {
     const { orgId, namespaceId, ownerId, memberId, service } = await fixture();
     await service.bindCreator({ orgId, namespaceId, userId: ownerId });
 
@@ -53,13 +53,11 @@ describeDb("space acl", () => {
       orgId,
       namespaceId,
       actor: { kind: "user", userId: ownerId },
-      scope: "custom",
       managerUserIds: [ownerId],
       viewerUserIds: [memberId],
     });
 
     expect(await service.read({ orgId, namespaceId })).toEqual({
-      scope: "custom",
       managerUserIds: [ownerId],
       viewerUserIds: [memberId],
     });
@@ -74,7 +72,6 @@ describeDb("space acl", () => {
       orgId,
       namespaceId,
       actor: { kind: "user", userId: ownerId },
-      scope: "custom",
       managerUserIds: [ownerId],
       viewerUserIds: [memberId],
     });
@@ -85,27 +82,18 @@ describeDb("space acl", () => {
           orgId,
           namespaceId,
           actor: { kind: "user", userId },
-          scope: "company",
-          managerUserIds: [userId],
+              managerUserIds: [userId],
           viewerUserIds: [],
         }),
       ).rejects.toMatchObject({ status: 403 });
     }
   });
 
-  it("makes a company-scope space readable by any org member but not writable", async () => {
+  it("does not expose a space to an unbound org member", async () => {
     const { orgId, namespaceId, ownerId, memberId, service } = await fixture();
     await service.bindCreator({ orgId, namespaceId, userId: ownerId });
-    await service.write({
-      orgId,
-      namespaceId,
-      actor: { kind: "user", userId: ownerId },
-      scope: "company",
-      managerUserIds: [ownerId],
-      viewerUserIds: [],
-    });
 
-    expect(await service.visibleSpaceIds({ orgId, actor: { kind: "user", userId: memberId } })).toContain(namespaceId);
+    expect(await service.visibleSpaceIds({ orgId, actor: { kind: "user", userId: memberId } })).not.toContain(namespaceId);
     expect(await service.writableSpaceIds({ orgId, actor: { kind: "user", userId: memberId } })).not.toContain(namespaceId);
   });
 });
@@ -131,14 +119,12 @@ describeDb("space acl inside a caller transaction", () => {
 
     await db().transaction().execute(async (trx) => {
       await new PostgresPermissionRepository(trx).setSpaceAccess(orgId, namespaceId, {
-        scope: "company",
-        managerUserIds: [ownerId],
+          managerUserIds: [ownerId],
         viewerUserIds: [],
       });
     });
 
     const repo = new PostgresPermissionRepository(db());
-    expect(await repo.getSpaceScope(orgId, namespaceId)).toBe("company");
     expect(await repo.listSpaceUserRoles(orgId, namespaceId)).toEqual([
       { userId: ownerId, roleName: "manager" },
     ]);

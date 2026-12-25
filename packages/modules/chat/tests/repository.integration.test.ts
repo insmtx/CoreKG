@@ -59,7 +59,7 @@ describe.skipIf(!url)("chat repository", () => {
     return repo.createSession({
       orgId,
       userId,
-      namespaceIds: [namespaceId],
+      namespaceId,
       mode: "forest",
       title,
     });
@@ -68,7 +68,7 @@ describe.skipIf(!url)("chat repository", () => {
   it("creates, lists, renames and soft deletes sessions", async () => {
     const first = await session("First");
     const second = await session("Second");
-    expect(first.namespaceIds).toEqual([namespaceId]);
+    expect(first.namespaceId).toBe(namespaceId);
     expect(await repo.findSessionByPublicId(orgId, first.publicId)).toMatchObject({
       id: first.id,
       title: "First",
@@ -212,14 +212,14 @@ describe.skipIf(!url)("chat repository", () => {
   });
 
   it("groups sessions into projects and derives the project's spaces", async () => {
-    const project = await repo.createProject({ orgId, userId, name: "Renewal" });
+    const project = await repo.createProject({ orgId, userId, namespaceId, name: "Renewal" });
     expect(await repo.findProjectByPublicId(otherOrgId, userId, project.publicId)).toBeUndefined();
     expect(await repo.findProjectByPublicId(orgId, userId + 1, project.publicId)).toBeUndefined();
 
     const grouped = await repo.createSession({
       orgId,
       userId,
-      namespaceIds: [namespaceId],
+      namespaceId,
       mode: "forest",
       title: "Grouped",
       projectId: project.id,
@@ -245,11 +245,10 @@ describe.skipIf(!url)("chat repository", () => {
     });
     expect(ungrouped.map((item) => item.id)).toContain(loose.id);
     expect(ungrouped.map((item) => item.id)).not.toContain(grouped.id);
-    expect(await repo.projectNamespaceIds(orgId, userId, project.id)).toEqual([namespaceId]);
+    expect(project.namespaceId).toBe(namespaceId);
 
     expect(await repo.updateSession(orgId, userId, grouped.id, { projectId: null })).toBe(true);
     expect((await repo.findSession(orgId, grouped.id))?.projectId).toBeNull();
-    expect(await repo.projectNamespaceIds(orgId, userId, project.id)).toEqual([]);
 
     expect(await repo.renameProject(orgId, userId, project.id, "Renewal 2")).toBe(true);
     expect(
@@ -259,11 +258,11 @@ describe.skipIf(!url)("chat repository", () => {
   });
 
   it("deletes a project with or without keeping its sessions", async () => {
-    const kept = await repo.createProject({ orgId, userId, name: "Keep" });
+    const kept = await repo.createProject({ orgId, userId, namespaceId, name: "Keep" });
     const keptSession = await repo.createSession({
       orgId,
       userId,
-      namespaceIds: [namespaceId],
+      namespaceId,
       mode: "forest",
       title: "Kept",
       projectId: kept.id,
@@ -274,11 +273,11 @@ describe.skipIf(!url)("chat repository", () => {
     ).toBeUndefined();
     expect((await repo.findSession(orgId, keptSession.id))?.projectId).toBeNull();
 
-    const dropped = await repo.createProject({ orgId, userId, name: "Drop" });
+    const dropped = await repo.createProject({ orgId, userId, namespaceId, name: "Drop" });
     const droppedSession = await repo.createSession({
       orgId,
       userId,
-      namespaceIds: [namespaceId],
+      namespaceId,
       mode: "forest",
       title: "Dropped",
       projectId: dropped.id,

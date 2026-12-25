@@ -243,13 +243,11 @@ describe.skipIf(!url)("namespace crud routes", () => {
     );
 
     const acl = await call("PUT", `/v3/namespaces/${id}/acl`, {
-      public_scope: "custom",
       manager_ids: [admin.employeePublicId],
       scope_ids: [member.employeePublicId],
     });
     expect(acl.statusCode).toBe(200);
     expect(acl.json()).toMatchObject({
-      public_scope: "custom",
       manager_ids: [admin.employeePublicId],
       scope_ids: [member.employeePublicId],
     });

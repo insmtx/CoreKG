@@ -70,7 +70,7 @@ function setup(model = new FakeChatModel()) {
 }
 
 async function createSession(service: ChatService) {
-  return service.createSession({ orgId: 1, userId: 2, namespaceIds: [10], mode: "forest" });
+  return service.createSession({ orgId: 1, userId: 2, namespaceId: 10, mode: "forest" });
 }
 
 async function collect(

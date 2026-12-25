@@ -21,7 +21,7 @@ import { contextWith } from "./support/chat-fixture.js";
 
 const input = {
   orgId: 1,
-  namespaceIds: [10, 11],
+  namespaceId: 10,
   subject: { type: "user" as const, id: 2 },
   question: "查一下外部资料",
 };
@@ -165,7 +165,7 @@ describe("web agent tool extensions", () => {
     expect(auditEvents.filter((event) => event.pluginKey !== null)).toEqual([
       {
         orgId: 1,
-        namespaceIds: [10, 11],
+        namespaceId: 10,
         subject: { type: "user", id: 2 },
         tool: "web_search",
         pluginKey: WEB_SEARCH_PLUGIN_KEY,
@@ -173,7 +173,7 @@ describe("web agent tool extensions", () => {
       },
       {
         orgId: 1,
-        namespaceIds: [10, 11],
+        namespaceId: 10,
         subject: { type: "user", id: 2 },
         tool: "web_fetch",
         pluginKey: WEB_FETCH_PLUGIN_KEY,
@@ -182,7 +182,7 @@ describe("web agent tool extensions", () => {
     ]);
   });
 
-  it("omits a tool when any namespace in scope disables it", async () => {
+  it("omits a tool when the session namespace disables it", async () => {
     const model = new FakeChatModel({ toolReplies: [{ content: "ok" }] });
     const agent = new PiAgentAnswer({
       context: contextWith(),
@@ -195,7 +195,7 @@ describe("web agent tool extensions", () => {
       pluginConfigs: configsOf(),
     });
 
-    await agent.run(input);
+    await agent.run({ ...input, namespaceId: 11 });
 
     expect(model.toolCalls[0]!.tools.map((tool) => tool.name)).toEqual([
       "search_knowledge",

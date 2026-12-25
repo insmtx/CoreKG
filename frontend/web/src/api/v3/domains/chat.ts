@@ -7,7 +7,7 @@ import { spaceOf } from './docs'
 
 interface SessionDto {
   public_id: string
-  namespace_ids?: string[]
+  namespace_id: string
   mode: string
   title: string
   created_at: string
@@ -17,7 +17,7 @@ interface SessionDto {
 interface ProjectDto {
   public_id: string
   name: string
-  namespace_ids?: string[]
+  namespace_id: string
   created_at: string
   updated_at: string
 }
@@ -135,11 +135,12 @@ async function titleOf(scope: SessionScope, resourceType: string): Promise<strin
 async function newSession(data: any): Promise<{ ID: number; id: number }> {
   const resourceType = String(data?.resource_type ?? '')
   const scope = await resolveScope(data)
-  if (scope.spaces.length === 0) {
+  const namespaceId = scope.spaces[0]
+  if (namespaceId === undefined) {
     throw new UnsupportedCommandError('chat.NewChatSession: no space scope')
   }
   const session = await rest<SessionDto>('POST', '/v3/chat/sessions', {
-    namespace_ids: scope.spaces,
+    namespace_id: namespaceId,
     mode: scope.mode,
     title: await titleOf(scope, resourceType),
     ...(idOf(data?.project_id) > 0
@@ -254,8 +255,18 @@ async function moveSession(data: any): Promise<Record<string, never>> {
 }
 
 async function createChatProject(data: any): Promise<Record<string, unknown>> {
+  let namespaceId =
+    typeof data?.namespace_id === 'string' ? data.namespace_id : undefined
+  if (namespaceId === undefined) {
+    const body = await rest<{ items: SpaceDto[] }>('GET', '/v3/namespaces')
+    namespaceId = body.items[0]?.id
+  }
+  if (namespaceId === undefined) {
+    throw new UnsupportedCommandError('forest.CreateProject: no namespace')
+  }
   const project = await rest<ProjectDto>('POST', '/v3/chat/projects', {
     name: String(data?.name ?? ''),
+    namespace_id: namespaceId,
   })
   const id = numericId(project.public_id)
   return { ID: id, id, name: project.name }
@@ -280,26 +291,25 @@ async function getChatProject(data: any): Promise<Record<string, unknown>> {
     'GET',
     `/v3/chat/projects/${encodeURIComponent(publicId)}`,
   )
-  const forest = await Promise.all(
-    (project.namespace_ids ?? []).map(async (namespaceId) => {
-      const space = await rest<ForestSpaceDto>(
-        'GET',
-        `/v3/namespaces/${encodeURIComponent(namespaceId)}`,
-      ).catch(() => undefined)
-      if (space === undefined) return undefined
-      return {
-        id: numericId(space.id),
-        name: space.name,
-        forest_type: spaceOf(space).forest_type,
-      }
-    }),
-  )
+  const space = await rest<ForestSpaceDto>(
+    'GET',
+    `/v3/namespaces/${encodeURIComponent(project.namespace_id)}`,
+  ).catch(() => undefined)
   return {
     ID: numericId(project.public_id),
     id: numericId(project.public_id),
     name: project.name,
     project_type: 'custom',
-    forest: forest.filter((item) => item !== undefined),
+    forest:
+      space === undefined
+        ? []
+        : [
+            {
+              id: numericId(space.id),
+              name: space.name,
+              forest_type: spaceOf(space).forest_type,
+            },
+          ],
   }
 }
 
@@ -396,14 +406,12 @@ async function sessionInfo(data: any): Promise<Record<string, unknown>> {
     'GET',
     `/v3/chat/sessions/${encodeURIComponent(publicIdOf(id))}`,
   )
-  const spaces = await Promise.all(
-    (session.namespace_ids ?? []).map((namespaceId) =>
-      rest<SpaceDto>('GET', `/v3/namespaces/${encodeURIComponent(namespaceId)}`).catch(() => undefined),
-    ),
-  )
-  const names = spaces
-    .filter((space): space is SpaceDto => space !== undefined)
-    .map((space) => ({ id: numericId(space.id), name: space.name }))
+  const space = await rest<SpaceDto>(
+    'GET',
+    `/v3/namespaces/${encodeURIComponent(session.namespace_id)}`,
+  ).catch(() => undefined)
+  const names =
+    space === undefined ? [] : [{ id: numericId(space.id), name: space.name }]
   const mapped = sessionMode[session.mode] ?? {
     resourceType: 'file_list',
     baseType: 'standard',

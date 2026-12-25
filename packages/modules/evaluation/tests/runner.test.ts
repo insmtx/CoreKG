@@ -35,14 +35,14 @@ function dataset() {
   const items = [
     evaluationDatasetLineSchema.parse({
       query: "q1",
-      namespace_ids: ["Ns"],
+      namespace_id: "Ns",
       filters: { dept: "finance" },
       gold_ids: ["Pp1"],
       expected_evidence: ["Ev-Pp1"],
     }),
     evaluationDatasetLineSchema.parse({
       query: "q2",
-      namespace_ids: ["Ns"],
+      namespace_id: "Ns",
       filters: {},
       gold_ids: [],
       expected_evidence: [],
@@ -98,7 +98,7 @@ describe("runEvaluation", () => {
     expect(requests).toHaveLength(4);
     expect(requests[0]).toEqual({
       query: "q1",
-      namespaceIds: ["Ns"],
+      namespaceId: "Ns",
       filters: { dept: "finance" },
       topK: 10,
     });
@@ -170,7 +170,7 @@ describe("HttpRetrievalClient", () => {
     });
     const result = await client.query({
       query: "q1",
-      namespaceIds: ["Ns"],
+      namespaceId: "Ns",
       filters: { dept: "finance" },
       topK: 10,
     });
@@ -180,7 +180,7 @@ describe("HttpRetrievalClient", () => {
     const headers = calls[0]?.init?.headers as Record<string, string>;
     expect(headers.authorization).toBe("Bearer secret-token");
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
-      namespace_ids: ["Ns"],
+      namespace_id: "Ns",
       query: "q1",
       top_k: 10,
       include_evidence: true,
@@ -194,7 +194,7 @@ describe("HttpRetrievalClient", () => {
       fetch: async () => new Response("denied", { status: 401 }),
     });
     await expect(
-      client.query({ query: "q", namespaceIds: ["Ns"], filters: {}, topK: 10 }),
+      client.query({ query: "q", namespaceId: "Ns", filters: {}, topK: 10 }),
     ).rejects.toThrow(/HTTP 401/);
   });
 });

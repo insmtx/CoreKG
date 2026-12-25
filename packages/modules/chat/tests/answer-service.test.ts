@@ -5,7 +5,7 @@ import { FakeChatModel } from "./support/fake-model.js";
 
 const input = {
   orgId: 1,
-  namespaceIds: [10],
+  namespaceId: 10,
   subject: { type: "user" as const, id: 2 },
   question: "退货政策是什么？",
 };

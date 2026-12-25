@@ -2,9 +2,7 @@ import { writeAuditLog } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { PermissionRepository, ResourceAclGrant, ResourceAclState, ResourceAclTarget } from "./ports.js";
 
-export interface ResourceAcl extends ResourceAclState {
-  scope: "company" | "custom";
-}
+export type ResourceAcl = ResourceAclState;
 
 /**
  * Resource-level deny management layered on the permission core. Identity
@@ -19,11 +17,7 @@ export class ResourceAclService {
   ): Promise<ResourceAcl> {
     const namespaceId = target.namespaceId ?? 0;
     const normalized = { ...target, namespaceId };
-    const [scope, state] = await Promise.all([
-      repo.getSpaceScope(target.orgId, namespaceId),
-      repo.listResourceAcl(normalized),
-    ]);
-    return { scope, ...state };
+    return repo.listResourceAcl(normalized);
   }
 
   async read(target: ResourceAclTarget): Promise<ResourceAcl> {

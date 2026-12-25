@@ -10,7 +10,7 @@ export type RetrievalMode = "semantic" | "exact" | "fast" | "adaptive" | "agenti
 
 export interface EvaluationRetrievalRequest {
   query: string;
-  namespaceIds: string[];
+  namespaceId: string;
   filters: Record<string, unknown>;
   topK: number;
   mode?: RetrievalMode;
@@ -26,7 +26,7 @@ export function toRetrievalQueryRequest(
   input: EvaluationRetrievalRequest,
 ): RetrievalQueryRequest {
   return retrievalQuerySchema.parse({
-    namespace_ids: input.namespaceIds,
+    namespace_id: input.namespaceId,
     query: input.query,
     top_k: input.topK,
     include_evidence: true,

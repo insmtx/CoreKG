@@ -40,7 +40,7 @@ export interface AnswerDeps {
 
 export interface AnswerInput {
   orgId: number;
-  namespaceIds: number[];
+  namespaceId: number;
   subject: { type: "user" | "api_key"; id: number };
   question: string;
 }
@@ -80,7 +80,7 @@ export class AnswerService {
   async prepareForest(input: AnswerInput): Promise<PreparedAnswer> {
     const context = await this.deps.context.resolve({
       orgId: input.orgId,
-      namespaceIds: input.namespaceIds,
+      namespaceId: input.namespaceId,
       subject: input.subject,
       task: { type: "qa", subjects: [{ type: "question", name: input.question }] },
       topK: FOREST_CONTEXT_TOP_K,
@@ -178,7 +178,7 @@ export class AgentAnswer {
     const search = async (query: string): Promise<void> => {
       const context = await this.deps.context.resolve({
         orgId: input.orgId,
-        namespaceIds: input.namespaceIds,
+        namespaceId: input.namespaceId,
         subject: input.subject,
         task: { type: "qa", subjects: [{ type: "query", name: query }] },
         topK: 10,

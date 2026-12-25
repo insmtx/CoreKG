@@ -53,8 +53,8 @@ describe("chat service", () => {
   it("rejects sessions without a space scope", async () => {
     const { service } = serviceOf();
     await expect(
-      service.createSession({ orgId: 1, userId: 2, namespaceIds: [], mode: "forest" }),
-    ).rejects.toThrow("namespace_ids_required");
+      service.createSession({ orgId: 1, userId: 2, namespaceId: 0, mode: "forest" }),
+    ).rejects.toThrow("namespace_id_required");
   });
 
   it("stores a forest answer with citations and a derived title", async () => {
@@ -62,7 +62,7 @@ describe("chat service", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     const { answer } = await service.ask({
@@ -91,7 +91,7 @@ describe("chat service", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "direct",
     });
     const { answer } = await service.ask({
@@ -109,7 +109,7 @@ describe("chat service", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     await expect(
@@ -124,7 +124,7 @@ describe("chat service", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "forest",
     });
     await expect(
@@ -142,7 +142,7 @@ describe("chat service", () => {
     const session = await service.createSession({
       orgId: 1,
       userId: 2,
-      namespaceIds: [10],
+      namespaceId: 10,
       mode: "graph",
     });
     await expect(

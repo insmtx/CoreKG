@@ -145,9 +145,8 @@ export function LegacyProjectRedirect(): ReactNode {
     void getChatProject(id)
       .then((project) => {
         if (cancelled) return
-        const namespaceId = project.namespace_ids[0]
-        if (namespaceId !== undefined && namespaceId !== '') {
-          setProjectState({ status: 'success', namespaceId })
+        if (project.namespace_id !== '') {
+          setProjectState({ status: 'success', namespaceId: project.namespace_id })
         } else {
           setProjectState({ status: 'failed' })
         }

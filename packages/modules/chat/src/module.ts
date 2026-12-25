@@ -87,7 +87,7 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
             ...(event.errorCode === undefined ? {} : { error_code: event.errorCode }),
             subject_type: event.subject.type,
             subject_id: event.subject.id,
-            namespace_ids: event.namespaceIds,
+            namespace_id: event.namespaceId,
           },
           "chat agent tool call",
         );
@@ -95,7 +95,7 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
           await withTransaction(db, async (trx) => {
             await writeAuditLog(trx, {
               orgId: event.orgId,
-              namespaceId: event.namespaceIds[0] ?? null,
+              namespaceId: event.namespaceId,
               actorId: event.subject.id,
               action: `agent.tool.${event.tool}`,
               resourceType: "agent_tool",
@@ -104,7 +104,7 @@ export function createChatModule(deps: ChatModuleDeps): ModuleDefinition {
                 outcome: event.outcome,
                 ...(event.errorCode === undefined ? {} : { error_code: event.errorCode }),
                 subject_type: event.subject.type,
-                namespace_ids: event.namespaceIds,
+                namespace_id: event.namespaceId,
               },
             });
           });

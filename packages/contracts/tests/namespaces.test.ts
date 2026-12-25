@@ -42,42 +42,42 @@ describe("namespace contracts", () => {
     });
   });
 
-  it("accepts namespace_ids in retrieval queries and rejects an empty list", () => {
+  it("accepts namespace_id in retrieval queries", () => {
     expect(
-      retrievalQuerySchema.parse({ namespace_ids: ["ns1"], query: "revenue" }),
-    ).toMatchObject({ namespace_ids: ["ns1"], query: "revenue" });
+      retrievalQuerySchema.parse({ namespace_id: "ns1", query: "revenue" }),
+    ).toMatchObject({ namespace_id: "ns1", query: "revenue" });
     expect(
-      retrievalQuerySchema.safeParse({ namespace_ids: [], query: "revenue" }).success,
-    ).toBe(false);
+      retrievalQuerySchema.safeParse({ namespace_id: "ns1", query: "revenue" }).success,
+    ).toBe(true);
     expect(
       internalRetrievalQuerySchema.parse({
         org_id: 1,
-        namespace_ids: [2],
+        namespace_id: 2,
         subject_type: "user",
         subject_id: 3,
         query: "revenue",
       }),
-    ).toMatchObject({ namespace_ids: [2], query: "revenue" });
+    ).toMatchObject({ namespace_id: 2, query: "revenue" });
   });
 
-  it("accepts namespace_ids in context and chat requests", () => {
+  it("accepts namespace_id in context and chat requests", () => {
     const task = { type: "qa" as const };
-    expect(contextResolveSchema.parse({ namespace_ids: ["ns1"], task })).toMatchObject({
-      namespace_ids: ["ns1"],
+    expect(contextResolveSchema.parse({ namespace_id: "ns1", task })).toMatchObject({
+      namespace_id: "ns1",
     });
     expect(contextResolveSchema.safeParse({ space_public_ids: ["ns1"], task }).success).toBe(false);
     expect(contextResolveSchema.safeParse({ task }).success).toBe(false);
-    expect(chatSessionCreateSchema.parse({ namespace_ids: ["ns1"] })).toMatchObject({
-      namespace_ids: ["ns1"],
+    expect(chatSessionCreateSchema.parse({ namespace_id: "ns1" })).toMatchObject({
+      namespace_id: "ns1",
     });
     expect(chatSessionCreateSchema.safeParse({ space_public_ids: ["ns1"] }).success).toBe(false);
     expect(chatSessionCreateSchema.safeParse({}).success).toBe(false);
     expect(
       chatCompletionSchema.parse({
         messages: [{ role: "user", content: "hi" }],
-        namespace_ids: ["ns1"],
+        namespace_id: "ns1",
       }),
-    ).toMatchObject({ namespace_ids: ["ns1"] });
+    ).toMatchObject({ namespace_id: "ns1" });
   });
 
   it("requires namespace_id on tag and lexicon writes", () => {

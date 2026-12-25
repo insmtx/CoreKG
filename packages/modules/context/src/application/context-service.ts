@@ -12,7 +12,7 @@ const CONTEXT_TOP_K = 50;
 
 export interface ContextResolveInput {
   orgId: number;
-  namespaceIds: number[];
+  namespaceId: number;
   subject: { type: "user" | "api_key"; id: number };
   task: {
     type: ContextTaskType;
@@ -75,8 +75,8 @@ export class ContextService {
   }
 
   async resolve(input: ContextResolveInput): Promise<ContextPackage> {
-    if (input.namespaceIds.length === 0) {
-      throw new AppError("invalid_argument", 400, "namespace_ids_required");
+    if (!Number.isInteger(input.namespaceId) || input.namespaceId <= 0) {
+      throw new AppError("invalid_argument", 400, "namespace_id_required");
     }
     if (input.task.requirements !== undefined && input.task.requirements.length > 0) {
       // v1 only supports passages; any other requirement is rejected earlier.
@@ -95,7 +95,7 @@ export class ContextService {
 
     const result = await this.deps.retrieval.query({
       orgId: input.orgId,
-      namespaceIds: input.namespaceIds,
+      namespaceId: input.namespaceId,
       query,
       mode: "fast",
       topK: input.topK ?? CONTEXT_TOP_K,

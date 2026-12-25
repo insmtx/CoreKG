@@ -229,12 +229,11 @@ describe.skipIf(!url)("permission", () => {
     expect(visible.truncated).toBe(false);
   });
 
-  it("lets any org member read a company-scope space but not write it", async () => {
+  it("does not grant namespace access to org members without a role binding", async () => {
     const member = await sql<{ id: string }>`
       insert into users (public_id, email) values (${createId()}, 'member@example.com') returning id
     `.execute(db);
     const memberId = Number(member.rows[0]?.id);
-    await sql`update namespaces set public_scope = 'company' where id = ${spaceB}`.execute(db);
 
     const reachable = await service.reachableSpaceIds({
       orgId,
@@ -242,22 +241,15 @@ describe.skipIf(!url)("permission", () => {
       subjectId: memberId,
       action: "read",
     });
-    expect(reachable).toContain(spaceB);
     expect(reachable).not.toContain(spaceA);
+    expect(reachable).not.toContain(spaceB);
 
     const read = await service.check({
       subject: { type: "user", id: memberId, orgId, namespaceIds: reachable },
       resource: { type: "space", id: spaceB, namespaceId: spaceB },
       action: "read",
     });
-    expect(read).toMatchObject({ allowed: true, reason: "space_company_scope" });
-
-    const write = await service.check({
-      subject: { type: "user", id: memberId, orgId, namespaceIds: reachable },
-      resource: { type: "space", id: spaceB, namespaceId: spaceB },
-      action: "write",
-    });
-    expect(write.allowed).toBe(false);
+    expect(read).toMatchObject({ allowed: false, reason: "cross_space" });
   });
 
   it("lists readable namespaces for api keys only when scope and access both allow", async () => {
@@ -296,32 +288,31 @@ describe.skipIf(!url)("permission", () => {
       }),
     ).toContain(spaceA);
 
-    const companySpace = await sql<{ id: string }>`
-      insert into namespaces (public_id, org_id, name, public_scope)
-      values (${createId()}, ${orgId}, 'company', 'company') returning id
+    const unscopedSpace = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name)
+      values (${createId()}, ${orgId}, 'unscoped') returning id
     `.execute(db);
-    const companyId = Number(companySpace.rows[0]?.id);
-    const companyKey = await createKey("company-scope");
+    const unscopedId = Number(unscopedSpace.rows[0]?.id);
+    const unscopedKey = await createKey("unscoped");
     await sql`
       insert into api_key_scopes (key_id, namespace_id, action)
-      values (${companyKey}, ${companyId}, 'read')
+      values (${unscopedKey}, ${unscopedId}, 'read')
     `.execute(db);
     expect(
       await service.readableNamespaceIds({
         orgId,
         subjectType: "api_key",
-        subjectId: companyKey,
+        subjectId: unscopedKey,
         action: "read",
       }),
-    ).toContain(companyId);
+    ).not.toContain(unscopedId);
   });
 
-  it("keeps an explicit deny above company scope", async () => {
+  it("keeps an explicit deny above role allow", async () => {
     const member = await sql<{ id: string }>`
       insert into users (public_id, email) values (${createId()}, 'denied@example.com') returning id
     `.execute(db);
     const memberId = Number(member.rows[0]?.id);
-    await sql`update namespaces set public_scope = 'company' where id = ${spaceB}`.execute(db);
     await sql`
       insert into resource_acl
         (public_id, org_id, namespace_id, resource_type, resource_id, subject_type, subject_id, action, effect)

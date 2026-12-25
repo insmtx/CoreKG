@@ -40,7 +40,7 @@ describe("chat projects", () => {
     const created = await server.inject({
       method: "POST",
       url: "/v3/chat/projects",
-      payload: { name: "Renewal" },
+      payload: { name: "Renewal", namespace_id: "Ss1" },
     });
     expect(created.statusCode).toBe(200);
     const projectId = created.json().public_id as string;
@@ -48,7 +48,7 @@ describe("chat projects", () => {
     const session = await server.inject({
       method: "POST",
       url: "/v3/chat/sessions",
-      payload: { namespace_ids: ["Ss1"], project_public_id: projectId },
+      payload: { namespace_id: "Ss1", project_public_id: projectId },
     });
     expect(session.statusCode).toBe(200);
     const sessionId = session.json().public_id as string;
@@ -65,7 +65,7 @@ describe("chat projects", () => {
       method: "GET",
       url: `/v3/chat/projects/${encodeURIComponent(projectId)}`,
     });
-    expect(detail.json()).toMatchObject({ name: "Renewal", namespace_ids: ["Ss1"] });
+    expect(detail.json()).toMatchObject({ name: "Renewal", namespace_id: "Ss1" });
 
     expect(
       (
@@ -93,16 +93,16 @@ describe("chat projects", () => {
     await server.close();
   });
 
-  it("accepts namespace_ids when creating a session", async () => {
+  it("accepts namespace_id when creating a session", async () => {
     const { server } = serverWith();
     const response = await server.inject({
       method: "POST",
       url: "/v3/chat/sessions",
-      payload: { namespace_ids: ["Ss1"] },
+      payload: { namespace_id: "Ss1" },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
-      namespace_ids: ["Ss1"],
+      namespace_id: "Ss1",
     });
     await server.close();
   });
@@ -113,11 +113,11 @@ describe("chat projects", () => {
     const unknown = await server.inject({
       method: "POST",
       url: "/v3/chat/sessions",
-      payload: { namespace_ids: ["Ss1"], project_public_id: "missing" },
+      payload: { namespace_id: "Ss1", project_public_id: "missing" },
     });
     expect(unknown.statusCode).toBe(404);
 
-    const foreign = await repository.createProject({ orgId: 1, userId: 9, name: "Other" });
+    const foreign = await repository.createProject({ orgId: 1, userId: 9, namespaceId: 10, name: "Other" });
     const hidden = await server.inject({
       method: "GET",
       url: `/v3/chat/projects/${encodeURIComponent(foreign.publicId)}`,
@@ -138,14 +138,14 @@ describe("chat projects", () => {
       await server.inject({
         method: "POST",
         url: "/v3/chat/projects",
-        payload: { name: "Temp" },
+        payload: { name: "Temp", namespace_id: "Ss1" },
       })
     ).json();
     const session = (
       await server.inject({
         method: "POST",
         url: "/v3/chat/sessions",
-        payload: { namespace_ids: ["Ss1"], project_public_id: project.public_id },
+        payload: { namespace_id: "Ss1", project_public_id: project.public_id },
       })
     ).json();
 

@@ -270,7 +270,7 @@ describe('namespace UI', () => {
 
     const search = calls.find((call) => call.url === '/v3/retrieval/query')!
     expect(JSON.parse(String(search.init.body))).toMatchObject({
-      namespace_ids: ['ns_2'],
+      namespace_id: 'ns_2',
       query: '合同',
     })
 

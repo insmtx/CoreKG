@@ -30,12 +30,13 @@ export function registerOpenAiRoutes(app: AppServer, deps: OpenAiRouteDeps): voi
     }
     const principal = principalOf(request);
     const body = parsed.data;
-    const requestedNamespaces = body.namespace_ids ?? [];
-    const namespaceIds =
-      requestedNamespaces.length === 0
-        ? []
-        : await deps.spaces.resolve(principal.orgId, requestedNamespaces);
-    for (const namespaceId of namespaceIds) {
+    const namespaceId =
+      body.namespace_id === undefined
+        ? undefined
+        : (
+            await deps.spaces.resolve(principal.orgId, [body.namespace_id])
+          )[0];
+    if (namespaceId !== undefined) {
       await deps.authorizer.require({
         principal,
         action: "read",
@@ -46,16 +47,16 @@ export function registerOpenAiRoutes(app: AppServer, deps: OpenAiRouteDeps): voi
     }
 
     // No namespace scope means there is nothing to retrieve: answer directly.
-    const mode = namespaceIds.length === 0 ? "direct" : (body.mode ?? "forest");
+    const mode = namespaceId === undefined ? "direct" : (body.mode ?? "forest");
     const sheets =
       mode === "excel"
-        ? await excelSheets(deps, principal, namespaceIds, body.sheet_public_ids)
+        ? await excelSheets(deps, principal, namespaceId, body.sheet_public_ids)
         : undefined;
     const input = {
       orgId: principal.orgId,
       subjectId: principal.kind === "api_key" ? (principal.apiKeyId ?? 0) : principal.userId,
       subjectType: principal.kind,
-      namespaceIds,
+      ...(namespaceId === undefined ? {} : { namespaceId }),
       question: lastUser.content,
       mode,
       ...(sheets === undefined ? {} : { sheets }),
@@ -163,7 +164,7 @@ function writeSse(reply: FastifyReply, data: unknown): void {
 async function excelSheets(
   deps: OpenAiRouteDeps,
   principal: ChatPrincipal,
-  namespaceIds: number[],
+  namespaceId: number | undefined,
   publicIds: string[] | undefined,
 ): Promise<ExcelSheetRef[]> {
   if (publicIds === undefined || publicIds.length === 0) {
@@ -174,7 +175,7 @@ async function excelSheets(
     throw new AppError("not_found", 404, "sheet_not_found");
   }
   for (const sheet of sheets) {
-    if (!namespaceIds.includes(sheet.namespaceId)) {
+    if (namespaceId === undefined || sheet.namespaceId !== namespaceId) {
       throw new AppError("not_found", 404, "sheet_not_found");
     }
     await deps.authorizer.require({

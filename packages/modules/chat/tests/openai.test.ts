@@ -49,7 +49,7 @@ describe("OpenAI compatible completions", () => {
       payload: {
         model: "corekg",
         messages: [{ role: "user", content: "退货政策？" }],
-        namespace_ids: ["Ss1"],
+        namespace_id: "Ss1",
       },
     });
     expect(response.statusCode).toBe(200);
@@ -67,7 +67,7 @@ describe("OpenAI compatible completions", () => {
     await app.close();
   });
 
-  it("accepts namespace_ids for a scoped ask", async () => {
+  it("accepts namespace_id for a scoped ask", async () => {
     const app = appWith();
     const response = await app.inject({
       method: "POST",
@@ -75,7 +75,7 @@ describe("OpenAI compatible completions", () => {
       headers: { authorization: "Bearer good" },
       payload: {
         messages: [{ role: "user", content: "退货政策？" }],
-        namespace_ids: ["Ss1"],
+        namespace_id: "Ss1",
       },
     });
     expect(response.statusCode).toBe(200);
@@ -90,7 +90,7 @@ describe("OpenAI compatible completions", () => {
       method: "POST",
       url: "/v3/chat/completions",
       headers: { authorization: "Bearer good" },
-      payload: { messages: [{ role: "user", content: "hello" }], namespace_ids: [] },
+      payload: { messages: [{ role: "user", content: "hello" }] },
     });
     expect(response.statusCode).toBe(200);
     expect((response.json() as { references: unknown[] }).references).toEqual([]);
@@ -120,7 +120,7 @@ describe("OpenAI compatible completions", () => {
       headers: { authorization: "Bearer good" },
       payload: {
         messages: [{ role: "user", content: "hi" }],
-        namespace_ids: ["Forbidden"],
+        namespace_id: "Forbidden",
       },
     });
     expect(response.statusCode).toBe(404);
@@ -135,7 +135,7 @@ describe("OpenAI compatible completions", () => {
       headers: { authorization: "Bearer good" },
       payload: {
         messages: [{ role: "user", content: "hi" }],
-        namespace_ids: ["Ss1"],
+        namespace_id: "Ss1",
         stream: true,
       },
     });

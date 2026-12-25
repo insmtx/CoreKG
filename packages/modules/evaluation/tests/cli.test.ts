@@ -58,7 +58,7 @@ describe("evaluation CLI", () => {
       datasetPath,
       `${JSON.stringify({
         query: "q",
-        namespace_ids: ["Ns"],
+        namespace_id: "Ns",
         filters: {},
         gold_ids: ["Pp1"],
         expected_evidence: ["Ev1"],
@@ -104,7 +104,7 @@ describe("evaluation CLI", () => {
       datasetPath,
       `${JSON.stringify({
         query: "q",
-        namespace_ids: ["Ns"],
+        namespace_id: "Ns",
         filters: {},
         gold_ids: ["Pp1"],
         expected_evidence: ["Ev1"],
@@ -154,7 +154,7 @@ describe("evaluation CLI", () => {
       datasetPath,
       `${JSON.stringify({
         query: "q",
-        namespace_ids: ["Ns"],
+        namespace_id: "Ns",
         filters: {},
         gold_ids: ["Pp1"],
         expected_evidence: ["Ev1"],

@@ -40,12 +40,12 @@ async function warmDocuments(items: PassageRetrievalItem[]): Promise<void> {
   )
 }
 
-async function search(namespaceIds: string[], query: string): Promise<SearchHit[]> {
-  if (namespaceIds.length === 0 || !query.trim()) {
+async function search(namespaceId: string, query: string): Promise<SearchHit[]> {
+  if (namespaceId === '' || !query.trim()) {
     return []
   }
   const body = await rest<{ items: RetrievalItemResponse[] }>('POST', '/v3/retrieval/query', {
-    namespace_ids: namespaceIds,
+    namespace_id: namespaceId,
     query,
     top_k: 20,
   })
@@ -73,7 +73,7 @@ async function search(namespaceIds: string[], query: string): Promise<SearchHit[
 }
 
 async function forestSearch(data: any): Promise<unknown> {
-  const hits = await search([publicIdOf(Number(data?.forest_id))], String(data?.text ?? ''))
+  const hits = await search(publicIdOf(Number(data?.forest_id)), String(data?.text ?? ''))
   return {
     doc_search_result: hits,
     image_search_result: [],
@@ -82,21 +82,23 @@ async function forestSearch(data: any): Promise<unknown> {
 }
 
 async function forestSearchDoc(data: any): Promise<unknown> {
-  const hits = await search([publicIdOf(Number(data?.forest_id))], String(data?.text ?? ''))
+  const hits = await search(publicIdOf(Number(data?.forest_id)), String(data?.text ?? ''))
   return { doc_search_result: hits }
 }
 
-async function namespacesOf(data: any): Promise<string[]> {
+async function namespaceOf(data: any): Promise<string | undefined> {
   const ids: unknown[] = Array.isArray(data?.forest_ids) ? data.forest_ids : []
   if (ids.length > 0) {
-    return ids.map((id) => publicIdOf(Number(id)))
+    return publicIdOf(Number(ids[0]))
   }
   const body = await rest<{ items: NamespaceSummary[] }>('GET', '/v3/namespaces')
-  return body.items.map((item) => item.id)
+  return body.items[0]?.id
 }
 
 async function globalSearch(data: any): Promise<unknown> {
-  const hits = await search(await namespacesOf(data), String(data?.text ?? ''))
+  const namespaceId = await namespaceOf(data)
+  const hits =
+    namespaceId === undefined ? [] : await search(namespaceId, String(data?.text ?? ''))
   return { doc_search_result: hits }
 }
 

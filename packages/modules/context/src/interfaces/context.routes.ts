@@ -27,13 +27,16 @@ export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): v
       throw new AppError("unauthenticated", 401, "unauthenticated");
     }
     const body = parsed.data;
-    const namespaceIds = await deps.spaces.resolve(
+    const [namespaceId] = await deps.spaces.resolve(
       principal.orgId,
-      body.namespace_ids ?? [],
+      [body.namespace_id],
     );
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
+    }
     const resolved = await deps.service.resolve({
       orgId: principal.orgId,
-      namespaceIds,
+      namespaceId,
       subject: { type: principal.kind, id: subjectId },
       task: {
         type: body.task.type,

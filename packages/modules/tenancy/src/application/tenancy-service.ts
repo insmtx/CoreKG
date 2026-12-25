@@ -13,7 +13,6 @@ export interface Whoami {
 }
 
 export interface NamespaceAclDto {
-  public_scope: "company" | "custom";
   manager_ids: string[];
   scope_ids: string[];
 }
@@ -125,7 +124,7 @@ export class TenancyService {
   async getNamespaceAcl(principal: Principal, publicId: string): Promise<NamespaceAclDto> {
     const namespace = await this.getNamespace(principal, publicId);
     if (this.access === undefined) {
-      return { public_scope: "custom", manager_ids: [], scope_ids: [] };
+      return { manager_ids: [], scope_ids: [] };
     }
     const acl = await this.access.read({ orgId: principal.orgId, namespaceId: namespace.id });
     return this.aclDto(principal.orgId, acl);
@@ -134,7 +133,7 @@ export class TenancyService {
   async updateNamespaceAcl(
     principal: Principal,
     publicId: string,
-    input: { scope: "company" | "custom"; managerIds: string[]; viewerIds: string[] },
+    input: { managerIds: string[]; viewerIds: string[] },
   ): Promise<NamespaceAclDto> {
     const namespace = await this.getNamespace(principal, publicId);
     if (this.access === undefined) {
@@ -150,7 +149,6 @@ export class TenancyService {
       orgId: principal.orgId,
       namespaceId: namespace.id,
       actor: actorOf(principal),
-      scope: input.scope,
       managerUserIds: [...new Set(input.managerIds)].map((id) => userIds.get(id) as Id),
       viewerUserIds: [...new Set(input.viewerIds)].map((id) => userIds.get(id) as Id),
     });
@@ -328,14 +326,13 @@ export class TenancyService {
 
   private async aclDto(
     orgId: Id,
-    acl: { scope: "company" | "custom"; managerUserIds: Id[]; viewerUserIds: Id[] },
+    acl: { managerUserIds: Id[]; viewerUserIds: Id[] },
   ): Promise<NamespaceAclDto> {
     const employeeIds = await this.repo.findEmployeePublicIdsByUserIds(orgId, [
       ...acl.managerUserIds,
       ...acl.viewerUserIds,
     ]);
     return {
-      public_scope: acl.scope,
       manager_ids: acl.managerUserIds
         .map((id) => employeeIds.get(id))
         .filter((id): id is string => id !== undefined),

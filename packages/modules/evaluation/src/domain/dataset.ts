@@ -8,7 +8,7 @@ import { z } from "zod";
  */
 export const evaluationDatasetLineSchema = z.object({
   query: z.string().trim().min(1),
-  namespace_ids: z.array(z.string().min(1)).min(1),
+  namespace_id: z.string().min(1),
   filters: z.record(z.string(), z.unknown()),
   gold_ids: z.array(z.string().min(1)),
   expected_evidence: z.array(z.string().min(1)),

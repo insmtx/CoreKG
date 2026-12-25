@@ -80,17 +80,12 @@ describe("namespace isolation architecture", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps documented cross-namespace sharing migrations as known gaps", () => {
-    // These existing mechanisms conflict with the frozen no-sharing decision
-    // and are tracked in the decision docs for later convergence; new code
-    // must not add more tables/columns of this shape.
-    const sharingTables = [
-      "database/migrations/v3.2_0004__contract_namespace.sql",
-    ];
-    const source = sharingTables
-      .map((file) => readFileSync(join(repoRoot, file), "utf8"))
-      .join("\n");
-    expect(source).toContain("namespace_grants");
-    expect(source).toContain("public_scope");
+  it("converges cross-namespace sharing and company scope in the latest migration", () => {
+    const convergence = readFileSync(
+      join(repoRoot, "database/migrations/v3.5_0010__converge_namespace_isolation.sql"),
+      "utf8",
+    );
+    expect(convergence).toContain("DROP TABLE IF EXISTS namespace_grants");
+    expect(convergence).toContain("DROP COLUMN public_scope");
   });
 });

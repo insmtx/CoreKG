@@ -18,7 +18,7 @@ export const chatSessionListQuerySchema = z.object({
 });
 
 export const chatSessionCreateSchema = z.object({
-  namespace_ids: z.array(z.string().min(1)).min(1).max(50),
+  namespace_id: z.string().min(1),
   mode: chatModeSchema.optional(),
   title: z.string().max(255).optional(),
   project_public_id: z.string().min(1).optional(),
@@ -81,7 +81,7 @@ export interface ChatMessageResponse {
 
 export interface ChatSessionResponse {
   public_id: string;
-  namespace_ids: string[];
+  namespace_id: string;
   mode: string;
   title: string;
   created_at: string;
@@ -95,7 +95,7 @@ export const chatSessionMoveSchema = z.object({
 export interface ChatProjectResponse {
   public_id: string;
   name: string;
-  namespace_ids: string[];
+  namespace_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -106,6 +106,7 @@ export interface ChatProjectListResponse {
 
 export const chatProjectCreateSchema = z.object({
   name: z.string().min(1).max(255),
+  namespace_id: z.string().min(1),
 });
 
 export const chatProjectPatchSchema = z.object({
@@ -133,7 +134,7 @@ export const chatCompletionSchema = z.object({
     .min(1)
     .max(200),
   stream: z.boolean().optional(),
-  namespace_ids: z.array(z.string().min(1)).max(50).optional(),
+  namespace_id: z.string().min(1).optional(),
   mode: chatModeSchema.optional(),
   sheet_public_ids: z.array(z.string().min(1)).max(20).optional(),
 });

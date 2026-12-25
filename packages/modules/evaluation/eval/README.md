@@ -5,7 +5,7 @@
 50 Chinese queries over the single-document baseline corpus
 `LeWork SaaS 轻量知识库：产品形态与技术方案（V1.2）.docx` (27 passages, 44 chunks).
 
-- `namespace_ids` must point to a namespace containing **only that document**,
+- `namespace_id` must point to a namespace containing **only that document**,
   otherwise duplicate copies of the same content (e.g. the PDF edition) distort
   Recall@10.
 - `gold_ids` use the passage's first IR `block_id` instead of passage

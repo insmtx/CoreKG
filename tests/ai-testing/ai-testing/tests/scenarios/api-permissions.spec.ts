@@ -23,7 +23,7 @@ test('匿名访问受保护 API 统一返回 401', async () => {
   const anonymous = new CoreKgClient({ baseURL: live.config.target.baseURL });
   const protectedRequests: Array<() => Promise<unknown>> = [
     () => anonymous.get('/v3/namespaces'),
-    () => anonymous.post('/v3/retrieval/query', { namespace_ids: [], query: 'x' }),
+    () => anonymous.post('/v3/retrieval/query', { query: 'x' }),
     () => anonymous.get('/v3/chat/sessions'),
     () => anonymous.get('/v3/graphs'),
     () => anonymous.get('/v3/documents?namespace_id=missing'),
@@ -53,15 +53,13 @@ test('命名空间 ACL 控制受限成员可见性与写权限，撤销后不可
       `/v3/namespaces/${encodeURIComponent(namespace.id)}/acl`,
     );
     expect(acl.manager_ids).toContain(admin.memberId);
-    const granted = await client.put<{ public_scope: string; manager_ids: string[]; scope_ids: string[] }>(
+    const granted = await client.put<{ manager_ids: string[]; scope_ids: string[] }>(
       `/v3/namespaces/${encodeURIComponent(namespace.id)}/acl`,
       {
-        public_scope: 'custom',
         manager_ids: acl.manager_ids,
         scope_ids: [member.id],
       },
     );
-    expect(granted.public_scope).toBe('custom');
     expect(granted.scope_ids).toContain(member.id);
 
     const listedAfter = await member.client.get<{ items: Array<{ id: string; is_admin?: boolean }> }>(
@@ -92,7 +90,6 @@ test('命名空间 ACL 控制受限成员可见性与写权限，撤销后不可
     const revoked = await client.put<{ scope_ids: string[] }>(
       `/v3/namespaces/${encodeURIComponent(namespace.id)}/acl`,
       {
-        public_scope: 'custom',
         manager_ids: acl.manager_ids,
         scope_ids: [],
       },
@@ -117,7 +114,6 @@ test('文档 ACL 禁止指定成员读取但不影响管理员', async () => {
       `/v3/namespaces/${encodeURIComponent(namespace.id)}/acl`,
     );
     await client.put(`/v3/namespaces/${encodeURIComponent(namespace.id)}/acl`, {
-      public_scope: 'custom',
       manager_ids: acl.manager_ids,
       scope_ids: [member.id],
     });
@@ -145,7 +141,7 @@ test('文档 ACL 禁止指定成员读取但不影响管理员', async () => {
     ).rejects.toMatchObject({ status: 403 });
     const memberRetrieval = await member.client.post<{ items: Array<{ content: string }> }>(
       '/v3/retrieval/query',
-      { namespace_ids: [namespace.id], query: token, top_k: 5 },
+      { namespace_id: namespace.id, query: token, top_k: 5 },
     );
     expect(memberRetrieval.items.some((item) => item.content.includes(token))).toBe(false);
 
@@ -155,7 +151,7 @@ test('文档 ACL 禁止指定成员读取但不影响管理员', async () => {
     expect(adminDetail.document.id).toBe(docId);
     const adminRetrieval = await client.post<{ items: Array<{ content: string }> }>(
       '/v3/retrieval/query',
-      { namespace_ids: [namespace.id], query: token, top_k: 5 },
+      { namespace_id: namespace.id, query: token, top_k: 5 },
     );
     expect(adminRetrieval.items.length).toBeGreaterThan(0);
     void admin;

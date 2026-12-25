@@ -100,7 +100,6 @@ export function listDocumentPassages(
 }
 
 export interface DocumentAcl {
-  scope: 'company' | 'custom'
   bans: string[]
   allows: string[]
 }

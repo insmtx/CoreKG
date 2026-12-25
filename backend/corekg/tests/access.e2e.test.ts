@@ -71,7 +71,7 @@ function assertNoAutoIncrementId(value: unknown): void {
 }
 
 describe("M7 access surface", () => {
-  it("lists all 26 MCP tools and proxies a search call", async () => {
+  it("lists all 29 MCP tools and proxies a search call", async () => {
     const fetch = async (input: string | URL | Request) => {
       expect(new URL(String(input)).pathname).toBe("/v3/retrieval/query");
       return json({ items: [] });
@@ -103,7 +103,7 @@ describe("M7 access surface", () => {
       payload: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
     });
     const tools = (listed.json().result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(32);
+    expect(tools).toHaveLength(29);
     expect(tools.map((tool) => tool.name)).toContain("search");
 
     const called = await app.app.inject({
@@ -114,7 +114,7 @@ describe("M7 access surface", () => {
         jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
-        params: { name: "search", arguments: { namespace_ids: ["spc1"], query: "hi" } },
+        params: { name: "search", arguments: { namespace_id: "spc1", query: "hi" } },
       },
     });
     expect(called.statusCode).toBe(200);

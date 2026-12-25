@@ -76,32 +76,33 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       throw new AppError("invalid_argument", 400, "invalid_request");
     }
     const principal = principalOf(request);
-    const namespaceIds = await deps.spaces.resolve(
-      principal.orgId,
-      parsed.data.namespace_ids ?? [],
-    );
-    for (const namespaceId of namespaceIds) {
-      await deps.authorizer.require({
-        principal,
-        action: "read",
-        resourceType: "space",
-        resourceId: namespaceId,
-        namespaceId,
-      });
+    const [namespaceId] = await deps.spaces.resolve(principal.orgId, [
+      parsed.data.namespace_id,
+    ]);
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace not found");
     }
+    await deps.authorizer.require({
+      principal,
+      action: "read",
+      resourceType: "space",
+      resourceId: namespaceId,
+      namespaceId,
+    });
     const project = await projectOf(deps, principal, parsed.data.project_public_id);
+    if (project !== undefined && project.namespaceId !== namespaceId) {
+      throw new AppError("invalid_argument", 400, "project_namespace_mismatch");
+    }
     const session = await deps.service.createSession({
       orgId: principal.orgId,
       userId: principal.userId,
-      namespaceIds,
+      namespaceId,
       mode: parsed.data.mode ?? "forest",
       ...(parsed.data.title === undefined ? {} : { title: parsed.data.title }),
       ...(project === undefined ? {} : { projectId: project.id }),
     });
-    return sessionResponse(
-      session,
-      await deps.spaces.publicIds(principal.orgId, namespaceIds),
-    );
+    const publicIds = await deps.spaces.publicIds(principal.orgId, [namespaceId]);
+    return sessionResponse(session, publicIds.get(namespaceId) ?? "");
   });
 
   app.post(
@@ -123,7 +124,7 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       }
 
       const mode = parsed.data.mode ?? session.mode;
-      await deps.service.assertModeEnabled(mode, session.namespaceIds);
+      await deps.service.assertModeEnabled(mode, session.namespaceId);
       const sheets = mode === "excel" ? await excelSheets(deps, principal, session, parsed.data.sheet_public_ids) : undefined;
       if (mode === "excel" && sheets === undefined) {
         throw new AppError("invalid_argument", 400, "sheet_ids_required");
@@ -174,10 +175,12 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
     });
     const publicIds = await deps.spaces.publicIds(
       principal.orgId,
-      [...new Set(sessions.flatMap((session) => session.namespaceIds))],
+      [...new Set(sessions.map((session) => session.namespaceId))],
     );
     const response: ChatSessionListResponse = {
-      items: sessions.map((session) => sessionResponse(session, publicIds)),
+      items: sessions.map((session) =>
+        sessionResponse(session, publicIds.get(session.namespaceId) ?? ""),
+      ),
       next_cursor: sessions.length === limit ? (sessions.at(-1)?.publicId ?? null) : null,
     };
     return response;
@@ -189,8 +192,8 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
     async (request) => {
       const principal = principalOf(request);
       const session = await ownedSession(deps, principal, paramOf(request, "sessionPublicId"));
-      const publicIds = await deps.spaces.publicIds(principal.orgId, session.namespaceIds);
-      return sessionResponse(session, publicIds);
+      const publicIds = await deps.spaces.publicIds(principal.orgId, [session.namespaceId]);
+      return sessionResponse(session, publicIds.get(session.namespaceId) ?? "");
     },
   );
 
@@ -208,11 +211,9 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
         title: parsed.data.title,
       });
       const updated = await deps.repository.findSession(principal.orgId, session.id);
-      const publicIds = await deps.spaces.publicIds(
-        principal.orgId,
-        updated?.namespaceIds ?? session.namespaceIds,
-      );
-      return sessionResponse(updated ?? { ...session, title: parsed.data.title }, publicIds);
+      const current = updated ?? { ...session, title: parsed.data.title };
+      const publicIds = await deps.spaces.publicIds(principal.orgId, [current.namespaceId]);
+      return sessionResponse(current, publicIds.get(current.namespaceId) ?? "");
     },
   );
 
@@ -246,6 +247,9 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       const principal = principalOf(request);
       const session = await ownedSession(deps, principal, paramOf(request, "sessionPublicId"));
       const project = await projectOf(deps, principal, parsed.data.project_public_id ?? undefined);
+      if (project !== undefined && project.namespaceId !== session.namespaceId) {
+        throw new AppError("invalid_argument", 400, "project_namespace_mismatch");
+      }
       await deps.repository.updateSession(principal.orgId, principal.userId, session.id, {
         projectId: project?.id ?? null,
       });
@@ -256,8 +260,14 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
   app.get("/v3/chat/projects", { preHandler: authenticate }, async (request) => {
     const principal = principalOf(request);
     const projects = await deps.repository.listProjects(principal.orgId, principal.userId);
+    const publicIds = await deps.spaces.publicIds(
+      principal.orgId,
+      [...new Set(projects.map((project) => project.namespaceId))],
+    );
     const response: ChatProjectListResponse = {
-      items: projects.map((project) => projectResponse(project, [])),
+      items: projects.map((project) =>
+        projectResponse(project, publicIds.get(project.namespaceId) ?? ""),
+      ),
     };
     return response;
   });
@@ -268,12 +278,26 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       throw new AppError("invalid_argument", 400, "invalid_request");
     }
     const principal = principalOf(request);
+    const [namespaceId] = await deps.spaces.resolve(principal.orgId, [
+      parsed.data.namespace_id,
+    ]);
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace not found");
+    }
+    await deps.authorizer.require({
+      principal,
+      action: "read",
+      resourceType: "space",
+      resourceId: namespaceId,
+      namespaceId,
+    });
     const project = await deps.repository.createProject({
       orgId: principal.orgId,
       userId: principal.userId,
+      namespaceId,
       name: parsed.data.name,
     });
-    return projectResponse(project, []);
+    return projectResponse(project, parsed.data.namespace_id);
   });
 
   app.get(
@@ -289,18 +313,10 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       if (project === undefined) {
         throw new AppError("not_found", 404, "chat_project_not_found");
       }
-      const namespaceIds = await deps.repository.projectNamespaceIds(
-        principal.orgId,
-        principal.userId,
-        project.id,
-      );
-      const publicIds = await deps.spaces.publicIds(principal.orgId, namespaceIds);
-      return projectResponse(
-        project,
-        namespaceIds
-          .map((namespaceId) => publicIds.get(namespaceId) ?? "")
-          .filter((id) => id !== ""),
-      );
+      const publicIds = await deps.spaces.publicIds(principal.orgId, [
+        project.namespaceId,
+      ]);
+      return projectResponse(project, publicIds.get(project.namespaceId) ?? "");
     },
   );
 
@@ -327,7 +343,13 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
         project.id,
         parsed.data.name,
       );
-      return projectResponse({ ...project, name: parsed.data.name }, []);
+      const publicIds = await deps.spaces.publicIds(principal.orgId, [
+        project.namespaceId,
+      ]);
+      return projectResponse(
+        { ...project, name: parsed.data.name },
+        publicIds.get(project.namespaceId) ?? "",
+      );
     },
   );
 
@@ -547,7 +569,7 @@ async function excelSheets(
     throw new AppError("not_found", 404, "sheet_not_found");
   }
   for (const sheet of sheets) {
-    if (!session.namespaceIds.includes(sheet.namespaceId)) {
+    if (sheet.namespaceId !== session.namespaceId) {
       throw new AppError("not_found", 404, "sheet_not_found");
     }
     await deps.authorizer.require({
@@ -700,12 +722,12 @@ function referenceResponse(reference: ChatMessage["references"][number]): ChatRe
 
 function projectResponse(
   project: ChatProject,
-  namespacePublicIds: string[],
+  namespacePublicId: string,
 ): ChatProjectResponse {
   return {
     public_id: project.publicId,
     name: project.name,
-    namespace_ids: namespacePublicIds,
+    namespace_id: namespacePublicId,
     created_at: project.createdAt.toISOString(),
     updated_at: project.updatedAt.toISOString(),
   };
@@ -769,14 +791,11 @@ async function projectFilter(
 
 function sessionResponse(
   session: ChatSession,
-  namespacePublicIds: Map<number, string>,
+  namespacePublicId: string,
 ): ChatSessionResponse {
-  const namespaceIds = session.namespaceIds.map(
-    (namespaceId) => namespacePublicIds.get(namespaceId) ?? "",
-  );
   return {
     public_id: session.publicId,
-    namespace_ids: namespaceIds,
+    namespace_id: namespacePublicId,
     mode: session.mode,
     title: session.title,
     created_at: session.createdAt.toISOString(),

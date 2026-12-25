@@ -58,17 +58,11 @@ export class RetrievalService {
     if (query === "") {
       throw INVALID("query_required");
     }
-    const namespaceIds = [...new Set(input.namespaceIds)];
-    if (namespaceIds.length === 0) {
-      throw INVALID("namespace_ids_required");
+    if (!Number.isInteger(input.namespaceId) || input.namespaceId <= 0) {
+      throw INVALID("namespace_id_required");
     }
     // Synonym/major-term rewriting is best effort; a lexicon failure must not break search.
-    // Multi-namespace queries skip expansion so one namespace's lexicon never leaks into another.
-    const searchQuery = await this.expand(
-      input.orgId,
-      namespaceIds.length === 1 ? namespaceIds[0] : undefined,
-      query,
-    );
+    const searchQuery = await this.expand(input.orgId, input.namespaceId, query);
     const topK = clamp(input.topK ?? DEFAULT_TOP_K, 1, MAX_TOP_K);
     const degraded = new Set<RetrievalDegradation>();
     const mode = this.resolveMode(input.mode, degraded);
@@ -80,14 +74,9 @@ export class RetrievalService {
 
     const acl = await this.deps.acl.filterNamespaces({
       subject: { orgId: input.orgId, ...input.aclSubject },
-      namespaceIds,
+      namespaceId: input.namespaceId,
     });
-    if (acl.skippedNamespaceIds.length > 0) {
-      degraded.add("skipped_spaces");
-    }
-    if (acl.allowedNamespaceIds.length === 0) {
-      return this.finish(input, this.output(mode, degraded, [], started));
-    }
+    const allowedNamespaceIds = [input.namespaceId];
 
     const vectorStatus = await this.deps.search.vectorAvailable();
     let embedding: { profileId: number; vector: number[] } | null = null;
@@ -106,7 +95,7 @@ export class RetrievalService {
 
     const filter: PassageSearchFilter = {
       orgId: input.orgId,
-      namespaceIds: acl.allowedNamespaceIds,
+      namespaceIds: allowedNamespaceIds,
       deniedDocumentIds: acl.deniedDocumentIds,
       subjectIds: [input.aclSubject.id],
       departmentIds: acl.departmentIds ?? [],
@@ -125,7 +114,7 @@ export class RetrievalService {
     const esNamespaces =
       esSearch === undefined
         ? []
-        : await this.enabledNamespaces(acl.allowedNamespaceIds, "retriever.es");
+        : await this.enabledNamespaces(allowedNamespaceIds, "retriever.es");
     if (esSearch !== undefined && esNamespaces.length > 0) {
       retrievers.push({
         name: "es_keyword",
@@ -140,12 +129,12 @@ export class RetrievalService {
         },
       });
     }
-    const pgNamespaces = acl.allowedNamespaceIds.filter(
+    const pgNamespaces = allowedNamespaceIds.filter(
       (namespaceId) => !esNamespaces.includes(namespaceId),
     );
     if (pgNamespaces.length > 0 || retrievers.length === 0) {
       const pgKeywordNamespaces =
-        pgNamespaces.length > 0 ? pgNamespaces : acl.allowedNamespaceIds;
+        pgNamespaces.length > 0 ? pgNamespaces : allowedNamespaceIds;
       retrievers.push({
         name: "keyword",
         weight: keywordWeight,
@@ -164,7 +153,7 @@ export class RetrievalService {
     // QA is additive: a failure there must not fail the passage retrievers.
     // Namespaces with document.qa disabled keep their QA rows read-only and skip them here.
     const qaNamespaceIds = await this.enabledNamespaces(
-      acl.allowedNamespaceIds,
+      allowedNamespaceIds,
       "document.qa",
     );
     const qaHits =
@@ -315,10 +304,10 @@ export class RetrievalService {
 
   private async expand(
     orgId: number,
-    namespaceId: number | undefined,
+    namespaceId: number,
     query: string,
   ): Promise<string> {
-    if (this.deps.expand === undefined || namespaceId === undefined) {
+    if (this.deps.expand === undefined) {
       return query;
     }
     try {

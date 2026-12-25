@@ -55,14 +55,6 @@ export function registerApiFacadeRoutes(app: AppServer, deps: ApiFacadeDeps): vo
     if (patch.name !== undefined || patch.description !== undefined) {
       namespace = await deps.tenancy.updateNamespace(principal, id, patch);
     }
-    if (body.scope === "company" || body.scope === "custom") {
-      const current = await deps.tenancy.getNamespaceAcl(principal, id);
-      await deps.tenancy.updateNamespaceAcl(principal, id, {
-        scope: body.scope,
-        managerIds: current.manager_ids,
-        viewerIds: current.scope_ids,
-      });
-    }
     return forestDto(namespace);
   });
 
@@ -249,14 +241,15 @@ export function registerApiFacadeRoutes(app: AppServer, deps: ApiFacadeDeps): vo
     const principal = principalOf(request);
     const body = objectOf(request.body);
     const forestIds = arrayOfStrings(body.forest_ids ?? body.forest_id);
-    if (forestIds.length === 0) {
+    if (forestIds.length !== 1) {
       throw new AppError("invalid_argument", 400, "forest_id_required");
     }
     const query = requiredString(body, "query");
-    const namespaceIds = await deps.tenancy.resolveNamespaces(principal.orgId, forestIds);
-    for (const namespaceId of namespaceIds) {
-      await authorize(principal, "read", "space", namespaceId, namespaceId);
+    const [namespaceId] = await deps.tenancy.resolveNamespaces(principal.orgId, forestIds);
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace not found");
     }
+    await authorize(principal, "read", "space", namespaceId, namespaceId);
     const aclSubject =
       principal.kind === "api_key"
         ? { type: "api_key" as const, id: principal.apiKeyId ?? principal.userId }
@@ -265,7 +258,7 @@ export function registerApiFacadeRoutes(app: AppServer, deps: ApiFacadeDeps): vo
     const mode = stringField(body.mode);
     const result = await deps.retrieval.query({
       orgId: principal.orgId,
-      namespaceIds,
+      namespaceId,
       query,
       aclSubject,
       ...(topK === undefined ? {} : { topK }),

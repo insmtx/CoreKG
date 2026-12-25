@@ -8,14 +8,12 @@ import type {
 } from "./document.routes.js";
 
 export interface ResourceAclView {
-  scope: "company" | "custom";
   bans: Id[];
   allows: Id[];
 }
 
 /** Wire shape: member public ids, never internal user ids. */
 export interface ResourceAclDto {
-  scope: "company" | "custom";
   bans: string[];
   allows: string[];
 }
@@ -79,7 +77,7 @@ export function registerAclRoutes(app: AppServer, deps: AclRouteDeps): void {
       ids
         .map((id) => publicIds.get(id))
         .filter((id): id is string => id !== undefined);
-    return { scope: state.scope, bans: toPublic(state.bans), allows: toPublic(state.allows) };
+    return { bans: toPublic(state.bans), allows: toPublic(state.allows) };
   };
 
   app.get("/v3/documents/:id/acl", { preHandler: authenticate }, async (request) => {

@@ -11,7 +11,7 @@ export const contextTaskSchema = z.object({
 
 /** `POST /v3/context/resolve`; org comes from the credential. */
 export const contextResolveSchema = z.object({
-  namespace_ids: z.array(z.string().min(1)).min(1).max(50),
+  namespace_id: z.string().min(1),
   task: contextTaskSchema,
   max_tokens: z.number().int().min(1).max(32000).optional(),
 });

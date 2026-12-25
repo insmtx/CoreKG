@@ -48,7 +48,7 @@ test("uploaded text is parsed into passages", () => {
 test("retrieval finds the uploaded document and returns evidence", async () => {
   const response = await ctx.client.request("/v3/retrieval/query", {
     method: "POST",
-    body: { namespace_ids: [ctx.namespaceId], query: MARKER, include_evidence: true, top_k: 5 },
+    body: { namespace_id: ctx.namespaceId, query: MARKER, include_evidence: true, top_k: 5 },
   });
   const result = ctx.client.expectOk(response, "retrieval");
   assert.equal(response.headers.get("x-trace-id") !== null, true);
@@ -60,7 +60,7 @@ test("retrieval finds the uploaded document and returns evidence", async () => {
 test("a non-stream chat answer cites the document", async () => {
   const answer = await ctx.client.post("/v3/chat/completions", {
     messages: [{ role: "user", content: "晨星项目的负责人是谁？" }],
-    namespace_ids: [ctx.namespaceId],
+    namespace_id: ctx.namespaceId,
   });
   assert.equal(typeof answer.choices?.[0]?.message?.content, "string");
   assert.ok(answer.choices[0].message.content.length > 0, "empty answer");

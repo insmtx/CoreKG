@@ -114,7 +114,7 @@ describe("GraphChatReader", () => {
     const reader = new GraphChatReader(graphs, query);
     const bundles = await reader.collect({
       orgId: 1,
-      namespaceIds: [2],
+      namespaceId: 2,
       question: "退货政策是什么？",
     });
 

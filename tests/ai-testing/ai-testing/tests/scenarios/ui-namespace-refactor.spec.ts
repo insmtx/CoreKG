@@ -263,7 +263,7 @@ test('P1 重写页面、命令面板搜索与旧入口重定向可用', async ({
     });
     termId = term.id;
     const session = await client.post<{ public_id: string }>('/v3/chat/sessions', {
-      namespace_ids: [namespace.id],
+      namespace_id: namespace.id,
       title: sessionTitle,
     });
     sessionId = session.public_id;
@@ -459,7 +459,6 @@ test('非管理员只读查看能力中心，侧栏隐藏字典与管理入口�
     );
     expect(acl.manager_ids).toContain(admin.memberId);
     await client.put(`/v3/namespaces/${encodeURIComponent(namespace.id)}/acl`, {
-      public_scope: 'custom',
       manager_ids: acl.manager_ids,
       scope_ids: [member.id],
     });

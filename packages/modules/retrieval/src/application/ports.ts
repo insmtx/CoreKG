@@ -62,10 +62,8 @@ export interface LexiconRepository {
 export interface RetrievalAclPort {
   filterNamespaces(input: {
     subject: { orgId: number; type: "user" | "api_key"; id: number };
-    namespaceIds: number[];
+    namespaceId: number;
   }): Promise<{
-    allowedNamespaceIds: number[];
-    skippedNamespaceIds: number[];
     deniedDocumentIds: number[];
     departmentIds?: number[];
     companyId?: number;

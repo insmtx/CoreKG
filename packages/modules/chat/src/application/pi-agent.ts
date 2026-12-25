@@ -111,7 +111,7 @@ export class PiAgentAnswer {
     let failure: unknown;
     const scope = {
       orgId: input.orgId,
-      namespaceIds: input.namespaceIds,
+      namespaceId: input.namespaceId,
       subject: input.subject,
     };
     const extensionTools =
@@ -139,7 +139,7 @@ export class PiAgentAnswer {
         try {
           const context = await this.deps.context.resolve({
             orgId: input.orgId,
-            namespaceIds: input.namespaceIds,
+            namespaceId: input.namespaceId,
             subject: input.subject,
             task: { type: "qa", subjects: [{ type: "query", name: params.query }] },
             topK: MAX_SEARCH_TOP_K,

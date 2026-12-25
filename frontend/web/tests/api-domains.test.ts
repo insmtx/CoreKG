@@ -87,11 +87,11 @@ describe('v3 typed API domains', () => {
     )
 
     stubFetch({ mode: 'fast', degraded: [], took_ms: 1, trace_id: 't', items: [] })
-    await queryRetrieval({ namespace_ids: ['ns1'], query: 'x', top_k: 5 })
+    await queryRetrieval({ namespace_id: 'ns1', query: 'x', top_k: 5 })
     expect(calls[0]?.url).toBe('/v3/retrieval/query')
     expect(calls[0]?.init.method).toBe('POST')
     expect(calls[0]?.init.body).toBe(
-      JSON.stringify({ namespace_ids: ['ns1'], query: 'x', top_k: 5 }),
+      JSON.stringify({ namespace_id: 'ns1', query: 'x', top_k: 5 }),
     )
 
     stubFetch({ items: [] })

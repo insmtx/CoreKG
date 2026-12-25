@@ -39,10 +39,9 @@ test('命名空间、来源、标签、QA 对与词典 CRUD 全流程', async ()
     const list = await client.get<{ items: Array<{ id: string; name: string }> }>('/v3/namespaces');
     expect(list.items.some((item) => item.id === ns.id && item.name === renamed.name)).toBe(true);
 
-    const acl = await client.get<{ public_scope: string; manager_ids: string[]; scope_ids: string[] }>(
+    const acl = await client.get<{ manager_ids: string[]; scope_ids: string[] }>(
       `/v3/namespaces/${encodeURIComponent(ns.id)}/acl`,
     );
-    expect(typeof acl.public_scope).toBe('string');
     expect(Array.isArray(acl.manager_ids)).toBe(true);
     expect(Array.isArray(acl.scope_ids)).toBe(true);
 
@@ -295,7 +294,7 @@ test('检索证据、上下文解析、对话补全、SSE 流式与对话会话/
       degraded: string[];
       items: Array<{ content: string; evidence: Array<{ public_id: string }> }>;
     }>('/v3/retrieval/query', {
-      namespace_ids: [ns.id],
+      namespace_id: ns.id,
       query: 'Where does Alice work?',
       top_k: 5,
       include_evidence: true,
@@ -308,7 +307,7 @@ test('检索证据、上下文解析、对话补全、SSE 流式与对话会话/
 
     const context = await client.post<{ items: Array<{ content: string }>; trace_id: string }>(
       '/v3/context/resolve',
-      { namespace_ids: [ns.id], task: { type: 'qa', subjects: [] }, max_tokens: 1000 },
+      { namespace_id: ns.id, task: { type: 'qa', subjects: [] }, max_tokens: 1000 },
     );
     expect(context.items.length).toBeGreaterThan(0);
     expect(context.items[0]!.content).toContain('Alice');
@@ -319,7 +318,7 @@ test('检索证据、上下文解析、对话补全、SSE 流式与对话会话/
       trace_id: string;
     }>('/v3/chat/completions', {
       messages: [{ role: 'user', content: 'Where does Alice work?' }],
-      namespace_ids: [ns.id],
+      namespace_id: ns.id,
     });
     expect(completion.choices[0]!.message.content.length).toBeGreaterThan(0);
     expect(Array.isArray(completion.references)).toBe(true);
@@ -327,7 +326,7 @@ test('检索证据、上下文解析、对话补全、SSE 流式与对话会话/
 
     const stream = await client.streamSse('/v3/chat/completions', {
       messages: [{ role: 'user', content: 'Where does Alice work?' }],
-      namespace_ids: [ns.id],
+      namespace_id: ns.id,
       stream: true,
     });
     expect(stream.status).toBe(200);
@@ -344,7 +343,7 @@ test('检索证据、上下文解析、对话补全、SSE 流式与对话会话/
     ).toBe(true);
 
     const session = await client.post<{ public_id: string; title: string }>('/v3/chat/sessions', {
-      namespace_ids: [ns.id],
+      namespace_id: ns.id,
       title: 'AI 测试会话',
     });
     expect(session.public_id).toBeTruthy();
@@ -374,10 +373,12 @@ test('检索证据、上下文解析、对话补全、SSE 流式与对话会话/
     expect(messages.items.length).toBeGreaterThanOrEqual(2);
     await client.delete(`/v3/chat/sessions/${encodeURIComponent(session.public_id)}`);
 
-    const project = await client.post<{ public_id: string; name: string }>('/v3/chat/projects', {
-      name: `项目-${uniqueSuffix('p')}`,
-    });
+    const project = await client.post<{ public_id: string; name: string; namespace_id: string }>(
+      '/v3/chat/projects',
+      { name: `项目-${uniqueSuffix('p')}`, namespace_id: ns.id },
+    );
     expect(project.public_id).toBeTruthy();
+    expect(project.namespace_id).toBe(ns.id);
     const projects = await client.get<{ items: Array<{ public_id: string }> }>('/v3/chat/projects');
     expect(projects.items.some((item) => item.public_id === project.public_id)).toBe(true);
     const renamedProject = await client.patch<{ name: string }>(
@@ -401,20 +402,20 @@ test('检索与对话边界校验、会话项目归属、消息反馈收藏与�
   try {
     const empty = await client.post<{ mode: string; items: unknown[]; trace_id: string }>(
       '/v3/retrieval/query',
-      { namespace_ids: [emptyNs.id], query: 'nothing in this namespace', top_k: 3 },
+      { namespace_id: emptyNs.id, query: 'nothing in this namespace', top_k: 3 },
     );
     expect(empty.mode).toBe('fast');
     expect(empty.items).toEqual([]);
     expect(empty.trace_id).toBeTruthy();
 
     await expect(
-      client.post('/v3/retrieval/query', { namespace_ids: [], query: 'x' }),
+      client.post('/v3/retrieval/query', { query: 'x' }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      client.post('/v3/retrieval/query', { namespace_ids: [ns.id], query: '   ' }),
+      client.post('/v3/retrieval/query', { namespace_id: ns.id, query: '   ' }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      client.post('/v3/context/resolve', { namespace_ids: [ns.id] }),
+      client.post('/v3/context/resolve', { namespace_id: ns.id }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
       client.post('/v3/chat/completions', { messages: [] }),
@@ -425,7 +426,7 @@ test('检索与对话边界校验、会话项目归属、消息反馈收藏与�
       }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      client.post('/v3/chat/sessions', { namespace_ids: ['missing-namespace'] }),
+      client.post('/v3/chat/sessions', { namespace_id: 'missing-namespace' }),
     ).rejects.toMatchObject({ status: 404 });
 
     const uploaded = await client.uploadDocument(
@@ -438,7 +439,7 @@ test('检索与对话边界校验、会话项目归属、消息反馈收藏与�
     const retrieval = await client.post<{
       items: Array<{ content: string; evidence: Array<{ public_id: string }> }>;
     }>('/v3/retrieval/query', {
-      namespace_ids: [ns.id],
+      namespace_id: ns.id,
       query: 'Where does Alice work?',
       top_k: 5,
       include_evidence: true,
@@ -458,7 +459,7 @@ test('检索与对话边界校验、会话项目归属、消息反馈收藏与�
     ).rejects.toMatchObject({ status: 401 });
 
     const session = await client.post<{ public_id: string }>('/v3/chat/sessions', {
-      namespace_ids: [ns.id],
+      namespace_id: ns.id,
       title: '边界测试会话',
     });
     sessionId = session.public_id;
@@ -513,22 +514,23 @@ test('检索与对话边界校验、会话项目归属、消息反馈收藏与�
     );
     expect(favoritesAfter.items.some((item) => item.public_id === ask.message.public_id)).toBe(false);
 
-    const project = await client.post<{ public_id: string; name: string }>('/v3/chat/projects', {
-      name: `边界项目-${uniqueSuffix('p')}`,
-    });
+    const project = await client.post<{ public_id: string; name: string; namespace_id: string }>(
+      '/v3/chat/projects',
+      { name: `边界项目-${uniqueSuffix('p')}`, namespace_id: ns.id },
+    );
     projectId = project.public_id;
-    const projectDetail = await client.get<{ public_id: string; namespace_ids: string[] }>(
+    const projectDetail = await client.get<{ public_id: string; namespace_id: string }>(
       `/v3/chat/projects/${encodeURIComponent(projectId)}`,
     );
     expect(projectDetail.public_id).toBe(projectId);
-    expect(projectDetail.namespace_ids).toEqual([]);
+    expect(projectDetail.namespace_id).toBe(ns.id);
     await client.post(`/v3/chat/sessions/${encodeURIComponent(sessionId)}/move`, {
       project_public_id: projectId,
     });
-    const movedProject = await client.get<{ namespace_ids: string[] }>(
+    const movedProject = await client.get<{ namespace_id: string }>(
       `/v3/chat/projects/${encodeURIComponent(projectId)}`,
     );
-    expect(movedProject.namespace_ids).toContain(ns.id);
+    expect(movedProject.namespace_id).toBe(ns.id);
     const projectSessions = await client.get<{ items: Array<{ public_id: string }> }>(
       `/v3/chat/sessions?project_id=${encodeURIComponent(projectId)}`,
     );

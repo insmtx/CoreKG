@@ -305,13 +305,12 @@ function graphChatPortFor(db: Db): GraphChatPort {
         subjectId: input.subject.id,
         action: "read",
       });
-      const namespaceIds = input.namespaceIds.filter((id) => readable.includes(id));
-      if (namespaceIds.length === 0) {
+      if (!readable.includes(input.namespaceId)) {
         return [];
       }
       return reader.collect({
         orgId: input.orgId,
-        namespaceIds,
+        namespaceId: input.namespaceId,
         question: input.question,
       });
     },

@@ -26,7 +26,7 @@ before(async () => {
   documentId = uploaded.document.id;
   await waitForVersion(ctx.client, documentId);
   const retrieved = await ctx.client.post("/v3/retrieval/query", {
-    namespace_ids: [ctx.namespaceId],
+    namespace_id: ctx.namespaceId,
     query: MARKER,
     top_k: 5,
     include_evidence: true,
@@ -69,7 +69,7 @@ test("evidence lookup returns the cited content", async () => {
 
 test("multi-turn session, SSE stream, history and delete", async () => {
   const session = await ctx.client.post("/v3/chat/sessions", {
-    namespace_ids: [ctx.namespaceId],
+    namespace_id: ctx.namespaceId,
     title: uniqueName("Session"),
   });
   const first = await ctx.client.post(`/v3/chat/sessions/${session.public_id}/messages`, {
@@ -159,7 +159,7 @@ test("MCP exposes tools and runs search", async () => {
       jsonrpc: "2.0",
       id: 2,
       method: "tools/call",
-      params: { name: "search", arguments: { namespace_ids: [ctx.namespaceId], query: MARKER } },
+      params: { name: "search", arguments: { namespace_id: ctx.namespaceId, query: MARKER } },
     },
     { headers },
   );

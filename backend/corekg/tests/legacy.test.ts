@@ -81,7 +81,7 @@ function session(): ChatSession {
     publicId: "chatpub1",
     orgId: ORG,
     userId: 2,
-    namespaceIds: [5],
+    namespaceId: 5,
     mode: "forest",
     title: "hi",
     status: "active",
@@ -191,7 +191,7 @@ describe("legacy keapi adapter", () => {
     expect(response.headers.deprecated).toBe("true");
     expect(response.headers.sunset).toBe(SUNSET);
     expect(retrieval.query).toHaveBeenCalledWith(
-      expect.objectContaining({ namespaceIds: [5] }),
+      expect.objectContaining({ namespaceId: 5 }),
     );
     expect(response.body).toEqual({
       code: 0,
@@ -309,7 +309,7 @@ describe("legacy keapi adapter", () => {
     expect(chat.createSession).toHaveBeenCalledWith({
       orgId: ORG,
       userId: 2,
-      namespaceIds: [5],
+      namespaceId: 5,
       mode: "forest",
       title: "hi",
     });

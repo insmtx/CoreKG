@@ -10,7 +10,6 @@ export interface SpaceAclActor {
 }
 
 export interface SpaceAcl {
-  scope: "company" | "custom";
   managerUserIds: Id[];
   viewerUserIds: Id[];
 }
@@ -81,7 +80,6 @@ export class SpaceAclService {
     await this.repo.runInTransaction(async (repo, trx) => {
       const before = await this.readFrom(repo, input.orgId, namespaceId);
       const after = {
-        scope: "custom" as const,
         managerUserIds: [input.userId],
         viewerUserIds: [],
       };
@@ -104,12 +102,8 @@ export class SpaceAclService {
     orgId: Id,
     namespaceId: Id,
   ): Promise<SpaceAcl> {
-    const [scope, bindings] = await Promise.all([
-      repo.getSpaceScope(orgId, namespaceId),
-      repo.listSpaceUserRoles(orgId, namespaceId),
-    ]);
+    const bindings = await repo.listSpaceUserRoles(orgId, namespaceId);
     return {
-      scope,
       managerUserIds: bindings
         .filter((binding) => binding.roleName === "manager")
         .map((binding) => binding.userId),
@@ -128,7 +122,6 @@ export class SpaceAclService {
     orgId: Id;
     namespaceId?: Id;
     actor: SpaceAclActor;
-    scope: "company" | "custom";
     managerUserIds: Id[];
     viewerUserIds: Id[];
   }): Promise<SpaceAcl> {
@@ -154,7 +147,6 @@ export class SpaceAclService {
     return this.repo.runInTransaction(async (repo, trx) => {
       const before = await this.readFrom(repo, input.orgId, namespaceId);
       const after = {
-        scope: input.scope,
         managerUserIds: input.managerUserIds,
         viewerUserIds: input.viewerUserIds,
       };

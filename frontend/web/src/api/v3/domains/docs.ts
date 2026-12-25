@@ -16,7 +16,6 @@ interface SpaceDto {
 }
 
 interface SpaceAclDto {
-  public_scope: 'company' | 'custom'
   manager_ids: string[]
   scope_ids: string[]
 }
@@ -309,7 +308,6 @@ const getForest = async (data: any) => {
     'GET',
     `/v3/namespaces/${encodeURIComponent(space.id)}/acl`,
   )
-  info.public_scope = acl.public_scope
   info.manager_ids = acl.manager_ids.map((id) => numericId(id))
   info.scope_ids = acl.scope_ids.map((id) => numericId(id))
   if (info.forest_type === 'qa') {
@@ -328,9 +326,8 @@ const updateForest = async (data: any) => {
     ...(data?.name === undefined ? {} : { name: data.name }),
     ...(data?.description === undefined ? {} : { description: data.description }),
   })
-  if (data?.public_scope !== undefined || data?.manager_ids !== undefined) {
+  if (data?.manager_ids !== undefined || data?.scope_ids !== undefined) {
     await rest('PUT', `/v3/namespaces/${encodeURIComponent(id)}/acl`, {
-      public_scope: data.public_scope ?? 'custom',
       manager_ids: (data.manager_ids ?? []).map((value: number) => publicIdOf(value)),
       scope_ids: (data.scope_ids ?? []).map((value: number) => publicIdOf(value)),
     })
@@ -684,7 +681,7 @@ const getResourcePerm = async (data: any) => {
     throw new UnsupportedCommandError(`forest.GetResourcePerm: ${data?.resource_type}`)
   }
   const documentId = encodeURIComponent(publicIdOf(idOf(data?.resource_id)))
-  const acl = await rest<{ scope: string; bans: string[]; allows: string[] }>(
+  const acl = await rest<{ bans: string[]; allows: string[] }>(
     'GET',
     `/v3/documents/${documentId}/acl`,
   )
@@ -693,7 +690,7 @@ const getResourcePerm = async (data: any) => {
       BanList: acl.bans.map(numericId),
       ManagerList: [],
       ViewerList: acl.allows.map(numericId),
-      ScopeType: acl.scope,
+      ScopeType: 'custom',
     },
   }
 }

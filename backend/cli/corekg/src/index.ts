@@ -217,7 +217,7 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
         const query = positionals(rest).join(" ").trim();
         const topK = intOption(rest, "--top-k");
         const mode = option(rest, "--mode")[0];
-        if (query === "" || forests.length === 0 || topK === null) {
+        if (query === "" || forests.length !== 1 || topK === null) {
           err(
             "用法: corekg search <query> --forest <id> [--top-k <n>] [--mode <semantic|exact>]",
           );
@@ -226,7 +226,7 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
         const result = await client.requestApi<unknown>("/search", {
           method: "POST",
           body: {
-            forest_ids: forests,
+            forest_ids: [forests[0]!],
             query,
             ...(topK === undefined ? {} : { top_k: topK }),
             ...(mode === undefined ? {} : { mode }),
@@ -272,23 +272,25 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
       case "retrieve": {
         const spaces = option(rest, "--space");
         const query = positionals(rest).join(" ").trim();
-        if (query === "" || spaces.length === 0) {
+        if (query === "" || spaces.length !== 1) {
           err("用法: corekg retrieve <query> --space <public_id>");
           return 1;
         }
-        out(JSON.stringify(await retrieve(client, { namespace_ids: spaces, query }), null, 2));
+        out(
+          JSON.stringify(await retrieve(client, { namespace_id: spaces[0]!, query }), null, 2),
+        );
         return 0;
       }
       case "chat": {
         const spaces = option(rest, "--space");
         const message = positionals(rest).join(" ").trim();
-        if (message === "" || spaces.length === 0) {
+        if (message === "" || spaces.length !== 1) {
           err("用法: corekg chat <message> --space <public_id>");
           return 1;
         }
         const session = await client.request<{ public_id: string }>("corekg", "/chat/sessions", {
           method: "POST",
-          body: { namespace_ids: spaces, mode: "forest" },
+          body: { namespace_id: spaces[0]!, mode: "forest" },
         });
         const answer = await client.request<unknown>(
           "corekg",

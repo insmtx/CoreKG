@@ -58,7 +58,7 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
       const body = parsed.data;
       const result = await deps.service.query({
         orgId: body.org_id,
-        namespaceIds: body.namespace_ids ?? [],
+        namespaceId: body.namespace_id,
         query: body.query,
         aclSubject: { type: body.subject_type, id: body.subject_id },
         ...(body.mode === undefined ? {} : { mode: body.mode }),
@@ -84,13 +84,16 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
       throw new AppError("unauthenticated", 401, "unauthenticated");
     }
     const body = parsed.data;
-    const namespaceIds = await deps.spaces.resolve(
+    const [namespaceId] = await deps.spaces.resolve(
       principal.orgId,
-      body.namespace_ids ?? [],
+      [body.namespace_id],
     );
+    if (namespaceId === undefined) {
+      throw new AppError("not_found", 404, "namespace_not_found");
+    }
     const result = await deps.service.query({
       orgId: principal.orgId,
-      namespaceIds,
+      namespaceId,
       query: body.query,
       aclSubject: { type: principal.kind, id: subjectId },
       ...(body.mode === undefined ? {} : { mode: body.mode }),

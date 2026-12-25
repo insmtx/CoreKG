@@ -45,10 +45,9 @@ function retrievalService(): RetrievalService {
       ],
     },
     acl: {
-      filterNamespaces: async ({ namespaceIds }) => ({
-        allowedNamespaceIds: namespaceIds,
-        skippedNamespaceIds: [],
+      filterNamespaces: async ({ namespaceId }) => ({
         deniedDocumentIds: [],
+        namespaceId,
       }),
       canReadDocuments: async () => new Set<number>(),
     },
@@ -70,7 +69,7 @@ describe("ContextService with retrieval scope", () => {
     const context = new ContextService({ retrieval: retrievalService() });
     const result = await context.resolve({
       orgId: 1,
-      namespaceIds: [10],
+      namespaceId: 10,
       subject: { type: "user", id: 2 },
       task: {
         type: "qa",

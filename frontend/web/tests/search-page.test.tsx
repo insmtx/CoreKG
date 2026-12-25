@@ -216,7 +216,7 @@ const chatMessage = (
 
 const session = (publicId: string, title: string) => ({
   public_id: publicId,
-  namespace_ids: ['ns1'],
+  namespace_id: 'ns1',
   mode: 'forest',
   title,
   created_at: '2026-12-17T09:00:00.000Z',
@@ -270,7 +270,7 @@ describe('SearchPage', () => {
     const retrieval = calls.find((call) => call.url === '/v3/retrieval/query')
     expect(retrieval).toBeDefined()
     expect(JSON.parse(String(retrieval?.init.body))).toEqual({
-      namespace_ids: ['ns1'],
+      namespace_id: 'ns1',
       query: '预算',
       top_k: 20,
     })
@@ -384,7 +384,7 @@ describe('SearchPage', () => {
     expect(locationText()).toBe('/namespaces/ns1/search?tab=search&q=%E5%90%88%E5%90%8C')
     const retrieval = calls.find((call) => call.url === '/v3/retrieval/query')
     expect(JSON.parse(String(retrieval?.init.body))).toEqual({
-      namespace_ids: ['ns1'],
+      namespace_id: 'ns1',
       query: '合同',
       top_k: 20,
     })
@@ -476,7 +476,7 @@ describe('SearchPage', () => {
       (call) => call.url === '/v3/chat/sessions' && call.init.method === 'POST',
     )
     expect(JSON.parse(String(createCall?.init.body))).toEqual({
-      namespace_ids: ['ns1'],
+      namespace_id: 'ns1',
       mode: 'forest',
       title: '第一问',
     })
@@ -782,7 +782,7 @@ describe('SearchPage', () => {
         return json(200, {
           public_id: 'p1',
           name: '项目',
-          namespace_ids: ['ns1'],
+          namespace_id: 'ns1',
           created_at: '2026-12-17T09:00:00.000Z',
           updated_at: '2026-12-17T10:00:00.000Z',
         })
@@ -807,7 +807,7 @@ describe('SearchPage', () => {
         return json(200, {
           public_id: 'p2',
           name: '别的项目',
-          namespace_ids: ['ns2'],
+          namespace_id: 'ns2',
           created_at: '2026-12-17T09:00:00.000Z',
           updated_at: '2026-12-17T10:00:00.000Z',
         })

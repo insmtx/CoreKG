@@ -59,7 +59,6 @@ const DEGRADED_REASONS: readonly RetrievalDegradationName[] = [
   'es_unavailable',
   'timeout_partial',
   'all_retrievers_failed',
-  'skipped_spaces',
   'mode_fast_fallback',
   'qa_unavailable',
 ]
@@ -294,7 +293,7 @@ export function SearchPage(): ReactNode {
     let cancelled = false
     setSearchLoading(true)
     setSearchError(null)
-    void queryRetrieval({ namespace_ids: [id], query, top_k: 20 })
+    void queryRetrieval({ namespace_id: id, query, top_k: 20 })
       .then((res) => {
         if (cancelled || seq !== searchSeq.current) return
         setItems(res.items)
@@ -352,7 +351,7 @@ export function SearchPage(): ReactNode {
     void getChatProject(projectParam)
       .then((project) => {
         if (cancelled) return
-        setProjectFilter(project.namespace_ids.includes(id) ? projectParam : undefined)
+        setProjectFilter(project.namespace_id === id ? projectParam : undefined)
       })
       .catch(() => {
         if (!cancelled) setProjectFilter(undefined)
@@ -479,7 +478,7 @@ export function SearchPage(): ReactNode {
     try {
       if (activeSessionId === null) {
         const created = await createChatSession({
-          namespace_ids: [id],
+          namespace_id: id,
           mode: 'forest',
           title: question.slice(0, 60),
         })
