@@ -32,12 +32,12 @@ cp config/analyser_config.yaml.example config/analyser_config.yaml  # 可选
 python doc_worker_main.py
 ```
 
-## 与 V2 的差异
+## 任务协议
 
 - 只复制了 worker 用得到的代码：`analyser_process.py` 的 MinerU 调用与 `find_output_files`、`json_to_md.py`、`__init__.py`。
   没有复制 `task/`、`tools/`、`others/`、`video/`、`gpuinfo.py`、chunk worker。
 - 不访问对象存储，也不依赖 boto3 / `tools.s3_*`：源文件通过 `GET .../source` 下载，IR 通过 `POST .../complete` 内联回传。
-- 任务领取/回调走 V3 内部路由（`x-internal-token`），不再轮询 V2 `knowledge.GetPendingTask`。
+- 任务领取/回调走 V3 内部路由（`x-internal-token`）。
 - `config/analyser_config.yaml.example` 删除了 S3 段。
 - `requirements.txt` / `requirements_analyser.txt` 只保留 requests / PyYAML / loguru / pypdf / Pillow / opencv-python-headless / imagehash（后三者用于视频关键帧）。
 

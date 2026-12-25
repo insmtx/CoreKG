@@ -12,13 +12,13 @@
 
 ## Global Constraints
 
-- 新代码只进 `backend/`、`packages/`、`deployment/`、`docs/`；`V2/` 只读。
+- 新代码只进 `backend/`、`packages/`、`deployment/`、`docs/`。
 - TypeScript strict，禁止 `any`；不新增服务或包，demo 资产只在 `deployment/demo/`。
 - 迁移只增不改；不新增 `migrate` 命令。
 - 验收脚本只用 Node 内置能力，不新增依赖。
 - 连外部条件的测试用环境变量守卫，缺环境时 skip。
 - 每个任务一提交；最后必须跑 `pnpm lint && pnpm typecheck && TEST_DATABASE_URL=… pnpm test && pnpm build`。
-- 端口避开 V2：Web 8088；应用容器只在 compose 网络内；PG 宿主端口 5434（V2 用 5433）。
+- 端口约定：Web 8088；应用容器只在 compose 网络内；PG 宿主端口 5434。
 
 ## Review Focus
 
@@ -333,7 +333,7 @@ git commit -m "docs(acceptance): record the M8 verification matrix"
 
 ### 2. 里程碑出口矩阵
 
-矩阵取 `docs/plans/2026-12-04-v3-v2-parity.md` 的 M1–M8 出口标准；引用各里程碑自己的验收记录与本次实测。
+矩阵取各里程碑自己的出口标准与验收记录，并结合本次实测。
 
 | 里程碑 | 出口标准 | 本次证据 | 结果 |
 | --- | --- | --- | --- |
@@ -341,7 +341,7 @@ git commit -m "docs(acceptance): record the M8 verification matrix"
 | **M2 文档入库** | PDF（含扫描件）/txt/md/xlsx/csv → IR/Sheet；重复上传不升版；软删不可读；Purge 审计 | `@corekg/document` 40 passed、`@corekg/processing` 21 passed、`@corekg/source` 19 passed；验收 md 上传→解析→Passage | **PASS（md/txt）**；扫描件 **BLOCKED**（缺 `MINERU_ENDPOINT`） |
 | **M3 索引与检索** | 仅 PG 向量+关键词；结果带版本与证据；软删搜不到；降级标记 | `@corekg/passage` 38、`@corekg/retrieval` 27 passed；验收 retrieval/evidence；100k `EXPLAIN` 命中 `idx_chunk_vectors_hnsw`（0.263 ms） | **PASS** |
 | **M4 问答与会话** | OpenAI 兼容流式；带出处；forest/direct/excel/agent 模式；历史可查；断连不落半条 | `@corekg/chat` 41、`@corekg/context` 20 passed；验收非流式+SSE；`graph`/`agent` 按裁决返回 501 | **PASS** |
-| **M5 前端迁移** | V2 路由全部注册；核心页面可用；未落地页面由开关隐藏 | `@corekg/web` 62 passed；M5 记录 `docs/plans/2026-12-04-v3-m5-frontend.md`；demo web `/healthz` | **PASS** |
+| **M5 前端迁移** | 核心路由全部注册；核心页面可用；未落地页面由开关隐藏 | `@corekg/web` 62 passed；demo web `/healthz` | **PASS** |
 | **M6 图谱** | 实体/关系/事实/事件可写可审；发布校验；图查询权限过滤；GraphRAG；前端图谱页 | `@corekg/semantic` 70、`@corekg/extraction` 23、`@corekg/curation` 12、`@corekg/insgraph` 1 passed；验收 graph routing；集成测试证明抽取→发布→查询与跨组织不可见 | 2026-12-05 时点：**后端 PASS**；产品前端/图谱容器 **BLOCKED**（未合入）；GraphRAG 未交付。2026-12-15 更新：M6 已合入 main（`1cfaa04c9`，`graph: true`），但本次未重跑 M8，且图查询行级 ACL/facts-events 审发等仍有缺口（见 baseline §12） |
 | **M7 接入与运营** | 21+ 工具；旧客户端无感；超限 429；产品模块闭环 | `@corekg/corekg` 19 passed（含 access e2e）；验收 MCP 26、OpenAI 兼容、旧信封、限流；`@corekg/gateway` 12、`@corekg/permission` 16 passed | **接入层 PASS**；agents/应用/订单/支付/公告/邀请按 M8 设计 §Ruling **不在本期范围** |
 | **M8 验收与部署** | 验收矩阵、compose 一键起、压测/权限负向、发布与回滚文档 | 本报告 §1–§5；`make demo`/`make up`/`make down` 可用；`deployment/ops/` 备份恢复脚本与 runbook | **PASS**（仓库登录/推送与降级演练 **BLOCKED**） |

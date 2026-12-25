@@ -157,7 +157,7 @@ describe('lexicon commands', () => {
     vi.unstubAllGlobals()
   })
 
-  it('maps synonym groups and industry terms to V2 shapes', async () => {
+  it('maps synonym groups and industry terms to legacy shapes', async () => {
     stubFetch([
       {
         method: 'GET',

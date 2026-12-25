@@ -16,7 +16,7 @@ function harness(staleIds: number[] = []) {
           totalVersions: 2,
           staleVersions: 1,
           byChunkerVersion: [
-            { chunkerVersion: "v2", versions: 1 },
+            { chunkerVersion: "heading-v1", versions: 1 },
             { chunkerVersion: "v3", versions: 1 },
           ],
         };
@@ -40,7 +40,7 @@ describe("passage index evolution service", () => {
       totalVersions: 2,
       staleVersions: 1,
       byChunkerVersion: [
-        { chunkerVersion: "v2", versions: 1 },
+        { chunkerVersion: "heading-v1", versions: 1 },
         { chunkerVersion: "v3", versions: 1 },
       ],
     });

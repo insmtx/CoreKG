@@ -57,7 +57,7 @@ describe('tenancy settings', () => {
     vi.unstubAllGlobals()
   })
 
-  it('flattens the department tree into V2 numeric ids', async () => {
+  it('flattens the department tree into legacy numeric ids', async () => {
     stubFetch([
       {
         method: 'GET',
@@ -146,7 +146,7 @@ describe('tenancy settings', () => {
     expect(bodyOf(calls[1]!)).toEqual({ sort: 2000 })
   })
 
-  it('creates a department member with the V2 phone-tail default password', async () => {
+  it('creates a department member with the legacy phone-tail default password', async () => {
     const department = numericId('dep_1')
     const calls = stubFetch([
       {

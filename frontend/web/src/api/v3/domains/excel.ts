@@ -2,7 +2,7 @@ import type { ExcelAskResponse } from '@corekg/contracts'
 import { rest } from '../client'
 import { numericId, publicIdOf } from '../legacy-ids'
 import { UnsupportedCommandError } from '../legacy'
-import { textToV2Stream } from '../sse'
+import { textToLegacyStream } from '../sse'
 
 interface SheetDto {
   id: string
@@ -43,7 +43,7 @@ const listExcelSheet = async (data: any) => {
   return { sheet_list: sheetList }
 }
 
-/** V2 chats per file; V3 answers an Excel file through the sheet QA route. */
+/** Legacy chat was per file; V3 answers an Excel file through the sheet QA route. */
 const fileChat = async (data: any) => {
   const documentId = publicIdOf(idOf(data?.file_id))
   const sheets = await sheetsOf(documentId)
@@ -55,7 +55,7 @@ const fileChat = async (data: any) => {
     sheet_ids: sheets.map((sheet) => sheet.id),
     question: String(data?.question ?? ''),
   })
-  return { body: textToV2Stream(answer.answer) }
+  return { body: textToLegacyStream(answer.answer) }
 }
 
 export const excelCommands = {

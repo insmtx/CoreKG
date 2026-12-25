@@ -137,7 +137,7 @@
 
 **Interfaces:**
 - Consumes Task 2/3/4/5 的类型与 `namespace_id`。
-- Produces `RetrievalInput.spaceIds` 改为 `namespaceIds`（内部 Port 字段同步），检索/上下文/会话模式使用 `namespace_ids`；V2 `forest_id` 经 legacy 适配层映射为 `namespace_id`；图谱容器直接使用命名空间，不再依赖 `type='graph'` 特例。
+- Produces `RetrievalInput.spaceIds` 改为 `namespaceIds`（内部 Port 字段同步），检索/上下文/会话模式使用 `namespace_ids`；旧 `forest_id` 经 legacy 适配层映射为 `namespace_id`；图谱容器直接使用命名空间，不再依赖 `type='graph'` 特例。
 
 - [ ] **Step 1: 写失败测试**：检索/聊天只返回已授权 namespace 文档；多 namespace 检索冲突词表只使用共享规则且结果带 namespace 标识；旧 `forestSearch` 适配仍能解析并映射到 namespace；`space_id` 旧事件 payload 兼容读取不重复处理。
 - [ ] **Step 2: 实现模块与适配层切换**：事件 envelope 增加 `namespace_id` 并兼容读取旧字段；gateway/legacy 只保留 `forest → namespace` 映射；图谱/抽取/审核查询按 namespace 隔离。

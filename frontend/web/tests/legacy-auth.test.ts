@@ -33,7 +33,7 @@ describe('auth commands', () => {
     vi.unstubAllGlobals()
   })
 
-  it('posts password login without the V2 envelope and maps the response for V2 pages', async () => {
+  it('posts password login without the legacy envelope and maps the response for legacy pages', async () => {
     const calls = stubFetch({
       login_status: 'success',
       jwt_token: 'jwt',
@@ -68,7 +68,7 @@ describe('auth commands', () => {
     expect(result.uin[0].company_name).toBe('Acme')
   })
 
-  it('maps V3 public login settings to the V2 login page shape', async () => {
+  it('maps V3 public login settings to the legacy login page shape', async () => {
     const calls = stubFetch({
       isEnableWechat: true,
       isEnableWechatcom: false,
@@ -127,7 +127,7 @@ describe('auth commands', () => {
     expect(bodyOf(calls[0]!)).toMatchObject({ uin_id: 'uin_xyz' })
   })
 
-  it('maps V3 uins to numeric V2 ids without losing the public id', async () => {
+  it('maps V3 uins to numeric legacy ids without losing the public id', async () => {
     stubFetch({ items: [{ id: 'uin_abc', name: 'Alice', subjectType: 'company' }] })
 
     const result = (await send('account.ListUin', {})) as {

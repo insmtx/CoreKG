@@ -1,5 +1,5 @@
 /**
- * V2 pages treat ids as numbers (`Number(id)`, `ID - ID`, route params) while
+ * Legacy pages treat ids as numbers (`Number(id)`, `ID - ID`, route params) while
  * V3 speaks `public_id` strings. Keep a stable numeric alias per public id.
  */
 interface Mapping {

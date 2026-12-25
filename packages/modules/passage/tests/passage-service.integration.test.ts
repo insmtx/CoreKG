@@ -471,7 +471,7 @@ describe.skipIf(!url)("passage service", () => {
     profileState = { id: profileId, dimensions: 1024, scene: "embedding" };
     const documentId = await createDocument("Chunker evolution");
     const versionId = await createVersion(documentId, 1, "text");
-    await passages().buildVersion({ versionId, chunkerVersion: "v2" });
+    await passages().buildVersion({ versionId, chunkerVersion: "heading-v1" });
 
     const repository = new PostgresPassageRepository(db);
     const submitted: Array<{ versionId: number; chunkerVersion?: string }> = [];
@@ -486,7 +486,7 @@ describe.skipIf(!url)("passage service", () => {
     });
     const before = await evolution.status({ orgId, namespaceId });
     expect(before.staleVersions).toBe(1);
-    expect(before.byChunkerVersion).toContainEqual({ chunkerVersion: "v2", versions: 1 });
+    expect(before.byChunkerVersion).toContainEqual({ chunkerVersion: "heading-v1", versions: 1 });
 
     await expect(evolution.rebuild({ orgId, namespaceId, limit: 10 })).resolves.toMatchObject({
       targetChunkerVersion: "v3",
@@ -503,7 +503,7 @@ describe.skipIf(!url)("passage service", () => {
       order by chunker_version
     `.execute(db);
     expect(statuses.rows).toEqual([
-      { chunker_version: "v2", status: "invalid" },
+      { chunker_version: "heading-v1", status: "invalid" },
       { chunker_version: "v3", status: "active" },
     ]);
     const chunks = await sql<{ chunker_version: string }>`

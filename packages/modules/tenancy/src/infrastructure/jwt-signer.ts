@@ -13,7 +13,7 @@ export function signJwt(claims: JwtClaims, secret: string): string {
 }
 
 /**
- * V2-compatible HS256 verification: resolve the secret by the unverified
+ * Legacy-compatible HS256 verification: resolve the secret by the unverified
  * `i` claim, verify the signature, then enforce `a`, `e === exp` and expiry.
  */
 export async function verifyJwt(

@@ -9,12 +9,7 @@
 
 ## 0. 先搞清楚仓库现状（最重要）
 
-这个仓库里有**两代实现**，要改的是新的那套：
-
-| 目录 | 身份 | 说明 |
-|---|---|---|
-| `V2/` | 旧 Go 实现 | **2026-12-02 冻结，只读参考**，不要改 |
-| `backend/` `packages/` `frontend/` `database/` | V3 活跃代码 | TypeScript + Singer Framework，**所有新开发在这里** |
+本仓库的活跃实现位于 `backend/`、`packages/`、`frontend/`、`database/`，技术栈为 TypeScript + Singer Framework，**所有新开发在这里**。
 
 V3 的 RAG 相关包（`packages/modules/<context>`）：
 

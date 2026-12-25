@@ -4,11 +4,9 @@ export {
   DEFAULT_EMBED_BATCH_SIZE,
   EMBED_DIMENSIONS,
   HEADING_CHUNKER_VERSION,
-  LEGACY_CHUNKER_VERSION,
   MAX_CHUNK_TOKENS,
   MAX_EMBED_BATCH_SIZE,
   PASSAGE_TARGET_TOKENS,
-  V2_CHUNKER_VERSION,
   WINDOW_CHUNKER_VERSION,
   WINDOW_CHUNK_TOKENS,
   WINDOW_OVERLAP_TOKENS,
@@ -23,9 +21,7 @@ export type {
 export { estimateTokens } from "./domain/estimate.js";
 export {
   buildHeadingPassages,
-  buildLegacyPassages,
   buildPassages,
-  buildV2Passages,
   buildWindowPassages,
 } from "./application/chunker.js";
 export {

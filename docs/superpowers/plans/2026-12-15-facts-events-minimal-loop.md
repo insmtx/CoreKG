@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- V2 只读；不改生成文件；迁移之外只增不改。
+- 不改生成文件；迁移之外只增不改。
 - 业务逻辑在 `packages/modules/*`，`backend/*` 只装配。
 - 依赖方向 `interfaces → application → domain`；模块外部只从包入口导入。
 - 所有返回知识的接口做 space ACL；域服务签名不接受 `public_id`。

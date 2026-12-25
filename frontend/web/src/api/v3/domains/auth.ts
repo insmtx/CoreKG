@@ -25,7 +25,7 @@ interface MeResponse {
   uin: { id: string; name: string; subjectType: string; orgId: string | null }
 }
 
-interface V2UinEntry {
+interface LegacyUinEntry {
   uin: {
     ID: number
     Name: string
@@ -58,7 +58,7 @@ function uinEntry(uin: {
   subjectType: string
   orgId: string | null
   role?: string
-}, org?: { id: string; name: string }): V2UinEntry {
+}, org?: { id: string; name: string }): LegacyUinEntry {
   return {
     uin: {
       ID: numericId(uin.id),
@@ -77,11 +77,11 @@ function uinEntry(uin: {
 }
 
 /**
- * V2 login pages read `res.uin` as an array and snake_case `user_info`
+ * Legacy login pages read `res.uin` as an array and snake_case `user_info`
  * (`avatar_url`, `password_changed`); V3 returns `uins` for choose-uin and a
  * camelCase user. Map both so the copied pages keep working.
  */
-function toV2LoginResponse(body: any): any {
+function toLegacyLoginResponse(body: any): any {
   if (!body || typeof body !== 'object') {
     return body
   }
@@ -112,7 +112,7 @@ function toV2LoginResponse(body: any): any {
   return body
 }
 
-/** V2 login pages read the flat `settingData` shape (`wechat.enable`, `image_url`). */
+/** Legacy login pages read the flat `settingData` shape (`wechat.enable`, `image_url`). */
 const loginSetting = async (data: any) => {
   const res = await rest<PublicLoginSettingsResponse>(
     'GET',
@@ -138,7 +138,7 @@ const loginSetting = async (data: any) => {
 }
 
 const loginPassword = async (data: any) =>
-  toV2LoginResponse(
+  toLegacyLoginResponse(
     await rest('POST', '/v3/auth/login/password', {
       username: data?.username,
       password: decryptPassword(String(data?.password ?? '')),
@@ -149,7 +149,7 @@ const loginPassword = async (data: any) =>
 const chooseUin = async (data: any) => {
   const uinId =
     typeof data?.uin_id === 'number' ? publicIdOf(data.uin_id) : data?.uin_id
-  return toV2LoginResponse(
+  return toLegacyLoginResponse(
     await rest('POST', '/v3/auth/choose-uin', { ...data, uin_id: uinId }),
   )
 }
@@ -202,7 +202,7 @@ const updatePersonalInfo = async (data: any) =>
 
 const oauthLogin = async (data: any) => {
   const provider = data?.login_type ?? data?.way ?? ''
-  return toV2LoginResponse(
+  return toLegacyLoginResponse(
     await rest('POST', `/v3/auth/login/oauth/${encodeURIComponent(provider)}`, {
       ...data,
       state: data?.state ?? '',

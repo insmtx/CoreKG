@@ -1,4 +1,4 @@
-"""MinerU 0-1000 bbox -> dpi pixels, copied from V2 work_pdf.process_pdf_task_mineru [2/5].
+"""MinerU 0-1000 bbox -> dpi pixels.
 
 The conversion edits the content_list JSON in place and must never abort a parse:
 a broken item, page or PDF is skipped, and the count of converted items is returned.

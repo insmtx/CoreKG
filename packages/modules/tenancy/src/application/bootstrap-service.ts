@@ -86,7 +86,7 @@ export class BootstrapService {
         uinId: company.id,
         sysRole: "sys_admin",
       });
-      // V2 seeds a root department named after the org and puts the admin in it;
+      // Legacy bootstrap seeds a root department named after the org and puts the admin in it;
       // the org roster and department tree rely on that root existing.
       const rootDepartment = await tx.organizations.createDepartment({
         orgId: org.id,

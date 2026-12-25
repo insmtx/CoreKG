@@ -63,7 +63,7 @@ function appWith(
           totalVersions: 2,
           staleVersions: 1,
           byChunkerVersion: [
-            { chunkerVersion: "v2", versions: 1 },
+            { chunkerVersion: "heading-v1", versions: 1 },
             { chunkerVersion: "v3", versions: 1 },
           ],
         })),
@@ -177,7 +177,7 @@ describe("index routes", () => {
           totalVersions: 2,
           staleVersions: 1,
           byChunkerVersion: [
-            { chunkerVersion: "v2", versions: 1 },
+            { chunkerVersion: "heading-v1", versions: 1 },
             { chunkerVersion: "v3", versions: 1 },
           ],
         };
@@ -195,7 +195,7 @@ describe("index routes", () => {
       total_versions: 2,
       stale_versions: 1,
       by_chunker_version: [
-        { chunker_version: "v2", versions: 1 },
+        { chunker_version: "heading-v1", versions: 1 },
         { chunker_version: "v3", versions: 1 },
       ],
     });

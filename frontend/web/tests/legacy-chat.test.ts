@@ -134,7 +134,7 @@ describe('chat commands', () => {
     expect(call.init.signal?.aborted).toBe(true)
   })
 
-  it('lists sessions and messages with the V2 envelopes', async () => {
+  it('lists sessions and messages with the legacy envelopes', async () => {
     stubFetch([
       {
         method: 'GET',

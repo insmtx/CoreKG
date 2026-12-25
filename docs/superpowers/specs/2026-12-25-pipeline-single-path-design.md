@@ -300,7 +300,7 @@ export interface PluginManifest {
 
 - `processing.workflow`（能力插件，删除及其路由/服务/前端入口检查）；
 - `transform.multimodal`、`transform.asr`（无 Handler）；
-- `chunker.v1/v2/heading-v1/window-v1` 的插件目录项（切块策略仍保留在 `chunkerStrategies` 代码中，由 `passage.index` 配置 `chunkerVersion` 选择）；
+- `chunker.v1/v2/heading-v1/window-v1` 的插件目录项（切块策略保留在 `chunkerStrategies` 代码中，由 `passage.index` 配置 `chunkerVersion` 选择；其中 `v1`/`v2` 已删除）；
 - `parser.*` 保留在 Catalog 中用于解析路由与配置校验，但不设 `stage: true`（具体解析器由 `parser-router` 阶段内部路由）。
 
 ## 9. 单一入库链路与重解析

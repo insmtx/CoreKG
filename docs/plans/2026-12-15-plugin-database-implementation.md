@@ -284,7 +284,7 @@ src/
 | 5 | 前端收口 + 全量检查 | 所有入口归 Namespace 插件页，旧全局入口下线 | `pnpm lint && pnpm typecheck && pnpm test && pnpm build` |
 
 **全局约束（每个任务都适用）**
-- 严格 TypeScript，禁用 `any`；跨模块只从包名 `src/index.ts` 导入；不改 `V2/`。
+- 严格 TypeScript，禁用 `any`；跨模块只从包名 `src/index.ts` 导入。
 - 迁移 forward-only、不改历史脚本；新表带 `org_id`、`namespace_id`、`public_id` 和 `(namespace_id, status)` 索引；不手改生成的 Kysely 类型。
 - 对外只暴露 `public_id`；域服务不接受 `public_id`。
 - 所有返回知识/计数/聚合/检索/插件/数据库资源的接口必须下推 `namespace_id` 与权限过滤，禁止先取后滤。

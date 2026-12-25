@@ -78,7 +78,7 @@ export default function RightPanel(props: { activeKey: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 单文件问答走 V2 协议，V3 注释关闭时默认落到文档解析，避免入口必然失败。
+  // 单文件问答走兼容协议，V3 注释关闭时默认落到文档解析，避免入口必然失败。
   const defaultTab = isFeatureEnabled('fileQa') ? 'wisdom-qa' : 'document-analysis'
   // 从URL查询参数中获取当前选中的tab，如果没有则默认为可用 tab
   const getActiveTabFromUrl = (): string => {

@@ -15,7 +15,7 @@ function flatten(routes: RouteObject[], parent = ''): string[] {
 }
 
 describe('router', () => {
-  it('exports the V2 page table plus the V3 admin pages', () => {
+  it('exports the legacy page table plus the V3 admin pages', () => {
     expect(Array.isArray(routeObjects)).toBe(true)
     const paths = new Set(flatten(routeObjects))
 

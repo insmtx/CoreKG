@@ -22,11 +22,10 @@ deployment/
 ## 隔离
 
 - 只引用镜像与构建产物，不 import 任何源码；服务间依赖由编排、网络策略和事件通道表达。
-- 与 V2 共用 PG 实例但使用独立 database `corekg_v3`；V3 用 `ke_v3_`、`v3.` 前缀，容器名、端口、卷不得与 V2 冲突。
+- 使用独立 database `corekg_v3`；资源前缀用 `ke_v3_`、`v3.`。
 - 本地端口固定：PG 5433、Redis 6380、NATS 4223 / 8223、MinIO 9000 / 9001、ES 9200。
 - v1 只需要 PG + MinIO；Redis / NATS / ES 作为可选 profile，不阻塞启动。
 - PG 镜像必须带 AGE + pgvector；`deployment/build` 负责打包。
-- 同一台机器不要同时启动 V2 与 V3 两套编排。
 
 ## 完成检查
 

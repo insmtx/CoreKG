@@ -53,7 +53,8 @@ describe("chunker strategies", () => {
       expect(strategy.build).toBeTypeOf("function");
     }
     expect(resolveChunkerStrategy(CHUNKER_VERSION)?.id).toBe("v3");
-    expect(resolveChunkerStrategy("v1")?.build).toBeDefined();
+    expect(resolveChunkerStrategy("v1")).toBeUndefined();
+    expect(resolveChunkerStrategy("v2")).toBeUndefined();
     expect(resolveChunkerStrategy(HEADING_CHUNKER_VERSION)?.id).toBe("heading-v1");
     expect(resolveChunkerStrategy(WINDOW_CHUNKER_VERSION)?.id).toBe("window-v1");
     expect(resolveChunkerStrategy("unknown")).toBeUndefined();

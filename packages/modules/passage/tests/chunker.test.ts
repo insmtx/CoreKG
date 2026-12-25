@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { documentIrSchema, type DocumentIr, type IrBlock } from "@corekg/contracts";
-import {
-  buildLegacyPassages,
-  buildPassages,
-  buildV2Passages,
-} from "../src/application/chunker.js";
+import { buildPassages } from "../src/application/chunker.js";
 import { MAX_CHUNK_TOKENS } from "../src/domain/passage.js";
 
 type BlockInput = Partial<Omit<IrBlock, "id" | "order">> & { type: IrBlock["type"] };
@@ -122,21 +118,6 @@ describe("buildPassages", () => {
     );
   });
 
-  it("frozen v2 still splits each list item into its own passage with the heading line", () => {
-    const passages = buildV2Passages(
-      ir([
-        { type: "heading", level: 1, text: "HSE" },
-        { type: "list", text: "1) first item" },
-        { type: "list", text: "2) second item" },
-      ]),
-    );
-    expect(passages.map((passage) => passage.content)).toEqual([
-      "HSE\n1) first item",
-      "HSE\n2) second item",
-    ]);
-    expect(passages.map((passage) => passage.chunkerVersion)).toEqual(["v2", "v2"]);
-  });
-
   it("keeps formula blocks in their own chunk", () => {
     const passages = buildPassages(
       ir([
@@ -234,17 +215,5 @@ describe("buildPassages", () => {
       expect(chunk.tokenCount).toBeLessThanOrEqual(MAX_CHUNK_TOKENS);
     }
     expect(passages[0]!.chunkerVersion).toBe("v3");
-  });
-
-  it("keeps the legacy v1 strategy available with its original formula behavior", () => {
-    const input = ir([
-      { type: "paragraph", text: "Intro" },
-      { type: "formula", text: "E = mc^2" },
-      { type: "paragraph", text: "After" },
-    ]);
-    const legacy = buildLegacyPassages(input);
-    expect(legacy[0]!.chunkerVersion).toBe("v1");
-    expect(legacy[0]!.chunks).toHaveLength(1);
-    expect(legacy[0]!.chunks[0]!.content).toContain("E = mc^2");
   });
 });

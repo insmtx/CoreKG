@@ -174,7 +174,7 @@ export class AuthService {
     await this.deps.identity.updateUserPassword(user.id, await this.deps.passwords.hash(input.newPassword));
   }
 
-  /** Changes the initial password before the client holds a JWT (V2 login flow). */
+  /** Changes the initial password before the client holds a JWT (legacy login flow). */
   async changePasswordByRefreshToken(input: ChangePasswordByRefreshInput): Promise<void> {
     requirePasswordPolicy(input.newPassword);
     const user = await this.deps.identity.findUserByPublicId(input.userId);
@@ -203,7 +203,7 @@ export class AuthService {
     if (user === undefined || uin === undefined || org === undefined) {
       throw new AppError("unauthenticated", 401, "unauthenticated");
     }
-    // Roles arrive with the permission module; v1 keeps the V2 employee role.
+    // Roles arrive with the permission module; v1 keeps the legacy employee role.
     return {
       user: toUserDto(user),
       org: toOrgDto(org),
@@ -224,7 +224,7 @@ export class AuthService {
   }
 
   async logout(): Promise<void> {
-    // V2-compatible: JWTs stay valid until expiry, so logout has no server side effect.
+    // Legacy-compatible: JWTs stay valid until expiry, so logout has no server side effect.
   }
 
   /** Resolves a JWT or a `yg-` API key into the caller's principal. */

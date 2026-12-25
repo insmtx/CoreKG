@@ -6,7 +6,6 @@ export default tseslint.config(
     ignores: [
       "**/dist/**",
       "**/node_modules/**",
-      "V2/**",
       "docs/**",
       "frontend/web/**",
       "tests/ai-testing/artifacts/**",

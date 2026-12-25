@@ -3,7 +3,6 @@
 > 日期：2026-12-04
 > 范围：知识库主链路（M1 地基 + M2 文档/检索 + 4.1/4.3/4.4 + 5.2–5.4），**不含知识图谱（3.x）、MCP/SDK（4.2）、Agent 生态**；图谱见 `docs/plans/2026-12-04-v3-knowledge-graph.md`。
 > 技术栈：TypeScript + Singer Framework，按根 `AGENTS.md` 与 `docs/V3_SingerFramework规范.md` 执行。
-> 取代：`docs/plans/2026-12-02-v3-refactor.md`（Go/GORM 版，已标历史）与 `docs/plans/2026-12-02-v3-knowledge-todo.md`（已废弃）中的步骤。**旧文档只作行为参考，不照抄。**
 > 范围决定：V3 按新项目起步，**不做存量迁移**（不迁 `companies/users/forest_file`、不迁 ES chunk、不回填旧表）。5.1 迁移方案删除。
 
 ## 一、批次与依赖
@@ -22,7 +21,7 @@
 
 - `pnpm lint && pnpm typecheck && pnpm test && pnpm build` 全过才算完成。
 - 新表带 `org_id`、`space_id`（或可推导父外键）、`(space_id, status)` 索引、`public_id` + `uk_*_public_id`。
-- SQL 脚本 `database/migrations/v3.0_0001__*.sql`，只增不改；V3 独立 database，不需要与 V2 编号避让。
+- SQL 脚本 `database/migrations/v3.0_0001__*.sql`，只增不改；V3 独立 database，迁移编号从 v3.0 起。
 - `public_id` 只出现在 HTTP/MCP/SDK 边界；域服务签名只收 `bigint` 内部 ID。
 - 共享 PG 实例；V3 用独立 database `corekg_v3`。ES / NATS 命名空间 `ke_v3_`、`v3.` 只在后置适配器启用时使用。
 - 公共能力只进 `packages/framework` / `packages/integrations`；业务只进 `packages/modules/<domain>`。
@@ -99,7 +98,7 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 
 ### 第 3 条 身份、空间与审计
 
-**目标**：落 `Organization → Workspace → Knowledge Space` 与用户/Key/审计表，作为隔离与授权边界。V3 新项目，**直接建新表，不映射 V2 `companies/forest`**。
+**目标**：落 `Organization → Workspace → Knowledge Space` 与用户/Key/审计表，作为隔离与授权边界。V3 新项目，**直接建新表，不映射历史表结构**。
 
 **依赖**：第 2 条。
 
@@ -140,7 +139,7 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 
 ### 第 3.1 条 账号与登录
 
-**目标**：按 V2 行为重写登录与初始化，落地多组织身份（UIN）、成员、部门、员工档案、登录配置与 V2 兼容令牌。身份表是第 4 条权限判定与后续所有业务的主体来源。
+**目标**：落地登录与初始化、多组织身份（UIN）、成员、部门、员工档案、登录配置与兼容令牌。身份表是第 4 条权限判定与后续所有业务的主体来源。
 
 **依赖**：第 2 条（契约）、第 3 条（org/workspace/space）。
 
@@ -169,12 +168,12 @@ type CursorPage<T> = { items: T[]; nextCursor: string | null }
 - [x] env 种子与空库 Web 向导均可初始化；重复调用不重复建 org。
 - [x] 密码、邮箱码、短信码、微信、GitHub、CLI 设备码、OBO 在配置齐全时可用；缺配置返回 501（真实 provider 需配置后联调，测试用 fake 端口）。
 - [x] 多组织登录返回 UIN 列表，`choose-uin` 与 `switch` 正确换 UIN。
-- [x] JWT 可被 V2 网关按 `c/t/e/i/l/a` 解析；标准网关按 `exp` 拒绝过期。
+- [x] JWT 可被兼容网关按 `c/t/e/i/l/a` 解析；标准网关按 `exp` 拒绝过期。
 - [x] 自助注册建 org + admin + 默认 workspace；成员/部门/档案可用；跨 org 404。
 - [x] 无默认密码；登录失败不泄露用户是否存在；限流与验证码冷却生效。
 - [x] 管理页可配置登录方式、标题/logo/app_id、JWT 过期与 provider 密钥。
 
-**不做**：客户/销售、配额、公众号/企微消息回调、外部 OAuth token 绑定、SSO/OIDC、V2 数据迁移、Redis、令牌吊销。
+**不做**：客户/销售、配额、公众号/企微消息回调、外部 OAuth token 绑定、SSO/OIDC、历史数据迁移、Redis、令牌吊销。
 
 ---
 
@@ -619,7 +618,7 @@ interface IndexBackend {
 - 只保这 5 个入口，其余旧接口直接 404，不写空实现。
 
 - 适配层只做转换与 ID 映射，不写业务。
-- 禁止 import V2 DAO/Model；ESLint Boundaries 拦截。
+- 禁止 import 旧 DAO/Model；ESLint Boundaries 拦截。
 - 每个接口独立开关，可单接口回滚。
 
 **验收**

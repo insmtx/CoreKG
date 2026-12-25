@@ -144,7 +144,7 @@ describe('excel and database knowledge', () => {
     expect(header.column_list.map((item: any) => item.column_name)).toEqual(['id', 'amount'])
   })
 
-  it('streams an excel file answer through the V2 line protocol', async () => {
+  it('streams an excel file answer through the legacy line protocol', async () => {
     const fileId = numericId('doc_chat')
     const namespaceId = numericId('spc_chat')
     stubFetch([

@@ -18,7 +18,7 @@
 - `modules` 依赖 `framework / contracts / shared`；模块之间只走公开 Port 或领域事件，不 import 内部文件。
 - `integrations` 依赖 `framework` 与 `modules` 的 Port；`modules` 不反向依赖 `integrations`。
 - 分层内：`interfaces → application → domain`，`infrastructure → domain / application ports`；禁止 `domain → infrastructure / interfaces`、`application → interfaces`。
-- 不 import `backend/`、`frontend/` 或 `V2/`；不照搬 V2 的 Go 代码结构。
+- 不 import `backend/`、`frontend/`；保持 Singer 分层结构。
 - 不在本目录自造第二套数据库、日志、配置、消息或权限实现。
 - 模块的公开边界是 `src/index.ts`，外部只能从包名导入，禁止深层导入；包根不放 `index.ts`。
 

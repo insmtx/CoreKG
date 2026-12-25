@@ -23,7 +23,7 @@ interface ProfileDto {
   is_primary: boolean
 }
 
-/** V2 stores a full completion URL; V3 providers store the base URL. */
+/** Legacy storage kept a full completion URL; V3 providers store the base URL. */
 const CHAT_PATH = '/chat/completions'
 
 function idOf(value: unknown): number {
@@ -39,23 +39,23 @@ function baseUrlOf(value: unknown): string {
     .replace(/\/+$/, '')
 }
 
-function v2UrlOf(baseUrl: string): string {
+function legacyUrlOf(baseUrl: string): string {
   const trimmed = baseUrl.replace(/\/+$/, '')
   return trimmed.endsWith(CHAT_PATH) ? trimmed : `${trimmed}${CHAT_PATH}`
 }
 
-/** V2 only knows two OpenAI-compatible vendors; infer the card label from the host. */
+/** Legacy UI only knows two OpenAI-compatible vendors; infer the card label from the host. */
 function vendorOf(baseUrl: string): 'aliyun' | 'deepseek' {
   return /aliyun|dashscope/i.test(baseUrl) ? 'aliyun' : 'deepseek'
 }
 
-function v2Model(profile: ProfileDto, provider: ProviderDto) {
+function legacyModel(profile: ProfileDto, provider: ProviderDto) {
   return {
     ID: numericId(profile.id),
     show_name: provider.name,
     model_provider: vendorOf(provider.base_url),
     model_name: profile.model,
-    model_url: v2UrlOf(provider.base_url),
+    model_url: legacyUrlOf(provider.base_url),
     head_url: '',
     user_name: '',
   }
@@ -87,14 +87,14 @@ const listModel = async () => {
   return {
     Data: profiles.flatMap((profile) => {
       const provider = providers.find((item) => item.id === profile.provider_id)
-      return provider === undefined ? [] : [v2Model(profile, provider)]
+      return provider === undefined ? [] : [legacyModel(profile, provider)]
     }),
   }
 }
 
 const getModelDetail = async (data: any) => {
   const found = await findProfile(publicIdOf(idOf(data?.id)))
-  return found === null ? { data: null } : { data: v2Model(found.profile, found.provider) }
+  return found === null ? { data: null } : { data: legacyModel(found.profile, found.provider) }
 }
 
 const createModel = async (data: any) => {
@@ -110,7 +110,7 @@ const createModel = async (data: any) => {
       provider_id: provider.id,
       scene: 'qa',
       model: String(data?.model_name ?? ''),
-      // V2 allows many cards but the gateway routes a scene through one primary.
+      // Legacy UI allowed many cards but the gateway routes a scene through one primary.
       is_primary: !profiles.some((profile) => profile.is_primary),
     })
   } catch (error) {
@@ -149,7 +149,7 @@ const deleteModel = async (data: any) => {
   return {}
 }
 
-/** The V2 page tests unsaved form values; V3 exposes a draft probe for that. */
+/** The legacy page tests unsaved form values; V3 exposes a draft probe for that. */
 const testModel = async (data: any) => {
   const result = await rest<{ ok: boolean }>('POST', '/v3/models/providers/test', {
     base_url: baseUrlOf(data?.model_url),

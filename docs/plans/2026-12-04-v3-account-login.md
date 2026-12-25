@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 按 V2 行为在 `tenancy` 模块落地登录、初始化、多组织身份、成员/部门/员工档案、登录配置与 V2 兼容 JWT，并配套 React 管理页。
+**Goal:** 在 `tenancy` 模块落地登录、初始化、多组织身份、成员/部门/员工档案、登录配置与兼容 JWT，并配套 React 管理页。
 
 **Architecture:** 身份与租户仍在 `packages/modules/tenancy`，按 `domain / application / infrastructure / interfaces` 四层扩展。外部 provider（阿里云短信、SMTP、微信、GitHub）在 `packages/integrations` 实现 `tenancy` 声明的 Port，由 `backend/corekg` 注入，模块不反向依赖 integrations。数据全部落 PG，refresh token、验证码、限流不依赖 Redis。
 
@@ -182,7 +182,7 @@ it("rejects when e and exp disagree", async () => {
   await expect(verifyJwt(token, async () => "s1")).rejects.toThrow(/expired|exp/);
 });
 
-it("generates the V2-shaped tokens", () => {
+it("generates the compatible claim-shaped tokens", () => {
   expect(generateOtp()).toMatch(/^\d{6}$/);
   expect(generateRefreshToken()).toHaveLength(16);
   expect(generateApiKey()).toMatch(/^yg-[0-9a-f]{32}$/);
@@ -474,7 +474,7 @@ type LoginResult =
 `tests/auth-service.test.ts` 至少：
 
 ```ts
-it("logs in with the right password and returns the V2 claim shape", async () => {
+it("logs in with the right password and returns the compatible claim shape", async () => {
   const result = await service.loginWithPassword({ username: "a@example.com", password: "correct horse" });
   expect(result.status).toBe("success");
   const claims = decodePayload(result.token);

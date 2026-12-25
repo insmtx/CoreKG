@@ -34,7 +34,6 @@ logs/
 .cache
 .gocache
 /bundles
-/V2/bundles
 /dist
 /output
 /logs
@@ -89,46 +88,16 @@ results/
 *.local.yml
 *.localpackage-lock.json
 
-# 生成文件
-/apis/docs/docs.go
-/apis/docs/swagger.json
-/apis/docs/swagger.yaml
-cmd/
-# V2 的 Go 源码目录名恰好叫 cmd，必须放行（上面的 cmd/ 规则会连带忽略整个目录）
-!V2/apps/*/cmd/
-!V2/apps/*/cmd/**
-
 # ============================================================================
 # 敏感配置文件（含密钥 / 连接串）：一律不入库，仅提交 *.example。
 # 使用方式：cp <file>.example <file>，编辑 <file> 填入本地/真实值。
 # ============================================================================
-
-# Go 服务运行配置 + codegen DSN
-V2/apps/*/conf/*/config.yaml
-V2/apps/*/conf/*/code_gen.yaml
-
-# keinit 系统设置项（core_settings 表）：真实值不入库，仅提交 *.example
-V2/apps/*/conf/*/core_setting.yaml
-config/core_setting.yaml
-
-# 客户端运行配置（如 clients/task_worker/config/*.yaml）
-V2/clients/**/config/*.yaml
-V2/clients/**/config/*.yml
-!V2/clients/**/config/*.example
-
-# 白名单：以下为不含密钥的公开配置，保持追踪
-!V2/apps/workflow/conf/workflow/config.yaml
-!V2/apps/workflow/conf/test/config.yaml
 
 # 环境变量文件（前端 / TypeScript / Python 通用）
 .env
 .env.*
 !.env.*.example
 !.env.default
-
-# Python pipeline 运行配置（忽略真实配置，仅提交 *.example）
-V2/apps/pipeline/config/*
-!V2/apps/pipeline/config/*.example
 
 # 本地编排文件：docker-compose.yml 为固定默认值，直接入库；
 # 其余 compose 文件名变体（非本仓库约定）保持忽略，避免误提交。
@@ -164,12 +133,6 @@ tests/integration/.artifacts/
 backend/*/config.yaml
 backend/*/config.yml
 !backend/*/config.example.yaml
-backend/cmds/*/conf/*/config.yaml
-backend/cmds/*/conf/*/code_gen.yaml
-backend/cmds/*/conf/*/core_setting.yaml
-backend/clients/**/config/*.yaml
-backend/clients/**/config/*.yml
-!backend/clients/**/config/*.example
 
 # ------------------------- V3（deployment/） -------------------------
 # build/ 与 env/ 命中上面的通用忽略规则，这里按路径放行

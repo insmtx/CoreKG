@@ -96,7 +96,7 @@ describe("AuthService", () => {
     seeded = await seed(1);
   });
 
-  it("logs in with the right password and returns the V2 claim shape", async () => {
+  it("logs in with the right password and returns the legacy-compatible claim shape", async () => {
     const result = await seeded.service.loginWithPassword({
       username: "a@example.com",
       password: "correct horse",

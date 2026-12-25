@@ -1,7 +1,7 @@
 # M8 验收与部署设计
 
 - 日期：2026-12-05
-- 范围：`docs/plans/2026-12-04-v3-v2-parity.md` §十二 M8
+- 范围：M8 验收与部署
 - 状态：待批准
 
 ## 为什么做
@@ -22,7 +22,7 @@ M1–M7 的代码已按里程碑交付，但还没有一次可重复的证明：
 - 不伪造生产验收；不把假模型结果写成真实模型结论。
 - 不做 agents/应用/订单/支付等产品模块（另立设计）。
 - 不做 K8s/Helm、多集群、跨云。
-- 不迁 V2 数据。
+- 不迁历史数据。
 
 ## 方案
 
@@ -45,7 +45,7 @@ M1–M7 的代码已按里程碑交付，但还没有一次可重复的证明：
 - `make demo`：构建镜像、起栈、等健康、`seed-model.mjs`，一条命令到可验收状态。
 - 验收脚本只用 `fetch`，不引依赖；通过公开 HTTP 边界验收，不 mock 内部模块。
 - 解析走 pipeline 的 `plaintext` parser（md/txt 不需要 MinerU）；扫描件 PDF 标 `BLOCKED (MINERU_ENDPOINT)`。
-- 端口避开 V2：web 暴露 `8088`，corekg/insgraph 只在 compose 网络内。
+- 端口约定：web 暴露 `8088`，corekg/insgraph 只在 compose 网络内。
 - 图谱验收只证“权限过滤下可达、无泄漏”；抽取→发布→查询闭环引用 M6 集成测试，不重复造。
 
 ### 安全负向
@@ -70,14 +70,14 @@ M1–M7 的代码已按里程碑交付，但还没有一次可重复的证明：
 
 ### 文档
 
-- 根 `README.md` 增加 V3 快速开始与验证命令（V2 介绍保留但明确标注）。
+- 根 `README.md` 增加 V3 快速开始与验证命令。
 - `deployment/env/README.md` 补环境变量全表与 demo 用法。
 - 新增 `deployment/ops/README.md`：备份/恢复、回滚（镜像 + Expand/Contract）、健康检查与常见故障。
 - 下线清单写在 `docs/design/V3_4.3_旧接口适配.md` 与 `frontend/web/src/config/features.ts` 对应位置，并在验收报告里链接。
 
 ## 验收报告
 
-`docs/plans/2026-12-05-v3-m8-acceptance.md` 记录：以 parity 计划 M1–M7 的里程碑出口标准为顶层矩阵，逐条链到各里程碑自己的验收记录，再补 M8 新增项；每条给执行命令与结果（PASS / BLOCKED / FAIL + 证据路径）。`BLOCKED` 必须写清缺什么、拿到后怎么跑。
+`docs/plans/2026-12-05-v3-m8-acceptance.md` 记录：以各里程碑出口标准为顶层矩阵，逐条链到各里程碑自己的验收记录，再补 M8 新增项；每条给执行命令与结果（PASS / BLOCKED / FAIL + 证据路径）。`BLOCKED` 必须写清缺什么、拿到后怎么跑。
 
 ## 决策
 

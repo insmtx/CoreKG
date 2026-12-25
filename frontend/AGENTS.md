@@ -13,7 +13,7 @@
 - 只消费 API / MCP / SDK；接口契约来自 `packages/contracts` 或 OpenAPI 生成，不手写后端内部类型。
 - 只依赖 `packages/contracts` 与生成的客户端，不 import `backend/*`、`packages/modules`、`packages/integrations`。
 - 不复制后端业务规则；权限过滤由后端负责，前端只做展示与入口控制。
-- 不 import `backend/` 或 `V2/` 的内部代码。
+- 不 import `backend/` 的内部代码。
 
 ## 完成检查
 

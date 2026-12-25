@@ -7,7 +7,7 @@
   - 对齐稿：`C:\Users\Administrator\Desktop\知识库\知识库底座二开方案（V0.2 对齐稿）.docx`
   - 仓库代码导览：`docs/plans/2026-12-16-rag-knowledge-base-module-overview.md`
   - 仓库设计：`AGENTS.md`、`docs/V3_技术栈.md`、`docs/design/V3_0_模块索引.md`、`docs/design/V3_2.*`、`docs/design/V3_0_命名空间与插件架构.md`
-- 约定：本文默认以**当前活跃的 V3 TypeScript 代码**为二开落点。对齐稿中"Go / kb-api / kb-pipeline / Forest"等表述来自旧 Go 基线（`V2/`，2026-12-02 已冻结），差异与决策见 §2。
+- 约定：本文默认以**当前活跃的 V3 TypeScript 代码**为二开落点。对齐稿中"Go / kb-api / kb-pipeline / Forest"等表述属于历史基线口径，差异与决策见 §2。
 - 变更（2026-12-17）：新增 §7.2 插件与卡槽落地口径，配套新增 WP11、M1/T1.9；D14 由"本次不启用插件配置面"改为"契约与门控落地、只挂内置插件"；§1.2 插件化表述同步修正。
 - 变更（2026-12-25，处理链单一化取代本稿相关口径）：pipeline 已成为**唯一入库链路**，`PIPELINE_ENABLED` 开关与旧事件驱动固定链路（`document.parsed → passage-index`）已删除；`/v3/processing-profiles`、`/v3/pipeline-runs` 为现行内部接口（含 purpose/Artifact 契约、staged/原子发布、attempts/重试），Workflows 调试页常驻；处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）与空壳 manifest（`processing.workflow`、`transform.multimodal/asr`、`chunker.*`）已删除，多模态/ASR 能力由 parser 内部实现。本稿中"保持 `PIPELINE_ENABLED=false`/不开放 profile/run/处理链门控"等处置为历史决策，凡标注"2026-12-25 已取代"处不再代表现行行为；现行设计见 `docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
 
@@ -16,7 +16,7 @@
 ## 0. 结论摘要
 
 1. **业务范围与接口口径完全采纳对齐稿**：底座只做"取回证据"；不做图谱、AI 写作、工作流编排、独立问答产品；对外只提供 REST（`/api/*`）与 MCP（5 个最小工具）。
-2. **落点建议采用 V3 TypeScript，而不是 fork V2 Go**：仓库 `AGENTS.md` 已规定 `V2/` 只读、新代码只进 `backend/` `packages/` `database/`；V3 已具备任务表/租约、Outbox、权限下推、证据、切块、pgvector 检索、模型网关等主干能力，二次开发的净增量远小于在 V2 上重做。
+2. **落点采用 V3 TypeScript**：仓库 `AGENTS.md` 规定新代码只进 `backend/` `packages/` `database/`；V3 已具备任务表/租约、Outbox、权限下推、证据、切块、pgvector 检索、模型网关等主干能力，二次开发的净增量明显更小。
 3. **对齐稿要求与 V3 现状有 8 个必须对齐的差异点（§1.3）**：其中改动量最大的是 **ES 全文 + PG 向量的双路分职**、**部门/公司级授权继承**、**三维归属字段与统一过滤**、**解析格式扩展**、**切块规则 v2**、**加权 RRF 与检索模式**、**MCP 最小 5 工具**、**Chat/图谱/流水线配置面下线或门控**。
 4. **节点沿用对齐稿日期**：方案阶段 N1–N5（12/16–12/23），准备期 12/24–12/31，开发 2027-01-01 启动，M1（1–3 周）→ M2（4–6 周）→ M3（7–9 周），计划 2027-03-04 完成整体验收。详见 §10。
 
@@ -49,7 +49,7 @@
 
 | # | 对齐稿表述 | 仓库现状（V3） | 差异/动作 |
 |---|---|---|---|
-| 1 | `kb-api` / `kb-pipeline` 为 Go 自研；准备期要 Fork 仓库、Go 版本升级与公共依赖回归 | V3 为 TypeScript + Fastify + Kysely；`V2/` Go 已冻结只读 | **决策 D1**：默认落 V3 TS；服务名映射为 `backend/corekg` + `backend/workers/ts`（§3.1） |
+| 1 | `kb-api` / `kb-pipeline` 为 Go 自研；准备期要 Fork 仓库、Go 版本升级与公共依赖回归 | V3 为 TypeScript + Fastify + Kysely | **决策 D1**：默认落 V3 TS；服务名映射为 `backend/corekg` + `backend/workers/ts`（§3.1） |
 | 2 | 知识库/文档命名为 Forest / File，接口 `/api/forest`、`/api/file` | V3 领域对象为 `namespace` / `document`+`document_version`；旧 `forest` 只通过 `legacy` 路由与 `id_mappings` 映射 | 对外提供 `/api/*` 兼容门面并映射到 V3 服务（§2 D2、§5）；内部不新造两套表 |
 | 3 | NATS 写入库任务消息 | V3 v1 用 `jobs` 表 + 租约 + Outbox；NATS 属下一阶段适配器 | **决策 D3**：任务表为权威；NATS 作为可选唤醒/事件适配器，不阻塞 M1（§2 D3） |
 | 4 | ES 只做全文与过滤，PG 只做向量与业务；双写先 PG 后 ES | V3 仅 PG（`tsvector` + `pg_trgm` + `pgvector`），无 ES 适配器；`SearchPort` 已预留可替换 | 新增 ES 适配器 + Outbox 投影 + 对账 + 降级回 PG（§2 D4、§7 WP3） |
@@ -71,7 +71,7 @@
 
 | 编号 | 决策项 | 建议结论 | 理由与影响 |
 |---|---|---|---|
-| **D1** | 二开基线：V3 TS 还是 V2 Go fork | **落 V3 TypeScript** | V3 已是活代码且仓库规范约束新代码只进 V3；V2 冻结且缺 vendor/本地补丁，在 V2 上重做权限/任务/证据/检索等于重写。若评审坚持 Go，则所有任务包按 V2 仓库重估（工作量、风险显著上升），需在 N4 前定稿 |
+| **D1** | 二开基线：采用 V3 TypeScript | **落 V3 TypeScript** | V3 已是活代码且仓库规范约束新代码只进 V3；已有权限/任务/证据/检索能力可直接扩展 |
 | **D2** | Forest/File 命名与接口 | 对外 `/api/forest`、`/api/file` 兼容门面；内部沿用 `namespace` / `document`+`document_version` | 不另造表，避免两套模型并存；`forest_id` 对外可用 `public_id`（推荐）或 `id_mappings(legacy_type='forest')` 映射旧数字 id，N3 定接口字段 |
 | **D3** | 消息通道 | `jobs` 表 + 租约为唯一权威；Outbox 驱动异步；NATS 仅作为可选唤醒/集成事件适配器（若运维已提供 NATS 且团队要求，则包装 `MessageBus` 实现，消费仍以任务表租约为准） | 避免 M1 被中间件阻塞；任务表已具备认领、租约回收、幂等、重试、dead letter；兼容"11 个服务"口径 |
 | **D4** | ES 与 pgvector 分工 | ES 只存 chunk 全文 + 过滤字段（不做向量）；PG 只存向量与业务数据；应用层加权 RRF（语义 0.7 / 全文 0.3，精确模式对调）；向量阈值只卡候选；先 PG 后 ES，Outbox 补偿 + 巡检对账 | 避免 ES 内部混合打分压制语义；两路各用强项；写路径最终一致，ES 不可用时降级回 PG `tsvector/pg_trgm` 关键词并标注 `es_unavailable` |
@@ -260,7 +260,7 @@ POST /api/search {forest_id(s), query, top_k, mode: semantic|exact}
 
 | 工作包 | 内容 | 主要落点 | 验收 |
 |---|---|---|---|
-| **WP1** 解析格式扩展 | parser-router 新增 docx/pptx/pdf/图片（图/表）/视频/音频/HTML(web) 路由；Python worker 分支：Office→doc-parser、文本/HTML→doc-reader、视频关键帧（可参考 `V2/apps/pipeline/corekg_analyser/video/video_process.py` 的 phash 方案）、音频→ASR（待确认服务）；多模态描述回填 IR `figure`/`chart` 块 | `packages/modules/processing`、`backend/workers/pipeline`、`packages/contracts/src/ir`、`packages/integrations`（多模态） | 各格式样例文件全链路入 IR；不支持格式明确报错；失败可重试 |
+| **WP1** 解析格式扩展 | parser-router 新增 docx/pptx/pdf/图片（图/表）/视频/音频/HTML(web) 路由；Python worker 分支：Office→doc-parser、文本/HTML→doc-reader、视频关键帧（沿用 phash 关键帧提取方案）、音频→ASR（待确认服务）；多模态描述回填 IR `figure`/`chart` 块 | `packages/modules/processing`、`backend/workers/pipeline`、`packages/contracts/src/ir`、`packages/integrations`（多模态） | 各格式样例文件全链路入 IR；不支持格式明确报错；失败可重试 |
 | **WP2** 切块 v2 + 向量化调整 | 标题硬边界、表格整块、公式单列、段落按句对齐；`CHUNKER_VERSION='v2'`；embedding 批大小 10–20 可配；token 估算可保留字符估算（N3 决定是否引 tokenizer）；重解析触发重建 | `packages/modules/passage`（`chunker.ts`、`passage-service.ts`、`domain/passage.ts`） | 规则单测；同文档重切稳定；重解析后检索可用 |
 | **WP3** ES 适配器与投影 | ES 客户端（版本/认证/索引前缀配置）；`PassageSearchPort` 关键词实现切换为 ES（PG 版保留降级）；Outbox 消费者写/删 ES；投影重试 job；对账巡检与指标；``es_unavailable`` 降级标记 | `packages/integrations`（ES）、`packages/modules/passage`、`packages/framework`/`retrieval` | PG 写成功 ES 故障不丢数据；恢复后追平；对账报告；降级检索正常 |
 | **WP4** 媒体与多模态入库 | 图片 OCR/多模态描述、视频抽帧+关键帧描述、图表描述；结果作为 IR 块参与切块；音频转写文本入库（M2/M3） | `backend/workers/pipeline`、`packages/modules/processing`、`model-gateway`/integrations | 图片/视频/音频样例可检索且来源可定位 |
@@ -328,7 +328,7 @@ POST /api/search {forest_id(s), query, top_k, mode: semantic|exact}
 #### 7.2.4 不放进插件目录的两项
 
 - **ES 投影**：无按库启停语义，走 Outbox 消费者（`ConsumerRegistry`），只在 `packages/integrations` 新增客户端与映射。做成插件等于"停用即关掉关键词路"，与 §4.4 的"ES 故障降级回 PG"口径冲突。
-- **切块 v2**：`CHUNKER_VERSION` 版本化算法，靠并存 + 重解析切换。做成插件会让同一 Namespace 并存多种切块器，`passages (document_version_id, chunker_version, section_no)` 唯一键失去收敛口径。
+- **切块策略**：`CHUNKER_VERSION` 版本化算法，靠并存 + 重解析切换。做成插件会让同一 Namespace 并存多种切块器，`passages (document_version_id, chunker_version, section_no)` 唯一键失去收敛口径。
 
 #### 7.2.5 插法
 
@@ -510,7 +510,7 @@ gantt
 
 | 编号 | 事项 | 建议默认值 | 需确认时间 |
 |---|---|---|---|
-| D1 | 二开基线：V3 TypeScript 还是 V2 Go fork | V3 TypeScript | N2 提出，N4 拍板 |
+| D1 | 二开基线：采用 TypeScript 实现 | V3 TypeScript | 已定 |
 | D2 | 对外 `forest_id` / `file_id` / `chunk_id` 的 ID 形态（public_id 还是旧数字 id 映射）与是否保留 `/v3/keapi.*` 兼容 | 对外用稳定字符串 ID；旧数字 id 走 `id_mappings`，兼容端点默认关 | N3 |
 | D3 | NATS 是否引入、引入方式（仅唤醒信号 vs 集成事件） | 任务表+租约为权威；NATS 可选后续接入 | N3 |
 | D4 | ES 公共集群版本、索引前缀、账号权限 | 申请独立前缀 `kb_<env>_` | N5 前运维确认 |

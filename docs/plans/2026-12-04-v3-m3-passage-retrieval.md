@@ -3,7 +3,7 @@
 > **2026-12-25 取代注**：pipeline 已成为唯一入库链路，索引由 `passage.index` 阶段推进触发（staged 产物 + `passage.publish` 原子发布），旧 `document.parsed → passage-index` 消费者与 `PIPELINE_ENABLED` 开关已删除。本文的索引触发描述为历史快照，现行口径见 `docs/design/V3_2.4_语段与索引.md` 2026-12-25 回写与 `docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
 
 - 状态：执行中
-- 上游计划：`docs/plans/2026-12-04-v3-v2-parity.md` 第七节
+- 上游计划：`docs/plans/2026-12-04-v3-implementation.md`
 - 设计出处：`docs/design/V3_2.4_语段与索引.md`、`docs/design/V3_2.5_检索.md`
 - 依赖：M2（文档版本、IR、证据、model-gateway embed/rerank）
 - 技术栈：TypeScript + Singer；PG + pgvector + pg_trgm，本期不做 ES
@@ -530,7 +530,6 @@ TEST_DATABASE_URL=postgres://corekg:123456@127.0.0.1:5434/corekg_v3 pnpm --filte
 
 - 跑 M3 验收矩阵（见下），把实际命令/输出写进本文件“验收记录”。
 - 回写 `docs/design/V3_2.4_语段与索引.md`、`V3_2.5_检索.md` 中与实现不一致之处（profile_id 可空、索引触发、健康检查、权限回退实现）。
-- 更新 `docs/plans/2026-12-04-v3-v2-parity.md` M3 勾选。
 - 记录外部阻塞：无真实 Embedding/Rerank 凭据时，真实模型调用未验证；pgvector 缺失路径无法在本机模拟（扩展可用），在账本登记。
 
 **命令**

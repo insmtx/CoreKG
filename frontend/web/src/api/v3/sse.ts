@@ -23,7 +23,7 @@ export function documentInfoOf(id: string): DocumentInfo | undefined {
   return documents.get(id)
 }
 
-/** Cache-only lookup so V2 render code can stay synchronous. */
+/** Cache-only lookup so legacy render code can stay synchronous. */
 export function refOf(reference: ChatReferenceResponse): RefInfo {
   const documentId =
     reference.kind === 'passage' ? reference.document_public_id : undefined
@@ -35,7 +35,7 @@ export function refOf(reference: ChatReferenceResponse): RefInfo {
   }
 }
 
-/** Fetches a missing document title and returns the V2 reference. */
+/** Fetches a missing document title and returns the legacy reference. */
 export async function resolveRef(reference: ChatReferenceResponse): Promise<RefInfo> {
   const documentId =
     reference.kind === 'passage' ? reference.document_public_id : undefined
@@ -59,8 +59,8 @@ interface StreamOptions {
   resolveRef?: (reference: ChatReferenceResponse) => Promise<RefInfo> | RefInfo
 }
 
-/** Wraps one already-finished answer in the V2 line protocol. */
-export function textToV2Stream(content: string): ReadableStream<Uint8Array> {
+/** Wraps one already-finished answer in the legacy line protocol. */
+export function textToLegacyStream(content: string): ReadableStream<Uint8Array> {
   const lines = [
     { flag: 'search', content: '' },
     { flag: 'answering', content: '' },
@@ -88,10 +88,10 @@ function eventKind(data: Record<string, unknown>): string {
 }
 
 /**
- * V3 writes SSE blocks; every V2 dialog consumer reads newline-delimited JSON.
+ * V3 writes SSE blocks; every legacy dialog consumer reads newline-delimited JSON.
  * Split on the blank line by hand so a chunk boundary never cuts a JSON value.
  */
-export function toV2Stream(
+export function toLegacyStream(
   response: Response,
   opts: StreamOptions = {},
 ): ReadableStream<Uint8Array> {

@@ -138,7 +138,7 @@ async function documentIdOfFile(fileId: number): Promise<string | undefined> {
   return node.document_id ?? undefined
 }
 
-/** A space is a V2 knowledge base; V2 derives `forest_type` from the data source. */
+/** A space is a legacy knowledge base; legacy code derives `forest_type` from the data source. */
 export function spaceOf(space: SpaceDto): Record<string, unknown> {
   const dataSourceType = space.data_source_type ?? 'standard'
   const forestType =
@@ -263,7 +263,7 @@ const listForest = async (data: any) => {
   }
 }
 
-/** V2 knowledge tree: each space is a forest node, its files are children. */
+/** Legacy knowledge tree: each space is a forest node, its files are children. */
 const getResourceBaseInfo = async () => {
   const body = await rest<{ items: SpaceDto[] }>('GET', '/v3/namespaces')
   const tree = await Promise.all(
@@ -344,7 +344,7 @@ const deleteForest = async (data: any) => {
   return {}
 }
 
-/** `forest_id = 0` is the V2 global lookup used by the tag filter. */
+/** `forest_id = 0` is the legacy global lookup used by the tag filter. */
 async function taggedEntries(): Promise<Array<{ node: NodeDto; namespacePublicId: string }>> {
   const spaces = await rest<{ items: SpaceDto[] }>('GET', '/v3/namespaces')
   const entries: Array<{ node: NodeDto; namespacePublicId: string }> = []
@@ -450,7 +450,7 @@ const movePath = async (data: any) => {
   return {}
 }
 
-/** Ancestors are not in the node payload; walk the parent chain for V2 breadcrumbs. */
+/** Ancestors are not in the node payload; walk the parent chain for legacy breadcrumbs. */
 async function ancestorsOf(node: NodeDto): Promise<NodeDto[]> {
   const chain: NodeDto[] = []
   let parentId = node.parent_id
@@ -516,7 +516,7 @@ const previewFile = async (data: any) => {
 
 const listParseHistory = async () => ({ Data: [] })
 
-/** V2 `kesearch.ListFileChunk` shape, sourced from the version's passages. */
+/** Legacy `kesearch.ListFileChunk` shape, sourced from the version's passages. */
 const listFileChunks = async (data: any) => {
   const fileId = idOf(data?.file_id ?? data?.forest_file_id)
   const documentPublicId = await documentIdOfFile(fileId)
@@ -834,7 +834,7 @@ const getTagTree = async () => {
   }
 }
 
-/** V2 tags files (nodes); V3 attaches tags to their document. */
+/** Legacy APIs tag files (nodes); V3 attaches tags to their document. */
 const setResourceTag = async (data: any) => {
   const node = await fetchNode(publicIdOf(idOf(data?.resource_id)))
   if (node.document_id === null) {

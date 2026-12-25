@@ -69,7 +69,7 @@ CREATE INDEX idx_uploads_creator ON uploads(org_id, created_by);
 - `contentByPublicId(publicId)`：**不按组织过滤**，只查 `status='active'`；`public_id` 全局唯一，公开路由没有登录上下文。
 - `getByPublicId(orgId, publicId)`：给需要登录的元数据/删除路径用。
 - `softDelete(orgId, publicId, actorId)`：改 `status='deleted'` 并写审计。
-- 限制（对齐 V2 `apps/kechat/internal/apis/file_api.go`）：
+- 限制：
   - `image` / `avatar` / `logo`：`.jpg .jpeg .png`，≤ 5 MiB。
   - `attachment`：`.pdf .txt .doc .docx .ofd .ppt .pptx .md .log .json .csv .png .jpg .jpeg .mp4 .mov`，≤ 500 MiB。
 - `purpose` 只用于审计与 key 前缀，不参与权限判断。
@@ -86,7 +86,7 @@ CREATE INDEX idx_uploads_creator ON uploads(org_id, created_by);
 | DELETE | `/v3/uploads/:id` | 登录 + 创建者或空间 `write`；软删 |
 
 - `url` 为绝对地址：`PUBLIC_BASE_URL + /v3/uploads/{id}/content`。新增配置 `PUBLIC_BASE_URL`；**部署环境必填**，本地为空时用请求的 `protocol://host`。同步更新 `deployment/env/env.example`、`deployment/env/README.md` 和 compose。
-- 公开读的理由：聊天历史里的图片、头像、官网 logo 需要长期稳定 URL，`<img>` 不能带 Bearer。使用 12 位 base62 的不可猜 ID，行为对齐 V2 的公开 URL。
+- 公开读的理由：聊天历史里的图片、头像、官网 logo 需要长期稳定 URL，`<img>` 不能带 Bearer。使用 12 位 base62 的不可猜 ID，公开 URL 采用同样的不可猜规则。
 - 创建权限：带 `space_id`（public id）时通过 `SpaceDirectory` 解析，并要求该空间 `write`；未知或跨组织空间 404。不传 `space_id` 则为组织级（`space_id=0`），只要求登录。
 - 部署同步：`deployment/build/nginx.conf` 加 `client_max_body_size 1024m;`（默认 1 MiB 会把 5 MiB 图片和文档上传都挡掉）；`PUBLIC_BASE_URL` 写进 `.env.example` 与 README。
 
@@ -115,7 +115,7 @@ CREATE INDEX idx_uploads_creator ON uploads(org_id, created_by);
 
 - **HTTP 契约用成员（employee）public_id 字符串**，与空间 ACL 的 `manager_ids` / `viewer_ids` 一致；不使用内部 user id，也不使用前端本地数字别名。
 - `permission.ResourceAclService` 内部仍用**内部 user id**（与 `SpaceAclService` 一致），由文档路由完成 public_id ↔ user_id 映射。
-- 前端 `docs.ts` 映射层：`GetResourcePerm` 把每个 banned public_id 经 `numericId()` 转成数字别名（与 `v2Employee` 同一别名表，侧边栏能对上名字）；`SetResourcePerm` 把 `ban_list` 数字经 `publicIdOf()` 转回 public_id。抽屉加载时已建立别名，保存前不会出现未知数字。
+- 前端 `docs.ts` 映射层：`GetResourcePerm` 把每个 banned public_id 经 `numericId()` 转成数字别名（与 `legacyEmployee` 同一别名表，侧边栏能对上名字）；`SetResourcePerm` 把 `ban_list` 数字经 `publicIdOf()` 转回 public_id。抽屉加载时已建立别名，保存前不会出现未知数字。
 - 未知或跨组织成员 public_id → 400 `unknown member id`（与空间 ACL 相同）。
 
 ### 服务与仓储
@@ -169,7 +169,7 @@ CREATE INDEX idx_uploads_creator ON uploads(org_id, created_by);
 
 ## 四、风险与后续
 
-- 公开 URL 只靠不可猜 `public_id`；拿到链接即可读。与 V2 行为一致，但要在安全评审里确认可接受。
+- 公开 URL 只靠不可猜 `public_id`；拿到链接即可读，需在安全评审里确认可接受。
 - 附件不解析 Markdown，`md_url` 为空；依赖该字段的页面在 M7 再接 processing。
 - `resource_acl` 的 `expires_at` 暂不通过接口写入；过期清理留给后续任务。
 - 后续第 3–5 项：

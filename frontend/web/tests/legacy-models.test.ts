@@ -69,7 +69,7 @@ describe('model settings', () => {
     vi.unstubAllGlobals()
   })
 
-  it('lists qa profiles as V2 model cards with reversable ids', async () => {
+  it('lists qa profiles as legacy model cards with reversable ids', async () => {
     stubFetch([
       ...catalog(
         [provider('prv_1', 'DeepSeek', 'https://api.deepseek.com')],
@@ -228,7 +228,7 @@ describe('model settings', () => {
     ])
   })
 
-  it('tests a draft connection and reports the V2 pass flag', async () => {
+  it('tests a draft connection and reports the legacy pass flag', async () => {
     const calls = stubFetch([
       {
         method: 'POST',

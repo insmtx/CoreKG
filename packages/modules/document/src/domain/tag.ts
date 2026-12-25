@@ -10,7 +10,7 @@ export function normalizeTagName(raw: unknown): string {
   return name;
 }
 
-/** A tag group (V2 `kecore_tag_group`); tags hang off it. */
+/** A tag group (legacy `kecore_tag_group`); tags hang off it. */
 export interface TagGroup {
   id: number;
   publicId: string;
@@ -35,7 +35,7 @@ export interface TagWithGroup extends Tag {
   groupName: string;
 }
 
-/** One node of V2's `forest.GetTagTree`: a group and its active tags. */
+/** One node of the legacy `forest.GetTagTree`: a group and its active tags. */
 export interface TagTreeNode {
   group: TagGroup;
   tags: Tag[];

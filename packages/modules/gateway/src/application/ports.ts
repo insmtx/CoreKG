@@ -47,7 +47,7 @@ export interface GatewayRepository {
 }
 
 /**
- * Maps a V2 numeric id to the V3 internal id, in either direction. V2 `forest`
+ * Maps a legacy numeric id to the V3 internal id, in either direction. Legacy `forest`
  * ids map to V3 namespace ids; other legacy types resolve their own targets.
  */
 export interface LegacyMappingRepository {

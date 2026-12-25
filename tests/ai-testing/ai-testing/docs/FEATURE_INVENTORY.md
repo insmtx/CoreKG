@@ -6,10 +6,9 @@
 ## 1. 需求依据与抽取方法
 
 - **需求来源（唯一依据）**：
-  - 产品目标与范围：`docs/V3_企业知识基础设施V2PRD.md`
+  - 产品目标与范围：`docs/V3_企业知识基础设施PRD.md`
   - 产品与交互需求：`docs/design/V3_0_产品与交互方案.md`、`docs/contributing/frontend-interaction-spec.md`
   - 功能规格与验收约束：`docs/design/V3_1.*` ～ `docs/design/V3_5.*`
-  - 业务流程与接入需求：`docs/V2/V2_核心业务流程.md`、`docs/V2/V2_MCP服务接入.md`
   - 基线取舍：`docs/decisions/2026-12-04-v3-baseline.md`
   - Namespace 优先外壳与插件中心：`docs/superpowers/specs/2026-12-17-v3-namespace-shell-design.md`
   - Namespace P1 页面重写与契约补齐：`docs/superpowers/specs/2026-12-17-v3-p1-debt-design.md`

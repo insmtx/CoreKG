@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { rememberDocument, toV2Stream } from '../src/api/v3/sse'
+import { rememberDocument, toLegacyStream } from '../src/api/v3/sse'
 
 async function linesOf(stream: ReadableStream<Uint8Array>): Promise<any[]> {
   const text = await new Response(stream).text()
@@ -15,7 +15,7 @@ function sse(...events: Array<[string, unknown]>): string {
     .join('')
 }
 
-describe('V3 SSE to V2 lines', () => {
+describe('V3 SSE to legacy lines', () => {
   beforeEach(() => {
     localStorage.clear()
   })
@@ -30,7 +30,7 @@ describe('V3 SSE to V2 lines', () => {
       ),
     )
 
-    const lines = await linesOf(toV2Stream(response))
+    const lines = await linesOf(toLegacyStream(response))
 
     expect(lines[0]).toEqual({ flag: 'search', content: '' })
     expect(lines[1]).toEqual({ flag: 'answering', content: '' })
@@ -63,7 +63,7 @@ describe('V3 SSE to V2 lines', () => {
       ),
     )
 
-    const lines = await linesOf(toV2Stream(response))
+    const lines = await linesOf(toLegacyStream(response))
     const found = lines.find((line) => line.flag === 'found')
 
     expect(found.reference).toEqual({
@@ -79,7 +79,7 @@ describe('V3 SSE to V2 lines', () => {
       sse(['error', { code: 'model_timeout', message: 'slow', trace_id: 't' }]),
     )
 
-    const lines = await linesOf(toV2Stream(response))
+    const lines = await linesOf(toLegacyStream(response))
 
     expect(lines[0]).toEqual({ flag: 'search', content: '' })
     expect(lines[1]).toEqual({ flag: '', content: '\n[回答中断：model_timeout]' })
@@ -104,7 +104,7 @@ describe('V3 SSE to V2 lines', () => {
       }),
     )
 
-    const lines = await linesOf(toV2Stream(response))
+    const lines = await linesOf(toLegacyStream(response))
 
     expect(lines.filter((line) => line.flag === '')).toEqual([
       { flag: '', content: 'a' },

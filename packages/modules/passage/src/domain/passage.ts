@@ -1,14 +1,8 @@
 /** Current default: section-based passages with coarse heading boundaries. */
 export const CHUNKER_VERSION = "v3";
-/** Frozen legacy strategy kept for rebuilding documents indexed before v2. */
-export const LEGACY_CHUNKER_VERSION = "v1";
-/** Frozen v2 strategy (per-list-item passages) kept for reproducible rebuilds. */
-export const V2_CHUNKER_VERSION = "v2";
 export const HEADING_CHUNKER_VERSION = "heading-v1";
 export const WINDOW_CHUNKER_VERSION = "window-v1";
 export const CHUNKER_VERSION_IDS = [
-  LEGACY_CHUNKER_VERSION,
-  V2_CHUNKER_VERSION,
   CHUNKER_VERSION,
   HEADING_CHUNKER_VERSION,
   WINDOW_CHUNKER_VERSION,

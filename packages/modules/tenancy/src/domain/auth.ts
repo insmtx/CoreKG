@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Id } from "@corekg/shared";
 import type { SysRole } from "./organization.js";
 
-/** Numeric login ways kept identical to V2 so existing gateways decode them. */
+/** Numeric login ways kept identical to legacy values so existing gateways decode them. */
 export type LoginWay = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 100;
 
 export const LOGIN_WAY = {
@@ -18,7 +18,7 @@ export const LOGIN_WAY = {
   opo: 100,
 } as const satisfies Record<string, LoginWay>;
 
-/** V2-compatible claims. `c` is the internal UIN id, not a public id. */
+/** Legacy-compatible claims. `c` is the internal UIN id, not a public id. */
 export interface JwtClaims {
   c: number;
   t: number;

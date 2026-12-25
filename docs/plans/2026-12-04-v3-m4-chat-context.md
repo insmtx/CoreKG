@@ -1,14 +1,14 @@
 # M4 问答与会话 — 任务级实施计划
 
 - 状态：已完成（4.1–4.10，2026-12-04）
-- 上游计划：`docs/plans/2026-12-04-v3-v2-parity.md` 第八节
+- 上游计划：`docs/plans/2026-12-04-v3-implementation.md`
 - 设计出处：`docs/design/V3_2.6_上下文与问答.md`、`V3_4.1_知识API.md`、`V3_1.7_模型网关.md`
 - 依赖：M3（retrieval/context 的检索与证据）、M1（model-gateway、jobs、outbox）、M2（Excel Sheet 查询）
 - 技术栈：TypeScript + Singer；PG + pgvector；SSE 流式；不引入第二套队列或缓存
 
 ## 目标与边界
 
-在 M3 检索之上交付“会话 → 组 Context → 调模型 → 带引用回答”的完整链路，并对外提供 V2 等价的问答入口。
+在 M3 检索之上交付“会话 → 组 Context → 调模型 → 带引用回答”的完整链路，并对外提供等价的问答入口。
 
 本期做：
 
@@ -24,7 +24,7 @@
 
 ## 关键裁决（写代码前已定）
 
-1. **2.6 的“不复刻会话模式”被本计划取代**。2.6 保留 Context 的模板/预算/权限语义；V2 对等要求五种模式可用，`graph` 与 `agent` 在 M4 返回 501，M6/M7 接入后打开。理由：用户要求“V2 能力只能多不能少”，且新模式无法替换旧会话语义。
+1. **2.6 的“不复刻会话模式”被本计划取代**。2.6 保留 Context 的模板/预算/权限语义；要求五种模式可用，`graph` 与 `agent` 在 M4 返回 501，M6/M7 接入后打开。理由：用户要求能力只增不减，且新模式无法替换旧会话语义。
 2. **会话可跨多个空间**：`chat_sessions.space_ids bigint[]` 保存本次会话的知识范围。消息表通过父表推导 `space_id`，满足“或可通过父表推导的外键”；权限仍在每次检索时按 `space_ids` + ACL 现算，不缓存。会话表建 `(org_id, user_id, status)` 索引，不建 `(space_id, status)`（无单值 space 可索引），这是对“新表必须带 space_id”的有意例外，已登记本计划。
 3. **历史表只追加、不物理删除会话**：删除会话置 `status='deleted'`；消息随会话不可见，不做级联删除。引用快照写入 `chat_messages.citations jsonb`（`references` 是 SQL 保留字），与 `evidences` 表互补，回答生成后不再重算。
 4. **流式只加一条链路**：`ModelDriver.chatStream` 为 async generator，`ModelGatewayService.chatStream` 在**首个 delta 之前**允许 fallback；一旦输出 token 不再切换模型，避免半截答案来自两个模型。usage 在流结束时记录一次。
@@ -313,7 +313,7 @@ event: error     data: {"code":"quota_exceeded","message":"...","trace_id":"..."
 
 - 跑验收矩阵，写入本文件“验收记录”。
 - 回写设计：2.6 的“不复刻模式”改由本计划裁决；`V3_4.1_知识API.md` 路由表补 `/v3/chat/*` 与 `/v3/context/resolve` 状态；`V3_2.6` 补流式与消息状态机。
-- 更新 `docs/plans/2026-12-04-v3-v2-parity.md` M4 勾选与 `decisions/2026-12-04-v3-baseline.md` §10。
+- 更新 `decisions/2026-12-04-v3-baseline.md` §10。
 - 真实模型凭据缺失时，用 fake gateway 验证流程，真实上游调用记 skip。
 
 **命令**
@@ -348,7 +348,7 @@ pnpm build
 - 会话跨空间用数组存储，无法建 `(space_id,status)` 索引；权限靠每次检索现算，查询量级为单用户会话列表，可接受。
 - `forest_agent` 是固定轮次 ReAct，不是通用规划器；超轮次直接回答并标 `agent_round_limit`。
 - 引用快照只在生成时写入，后续文档重新索引不会更新旧答案的引用；这是快照语义，不是缺陷。
-- OpenAI 兼容层不做 tool calls、多模态与 logprobs；V2 也未支持，超出本期。
+- OpenAI 兼容层不做 tool calls、多模态与 logprobs，超出本期。
 - 流式回答的 token 统计只取上游 `usage.completion_tokens`；缺失时为 0，未做字符估算，`usage` 按 0 上报。
 
 ## 验收记录（2026-12-04）

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 仅覆盖 `document.tags`、`retrieval.lexicon`（同义词 + 行业术语）、`document.qa`、`semantic.graph`；不改 `V2/`、不新增数据库迁移、不新增同步任务。
+- 仅覆盖 `document.tags`、`retrieval.lexicon`（同义词 + 行业术语）、`document.qa`、`semantic.graph`；不新增数据库迁移、不新增同步任务。
 - 统一限制：文件 ≤ 1MB（`1024 * 1024`）、提取文本 ≤ 20000 字符、模型输出最多 200 条；支持 `.txt/.csv/.xlsx`。
 - 模型统一 `scene: "qa"`、`temperature: 0`、`maxTokens: 4000`；未配置模型沿用模型网关 `model_not_configured`（503），不做降级。
 - 所有 preview/bulk 路由先做 Namespace/图解析、`write` 权限、对应插件门控，之后才解析文件文本或调用模型；模型调用不得发生在鉴权/门控失败之前。

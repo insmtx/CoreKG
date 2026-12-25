@@ -228,7 +228,7 @@ export class LexiconService {
   }
 
   /**
-   * V2 let a model choose which words to replace; here every known word in the
+   * The old design let a model choose which words to replace; here every known word in the
    * question is rewritten, which is deterministic and needs no model call.
    * shortcut: loads the namespace lexicon per query, add a cache when QPS matters.
    */

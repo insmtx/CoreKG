@@ -1,15 +1,15 @@
 # V3 图谱产品实施计划（M6）
 
-> 目标：把 V2 用户可见的图谱能力在 V3 完整重写，两条路径一次交付。设计见 `../design/V3_3.0_图谱容器.md`。
+> 目标：在 V3 完整交付用户可见的图谱能力，两条路径一次交付。设计见 `../design/V3_3.0_图谱容器.md`。
 > 基线：`124217bd5`（M1–M5 已合并，四项检查全绿）。
 
 ## 状态（2026-12-05 验收记录；2026-12-15 核对）
 
 - G1–G6 已实现并在 2026-12-05 验收；合入 main：PR #18 / merge commit `1cfaa04c9`（当前 HEAD `07f285ca5` 已包含图谱产品代码）。
 - 原记录：G1–G5 已实现并提交（`105f4ed5e` 容器、`742f51805` 查询、`8c87f6fde` 手工节点/边、`26fed8a64` 抽取、`e7adbe5af` 审核发布、`03abcd90e` 前端）；四项检查当时全绿，真实 PG 集成测试当时跑通。
-- 前端沿用 V2 路由形状 `/graph`、`/graph/detail?id=`、`/graph/edit?id=`、`/graph/search-relationship?id=`，页面本体换成 `frontend/web/src/v3/pages/graph/`，由 `graph` feature flag 控制（当前 `graph: true`）。
+- 前端沿用既有路由形状 `/graph`、`/graph/detail?id=`、`/graph/edit?id=`、`/graph/search-relationship?id=`，页面本体换成 `frontend/web/src/v3/pages/graph/`，由 `graph` feature flag 控制（当前 `graph: true`）。
 - 建图由 `POST /v3/graphs` 在同一事务内创建 `type='graph'` 的 space 与客户本体；前端 `createGraph` 直接调用 `POST /v3/graphs`（不再先建空 space/失败清理）。
-- V2 的多标签节点模型未迁移：V3 一个实体只属于一个本体类；节点详情用邻居遍历 + 证据展示。
+- 多标签节点模型未迁移：V3 一个实体只属于一个本体类；节点详情用邻居遍历 + 证据展示。
 
 2026-12-15 对照当前代码的修正（不改变 G1–G6 的历史勾选，具体差异见各设计文档“当前实现状态”）：
 
@@ -23,7 +23,7 @@
 
 ## 范围
 
-交付：图谱容器、图查询、抽取、审核发布、V2 图谱 4 个页面接 V3、空白 + 1 个行业模板。
+交付：图谱容器、图查询、抽取、审核发布、图谱 4 个页面接 V3、空白 + 1 个行业模板。
 不交付：GraphRAG、跨 space 引用文档、旧 `forest.*` RPC、历史数据迁移、事实/事件 UI。
 
 ## G1 图谱容器

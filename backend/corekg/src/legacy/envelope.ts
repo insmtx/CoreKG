@@ -1,6 +1,6 @@
 import type { FastifyReply } from "fastify";
 
-/** V2 `{code, message, response}` body; code is an HTTP status, 0 on success. */
+/** Legacy `{code, message, response}` body; code is an HTTP status, 0 on success. */
 export interface LegacyEnvelope<T> {
   code: number;
   message: string;
@@ -25,7 +25,7 @@ export function markDeprecated(reply: FastifyReply, sunset: string): void {
   reply.header("Sunset", sunset);
 }
 
-/** V2 posts `{request: T}`; anything else is treated as an empty request. */
+/** Legacy clients post `{request: T}`; anything else is treated as an empty request. */
 export function requestOf(body: unknown): Record<string, unknown> {
   if (typeof body !== "object" || body === null) return {};
   const request = (body as Record<string, unknown>).request;

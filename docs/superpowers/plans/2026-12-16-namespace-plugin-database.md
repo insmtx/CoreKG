@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- 严格 TypeScript，禁止 `any` 或忽略类型错误；跨模块只从 `packages/modules/<context>/src/index.ts` 导入；不改 `V2/`。
+- 严格 TypeScript，禁止 `any` 或忽略类型错误；跨模块只从 `packages/modules/<context>/src/index.ts` 导入；
 - 依赖方向遵守 ESLint Boundaries：`interfaces → application → domain`；`infrastructure → domain/application ports`；业务模块不 import 其他模块内部文件。
 - 迁移 forward-only、单事务、不改历史脚本；新迁移从 `v3.3_0001__create_namespace_plugins.sql` 起；新表带 `org_id`、`namespace_id`、`public_id`、`created_by/created_at/updated_at`，并建 `(namespace_id, status)` 索引。
 - 对外只暴露 `public_id`；新领域实体不以 `public_id` 作外键；所有查询/写入必须下推 `org_id` 与 `namespace_id` 过滤，禁止先取后滤。
@@ -973,7 +973,7 @@ git commit -m "feat: add namespace database connections UI"
   - Run: `pnpm --filter @corekg/plugin test -- turn-off-each`
   - Expected: 首次若缺少 DB env 则 skip（记录 skip）；有 env 时 PASS；若任一 manifest 未导出则 FAIL 并补齐导出。
 - [ ] **Step 3: 文档回写**
-  - 更新上述 5 个文档的“实施状态/验收 checkbox/迁移编号/接口差异/风险提示”；`V3_0_命名空间与插件架构.md` 将 M2/M3 插件与数据库项标为已完成并列出本计划 Task 1–13 已落地事实；保留“只读 SQL 不是数据库权限边界”提示；不修改历史迁移与 `V2/`。
+  - 更新上述 5 个文档的“实施状态/验收 checkbox/迁移编号/接口差异/风险提示”；`V3_0_命名空间与插件架构.md` 将 M2/M3 插件与数据库项标为已完成并列出本计划 Task 1–13 已落地事实；保留“只读 SQL 不是数据库权限边界”提示；不修改历史迁移。
 - [ ] **Step 4: 全量验证**
   - Run: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
   - Expected: 全部退出码 0；仅缺 `TEST_DATABASE_URL`/`TEST_SOURCE_MYSQL_URL` 的真实 DB 测试显示 skip，不得有失败。另运行 `pnpm --filter @corekg/plugin test -- turn-off-each`（有 env 时验证矩阵）。

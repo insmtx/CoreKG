@@ -3,17 +3,13 @@ import type { DocumentIr } from "@corekg/contracts";
 import {
   CHUNKER_VERSION,
   HEADING_CHUNKER_VERSION,
-  LEGACY_CHUNKER_VERSION,
-  V2_CHUNKER_VERSION,
   WINDOW_CHUNKER_VERSION,
   type ChunkerVersionId,
   type PassageDraft,
 } from "../domain/passage.js";
 import {
   buildHeadingPassages,
-  buildLegacyPassages,
   buildPassages,
-  buildV2Passages,
   buildWindowPassages,
 } from "./chunker.js";
 
@@ -24,8 +20,6 @@ export interface ChunkerStrategy {
 
 /** Built-in deterministic chunkers; add a strategy here and to CHUNKER_VERSION_IDS. */
 export const chunkerStrategies: readonly ChunkerStrategy[] = [
-  { id: LEGACY_CHUNKER_VERSION, build: buildLegacyPassages },
-  { id: V2_CHUNKER_VERSION, build: buildV2Passages },
   { id: CHUNKER_VERSION, build: buildPassages },
   { id: HEADING_CHUNKER_VERSION, build: buildHeadingPassages },
   { id: WINDOW_CHUNKER_VERSION, build: buildWindowPassages },

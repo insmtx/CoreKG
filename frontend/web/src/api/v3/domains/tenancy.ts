@@ -38,8 +38,8 @@ function flatten(nodes: DepartmentNode[]): DepartmentNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children ?? [])])
 }
 
-/** V3 member ids stand in for both V2 employee ids and uins. */
-function v2Employee(member: MemberDto) {
+/** V3 member ids stand in for both legacy employee ids and uins. */
+function legacyEmployee(member: MemberDto) {
   const id = numericId(member.id)
   return {
     uin: id,
@@ -51,12 +51,12 @@ function v2Employee(member: MemberDto) {
     role: member.sysRole,
     sys_role: member.sysRole,
     department_ids: member.departmentIds.map(numericId),
-    // V3 members expose no creation time; keep the V2 field sortable.
+    // V3 members expose no creation time; keep the legacy field sortable.
     created_at: new Date(0).toISOString(),
   }
 }
 
-function v2Department(department: Omit<DepartmentNode, 'children'>) {
+function legacyDepartment(department: Omit<DepartmentNode, 'children'>) {
   return {
     ID: numericId(department.id),
     ParentID: department.parentId === null ? 0 : numericId(department.parentId),
@@ -76,8 +76,8 @@ const getDepartmentTree = async (data: any) => {
     ? await rest<{ items: MemberDto[] }>('GET', '/v3/members?limit=100')
     : { items: [] }
   return {
-    departments: departments.map(v2Department),
-    employees: employees.items.map(v2Employee),
+    departments: departments.map(legacyDepartment),
+    employees: employees.items.map(legacyEmployee),
   }
 }
 
@@ -87,7 +87,7 @@ const createDepartment = async (data: any) => {
     name: String(data?.name ?? ''),
     ...(parentId > 0 ? { parent_id: publicIdOf(parentId) } : {}),
   })
-  return { department: v2Department(department) }
+  return { department: legacyDepartment(department) }
 }
 
 const renameDepartment = async (data: any) => {
@@ -114,7 +114,7 @@ const moveDepartment = async (data: any) => {
   }
   const pre = idOf(data?.pre_id) > 0 ? all.find((item) => item.id === publicIdOf(idOf(data.pre_id))) : undefined
   const post = idOf(data?.post_id) > 0 ? all.find((item) => item.id === publicIdOf(idOf(data.post_id))) : undefined
-  // V3 stores an integer sort; mirror the V2 midpoint between the neighbours.
+  // V3 stores an integer sort; mirror the legacy midpoint between the neighbours.
   const sort =
     pre !== undefined && post !== undefined
       ? Math.floor((pre.sort + post.sort) / 2)
@@ -144,10 +144,10 @@ const createMember = async (data: any) => {
     ...memberBody(data),
     password: String(data?.password ?? ''),
   })
-  return { employee: v2Employee(member) }
+  return { employee: legacyEmployee(member) }
 }
 
-/** V2 creates members without a password and uses the phone tail as the default. */
+/** Legacy behavior creates members without a password and uses the phone tail as the default. */
 const createDepartmentMember = async (data: any) => {
   const employee = data?.employee ?? {}
   const phone = String(employee.phone ?? '')
@@ -162,7 +162,7 @@ const editDepartmentMember = async (data: any) => {
     `/v3/members/${encodeURIComponent(publicIdOf(id))}`,
     memberBody(employee),
   )
-  return { employee: v2Employee(member) }
+  return { employee: legacyEmployee(member) }
 }
 
 const createEmployee = async (data: any) =>
@@ -220,7 +220,7 @@ const listEmployee = async (data: any) => {
   const filter = (data?.filters ?? []).find((item: any) => item.field === 'auto')
   const keyword = String(filter?.value?.[0] ?? '').trim().toLowerCase()
   const matched = body.items
-    .map(v2Employee)
+    .map(legacyEmployee)
     .filter(
       (item) =>
         keyword === '' ||

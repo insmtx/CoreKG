@@ -1,6 +1,6 @@
 # AGENTS.md
 
-CoreKG — 知识库 / RAG 对话服务。**V3 全面转为 TypeScript + Singer Framework；`V2/` 是旧 Go 实现，冻结只读。**
+CoreKG — 知识库 / RAG 对话服务。**统一使用 TypeScript + Singer Framework。**
 
 ## 工程决策原则（Engineering Decision Principles）
 
@@ -73,20 +73,18 @@ CoreKG — 知识库 / RAG 对话服务。**V3 全面转为 TypeScript + Singer 
 ## 仓库现状（先读这一节）
 
 - 新代码只进 `backend/`、`frontend/`、`packages/`、`database/`、`tools/`，一律 TypeScript，按 `docs/V3_SingerFramework规范.md` 执行。
-- `V2/` 是 2026-12-02 归档的旧 Go 实现，只读参考与回滚点，不加功能、不发版、不同步修复；V3 需要哪块行为就照它重写。
 - 根目录已是 pnpm workspace（`package.json`、`pnpm-workspace.yaml`、`turbo.json`），CI 已阻断四项检查；业务模块开始落地：`tenancy` 已含登录/初始化/成员/部门/登录配置与 API Key，其余按 `docs/design/V3_0_模块索引.md` 顺序补齐。
 - 存储地基（2026-12-20，设计 `docs/superpowers/specs/2026-12-20-storage-layer-design.md`）：新增业务包 `storage`（作用域文件/媒体，`storage_files`、`media_derivatives`）与 `catalog`（统一目录/血缘/保留策略，`catalog_assets`、`catalog_lineage_edges`、`retention_policies`，对外 `CatalogServicePort`）；两模块表由迁移 `v3.4_0001__create_storage_foundation.sql` 一次建齐。
 - Agent 记忆（2026-12-20，同一设计 §6.3/§10）：新增业务包 `memory`（`@corekg/memory`：`memory_items`、`memory_versions`、条件 `memory_vectors`（embedding 多版本投影/重建），四作用域写入/召回/遗忘）；`agents` 一等资源归 `chat`；表由迁移 `v3.4_0002__create_agent_memory.sql` 一次建齐；异步任务走 worker 队列 `memory`（`memory_extract`/`memory_reembed`）与 `maintenance`（`memory_compaction`）。
 - 插件存储与运行时（2026-12-20，同一设计 §6.1/§9）：扩展 `plugin`（服务登记、作用域哈希令牌 `ckp_`、运行时路由 `/v3/plugin-runtime/v1/namespaces/:ns`、查询源声明与 `PluginServiceDirectory`/`PluginServiceInvoker` Port）与 `storage`（插件托管文件 `owner_kind='plugin'`、带索引 JSON 集合、配额默认 100MiB/10000 记录可按插件/集合覆盖）；迁移 `v3.4_0003__create_plugin_storage.sql` 建五表（`plugin_services`/`plugin_service_tokens` 归 `plugin`，`plugin_collections`/`plugin_records`/`plugin_storage_quotas` 归 `storage`）；环境变量 `PLUGIN_ALLOWED_HOSTS`（私网回调白名单）与 `PLUGIN_CALLBACK_SECRET`（回调 HMAC 签名）；插件不获得核心 DB 连接或桶凭据，鉴权/配额拒绝写审计。
 - 联邦查询（2026-12-20，同一设计 §6.4/§11）：新增业务包 `query`（`@corekg/query`：`query_sources`、`query_runs`、`query_saved_results`，迁移 `v3.4_0004__create_query_federation.sql`）；七种源 kind（`internal_knowledge`/`internal_memory`/`database_connection`/`object_files`/`olap`/`saas_api`/`plugin`），`single` 单目标、`aggregate` 1..8 目标分别执行（并发 4），不做跨源 JOIN；执行限额默认 15s / 最长 60s / 1000 行 / 5MiB，执行记录只存摘要、哈希与计数，不存 SQL/参数/结果原文；`saas_api` 源只存公网 http(s) endpoint 与 `secret_ref`（须 `SOURCE_*` 环境变量引用，请求带 SSRF 防护），`plugin` 源经 `plugin` 模块 HMAC 回调（密钥 `PLUGIN_CALLBACK_SECRET`）调用已登记服务，均不落明文凭据；结果仅在显式保存时落 `storage_files` 表格快照 + catalog 资产与血缘；事件 `query.run.executed`/`query.result.saved`。
-- 旧的 `vendor/` 与 `yg-go` 本地补丁只属于 V2，不再维护。需要对照旧行为时用 `cd V2 && go build -mod=mod ./apps/<app>/cmd`，仅此用途。
 - 跨文档冲突先看 `docs/decisions/2026-12-04-v3-baseline.md`；那里登记了每类断言的唯一出处。
 
 ## 开工前
 
 1. 读本文件、`docs/decisions/2026-12-04-v3-baseline.md`、`docs/V3_仓库目录划分.md`、`docs/V3_技术栈.md`。
 2. 用 `docs/design/V3_0_模块索引.md` 定位要改的包，再读对应的 `docs/design/V3_*.md`。
-3. 改对话 / 检索 / 事件前读 `docs/V2/V2_核心业务流程.md`，并对照 `V2/` 旧实现（只作行为参考，不改 V2）。
+3. 改对话 / 检索 / 事件前读对应 `docs/design/V3_*.md` 与 `docs/design/V3_1.6_事件.md`。
 4. 改 Schema 先读 `docs/contributing/migration-spec.md`；改部署先读 `docs/design/V3_5.4_部署.md`。
 
 ## 目录
@@ -103,9 +101,8 @@ corekg/
 ├── database/           # migrations/（SQL）+ generated/（Kysely 类型）
 ├── tools/generators/   # 代码生成器
 ├── deployment/         # build/、env/、dev/
-├── docs/               # design/、plans/、decisions/、contributing/、V2/
+├── docs/               # design/、plans/、decisions/、contributing/、roadmap/、product/
 ├── tests/integration/  # 独立黑盒集成测试（自带 compose，不入 pnpm workspace）
-├── V2/                 # 旧 Go 实现，冻结只读，待删除
 ├── package.json / pnpm-workspace.yaml / turbo.json
 └── Makefile            # 只转发 pnpm 与子目录 Makefile
 ```
@@ -152,7 +149,6 @@ pnpm test:integration  # 独立集成测试（真实模型，需 tests/integrati
 - 根 `Makefile` 只做转发，不承载构建逻辑。
 - 单服务与 CLI 的启动命令以各自的 `package.json` 与 README 为准。
 - 迁移：服务启动自动执行（advisory lock + checksum）；没有独立 `migrate` 命令。
-- V2 旧行为对照：`cd V2 && go build -mod=mod ./apps/<app>/cmd`。
 
 ## 完成检查
 
@@ -173,10 +169,10 @@ pnpm test:integration  # 独立集成测试（真实模型，需 tests/integrati
 
 - `.github/workflows/ci.yml` 已阻断 lint / typecheck / test / build；`mirror-to-yygu.yml` 只做镜像同步。
 - 镜像与编排在 `deployment/`；拓扑、发布、回滚以 `docs/design/V3_5.4_部署.md` 为唯一出处。
-- 与 V2 共用 PG 实例但使用独立 database；命名空间用 `ke_v3_`、`v3.`，容器名、端口、卷不得与 V2 冲突。
+- 使用独立 database `corekg_v3`；命名空间与资源前缀用 `ke_v3_`、`v3.`。
 
 ## 领域参考
 
-- RAG / 对话流程：`docs/V2/V2_核心业务流程.md`；MCP：`docs/V2/V2_MCP服务接入.md`；V3 子方案：`docs/design/`。
+- RAG / 对话流程与子方案：`docs/design/`（总索引 `docs/design/V3_0_模块索引.md`）。
 - 前端交互 / 视觉 / 文案唯一出处：`docs/contributing/frontend-interaction-spec.md`；改 `frontend/web/` 前先读。
-- 修改对话 / 搜索内部逻辑前，先读对应文档和 `V2/` 中的旧实现（仅作行为参考，不要直接改 V2）。
+- 修改对话 / 搜索内部逻辑前，先读对应 `docs/design/` 设计与 `docs/decisions/2026-12-04-v3-baseline.md`。

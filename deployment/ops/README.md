@@ -37,7 +37,7 @@ deployment/ops/restore.sh --dir /var/backups/corekg
 2. 记录当前 `VERSION`，再 `VERSION=v3.x.y make up`；迁移只增不改，旧版本不识别新表时仍可读旧表。
 3. 回滚：`VERSION=<旧版本> make up`，随后按需恢复备份。
 
-V2 与 V3 共用 PG 实例但数据库分离；不要把 V3 备份导入 `corekg`，也不要用 V2 镜像做 V3 回滚点。
+V3 使用独立 database `corekg_v3`；不要把 V3 备份导入其他数据库，也不要用历史镜像做 V3 回滚点。
 
 ## 常见故障
 

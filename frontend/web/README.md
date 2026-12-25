@@ -1,11 +1,11 @@
 # web
 
-CoreKG V3 前端：V2 的 React 18 + antd 页面整体搬入，页面与组件保持原样，只把请求层换到 V3 REST。
+CoreKG V3 前端：React 18 + antd 页面与组件，请求层通过适配层调用 V3 REST。
 
-- `src/pages/**`、`src/components/**`：V2 页面与组件，按页面逐步验收；不在这里复制后端业务规则。
-- `src/api/v3/**`：适配层。V2 的 `send(cmd, data)` 命令在这里映射到 V3 REST，并把 V3 的 `public_id` 转成页面使用的数字代理 id。
+- `src/pages/**`、`src/components/**`：兼容旧接口的页面与组件，按页面逐步验收；不在这里复制后端业务规则。
+- `src/api/v3/**`：适配层。兼容的 `send(cmd, data)` 命令在这里映射到 V3 REST，并把 V3 的 `public_id` 转成页面使用的数字代理 id。
 - `src/config/features.ts`：未开放区域的开关；部署时可在 `config.js` 写入 `window.__FEATURES = { graph: true }` 覆盖默认值。
-- `src/router/index.tsx`：V2 路由表；关闭的区域仍注册路由，由 `FeatureGate` 渲染“该功能将在后续版本开放”。
+- `src/router/index.tsx`：路由表；关闭的区域仍注册路由，由 `FeatureGate` 渲染“该功能将在后续版本开放”。
 
 交互、视觉与文案规范见 `docs/contributing/frontend-interaction-spec.md`，新页面与改动一律按它执行。
 

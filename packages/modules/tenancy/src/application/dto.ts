@@ -23,7 +23,7 @@ export interface UinDto {
   name: string;
   subjectType: SubjectType;
   issuer: string;
-  /** Employee role inside the org; V2 pages gate admin menus on it. */
+  /** Employee role inside the org; legacy pages gate admin menus on it. */
   role: SysRole;
   lastLoginAt: Date | null;
 }

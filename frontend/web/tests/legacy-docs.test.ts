@@ -261,7 +261,7 @@ describe('knowledge tag commands', () => {
     vi.unstubAllGlobals()
   })
 
-  it('maps tag groups, tags and the tag tree to V2 shapes', async () => {
+  it('maps tag groups, tags and the tag tree to legacy shapes', async () => {
     stubFetch([
       {
         method: 'GET',

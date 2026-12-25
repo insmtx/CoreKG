@@ -2,7 +2,7 @@ import type { ChatReferenceResponse } from '@corekg/contracts'
 import { rest, streamingRequest } from '../client'
 import { numericId, publicIdOf } from '../legacy-ids'
 import { UnsupportedCommandError } from '../legacy'
-import { refOf, resolveRef, textToV2Stream, toV2Stream } from '../sse'
+import { refOf, resolveRef, textToLegacyStream, toLegacyStream } from '../sse'
 import { spaceOf } from './docs'
 
 interface SessionDto {
@@ -91,7 +91,7 @@ async function resolveScope(body: any): Promise<SessionScope> {
 
   for (const id of ids) {
     if (isFile) {
-      // V2 chats per file; V3 chats per space, so lift the file to its space.
+      // Legacy chat was per file; V3 chats per space, so lift the file to its space.
       const node = await rest<NodeDto>('GET', `/v3/nodes/${encodeURIComponent(publicIdOf(id))}`).catch(
         () => undefined,
       )
@@ -182,7 +182,7 @@ async function questionStream(data: any): Promise<{ body: ReadableStream<Uint8Ar
     },
     controller.signal,
   )
-  return { body: toV2Stream(response) }
+  return { body: toLegacyStream(response) }
 }
 
 function stopChat(data: any): Record<string, never> {
@@ -193,12 +193,12 @@ function stopChat(data: any): Record<string, never> {
 }
 
 /**
- * V2 resumed an unfinished answer by question id; V3 finishes answers before it
+ * Legacy code resumed an unfinished answer by question id; V3 finishes answers before it
  * persists them, so the history already holds the text. Return an empty stream
  * to close the dialog instead of failing when an old session is reopened.
  */
 async function resumeAnswer(): Promise<{ body: ReadableStream<Uint8Array> }> {
-  return { body: textToV2Stream('') }
+  return { body: textToLegacyStream('') }
 }
 
 async function listSessions(data: any): Promise<{ Data: unknown[]; total: number }> {

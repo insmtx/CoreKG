@@ -89,10 +89,10 @@ describe("passage.index plugin", () => {
     expect(passageIndexManifest.supports).toEqual(["text"]);
     expect(passageIndexManifest.configSchema.safeParse({ chunkerVersion: "" }).success).toBe(false);
     expect(
-      passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v1", extra: true }).success,
+      passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v3", extra: true }).success,
     ).toBe(false);
     expect(
-      passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v1", modelProfileId: 3 })
+      passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v3", modelProfileId: 3 })
         .success,
     ).toBe(true);
     expect(
@@ -101,8 +101,11 @@ describe("passage.index plugin", () => {
     expect(
       passageIndexManifest.configSchema.safeParse({ chunkerVersion: "window-v1" }).success,
     ).toBe(true);
+    expect(passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v1" }).success).toBe(
+      false,
+    );
     expect(passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v2" }).success).toBe(
-      true,
+      false,
     );
     expect(passageIndexManifest.configSchema.safeParse({ chunkerVersion: "v3" }).success).toBe(
       true,

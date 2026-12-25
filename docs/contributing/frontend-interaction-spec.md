@@ -1,7 +1,7 @@
 # 前端交互设计规范
 
 - 状态：现行，`frontend/web/` 交互与视觉的唯一出处
-- 适用范围：`frontend/web/src/**` 的新增与改动；V3 页面、V2 迁移页、`v3/` 模块
+- 适用范围：`frontend/web/src/**` 的新增与改动；V3 页面与 `v3/` 模块
 - 依据：Apple Human Interface Guidelines（2026）翻译到 Web 后的原则；技术栈为 React 18 + antd 5 + Tailwind 4
 - 冲突处理：本文与旧页面实现冲突时以本文为准；新代码按本文写，旧页面在改到时同步收敛
 

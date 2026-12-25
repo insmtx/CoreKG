@@ -106,7 +106,7 @@ describe("BootstrapService", () => {
     await seedFromEnv(serverConfig({ adminName: "Admin" }), serviceFor(fakes), logger);
 
     expect(fakes.created.employee?.sysRole).toBe("sys_admin");
-    // V2 parity: a root department named after the org holds the admin.
+    // Legacy parity: a root department named after the org holds the admin.
     const departments = await fakes.organizations.listDepartments(fakes.created.org!.id);
     expect(departments).toHaveLength(1);
     expect(departments[0]).toMatchObject({ name: "Acme", parentId: null, sort: 1000 });

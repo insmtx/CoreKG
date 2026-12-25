@@ -44,7 +44,7 @@ describe("password hashing", () => {
 });
 
 describe("jwt signing", () => {
-  it("emits the V2 claim shape plus standard iat/exp", () => {
+  it("emits the legacy-compatible claim shape plus standard iat/exp", () => {
     const payload = payloadOf(signJwt(claims(), "s1"));
 
     expect(payload).toMatchObject({ c: 11, i: "corekg", a: "user", l: 8 });
@@ -84,7 +84,7 @@ describe("jwt signing", () => {
   });
 });
 
-describe("V2-shaped random tokens", () => {
+describe("Legacy-shaped random tokens", () => {
   it("generates a six digit otp, a 16 char refresh token and a yg- api key", () => {
     expect(generateOtp()).toMatch(/^\d{6}$/);
     expect(generateRefreshToken()).toHaveLength(16);

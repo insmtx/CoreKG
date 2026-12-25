@@ -144,7 +144,7 @@ const getTableMetadata = async (data: any) => {
   if (fileId <= 0) {
     throw new UnsupportedCommandError('forest.GetForestTableMetadata')
   }
-  // Excel rows: the V2 table metadata call is also used for sheet pages.
+  // Excel rows: the legacy table metadata call is also used for sheet pages.
   const sheets = await rest<{ items: SheetDto[] }>(
     'GET',
     `/v3/excel/sheets?document_id=${encodeURIComponent(publicIdOf(fileId))}`,

@@ -24,14 +24,14 @@ make up                                             # 构建镜像并起 PG/MinI
 | Web | 8088 | 80 |
 | corekg / insgraph / worker / pipeline | 不暴露 | 8080（前两者） |
 
-端口与 V2 错开；`init.sql` 只建 `vector` 与 `pg_trgm` 扩展，表结构走迁移脚本。ES / Redis / NATS 默认不启动，缺失时检索、消息、缓存走 PostgreSQL。
+`init.sql` 只建 `vector` 与 `pg_trgm` 扩展，表结构走迁移脚本。ES / Redis / NATS 默认不启动，缺失时检索、消息、缓存走 PostgreSQL。
 
 ## 环境变量
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `corekg_v3` / `corekg` / `123456` | 数据库 |
-| `POSTGRES_PORT` | `5434` | 宿主端口，避开 V2 |
+| `POSTGRES_PORT` | `5434` | 宿主端口 |
 | `POSTGRES_IMAGE` | `pgvector/pgvector:pg16` | 必须带 pgvector + pg_trgm |
 | `MINIO_IMAGE` | `minio/minio:latest` | 私有化时锁 digest |
 | `WEB_PORT` | `8088` | 前端入口 |

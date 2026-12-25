@@ -34,7 +34,7 @@ corekg 侧 `JOB_QUEUES` 必须包含 `parse`；Excel 走 TS worker 的 `parse_ex
 
 ## 4. 记录
 
-在 `docs/plans/2026-12-04-v3-v2-parity.md` 的 M2 验收处记录实际输出：
+在 M2 验收记录中记录实际输出：
 
 ```text
 MINERU_ENDPOINT=<地址> 日期=<YYYY-MM-DD>

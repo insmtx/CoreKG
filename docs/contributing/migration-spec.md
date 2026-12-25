@@ -19,10 +19,10 @@
 
 ## 数据库与记录表
 
-- V3 使用独立 database `corekg_v3`；可与 V2 共用 PG 实例，不共库。
+- 使用独立 database `corekg_v3`。
 - 记录表：`v3_schema_migrations(version varchar(64) primary key, checksum varchar(64) not null, applied_at timestamptz not null default now())`。
-- 不读写 V2 的 `yg_init_exec_recourd`，也不需要与 V2 的 `v1.x_` 编号避让。
-- 客户环境强制同库时，建独立 schema `v3` 与 `v3.schema_migrations`，仍不碰 V2 的表。
+- 不读写历史库的表与迁移记录。
+- 客户环境强制同库时，建独立 schema `v3` 与 `v3.schema_migrations`，仍不碰其他业务的表。
 
 ## 文件命名
 

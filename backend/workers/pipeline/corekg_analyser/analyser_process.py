@@ -1,6 +1,6 @@
-"""MinerU HTTP client and output discovery, copied from V2.
+"""MinerU HTTP client and output discovery.
 
-V2 also shipped S3 helpers, markdown prefixing and task polling next to this
+The old implementation also shipped S3 helpers, markdown prefixing and task polling next to this
 code; the V3 worker only needs the MinerU call and ``find_output_files``, so the
 rest was dropped instead of copied. Nothing here touches object storage.
 """
