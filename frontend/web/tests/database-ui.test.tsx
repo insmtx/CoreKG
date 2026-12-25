@@ -479,7 +479,7 @@ describe('namespace database page UI', () => {
     expect(container.textContent).toContain('SOURCE_ERP')
     expect(container.textContent).toContain('成功')
     expect(container.textContent).toContain(
-      '只读 SQL 不是数据库权限边界，生产连接必须使用只读数据库账号。',
+      '数据库仅做只读权限，暂搁置 SQLite。',
     )
     expect(findButton(container, '新建连接')).toBeDefined()
 
@@ -539,7 +539,7 @@ describe('namespace database page UI', () => {
     expect(findButton(container, '编辑')).toBeUndefined()
   })
 
-  it('shows all five drivers and tests unsaved drafts through the draft API', async () => {
+  it('shows the three read-only drivers and tests unsaved drafts through the draft API', async () => {
     setupNamespace(true)
     const calls = stubFetch(
       connectionRoutes([
@@ -572,9 +572,9 @@ describe('namespace database page UI', () => {
     const options = Array.from(
       document.querySelectorAll('.ant-select-item-option-content'),
     ).map((node) => node.textContent)
-    expect(options).toEqual(
-      expect.arrayContaining(['PostgreSQL', 'MySQL', 'MariaDB', 'SQLite', 'ClickHouse']),
-    )
+    expect(options).toEqual(expect.arrayContaining(['PostgreSQL', 'MySQL', 'ClickHouse']))
+    expect(options).not.toContain('SQLite')
+    expect(options).not.toContain('MariaDB')
 
     const dsnInput = modal!.querySelector<HTMLInputElement>('input[aria-label="DSN 引用"]')
     expect(dsnInput).not.toBeNull()
@@ -662,7 +662,7 @@ describe('namespace database page UI', () => {
     expect(container.textContent).toContain('items')
   })
 
-  it('submits parameters, gates write execution, distinguishes null from empty and exports CSV', async () => {
+  it('submits parameters, distinguishes null from empty, exports CSV and never exposes write execution', async () => {
     setupNamespace(true)
     const calls = stubFetch(
       connectionRoutes([
@@ -707,13 +707,13 @@ describe('namespace database page UI', () => {
     expect(container.textContent).toContain('NULL')
     expect(container.textContent).toContain('""')
     expect(findButton(container, '导出 CSV')).toBeDefined()
-    expect(findButton(container, '执行写入')).toBeDefined()
+    expect(findButton(container, '执行写入')).toBeUndefined()
 
     const csv = resultCsv(['id', 'name'], [['1', null], ['2', 'a,"b"']])
     expect(csv).toBe('id,name\n1,\n2,"a,""b"""')
   })
 
-  it('hides write execution for non-admin members', async () => {
+  it('keeps read-only query available for non-admin members without write controls', async () => {
     setupNamespace(false)
     stubFetch(connectionRoutes())
 
@@ -962,211 +962,3 @@ describe('namespace database page UI', () => {
   })
 })
 
-describe('namespace database approvals and grants UI', () => {
-  it('lists pending requests with params_text and resolves deny/once/read with connection selection and busy lock', async () => {
-    setupNamespace(true)
-    let releaseExec: ((response: Response) => void) | undefined
-    const calls = stubFetch(
-      connectionRoutes([
-        ...REQUEST_LIST_ROUTES,
-        {
-          method: 'POST',
-          match: (url) => url === '/v3/namespaces/ns1/database/requests/req-exec/resolve',
-          respond: () =>
-            new Promise<Response>((resolve) => {
-              releaseExec = resolve
-            }),
-        },
-        {
-          method: 'POST',
-          match: (url) => url === '/v3/namespaces/ns1/database/requests/req-access/resolve',
-          body: { ...REQUEST_ACCESS, status: 'denied' },
-        },
-      ]),
-    )
-
-    const container = await renderPage()
-    await clickTab(container, '审批请求')
-    expect(container.textContent).toContain('erp-agent')
-    expect(container.textContent).toContain('#key1')
-    expect(container.textContent).toContain('同步订单状态')
-    expect(container.textContent).toContain('["done", 1]')
-    expect(container.textContent).not.toContain('999')
-    expect(container.textContent).toContain('report-agent')
-    expect(container.textContent).toContain('未指定')
-    expect(container.textContent).toContain('对账查询')
-
-    const execRow = findRow(container, 'erp-agent')!
-    let accessRow = findRow(container, 'report-agent')!
-    expect(findButton(execRow, '仅此次执行')).toBeDefined()
-    expect(findButton(execRow, '授予只读')).toBeUndefined()
-    expect(findButton(accessRow, '授予只读')?.disabled).toBe(true)
-
-    // 为 access 请求选择连接后，授予只读按钮才可用
-    const selectInput = Array.from(accessRow.querySelectorAll('[aria-label]')).find((node) =>
-      node.getAttribute('aria-label')?.startsWith('选择连接'),
-    )
-    expect(selectInput).toBeDefined()
-    const selectRoot = selectInput!.closest('.ant-select') ?? selectInput!
-    await act(() => {
-      (selectRoot.querySelector('.ant-select-selector') ?? selectRoot).dispatchEvent(
-        new MouseEvent('mousedown', { bubbles: true }),
-      )
-    })
-    await flush()
-    const connectionOption = Array.from(
-      document.querySelectorAll('.ant-select-item-option'),
-    ).find((node) => node.textContent?.trim() === 'erp')
-    expect(connectionOption).toBeDefined()
-    await click(connectionOption!)
-    expect(findButton(accessRow, '授予只读')?.disabled).toBe(false)
-
-    const execOnce = findButton(execRow, '仅此次执行')!
-    await click(execOnce)
-    // 处理中禁用所有请求动作，防止重复点击
-    expect(findButton(execRow, '拒绝')?.disabled).toBe(true)
-    expect(findButton(accessRow, '授予只读')?.disabled).toBe(true)
-    await act(async () => {
-      releaseExec?.(jsonRoute(200, { ...REQUEST_EXECUTE, status: 'completed' }))
-    })
-    await flush()
-    const onceCall = calls.find(
-      (call) =>
-        call.init.method === 'POST' &&
-        call.url.endsWith('/requests/req-exec/resolve'),
-    )
-    expect(JSON.parse(String(onceCall?.init.body))).toEqual({ decision: 'once' })
-    expect(container.textContent).toContain('请求 req-exec 已处理（仅此次执行）')
-
-    accessRow = findRow(container, 'report-agent')!
-    await click(findButton(accessRow, '授予只读')!)
-    const readCall = calls.find(
-      (call) =>
-        call.init.method === 'POST' &&
-        call.url.endsWith('/requests/req-access/resolve') &&
-        String(call.init.body).includes('read'),
-    )
-    expect(JSON.parse(String(readCall?.init.body))).toEqual({
-      decision: 'read',
-      connection_id: 'conn1',
-    })
-
-    accessRow = findRow(container, 'report-agent')!
-    await click(findButton(accessRow, '拒绝')!)
-    const denyCall = calls.find(
-      (call) =>
-        call.init.method === 'POST' &&
-        call.url.endsWith('/requests/req-access/resolve') &&
-        String(call.init.body).includes('deny'),
-    )
-    expect(JSON.parse(String(denyCall?.init.body))).toEqual({ decision: 'deny' })
-  })
-
-  it('shows resolve errors and hides actions for members without write permission', async () => {
-    setupNamespace(true)
-    stubFetch(
-      connectionRoutes([
-        ...REQUEST_LIST_ROUTES,
-        {
-          method: 'POST',
-          match: (url) => url === '/v3/namespaces/ns1/database/requests/req-exec/resolve',
-          status: 409,
-          body: { code: 'database_request_conflict', message: 'database_request_conflict' },
-        },
-      ]),
-    )
-    const container = await renderPage()
-    await clickTab(container, '审批请求')
-    const execRow = findRow(container, 'erp-agent')!
-    await click(findButton(execRow, '拒绝')!)
-    expect(container.textContent).toContain('database_request_conflict')
-
-    setupNamespace(false)
-    useNamespacePluginsStore.setState({ entries: {} })
-    stubFetch(connectionRoutes(REQUEST_LIST_ROUTES))
-    const member = await renderPage()
-    await clickTab(member, '审批请求')
-    expect(member.textContent).toContain('erp-agent')
-    expect(member.textContent).toContain('无处理权限')
-    expect(findButton(member, '拒绝')).toBeUndefined()
-  })
-
-  it('sets default and per-API-key grant overrides and clears inheritance', async () => {
-    setupNamespace(true)
-    const calls = stubFetch(
-      connectionRoutes([
-        {
-          method: 'GET',
-          match: (url) =>
-            url === '/v3/namespaces/ns1/database/connections/conn1/grants',
-          body: {
-            default_level: 'read',
-            overrides: [{ api_key_id: 'key1', api_key_name: 'erp-agent', level: 'ask' }],
-          },
-        },
-        {
-          method: 'GET',
-          match: (url) => url === '/v3/api-keys',
-          body: {
-            items: [
-              { id: 'key1', name: 'erp-agent' },
-              { id: 'key2', name: 'report-agent' },
-            ],
-          },
-        },
-        {
-          method: 'PUT',
-          match: (url) =>
-            url === '/v3/namespaces/ns1/database/connections/conn1/grants/default',
-          body: { default_level: 'write' },
-        },
-        {
-          method: 'PUT',
-          match: (url) =>
-            url ===
-            '/v3/namespaces/ns1/database/connections/conn1/grants/api-keys/key1',
-          body: { level: null },
-        },
-        {
-          method: 'PUT',
-          match: (url) =>
-            url ===
-            '/v3/namespaces/ns1/database/connections/conn1/grants/api-keys/key2',
-          body: { level: 'none' },
-        },
-      ]),
-    )
-
-    const container = await renderPage()
-    await clickTab(container, '授权管理')
-    expect(container.textContent).toContain('API Key 仍需 Namespace 读权限才生效')
-    expect(container.textContent).toContain('erp-agent')
-    expect(container.textContent).toContain('report-agent')
-
-    await chooseAntdOption(container, '默认授权级别', 'write')
-    const defaultCall = calls.find((call) => call.init.method === 'PUT' && call.url.endsWith('/grants/default'))
-    expect(defaultCall?.url).toBe(
-      '/v3/namespaces/ns1/database/connections/conn1/grants/default',
-    )
-    expect(JSON.parse(String(defaultCall?.init.body))).toEqual({ level: 'write' })
-
-    const key1Row = findRow(container, 'erp-agent')!
-    await chooseAntdOptionIn(key1Row, '继承默认')
-    const clearCall = calls.find(
-      (call) =>
-        call.init.method === 'PUT' &&
-        call.url.endsWith('/grants/api-keys/key1'),
-    )
-    expect(JSON.parse(String(clearCall?.init.body))).toEqual({ level: null })
-
-    const key2Row = findRow(container, 'report-agent')!
-    await chooseAntdOptionIn(key2Row, 'none')
-
-    const overrideCall = calls.find(
-      (call) =>
-        call.init.method === 'PUT' &&
-        call.url.endsWith('/grants/api-keys/key2'),
-    )
-    expect(JSON.parse(String(overrideCall?.init.body))).toEqual({ level: 'none' })
-  })
-})

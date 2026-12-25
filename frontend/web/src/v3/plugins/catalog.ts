@@ -39,6 +39,7 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.passageIndex'
   | 'v3.namespace.pluginNames.chunkerV1'
   | 'v3.namespace.pluginNames.chunkerV2'
+  | 'v3.namespace.pluginNames.chunkerV3'
   | 'v3.namespace.pluginNames.chunkerHeadingV1'
   | 'v3.namespace.pluginNames.chunkerWindowV1'
   | 'v3.namespace.pluginNames.passagePublish'
@@ -49,6 +50,7 @@ export type PluginNameKey =
   | 'v3.namespace.pluginNames.retrievalLexicon'
   | 'v3.namespace.pluginNames.retrieverEs'
   | 'v3.namespace.pluginNames.semanticGraph'
+  | 'v3.namespace.pluginNames.chatQa'
   | 'v3.namespace.pluginNames.chatForestAgent'
   | 'v3.namespace.pluginNames.chatAgent'
   | 'v3.namespace.pluginNames.toolWebSearch'
@@ -83,6 +85,7 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.passageIndex'
   | 'v3.namespace.pluginDescriptions.chunkerV1'
   | 'v3.namespace.pluginDescriptions.chunkerV2'
+  | 'v3.namespace.pluginDescriptions.chunkerV3'
   | 'v3.namespace.pluginDescriptions.chunkerHeadingV1'
   | 'v3.namespace.pluginDescriptions.chunkerWindowV1'
   | 'v3.namespace.pluginDescriptions.passagePublish'
@@ -93,6 +96,7 @@ export type PluginDescriptionKey =
   | 'v3.namespace.pluginDescriptions.retrievalLexicon'
   | 'v3.namespace.pluginDescriptions.retrieverEs'
   | 'v3.namespace.pluginDescriptions.semanticGraph'
+  | 'v3.namespace.pluginDescriptions.chatQa'
   | 'v3.namespace.pluginDescriptions.chatForestAgent'
   | 'v3.namespace.pluginDescriptions.chatAgent'
   | 'v3.namespace.pluginDescriptions.toolWebSearch'
@@ -290,6 +294,12 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV2`,
   },
   {
+    key: 'chunker.v3',
+    group: 'processing',
+    nameKey: `${PREFIX}.pluginNames.chunkerV3`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chunkerV3`,
+  },
+  {
     key: 'chunker.heading-v1',
     group: 'processing',
     nameKey: `${PREFIX}.pluginNames.chunkerHeadingV1`,
@@ -368,6 +378,12 @@ export const PLUGIN_CATALOG: readonly PluginCatalogEntry[] = [
     entry: 'graph',
   },
   {
+    key: 'chat.qa',
+    group: 'knowledge',
+    nameKey: `${PREFIX}.pluginNames.chatQa`,
+    descriptionKey: `${PREFIX}.pluginDescriptions.chatQa`,
+  },
+  {
     key: 'chat.forest_agent',
     group: 'knowledge',
     nameKey: `${PREFIX}.pluginNames.chatForestAgent`,
@@ -430,6 +446,7 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'passage.index',
       'chunker.v1',
       'chunker.v2',
+      'chunker.v3',
       'chunker.heading-v1',
       'chunker.window-v1',
       'passage.publish',
@@ -448,6 +465,7 @@ export const PLUGIN_GROUPS: readonly PluginGroupDefinition[] = [
       'retrieval.lexicon',
       'retriever.es',
       'semantic.graph',
+      'chat.qa',
       'chat.forest_agent',
       'chat.agent',
       'tool.web_search',

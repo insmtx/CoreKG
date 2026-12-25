@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Alert, App, Button, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd'
+import { Alert, App, Button, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import type { TableProps } from 'antd'
 import type { DatabaseConnectionResponse } from '@corekg/contracts'
 import { useTranslation } from 'react-i18next'
@@ -18,8 +18,6 @@ import { statusLabel } from '../../status'
 import { useNamespacePlugin, useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
 import { ConnectionFormModal, createRequestFromForm, type ConnectionFormValues } from './database/ConnectionFormModal'
-import { GrantsPanel } from './database/GrantsPanel'
-import { RequestsPanel } from './database/RequestsPanel'
 import { SchemaBrowser } from './database/SchemaBrowser'
 import { SqlWorkspace } from './database/SqlWorkspace'
 
@@ -255,9 +253,14 @@ export function DatabaseConnectionsPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: space.lg }}>
       <div className="v3-page-header">
-        <Typography.Title level={4} style={{ margin: 0, fontSize: fontSize.section }}>
-          数据库连接
-        </Typography.Title>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: space.sm }}>
+            <Typography.Title level={4} style={{ margin: 0, fontSize: fontSize.section }}>
+              数据库连接
+            </Typography.Title>
+            <Tag color="purple">独立知识源 · 只读</Tag>
+          </div>
+        </div>
         {canManage && (
           <div className="v3-page-actions">
             <Button
@@ -292,93 +295,96 @@ export function DatabaseConnectionsPage() {
         />
       )}
       <Alert
-        type="warning"
+        type="info"
         showIcon
-        message="只读 SQL 不是数据库权限边界，生产连接必须使用只读数据库账号。"
+        message="数据库连接逻辑"
+        description={
+          <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.8 }}>
+            <li>数据库仅做只读权限，暂搁置 SQLite。</li>
+            <li>支持 PostgreSQL、MySQL、ClickHouse 三类主流数据库。</li>
+            <li>统一通过连接账号控制访问权限。</li>
+            <li>所有数据库连接仅开放只读权限，不做写入能力。</li>
+          </ul>
+        }
       />
-      <Tabs
-        items={[
-          {
-            key: 'connections',
-            label: '连接管理',
-            children: (
+            {connections.length === 0 ? (
               <>
-                {connections.length === 0 ? (
-                  <PageState
-                    kind="empty"
-                    title={
-                      canManage ? '还没有数据库连接，先新建一个' : '该命名空间还没有数据库连接'
-                    }
-                    action={
-                      canManage ? (
-                        <Button
-                          type="primary"
-                          onClick={() => {
-                            setEditing(null)
-                            setModalOpen(true)
-                          }}
-                        >
-                          新建连接
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                ) : (
-                  <Table<DatabaseConnectionResponse>
-                    rowKey="id"
-                    columns={connectionColumns}
-                    dataSource={connections}
-                    pagination={false}
-                    locale={{ emptyText: '还没有数据库连接' }}
-                  />
-                )}
-
-                {selected !== null && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: space.md,
-                      marginTop: space.lg,
-                    }}
-                  >
-                    <Space>
-                      <Typography.Text strong>当前连接：{selected.name}</Typography.Text>
-                      <Button size="small" onClick={() => setSelectedId(null)}>
-                        关闭浏览
+                <Alert
+                  type="info"
+                  showIcon
+                  message="如何验证数据库能力"
+                  description={
+                    <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.8 }}>
+                      <li>
+                        在部署环境变量中配置 <code>SOURCE_*</code> 引用，例如{' '}
+                        <code>SOURCE_ERP_DB=postgres://user:pass@host/db</code>、{' '}
+                        <code>SOURCE_CLICKHOUSE=clickhouse://user:pass@host:8123/default</code>。
+                      </li>
+                      <li>
+                        点击「新建连接」，选择驱动并填写 DSN 引用（只填变量名，如{' '}
+                        <code>SOURCE_ERP_DB</code>），系统不保存明文连接串。
+                      </li>
+                      <li>
+                        保存后点击「浏览」查看表结构与数据，在 SQL 工作区执行只读查询，例如{' '}
+                        <code>SELECT * FROM 表名 LIMIT 20</code>。
+                      </li>
+                      <li>
+                        执行记录会进入历史，常用 SQL 可收藏；连接管理需要管理员权限且受{' '}
+                        <code>source.database</code> 插件门控。
+                      </li>
+                    </ol>
+                  }
+                  style={{ marginBottom: space.md }}
+                />
+                <PageState
+                  kind="empty"
+                  title={
+                    canManage ? '还没有数据库连接，先新建一个' : '该命名空间还没有数据库连接'
+                  }
+                  action={
+                    canManage ? (
+                      <Button
+                        type="primary"
+                        onClick={() => {
+                          setEditing(null)
+                          setModalOpen(true)
+                        }}
+                      >
+                        新建连接
                       </Button>
-                    </Space>
-                    <SchemaBrowser namespaceId={id} connection={selected} />
-                    <SqlWorkspace
-                      namespaceId={id}
-                      connection={selected}
-                      canWrite={canManage}
-                    />
-                  </div>
-                )}
+                    ) : undefined
+                  }
+                />
               </>
-            ),
-          },
-          {
-            key: 'requests',
-            label: '审批请求',
-            children: (
-              <RequestsPanel
-                namespaceId={id}
-                connections={connections}
-                canManage={canManage}
+            ) : (
+              <Table<DatabaseConnectionResponse>
+                rowKey="id"
+                columns={connectionColumns}
+                dataSource={connections}
+                pagination={false}
+                locale={{ emptyText: '还没有数据库连接' }}
               />
-            ),
-          },
-          {
-            key: 'grants',
-            label: '授权管理',
-            children: (
-              <GrantsPanel namespaceId={id} connections={connections} canManage={canManage} />
-            ),
-          },
-        ]}
-      />
+            )}
+
+            {selected !== null && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: space.md,
+                  marginTop: space.lg,
+                }}
+              >
+                <Space>
+                  <Typography.Text strong>当前连接：{selected.name}</Typography.Text>
+                  <Button size="small" onClick={() => setSelectedId(null)}>
+                    关闭浏览
+                  </Button>
+                </Space>
+                <SchemaBrowser namespaceId={id} connection={selected} />
+                <SqlWorkspace namespaceId={id} connection={selected} />
+              </div>
+            )}
 
       <ConnectionFormModal
         open={modalOpen && canManage}

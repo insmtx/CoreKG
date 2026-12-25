@@ -131,6 +131,52 @@ describe("chat history routes", () => {
     await app.close();
   });
 
+  it("filters sessions by mode for separate QA and direct chat histories", async () => {
+    const { app, service } = appWith();
+    const qa = await service.createSession({
+      orgId: 1,
+      userId: 2,
+      namespaceIds: [10],
+      mode: "forest",
+      title: "qa",
+    });
+    const direct = await service.createSession({
+      orgId: 1,
+      userId: 2,
+      namespaceIds: [10],
+      mode: "direct",
+      title: "direct",
+    });
+    const qaList = await app.inject({
+      method: "GET",
+      url: "/v3/chat/sessions?namespace_id=ns1&mode=forest",
+    });
+    expect(qaList.statusCode).toBe(200);
+    expect(
+      (qaList.json() as { items: Array<{ public_id: string; mode: string }> }).items.map(
+        (item) => item.public_id,
+      ),
+    ).toEqual([qa.publicId]);
+    const directList = await app.inject({
+      method: "GET",
+      url: "/v3/chat/sessions?namespace_id=ns1&mode=direct",
+    });
+    expect(directList.statusCode).toBe(200);
+    expect(
+      (
+        directList.json() as {
+          items: Array<{ public_id: string; mode: string }>;
+        }
+      ).items.map((item) => ({ id: item.public_id, mode: item.mode })),
+    ).toEqual([{ id: direct.publicId, mode: "direct" }]);
+    const invalid = await app.inject({
+      method: "GET",
+      url: "/v3/chat/sessions?mode=invalid",
+    });
+    expect(invalid.statusCode).toBe(400);
+    await app.close();
+  });
+
   it("requires read permission on the namespace filter", async () => {
     const spaces = {
       resolve: async () => [10],

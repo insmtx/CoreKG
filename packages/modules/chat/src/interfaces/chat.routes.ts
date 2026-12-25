@@ -168,6 +168,7 @@ export function registerChatRoutes(app: AppServer, deps: ChatRouteDeps): void {
       userId: principal.userId,
       ...(projectId === undefined ? {} : { projectId }),
       ...(namespaceId === undefined ? {} : { namespaceId }),
+      ...(query.mode === undefined ? {} : { mode: query.mode }),
       ...(beforeId === undefined ? {} : { beforeId }),
       limit,
     });
@@ -673,6 +674,8 @@ function referenceResponse(reference: ChatMessage["references"][number]): ChatRe
       : { document_version_public_id: reference.documentVersionPublicId }),
     page: reference.page,
     block_id: reference.blockId,
+    ...(reference.headingPath === undefined ? {} : { heading_path: reference.headingPath }),
+    ...(reference.quote === undefined ? {} : { quote: reference.quote }),
   };
 }
 

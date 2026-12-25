@@ -57,10 +57,14 @@ describe("answer service", () => {
         type: "document_passage",
         page: 3,
         blockId: "b1",
+        quote: "14 天无理由",
       },
     ]);
     expect(model.chatCalls[0]!.messages[0]!.content).toContain("[1] 14 天无理由");
+    expect(model.chatCalls[0]!.messages[0]!.content).toContain("逐字引用资料原文");
     expect(model.chatCalls[0]!.messages[1]).toEqual({ role: "user", content: input.question });
+    expect(model.chatCalls[0]!.temperature).toBe(0);
+    expect(model.chatCalls[0]!.maxTokens).toBe(1200);
   });
 
   it("keeps degraded markers from retrieval", async () => {
@@ -69,6 +73,61 @@ describe("answer service", () => {
       model: modelOf("ok"),
     });
     expect((await service.forest(input)).degraded).toEqual(["rerank_unavailable"]);
+  });
+
+  it("identifies QA pairs by contentType and keeps location for evidence-less passages", async () => {
+    const service = new AnswerService({
+      context: {
+        async resolve() {
+          return {
+            degraded: [],
+            items: [
+              {
+                passagePublicId: "P1",
+                namespaceId: 10,
+                documentPublicId: "D1",
+                documentVersionPublicId: "V1",
+                content: "普通语段原文",
+                contentType: "text",
+                headingPath: ["第一章"],
+                evidence: [],
+              },
+              {
+                passagePublicId: "Q1",
+                namespaceId: 10,
+                documentPublicId: "Q1",
+                documentVersionPublicId: "",
+                content: "标准问答对答案",
+                contentType: "qa",
+                evidence: [],
+              },
+            ],
+          };
+        },
+      },
+      model: modelOf("ok[1][2]"),
+    });
+    const result = await service.forest(input);
+    expect(result.references).toEqual([
+      {
+        refPublicId: "P1",
+        passagePublicId: "P1",
+        documentPublicId: "D1",
+        documentVersionPublicId: "V1",
+        type: "document_passage",
+        page: null,
+        blockId: "",
+        headingPath: ["第一章"],
+        quote: "普通语段原文",
+      },
+      {
+        refPublicId: "Q1",
+        type: "qa_pair",
+        page: null,
+        blockId: "",
+        quote: "标准问答对答案",
+      },
+    ]);
   });
 
   it("direct answers ask the model without retrieval", async () => {
@@ -84,6 +143,9 @@ describe("answer service", () => {
     const result = await service.direct(input);
     expect(result.references).toEqual([]);
     expect(result.degraded).toEqual([]);
-    expect(model.chatCalls[0]!.messages).toEqual([{ role: "user", content: input.question }]);
+    expect(model.chatCalls[0]!.messages[0]!.role).toBe("system");
+    expect(model.chatCalls[0]!.messages[0]!.content).toContain("通用对话助手");
+    expect(model.chatCalls[0]!.messages[1]).toEqual({ role: "user", content: input.question });
+    expect(model.chatCalls[0]!.maxTokens).toBe(600);
   });
 });

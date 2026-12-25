@@ -123,7 +123,8 @@ describe("RetrievalService", () => {
     }).query({ ...input, query: "钻机技术协议第二部分内容是什么", topK: 3 });
 
     expect(seenDocs.some((doc) => doc.includes("动力猫道"))).toBe(true);
-    expect(result.items.map((item) => item.passageId)).toEqual([2, 1, 3]);
+    // An explicit part reference scopes candidates to matching headings only.
+    expect(result.items.map((item) => item.passageId)).toEqual([2]);
   });
 
   it("prioritizes exact filename matches and sends titles to the reranker", async () => {
@@ -798,5 +799,74 @@ describe("RetrievalService", () => {
 
     expect(qaCalls).toBe(0);
     expect(result.items.map((item) => item.passageId)).toEqual([1]);
+  });
+
+  it("falls back to unscoped candidates when the named part is absent", async () => {
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(1, 1, {
+            documentTitle: "钻机技术协议.docx",
+            headingPath: ["一、概述"],
+            content: "概述内容",
+          }),
+          hit(2, 2, {
+            documentTitle: "钻机技术协议.docx",
+            headingPath: ["二、技术要求"],
+            content: "技术要求内容",
+          }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分讲了什么" });
+    expect(result.items.map((item) => item.passageId)).toEqual([1, 2]);
+  });
+
+  it("matches part headings inlined into v3 passage content", async () => {
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(1, 1, {
+            headingPath: ["第二部分钻机主要部件技术性能及结构"],
+            content: "第二部分 动力猫道基本参数",
+          }),
+          hit(2, 2, {
+            headingPath: [],
+            content: "第一部分 总则 本协议适用范围",
+          }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分 总则" });
+    expect(result.items.map((item) => item.passageId)).toEqual([2]);
+  });
+
+  it("accepts multiple part references and does not over-match short heading remainders", async () => {
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(1, 1, { headingPath: ["第一部分 A"], content: "A 内容" }),
+          hit(2, 2, { headingPath: ["第二部分 B"], content: "B 内容" }),
+          hit(3, 3, { headingPath: ["第三部分 C"], content: "C 内容" }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分和第三部分有什么区别" });
+    expect(result.items.map((item) => item.passageId)).toEqual([1, 3]);
+
+    const shortHeading = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(4, 4, { headingPath: ["第一部分 A"], content: "A 内容" }),
+          hit(5, 5, { headingPath: ["第一部分 B"], content: "B 内容" }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分 A 讲了什么" });
+    expect(shortHeading.items.map((item) => item.passageId).sort()).toEqual([4, 5]);
   });
 });

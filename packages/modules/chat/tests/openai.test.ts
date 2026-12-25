@@ -94,7 +94,9 @@ describe("OpenAI compatible completions", () => {
     });
     expect(response.statusCode).toBe(200);
     expect((response.json() as { references: unknown[] }).references).toEqual([]);
-    expect(model.chatCalls[0]!.messages).toEqual([{ role: "user", content: "hello" }]);
+    expect(model.chatCalls[0]!.messages[0]!.role).toBe("system");
+    expect(model.chatCalls[0]!.messages[0]!.content).toContain("通用对话助手");
+    expect(model.chatCalls[0]!.messages[1]).toEqual({ role: "user", content: "hello" });
     await app.close();
   });
 

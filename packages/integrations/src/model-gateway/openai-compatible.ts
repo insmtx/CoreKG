@@ -209,7 +209,7 @@ export class OpenAiCompatibleDriver implements ModelDriver {
         },
         body: JSON.stringify({
           ...settingsPayload(input.settings),
-          model: input.model,
+            model: input.model,
           messages: input.messages,
           stream: true,
           ...(input.temperature === undefined ? {} : { temperature: input.temperature }),

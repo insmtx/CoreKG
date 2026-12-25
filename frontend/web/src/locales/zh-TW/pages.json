@@ -16,12 +16,12 @@
         "docs": "Documents",
         "search": "Search & Q&A",
         "workflows": "Workflows",
-        "database": "Database connections",
+        "database": "Database Connections",
         "tags": "Tags & categories",
         "lexicon": "Lexicon",
         "graph": "Semantic graph",
         "excel": "Excel tables",
-        "qa": "Q&A pairs",
+        "qa": "Q&A Pairs",
         "capabilities": "Capabilities & plugins",
         "settings": "Settings",
         "tasks": "任務",
@@ -56,7 +56,7 @@
         "parserRouter": "Parser router",
         "passageIndex": "Chunking & indexing",
         "chunkerV1": "Chunk strategy v1 (sectioned)",
-        "chunkerV2": "Chunk strategy v2 (sentence-aligned)",
+        "chunkerV2": "Chunker v2 (per-list-item, legacy)",
         "chunkerHeadingV1": "Chunk strategy heading-v1 (grouped)",
         "chunkerWindowV1": "Chunk strategy window-v1 (overlap)",
         "passagePublish": "Passage publishing",
@@ -84,7 +84,9 @@
         "chatForestAgent": "Forest agent mode",
         "chatAgent": "Agent mode",
         "toolWebSearch": "Web search",
-        "toolWebFetch": "Web fetch"
+        "toolWebFetch": "Web fetch",
+        "chunkerV3": "Chunker v3 (paragraph groups, default)",
+        "chatQa": "Q&A chat"
       },
       "pluginDescriptions": {
         "sourceFile": "Upload local files and parse them into the namespace.",
@@ -100,7 +102,7 @@
         "parserRouter": "Choose a parser by file type and route content to later stages.",
         "passageIndex": "Chunk parsed content and build the retrieval index.",
         "chunkerV1": "Default chunker: one passage per heading section, split at block boundaries.",
-        "chunkerV2": "Default chunker: heading boundaries, isolated tables/formulas, paragraph sentences packed without cutting sentences.",
+        "chunkerV2": "Legacy v2 strategy: heading boundaries and one passage per list item, retained for reproducible rebuilds.",
         "chunkerHeadingV1": "Group nested subsections under their top-level heading and keep nested headings inline.",
         "chunkerWindowV1": "Split content into fixed-size token windows with deterministic overlap.",
         "passagePublish": "Publish reviewed passages as searchable knowledge.",
@@ -128,7 +130,9 @@
         "chatForestAgent": "Allow the multi-round forest agent chat mode in this namespace.",
         "chatAgent": "Allow the agent chat mode with the knowledge search tool in this namespace.",
         "toolWebSearch": "Enable the web search tool in agent chat, using the search provider configured for the namespace.",
-        "toolWebFetch": "Enable the web fetch tool in agent chat for public http(s) pages only, with size and time limits."
+        "toolWebFetch": "Enable the web fetch tool in agent chat for public http(s) pages only, with size and time limits.",
+        "chunkerV3": "Default strategy: groups content into reading passages at chapter level, keeps deeper subheadings inline, does not split every list item, and stores source text without prepended heading paths.",
+        "chatQa": "Answers questions from the namespace knowledge base with source citations and saved history."
       },
       "pluginState": {
         "enabled": "Enabled",
@@ -659,7 +663,7 @@
         },
         "qa": {
           "title": "Q&A pairs",
-          "subtitle": "Manage standard Q&A pairs for retrieval QA to match directly",
+          "subtitle": "Independent knowledge provider alongside document KB: bulk preloaded standard question-answer pairs used directly in retrieval Q&A.",
           "searchPlaceholder": "Search questions or answers",
           "create": "New Q&A pair",
           "import": "Import",
@@ -727,7 +731,8 @@
           "smartImportReasonQuestionTooLong": "Question cannot exceed 4000 characters",
           "smartImportReasonAnswerRequired": "Answer is required",
           "smartImportReasonAnswerTooLong": "Answer cannot exceed 200000 characters",
-          "close": "Close"
+          "close": "Close",
+          "badge": "Independent source · Standard Q&A"
         },
         "graph": {
           "common": {
@@ -1109,7 +1114,15 @@
           "documentReference": "Document {{id}}",
           "cancel": "Cancel",
           "save": "Save",
-          "unknownError": "Unknown error"
+          "unknownError": "Unknown error",
+          "qaBadge": "Knowledge-grounded · Citations",
+          "pendingAnswer": "Searching the knowledge base and generating an answer… ({{seconds}}s elapsed)",
+          "referencesSummary": "{{count}} citations from {{docs}} documents",
+          "expandReferences": "Show all {{count}} citations",
+          "collapseReferences": "Collapse citations",
+          "referenceDocCount": "{{count}} citations",
+          "qaReference": "Standard Q&A pair",
+          "stop": "Stop"
         },
         "tasks": {
           "title": "任務",

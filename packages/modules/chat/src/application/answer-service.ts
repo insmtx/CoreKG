@@ -19,6 +19,8 @@ export interface PreparedAnswer {
   messages: PromptMessage[];
   references: ChatReference[];
   degraded: string[];
+  temperature?: number;
+  maxTokens?: number;
 }
 
 export interface AnswerResult {
@@ -30,6 +32,15 @@ export interface AnswerResult {
 }
 
 const MAX_CONTEXT_TOKENS = 8_000;
+/** Top reranked passages for grounded QA; keeps prefill latency and citation count bounded. */
+const FOREST_CONTEXT_TOP_K = 12;
+const FOREST_MAX_TOKENS = 1_200;
+const DIRECT_MAX_TOKENS = 600;
+export const DIRECT_SYSTEM_PROMPT = [
+  "你是通用对话助手。回答要简洁：先给结论，再用不超过 5 条要点说明；",
+  "总字数控制在 300 字以内，除非用户明确要求详细展开。",
+  "不要输出与问题无关的内容，也不要复述问题。",
+].join("\n");
 
 /** Grounded answer; citations come from the context package, never from the model. */
 export class AnswerService {
@@ -41,24 +52,30 @@ export class AnswerService {
       namespaceIds: input.namespaceIds,
       subject: input.subject,
       task: { type: "qa", subjects: [{ type: "question", name: input.question }] },
+      topK: FOREST_CONTEXT_TOP_K,
       maxTokens: MAX_CONTEXT_TOKENS,
     });
 
     const references: ChatReference[] = [];
     const lines = context.items.map((item, index) => {
       const evidence = item.evidence[0];
-      if (evidence !== undefined) {
-        references.push({
-          refPublicId: item.passagePublicId,
-          passagePublicId: item.passagePublicId,
-          documentPublicId: item.documentPublicId,
-          documentVersionPublicId: item.documentVersionPublicId,
-          type: evidence.type,
-          page: evidence.page,
-          blockId: evidence.blockId,
-        });
-      }
-      return `[${index + 1}] ${item.content}`;
+      const qa = item.contentType === "qa";
+      references.push({
+        refPublicId: item.passagePublicId,
+        ...(qa ? {} : { passagePublicId: item.passagePublicId }),
+        ...(qa ? {} : { documentPublicId: item.documentPublicId }),
+        ...(qa ? {} : { documentVersionPublicId: item.documentVersionPublicId }),
+        type: qa ? "qa_pair" : (evidence?.type ?? "document_passage"),
+        page: evidence?.page ?? null,
+        blockId: evidence?.blockId ?? "",
+        ...(item.headingPath === undefined ? {} : { headingPath: item.headingPath }),
+        quote: item.content,
+      });
+      const heading =
+        item.headingPath === undefined || item.headingPath.length === 0
+          ? ""
+          : ` 标题：${item.headingPath.join(" / ")}`;
+      return `[${index + 1}]${heading} ${item.content}`;
     });
 
     return {
@@ -68,14 +85,21 @@ export class AnswerService {
       ],
       references,
       degraded: context.degraded,
+      temperature: 0,
+      maxTokens: FOREST_MAX_TOKENS,
     };
   }
 
   async prepareDirect(input: AnswerInput): Promise<PreparedAnswer> {
     return {
-      messages: [{ role: "user", content: input.question }],
+      messages: [
+        { role: "system", content: DIRECT_SYSTEM_PROMPT },
+        { role: "user", content: input.question },
+      ],
       references: [],
       degraded: [],
+      temperature: 0.2,
+      maxTokens: DIRECT_MAX_TOKENS,
     };
   }
 
@@ -92,6 +116,8 @@ export class AnswerService {
       orgId: input.orgId,
       scene: "qa",
       messages: prepared.messages,
+      ...(prepared.temperature === undefined ? {} : { temperature: prepared.temperature }),
+      ...(prepared.maxTokens === undefined ? {} : { maxTokens: prepared.maxTokens }),
     });
     return {
       ...result,
@@ -142,16 +168,23 @@ export class AgentAnswer {
           continue;
         }
         const evidence = item.evidence[0];
+        const qa = item.contentType === "qa";
         references.set(item.passagePublicId, {
           refPublicId: item.passagePublicId,
-          passagePublicId: item.passagePublicId,
-          documentPublicId: item.documentPublicId,
-          documentVersionPublicId: item.documentVersionPublicId,
-          type: evidence?.type ?? "document_passage",
+          ...(qa ? {} : { passagePublicId: item.passagePublicId }),
+          ...(qa ? {} : { documentPublicId: item.documentPublicId }),
+          ...(qa ? {} : { documentVersionPublicId: item.documentVersionPublicId }),
+          type: qa ? "qa_pair" : (evidence?.type ?? "document_passage"),
           page: evidence?.page ?? null,
           blockId: evidence?.blockId ?? "",
+          ...(item.headingPath === undefined ? {} : { headingPath: item.headingPath }),
+          quote: item.content,
         });
-        blocks.push(`[${references.size}] ${item.content}`);
+        const heading =
+          item.headingPath === undefined || item.headingPath.length === 0
+            ? ""
+            : ` 标题：${item.headingPath.join(" / ")}`;
+        blocks.push(`[${references.size}]${heading} ${item.content}`);
       }
       for (const marker of context.degraded) {
         degraded.add(marker);

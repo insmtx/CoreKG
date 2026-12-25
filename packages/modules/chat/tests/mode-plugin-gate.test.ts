@@ -3,6 +3,7 @@ import { AppError, type NamespacePluginGate } from "@corekg/framework";
 import {
   chatAgentManifest,
   chatForestAgentManifest,
+  chatQaManifest,
   chatManifests,
 } from "../src/plugins/chat-plugins.js";
 import { FakeChatModel } from "./support/fake-model.js";
@@ -33,14 +34,19 @@ function mutableGate(disabled: string[] = []) {
 }
 
 describe("chat capability manifests", () => {
-  it("declares the non-baseline chat modes as default-enabled capabilities", () => {
+  it("declares all chat modes as default-enabled capabilities", () => {
     expect(chatManifests.map((manifest) => manifest.key)).toEqual([
+      "chat.qa",
       "chat.forest_agent",
       "chat.agent",
       "tool.web_search",
       "tool.web_fetch",
     ]);
-    for (const manifest of [chatForestAgentManifest, chatAgentManifest]) {
+    for (const manifest of [
+      chatQaManifest,
+          chatForestAgentManifest,
+      chatAgentManifest,
+    ]) {
       expect(manifest.version).toBe("1.0.0");
       expect(manifest.kinds).toEqual(["capability"]);
       expect(manifest.resourceTypes).toEqual(["chat_mode"]);
@@ -173,7 +179,39 @@ describe("chat mode plugin gating", () => {
     expect(result.content).toBe("answer[1]");
   });
 
-  it("gates excel mode on document.excel while keeping baseline modes ungated", async () => {
+  it("gates forest mode on chat.qa", async () => {
+    const control = mutableGate(["10:chat.qa"]);
+    const { service } = serviceWith(new FakeChatModel(), undefined, control.gate);
+    await expect(
+      service.createSession({
+        orgId: 1,
+        userId: 2,
+        namespaceIds: [10],
+        mode: "forest",
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "plugin_disabled",
+      message: "plugin_disabled:chat.qa",
+    });
+
+    control.enable(10, "chat.qa");
+    const forest = await service.createSession({
+      orgId: 1,
+      userId: 2,
+      namespaceIds: [10],
+      mode: "forest",
+    });
+    const { answer } = await service.ask({
+      orgId: 1,
+      userId: 2,
+      sessionId: forest.id,
+      question: "hi",
+    });
+    expect(answer.content).toBe("answer[1]");
+  });
+
+  it("gates excel mode on document.excel independently of chat.qa", async () => {
     const control = mutableGate(["10:document.excel"]);
     const { service } = serviceWith(new FakeChatModel(), undefined, control.gate);
     await expect(

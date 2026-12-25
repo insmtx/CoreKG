@@ -851,3 +851,17 @@
     flex-wrap: wrap;
   }
 }
+
+.v3-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.v3-markdown table {
+  word-break: normal;
+}
+
+@keyframes v3-blink {
+  to {
+    visibility: hidden;
+  }
+}

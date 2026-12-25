@@ -645,7 +645,7 @@
         "parserRouter": "解析路由",
         "passageIndex": "切块与索引",
         "chunkerV1": "切块策略 v1（按标题分节）",
-        "chunkerV2": "切块策略 v2（句子对齐，默认）",
+        "chunkerV2": "切块策略 v2（按列表项拆分，历史兼容）",
         "chunkerHeadingV1": "切块策略 heading-v1（标题分组）",
         "chunkerWindowV1": "切块策略 window-v1（滑窗重叠）",
         "passagePublish": "发布语段",
@@ -673,7 +673,9 @@
         "chatForestAgent": "森林 Agent 模式",
         "chatAgent": "Agent 模式",
         "toolWebSearch": "网页搜索",
-        "toolWebFetch": "抓取网页"
+        "toolWebFetch": "抓取网页",
+        "chunkerV3": "切块策略 v3（段落聚合，默认）",
+        "chatQa": "问答对话"
       },
       "pluginDescriptions": {
         "sourceFile": "上传本地文件并解析入库。",
@@ -689,7 +691,7 @@
         "parserRouter": "按文件类型选择解析器并路由到后续处理阶段。",
         "passageIndex": "把解析后的内容切块并建立检索索引。",
         "chunkerV1": "默认切块策略：每个标题小节生成一个语段并按块边界切分。",
-        "chunkerV2": "默认切块策略：标题硬边界，表格/图/公式独立成块，正文按句子边界对齐切分。",
+        "chunkerV2": "历史 v2 策略：标题硬边界、按列表项拆成独立语段，保留用于旧文档重新构建。",
         "chunkerHeadingV1": "按顶级标题合并子小节，把嵌套标题保留在正文中。",
         "chunkerWindowV1": "按固定 token 窗口滑动切分，相邻块保留固定重叠。",
         "passagePublish": "把审核后的语段发布为可检索知识。",
@@ -717,7 +719,9 @@
         "chatForestAgent": "允许在会话中使用多轮检索的森林 Agent 模式。",
         "chatAgent": "允许在会话中使用可调用知识检索工具的 Agent 模式。",
         "toolWebSearch": "在 Agent 对话中启用网页搜索工具，使用命名空间配置的搜索服务。",
-        "toolWebFetch": "在 Agent 对话中启用网页抓取工具，仅允许公开 http(s) 地址并限制大小与时间。"
+        "toolWebFetch": "在 Agent 对话中启用网页抓取工具，仅允许公开 http(s) 地址并限制大小与时间。",
+        "chunkerV3": "默认切块策略：按二级标题聚合成阅读段落，深层小标题保留在正文，列表项不再单独切碎，正文保留原文不拼接标题路径。",
+        "chatQa": "基于知识库检索回答问题，支持引用原文定位并保留历史会话。"
       },
       "pluginState": {
         "enabled": "已启用",
@@ -1248,7 +1252,7 @@
         },
         "qa": {
           "title": "问答对",
-          "subtitle": "管理标准问答对，供检索问答直接命中",
+          "subtitle": "独立知识提供方，与文档知识库平级：提前批量录入的标准化问题与答案集合，可直接用于检索问答。",
           "searchPlaceholder": "搜索问题或答案",
           "create": "新建问答对",
           "import": "导入",
@@ -1316,7 +1320,8 @@
           "smartImportReasonQuestionTooLong": "问题长度不能超过 4000 个字符",
           "smartImportReasonAnswerRequired": "答案不能为空",
           "smartImportReasonAnswerTooLong": "答案长度不能超过 200000 个字符",
-          "close": "关闭"
+          "close": "关闭",
+          "badge": "独立知识源 · 标准问答对"
         },
         "graph": {
           "common": {
@@ -1698,7 +1703,15 @@
           "documentReference": "文档 {{id}}",
           "cancel": "取消",
           "save": "保存",
-          "unknownError": "未知错误"
+          "unknownError": "未知错误",
+          "qaBadge": "基于知识库 · 带引用",
+          "pendingAnswer": "正在检索知识库并生成回答…（已等待 {{seconds}} 秒）",
+          "referencesSummary": "共 {{count}} 条引用，来自 {{docs}} 篇文档",
+          "expandReferences": "展开全部 {{count}} 条引用",
+          "collapseReferences": "收起引用",
+          "referenceDocCount": "{{count}} 条",
+          "qaReference": "标准问答对",
+          "stop": "停止"
         },
         "tasks": {
           "title": "任务",

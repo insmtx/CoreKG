@@ -14,6 +14,7 @@ export const chatSessionListQuerySchema = z.object({
   limit: z.string().optional(),
   project_id: z.string().optional(),
   namespace_id: z.string().optional(),
+  mode: chatModeSchema.optional(),
 });
 
 export const chatSessionCreateSchema = z.object({
@@ -42,6 +43,8 @@ export interface ChatReferenceResponse {
   document_version_public_id?: string;
   page: number | null;
   block_id: string;
+  heading_path?: string[];
+  quote?: string;
 }
 
 export interface ChatMessageResponse {

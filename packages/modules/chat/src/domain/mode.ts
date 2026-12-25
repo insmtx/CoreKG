@@ -14,8 +14,9 @@ export function isModeAvailable(mode: ChatMode): boolean {
   return available.has(mode);
 }
 
-/** Non-baseline modes require the matching namespace capability plugin. */
+/** Every user-facing chat mode is gated by its matching namespace capability plugin. */
 const modePluginKeys: Partial<Record<ChatMode, string>> = {
+  forest: "chat.qa",
   forest_agent: "chat.forest_agent",
   graph: "semantic.graph",
   excel: "document.excel",

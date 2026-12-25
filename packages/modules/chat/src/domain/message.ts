@@ -22,6 +22,8 @@ export interface ChatReference {
   documentVersionPublicId?: string;
   page: number | null;
   blockId: string;
+  headingPath?: string[];
+  quote?: string;
 }
 
 export interface ChatMessage {

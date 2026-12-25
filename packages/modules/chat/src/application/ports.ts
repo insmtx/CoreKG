@@ -75,6 +75,7 @@ export interface ChatSessionRepository {
     /** Undefined lists every project; null lists ungrouped sessions only. */
     projectId?: Id | null;
     namespaceId?: Id;
+    mode?: ChatMode;
     beforeId?: Id;
     limit: number;
   }): Promise<ChatSession[]>;
@@ -268,6 +269,8 @@ export interface ContextPort {
       documentPublicId: string;
       documentVersionPublicId: string;
       content: string;
+      contentType?: string;
+      headingPath?: string[];
       evidence: Array<{
         publicId: string;
         type: string;
