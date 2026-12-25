@@ -74,6 +74,10 @@ export class PassageService {
     if (version === undefined) {
       throw NOT_FOUND();
     }
+    // A re-delivered staged build must not downgrade this run's published rows.
+    if (staged && version.publishedRunId === input.runId) {
+      throw new AppError("run_already_published", 409, "run_already_published");
+    }
     if (
       version.parseStatus !== "parsed" ||
       (version.versionStatus !== "active" && input.allowInactive !== true)

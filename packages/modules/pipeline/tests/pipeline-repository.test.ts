@@ -275,4 +275,119 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
       `superseded_by:${reparse.publicId}`,
     );
   });
+
+  it("tracks attempt lifecycle, leases, retry reset and run resume", async () => {
+    const profile = await withTransaction(db, (trx) =>
+      repo.insertProfile(trx, {
+        publicId: pid(),
+        orgId,
+        namespaceId,
+        name: "attempts",
+        version: 1,
+        purpose: "document_ingestion",
+        contentKind: "text",
+        stages: [{ kind: "parser", plugin: "parser-router@1.0.0", config: {} }],
+        isDefault: false,
+        createdBy: 0,
+      }),
+    );
+    const document = await sql<{ id: string }>`
+      insert into documents (public_id, org_id, namespace_id, title, mime_type)
+      values (${pid()}, ${orgId}, ${namespaceId}, 'b.txt', 'text/plain') returning id
+    `.execute(db);
+    const version = await sql<{ id: string }>`
+      insert into document_versions (
+        public_id, org_id, namespace_id, document_id, version_no, content_hash,
+        mime_type, storage_uri
+      ) values (
+        ${pid()}, ${orgId}, ${namespaceId}, ${Number(document.rows[0]!.id)}, 1,
+        ${pid()}, 'text/plain', 'file:///tmp/b.txt'
+      ) returning id
+    `.execute(db);
+    const run = await withTransaction(db, (trx) =>
+      repo.createRun(trx, {
+        publicId: pid(),
+        orgId,
+        namespaceId,
+        documentId: Number(document.rows[0]!.id),
+        documentVersionId: Number(version.rows[0]!.id),
+        profileId: profile.id,
+        profileVersion: profile.version,
+        origin: "initial",
+        idempotencyKey: "attempts",
+        fenceToken: 1,
+        planSnapshot: {},
+      }),
+    );
+    const steps = await withTransaction(db, (trx) =>
+      repo.createSteps(trx, run.id, [{ kind: "parser", plugin: "parser-router@1.0.0", config: {} }]),
+    );
+    const stepId = steps[0]!.id;
+
+    await withTransaction(db, (trx) => repo.markStepRunning(trx, stepId));
+    const attemptNo = await withTransaction(db, (trx) => repo.incrementAttemptCount(trx, stepId));
+    expect(attemptNo).toBe(1);
+    await withTransaction(db, (trx) => repo.createAttempt(trx, { stepId, attemptNo }));
+    let history = await repo.findAttempts(stepId);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ stepId, attemptNo: 1, status: "running", error: "" });
+    expect(history[0]!.startedAt).toBeInstanceOf(Date);
+    expect(history[0]!.finishedAt).toBeNull();
+    expect(history[0]!.leaseExpiresAt).toBeInstanceOf(Date);
+    expect(history[0]!.leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now());
+    const runningStep = (await repo.findSteps(run.id))[0]!;
+    expect(runningStep.attemptCount).toBe(1);
+    expect(runningStep.leaseExpiresAt).toBeInstanceOf(Date);
+
+    // Re-delivered attempt creation must not duplicate or renumber the row.
+    await withTransaction(db, (trx) => repo.createAttempt(trx, { stepId, attemptNo }));
+    expect(await repo.findAttempts(stepId)).toHaveLength(1);
+
+    await withTransaction(db, (trx) =>
+      repo.completeAttempt(trx, { stepId, attemptNo, status: "failed", error: "boom" }),
+    );
+    history = await repo.findAttempts(stepId);
+    expect(history[0]).toMatchObject({ status: "failed", error: "boom" });
+    expect(history[0]!.finishedAt).toBeInstanceOf(Date);
+    expect((await repo.findSteps(run.id))[0]!.leaseExpiresAt).toBeNull();
+
+    await withTransaction(db, (trx) => repo.markStepFailed(trx, stepId, "boom"));
+    expect(await withTransaction(db, (trx) => repo.resetStepForRetry(trx, stepId))).toBe(true);
+    expect(await withTransaction(db, (trx) => repo.resetStepForRetry(trx, stepId))).toBe(false);
+    const retryNo = await withTransaction(db, (trx) => repo.incrementAttemptCount(trx, stepId));
+    expect(retryNo).toBe(2);
+    await withTransaction(db, async (trx) => {
+      await repo.markStepRunning(trx, stepId);
+      await repo.createAttempt(trx, { stepId, attemptNo: retryNo });
+    });
+    history = await repo.findAttempts(stepId);
+    expect(history.map((attempt) => [attempt.attemptNo, attempt.status])).toEqual([
+      [1, "failed"],
+      [2, "running"],
+    ]);
+
+    expect(await repo.findExpiredAttempts(new Date(), 10)).toEqual([]);
+    await sql`
+      update pipeline_step_attempts set lease_expires_at = now() - interval '1 minute'
+      where step_id = ${stepId} and attempt_no = 2
+    `.execute(db);
+    expect(await repo.findExpiredAttempts(new Date(), 10)).toEqual([
+      { stepId, runId: run.id, attemptNo: 2 },
+    ]);
+    expect(await withTransaction(db, (trx) => repo.expireAttempt(trx, stepId, 2))).toBe(true);
+    expect(await withTransaction(db, (trx) => repo.expireAttempt(trx, stepId, 2))).toBe(false);
+    expect((await repo.findAttempts(stepId))[1]).toMatchObject({
+      status: "timed_out",
+      error: "lease_expired",
+    });
+
+    await withTransaction(db, (trx) => repo.finishRun(trx, run.id, "failed", "lease_expired"));
+    const locked = await withTransaction(db, (trx) => repo.findRunByIdForUpdate(trx, run.id));
+    expect(locked?.status).toBe("failed");
+    expect(await withTransaction(db, (trx) => repo.resumeRunForRetry(trx, run.id, 1))).toBe(true);
+    expect(await withTransaction(db, (trx) => repo.resumeRunForRetry(trx, run.id, 1))).toBe(false);
+    const resumed = await repo.findRunById(run.id);
+    expect(resumed).toMatchObject({ status: "running", error: "", currentStep: 1 });
+    expect(resumed!.finishedAt).toBeNull();
+  });
 });

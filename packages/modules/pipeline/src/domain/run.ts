@@ -25,6 +25,20 @@ export interface PipelineStep {
   leaseExpiresAt?: Date | null;
 }
 
+export type StepAttemptStatus = "running" | "succeeded" | "failed" | "timed_out";
+
+/** One execution lease of a step; history is kept across retries (design §6.4). */
+export interface StepAttempt {
+  id?: number;
+  stepId: number;
+  attemptNo: number;
+  status: StepAttemptStatus;
+  error: string;
+  startedAt: Date;
+  finishedAt: Date | null;
+  leaseExpiresAt: Date | null;
+}
+
 export interface PipelineRun {
   id: number;
   publicId: string;

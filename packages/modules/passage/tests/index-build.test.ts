@@ -606,6 +606,60 @@ describe("PassageService index/publish split", () => {
     expect(statuses).toEqual([]);
   });
 
+  it("refuses a staged rebuild for an already-published run", async () => {
+    const version: PassageVersionContext = {
+      versionId: 13,
+      documentId: 10,
+      orgId: 1,
+      namespaceId: 2,
+      versionNo: 1,
+      documentPublicId: "doc",
+      versionPublicId: "ver",
+      irUri: "file:///ir.json",
+      contentKind: "text",
+      parseStatus: "parsed",
+      versionStatus: "active",
+      indexStatus: "indexed",
+      publishedRunId: 7,
+    };
+    const saveInputs: Array<{ runId?: number | null | undefined; status?: string | undefined }> =
+      [];
+    const service = new PassageService({
+      db: fakeDb,
+      storage: {
+        get: async () => Buffer.from(JSON.stringify(irOf(version.versionId))),
+        keyOf: (uri: string) => uri.replace(/^file:\/\//, ""),
+      } as never,
+      repository: {
+        findVersionContext: async () => version,
+        saveVersion: async (_trx: Trx, input: { runId?: number | null; status?: string }) => {
+          saveInputs.push({ runId: input.runId, status: input.status });
+          return { passageIds: [10], chunks: [] };
+        },
+      } as unknown as PassageRepository,
+      outbox: { append: async () => {} },
+      documents: {
+        setIndexStatus: async () => {},
+        markPublishedInTransaction: async () => {},
+        switchCurrentVersion: async () => ({ previousVersionId: null }),
+      },
+      gateway: { primaryProfile: async () => undefined } as unknown as ModelGatewayService,
+      evidence: {
+        writePassages: async () => {},
+        invalidateVersionPassages: async () => 0,
+      } as EvidenceWriter,
+    });
+
+    await expect(
+      service.buildVersion({ versionId: version.versionId, publish: false, runId: 7 }),
+    ).rejects.toMatchObject({ code: "run_already_published", status: 409 });
+    expect(saveInputs).toEqual([]);
+
+    // A different run may still stage its own rows for the same version.
+    await service.buildVersion({ versionId: version.versionId, publish: false, runId: 8 });
+    expect(saveInputs).toEqual([{ runId: 8, status: "staged" }]);
+  });
+
   it("rejects pipeline publish when the run fence is stale", async () => {
     const version: PassageVersionContext = {
       versionId: 12,

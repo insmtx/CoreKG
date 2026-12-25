@@ -235,13 +235,14 @@ const pipelineCatalog = createPluginCatalog([
   ...chatManifests,
 ]);
 const pipelineRuntime: { runtime?: PipelineRuntime } = {};
-const pipelineStarter = (db: Db) => {
+const pipelineRuntimeFor = (db: Db): PipelineRuntime => {
   pipelineRuntime.runtime ??= createPipelineRuntime({
     db,
     catalog: pipelineCatalog,
   });
-  return pipelineRuntime.runtime.starter;
+  return pipelineRuntime.runtime;
 };
+const pipelineStarter = (db: Db) => pipelineRuntimeFor(db).starter;
 
 function namespaceAccessFor(db: Db): NamespaceAccess {
   const permission = createPermissionService(db);
@@ -406,6 +407,7 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    orchestrator: (db) => pipelineRuntimeFor(db).orchestrator,
   }),
   createPluginModule({
     catalog: pipelineCatalog,

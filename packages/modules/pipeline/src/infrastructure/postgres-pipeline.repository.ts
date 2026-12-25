@@ -10,7 +10,17 @@ import type {
   Trx,
 } from "../application/ports.js";
 import type { ContentKind, ProcessingProfile, ProfilePurpose, StageSpec } from "../domain/profile.js";
-import type { PipelineRun, PipelineStep, RunStatus, StepStatus } from "../domain/run.js";
+import type {
+  PipelineRun,
+  PipelineStep,
+  RunStatus,
+  StepAttempt,
+  StepAttemptStatus,
+  StepStatus,
+} from "../domain/run.js";
+
+/** Execution lease granted to a worker when an attempt starts (design §6.4). */
+const ATTEMPT_LEASE_INTERVAL = "5 minutes";
 
 interface ProfileRow {
   id: string;
@@ -76,6 +86,28 @@ interface ArtifactRow {
   cardinality: StepArtifact["cardinality"];
   value: unknown;
 }
+
+interface AttemptRow {
+  id: string;
+  step_id: string;
+  attempt_no: number;
+  status: StepAttemptStatus;
+  error: string;
+  started_at: Date;
+  finished_at: Date | null;
+  lease_expires_at: Date | null;
+}
+
+const attemptOf = (row: AttemptRow): StepAttempt => ({
+  id: Number(row.id),
+  stepId: Number(row.step_id),
+  attemptNo: row.attempt_no,
+  status: row.status,
+  error: row.error,
+  startedAt: row.started_at,
+  finishedAt: row.finished_at,
+  leaseExpiresAt: row.lease_expires_at,
+});
 
 const profileOf = (row: ProfileRow): ProcessingProfile => ({
   id: Number(row.id),
@@ -539,6 +571,121 @@ export class PostgresPipelineRepository implements PipelineRepository {
       update pipeline_runs set
         status = ${status}, error = ${error}, finished_at = now()
       where id = ${runId} and status = 'running'
+    `.execute(trx);
+    return Number(result.numAffectedRows ?? 0) > 0;
+  }
+
+  async createAttempt(trx: Trx, input: { stepId: number; attemptNo: number }): Promise<void> {
+    // Conflict-safe: a re-delivered requested event refreshes the running lease
+    // instead of duplicating or renumbering the attempt.
+    await sql`
+      insert into pipeline_step_attempts (step_id, attempt_no, status, started_at, lease_expires_at)
+      values (${input.stepId}, ${input.attemptNo}, 'running', now(), now() + ${ATTEMPT_LEASE_INTERVAL}::interval)
+      on conflict (step_id, attempt_no) do update
+        set lease_expires_at = excluded.lease_expires_at
+        where pipeline_step_attempts.status = 'running'
+    `.execute(trx);
+    await sql`
+      update pipeline_steps
+      set lease_expires_at = now() + ${ATTEMPT_LEASE_INTERVAL}::interval
+      where id = ${input.stepId}
+    `.execute(trx);
+  }
+
+  async completeAttempt(
+    trx: Trx,
+    input: { stepId: number; attemptNo: number; status: "succeeded" | "failed"; error?: string },
+  ): Promise<void> {
+    const result = await sql`
+      update pipeline_step_attempts set
+        status = ${input.status}, error = ${input.error ?? ""}, finished_at = now()
+      where step_id = ${input.stepId} and attempt_no = ${input.attemptNo} and status = 'running'
+    `.execute(trx);
+    if (Number(result.numAffectedRows ?? 0) > 0) {
+      await sql`
+        update pipeline_steps set lease_expires_at = null where id = ${input.stepId}
+      `.execute(trx);
+    }
+  }
+
+  async findAttempts(stepId: number): Promise<StepAttempt[]> {
+    const result = await sql<AttemptRow>`
+      select * from pipeline_step_attempts
+      where step_id = ${stepId}
+      order by attempt_no asc
+    `.execute(this.db);
+    return result.rows.map(attemptOf);
+  }
+
+  async incrementAttemptCount(trx: Trx, stepId: number): Promise<number> {
+    const result = await sql<{ attempt_count: number }>`
+      update pipeline_steps set attempt_count = attempt_count + 1
+      where id = ${stepId}
+      returning attempt_count
+    `.execute(trx);
+    const row = result.rows[0];
+    if (row === undefined) {
+      throw new Error(`pipeline step ${stepId} not found`);
+    }
+    return Number(row.attempt_count);
+  }
+
+  async resetStepForRetry(trx: Trx, stepId: number): Promise<boolean> {
+    const result = await sql`
+      update pipeline_steps set
+        status = 'pending', error = '', finished_at = null, lease_expires_at = null
+      where id = ${stepId} and status = 'failed'
+    `.execute(trx);
+    return Number(result.numAffectedRows ?? 0) > 0;
+  }
+
+  async findExpiredAttempts(
+    now: Date,
+    limit: number,
+  ): Promise<Array<{ stepId: number; runId: number; attemptNo: number }>> {
+    const result = await sql<{ step_id: string; run_id: string; attempt_no: number }>`
+      select a.step_id, s.run_id, a.attempt_no
+      from pipeline_step_attempts a
+      join pipeline_steps s on s.id = a.step_id
+      join pipeline_runs r on r.id = s.run_id
+      where a.status = 'running' and a.lease_expires_at < ${now}
+        and s.status = 'running' and r.status = 'running'
+      order by a.id asc
+      limit ${limit}
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      stepId: Number(row.step_id),
+      runId: Number(row.run_id),
+      attemptNo: row.attempt_no,
+    }));
+  }
+
+  async expireAttempt(
+    trx: Trx,
+    stepId: number,
+    attemptNo: number,
+    error?: string,
+  ): Promise<boolean> {
+    const result = await sql`
+      update pipeline_step_attempts set
+        status = 'timed_out', error = ${error ?? "lease_expired"}, finished_at = now()
+      where step_id = ${stepId} and attempt_no = ${attemptNo} and status = 'running'
+    `.execute(trx);
+    return Number(result.numAffectedRows ?? 0) > 0;
+  }
+
+  async findRunByIdForUpdate(trx: Trx, runId: number): Promise<PipelineRun | undefined> {
+    const result = await sql<RunRow>`
+      select * from pipeline_runs where id = ${runId} for update
+    `.execute(trx);
+    return result.rows[0] === undefined ? undefined : runOf(result.rows[0]);
+  }
+
+  async resumeRunForRetry(trx: Trx, runId: number, stepNo: number): Promise<boolean> {
+    const result = await sql`
+      update pipeline_runs set
+        status = 'running', error = '', finished_at = null, current_step = ${stepNo}
+      where id = ${runId} and status = 'failed'
     `.execute(trx);
     return Number(result.numAffectedRows ?? 0) > 0;
   }

@@ -1,7 +1,7 @@
 import type { Transaction } from "kysely";
 import type { Database, Db, PluginCatalog, StepArtifact } from "@corekg/framework";
 import type { ContentKind, ProcessingProfile, ProfilePurpose, StageSpec } from "../domain/profile.js";
-import type { PipelineRun, PipelineStep, RunStatus } from "../domain/run.js";
+import type { PipelineRun, PipelineStep, RunStatus, StepAttempt } from "../domain/run.js";
 
 export type Trx = Transaction<Database>;
 
@@ -105,6 +105,22 @@ export interface PipelineRepository {
     status: RunStatus,
     error: string,
   ): Promise<boolean>;
+  /** Creates (or lease-refreshes) the running attempt and mirrors the lease onto the step. */
+  createAttempt(trx: Trx, input: { stepId: number; attemptNo: number }): Promise<void>;
+  completeAttempt(
+    trx: Trx,
+    input: { stepId: number; attemptNo: number; status: "succeeded" | "failed"; error?: string },
+  ): Promise<void>;
+  findAttempts(stepId: number): Promise<StepAttempt[]>;
+  incrementAttemptCount(trx: Trx, stepId: number): Promise<number>;
+  resetStepForRetry(trx: Trx, stepId: number): Promise<boolean>;
+  findExpiredAttempts(
+    now: Date,
+    limit: number,
+  ): Promise<Array<{ stepId: number; runId: number; attemptNo: number }>>;
+  expireAttempt(trx: Trx, stepId: number, attemptNo: number, error?: string): Promise<boolean>;
+  findRunByIdForUpdate(trx: Trx, runId: number): Promise<PipelineRun | undefined>;
+  resumeRunForRetry(trx: Trx, runId: number, stepNo: number): Promise<boolean>;
 }
 
 export interface VersionContext {

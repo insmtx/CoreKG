@@ -26,6 +26,7 @@ interface ContextRow {
   parse_status: string;
   version_status: PassageVersionContext["versionStatus"];
   index_status: PassageVersionContext["indexStatus"];
+  published_run_id: string | null;
 }
 
 const contextOf = (row: ContextRow): PassageVersionContext => ({
@@ -41,6 +42,7 @@ const contextOf = (row: ContextRow): PassageVersionContext => ({
   parseStatus: row.parse_status,
   versionStatus: row.version_status,
   indexStatus: row.index_status,
+  publishedRunId: row.published_run_id === null ? null : Number(row.published_run_id),
 });
 
 const vectorOf = (embedding: number[]): string => JSON.stringify(embedding);
@@ -62,7 +64,8 @@ export class PostgresPassageRepository implements PassageRepository {
         v.content_kind,
         v.parse_status,
         v.status as version_status,
-        v.index_status
+        v.index_status,
+        v.published_run_id
       from document_versions v
       join documents d on d.id = v.document_id
       where v.id = ${versionId}
@@ -160,9 +163,9 @@ export class PostgresPassageRepository implements PassageRepository {
     const passageIds: number[] = [];
     const chunks: StoredChunk[] = [];
     for (const passage of input.passages) {
-      // shortcut: the upsert's `status = excluded.status` lets a re-delivered staged
-      // build downgrade an already-published run's live rows back to staged; Task 9
-      // retry must guard this (e.g. refuse staging when published_run_id = runId).
+      // `status = excluded.status` could downgrade published rows on a re-delivered
+      // staged build; buildVersion refuses staging when published_run_id = runId
+      // (run_already_published), so this upsert only ever sees unpublished runs.
       const inserted = await sql<{ id: string }>`
         insert into passages (
           public_id, org_id, namespace_id, document_id, document_version_id,

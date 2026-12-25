@@ -24,6 +24,8 @@ export interface PassageVersionContext {
   parseStatus: string;
   versionStatus: "active" | "superseded" | "invalid";
   indexStatus: "pending" | "indexing" | "indexed" | "failed";
+  /** Run whose publish made this version current; staged rebuilds of it are refused. */
+  publishedRunId?: number | null;
 }
 
 /** Implemented by the document module; passage never writes document tables itself. */

@@ -6,6 +6,7 @@ import {
   type EventType,
 } from "@corekg/contracts";
 import {
+  AppError,
   createId,
   getRequestContext,
   withTransaction,
@@ -238,14 +239,13 @@ export class PipelineOrchestrator {
       await this.deps.repository.insertArtifacts(trx, created.id, null, [initialArtifact]);
       await this.deps.repository.updateStepInput(trx, first.id, initialInputs);
       await this.deps.documentVersions.setProfileVersion(trx, input.versionId, profile.version);
-      await this.deps.repository.markStepRunning(trx, first.id);
       await this.appendEvent(trx, "pipeline.run.started", "pipeline_run", created.id, profile.version, {
         run_id: String(created.id),
         document_version_id: String(input.versionId),
         profile_id: String(profile.id),
         profile_version: profile.version,
       }, created.orgId, created.namespaceId);
-      await this.appendStepRequested(trx, created, first, initialInputs);
+      await this.beginAttempt(trx, created, first, initialInputs);
       return created;
     });
   }
@@ -275,12 +275,22 @@ export class PipelineOrchestrator {
       if (input.step_no !== undefined && input.step_no !== target.stepNo) {
         return;
       }
-      // Task 6 runs every step on attempt 1; Task 9 replaces this with attempt records.
-      if (input.attempt_no !== undefined && input.attempt_no !== 1) {
+      // Only the step's current attempt may complete it; stale leases are ignored.
+      const currentAttempt = target.attemptCount ?? 0;
+      if (currentAttempt <= 0) {
+        return;
+      }
+      if (input.attempt_no !== undefined && input.attempt_no !== currentAttempt) {
         return;
       }
       const rawArtifacts = Array.isArray(input.artifacts) ? input.artifacts : [];
       const failTarget = async (error: string): Promise<void> => {
+        await this.deps.repository.completeAttempt(trx, {
+          stepId,
+          attemptNo: currentAttempt,
+          status: "failed",
+          error,
+        });
         await this.deps.repository.markStepFailed(trx, stepId, error);
         const finished = await this.deps.repository.finishRun(trx, run.id, "failed", error);
         if (!finished) {
@@ -291,7 +301,7 @@ export class PipelineOrchestrator {
           run,
           target,
           error,
-          input.attempt_no ?? 1,
+          currentAttempt,
           rawArtifacts.filter(isStepArtifact),
         );
         await this.appendRunFailed(trx, run, error);
@@ -322,6 +332,11 @@ export class PipelineOrchestrator {
       if (!updated) {
         return;
       }
+      await this.deps.repository.completeAttempt(trx, {
+        stepId,
+        attemptNo: currentAttempt,
+        status: "succeeded",
+      });
       const steps = await this.deps.repository.findSteps(run.id);
       const current = steps.find((step) => step.id === stepId);
       const nextNo =
@@ -358,13 +373,13 @@ export class PipelineOrchestrator {
         if (!finished) {
           return;
         }
+        // The next step never started an attempt; the event schema still needs a positive number.
         await this.appendStepFailed(trx, run, next, message, 1, []);
         await this.appendRunFailed(trx, run, message);
         return;
       }
       await this.deps.repository.updateStepInput(trx, next.id, inputs);
-      await this.deps.repository.markStepRunning(trx, next.id);
-      await this.appendStepRequested(trx, run, next, inputs);
+      await this.beginAttempt(trx, run, next, inputs);
     });
   }
 
@@ -393,8 +408,11 @@ export class PipelineOrchestrator {
       if (input.step_no !== undefined && input.step_no !== target.stepNo) {
         return;
       }
-      // Task 6 runs every step on attempt 1; Task 9 replaces this with attempt records.
-      if (input.attempt_no !== undefined && input.attempt_no !== 1) {
+      const currentAttempt = target.attemptCount ?? 0;
+      if (currentAttempt <= 0) {
+        return;
+      }
+      if (input.attempt_no !== undefined && input.attempt_no !== currentAttempt) {
         return;
       }
       if (target.status !== "failed") {
@@ -406,12 +424,116 @@ export class PipelineOrchestrator {
           return;
         }
       }
+      // Also closes attempts left running when the dispatcher already failed the step.
+      await this.deps.repository.completeAttempt(trx, {
+        stepId,
+        attemptNo: currentAttempt,
+        status: "failed",
+        error: input.error,
+      });
       const finished = await this.deps.repository.finishRun(trx, run.id, "failed", input.error);
       if (!finished) {
         return;
       }
       await this.appendRunFailed(trx, run, input.error);
     });
+  }
+
+  /** Retries the failed step inside the same run with a new attempt (design §6.4). */
+  async retryStep(runPublicId: string, namespaceId: number): Promise<PipelineRun> {
+    const run = await this.deps.repository.findRunByPublicId(namespaceId, runPublicId);
+    if (run === undefined) {
+      throw new AppError("run_not_found", 404, "run_not_found");
+    }
+    if (run.status !== "failed") {
+      throw new AppError("run_not_retryable", 409, "run_not_retryable");
+    }
+    return withTransaction(this.deps.db, async (trx) => {
+      const locked = await this.deps.repository.findRunByIdForUpdate(trx, run.id);
+      if (locked === undefined || locked.status !== "failed") {
+        throw new AppError("run_not_retryable", 409, "run_not_retryable");
+      }
+      const steps = await this.deps.repository.findSteps(run.id);
+      // The earliest failed step blocks everything after it; only one should exist.
+      const failed = steps
+        .filter((step) => step.status === "failed")
+        .sort((left, right) => left.stepNo - right.stepNo)[0];
+      if (failed === undefined) {
+        throw new AppError("run_not_retryable", 409, "run_not_retryable");
+      }
+      const inputs: Record<string, StepArtifact> = {};
+      if (typeof failed.input === "object" && failed.input !== null) {
+        for (const value of Object.values(failed.input as Record<string, unknown>)) {
+          if (isStepArtifact(value)) {
+            inputs[value.key] = value;
+          }
+        }
+      }
+      if (Object.keys(inputs).length === 0) {
+        throw new AppError("run_not_retryable", 409, "run_not_retryable");
+      }
+      const reset = await this.deps.repository.resetStepForRetry(trx, failed.id);
+      if (!reset) {
+        throw new AppError("run_not_retryable", 409, "run_not_retryable");
+      }
+      const resumed = await this.deps.repository.resumeRunForRetry(trx, run.id, failed.stepNo);
+      if (!resumed) {
+        throw new AppError("run_not_retryable", 409, "run_not_retryable");
+      }
+      await this.beginAttempt(trx, locked, failed, inputs);
+      return { ...locked, status: "running", error: "", finishedAt: null, currentStep: failed.stepNo };
+    });
+  }
+
+  /**
+   * Reaps attempts whose worker lease expired: marks them timed_out and fails
+   * step/run with `lease_expired`. Operators retry via retryStep; no auto-retry.
+   */
+  async recoverExpiredAttempts(now?: Date, limit = 100): Promise<number> {
+    const expired = await this.deps.repository.findExpiredAttempts(now ?? this.now(), limit);
+    let recovered = 0;
+    for (const item of expired) {
+      const done = await withTransaction(this.deps.db, async (trx) => {
+        const run = await this.deps.repository.findRunById(item.runId);
+        if (run === undefined || run.status !== "running") {
+          return false;
+        }
+        const steps = await this.deps.repository.findSteps(run.id);
+        const step = steps.find((candidate) => candidate.id === item.stepId);
+        if (step === undefined || step.status !== "running") {
+          return false;
+        }
+        const timedOut = await this.deps.repository.expireAttempt(trx, item.stepId, item.attemptNo);
+        if (!timedOut) {
+          return false;
+        }
+        await this.deps.repository.markStepFailed(trx, item.stepId, "lease_expired");
+        const finished = await this.deps.repository.finishRun(trx, run.id, "failed", "lease_expired");
+        if (!finished) {
+          return false;
+        }
+        await this.appendStepFailed(trx, run, step, "lease_expired", item.attemptNo, []);
+        await this.appendRunFailed(trx, run, "lease_expired");
+        return true;
+      });
+      if (done) {
+        recovered += 1;
+      }
+    }
+    return recovered;
+  }
+
+  /** Marks the step running, opens the next attempt lease and requests execution. */
+  private async beginAttempt(
+    trx: Parameters<Parameters<typeof withTransaction>[1]>[0],
+    run: PipelineRun,
+    step: PipelineStep,
+    inputs: Record<string, StepArtifact>,
+  ): Promise<void> {
+    await this.deps.repository.markStepRunning(trx, step.id);
+    const attemptNo = await this.deps.repository.incrementAttemptCount(trx, step.id);
+    await this.deps.repository.createAttempt(trx, { stepId: step.id, attemptNo });
+    await this.appendStepRequested(trx, run, step, inputs, attemptNo);
   }
 
   private async resolveProfile(input: PipelineStartInput): Promise<ProcessingProfile> {
@@ -512,12 +634,13 @@ export class PipelineOrchestrator {
     run: PipelineRun,
     step: PipelineStep,
     inputs: Record<string, StepArtifact>,
+    attemptNo: number,
   ): Promise<void> {
     await this.appendEvent(trx, "pipeline.step.requested", "pipeline_step", step.id, 1, {
       run_id: String(run.id),
       step_id: String(step.id),
       step_no: step.stepNo,
-      attempt_no: 1,
+      attempt_no: attemptNo,
       kind: step.kind,
       plugin: step.plugin,
       plugin_version: step.pluginVersion,

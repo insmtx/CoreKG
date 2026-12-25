@@ -42,7 +42,14 @@ export type {
   StageSpec,
 } from "./domain/profile.js";
 export { advanceAfterComplete, nextPending } from "./domain/run.js";
-export type { PipelineRun, PipelineStep, RunStatus, StepStatus } from "./domain/run.js";
+export type {
+  PipelineRun,
+  PipelineStep,
+  RunStatus,
+  StepAttempt,
+  StepAttemptStatus,
+  StepStatus,
+} from "./domain/run.js";
 export { PostgresDocumentVersionPort } from "./infrastructure/postgres-document-version.port.js";
 export { PostgresPipelineRepository } from "./infrastructure/postgres-pipeline.repository.js";
 export { registerProfileRoutes } from "./interfaces/profile.routes.js";

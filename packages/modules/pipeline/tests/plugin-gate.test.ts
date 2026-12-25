@@ -177,6 +177,13 @@ describe("processing chain has no namespace plugin gate", () => {
         const step = steps.find((item) => item.id === stepId);
         if (step !== undefined) step.status = "running";
       },
+      incrementAttemptCount: async (_trx: Trx, stepId: number) => {
+        const step = steps.find((item) => item.id === stepId);
+        if (step === undefined) return 1;
+        step.attemptCount = (step.attemptCount ?? 0) + 1;
+        return step.attemptCount;
+      },
+      createAttempt: async () => {},
       insertArtifacts: async () => {},
       updateStepInput: async () => {},
     } as unknown as PipelineRepository;
