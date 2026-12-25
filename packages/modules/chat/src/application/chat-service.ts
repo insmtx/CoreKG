@@ -592,12 +592,10 @@ function messageOf(error: unknown): string {
 function generationOptions(prepared: PreparedAnswer): {
   temperature?: number;
   maxTokens?: number;
-  enableThinking?: boolean;
 } {
   return {
     ...(prepared.temperature === undefined ? {} : { temperature: prepared.temperature }),
     ...(prepared.maxTokens === undefined ? {} : { maxTokens: prepared.maxTokens }),
-    ...(prepared.enableThinking === undefined ? {} : { enableThinking: prepared.enableThinking }),
   };
 }
 

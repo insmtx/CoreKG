@@ -58,7 +58,6 @@ export interface ModelDriver {
     temperature?: number;
     maxTokens?: number;
     settings?: ModelSettings;
-    enableThinking?: boolean;
     signal?: AbortSignal;
   }): Promise<ChatResult>;
 
@@ -70,7 +69,6 @@ export interface ModelDriver {
     temperature?: number;
     maxTokens?: number;
     settings?: ModelSettings;
-    enableThinking?: boolean;
     signal?: AbortSignal;
   }): AsyncGenerator<ChatStreamChunk>;
 

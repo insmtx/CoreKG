@@ -73,6 +73,16 @@ interface SseEvent {
   data: Record<string, unknown>
 }
 
+function nextSseBoundary(buffer: string): { index: number; length: number } | null {
+  const lf = buffer.indexOf('\n\n')
+  const crlf = buffer.indexOf('\r\n\r\n')
+  if (lf === -1 && crlf === -1) return null
+  if (crlf !== -1 && (lf === -1 || crlf < lf)) {
+    return { index: crlf, length: 4 }
+  }
+  return { index: lf, length: 2 }
+}
+
 function parseSseBlock(block: string): SseEvent | null {
   let event = 'message'
   const dataLines: string[] = []
@@ -180,13 +190,13 @@ export async function askChatMessageStream(
       const { done, value } = await reader.read()
       if (done) break
       buffer += decoder.decode(value, { stream: true })
-      let index = buffer.indexOf('\n\n')
-      while (index !== -1) {
-        const block = buffer.slice(0, index)
-        buffer = buffer.slice(index + 2)
+      let boundary = nextSseBoundary(buffer)
+      while (boundary !== null) {
+        const block = buffer.slice(0, boundary.index)
+        buffer = buffer.slice(boundary.index + boundary.length)
         const event = parseSseBlock(block)
         if (event !== null) handle(event)
-        index = buffer.indexOf('\n\n')
+        boundary = nextSseBoundary(buffer)
       }
     }
     if (buffer.trim() !== '') {

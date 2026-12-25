@@ -189,7 +189,6 @@ export interface ChatModelPort {
     messages: PromptMessage[];
     temperature?: number;
     maxTokens?: number;
-    enableThinking?: boolean;
   }): Promise<{ content: string; tokensIn: number; tokensOut: number }>;
 
   chatStream(input: {
@@ -198,7 +197,6 @@ export interface ChatModelPort {
     messages: PromptMessage[];
     temperature?: number;
     maxTokens?: number;
-    enableThinking?: boolean;
     signal?: AbortSignal;
   }): AsyncGenerator<{ delta: string; tokensOut: number | null }>;
 

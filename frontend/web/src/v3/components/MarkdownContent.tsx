@@ -106,15 +106,23 @@ const baseComponents: Components = {
   hr: () => <hr style={{ border: 0, borderTop: `1px solid ${color.border}`, margin: space.sm }} />,
 }
 
-/** Turns `[n]` citation markers into internal links so the renderer can show source popovers. */
-export function linkCitationMarkers(markdown: string): string {
+/**
+ * Turns valid `[n]` citation markers into internal links so the renderer can
+ * show source popovers. Fenced blocks, inline code and out-of-range numbers
+ * such as `[2024]` stay untouched.
+ */
+export function linkCitationMarkers(markdown: string, referenceCount = 0): string {
+  if (referenceCount <= 0) return markdown;
   return markdown
-    .split(/(```[\s\S]*?```)/g)
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
     .map((segment, index) =>
       index % 2 === 1
         ? segment
-        : segment.replace(/\[(\d+)\](?!\()/g, (_match, number: string) => {
-            return `[[${number}]](#cite-${number})`;
+        : segment.replace(/\[(\d+)\](?!\()/g, (match, number: string) => {
+            const value = Number(number);
+            return value >= 1 && value <= referenceCount
+              ? `[[${number}]](#cite-${number})`
+              : match;
           }),
     )
     .join("");
@@ -127,7 +135,10 @@ export function MarkdownContent({
   references,
   namespaceId,
 }: MarkdownContentProps): ReactNode {
-  const rendered = useMemo(() => linkCitationMarkers(content), [content]);
+  const rendered = useMemo(
+    () => linkCitationMarkers(content, references?.length ?? 0),
+    [content, references],
+  );
   const components = useMemo<Components>(
     () => ({
       ...baseComponents,

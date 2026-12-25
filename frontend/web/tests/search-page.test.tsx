@@ -517,7 +517,7 @@ describe('SearchPage', () => {
       if (url === '/v3/chat/sessions/s1/messages?limit=50' && init.method === 'GET') {
         return json(200, {
           items: [
-            chatMessage('m1', 'assistant', '回答 [1][2]', {
+            chatMessage('m1', 'assistant', '回答 [1][2] `arr[0]` [2024]', {
               references: [
                 {
                   ref_public_id: 'qa1',
@@ -552,6 +552,9 @@ describe('SearchPage', () => {
     expect(
       container.querySelector('a[href^="/namespaces/ns1/docs?doc=doc9"]'),
     ).not.toBeNull()
+    expect(container.querySelector('code')?.textContent).toBe('arr[0]')
+    expect(container.querySelector('[data-citation-index="2024"]')).toBeNull()
+    expect(container.textContent).toContain('[2024]')
   }, 15000)
 
   it('keeps the partial answer in the conversation when generation is stopped', async () => {

@@ -21,7 +21,6 @@ export interface PreparedAnswer {
   degraded: string[];
   temperature?: number;
   maxTokens?: number;
-  enableThinking?: boolean;
 }
 
 export interface AnswerResult {
@@ -88,7 +87,6 @@ export class AnswerService {
       degraded: context.degraded,
       temperature: 0,
       maxTokens: FOREST_MAX_TOKENS,
-      enableThinking: false,
     };
   }
 
@@ -102,7 +100,6 @@ export class AnswerService {
       degraded: [],
       temperature: 0.2,
       maxTokens: DIRECT_MAX_TOKENS,
-      enableThinking: false,
     };
   }
 
@@ -121,7 +118,6 @@ export class AnswerService {
       messages: prepared.messages,
       ...(prepared.temperature === undefined ? {} : { temperature: prepared.temperature }),
       ...(prepared.maxTokens === undefined ? {} : { maxTokens: prepared.maxTokens }),
-      ...(prepared.enableThinking === undefined ? {} : { enableThinking: prepared.enableThinking }),
     });
     return {
       ...result,

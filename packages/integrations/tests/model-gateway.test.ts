@@ -171,6 +171,7 @@ describe("openai compatible chat", () => {
       temperature: 0.2,
       max_tokens: 128,
     });
+    expect(captured[0]!.body).not.toHaveProperty("enable_thinking");
   });
 
   it("forwards model settings with openai parameter names", async () => {
@@ -184,6 +185,7 @@ describe("openai compatible chat", () => {
         topP: 0.95,
         frequencyPenalty: 0.1,
         presencePenalty: 0,
+        enable_thinking: false,
         model: "override",
       },
     });
@@ -193,6 +195,7 @@ describe("openai compatible chat", () => {
       top_p: 0.95,
       frequency_penalty: 0.1,
       presence_penalty: 0,
+      enable_thinking: false,
     });
   });
 

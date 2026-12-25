@@ -91,7 +91,6 @@ export class FakeChatModel implements ChatModelPort {
     messages: PromptMessage[];
     temperature?: number;
     maxTokens?: number;
-    enableThinking?: boolean;
   }): Promise<{
     content: string;
     tokensIn: number;
@@ -157,7 +156,6 @@ export class FakeChatModel implements ChatModelPort {
     messages: PromptMessage[];
     temperature?: number;
     maxTokens?: number;
-    enableThinking?: boolean;
     signal?: AbortSignal;
   }): AsyncGenerator<{ delta: string; tokensOut: number | null }> {
     this.streamCalls.push({

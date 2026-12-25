@@ -104,7 +104,6 @@ export class OpenAiCompatibleDriver implements ModelDriver {
     temperature?: number;
     maxTokens?: number;
     settings?: ModelSettings;
-    enableThinking?: boolean;
     signal?: AbortSignal;
   }): Promise<ChatResult> {
     const data = await this.post<ChatResponse>(
@@ -113,7 +112,6 @@ export class OpenAiCompatibleDriver implements ModelDriver {
       input.apiKey,
       {
         ...settingsPayload(input.settings),
-        ...(input.enableThinking === false ? { enable_thinking: false } : {}),
         model: input.model,
         messages: input.messages,
         ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
@@ -198,7 +196,6 @@ export class OpenAiCompatibleDriver implements ModelDriver {
     temperature?: number;
     maxTokens?: number;
     settings?: ModelSettings;
-    enableThinking?: boolean;
     signal?: AbortSignal;
   }): AsyncGenerator<ChatStreamChunk> {
     const url = `${input.baseUrl.replace(/\/+$/, "")}/chat/completions`;
@@ -212,8 +209,7 @@ export class OpenAiCompatibleDriver implements ModelDriver {
         },
         body: JSON.stringify({
           ...settingsPayload(input.settings),
-          ...(input.enableThinking === false ? { enable_thinking: false } : {}),
-          model: input.model,
+            model: input.model,
           messages: input.messages,
           stream: true,
           ...(input.temperature === undefined ? {} : { temperature: input.temperature }),

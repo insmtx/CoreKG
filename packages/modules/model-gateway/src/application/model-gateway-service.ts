@@ -39,7 +39,6 @@ export interface ChatRequest {
   messages: ChatMessage[];
   temperature?: number;
   maxTokens?: number;
-  enableThinking?: boolean;
 }
 
 export interface ToolChatRequest {
@@ -282,7 +281,6 @@ export class ModelGatewayService {
         messages: request.messages,
         ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
         ...(request.maxTokens === undefined ? {} : { maxTokens: request.maxTokens }),
-        ...(request.enableThinking === undefined ? {} : { enableThinking: request.enableThinking }),
       });
       await this.options.usage.recordCall(profile, {
         tokensIn: result.tokensIn,
@@ -408,8 +406,7 @@ export class ModelGatewayService {
       messages: ChatMessage[];
       temperature?: number;
       maxTokens?: number;
-      enableThinking?: boolean;
-      signal?: AbortSignal;
+          signal?: AbortSignal;
     },
   ): AsyncGenerator<ChatStreamChunk> {
     const { baseUrl, apiKey } = await this.connectionOf(profile);
@@ -421,7 +418,6 @@ export class ModelGatewayService {
       settings: profile.settings,
       ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
       ...(input.maxTokens === undefined ? {} : { maxTokens: input.maxTokens }),
-      ...(input.enableThinking === undefined ? {} : { enableThinking: input.enableThinking }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
   }
@@ -432,8 +428,7 @@ export class ModelGatewayService {
       messages: ChatMessage[];
       temperature?: number;
       maxTokens?: number;
-      enableThinking?: boolean;
-    },
+        },
   ): Promise<ChatResult> {
     const { baseUrl, apiKey } = await this.connectionOf(profile);
     return this.options.driver.chat({
@@ -444,7 +439,6 @@ export class ModelGatewayService {
       settings: profile.settings,
       ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
       ...(input.maxTokens === undefined ? {} : { maxTokens: input.maxTokens }),
-      ...(input.enableThinking === undefined ? {} : { enableThinking: input.enableThinking }),
     });
   }
 
