@@ -9,6 +9,7 @@
   - 仓库设计：`AGENTS.md`、`docs/V3_技术栈.md`、`docs/design/V3_0_模块索引.md`、`docs/design/V3_2.*`、`docs/design/V3_0_命名空间与插件架构.md`
 - 约定：本文默认以**当前活跃的 V3 TypeScript 代码**为二开落点。对齐稿中"Go / kb-api / kb-pipeline / Forest"等表述来自旧 Go 基线（`V2/`，2026-12-02 已冻结），差异与决策见 §2。
 - 变更（2026-12-17）：新增 §7.2 插件与卡槽落地口径，配套新增 WP11、M1/T1.9；D14 由"本次不启用插件配置面"改为"契约与门控落地、只挂内置插件"；§1.2 插件化表述同步修正。
+- 变更（2026-12-25，处理链单一化取代本稿相关口径）：pipeline 已成为**唯一入库链路**，`PIPELINE_ENABLED` 开关与旧事件驱动固定链路（`document.parsed → passage-index`）已删除；`/v3/processing-profiles`、`/v3/pipeline-runs` 为现行内部接口（含 purpose/Artifact 契约、staged/原子发布、attempts/重试），Workflows 调试页常驻；处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）与空壳 manifest（`processing.workflow`、`transform.multimodal/asr`、`chunker.*`）已删除，多模态/ASR 能力由 parser 内部实现。本稿中"保持 `PIPELINE_ENABLED=false`/不开放 profile/run/处理链门控"等处置为历史决策，凡标注"2026-12-25 已取代"处不再代表现行行为；现行设计见 `docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
 
 ---
 
@@ -38,7 +39,7 @@
 
 | 对齐稿不做项 | V3 现状 | 本次处置 |
 |---|---|---|
-| 不做工作流编排（无画布/节点/条件分支，链路固定代码路径、不进配置） | 有 `pipeline` 模块（Processing Profile / Run / Step / 插件，`PIPELINE_ENABLED` 默认关闭）；2026-12-15 起另有插件化计划 | **保持 `PIPELINE_ENABLED=false`**，沿用默认事件驱动固定链路；不开放 `/v3/processing-profiles`、`/v3/pipeline-runs`；插件**契约与 Namespace 门控**按 §7.2 落地（只挂内置插件、不做市场/动态加载），但落地的是资源挂载与启停口径，不是编排配置面（见 §11 D14） |
+| 不做工作流编排（无画布/节点/条件分支，链路固定代码路径、不进配置） | 有 `pipeline` 模块（Processing Profile / Run / Step / 插件，`PIPELINE_ENABLED` 默认关闭）；2026-12-15 起另有插件化计划 | **保持 `PIPELINE_ENABLED=false`**，沿用默认事件驱动固定链路；不开放 `/v3/processing-profiles`、`/v3/pipeline-runs`；插件**契约与 Namespace 门控**按 §7.2 落地（只挂内置插件、不做市场/动态加载），但落地的是资源挂载与启停口径，不是编排配置面（见 §11 D14）（2026-12-25 已取代：pipeline 唯一入库链路，开关删除，profile/run 为现行内部接口，见顶部变更注） |
 | 不做知识图谱 | 有 `semantic` / `extraction` / `curation` 模块与 `backend/insgraph` | **不部署 `insgraph`、不暴露图谱路由/工具**；`semantic`/`extraction`/`curation` 不在本次交付与验收范围；现有代码可保留但不启用（是否物理删除由架构决策另行评估，避免破坏仓库模块索引） |
 | 不做 AI 写作 | V3 无 | 无动作 |
 | 不做独立 RAG 问答产品，不对外暴露 Chat（只做取回证据） | 有 `chat` 模块与 `/v3/chat/*`、`/v3/chat/completions` | **对外不开放 Chat**：网关/启动开关关闭 chat 路由（或仅内部保留、不纳入 MCP 工具清单与验收）；底座对外只保留检索、上下文可选、片段/证据 |
@@ -88,7 +89,7 @@
 | # | 对齐稿服务 | 职责 | 来源 | V3 落点 |
 |---|---|---|---|---|
 | 1 | kb-api（Go） | 对外接口、权限校验、知识库与文档管理 | 自研 | `backend/corekg`（Fastify）+ `packages/modules/{tenancy,document,retrieval,permission,evidence}` + 新增 `/api/*` 门面 |
-| 2 | kb-pipeline（Go） | 任务消费、流程编排、切块、写入 | 自研 | `backend/workers/ts` + `packages/modules/{pipeline,document,processing,passage}`（`PIPELINE_ENABLED=false`，走事件驱动固定链路） |
+| 2 | kb-pipeline（Go） | 任务消费、流程编排、切块、写入 | 自研 | `backend/workers/ts` + `packages/modules/{pipeline,document,processing,passage}`（`PIPELINE_ENABLED=false`，走事件驱动固定链路）（2026-12-25 已取代：pipeline 唯一入库链路，无开关） |
 | 3 | doc-parser（Python） | MinerU 版面分析，PDF 与 Office 转结构化 | 复用 | `backend/workers/pipeline`（现有 `mineru` 分支；扩展 Office 路由与外部服务调用） |
 | 4 | doc-reader（Python） | 纯文本与网页类格式轻量解析 | 复用 | 同上（现有 `plaintext` 分支；扩展 HTML/Web 解析） |
 | 5 | 多模态模型服务 | 图片与图表理解，产出描述文本 | 公共资源 | **新增**：`packages/integrations` 多模态客户端 + `processing` 图片描述回填阶段；密钥走 `MODEL_*`/网关配置 |
@@ -275,13 +276,13 @@ POST /api/search {forest_id(s), query, top_k, mode: semantic|exact}
 
 - 对外不注册（或前置网关拒绝）：`/v3/chat/*`、`/v3/chat/completions`、`/v3/excel/ask`（表格问答不属于底座口径）、`/v3/context/*`（除非上层需要，按 D2 待决）。
 - 不部署/不暴露：`backend/insgraph`、`/v3/graph*` 等图谱接口、图谱 MCP 工具 `query_graph`/`query_facts`、`/v3/mcp` 旧全量工具。
-- 不启用：`PIPELINE_ENABLED`、`/v3/processing-profiles`、`/v3/pipeline-runs` 的对外暴露。
+- 不启用：`PIPELINE_ENABLED`、`/v3/processing-profiles`、`/v3/pipeline-runs` 的对外暴露。（2026-12-25 已取代：开关删除，pipeline 唯一入库链路；profile/run 接口对内常驻，是否对外暴露仍按本稿门控口径另行决定。）
 - 保留内部兼容：`/v3/keapi.*` 可按上层需要配置关闭（`LEGACY_ENDPOINTS=none`）。
 - 插件配置面不进对外口径：`/v3/namespaces/{id}/plugins` 仅管理端与 Namespace `write` 权限可用，不并入 `/api/*`、不对外文档化；插件启停不改变对外接口集合。
 
 ### 7.2 插件与卡槽（扩展点）落地口径
 
-客户"多方位需求"里只有一部分该由插件承载：权限、检索模式、双写降级都在内核 Port，做成插件反而会把稳定底座交到可停用开关上。本节先分卡槽类别，再给需求映射、插件清单与插法，避免两类错误——用插件解决插件管不了的事；在 `PIPELINE_ENABLED=false` 下等一个不会执行的阶段插件。
+客户"多方位需求"里只有一部分该由插件承载：权限、检索模式、双写降级都在内核 Port，做成插件反而会把稳定底座交到可停用开关上。本节先分卡槽类别，再给需求映射、插件清单与插法，避免两类错误——用插件解决插件管不了的事；在 `PIPELINE_ENABLED=false` 下等一个不会执行的阶段插件。（2026-12-25 已取代：开关删除，阶段插件必然执行，Handler 缺失明确失败 `handler_unavailable`。）
 
 #### 7.2.1 卡槽分三类
 
@@ -297,7 +298,7 @@ POST /api/search {forest_id(s), query, top_k, mode: semantic|exact}
 
 | 客户需求 | 本期要实现的功能 | 卡槽 | 承载 | 工作包 |
 |---|---|---|---|---|
-| 格式全覆盖 | PDF/Word/PPT/Excel/图片/视频/音频/HTML 入 IR；图片与图表描述回填；音频转写 | 插件（parser/transform） | `parser-router` 扩展路由 + `transform.multimodal` + `transform.asr` | WP1、WP4 |
+| 格式全覆盖 | PDF/Word/PPT/Excel/图片/视频/音频/HTML 入 IR；图片与图表描述回填；音频转写 | 插件（parser/transform） | `parser-router` 扩展路由 + `transform.multimodal` + `transform.asr`（2026-12-25 更新：多模态/ASR 由 parser 内部实现，两个 transform 空壳 manifest 已删除） | WP1、WP4 |
 | 来源全覆盖 | 六种来源与同步 | 插件（source） | 复用内置 6 个来源插件，打通 web/database 配置面 | WP1、§3.1 |
 | 权限多方位 | 公司/部门/人员三维归属；库/文件级授权与继承；chunk ACL 下推 | 内核 | `Authorizer` + ACL 列，非插件 | WP6 |
 | 检索多模式 | `semantic`/`exact`、加权 RRF、向量阈值、rerank、页码与标题路径 | 内核 | `SearchPort`、`rrf.ts`、模型 profile | WP3、WP5 |
@@ -312,12 +313,12 @@ POST /api/search {forest_id(s), query, top_k, mode: semantic|exact}
 | `source.file` / `source.manual` / `source.web` / `source.api` / `source.business_record` | source | 文件、手工、网页、接口、业务记录来源 | `source` | 连接器能力已有（`integrations/source-connectors`）；**尚无 PluginManifest**，WP11 需补 manifest 后才能进插件目录（纳入范围由 N4 确认） |
 | `source.database` | source, capability | 数据库连接资源 `db_connection` 与受控只读查询 | `source` | 连接器已有（`database.ts`）；**尚无 PluginManifest**，配置面按 §4.3.2 边界，manifest 范围由 N4 确认 |
 | `parser-router` | parser | PDF/Word/PPT/图片/视频/音频/HTML 路由到对应解析分支 | `processing` | 已有 manifest `parser-router@1.0.0`；**扩展路由，不拆多插件** |
-| `transform.multimodal` | transform | 图片/图表描述回填 IR `figure`/`chart` 块 | `processing` + `integrations` | **新增** |
-| `transform.asr` | transform | 音频转写文本入 IR | `processing` | **新增**，依赖 D7 资源确认 |
-| `passage.index` / `passage.publish` | index / publisher | 切块索引与版本发布 | `passage` | 已有 manifest `passage.index@1.0.0` / `passage.publish@1.0.0`；不变 |
+| `transform.multimodal` | transform | 图片/图表描述回填 IR `figure`/`chart` 块 | `processing` + `integrations` | **新增**（2026-12-25 已取代：空壳 manifest 删除，能力由 parser 内部实现，独立 Handler 属后续阶段 F） |
+| `transform.asr` | transform | 音频转写文本入 IR | `processing` | **新增**，依赖 D7 资源确认（2026-12-25 已取代：同上） |
+| `passage.index` / `passage.publish` | index / publisher | 切块索引与版本发布 | `passage` | 已有 manifest `passage.index@1.0.0` / `passage.publish@1.0.0`；不变（2026-12-25 更新：另拆出 `excel.publish@1.0.0`，index 写 staged、publish 原子发布） |
 | `document.tags` / `document.qa` / `document.excel` | capability | 标签、QA 对、表格资源 | `document` | 模块功能与路由已有；**尚无 PluginManifest**，WP11 按 N4 范围补 manifest 后按客户需求启停 |
 | `retrieval.lexicon` | capability | 词表资源 | `retrieval` | 模块功能已有；**尚无 PluginManifest**，WP11 按 N4 范围补 manifest，检索改写按启用词表生效 |
-| `processing.workflow` | capability | 处理工作流入口（`processing_profile`） | `pipeline` | 模块功能已有（`PIPELINE_ENABLED=false` 时不注册路由）；**尚无 PluginManifest**，对外不暴露（§7.1） |
+| `processing.workflow` | capability | 处理工作流入口（`processing_profile`） | `pipeline` | 模块功能已有（`PIPELINE_ENABLED=false` 时不注册路由）；**尚无 PluginManifest**，对外不暴露（§7.1）（2026-12-25 已取代：该能力插件与门控删除，Workflows 入口常驻） |
 | `semantic.graph` | capability | 图谱资源 | `semantic`/`extraction`/`curation` | 功能模块已有；不启用（§7.1），本期不补 manifest |
 
 > N2 核对（2026-12-17）：仓库**现仅有 3 个 PluginManifest**——`parser-router@1.0.0`、`passage.index@1.0.0`、`passage.publish@1.0.0`；上表标"功能已有/连接器已有"的条目均不是 manifest（`source.*` 是 `packages/integrations/src/source-connectors/` 连接器，`document.*`/`retrieval.lexicon`/`processing.workflow`/`semantic.graph` 是普通模块功能与路由）。T1.9/WP11 本期范围先迁移这 3 个既有 manifest，并随 WP1/WP4 新增 `transform.multimodal`/`transform.asr`；其余 capability/source manifest 是否纳入本期由 N4 决定（默认不纳入、不阻塞 M1）。
@@ -348,13 +349,13 @@ POST /api/search {forest_id(s), query, top_k, mode: semantic|exact}
 | 无 `namespace_plugins` 表与 `plugin` 模块 | 新增迁移与模块、列表/启停/配置接口，权限复用 Namespace `read/write` | `database/migrations/v3.3_0001__create_namespace_plugins.sql`、新增 `packages/modules/plugin` |
 | 无门控 | `NamespacePluginGate` Port 注入写路径 | `packages/framework`、各模块写路径 |
 | `profile.ts` 阶段校验写死单值 `kind` | 改为 `manifest.kinds.includes(stage.kind)`，顺序约束不变 | `packages/modules/pipeline/src/domain/profile.ts` |
-| `PIPELINE_ENABLED=false` | 阶段插件只注册不编排；主链路仍走事件驱动，清单用于声明、配置校验与能力启停 | 不改执行路径 |
+| `PIPELINE_ENABLED=false` | 阶段插件只注册不编排；主链路仍走事件驱动，清单用于声明、配置校验与能力启停 | 不改执行路径（2026-12-25 已取代：开关删除，pipeline 唯一入库链路，阶段插件必然执行） |
 
 实施顺序：契约与 catalog/registry 拆分 → 迁移与 `plugin` 模块 → 门控接入写路径 → 内置插件清单挂载 → 新 transform 插件随 WP1/WP4 接入 → 前端能力入口（仅当 M3 含管理界面）。
 
 #### 7.2.7 与门控、基线的关系
 
-- 本节落地的是资源与阶段挂载契约，不等于工作流编排：对外仍不开放 `/v3/processing-profiles`、`/v3/pipeline-runs`，`PIPELINE_ENABLED` 保持 `false`。
+- 本节落地的是资源与阶段挂载契约，不等于工作流编排：对外仍不开放 `/v3/processing-profiles`、`/v3/pipeline-runs`，`PIPELINE_ENABLED` 保持 `false`。（2026-12-25 已取代：开关删除，pipeline 唯一入库链路并支持自由阶段编排；对外暴露口径仍按 §7.1 另行决定。）
 - 插件启停不改变对外接口集合：`/api/*` 与 MCP `kb_*` 固定，停用只影响资源可用性与写路径。
 - 若 N4 决定只做代码内注册（不落 `namespace_plugins`），WP11 缩为"契约迁移 + catalog 拆分"，删去门控与前端入口；代价是后续要支持按库启停需再迁移一次，且 `plugin_disabled` 语义缺席。
 
@@ -518,11 +519,11 @@ gantt
 | D7 | **音频 ASR 服务不在 11 服务清单**，来源与部署方式待定 | 优先接入公共 ASR 服务；否则 M3 以本地小模型兜底；不阻塞主链路 | N3 |
 | D8 | 管理界面交付范围（对齐稿"底座不面向最终用户" vs M3"管理界面"） | 最小管理页（库/文档/任务/切块/授权/审计）或仅接口+调试页 | N4 |
 | D9 | 向量相似度阈值、RRF k 与权重默认值；是否启用 `exact` 模式对外默认 | 阈值 M2 用评测集校准；默认 `semantic`（0.7/0.3），k=60 | N4 / M2 验收 |
-| D10 | 对外门控口径：Chat/图谱/上下文/表格问答/旧 MCP 工具全部不对外暴露；`PIPELINE_ENABLED=false` | 全部不对外；`/v3/context` 是否保留按上层需要另定 | N4 |
+| D10 | 对外门控口径：Chat/图谱/上下文/表格问答/旧 MCP 工具全部不对外暴露；`PIPELINE_ENABLED=false` | 全部不对外；`/v3/context` 是否保留按上层需要另定 | N4（2026-12-25 更新：`PIPELINE_ENABLED` 已删除，pipeline 唯一入库链路；其余对外门控口径不变） |
 | D11 | Excel 处理口径：按表格解析进入切块（用于检索），还是沿用现有 `excel_sheets` 动态表（表格问答） | 检索口径优先：表格解析为 chunk、保留原表头；表格问答不对外 | N3 |
 | D12 | 文档级摘要是否在本次范围 | 不在对外接口强制；如上层需要则列为可选任务 | N3 |
 | D13 | 切块 token 估算是否引入真实 tokenizer | M1 沿用字符估算，N3 可评估替换（与 embedding 模型 tokenizer 对齐） | N3 |
-| D14 | 与仓库 2026-12-15 插件化计划的并行关系 | **按 §7.2 C 方案**：`key + kinds[]` 契约、`PluginCatalog`/`PluginRegistry` 分离、`namespace_plugins` 与门控本期落地（WP11/T1.9）；只挂内置插件（现状仅 3 个阶段 manifest + 本期新增 transform 插件，其余 capability/source manifest 范围见 §7.2.3 N2 注、N4 定），不做市场/动态加载/沙箱；对外仍不开放 profile/run 与插件配置面；`PIPELINE_ENABLED` 保持 `false` | N4 |
+| D14 | 与仓库 2026-12-15 插件化计划的并行关系 | **按 §7.2 C 方案**：`key + kinds[]` 契约、`PluginCatalog`/`PluginRegistry` 分离、`namespace_plugins` 与门控本期落地（WP11/T1.9）；只挂内置插件（现状仅 3 个阶段 manifest + 本期新增 transform 插件，其余 capability/source manifest 范围见 §7.2.3 N2 注、N4 定），不做市场/动态加载/沙箱；对外仍不开放 profile/run 与插件配置面；`PIPELINE_ENABLED` 保持 `false` | N4（2026-12-25 已取代：开关删除、处理链门控移除、transform 空壳 manifest 删除，见顶部变更注） |
 
 ---
 

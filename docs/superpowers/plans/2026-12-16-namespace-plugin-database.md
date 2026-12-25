@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **2026-12-25 取代注**：处理链相关插件门控（`processing.workflow`、阶段插件、`parser.*`、`chunker.*`）已删除，pipeline 为唯一入库链路，Workflows 入口常驻；`processing.workflow` manifest 不再存在。本计划涉及处理链门控的描述为历史快照，不代表现行行为；能力/来源插件门控不变。现行设计：`docs/superpowers/specs/2026-12-25-pipeline-single-path-design.md`。
+
 **Goal:** 把 Namespace 作为唯一归属容器，用 `PluginManifest` + `namespace_plugins` 挂载来源、处理阶段、能力资源和数据库能力；停用插件保留已有数据可读并阻断写路径/新任务；在 `source` 模块内补齐数据库连接与受控只读查询。
 
 **Architecture:** 平台内核与 Namespace 内核不插件化；`framework` 拆分 `PluginCatalog`（清单）与 `PluginRegistry`（Worker handler），业务模块通过 `NamespacePluginGate` Port 门控写路径。新增 `plugin` 模块管理 `namespace_plugins` 与清单 API；现有模块导出各自 manifest 并在组合根汇总；数据库连接表与能力留在 `source` 模块，复用 `integrations` 现有连接池和只读事务。
