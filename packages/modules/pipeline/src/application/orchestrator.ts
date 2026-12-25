@@ -323,7 +323,9 @@ export class PipelineOrchestrator {
         await failTarget(error instanceof Error ? error.message : String(error));
         return;
       }
-      await this.deps.repository.insertArtifacts(trx, run.id, stepId, artifacts);
+      // The guarded step update serializes concurrent duplicate completions:
+      // the loser sees a non-running step and returns before writing artifacts.
+      // Both writes stay in this transaction, so completion remains atomic.
       const updated = await this.deps.repository.markStepCompleted(
         trx,
         stepId,
@@ -332,6 +334,7 @@ export class PipelineOrchestrator {
       if (!updated) {
         return;
       }
+      await this.deps.repository.insertArtifacts(trx, run.id, stepId, artifacts);
       await this.deps.repository.completeAttempt(trx, {
         stepId,
         attemptNo: currentAttempt,

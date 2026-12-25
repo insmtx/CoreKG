@@ -311,6 +311,26 @@ describe.skipIf(!url)("pipeline migrations", () => {
         insert into pipeline_step_attempts (step_id, attempt_no, status)
         values (1, 3, 'bogus')
       `.execute(db));
+      await expectReject(sql`
+        insert into pipeline_step_attempts (step_id, attempt_no)
+        values (1, 0)
+      `.execute(db));
+      await expectReject(sql`
+        update pipeline_steps set attempt_count = -1 where id = 1
+      `.execute(db));
+      await expectReject(sql`
+        update pipeline_steps set status = 'bogus' where id = 1
+      `.execute(db));
+      await expectReject(sql`
+        insert into pipeline_runs (
+          public_id, org_id, namespace_id, document_id,
+          document_version_id, profile_id, profile_version,
+          origin, idempotency_key, fence_token
+        ) values ('run0000000000005', 1, 1, 1, 1, 1, 1, 'reparse', 'neg-fence', -1)
+      `.execute(db));
+      await expectReject(sql`
+        update document_versions set pipeline_generation = -1 where id = 1
+      `.execute(db));
 
       await sql`
         insert into passages (
@@ -336,6 +356,26 @@ describe.skipIf(!url)("pipeline migrations", () => {
           document_version_id, section_no, status, run_id
         ) values ('pas0000000000004', 1, 1, 1, 1, 2, 'bogus', null)
       `.execute(db));
+      // Different runs may stage the same section; one run may not duplicate it.
+      await sql`
+        insert into passages (
+          id, public_id, org_id, namespace_id, document_id,
+          document_version_id, section_no, status, run_id
+        ) values (3, 'pas0000000000003', 1, 1, 1, 1, 1, 'staged', 3)
+      `.execute(db);
+      await expectReject(sql`
+        insert into passages (
+          public_id, org_id, namespace_id, document_id,
+          document_version_id, section_no, status, run_id
+        ) values ('pas0000000000005', 1, 1, 1, 1, 1, 'staged', 3)
+      `.execute(db));
+      // Direct (NULL-run) rows keep per-chunker section numbering.
+      await sql`
+        insert into passages (
+          id, public_id, org_id, namespace_id, document_id,
+          document_version_id, section_no, status, run_id, chunker_version
+        ) values (4, 'pas0000000000006', 1, 1, 1, 1, 1, 'active', null, 'v2')
+      `.execute(db);
 
       await sql`
         insert into chunks (

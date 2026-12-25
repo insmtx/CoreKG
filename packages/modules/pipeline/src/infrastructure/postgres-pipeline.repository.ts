@@ -671,7 +671,14 @@ export class PostgresPipelineRepository implements PipelineRepository {
         status = 'timed_out', error = ${error ?? "lease_expired"}, finished_at = now()
       where step_id = ${stepId} and attempt_no = ${attemptNo} and status = 'running'
     `.execute(trx);
-    return Number(result.numAffectedRows ?? 0) > 0;
+    const expired = Number(result.numAffectedRows ?? 0) > 0;
+    if (expired) {
+      // Mirror completeAttempt: a closed attempt must not leave a stale step lease.
+      await sql`
+        update pipeline_steps set lease_expires_at = null where id = ${stepId}
+      `.execute(trx);
+    }
+    return expired;
   }
 
   async findRunByIdForUpdate(trx: Trx, runId: number): Promise<PipelineRun | undefined> {

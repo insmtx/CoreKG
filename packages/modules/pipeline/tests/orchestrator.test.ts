@@ -315,6 +315,8 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
       attempt.status = "timed_out";
       attempt.error = error ?? "lease_expired";
       attempt.finishedAt = new Date();
+      const step = stepOf(stepId);
+      if (step !== undefined) step.leaseExpiresAt = null;
       return true;
     },
     findRunByIdForUpdate: async (_trx, runId) => runs.find((run) => run.id === runId),
@@ -1040,6 +1042,7 @@ describe("PipelineOrchestrator", () => {
     expect(state.attempts[0]).toMatchObject({ status: "timed_out", error: "lease_expired" });
     expect(state.attempts[0]!.finishedAt).toBeInstanceOf(Date);
     expect(state.stepsOf()[0]).toMatchObject({ status: "failed", error: "lease_expired" });
+    expect(state.stepsOf()[0]!.leaseExpiresAt).toBeNull();
     expect(state.runs[0]).toMatchObject({ status: "failed", error: "lease_expired" });
     expect(outbox.events.map((event) => event.event_type)).toEqual([
       "pipeline.step.failed",
