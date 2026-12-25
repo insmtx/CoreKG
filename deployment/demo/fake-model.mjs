@@ -5,24 +5,18 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
-/** Deterministic unit vector; the same text and size always give the same vector. */
+/**
+ * Deterministic unit vector from lexical features (CJK characters and
+ * alphanumeric words), so related text has measurable cosine similarity.
+ */
 export function embedText(text, dimensions = 1024) {
-  const values = new Array(dimensions);
-  let block = 0;
-  let offset = 0;
-  let bytes = Buffer.alloc(0);
-  let norm = 0;
-  for (let i = 0; i < dimensions; i += 1) {
-    if (offset + 4 > bytes.length) {
-      bytes = createHash("sha256").update(`${text}\u0000${block}`).digest();
-      block += 1;
-      offset = 0;
-    }
-    const value = bytes.readInt32BE(offset) / 0x80000000;
-    values[i] = value;
-    norm += value * value;
-    offset += 4;
+  const values = new Array(dimensions).fill(0);
+  const features = text.toLowerCase().match(/[\p{Script=Han}]|[a-z0-9]+/gu) ?? ["\u0000"];
+  for (const feature of features) {
+    const digest = createHash("sha256").update(feature).digest();
+    values[digest.readUInt32BE(0) % dimensions] += 1;
   }
+  const norm = values.reduce((sum, value) => sum + value * value, 0);
   const length = Math.sqrt(norm) || 1;
   return values.map((value) => value / length);
 }

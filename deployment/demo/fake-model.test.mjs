@@ -25,6 +25,15 @@ describe("embedText", () => {
     const norm = Math.sqrt(a.reduce((sum, value) => sum + value * value, 0));
     assert.ok(Math.abs(norm - 1) < 1e-9);
   });
+
+  it("keeps related text above the retrieval similarity threshold", () => {
+    const cosine = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+    const document = embedText("知识库文档包含检索与问答能力", dimensions);
+    const related = embedText("如何检索知识库文档？", dimensions);
+    const unrelated = embedText("今天午餐吃什么", dimensions);
+    assert.ok(cosine(document, related) > 0.3);
+    assert.ok(cosine(document, related) > cosine(document, unrelated));
+  });
 });
 
 describe("fake model HTTP", () => {
