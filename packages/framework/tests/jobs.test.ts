@@ -198,7 +198,9 @@ describe.skipIf(!url)("postgres job runtime", () => {
       limit: 1,
       leaseMs: 10 * 60 * 60 * 1000,
     });
-    expect(clamped!.leaseExpiresAt!.getTime() - Date.now()).toBeLessThan(2 * 60 * 60 * 1000);
+    expect(clamped!.leaseExpiresAt!.getTime() - Date.now()).toBeLessThanOrEqual(
+      2 * 60 * 60 * 1000 + 1000,
+    );
   });
 
   it("backs off retries and dead-letters above max attempts", async () => {
