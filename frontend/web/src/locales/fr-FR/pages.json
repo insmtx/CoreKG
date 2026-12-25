@@ -55,14 +55,7 @@
         "sourceSlack": "Slack",
         "parserRouter": "Parser router",
         "passageIndex": "Chunking & indexing",
-        "chunkerV1": "Chunk strategy v1 (sectioned)",
-        "chunkerV2": "Chunk strategy v2 (sentence-aligned)",
-        "chunkerHeadingV1": "Chunk strategy heading-v1 (grouped)",
-        "chunkerWindowV1": "Chunk strategy window-v1 (overlap)",
         "passagePublish": "Passage publishing",
-        "processingWorkflow": "Processing workflow",
-        "transformMultimodal": "Multimodal description",
-        "transformAsr": "Audio transcription",
         "documentTags": "Tags & categories",
         "documentExcel": "Excel tables",
         "documentQa": "Q&A pairs",
@@ -99,14 +92,7 @@
         "sourceSlack": "Sync messages from Slack channels.",
         "parserRouter": "Choose a parser by file type and route content to later stages.",
         "passageIndex": "Chunk parsed content and build the retrieval index.",
-        "chunkerV1": "Default chunker: one passage per heading section, split at block boundaries.",
-        "chunkerV2": "Default chunker: heading boundaries, isolated tables/formulas, paragraph sentences packed without cutting sentences.",
-        "chunkerHeadingV1": "Group nested subsections under their top-level heading and keep nested headings inline.",
-        "chunkerWindowV1": "Split content into fixed-size token windows with deterministic overlap.",
         "passagePublish": "Publish reviewed passages as searchable knowledge.",
-        "processingWorkflow": "Orchestrate parsing, chunking, indexing and publishing; also exposes the workflows sidebar entry.",
-        "transformMultimodal": "Add multimodal descriptions to figure and chart blocks in PDFs and other documents.",
-        "transformAsr": "Transcribe audio or video sound tracks into IR text blocks.",
         "documentTags": "Manage tag categories and tags for classification and filtering; also exposes the tags sidebar entry.",
         "documentExcel": "Manage Excel sheets and table Q&A; also exposes the Excel sidebar entry.",
         "documentQa": "Manage Q&A pairs; also exposes the Q&A pairs sidebar entry.",
@@ -394,7 +380,7 @@
         },
         "workflows": {
           "title": "Processing workflows",
-          "description": "Orchestrate parsing, indexing and publishing stages by content type; enabled workflows run automatically when documents are ingested.",
+          "description": "Orchestrez librement les étapes de traitement (1 à 20) ; les contrats d'artefacts et l'objectif sont validés côté serveur à l'enregistrement. Les workflows activés s'exécutent automatiquement à l'ingestion des documents.",
           "create": "New flow",
           "editAsNewVersion": "Edit as new version",
           "activate": "Activate",
@@ -422,7 +408,8 @@
             "index": "Index",
             "publisher": "Publisher",
             "source": "Source",
-            "capability": "Capability"
+            "capability": "Capability",
+            "retriever": "Récupération"
           },
           "editor": {
             "createTitle": "New flow",
@@ -434,18 +421,19 @@
             "contentKind": "Content type",
             "stages": "Stages",
             "addStage": "Add stage",
-            "onlyEnabledPlugins": "Only enabled plugins can be added to a flow",
-            "noPlugins": "No enabled stage plugins available",
+            "noPlugins": "Aucun plugin d'étape disponible",
             "plugin": "Stage plugin",
             "moveUp": "Move up",
             "moveDown": "Move down",
             "removeStage": "Remove stage",
-            "parserFirst": "Exactly one parser stage is required and must be first",
-            "publisherLast": "Exactly one publisher stage is required and must be last",
-            "indexAtMostOne": "At most one index stage is allowed",
-            "excelOnly": "Excel content type only supports parser and publisher stages",
             "save": "Save",
-            "cancel": "Cancel"
+            "cancel": "Cancel",
+            "stagesRequired": "Ajoutez au moins une étape",
+            "stagesMax": "Au plus {{max}} étapes",
+            "stagePluginsHint": "Les candidats sont les plugins qualifiés comme étapes (stage), quel que soit leur état d'activation",
+            "pluginsLoadFailed": "Échec du chargement de la liste des plugins : {{reason}}",
+            "pluginsLoading": "Chargement de la liste des plugins…",
+            "purpose": "Objectif"
           },
           "runs": {
             "loadFailed": "Failed to load runs",
@@ -486,7 +474,6 @@
               "blocked": "Blocked"
             },
             "config": "Config",
-            "output": "Output",
             "errorLabel": "Error",
             "summary": {
               "document": "Document",
@@ -496,7 +483,41 @@
               "startedAt": "Started",
               "finishedAt": "Finished",
               "error": "Error"
-            }
+            },
+            "duration": "Durée",
+            "durationMs": "{{value}} ms",
+            "durationSeconds": "{{value}} s",
+            "configHash": "Hachage de config",
+            "attemptCount": "Tentatives",
+            "attempts": "Historique des tentatives",
+            "attemptNo": "Tentative {{no}}",
+            "attemptStatus": {
+              "running": "En cours",
+              "succeeded": "Réussie",
+              "failed": "Échouée",
+              "timedOut": "Expirée"
+            },
+            "attemptStartedAt": "Début",
+            "attemptFinishedAt": "Fin",
+            "attemptLeaseExpiresAt": "Expiration du bail",
+            "artifactsInput": "Artefacts d'entrée",
+            "artifactsOutput": "Artefacts de sortie",
+            "artifactsEmpty": "Aucun artefact",
+            "artifactSchemaVersion": "Version du schéma",
+            "artifactValue": "Valeur",
+            "cardinalityOne": "unique",
+            "cardinalityMany": "multiple"
+          },
+          "purpose": "Objectif",
+          "purposeLabel": {
+            "document_ingestion": "Ingestion de document",
+            "document_parsing": "Analyse seule",
+            "custom": "Personnalisé"
+          },
+          "purposeHint": {
+            "document_ingestion": "Traiter et publier entièrement le document, en produisant des passages consultables.",
+            "document_parsing": "Analyser uniquement le document en IR ; rien n'est publié.",
+            "custom": "Combinaison expérimentale ; l'intégrité de l'ingestion n'est pas garantie."
           }
         },
         "settings": {

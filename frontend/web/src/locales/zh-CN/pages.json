@@ -644,14 +644,7 @@
         "sourceSlack": "Slack",
         "parserRouter": "解析路由",
         "passageIndex": "切块与索引",
-        "chunkerV1": "切块策略 v1（按标题分节）",
-        "chunkerV2": "切块策略 v2（句子对齐，默认）",
-        "chunkerHeadingV1": "切块策略 heading-v1（标题分组）",
-        "chunkerWindowV1": "切块策略 window-v1（滑窗重叠）",
         "passagePublish": "发布语段",
-        "processingWorkflow": "处理工作流",
-        "transformMultimodal": "多模态描述",
-        "transformAsr": "音频转写",
         "documentTags": "标签与分类",
         "documentExcel": "Excel 表格",
         "documentQa": "问答对",
@@ -688,14 +681,7 @@
         "sourceSlack": "从 Slack 频道同步消息记录。",
         "parserRouter": "按文件类型选择解析器并路由到后续处理阶段。",
         "passageIndex": "把解析后的内容切块并建立检索索引。",
-        "chunkerV1": "默认切块策略：每个标题小节生成一个语段并按块边界切分。",
-        "chunkerV2": "默认切块策略：标题硬边界，表格/图/公式独立成块，正文按句子边界对齐切分。",
-        "chunkerHeadingV1": "按顶级标题合并子小节，把嵌套标题保留在正文中。",
-        "chunkerWindowV1": "按固定 token 窗口滑动切分，相邻块保留固定重叠。",
         "passagePublish": "把审核后的语段发布为可检索知识。",
-        "processingWorkflow": "编排来源解析、切块、索引与发布流程；同时开放侧栏工作流入口。",
-        "transformMultimodal": "为 PDF 及其他文档中的图片、图表块补充多模态描述。",
-        "transformAsr": "把音频或视频音轨转写为 IR 文本块。",
         "documentTags": "管理标签分类与标签，用于文档分类与筛选；同时开放侧栏标签入口。",
         "documentExcel": "管理 Excel 表格数据与表格问答；同时开放侧栏 Excel 入口。",
         "documentQa": "管理问答对知识；同时开放侧栏问答对入口。",
@@ -983,7 +969,7 @@
         },
         "workflows": {
           "title": "处理工作流",
-          "description": "按内容类型编排解析、索引与发布阶段；启用的流程在文档入库时自动运行。",
+          "description": "自由编排处理阶段（1–20 个），保存时由服务端校验产物契约与用途；启用的流程在文档入库时自动运行。",
           "create": "新建流程",
           "editAsNewVersion": "编辑为新版本",
           "activate": "激活",
@@ -1011,7 +997,8 @@
             "index": "索引",
             "publisher": "发布",
             "source": "来源",
-            "capability": "能力"
+            "capability": "能力",
+            "retriever": "检索"
           },
           "editor": {
             "createTitle": "新建流程",
@@ -1023,18 +1010,19 @@
             "contentKind": "内容类型",
             "stages": "阶段",
             "addStage": "添加阶段",
-            "onlyEnabledPlugins": "仅已启用的插件可加入流程",
-            "noPlugins": "没有可添加的已启用阶段插件",
+            "noPlugins": "没有可添加的阶段插件",
             "plugin": "阶段插件",
             "moveUp": "上移",
             "moveDown": "下移",
             "removeStage": "删除阶段",
-            "parserFirst": "解析阶段必须且只能有一个，并位于第一",
-            "publisherLast": "发布阶段必须且只能有一个，并位于最后",
-            "indexAtMostOne": "索引阶段最多一个",
-            "excelOnly": "Excel 内容类型仅支持解析与发布阶段",
             "save": "保存",
-            "cancel": "取消"
+            "cancel": "取消",
+            "stagesRequired": "至少添加一个阶段",
+            "stagesMax": "阶段最多 {{max}} 个",
+            "stagePluginsHint": "可选插件为具备阶段资格（stage）的插件，不受启用状态限制",
+            "pluginsLoadFailed": "插件列表加载失败：{{reason}}",
+            "pluginsLoading": "插件列表加载中…",
+            "purpose": "用途"
           },
           "runs": {
             "loadFailed": "加载运行记录失败",
@@ -1075,7 +1063,6 @@
               "blocked": "阻塞"
             },
             "config": "配置",
-            "output": "输出",
             "errorLabel": "错误",
             "summary": {
               "document": "文档",
@@ -1085,7 +1072,41 @@
               "startedAt": "开始时间",
               "finishedAt": "结束时间",
               "error": "错误"
-            }
+            },
+            "duration": "耗时",
+            "durationMs": "{{value}} 毫秒",
+            "durationSeconds": "{{value}} 秒",
+            "configHash": "配置哈希",
+            "attemptCount": "尝试次数",
+            "attempts": "尝试记录",
+            "attemptNo": "第 {{no}} 次",
+            "attemptStatus": {
+              "running": "运行中",
+              "succeeded": "成功",
+              "failed": "失败",
+              "timedOut": "超时"
+            },
+            "attemptStartedAt": "开始",
+            "attemptFinishedAt": "结束",
+            "attemptLeaseExpiresAt": "租约到期",
+            "artifactsInput": "输入产物",
+            "artifactsOutput": "输出产物",
+            "artifactsEmpty": "无产物",
+            "artifactSchemaVersion": "Schema 版本",
+            "artifactValue": "值",
+            "cardinalityOne": "单个",
+            "cardinalityMany": "多个"
+          },
+          "purpose": "用途",
+          "purposeLabel": {
+            "document_ingestion": "文档入库",
+            "document_parsing": "仅解析",
+            "custom": "自定义"
+          },
+          "purposeHint": {
+            "document_ingestion": "完整处理并发布文档，产出可检索的语段。",
+            "document_parsing": "只解析文档产出 IR，不发布入库。",
+            "custom": "实验性组合，不保证入库完整性。"
           }
         },
         "settings": {

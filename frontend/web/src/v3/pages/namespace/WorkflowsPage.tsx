@@ -21,11 +21,15 @@ import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined } from '@ant-design/
 import type {
   NamespacePluginResponse,
   PluginConfigSchema,
+  WorkflowProfilePurpose,
   WorkflowProfileResponse,
   WorkflowRunDetailResponse,
   WorkflowRunStatus,
   WorkflowRunSummaryResponse,
   WorkflowStage,
+  WorkflowStepArtifact,
+  WorkflowStepAttempt,
+  WorkflowStepAttemptStatus,
   WorkflowStepResponse,
   WorkflowStepStatus,
 } from '@corekg/contracts'
@@ -36,9 +40,7 @@ import { initialSchemaValue, validateSchemaValue } from '../../components/schema
 import { color, radius, space } from '../../design/tokens'
 import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { useNamespaceStore } from '../../namespace/store'
-import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
 import { getPluginCatalogEntry } from '../../plugins/catalog'
-import { HttpError } from '@/api/v3/client'
 import {
   activateWorkflow,
   createWorkflow,
@@ -48,8 +50,8 @@ import {
   listWorkflows,
 } from '@/api/v3/domains/workflows'
 
-const PLUGIN_KEY = 'processing.workflow'
 const PAGE_SIZE = 20
+const MAX_STAGES = 20
 const EMPTY_SCHEMA: PluginConfigSchema = {
   type: 'object',
   properties: {},
@@ -65,10 +67,8 @@ interface StageRow {
   config: Record<string, unknown>
 }
 
-const ALLOWED_STAGE_KINDS: Record<ContentKind, StageKind[]> = {
-  text: ['parser', 'index', 'publisher'],
-  excel: ['parser', 'publisher'],
-}
+const STAGE_KINDS: StageKind[] = ['parser', 'transform', 'index', 'publisher']
+const PURPOSES: WorkflowProfilePurpose[] = ['document_ingestion', 'document_parsing', 'custom']
 
 const RUN_STATUSES: WorkflowRunStatus[] = [
   'running',
@@ -93,6 +93,13 @@ const STEP_STATUS_COLORS: Record<WorkflowStepStatus, string> = {
   skipped: 'default',
   failed: 'red',
   blocked: 'orange',
+}
+
+const ATTEMPT_STATUS_COLORS: Record<WorkflowStepAttemptStatus, string> = {
+  running: 'blue',
+  succeeded: 'green',
+  failed: 'red',
+  timed_out: 'orange',
 }
 
 function reasonOf(caught: unknown, fallback: string): string {
@@ -139,6 +146,7 @@ export function WorkflowsPage(): ReactNode {
   const [baseProfile, setBaseProfile] = useState<WorkflowProfileResponse | null>(null)
   const [editorName, setEditorName] = useState('')
   const [editorContentKind, setEditorContentKind] = useState<ContentKind>('text')
+  const [editorPurpose, setEditorPurpose] = useState<WorkflowProfilePurpose>('document_ingestion')
   const [editorStages, setEditorStages] = useState<StageRow[]>([])
   const [editorErrors, setEditorErrors] = useState<string[]>([])
   const [stageConfigErrors, setStageConfigErrors] = useState<
@@ -256,24 +264,12 @@ export function WorkflowsPage(): ReactNode {
     }
   }, [id, detailId, detailReloadToken])
 
-  if (id === '' || pluginEntry === undefined) return <PageState kind="loading" />
-  if (!pluginEntry.loaded && pluginEntry.loading && pluginEntry.items.length === 0) {
-    return <PageState kind="loading" />
-  }
-  if (pluginEntry.error !== null && pluginEntry.items.length === 0) {
-    return (
-      <PageState
-        kind="error"
-        message={t('v3.namespace.pluginState.loadError', { reason: pluginEntry.error })}
-        onRetry={() => void reloadPlugins(id)}
-      />
-    )
-  }
+  if (id === '') return <PageState kind="loading" />
 
-  const pluginItems = pluginEntry.items
-  const workflowPlugin = pluginItems.find((item) => item.key === PLUGIN_KEY)
-  const disabled = workflowPlugin !== undefined && !workflowPlugin.enabled
-  const canWrite = isAdmin && !disabled
+  // The page renders without waiting on the plugin list; a plugin load failure only
+  // affects the stage picker inside the editor, not the profiles/runs views.
+  const pluginItems = pluginEntry?.items ?? []
+  const canWrite = isAdmin
 
   const pluginLabel = (key: string): string => {
     const entry = getPluginCatalogEntry(key)
@@ -304,6 +300,8 @@ export function WorkflowsPage(): ReactNode {
         return t('v3.namespace.pages.workflows.stageKind.source')
       case 'capability':
         return t('v3.namespace.pages.workflows.stageKind.capability')
+      case 'retriever':
+        return t('v3.namespace.pages.workflows.stageKind.retriever')
       default:
         return kind
     }
@@ -341,6 +339,37 @@ export function WorkflowsPage(): ReactNode {
     }
   }
 
+  const purposeLabel = (purpose: WorkflowProfilePurpose): string =>
+    t(`v3.namespace.pages.workflows.purposeLabel.${purpose}`)
+
+  const purposeHint = (purpose: WorkflowProfilePurpose): string =>
+    t(`v3.namespace.pages.workflows.purposeHint.${purpose}`)
+
+  const attemptStatusLabel = (status: WorkflowStepAttemptStatus): string => {
+    switch (status) {
+      case 'running':
+        return t('v3.namespace.pages.workflows.runs.attemptStatus.running')
+      case 'succeeded':
+        return t('v3.namespace.pages.workflows.runs.attemptStatus.succeeded')
+      case 'failed':
+        return t('v3.namespace.pages.workflows.runs.attemptStatus.failed')
+      case 'timed_out':
+        return t('v3.namespace.pages.workflows.runs.attemptStatus.timedOut')
+    }
+  }
+
+  const formatDuration = (ms: number): string =>
+    ms < 1000
+      ? t('v3.namespace.pages.workflows.runs.durationMs', { value: ms })
+      : t('v3.namespace.pages.workflows.runs.durationSeconds', {
+          value: (ms / 1000).toFixed(2),
+        })
+
+  const cardinalityLabel = (cardinality: WorkflowStepArtifact['cardinality']): string =>
+    cardinality === 'many'
+      ? t('v3.namespace.pages.workflows.runs.cardinalityMany')
+      : t('v3.namespace.pages.workflows.runs.cardinalityOne')
+
   const switchTab = (next: string) => {
     if (next === 'runs') {
       setSearchParams({ tab: 'runs' })
@@ -354,6 +383,7 @@ export function WorkflowsPage(): ReactNode {
     setBaseProfile(null)
     setEditorName('')
     setEditorContentKind('text')
+    setEditorPurpose('document_ingestion')
     setEditorStages([])
     setEditorErrors([])
     setStageConfigErrors({})
@@ -367,6 +397,7 @@ export function WorkflowsPage(): ReactNode {
     setBaseProfile(item)
     setEditorName(item.name)
     setEditorContentKind(item.content_kind)
+    setEditorPurpose(item.purpose)
     setEditorStages(
       item.stages.map((stage) => ({
         kind: stage.kind,
@@ -386,8 +417,9 @@ export function WorkflowsPage(): ReactNode {
     setAddMenuOpen(false)
   }
 
+  // Stage candidates come from plugins declaring stage === true, regardless of enabled.
   const stagePlugins = (kind: StageKind): NamespacePluginResponse[] =>
-    pluginItems.filter((item) => item.enabled && item.kinds.includes(kind))
+    pluginItems.filter((item) => item.stage && item.kinds.includes(kind))
 
   const addStage = (kind: StageKind, item: NamespacePluginResponse) => {
     setEditorStages((current) => [
@@ -440,25 +472,12 @@ export function WorkflowsPage(): ReactNode {
     } else if (name.length > 128) {
       errors.push(t('v3.namespace.pages.workflows.editor.nameTooLong'))
     }
-    const parsers = editorStages.filter((stage) => stage.kind === 'parser')
-    if (parsers.length !== 1 || editorStages[0]?.kind !== 'parser') {
-      errors.push(t('v3.namespace.pages.workflows.editor.parserFirst'))
-    }
-    const publishers = editorStages.filter((stage) => stage.kind === 'publisher')
-    if (
-      publishers.length !== 1 ||
-      editorStages[editorStages.length - 1]?.kind !== 'publisher'
-    ) {
-      errors.push(t('v3.namespace.pages.workflows.editor.publisherLast'))
-    }
-    if (editorStages.filter((stage) => stage.kind === 'index').length > 1) {
-      errors.push(t('v3.namespace.pages.workflows.editor.indexAtMostOne'))
-    }
-    if (
-      editorContentKind === 'excel' &&
-      editorStages.some((stage) => stage.kind !== 'parser' && stage.kind !== 'publisher')
-    ) {
-      errors.push(t('v3.namespace.pages.workflows.editor.excelOnly'))
+    // Stage order/count/duplicate rules are validated server-side against artifact
+    // contracts and purpose; the client only enforces the 1..20 bound and config schema.
+    if (editorStages.length === 0) {
+      errors.push(t('v3.namespace.pages.workflows.editor.stagesRequired'))
+    } else if (editorStages.length > MAX_STAGES) {
+      errors.push(t('v3.namespace.pages.workflows.editor.stagesMax', { max: MAX_STAGES }))
     }
     const configErrors: Record<number, Record<string, string>> = {}
     editorStages.forEach((stage, index) => {
@@ -481,12 +500,18 @@ export function WorkflowsPage(): ReactNode {
         config: stage.config,
       }))
       if (editorMode === 'edit' && baseProfile !== null) {
-        await createWorkflowVersion(id, baseProfile.id, stages)
+        await createWorkflowVersion(
+          id,
+          baseProfile.id,
+          stages,
+          editorPurpose === baseProfile.purpose ? undefined : editorPurpose,
+        )
       } else {
         await createWorkflow({
           namespace_id: id,
           name: editorName.trim(),
           content_kind: editorContentKind,
+          purpose: editorPurpose,
           stages,
         })
       }
@@ -500,9 +525,6 @@ export function WorkflowsPage(): ReactNode {
           reason: reasonOf(caught, ''),
         }),
       )
-      if (caught instanceof HttpError && caught.status === 409) {
-        void reloadPlugins(id)
-      }
     } finally {
       setEditorSaving(false)
     }
@@ -520,9 +542,6 @@ export function WorkflowsPage(): ReactNode {
       )
       setProfilesReloadToken((value) => value + 1)
     } catch (caught) {
-      if (caught instanceof HttpError && caught.status === 409) {
-        void reloadPlugins(id)
-      }
       message.error(
         t('v3.namespace.pages.workflows.activateFailed', {
           reason: reasonOf(caught, ''),
@@ -621,6 +640,7 @@ export function WorkflowsPage(): ReactNode {
                       <Typography.Text type="secondary">
                         {contentKindLabel(item.content_kind)}
                       </Typography.Text>
+                      <Tag>{purposeLabel(item.purpose)}</Tag>
                       <Space size={space.xs} wrap>
                         {item.stages.map((stage, index) => (
                           <span key={`${stage.kind}-${stage.plugin}-${index}`}>
@@ -787,6 +807,48 @@ export function WorkflowsPage(): ReactNode {
     )
   }
 
+  const renderArtifacts = (label: string, artifacts: WorkflowStepArtifact[]): ReactNode => (
+    <details open>
+      <summary>{label}</summary>
+      {artifacts.length === 0 ? (
+        <Typography.Text type="secondary">
+          {t('v3.namespace.pages.workflows.runs.artifactsEmpty')}
+        </Typography.Text>
+      ) : (
+        <Space direction="vertical" size={space.xs} style={{ width: '100%' }}>
+          {artifacts.map((artifact) => (
+            <div
+              key={artifact.key}
+              style={{
+                padding: space.sm,
+                border: `1px solid ${color.border}`,
+                borderRadius: radius.control,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: space.xs,
+              }}
+            >
+              <Space wrap align="center">
+                <Typography.Text strong>{artifact.key}</Typography.Text>
+                <Tag>{artifact.type}</Tag>
+                <Typography.Text type="secondary">
+                  {t('v3.namespace.pages.workflows.runs.artifactSchemaVersion')}{' '}
+                  {artifact.schema_version} · {cardinalityLabel(artifact.cardinality)}
+                </Typography.Text>
+              </Space>
+              <details>
+                <summary>{t('v3.namespace.pages.workflows.runs.artifactValue')}</summary>
+                <pre style={{ margin: 0, overflowX: 'auto' }}>
+                  {JSON.stringify(artifact.value, null, 2)}
+                </pre>
+              </details>
+            </div>
+          ))}
+        </Space>
+      )}
+    </details>
+  )
+
   const renderRunDetail = (): ReactNode => {
     if (detailLoading && runDetail === null) {
       return <PageState kind="loading" rows={4} />
@@ -865,6 +927,18 @@ export function WorkflowsPage(): ReactNode {
                 {stepStatusLabel(step.status)}
               </Tag>
             </Space>
+            <Space wrap size={space.sm}>
+              <Typography.Text type="secondary">
+                {t('v3.namespace.pages.workflows.runs.duration')}：
+                {formatDuration(step.duration_ms)}
+              </Typography.Text>
+              <Typography.Text type="secondary">
+                {t('v3.namespace.pages.workflows.runs.configHash')}：<code>{step.config_hash}</code>
+              </Typography.Text>
+              <Typography.Text type="secondary">
+                {t('v3.namespace.pages.workflows.runs.attemptCount')}：{step.attempt_count}
+              </Typography.Text>
+            </Space>
             {step.error !== '' && (
               <Typography.Text type="danger">
                 {t('v3.namespace.pages.workflows.runs.errorLabel')}：{step.error}
@@ -876,23 +950,66 @@ export function WorkflowsPage(): ReactNode {
                 {JSON.stringify(step.config ?? {}, null, 2)}
               </pre>
             </details>
-            <details open>
-              <summary>{t('v3.namespace.pages.workflows.runs.output')}</summary>
-              <pre style={{ margin: 0, overflowX: 'auto' }}>
-                {JSON.stringify(step.output ?? {}, null, 2)}
-              </pre>
-            </details>
+            {step.attempts.length > 0 && (
+              <details open>
+                <summary>{t('v3.namespace.pages.workflows.runs.attempts')}</summary>
+                <Space direction="vertical" size={space.xs} style={{ width: '100%' }}>
+                  {step.attempts.map((attempt: WorkflowStepAttempt) => (
+                    <div
+                      key={attempt.attempt_no}
+                      style={{
+                        padding: space.sm,
+                        border: `1px solid ${color.border}`,
+                        borderRadius: radius.control,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: space.xs,
+                      }}
+                    >
+                      <Space wrap align="center">
+                        <Typography.Text strong>
+                          {t('v3.namespace.pages.workflows.runs.attemptNo', {
+                            no: attempt.attempt_no,
+                          })}
+                        </Typography.Text>
+                        <Tag color={ATTEMPT_STATUS_COLORS[attempt.status]}>
+                          {attemptStatusLabel(attempt.status)}
+                        </Tag>
+                      </Space>
+                      {attempt.error !== '' && (
+                        <Typography.Text type="danger">{attempt.error}</Typography.Text>
+                      )}
+                      <Typography.Text type="secondary">
+                        {t('v3.namespace.pages.workflows.runs.attemptStartedAt')}：
+                        {attempt.started_at ?? '—'} ·{' '}
+                        {t('v3.namespace.pages.workflows.runs.attemptFinishedAt')}：
+                        {attempt.finished_at ?? '—'} ·{' '}
+                        {t('v3.namespace.pages.workflows.runs.attemptLeaseExpiresAt')}：
+                        {attempt.lease_expires_at ?? '—'}
+                      </Typography.Text>
+                    </div>
+                  ))}
+                </Space>
+              </details>
+            )}
+            {renderArtifacts(
+              t('v3.namespace.pages.workflows.runs.artifactsInput'),
+              step.artifacts.input,
+            )}
+            {renderArtifacts(
+              t('v3.namespace.pages.workflows.runs.artifactsOutput'),
+              step.artifacts.output,
+            )}
           </div>
         ))}
       </Space>
     )
   }
 
-  const availableKinds = ALLOWED_STAGE_KINDS[editorContentKind]
+  const availableKinds = STAGE_KINDS.filter((kind) => stagePlugins(kind).length > 0)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: space.lg }}>
-      {disabled && <DisabledPluginNotice namespaceId={id} pluginKey={PLUGIN_KEY} />}
       <div
         style={{
           display: 'flex',
@@ -1006,16 +1123,47 @@ export function WorkflowsPage(): ReactNode {
                 />
               </div>
             </Space>
+            <Space direction="vertical" size={space.xs} style={{ width: '100%' }}>
+              <Typography.Text>{t('v3.namespace.pages.workflows.editor.purpose')}</Typography.Text>
+              <div className="workflow-purpose">
+                <Select
+                  aria-label={t('v3.namespace.pages.workflows.editor.purpose')}
+                  value={editorPurpose}
+                  style={{ width: '100%', maxWidth: 240 }}
+                  options={PURPOSES.map((purpose) => ({
+                    value: purpose,
+                    label: purposeLabel(purpose),
+                  }))}
+                  onChange={(value: WorkflowProfilePurpose) => {
+                    setEditorPurpose(value)
+                    setEditorErrors([])
+                  }}
+                />
+              </div>
+              <Typography.Text type="secondary">{purposeHint(editorPurpose)}</Typography.Text>
+            </Space>
             <Space direction="vertical" size={space.sm} style={{ width: '100%' }}>
               <Space wrap align="center">
                 <Typography.Text>
                   {t('v3.namespace.pages.workflows.editor.stages')}
                 </Typography.Text>
-                <Button size="small" onClick={() => setAddMenuOpen((value) => !value)}>
-                  {t('v3.namespace.pages.workflows.editor.addStage')}
-                </Button>
+                <Tooltip
+                  title={
+                    editorStages.length >= MAX_STAGES
+                      ? t('v3.namespace.pages.workflows.editor.stagesMax', { max: MAX_STAGES })
+                      : ''
+                  }
+                >
+                  <Button
+                    size="small"
+                    disabled={editorStages.length >= MAX_STAGES}
+                    onClick={() => setAddMenuOpen((value) => !value)}
+                  >
+                    {t('v3.namespace.pages.workflows.editor.addStage')}
+                  </Button>
+                </Tooltip>
                 <Typography.Text type="secondary">
-                  {t('v3.namespace.pages.workflows.editor.onlyEnabledPlugins')}
+                  {t('v3.namespace.pages.workflows.editor.stagePluginsHint')}
                 </Typography.Text>
               </Space>
               {addMenuOpen && (
@@ -1031,32 +1179,53 @@ export function WorkflowsPage(): ReactNode {
                     gap: space.sm,
                   }}
                 >
-                  {availableKinds.map((kind) => {
-                    const candidates = stagePlugins(kind)
-                    if (candidates.length === 0) return null
-                    return (
-                      <Space key={kind} direction="vertical" size={space.xs}>
-                        <Typography.Text type="secondary">
-                          {stageKindLabel(kind)}
-                        </Typography.Text>
-                        <Space wrap>
-                          {candidates.map((item) => (
-                            <Button
-                              key={`${item.key}-${kind}`}
-                              size="small"
-                              onClick={() => addStage(kind, item)}
-                            >
-                              {pluginLabel(item.key)} {item.key}@{item.version}
-                            </Button>
-                          ))}
-                        </Space>
-                      </Space>
-                    )
-                  })}
-                  {availableKinds.every((kind) => stagePlugins(kind).length === 0) && (
+                  {pluginEntry?.error != null ? (
+                    <Alert
+                      type="error"
+                      showIcon
+                      message={t('v3.namespace.pages.workflows.editor.pluginsLoadFailed', {
+                        reason: pluginEntry.error,
+                      })}
+                      action={
+                        <Button size="small" onClick={() => void reloadPlugins(id)}>
+                          {t('v3.namespace.pages.workflows.retry')}
+                        </Button>
+                      }
+                    />
+                  ) : pluginEntry === undefined || (!pluginEntry.loaded && pluginEntry.loading) ? (
                     <Typography.Text type="secondary">
-                      {t('v3.namespace.pages.workflows.editor.noPlugins')}
+                      {t('v3.namespace.pages.workflows.editor.pluginsLoading')}
                     </Typography.Text>
+                  ) : (
+                    <>
+                      {availableKinds.map((kind) => {
+                        const candidates = stagePlugins(kind)
+                        if (candidates.length === 0) return null
+                        return (
+                          <Space key={kind} direction="vertical" size={space.xs}>
+                            <Typography.Text type="secondary">
+                              {stageKindLabel(kind)}
+                            </Typography.Text>
+                            <Space wrap>
+                              {candidates.map((item) => (
+                                <Button
+                                  key={`${item.key}-${kind}`}
+                                  size="small"
+                                  onClick={() => addStage(kind, item)}
+                                >
+                                  {pluginLabel(item.key)} {item.key}@{item.version}
+                                </Button>
+                              ))}
+                            </Space>
+                          </Space>
+                        )
+                      })}
+                      {availableKinds.length === 0 && (
+                        <Typography.Text type="secondary">
+                          {t('v3.namespace.pages.workflows.editor.noPlugins')}
+                        </Typography.Text>
+                      )}
+                    </>
                   )}
                 </div>
               )}

@@ -63,10 +63,8 @@ export function sidebarSections(input: {
     kernelItem('sources'),
     kernelItem('docs'),
     kernelItem('search'),
+    pluginItem('workflows', 'workflows'),
   ]
-  if (pluginEnabled('processing.workflow')) {
-    workbench.push(pluginItem('workflows', 'workflows'))
-  }
 
   const capabilities: SidebarItem[] = []
   if (pluginEnabled('source.database')) {
