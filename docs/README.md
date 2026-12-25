@@ -20,10 +20,14 @@
 | --- | --- |
 | [AGENTS.md](../AGENTS.md) | 项目身份、开工顺序、目录职责与硬约束 |
 | [docs/decisions/2026-12-04-v3-baseline.md](./decisions/2026-12-04-v3-baseline.md) | 架构决策基线与每类断言的唯一出处 |
+| [docs/decisions/2026-12-25-namespace-resource-sharing.md](./decisions/2026-12-25-namespace-resource-sharing.md) | ADR：Namespace 资源隔离边界（当前不支持跨 Namespace 共享） |
+| [docs/decisions/2026-12-25-namespace-rls-deferral.md](./decisions/2026-12-25-namespace-rls-deferral.md) | ADR：Namespace 复合约束与 RLS 暂缓 |
+| [docs/decisions/2026-12-25-database-connection-authorization.md](./decisions/2026-12-25-database-connection-authorization.md) | ADR：数据库连接级资源授权模型 |
 | [docs/V3_仓库目录划分.md](./V3_仓库目录划分.md) | 目录、服务清单、依赖矩阵、Singer 映射与命名空间 |
 | [docs/V3_技术栈.md](./V3_技术栈.md) | 技术选型、适配器策略与 Go → TS 对照 |
 | [docs/V3_SingerFramework规范.md](./V3_SingerFramework规范.md) | 分层、DI、模块通信、数据与架构防护规范 |
 | [docs/design/V3_0_模块索引.md](./design/V3_0_模块索引.md) | 包清单、模块边界、ID、隔离列与设计文档索引 |
+| [docs/design/V3_0_核心框架与插件化开发规范.md](./design/V3_0_核心框架与插件化开发规范.md) | 核心框架/平台内核/插件边界、框架能力调用方式、插件接入流程（单一现行基线） |
 | [docs/V3_两级模块划分.md](./V3_两级模块划分.md) | 产品能力架构基线（M1–M5 逻辑视图） |
 | [docs/V3_代码实现核对表.md](./V3_代码实现核对表.md) | V2 旧实现事实核对（历史参考） |
 | [packages/modules/README.md](../packages/modules/README.md) | 业务模块目录与模板 |
@@ -73,6 +77,10 @@
 | [docs/plans/2026-12-05-v3-m8-acceptance.md](./plans/2026-12-05-v3-m8-acceptance.md) | M8 验收、部署与阻塞项记录 |
 | [docs/plans/2026-12-07-v3-frontend-interaction-baseline.md](./plans/2026-12-07-v3-frontend-interaction-baseline.md) | 前端交互基线 |
 | [docs/decisions/2026-12-04-v3-baseline.md](./decisions/2026-12-04-v3-baseline.md) | 现行架构决策与冲突裁决 |
+| [docs/decisions/2026-12-25-database-connection-authorization.md](./decisions/2026-12-25-database-connection-authorization.md) | ADR：数据库连接级资源授权模型（P0 待实施） |
+| [docs/decisions/2026-12-25-namespace-resource-sharing.md](./decisions/2026-12-25-namespace-resource-sharing.md) | ADR：当前不支持跨 Namespace 资源共享 |
+| [docs/decisions/2026-12-25-namespace-rls-deferral.md](./decisions/2026-12-25-namespace-rls-deferral.md) | ADR：Namespace 复合约束与 RLS 暂缓 |
+| [docs/plans/2026-12-24-CoreKG裁剪与研发设计文档智能平台集成方案.md](./plans/2026-12-24-CoreKG裁剪与研发设计文档智能平台集成方案.md) | 分析/迁移方案，非现行架构基线，未批准实施 |
 | `docs/superpowers/specs/`、`docs/superpowers/plans/` | 各主题设计与实施记录 |
 
 ## 历史与参考（只读）
