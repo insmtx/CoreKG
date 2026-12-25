@@ -65,6 +65,7 @@ export type {
 export {
   chatAgentManifest,
   chatForestAgentManifest,
+  chatQaManifest,
   chatManifests,
   WEB_FETCH_PLUGIN_KEY,
   WEB_SEARCH_PLUGIN_KEY,

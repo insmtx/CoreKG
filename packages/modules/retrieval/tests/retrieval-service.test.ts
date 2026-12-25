@@ -123,7 +123,8 @@ describe("RetrievalService", () => {
     }).query({ ...input, query: "钻机技术协议第二部分内容是什么", topK: 3 });
 
     expect(seenDocs.some((doc) => doc.includes("动力猫道"))).toBe(true);
-    expect(result.items.map((item) => item.passageId)).toEqual([2, 1, 3]);
+    // An explicit part reference scopes candidates to matching headings only.
+    expect(result.items.map((item) => item.passageId)).toEqual([2]);
   });
 
   it("prioritizes exact filename matches and sends titles to the reranker", async () => {

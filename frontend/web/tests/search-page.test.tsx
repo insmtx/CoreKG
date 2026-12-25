@@ -5,6 +5,7 @@ import { App } from 'antd'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SearchPage } from '../src/v3/pages/namespace/SearchPage'
 import { useNamespaceStore } from '../src/v3/namespace/store'
+import { useNamespacePluginsStore } from '../src/v3/namespace/plugins'
 import { LoginGlobalContext } from '../src/utils/useLoginGlobalData/context'
 import useLocalStore from '../src/stores/local'
 import { initTestI18n } from './i18n'
@@ -228,6 +229,7 @@ beforeAll(async () => {
 beforeEach(() => {
   localStorage.clear()
   setup()
+  useNamespacePluginsStore.setState({ entries: {} })
   useLocalStore.setState({
     token: 'token',
     userInfo: { id: '', name: '', avatar: '', uinId: '' },
@@ -425,7 +427,7 @@ describe('SearchPage', () => {
   it('loads namespace history, creates a session on send, merges response messages and refreshes sessions', async () => {
     let sessionListCalls = 0
     const calls = stubFetch((url, init) => {
-      if (url === '/v3/chat/sessions?namespace_id=ns1&limit=50' && init.method === 'GET') {
+      if (url === '/v3/chat/sessions?namespace_id=ns1&mode=forest&limit=50' && init.method === 'GET') {
         sessionListCalls += 1
         return json(200, { items: [session('s_old', '已有会话')], next_cursor: null })
       }
@@ -433,7 +435,7 @@ describe('SearchPage', () => {
         return json(200, session('s_new', '第一问'))
       }
       if (url === '/v3/chat/sessions/s_new/messages' && init.method === 'POST') {
-        const answer = chatMessage('m2', 'assistant', '回答内容', {
+        const answer = chatMessage('m2', 'assistant', '回答内容 [1]', {
           references: [
             {
               ref_public_id: 'r1',
@@ -441,6 +443,8 @@ describe('SearchPage', () => {
               document_public_id: 'doc9',
               page: 2,
               block_id: 'b1',
+              heading_path: ['第二部分', '一、动力猫道'],
+              quote: '原文摘录：动力猫道适应钻台高度 13.7 m。',
             },
           ],
         })
@@ -479,15 +483,22 @@ describe('SearchPage', () => {
     )
     expect(JSON.parse(String(askCall?.init.body))).toEqual({
       question: '第一问',
-      stream: false,
+      stream: true,
+      mode: 'forest',
     })
     expect(container.textContent).toContain('回答内容')
     expect(container.textContent).toContain('第一问')
     expect(container.textContent).toContain('引用文档')
     const link = container.querySelector<HTMLAnchorElement>(
-      'a[href="/namespaces/ns1/docs?doc=doc9"]',
+      'a[href^="/namespaces/ns1/docs?doc=doc9"]',
     )
     expect(link).not.toBeNull()
+    expect(link?.getAttribute('href')).toContain('page=2')
+    expect(link?.getAttribute('href')).toContain('block=b1')
+    const citation = container.querySelector<HTMLElement>('[data-citation-index="1"]')
+    expect(citation).not.toBeNull()
+    await click(citation!)
+    expect(document.body.textContent).toContain('原文摘录：动力猫道适应钻台高度 13.7 m。')
     expect(textarea.value).toBe('')
     expect(sessionListCalls).toBeGreaterThanOrEqual(2)
     expect(
@@ -674,7 +685,7 @@ describe('SearchPage', () => {
     expect(
       calls.some(
         (call) =>
-          call.url === '/v3/chat/sessions?namespace_id=ns1&project_id=p1&limit=50',
+          call.url === '/v3/chat/sessions?namespace_id=ns1&project_id=p1&mode=forest&limit=50',
       ),
     ).toBe(true)
   }, 15000)
@@ -697,7 +708,7 @@ describe('SearchPage', () => {
     })
     await render('/namespaces/ns1/search?tab=ask&project=p2')
     const sessionCall = calls.find((call) => call.url.startsWith('/v3/chat/sessions?'))
-    expect(sessionCall?.url).toBe('/v3/chat/sessions?namespace_id=ns1&limit=50')
+    expect(sessionCall?.url).toBe('/v3/chat/sessions?namespace_id=ns1&mode=forest&limit=50')
   }, 15000)
 
   it('moves history into a drawer on narrow screens', async () => {
@@ -715,6 +726,51 @@ describe('SearchPage', () => {
     expect(document.body.querySelector('.ant-drawer-content')?.textContent).toContain(
       '窄屏会话',
     )
+  }, 15000)
+
+  it('shows a read-only notice and blocks asking when chat.qa is disabled', async () => {
+    useNamespacePluginsStore.setState({
+      entries: {
+        ns1: {
+          items: [
+            {
+              key: 'chat.qa',
+              name: 'chat.qa',
+              version: '1.0.0',
+              kinds: ['capability'],
+              enabled: false,
+              default_enabled: true,
+              config: {},
+              config_schema: {
+                type: 'object',
+                properties: {},
+                additionalProperties: false,
+              },
+              resource_types: [],
+            },
+          ],
+          loading: false,
+          loaded: true,
+          error: null,
+          saving: {},
+          configSaving: {},
+          rowErrors: {},
+        },
+      },
+    })
+    stubFetch((url, init) => {
+      if (url.startsWith('/v3/chat/sessions?') && init.method === 'GET') {
+        return json(200, { items: [], next_cursor: null })
+      }
+      throw new Error(`unexpected request: ${init.method} ${url}`)
+    })
+    const container = await render('/namespaces/ns1/search?tab=ask')
+    expect(container.querySelector('.ant-alert-warning')).not.toBeNull()
+    const textarea = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="输入问题"]',
+    )!
+    expect(textarea.disabled).toBe(true)
+    expect(buttonByText(container, '发送')?.disabled).toBe(true)
   }, 15000)
 
   it('switches tabs through the URL and preserves the search query', async () => {

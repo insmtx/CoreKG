@@ -480,7 +480,12 @@ export function QaPage(): ReactNode {
     <div className="v3-page">
       <div className="v3-page-header">
         <div>
-          <Typography.Title level={3}>{t('v3.namespace.pages.qa.title')}</Typography.Title>
+          <div style={{ display: 'flex', alignItems: 'center', gap: space.sm }}>
+            <Typography.Title level={3} style={{ margin: 0 }}>
+              {t('v3.namespace.pages.qa.title')}
+            </Typography.Title>
+            <Tag color="purple">{t('v3.namespace.pages.qa.badge')}</Tag>
+          </div>
           <p className="v3-page-subtitle">{t('v3.namespace.pages.qa.subtitle')}</p>
         </div>
         {canWrite && !isEmpty && (

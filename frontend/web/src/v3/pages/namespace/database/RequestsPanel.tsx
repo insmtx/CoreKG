@@ -247,6 +247,12 @@ export function RequestsPanel({ namespaceId, connections, canManage }: RequestsP
       }
     >
       <Space direction='vertical' size={space.md} style={{ width: '100%' }}>
+        <Alert
+          type='info'
+          showIcon
+          message='这里是 API Key 智能体发起的数据库访问/写入申请'
+          description='普通用户在“连接管理”和 SQL 工作区直接查询，不会产生审批请求；只有通过 API Key 调用 Agent 数据库工具且授权级别为 ask 时，申请才会出现在这里，由管理员选择拒绝、仅此次执行或授予只读。'
+        />
         {actionError !== null && <Alert type='error' showIcon message={actionError} />}
         {actionResult !== null && <Alert type='success' showIcon message={actionResult} />}
         {loading ? (

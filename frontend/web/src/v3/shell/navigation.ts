@@ -62,16 +62,19 @@ export function sidebarSections(input: {
     kernelItem('overview'),
     kernelItem('sources'),
     kernelItem('docs'),
-    kernelItem('search'),
   ]
+  if (pluginEnabled('source.database')) {
+    workbench.push(pluginItem('database', 'database'))
+  }
+  if (pluginEnabled('document.qa')) {
+    workbench.push(pluginItem('qa', 'qa'))
+  }
+  workbench.push(kernelItem('search'))
   if (pluginEnabled('processing.workflow')) {
     workbench.push(pluginItem('workflows', 'workflows'))
   }
 
   const capabilities: SidebarItem[] = []
-  if (pluginEnabled('source.database')) {
-    capabilities.push(pluginItem('database', 'database'))
-  }
   if (isAdmin && pluginEnabled('document.tags')) {
     capabilities.push(pluginItem('tags', 'tags'))
   }
@@ -83,9 +86,6 @@ export function sidebarSections(input: {
   }
   if (pluginEnabled('document.excel')) {
     capabilities.push(pluginItem('excel', 'excel'))
-  }
-  if (pluginEnabled('document.qa')) {
-    capabilities.push(pluginItem('qa', 'qa'))
   }
 
   const management: SidebarItem[] = [

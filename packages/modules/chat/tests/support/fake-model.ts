@@ -32,8 +32,8 @@ export interface FakeModelOptions {
 }
 
 export class FakeChatModel implements ChatModelPort {
-  chatCalls: Array<{ messages: PromptMessage[] }> = [];
-  streamCalls: Array<{ messages: PromptMessage[] }> = [];
+  chatCalls: Array<{ messages: PromptMessage[]; temperature?: number; maxTokens?: number }> = [];
+  streamCalls: Array<{ messages: PromptMessage[]; temperature?: number; maxTokens?: number }> = [];
   toolCalls: Array<{
     systemPrompt: string;
     messages: ToolChatMessage[];
@@ -87,12 +87,21 @@ export class FakeChatModel implements ChatModelPort {
     };
   }
 
-  async chat(request: { messages: PromptMessage[] }): Promise<{
+  async chat(request: {
+    messages: PromptMessage[];
+    temperature?: number;
+    maxTokens?: number;
+    enableThinking?: boolean;
+  }): Promise<{
     content: string;
     tokensIn: number;
     tokensOut: number;
   }> {
-    this.chatCalls.push({ messages: request.messages });
+    this.chatCalls.push({
+      messages: request.messages,
+      ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
+      ...(request.maxTokens === undefined ? {} : { maxTokens: request.maxTokens }),
+    });
     if (this.options.failChat !== undefined) {
       throw this.options.failChat;
     }
@@ -146,9 +155,16 @@ export class FakeChatModel implements ChatModelPort {
 
   async *chatStream(request: {
     messages: PromptMessage[];
+    temperature?: number;
+    maxTokens?: number;
+    enableThinking?: boolean;
     signal?: AbortSignal;
   }): AsyncGenerator<{ delta: string; tokensOut: number | null }> {
-    this.streamCalls.push({ messages: request.messages });
+    this.streamCalls.push({
+      messages: request.messages,
+      ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
+      ...(request.maxTokens === undefined ? {} : { maxTokens: request.maxTokens }),
+    });
     if (this.options.failStreamBeforeFirst !== undefined) {
       throw this.options.failStreamBeforeFirst;
     }

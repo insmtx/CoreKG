@@ -191,8 +191,6 @@ export function ConnectionFormModal({
             options={[
               { value: 'postgres', label: 'PostgreSQL' },
               { value: 'mysql', label: 'MySQL' },
-              { value: 'mariadb', label: 'MariaDB' },
-              { value: 'sqlite', label: 'SQLite' },
               { value: 'clickhouse', label: 'ClickHouse' },
             ]}
           />
@@ -200,7 +198,7 @@ export function ConnectionFormModal({
         <Form.Item
           name='dsn_ref'
           label='DSN 引用'
-          extra='填写环境变量名（SOURCE_*），不填写连接串本身；SQLite 指向服务器本地受控绝对路径。'
+          extra='填写环境变量名（SOURCE_*），不填写连接串本身；支持 postgres://、mysql://、clickhouse:// 连接串。'
           rules={[
             { required: true, message: '请输入 DSN 引用' },
             {

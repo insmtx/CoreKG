@@ -137,8 +137,8 @@ describe("PassageService index/publish split", () => {
     ]);
     expect(events.map((event) => event.event_type)).toEqual(["passage.created"]);
     expect(events[0]!.payload).toMatchObject({ document_version_id: "4", passage_count: 1 });
-    expect(saved[0]?.chunkerVersion).toBe("v2");
-    expect(saved[0]?.passages[0]?.chunkerVersion).toBe("v2");
+    expect(saved[0]?.chunkerVersion).toBe("v3");
+    expect(saved[0]?.passages[0]?.chunkerVersion).toBe("v3");
 
     await service.buildVersion({
       versionId: version.versionId,
@@ -486,11 +486,11 @@ describe("PassageService index/publish split", () => {
       publish: false,
       chunkerVersion: "heading-v1",
     });
-    expect(saved.map((item) => item.chunkerVersion)).toEqual(["v2", "heading-v1"]);
+    expect(saved.map((item) => item.chunkerVersion)).toEqual(["v3", "heading-v1"]);
     expect(statuses).toEqual(["indexing", "indexed", "indexing", "indexed"]);
     expect(calls).toEqual([
       [2, "chunker.heading-v1"],
-      [2, "chunker.v2"],
+      [2, "chunker.v3"],
       [2, "chunker.heading-v1"],
     ]);
   });

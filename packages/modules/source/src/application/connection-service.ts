@@ -517,6 +517,9 @@ export class DatabaseConnectionService implements DatabaseConnectionResolver {
     if (driver === "sqlite") {
       return "main";
     }
+    if (driver === "clickhouse") {
+      return "default";
+    }
     return "";
   }
 

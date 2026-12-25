@@ -31,6 +31,7 @@ export interface ContextPackageItem {
   documentPublicId: string;
   documentVersionPublicId: string;
   content: string;
+  headingPath?: string[];
   score: number;
   evidence: Array<{ publicId: string; type: string; page: number | null; blockId: string }>;
 }
@@ -95,6 +96,7 @@ export class ContextService {
         documentPublicId: item.documentPublicId,
         documentVersionPublicId: item.documentVersionPublicId,
         content: item.content,
+        ...(item.headingPath === undefined ? {} : { headingPath: item.headingPath }),
         score: template.score(item, input.task.subjects, now),
         evidence: item.evidence.map((evidence) => ({
           publicId: evidence.publicId,

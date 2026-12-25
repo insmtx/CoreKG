@@ -24,9 +24,10 @@ function chatCapabilityManifest(key: string): PluginManifest {
 }
 
 /**
- * Agent chat modes beyond the baseline forest/direct modes. Capability is per
- * namespace: disabling one rejects the matching mode with 409 plugin_disabled.
+ * Chat modes are capability plugins per namespace: disabling one rejects the
+ * matching mode with 409 plugin_disabled while existing history stays readable.
  */
+export const chatQaManifest = chatCapabilityManifest("chat.qa");
 export const chatForestAgentManifest = chatCapabilityManifest("chat.forest_agent");
 export const chatAgentManifest = chatCapabilityManifest("chat.agent");
 
@@ -75,6 +76,7 @@ export const webFetchManifest: PluginManifest = {
 };
 
 export const chatManifests: readonly PluginManifest[] = [
+  chatQaManifest,
   chatForestAgentManifest,
   chatAgentManifest,
   webSearchManifest,

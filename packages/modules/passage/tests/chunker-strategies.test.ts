@@ -51,6 +51,7 @@ describe("chunker strategies", () => {
     expect(chunkerStrategyManifests.map((manifest) => manifest.key)).toEqual([
       "chunker.v1",
       "chunker.v2",
+      "chunker.v3",
       "chunker.heading-v1",
       "chunker.window-v1",
     ]);
@@ -60,7 +61,7 @@ describe("chunker strategies", () => {
       expect(manifest.configSchema.safeParse({}).success).toBe(true);
       expect(manifest.configSchema.safeParse({ extra: true }).success).toBe(false);
     }
-    expect(resolveChunkerStrategy(CHUNKER_VERSION)?.id).toBe("v2");
+    expect(resolveChunkerStrategy(CHUNKER_VERSION)?.id).toBe("v3");
     expect(resolveChunkerStrategy("v1")?.build).toBeDefined();
     expect(
       resolveChunkerStrategy(HEADING_CHUNKER_VERSION)?.manifest.key,
@@ -69,7 +70,7 @@ describe("chunker strategies", () => {
     expect(resolveChunkerStrategy("unknown")).toBeUndefined();
   });
 
-  it("uses v2 as the default and stamps the chunker version", () => {
+  it("uses v3 as the default and stamps the chunker version", () => {
     const input = ir([
       { type: "heading", level: 1, text: "A" },
       { type: "paragraph", text: "a" },

@@ -236,6 +236,7 @@ export class RetrievalService {
       }
     }
     let candidates = [...qaItems, ...passageItems];
+    candidates = applyQueryScope(candidates, query);
     candidates = await this.dropUnreadableTruncated(candidates, input);
     if (candidates.length === 0) {
       return this.finish(input, this.output(mode, degraded, [], started));
@@ -561,6 +562,112 @@ function qaItemOf(hit: QaHit): RankedItem {
     headingMatch: false,
     isToc: false,
   };
+}
+
+const PART_QUERY = /第\s*([一二三四五六七八九十百零〇两\d]+)\s*部分/;
+
+function parseChineseNumber(raw: string): number | undefined {
+  const digits: Record<string, number> = {
+    零: 0,
+    〇: 0,
+    一: 1,
+    二: 2,
+    两: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9,
+  };
+  let total = 0;
+  let current = 0;
+  for (const char of raw) {
+    const digit = digits[char];
+    if (digit !== undefined) {
+      current = digit;
+      continue;
+    }
+    if (char === "十") {
+      total += (current === 0 ? 1 : current) * 10;
+      current = 0;
+      continue;
+    }
+    if (char === "百") {
+      total += (current === 0 ? 1 : current) * 100;
+      current = 0;
+      continue;
+    }
+    return undefined;
+  }
+  return total + current;
+}
+
+function partNumberOf(text: string): number | undefined {
+  const match = PART_QUERY.exec(text);
+  if (match === null) return undefined;
+  const raw = match[1]!;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return parseChineseNumber(raw);
+}
+
+function headingMatchesScopePhrase(heading: string, phrase: string): boolean {
+  const normalizedHeading = normalizeTitleText(heading.trim());
+  const match = PART_QUERY.exec(heading);
+  const beyondPart =
+    match === null ? normalizedHeading : normalizeTitleText(heading.slice(match.index + match[0].length));
+  if (beyondPart === "") return false;
+  return (
+    beyondPart.includes(phrase) ||
+    phrase.includes(beyondPart) ||
+    normalizedHeading.includes(phrase)
+  );
+}
+
+/**
+ * Restricts retrieval to an explicitly named document and/or part heading
+ * ("第二部分..." / "钻机技术协议第三部分"). Without this, vector search pulls
+ * passages from unrelated parts of the same or other documents.
+ */
+function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
+  const part = partNumberOf(query);
+  const normalizedQuery = normalizeTitleText(query);
+  const titleCandidates = [
+    ...new Set(
+      items
+        .map((item) => (item.documentTitle === undefined ? "" : normalizeTitleText(item.documentTitle)))
+        .filter((title) => title.length >= 4 && normalizedQuery.includes(title)),
+    ),
+  ].sort((a, b) => b.length - a.length);
+  if (part === undefined) return items;
+
+  // Prefer the most specific title match so nested names do not over-broaden.
+  const longest = titleCandidates[0];
+  const titleFilter =
+    longest === undefined
+      ? undefined
+      : new Set(titleCandidates.filter((title) => title.length === longest.length));
+  const scoped =
+    titleFilter === undefined
+      ? items
+      : items.filter((item) => {
+          const title = item.documentTitle === undefined ? "" : normalizeTitleText(item.documentTitle);
+          return titleFilter.has(title);
+        });
+  const partItems = scoped.filter((item) =>
+    item.headingPath.some((heading) => partNumberOf(heading) === part),
+  );
+  if (partItems.length === 0) return [];
+  const partMatch = PART_QUERY.exec(query);
+  const phraseRaw =
+    partMatch === null ? "" : query.slice((partMatch.index ?? 0) + partMatch[0].length);
+  const phrase = normalizeTitleText(phraseRaw);
+  if (phrase.length < 2) return partItems;
+  const phraseItems = partItems.filter((item) =>
+    item.headingPath.some((heading) => headingMatchesScopePhrase(heading, phrase)),
+  );
+  return phraseItems.length > 0 ? phraseItems : partItems;
 }
 
 function itemOf(

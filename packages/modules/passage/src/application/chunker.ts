@@ -5,6 +5,8 @@ import {
   HEADING_CHUNKER_VERSION,
   LEGACY_CHUNKER_VERSION,
   MAX_CHUNK_TOKENS,
+  PASSAGE_TARGET_TOKENS,
+  V2_CHUNKER_VERSION,
   WINDOW_CHUNKER_VERSION,
   WINDOW_CHUNK_TOKENS,
   WINDOW_OVERLAP_TOKENS,
@@ -31,11 +33,17 @@ const TEXT_TYPES = new Set([
 ]);
 
 /**
- * Default deterministic chunker (v2): one passage per heading section,
- * tables/figures/formulas isolated, and paragraphs split at sentence boundaries.
+ * Default deterministic chunker (v3): coarse section boundaries, no per-list
+ * item passages, bounded reading passages, exact source text without synthetic
+ * heading lines (heading path is stored separately in `headingPath`).
  */
 export function buildPassages(ir: DocumentIr): PassageDraft[] {
-  return buildSectionPassages(ir, CHUNKER_VERSION, chunksOfV2, { splitLists: true });
+  return buildV3Passages(ir);
+}
+
+/** Frozen v2 chunker kept for rebuilding documents indexed before v3. */
+export function buildV2Passages(ir: DocumentIr): PassageDraft[] {
+  return buildSectionPassages(ir, V2_CHUNKER_VERSION, chunksOfV2, { splitLists: true });
 }
 
 /** Legacy v1 chunker kept for reprocessing documents indexed before v2. */
@@ -57,6 +65,133 @@ export function buildHeadingPassages(ir: DocumentIr): PassageDraft[] {
 /** Splits each section into fixed-size token windows with deterministic overlap. */
 export function buildWindowPassages(ir: DocumentIr): PassageDraft[] {
   return buildSectionPassages(ir, WINDOW_CHUNKER_VERSION, windowChunksOf);
+}
+
+function buildV3Passages(ir: DocumentIr): PassageDraft[] {
+  const passages: PassageDraft[] = [];
+  for (const section of majorSectionsOf(ir.blocks)) {
+    const rendered = section.blocks
+      .map(renderedOf)
+      .filter((block): block is RenderableBlock => block !== undefined);
+    if (rendered.length === 0) {
+      continue;
+    }
+    for (const group of packPassageBlocks(rendered)) {
+      const body = group.map((block) => block.text).join("\n");
+      const chunks = chunksOf(group, { formulaStandalone: true });
+      if (chunks.length === 0) {
+        continue;
+      }
+      const pages = group.map((block) => block.page);
+      const first = group[0]!;
+      passages.push({
+        sectionNo: passages.length + 1,
+        headingPath: section.headingPath,
+        content: body,
+        contentType: contentTypeOf(group),
+        tokenCount: estimateTokens(body),
+        pageStart: Math.min(...pages),
+        pageEnd: Math.max(...pages),
+        blockRefs: unique(group.map((block) => block.id)),
+        firstBbox: first.bbox,
+        chunkerVersion: CHUNKER_VERSION,
+        chunks,
+      });
+    }
+  }
+  return passages;
+}
+
+/**
+ * Picks the second observed heading level as the passage boundary so a
+ * document with parts (h1) and chapters (h2) keeps chapters together with
+ * their h3/h4 subheadings inlined as text instead of one tiny passage each.
+ */
+function majorSectionsOf(blocks: IrBlock[]): Section[] {
+  const headingLevels = [
+    ...new Set(
+      blocks
+        .filter((block) => block.type === "heading")
+        .map((block) => block.level ?? 1),
+    ),
+  ].sort((a, b) => a - b);
+  const boundaryLevel =
+    headingLevels.length === 0
+      ? undefined
+      : headingLevels[Math.min(1, headingLevels.length - 1)]!;
+  const sections: Section[] = [];
+  const stack: Array<{ level: number; text: string }> = [];
+  let current: Section | undefined;
+
+  for (const block of blocks) {
+    if (block.type === "header" || block.type === "footer") {
+      continue;
+    }
+    if (block.type === "heading") {
+      const level = block.level ?? 1;
+      const text = block.text.trim() === "" ? "Untitled" : block.text.trim();
+      const sectionBoundary = boundaryLevel ?? level;
+      if (boundaryLevel === undefined || level <= boundaryLevel) {
+        while (stack.length > 0 && stack[stack.length - 1]!.level >= level) {
+          stack.pop();
+        }
+        stack.push({ level, text });
+        current = {
+          headingPath: stack
+            .filter((entry) => entry.level <= sectionBoundary)
+            .map((entry) => entry.text),
+          blocks: [],
+        };
+        sections.push(current);
+      } else {
+        if (current === undefined) {
+          current = { headingPath: [], blocks: [] };
+          sections.push(current);
+        }
+        // Keep deep headings as exact text lines inside the passage body.
+        current.blocks.push({ ...block, type: "paragraph", text });
+      }
+      continue;
+    }
+    if (current === undefined) {
+      current = { headingPath: [], blocks: [] };
+      sections.push(current);
+    }
+    current.blocks.push(block);
+  }
+  return sections;
+}
+
+/** Packs consecutive text blocks into reading passages; tables/figures stay isolated. */
+function packPassageBlocks(blocks: RenderableBlock[]): RenderableBlock[][] {
+  const groups: RenderableBlock[][] = [];
+  let current: RenderableBlock[] = [];
+  let tokens = 0;
+  const flush = (): void => {
+    if (current.length > 0) {
+      groups.push(current);
+      current = [];
+      tokens = 0;
+    }
+  };
+  for (const block of blocks) {
+    if (block.type === "table" || block.type === "figure") {
+      flush();
+      groups.push([block]);
+      continue;
+    }
+    const cost = estimateTokens(block.text);
+    if (current.length > 0 && tokens + cost > PASSAGE_TARGET_TOKENS) {
+      flush();
+    }
+    current.push(block);
+    tokens += cost;
+    if (cost > PASSAGE_TARGET_TOKENS) {
+      flush();
+    }
+  }
+  flush();
+  return groups;
 }
 
 function buildSectionPassages(

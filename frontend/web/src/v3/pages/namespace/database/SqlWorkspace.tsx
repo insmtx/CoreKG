@@ -3,7 +3,6 @@ import { Alert, App, Button, Card, Input, Space, Table, Tag, Typography } from '
 import type { TableProps } from 'antd'
 import type { DatabaseConnectionResponse } from '@corekg/contracts'
 import {
-  executeDatabase,
   getDatabaseRecordResult,
   listDatabaseHistory,
   listDatabaseSavedQueries,
@@ -98,16 +97,14 @@ export function exportResultCsv(columns: string[], rows: (string | null)[][]): v
 interface SqlWorkspaceProps {
   namespaceId: string
   connection: DatabaseConnectionResponse
-  canWrite: boolean
 }
 
-export function SqlWorkspace({ namespaceId, connection, canWrite }: SqlWorkspaceProps) {
-  const { message, modal } = App.useApp()
+export function SqlWorkspace({ namespaceId, connection }: SqlWorkspaceProps) {
+  const { message } = App.useApp()
   const [sql, setSql] = useState('')
   const [paramsText, setParamsText] = useState('')
   const [paramError, setParamError] = useState<string | null>(null)
   const [querying, setQuerying] = useState(false)
-  const [executing, setExecuting] = useState(false)
   const [queryError, setQueryError] = useState<string | null>(null)
   const [result, setResult] = useState<DatabaseQueryResponse | null>(null)
   const querySeq = useRef(0)
@@ -169,7 +166,7 @@ export function SqlWorkspace({ namespaceId, connection, canWrite }: SqlWorkspace
 
   async function runQuery() {
     const statement = sql.trim()
-    if (statement === '' || querying || executing) return
+    if (statement === '' || querying) return
     const parsed = parseParams(paramsText)
     if (parsed.error !== undefined) {
       setParamError(parsed.error)
@@ -198,63 +195,6 @@ export function SqlWorkspace({ namespaceId, connection, canWrite }: SqlWorkspace
     } finally {
       if (seq === querySeq.current) setQuerying(false)
     }
-  }
-
-  async function runExecute(
-    statement: string,
-    params: unknown[] | undefined,
-  ): Promise<void> {
-    setExecuting(true)
-    setQueryError(null)
-    const seq = (querySeq.current += 1)
-    try {
-      const body = await executeDatabase(namespaceId, connection.id, {
-        sql: statement,
-        ...(params === undefined ? {} : { params }),
-      })
-      if (seq === querySeq.current) {
-        setResult(body)
-        setSnapshot(null)
-        setSnapshotError(null)
-        setHistoryReload((count) => count + 1)
-        message.success('写入执行完成')
-      }
-    } catch (caught) {
-      if (seq === querySeq.current) {
-        setResult(null)
-        setQueryError(errorText(caught, '写入执行失败，请检查 SQL 与权限后重试'))
-      }
-    } finally {
-      if (seq === querySeq.current) setExecuting(false)
-    }
-  }
-
-  function confirmExecute() {
-    const statement = sql.trim()
-    if (statement === '' || querying || executing) return
-    const parsed = parseParams(paramsText)
-    if (parsed.error !== undefined) {
-      setParamError(parsed.error)
-      return
-    }
-    setParamError(null)
-    modal.confirm({
-      title: '确认执行写入语句？',
-      content: (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
-          <Typography.Text>
-            写入语句会直接修改数据库，请确认影响范围；生产环境建议使用最小权限账号，并避免误改超出预期的数据。
-          </Typography.Text>
-          <Typography.Text code style={{ whiteSpace: 'pre-wrap' }}>
-            {statement}
-          </Typography.Text>
-        </div>
-      ),
-      okText: '确认执行写入',
-      cancelText: '取消',
-      okButtonProps: { danger: true },
-      onOk: () => runExecute(statement, parsed.params),
-    })
   }
 
   async function openSnapshot(record: DatabaseHistoryRecord) {
@@ -406,7 +346,7 @@ export function SqlWorkspace({ namespaceId, connection, canWrite }: SqlWorkspace
       style={{ display: 'flex', flexDirection: 'column', gap: space.md }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
-        <Typography.Text strong>SQL（查询或写入语句）</Typography.Text>
+        <Typography.Text strong>SQL（只读查询语句）</Typography.Text>
         <Input.TextArea
           rows={4}
           value={sql}
@@ -428,22 +368,12 @@ export function SqlWorkspace({ namespaceId, connection, canWrite }: SqlWorkspace
         <Space wrap>
           <Button
             type='primary'
-            disabled={sql.trim() === '' || querying || executing}
+            disabled={sql.trim() === '' || querying}
             loading={querying}
             onClick={() => void runQuery()}
           >
             执行查询
           </Button>
-          {canWrite && (
-            <Button
-              danger
-              disabled={sql.trim() === '' || querying || executing}
-              loading={executing}
-              onClick={confirmExecute}
-            >
-              执行写入
-            </Button>
-          )}
           <Button
             disabled={sql.trim() === '' || savingSaved}
             loading={savingSaved}
@@ -480,7 +410,9 @@ export function SqlWorkspace({ namespaceId, connection, canWrite }: SqlWorkspace
                 scroll={{ x: 'max-content' }}
               />
             ) : (
-              <Typography.Text>写入执行完成，影响 {result.affected ?? 0} 行</Typography.Text>
+              <Typography.Text style={{ color: color.textTertiary }}>
+                该语句未返回结果列，仅支持只读 SELECT 查询。
+              </Typography.Text>
             )}
           </div>
         )}

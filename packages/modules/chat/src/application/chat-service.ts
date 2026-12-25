@@ -205,6 +205,7 @@ export class ChatService {
       orgId: input.orgId,
       scene: "qa",
       messages: prepared.messages,
+      ...generationOptions(prepared),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
 
@@ -361,6 +362,7 @@ export class ChatService {
       orgId: input.orgId,
       scene: "qa",
       messages: prepared.messages,
+      ...generationOptions(prepared),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     })) {
       if (chunk.delta !== "") {
@@ -482,6 +484,7 @@ export class ChatService {
       orgId: answerInput.orgId,
       scene: "qa",
       messages: prepared.messages,
+      ...generationOptions(prepared),
     });
     return {
       answer: {
@@ -585,3 +588,16 @@ export class ChatService {
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+function generationOptions(prepared: PreparedAnswer): {
+  temperature?: number;
+  maxTokens?: number;
+  enableThinking?: boolean;
+} {
+  return {
+    ...(prepared.temperature === undefined ? {} : { temperature: prepared.temperature }),
+    ...(prepared.maxTokens === undefined ? {} : { maxTokens: prepared.maxTokens }),
+    ...(prepared.enableThinking === undefined ? {} : { enableThinking: prepared.enableThinking }),
+  };
+}
+

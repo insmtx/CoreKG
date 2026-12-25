@@ -19,6 +19,7 @@ describe("worker pipeline assembly", () => {
       "chunker.heading-v1",
       "chunker.v1",
       "chunker.v2",
+      "chunker.v3",
       "chunker.window-v1",
       "document.excel",
       "document.qa",

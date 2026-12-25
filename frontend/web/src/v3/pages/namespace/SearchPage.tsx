@@ -12,6 +12,7 @@ import {
   Popconfirm,
   Skeleton,
   Space,
+  Spin,
   Tabs,
   Tag,
   Typography,
@@ -24,6 +25,7 @@ import {
   PlusOutlined,
   SearchOutlined,
   SendOutlined,
+  StopOutlined,
 } from '@ant-design/icons'
 import type {
   ChatMessageResponse,
@@ -34,11 +36,15 @@ import type {
 import { useTranslation } from 'react-i18next'
 import { color, fontSize, radius, space } from '../../design/tokens'
 import { SearchResultContent } from '../../components/SearchResultContent'
+import { MarkdownContent } from '../../components/MarkdownContent'
+import { ChatReferences } from '../../components/ChatReferences'
+import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
+import { useNamespacePluginsStore } from '../../namespace/plugins'
 import { HttpError } from '@/api/v3/client'
 import { getDocument } from '@/api/v3/domains/documents'
 import { queryRetrieval } from '@/api/v3/domains/retrieval'
 import {
-  askChatMessage,
+  askChatMessageStream,
   createChatSession,
   deleteChatSession,
   getChatProject,
@@ -88,6 +94,7 @@ function sourceLocationPath(
   }
   return `/namespaces/${encodeURIComponent(namespaceId)}/docs?${params.toString()}`
 }
+
 
 function shortId(id: string): string {
   return id.length > 8 ? id.slice(0, 8) : id
@@ -181,6 +188,30 @@ export function SearchPage(): ReactNode {
 
   const [narrow, setNarrow] = useState(() => isNarrowViewport())
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [streamingContent, setStreamingContent] = useState('')
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const abortRef = useRef<AbortController | null>(null)
+  const endRef = useRef<HTMLDivElement | null>(null)
+  const pluginEntry = useNamespacePluginsStore((state) => state.entries[id])
+  const qaPlugin = pluginEntry?.items.find((item) => item.key === 'chat.qa')
+  const askDisabled = qaPlugin !== undefined && !qaPlugin.enabled
+
+  useEffect(() => {
+    if (!sending) {
+      setElapsedSeconds(0)
+      return
+    }
+    setElapsedSeconds(0)
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((value) => value + 1)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [sending])
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' })
+  }, [messages, sending, streamingContent])
 
   const degradedLabel = (reason: string): string =>
     DEGRADED_REASONS.includes(reason as RetrievalDegradationName)
@@ -339,6 +370,7 @@ export function SearchPage(): ReactNode {
     setSessionsError(null)
     void listChatSessions({
       namespace_id: id,
+      mode: 'forest',
       ...(projectFilter === undefined ? {} : { project_id: projectFilter }),
       limit: 50,
     })
@@ -432,9 +464,13 @@ export function SearchPage(): ReactNode {
 
   const sendQuestion = async (questionOverride?: string) => {
     const question = (questionOverride ?? draft).trim()
-    if (question === '' || sending || id === '') return
+    if (question === '' || sending || id === '' || askDisabled) return
     setSending(true)
     setAskError(null)
+    setPendingQuestion(question)
+    setStreamingContent('')
+    const controller = new AbortController()
+    abortRef.current = controller
     let activeSessionId = sessionId
     try {
       if (activeSessionId === null) {
@@ -447,9 +483,16 @@ export function SearchPage(): ReactNode {
         skipMessagesFetch.current = activeSessionId
         setSessionId(activeSessionId)
       }
-      const res = await askChatMessage(activeSessionId, question)
+      const res = await askChatMessageStream(activeSessionId, question, {
+        mode: 'forest',
+        signal: controller.signal,
+        onDelta: (delta) => setStreamingContent((previous) => previous + delta),
+      })
       const references =
         res.message.references.length > 0 ? res.message.references : res.references
+      if (controller.signal.aborted) {
+        return
+      }
       setDraft('')
       setMessages((previous) => {
         const base = previous.filter(
@@ -461,6 +504,7 @@ export function SearchPage(): ReactNode {
       })
       setSessionsToken((value) => value + 1)
     } catch (caught) {
+      if (controller.signal.aborted) return
       if (caught instanceof HttpError && caught.status === 404) {
         setSessionId(null)
         setMessages([])
@@ -472,8 +516,15 @@ export function SearchPage(): ReactNode {
         }),
       })
     } finally {
+      abortRef.current = null
+      setPendingQuestion(null)
+      setStreamingContent('')
       setSending(false)
     }
+  }
+
+  const stopQuestion = () => {
+    abortRef.current?.abort()
   }
 
   const onInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -558,7 +609,7 @@ export function SearchPage(): ReactNode {
             size="small"
             icon={<PlusOutlined />}
             onClick={startNewSession}
-            disabled={sending}
+            disabled={sending || askDisabled}
           >
             {t('v3.namespace.pages.search.newSession')}
           </Button>
@@ -697,10 +748,12 @@ export function SearchPage(): ReactNode {
             border: `1px solid ${color.border}`,
             background: isUser ? color.primaryBg : color.bgPage,
             color: color.textPrimary,
-            whiteSpace: 'pre-wrap',
+            whiteSpace: isUser ? 'pre-wrap' : 'normal',
           }}
         >
-          {item.content}
+          {isUser ? item.content : (
+            <MarkdownContent content={item.content} references={references} namespaceId={id} />
+          )}
         </div>
         <Typography.Text type="secondary">{formatTime(item.created_at)}</Typography.Text>
         {item.degraded.length > 0 && (
@@ -723,26 +776,7 @@ export function SearchPage(): ReactNode {
           />
         )}
         {references.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: space.xs }}>
-            <Typography.Text type="secondary">
-              {t('v3.namespace.pages.search.references')}
-            </Typography.Text>
-            <Space size="small" wrap>
-              {references.map((ref) => {
-                const docId = ref.document_public_id ?? ''
-                return (
-                  <Link
-                    key={ref.ref_public_id}
-                    to={`/namespaces/${encodeURIComponent(id)}/docs?doc=${encodeURIComponent(docId)}`}
-                  >
-                    {t('v3.namespace.pages.search.documentReference', {
-                      id: shortId(docId),
-                    })}
-                  </Link>
-                )
-              })}
-            </Space>
-          </div>
+          <ChatReferences namespaceId={id} references={references} />
         )}
       </div>
     )
@@ -769,7 +803,7 @@ export function SearchPage(): ReactNode {
               </Button>
             }
           />
-        ) : messages.length === 0 ? (
+        ) : messages.length === 0 && !sending ? (
           <Empty description={t('v3.namespace.pages.search.messagesEmptyTitle')}>
             <div
               style={{
@@ -791,7 +825,7 @@ export function SearchPage(): ReactNode {
                   <Button
                     key={suggestion}
                     size="small"
-                    disabled={sending}
+                    disabled={sending || askDisabled}
                     onClick={() => setDraft(suggestion)}
                   >
                     {suggestion}
@@ -803,6 +837,57 @@ export function SearchPage(): ReactNode {
         ) : (
           messages.map(renderMessage)
         )}
+        {sending && pendingQuestion !== null && (
+          <div
+            data-role="user"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: space.xs,
+              alignItems: 'flex-end',
+            }}
+          >
+            <div
+              style={{
+                maxWidth: '85%',
+                padding: space.sm,
+                borderRadius: radius.card,
+                border: `1px solid ${color.border}`,
+                background: color.primaryBg,
+                color: color.textPrimary,
+                whiteSpace: 'pre-wrap',
+              }}
+            >
+              {pendingQuestion}
+            </div>
+          </div>
+        )}
+        {sending && (
+          <div
+            data-role="assistant-streaming"
+            style={{
+              padding: space.sm,
+              borderRadius: radius.card,
+              border: `1px solid ${color.border}`,
+              background: color.bgPage,
+              color: color.textPrimary,
+            }}
+          >
+            {streamingContent === '' ? (
+              <Space size="small">
+                <Spin size="small" />
+                <Typography.Text type="secondary">
+                  {t('v3.namespace.pages.search.pendingAnswer', {
+                    seconds: elapsedSeconds,
+                  })}
+                </Typography.Text>
+              </Space>
+            ) : (
+              <MarkdownContent content={streamingContent} streaming namespaceId={id} />
+            )}
+          </div>
+        )}
+        <div ref={endRef} />
         {askError !== null && (
           <Alert
             type="error"
@@ -825,17 +910,22 @@ export function SearchPage(): ReactNode {
           aria-label={t('v3.namespace.pages.search.inputLabel')}
           placeholder={t('v3.namespace.pages.search.inputPlaceholder')}
           value={draft}
-          disabled={sending}
+          disabled={sending || askDisabled}
           autoSize={{ minRows: 2, maxRows: 6 }}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onInputKeyDown}
         />
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: space.sm }}>
+          {sending ? (
+            <Button icon={<StopOutlined />} onClick={stopQuestion}>
+              {t('v3.namespace.pages.search.stop')}
+            </Button>
+          ) : null}
           <Button
             type="primary"
             icon={<SendOutlined />}
             loading={sending}
-            disabled={sending || draft.trim() === ''}
+            disabled={sending || draft.trim() === '' || askDisabled}
             onClick={() => void sendQuestion()}
           >
             {t('v3.namespace.pages.search.send')}
@@ -1010,6 +1100,7 @@ export function SearchPage(): ReactNode {
 
   const renderAsk = () => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: space.md }}>
+      {askDisabled && <DisabledPluginNotice namespaceId={id} pluginKey="chat.qa" />}
       {narrow && (
         <div>
           <Button
@@ -1093,9 +1184,12 @@ export function SearchPage(): ReactNode {
     <div className="v3-page">
       <div className="v3-page-header">
         <div>
-          <Typography.Title level={3}>
-            {t('v3.namespace.pages.search.title')}
-          </Typography.Title>
+          <div style={{ display: 'flex', alignItems: 'center', gap: space.sm }}>
+            <Typography.Title level={3}>
+              {t('v3.namespace.pages.search.title')}
+            </Typography.Title>
+            <Tag color="purple">{t('v3.namespace.pages.search.qaBadge')}</Tag>
+          </div>
           <p className="v3-page-subtitle">
             {t('v3.namespace.pages.search.subtitle')}
           </p>

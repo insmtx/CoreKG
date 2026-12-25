@@ -57,10 +57,14 @@ describe("answer service", () => {
         type: "document_passage",
         page: 3,
         blockId: "b1",
+        quote: "14 天无理由",
       },
     ]);
     expect(model.chatCalls[0]!.messages[0]!.content).toContain("[1] 14 天无理由");
+    expect(model.chatCalls[0]!.messages[0]!.content).toContain("逐字引用资料原文");
     expect(model.chatCalls[0]!.messages[1]).toEqual({ role: "user", content: input.question });
+    expect(model.chatCalls[0]!.temperature).toBe(0);
+    expect(model.chatCalls[0]!.maxTokens).toBe(1200);
   });
 
   it("keeps degraded markers from retrieval", async () => {
@@ -84,6 +88,9 @@ describe("answer service", () => {
     const result = await service.direct(input);
     expect(result.references).toEqual([]);
     expect(result.degraded).toEqual([]);
-    expect(model.chatCalls[0]!.messages).toEqual([{ role: "user", content: input.question }]);
+    expect(model.chatCalls[0]!.messages[0]!.role).toBe("system");
+    expect(model.chatCalls[0]!.messages[0]!.content).toContain("通用对话助手");
+    expect(model.chatCalls[0]!.messages[1]).toEqual({ role: "user", content: input.question });
+    expect(model.chatCalls[0]!.maxTokens).toBe(600);
   });
 });

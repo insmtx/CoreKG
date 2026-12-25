@@ -75,6 +75,7 @@ export interface ChatSessionRepository {
     /** Undefined lists every project; null lists ungrouped sessions only. */
     projectId?: Id | null;
     namespaceId?: Id;
+    mode?: ChatMode;
     beforeId?: Id;
     limit: number;
   }): Promise<ChatSession[]>;
@@ -188,6 +189,7 @@ export interface ChatModelPort {
     messages: PromptMessage[];
     temperature?: number;
     maxTokens?: number;
+    enableThinking?: boolean;
   }): Promise<{ content: string; tokensIn: number; tokensOut: number }>;
 
   chatStream(input: {
@@ -196,6 +198,7 @@ export interface ChatModelPort {
     messages: PromptMessage[];
     temperature?: number;
     maxTokens?: number;
+    enableThinking?: boolean;
     signal?: AbortSignal;
   }): AsyncGenerator<{ delta: string; tokensOut: number | null }>;
 
@@ -268,6 +271,7 @@ export interface ContextPort {
       documentPublicId: string;
       documentVersionPublicId: string;
       content: string;
+      headingPath?: string[];
       evidence: Array<{
         publicId: string;
         type: string;

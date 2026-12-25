@@ -5,6 +5,7 @@ import {
   CHUNKER_VERSION,
   HEADING_CHUNKER_VERSION,
   LEGACY_CHUNKER_VERSION,
+  V2_CHUNKER_VERSION,
   WINDOW_CHUNKER_VERSION,
   type ChunkerVersionId,
   type PassageDraft,
@@ -13,6 +14,7 @@ import {
   buildHeadingPassages,
   buildLegacyPassages,
   buildPassages,
+  buildV2Passages,
   buildWindowPassages,
 } from "./chunker.js";
 
@@ -46,6 +48,7 @@ export const chunkerStrategies: readonly ChunkerStrategy[] = [
     manifest: manifestOf(LEGACY_CHUNKER_VERSION),
     build: buildLegacyPassages,
   },
+  { id: V2_CHUNKER_VERSION, manifest: manifestOf(V2_CHUNKER_VERSION), build: buildV2Passages },
   { id: CHUNKER_VERSION, manifest: manifestOf(CHUNKER_VERSION), build: buildPassages },
   {
     id: HEADING_CHUNKER_VERSION,

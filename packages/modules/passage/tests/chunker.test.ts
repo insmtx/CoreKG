@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { documentIrSchema, type DocumentIr, type IrBlock } from "@corekg/contracts";
-import { buildLegacyPassages, buildPassages } from "../src/application/chunker.js";
+import {
+  buildLegacyPassages,
+  buildPassages,
+  buildV2Passages,
+} from "../src/application/chunker.js";
 import { MAX_CHUNK_TOKENS } from "../src/domain/passage.js";
 
 type BlockInput = Partial<Omit<IrBlock, "id" | "order">> & { type: IrBlock["type"] };
@@ -41,7 +45,7 @@ describe("buildPassages", () => {
     expect(passages[0]!.blockRefs).toEqual(["b2"]);
   });
 
-  it("builds a heading path and one passage per heading section", () => {
+  it("builds coarse heading paths and keeps exact body text without synthetic heading lines", () => {
     const passages = buildPassages(
       ir([
         { type: "heading", level: 1, text: "A" },
@@ -53,7 +57,28 @@ describe("buildPassages", () => {
       ]),
     );
     expect(passages.map((passage) => passage.headingPath)).toEqual([["A"], ["A", "B"], ["C"]]);
+    expect(passages.map((passage) => passage.content)).toEqual(["a", "b", "c"]);
     expect(passages.map((passage) => passage.sectionNo)).toEqual([1, 2, 3]);
+  });
+
+  it("groups deep subheadings as inline text instead of tiny passages", () => {
+    const passages = buildPassages(
+      ir([
+        { type: "heading", level: 1, text: "第三部分" },
+        { type: "heading", level: 2, text: "一、HSE要求及质量保证" },
+        { type: "heading", level: 3, text: "1 HSE要求" },
+        { type: "paragraph", text: "1) 配齐安全标识。" },
+        { type: "heading", level: 3, text: "2 质量保证" },
+        { type: "list", text: "1) 供方必须严格按要求制造。" },
+        { type: "list", text: "2) 试验大纲逐项试验。" },
+      ]),
+    );
+    expect(passages).toHaveLength(1);
+    expect(passages[0]!.headingPath).toEqual(["第三部分", "一、HSE要求及质量保证"]);
+    expect(passages[0]!.content).toBe(
+      "1 HSE要求\n1) 配齐安全标识。\n2 质量保证\n1) 供方必须严格按要求制造。\n2) 试验大纲逐项试验。",
+    );
+    expect(passages[0]!.chunkerVersion).toBe("v3");
   });
 
   it("keeps table and figure blocks in their own chunks", () => {
@@ -67,17 +92,20 @@ describe("buildPassages", () => {
         { type: "figure", figure: { storage_uri: "s3://f.png", caption: "A chart" } },
       ]),
     );
-    expect(passages).toHaveLength(1);
-    expect(passages[0]!.contentType).toBe("mixed");
-    expect(passages[0]!.chunks.map((chunk) => chunk.content)).toEqual([
+    expect(passages.map((passage) => passage.contentType)).toEqual([
+      "text",
+      "table",
+      "figure",
+    ]);
+    expect(passages.map((passage) => passage.content)).toEqual([
       "Intro",
       "a | b\n1 | 2",
       "A chart",
     ]);
-    expect(passages[0]!.blockRefs).toEqual(["b1", "b2", "b3"]);
+    expect(passages.map((passage) => passage.blockRefs)).toEqual([["b1"], ["b2"], ["b3"]]);
   });
 
-  it("splits list items into separate passages sharing the heading path", () => {
+  it("keeps consecutive list items together in one passage without repeating the heading", () => {
     const passages = buildPassages(
       ir([
         { type: "heading", level: 1, text: "HSE" },
@@ -87,14 +115,26 @@ describe("buildPassages", () => {
         { type: "paragraph", text: "Outro" },
       ]),
     );
+    expect(passages).toHaveLength(1);
+    expect(passages[0]!.headingPath).toEqual(["HSE"]);
+    expect(passages[0]!.content).toBe(
+      "Intro\n1) first item\n2) second item\nOutro",
+    );
+  });
+
+  it("frozen v2 still splits each list item into its own passage with the heading line", () => {
+    const passages = buildV2Passages(
+      ir([
+        { type: "heading", level: 1, text: "HSE" },
+        { type: "list", text: "1) first item" },
+        { type: "list", text: "2) second item" },
+      ]),
+    );
     expect(passages.map((passage) => passage.content)).toEqual([
-      "HSE\nIntro",
       "HSE\n1) first item",
       "HSE\n2) second item",
-      "HSE\nOutro",
     ]);
-    expect(passages.every((passage) => passage.headingPath[0] === "HSE")).toBe(true);
-    expect(passages.map((passage) => passage.sectionNo)).toEqual([1, 2, 3, 4]);
+    expect(passages.map((passage) => passage.chunkerVersion)).toEqual(["v2", "v2"]);
   });
 
   it("keeps formula blocks in their own chunk", () => {
@@ -182,7 +222,7 @@ describe("buildPassages", () => {
     expect(buildPassages(input)).toEqual(buildPassages(input));
   });
 
-  it("v2 splits oversized paragraphs only at sentence boundaries", () => {
+  it("splits oversized paragraphs into sentence-aligned chunks", () => {
     const sentence = "这是一个用于验证句子边界切分的完整句子。";
     const passages = buildPassages(
       ir([{ type: "paragraph", text: sentence.repeat(120) }]),
@@ -193,7 +233,7 @@ describe("buildPassages", () => {
       expect(chunk.content.endsWith("。")).toBe(true);
       expect(chunk.tokenCount).toBeLessThanOrEqual(MAX_CHUNK_TOKENS);
     }
-    expect(passages[0]!.chunkerVersion).toBe("v2");
+    expect(passages[0]!.chunkerVersion).toBe("v3");
   });
 
   it("keeps the legacy v1 strategy available with its original formula behavior", () => {
