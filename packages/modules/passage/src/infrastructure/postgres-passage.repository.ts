@@ -124,10 +124,45 @@ export class PostgresPassageRepository implements PassageRepository {
         and chunker_version = ${chunkerVersion}
         and section_no > ${input.passages.length}
     `.execute(trx);
+    if (runId === null) {
+      // A direct rebuild/rollback supersedes any published run: invalidate other
+      // runs' ACTIVE passages/chunks and drop their vectors so only one active
+      // set remains. In-flight runs' staged rows are left untouched.
+      await sql`
+        update passages set status = 'invalid', updated_at = now()
+        where document_version_id = ${version.versionId}
+          and run_id is not null
+          and status = 'active'
+      `.execute(trx);
+      await sql`
+        update chunks c set status = 'invalid', updated_at = now()
+        from passages p
+        where c.passage_id = p.id
+          and c.document_version_id = ${version.versionId}
+          and c.run_id is not null
+          and c.status <> 'invalid'
+          and p.status = 'invalid'
+      `.execute(trx);
+      if (await this.vectorsAvailable()) {
+        await sql`
+          delete from chunk_vectors
+          where chunk_id in (
+            select c.id from chunks c
+            join passages p on p.id = c.passage_id
+            where c.document_version_id = ${version.versionId}
+              and c.run_id is not null
+              and p.status = 'invalid'
+          )
+        `.execute(trx);
+      }
+    }
 
     const passageIds: number[] = [];
     const chunks: StoredChunk[] = [];
     for (const passage of input.passages) {
+      // shortcut: the upsert's `status = excluded.status` lets a re-delivered staged
+      // build downgrade an already-published run's live rows back to staged; Task 9
+      // retry must guard this (e.g. refuse staging when published_run_id = runId).
       const inserted = await sql<{ id: string }>`
         insert into passages (
           public_id, org_id, namespace_id, document_id, document_version_id,
@@ -336,14 +371,9 @@ export class PostgresPassageRepository implements PassageRepository {
       content_kind: PublishVersionLock["contentKind"];
       parse_status: string;
       version_status: string;
-      document_id: string;
-      org_id: string;
-      namespace_id: string;
-      version_no: number;
-      ir_uri: string;
     }>`
       select pipeline_generation, published_run_id, content_kind, parse_status,
-             status as version_status, document_id, org_id, namespace_id, version_no, ir_uri
+             status as version_status
       from document_versions
       where id = ${versionId}
       for update
@@ -358,11 +388,6 @@ export class PostgresPassageRepository implements PassageRepository {
       contentKind: row.content_kind,
       parseStatus: row.parse_status,
       versionStatus: row.version_status,
-      documentId: Number(row.document_id),
-      orgId: Number(row.org_id),
-      namespaceId: Number(row.namespace_id),
-      versionNo: row.version_no,
-      irUri: row.ir_uri,
     };
   }
 

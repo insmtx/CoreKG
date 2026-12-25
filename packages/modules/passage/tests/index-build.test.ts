@@ -91,11 +91,6 @@ describe("PassageService index/publish split", () => {
           contentKind: "text",
           parseStatus: "parsed",
           versionStatus: "active",
-          documentId: version.documentId,
-          orgId: version.orgId,
-          namespaceId: version.namespaceId,
-          versionNo: version.versionNo,
-          irUri: version.irUri,
         };
       },
       findRunForPublish: async () => {
@@ -639,11 +634,6 @@ describe("PassageService index/publish split", () => {
           contentKind: "text",
           parseStatus: "parsed",
           versionStatus: "active",
-          documentId: version.documentId,
-          orgId: version.orgId,
-          namespaceId: version.namespaceId,
-          versionNo: version.versionNo,
-          irUri: version.irUri,
         }),
         findRunForPublish: async () => ({
           status: "running",

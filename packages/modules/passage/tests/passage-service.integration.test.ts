@@ -731,4 +731,56 @@ describe.skipIf(!url)("passage service", () => {
     expect(events[0]!.payload).not.toHaveProperty("run_id");
   });
 
+  it("direct rebuild / rollback after a pipeline publish keeps a single active set", async () => {
+    profileState = { id: profileId, dimensions: 1024, scene: "embedding" };
+    const documentId = await createDocument("Direct after pipeline");
+    const versionId = await createVersion(documentId, 1, "text");
+    const runProfileId = await createRunProfile();
+    const runB = await startRun(documentId, versionId, runProfileId, "direct-after-b");
+    await passages().buildVersion({ versionId, publish: false, runId: runB });
+    await passages().publishVersion({
+      versionId,
+      pipeline: { runId: runB, stepNo: 3, attemptNo: 1 },
+    });
+    expect(Number((await versionState(versionId, documentId)).published_run_id)).toBe(runB);
+
+    const assertSingleActiveSet = async (expectedPassages: number, expectedChunks: number) => {
+      const passageRows = await sql<{ status: string; run_id: string | null }>`
+        select status, run_id from passages where document_version_id = ${versionId}
+      `.execute(db);
+      const active = passageRows.rows.filter((row) => row.status === "active");
+      expect(active.length).toBe(expectedPassages);
+      for (const row of active) {
+        expect(row.run_id).toBeNull();
+      }
+      for (const row of passageRows.rows.filter((row) => Number(row.run_id) === runB)) {
+        expect(row.status).toBe("invalid");
+      }
+      const chunkRows = await sql<{ status: string; run_id: string | null }>`
+        select status, run_id from chunks where document_version_id = ${versionId}
+      `.execute(db);
+      for (const row of chunkRows.rows) {
+        expect(row.status).toBe(row.run_id === null ? "embedded" : "invalid");
+      }
+      const vectors = await sql<{ run_id: string | null }>`
+        select c.run_id from chunk_vectors cv join chunks c on c.id = cv.chunk_id
+        where c.document_version_id = ${versionId}
+      `.execute(db);
+      expect(vectors.rows.length).toBe(expectedChunks);
+      for (const row of vectors.rows) {
+        expect(row.run_id).toBeNull();
+      }
+      expect(await new PostgresPassageRepository(db).countPassages(versionId)).toBe(
+        expectedPassages,
+      );
+    };
+
+    const rebuilt = await passages().buildVersion({ versionId, publish: false });
+    expect(rebuilt.passageCount).toBeGreaterThan(0);
+    await assertSingleActiveSet(rebuilt.passageCount, rebuilt.chunkCount);
+
+    const rolledBack = await passages().rollbackVersion({ versionId });
+    await assertSingleActiveSet(rolledBack.passageCount, rolledBack.chunkCount);
+  });
+
 });

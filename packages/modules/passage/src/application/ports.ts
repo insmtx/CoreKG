@@ -141,11 +141,6 @@ export interface PublishVersionLock {
   contentKind: "text" | "excel";
   parseStatus: string;
   versionStatus: string;
-  documentId: number;
-  orgId: number;
-  namespaceId: number;
-  versionNo: number;
-  irUri: string;
 }
 
 /** Fence fields of a pipeline run read inside the publish transaction. */
