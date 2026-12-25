@@ -8,8 +8,24 @@ const manifest: PluginManifest = {
   version: "1.0.0",
   kinds: ["parser"],
   configSchema: z.strictObject({}),
-  inputs: ["source"],
-  outputs: ["ir"],
+  inputs: [
+    {
+      key: "source",
+      type: "corekg.source",
+      schemaVersion: "1.0",
+      required: true,
+      cardinality: "one",
+    },
+  ],
+  outputs: [
+    {
+      key: "ir",
+      type: "corekg.document.ir",
+      schemaVersion: "1.0",
+      required: true,
+      cardinality: "one",
+    },
+  ],
   supports: ["text"],
   defaultEnabled: true,
 };

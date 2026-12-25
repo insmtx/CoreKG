@@ -13,8 +13,24 @@ function catalog() {
       configSchema: z.strictObject({
         chain: z.array(z.enum(["mineru", "plaintext", "excel"])).min(1),
       }),
-      inputs: ["source"],
-      outputs: ["ir"],
+      inputs: [
+        {
+          key: "source",
+          type: "corekg.source",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
+      outputs: [
+        {
+          key: "ir",
+          type: "corekg.document.ir",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
       supports: ["text", "excel"],
     },
     {
@@ -25,8 +41,24 @@ function catalog() {
         chunkerVersion: z.enum(["v1", "heading-v1", "window-v1"]).default("v1"),
         modelProfileId: z.number().int().positive().optional(),
       }),
-      inputs: ["ir"],
-      outputs: ["passages"],
+      inputs: [
+        {
+          key: "ir",
+          type: "corekg.document.ir",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
+      outputs: [
+        {
+          key: "passages",
+          type: "corekg.passages",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
       supports: ["text"],
     },
     {
@@ -34,7 +66,15 @@ function catalog() {
       version: "1.0.0",
       kinds: ["publisher"],
       configSchema: z.strictObject({}),
-      inputs: ["passages"],
+      inputs: [
+        {
+          key: "passages",
+          type: "corekg.passages",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
       outputs: [],
       supports: ["text", "excel"],
     },

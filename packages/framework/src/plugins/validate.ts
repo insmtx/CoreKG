@@ -35,6 +35,44 @@ function manifestError(manifest: PluginManifest, reason: string): Error {
   return new Error(`invalid plugin manifest ${manifest.key}@${manifest.version}: ${reason}`);
 }
 
+function validateArtifactContracts(
+  manifest: PluginManifest,
+  field: "inputs" | "outputs",
+): void {
+  const contracts: unknown = manifest[field];
+  if (!Array.isArray(contracts)) {
+    throw manifestError(manifest, `${field} must be a list of artifact contracts`);
+  }
+  const keys = new Set<string>();
+  for (const raw of contracts) {
+    if (typeof raw !== "object" || raw === null) {
+      throw manifestError(manifest, `${field} artifact contract must be an object`);
+    }
+    const contract = raw as Record<string, unknown>;
+    if (typeof contract.key !== "string" || contract.key === "") {
+      throw manifestError(manifest, `${field} artifact contract key must not be empty`);
+    }
+    if (typeof contract.type !== "string" || contract.type === "") {
+      throw manifestError(manifest, `${field} artifact contract type must not be empty`);
+    }
+    if (typeof contract.schemaVersion !== "string" || contract.schemaVersion === "") {
+      throw manifestError(manifest, `${field} artifact contract schemaVersion must not be empty`);
+    }
+    if (typeof contract.required !== "boolean") {
+      throw manifestError(manifest, `${field} artifact contract required must be a boolean`);
+    }
+    if (contract.cardinality !== "one" && contract.cardinality !== "many") {
+      throw manifestError(manifest, `${field} artifact contract cardinality must be one or many`);
+    }
+    if (field === "outputs") {
+      if (keys.has(contract.key)) {
+        throw manifestError(manifest, `duplicate output artifact contract key: ${contract.key}`);
+      }
+      keys.add(contract.key);
+    }
+  }
+}
+
 /** Rejects manifests that cannot be registered safely in a plugin catalog. */
 export function validatePluginManifest(manifest: PluginManifest): void {
   if (!KEY_PATTERN.test(manifest.key)) {
@@ -77,6 +115,11 @@ export function validatePluginManifest(manifest: PluginManifest): void {
   if (manifest.ui?.entry !== undefined && !UI_ENTRIES.has(manifest.ui.entry as PluginUiEntry)) {
     throw manifestError(manifest, "ui.entry must be a valid plugin UI entry");
   }
+  if (manifest.stage !== undefined && typeof manifest.stage !== "boolean") {
+    throw manifestError(manifest, "stage must be a boolean");
+  }
+  validateArtifactContracts(manifest, "inputs");
+  validateArtifactContracts(manifest, "outputs");
   if (manifest.parser !== undefined) {
     const { mimeTypes, extensions, execution } = manifest.parser;
     if (

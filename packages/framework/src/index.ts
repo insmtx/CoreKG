@@ -98,6 +98,7 @@ export type { NamespacePluginGate } from "./plugins/gate.js";
 export { InProcessPluginHost } from "./plugins/host.js";
 export type { PluginHost } from "./plugins/host.js";
 export type {
+  ArtifactContract,
   ParserExecution,
   ParserPluginRouting,
   PluginHandler,

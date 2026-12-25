@@ -48,8 +48,24 @@ function buildParserManifest(spec: ParserPluginSpec): PluginManifest {
     version: "1.0.0",
     kinds: ["parser"],
     configSchema: strictConfig,
-    inputs: ["document_version"],
-    outputs: ["ir_uri"],
+    inputs: [
+      {
+        key: "document_version",
+        type: "corekg.document.version",
+        schemaVersion: "1.0",
+        required: true,
+        cardinality: "one",
+      },
+    ],
+    outputs: [
+      {
+        key: "ir_uri",
+        type: "corekg.document.ir",
+        schemaVersion: "1.0",
+        required: true,
+        cardinality: "one",
+      },
+    ],
     supports: spec.supports,
     defaultEnabled: true,
     parser: {

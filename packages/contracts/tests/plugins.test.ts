@@ -25,6 +25,9 @@ describe("namespace plugin contracts", () => {
       resource_types: ["tag_group", "tag"],
       ui: { entry: "tags" },
       config_schema: { type: "object", properties: {}, additionalProperties: false },
+      stage: false,
+      inputs: [],
+      outputs: [],
     };
     expect(namespacePluginResponseSchema.safeParse(item).success).toBe(true);
     expect(namespacePluginListResponseSchema.safeParse({ items: [item] }).success).toBe(true);
@@ -34,6 +37,59 @@ describe("namespace plugin contracts", () => {
     const withoutSchema: Record<string, unknown> = { ...item };
     delete withoutSchema.config_schema;
     expect(namespacePluginResponseSchema.safeParse(withoutSchema).success).toBe(false);
+  });
+
+  it("validates stage and typed artifact contracts on plugin responses", () => {
+    const contracts = {
+      stage: true,
+      inputs: [
+        {
+          key: "document_version",
+          type: "corekg.document.version",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
+      outputs: [
+        {
+          key: "ir",
+          type: "corekg.document.ir",
+          schemaVersion: "1.0",
+          required: true,
+          cardinality: "one",
+        },
+      ],
+    };
+    const item = {
+      key: "parser-router",
+      name: "parser-router",
+      version: "1.0.0",
+      kinds: ["parser"],
+      enabled: true,
+      default_enabled: true,
+      config: {},
+      resource_types: [],
+      config_schema: { type: "object", properties: {}, additionalProperties: false },
+      ...contracts,
+    };
+    const parsed = namespacePluginResponseSchema.safeParse(item);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.stage).toBe(true);
+    expect(parsed.data?.inputs).toEqual(contracts.inputs);
+    expect(parsed.data?.outputs).toEqual(contracts.outputs);
+    expect(
+      namespacePluginResponseSchema.safeParse({
+        ...item,
+        outputs: [{ ...contracts.outputs[0], cardinality: "two" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      namespacePluginResponseSchema.safeParse({
+        ...item,
+        inputs: [{ ...contracts.inputs[0], type: "" }],
+      }).success,
+    ).toBe(false);
   });
 
   it("accepts and preserves smart import declarations", () => {
@@ -57,6 +113,9 @@ describe("namespace plugin contracts", () => {
       resource_types: ["tag_group", "tag"],
       ui: { entry: "tags" },
       config_schema: { type: "object", properties: {}, additionalProperties: false },
+      stage: false,
+      inputs: [],
+      outputs: [],
       import: importCapability,
     };
     const parsed = namespacePluginResponseSchema.safeParse(item);

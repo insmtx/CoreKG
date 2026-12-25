@@ -1,4 +1,4 @@
-import type { EventEnvelope } from "@corekg/contracts";
+import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import type {
   Db,
   NamespacePluginGate,
@@ -27,8 +27,16 @@ export const parserRouterManifest: PluginManifest = {
   configSchema: z.strictObject({
     chain: z.array(z.enum(PARSERS)).min(1),
   }),
-  inputs: ["document_version"],
-  outputs: ["ir_uri"],
+  inputs: [ARTIFACTS.documentVersion],
+  outputs: [
+    {
+      key: "ir_uri",
+      type: "corekg.document.ir",
+      schemaVersion: "1.0",
+      required: true,
+      cardinality: "one",
+    },
+  ],
   supports: ["text", "excel"],
   defaultEnabled: true,
 };

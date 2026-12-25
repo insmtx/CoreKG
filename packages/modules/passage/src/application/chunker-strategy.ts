@@ -1,4 +1,4 @@
-import type { DocumentIr } from "@corekg/contracts";
+import { ARTIFACTS, type DocumentIr } from "@corekg/contracts";
 import { AppError, type PluginManifest } from "@corekg/framework";
 import { z } from "zod";
 import {
@@ -26,8 +26,8 @@ function manifestOf(id: ChunkerVersionId): PluginManifest {
     version: CHUNKER_PLUGIN_VERSION,
     kinds: ["transform"],
     configSchema: chunkerStrategyConfigSchema,
-    inputs: ["ir"],
-    outputs: ["passages"],
+    inputs: [ARTIFACTS.ir],
+    outputs: [ARTIFACTS.passages],
     supports: ["text"],
     defaultEnabled: true,
   };

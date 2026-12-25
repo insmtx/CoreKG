@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { artifactContractSchema } from "../artifacts.js";
 
 export const pluginKindSchema = z.enum([
   "source",
@@ -84,6 +85,9 @@ export const namespacePluginResponseSchema = z.object({
   config: z.unknown(),
   config_schema: pluginConfigSchemaSchema,
   resource_types: z.array(z.string()),
+  stage: z.boolean(),
+  inputs: z.array(artifactContractSchema),
+  outputs: z.array(artifactContractSchema),
   ui: z.object({ entry: z.string().optional(), settings_page: z.string().optional() }).optional(),
   import: pluginImportSchema.optional(),
 });

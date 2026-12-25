@@ -1,4 +1,4 @@
-import type { EventEnvelope } from "@corekg/contracts";
+import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import {
   createId,
   getRequestContext,
@@ -19,8 +19,8 @@ export const passagePublishManifest: PluginManifest = {
   version: PASSAGE_PUBLISH_VERSION,
   kinds: ["publisher"],
   configSchema: z.strictObject({}),
-  inputs: ["passages"],
-  outputs: ["published_version"],
+  inputs: [ARTIFACTS.passages],
+  outputs: [ARTIFACTS.publishedVersion],
   supports: ["text", "excel"],
   defaultEnabled: true,
 };

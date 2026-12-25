@@ -5,12 +5,28 @@ import { createPluginCatalog } from "../src/plugins/catalog.js";
 import { allowAllPluginGate } from "../src/plugins/gate.js";
 import type { PluginImportCapability, PluginManifest } from "../src/plugins/types.js";
 
+const sourceInput = {
+  key: "source",
+  type: "corekg.source",
+  schemaVersion: "1.0",
+  required: true,
+  cardinality: "one" as const,
+};
+
+const irOutput = {
+  key: "ir",
+  type: "corekg.document.ir",
+  schemaVersion: "1.0",
+  required: true,
+  cardinality: "one" as const,
+};
+
 const base = {
   key: "demo",
   version: "1.0.0",
   configSchema: z.strictObject({}),
-  inputs: ["source"],
-  outputs: ["ir"],
+  inputs: [sourceInput],
+  outputs: [irOutput],
 };
 
 const manifest: PluginManifest = {
@@ -176,6 +192,35 @@ describe("PluginCatalog", () => {
     expect(() =>
       createPluginCatalog([{ ...manifest, ui: { entry: "bogus" as never } }]),
     ).toThrow(/ui\.entry/);
+  });
+
+  it("validates stage and artifact contracts", () => {
+    expect(() => createPluginCatalog([manifest])).not.toThrow();
+    expect(() => createPluginCatalog([{ ...manifest, stage: true }])).not.toThrow();
+    expect(() => createPluginCatalog([{ ...manifest, stage: false }])).not.toThrow();
+    expect(() =>
+      createPluginCatalog([{ ...manifest, stage: "yes" as never }]),
+    ).toThrow(/stage/);
+    expect(() =>
+      createPluginCatalog([{ ...manifest, inputs: [{ ...sourceInput, key: "" }] }]),
+    ).toThrow(/inputs/);
+    expect(() =>
+      createPluginCatalog([{ ...manifest, inputs: [{ ...sourceInput, type: "" }] }]),
+    ).toThrow(/inputs/);
+    expect(() =>
+      createPluginCatalog([{ ...manifest, inputs: [{ ...sourceInput, schemaVersion: "" }] }]),
+    ).toThrow(/inputs/);
+    expect(() =>
+      createPluginCatalog([{ ...manifest, outputs: [{ ...irOutput, required: "yes" as never }] }]),
+    ).toThrow(/outputs/);
+    expect(() =>
+      createPluginCatalog([
+        { ...manifest, outputs: [{ ...irOutput, cardinality: "two" as never }] },
+      ]),
+    ).toThrow(/outputs/);
+    expect(() =>
+      createPluginCatalog([{ ...manifest, outputs: [irOutput, irOutput] }]),
+    ).toThrow(/duplicate/);
   });
 });
 

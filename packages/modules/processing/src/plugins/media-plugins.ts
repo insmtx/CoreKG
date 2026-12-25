@@ -2,6 +2,13 @@ import { z } from "zod";
 import type { PluginManifest } from "@corekg/framework";
 
 const strictConfig = z.strictObject({});
+const documentIr = {
+  key: "document_ir",
+  type: "corekg.document.ir",
+  schemaVersion: "1.0",
+  required: true,
+  cardinality: "one" as const,
+};
 
 /** Describes figure/chart blocks and standalone images via the multimodal model. */
 export const multimodalTransformManifest: PluginManifest = {
@@ -9,8 +16,8 @@ export const multimodalTransformManifest: PluginManifest = {
   version: "1.0.0",
   kinds: ["transform"],
   configSchema: strictConfig,
-  inputs: ["document_ir"],
-  outputs: ["document_ir"],
+  inputs: [documentIr],
+  outputs: [documentIr],
   supports: ["text"],
   secretRefs: ["MULTIMODAL_API_KEY", "MODEL_API_KEY"],
   defaultEnabled: true,
@@ -22,8 +29,8 @@ export const asrTransformManifest: PluginManifest = {
   version: "1.0.0",
   kinds: ["transform"],
   configSchema: strictConfig,
-  inputs: ["document_ir"],
-  outputs: ["document_ir"],
+  inputs: [documentIr],
+  outputs: [documentIr],
   supports: ["text"],
   secretRefs: ["ASR_API_KEY"],
   defaultEnabled: true,

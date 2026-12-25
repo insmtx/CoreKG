@@ -62,6 +62,10 @@ export class RunService {
           input: step.input,
           output: step.output,
           error: step.error ?? "",
+          duration_ms: 0,
+          attempt_count: 0,
+          attempts: [],
+          artifacts: { input: [], output: [] },
         }),
       ),
     };

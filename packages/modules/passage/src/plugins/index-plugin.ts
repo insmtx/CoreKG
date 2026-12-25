@@ -1,4 +1,4 @@
-import type { EventEnvelope } from "@corekg/contracts";
+import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import {
   createId,
   getRequestContext,
@@ -26,8 +26,16 @@ export const passageIndexManifest: PluginManifest = {
     chunkerVersion: z.enum(CHUNKER_VERSION_IDS).default(CHUNKER_VERSION),
     modelProfileId: z.number().int().positive().optional(),
   }),
-  inputs: ["ir_uri"],
-  outputs: ["passages"],
+  inputs: [
+    {
+      key: "ir_uri",
+      type: "corekg.document.ir",
+      schemaVersion: "1.0",
+      required: true,
+      cardinality: "one",
+    },
+  ],
+  outputs: [ARTIFACTS.passages],
   supports: ["text"],
   defaultEnabled: true,
 };
