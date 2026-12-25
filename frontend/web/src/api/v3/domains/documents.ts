@@ -99,6 +99,23 @@ export function listDocumentPassages(
   )
 }
 
+export interface DocumentAcl {
+  scope: 'company' | 'custom'
+  bans: string[]
+  allows: string[]
+}
+
+export function getDocumentAcl(id: string): Promise<DocumentAcl> {
+  return rest('GET', `/v3/documents/${enc(id)}/acl`)
+}
+
+export function updateDocumentAcl(
+  id: string,
+  input: { bans: string[] },
+): Promise<DocumentAcl> {
+  return rest('PUT', `/v3/documents/${enc(id)}/acl`, input)
+}
+
 export function deleteDocument(id: string): Promise<void> {
   return rest('DELETE', `/v3/documents/${enc(id)}`)
 }

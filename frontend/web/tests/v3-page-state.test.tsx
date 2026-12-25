@@ -31,4 +31,21 @@ describe('PageState', () => {
     ).toContain('重试')
     expect(text(createElement(PageState, { kind: 'forbidden' }))).toContain('没有权限')
   })
+
+  it('accepts localized state labels without changing defaults', () => {
+    const error = text(
+      createElement(PageState, {
+        kind: 'error',
+        message: '网络不可用',
+        title: '任务加载失败',
+        retryLabel: '重新加载',
+        onRetry: () => {},
+      }),
+    )
+    expect(error).toContain('任务加载失败')
+    expect(error).toContain('重新加载')
+    expect(
+      text(createElement(PageState, { kind: 'forbidden', title: '无权查看审计' })),
+    ).toContain('无权查看审计')
+  })
 })

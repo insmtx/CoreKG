@@ -73,7 +73,7 @@ export async function rest<T>(
 
 /** Authenticated binary download; returns the body as a Blob. */
 export async function fetchBlob(path: string): Promise<Blob> {
-  const response = await fetch(path, { headers: headers() })
+  const response = await fetch(path, { method: 'GET', headers: headers() })
   if (response.status === 401) {
     toLogin()
     throw await errorFrom(response)

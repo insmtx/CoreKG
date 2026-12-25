@@ -5,7 +5,9 @@ import type {
   ClaimJobsInput,
   DeadLettersInput,
   Job,
+  JobListPage,
   JobQueue,
+  ListJobsInput,
   SubmitJobInput,
   SubmitJobResult,
 } from "./types.js";
@@ -191,6 +193,32 @@ export class PostgresJobQueue implements JobQueue {
       limit ${input.limit}
     `.execute(this.db);
     return result.rows.map(toJob);
+  }
+
+  async list(input: ListJobsInput): Promise<JobListPage> {
+    const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
+    const status = input.status ?? null;
+    const queue = input.queue ?? null;
+    const jobType = input.jobType ?? null;
+    const cursor = input.cursor ?? null;
+    const result = await sql<JobRow>`
+      select * from jobs
+      where org_id = ${input.orgId}
+        and namespace_id = ${input.namespaceId}
+        and (${status}::text is null or status = ${status})
+        and (${queue}::text is null or queue = ${queue})
+        and (${jobType}::text is null or job_type = ${jobType})
+        and (${cursor}::bigint is null or id < ${cursor})
+      order by id desc
+      limit ${limit + 1}
+    `.execute(this.db);
+    const hasMore = result.rows.length > limit;
+    const rows = result.rows.slice(0, limit);
+    const last = rows.at(-1);
+    return {
+      items: rows.map(toJob),
+      nextCursor: hasMore && last !== undefined ? String(last.id) : null,
+    };
   }
 }
 

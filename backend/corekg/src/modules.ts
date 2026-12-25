@@ -1,4 +1,11 @@
-import { AppError, createPluginCatalog, type Db, type ModuleDefinition } from "@corekg/framework";
+import {
+  AppError,
+  createJobsModule,
+  createPluginCatalog,
+  type Db,
+  type ModuleDefinition,
+  type TaskPrincipal,
+} from "@corekg/framework";
 import { createAuditModule } from "@corekg/audit";
 import {
   createContextModule,
@@ -278,6 +285,23 @@ function namespaceAccessFor(db: Db): NamespaceAccess {
   };
 }
 
+function namespaceWriteAuthorizerFor(db: Db) {
+  const spaces = createSpaceDirectory(db);
+  const authorizer = createAuthorizer(createPermissionService(db));
+  return async (principal: TaskPrincipal, publicId: string): Promise<number> => {
+    const [resolved] = await spaces.resolve(principal.orgId, [publicId]);
+    const namespaceId = resolved as number;
+    await authorizer.require({
+      principal,
+      action: "write",
+      resourceType: "space",
+      resourceId: namespaceId,
+      namespaceId,
+    });
+    return namespaceId;
+  };
+}
+
 function graphChatPortFor(db: Db): GraphChatPort {
   const reader = createGraphChatReader(db);
   const permission = createPermissionService(db);
@@ -322,6 +346,10 @@ export const modules: readonly ModuleDefinition[] = [
   createPermissionModule(),
   createAuditModule({
     authenticator: (db) => createTenancyAuthenticator(db),
+  }),
+  createJobsModule({
+    authenticator: (db) => createTenancyAuthenticator(db),
+    authorizeNamespace: (db: Db) => namespaceWriteAuthorizerFor(db),
   }),
   createMcpModule({ authenticator: (db) => createTenancyAuthenticator(db) }),
   createEvidenceModule({

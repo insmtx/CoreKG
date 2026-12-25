@@ -3,13 +3,16 @@ import { Link } from 'react-router-dom'
 import { Tooltip } from 'antd'
 import {
   ApartmentOutlined,
+  AuditOutlined,
   CloudUploadOutlined,
   ControlOutlined,
   DatabaseOutlined,
   FileTextOutlined,
   HomeOutlined,
+  PartitionOutlined,
   ProfileOutlined,
   QuestionCircleOutlined,
+  SafetyCertificateOutlined,
   SearchOutlined,
   SettingOutlined,
   ShareAltOutlined,
@@ -37,6 +40,9 @@ const ITEM_ICONS: Record<SidebarItemId, ReactNode> = {
   excel: <TableOutlined />,
   qa: <QuestionCircleOutlined />,
   capabilities: <ControlOutlined />,
+  tasks: <AuditOutlined />,
+  chunks: <PartitionOutlined />,
+  acl: <SafetyCertificateOutlined />,
   settings: <SettingOutlined />,
 }
 

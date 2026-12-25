@@ -184,7 +184,7 @@ describe('sidebarSections', () => {
     expect(sections[1]!.items.find((item) => item.id === 'tags')?.path).toBe(
       '/namespaces/ns1/tags',
     )
-    expect(management).toEqual(['capabilities', 'settings'])
+    expect(management).toEqual(['capabilities', 'chunks', 'tasks', 'acl', 'settings'])
   })
 
   it('hides admin entries from members and plugin entries on failure', () => {
@@ -224,6 +224,9 @@ describe('sidebarSections', () => {
       'docs',
       'search',
       'capabilities',
+      'chunks',
+      'tasks',
+      'acl',
       'settings',
     ])
   })

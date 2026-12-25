@@ -68,6 +68,22 @@ export interface DeadLettersInput {
   limit: number;
 }
 
+export interface ListJobsInput {
+  orgId: number;
+  namespaceId: number;
+  status?: JobStatus;
+  queue?: string;
+  jobType?: string;
+  /** Internal id of the last job on the previous page. */
+  cursor?: number;
+  limit?: number;
+}
+
+export interface JobListPage {
+  items: Job[];
+  nextCursor: string | null;
+}
+
 export interface JobQueue {
   submit(input: SubmitJobInput): Promise<SubmitJobResult>;
   claim(input: ClaimJobsInput): Promise<Job[]>;
@@ -77,6 +93,7 @@ export interface JobQueue {
   fail(jobId: number, error: string, workerId: string): Promise<void>;
   cancel(jobId: number): Promise<void>;
   deadLetters(input: DeadLettersInput): Promise<Job[]>;
+  list(input: ListJobsInput): Promise<JobListPage>;
 }
 
 export type JobHandler = (job: Job) => Promise<void>;

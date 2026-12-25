@@ -1,5 +1,7 @@
 import { Navigate, NavLink, Outlet, type RouteObject } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
+  AuditOutlined,
   ControlOutlined,
   DatabaseOutlined,
   HomeOutlined,
@@ -10,6 +12,7 @@ import {
 import { PimcoreShell, PimcoreSidebar, PimcoreTopbar } from "@/components/PimcoreShell";
 import "@/components/PimcoreShell/style.css";
 import "./style.css";
+import { AuditPage } from "./pages/AuditPage";
 import { BootstrapPage } from "./pages/BootstrapPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { JwtSettingsPage } from "./pages/JwtSettingsPage";
@@ -18,6 +21,7 @@ import { ModelsPage } from "./pages/ModelsPage";
 import { getToken } from "./api";
 
 function AdminLayout() {
+  const { t } = useTranslation("pages");
   if (getToken() === null) {
     return <Navigate to="/login" replace />;
   }
@@ -26,7 +30,7 @@ function AdminLayout() {
       className="admin-shell"
       sidebar={
         <PimcoreSidebar
-          ariaLabel="后台导航"
+          ariaLabel={t("v3.admin.shell.navLabel")}
           header={
             <NavLink to="/admin" className="sidebar-brand">
               <span className="brand-mark" aria-hidden="true">
@@ -34,7 +38,7 @@ function AdminLayout() {
               </span>
               <span>
                 <span className="brand-name">CoreKG</span>
-                <span className="brand-subtitle">管理后台</span>
+                <span className="brand-subtitle">{t("v3.admin.shell.brandSubtitle")}</span>
               </span>
             </NavLink>
           }
@@ -44,34 +48,40 @@ function AdminLayout() {
               items: [
                 {
                   key: "overview",
-                  label: "系统概览",
+                  label: t("v3.admin.shell.overview"),
                   icon: <HomeOutlined />,
                   to: "/admin",
                   end: true,
                 },
                 {
                   key: "login-settings",
-                  label: "登录配置",
+                  label: t("v3.admin.shell.loginSettings"),
                   icon: <SettingOutlined />,
                   to: "/admin/login-settings",
                 },
                 {
                   key: "jwt-settings",
-                  label: "JWT 配置",
+                  label: t("v3.admin.shell.jwtSettings"),
                   icon: <ControlOutlined />,
                   to: "/admin/jwt-settings",
                 },
                 {
                   key: "integrations",
-                  label: "集成配置",
+                  label: t("v3.admin.shell.integrations"),
                   icon: <ShareAltOutlined />,
                   to: "/admin/integrations",
                 },
                 {
                   key: "models",
-                  label: "模型管理",
+                  label: t("v3.admin.shell.models"),
                   icon: <DatabaseOutlined />,
                   to: "/admin/models",
+                },
+                {
+                  key: "audit",
+                  label: t("v3.admin.shell.audit"),
+                  icon: <AuditOutlined />,
+                  to: "/admin/audit",
                 },
               ],
             },
@@ -81,7 +91,7 @@ function AdminLayout() {
               <span className="pimcore-nav-item-icon" aria-hidden>
                 <LoginOutlined />
               </span>
-              <span className="pimcore-nav-item-label">登录页</span>
+              <span className="pimcore-nav-item-label">{t("v3.admin.shell.loginPage")}</span>
             </NavLink>
           }
         />
@@ -90,8 +100,8 @@ function AdminLayout() {
         <PimcoreTopbar
           left={
             <div>
-              <h1 className="topbar-title">管理后台</h1>
-              <p className="topbar-hint">系统初始化后，配置可随时调整</p>
+              <h1 className="topbar-title">{t("v3.admin.shell.topbarTitle")}</h1>
+              <p className="topbar-hint">{t("v3.admin.shell.topbarHint")}</p>
             </div>
           }
         />
@@ -103,14 +113,13 @@ function AdminLayout() {
 }
 
 function AdminHome() {
+  const { t } = useTranslation("pages");
   return (
     <div className="v3-page">
       <div className="v3-page-header">
         <div>
-          <h2>系统已就绪</h2>
-          <p className="v3-page-subtitle">
-            登录配置、JWT、集成等可随时在左侧菜单调整，不需要初始化时一次填完。
-          </p>
+          <h2>{t("v3.admin.shell.homeTitle")}</h2>
+          <p className="v3-page-subtitle">{t("v3.admin.shell.homeSubtitle")}</p>
         </div>
       </div>
     </div>
@@ -127,6 +136,7 @@ export const adminRoutes: RouteObject[] = [
       { path: "jwt-settings", element: <JwtSettingsPage /> },
       { path: "integrations", element: <IntegrationsPage /> },
       { path: "models", element: <ModelsPage /> },
+      { path: "audit", element: <AuditPage /> },
     ],
   },
   { path: "bootstrap", element: <BootstrapPage /> },

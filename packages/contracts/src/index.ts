@@ -11,6 +11,19 @@ export type {
   AuditLogListResponse,
   AuditLogResponse,
 } from "./api/audit.js";
+export {
+  TASK_STATUSES,
+  taskListQuerySchema,
+  taskListResponseSchema,
+  taskStatusSchema,
+  taskSummarySchema,
+} from "./api/tasks.js";
+export type {
+  TaskListQuery,
+  TaskListResponse,
+  TaskStatus,
+  TaskSummary,
+} from "./api/tasks.js";
 export type { ApiError, ErrorCode } from "./errors.js";
 export type { CursorPage, CursorQuery } from "./pagination.js";
 export type { PublicId } from "./api/index.js";

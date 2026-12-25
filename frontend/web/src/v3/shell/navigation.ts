@@ -15,6 +15,9 @@ export type SidebarItemId =
   | 'excel'
   | 'qa'
   | 'capabilities'
+  | 'tasks'
+  | 'chunks'
+  | 'acl'
   | 'settings'
 
 export type SidebarSectionId = 'workbench' | 'capabilities' | 'management'
@@ -91,13 +94,30 @@ export function sidebarSections(input: {
       labelKey: labelKey('capabilities'),
       path: kernelPath('capabilities'),
     },
+    {
+      id: 'chunks',
+      labelKey: labelKey('chunks'),
+      path: kernelPath('chunks'),
+    },
   ]
   if (isAdmin) {
-    management.push({
-      id: 'settings',
-      labelKey: labelKey('settings'),
-      path: kernelPath('settings'),
-    })
+    management.push(
+      {
+        id: 'tasks',
+        labelKey: labelKey('tasks'),
+        path: kernelPath('tasks'),
+      },
+      {
+        id: 'acl',
+        labelKey: labelKey('acl'),
+        path: kernelPath('acl'),
+      },
+      {
+        id: 'settings',
+        labelKey: labelKey('settings'),
+        path: kernelPath('settings'),
+      },
+    )
   }
 
   return [
@@ -132,6 +152,9 @@ const ITEM_IDS: readonly SidebarItemId[] = [
   'excel',
   'qa',
   'capabilities',
+  'tasks',
+  'chunks',
+  'acl',
   'settings',
 ]
 

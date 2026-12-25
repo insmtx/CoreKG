@@ -59,6 +59,66 @@ describe.skipIf(!url)("postgres job runtime", () => {
     });
   }
 
+  it("lists jobs by org and namespace with filters and cursor pagination", async () => {
+    const older = await queue.submit({
+      queue: "parse",
+      jobType: "parse.document",
+      orgId: 1,
+      namespaceId: 7,
+      idempotencyKey: "old",
+    });
+    const failed = await queue.submit({
+      queue: "index",
+      jobType: "index.version",
+      orgId: 1,
+      namespaceId: 7,
+      idempotencyKey: "failed",
+    });
+    await queue.submit({
+      queue: "parse",
+      jobType: "parse.document",
+      orgId: 1,
+      namespaceId: 8,
+      idempotencyKey: "other-ns",
+    });
+    await queue.submit({
+      queue: "parse",
+      jobType: "parse.document",
+      orgId: 2,
+      namespaceId: 7,
+      idempotencyKey: "other-org",
+    });
+    await queue.claim({ queues: ["index"], workerId: "w1", limit: 1 });
+    await queue.fail(failed.job.id, "boom", "w1");
+
+    const all = await queue.list({ orgId: 1, namespaceId: 7, limit: 10 });
+    expect(all.items.map((job) => job.id)).toEqual([failed.job.id, older.job.id]);
+    expect(all.nextCursor).toBeNull();
+
+    const filtered = await queue.list({
+      orgId: 1,
+      namespaceId: 7,
+      queue: "index",
+      jobType: "index.version",
+      status: "failed",
+      limit: 10,
+    });
+    expect(filtered.items.map((job) => job.id)).toEqual([failed.job.id]);
+    expect(filtered.items[0]!.lastError).toBe("boom");
+
+    const first = await queue.list({ orgId: 1, namespaceId: 7, limit: 1 });
+    expect(first.items.map((job) => job.id)).toEqual([failed.job.id]);
+    expect(first.nextCursor).toBe(String(failed.job.id));
+    const second = await queue.list({
+      orgId: 1,
+      namespaceId: 7,
+      limit: 1,
+      cursor: Number(first.nextCursor),
+    });
+    expect(second.items.map((job) => job.id)).toEqual([older.job.id]);
+    expect(second.nextCursor).toBeNull();
+  });
+
   it("returns the existing job for a repeated idempotency key", async () => {
     const first = await queue.submit({
       queue: "parse",

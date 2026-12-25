@@ -5,8 +5,14 @@ import { space } from '../design/tokens'
 export type PageStateProps =
   | { kind: 'loading'; rows?: number }
   | { kind: 'empty'; title: string; action?: ReactNode }
-  | { kind: 'error'; message: string; onRetry?: () => void }
-  | { kind: 'forbidden'; message?: string }
+  | {
+      kind: 'error'
+      message: string
+      title?: string
+      retryLabel?: string
+      onRetry?: () => void
+    }
+  | { kind: 'forbidden'; message?: string; title?: string }
 
 /** 数据视图的加载 / 空 / 错误 / 无权限四态。 */
 export function PageState(props: PageStateProps) {
@@ -23,12 +29,12 @@ export function PageState(props: PageStateProps) {
       return wrap(
         <Result
           status='error'
-          title='加载失败'
+          title={props.title ?? '加载失败'}
           subTitle={props.message}
           extra={
             props.onRetry ? (
               <Button type='primary' onClick={props.onRetry}>
-                重试
+                {props.retryLabel ?? '重试'}
               </Button>
             ) : undefined
           }
@@ -38,7 +44,7 @@ export function PageState(props: PageStateProps) {
       return wrap(
         <Result
           status='403'
-          title='没有权限访问该内容'
+          title={props.title ?? '没有权限访问该内容'}
           subTitle={props.message}
         />,
       )

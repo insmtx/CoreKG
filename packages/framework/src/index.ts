@@ -62,13 +62,23 @@ export { JobRuntime } from "./jobs/job-runtime.js";
 export type { JobRuntimeOptions } from "./jobs/job-runtime.js";
 export { PostgresJobQueue } from "./jobs/postgres-job-queue.js";
 export type { PostgresJobQueueOptions } from "./jobs/postgres-job-queue.js";
+export { createJobsModule } from "./jobs/jobs-module.js";
+export type { JobsModuleDeps, NamespaceTaskAuthorizer } from "./jobs/jobs-module.js";
+export { registerTaskRoutes } from "./jobs/task-routes.js";
+export type {
+  TaskAuthenticator,
+  TaskPrincipal,
+  TaskRouteDeps,
+} from "./jobs/task-routes.js";
 export type {
   ClaimJobsInput,
   DeadLettersInput,
   Job,
   JobHandler,
+  JobListPage,
   JobQueue,
   JobStatus,
+  ListJobsInput,
   SubmitJobInput,
   SubmitJobResult,
 } from "./jobs/types.js";

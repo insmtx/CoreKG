@@ -190,6 +190,27 @@ const NamespaceSettings = withSuspense(
     })),
   ),
 )
+const NamespaceTasks = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/TasksPage').then((module) => ({
+      default: module.TasksPage,
+    })),
+  ),
+)
+const NamespaceChunks = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/ChunkVerificationPage').then((module) => ({
+      default: module.ChunkVerificationPage,
+    })),
+  ),
+)
+const NamespaceAcl = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/namespace/AclPage').then((module) => ({
+      default: module.AclPage,
+    })),
+  ),
+)
 
 const Auth = withSuspense(lazy(() => import('@/pages/auth')))
 const Global = withSuspense(lazy(() => import('@/pages/global')))
@@ -289,6 +310,9 @@ export const routeObjects: RouteObject[] = [
                 { path: 'capabilities', element: <NamespaceCapabilities /> },
                 { path: 'database', element: <NamespaceDatabase /> },
                 { path: 'settings', element: <NamespaceSettings /> },
+                { path: 'tasks', element: <NamespaceTasks /> },
+                { path: 'chunks', element: <NamespaceChunks /> },
+                { path: 'acl', element: <NamespaceAcl /> },
               ],
             },
             { path: 'graph', element: gated('graph', <LegacyGraphRedirect />) },
