@@ -25,12 +25,6 @@ class FakeOutbox implements OutboxWriter {
   }
 }
 
-const fakeDb = {
-  transaction: () => ({
-    execute: <T>(fn: (trx: never) => Promise<T>) => fn({} as never),
-  }),
-} as unknown as Db;
-
 function catalog(): PluginCatalog {
   const manifest = (
     key: string,
@@ -91,6 +85,7 @@ interface LedgerEntry {
   runId: number;
   stepId: number | null;
   artifact: StepArtifact;
+  committed: boolean;
 }
 
 function makeRepo(initialSteps: PipelineStep[] = []) {
@@ -196,11 +191,14 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
     findSteps: async () => steps,
     insertArtifacts: async (_trx, runId, stepId, artifacts) => {
       for (const artifact of artifacts) {
-        ledger.push({ runId, stepId, artifact });
+        ledger.push({ runId, stepId, artifact, committed: false });
       }
     },
-    findArtifacts: async (runId) =>
-      ledger.filter((entry) => entry.runId === runId).map((entry) => entry.artifact),
+    // Mirrors PG: pool reads only see committed rows; trx reads see uncommitted inserts.
+    findArtifacts: async (runId, trx) =>
+      ledger
+        .filter((entry) => entry.runId === runId && (trx !== undefined || entry.committed))
+        .map((entry) => entry.artifact),
     updateStepInput: async (_trx, stepId, input) => {
       const step = steps.find((item) => item.id === stepId);
       if (step !== undefined) step.input = input;
@@ -236,8 +234,19 @@ function makeRepo(initialSteps: PipelineStep[] = []) {
       return true;
     },
   };
+  // Commits the ledger when the transaction body succeeds, like PG commit visibility.
+  const db = {
+    transaction: () => ({
+      execute: async <T>(fn: (trx: Trx) => Promise<T>) => {
+        const result = await fn({} as Trx);
+        for (const entry of ledger) entry.committed = true;
+        return result;
+      },
+    }),
+  } as unknown as Db;
   return {
     repo,
+    db,
     runs,
     ledger,
     stepsOf: () => steps,
@@ -338,7 +347,7 @@ function parserStep(id: number, stepNo: number, status: PipelineStep["status"] =
 
 function orchestratorOf(state: ReturnType<typeof makeRepo>, outbox: FakeOutbox) {
   return new PipelineOrchestrator({
-    db: fakeDb,
+    db: state.db,
     repository: state.repo,
     outbox,
     catalog: catalog(),
@@ -352,7 +361,7 @@ describe("PipelineOrchestrator", () => {
     const state = makeRepo();
     const resets: number[] = [];
     const orch = new PipelineOrchestrator({
-      db: fakeDb,
+      db: state.db,
       repository: state.repo,
       outbox,
       catalog: catalog(),
@@ -436,7 +445,7 @@ describe("PipelineOrchestrator", () => {
     const state = makeRepo();
     const resets: number[] = [];
     const orch = new PipelineOrchestrator({
-      db: fakeDb,
+      db: state.db,
       repository: state.repo,
       outbox,
       catalog: catalog(),
@@ -519,6 +528,27 @@ describe("PipelineOrchestrator", () => {
       [null, "document_version"],
       [10, "ir"],
     ]);
+  });
+
+  it("reads the ledger on the transaction so same-trx artifacts resolve for the next step", async () => {
+    const outbox = new FakeOutbox();
+    const state = makeRepo();
+    const orch = orchestratorOf(state, outbox);
+    await orch.start(startInput);
+    outbox.events.length = 0;
+    const fullLedger = state.repo.findArtifacts.bind(state.repo);
+    const reads: boolean[] = [];
+    state.repo.findArtifacts = async (runId, trx) => {
+      reads.push(trx !== undefined);
+      // Pool reads never see this run's ledger: without trx both read sites break.
+      return trx === undefined ? [] : fullLedger(runId, trx);
+    };
+    const ir = irArtifact();
+    await orch.handleCompleted({ run_id: "1", step_id: "10", step_no: 1, artifacts: [ir] });
+    expect(reads).toEqual([true, true]);
+    expect(outbox.events.map((event) => event.event_type)).toEqual(["pipeline.step.requested"]);
+    expect(outbox.events[0]!.payload).toMatchObject({ step_no: 2, inputs: { ir } });
+    expect(state.stepsOf()[1]!.input).toEqual({ ir });
   });
 
   it("finishes run when last step completes and ignores repeats", async () => {

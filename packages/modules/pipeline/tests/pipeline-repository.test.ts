@@ -227,7 +227,12 @@ describe.skipIf(!url)("postgres pipeline repository", () => {
     };
     await withTransaction(db, async (trx) => {
       await repo.insertArtifacts(trx, run.id, null, [initialArtifact]);
+      // Same-trx reads see uncommitted inserts; pool reads must not (dedicated connection).
+      expect(await repo.findArtifacts(run.id, trx)).toEqual([initialArtifact]);
+      expect(await repo.findArtifacts(run.id)).toEqual([]);
       await repo.insertArtifacts(trx, run.id, steps[0]!.id, [irArtifact]);
+      expect(await repo.findArtifacts(run.id, trx)).toEqual([initialArtifact, irArtifact]);
+      expect(await repo.findArtifacts(run.id)).toEqual([]);
       await repo.updateStepInput(trx, steps[1]!.id, { ir: irArtifact });
     });
     expect(await repo.findArtifacts(run.id)).toEqual([initialArtifact, irArtifact]);

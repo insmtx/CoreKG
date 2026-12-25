@@ -462,13 +462,13 @@ export class PostgresPipelineRepository implements PipelineRepository {
     }
   }
 
-  async findArtifacts(runId: number): Promise<StepArtifact[]> {
+  async findArtifacts(runId: number, trx?: Trx): Promise<StepArtifact[]> {
     const result = await sql<ArtifactRow>`
       select "key", type, schema_version, cardinality, value
       from pipeline_artifacts
       where run_id = ${runId}
       order by id asc
-    `.execute(this.db);
+    `.execute(trx ?? this.db);
     return result.rows.map((row) => ({
       key: row.key,
       type: row.type,

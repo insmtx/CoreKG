@@ -92,7 +92,8 @@ export interface PipelineRepository {
     stepId: number | null,
     artifacts: StepArtifact[],
   ): Promise<void>;
-  findArtifacts(runId: number): Promise<StepArtifact[]>;
+  /** Pass trx to see artifacts inserted in the same uncommitted transaction. */
+  findArtifacts(runId: number, trx?: Trx): Promise<StepArtifact[]>;
   updateStepInput(trx: Trx, stepId: number, input: unknown): Promise<void>;
   markStepRunning(trx: Trx, stepId: number): Promise<void>;
   markStepCompleted(trx: Trx, stepId: number, output: unknown): Promise<boolean>;

@@ -302,7 +302,7 @@ export class PipelineOrchestrator {
         artifacts = parseArtifacts(input.artifacts);
         contract = stageContractOf(run.planSnapshot, target);
         validateStepOutputs(contract.outputs, artifacts);
-        const persisted = await this.deps.repository.findArtifacts(run.id);
+        const persisted = await this.deps.repository.findArtifacts(run.id, trx);
         const persistedKeys = new Set(persisted.map((artifact) => artifact.key));
         for (const artifact of artifacts) {
           if (persistedKeys.has(artifact.key)) {
@@ -342,7 +342,7 @@ export class PipelineOrchestrator {
       if (next === undefined) {
         return;
       }
-      const ledger = await this.deps.repository.findArtifacts(run.id);
+      const ledger = await this.deps.repository.findArtifacts(run.id, trx);
       const contextArtifacts = { [ARTIFACTS.documentVersion.key]: initialArtifactOf(run) };
       const producedArtifacts = artifactMapOf(
         ledger.filter((artifact) => artifact.key !== ARTIFACTS.documentVersion.key),
