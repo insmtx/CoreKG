@@ -490,8 +490,7 @@ function queueFor(
 }
 
 function positiveIntOf(value: unknown): number | undefined {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 function idOf(value: unknown): string | undefined {

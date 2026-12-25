@@ -342,7 +342,7 @@ describe("parser-router plugin", () => {
       } as unknown as ProcessingRepository,
       internalBaseUrl: "http://corekg:8080",
     });
-    for (const attemptNo of [undefined, 0, -1, 1.5]) {
+    for (const attemptNo of [undefined, 0, -1, 1.5, "2", true]) {
       await expect(
         service.enqueue({
           orgId: 1,
