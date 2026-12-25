@@ -18,6 +18,7 @@ import type { ModelGatewayService } from "@corekg/model-gateway";
 import { DocumentService } from "@corekg/document";
 import { PostgresDocumentRepository } from "@corekg/document";
 import { PassageService } from "../src/application/passage-service.js";
+import { PassageIndexEvolutionService } from "../src/application/index-evolution-service.js";
 import type { EvidenceWriter, PassageEvidence } from "../src/application/ports.js";
 import { PostgresPassageRepository } from "../src/infrastructure/postgres-passage.repository.js";
 
@@ -314,6 +315,54 @@ describe.skipIf(!url)("passage service", () => {
     `.execute(db);
     expect(all.rows.map((row) => row.status)).toEqual(["invalid"]);
     expect(await passages().invalidateDocument({ documentId })).toBe(0);
+  });
+
+  it("detects stale chunker versions and swaps current passages atomically", async () => {
+    profileState = { id: profileId, dimensions: 1024, scene: "embedding" };
+    const documentId = await createDocument("Chunker evolution");
+    const versionId = await createVersion(documentId, 1, "text");
+    await passages().buildVersion({ versionId, chunkerVersion: "v2" });
+
+    const repository = new PostgresPassageRepository(db);
+    const submitted: Array<{ versionId: number; chunkerVersion?: string }> = [];
+    const evolution = new PassageIndexEvolutionService({
+      repository,
+      enqueuer: {
+        submit: async (id, options) => {
+          submitted.push({ versionId: id, ...(options?.chunkerVersion === undefined ? {} : { chunkerVersion: options.chunkerVersion }) });
+          return { created: true };
+        },
+      },
+    });
+    const before = await evolution.status({ orgId, namespaceId });
+    expect(before.staleVersions).toBe(1);
+    expect(before.byChunkerVersion).toContainEqual({ chunkerVersion: "v2", versions: 1 });
+
+    await expect(evolution.rebuild({ orgId, namespaceId, limit: 10 })).resolves.toMatchObject({
+      targetChunkerVersion: "v3",
+      scanned: 1,
+      enqueued: 1,
+      alreadyQueued: 0,
+    });
+    expect(submitted).toEqual([{ versionId, chunkerVersion: "v3" }]);
+
+    await passages().buildVersion({ versionId, chunkerVersion: "v3" });
+    const statuses = await sql<{ chunker_version: string; status: string }>`
+      select distinct chunker_version, status from passages
+      where document_version_id = ${versionId}
+      order by chunker_version
+    `.execute(db);
+    expect(statuses.rows).toEqual([
+      { chunker_version: "v2", status: "invalid" },
+      { chunker_version: "v3", status: "active" },
+    ]);
+    const chunks = await sql<{ chunker_version: string }>`
+      select distinct chunker_version from chunks where document_version_id = ${versionId}
+    `.execute(db);
+    expect(chunks.rows).toEqual([{ chunker_version: "v3" }]);
+    const after = await evolution.status({ orgId, namespaceId });
+    expect(after.staleVersions).toBe(0);
+    expect(after.byChunkerVersion.map((entry) => entry.chunkerVersion)).toEqual(["v3"]);
   });
 
   it("fails the version when the embedding profile is not 1024 dimensions", async () => {

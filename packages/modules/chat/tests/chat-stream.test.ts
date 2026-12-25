@@ -15,6 +15,7 @@ function contextOf(): ContextPort {
         degraded: [],
         items: [
           {
+            kind: "passage",
             passagePublicId: "P1",
             namespaceId: 10,
             documentPublicId: "D1",
@@ -138,6 +139,7 @@ describe("chat streaming service", () => {
       status: "aborted",
       references: [
         {
+          kind: "passage",
           refPublicId: "P1",
           passagePublicId: "P1",
           documentPublicId: "D1",

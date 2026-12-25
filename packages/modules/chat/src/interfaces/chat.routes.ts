@@ -660,12 +660,31 @@ function messageResponse(message: ChatMessage): ChatMessageResponse {
 }
 
 function referenceResponse(reference: ChatMessage["references"][number]): ChatReferenceResponse {
+  if (reference.kind === "qa") {
+    return {
+      kind: "qa",
+      ref_public_id: reference.refPublicId,
+      type: reference.type,
+      page: reference.page,
+      block_id: reference.blockId,
+      ...(reference.quote === undefined ? {} : { quote: reference.quote }),
+    };
+  }
+  if (reference.kind === "external") {
+    return {
+      kind: "external",
+      ref_public_id: reference.refPublicId,
+      type: reference.type,
+      page: reference.page,
+      block_id: reference.blockId,
+      ...(reference.quote === undefined ? {} : { quote: reference.quote }),
+    };
+  }
   return {
+    kind: "passage",
     ref_public_id: reference.refPublicId,
     type: reference.type,
-    ...(reference.passagePublicId === undefined
-      ? {}
-      : { passage_public_id: reference.passagePublicId }),
+    passage_public_id: reference.passagePublicId,
     ...(reference.documentPublicId === undefined
       ? {}
       : { document_public_id: reference.documentPublicId }),

@@ -10,14 +10,12 @@ import {
   mysqlDatabaseDriverAdapter,
 } from "./database-mysql.js";
 import { postgresDatabaseDriverAdapter } from "./database-pg.js";
-import { sqliteDatabaseDriverAdapter } from "./database-sqlite.js";
 import type { DatabaseDriver } from "./database-types.js";
 
 const builtInAdapters: readonly DatabaseDriverAdapter[] = [
   postgresDatabaseDriverAdapter,
   mysqlDatabaseDriverAdapter,
   mariadbDatabaseDriverAdapter,
-  sqliteDatabaseDriverAdapter,
   clickhouseDatabaseDriverAdapter,
 ];
 

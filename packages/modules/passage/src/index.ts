@@ -38,6 +38,11 @@ export {
 } from "./application/chunker-strategy.js";
 export type { ChunkerStrategy } from "./application/chunker-strategy.js";
 export { PassageService } from "./application/passage-service.js";
+export { PassageIndexEvolutionService } from "./application/index-evolution-service.js";
+export type {
+  ChunkerStatus,
+  RebuildBatchResult,
+} from "./application/index-evolution-service.js";
 export {
   INDEX_JOB_TYPE,
   INDEX_QUEUE,

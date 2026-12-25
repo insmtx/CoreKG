@@ -4,8 +4,6 @@ import type {
   DatabaseConnection,
   DatabaseConnectionService,
   DatabaseConnector,
-  DatabaseGrantLevel,
-  DatabaseGrantService,
   DatabaseQueryResult,
 } from "@corekg/source";
 import type { ReadScopeInput, SensitivityGate, SensitivityReadScope } from "@corekg/permission";
@@ -147,48 +145,26 @@ function fakeConnector(
   return { connector, queries, validated };
 }
 
-type GrantsPort = Pick<DatabaseGrantService, "effectiveLevelForConnection">;
-
-function fakeGrants(level: DatabaseGrantLevel): {
-  port: GrantsPort;
-  calls: Array<[unknown, number]>;
-} {
-  const calls: Array<[unknown, number]> = [];
-  return {
-    calls,
-    port: {
-      async effectiveLevelForConnection(connection, apiKeyId) {
-        calls.push([connection, apiKeyId]);
-        return level;
-      },
-    },
-  };
-}
-
 function databaseSource(
   overrides: {
     connection?: DatabaseConnection | undefined;
     result?: DatabaseQueryResult;
     behavior?: { validateThrows?: unknown; queryThrows?: unknown };
-    grants?: DatabaseGrantLevel | undefined;
   } = {},
 ): {
   source: DatabaseSource;
   connections: { port: ConnectionsPort; calls: Array<[number, number, string]> };
   connector: ReturnType<typeof fakeConnector>;
-  grants: ReturnType<typeof fakeGrants> | undefined;
 } {
   const connections = fakeConnections(
     "connection" in overrides ? overrides.connection : connectionFixture(),
   );
   const connector = fakeConnector(overrides.result ?? queryResult(), overrides.behavior ?? {});
-  const grants = overrides.grants === undefined ? undefined : fakeGrants(overrides.grants);
   const source = new DatabaseSource("database_connection", {
     connections: connections.port,
     connector: connector.connector,
-    ...(grants === undefined ? {} : { grants: grants.port }),
   });
-  return { source, connections, connector, grants };
+  return { source, connections, connector };
 }
 
 // ---------------------------------------------------------------------------
@@ -398,56 +374,25 @@ describe("DatabaseSource", () => {
     expect(connector.queries).toHaveLength(0);
   });
 
-  it.each(["read", "write"] as const)("allows api_key with grant level %s", async (level) => {
-    const { source, grants, connector } = databaseSource({ grants: level });
+  it("allows API key principals on active connections without connection grants", async () => {
+    const { source, connector } = databaseSource();
     const result = await source.execute(
       baseInput("database_connection", { query: "select 1", principal: apiKeyPrincipal }),
     );
     expect(result.rowCount).toBe(2);
-    expect(grants!.calls).toHaveLength(1);
-    expect(grants!.calls[0]![1]).toBe(11);
     expect(connector.queries).toHaveLength(1);
-    expect((grants!.calls[0]![0] as DatabaseConnection).publicId).toBe("dbc_1");
   });
 
-  it.each(["ask", "none"] as const)("denies api_key with grant level %s with 403", async (level) => {
-    const { source, connector } = databaseSource({ grants: level });
+  it("rejects disabled connections for API key principals", async () => {
+    const { source, connector } = databaseSource({
+      connection: connectionFixture({ status: "disabled" }),
+    });
     const error = await captureError(() =>
       source.execute(baseInput("database_connection", { query: "select 1", principal: apiKeyPrincipal })),
     );
-    expect(error.code).toBe("database_grant_denied");
-    expect(error.status).toBe(403);
+    expect(error.code).toBe("database_connection_disabled");
+    expect(error.status).toBe(409);
     expect(connector.queries).toHaveLength(0);
-  });
-
-  it("fails closed when an api_key principal has no grants port", async () => {
-    const { source, connector } = databaseSource();
-    const error = await captureError(() =>
-      source.execute(baseInput("database_connection", { query: "select 1", principal: apiKeyPrincipal })),
-    );
-    expect(error.code).toBe("database_grant_denied");
-    expect(error.status).toBe(403);
-    expect(connector.queries).toHaveLength(0);
-  });
-
-  it("rejects an api_key principal without an apiKeyId with 403", async () => {
-    const { source } = databaseSource({ grants: "read" });
-    const error = await captureError(() =>
-      source.execute(
-        baseInput("database_connection", {
-          query: "select 1",
-          principal: { kind: "api_key", userId: 7, orgId: 3 },
-        }),
-      ),
-    );
-    expect(error.code).toBe("api_key_principal_required");
-    expect(error.status).toBe(403);
-  });
-
-  it("skips the grant check for user principals", async () => {
-    const { source, grants } = databaseSource({ grants: "none" });
-    await source.execute(baseInput("database_connection", { query: "select 1" }));
-    expect(grants!.calls).toHaveLength(0);
   });
 
   it("rejects missing/blank SQL with 400 query_required", async () => {

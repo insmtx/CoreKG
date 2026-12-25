@@ -119,6 +119,7 @@ describe.skipIf(!url)("chat repository", () => {
       mode: "forest",
       references: [
         {
+          kind: "passage",
           refPublicId: "P1",
           passagePublicId: "P1",
           documentPublicId: "D1",
@@ -159,7 +160,7 @@ describe.skipIf(!url)("chat repository", () => {
       tokensOut: 4,
       degraded: ["rerank_unavailable"],
     });
-    expect(stored?.references[0]?.passagePublicId).toBe("P1");
+    expect(stored?.references[0]).toMatchObject({ kind: "passage", passagePublicId: "P1" });
     expect(await repo.updateMessage(otherOrgId, answer.id, { content: "x" })).toBe(false);
   });
 

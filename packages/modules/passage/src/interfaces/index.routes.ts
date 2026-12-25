@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { AppError, type AppServer } from "@corekg/framework";
 import type { FastifyRequest } from "fastify";
 import type { PassageIndexEnqueuer } from "../application/index-enqueuer.js";
+import type { PassageIndexEvolutionService } from "../application/index-evolution-service.js";
 import type { PassageService } from "../application/passage-service.js";
 import type { ElasticsearchIndexService } from "../application/elasticsearch-index-service.js";
 import { resolveChunkerStrategy } from "../application/chunker-strategy.js";
@@ -9,6 +10,7 @@ import { resolveChunkerStrategy } from "../application/chunker-strategy.js";
 export interface IndexRouteDeps {
   service: PassageService;
   enqueuer: PassageIndexEnqueuer;
+  evolution: PassageIndexEvolutionService;
   token: string;
   elasticsearch?: ElasticsearchIndexService;
 }
@@ -54,6 +56,42 @@ export function registerIndexRoutes(app: AppServer, deps: IndexRouteDeps): void 
       });
     },
   );
+
+  app.get("/internal/v3/index/chunker-status", { preHandler: internal }, async (request) => {
+    const query = objectOf(request.query);
+    const status = await deps.evolution.status({
+      ...optionalPositiveInteger(query, "org_id", "orgId"),
+      ...optionalPositiveInteger(query, "namespace_id", "namespaceId"),
+      ...optionalString(query, "chunker_version", "chunkerVersion"),
+    });
+    return {
+      target_chunker_version: status.targetChunkerVersion,
+      total_versions: status.totalVersions,
+      stale_versions: status.staleVersions,
+      by_chunker_version: status.byChunkerVersion.map((entry) => ({
+        chunker_version: entry.chunkerVersion,
+        versions: entry.versions,
+      })),
+    };
+  });
+
+  app.post("/internal/v3/index/rebuild", { preHandler: internal }, async (request) => {
+    const body = objectOf(request.body);
+    const result = await deps.evolution.rebuild({
+      ...optionalPositiveInteger(body, "org_id", "orgId"),
+      ...optionalPositiveInteger(body, "namespace_id", "namespaceId"),
+      ...optionalString(body, "chunker_version", "chunkerVersion"),
+      ...optionalPositiveInteger(body, "after_version_id", "afterVersionId"),
+      ...optionalLimit(body),
+    });
+    return {
+      target_chunker_version: result.targetChunkerVersion,
+      scanned: result.scanned,
+      enqueued: result.enqueued,
+      already_queued: result.alreadyQueued,
+      next_cursor: result.nextCursor,
+    };
+  });
 
   app.post("/internal/v3/index/reembed", { preHandler: internal }, async (request) => {
     const body = objectOf(request.body);
@@ -107,6 +145,49 @@ function positiveInteger(body: Record<string, unknown>, key: string): number {
     throw new AppError("invalid_argument", 400, `${key}_required`);
   }
   return parsed;
+}
+
+function optionalPositiveInteger(
+  source: Record<string, unknown>,
+  key: string,
+  field: string,
+): Record<string, number> {
+  const raw = source[key];
+  if (raw === undefined || raw === "") {
+    return {};
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new AppError("invalid_argument", 400, `${key}_invalid`);
+  }
+  return { [field]: parsed };
+}
+
+function optionalString(
+  source: Record<string, unknown>,
+  key: string,
+  field: string,
+): Record<string, string> {
+  const raw = source[key];
+  if (raw === undefined || raw === "") {
+    return {};
+  }
+  if (typeof raw !== "string") {
+    throw new AppError("invalid_argument", 400, `${key}_invalid`);
+  }
+  return { [field]: raw };
+}
+
+function optionalLimit(body: Record<string, unknown>): Record<string, number> {
+  const raw = body.limit;
+  if (raw === undefined || raw === "") {
+    return {};
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new AppError("invalid_argument", 400, "limit_invalid");
+  }
+  return { limit: parsed };
 }
 
 function sameToken(value: string, expected: string): boolean {

@@ -26,8 +26,8 @@ export function CitationChip({
   if (reference === undefined) {
     return <sup>[{index}]</sup>
   }
-  const docId = reference.document_public_id ?? ''
-  const isQa = reference.type === 'qa_pair'
+  const docId = reference.kind === 'passage' ? (reference.document_public_id ?? '') : ''
+  const isQa = reference.kind === 'qa'
   const tail = referenceHeadingTail(reference)
   const content = (
     <div
@@ -77,7 +77,7 @@ export function CitationChip({
           {reference.quote}
         </div>
       )}
-      {!isQa && docId !== '' && (
+      {reference.kind === 'passage' && docId !== '' && (
         <Link to={chatReferencePath(namespaceId, reference)}>
           {t('v3.namespace.pages.search.locateSource')}
         </Link>

@@ -300,7 +300,7 @@ export function DatabaseConnectionsPage() {
         message="数据库连接逻辑"
         description={
           <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.8 }}>
-            <li>数据库仅做只读权限，暂搁置 SQLite。</li>
+            <li>数据库仅做只读权限，不支持 SQLite。</li>
             <li>支持 PostgreSQL、MySQL、ClickHouse 三类主流数据库。</li>
             <li>统一通过连接账号控制访问权限。</li>
             <li>所有数据库连接仅开放只读权限，不做写入能力。</li>

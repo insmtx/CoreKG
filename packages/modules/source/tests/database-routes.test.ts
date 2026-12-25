@@ -1,9 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   AppError,
   createServer,
@@ -12,7 +8,6 @@ import {
   type OutboxWriter,
 } from "@corekg/framework";
 import { parseEvent, type EventEnvelope } from "@corekg/contracts";
-import { databaseSourceConnector as realDatabaseConnector } from "@corekg/integrations";
 import { DatabaseConnectionService } from "../src/application/connection-service.js";
 import type {
   DatabaseConnectionRepository,
@@ -153,7 +148,6 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
   const describeCalls: { config: unknown; table: string }[] = [];
   const rowArgs: { table: string; offset: number; limit: number }[] = [];
   const queryCalls: { config: unknown; sql: string; params: unknown[] }[] = [];
-  const executeCalls: string[] = [];
   const connector: DatabaseConnector = {
     async testConnection(config) {
       testConfigs.push(config);
@@ -207,17 +201,6 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
         truncated: false,
         rowCount: 2,
         elapsedMs: 2,
-      };
-    },
-    async execute(_config, sql) {
-      executeCalls.push(sql);
-      return {
-        columns: [],
-        rows: [],
-        truncated: false,
-        rowCount: 0,
-        elapsedMs: 1,
-        affected: 1,
       };
     },
   };
@@ -301,7 +284,6 @@ function harness(options: { pluginEnabled?: boolean } = {}) {
     tableConfigs,
     rowArgs,
     queryCalls,
-    executeCalls,
     records: historyRepository.records,
     saved: historyRepository.saved,
     execution,
@@ -318,9 +300,8 @@ function fakeHistoryRepository(): DatabaseHistoryRepository & {
   let nextSavedId = 1;
   const now = new Date("2026-01-03T00:00:00.000Z");
   const summary = (row: DatabaseRecordRow): DatabaseRecordSummary => {
-    const { result, requestPublicId: _requestPublicId, status: _status, ...rest } = row;
+    const { result, status: _status, ...rest } = row;
     void result;
-    void _requestPublicId;
     void _status;
     return { ...rest, hasResult: row.result !== null };
   };
@@ -351,7 +332,6 @@ function fakeHistoryRepository(): DatabaseHistoryRepository & {
         hasResult: input.result !== undefined && input.result !== null,
         createdAt: now,
         result: input.result ?? null,
-        requestPublicId: input.requestPublicId ?? null,
         status: "active",
       };
       nextId += 1;
@@ -751,9 +731,9 @@ describe("namespace database connection routes", () => {
       method: "POST",
       url: "/v3/namespaces/ns1/database/connections/test",
       payload: {
-        driver: "sqlite",
+        driver: "postgres",
         dsn_ref: "SOURCE_DRAFT",
-        schema_name: "main",
+        schema_name: "public",
       },
     });
     expect(response.statusCode).toBe(200);
@@ -767,7 +747,7 @@ describe("namespace database connection routes", () => {
     });
     expect(h.testConfigs.at(-1)).toEqual({
       dsn_ref: "SOURCE_DRAFT",
-      schema: "main",
+      schema: "public",
       tables: [],
     });
     expect(h.rows.size).toBe(1);
@@ -780,7 +760,7 @@ describe("namespace database connection routes", () => {
         await blocked.app.inject({
           method: "POST",
           url: "/v3/namespaces/ns1/database/connections/test",
-          payload: { driver: "sqlite", dsn_ref: "SOURCE_DRAFT" },
+          payload: { driver: "postgres", dsn_ref: "SOURCE_DRAFT" },
         })
       ).statusCode,
     ).toBe(409);
@@ -896,7 +876,6 @@ describe("namespace database connection routes", () => {
       truncated: false,
       row_count: 2,
       elapsed_ms: expect.any(Number),
-      record_id: expect.any(String),
     });
     expect(h.gateCalls).toEqual([]);
     expect(h.queryCalls[0]?.params).toEqual([1, 2]);
@@ -1009,72 +988,21 @@ describe("namespace database connection routes", () => {
     expect(h.events).toEqual([]);
   });
 
-  it("executes writes behind write and plugin gate with audit records", async () => {
+  it("does not expose write execution", async () => {
     const h = harness();
     const response = await h.app.inject({
       method: "POST",
       url: "/v3/namespaces/ns1/database/connections/conn1/execute",
       payload: { sql: "update orders set amount = $1 where id = $2", params: [30, 1] },
     });
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({
-      columns: [],
-      rows: [],
-      truncated: false,
-      row_count: 0,
-      elapsed_ms: expect.any(Number),
-      affected: 1,
-      record_id: expect.any(String),
-    });
-    expect(h.authorized).toContain("write:space:2:2");
-    expect(h.gateCalls).toEqual(["2:source.database"]);
-    expect(h.executeCalls).toEqual(["update orders set amount = $1 where id = $2"]);
-    expect(h.records).toHaveLength(1);
-    expect(h.records[0]).toMatchObject({
-      action: "execute",
-      success: true,
-      affectedRows: 1,
-      parameterized: true,
-    });
-    expect(h.events).toHaveLength(1);
-    const event = h.events[0]!;
-    expect(() => parseEvent(event)).not.toThrow();
-    expect(event.event_type).toBe("db.statement.executed");
-    expect(event.payload).toEqual({
-      connection_id: "5",
-      actor_id: "7",
-      principal_kind: "user",
-      affected_rows: 1,
-      row_count: 0,
-      elapsed_ms: expect.any(Number),
-      sql_sha256: createHash("sha256")
-        .update("update orders set amount = $1 where id = $2")
-        .digest("hex"),
-      success: true,
-      error_code: null,
-      truncated: false,
-    });
-    const dump = JSON.stringify(event);
-    expect(dump).not.toContain("update orders");
-    expect(dump).not.toContain("SOURCE_ORDERS");
-    expect(Object.keys(event.payload as Record<string, unknown>)).not.toContain("sql");
-    expect(Object.keys(event.payload as Record<string, unknown>)).not.toContain("params");
-
-    const off = harness({ pluginEnabled: false });
-    const blocked = await off.app.inject({
-      method: "POST",
-      url: "/v3/namespaces/ns1/database/connections/conn1/execute",
-      payload: { sql: "delete from orders" },
-    });
-    expect(blocked.statusCode).toBe(409);
-    expect(off.executeCalls).toEqual([]);
-    expect(off.records).toEqual([]);
-    expect(off.events).toEqual([]);
+    expect(response.statusCode).toBe(404);
+    expect(h.records).toEqual([]);
+    expect(h.events).toEqual([]);
   });
 
   it("serves history, snapshots and saved queries with read/write gates", async () => {
     const h = harness();
-    const query = await h.execution.query(
+    await h.execution.query(
       {
         orgId: 1,
         namespaceId: 2,
@@ -1086,6 +1014,7 @@ describe("namespace database connection routes", () => {
       "select id, amount from orders",
       [],
     );
+    const recordId = h.records[0]!.publicId;
     const history = await h.app.inject({
       method: "GET",
       url: "/v3/namespaces/ns1/database/connections/conn1/history?limit=10",
@@ -1094,7 +1023,7 @@ describe("namespace database connection routes", () => {
     expect(history.json()).toEqual({
       items: [
         {
-          id: query.recordId,
+          id: recordId,
           connection_id: "conn1",
           principal_kind: "api_key",
           principal_id: "11",
@@ -1118,11 +1047,11 @@ describe("namespace database connection routes", () => {
     });
     const snapshot = await h.app.inject({
       method: "GET",
-      url: `/v3/namespaces/ns1/database/records/${query.recordId}/result`,
+      url: `/v3/namespaces/ns1/database/records/${recordId}/result`,
     });
     expect(snapshot.statusCode).toBe(200);
     expect(snapshot.json()).toEqual({
-      record_id: query.recordId,
+      record_id: recordId,
       columns: ["id", "amount"],
       rows: [
         ["1", null],
@@ -1136,7 +1065,7 @@ describe("namespace database connection routes", () => {
       (
         await h.app.inject({
           method: "GET",
-          url: `/v3/namespaces/ns2/database/records/${query.recordId}/result`,
+          url: `/v3/namespaces/ns2/database/records/${recordId}/result`,
         })
       ).statusCode,
     ).toBe(404);
@@ -1206,173 +1135,5 @@ describe("namespace database connection routes", () => {
         })
       ).statusCode,
     ).toBe(409);
-  });
-});
-
-describe("database routes with a real sqlite schema", () => {
-  const dir = mkdtempSync(join(tmpdir(), "corekg-db-routes-"));
-  const dbPath = join(dir, "schema.sqlite");
-  const dsnRef = "SOURCE_ROUTE_SQLITE";
-  let app: ReturnType<typeof createServer>;
-  let current: DatabaseConnection;
-
-  beforeAll(() => {
-    process.env[dsnRef] = dbPath;
-    const sqlite = new DatabaseSync(dbPath);
-    sqlite.exec(`
-      create table items (id integer primary key, name text);
-      create table orders (id integer primary key, title text);
-      insert into items values (1, 'a'), (2, null);
-    `);
-    sqlite.close();
-
-    current = {
-      id: 9,
-      publicId: "sqlite1",
-      orgId: 1,
-      namespaceId: 2,
-      name: "local",
-      driver: "sqlite",
-      dsnRef,
-      schemaName: "main",
-      allowedTables: [],
-      status: "active",
-      lastTestOk: true,
-      lastTestedAt: new Date("2026-01-01T00:00:00.000Z"),
-      createdBy: 1,
-      createdAt: new Date("2026-01-01T00:00:00.000Z"),
-      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
-    };
-    const repository: DatabaseConnectionRepository = {
-      list: async () => [current],
-      findById: async (_orgId, _namespaceId, id) => (id === current.id ? current : undefined),
-      findByPublicId: async (orgId, namespaceId, publicId) =>
-        orgId === current.orgId && namespaceId === current.namespaceId && publicId === current.publicId
-          ? current
-          : undefined,
-      insert: async () => current,
-      update: async (_orgId, _namespaceId, _id, patch) => {
-        current = {
-          ...current,
-          ...(patch.name === undefined ? {} : { name: patch.name }),
-          ...(patch.driver === undefined ? {} : { driver: patch.driver }),
-          ...(patch.dsnRef === undefined ? {} : { dsnRef: patch.dsnRef }),
-          ...(patch.schemaName === undefined ? {} : { schemaName: patch.schemaName }),
-          ...(patch.allowedTables === undefined ? {} : { allowedTables: patch.allowedTables }),
-          ...(patch.status === undefined ? {} : { status: patch.status }),
-        };
-        return current;
-      },
-      replaceIdentity: async () => current,
-      softDelete: async () => {},
-    };
-    const db = {
-      transaction: () => ({
-        execute: async <T>(fn: (trx: Trx) => Promise<T>): Promise<T> =>
-          fn(fakeTrx as unknown as Trx),
-      }),
-    } as unknown as Db;
-    const service = new DatabaseConnectionService({
-      db,
-      repository,
-      connector: realDatabaseConnector,
-    });
-    app = createServer({
-      service: "database-routes-sqlite-test",
-      host: "127.0.0.1",
-      port: 0,
-      env: "test",
-      logLevel: "silent",
-    });
-    registerDatabaseRoutes(app, {
-      connections: service,
-      authenticator: {
-        authenticate: async () => {},
-        principalOf: () => ({ kind: "user", userId: 7, orgId: 1 }),
-      },
-      spaces: {
-        resolve: async (_orgId, ids) => (ids[0] === "ns1" ? [2] : []),
-        publicIds: async (_orgId, ids) => new Map(ids.map((id) => [id, "ns1"])),
-      },
-      authorizer: { require: async () => {} },
-    });
-  });
-
-  afterAll(async () => {
-    await app.close();
-    delete process.env[dsnRef];
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  it("lists real tables and reads metadata and rows for an empty whitelist", async () => {
-    const tables = await app.inject({
-      method: "GET",
-      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables",
-    });
-    expect(tables.statusCode).toBe(200);
-    expect(tables.json()).toEqual({
-      items: [{ name: "items" }, { name: "orders" }],
-      truncated: false,
-      offset: 0,
-    });
-    const searched = await app.inject({
-      method: "GET",
-      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables?search=ORD&offset=0",
-    });
-    expect(searched.json()).toEqual({
-      items: [{ name: "orders" }],
-      truncated: false,
-      offset: 0,
-    });
-    const columns = await app.inject({
-      method: "GET",
-      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables/items/columns",
-    });
-    expect(columns.statusCode).toBe(200);
-    expect(columns.json()).toEqual({
-      items: [
-        { name: "id", data_type: "INTEGER", nullable: false, primary_key: true },
-        { name: "name", data_type: "TEXT", nullable: true, primary_key: false },
-      ],
-    });
-    const rows = await app.inject({
-      method: "GET",
-      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables/items/rows",
-    });
-    expect(rows.statusCode).toBe(200);
-    expect(rows.json()).toEqual({
-      columns: ["id", "name"],
-      rows: [["1", "a"], ["2", null]],
-      offset: 0,
-      limit: 100,
-    });
-    const missing = await app.inject({
-      method: "GET",
-      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables/missing/rows",
-    });
-    expect(missing.statusCode).toBe(400);
-    expect(missing.json()).toMatchObject({ message: "table_not_allowed" });
-  });
-
-  it("restricts tables and columns when the whitelist is non-empty", async () => {
-    current = {
-      ...current,
-      allowedTables: [{ name: "items", primaryKey: "id", columns: ["id", "name"] }],
-    };
-    const tables = await app.inject({
-      method: "GET",
-      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables",
-    });
-    expect(tables.json()).toEqual({
-      items: [{ name: "items" }],
-      truncated: false,
-      offset: 0,
-    });
-    const blocked = await app.inject({
-      method: "GET",
-      url: "/v3/namespaces/ns1/database/connections/sqlite1/tables/orders/columns",
-    });
-    expect(blocked.statusCode).toBe(400);
-    expect(blocked.json()).toMatchObject({ message: "table_not_allowed" });
   });
 });

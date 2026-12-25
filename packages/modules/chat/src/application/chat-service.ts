@@ -451,6 +451,7 @@ export class ChatService {
           tokensOut: 0,
           degraded: [],
           references: result.sheets.map((sheet) => ({
+            kind: "external",
             refPublicId: sheet.id,
             type: "excel_sheet",
             page: null,

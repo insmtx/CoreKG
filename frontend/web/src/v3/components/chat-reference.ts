@@ -1,12 +1,13 @@
 import type { ChatMessageResponse } from '@corekg/contracts'
 
 export type ChatReferenceItem = ChatMessageResponse['references'][number]
+type PassageReference = Extract<ChatReferenceItem, { kind: 'passage' }>
 
 export function shortReferenceId(id: string): string {
   return id.length > 8 ? id.slice(0, 8) : id
 }
 
-export function chatReferencePath(namespaceId: string, reference: ChatReferenceItem): string {
+export function chatReferencePath(namespaceId: string, reference: PassageReference): string {
   const params = new URLSearchParams()
   if (reference.document_public_id !== undefined && reference.document_public_id !== '') {
     params.set('doc', reference.document_public_id)
@@ -26,6 +27,8 @@ export function chatReferencePath(namespaceId: string, reference: ChatReferenceI
 }
 
 export function referenceHeadingTail(reference: ChatReferenceItem): string {
-  if (!Array.isArray(reference.heading_path) || reference.heading_path.length === 0) return ''
-  return reference.heading_path[reference.heading_path.length - 1] ?? ''
+  if (reference.kind !== 'passage') return ''
+  const headingPath = reference.heading_path
+  if (!Array.isArray(headingPath) || headingPath.length === 0) return ''
+  return headingPath[headingPath.length - 1] ?? ''
 }

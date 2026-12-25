@@ -134,36 +134,6 @@ export async function runPgQuery(
   });
 }
 
-export async function runPgExecute(
-  target: DatabaseEngineTarget,
-  input: { sql: string; params?: unknown },
-): Promise<DatabaseQueryResult> {
-  const start = performance.now();
-  const params = validateDatabaseParams(input.params);
-  return withPgConnection(target, false, async (client) => {
-    let result;
-    try {
-      result = await client.query({
-        text: input.sql,
-        values: params,
-        rowMode: "array",
-      });
-    } catch (error) {
-      throw mapPgError(error);
-    }
-    const columns = (result.fields ?? []).map((field) => field.name);
-    const formatted = formatDatabaseRows((result.rows ?? []) as unknown[][], target.driver);
-    return {
-      columns,
-      rows: formatted.rows,
-      truncated: formatted.truncated,
-      rowCount: formatted.rows.length,
-      elapsedMs: elapsedSince(start),
-      affected: typeof result.rowCount === "number" ? result.rowCount : 0,
-    };
-  });
-}
-
 function schemaOf(target: DatabaseEngineTarget): string {
   return target.schema === "" ? "public" : target.schema;
 }
@@ -320,7 +290,6 @@ export const postgresDatabaseDriverAdapter: DatabaseDriverAdapter = {
   placeholder: (position) => `$${position}`,
   fingerprintMaterial: urlFingerprintMaterial,
   runQuery: runPgQuery,
-  runExecute: runPgExecute,
   describeTables: describePgTables,
   describeColumns: describePgColumns,
   readRows: readPgTableRows,

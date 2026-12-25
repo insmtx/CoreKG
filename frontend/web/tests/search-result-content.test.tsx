@@ -37,6 +37,7 @@ async function renderItem(item: RetrievalItemResponse) {
 
 function item(overrides: Partial<RetrievalItemResponse> = {}): RetrievalItemResponse {
   return {
+    kind: 'passage',
     passage_public_id: 'p1',
     document_public_id: 'doc1',
     document_version_public_id: 'v1',

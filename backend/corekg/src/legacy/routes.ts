@@ -105,16 +105,22 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
       namespaceIds.map((namespaceId, index) => [namespaceId, forestIds[index]!]),
     );
 
-    const docSearchResult = await Promise.all(
-      result.items.map(async (item) => ({
-        forest_file_id: await reverseFileId(principal, item.documentId),
-        forest_id: forestByNamespace.get(item.namespaceId) ?? 0,
-        file_name: item.documentPublicId,
-        created_at: item.createdAt?.toISOString() ?? null,
-        _score: item.scores.final,
-        highlights: searchHighlights(item),
-      })),
-    );
+    const docSearchResult = (
+      await Promise.all(
+        result.items.map(async (item) =>
+          item.kind === "qa"
+            ? null
+            : {
+                forest_file_id: await reverseFileId(principal, item.documentId),
+                forest_id: forestByNamespace.get(item.namespaceId) ?? 0,
+                file_name: item.documentPublicId,
+                created_at: item.createdAt?.toISOString() ?? null,
+                _score: item.scores.final,
+                highlights: searchHighlights(item),
+              },
+        ),
+      )
+    ).filter((item) => item !== null);
 
     return legacySuccess({
       doc_search_result: docSearchResult,

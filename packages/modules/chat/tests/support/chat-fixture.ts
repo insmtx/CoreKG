@@ -14,6 +14,7 @@ export function contextWith(
       return {
         degraded,
         items: items.map((item) => ({
+          kind: "passage" as const,
           passagePublicId: item.id,
           namespaceId: 10,
           documentPublicId: `D${item.id}`,

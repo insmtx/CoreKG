@@ -119,8 +119,9 @@ export interface PassageRepository {
   /** True when pgvector and the chunk_vectors table are both present. */
   vectorsAvailable(): Promise<boolean>;
   /**
-   * Replaces the version's chunks and upserts its passages in one transaction.
-   * Passage ids survive a rerun because the upsert keys on the section.
+   * Replaces the target chunker version's chunks and upserts its passages in
+   * one transaction. Passage ids survive a rerun because the upsert keys on the
+   * section. Other chunker versions stay searchable until finalizeChunkerVersion.
    */
   saveVersion(
     trx: Trx,
@@ -133,6 +134,12 @@ export interface PassageRepository {
       chunkAcl?: ChunkAcl;
     },
   ): Promise<{ passageIds: number[]; chunks: StoredChunk[] }>;
+  /** Invalidates passages and drops chunks from every chunker version except target. */
+  finalizeChunkerVersion(
+    trx: Trx,
+    versionId: number,
+    chunkerVersion: string,
+  ): Promise<void>;
   setChunkStatuses(trx: Trx, chunkIds: number[], status: "embedded" | "failed"): Promise<void>;
   upsertVectors(
     items: Array<{ chunkId: number; profileId: number; embedding: number[] }>,
@@ -149,6 +156,23 @@ export interface PassageRepository {
   }): Promise<void>;
   markChunkFailed(chunkId: number): Promise<void>;
   invalidateVersion(trx: Trx, versionId: number): Promise<number>;
+  /** Current active text versions whose active passages use a non-target chunker version. */
+  findStaleChunkerVersions(input: {
+    targetChunkerVersion: string;
+    orgId?: number;
+    namespaceId?: number;
+    limit: number;
+    afterVersionId?: number;
+  }): Promise<{ versionIds: number[]; nextCursor: number | null }>;
+  chunkerStatus(input: {
+    targetChunkerVersion: string;
+    orgId?: number;
+    namespaceId?: number;
+  }): Promise<{
+    totalVersions: number;
+    staleVersions: number;
+    byChunkerVersion: Array<{ chunkerVersion: string; versions: number }>;
+  }>;
   /** All non-invalid versions for a document, used when the document is deleted. */
   versionIdsForDocument(documentId: number): Promise<number[]>;
   countPassages(versionId: number): Promise<number>;

@@ -137,6 +137,7 @@ describe("agent mode with Pi Agent Core", () => {
           degraded: [],
           items: [
             {
+              kind: "passage",
               passagePublicId: "P1",
               namespaceId: 11,
               documentPublicId: "D1",

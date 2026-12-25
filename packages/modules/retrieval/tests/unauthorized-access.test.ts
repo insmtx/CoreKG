@@ -11,6 +11,10 @@ import {
 import { PostgresPassageSearch } from "@corekg/passage";
 import { RetrievalService } from "../src/application/retrieval-service.js";
 import { PostgresQaSearch } from "../src/infrastructure/postgres-qa-search.js";
+import type { RetrievalItem } from "../src/domain/retrieval.js";
+
+const passages = (items: RetrievalItem[]): Extract<RetrievalItem, { kind: "passage" }>[] =>
+  items.filter((item): item is Extract<RetrievalItem, { kind: "passage" }> => item.kind === "passage");
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `retrieval_acl_${randomBytes(4).toString("hex")}`;
@@ -380,13 +384,13 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
       query: "deniedledger",
       userId: otherViewer,
     });
-    expect(allowed.items.map((item) => item.documentId)).toContain(deniedDocId);
+    expect(passages(allowed.items).map((item) => item.documentId)).toContain(deniedDocId);
 
     expect(await query({ namespaceIds: [spaceId], query: "exceltable", userId: viewer })).toMatchObject({
       items: [],
     });
     const excel = await query({ namespaceIds: [spaceId], query: "exceltable", userId: otherViewer });
-    expect(excel.items.map((item) => item.documentId)).toContain(excelDocId);
+    expect(passages(excel.items).map((item) => item.documentId)).toContain(excelDocId);
   });
 
   it("applies parent department denies and department-only chunk ACLs", async () => {
@@ -398,14 +402,14 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
       query: "deptsecret",
       userId: otherViewer,
     });
-    expect(sibling.items.map((item) => item.documentId)).toContain(deptDeniedDocId);
+    expect(passages(sibling.items).map((item) => item.documentId)).toContain(deptDeniedDocId);
 
     const inherited = await query({
       namespaceIds: [spaceId],
       query: "deptallow",
       userId: deptMember,
     });
-    expect(inherited.items.map((item) => item.documentId)).toContain(deptRestrictedDocId);
+    expect(passages(inherited.items).map((item) => item.documentId)).toContain(deptRestrictedDocId);
     expect(await query({ namespaceIds: [spaceId], query: "deptallow", userId: otherViewer })).toMatchObject({
       items: [],
     });
@@ -417,7 +421,7 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
       query: "companypolicy",
       userId: companyMember,
     });
-    expect(company.items.map((item) => item.documentId)).toContain(companyDocId);
+    expect(passages(company.items).map((item) => item.documentId)).toContain(companyDocId);
 
     const foreign = await query({
       orgId: otherOrgId,
@@ -442,7 +446,7 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
       query: "reset",
       userId: viewer,
     });
-    const qa = result.items.filter((item) => item.contentType === "qa");
+    const qa = result.items.filter((item) => item.kind === "qa");
     expect(qa.map((item) => item.content)).toEqual(["reset via main link"]);
     expect(qa[0]!.namespaceId).toBe(spaceId);
 
@@ -475,7 +479,7 @@ describe.skipIf(!url)("unauthorized retrieval regression", () => {
       aclSubject: { type: "user", id: viewer },
       includeEvidence: false,
     });
-    const ids = result.items.map((item) => item.documentId);
+    const ids = passages(result.items).map((item) => item.documentId);
     expect(ids).toContain(allowed.documentId);
     expect(ids).not.toContain(denied.documentId);
   });

@@ -48,32 +48,44 @@ export interface RetrievalContentBlock {
   figure?: RetrievalFigureBlock;
 }
 
-export interface RetrievalItem {
+interface RetrievalItemBase {
+  namespaceId: number;
+  content: string;
+  /** Creation time; absent on non-search items. */
+  createdAt?: Date | undefined;
+  /** Token count recorded at indexing time. */
+  tokenCount?: number | undefined;
+  scores: {
+    recall: number;
+    rerank: number | null;
+    final: number;
+  };
+}
+
+export interface PassageRetrievalItem extends RetrievalItemBase {
+  kind: "passage";
   passageId: number;
   passagePublicId: string;
   documentId: number;
   documentPublicId: string;
   documentVersionId: number;
   documentVersionPublicId: string;
-  namespaceId: number;
-  content: string;
   contentType: string;
   headingPath: string[];
-  /** Passage creation time; absent on non-search items. */
-  createdAt?: Date | undefined;
-  /** Token count recorded at indexing time. */
-  tokenCount?: number | undefined;
   pageStart: number | null;
   pageEnd: number | null;
-  scores: {
-    recall: number;
-    rerank: number | null;
-    final: number;
-  };
   evidence: RetrievalEvidenceRef[];
   /** Structured source blocks (table/figure/text) resolved from the version IR. */
   contentBlocks?: RetrievalContentBlock[] | undefined;
 }
+
+export interface QaRetrievalItem extends RetrievalItemBase {
+  kind: "qa";
+  qaPublicId: string;
+  question: string;
+}
+
+export type RetrievalItem = PassageRetrievalItem | QaRetrievalItem;
 
 export interface RetrievalOutput {
   mode: EffectiveRetrievalMode;

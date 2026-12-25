@@ -180,6 +180,7 @@ function tabByText(root: ParentNode, text: string): HTMLElement {
 }
 
 const retrievalItem = (overrides: Record<string, unknown> = {}) => ({
+  kind: 'passage',
   passage_public_id: 'pass1',
   document_public_id: 'doc1',
   document_version_public_id: 'ver1',
@@ -438,6 +439,7 @@ describe('SearchPage', () => {
         const answer = chatMessage('m2', 'assistant', '回答内容 [1]', {
           references: [
             {
+              kind: 'passage',
               ref_public_id: 'r1',
               type: 'doc',
               document_public_id: 'doc9',
@@ -520,6 +522,7 @@ describe('SearchPage', () => {
             chatMessage('m1', 'assistant', '回答 [1][2] `arr[0]` [2024]', {
               references: [
                 {
+                  kind: 'qa',
                   ref_public_id: 'qa1',
                   type: 'qa_pair',
                   page: null,
@@ -527,6 +530,7 @@ describe('SearchPage', () => {
                   quote: '标准问答对原文答案',
                 },
                 {
+                  kind: 'passage',
                   ref_public_id: 'doc1',
                   type: 'doc',
                   document_public_id: 'doc9',

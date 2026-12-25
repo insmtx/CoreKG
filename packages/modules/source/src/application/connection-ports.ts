@@ -34,7 +34,6 @@ export interface DatabaseQueryResult {
   truncated: boolean;
   rowCount: number;
   elapsedMs: number;
-  affected?: number;
 }
 
 export interface DatabaseSchemaPage {
@@ -59,7 +58,6 @@ export interface DatabaseConnector {
     limit: number,
   ): Promise<{ columns: string[]; rows: (string | null)[][] }>;
   queryReadonly(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
-  execute(config: unknown, sql: string, params?: unknown[]): Promise<DatabaseQueryResult>;
   validateReadonlyQuery?(sql: string): void;
   listTables?(
     config: unknown,

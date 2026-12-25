@@ -13,6 +13,7 @@ function contextOf(): ContextPort {
         degraded: [],
         items: [
           {
+            kind: "passage",
             passagePublicId: "P1",
             namespaceId: 10,
             documentPublicId: "D1",

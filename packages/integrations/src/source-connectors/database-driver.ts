@@ -36,10 +36,6 @@ export interface DatabaseDriverAdapter {
     input: DatabaseQueryInput,
     limits?: DatabaseRowLimits,
   ): Promise<DatabaseQueryResult>;
-  runExecute(
-    target: DatabaseEngineTarget,
-    input: DatabaseQueryInput,
-  ): Promise<DatabaseQueryResult>;
   describeTables(
     target: DatabaseEngineTarget,
     opts?: { search?: string; offset?: number },

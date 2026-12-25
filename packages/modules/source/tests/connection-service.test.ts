@@ -79,16 +79,6 @@ describe.skipIf(!url)("database connections", () => {
         elapsedMs: 1,
       };
     },
-    async execute() {
-      return {
-        columns: [],
-        rows: [],
-        truncated: false,
-        rowCount: 0,
-        elapsedMs: 1,
-        affected: 1,
-      };
-    },
   };
 
   beforeAll(async () => {
@@ -208,13 +198,6 @@ describe.skipIf(!url)("database connections", () => {
       schemaName: "",
     });
     expect(clickhouseDefault.schemaName).toBe("");
-
-    const sqliteDefault = await create({
-      name: `sqlite-${pid()}`,
-      driver: "sqlite",
-      schemaName: "",
-    });
-    expect(sqliteDefault.schemaName).toBe("main");
   });
 
   it("keeps namespaces and orgs apart", async () => {

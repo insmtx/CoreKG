@@ -191,42 +191,6 @@ export async function runMysqlQuery(
   });
 }
 
-export async function runMysqlExecute(
-  target: DatabaseEngineTarget,
-  input: { sql: string; params?: unknown },
-): Promise<DatabaseQueryResult> {
-  const start = performance.now();
-  const params = validateDatabaseParams(input.params);
-  return withMysqlConnection(target, false, async (connection) => {
-    let rows: unknown;
-    let fields: Array<{ name?: string }> | undefined;
-    try {
-      [rows, fields] = await connection.execute(
-        { sql: input.sql, rowsAsArray: true },
-        params as (string | number | bigint | boolean | null)[],
-      );
-    } catch (error) {
-      throw mapMysqlError(error);
-    }
-    const columns = (fields ?? []).map((field) => String(field.name ?? ""));
-    const rawRows = Array.isArray(rows) ? (rows as unknown[][]) : [];
-    const formatted = formatDatabaseRows(rawRows, target.driver);
-    const header = rows as { affectedRows?: unknown } | null;
-    const affected =
-      !Array.isArray(rows) && header !== null && typeof header === "object"
-        ? Number(header.affectedRows ?? 0)
-        : formatted.rows.length;
-    return {
-      columns,
-      rows: formatted.rows,
-      truncated: formatted.truncated,
-      rowCount: formatted.rows.length,
-      elapsedMs: elapsedSince(start),
-      affected,
-    };
-  });
-}
-
 export async function describeMysqlTables(
   target: DatabaseEngineTarget,
   opts: { search?: string; offset?: number } = {},
@@ -382,7 +346,6 @@ function mysqlDatabaseDriverAdapterOf(
     placeholder: () => "?",
     fingerprintMaterial: urlFingerprintMaterial,
     runQuery: runMysqlQuery,
-    runExecute: runMysqlExecute,
     describeTables: describeMysqlTables,
     describeColumns: describeMysqlColumns,
     readRows: (target, table, offset, limit) =>

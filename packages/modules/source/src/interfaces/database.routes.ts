@@ -7,8 +7,6 @@ import {
 import {
   databaseConnectionCreateSchema,
   databaseConnectionUpdateSchema,
-  databaseGrantSetSchema,
-  databaseRequestResolveSchema,
   databaseSavedQueryCreateSchema,
 } from "@corekg/contracts";
 import type { AclAction } from "@corekg/shared";
@@ -17,16 +15,12 @@ import type {
   ConnectionTestResult,
   DatabaseConnectionService,
 } from "../application/connection-service.js";
-import type { DatabaseGrantService } from "../application/database-grant-service.js";
 import type {
   DatabaseExecutionActor,
   DatabaseExecutionService,
 } from "../application/database-execution-service.js";
 import type { DatabaseHistoryService } from "../application/database-history-service.js";
 import type { DatabaseRecordSummary } from "../application/database-history-ports.js";
-import type { DatabaseRequestService } from "../application/database-request-service.js";
-import type { DatabaseRequestView } from "../application/database-request-ports.js";
-import type { DatabaseRequestStatus } from "../domain/database-request.js";
 import { sourcePluginKey } from "../domain/source.js";
 import { toTableRows, type DatabaseConnection, type DatabaseTableSpec } from "../domain/connection.js";
 import type { AuthorizerLike, SourceAuthenticator, SpaceDirectoryLike } from "./source.routes.js";
@@ -34,10 +28,8 @@ import { limitOf, objectOf, offsetOf } from "./db-browser.routes.js";
 
 export interface DatabaseRoutesDeps {
   connections: DatabaseConnectionService;
-  grants?: DatabaseGrantService;
   execution?: DatabaseExecutionService;
   history?: DatabaseHistoryService;
-  requests?: DatabaseRequestService;
   authenticator: SourceAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: AuthorizerLike;
@@ -115,26 +107,6 @@ function historyDto(record: DatabaseRecordSummary & { connectionPublicId: string
   };
 }
 
-function requestDto(view: DatabaseRequestView): Record<string, unknown> {
-  return {
-    id: view.publicId,
-    request_kind: view.requestKind,
-    action: view.action,
-    api_key: { id: view.apiKeyPublicId, name: view.apiKeyName },
-    connection:
-      view.connectionPublicId === null
-        ? null
-        : { id: view.connectionPublicId, name: view.connectionName ?? "" },
-    reason: view.reason,
-    sql: view.sql,
-    params_text: view.paramsText,
-    status: view.status,
-    expires_at: view.expiresAt.toISOString(),
-    created_at: view.createdAt.toISOString(),
-    ...(view.answer === null ? {} : { answer: view.answer }),
-  };
-}
-
 function historyLimitOf(value: unknown): number {
   if (value === undefined || value === null || value === "") {
     return 50;
@@ -153,7 +125,7 @@ function historyLimitOf(value: unknown): number {
 /**
  * Namespace-scoped database connection API. Reads (including `POST /query`)
  * only require space read; a disabled `source.database` plugin keeps reads and
- * readonly queries working while writes and connection tests return 409.
+ * readonly queries working while connection management returns 409.
  */
 export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
@@ -395,76 +367,6 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
     },
   );
 
-  if (deps.grants !== undefined) {
-    const grants = deps.grants;
-    app.get(
-      "/v3/namespaces/:ns/database/connections/:id/grants",
-      { preHandler: authenticate },
-      async (request) => {
-        const principal = principalOf(request);
-        const { namespaceId } = await guard(request, "read", false);
-        const { id } = request.params as { id: string };
-        const summary = await grants.list(principal.orgId, namespaceId, id);
-        return {
-          default_level: summary.defaultLevel,
-          overrides: summary.overrides.map((override) => ({
-            api_key_id: override.apiKeyPublicId,
-            api_key_name: override.apiKeyName,
-            level: override.level,
-          })),
-        };
-      },
-    );
-
-    app.put(
-      "/v3/namespaces/:ns/database/connections/:id/grants/default",
-      { preHandler: authenticate },
-      async (request) => {
-        const principal = principalOf(request);
-        const { namespaceId } = await guard(request, "write", true);
-        const parsed = databaseGrantSetSchema.safeParse(request.body ?? {});
-        if (!parsed.success || parsed.data.level === null) {
-          throw invalid("invalid_request");
-        }
-        const { id } = request.params as { id: string };
-        const level = await grants.setDefault({
-          orgId: principal.orgId,
-          namespaceId,
-          connection: id,
-          actorId: principal.userId,
-          level: parsed.data.level,
-        });
-        return { default_level: level };
-      },
-    );
-
-    app.put(
-      "/v3/namespaces/:ns/database/connections/:id/grants/api-keys/:apiKeyId",
-      { preHandler: authenticate },
-      async (request) => {
-        const principal = principalOf(request);
-        const { namespaceId } = await guard(request, "write", true);
-        const parsed = databaseGrantSetSchema.safeParse(request.body ?? {});
-        if (!parsed.success) {
-          throw invalid("invalid_request");
-        }
-        const { id, apiKeyId } = request.params as { id: string; apiKeyId: string };
-        const level = await grants.setApiKeyLevel({
-          orgId: principal.orgId,
-          namespaceId,
-          connection: id,
-          apiKeyPublicId: apiKeyId,
-          level: parsed.data.level,
-          ...(parsed.data.request === undefined
-            ? {}
-            : { requestPublicId: parsed.data.request }),
-          actorId: principal.userId,
-        });
-        return { level };
-      },
-    );
-  }
-
   app.post(
     "/v3/namespaces/:ns/database/connections/:id/query",
     { preHandler: authenticate },
@@ -496,7 +398,6 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
           truncated: result.truncated,
           row_count: result.rowCount,
           elapsed_ms: result.elapsedMs,
-          record_id: result.recordId,
         };
       }
       const result = await deps.connections.queryReadonly({
@@ -516,40 +417,6 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
       };
     },
   );
-
-  if (deps.execution !== undefined) {
-    const execution = deps.execution;
-    app.post(
-      "/v3/namespaces/:ns/database/connections/:id/execute",
-      { preHandler: authenticate },
-      async (request) => {
-        const principal = principalOf(request);
-        const { namespaceId } = await guard(request, "write", true);
-        const body = objectOf(request.body);
-        const sql = body.sql;
-        const rawParams = body.params;
-        if (
-          typeof sql !== "string" ||
-          sql.trim() === "" ||
-          (rawParams !== undefined && !Array.isArray(rawParams))
-        ) {
-          throw invalid("invalid_request");
-        }
-        const params: unknown[] = Array.isArray(rawParams) ? rawParams : [];
-        const { id } = request.params as { id: string };
-        const result = await execution.execute(actorOf(principal, namespaceId), id, sql, params);
-        return {
-          columns: result.columns,
-          rows: result.rows,
-          truncated: result.truncated,
-          row_count: result.rowCount,
-          elapsed_ms: result.elapsedMs,
-          affected: result.affected ?? 0,
-          record_id: result.recordId,
-        };
-      },
-    );
-  }
 
   if (deps.history !== undefined) {
     const history = deps.history;
@@ -646,50 +513,6 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
         const { id, savedId } = request.params as { id: string; savedId: string };
         await history.removeSaved(principal.orgId, namespaceId, id, savedId);
         return reply.status(204).send();
-      },
-    );
-  }
-
-  if (deps.requests !== undefined) {
-    const requests = deps.requests;
-    app.get(
-      "/v3/namespaces/:ns/database/requests",
-      { preHandler: authenticate },
-      async (request) => {
-        const principal = principalOf(request);
-        const { namespaceId } = await guard(request, "read", false);
-        const query = objectOf(request.query);
-        const status =
-          query.status === undefined || query.status === ""
-            ? "pending"
-            : (String(query.status) as DatabaseRequestStatus);
-        const items = await requests.list(principal.orgId, namespaceId, status);
-        return { items: items.map(requestDto) };
-      },
-    );
-
-    app.post(
-      "/v3/namespaces/:ns/database/requests/:id/resolve",
-      { preHandler: authenticate },
-      async (request) => {
-        const principal = principalOf(request);
-        const { namespaceId } = await guard(request, "write", true);
-        const parsed = databaseRequestResolveSchema.safeParse(request.body ?? {});
-        if (!parsed.success) {
-          throw invalid("invalid_request");
-        }
-        const { id } = request.params as { id: string };
-        const view = await requests.resolve(
-          { orgId: principal.orgId, namespaceId, actorId: principal.userId },
-          id,
-          {
-            decision: parsed.data.decision,
-            ...(parsed.data.connection_id === undefined
-              ? {}
-              : { connectionPublicId: parsed.data.connection_id }),
-          },
-        );
-        return requestDto(view);
       },
     );
   }

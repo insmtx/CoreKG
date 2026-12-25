@@ -155,24 +155,15 @@ export type {
 } from "./api/plugin-runtime.js";
 export {
   DATABASE_DRIVERS,
-  DATABASE_GRANT_LEVELS,
-  DATABASE_REQUEST_STATUSES,
-  databaseAccessRequestCreateSchema,
   databaseColumnInfoSchema,
   databaseConnectionCreateSchema,
   databaseConnectionResponseSchema,
   databaseConnectionTestResponseSchema,
   databaseConnectionUpdateSchema,
   databaseDriverSchema,
-  databaseGrantLevelSchema,
-  databaseGrantListResponseSchema,
-  databaseGrantSetSchema,
   databaseParamSchema,
   databaseQueryResponseSchema,
   databaseRecordResponseSchema,
-  databaseRequestResolveSchema,
-  databaseRequestResponseSchema,
-  databaseRequestStatusSchema,
   databaseSavedQueryCreateSchema,
   databaseSavedQuerySchema,
   databaseTableInfoSchema,
@@ -181,8 +172,6 @@ export {
 export type {
   DatabaseConnectionResponse,
   DatabaseDriver,
-  DatabaseGrantLevel,
-  DatabaseRequestStatus,
 } from "./api/database-connections.js";
 export type { EvidenceResponse } from "./api/evidence.js";
 export type {

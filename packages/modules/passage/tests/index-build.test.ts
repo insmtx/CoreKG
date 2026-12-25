@@ -360,6 +360,9 @@ describe("PassageService index/publish split", () => {
       setChunkStatuses: async (_trx: Trx, ids: number[], status: string) => {
         statusCalls.push({ ids, status });
       },
+      finalizeChunkerVersion: async (_trx: Trx, _versionId: number, chunkerVersion: string) => {
+        statusCalls.push({ ids: [], status: `finalize:${chunkerVersion}` });
+      },
     } as unknown as PassageRepository;
     const service = new PassageService({
       db: fakeDb,
@@ -395,6 +398,7 @@ describe("PassageService index/publish split", () => {
     expect(statusCalls).toEqual([
       { ids: [1, 2, 3], status: "embedded" },
       { ids: [], status: "failed" },
+      { ids: [], status: "finalize:v3" },
     ]);
     expect(result.embeddedCount).toBe(3);
   });

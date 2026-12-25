@@ -8,8 +8,9 @@ import type {
 } from "../src/application/ports.js";
 import { HttpRetrievalClient } from "../src/infrastructure/http-retrieval-client.js";
 
-function retrievalItem(passage: string, score = 0.9): RetrievalItemResponse {
+function retrievalItem(passage: string, score = 0.9): Extract<RetrievalItemResponse, { kind: "passage" }> {
   return {
+    kind: "passage",
     passage_public_id: passage,
     document_public_id: `Dx-${passage}`,
     document_version_public_id: `Vx-${passage}`,

@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { afterAll, describe, expect, it } from "vitest";
+import { createClient } from "@clickhouse/client";
 import {
   bindClickHouseQuery,
   closeDatabaseConnectionPools,
@@ -10,7 +11,6 @@ import {
   describeDatabaseColumns,
   describeDatabaseTables,
   readDatabaseTableRows,
-  runDatabaseExecute,
   runDatabaseQuery,
   testDatabaseEngine,
   type DatabaseEngineTarget,
@@ -98,7 +98,7 @@ describe("clickhouse driver binding", () => {
     expect(databaseDriverForDsn("postgresql://u:p@localhost/db")).toBe("postgres");
     expect(databaseDriverForDsn("mysql2://u:p@localhost/db")).toBe("mysql");
     expect(databaseDriverForDsn("mariadb://u:p@localhost/db")).toBe("mariadb");
-    expect(databaseDriverForDsn("/tmp/example.sqlite")).toBe("sqlite");
+    expect(databaseDriverForDsn("/tmp/example.sqlite")).toBeUndefined();
     expect(databaseDriverForDsn("oracle://u:p@localhost/db")).toBeUndefined();
     expect(databaseDriverAdapter("clickhouse").quoteIdentifier('a"b')).toBe('"a""b"');
     expect(databaseDriverAdapter("clickhouse").placeholder(1)).toBe("?");
@@ -173,17 +173,8 @@ describe("clickhouse engine adapter (stubbed HTTP)", () => {
   it("sends query settings, bound params and keeps compression off", async () => {
     let queryUrl: URL | undefined;
     let queryBody = "";
-    let commandHeader = "";
     await withClickHouseStub(
       (_request, body, url) => {
-        if (body.trim().toLowerCase().startsWith("insert")) {
-          commandHeader = body;
-          return {
-            headers: {
-              "X-ClickHouse-Summary": JSON.stringify({ written_rows: "2" }),
-            },
-          };
-        }
         queryUrl = url;
         queryBody = body;
         return {
@@ -210,13 +201,6 @@ describe("clickhouse engine adapter (stubbed HTTP)", () => {
         expect(queryUrl?.searchParams.get("param_p1")).toBe("0");
         expect(queryUrl?.searchParams.get("accept-encoding")).toBeNull();
         expect(queryBody).toContain("{p1:Int64}");
-        const inserted = await runDatabaseExecute(target, {
-          sql: "insert into events (id, name) values (?, ?)",
-          params: [3, "c"],
-        });
-        expect(inserted.affected).toBe(2);
-        expect(commandHeader).toContain("insert into events");
-        expect(commandHeader).toContain("{p1:Int64}");
       },
     );
   });
@@ -302,6 +286,23 @@ describe("clickhouse engine adapter (stubbed HTTP)", () => {
   });
 });
 
+async function clickHouseCommand(dsn: string, query: string): Promise<void> {
+  const url = new URL(dsn);
+  const base = new URL(
+    `${url.protocol === "clickhouses:" ? "https:" : "http:"}//${url.host}${url.pathname}`,
+  );
+  const client = createClient({
+    url: base.toString(),
+    username: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+  });
+  try {
+    await client.command({ query });
+  } finally {
+    await client.close();
+  }
+}
+
 const clickhouseDsn = process.env.COREKG_TEST_CLICKHOUSE_DSN;
 
 describe.skipIf(!clickhouseDsn)("clickhouse database engine (real server)", () => {
@@ -314,26 +315,20 @@ describe.skipIf(!clickhouseDsn)("clickhouse database engine (real server)", () =
   };
 
   afterAll(async () => {
-    await runDatabaseExecute(
-      { ...target, allowedTables: [] },
-      { sql: `drop table if exists ${table}` },
-    ).catch(() => undefined);
+    await clickHouseCommand(clickhouseDsn as string, `drop table if exists ${table}`).catch(
+      () => undefined,
+    );
     await closeDatabaseConnectionPools();
   });
 
   it("executes, queries with bound params, browses and tests", async () => {
-    await runDatabaseExecute(
-      { ...target, allowedTables: [] },
-      {
-        sql: `create table ${table} (id UInt64, name Nullable(String), amount Decimal(10,2)) engine = Memory`,
-      },
+    await clickHouseCommand(
+      clickhouseDsn as string,
+      `create table ${table} (id UInt64, name Nullable(String), amount Decimal(10,2)) engine = Memory`,
     );
-    await runDatabaseExecute(
-      { ...target, allowedTables: [] },
-      {
-        sql: `insert into ${table} (id, name, amount) values (?, ?, ?)`,
-        params: [1, "alpha", 12.3],
-      },
+    await clickHouseCommand(
+      clickhouseDsn as string,
+      `insert into ${table} (id, name, amount) values (1, 'alpha', 12.3)`,
     );
     const result = await runDatabaseQuery(target, {
       sql: `select id, name, amount from ${table} where id > ? order by id`,

@@ -92,9 +92,6 @@ const connector: DatabaseConnector = {
       elapsedMs: 4,
     };
   },
-  async execute() {
-    return { columns: [], rows: [], truncated: false, rowCount: 0, elapsedMs: 1, affected: 0 };
-  },
 };
 
 function auditQuery(queries: Compiled[]): Compiled {
@@ -143,7 +140,7 @@ describe("source read-only query audit", () => {
       ["secret@example.com"],
     );
 
-    expect(result.recordId).toBe("record-1");
+    expect(result.rowCount).toBe(1);
     const audit = auditQuery(queries);
     expect(audit.parameters).toContain("db.query.executed");
     expect(audit.parameters).toContain("database_connection");

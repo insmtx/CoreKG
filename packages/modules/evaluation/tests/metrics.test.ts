@@ -1,4 +1,6 @@
 import type { RetrievalItemResponse } from "@corekg/contracts";
+
+type PassageItem = Extract<RetrievalItemResponse, { kind: "passage" }>;
 import { describe, expect, it } from "vitest";
 import { evaluationDatasetLineSchema, type EvaluationDatasetItem } from "../src/domain/dataset.js";
 import {
@@ -24,8 +26,9 @@ function result(
     evidence?: Array<{ public_id: string; type: string; page: number | null; block_id: string }>;
     score?: number;
   } = {},
-): RetrievalItemResponse {
+): PassageItem {
   return {
+    kind: "passage",
     passage_public_id: passage,
     document_public_id: overrides.document ?? `Dx-${passage}`,
     document_version_public_id: `Vx-${passage}`,
@@ -109,7 +112,7 @@ describe("evaluateQueryMetrics", () => {
     expect(metrics.permissionLeakageIds).toEqual(["EvForbidden", "PpSecret"]);
     expect(metrics.permissionLeakageCount).toBe(2);
 
-    const marked = result("PpMarked") as RetrievalItemResponse & { acl?: { authorized: boolean } };
+    const marked = result("PpMarked") as PassageItem & { acl?: { authorized: boolean } };
     marked.acl = { authorized: false };
     const markerMetrics = evaluateQueryMetrics(
       item({ gold_ids: [], expected_evidence: [] }),

@@ -189,12 +189,29 @@ async function excelSheets(
 }
 
 function referenceResponse(reference: ChatReference): ChatReferenceResponse {
+  if (reference.kind === "qa") {
+    return {
+      kind: "qa",
+      ref_public_id: reference.refPublicId,
+      type: reference.type,
+      page: reference.page,
+      block_id: reference.blockId,
+    };
+  }
+  if (reference.kind === "external") {
+    return {
+      kind: "external",
+      ref_public_id: reference.refPublicId,
+      type: reference.type,
+      page: reference.page,
+      block_id: reference.blockId,
+    };
+  }
   return {
+    kind: "passage",
     ref_public_id: reference.refPublicId,
     type: reference.type,
-    ...(reference.passagePublicId === undefined
-      ? {}
-      : { passage_public_id: reference.passagePublicId }),
+    passage_public_id: reference.passagePublicId,
     ...(reference.documentPublicId === undefined
       ? {}
       : { document_public_id: reference.documentPublicId }),

@@ -12,6 +12,7 @@ const output = (): RetrievalOutput => ({
   tookMs: 12,
   items: [
     {
+      kind: "passage",
       passageId: 7,
       passagePublicId: "Pp7",
       documentId: 8,

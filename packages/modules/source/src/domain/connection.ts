@@ -1,4 +1,4 @@
-export const DATABASE_DRIVERS = ["postgres", "mysql", "mariadb", "sqlite", "clickhouse"] as const;
+export const DATABASE_DRIVERS = ["postgres", "mysql", "mariadb", "clickhouse"] as const;
 export type DatabaseDriver = (typeof DATABASE_DRIVERS)[number];
 
 export const DATABASE_CONNECTION_STATUSES = ["active", "disabled", "deleted"] as const;

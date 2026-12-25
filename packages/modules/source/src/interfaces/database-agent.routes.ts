@@ -4,7 +4,7 @@ import {
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
-import { databaseAccessRequestCreateSchema, databaseParamSchema } from "@corekg/contracts";
+import { databaseParamSchema } from "@corekg/contracts";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { DatabaseAgentService } from "../application/database-agent-service.js";
@@ -41,14 +41,9 @@ const sqlSchema = z.object({
   params: z.array(databaseParamSchema).max(256).optional(),
 });
 
-const accessRequestSchema = databaseAccessRequestCreateSchema.extend({
-  namespace_id: z.string().min(1),
-});
-
 /**
  * API-key-only database agent API. Every route requires the caller to be an API
- * key, checks the namespace plugin gate, and enforces namespace `space read`
- * before connection-level grants are evaluated.
+ * key, checks the namespace plugin gate, and enforces namespace `space read`.
  */
 export function registerDatabaseAgentRoutes(app: AppServer, deps: DatabaseAgentRoutesDeps): void {
   const { authenticate, principalOf } = deps.authenticator;
@@ -148,53 +143,4 @@ export function registerDatabaseAgentRoutes(app: AppServer, deps: DatabaseAgentR
       ...(parsed.data.params === undefined ? {} : { params: parsed.data.params }),
     });
   });
-
-  app.post("/v3/database/execute", { preHandler: authenticate }, async (request) => {
-    const principal = apiKeyOf(request);
-    const parsed = sqlSchema.safeParse(request.body ?? {});
-    if (!parsed.success) {
-      throw invalid("invalid_request");
-    }
-    const namespaceId = await guardScope(principal, parsed.data.namespace_id);
-    return deps.agent.execute(principal, {
-      ...(namespaceId === undefined ? {} : { namespaceId }),
-      connection: parsed.data.connection,
-      sql: parsed.data.sql,
-      ...(parsed.data.params === undefined ? {} : { params: parsed.data.params }),
-    });
-  });
-
-  app.post("/v3/database/access-requests", { preHandler: authenticate }, async (request) => {
-    const principal = apiKeyOf(request);
-    const parsed = accessRequestSchema.safeParse(request.body ?? {});
-    if (!parsed.success) {
-      throw invalid("invalid_request");
-    }
-    const namespaceId = await guardScope(principal, parsed.data.namespace_id);
-    if (namespaceId === undefined) {
-      throw invalid("namespace_id_required");
-    }
-    return deps.agent.requestAccess(principal, {
-      namespaceId,
-      reason: parsed.data.reason,
-      ...(parsed.data.sql === undefined ? {} : { sql: parsed.data.sql }),
-      ...(parsed.data.params === undefined ? {} : { params: parsed.data.params }),
-    });
-  });
-
-  app.get(
-    "/v3/database/access-requests/:id",
-    { preHandler: authenticate },
-    async (request) => {
-      const principal = apiKeyOf(request);
-      const { id } = request.params as { id: string };
-      const namespaceId = await deps.agent.requestNamespaceId(principal, id);
-      if (namespaceId !== undefined) {
-        await guardNamespace(principal, namespaceId);
-      } else {
-        await guardScope(principal, undefined);
-      }
-      return deps.agent.requestStatus(principal, id);
-    },
-  );
 }

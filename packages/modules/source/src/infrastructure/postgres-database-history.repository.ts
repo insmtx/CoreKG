@@ -38,7 +38,6 @@ interface RecordSummaryRow {
 
 interface RecordRow extends Omit<RecordSummaryRow, "has_result"> {
   result: unknown;
-  request_public_id: string | null;
   status: "active" | "archived";
 }
 
@@ -86,7 +85,6 @@ const recordOf = (row: RecordRow): DatabaseRecordRow => ({
     has_result: row.result !== null,
   }),
   result: (row.result ?? null) as DatabaseResultSnapshot | null,
-  requestPublicId: row.request_public_id,
   status: row.status,
 });
 
@@ -121,7 +119,7 @@ export class PostgresDatabaseHistoryRepository implements DatabaseHistoryReposit
         public_id, org_id, namespace_id, connection_id, principal_kind,
         principal_id, action, sql, sql_complete, parameterized, sql_sha256,
         success, error_code, row_count, affected_rows, elapsed_ms, truncated,
-        target_hash, result, request_public_id
+        target_hash, result
       ) values (
         ${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.connectionId},
         ${input.principalKind}, ${input.principalId}, ${input.action}, ${input.sql},
@@ -129,8 +127,7 @@ export class PostgresDatabaseHistoryRepository implements DatabaseHistoryReposit
         ${input.success}, ${input.errorCode ?? null}, ${input.rowCount},
         ${input.affectedRows ?? null}, ${input.elapsedMs}, ${input.truncated},
         ${input.targetHash},
-        ${input.result === undefined || input.result === null ? null : JSON.stringify(input.result)}::jsonb,
-        ${input.requestPublicId ?? null}
+        ${input.result === undefined || input.result === null ? null : JSON.stringify(input.result)}::jsonb
       )
       returning
         id, public_id, org_id, namespace_id, connection_id, principal_kind,

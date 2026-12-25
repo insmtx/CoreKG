@@ -44,6 +44,7 @@ const document = (id: string, namespaceId: string, title: string) => ({
 })
 
 const item = (passage: string, documentId: string) => ({
+  kind: 'passage',
   passage_public_id: passage,
   document_public_id: documentId,
   document_version_public_id: 'ver_1',

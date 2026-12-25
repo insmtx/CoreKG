@@ -19,6 +19,7 @@ function retrievalOf(
       return {
         degraded,
         items: items.map((item) => ({
+          kind: "passage" as const,
           passagePublicId: item.id,
           documentPublicId: `D${item.id}`,
           documentVersionPublicId: `V${item.id}`,
@@ -36,6 +37,9 @@ function retrievalOf(
   };
 }
 
+const passageIds = (items: Array<{ kind: string; passagePublicId?: string }>): string[] =>
+  items.flatMap((item) => (item.kind === "passage" ? [item.passagePublicId ?? ""] : []));
+
 describe("context service", () => {
   it("orders by the template weight, dedupes and keeps evidence", async () => {
     const service = new ContextService({
@@ -51,8 +55,8 @@ describe("context service", () => {
       subject: { type: "user", id: 2 },
       task: { type: "qa", subjects: [] },
     });
-    expect(result.items.map((item) => item.passagePublicId)).toEqual(["new", "old"]);
-    expect(result.items[0]!.evidence[0]!.publicId).toBe("Enew");
+    expect(passageIds(result.items)).toEqual(["new", "old"]);
+    expect((result.items[0]!.kind === "passage" ? result.items[0]!.evidence[0]!.publicId : "")).toBe("Enew");
   });
 
   it("drops whole items that do not fit the token budget", async () => {
@@ -71,7 +75,7 @@ describe("context service", () => {
       task: { type: "qa", subjects: [] },
       maxTokens: 100,
     });
-    expect(result.items.map((item) => item.passagePublicId)).toEqual(["a", "c"]);
+    expect(passageIds(result.items)).toEqual(["a", "c"]);
     expect(result.totalTokens).toBe(85);
     expect(result.droppedItems).toBe(1);
   });
@@ -96,7 +100,7 @@ describe("context service", () => {
         subjects: [{ type: "product", name: "X100" }],
       },
     });
-    expect(result.items[0]!.passagePublicId).toBe("hit");
+    expect(passageIds(result.items)[0]).toBe("hit");
     expect(result.degraded).toEqual(["rerank_unavailable"]);
   });
 

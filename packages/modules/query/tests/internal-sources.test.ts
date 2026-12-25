@@ -46,6 +46,7 @@ function baseInput(overrides: Partial<QueryExecutionInput> = {}): QueryExecution
 // through the adapter is visible in the mapped rows.
 function passageItem(n: number, content = `passage ${n}`): RetrievalItem {
   return {
+    kind: "passage",
     passageId: 100 + n,
     passagePublicId: `psh_${n}`,
     documentId: 200 + n,

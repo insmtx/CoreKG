@@ -25,8 +25,8 @@ function CompactReference({
   reference: Reference
 }): ReactNode {
   const { t } = useTranslation('pages')
-  const docId = reference.document_public_id ?? ''
-  const isQa = reference.type === 'qa_pair'
+  const docId = reference.kind === 'passage' ? (reference.document_public_id ?? '') : ''
+  const isQa = reference.kind === 'qa'
   const tail = referenceHeadingTail(reference)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -35,7 +35,7 @@ function CompactReference({
           <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
             {t('v3.namespace.pages.search.qaReference')}
           </Tag>
-        ) : docId !== '' ? (
+        ) : reference.kind === 'passage' && docId !== '' ? (
           <Link to={chatReferencePath(namespaceId, reference)}>
             {t('v3.namespace.pages.search.documentReference', { id: shortReferenceId(docId) })}
           </Link>
@@ -73,11 +73,7 @@ function CompactReference({
 export function ChatReferences({ namespaceId, references }: ChatReferencesProps): ReactNode {
   const { t } = useTranslation('pages')
   const [expanded, setExpanded] = useState(false)
-  const valid = references.filter(
-    (reference) =>
-      reference.type === 'qa_pair' ||
-      (reference.document_public_id !== undefined && reference.document_public_id !== ''),
-  )
+  const valid = references.filter((reference) => reference.ref_public_id !== '')
   const unique = valid.filter(
     (reference, index) =>
       valid.findIndex((candidate) => candidate.ref_public_id === reference.ref_public_id) ===
@@ -88,11 +84,13 @@ export function ChatReferences({ namespaceId, references }: ChatReferencesProps)
   const groups = new Map<string, Reference[]>()
   for (const reference of unique) {
     const key =
-      reference.type === 'qa_pair'
+      reference.kind === 'qa'
         ? `qa:${reference.ref_public_id}`
-        : (reference.document_public_id ?? '') === ''
-          ? `ref:${reference.ref_public_id}`
-          : (reference.document_public_id ?? '')
+        : reference.kind === 'passage'
+          ? (reference.document_public_id ?? '') === ''
+            ? `ref:${reference.ref_public_id}`
+            : (reference.document_public_id ?? '')
+          : `ref:${reference.ref_public_id}`
     const items = groups.get(key)
     if (items === undefined) groups.set(key, [reference])
     else items.push(reference)
@@ -153,9 +151,9 @@ export function ChatReferences({ namespaceId, references }: ChatReferencesProps)
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
-          {[...groups.entries()].map(([docId, items]) => (
+          {[...groups.entries()].map(([groupKey, items]) => (
             <div
-              key={docId}
+              key={groupKey}
               style={{
                 display: 'flex',
                 flexDirection: 'column',
@@ -167,13 +165,15 @@ export function ChatReferences({ namespaceId, references }: ChatReferencesProps)
               }}
             >
               <Space size="small" wrap>
-                {items[0]!.type === 'qa_pair' ? (
+                {items[0]!.kind === 'qa' ? (
                   <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
                     {t('v3.namespace.pages.search.qaReference')}
                   </Tag>
-                ) : docId !== '' ? (
+                ) : items[0]!.kind === 'passage' && (items[0]!.document_public_id ?? '') !== '' ? (
                   <Link to={chatReferencePath(namespaceId, items[0]!)}>
-                    {t('v3.namespace.pages.search.documentReference', { id: shortReferenceId(docId) })}
+                    {t('v3.namespace.pages.search.documentReference', {
+                      id: shortReferenceId(items[0]!.document_public_id ?? ''),
+                    })}
                   </Link>
                 ) : (
                   <Tag style={{ marginInlineEnd: 0 }}>{items[0]!.type}</Tag>
@@ -183,8 +183,11 @@ export function ChatReferences({ namespaceId, references }: ChatReferencesProps)
                 </Tag>
               </Space>
               {items.map((reference) => {
-                const isQa = reference.type === 'qa_pair'
-                const linkable = !isQa && (reference.document_public_id ?? '') !== ''
+                const linkable =
+                  reference.kind === 'passage' &&
+                  (reference.document_public_id ?? '') !== ''
+                const headingPath =
+                  reference.kind === 'passage' ? reference.heading_path : undefined
                 const body = (
                   <>
                   <Space size="small" wrap>
@@ -195,10 +198,10 @@ export function ChatReferences({ namespaceId, references }: ChatReferencesProps)
                         })}
                       </Typography.Text>
                     )}
-                    {Array.isArray(reference.heading_path) &&
-                      reference.heading_path.length > 0 && (
+                    {Array.isArray(headingPath) &&
+                      headingPath.length > 0 && (
                         <Typography.Text style={{ fontSize: fontSize.small }}>
-                          {reference.heading_path.join(' / ')}
+                          {headingPath.join(' / ')}
                         </Typography.Text>
                       )}
                   </Space>
@@ -213,7 +216,7 @@ export function ChatReferences({ namespaceId, references }: ChatReferencesProps)
                   )}
                   </>
                 )
-                return linkable ? (
+                return linkable && reference.kind === 'passage' ? (
                   <Link
                     key={reference.ref_public_id}
                     to={chatReferencePath(namespaceId, reference)}

@@ -79,13 +79,13 @@ export class InternalKnowledgeSource implements QuerySourcePort {
       if (error instanceof AppError) throw error;
       throw sourceFailed();
     }
+    // This adapter exposes passages as rows; stored QA pairs are not passage rows.
     // scores.final is the public ranking value; internal numeric ids stay hidden.
-    const rows = output.items.map((item) => [
-      item.passagePublicId,
-      item.documentPublicId,
-      item.content,
-      String(item.scores.final),
-    ]);
+    const rows = output.items.flatMap((item) =>
+      item.kind === "passage"
+        ? [[item.passagePublicId, item.documentPublicId, item.content, String(item.scores.final)]]
+        : [],
+    );
     return truncateResult(
       {
         columns: [...COLUMNS],

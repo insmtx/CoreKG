@@ -1,12 +1,7 @@
-import type {
-  DatabaseConnectionResponse,
-  DatabaseDriver,
-  DatabaseGrantLevel,
-  DatabaseRequestStatus,
-} from '@corekg/contracts'
+import type { DatabaseConnectionResponse, DatabaseDriver } from '@corekg/contracts'
 import { queryOf, rest } from '../client'
 
-export type { DatabaseConnectionResponse, DatabaseDriver, DatabaseGrantLevel, DatabaseRequestStatus }
+export type { DatabaseConnectionResponse, DatabaseDriver }
 
 /** 对应 contracts 的 databaseTableSchema（snake_case API DTO）。 */
 export interface DatabaseTableRequest {
@@ -48,8 +43,6 @@ export interface DatabaseQueryResponse {
   truncated: boolean
   row_count: number
   elapsed_ms: number
-  affected?: number
-  record_id?: string
 }
 
 export interface DatabaseSchemaPage {
@@ -77,7 +70,7 @@ export interface DatabaseHistoryRecord {
   connection_id: string
   principal_kind: 'user' | 'api_key'
   principal_id: string
-  action: 'schema' | 'query' | 'execute'
+  action: 'schema' | 'query'
   sql: string
   sql_complete: boolean
   parameterized: boolean
@@ -110,35 +103,6 @@ export interface DatabaseSavedQuery {
   updated_at: string
 }
 
-export interface DatabaseGrantListResponse {
-  default_level: DatabaseGrantLevel
-  overrides: Array<{
-    api_key_id: string
-    api_key_name: string
-    level: DatabaseGrantLevel
-  }>
-}
-
-export interface DatabaseApiKeySummary {
-  id: string
-  name: string
-}
-
-export interface DatabaseRequest {
-  id: string
-  request_kind: 'access' | 'execute'
-  action?: 'query' | 'execute' | null
-  api_key: { id: string; name: string }
-  connection: { id: string; name: string } | null
-  reason: string
-  sql: string
-  params_text: string
-  status: DatabaseRequestStatus
-  expires_at: string
-  created_at: string
-  answer?: unknown
-}
-
 function connectionPath(nsId: string, id?: string, ...parts: string[]): string {
   let path = `/v3/namespaces/${encodeURIComponent(nsId)}/database/connections`
   if (id !== undefined) {
@@ -148,10 +112,6 @@ function connectionPath(nsId: string, id?: string, ...parts: string[]): string {
     path += `/${part}`
   }
   return path
-}
-
-function namespacePath(nsId: string, ...parts: string[]): string {
-  return `/v3/namespaces/${encodeURIComponent(nsId)}/database/${parts.join('/')}`
 }
 
 export function listDatabaseConnections(
@@ -239,14 +199,6 @@ export function queryDatabase(
   return rest('POST', connectionPath(nsId, id, 'query'), input)
 }
 
-export function executeDatabase(
-  nsId: string,
-  id: string,
-  input: { sql: string; params?: unknown[] },
-): Promise<DatabaseQueryResponse> {
-  return rest('POST', connectionPath(nsId, id, 'execute'), input)
-}
-
 export function listDatabaseHistory(
   nsId: string,
   connectionId: string,
@@ -264,7 +216,7 @@ export function getDatabaseRecordResult(
 ): Promise<DatabaseRecordResult> {
   return rest(
     'GET',
-    namespacePath(nsId, 'records', encodeURIComponent(recordId), 'result'),
+    `/v3/namespaces/${encodeURIComponent(nsId)}/database/records/${encodeURIComponent(recordId)}/result`,
   )
 }
 
@@ -296,60 +248,3 @@ export function removeDatabaseSavedQuery(
 
 export const listDatabaseSavedQuery = listDatabaseSavedQueries
 export const saveDatabaseSavedQuery = saveDatabaseQuery
-
-export function listDatabaseGrants(
-  nsId: string,
-  connectionId: string,
-): Promise<DatabaseGrantListResponse> {
-  return rest('GET', connectionPath(nsId, connectionId, 'grants'))
-}
-
-export function setDefaultDatabaseGrant(
-  nsId: string,
-  connectionId: string,
-  level: DatabaseGrantLevel,
-): Promise<{ default_level: DatabaseGrantLevel }> {
-  return rest('PUT', connectionPath(nsId, connectionId, 'grants', 'default'), { level })
-}
-
-export function setApiKeyDatabaseGrant(
-  nsId: string,
-  connectionId: string,
-  apiKeyId: string,
-  input: { level: DatabaseGrantLevel | null; request?: string },
-): Promise<{ level: DatabaseGrantLevel | null }> {
-  return rest(
-    'PUT',
-    connectionPath(
-      nsId,
-      connectionId,
-      'grants',
-      'api-keys',
-      encodeURIComponent(apiKeyId),
-    ),
-    input,
-  )
-}
-
-export function listDatabaseApiKeys(): Promise<{ items: DatabaseApiKeySummary[] }> {
-  return rest('GET', '/v3/api-keys')
-}
-
-export function listDatabaseRequests(
-  nsId: string,
-  status?: DatabaseRequestStatus,
-): Promise<{ items: DatabaseRequest[] }> {
-  return rest('GET', `${namespacePath(nsId, 'requests')}${queryOf({ status })}`)
-}
-
-export function resolveDatabaseRequest(
-  nsId: string,
-  id: string,
-  input: { decision: 'deny' | 'once' | 'read'; connection_id?: string },
-): Promise<DatabaseRequest> {
-  return rest(
-    'POST',
-    namespacePath(nsId, 'requests', encodeURIComponent(id), 'resolve'),
-    input,
-  )
-}

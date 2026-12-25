@@ -43,6 +43,43 @@ export interface ExcelQaDeps {
   chat: ExcelChatPort;
 }
 
+export interface ContextEvidenceRef {
+  publicId: string;
+  type: string;
+  page: number | null;
+  blockId: string;
+}
+
+export interface PassageContextRetrievalItem {
+  kind: "passage";
+  passagePublicId: string;
+  documentPublicId: string;
+  documentVersionPublicId: string;
+  namespaceId: number;
+  content: string;
+  contentType?: string;
+  headingPath?: string[];
+  tokenCount?: number | undefined;
+  createdAt?: Date | undefined;
+  scores: { final: number };
+  evidence: ContextEvidenceRef[];
+}
+
+export interface QaContextRetrievalItem {
+  kind: "qa";
+  qaPublicId: string;
+  namespaceId: number;
+  question: string;
+  content: string;
+  tokenCount?: number | undefined;
+  createdAt?: Date | undefined;
+  scores: { final: number };
+}
+
+export type ContextRetrievalItem =
+  | PassageContextRetrievalItem
+  | QaContextRetrievalItem;
+
 /** Structural slice of the retrieval engine; the backend injects the real one. */
 export interface ContextRetrievalPort {
   query(input: {
@@ -55,23 +92,6 @@ export interface ContextRetrievalPort {
     aclSubject: { type: "user" | "api_key"; id: number };
   }): Promise<{
     degraded: string[];
-    items: Array<{
-      passagePublicId: string;
-      documentPublicId: string;
-      documentVersionPublicId: string;
-      namespaceId: number;
-      content: string;
-      contentType?: string;
-      headingPath?: string[];
-      tokenCount?: number | undefined;
-      createdAt?: Date | undefined;
-      scores: { final: number };
-      evidence: Array<{
-        publicId: string;
-        type: string;
-        page: number | null;
-        blockId: string;
-      }>;
-    }>;
+    items: ContextRetrievalItem[];
   }>;
 }
