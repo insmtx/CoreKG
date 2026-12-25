@@ -33,7 +33,6 @@ import { createModelGatewayServices } from "@corekg/model-gateway";
 import {
   createPipelineRuntime,
   pipelineEnabled,
-  processingWorkflowManifest,
   registerPipelineDispatcher,
   type PipelineStarter,
 } from "@corekg/pipeline";
@@ -44,7 +43,6 @@ import {
   createLibreOfficeConverter,
   createParseEnqueuer,
   createParserRouterHandler,
-  mediaTransformManifests,
   parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
@@ -54,13 +52,14 @@ import {
   SEARCH_PROJECTION_JOB_TYPE,
   SEARCH_RECONCILE_JOB_TYPE,
   ElasticsearchIndexService,
-  chunkerStrategyManifests,
   createElasticsearchReconcileJobHandler,
   createElasticsearchSyncJobHandler,
+  createExcelPublishHandler,
   createIndexJobHandler,
   createPassageIndexHandler,
   createPassagePublishHandler,
   createPassageServices,
+  excelPublishManifest,
   passageIndexManifest,
   passagePublishManifest,
   registerElasticsearchConsumers,
@@ -134,13 +133,11 @@ export function createWorkerComponents(
   const storage = createObjectStorage();
   const outbox = new PostgresOutboxWriter();
   const catalog = createPluginCatalog([
-    processingWorkflowManifest,
     parserRouterManifest,
     ...parserPluginManifests,
-    ...mediaTransformManifests,
     passageIndexManifest,
-    ...chunkerStrategyManifests,
     passagePublishManifest,
+    excelPublishManifest,
     ...sourceManifests,
     ...documentManifests,
     retrievalLexiconManifest,
@@ -236,6 +233,10 @@ export function createWorkerComponents(
   plugins.register(
     passagePublishManifest,
     createPassagePublishHandler({ db, outbox, service: passage.service }),
+  );
+  plugins.register(
+    excelPublishManifest,
+    createExcelPublishHandler({ db, outbox, service: passage.service }),
   );
 
   // Memory auto-extraction (design §10.2.4): jobs are only enqueued after an

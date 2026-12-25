@@ -28,16 +28,9 @@ export const parserRouterManifest: PluginManifest = {
     chain: z.array(z.enum(PARSERS)).min(1),
   }),
   inputs: [ARTIFACTS.documentVersion],
-  outputs: [
-    {
-      key: "ir_uri",
-      type: "corekg.document.ir",
-      schemaVersion: "1.0",
-      required: true,
-      cardinality: "one",
-    },
-  ],
+  outputs: [ARTIFACTS.ir],
   supports: ["text", "excel"],
+  stage: true,
   defaultEnabled: true,
 };
 

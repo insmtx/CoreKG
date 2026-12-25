@@ -26,17 +26,10 @@ export const passageIndexManifest: PluginManifest = {
     chunkerVersion: z.enum(CHUNKER_VERSION_IDS).default(CHUNKER_VERSION),
     modelProfileId: z.number().int().positive().optional(),
   }),
-  inputs: [
-    {
-      key: "ir_uri",
-      type: "corekg.document.ir",
-      schemaVersion: "1.0",
-      required: true,
-      cardinality: "one",
-    },
-  ],
+  inputs: [ARTIFACTS.ir],
   outputs: [ARTIFACTS.passages],
   supports: ["text"],
+  stage: true,
   defaultEnabled: true,
 };
 

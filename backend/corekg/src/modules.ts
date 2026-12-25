@@ -45,10 +45,10 @@ import {
   createPassageEvidenceWriter,
 } from "@corekg/evidence";
 import {
-  chunkerStrategyManifests,
   createPassageList,
   createPassageModule,
   ElasticsearchPassageSearch,
+  excelPublishManifest,
   passageIndexManifest,
   passagePublishManifest,
   type PassageServices,
@@ -73,7 +73,6 @@ import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
 import {
   createParseEnqueuer,
   createProcessingModule,
-  mediaTransformManifests,
   parserPluginManifests,
   parserRouterManifest,
 } from "@corekg/processing";
@@ -81,7 +80,6 @@ import {
   createPipelineModule,
   createPipelineRuntime,
   pipelineEnabled,
-  processingWorkflowManifest,
   type PipelineRuntime,
 } from "@corekg/pipeline";
 import {
@@ -226,13 +224,11 @@ function memoryAgentDirectory(): AgentDirectory {
 }
 
 const pipelineCatalog = createPluginCatalog([
-  processingWorkflowManifest,
   parserRouterManifest,
   ...parserPluginManifests,
-  ...mediaTransformManifests,
   passageIndexManifest,
-  ...chunkerStrategyManifests,
   passagePublishManifest,
+  excelPublishManifest,
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,

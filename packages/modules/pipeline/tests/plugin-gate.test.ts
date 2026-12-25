@@ -14,7 +14,7 @@ import {
 import { ProfileService } from "../src/application/profile-service.js";
 import { PipelineOrchestrator } from "../src/application/orchestrator.js";
 import { registerPipelineDispatcher } from "../src/application/dispatcher.js";
-import { processingWorkflowManifest } from "../src/plugins/processing-workflow-plugin.js";
+import * as pipeline from "../src/index.js";
 import type {
   DocumentVersionPort,
   PipelineRepository,
@@ -41,7 +41,6 @@ const disabledGate = (keys: string[]): NamespacePluginGate => ({
 
 function catalog(): PluginCatalog {
   return createPluginCatalog([
-    processingWorkflowManifest,
     {
       key: "parser-router",
       version: "1.0.0",
@@ -96,11 +95,8 @@ function capture(error: unknown): AppError {
 }
 
 describe("processing.workflow plugin gate", () => {
-  it("registers the capability manifest with a strict config schema", () => {
-    const c = createPluginCatalog([processingWorkflowManifest]);
-    expect(c.get("processing.workflow@1.0.0")?.defaultEnabled).toBe(true);
-    expect(processingWorkflowManifest.configSchema.safeParse({}).success).toBe(true);
-    expect(processingWorkflowManifest.configSchema.safeParse({ extra: 1 }).success).toBe(false);
+  it("no longer exports the retired processing.workflow manifest", () => {
+    expect("processingWorkflowManifest" in pipeline).toBe(false);
   });
 
   it("profile create rejects a disabled stage plugin with 409", async () => {

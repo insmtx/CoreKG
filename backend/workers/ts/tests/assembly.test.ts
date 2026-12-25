@@ -8,21 +8,19 @@ const pluginKeys = (components: ReturnType<typeof createWorkerComponents>): stri
   components.plugins.list().map((manifest) => `${manifest.key}@${manifest.version}`).sort();
 
 describe("worker pipeline assembly", () => {
-  it("registers the three built-in plugins", () => {
+  it("registers the four built-in plugins", () => {
     const components = createWorkerComponents(fakeDb, { PIPELINE_ENABLED: "true" });
     expect(pluginKeys(components)).toEqual([
+      "excel.publish@1.0.0",
       "parser-router@1.0.0",
       "passage.index@1.0.0",
       "passage.publish@1.0.0",
     ]);
     expect(components.catalog.list().map((manifest) => manifest.key).sort()).toEqual([
-      "chunker.heading-v1",
-      "chunker.v1",
-      "chunker.v2",
-      "chunker.window-v1",
       "document.excel",
       "document.qa",
       "document.tags",
+      "excel.publish",
       "parser-router",
       "parser.audio",
       "parser.doc",
@@ -38,7 +36,6 @@ describe("worker pipeline assembly", () => {
       "parser.xls",
       "passage.index",
       "passage.publish",
-      "processing.workflow",
       "retrieval.lexicon",
       "retriever.es",
       "semantic.graph",
@@ -52,8 +49,6 @@ describe("worker pipeline assembly", () => {
       "source.manual",
       "source.slack",
       "source.web",
-      "transform.asr",
-      "transform.multimodal",
     ]);
     expect(components.handlers["document.index"]).toBeTypeOf("function");
     expect(components.handlers["document.parse_excel"]).toBeTypeOf("function");

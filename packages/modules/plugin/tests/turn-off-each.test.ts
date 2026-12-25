@@ -13,14 +13,9 @@ import {
 } from "@corekg/framework";
 // Aggregated from each module's public entry; this union is exactly what the
 // backends build (corekg pipelineCatalog + workers + insgraph catalogs).
+import { parserPluginManifests, parserRouterManifest } from "@corekg/processing";
 import {
-  mediaTransformManifests,
-  parserPluginManifests,
-  parserRouterManifest,
-} from "@corekg/processing";
-import { processingWorkflowManifest } from "@corekg/pipeline";
-import {
-  chunkerStrategyManifests,
+  excelPublishManifest,
   passageIndexManifest,
   passagePublishManifest,
 } from "@corekg/passage";
@@ -42,13 +37,11 @@ const repoRoot = join(import.meta.dirname, "../../../..");
 const pid = (): string => randomBytes(6).toString("hex");
 
 const builtInManifests: PluginManifest[] = [
-  processingWorkflowManifest,
   parserRouterManifest,
   ...parserPluginManifests,
-  ...mediaTransformManifests,
   passageIndexManifest,
-  ...chunkerStrategyManifests,
   passagePublishManifest,
+  excelPublishManifest,
   ...sourceManifests,
   ...documentManifests,
   retrievalLexiconManifest,
@@ -59,7 +52,6 @@ const builtInManifests: PluginManifest[] = [
 
 // Locks the plugin inventory: adding a manifest without extending this matrix fails here.
 const expectedKeys = [
-  "processing.workflow",
   "parser-router",
   "parser.mineru",
   "parser.plaintext",
@@ -73,14 +65,9 @@ const expectedKeys = [
   "parser.doc",
   "parser.ppt",
   "parser.xls",
-  "transform.multimodal",
-  "transform.asr",
   "passage.index",
-  "chunker.v1",
-  "chunker.v2",
-  "chunker.heading-v1",
-  "chunker.window-v1",
   "passage.publish",
+  "excel.publish",
   "source.file",
   "source.manual",
   "source.web",

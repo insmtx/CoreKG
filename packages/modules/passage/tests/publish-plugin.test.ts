@@ -42,11 +42,11 @@ const step: StepRequest = {
 };
 
 describe("passage.publish plugin", () => {
-  it("declares a publisher manifest supporting text and excel", () => {
+  it("declares a text publisher manifest with strict config validation", () => {
     expect(passagePublishManifest.key).toBe("passage.publish");
     expect(passagePublishManifest.kinds).toEqual(["publisher"]);
     expect(passagePublishManifest.defaultEnabled).toBe(true);
-    expect(passagePublishManifest.supports).toEqual(["text", "excel"]);
+    expect(passagePublishManifest.supports).toEqual(["text"]);
     expect(passagePublishManifest.configSchema.safeParse({}).success).toBe(true);
     expect(passagePublishManifest.configSchema.safeParse({ extra: true }).success).toBe(false);
   });

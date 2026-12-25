@@ -19,9 +19,10 @@ export const passagePublishManifest: PluginManifest = {
   version: PASSAGE_PUBLISH_VERSION,
   kinds: ["publisher"],
   configSchema: z.strictObject({}),
-  inputs: [ARTIFACTS.passages],
+  inputs: [ARTIFACTS.documentVersion, ARTIFACTS.passages],
   outputs: [ARTIFACTS.publishedVersion],
-  supports: ["text", "excel"],
+  supports: ["text"],
+  stage: true,
   defaultEnabled: true,
 };
 
@@ -32,8 +33,24 @@ export interface PassagePublishHandlerDeps {
   now?: () => Date;
 }
 
+export interface PublisherHandlerMeta {
+  plugin: string;
+  pluginVersion: string;
+}
+
 export function createPassagePublishHandler(
   deps: PassagePublishHandlerDeps,
+): PluginHandler {
+  return createPublisherHandler(deps, {
+    plugin: "passage.publish",
+    pluginVersion: PASSAGE_PUBLISH_VERSION,
+  });
+}
+
+/** Shared version-publish handler; the manifest decides which plugin key it runs under. */
+export function createPublisherHandler(
+  deps: PassagePublishHandlerDeps,
+  metadata: PublisherHandlerMeta,
 ): PluginHandler {
   const now = deps.now ?? (() => new Date());
   return {
@@ -49,8 +66,8 @@ export function createPassagePublishHandler(
       try {
         await deps.service.publishVersion({ versionId, actorId: actorIdOf(step) });
         await appendEvent(deps, step, "pipeline.step.completed", now, {
-          plugin: "passage.publish",
-          plugin_version: PASSAGE_PUBLISH_VERSION,
+          plugin: metadata.plugin,
+          plugin_version: metadata.pluginVersion,
           outputs: { version_id: String(versionId) },
         });
       } catch (error) {

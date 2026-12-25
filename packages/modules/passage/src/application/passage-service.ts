@@ -72,7 +72,7 @@ export class PassageService {
     }
     await (this.deps.gate ?? allowAllPluginGate).requireEnabled(
       version.namespaceId,
-      strategy.manifest.key,
+      `chunker.${strategy.id}`,
     );
     if (
       version.parseStatus !== "parsed" ||

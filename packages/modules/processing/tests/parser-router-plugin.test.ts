@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { EventEnvelope } from "@corekg/contracts";
+import { ARTIFACTS, type EventEnvelope } from "@corekg/contracts";
 import type { Db, StepRequest } from "@corekg/framework";
+import { parserPluginManifests } from "../src/domain/parser-plugins.js";
+import * as processing from "../src/index.js";
 import { ParseService } from "../src/application/parse-service.js";
 import type {
   ExcelImportPort,
@@ -63,10 +65,13 @@ const stepOf = (config: unknown): StepRequest => ({
 });
 
 describe("parser-router plugin", () => {
-  it("declares a validating manifest", () => {
+  it("declares a stage parser manifest with typed artifact contracts", () => {
     expect(parserRouterManifest.key).toBe("parser-router");
     expect(parserRouterManifest.kinds).toEqual(["parser"]);
     expect(parserRouterManifest.defaultEnabled).toBe(true);
+    expect(parserRouterManifest.stage).toBe(true);
+    expect(parserRouterManifest.inputs).toEqual([ARTIFACTS.documentVersion]);
+    expect(parserRouterManifest.outputs).toEqual([ARTIFACTS.ir]);
     expect(parserRouterManifest.supports).toEqual(["text", "excel"]);
     expect(parserRouterManifest.configSchema.safeParse({ chain: [] }).success).toBe(false);
     expect(
@@ -77,6 +82,18 @@ describe("parser-router plugin", () => {
       expect(parserRouterManifest.configSchema.safeParse({ chain: [name] }).success).toBe(true);
     }
     expect(parserRouterManifest.configSchema.safeParse({ chain: ["bogus"] }).success).toBe(false);
+  });
+
+  it("keeps parser.* routing manifests out of the stage catalog", () => {
+    expect(parserPluginManifests.length).toBeGreaterThan(0);
+    for (const manifest of parserPluginManifests) {
+      expect(manifest.stage).not.toBe(true);
+      expect(manifest.inputs).toEqual([ARTIFACTS.documentVersion]);
+      expect(manifest.outputs).toEqual([ARTIFACTS.ir]);
+    }
+    expect("mediaTransformManifests" in processing).toBe(false);
+    expect("multimodalTransformManifest" in processing).toBe(false);
+    expect("asrTransformManifest" in processing).toBe(false);
   });
 
   it("submits csv through the excel route with pipeline metadata", async () => {

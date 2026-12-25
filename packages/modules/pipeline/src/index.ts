@@ -43,4 +43,3 @@ export type {
 } from "./interfaces/profile.routes.js";
 export { createPipelineModule, pipelineEnabled } from "./module.js";
 export type { PipelineModuleDeps } from "./module.js";
-export { processingWorkflowManifest } from "./plugins/processing-workflow-plugin.js";
