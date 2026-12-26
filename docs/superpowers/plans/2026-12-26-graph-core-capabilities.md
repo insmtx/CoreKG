@@ -52,7 +52,7 @@
 
 **Files:**
 - Create: `packages/modules/permission/src/application/authorized-graph-read.ts`
-- Modify: `packages/modules/permission/src/index.ts`, `packages/modules/semantic/src/application/graph-query-ports.ts`, `packages/modules/semantic/src/module.ts`, `packages/contracts/src/events/registry.ts`（如需）
+- Modify: `packages/modules/permission/src/index.ts`（semantic 查询面接入与契约由 P0.2 完成）
 - Test: `packages/modules/permission/tests/authorized-graph-read.test.ts`
 
 **Interfaces:**
