@@ -2,25 +2,33 @@ import { sql } from "kysely";
 import { expect, it } from "vitest";
 import type { Db } from "@corekg/framework";
 import { EntityService } from "../../src/application/entity-service.js";
+import { OntologyResolver } from "../../src/application/ontology-resolver.js";
 import { OntologyService } from "../../src/application/ontology-service.js";
 import { ResolutionService } from "../../src/application/resolution-service.js";
 import { createId } from "@corekg/framework";
 import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
+import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
+import { PostgresOntologyResolutionStore } from "../../src/infrastructure/postgres-ontology-resolver.js";
 import {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,
 } from "../../src/infrastructure/postgres-resolution.repository.js";
-import { createNamespace, type NamespaceFixture } from "../support/fixtures.js";
+import { createBoundGraph, type NamespaceFixture } from "../support/fixtures.js";
 import { dbAuthority } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
 
 function setup(db: Db) {
-  const ontology = new OntologyService(new PostgresOntologyRepository(db));
+  const ontology = new OntologyService(
+    new PostgresOntologyRepository(db),
+    new OntologyResolver(new PostgresOntologyResolutionStore(db)),
+    new PostgresGraphRepository(db),
+  );
   const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
   const resolutions = new ResolutionService(
     new PostgresResolutionRepository(db),
     new PostgresResolutionTransactions(db),
+    ontology,
   );
   return { entities, resolutions };
 }
@@ -53,10 +61,10 @@ describeDb("resolution", () => {
 
   it("generates one candidate per pair and deduplicates regeneration", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { entities, resolutions } = setup(db);
-    const keep = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice duplicate", createdBy: f.userId });
+    const keep = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice duplicate", properties: { name: "Alice duplicate" }, createdBy: f.userId });
     await sql`
       update entities
       set merged_into = ${keep.id}, status = 'merged', normalized_name = 'alice'
@@ -72,10 +80,10 @@ describeDb("resolution", () => {
 
   it("merges into the older entity and keeps the old id resolvable", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { entities, resolutions } = setup(db);
-    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", properties: { name: "Alicia" }, createdBy: f.userId });
     const candidateId = await candidate(db, f, first.id, second.id);
 
     await resolutions.merge({
@@ -95,10 +103,10 @@ describeDb("resolution", () => {
 
   it("rolls back the entity update when the merge audit cannot be written", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { entities, resolutions } = setup(db);
-    const canonical = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const merged = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
+    const canonical = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const merged = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", properties: { name: "Alicia" }, createdBy: f.userId });
     const candidateId = await candidate(db, f, canonical.id, merged.id);
     await sql`
       insert into entity_merges (
@@ -121,10 +129,10 @@ describeDb("resolution", () => {
 
   it("rejects a merge that would create a cycle", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { entities, resolutions } = setup(db);
-    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", properties: { name: "Alicia" }, createdBy: f.userId });
     await sql`update entities set merged_into = ${second.id}, status = 'merged' where id = ${first.id}`.execute(db);
     await sql`update entities set merged_into = ${first.id}, status = 'merged' where id = ${second.id}`.execute(db);
     const candidateId = await candidate(db, f, first.id, second.id);
@@ -141,10 +149,10 @@ describeDb("resolution", () => {
 
   it("keeps a rejected candidate out of the queue", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { entities, resolutions } = setup(db);
-    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", properties: { name: "Alicia" }, createdBy: f.userId });
     const candidateId = await candidate(db, f, first.id, second.id);
 
     await resolutions.reject({
@@ -167,10 +175,10 @@ describeDb("resolution", () => {
 
   it("splits by restoring a merged entity and creating a new one", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { entities, resolutions } = setup(db);
-    const source = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice Smith", createdBy: f.userId });
+    const source = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice Smith", properties: { name: "Alice Smith" }, createdBy: f.userId });
     await sql`update entities set merged_into = ${source.id}, status = 'merged' where id = ${absorbed.id}`.execute(db);
 
     await resolutions.split({

@@ -2,6 +2,7 @@ import multipart from "@fastify/multipart";
 import {
   allowAllPluginGate,
   IMPORT_MAX_FILE_BYTES,
+  PostgresOutboxWriter,
   withTransaction,
   type Db,
   type ModuleDefinition,
@@ -9,6 +10,7 @@ import {
 } from "@corekg/framework";
 import type { GraphReadContextAuthority } from "@corekg/permission";
 import { EntityService } from "./application/entity-service.js";
+import { EovBindingService } from "./application/eov-binding-service.js";
 import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
 import { GraphImportService } from "./application/graph-import-service.js";
@@ -25,6 +27,7 @@ import {
 import { ResolutionService } from "./application/resolution-service.js";
 import { RelationService } from "./application/relation-service.js";
 import { PostgresEntityRepository } from "./infrastructure/postgres-entity.repository.js";
+import { PostgresEovBindingRepository } from "./infrastructure/postgres-eov-binding.repository.js";
 import { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
 import { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 import { PostgresGraphRepository } from "./infrastructure/postgres-graph.repository.js";
@@ -41,6 +44,7 @@ import { registerEventRoutes } from "./interfaces/event.routes.js";
 import { registerFactRoutes } from "./interfaces/fact.routes.js";
 import { registerGraphRoutes } from "./interfaces/graph.routes.js";
 import { registerGraphQueryRoutes } from "./interfaces/graph-query.routes.js";
+import { registerOntologyBindingRoutes } from "./interfaces/ontology-binding.routes.js";
 import { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 import { registerRelationRoutes } from "./interfaces/relation.routes.js";
 import { registerResolutionRoutes } from "./interfaces/resolution.routes.js";
@@ -86,7 +90,12 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
             ? deps.gate(db)
             : deps.gate;
       const ontologyResolver = new OntologyResolver(new PostgresOntologyResolutionStore(db));
-      const ontology = new OntologyService(new PostgresOntologyRepository(db), ontologyResolver);
+      const graphRepository = new PostgresGraphRepository(db);
+      const ontology = new OntologyService(
+        new PostgresOntologyRepository(db),
+        ontologyResolver,
+        graphRepository,
+      );
       const entityRepository = new PostgresEntityRepository(db);
       const authority = deps.graphReadAuthority(db);
       const entities = new EntityService(entityRepository, ontology, authority);
@@ -110,7 +119,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         namespaceDirectory,
         gate,
       };
-      const graphRepository = new PostgresGraphRepository(db);
+      const outbox = new PostgresOutboxWriter();
       const graphTransactions: GraphTransactions = {
         run: (fn) =>
           withTransaction(db, (trx) =>
@@ -119,12 +128,14 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
               ontologies: new PostgresOntologyRepository(trx),
               entities: new PostgresEntityRepository(trx),
               relations: new PostgresRelationRepository(trx),
+              binding: new PostgresEovBindingRepository(trx, outbox),
             }),
           ),
       };
 
+      const graphService = new GraphService(graphRepository, graphTransactions);
       registerGraphRoutes(app, {
-        graphs: new GraphService(graphRepository, graphTransactions),
+        graphs: graphService,
         ontology: new GraphOntologyService(graphTransactions),
         entities,
         relations: relationDeps.relations,
@@ -135,8 +146,15 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         readableNamespaces: deps.readableNamespaces(db),
         gate,
       });
+      registerOntologyBindingRoutes(app, {
+        binding: new EovBindingService(graphTransactions),
+        graphs: graphService,
+        authenticator,
+        authorizer,
+        gate,
+      });
       registerGraphQueryRoutes(app, {
-        graphs: new GraphService(graphRepository, graphTransactions),
+        graphs: graphService,
         query: new GraphQueryService(graphRepository, new PostgresGraphQueryRepository(db), authority),
         authenticator,
         authority,
@@ -166,6 +184,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         resolutions: new ResolutionService(
           new PostgresResolutionRepository(db),
           new PostgresResolutionTransactions(db),
+          ontology,
         ),
         authenticator,
         authorizer,

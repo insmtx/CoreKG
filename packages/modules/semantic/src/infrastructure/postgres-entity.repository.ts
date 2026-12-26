@@ -11,6 +11,7 @@ interface EntityRow {
   org_id: string;
   namespace_id: string;
   class_id: string;
+  class_key: string;
   class_name: string;
   canonical_name: string;
   normalized_name: string;
@@ -25,7 +26,7 @@ interface EntityRow {
 
 const SELECT = sql`
   e.id, e.public_id, e.org_id, e.namespace_id as namespace_id,
-  e.class_id, c.name as class_name,
+  e.class_id, coalesce(e.class_key, lower(c.name)) as class_key, c.name as class_name,
   e.canonical_name, e.normalized_name, e.properties, e.visibility, e.merged_into,
   m.public_id as merged_into_public_id, e.version, e.status, e.confidence
 `;
@@ -43,6 +44,7 @@ function toEntity(row: EntityRow): Entity {
     orgId: Number(row.org_id),
     namespaceId: Number(row.namespace_id),
     classId: Number(row.class_id),
+    classKey: row.class_key,
     className: row.class_name,
     canonicalName: row.canonical_name,
     normalizedName: row.normalized_name,
@@ -105,11 +107,13 @@ export class PostgresEntityRepository implements EntityRepository {
     const result = await sql<EntityRow>`
       with inserted as (
         insert into entities (
-          public_id, org_id, namespace_id, class_id, canonical_name, normalized_name,
+          public_id, org_id, namespace_id, class_id, class_key, effective_ontology_version_id,
+          canonical_name, normalized_name,
           properties, visibility, confidence, created_by, status
         )
         values (
           ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.classId},
+          ${input.classKey}, ${input.effectiveOntologyVersionId},
           ${input.canonicalName}, ${input.normalizedName}, ${input.properties},
           ${input.visibility}, ${input.confidence}, ${input.createdBy}, ${input.status}
         )
@@ -138,6 +142,9 @@ export class PostgresEntityRepository implements EntityRepository {
 
   async update(input: {
     id: Id;
+    classId: Id;
+    classKey: string;
+    effectiveOntologyVersionId: Id;
     canonicalName: string;
     normalizedName: string;
     properties: Record<string, unknown>;
@@ -145,13 +152,16 @@ export class PostgresEntityRepository implements EntityRepository {
     const result = await sql<EntityRow>`
       with updated as (
         update entities
-        set canonical_name = ${input.canonicalName},
+        set class_id = ${input.classId},
+            class_key = ${input.classKey},
+            effective_ontology_version_id = ${input.effectiveOntologyVersionId},
+            canonical_name = ${input.canonicalName},
             normalized_name = ${input.normalizedName},
             properties = ${input.properties},
             version = version + 1,
             updated_at = now()
         where id = ${input.id}
-        returning id, public_id, org_id, namespace_id, class_id, canonical_name,
+        returning id, public_id, org_id, namespace_id, class_id, class_key, canonical_name,
                   normalized_name, properties, visibility, merged_into, version, status, confidence
       )
       select ${SELECT}

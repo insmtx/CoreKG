@@ -268,6 +268,26 @@ export type {
   GraphQueryResponse,
   GraphRelationDto,
 } from "./api/graph.js";
+export {
+  ontologyBindingChangeKindSchema,
+  ontologyBindingChangeResponseSchema,
+  ontologyUpgradeAcceptSchema,
+  ontologyUpgradeAffectedSchema,
+  ontologyUpgradeBlockerSchema,
+  ontologyUpgradeMemberSchema,
+  ontologyUpgradePreviewResponseSchema,
+  ontologyUpgradeRollbackSchema,
+} from "./api/ontology-binding.js";
+export type {
+  OntologyBindingChangeKindDto,
+  OntologyBindingChangeResponse,
+  OntologyUpgradeAcceptRequest,
+  OntologyUpgradeAffected,
+  OntologyUpgradeBlocker,
+  OntologyUpgradeMember,
+  OntologyUpgradePreviewResponse,
+  OntologyUpgradeRollbackRequest,
+} from "./api/ontology-binding.js";
 export { excelAskSchema } from "./api/excel.js";
 export type {
   ExcelAskRequest,

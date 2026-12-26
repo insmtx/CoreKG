@@ -37,6 +37,7 @@ interface EntityRow {
   org_id: string;
   namespace_id: string;
   class_id: string;
+  class_key: string;
   class_name: string;
   canonical_name: string;
   normalized_name: string;
@@ -80,7 +81,7 @@ interface EvidenceRow {
 
 const ENTITY_SELECT = sql`
   e.id, e.public_id, e.org_id, e.namespace_id as namespace_id,
-  e.class_id, c.name as class_name,
+  e.class_id, coalesce(e.class_key, lower(c.name)) as class_key, c.name as class_name,
   e.canonical_name, e.normalized_name, e.properties, e.visibility, e.merged_into,
   m.public_id as merged_into_public_id, e.version, e.status, e.confidence
 `;
@@ -114,6 +115,7 @@ function toEntity(row: EntityRow): Entity {
     orgId: Number(row.org_id),
     namespaceId: Number(row.namespace_id),
     classId: Number(row.class_id),
+    classKey: row.class_key,
     className: row.class_name,
     canonicalName: row.canonical_name,
     normalizedName: row.normalized_name,

@@ -75,6 +75,19 @@ export { parseGraphExtraction } from "./domain/graph-import.js";
 export type { GraphImportResolved } from "./domain/graph-import.js";
 export { GraphOntologyService } from "./application/graph-ontology-service.js";
 export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
+export { EovBindingService } from "./application/eov-binding-service.js";
+export type {
+  BindingChangeResult,
+  BindingGraphContext,
+  EffectiveOntologyBindingPort,
+  EovBindingRepository,
+  EovCandidate,
+  StoredEov,
+  UpgradeAffected,
+  UpgradeBlocker,
+  UpgradeCandidateMember,
+  UpgradeImpact,
+} from "./application/graph-binding-ports.js";
 export { GraphQueryService } from "./application/graph-query-service.js";
 export { GraphChatReader } from "./application/graph-chat-reader.js";
 export type {
@@ -119,6 +132,7 @@ export type {
   ResolutionTransactions,
 } from "./application/resolution-ports.js";
 export type {
+  ClassRef,
   EntityRepository,
   EventRepository,
   FactRepository,
@@ -133,11 +147,13 @@ export type {
   ReadAcl,
   ReadScope,
   RelationRepository,
+  RelationTypeRef,
   ValidationError,
   ValidationResult,
 } from "./application/ports.js";
 
 export { PostgresEntityRepository } from "./infrastructure/postgres-entity.repository.js";
+export { PostgresEovBindingRepository } from "./infrastructure/postgres-eov-binding.repository.js";
 export { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
 export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";

@@ -11,6 +11,8 @@ export interface Entity {
   orgId: Id;
   namespaceId: Id;
   classId: Id;
+  /** Logical class key stamped from the bound EOV; null only on legacy rows. */
+  classKey: string | null;
   /** Denormalized for API responses; empty when the row was just inserted. */
   className: string;
   canonicalName: string;

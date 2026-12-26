@@ -17,7 +17,8 @@ import type { OntologyLayer, OntologyPropertyType } from "./ontology.js";
 /** Provenance of one resolved item: the layer/family/version that supplied it. */
 export interface OntologyItemSource {
   layer: OntologyLayer;
-  familyId: Id;
+  /** Null for the graph-local layer, which has no family of its own. */
+  familyId: Id | null;
   ontologyVersionId: Id;
   version: number;
 }
@@ -56,7 +57,8 @@ export interface ResolvedRelation {
 /** One locked member version referenced by an EOV (archived members included). */
 export interface ResolvedOntologyMember {
   ontologyVersionId: Id;
-  familyId: Id;
+  /** Null only for the graph-local layer before the EOV writer strips it. */
+  familyId: Id | null;
   layer: OntologyLayer;
   version: number;
 }

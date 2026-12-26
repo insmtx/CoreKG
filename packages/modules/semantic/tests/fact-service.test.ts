@@ -12,6 +12,7 @@ const subject: Entity = {
   orgId: 1,
   namespaceId: 2,
   classId: 10,
+  classKey: "person",
   className: "Person",
   canonicalName: "Alice",
   normalizedName: normalizeEntityName("Alice"),

@@ -37,7 +37,10 @@ const denied: Authorizer = {
 };
 
 const ontology: OntologyPort = {
-  resolveClass: async (_orgId, name) => (name === "Person" ? 10 : undefined),
+  resolveClass: async (_ns, ref) =>
+    ref.name === "Person" || ref.classId === 10
+      ? { classId: 10, classKey: "person", eovId: 100 }
+      : undefined,
   resolveRelationType: async () => undefined,
   validateEntity: async () => ({ ok: true, errors: [] }),
   validateRelation: async () => ({ ok: true, errors: [] }),
@@ -68,6 +71,7 @@ function entityRepository(): EntityRepository {
         orgId: input.orgId,
         namespaceId: input.namespaceId,
         classId: input.classId,
+        classKey: input.classKey,
         className: "Person",
         canonicalName: input.canonicalName,
         normalizedName: input.normalizedName,

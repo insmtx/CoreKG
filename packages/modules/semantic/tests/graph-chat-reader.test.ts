@@ -33,6 +33,7 @@ const node: Entity = {
   orgId: 1,
   namespaceId: 2,
   classId: 3,
+  classKey: "policy",
   className: "Policy",
   canonicalName: "退货政策",
   normalizedName: "退货政策",

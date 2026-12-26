@@ -69,12 +69,14 @@ export class PostgresRelationRepository implements RelationRepository {
       const result = await sql<RelationRow>`
         with inserted as (
           insert into relations (
-            public_id, org_id, namespace_id, subject_id, relation_type_id, object_id,
+            public_id, org_id, namespace_id, subject_id, relation_type_id, relation_key,
+            effective_ontology_version_id, object_id,
             properties, valid_from, valid_to, visibility, confidence, created_by, status
           )
           values (
             ${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.subjectId},
-            ${input.relationTypeId}, ${input.objectId}, ${input.properties},
+            ${input.relationTypeId}, ${input.relationKey}, ${input.effectiveOntologyVersionId},
+            ${input.objectId}, ${input.properties},
             ${input.validFrom}, ${input.validTo}, ${input.visibility},
             ${input.confidence}, ${input.createdBy}, ${input.status}
           )
@@ -122,6 +124,8 @@ export class PostgresRelationRepository implements RelationRepository {
   async update(input: {
     id: Id;
     relationTypeId: Id;
+    relationKey: string;
+    effectiveOntologyVersionId: Id;
     properties: Record<string, unknown>;
     validFrom: Date;
     validTo: Date | null;
@@ -130,6 +134,8 @@ export class PostgresRelationRepository implements RelationRepository {
       with updated as (
         update relations
         set relation_type_id = ${input.relationTypeId},
+            relation_key = ${input.relationKey},
+            effective_ontology_version_id = ${input.effectiveOntologyVersionId},
             properties = ${input.properties},
             valid_from = ${input.validFrom},
             valid_to = ${input.validTo},

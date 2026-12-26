@@ -1,126 +1,162 @@
 import { describe, expect, it } from "vitest";
 import { OntologyService } from "../src/application/ontology-service.js";
-import type {
-  OntologyClassRecord,
-  OntologyPropertyRecord,
-  OntologyRelationRecord,
-  OntologyRepository,
-} from "../src/application/ports.js";
+import { OntologyResolver } from "../src/application/ontology-resolver.js";
+import type { OntologyRepository } from "../src/application/ports.js";
+import type { GraphRepository } from "../src/application/graph-ports.js";
+import type { OntologyResolutionStore } from "../src/application/ontology-resolver.js";
+import { mergeOntologyLayers } from "../src/domain/ontology-resolution.js";
 
-const CLASSES: OntologyClassRecord[] = [
-  { id: 1, ontologyId: 10, parentId: null, name: "Person", layer: "platform", version: 1 },
-  { id: 2, ontologyId: 10, parentId: 1, name: "Employee", layer: "platform", version: 1 },
-  { id: 3, ontologyId: 10, parentId: null, name: "Organization", layer: "platform", version: 1 },
-  { id: 4, ontologyId: 10, parentId: null, name: "Product", layer: "platform", version: 1 },
-];
+const NAMESPACE = 2;
+const GRAPH = 5;
+const PLATFORM_VERSION = 10;
+const LOCAL_VERSION = 11;
+const EOV = 100;
 
-const PROPERTIES: OntologyPropertyRecord[] = [
-  { classId: 1, name: "name", type: "string", required: true },
-  { classId: 1, name: "age", type: "number", required: false },
-  { classId: 3, name: "name", type: "string", required: true },
-];
+const platformSource = { layer: "platform" as const, familyId: 1, ontologyVersionId: PLATFORM_VERSION, version: 1 };
+const localSource = { layer: "customer" as const, familyId: null, ontologyVersionId: LOCAL_VERSION, version: 1 };
 
-const RELATIONS: OntologyRelationRecord[] = [
+/** Platform person + local tightening (adds optional title); one relation type. */
+const view = mergeOntologyLayers([
   {
-    id: 7,
-    ontologyId: 10,
-    name: "EMPLOYED_BY",
-    subjectClassId: 1,
-    objectClassId: 3,
-    layer: "platform",
-    version: 1,
+    source: platformSource,
+    classes: [
+      {
+        key: "person",
+        name: "Person",
+        description: "",
+        properties: [
+          { key: "name", name: "name", type: "string", required: true, enumValues: null, isIdentifier: false },
+          { key: "age", name: "age", type: "number", required: false, enumValues: null, isIdentifier: false },
+        ],
+      },
+      { key: "organization", name: "Organization", description: "", properties: [] },
+    ],
+    relations: [
+      {
+        key: "employed_by",
+        name: "EMPLOYED_BY",
+        subjectClassKey: "person",
+        objectClassKey: "organization",
+        matchWeight: 1,
+        excludesMatching: false,
+      },
+    ],
   },
-];
+  {
+    source: localSource,
+    classes: [
+      {
+        key: "person",
+        name: "Person",
+        description: "",
+        properties: [
+          { key: "title", name: "title", type: "string", required: false, enumValues: null, isIdentifier: false },
+        ],
+      },
+    ],
+    relations: [],
+  },
+]);
 
-function repo(): OntologyRepository {
-  const ancestryOf = (id: number): number[] => {
-    const chain: number[] = [];
-    let current = CLASSES.find((c) => c.id === id);
-    while (current !== undefined) {
-      chain.push(current.id);
-      current = current.parentId === null ? undefined : CLASSES.find((c) => c.id === current?.parentId);
+const repo = {
+  async classKeyById(classId: number) {
+    return classId === 1 ? "person" : classId === 3 ? "organization" : undefined;
+  },
+  async relationKeyById(relationId: number) {
+    return relationId === 7 ? "employed_by" : undefined;
+  },
+  async classIdByKey(ontologyVersionId: number, classKey: string) {
+    // The leaf layer that re-declares person supplies its row id.
+    if (classKey === "person") {
+      return ontologyVersionId === LOCAL_VERSION ? 4 : ontologyVersionId === PLATFORM_VERSION ? 1 : undefined;
     }
-    return chain;
-  };
-  return {
-    async findClass(_orgId, name) {
-      return CLASSES.find((c) => c.name === name);
-    },
-    async findClassById(_orgId, id) {
-      return CLASSES.find((c) => c.id === id);
-    },
-    async findRelationType(_orgId, name) {
-      return RELATIONS.find((r) => r.name === name);
-    },
-    async findRelationTypeById(_orgId, id) {
-      return RELATIONS.find((r) => r.id === id);
-    },
-    async classAncestry(classId) {
-      return ancestryOf(classId);
-    },
-    async propertiesForClasses(classIds) {
-      return PROPERTIES.filter((p) => classIds.includes(p.classId));
-    },
-    async list() {
-      return [];
-    },
-    async insertCustomerOntology() {
-      throw new Error("not used");
-    },
-    async findOntologyById() {
-      return undefined;
-    },
-    async bumpVersion() {
-      return 1;
-    },
-    async listClasses() {
-      return [];
-    },
-    async listProperties() {
-      return [];
-    },
-    async createClass() {
-      throw new Error("not used");
-    },
-    async updateClass() {
-      return undefined;
-    },
-    async deleteClass() {
-      return false;
-    },
-    async classInUse() {
-      return false;
-    },
-    async listRelations() {
-      return [];
-    },
-    async createRelation() {
-      throw new Error("not used");
-    },
-    async updateRelation() {
-      return undefined;
-    },
-    async deleteRelation() {
-      return false;
-    },
-    async relationInUse() {
-      return false;
-    },
-  };
-}
+    return ontologyVersionId === PLATFORM_VERSION && classKey === "organization" ? 3 : undefined;
+  },
+  async relationIdByKey(ontologyVersionId: number, relationKey: string) {
+    return ontologyVersionId === PLATFORM_VERSION && relationKey === "employed_by" ? 7 : undefined;
+  },
+  async list() {
+    return [];
+  },
+} as unknown as OntologyRepository;
 
-const service = new OntologyService(repo());
+const store: OntologyResolutionStore = {
+  async bindingEovId(graphId) {
+    return graphId === GRAPH ? EOV : undefined;
+  },
+  async findEov(eovId) {
+    if (eovId !== EOV) return undefined;
+    return {
+      id: EOV,
+      publicId: "eov1",
+      orgId: 1,
+      namespaceId: NAMESPACE,
+      graphId: GRAPH,
+      contentHash: "hash",
+      resolvedView: view,
+      createdBy: 9,
+      createdAt: new Date(0),
+    };
+  },
+};
+
+const graphs = {
+  async findByNamespaceId(namespaceId: number) {
+    return namespaceId === NAMESPACE ? ({ id: GRAPH } as never) : undefined;
+  },
+} as GraphRepository;
+
+const service = new OntologyService(repo, new OntologyResolver(store), graphs);
+
+describe("OntologyService.resolveClass", () => {
+  it("resolves a display name to the bound EOV's logical key", async () => {
+    await expect(service.resolveClass(NAMESPACE, { name: "Person" })).resolves.toEqual({
+      classId: 4,
+      classKey: "person",
+      eovId: EOV,
+    });
+  });
+
+  it("re-resolves an internal row id through the same EOV", async () => {
+    await expect(service.resolveClass(NAMESPACE, { classId: 3 })).resolves.toEqual({
+      classId: 3,
+      classKey: "organization",
+      eovId: EOV,
+    });
+  });
+
+  it("returns undefined for names and ids outside the binding", async () => {
+    await expect(service.resolveClass(NAMESPACE, { name: "Ghost" })).resolves.toBeUndefined();
+    await expect(service.resolveClass(NAMESPACE, { classId: 99 })).resolves.toBeUndefined();
+  });
+});
+
+describe("OntologyService.resolveRelationType", () => {
+  it("resolves by name with endpoint keys", async () => {
+    await expect(service.resolveRelationType(NAMESPACE, { name: "EMPLOYED_BY" })).resolves.toEqual({
+      relationTypeId: 7,
+      relationKey: "employed_by",
+      eovId: EOV,
+      subjectClassKey: "person",
+      objectClassKey: "organization",
+    });
+  });
+
+  it("returns undefined for an unknown type", async () => {
+    await expect(service.resolveRelationType(NAMESPACE, { name: "ghost" })).resolves.toBeUndefined();
+  });
+});
 
 describe("OntologyService.validateEntity", () => {
   it("reports a missing required property", async () => {
-    const result = await service.validateEntity({ orgId: 1, classId: 1, properties: {} });
+    const result = await service.validateEntity({ namespaceId: NAMESPACE, classKey: "person", properties: {} });
     expect(result).toEqual({ ok: false, errors: [{ code: "missing_required", field: "name" }] });
   });
 
   it("reports a wrong property type", async () => {
     const result = await service.validateEntity({
-      orgId: 1,
-      classId: 1,
+      namespaceId: NAMESPACE,
+      classKey: "person",
       properties: { name: "Alice", age: "old" },
     });
     expect(result.errors).toContainEqual({ code: "type_mismatch", field: "age" });
@@ -128,36 +164,46 @@ describe("OntologyService.validateEntity", () => {
 
   it("reports a property the class does not declare", async () => {
     const result = await service.validateEntity({
-      orgId: 1,
-      classId: 1,
+      namespaceId: NAMESPACE,
+      classKey: "person",
       properties: { name: "Alice", shoe_size: 42 },
     });
     expect(result.errors).toContainEqual({ code: "unknown_property", field: "shoe_size" });
   });
 
-  it("inherits parent properties", async () => {
+  it("keeps inherited platform properties and accepts local additions", async () => {
     const result = await service.validateEntity({
-      orgId: 1,
-      classId: 2,
-      properties: { name: "Alice" },
+      namespaceId: NAMESPACE,
+      classKey: "person",
+      properties: { name: "Alice", title: "dev" },
     });
     expect(result.ok).toBe(true);
   });
 });
 
 describe("OntologyService.validateRelation", () => {
-  const base = { orgId: 1, relationTypeId: 7, objectClassId: 3 };
+  const base = { namespaceId: NAMESPACE, relationKey: "employed_by", objectClassKey: "organization" };
 
-  it("accepts a subclass where the parent class is declared", async () => {
-    await expect(service.validateRelation({ ...base, subjectClassId: 2 })).resolves.toEqual({
+  it("accepts matching endpoint keys", async () => {
+    await expect(service.validateRelation({ ...base, subjectClassKey: "person" })).resolves.toEqual({
       ok: true,
       errors: [],
     });
   });
 
-  it("rejects an unrelated class", async () => {
-    const result = await service.validateRelation({ ...base, subjectClassId: 4 });
+  it("rejects a mismatched subject key", async () => {
+    const result = await service.validateRelation({ ...base, subjectClassKey: "product" });
     expect(result.errors).toEqual([{ code: "class_mismatch", field: "subject" }]);
+  });
+
+  it("rejects an unknown relation key", async () => {
+    const result = await service.validateRelation({
+      namespaceId: NAMESPACE,
+      relationKey: "ghost",
+      subjectClassKey: null,
+      objectClassKey: null,
+    });
+    expect(result.errors).toEqual([{ code: "unknown_class", field: "relation_type" }]);
   });
 });
 
@@ -165,8 +211,8 @@ describe("OntologyService.validateFact", () => {
   it("accepts a declared predicate with the right type", async () => {
     await expect(
       service.validateFact({
-        orgId: 1,
-        subjectClassId: 1,
+        namespaceId: NAMESPACE,
+        subjectClassKey: "person",
         predicate: "age",
         value: { type: "number", value: 42 },
       }),
@@ -175,8 +221,8 @@ describe("OntologyService.validateFact", () => {
 
   it("rejects a predicate the class does not declare", async () => {
     const result = await service.validateFact({
-      orgId: 1,
-      subjectClassId: 1,
+      namespaceId: NAMESPACE,
+      subjectClassKey: "person",
       predicate: "shoe_size",
       value: { type: "number", value: 42 },
     });

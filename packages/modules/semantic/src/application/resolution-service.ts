@@ -1,7 +1,7 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { normalizeEntityName, type Entity } from "../domain/entity.js";
-import type { EntityRepository } from "./ports.js";
+import type { EntityRepository, OntologyPort } from "./ports.js";
 import type {
   ResolutionCandidateView,
   ResolutionRepository,
@@ -19,6 +19,7 @@ export class ResolutionService {
   constructor(
     private readonly repo: ResolutionRepository,
     private readonly transactions: ResolutionTransactions,
+    private readonly ontology: OntologyPort,
   ) {}
 
   candidates(input: { orgId: Id; namespaceId: Id; limit?: number }): Promise<ResolutionCandidateView[]> {
@@ -129,12 +130,17 @@ export class ResolutionService {
       if (source === undefined) {
         throw new AppError("not_found", 404, "entity not found");
       }
+      // Split siblings are written under the current binding, like any entity write.
+      const ref = await this.ontology.resolveClass(source.namespaceId, { classId: source.classId });
+      if (ref === undefined) {
+        throw new AppError("conflict", 409, "entity class is not in the bound ontology");
+      }
 
       const splitIds: Id[] = [];
       for (const { name, normalized } of uniqueNames(input.names)) {
         const hits = await resolutions.findByName({
           namespaceId: source.namespaceId,
-          classId: source.classId,
+          classId: ref.classId,
           normalizedName: normalized,
         });
         if (hits.some((hit) => hit.mergedInto === null)) {
@@ -160,7 +166,9 @@ export class ResolutionService {
         const created = await entities.insert({
           orgId: source.orgId,
           namespaceId: source.namespaceId,
-          classId: source.classId,
+          classId: ref.classId,
+          classKey: ref.classKey,
+          effectiveOntologyVersionId: ref.eovId,
           canonicalName: name,
           normalizedName: normalized,
           properties: {},

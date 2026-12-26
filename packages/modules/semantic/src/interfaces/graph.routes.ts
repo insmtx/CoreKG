@@ -180,6 +180,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       name: body.name,
       description: body.description ?? "",
       properties: normalizeProperties(body.properties),
+      actorId: principalOf(request).userId,
     });
     return tagResponse(created.tag, created.properties);
   });
@@ -194,6 +195,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       name: body.name,
       description: body.description,
       properties: body.properties === undefined ? undefined : normalizeProperties(body.properties),
+      actorId: principalOf(request).userId,
     });
     return tagResponse(updated.tag, updated.properties);
   });
@@ -204,6 +206,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       orgId: graph.orgId,
       graphPublicId: graph.publicId,
       tagId: pathId(request, "tagId"),
+      actorId: principalOf(request).userId,
     });
     return reply.status(204).send();
   });
@@ -225,6 +228,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       name: body.name,
       subjectTagId: body.source_tag_id ?? null,
       objectTagId: body.target_tag_id ?? null,
+      actorId: principalOf(request).userId,
     });
     return edgeResponse(created);
   });
@@ -238,6 +242,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       edgeId: pathId(request, "edgeId"),
       subjectTagId: body.source_tag_id ?? null,
       objectTagId: body.target_tag_id ?? null,
+      actorId: principalOf(request).userId,
     });
     return edgeResponse(updated);
   });
@@ -248,6 +253,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       orgId: graph.orgId,
       graphPublicId: graph.publicId,
       edgeId: pathId(request, "edgeId"),
+      actorId: principalOf(request).userId,
     });
     return reply.status(204).send();
   });
@@ -343,6 +349,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       orgId: graph.orgId,
       graphPublicId: graph.publicId,
       template: normalizeTemplate(body),
+      actorId: principalOf(request).userId,
     });
     return { version: (await deps.graphs.get(graph.orgId, graph.publicId)).ontologyVersion };
   });

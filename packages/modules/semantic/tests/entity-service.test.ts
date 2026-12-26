@@ -5,7 +5,10 @@ import { normalizeEntityName, type Entity } from "../src/domain/entity.js";
 import { fakeAuthority } from "./support/acl.js";
 
 const ontology: OntologyPort = {
-  resolveClass: async (_orgId, name) => (name === "Person" ? 10 : undefined),
+  resolveClass: async (_ns, ref) =>
+    ref.name === "Person" || ref.classId === 10
+      ? { classId: 10, classKey: "person", eovId: 100 }
+      : undefined,
   resolveRelationType: async () => undefined,
   validateEntity: async () => ({ ok: true, errors: [] }),
   validateRelation: async () => ({ ok: true, errors: [] }),
@@ -41,6 +44,7 @@ function inMemoryRepo(seed: Entity[] = []): { repo: EntityRepository; entities: 
         orgId: input.orgId,
         namespaceId: input.namespaceId,
         classId: input.classId,
+        classKey: input.classKey,
         className: "Person",
         canonicalName: input.canonicalName,
         normalizedName: input.normalizedName,
@@ -114,6 +118,7 @@ describe("EntityService.resolve", () => {
         orgId: 1,
         namespaceId: 2,
         classId: 10,
+        classKey: "person",
         className: "Person",
         canonicalName: `e${index}`,
         normalizedName: `e${index}`,
@@ -162,6 +167,7 @@ describe("EntityService.update", () => {
       orgId: 1,
       namespaceId: 2,
       classId: 10,
+      classKey: "person",
       className: "Person",
       canonicalName: "Alice",
       normalizedName: normalizeEntityName("Alice"),
@@ -179,6 +185,7 @@ describe("EntityService.update", () => {
       orgId: 1,
       namespaceId: 2,
       classId: 10,
+      classKey: "person",
       className: "Person",
       canonicalName: "Bob",
       normalizedName: normalizeEntityName("Bob"),

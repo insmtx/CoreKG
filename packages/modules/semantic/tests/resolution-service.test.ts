@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EntityRepository } from "../src/application/ports.js";
+import type { EntityRepository, OntologyPort } from "../src/application/ports.js";
 import type {
   ResolutionCandidateRecord,
   ResolutionRepository,
@@ -16,6 +16,7 @@ function entity(id: number, mergedInto: number | null): Entity {
     orgId: 1,
     namespaceId: 2,
     classId: 10,
+    classKey: "person",
     className: "Person",
     canonicalName: `e${id}`,
     normalizedName: `e${id}`,
@@ -64,7 +65,8 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
     run: <T>(fn: (scope: ResolutionScope) => Promise<T>) =>
       fn({ resolutions: repository, entities: entityRepo }),
   };
-  return { service: new ResolutionService(repository, transactions), merges };
+  // merge never resolves ontology; split (the only ontology user) is not exercised here.
+  return { service: new ResolutionService(repository, transactions, {} as OntologyPort), merges };
 }
 
 const candidate: ResolutionCandidateRecord = {

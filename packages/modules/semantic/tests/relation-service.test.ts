@@ -16,6 +16,7 @@ const subject: Entity = {
   orgId: 1,
   namespaceId: 2,
   classId: 10,
+  classKey: "person",
   className: "Person",
   canonicalName: "Alice",
   normalizedName: normalizeEntityName("Alice"),
@@ -40,8 +41,17 @@ const entities: EntityRepository = {
 
 function ontology(ok = true): OntologyPort {
   return {
-    resolveClass: async () => 10,
-    resolveRelationType: async (_orgId, name) => (name === "EMPLOYED_BY" ? 7 : undefined),
+    resolveClass: async () => ({ classId: 10, classKey: "person", eovId: 100 }),
+    resolveRelationType: async (_ns, ref) =>
+      ref.name === "EMPLOYED_BY" || ref.relationTypeId !== undefined
+        ? {
+            relationTypeId: ref.relationTypeId ?? 7,
+            relationKey: "employed_by",
+            eovId: 100,
+            subjectClassKey: null,
+            objectClassKey: null,
+          }
+        : undefined,
     validateEntity: async () => ({ ok: true, errors: [] }),
     validateRelation: async () =>
       ok ? { ok: true, errors: [] } : { ok: false, errors: [{ code: "class_mismatch", field: "object" }] },

@@ -3,19 +3,26 @@ import { expect, it } from "vitest";
 import type { Db } from "@corekg/framework";
 import { EntityService } from "../../src/application/entity-service.js";
 import { FactService } from "../../src/application/fact-service.js";
+import { OntologyResolver } from "../../src/application/ontology-resolver.js";
 import { OntologyService } from "../../src/application/ontology-service.js";
 import { RelationService } from "../../src/application/relation-service.js";
 import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
 import { PostgresFactRepository } from "../../src/infrastructure/postgres-fact.repository.js";
+import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
+import { PostgresOntologyResolutionStore } from "../../src/infrastructure/postgres-ontology-resolver.js";
 import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
-import { createNamespace } from "../support/fixtures.js";
+import { createBoundGraph } from "../support/fixtures.js";
 import { spaceReader } from "../support/acl.js";
 import type { GraphReadContextAuthority } from "@corekg/permission";
 import { describeDb, useTestDb } from "../support/db.js";
 
 function services(db: Db, authority: GraphReadContextAuthority) {
-  const ontology = new OntologyService(new PostgresOntologyRepository(db));
+  const ontology = new OntologyService(
+    new PostgresOntologyRepository(db),
+    new OntologyResolver(new PostgresOntologyResolutionStore(db)),
+    new PostgresGraphRepository(db),
+  );
   const entityRepository = new PostgresEntityRepository(db);
   return {
     ontology,
@@ -30,13 +37,13 @@ describeDb("semantic repositories", () => {
 
   it("deduplicates concurrent creates with the same normalized name", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { authority } = await spaceReader(db, f);
     const { entities } = services(db, authority);
 
     const [first, second] = await Promise.all([
-      entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId }),
-      entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "  ＡLICE ", createdBy: f.userId }),
+      entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId }),
+      entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "  ＡLICE ", properties: { name: "  ＡLICE " }, createdBy: f.userId }),
     ]);
 
     expect(second.publicId).toBe(first.publicId);
@@ -48,7 +55,7 @@ describeDb("semantic repositories", () => {
 
   it("returns only published facts and respects the as_of boundary", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { authority, ctx } = await spaceReader(db, f);
     const { entities, facts } = services(db, authority);
     const alice = await entities.create({
@@ -56,6 +63,7 @@ describeDb("semantic repositories", () => {
       namespaceId: f.namespaceId,
       class: "Person",
       name: "Alice",
+      properties: { name: "Alice" },
       createdBy: f.userId,
     });
     const options = { orgId: f.orgId, namespaceId: f.namespaceId, subjectId: alice.id, predicate: "description", createdBy: f.userId };
@@ -95,7 +103,7 @@ describeDb("semantic repositories", () => {
 
   it("detects overlapping facts with different values and ignores adjacent windows", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { authority, ctx } = await spaceReader(db, f);
     const { entities, facts } = services(db, authority);
     const alice = await entities.create({
@@ -103,6 +111,7 @@ describeDb("semantic repositories", () => {
       namespaceId: f.namespaceId,
       class: "Person",
       name: "Alice",
+      properties: { name: "Alice" },
       createdBy: f.userId,
     });
     const options = { orgId: f.orgId, namespaceId: f.namespaceId, subjectId: alice.id, predicate: "age", createdBy: f.userId };
@@ -135,11 +144,11 @@ describeDb("semantic repositories", () => {
 
   it("filters relations by as_of and never returns proposed rows", async () => {
     const db = getDb();
-    const f = await createNamespace(db);
+    const f = await createBoundGraph(db);
     const { authority, ctx } = await spaceReader(db, f);
     const { entities, relations } = services(db, authority);
-    const alice = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
-    const acme = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Organization", name: "Acme", createdBy: f.userId });
+    const alice = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const acme = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Organization", name: "Acme", properties: { name: "Acme" }, createdBy: f.userId });
 
     const relation = await relations.create({
       orgId: f.orgId,

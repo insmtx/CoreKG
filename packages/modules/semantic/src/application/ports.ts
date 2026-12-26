@@ -42,57 +42,51 @@ export interface ValidationResult {
   errors: ValidationError[];
 }
 
-/** Ontology lookups and validation, implemented by `OntologyService` in Task 7. */
+/** A class resolved through the namespace's currently bound EOV (§6.1). */
+export interface ClassRef {
+  /** Class row id inside the EOV member version that supplies the class. */
+  classId: Id;
+  classKey: string;
+  eovId: Id;
+}
+
+/** A relation type resolved through the namespace's currently bound EOV. */
+export interface RelationTypeRef {
+  relationTypeId: Id;
+  relationKey: string;
+  eovId: Id;
+  subjectClassKey: string | null;
+  objectClassKey: string | null;
+}
+
+/**
+ * Ontology lookups and validation against the graph's current EOV binding,
+ * implemented by `OntologyService`. Display names resolve to logical keys;
+ * internal row ids are accepted only to re-resolve through the same EOV.
+ */
 export interface OntologyPort {
-  resolveClass(orgId: Id, name: string): Promise<Id | undefined>;
-  resolveRelationType(orgId: Id, name: string): Promise<Id | undefined>;
+  resolveClass(namespaceId: Id, ref: { name?: string; classId?: Id }): Promise<ClassRef | undefined>;
+  resolveRelationType(
+    namespaceId: Id,
+    ref: { name?: string; relationTypeId?: Id },
+  ): Promise<RelationTypeRef | undefined>;
   validateEntity(input: {
-    orgId: Id;
-    classId: Id;
+    namespaceId: Id;
+    classKey: string;
     properties: Record<string, unknown>;
   }): Promise<ValidationResult>;
   validateRelation(input: {
-    orgId: Id;
-    relationTypeId: Id;
-    subjectClassId: Id;
-    objectClassId: Id;
+    namespaceId: Id;
+    relationKey: string;
+    subjectClassKey: string | null;
+    objectClassKey: string | null;
   }): Promise<ValidationResult>;
   validateFact(input: {
-    orgId: Id;
-    subjectClassId: Id;
+    namespaceId: Id;
+    subjectClassKey: string;
     predicate: string;
     value: FactValue;
   }): Promise<ValidationResult>;
-}
-
-export interface OntologyClassRecord {
-  id: Id;
-  ontologyId: Id;
-  parentId: Id | null;
-  name: string;
-  layer: "platform" | "industry" | "customer";
-  version: number;
-  /** Stable logical key; null/absent marks legacy rows. */
-  classKey?: string | null;
-}
-
-export interface OntologyRelationRecord {
-  id: Id;
-  ontologyId: Id;
-  name: string;
-  subjectClassId: Id | null;
-  objectClassId: Id | null;
-  layer: "platform" | "industry" | "customer";
-  version: number;
-  relationKey?: string | null;
-}
-
-export interface OntologyPropertyRecord {
-  classId: Id;
-  name: string;
-  type: OntologyPropertyType;
-  required: boolean;
-  propertyKey?: string | null;
 }
 
 export interface OntologyPropertyInput {
@@ -112,13 +106,12 @@ export interface OntologySummary {
 
 /** Reads the ontologies visible to one org. Writes stay in the curation flow. */
 export interface OntologyRepository {
-  findClass(orgId: Id, name: string): Promise<OntologyClassRecord | undefined>;
-  findClassById(orgId: Id, classId: Id): Promise<OntologyClassRecord | undefined>;
-  findRelationType(orgId: Id, name: string): Promise<OntologyRelationRecord | undefined>;
-  findRelationTypeById(orgId: Id, id: Id): Promise<OntologyRelationRecord | undefined>;
-  /** Self followed by every ancestor, nearest first. Empty when the id is invisible. */
-  classAncestry(classId: Id): Promise<Id[]>;
-  propertiesForClasses(classIds: Id[]): Promise<OntologyPropertyRecord[]>;
+  /** Logical key of one class row (legacy rows fall back to lower(name)). */
+  classKeyById(classId: Id): Promise<string | undefined>;
+  relationKeyById(relationId: Id): Promise<string | undefined>;
+  /** Row id of a logical key inside one immutable ontology version. */
+  classIdByKey(ontologyVersionId: Id, classKey: string): Promise<Id | undefined>;
+  relationIdByKey(ontologyVersionId: Id, relationKey: string): Promise<Id | undefined>;
   list(orgId: Id, layer: "platform" | "industry" | "customer" | undefined): Promise<OntologySummary[]>;
 
   /** Customer ontologies are created with their graph and never leave its org. */
@@ -163,6 +156,8 @@ export interface NewEntity {
   orgId: Id;
   namespaceId: Id;
   classId: Id;
+  classKey: string;
+  effectiveOntologyVersionId: Id;
   canonicalName: string;
   normalizedName: string;
   properties: Record<string, unknown>;
@@ -183,6 +178,9 @@ export interface EntityRepository {
   insert(input: NewEntity): Promise<Entity>;
   update(input: {
     id: Id;
+    classId: Id;
+    classKey: string;
+    effectiveOntologyVersionId: Id;
     canonicalName: string;
     normalizedName: string;
     properties: Record<string, unknown>;
@@ -201,6 +199,8 @@ export interface NewRelation {
   namespaceId: Id;
   subjectId: Id;
   relationTypeId: Id;
+  relationKey: string;
+  effectiveOntologyVersionId: Id;
   objectId: Id;
   properties: Record<string, unknown>;
   validFrom: Date;
@@ -224,6 +224,8 @@ export interface RelationRepository {
   update(input: {
     id: Id;
     relationTypeId: Id;
+    relationKey: string;
+    effectiveOntologyVersionId: Id;
     properties: Record<string, unknown>;
     validFrom: Date;
     validTo: Date | null;

@@ -12,10 +12,12 @@ import type {
   GraphScope,
   GraphTransactions,
 } from "../src/application/graph-ports.js";
+import type { EovBindingRepository } from "../src/application/graph-binding-ports.js";
 import { GraphImportService } from "../src/application/graph-import-service.js";
 import { normalizeEntityName, type Entity } from "../src/domain/entity.js";
 import type { KnowledgeGraph } from "../src/domain/graph.js";
 import type { OntologyClass, OntologyRelation } from "../src/domain/ontology.js";
+import { mergeOntologyLayers } from "../src/domain/ontology-resolution.js";
 import type { Relation } from "../src/domain/relation.js";
 import { parseGraphExtraction } from "../src/domain/graph-import.js";
 
@@ -46,10 +48,26 @@ const ontologyRelations: OntologyRelation[] = [
   { id: 21, ontologyId: 3, name: "knows", subjectClassId: null, objectClassId: null },
 ];
 
+/** The bound EOV view the import catalog is built from (local layer, version 3). */
+const boundView = mergeOntologyLayers([
+  {
+    source: { layer: "customer", familyId: null, ontologyVersionId: 3, version: 1 },
+    classes: [
+      { key: "person", name: "Person", description: "", properties: [] },
+      { key: "organization", name: "Organization", description: "", properties: [] },
+    ],
+    relations: [
+      { key: "works_at", name: "works_at", subjectClassKey: "person", objectClassKey: "organization", matchWeight: 1, excludesMatching: false },
+      { key: "knows", name: "knows", subjectClassKey: null, objectClassKey: null, matchWeight: 1, excludesMatching: false },
+    ],
+  },
+]);
+
 function makeEntity(patch: Partial<Entity> & Pick<Entity, "id" | "publicId" | "classId" | "canonicalName">): Entity {
   return {
     orgId: 1,
     namespaceId: 2,
+    classKey: null,
     className: classes.find((item) => item.id === patch.classId)?.name ?? "",
     normalizedName: normalizeEntityName(patch.canonicalName),
     properties: {},
@@ -131,6 +149,7 @@ function setup(options: {
           orgId: input.orgId,
           namespaceId: input.namespaceId,
           classId: input.classId,
+          classKey: input.classKey,
           className: classes.find((item) => item.id === input.classId)?.name ?? "",
           canonicalName: input.canonicalName,
           normalizedName: input.normalizedName,
@@ -223,9 +242,23 @@ function setup(options: {
       async listRelations(ontologyId: Id) {
         return ontologyId === graphRow.ontologyId ? ontologyRelations : [];
       },
+      async classIdByKey(ontologyVersionId: Id, classKey: string) {
+        if (ontologyVersionId !== 3) return undefined;
+        return classKey === "person" ? 10 : classKey === "organization" ? 11 : undefined;
+      },
+      async relationIdByKey(ontologyVersionId: Id, relationKey: string) {
+        if (ontologyVersionId !== 3) return undefined;
+        return relationKey === "works_at" ? 20 : relationKey === "knows" ? 21 : undefined;
+      },
     } as OntologyRepository;
 
-    return { graphs, ontologies, entities, relations } satisfies GraphScope;
+    const binding = {
+      async currentView() {
+        return { id: 50, publicId: "eov1", contentHash: "hash", resolvedView: boundView };
+      },
+    } as unknown as EovBindingRepository;
+
+    return { graphs, ontologies, entities, relations, binding } satisfies GraphScope;
   };
 
   const transactions: GraphTransactions = {

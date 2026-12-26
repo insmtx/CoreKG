@@ -15,6 +15,7 @@ import {
   type GraphImportResolved,
 } from "../domain/graph-import.js";
 import type { OntologyClass, OntologyRelation } from "../domain/ontology.js";
+import type { BindingGraphContext } from "./graph-binding-ports.js";
 import type { GraphScope, GraphTransactions } from "./graph-ports.js";
 import { requireGraph } from "./graph-service.js";
 
@@ -26,8 +27,11 @@ export interface GraphImportServiceDeps {
 
 interface GraphImportCatalog {
   namespaceId: Id;
+  eovId: Id;
   classes: OntologyClass[];
   relations: OntologyRelation[];
+  classKeyById: Map<Id, string>;
+  relationKeyById: Map<Id, string>;
 }
 
 interface EvaluatedItem {
@@ -49,13 +53,9 @@ export class GraphImportService {
     graphPublicId: string;
     text: string;
   }): Promise<GraphImportPreviewResponse> {
-    const catalog = await this.deps.transactions.run(async ({ graphs, ontologies }) => {
-      const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
-      const [classes, relations] = await Promise.all([
-        ontologies.listClasses(graph.ontologyId),
-        ontologies.listRelations(graph.ontologyId),
-      ]);
-      return { namespaceId: graph.namespaceId, classes, relations } satisfies GraphImportCatalog;
+    const catalog = await this.deps.transactions.run(async (scope) => {
+      const graph = await requireGraph(scope.graphs, input.orgId, input.graphPublicId);
+      return this.loadCatalog(scope, graph);
     });
     const result = await this.deps.gateway.chat({
       orgId: input.orgId,
@@ -90,15 +90,7 @@ export class GraphImportService {
   }): Promise<GraphImportBulkResponse> {
     return this.deps.transactions.run(async (scope) => {
       const graph = await requireGraph(scope.graphs, input.orgId, input.graphPublicId);
-      const [classes, relations] = await Promise.all([
-        scope.ontologies.listClasses(graph.ontologyId),
-        scope.ontologies.listRelations(graph.ontologyId),
-      ]);
-      const catalog: GraphImportCatalog = {
-        namespaceId: graph.namespaceId,
-        classes,
-        relations,
-      };
+      const catalog = await this.loadCatalog(scope, graph);
       const evaluated = await this.evaluate(scope, catalog, input.items);
       for (const entry of evaluated) {
         if (entry.status === "invalid") {
@@ -137,6 +129,8 @@ export class GraphImportService {
           orgId: graph.orgId,
           namespaceId: graph.namespaceId,
           classId,
+          classKey: catalog.classKeyById.get(classId) ?? "",
+          effectiveOntologyVersionId: catalog.eovId,
           canonicalName,
           normalizedName,
           properties: {},
@@ -176,6 +170,8 @@ export class GraphImportService {
           namespaceId: graph.namespaceId,
           subjectId: subject.entity.id,
           relationTypeId: resolved.relationTypeId,
+          relationKey: catalog.relationKeyById.get(resolved.relationTypeId) ?? "",
+          effectiveOntologyVersionId: catalog.eovId,
           objectId: object.entity.id,
           properties: {},
           validFrom: this.now(),
@@ -188,6 +184,71 @@ export class GraphImportService {
       }
       return { created: input.items.length, node_ids: [...nodeIds] };
     });
+  }
+
+  /**
+   * Catalog from the graph's currently bound EOV (§6.1): resolved classes and
+   * relations are mapped back to their member-version row ids so writes stamp
+   * the same logical keys + EOV as the single-object write paths.
+   */
+  private async loadCatalog(
+    scope: GraphScope,
+    graph: BindingGraphContext,
+  ): Promise<GraphImportCatalog> {
+    const stored = await scope.binding.currentView(graph);
+    if (stored === undefined) {
+      throw new AppError("not_found", 404, "graph has no ontology binding");
+    }
+    const view = stored.resolvedView;
+    const classes: OntologyClass[] = [];
+    const classIdByKey = new Map<string, Id>();
+    const classKeyById = new Map<Id, string>();
+    for (const cls of view.classes) {
+      const id = await scope.ontologies.classIdByKey(cls.source.ontologyVersionId, cls.key);
+      if (id === undefined) continue;
+      classIdByKey.set(cls.key, id);
+      classKeyById.set(id, cls.key);
+      classes.push({
+        id,
+        ontologyId: cls.source.ontologyVersionId,
+        parentId: null,
+        name: cls.name,
+        description: cls.description,
+        classKey: cls.key,
+      });
+    }
+    const relations: OntologyRelation[] = [];
+    const relationKeyById = new Map<Id, string>();
+    for (const relation of view.relations) {
+      const id = await scope.ontologies.relationIdByKey(
+        relation.source.ontologyVersionId,
+        relation.key,
+      );
+      if (id === undefined) continue;
+      relationKeyById.set(id, relation.key);
+      relations.push({
+        id,
+        ontologyId: relation.source.ontologyVersionId,
+        name: relation.name,
+        subjectClassId:
+          relation.subjectClassKey === null
+            ? null
+            : classIdByKey.get(relation.subjectClassKey) ?? null,
+        objectClassId:
+          relation.objectClassKey === null
+            ? null
+            : classIdByKey.get(relation.objectClassKey) ?? null,
+        relationKey: relation.key,
+      });
+    }
+    return {
+      namespaceId: graph.namespaceId,
+      eovId: stored.id,
+      classes,
+      relations,
+      classKeyById,
+      relationKeyById,
+    };
   }
 
   private async evaluate(

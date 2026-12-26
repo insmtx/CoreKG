@@ -2,9 +2,6 @@ import { sql } from "kysely";
 import { AppError, createId, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type {
-  OntologyClassRecord,
-  OntologyPropertyRecord,
-  OntologyRelationRecord,
   OntologyRepository,
   OntologySummary,
 } from "../application/ports.js";
@@ -17,16 +14,6 @@ import type {
 } from "../domain/ontology.js";
 
 type Layer = "platform" | "industry" | "customer";
-
-interface ClassRow {
-  id: string;
-  ontology_id: string;
-  parent_id: string | null;
-  name: string;
-  layer: Layer;
-  version: number;
-  class_key: string | null;
-}
 
 interface AdminClassRow {
   id: string;
@@ -62,30 +49,11 @@ interface AdminPropertyRow {
   id: string;
   class_id: string;
   name: string;
-  type: OntologyPropertyRecord["type"];
+  type: OntologyPropertyType;
   required: boolean;
   enum_values: unknown[] | null;
   property_key: string | null;
   is_identifier: boolean;
-}
-
-interface RelationRow {
-  id: string;
-  ontology_id: string;
-  name: string;
-  subject_class_id: string | null;
-  object_class_id: string | null;
-  layer: Layer;
-  version: number;
-  relation_key: string | null;
-}
-
-interface PropertyRow {
-  class_id: string;
-  name: string;
-  type: OntologyPropertyRecord["type"];
-  required: boolean;
-  property_key: string | null;
 }
 
 interface SummaryRow {
@@ -97,125 +65,43 @@ interface SummaryRow {
   relation_count: number;
 }
 
-function toClass(row: ClassRow): OntologyClassRecord {
-  return {
-    id: Number(row.id),
-    ontologyId: Number(row.ontology_id),
-    parentId: row.parent_id === null ? null : Number(row.parent_id),
-    name: row.name,
-    layer: row.layer,
-    version: row.version,
-    classKey: row.class_key,
-  };
-}
-
-function toRelation(row: RelationRow): OntologyRelationRecord {
-  return {
-    id: Number(row.id),
-    ontologyId: Number(row.ontology_id),
-    name: row.name,
-    subjectClassId: row.subject_class_id === null ? null : Number(row.subject_class_id),
-    objectClassId: row.object_class_id === null ? null : Number(row.object_class_id),
-    layer: row.layer,
-    version: row.version,
-    relationKey: row.relation_key,
-  };
-}
-
 export class PostgresOntologyRepository implements OntologyRepository {
   constructor(private readonly db: Db) {}
 
-  // shortcut: legacy org-scoped lookup picks one version by name across layers;
-  // replace with EOV logical-key resolution (OntologyResolverPort) once graph
-  // bindings are created in task 0.3.
-  async findClass(orgId: Id, name: string): Promise<OntologyClassRecord | undefined> {
-    const result = await sql<ClassRow>`
-      select c.id, c.ontology_id, c.parent_id, c.name, c.class_key, o.layer, o.version
-      from ontology_classes c
-      join ontologies o on o.id = c.ontology_id
-      where c.name = ${name}
-        and o.status in ('active', 'published')
-        and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
-      order by case o.layer when 'customer' then 0 when 'industry' then 1 else 2 end,
-               o.version desc
-      limit 1
+  async classKeyById(classId: Id): Promise<string | undefined> {
+    const result = await sql<{ class_key: string }>`
+      select coalesce(class_key, lower(name)) as class_key
+      from ontology_classes where id = ${classId}
     `.execute(this.db);
-    const row = result.rows[0];
-    return row === undefined ? undefined : toClass(row);
+    return result.rows[0]?.class_key;
   }
 
-  async findClassById(orgId: Id, classId: Id): Promise<OntologyClassRecord | undefined> {
-    const result = await sql<ClassRow>`
-      select c.id, c.ontology_id, c.parent_id, c.name, c.class_key, o.layer, o.version
-      from ontology_classes c
-      join ontologies o on o.id = c.ontology_id
-      where c.id = ${classId}
-        and o.status in ('active', 'published')
-        and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
+  async relationKeyById(relationId: Id): Promise<string | undefined> {
+    const result = await sql<{ relation_key: string }>`
+      select coalesce(relation_key, lower(name)) as relation_key
+      from ontology_relations where id = ${relationId}
     `.execute(this.db);
-    const row = result.rows[0];
-    return row === undefined ? undefined : toClass(row);
+    return result.rows[0]?.relation_key;
   }
 
-  async findRelationType(orgId: Id, name: string): Promise<OntologyRelationRecord | undefined> {
-    const result = await sql<RelationRow>`
-      select r.id, r.ontology_id, r.name, r.subject_class_id, r.object_class_id,
-             r.relation_key, o.layer, o.version
-      from ontology_relations r
-      join ontologies o on o.id = r.ontology_id
-      where r.name = ${name}
-        and o.status in ('active', 'published')
-        and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
-      order by case o.layer when 'customer' then 0 when 'industry' then 1 else 2 end,
-               o.version desc
-      limit 1
-    `.execute(this.db);
-    const row = result.rows[0];
-    return row === undefined ? undefined : toRelation(row);
-  }
-
-  async findRelationTypeById(orgId: Id, id: Id): Promise<OntologyRelationRecord | undefined> {
-    const result = await sql<RelationRow>`
-      select r.id, r.ontology_id, r.name, r.subject_class_id, r.object_class_id,
-             r.relation_key, o.layer, o.version
-      from ontology_relations r
-      join ontologies o on o.id = r.ontology_id
-      where r.id = ${id}
-        and o.status in ('active', 'published')
-        and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
-    `.execute(this.db);
-    const row = result.rows[0];
-    return row === undefined ? undefined : toRelation(row);
-  }
-
-  async classAncestry(classId: Id): Promise<Id[]> {
+  async classIdByKey(ontologyVersionId: Id, classKey: string): Promise<Id | undefined> {
     const result = await sql<{ id: string }>`
-      with recursive chain as (
-        select id, parent_id, 0 as depth from ontology_classes where id = ${classId}
-        union all
-        select c.id, c.parent_id, chain.depth + 1
-        from ontology_classes c
-        join chain on c.id = chain.parent_id
-      )
-      select id from chain order by depth
+      select id from ontology_classes
+      where ontology_id = ${ontologyVersionId}
+        and coalesce(class_key, lower(name)) = ${classKey}
     `.execute(this.db);
-    return result.rows.map((row) => Number(row.id));
+    const row = result.rows[0];
+    return row === undefined ? undefined : Number(row.id);
   }
 
-  async propertiesForClasses(classIds: Id[]): Promise<OntologyPropertyRecord[]> {
-    if (classIds.length === 0) return [];
-    const result = await sql<PropertyRow>`
-      select class_id, name, type, required, property_key
-      from ontology_properties
-      where class_id = any(${classIds}::bigint[])
+  async relationIdByKey(ontologyVersionId: Id, relationKey: string): Promise<Id | undefined> {
+    const result = await sql<{ id: string }>`
+      select id from ontology_relations
+      where ontology_id = ${ontologyVersionId}
+        and coalesce(relation_key, lower(name)) = ${relationKey}
     `.execute(this.db);
-    return result.rows.map((row) => ({
-      classId: Number(row.class_id),
-      name: row.name,
-      type: row.type,
-      required: row.required,
-      propertyKey: row.property_key,
-    }));
+    const row = result.rows[0];
+    return row === undefined ? undefined : Number(row.id);
   }
 
   async list(orgId: Id, layer: Layer | undefined): Promise<OntologySummary[]> {
@@ -327,10 +213,15 @@ export class PostgresOntologyRepository implements OntologyRepository {
     description: string;
     properties: Array<{ name: string; type: OntologyPropertyType; required: boolean }>;
   }): Promise<OntologyClass> {
+    // Logical keys are generated once at creation and immutable afterwards.
+    const classKey = input.name.toLowerCase();
+    if ((await this.classIdByKey(input.ontologyId, classKey)) !== undefined) {
+      throw new AppError("conflict", 409, "class key already exists");
+    }
     const result = await sql<AdminClassRow>`
-      insert into ontology_classes (ontology_id, name, description)
-      values (${input.ontologyId}, ${input.name}, ${input.description})
-      returning id, ontology_id, parent_id, name, description
+      insert into ontology_classes (ontology_id, name, description, class_key)
+      values (${input.ontologyId}, ${input.name}, ${input.description}, ${classKey})
+      returning id, ontology_id, parent_id, name, description, class_key
     `.execute(this.db);
     const row = result.rows[0];
     if (row === undefined) {
@@ -353,7 +244,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
       set name = coalesce(${input.name ?? null}, name),
           description = coalesce(${input.description ?? null}, description)
       where ontology_id = ${input.ontologyId} and id = ${input.classId}
-      returning id, ontology_id, parent_id, name, description
+      returning id, ontology_id, parent_id, name, description, class_key
     `.execute(this.db);
     const row = result.rows[0];
     if (row === undefined) return undefined;
@@ -367,11 +258,16 @@ export class PostgresOntologyRepository implements OntologyRepository {
     classId: Id,
     properties: Array<{ name: string; type: OntologyPropertyType; required: boolean }>,
   ): Promise<void> {
+    const keys = properties.map((property) => property.name.toLowerCase());
+    if (new Set(keys).size !== keys.length) {
+      throw new AppError("invalid_argument", 400, "duplicate property key");
+    }
     await sql`delete from ontology_properties where class_id = ${classId}`.execute(this.db);
     for (const property of properties) {
       await sql`
-        insert into ontology_properties (class_id, name, type, required)
-        values (${classId}, ${property.name}, ${property.type}, ${property.required})
+        insert into ontology_properties (class_id, name, type, required, property_key)
+        values (${classId}, ${property.name}, ${property.type}, ${property.required},
+                ${property.name.toLowerCase()})
       `.execute(this.db);
     }
   }
@@ -407,10 +303,15 @@ export class PostgresOntologyRepository implements OntologyRepository {
     subjectClassId: Id | null;
     objectClassId: Id | null;
   }): Promise<OntologyRelation> {
+    const relationKey = input.name.toLowerCase();
+    if ((await this.relationIdByKey(input.ontologyId, relationKey)) !== undefined) {
+      throw new AppError("conflict", 409, "relation key already exists");
+    }
     const result = await sql<AdminRelationRow>`
-      insert into ontology_relations (ontology_id, name, subject_class_id, object_class_id)
-      values (${input.ontologyId}, ${input.name}, ${input.subjectClassId}, ${input.objectClassId})
-      returning id, ontology_id, name, subject_class_id, object_class_id
+      insert into ontology_relations (ontology_id, name, subject_class_id, object_class_id, relation_key)
+      values (${input.ontologyId}, ${input.name}, ${input.subjectClassId}, ${input.objectClassId}, ${relationKey})
+      returning id, ontology_id, name, subject_class_id, object_class_id,
+                relation_key, match_weight, excludes_matching
     `.execute(this.db);
     const row = result.rows[0];
     if (row === undefined) {
@@ -429,7 +330,8 @@ export class PostgresOntologyRepository implements OntologyRepository {
       update ontology_relations
       set subject_class_id = ${input.subjectClassId}, object_class_id = ${input.objectClassId}
       where ontology_id = ${input.ontologyId} and id = ${input.relationId}
-      returning id, ontology_id, name, subject_class_id, object_class_id
+      returning id, ontology_id, name, subject_class_id, object_class_id,
+                relation_key, match_weight, excludes_matching
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toOntologyRelation(row);

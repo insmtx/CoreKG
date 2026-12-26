@@ -24,9 +24,9 @@ export class GraphService {
     private readonly transactions: GraphTransactions,
   ) {}
 
-  /** One transaction: customer ontology, template and graph row on an existing namespace. */
+  /** One transaction: customer ontology, template, graph row and initial EOV binding. */
   create(input: CreateGraphInput): Promise<KnowledgeGraph> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const mounted = await graphs.findByNamespaceId(input.namespaceId);
       if (mounted !== undefined) {
         // shortcut: an archived graph keeps its namespace occupied; revisit if re-mount must be allowed.
@@ -43,7 +43,7 @@ export class GraphService {
       if (input.template !== undefined) {
         await applyTemplate(ontologies, ontology.id, input.template);
       }
-      return graphs.insert({
+      const graph = await graphs.insert({
         orgId: input.orgId,
         namespaceId: input.namespaceId,
         ontologyId: ontology.id,
@@ -51,6 +51,8 @@ export class GraphService {
         description: input.description,
         createdBy: input.createdBy,
       });
+      await binding.rebind(graph, "initial", input.createdBy);
+      return graph;
     });
   }
 

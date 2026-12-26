@@ -3,15 +3,26 @@ import { expect, it } from "vitest";
 import type { Db } from "@corekg/framework";
 import { createPostgresReadFilter } from "@corekg/permission";
 import { EntityService } from "../../src/application/entity-service.js";
+import { OntologyResolver } from "../../src/application/ontology-resolver.js";
 import { OntologyService } from "../../src/application/ontology-service.js";
 import { RelationService } from "../../src/application/relation-service.js";
 import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
 import { PostgresGraphQueryRepository } from "../../src/infrastructure/postgres-graph-query.repository.js";
+import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
+import { PostgresOntologyResolutionStore } from "../../src/infrastructure/postgres-ontology-resolver.js";
 import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
-import { createNamespace, createNamespaceInOrg, type NamespaceFixture } from "../support/fixtures.js";
+import { createBoundGraph, createNamespace, type NamespaceFixture } from "../support/fixtures.js";
 import { dbAuthority } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
+
+function ontologyService(db: Db): OntologyService {
+  return new OntologyService(
+    new PostgresOntologyRepository(db),
+    new OntologyResolver(new PostgresOntologyResolutionStore(db)),
+    new PostgresGraphRepository(db),
+  );
+}
 
 /** Repo-level reads take the real SQL filter plus the fixture's caller. */
 const readAcl = (f: NamespaceFixture) => ({
@@ -26,8 +37,8 @@ async function publish(db: Db, table: "entities" | "relations", ids: number[]): 
 }
 
 async function seedChain(db: Db) {
-  const f = await createNamespace(db);
-  const ontology = new OntologyService(new PostgresOntologyRepository(db));
+  const f = await createBoundGraph(db);
+  const ontology = ontologyService(db);
   const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
   const relations = new RelationService(
     new PostgresRelationRepository(db),
@@ -40,6 +51,7 @@ async function seedChain(db: Db) {
     namespaceId: f.namespaceId,
     class: "Person",
     name: "Alice",
+    properties: { name: "Alice" },
     createdBy: f.userId,
   });
   const acme = await entities.create({
@@ -47,6 +59,7 @@ async function seedChain(db: Db) {
     namespaceId: f.namespaceId,
     class: "Organization",
     name: "Acme",
+    properties: { name: "Acme" },
     createdBy: f.userId,
   });
   const widget = await entities.create({
@@ -54,6 +67,7 @@ async function seedChain(db: Db) {
     namespaceId: f.namespaceId,
     class: "Product",
     name: "Widget",
+    properties: { name: "Widget" },
     createdBy: f.userId,
   });
   const worked = await relations.create({
@@ -145,7 +159,7 @@ describeDb("graph query", () => {
     const { f, alice, ontology } = await seedChain(db);
     const other = await createNamespace(db);
     const query = new PostgresGraphQueryRepository(db);
-    const personId = await ontology.resolveClass(f.orgId, "Person");
+    const personId = (await ontology.resolveClass(f.namespaceId, { name: "Person" }))!.classId;
 
     const filtered = await query.listNodes({
       ...readAcl(f),
@@ -173,8 +187,8 @@ describeDb("graph query", () => {
   it("isolates traversal and relation lists when two namespaces share an org", async () => {
     const db = getDb();
     const { f, alice, acme } = await seedChain(db);
-    const second = await createNamespaceInOrg(db, f.orgId);
-    const ontology = new OntologyService(new PostgresOntologyRepository(db));
+    const second = await createBoundGraph(db, { orgId: f.orgId });
+    const ontology = ontologyService(db);
     const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
     const relations = new RelationService(
       new PostgresRelationRepository(db),
@@ -187,6 +201,7 @@ describeDb("graph query", () => {
       namespaceId: second.namespaceId,
       class: "Person",
       name: "Alice",
+      properties: { name: "Alice" },
       createdBy: f.userId,
     });
     const otherAcme = await entities.create({
@@ -194,6 +209,7 @@ describeDb("graph query", () => {
       namespaceId: second.namespaceId,
       class: "Organization",
       name: "Acme",
+      properties: { name: "Acme" },
       createdBy: f.userId,
     });
     const otherRelation = await relations.create({

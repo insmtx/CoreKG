@@ -1,130 +1,130 @@
+import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { FactValue } from "../domain/fact.js";
-import { isEmptyValue, matchesPropertyType } from "../domain/ontology-resolution.js";
-import type { ResolvedClass } from "../domain/ontology-resolution.js";
-import type { OntologyResolverPort } from "./ontology-resolver.js";
+import type { ResolvedClass, ResolvedRelation } from "../domain/ontology-resolution.js";
+import type { GraphRepository } from "./graph-ports.js";
+import type { EffectiveOntologyView, OntologyResolverPort } from "./ontology-resolver.js";
 import type {
+  ClassRef,
   OntologyPort,
-  OntologyPropertyRecord,
   OntologyRepository,
   OntologySummary,
+  RelationTypeRef,
   ValidationError,
   ValidationResult,
 } from "./ports.js";
 
 /**
- * Validates proposed knowledge against the ontologies visible to one org.
- * Customer classes shadow industry and platform classes with the same name.
- *
- * Graph-scoped reads resolve by logical key through the EOV resolver
- * (`resolveClassByKey` / `validateClassValue`); the org-scoped name lookups
- * below are the legacy path kept for callers that predate EOV binding.
+ * Ontology lookups and validation for knowledge writes (§6.1). Everything
+ * resolves through the namespace's currently bound EOV by logical key: a
+ * display name or an internal row id is only an entry point, never the
+ * identity. Parent publishes cannot change resolution until the graph
+ * explicitly accepts an upgrade.
  */
 export class OntologyService implements OntologyPort {
   constructor(
     private readonly repo: OntologyRepository,
-    private readonly resolver?: OntologyResolverPort,
+    private readonly resolver: OntologyResolverPort,
+    private readonly graphs: GraphRepository,
   ) {}
 
-  /** Effective class by logical key from the graph's bound (or given) EOV. */
-  resolveClassByKey(graphId: Id, classKey: string, eovId?: Id): Promise<ResolvedClass | undefined> {
-    return this.requireResolver().resolveClass(
-      eovId === undefined ? { graphId, classKey } : { graphId, classKey, eovId },
-    );
-  }
-
-  /** Validate entity properties against the graph's effective class by key. */
-  validateClassValue(
-    graphId: Id,
-    classKey: string,
-    properties: Record<string, unknown>,
-  ): Promise<ValidationResult> {
-    return this.requireResolver().validateClassValue({ graphId, classKey, properties });
-  }
-
-  private requireResolver(): OntologyResolverPort {
-    if (this.resolver === undefined) {
-      throw new Error("OntologyService has no ontology resolver configured");
+  async resolveClass(
+    namespaceId: Id,
+    ref: { name?: string; classId?: Id },
+  ): Promise<ClassRef | undefined> {
+    const { view } = await this.effective(namespaceId);
+    let cls: ResolvedClass | undefined;
+    if (ref.classId !== undefined) {
+      const key = await this.repo.classKeyById(ref.classId);
+      cls = key === undefined ? undefined : view.resolvedView.classes.find((c) => c.key === key);
+    } else if (ref.name !== undefined) {
+      cls = view.resolvedView.classes.find((c) => c.name === ref.name);
     }
-    return this.resolver;
+    if (cls === undefined) return undefined;
+    const classId = await this.repo.classIdByKey(cls.source.ontologyVersionId, cls.key);
+    if (classId === undefined) return undefined;
+    return { classId, classKey: cls.key, eovId: view.eovId };
   }
 
-  async resolveClass(orgId: Id, name: string): Promise<Id | undefined> {
-    return (await this.repo.findClass(orgId, name))?.id;
-  }
-
-  async resolveRelationType(orgId: Id, name: string): Promise<Id | undefined> {
-    return (await this.repo.findRelationType(orgId, name))?.id;
+  async resolveRelationType(
+    namespaceId: Id,
+    ref: { name?: string; relationTypeId?: Id },
+  ): Promise<RelationTypeRef | undefined> {
+    const { view } = await this.effective(namespaceId);
+    let relation: ResolvedRelation | undefined;
+    if (ref.relationTypeId !== undefined) {
+      const key = await this.repo.relationKeyById(ref.relationTypeId);
+      relation =
+        key === undefined
+          ? undefined
+          : view.resolvedView.relations.find((r) => r.key === key);
+    } else if (ref.name !== undefined) {
+      relation = view.resolvedView.relations.find((r) => r.name === ref.name);
+    }
+    if (relation === undefined) return undefined;
+    const relationTypeId = await this.repo.relationIdByKey(
+      relation.source.ontologyVersionId,
+      relation.key,
+    );
+    if (relationTypeId === undefined) return undefined;
+    return {
+      relationTypeId,
+      relationKey: relation.key,
+      eovId: view.eovId,
+      subjectClassKey: relation.subjectClassKey,
+      objectClassKey: relation.objectClassKey,
+    };
   }
 
   async validateEntity(input: {
-    orgId: Id;
-    classId: Id;
+    namespaceId: Id;
+    classKey: string;
     properties: Record<string, unknown>;
   }): Promise<ValidationResult> {
-    const ontologyClass = await this.repo.findClassById(input.orgId, input.classId);
-    if (ontologyClass === undefined) {
-      return fail("unknown_class", "class");
-    }
-
-    const properties = await this.propertiesOf(input.classId);
-    const errors: ValidationError[] = [];
-    for (const property of properties.values()) {
-      const value = input.properties[property.name];
-      if (property.required && isEmptyValue(value)) {
-        errors.push({ code: "missing_required", field: property.name });
-      }
-    }
-    for (const [name, value] of Object.entries(input.properties)) {
-      const property = properties.get(name);
-      if (property === undefined) {
-        errors.push({ code: "unknown_property", field: name });
-      } else if (!isEmptyValue(value) && !matchesPropertyType(property.type, value)) {
-        errors.push({ code: "type_mismatch", field: name });
-      }
-    }
-    return errors.length === 0 ? OK : { ok: false, errors };
+    const { graphId } = await this.effective(input.namespaceId);
+    return this.resolver.validateClassValue({
+      graphId,
+      classKey: input.classKey,
+      properties: input.properties,
+    });
   }
 
   async validateRelation(input: {
-    orgId: Id;
-    relationTypeId: Id;
-    subjectClassId: Id;
-    objectClassId: Id;
+    namespaceId: Id;
+    relationKey: string;
+    subjectClassKey: string | null;
+    objectClassKey: string | null;
   }): Promise<ValidationResult> {
-    const relation = await this.repo.findRelationTypeById(input.orgId, input.relationTypeId);
+    const { view } = await this.effective(input.namespaceId);
+    const relation = view.resolvedView.relations.find((r) => r.key === input.relationKey);
     if (relation === undefined) {
       return fail("unknown_class", "relation_type");
     }
-
     const errors: ValidationError[] = [];
-    if (relation.subjectClassId !== null) {
-      const ancestry = await this.repo.classAncestry(input.subjectClassId);
-      if (!ancestry.includes(relation.subjectClassId)) {
-        errors.push({ code: "class_mismatch", field: "subject" });
-      }
+    // Exact logical-key match; a null endpoint accepts any class.
+    if (relation.subjectClassKey !== null && relation.subjectClassKey !== input.subjectClassKey) {
+      errors.push({ code: "class_mismatch", field: "subject" });
     }
-    if (relation.objectClassId !== null) {
-      const ancestry = await this.repo.classAncestry(input.objectClassId);
-      if (!ancestry.includes(relation.objectClassId)) {
-        errors.push({ code: "class_mismatch", field: "object" });
-      }
+    if (relation.objectClassKey !== null && relation.objectClassKey !== input.objectClassKey) {
+      errors.push({ code: "class_mismatch", field: "object" });
     }
     return errors.length === 0 ? OK : { ok: false, errors };
   }
 
   async validateFact(input: {
-    orgId: Id;
-    subjectClassId: Id;
+    namespaceId: Id;
+    subjectClassKey: string;
     predicate: string;
     value: FactValue;
   }): Promise<ValidationResult> {
-    const ontologyClass = await this.repo.findClassById(input.orgId, input.subjectClassId);
-    if (ontologyClass === undefined) {
+    const { view } = await this.effective(input.namespaceId);
+    const cls = view.resolvedView.classes.find((c) => c.key === input.subjectClassKey);
+    if (cls === undefined) {
       return fail("unknown_class", "subject_class");
     }
-
-    const property = (await this.propertiesOf(input.subjectClassId)).get(input.predicate);
+    const property = cls.properties.find(
+      (candidate) => candidate.key === input.predicate || candidate.name === input.predicate,
+    );
     if (property === undefined) {
       return fail("unknown_property", "predicate");
     }
@@ -141,23 +141,13 @@ export class OntologyService implements OntologyPort {
     return this.repo.list(orgId, layer);
   }
 
-  /** Nearest class wins; dedup by logical key (name fallback for legacy rows). */
-  private async propertiesOf(classId: Id): Promise<Map<string, OntologyPropertyRecord>> {
-    const ancestry = await this.repo.classAncestry(classId);
-    const order = new Map(ancestry.map((id, index) => [id, index]));
-    const records = await this.repo.propertiesForClasses(ancestry);
-    records.sort((a, b) => (order.get(a.classId) ?? 0) - (order.get(b.classId) ?? 0));
-    const byName = new Map<string, OntologyPropertyRecord>();
-    const seenKeys = new Set<string>();
-    for (const record of records) {
-      const logicalKey = record.propertyKey ?? record.name;
-      if (seenKeys.has(logicalKey)) continue;
-      seenKeys.add(logicalKey);
-      if (!byName.has(record.name)) {
-        byName.set(record.name, record);
-      }
+  /** The namespace's graph and its current binding; both fail closed with 404. */
+  private async effective(namespaceId: Id): Promise<{ graphId: Id; view: EffectiveOntologyView }> {
+    const graph = await this.graphs.findByNamespaceId(namespaceId);
+    if (graph === undefined) {
+      throw new AppError("not_found", 404, "graph not found");
     }
-    return byName;
+    return { graphId: graph.id, view: await this.resolver.resolveEffective(graph.id) };
   }
 }
 

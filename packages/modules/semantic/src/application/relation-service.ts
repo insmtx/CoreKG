@@ -56,20 +56,22 @@ export class RelationService {
       throw new AppError("invalid_argument", 400, "entities must share the relation's namespace");
     }
 
-    const relationTypeId =
-      input.relationTypeId ??
-      (input.relationType === undefined
+    const ref =
+      input.relationTypeId === undefined && input.relationType === undefined
         ? undefined
-        : await this.ontology.resolveRelationType(input.orgId, input.relationType));
-    if (relationTypeId === undefined) {
+        : await this.ontology.resolveRelationType(input.namespaceId, {
+            ...(input.relationTypeId === undefined ? {} : { relationTypeId: input.relationTypeId }),
+            ...(input.relationType === undefined ? {} : { name: input.relationType }),
+          });
+    if (ref === undefined) {
       throw new AppError("invalid_argument", 400, "unknown relation type");
     }
 
     const validation = await this.ontology.validateRelation({
-      orgId: input.orgId,
-      relationTypeId,
-      subjectClassId: subject.classId,
-      objectClassId: object.classId,
+      namespaceId: input.namespaceId,
+      relationKey: ref.relationKey,
+      subjectClassKey: subject.classKey,
+      objectClassKey: object.classKey,
     });
     if (!validation.ok) {
       throw new AppError("invalid_argument", 400, "relation failed ontology validation");
@@ -79,7 +81,9 @@ export class RelationService {
       orgId: input.orgId,
       namespaceId: input.namespaceId,
       subjectId: input.subjectId,
-      relationTypeId,
+      relationTypeId: ref.relationTypeId,
+      relationKey: ref.relationKey,
+      effectiveOntologyVersionId: ref.eovId,
       objectId: input.objectId,
       properties: input.properties ?? {},
       validFrom,
@@ -104,7 +108,12 @@ export class RelationService {
     if (existing === undefined || existing.namespaceId !== input.namespaceId) {
       throw new AppError("not_found", 404, "relation not found");
     }
-    const relationTypeId = input.relationTypeId ?? existing.relationTypeId;
+    const ref = await this.ontology.resolveRelationType(input.namespaceId, {
+      relationTypeId: input.relationTypeId ?? existing.relationTypeId,
+    });
+    if (ref === undefined) {
+      throw new AppError("conflict", 409, "relation type is not in the bound ontology");
+    }
     const validFrom = input.validFrom ?? existing.validFrom;
     const validTo = input.validTo === undefined ? existing.validTo : input.validTo;
     if (validTo !== null && validTo.getTime() <= validFrom.getTime()) {
@@ -118,17 +127,19 @@ export class RelationService {
       throw new AppError("not_found", 404, "entity not found");
     }
     const validation = await this.ontology.validateRelation({
-      orgId: input.orgId,
-      relationTypeId,
-      subjectClassId: subject.classId,
-      objectClassId: object.classId,
+      namespaceId: input.namespaceId,
+      relationKey: ref.relationKey,
+      subjectClassKey: subject.classKey,
+      objectClassKey: object.classKey,
     });
     if (!validation.ok) {
       throw new AppError("invalid_argument", 400, "relation failed ontology validation");
     }
     const updated = await this.repo.update({
       id: existing.id,
-      relationTypeId,
+      relationTypeId: ref.relationTypeId,
+      relationKey: ref.relationKey,
+      effectiveOntologyVersionId: ref.eovId,
       properties: input.properties ?? existing.properties,
       validFrom,
       validTo,

@@ -29,22 +29,33 @@ export class EntityService {
   ) {}
 
   async create(input: CreateEntityInput): Promise<Entity> {
-    const classId =
-      input.classId ??
-      (input.class === undefined
+    const ref =
+      input.classId === undefined && input.class === undefined
         ? undefined
-        : await this.ontology.resolveClass(input.orgId, input.class));
-    if (classId === undefined) {
+        : await this.ontology.resolveClass(input.namespaceId, {
+            ...(input.classId === undefined ? {} : { classId: input.classId }),
+            ...(input.class === undefined ? {} : { name: input.class }),
+          });
+    if (ref === undefined) {
       throw new AppError("invalid_argument", 400, "unknown class");
     }
     const normalizedName = normalizeEntityName(input.name);
     if (normalizedName === "") {
       throw new AppError("invalid_argument", 400, "name is required");
     }
+    const properties = input.properties ?? {};
+    const validation = await this.ontology.validateEntity({
+      namespaceId: input.namespaceId,
+      classKey: ref.classKey,
+      properties,
+    });
+    if (!validation.ok) {
+      throw new AppError("invalid_argument", 400, "entity failed ontology validation");
+    }
 
     const existing = await this.repo.findByNaturalKey({
       namespaceId: input.namespaceId,
-      classId,
+      classId: ref.classId,
       normalizedName,
     });
     if (existing !== undefined) {
@@ -54,10 +65,12 @@ export class EntityService {
     const inserted = await this.repo.insert({
       orgId: input.orgId,
       namespaceId: input.namespaceId,
-      classId,
+      classId: ref.classId,
+      classKey: ref.classKey,
+      effectiveOntologyVersionId: ref.eovId,
       canonicalName: input.name.trim(),
       normalizedName,
-      properties: input.properties ?? {},
+      properties,
       visibility: input.visibility ?? "space",
       confidence: input.confidence ?? null,
       createdBy: input.createdBy,
@@ -82,9 +95,23 @@ export class EntityService {
     if (normalizedName === "") {
       throw new AppError("invalid_argument", 400, "name is required");
     }
+    // Edits re-resolve through the current binding and re-stamp its EOV.
+    const ref = await this.ontology.resolveClass(input.namespaceId, { classId: existing.classId });
+    if (ref === undefined) {
+      throw new AppError("conflict", 409, "entity class is not in the bound ontology");
+    }
+    const properties = input.properties ?? existing.properties;
+    const validation = await this.ontology.validateEntity({
+      namespaceId: input.namespaceId,
+      classKey: ref.classKey,
+      properties,
+    });
+    if (!validation.ok) {
+      throw new AppError("invalid_argument", 400, "entity failed ontology validation");
+    }
     const conflict = await this.repo.findByNaturalKey({
       namespaceId: existing.namespaceId,
-      classId: existing.classId,
+      classId: ref.classId,
       normalizedName,
     });
     if (conflict !== undefined && conflict.id !== existing.id) {
@@ -92,9 +119,12 @@ export class EntityService {
     }
     const updated = await this.repo.update({
       id: existing.id,
+      classId: ref.classId,
+      classKey: ref.classKey,
+      effectiveOntologyVersionId: ref.eovId,
       canonicalName,
       normalizedName,
-      properties: input.properties ?? existing.properties,
+      properties,
     });
     if (updated === undefined) {
       throw new AppError("not_found", 404, "entity not found");

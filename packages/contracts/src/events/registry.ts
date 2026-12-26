@@ -100,6 +100,12 @@ export const eventRegistry = {
   "ontology.updated": z.looseObject({
     ontology_id: internalIdSchema,
     version: z.number().int().positive(),
+    // EOV binding changes (design §6.6): graph id, EOV, change kind, content
+    // hash; never the definition text. Optional so legacy producers still pass.
+    graph_id: internalIdSchema.optional(),
+    effective_ontology_version_id: internalIdSchema.optional(),
+    change_kind: z.enum(["initial", "local_change", "upgrade", "rollback"]).optional(),
+    content_hash: z.string().min(1).optional(),
   }),
   "review.decided": z.looseObject({
     review_id: internalIdSchema,
@@ -339,7 +345,14 @@ export const eventSamples: Record<EventType, unknown> = {
   "fact.published": { fact_id: "1" },
   "fact.deprecated": { fact_id: "1" },
   "event.published": { event_id: "1" },
-  "ontology.updated": { ontology_id: "1", version: 2 },
+  "ontology.updated": {
+    ontology_id: "1",
+    version: 2,
+    graph_id: "7",
+    effective_ontology_version_id: "42",
+    change_kind: "upgrade",
+    content_hash: "abc123",
+  },
   "review.decided": { review_id: "1", decision: "approved" },
   "evidence.created": { evidence_id: "1", target_type: "passage", target_id: "9" },
   "evidence.invalidated": { evidence_ids: ["1"] },

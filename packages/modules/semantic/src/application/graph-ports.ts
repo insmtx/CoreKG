@@ -1,5 +1,6 @@
 import type { Id } from "@corekg/shared";
 import type { KnowledgeGraph, GraphStatus } from "../domain/graph.js";
+import type { EovBindingRepository } from "./graph-binding-ports.js";
 import type {
   EntityRepository,
   OntologyRepository,
@@ -43,6 +44,7 @@ export interface GraphScope {
   ontologies: OntologyRepository;
   entities: EntityRepository;
   relations: RelationRepository;
+  binding: EovBindingRepository;
 }
 
 export interface GraphTransactions {
