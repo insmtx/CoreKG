@@ -20,6 +20,11 @@ export type {
   Authorizer,
   AuthorizerPrincipal,
 } from "./application/authorizer.js";
+export { createGraphReadContextAuthority } from "./application/authorized-graph-read.js";
+export type {
+  AuthorizedGraphReadContext,
+  GraphReadContextAuthority,
+} from "./application/authorized-graph-read.js";
 export { PermissionService } from "./application/permission-service.js";
 export type { VisibleIdsInput } from "./application/permission-service.js";
 export { createSensitivityGate, SENSITIVITY_LEVELS } from "./application/sensitivity-gate.js";
