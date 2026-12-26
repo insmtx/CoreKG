@@ -344,6 +344,81 @@ describe("EntityService alias management", () => {
   });
 });
 
+describe("alias review regressions", () => {
+  it("update via a merged public id edits the canonical, never the merged row", async () => {
+    const merged = entityRow(1, { mergedInto: 2, mergedIntoPublicId: "ent2", status: "merged" });
+    const { service, entities, aliases, published } = fakeStore([merged, entityRow(2)]);
+    const updated = await service.update({ ...writeInput, publicId: "ent1", name: "Renamed", aliases: ["X"] });
+    expect(updated.id).toBe(2);
+    expect(updated.canonicalName).toBe("Renamed");
+    expect(aliases.map((a) => a.entityId)).toEqual([2]);
+    expect(entities.find((e) => e.id === 1)!.version).toBe(1);
+    expect(entities.find((e) => e.id === 1)!.canonicalName).toBe("Entity 1");
+    expect(published).toHaveLength(1);
+    expect(published[0]).toMatchObject({ aggregate_id: "2" });
+  });
+
+  it("name-only update via a merged public id also hits the canonical", async () => {
+    const merged = entityRow(1, { mergedInto: 2, mergedIntoPublicId: "ent2", status: "merged" });
+    const { service, entities } = fakeStore([merged, entityRow(2)]);
+    const updated = await service.update({ ...writeInput, publicId: "ent1", name: "Renamed" });
+    expect(updated.id).toBe(2);
+    expect(entities.find((e) => e.id === 1)!.version).toBe(1);
+  });
+
+  /** First insert of "x" conflicts, then the occupant vanishes before lookup. */
+  function vanishedOccupant(store: ReturnType<typeof fakeStore>, always = false) {
+    const insert = store.repo.insertAlias.bind(store.repo);
+    const find = store.repo.findAliasByNormalized.bind(store.repo);
+    let attempts = 0;
+    store.repo.insertAlias = async (input) => {
+      if (input.normalizedAlias === "x" && ((attempts += 1) === 1 || always)) return undefined;
+      return insert(input);
+    };
+    store.repo.findAliasByNormalized = async (ns, normalized) =>
+      normalized === "x" ? undefined : find(ns, normalized);
+  }
+
+  it("single add retries once when the occupant vanishes mid-conflict", async () => {
+    const store = fakeStore([entityRow(1)]);
+    vanishedOccupant(store);
+    const added = await store.service.addAlias({ ...writeInput, publicId: "ent1", alias: "X" });
+    expect(added.normalizedAlias).toBe("x");
+    expect(store.aliases).toHaveLength(1);
+    expect(store.published).toHaveLength(1);
+  });
+
+  it("batch add retries once when the occupant vanishes mid-conflict", async () => {
+    const store = fakeStore();
+    vanishedOccupant(store);
+    const created = await store.service.create({
+      orgId: 1, namespaceId: 2, class: "Person", name: "Alice", createdBy: 9, aliases: ["X"],
+    });
+    expect(store.aliases.map((a) => a.entityId)).toEqual([created.id]);
+    expect(store.published).toHaveLength(1);
+  });
+
+  it("fails loudly instead of silently dropping an unresolvable conflict", async () => {
+    const store = fakeStore([entityRow(1)]);
+    vanishedOccupant(store, true);
+    await expect(
+      store.service.addAlias({ ...writeInput, publicId: "ent1", alias: "X" }),
+    ).rejects.toMatchObject({ status: 500 });
+    await expect(
+      store.service.create({ orgId: 1, namespaceId: 2, class: "Person", name: "Bob", createdBy: 9, aliases: ["X"] }),
+    ).rejects.toMatchObject({ status: 500 });
+  });
+
+  it("removeAlias publishes nothing when the row was already deleted", async () => {
+    const store = fakeStore([entityRow(1)]);
+    const added = await store.service.addAlias({ ...writeInput, publicId: "ent1", alias: "X" });
+    const eventsBefore = store.published.length;
+    store.repo.deleteAlias = async () => false;
+    await store.service.removeAlias({ ...writeInput, publicId: "ent1", aliasPublicId: added.publicId });
+    expect(store.published).toHaveLength(eventsBefore);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // route tests (fake service)
 // ---------------------------------------------------------------------------
@@ -1007,5 +1082,48 @@ describeDb("entity aliases (real PG)", () => {
     await expect(
       entities.addAlias({ orgId: f.orgId + 1000, namespaceId: f.namespaceId, publicId: alice.publicId, alias: "x" }),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
+  });
+
+  it("update via a merged public id never attaches aliases to the merged row", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { authority, ctx } = await spaceReader(db, f);
+    const { entities, operations } = dbServices(db, authority);
+    const alice = await person(db, f, "Alice");
+    const alicia = await person(db, f, "Alicia");
+    await operations.merge({
+      orgId: f.orgId, namespaceId: f.namespaceId,
+      canonicalPublicId: alice.publicId, mergedPublicId: alicia.publicId,
+      actorId: f.userId, reason: "same person", idempotencyKey: "alias-patch-merge",
+    });
+    const mergedRow = () => sql<{ canonical_name: string; version: number }>`
+      select canonical_name, version from entities where id = ${alicia.id}
+    `.execute(db);
+    const before = (await mergedRow()).rows[0]!;
+
+    const updated = await entities.update({
+      orgId: f.orgId, namespaceId: f.namespaceId, publicId: alicia.publicId,
+      name: "Alice Renamed", aliases: ["Via Patch"],
+    });
+    expect(updated.publicId).toBe(alice.publicId);
+    expect(updated.canonicalName).toBe("Alice Renamed");
+    expect((await mergedRow()).rows[0]!).toEqual(before);
+    const stray = await sql<{ count: number }>`
+      select count(*)::int as count from entity_aliases where entity_id = ${alicia.id}
+    `.execute(db);
+    expect(stray.rows[0]!.count).toBe(0);
+    const listed = await entities.listAliases(ctx, alice.publicId);
+    expect(listed.map((a) => a.normalizedAlias)).toEqual(["via patch"]);
+    expect(listed.every((a) => a.entityId === alice.id)).toBe(true);
+    const events = await updatedEvents(db, f, alice.id);
+    expect(Number(events[events.length - 1]!.aggregate_version)).toBe(updated.version);
+
+    // Name-only updates resolve the merged id the same way.
+    const renamed = await entities.update({
+      orgId: f.orgId, namespaceId: f.namespaceId, publicId: alicia.publicId, name: "Alice Again",
+    });
+    expect(renamed.publicId).toBe(alice.publicId);
+    expect(renamed.canonicalName).toBe("Alice Again");
+    expect((await mergedRow()).rows[0]!).toEqual(before);
   });
 });

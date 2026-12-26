@@ -206,7 +206,7 @@ export class PostgresEntityRepository implements EntityRepository {
             properties = ${input.properties},
             version = version + 1,
             updated_at = now()
-        where id = ${input.id}
+        where id = ${input.id} and merged_into is null
         returning id, public_id, org_id, namespace_id, class_id, class_key, canonical_name,
                   normalized_name, properties, visibility, merged_into, version, status, confidence
       )
@@ -276,8 +276,9 @@ export class PostgresEntityRepository implements EntityRepository {
   }
 
   async insertAlias(input: NewAlias): Promise<EntityAlias | undefined> {
-    // The namespace-unique normalized alias is the conflict target; a public_id
-    // collision raises instead of retrying (12 base62 chars make it negligible).
+    // The namespace-unique normalized alias is the conflict target.
+    // shortcut: public_id collision raises instead of withPublicIdRetry (negligible
+    // at 12 base62 chars, same convention as entity insert); revisit if inserts gain retry.
     const result = await sql<AliasRow>`
       insert into entity_aliases (
         public_id, org_id, namespace_id, entity_id, alias, normalized_alias, source

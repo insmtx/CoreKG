@@ -155,24 +155,11 @@ export class EntityService {
       throw new AppError("invalid_argument", 400, "alias is required");
     }
     return this.transactions.run(async (scope) => {
-      const inserted = await scope.entities.insertAlias({
-        orgId: entity.orgId,
-        namespaceId: entity.namespaceId,
-        entityId: entity.id,
-        alias: input.alias.trim(),
-        normalizedAlias,
-        source: input.source ?? "manual",
-      });
-      if (inserted !== undefined) {
-        await scope.publish(this.updatedEvent(entity));
-        return inserted;
-      }
-      const existing = await scope.entities.findAliasByNormalized(entity.namespaceId, normalizedAlias);
-      if (existing === undefined) {
-        throw new AppError("internal_error", 500, "alias conflict vanished");
-      }
-      if (existing.entityId === entity.id) return existing;
-      throw await this.aliasConflict(scope, existing);
+      const { alias, created } = await this.insertAliasIn(
+        scope, entity, input.alias.trim(), normalizedAlias, input.source ?? "manual",
+      );
+      if (created) await scope.publish(this.updatedEvent(entity));
+      return alias;
     });
   }
 
@@ -188,8 +175,9 @@ export class EntityService {
       if (alias === undefined || alias.entityId !== entity.id) {
         throw new AppError("not_found", 404, "alias not found");
       }
-      await scope.entities.deleteAlias(alias.id);
-      await scope.publish(this.updatedEvent(entity));
+      const deleted = await scope.entities.deleteAlias(alias.id);
+      // A racing delete already removed the row; stay idempotent, emit nothing.
+      if (deleted) await scope.publish(this.updatedEvent(entity));
     });
   }
 
@@ -258,10 +246,13 @@ export class EntityService {
       properties?: Record<string, unknown>;
     },
   ): Promise<Entity> {
-    const existing = await repo.findByPublicId(input.orgId, input.publicId);
-    if (existing === undefined || existing.namespaceId !== input.namespaceId) {
+    const found = await repo.findByPublicId(input.orgId, input.publicId);
+    if (found === undefined || found.namespaceId !== input.namespaceId) {
       throw new AppError("not_found", 404, "entity not found");
     }
+    // Merged public ids are edited on the canonical entity (same convention as
+    // `get`), so updates and alias replacement never touch a merged row.
+    const existing = await this.resolveEntity(found.id, repo);
     const canonicalName = (input.name ?? existing.canonicalName).trim();
     const normalizedName = normalizeEntityName(canonicalName);
     if (normalizedName === "") {
@@ -328,26 +319,44 @@ export class EntityService {
         throw new AppError("invalid_argument", 400, "alias is required");
       }
       if (current.some((a) => a.normalizedAlias === normalizedAlias)) continue;
+      const { alias, created } = await this.insertAliasIn(scope, entity, raw.trim(), normalizedAlias, source);
+      if (created) {
+        current.push(alias);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * Insert the alias or resolve its occupant. When the occupant vanishes
+   * between insert and lookup (racing delete), retry the insert once; the
+   * requested alias is always satisfied or the write fails loudly.
+   */
+  private async insertAliasIn(
+    scope: EntityWriteScope,
+    entity: Entity,
+    alias: string,
+    normalizedAlias: string,
+    source: AliasSource,
+  ): Promise<{ alias: EntityAlias; created: boolean }> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
       const inserted = await scope.entities.insertAlias({
         orgId: entity.orgId,
         namespaceId: entity.namespaceId,
         entityId: entity.id,
-        alias: raw.trim(),
+        alias,
         normalizedAlias,
         source,
       });
-      if (inserted === undefined) {
-        const existing = await scope.entities.findAliasByNormalized(entity.namespaceId, normalizedAlias);
-        if (existing !== undefined && existing.entityId !== entity.id) {
-          throw await this.aliasConflict(scope, existing);
-        }
-        // A racing writer attached the same alias to this entity; keep it.
-        continue;
+      if (inserted !== undefined) return { alias: inserted, created: true };
+      const existing = await scope.entities.findAliasByNormalized(entity.namespaceId, normalizedAlias);
+      if (existing !== undefined) {
+        if (existing.entityId === entity.id) return { alias: existing, created: false };
+        throw await this.aliasConflict(scope, existing);
       }
-      current.push(inserted);
-      changed = true;
     }
-    return changed;
+    throw new AppError("internal_error", 500, "alias conflict vanished");
   }
 
   /** PATCH aliases[] is the desired full set; missing survivors are deleted. */
