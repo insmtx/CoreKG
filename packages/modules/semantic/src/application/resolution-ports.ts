@@ -16,6 +16,10 @@ export interface ResolutionCandidateView {
   matchInputHash: string | null;
   matcherVersion: string | null;
   promptVersion: string | null;
+  /** Decision audit; `decidedBy` is the user's public id, never the internal id. */
+  decidedAt: string | null;
+  decidedBy: string | null;
+  reason: string | null;
 }
 
 /** Human decision audit persisted with a status change. */
@@ -70,7 +74,13 @@ export interface SplitAudit {
 
 /** A transaction-bound repository. Repositories never open transactions themselves. */
 export interface ResolutionRepository {
-  listCandidates(input: { orgId: Id; namespaceId: Id; limit: number }): Promise<ResolutionCandidateView[]>;
+  listCandidates(input: {
+    orgId: Id;
+    namespaceId: Id;
+    limit: number;
+    /** Defaults to proposed-only; decided candidates are queried explicitly. */
+    status?: CandidateStatus;
+  }): Promise<ResolutionCandidateView[]>;
   findCandidate(orgId: Id, publicId: string): Promise<ResolutionCandidateRecord | undefined>;
   /**
    * Blocking pairs that could hit a cascade layer: equal names, overlapping

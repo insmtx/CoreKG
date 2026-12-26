@@ -1,5 +1,6 @@
 import { AppError, createId, getRequestContext } from "@corekg/framework";
 import type { EventEnvelope } from "@corekg/contracts";
+import type { AuthorizedGraphReadContext } from "@corekg/permission";
 import type { Id } from "@corekg/shared";
 import { normalizeEntityName, type Entity } from "../domain/entity.js";
 import { intervalsOverlap } from "../domain/validity.js";
@@ -23,6 +24,7 @@ import type {
   EntityOperationTransactions,
   MergeInput,
   NewOperationChange,
+  OperationHistoryEntry,
   RevertConflict,
   RevertInput,
   RevertResult,
@@ -95,6 +97,45 @@ export class EntityOperationService implements EntityOperationPort {
         throw new AppError("not_found", 404, "entity operation not found");
       }
       return scope.namespaceId;
+    });
+  }
+
+  /**
+   * Read-only history. The context is an unforgeable capability minted only
+   * after a namespace read authorization, so org/namespace scoping here is
+   * already permission-checked; every filter is pushed into SQL.
+   */
+  async listOperations(
+    ctx: AuthorizedGraphReadContext,
+    input: { entityPublicId?: string; limit?: number },
+  ): Promise<OperationHistoryEntry[]> {
+    return this.transactions.run(async ({ operations }) =>
+      operations.listOperations({
+        orgId: ctx.orgId,
+        namespaceId: ctx.namespaceId,
+        ...(input.entityPublicId !== undefined ? { entityPublicId: input.entityPublicId } : {}),
+        limit: Math.min(Math.max(input.limit ?? 50, 1), 200),
+      }),
+    );
+  }
+
+  /** Operation detail with its changeset; legacy audits have no changeset → 404. */
+  async getOperation(
+    ctx: AuthorizedGraphReadContext,
+    publicId: string,
+  ): Promise<{ entry: OperationHistoryEntry; changes: EntityOperationChange[] }> {
+    return this.transactions.run(async ({ operations }) => {
+      const entries = await operations.listOperations({
+        orgId: ctx.orgId,
+        namespaceId: ctx.namespaceId,
+        operationPublicId: publicId,
+        limit: 1,
+      });
+      const entry = entries[0];
+      if (entry === undefined) {
+        throw new AppError("not_found", 404, "entity operation not found");
+      }
+      return { entry, changes: await operations.listChanges(entry.operation.id) };
     });
   }
 

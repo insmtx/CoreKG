@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  entityMergeBodySchema,
   resolutionCandidateSchema,
   resolutionExplanationSchema,
   resolutionGenerateRequestSchema,
   resolutionGenerateResponseSchema,
   resolutionLlmResultSchema,
+  resolutionMergeBodySchema,
 } from "../src/api/resolution.js";
 
 const judgment = {
@@ -75,8 +77,36 @@ describe("resolution contracts", () => {
       match_input_hash: null,
       matcher_version: null,
       prompt_version: null,
+      decided_at: null,
+      decided_by: null,
+      reason: null,
     };
     expect(resolutionCandidateSchema.safeParse(candidate).success).toBe(true);
     expect(resolutionCandidateSchema.safeParse({ ...candidate, status: "merged" }).success).toBe(false);
+    const decided = {
+      ...candidate,
+      status: "rejected",
+      decided_at: "2026-12-27T00:00:00.000000Z",
+      decided_by: "usr1",
+      reason: "different people",
+    };
+    expect(resolutionCandidateSchema.safeParse(decided).success).toBe(true);
+    // Decision audit is public-safe: a numeric internal user id is rejected.
+    expect(resolutionCandidateSchema.safeParse({ ...decided, decided_by: 9 }).success).toBe(false);
+  });
+
+  it("merge bodies are strict with an optional idempotency key", () => {
+    expect(resolutionMergeBodySchema.parse({ reason: "same person" })).toEqual({ reason: "same person" });
+    expect(
+      resolutionMergeBodySchema.parse({ reason: "same person", idempotency_key: "k1" }),
+    ).toEqual({ reason: "same person", idempotency_key: "k1" });
+    expect(resolutionMergeBodySchema.safeParse({ reason: "" }).success).toBe(false);
+    expect(resolutionMergeBodySchema.safeParse({ reason: "r", bogus: true }).success).toBe(false);
+    expect(entityMergeBodySchema.parse({ into: "ent2", reason: "same person" })).toEqual({
+      into: "ent2",
+      reason: "same person",
+    });
+    expect(entityMergeBodySchema.safeParse({ reason: "r" }).success).toBe(false);
+    expect(entityMergeBodySchema.safeParse({ into: "ent2", reason: "r", bogus: 1 }).success).toBe(false);
   });
 });

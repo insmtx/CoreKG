@@ -36,6 +36,7 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     orgId: Id;
     namespaceId: Id;
     limit: number;
+    status?: CandidateStatus;
   }): Promise<ResolutionCandidateView[]> {
     const result = await sql<{
       public_id: string;
@@ -48,16 +49,22 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       match_input_hash: string | null;
       matcher_version: string | null;
       prompt_version: string | null;
+      decided_at: string | null;
+      decided_by: string | null;
+      reason: string | null;
     }>`
       select rc.public_id, a.public_id as entity_a, b.public_id as entity_b,
              rc.score, rc.method, rc.status, rc.explanation,
-             rc.match_input_hash, rc.matcher_version, rc.prompt_version
+             rc.match_input_hash, rc.matcher_version, rc.prompt_version,
+             to_jsonb(rc.decided_at)#>>'{}' as decided_at,
+             u.public_id as decided_by, rc.reason
       from resolution_candidates rc
       join entities a on a.id = rc.entity_a
       join entities b on b.id = rc.entity_b
+      left join users u on u.id = rc.decided_by
       where rc.org_id = ${input.orgId}
         and rc.namespace_id = ${input.namespaceId}
-        and rc.status = 'proposed'
+        and rc.status = ${input.status ?? "proposed"}
       order by rc.score desc, rc.id
       limit ${input.limit}
     `.execute(this.db);
@@ -72,6 +79,9 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       matchInputHash: row.match_input_hash,
       matcherVersion: row.matcher_version,
       promptVersion: row.prompt_version,
+      decidedAt: row.decided_at,
+      decidedBy: row.decided_by,
+      reason: row.reason,
     }));
   }
 

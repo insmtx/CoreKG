@@ -208,6 +208,7 @@ export type {
   EntityOperationScope,
   EntityOperationTransactions,
   MergeInput,
+  OperationHistoryEntry,
   RevertConflict,
   RevertInput,
   RevertResult,

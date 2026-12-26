@@ -1,4 +1,8 @@
-import { createEntityAliasBodySchema, entityAliasesInputSchema } from "@corekg/contracts";
+import {
+  createEntityAliasBodySchema,
+  entityAliasesInputSchema,
+  entitySplitBodySchema,
+} from "@corekg/contracts";
 import { z } from "zod";
 
 export const visibilitySchema = z.enum(["space", "restricted"]);
@@ -77,27 +81,8 @@ export const decisionBody = z.strictObject({
   reason: z.string().min(1).max(2000),
 });
 
-/** One split target: restore a merged child or create a sibling, optionally migrating objects. */
-export const splitSelectionBody = z.strictObject({
-  name: z.string().min(1).max(200),
-  merged_entity_public_id: z.string().min(1).optional(),
-  relations: z.array(z.string().min(1)).max(200).optional(),
-  facts: z.array(z.string().min(1)).max(200).optional(),
-  events: z.array(z.string().min(1)).max(200).optional(),
-  aliases: z.array(z.string().min(1)).max(200).optional(),
-});
-
-export const splitBody = z
-  .strictObject({
-    names: z.array(z.string().min(1).max(200)).min(1).max(50).optional(),
-    splits: z.array(splitSelectionBody).min(1).max(50).optional(),
-    reason: z.string().min(1).max(2000),
-    idempotency_key: z.string().min(1).max(128).optional(),
-  })
-  .refine((value) => value.names !== undefined || value.splits !== undefined, {
-    message: "names or splits is required",
-    path: ["splits"],
-  });
+/** Split body contract lives in @corekg/contracts; one authoritative definition. */
+export const splitBody = entitySplitBodySchema;
 
 export const revertBody = z.strictObject({
   idempotency_key: z.string().min(1).max(128),

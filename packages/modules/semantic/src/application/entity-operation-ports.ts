@@ -134,6 +134,14 @@ export interface TargetState {
   state: OperationObjectState;
 }
 
+/** History projection: operation plus public-safe actor and linked operations. */
+export interface OperationHistoryEntry {
+  operation: EntityOperation;
+  actorPublicId: string | null;
+  reversesOperationPublicId: string | null;
+  revertedByOperationPublicId: string | null;
+}
+
 /**
  * Transaction-bound operation log + object snapshot store. Repositories never
  * open transactions themselves; savepoints isolate per-object conditional
@@ -145,6 +153,14 @@ export interface EntityOperationRepository {
   findOperationByPublicId(publicId: string): Promise<EntityOperation | undefined>;
   findOperationByPublicIdForOrg(orgId: Id, publicId: string): Promise<EntityOperation | undefined>;
   findOperationByIdempotencyKey(namespaceId: Id, key: string): Promise<EntityOperation | undefined>;
+  /** History query; every filter is pushed into SQL. */
+  listOperations(input: {
+    orgId: Id;
+    namespaceId: Id;
+    entityPublicId?: string;
+    operationPublicId?: string;
+    limit: number;
+  }): Promise<OperationHistoryEntry[]>;
   insertOperation(input: NewOperation): Promise<EntityOperation>;
   insertChanges(operationId: Id, changes: NewOperationChange[]): Promise<void>;
   listChanges(operationId: Id): Promise<EntityOperationChange[]>;

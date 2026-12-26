@@ -61,6 +61,10 @@ export const resolutionCandidateSchema = z.object({
   match_input_hash: z.string().nullable(),
   matcher_version: z.string().nullable(),
   prompt_version: z.string().nullable(),
+  /** Human decision audit; `decided_by` is the user's public id, never the internal id. */
+  decided_at: z.string().nullable(),
+  decided_by: z.string().nullable(),
+  reason: z.string().nullable(),
 });
 export type ResolutionCandidate = z.infer<typeof resolutionCandidateSchema>;
 
@@ -83,3 +87,22 @@ export const resolutionGenerateResponseSchema = z.strictObject({
   queued: z.boolean(),
 });
 export type ResolutionGenerateResponse = z.infer<typeof resolutionGenerateResponseSchema>;
+
+/**
+ * POST /v3/resolutions/:id/merge body. Without a key the service derives the
+ * deterministic `resolution-merge:<candidate>` key; a conflict retry sends a
+ * new key to the same endpoint.
+ */
+export const resolutionMergeBodySchema = z.strictObject({
+  reason: z.string().min(1).max(2000),
+  idempotency_key: z.string().min(1).max(128).optional(),
+});
+export type ResolutionMergeRequest = z.infer<typeof resolutionMergeBodySchema>;
+
+/** POST /v3/entities/:id/merge body: merge `:id` into the `into` target. */
+export const entityMergeBodySchema = z.strictObject({
+  into: z.string().min(1),
+  reason: z.string().min(1).max(2000),
+  idempotency_key: z.string().min(1).max(128).optional(),
+});
+export type EntityMergeRequest = z.infer<typeof entityMergeBodySchema>;

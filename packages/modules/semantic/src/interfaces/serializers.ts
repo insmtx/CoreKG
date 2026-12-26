@@ -5,6 +5,11 @@ import type { KnowledgeEvent } from "../domain/event.js";
 import type { KnowledgeGraph } from "../domain/graph.js";
 import type { OntologyClass, OntologyProperty, OntologyRelation } from "../domain/ontology.js";
 import type { GraphEvidenceView } from "../application/graph-query-ports.js";
+import type {
+  EntityOperationResult,
+  OperationHistoryEntry,
+} from "../application/entity-operation-ports.js";
+import { stateDiff, type EntityOperationChange } from "../domain/entity-operations.js";
 
 // Object ids never cross the API boundary. These mappers are the only place
 // that decides what a knowledge object looks like on the wire.
@@ -144,5 +149,83 @@ export function eventResponse(event: KnowledgeEvent): Record<string, unknown> {
     confidence: event.confidence,
     visibility: event.visibility,
     status: event.status,
+  };
+}
+
+// --- Entity operation history (read-only) ---
+
+export function operationResultResponse(result: EntityOperationResult): Record<string, unknown> {
+  return {
+    operation_public_id: result.operationPublicId,
+    ...(result.canonicalPublicId === undefined
+      ? {}
+      : { canonical_public_id: result.canonicalPublicId }),
+    affected: result.affected.map((change) => ({
+      target_type: change.targetType,
+      target_public_id: change.targetPublicId,
+      action: change.action,
+    })),
+  };
+}
+
+/**
+ * Internal bigint keys that can appear inside persisted operation snapshots
+ * and conflict diffs. Stripping happens here at the API boundary only; the
+ * persisted snapshots keep them for conditional restore.
+ */
+const INTERNAL_ID_KEYS = new Set(["relationTypeId"]);
+
+export function stripInternalIds(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripInternalIds);
+  if (typeof value === "object" && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (!INTERNAL_ID_KEYS.has(key)) out[key] = stripInternalIds(item);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function operationSummaryResponse(entry: OperationHistoryEntry): Record<string, unknown> {
+  const operation = entry.operation;
+  return {
+    public_id: operation.publicId,
+    operation_type: operation.operationType,
+    status: operation.status,
+    revert_status: operation.revertStatus,
+    reason: operation.reason,
+    actor_type: operation.actorType,
+    actor_public_id: entry.actorPublicId,
+    created_at: operation.createdAt.toISOString(),
+    reverses_operation_public_id: entry.reversesOperationPublicId,
+    reverted_by_operation_public_id: entry.revertedByOperationPublicId,
+  };
+}
+
+export function operationChangeResponse(change: EntityOperationChange): Record<string, unknown> {
+  return {
+    target_type: change.targetType,
+    target_public_id: change.targetPublicId,
+    action: change.changeAction,
+    before_version: change.beforeVersion,
+    after_version: change.afterVersion,
+    revert_status: change.revertStatus,
+    revert_result: change.revertResult === null ? null : stripInternalIds(change.revertResult),
+    diff: stripInternalIds(stateDiff(change.beforeState, change.afterState)),
+  };
+}
+
+export function operationDetailResponse(
+  entry: OperationHistoryEntry,
+  changes: EntityOperationChange[],
+): Record<string, unknown> {
+  return {
+    ...operationSummaryResponse(entry),
+    changes: changes.map(operationChangeResponse),
+    revert_summary:
+      entry.operation.revertSummary === null
+        ? null
+        : stripInternalIds(entry.operation.revertSummary),
   };
 }

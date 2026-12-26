@@ -208,6 +208,7 @@ export type {
   KnowledgeStatusDto,
 } from "./api/entity.js";
 export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./api/fact.js";
+export type { EventListQuery, EventListResponse, EventResponse } from "./api/event.js";
 export {
   lexiconBulkCreateSchema,
   lexiconCreateSchema,
@@ -301,23 +302,42 @@ export type {
 } from "./api/ontology-binding.js";
 export {
   entityOperationAffectedSchema,
+  entityOperationChangeSchema,
+  entityOperationDetailSchema,
+  entityOperationListSchema,
   entityOperationResultSchema,
   entityOperationRevertBodySchema,
   entityOperationRevertConflictSchema,
   entityOperationRevertResultSchema,
+  entityOperationRevertStatusSchema,
+  entityOperationStatusSchema,
+  entityOperationSummarySchema,
   entityOperationTargetRefSchema,
   entityOperationTargetTypeSchema,
+  entityOperationTypeSchema,
+  entitySplitBodySchema,
+  entitySplitSelectionSchema,
 } from "./api/entity-operations.js";
 export type {
   EntityOperationAffected,
+  EntityOperationChangeDto,
+  EntityOperationDetail,
+  EntityOperationList,
   EntityOperationResultDto,
   EntityOperationRevertConflict,
   EntityOperationRevertRequest,
   EntityOperationRevertResult,
+  EntityOperationRevertStatusDto,
+  EntityOperationStatusDto,
+  EntityOperationSummary,
   EntityOperationTargetRef,
   EntityOperationTargetTypeDto,
+  EntityOperationTypeDto,
+  EntitySplitRequest,
+  EntitySplitSelection,
 } from "./api/entity-operations.js";
 export {
+  entityMergeBodySchema,
   resolutionCandidateListSchema,
   resolutionCandidateSchema,
   resolutionCandidateStatusSchema,
@@ -326,9 +346,11 @@ export {
   resolutionGenerateResponseSchema,
   resolutionLayerEvidenceSchema,
   resolutionLlmResultSchema,
+  resolutionMergeBodySchema,
   resolutionMethodSchema,
 } from "./api/resolution.js";
 export type {
+  EntityMergeRequest,
   ResolutionCandidate,
   ResolutionCandidateList,
   ResolutionCandidateStatusDto,
@@ -337,6 +359,7 @@ export type {
   ResolutionGenerateResponse,
   ResolutionLayerEvidence,
   ResolutionLlmResult,
+  ResolutionMergeRequest,
   ResolutionMethodDto,
 } from "./api/resolution.js";
 export { excelAskSchema } from "./api/excel.js";

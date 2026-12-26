@@ -4,7 +4,12 @@ import {
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
-import { resolutionGenerateRequestSchema } from "@corekg/contracts";
+import {
+  entityMergeBodySchema,
+  resolutionCandidateStatusSchema,
+  resolutionGenerateRequestSchema,
+  resolutionMergeBodySchema,
+} from "@corekg/contracts";
 import type { GraphService } from "../application/graph-service.js";
 import type { ResolutionGenerationService } from "../application/resolution-generation.js";
 import type { ResolutionService } from "../application/resolution-service.js";
@@ -14,6 +19,7 @@ import {
   pathParam,
   queryLimit,
   queryNamespacePublicId,
+  queryString,
   requireNamespace,
   resolveNamespace,
   type Authenticator,
@@ -21,6 +27,7 @@ import {
   type NamespaceDirectory,
 } from "./http.js";
 import { decisionBody, splitBody } from "./schemas.js";
+import { operationResultResponse } from "./serializers.js";
 
 export interface ResolutionRouteDeps {
   resolutions: ResolutionService;
@@ -46,10 +53,14 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
       const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
       await requireNamespace(deps.authorizer, caller, namespaceId, "read");
       const limit = queryLimit(request);
+      const statusRaw = queryString(request, "status");
+      const status =
+        statusRaw === undefined ? undefined : parseBody(resolutionCandidateStatusSchema, statusRaw);
       const items = await deps.resolutions.candidates({
         orgId: caller.orgId,
         namespaceId,
         ...(limit === undefined ? {} : { limit }),
+        ...(status === undefined ? {} : { status }),
       });
       return {
         items: items.map((candidate) => ({
@@ -64,6 +75,9 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
           match_input_hash: candidate.matchInputHash,
           matcher_version: candidate.matcherVersion,
           prompt_version: candidate.promptVersion,
+          decided_at: candidate.decidedAt,
+          decided_by: candidate.decidedBy,
+          reason: candidate.reason,
         })),
         nextCursor: null,
       };
@@ -93,18 +107,19 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
     { preHandler: deps.authenticator.authenticate },
     async (request) => {
       const caller = deps.authenticator.principalOf(request);
-      const body = parseBody(decisionBody, request.body);
-      const { id } = request.params as { id: string };
+      const body = parseBody(resolutionMergeBodySchema, request.body);
+      const id = pathParam(request, "id");
       const namespaceId = await deps.resolutions.candidateNamespace(caller.orgId, id);
       await requireNamespace(deps.authorizer, caller, namespaceId, "write");
       await gate.requireEnabled(namespaceId, "semantic.graph");
-      await deps.resolutions.merge({
+      const result = await deps.resolutions.merge({
         orgId: caller.orgId,
         candidatePublicId: id,
         actorId: caller.userId,
         reason: body.reason,
+        ...(body.idempotency_key === undefined ? {} : { idempotencyKey: body.idempotency_key }),
       });
-      return { ok: true };
+      return operationResultResponse(result);
     },
   );
 
@@ -148,7 +163,7 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
         ...(selection.events === undefined ? {} : { events: selection.events }),
         ...(selection.aliases === undefined ? {} : { aliases: selection.aliases }),
       }));
-      await deps.resolutions.split({
+      const result = await deps.resolutions.split({
         orgId: caller.orgId,
         sourcePublicId: id,
         ...(splits === undefined ? { names: body.names ?? [] } : { splits }),
@@ -156,7 +171,29 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
         reason: body.reason,
         ...(body.idempotency_key === undefined ? {} : { idempotencyKey: body.idempotency_key }),
       });
-      return { ok: true };
+      return operationResultResponse(result);
+    },
+  );
+
+  app.post(
+    "/v3/entities/:id/merge",
+    { preHandler: deps.authenticator.authenticate },
+    async (request) => {
+      const caller = deps.authenticator.principalOf(request);
+      const body = parseBody(entityMergeBodySchema, request.body);
+      const id = pathParam(request, "id");
+      const namespaceId = await deps.resolutions.entityNamespace(caller.orgId, id);
+      await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+      await gate.requireEnabled(namespaceId, "semantic.graph");
+      const result = await deps.resolutions.mergeEntities({
+        orgId: caller.orgId,
+        sourcePublicId: id,
+        intoPublicId: body.into,
+        actorId: caller.userId,
+        reason: body.reason,
+        ...(body.idempotency_key === undefined ? {} : { idempotencyKey: body.idempotency_key }),
+      });
+      return operationResultResponse(result);
     },
   );
 }

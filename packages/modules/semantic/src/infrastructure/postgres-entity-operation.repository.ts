@@ -25,6 +25,7 @@ import type {
   EntityOperationTransactions,
   NewOperation,
   NewOperationChange,
+  OperationHistoryEntry,
   OperationProjection,
   TargetState,
 } from "../application/entity-operation-ports.js";
@@ -511,6 +512,53 @@ export class PostgresEntityOperationRepository implements EntityOperationReposit
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toOperation(row);
+  }
+
+  async listOperations(input: {
+    orgId: Id;
+    namespaceId: Id;
+    entityPublicId?: string;
+    operationPublicId?: string;
+    limit: number;
+  }): Promise<OperationHistoryEntry[]> {
+    const result = await sql<
+      OperationRow & {
+        actor_public_id: string | null;
+        reverses_operation_public_id: string | null;
+        reverted_by_operation_public_id: string | null;
+      }
+    >`
+      select op.id, op.public_id, op.org_id, op.namespace_id, op.operation_type, op.status,
+             op.idempotency_key, op.actor_id, op.actor_type, op.reason,
+             op.before_snapshot, op.after_snapshot, op.reverses_operation_id,
+             op.retry_of_operation_id, op.reverted_by_operation_id,
+             op.revert_status, op.revert_summary, op.created_at,
+             u.public_id as actor_public_id,
+             rev.public_id as reverses_operation_public_id,
+             rby.public_id as reverted_by_operation_public_id
+      from entity_operations op
+      left join users u on u.id = op.actor_id and op.actor_type = 'user'
+      left join entity_operations rev on rev.id = op.reverses_operation_id
+      left join entity_operations rby on rby.id = op.reverted_by_operation_id
+      where op.org_id = ${input.orgId} and op.namespace_id = ${input.namespaceId}
+        ${input.operationPublicId !== undefined ? sql`and op.public_id = ${input.operationPublicId}` : sql``}
+        ${
+          input.entityPublicId !== undefined
+            ? sql`and exists (
+                select 1 from entity_operation_changes c
+                where c.operation_id = op.id and c.target_public_id = ${input.entityPublicId}
+              )`
+            : sql``
+        }
+      order by op.id desc
+      limit ${input.limit}
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      operation: toOperation(row),
+      actorPublicId: row.actor_public_id,
+      reversesOperationPublicId: row.reverses_operation_public_id,
+      revertedByOperationPublicId: row.reverted_by_operation_public_id,
+    }));
   }
 
   insertOperation(input: NewOperation): Promise<EntityOperation> {

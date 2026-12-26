@@ -1,0 +1,184 @@
+import { createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { App } from 'antd'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const node = {
+  public_id: 'ent1',
+  tag_id: 10,
+  class: 'Person',
+  name: 'Alice',
+  properties: {},
+  visibility: 'space',
+  status: 'published',
+  confidence: null,
+  version: 1,
+}
+
+const api = vi.hoisted(() => ({
+  getNode: vi.fn(),
+  listNodeAliases: vi.fn(),
+  addNodeAlias: vi.fn(),
+  removeNodeAlias: vi.fn(),
+  updateNode: vi.fn(),
+  updateRelation: vi.fn(),
+  deprecate: vi.fn(),
+}))
+vi.mock('../src/api/v3/domains/graph', () => api)
+
+import { GraphInspector } from '../src/v3/pages/graph/GraphInspector'
+import { initTestI18n } from './i18n'
+
+beforeAll(async () => {
+  await initTestI18n()
+})
+
+const roots: Array<ReturnType<typeof createRoot>> = []
+
+async function act(fn: () => Promise<void> | void) {
+  const { act: reactAct } = await import('react')
+  await reactAct(async () => {
+    await fn()
+  })
+}
+
+async function flush() {
+  for (let index = 0; index < 6; index += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+}
+
+function stubMatchMedia() {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }))
+}
+
+async function renderInspector(readOnly = false) {
+  stubMatchMedia()
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  await act(async () => {
+    root.render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          App,
+          null,
+          createElement(GraphInspector, {
+            graphId: 'g1',
+            namespaceId: 's1',
+            nodes: [node],
+            selectedNode: node,
+            selectedRelation: null,
+            edges: [],
+            readOnly,
+            onChanged: vi.fn(),
+            onRemoved: vi.fn(),
+            onSelectRelation: vi.fn(),
+          }),
+        ),
+      ),
+    )
+  })
+  await flush()
+  return container
+}
+
+async function click(element: Element) {
+  await act(() => {
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+  await flush()
+}
+
+function buttonByText(root: ParentNode, text: string): HTMLButtonElement | undefined {
+  const target = text.replace(/\s+/g, '')
+  return Array.from(root.querySelectorAll('button')).find(
+    (button) => button.textContent?.replace(/\s+/g, '') === target,
+  )
+}
+
+async function setInput(root: ParentNode, selector: string, value: string) {
+  const input = root.querySelector<HTMLInputElement>(selector)
+  expect(input).not.toBeNull()
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+  await act(() => {
+    setter?.call(input, value)
+    input!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await flush()
+}
+
+beforeEach(() => {
+  api.getNode.mockResolvedValue({ ...node, outgoing: [], incoming: [], evidence: [] })
+  api.listNodeAliases.mockResolvedValue({
+    items: [{ public_id: 'al1', alias: 'Alicia', source: 'manual', created_at: '2026-12-27T00:00:00.000Z' }],
+  })
+  api.addNodeAlias.mockResolvedValue({
+    public_id: 'al2',
+    alias: 'Ali',
+    source: 'manual',
+    created_at: '2026-12-27T00:00:00.000Z',
+  })
+  api.removeNodeAlias.mockResolvedValue(undefined)
+})
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) {
+    await act(async () => root.unmount())
+  }
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
+
+describe('GraphInspector node aliases', () => {
+  it('lists aliases and links to the operation history of the node', async () => {
+    const container = await renderInspector()
+    expect(api.listNodeAliases).toHaveBeenCalledWith('ent1')
+    expect(container.textContent).toContain('Alicia')
+    const link = Array.from(container.querySelectorAll('a')).find((item) =>
+      item.textContent?.includes('操作历史'),
+    )
+    expect(link?.getAttribute('href')).toBe('/namespaces/s1/graph/resolutions?id=g1&entity=ent1')
+  })
+
+  it('adds an alias through the entity alias API and reloads the list', async () => {
+    const container = await renderInspector()
+    await setInput(container, 'input[placeholder="输入别名"]', 'Ali')
+    const addButton = buttonByText(container, '添加别名')
+    expect(addButton).toBeDefined()
+    await click(addButton!)
+    expect(api.addNodeAlias).toHaveBeenCalledWith('ent1', 'Ali')
+    expect(api.listNodeAliases).toHaveBeenCalledTimes(2)
+  })
+
+  it('removes an alias through the entity alias API', async () => {
+    const container = await renderInspector()
+    const removeButton = buttonByText(container, '删除')
+    expect(removeButton).toBeDefined()
+    await click(removeButton!)
+    expect(api.removeNodeAlias).toHaveBeenCalledWith('ent1', 'al1')
+  })
+
+  it('hides alias mutations in read-only mode but keeps the list', async () => {
+    const container = await renderInspector(true)
+    expect(container.textContent).toContain('Alicia')
+    expect(buttonByText(container, '添加别名')).toBeUndefined()
+    expect(buttonByText(container, '删除')).toBeUndefined()
+  })
+})

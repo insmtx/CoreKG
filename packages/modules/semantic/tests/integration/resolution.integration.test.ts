@@ -20,9 +20,10 @@ import {
   PostgresResolutionTransactions,
 } from "../../src/infrastructure/postgres-resolution.repository.js";
 import { createBoundGraph, type BoundGraphFixture, type NamespaceFixture } from "../support/fixtures.js";
+import { seedRelation } from "../support/operation-seeds.js";
 import { createResolutionGeneration } from "../../src/infrastructure/resolution-generation.factory.js";
 import { createResolutionEnqueuer } from "../../src/application/resolution-enqueuer.js";
-import { dbAuthority } from "../support/acl.js";
+import { dbAuthority, fakeAuthority, fakeCtx } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
 
 function setup(db: Db) {
@@ -32,13 +33,17 @@ function setup(db: Db) {
     new PostgresGraphRepository(db),
   );
   const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db), new PostgresEntityTransactions(db));
+  const operations = new EntityOperationService(
+    new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()),
+    ontology,
+  );
   const resolutions = new ResolutionService(
     new PostgresResolutionRepository(db),
     new PostgresResolutionTransactions(db),
-    new EntityOperationService(new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()), ontology),
+    operations,
   );
   const generation = createResolutionGeneration(db);
-  return { entities, resolutions, generation };
+  return { entities, resolutions, generation, operations };
 }
 
 /**
@@ -356,5 +361,120 @@ describeDb("resolution", () => {
     `.execute(db);
     expect(audit.rows).toHaveLength(1);
     expect(audit.rows[0]!.split_ids).toHaveLength(2);
+  });
+
+  it("exposes the public-safe decision audit on decided candidates", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, resolutions, generation } = setup(db);
+    await liveTwin(db, entities, f);
+    await generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const publicId = items[0]!.publicId;
+    await resolutions.reject({
+      orgId: f.orgId,
+      candidatePublicId: publicId,
+      actorId: f.userId,
+      reason: "different people",
+    });
+
+    const decided = await resolutions.candidates({
+      orgId: f.orgId,
+      namespaceId: f.namespaceId,
+      status: "rejected",
+    });
+    const user = await sql<{ public_id: string }>`
+      select public_id from users where id = ${f.userId}
+    `.execute(db);
+    expect(decided).toHaveLength(1);
+    expect(decided[0]).toMatchObject({
+      publicId,
+      status: "rejected",
+      decidedBy: user.rows[0]!.public_id,
+      reason: "different people",
+    });
+    expect(decided[0]!.decidedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // The default list stays proposed-only.
+    await expect(
+      resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId }),
+    ).resolves.toEqual([]);
+  });
+
+  it("mergeEntities merges into the requested target and records one operation", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, resolutions } = setup(db);
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", properties: { name: "Alicia" }, createdBy: f.userId });
+
+    const result = await resolutions.mergeEntities({
+      orgId: f.orgId,
+      sourcePublicId: second.publicId,
+      intoPublicId: first.publicId,
+      actorId: f.userId,
+      reason: "same person",
+      idempotencyKey: "manual-merge-1",
+    });
+    expect(result.canonicalPublicId).toBe(first.publicId);
+    await expect(entities.resolve(second.id)).resolves.toBe(first.id);
+    const ops = await sql<{ count: number }>`
+      select count(*)::int as count from entity_operations where idempotency_key = 'manual-merge-1'
+    `.execute(db);
+    expect(ops.rows[0]!.count).toBe(1);
+  });
+
+  it("lists operation history with entity filters and fails closed cross-org", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, resolutions, operations } = setup(db);
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", properties: { name: "Alicia" }, createdBy: f.userId });
+    const third = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Bob", properties: { name: "Bob" }, createdBy: f.userId });
+    const relation = await seedRelation(db, f, second, third);
+    const candidateId = await candidate(db, f, first.id, second.id);
+    const merged = await resolutions.merge({
+      orgId: f.orgId,
+      candidatePublicId: candidateId,
+      actorId: f.userId,
+      reason: "same person",
+    });
+    expect(merged.canonicalPublicId).toBe(first.publicId);
+
+    const authority = fakeAuthority();
+    const ctx = await fakeCtx(authority, f.namespaceId, f.orgId);
+    const user = await sql<{ public_id: string }>`
+      select public_id from users where id = ${f.userId}
+    `.execute(db);
+    const all = await operations.listOperations(ctx, {});
+    const entry = all.find((item) => item.operation.publicId === merged.operationPublicId);
+    expect(entry).toBeDefined();
+    expect(entry!.actorPublicId).toBe(user.rows[0]!.public_id);
+    expect(entry!.operation.operationType).toBe("merge");
+
+    // Both sides of the merge find the operation through the entity filter.
+    for (const publicId of [first.publicId, second.publicId]) {
+      const scoped = await operations.listOperations(ctx, { entityPublicId: publicId });
+      expect(scoped.map((item) => item.operation.publicId)).toContain(merged.operationPublicId);
+    }
+    const unrelated = await operations.listOperations(ctx, { entityPublicId: third.publicId });
+    // The retargeted relation touches the canonical side, not Bob's own history.
+    expect(unrelated.map((item) => item.operation.publicId)).not.toContain(merged.operationPublicId);
+
+    const detail = await operations.getOperation(ctx, merged.operationPublicId);
+    expect(detail.entry.operation.publicId).toBe(merged.operationPublicId);
+    expect(
+      detail.changes.some(
+        (change) => change.targetPublicId === relation.publicId && change.changeAction === "retarget",
+      ),
+    ).toBe(true);
+
+    const otherOrg = await fakeCtx(authority, f.namespaceId, 999);
+    await expect(
+      operations.getOperation(otherOrg, merged.operationPublicId),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    await expect(operations.getOperation(ctx, "ghost")).rejects.toMatchObject({
+      code: "not_found",
+      status: 404,
+    });
   });
 });

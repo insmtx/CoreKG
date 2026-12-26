@@ -219,6 +219,8 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         operations: entityOperations,
         authenticator,
         authorizer,
+        authority,
+        namespaceDirectory,
         gate,
       });
     },

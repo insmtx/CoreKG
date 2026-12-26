@@ -127,6 +127,14 @@ export function GraphDetailPage() {
     highlightTimer.current = window.setTimeout(() => setHighlightedIds([]), 2000)
   }, [])
 
+  // Post-merge jump: the resolution center links here with ?node=<canonical>.
+  const focusNodeId = params.get('node')
+  useEffect(() => {
+    if (focusNodeId === null || loading) return
+    setSelectedNodeId(focusNodeId)
+    highlight([focusNodeId])
+  }, [focusNodeId, loading, highlight])
+
   const selectedNode = nodes.find((node) => node.public_id === selectedNodeId) ?? null
   const selectedRelation =
     selectedRelationId === null
@@ -247,9 +255,14 @@ export function GraphDetailPage() {
               : t('v3.namespace.pages.graph.detail.backToCanvas')}
           </Button>
           {!disabled && (
-            <Link to={graphPath(namespaceId, 'edit', graphId)}>
-              {t('v3.namespace.pages.graph.detail.editOntology')}
-            </Link>
+            <>
+              <Link to={graphPath(namespaceId, 'resolutions', graphId)}>
+                {t('v3.namespace.pages.graph.detail.resolutionCenter')}
+              </Link>
+              <Link to={graphPath(namespaceId, 'edit', graphId)}>
+                {t('v3.namespace.pages.graph.detail.editOntology')}
+              </Link>
+            </>
           )}
         </Space>
       </div>
@@ -347,6 +360,7 @@ export function GraphDetailPage() {
           <div className="w-[380px] shrink-0 overflow-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
             <GraphInspector
               graphId={graphId}
+              namespaceId={namespaceId}
               nodes={nodes}
               selectedNode={selectedNode}
               selectedRelation={selectedRelation}

@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { App, Button, Empty, Input, Select, Space, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
+import type { EntityAliasResponse } from '@corekg/contracts'
 import {
+  addNodeAlias,
   deprecate,
   getNode,
+  listNodeAliases,
+  removeNodeAlias,
   updateNode,
   updateRelation,
   type GraphEdge,
@@ -12,9 +17,11 @@ import {
   type GraphRelation,
 } from '@/api/v3/domains/graph'
 import { statusLabel } from '../../status'
+import { graphPath } from './paths'
 
 export function GraphInspector(props: {
   graphId: string
+  namespaceId: string
   nodes: GraphNode[]
   selectedNode: GraphNode | null
   selectedRelation: GraphRelation | null
@@ -43,6 +50,7 @@ export function GraphInspector(props: {
     return (
       <NodeInspector
         graphId={graphId}
+        namespaceId={props.namespaceId}
         node={selectedNode}
         nodes={props.nodes}
         readOnly={props.readOnly === true}
@@ -64,6 +72,7 @@ export function GraphInspector(props: {
 
 function NodeInspector(props: {
   graphId: string
+  namespaceId: string
   node: GraphNode
   nodes: GraphNode[]
   readOnly: boolean
@@ -71,13 +80,15 @@ function NodeInspector(props: {
   onRemoved: () => void
   onSelectRelation: (relation: GraphRelation) => void
 }) {
-  const { graphId, node, readOnly } = props
+  const { graphId, namespaceId, node, readOnly } = props
   const { t } = useTranslation('pages')
   const { message, modal } = App.useApp()
   const [detail, setDetail] = useState<GraphNodeDetail | null>(null)
   const [name, setName] = useState(node.name)
   const [propertiesText, setPropertiesText] = useState(() => formatProperties(node.properties))
   const [saving, setSaving] = useState(false)
+  const [aliases, setAliases] = useState<EntityAliasResponse[]>([])
+  const [aliasInput, setAliasInput] = useState('')
 
   const reloadDetail = async () => {
     try {
@@ -91,13 +102,59 @@ function NodeInspector(props: {
     }
   }
 
+  const reloadAliases = async () => {
+    try {
+      setAliases((await listNodeAliases(node.public_id)).items)
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.inspector.loadAliasesFailed'),
+      )
+    }
+  }
+
   useEffect(() => {
     setName(node.name)
     setPropertiesText(formatProperties(node.properties))
     setDetail(null)
+    setAliases([])
+    setAliasInput('')
     void reloadDetail()
+    void reloadAliases()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graphId, node.public_id, node.version])
+
+  const addAlias = async () => {
+    const alias = aliasInput.trim()
+    if (alias === '') return
+    try {
+      await addNodeAlias(node.public_id, alias)
+      message.success(t('v3.namespace.pages.graph.inspector.aliasAdded'))
+      setAliasInput('')
+      await reloadAliases()
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.inspector.addAliasFailed'),
+      )
+    }
+  }
+
+  const removeAlias = async (aliasId: string) => {
+    try {
+      await removeNodeAlias(node.public_id, aliasId)
+      message.success(t('v3.namespace.pages.graph.inspector.aliasRemoved'))
+      await reloadAliases()
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.inspector.removeAliasFailed'),
+      )
+    }
+  }
 
   const save = async () => {
     let properties: Record<string, unknown>
@@ -224,6 +281,50 @@ function NodeInspector(props: {
           </Space>
         </>
       )}
+
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.aliases')}</Typography.Text>
+          <Link
+            to={`${graphPath(namespaceId, 'resolutions', graphId)}&entity=${encodeURIComponent(node.public_id)}`}
+          >
+            {t('v3.namespace.pages.graph.inspector.operationHistory')}
+          </Link>
+        </div>
+        {aliases.length === 0 ? (
+          <p className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.inspector.noAliases')}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1 text-body">
+            {aliases.map((alias) => (
+              <li key={alias.public_id} className="flex items-center justify-between gap-2">
+                <span>
+                  {alias.alias} <Tag>{alias.source}</Tag>
+                </span>
+                {!readOnly && (
+                  <Button size="small" danger type="text" onClick={() => void removeAlias(alias.public_id)}>
+                    {t('v3.namespace.pages.graph.inspector.removeAlias')}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!readOnly && (
+          <Space.Compact className="mt-1 w-full">
+            <Input
+              placeholder={t('v3.namespace.pages.graph.inspector.aliasPlaceholder')}
+              value={aliasInput}
+              onChange={(event) => setAliasInput(event.target.value)}
+              onPressEnter={() => void addAlias()}
+            />
+            <Button onClick={() => void addAlias()} disabled={aliasInput.trim() === ''}>
+              {t('v3.namespace.pages.graph.inspector.addAlias')}
+            </Button>
+          </Space.Compact>
+        )}
+      </div>
 
       {detail !== null && (
         <>

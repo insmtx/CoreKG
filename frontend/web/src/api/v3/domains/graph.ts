@@ -1,9 +1,13 @@
 import type {
+  EntityAliasListResponse,
+  EntityAliasResponse,
+  EventListResponse,
+  FactListResponse,
   GraphImportBulkResponse,
   GraphImportItem,
   GraphImportPreviewResponse,
 } from '@corekg/contracts'
-import { multipart, rest, uploadWithProgress } from '../client'
+import { multipart, queryOf, rest, uploadWithProgress } from '../client'
 
 export interface GraphSummary {
   public_id: string
@@ -259,6 +263,37 @@ export function getNode(graphId: string, nodeId: string): Promise<GraphNodeDetai
   return rest<GraphNodeDetail>(
     'GET',
     `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}`,
+  )
+}
+
+/** Entity aliases (design §6.2); a merged public id resolves to the canonical. */
+export function listNodeAliases(nodeId: string): Promise<EntityAliasListResponse> {
+  return rest('GET', `/v3/entities/${encodeURIComponent(nodeId)}/aliases`)
+}
+
+export function addNodeAlias(nodeId: string, alias: string): Promise<EntityAliasResponse> {
+  return rest('POST', `/v3/entities/${encodeURIComponent(nodeId)}/aliases`, { alias })
+}
+
+export function removeNodeAlias(nodeId: string, aliasId: string): Promise<void> {
+  return rest<void>(
+    'DELETE',
+    `/v3/entities/${encodeURIComponent(nodeId)}/aliases/${encodeURIComponent(aliasId)}`,
+  )
+}
+
+/** Facts/events of one entity, used by the split migration picker. */
+export function listEntityFacts(namespaceId: string, subjectId: string): Promise<FactListResponse> {
+  return rest(
+    'GET',
+    `/v3/facts${queryOf({ namespace_id: namespaceId, subject_id: subjectId, limit: 200 })}`,
+  )
+}
+
+export function listEntityEvents(namespaceId: string, subjectId: string): Promise<EventListResponse> {
+  return rest(
+    'GET',
+    `/v3/events${queryOf({ namespace_id: namespaceId, subject_id: subjectId, limit: 200 })}`,
   )
 }
 
