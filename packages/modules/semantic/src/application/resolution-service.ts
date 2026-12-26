@@ -31,11 +31,6 @@ export class ResolutionService {
     });
   }
 
-  /** Blocking is on `(namespace_id, class_id, normalized_name)`; later matchers add rows here. */
-  generate(input: { orgId: Id; namespaceId: Id }): Promise<number> {
-    return this.repo.generateCandidates(input.orgId, input.namespaceId);
-  }
-
   async candidateNamespace(orgId: Id, publicId: string): Promise<Id> {
     const candidate = await this.repo.findCandidate(orgId, publicId);
     if (candidate === undefined) {
@@ -63,7 +58,10 @@ export class ResolutionService {
       if (candidate.status !== "proposed") {
         throw new AppError("conflict", 409, "resolution candidate already decided");
       }
-      await resolutions.markCandidate(candidate.id, "rejected");
+      await resolutions.markCandidate(candidate.id, "rejected", {
+        decidedBy: input.actorId,
+        reason: input.reason,
+      });
     });
   }
 

@@ -149,12 +149,50 @@ export type {
 export type { CreateRelationInput } from "./application/relation-service.js";
 export { ResolutionService } from "./application/resolution-service.js";
 export type {
+  CandidateDecision,
   CandidateStatus,
   ResolutionCandidateView,
   ResolutionRepository,
   ResolutionScope,
   ResolutionTransactions,
+  UpsertCandidateInput,
 } from "./application/resolution-ports.js";
+export { ResolutionMatcher } from "./application/resolution-matcher.js";
+export type {
+  ResolutionEmbeddingLookup,
+  ResolutionLlmDeps,
+  ResolutionMatchDataPort,
+  ResolutionMatchInput,
+  ResolutionMatcherOptions,
+} from "./application/resolution-matcher.js";
+export { ResolutionGenerationService } from "./application/resolution-generation.js";
+export type {
+  ResolutionEnqueuer,
+  ResolutionGenerateResult,
+  ResolutionGenerationDeps,
+  ResolutionGraphLookup,
+} from "./application/resolution-generation.js";
+export { registerResolutionConsumers } from "./application/resolution-consumers.js";
+export type { ResolutionTrigger } from "./application/resolution-consumers.js";
+export {
+  createResolutionEnqueuer,
+  RESOLVE_JOB_TYPE,
+  RESOLVE_QUEUE,
+} from "./application/resolution-enqueuer.js";
+export {
+  EXPLANATION_SCHEMA_VERSION,
+  MATCHER_VERSION,
+  RESOLUTION_PROMPT_VERSION,
+  canonicalJson,
+  decodeExplanation,
+  encodeExplanation,
+} from "./domain/resolution-match.js";
+export type {
+  CandidateExplanation,
+  MatchEntitySnapshot,
+  NeighborRef,
+  ResolutionMethod,
+} from "./domain/resolution-match.js";
 export { EntityOperationService } from "./application/entity-operation-service.js";
 export type {
   AppendRevisionInput,
@@ -234,6 +272,8 @@ export {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,
 } from "./infrastructure/postgres-resolution.repository.js";
+export { PostgresResolutionMatchData } from "./infrastructure/postgres-resolution-match.repository.js";
+export { createResolutionGeneration } from "./infrastructure/resolution-generation.factory.js";
 
 export { createSemanticModule } from "./module.js";
 export type { SemanticModuleDeps } from "./module.js";

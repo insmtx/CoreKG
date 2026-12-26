@@ -1,4 +1,5 @@
 import type { Id } from "@corekg/shared";
+import type { CandidateExplanation } from "../domain/resolution-match.js";
 import type { EntityRepository } from "./ports.js";
 
 export type CandidateStatus = "proposed" | "accepted" | "rejected";
@@ -11,6 +12,26 @@ export interface ResolutionCandidateView {
   score: number;
   method: string;
   status: CandidateStatus;
+  explanation: CandidateExplanation | null;
+  matchInputHash: string | null;
+  matcherVersion: string | null;
+  promptVersion: string | null;
+}
+
+/** Human decision audit persisted with a status change. */
+export interface CandidateDecision {
+  decidedBy: Id;
+  reason: string;
+}
+
+export interface UpsertCandidateInput {
+  orgId: Id;
+  namespaceId: Id;
+  entityA: Id;
+  entityB: Id;
+  explanation: CandidateExplanation;
+  /** Revives a rejected candidate and clears its decision audit. */
+  force: boolean;
 }
 
 /** Internal pair used by merge/reject. */
@@ -51,9 +72,16 @@ export interface SplitAudit {
 export interface ResolutionRepository {
   listCandidates(input: { orgId: Id; namespaceId: Id; limit: number }): Promise<ResolutionCandidateView[]>;
   findCandidate(orgId: Id, publicId: string): Promise<ResolutionCandidateRecord | undefined>;
-  /** Live/merged pairs with the same normalized name and class; returns rows inserted. */
-  generateCandidates(orgId: Id, namespaceId: Id): Promise<number>;
-  markCandidate(candidateId: Id, status: CandidateStatus): Promise<void>;
+  /**
+   * Blocking pairs that could hit a cascade layer: equal names, overlapping
+   * aliases, shared equal property values or shared published neighbors.
+   * Both sides live; ordered entity_a < entity_b. `entityId` scopes to pairs
+   * touching that entity.
+   */
+  listBlockingPairs(orgId: Id, namespaceId: Id, entityId?: Id): Promise<Array<{ entityA: Id; entityB: Id }>>;
+  /** Repeat-hit rule in `decideCandidateUpsert`; never changes entity rows. */
+  upsertCandidate(input: UpsertCandidateInput): Promise<"created" | "updated" | "skipped">;
+  markCandidate(candidateId: Id, status: CandidateStatus, decision?: CandidateDecision): Promise<void>;
   /** Optimistic: fails when the row's version moved or it is already merged. */
   setMergedInto(input: {
     entityId: Id;
@@ -76,4 +104,6 @@ export interface ResolutionScope {
 
 export interface ResolutionTransactions {
   run<T>(fn: (scope: ResolutionScope) => Promise<T>): Promise<T>;
+  /** Serializes candidate generation per namespace with a PG advisory xact lock. */
+  runExclusive<T>(namespaceId: Id, fn: (scope: ResolutionScope) => Promise<T>): Promise<T>;
 }

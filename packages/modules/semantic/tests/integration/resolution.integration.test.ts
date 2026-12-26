@@ -19,7 +19,8 @@ import {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,
 } from "../../src/infrastructure/postgres-resolution.repository.js";
-import { createBoundGraph, type NamespaceFixture } from "../support/fixtures.js";
+import { createBoundGraph, type BoundGraphFixture, type NamespaceFixture } from "../support/fixtures.js";
+import { createResolutionGeneration } from "../../src/infrastructure/resolution-generation.factory.js";
 import { dbAuthority } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
 
@@ -35,7 +36,33 @@ function setup(db: Db) {
     new PostgresResolutionTransactions(db),
     new EntityOperationService(new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()), ontology),
   );
-  return { entities, resolutions };
+  const generation = createResolutionGeneration(db);
+  return { entities, resolutions, generation };
+}
+
+/**
+ * Two live rows with the same logical class key and normalized name. The
+ * partial unique index forbids equal class_id + name among live rows, so the
+ * twin points at the platform Person class row instead.
+ */
+async function liveTwin(
+  db: Db,
+  entities: EntityService,
+  f: BoundGraphFixture,
+): Promise<{ keep: { id: number; publicId: string }; twin: { id: number; publicId: string } }> {
+  const keep = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+  const twin = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice twin", properties: { name: "Alice twin" }, createdBy: f.userId });
+  // A second class row with the same logical key in the graph-local ontology.
+  const twinClass = await sql<{ id: string }>`
+    insert into ontology_classes (ontology_id, name, class_key)
+    values (${f.localOntologyId}, 'Person', 'person') returning id
+  `.execute(db);
+  await sql`
+    update entities
+    set normalized_name = 'alice', class_id = ${Number(twinClass.rows[0]!.id)}
+    where id = ${twin.id}
+  `.execute(db);
+  return { keep, twin };
 }
 
 async function candidate(
@@ -64,23 +91,68 @@ async function mergedInto(db: Db, entityId: number): Promise<number | null> {
 describeDb("resolution", () => {
   const getDb = useTestDb();
 
-  it("generates one candidate per pair and deduplicates regeneration", async () => {
+  it("generates explainable candidates for live pairs and deduplicates regeneration", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
-    const { entities, resolutions } = setup(db);
-    const keep = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
-    const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice duplicate", properties: { name: "Alice duplicate" }, createdBy: f.userId });
-    await sql`
-      update entities
-      set merged_into = ${keep.id}, status = 'merged', normalized_name = 'alice'
-      where id = ${absorbed.id}
-    `.execute(db);
+    const { entities, resolutions, generation } = setup(db);
+    const { keep, twin } = await liveTwin(db, entities, f);
 
-    await expect(resolutions.generate({ orgId: f.orgId, namespaceId: f.namespaceId })).resolves.toBe(1);
-    await expect(resolutions.generate({ orgId: f.orgId, namespaceId: f.namespaceId })).resolves.toBe(0);
+    await expect(
+      generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId }),
+    ).resolves.toMatchObject({ created: 1, updated: 0, skipped: 0, queued: false });
+    await expect(
+      generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId }),
+    ).resolves.toMatchObject({ created: 0, updated: 0, skipped: 1 });
     const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ entityA: keep.publicId, entityB: absorbed.publicId, method: "exact_name" });
+    expect(items[0]).toMatchObject({
+      entityA: keep.publicId,
+      entityB: twin.publicId,
+      method: "exact_name",
+      score: 1,
+      status: "proposed",
+      matcherVersion: "v1",
+    });
+    expect(items[0]!.explanation?.method).toBe("exact_name");
+    expect(items[0]!.explanation?.layers[0]?.evidence.join(" ")).toContain("alice");
+    expect(items[0]!.matchInputHash).toMatch(/^[0-9a-f]{64}$/);
+    // Generation never merges: both rows stay live.
+    await expect(mergedInto(db, twin.id)).resolves.toBeNull();
+  });
+
+  it("keeps rejected candidates rejected unless force clears the decision audit", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, resolutions, generation } = setup(db);
+    await liveTwin(db, entities, f);
+    await generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const publicId = items[0]!.publicId;
+
+    await resolutions.reject({
+      orgId: f.orgId,
+      candidatePublicId: publicId,
+      actorId: f.userId,
+      reason: "different people",
+    });
+    const audit = await sql<{ status: string; decided_by: string | null; decided_at: Date | null; reason: string | null }>`
+      select status, decided_by, decided_at, reason from resolution_candidates where public_id = ${publicId}
+    `.execute(db);
+    expect(audit.rows[0]).toMatchObject({ status: "rejected", decided_by: String(f.userId), reason: "different people" });
+    expect(audit.rows[0]!.decided_at).not.toBeNull();
+
+    // Without force the rejected row stays untouched.
+    await expect(
+      generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId }),
+    ).resolves.toMatchObject({ created: 0, updated: 0, skipped: 1 });
+    // Force revives it as proposed and clears the previous decision.
+    await expect(
+      generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId, force: true }),
+    ).resolves.toMatchObject({ created: 0, updated: 1, skipped: 0 });
+    const revived = await sql<{ status: string; decided_by: string | null; decided_at: Date | null; reason: string | null }>`
+      select status, decided_by, decided_at, reason from resolution_candidates where public_id = ${publicId}
+    `.execute(db);
+    expect(revived.rows[0]).toEqual({ status: "proposed", decided_by: null, decided_at: null, reason: null });
   });
 
   it("merges into the older entity and keeps the old id resolvable", async () => {
@@ -104,6 +176,10 @@ describeDb("resolution", () => {
       select count(*)::int as count from entity_merges where merged_id = ${second.id}
     `.execute(db);
     expect(audit.rows[0]!.count).toBe(1);
+    const decided = await sql<{ status: string; decided_by: string | null }>`
+      select status, decided_by from resolution_candidates where public_id = ${candidateId}
+    `.execute(db);
+    expect(decided.rows[0]).toMatchObject({ status: "accepted", decided_by: String(f.userId) });
   });
 
   it("rolls back the entity update when the merge audit cannot be written", async () => {

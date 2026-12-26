@@ -18,6 +18,7 @@ import type { GraphService } from "../src/application/graph-service.js";
 import type { RecognitionService } from "../src/application/recognition-service.js";
 import type { RelationService } from "../src/application/relation-service.js";
 import type { ResolutionService } from "../src/application/resolution-service.js";
+import type { ResolutionGenerationService } from "../src/application/resolution-generation.js";
 import { registerEntityRoutes } from "../src/interfaces/entity.routes.js";
 import { registerEventRoutes } from "../src/interfaces/event.routes.js";
 import { registerFactRoutes } from "../src/interfaces/fact.routes.js";
@@ -192,6 +193,12 @@ function server(
       calls.push("split");
     },
   } as unknown as ResolutionService;
+  const generation = {
+    async generate() {
+      calls.push("resolution-generate");
+      return { created: 0, updated: 0, skipped: 0, queued: false };
+    },
+  } as unknown as ResolutionGenerationService;
   const recognitions = {
     async recognize() {
       calls.push("recognize");
@@ -275,6 +282,8 @@ function server(
   });
   registerResolutionRoutes(app, {
     resolutions,
+    generation,
+    graphs,
     authenticator: auth,
     authorizer,
     namespaceDirectory,
@@ -484,6 +493,12 @@ describe("semantic route gating with semantic.graph disabled", () => {
       payload: { names: ["A", "B"], reason: "distinct" },
     });
     expect(split.statusCode).toBe(409);
+    const generate = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/resolutions/generate",
+      payload: {},
+    });
+    expect(generate.statusCode).toBe(409);
     const candidates = await app.inject({
       method: "GET",
       url: "/v3/resolutions/candidates?namespace_id=ns1",

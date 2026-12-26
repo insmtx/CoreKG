@@ -170,6 +170,28 @@ export type {
   EntityOperationTargetRef,
   EntityOperationTargetTypeDto,
 } from "./entity-operations.js";
+export {
+  resolutionCandidateListSchema,
+  resolutionCandidateSchema,
+  resolutionCandidateStatusSchema,
+  resolutionExplanationSchema,
+  resolutionGenerateRequestSchema,
+  resolutionGenerateResponseSchema,
+  resolutionLayerEvidenceSchema,
+  resolutionLlmResultSchema,
+  resolutionMethodSchema,
+} from "./resolution.js";
+export type {
+  ResolutionCandidate,
+  ResolutionCandidateList,
+  ResolutionCandidateStatusDto,
+  ResolutionExplanation,
+  ResolutionGenerateRequest,
+  ResolutionGenerateResponse,
+  ResolutionLayerEvidence,
+  ResolutionLlmResult,
+  ResolutionMethodDto,
+} from "./resolution.js";
 export type {
   ContentKind,
   DocumentDetailResponse,

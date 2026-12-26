@@ -317,6 +317,28 @@ export type {
   EntityOperationTargetRef,
   EntityOperationTargetTypeDto,
 } from "./api/entity-operations.js";
+export {
+  resolutionCandidateListSchema,
+  resolutionCandidateSchema,
+  resolutionCandidateStatusSchema,
+  resolutionExplanationSchema,
+  resolutionGenerateRequestSchema,
+  resolutionGenerateResponseSchema,
+  resolutionLayerEvidenceSchema,
+  resolutionLlmResultSchema,
+  resolutionMethodSchema,
+} from "./api/resolution.js";
+export type {
+  ResolutionCandidate,
+  ResolutionCandidateList,
+  ResolutionCandidateStatusDto,
+  ResolutionExplanation,
+  ResolutionGenerateRequest,
+  ResolutionGenerateResponse,
+  ResolutionLayerEvidence,
+  ResolutionLlmResult,
+  ResolutionMethodDto,
+} from "./api/resolution.js";
 export { excelAskSchema } from "./api/excel.js";
 export type {
   ExcelAskRequest,

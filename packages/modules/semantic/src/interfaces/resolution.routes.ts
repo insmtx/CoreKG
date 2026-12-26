@@ -4,9 +4,14 @@ import {
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
+import { resolutionGenerateRequestSchema } from "@corekg/contracts";
+import type { GraphService } from "../application/graph-service.js";
+import type { ResolutionGenerationService } from "../application/resolution-generation.js";
 import type { ResolutionService } from "../application/resolution-service.js";
+import { encodeExplanation } from "../domain/resolution-match.js";
 import {
   parseBody,
+  pathParam,
   queryLimit,
   queryNamespacePublicId,
   requireNamespace,
@@ -19,6 +24,8 @@ import { decisionBody, splitBody } from "./schemas.js";
 
 export interface ResolutionRouteDeps {
   resolutions: ResolutionService;
+  generation: ResolutionGenerationService;
+  graphs: GraphService;
   authenticator: Authenticator;
   authorizer: Authorizer;
   namespaceDirectory: NamespaceDirectory;
@@ -52,9 +59,32 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
           score: candidate.score,
           method: candidate.method,
           status: candidate.status,
+          explanation:
+            candidate.explanation === null ? null : encodeExplanation(candidate.explanation),
+          match_input_hash: candidate.matchInputHash,
+          matcher_version: candidate.matcherVersion,
+          prompt_version: candidate.promptVersion,
         })),
         nextCursor: null,
       };
+    },
+  );
+
+  app.post(
+    "/v3/graphs/:id/resolutions/generate",
+    { preHandler: deps.authenticator.authenticate },
+    async (request) => {
+      const caller = deps.authenticator.principalOf(request);
+      const id = pathParam(request, "id");
+      const graph = await deps.graphs.get(caller.orgId, id);
+      await requireNamespace(deps.authorizer, caller, graph.namespaceId, "write");
+      await gate.requireEnabled(graph.namespaceId, "semantic.graph");
+      const body = parseBody(resolutionGenerateRequestSchema, request.body ?? {});
+      return deps.generation.generate({
+        orgId: caller.orgId,
+        namespaceId: graph.namespaceId,
+        force: body.force ?? false,
+      });
     },
   );
 

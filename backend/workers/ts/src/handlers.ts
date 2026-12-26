@@ -69,6 +69,10 @@ import {
 import {
   createGraphDirectory,
   createOntologyReader,
+  createResolutionEnqueuer,
+  createResolutionGeneration,
+  registerResolutionConsumers,
+  RESOLVE_JOB_TYPE,
   semanticGraphManifest,
 } from "@corekg/semantic";
 import {
@@ -215,6 +219,12 @@ export function createWorkerComponents(
     evidence: createPassageEvidenceWriter(db),
     gate,
   });
+  // Resolution async stage (design §6.2 layers 4-6); the same gateway serves
+  // the LLM judgment under the existing `extraction` scene.
+  const resolutionGeneration = createResolutionGeneration(db, {
+    llm: { gateway: gateway.gateway, profiles: gateway.gateway },
+    enqueuer: createResolutionEnqueuer(db),
+  });
 
   plugins.register(
     parserRouterManifest,
@@ -291,6 +301,21 @@ export function createWorkerComponents(
       }
       await extraction.run(payload.runId as number);
     },
+    [RESOLVE_JOB_TYPE]: async (job) => {
+      const payload = job.payload as { graphId?: number; entityId?: number };
+      if (!Number.isInteger(payload.graphId) || !Number.isInteger(payload.entityId)) {
+        throw new Error("graph_id_and_entity_id_required");
+      }
+      if (!Number.isInteger(job.orgId) || job.orgId <= 0 || !Number.isInteger(job.namespaceId) || job.namespaceId <= 0) {
+        throw new Error("org_id_and_namespace_id_required");
+      }
+      await resolutionGeneration.runAsync({
+        orgId: job.orgId,
+        namespaceId: job.namespaceId,
+        graphId: payload.graphId as number,
+        entityId: payload.entityId as number,
+      });
+    },
     [REEMBED_JOB_TYPE]: async (job) => {
       const payload = job.payload as { orgId?: number; profileId?: number };
       if (!Number.isInteger(payload.orgId) || !Number.isInteger(payload.profileId)) {
@@ -349,6 +374,7 @@ export function createWorkerComponents(
     registerConsumers(registry) {
       registerPassageConsumers(registry, { service: passage.service });
       registerExtractionConsumers(registry, { trigger: extractionService, gate });
+      registerResolutionConsumers(registry, { trigger: resolutionGeneration, gate });
       if (elasticsearchService !== undefined) {
         registerElasticsearchConsumers(registry, { jobs: new PostgresJobQueue(db) });
       }

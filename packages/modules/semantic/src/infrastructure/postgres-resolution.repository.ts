@@ -2,7 +2,8 @@ import { sql } from "kysely";
 import { createId, withPublicIdRetry, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { PostgresEntityRepository } from "./postgres-entity.repository.js";
-import type { EntityNameHit } from "../application/resolution-ports.js";
+import { decideCandidateUpsert, decodeExplanation, encodeExplanation } from "../domain/resolution-match.js";
+import type { CandidateDecision, EntityNameHit, UpsertCandidateInput } from "../application/resolution-ports.js";
 import type {
   CandidateStatus,
   MergeAudit,
@@ -43,9 +44,14 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       score: string;
       method: string;
       status: CandidateStatus;
+      explanation: unknown;
+      match_input_hash: string | null;
+      matcher_version: string | null;
+      prompt_version: string | null;
     }>`
       select rc.public_id, a.public_id as entity_a, b.public_id as entity_b,
-             rc.score, rc.method, rc.status
+             rc.score, rc.method, rc.status, rc.explanation,
+             rc.match_input_hash, rc.matcher_version, rc.prompt_version
       from resolution_candidates rc
       join entities a on a.id = rc.entity_a
       join entities b on b.id = rc.entity_b
@@ -62,6 +68,10 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       score: Number(row.score),
       method: row.method,
       status: row.status,
+      explanation: decodeExplanation(row.explanation),
+      matchInputHash: row.match_input_hash,
+      matcherVersion: row.matcher_version,
+      promptVersion: row.prompt_version,
     }));
   }
 
@@ -87,44 +97,155 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     };
   }
 
-  async generateCandidates(orgId: Id, namespaceId: Id): Promise<number> {
-    const pairs = await sql<PairRow>`
-      select a.id as entity_a, b.id as entity_b
-      from entities a
-      join entities b
-        on b.namespace_id = a.namespace_id
-       and b.class_id = a.class_id
-       and b.normalized_name = a.normalized_name
-       and a.id < b.id
-      where a.org_id = ${orgId}
-        and a.namespace_id = ${namespaceId}
-        and (a.merged_into is null or b.merged_into is null)
+  async listBlockingPairs(
+    orgId: Id,
+    namespaceId: Id,
+    entityId?: Id,
+  ): Promise<Array<{ entityA: Id; entityB: Id }>> {
+    // Blocking is a superset filter; the matcher re-decides every pair. Only
+    // live rows participate, and the class rule mirrors `sameLogicalClass`.
+    // shortcut: property blocking scans jsonb pairs per namespace; add a
+    // key/value projection table if namespaces grow past a few thousand rows.
+    const result = await sql<PairRow>`
+      with live as (
+        select e.id, e.class_id, e.class_key, e.normalized_name, e.properties
+        from entities e
+        where e.org_id = ${orgId} and e.namespace_id = ${namespaceId}
+          and e.merged_into is null
+          and e.status not in ('merged', 'deprecated', 'rejected')
+      ),
+      neighbors as (
+        select subject_id as eid, relation_key, object_id as nid
+        from relations
+        where org_id = ${orgId} and namespace_id = ${namespaceId}
+          and status = 'published' and relation_key is not null
+        union
+        select object_id as eid, relation_key, subject_id as nid
+        from relations
+        where org_id = ${orgId} and namespace_id = ${namespaceId}
+          and status = 'published' and relation_key is not null
+      ),
+      pairs as (
+        select a.id as entity_a, b.id as entity_b
+        from live a join live b on a.id < b.id
+        where a.normalized_name = b.normalized_name
+          and ((a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+            or ((a.class_key is null or b.class_key is null) and a.class_id = b.class_id))
+        union
+        select a.id, b.id
+        from live a join live b on a.id < b.id
+        join entity_aliases al on al.entity_id = a.id and al.normalized_alias = b.normalized_name
+        where (a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+           or a.class_key is null or b.class_key is null
+        union
+        select a.id, b.id
+        from live a join live b on a.id < b.id
+        join entity_aliases al on al.entity_id = b.id and al.normalized_alias = a.normalized_name
+        where (a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+           or a.class_key is null or b.class_key is null
+        union
+        select a.id, b.id
+        from live a join live b on a.id < b.id
+        join entity_aliases al1 on al1.entity_id = a.id
+        join entity_aliases al2 on al2.entity_id = b.id and al2.normalized_alias = al1.normalized_alias
+        where (a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+           or a.class_key is null or b.class_key is null
+        union
+        select a.id, b.id
+        from live a join live b on a.id < b.id
+          and ((a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+            or ((a.class_key is null or b.class_key is null) and a.class_id = b.class_id))
+        join lateral jsonb_each(a.properties) pa on true
+        join lateral jsonb_each(b.properties) pb on pb.key = pa.key and pb.value = pa.value
+        where pa.value <> 'null'::jsonb and pa.value <> '""'::jsonb
+        union
+        select ra.eid, rb.eid
+        from neighbors ra
+        join neighbors rb on ra.eid < rb.eid and ra.relation_key = rb.relation_key and ra.nid = rb.nid
+        join live a on a.id = ra.eid
+        join live b on b.id = rb.eid
+      )
+      select distinct entity_a, entity_b from pairs
+      where ${entityId ?? null}::bigint is null
+         or entity_a = ${entityId ?? null} or entity_b = ${entityId ?? null}
+      order by entity_a, entity_b
     `.execute(this.db);
-
-    let inserted = 0;
-    for (const pair of pairs.rows) {
-      // The conflict target is the pair, so no row means "already a candidate".
-      // A public_id collision would raise; with 12 base62 chars that is negligible.
-      // shortcut: single public_id attempt; revisit if ids ever collide in bulk.
-      const result = await sql<{ id: string }>`
-        insert into resolution_candidates (
-          public_id, org_id, namespace_id, entity_a, entity_b, score, method
-        )
-        values (
-          ${createId()}, ${orgId}, ${namespaceId},
-          ${Number(pair.entity_a)}, ${Number(pair.entity_b)}, 1.000, 'exact_name'
-        )
-        on conflict (namespace_id, entity_a, entity_b) do nothing
-        returning id
-      `.execute(this.db);
-      if (result.rows[0] !== undefined) inserted += 1;
-    }
-    return inserted;
+    return result.rows.map((row) => ({
+      entityA: Number(row.entity_a),
+      entityB: Number(row.entity_b),
+    }));
   }
 
-  async markCandidate(candidateId: Id, status: CandidateStatus): Promise<void> {
+  async upsertCandidate(input: UpsertCandidateInput): Promise<"created" | "updated" | "skipped"> {
+    const existing = await sql<{ id: string; score: string; method: string; status: CandidateStatus }>`
+      select id, score, method, status
+      from resolution_candidates
+      where namespace_id = ${input.namespaceId}
+        and entity_a = ${input.entityA} and entity_b = ${input.entityB}
+      for update
+    `.execute(this.db);
+    const row = existing.rows[0];
+    const outcome = decideCandidateUpsert(
+      row === undefined
+        ? undefined
+        : { score: Number(row.score), method: row.method, status: row.status },
+      { score: input.explanation.score, method: input.explanation.method },
+      input.force,
+    );
+    if (outcome === "skipped") return "skipped";
+    const explanation = JSON.stringify(encodeExplanation(input.explanation));
+    if (outcome === "created") {
+      // The conflict target is the pair; a public_id collision would raise and
+      // with 12 base62 chars that is negligible.
+      await sql`
+        insert into resolution_candidates (
+          public_id, org_id, namespace_id, entity_a, entity_b, score, method, status,
+          explanation, match_input_hash, matcher_version, model_profile_id, prompt_version
+        )
+        values (
+          ${createId()}, ${input.orgId}, ${input.namespaceId},
+          ${input.entityA}, ${input.entityB},
+          ${input.explanation.score}, ${input.explanation.method}, 'proposed',
+          ${explanation}::jsonb, ${input.explanation.matchInputHash},
+          ${input.explanation.matcherVersion}, ${input.explanation.modelProfileId},
+          ${input.explanation.promptVersion}
+        )
+      `.execute(this.db);
+      return "created";
+    }
+    // Accepted rows keep their status; only a forced rejected row revives,
+    // and reviving clears the previous human decision audit.
     await sql`
-      update resolution_candidates set status = ${status} where id = ${candidateId}
+      update resolution_candidates set
+        score = ${input.explanation.score},
+        method = ${input.explanation.method},
+        explanation = ${explanation}::jsonb,
+        match_input_hash = ${input.explanation.matchInputHash},
+        matcher_version = ${input.explanation.matcherVersion},
+        model_profile_id = ${input.explanation.modelProfileId},
+        prompt_version = ${input.explanation.promptVersion},
+        status = case when status = 'rejected' then 'proposed' else status end,
+        decided_by = case when status = 'rejected' then null else decided_by end,
+        decided_at = case when status = 'rejected' then null else decided_at end,
+        reason = case when status = 'rejected' then null else reason end
+      where id = ${Number(row!.id)}
+    `.execute(this.db);
+    return "updated";
+  }
+
+  async markCandidate(
+    candidateId: Id,
+    status: CandidateStatus,
+    decision?: CandidateDecision,
+  ): Promise<void> {
+    await sql`
+      update resolution_candidates set status = ${status}
+      ${
+        decision === undefined
+          ? sql``
+          : sql`, decided_by = ${decision.decidedBy}, decided_at = now(), reason = ${decision.reason}`
+      }
+      where id = ${candidateId}
     `.execute(this.db);
   }
 
@@ -210,5 +331,18 @@ export class PostgresResolutionTransactions implements ResolutionTransactions {
         entities: new PostgresEntityRepository(trx),
       }),
     );
+  }
+
+  runExclusive<T>(namespaceId: Id, fn: (scope: ResolutionScope) => Promise<T>): Promise<T> {
+    return this.db.transaction().execute(async (trx) => {
+      // Distinct key scheme from the migration lock (`hashtext('v3_schema')`).
+      await sql`
+        select pg_advisory_xact_lock(hashtextextended(${"v3_graph_resolve:" + namespaceId}, 0))
+      `.execute(trx);
+      return fn({
+        resolutions: new PostgresResolutionRepository(trx),
+        entities: new PostgresEntityRepository(trx),
+      });
+    });
   }
 }

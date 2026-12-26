@@ -27,7 +27,9 @@ import {
   type RecognitionGateway,
 } from "./application/recognition-service.js";
 import { ResolutionService } from "./application/resolution-service.js";
+import { createResolutionEnqueuer } from "./application/resolution-enqueuer.js";
 import { RelationService } from "./application/relation-service.js";
+import { createResolutionGeneration } from "./infrastructure/resolution-generation.factory.js";
 import { PostgresEntityOperationTransactions } from "./infrastructure/postgres-entity-operation.repository.js";
 import {
   PostgresEntityRepository,
@@ -205,6 +207,9 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           new PostgresResolutionTransactions(db),
           entityOperations,
         ),
+        // Sync layers run here; layers 4-6 run in the worker's resolve queue.
+        generation: createResolutionGeneration(db, { enqueuer: createResolutionEnqueuer(db) }),
+        graphs: graphService,
         authenticator,
         authorizer,
         namespaceDirectory,

@@ -241,7 +241,10 @@ export class EntityOperationService implements EntityOperationPort {
         await operations.insertChanges(operation.id, changes);
 
         if (candidateId !== undefined) {
-          await resolutions.markCandidate(candidateId, "accepted");
+          await resolutions.markCandidate(candidateId, "accepted", {
+            decidedBy: input.actorId,
+            reason: input.reason,
+          });
         }
         // Legacy audit stays in the same transaction; an orphan audit is a clean conflict.
         try {
