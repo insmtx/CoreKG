@@ -21,6 +21,8 @@ export interface ChatResult {
   content: string;
   tokensIn: number;
   tokensOut: number;
+  /** Internal id of the profile that actually answered; may be the fallback. */
+  profileId: Id;
 }
 
 export interface ChatStreamChunk {
@@ -65,6 +67,7 @@ export interface RankedDocument {
  * modules only see this port and never import the adapter.
  */
 export interface ModelDriver {
+  /** Drivers do not know profile ids; the gateway stamps `ChatResult.profileId`. */
   chat(input: {
     baseUrl: string;
     apiKey: string;
@@ -74,7 +77,7 @@ export interface ModelDriver {
     maxTokens?: number;
     settings?: ModelSettings;
     signal?: AbortSignal;
-  }): Promise<ChatResult>;
+  }): Promise<Omit<ChatResult, "profileId">>;
 
   chatStream(input: {
     baseUrl: string;

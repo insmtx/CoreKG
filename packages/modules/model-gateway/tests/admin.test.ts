@@ -26,7 +26,7 @@ class FakeDriver implements ModelDriver {
     apiKey: string;
     model: string;
     settings?: Record<string, unknown>;
-  }): Promise<ChatResult> {
+  }): Promise<Omit<ChatResult, "profileId">> {
     this.lastApiKey = input.apiKey;
     this.lastSettings = input.settings;
     return { content: "pong", tokensIn: 1, tokensOut: 1 };

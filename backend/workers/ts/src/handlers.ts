@@ -1,4 +1,5 @@
 import {
+  AppError,
   ConsumerRegistry,
   ExternalOperationService,
   PostgresJobQueue,
@@ -309,12 +310,18 @@ export function createWorkerComponents(
       if (!Number.isInteger(job.orgId) || job.orgId <= 0 || !Number.isInteger(job.namespaceId) || job.namespaceId <= 0) {
         throw new Error("org_id_and_namespace_id_required");
       }
-      await resolutionGeneration.runAsync({
-        orgId: job.orgId,
-        namespaceId: job.namespaceId,
-        graphId: payload.graphId as number,
-        entityId: payload.entityId as number,
-      });
+      try {
+        await resolutionGeneration.runAsync({
+          orgId: job.orgId,
+          namespaceId: job.namespaceId,
+          graphId: payload.graphId as number,
+          entityId: payload.entityId as number,
+        });
+      } catch (error) {
+        // A deleted/mis-owned graph is permanent; retrying cannot fix it.
+        if (error instanceof AppError && error.code === "not_found") return;
+        throw error;
+      }
     },
     [REEMBED_JOB_TYPE]: async (job) => {
       const payload = job.payload as { orgId?: number; profileId?: number };

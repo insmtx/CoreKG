@@ -11,7 +11,7 @@ import type { KnowledgeStatus } from "./status.js";
 
 export const MATCHER_VERSION = "v1";
 export const EXPLANATION_SCHEMA_VERSION = 1;
-export const RESOLUTION_PROMPT_VERSION = "v1";
+export const RESOLUTION_PROMPT_VERSION = "v2";
 export const EMBEDDING_THRESHOLD_DEFAULT = 0.86;
 export const NEIGHBOR_THRESHOLD_DEFAULT = 0.5;
 /** Layer 6 only judges pairs whose pre-LLM score falls in this band. */
@@ -164,6 +164,12 @@ export function matchAlias(a: MatchEntitySnapshot, b: MatchEntitySnapshot): Laye
  * Layer 3: identifier agreements are strong matches; normal-property agreement
  * alone never reaches high confidence (capped below the LLM band top); any
  * non-empty conflicting value subtracts score as negative evidence.
+ * Threshold semantics: identifier agreement with zero identifier conflicts
+ * starts at 0.97 (+0.005 per normal agreement, max 3); otherwise the base is
+ * 0.5 + 0.1 per normal agreement capped at 0.8. Each normal conflict subtracts
+ * 0.15 and each identifier conflict 0.3, so an identifier agreement plus one
+ * normal conflict lands at 0.82 (still below exact/alias), and scores <= 0
+ * produce no candidate.
  */
 export function matchProperties(
   a: MatchEntitySnapshot,
@@ -500,7 +506,7 @@ export type CandidateUpsertOutcome = "created" | "updated" | "skipped";
 /**
  * Repeat-hit rule: replace on a higher score, or an equal score with a higher
  * layer (lower number); rejected rows only revive with explicit force.
- * `accepted` rows keep their status (handled by the repository).
+ * Accepted rows keep their human decision and explanation untouched.
  */
 export function decideCandidateUpsert(
   existing: { score: number; method: string; status: string } | undefined,
@@ -508,6 +514,7 @@ export function decideCandidateUpsert(
   force: boolean,
 ): CandidateUpsertOutcome {
   if (existing === undefined) return "created";
+  if (existing.status === "accepted") return "skipped";
   if (existing.status === "rejected") return force ? "updated" : "skipped";
   const oldScore = roundScore(existing.score);
   const newScore = roundScore(next.score);

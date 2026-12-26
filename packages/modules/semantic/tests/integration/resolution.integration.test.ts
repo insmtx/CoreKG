@@ -21,6 +21,7 @@ import {
 } from "../../src/infrastructure/postgres-resolution.repository.js";
 import { createBoundGraph, type BoundGraphFixture, type NamespaceFixture } from "../support/fixtures.js";
 import { createResolutionGeneration } from "../../src/infrastructure/resolution-generation.factory.js";
+import { createResolutionEnqueuer } from "../../src/application/resolution-enqueuer.js";
 import { dbAuthority } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
 
@@ -120,6 +121,32 @@ describeDb("resolution", () => {
     await expect(mergedInto(db, twin.id)).resolves.toBeNull();
   });
 
+  it("skips upserts when an entity was merged between match and write", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, resolutions, generation } = setup(db);
+    const { keep, twin } = await liveTwin(db, entities, f);
+    await generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const explanation = items[0]!.explanation!;
+    // Simulate a merge landing after matching read its snapshots: the write
+    // phase must recheck liveness and refuse the stale pair.
+    await sql`
+      update entities set merged_into = ${keep.id}, status = 'merged' where id = ${twin.id}
+    `.execute(db);
+    const repo = new PostgresResolutionRepository(db);
+    await expect(
+      repo.upsertCandidate({
+        orgId: f.orgId,
+        namespaceId: f.namespaceId,
+        entityA: keep.id,
+        entityB: twin.id,
+        explanation,
+        force: true,
+      }),
+    ).resolves.toBe("skipped");
+  });
+
   it("keeps rejected candidates rejected unless force clears the decision audit", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
@@ -153,6 +180,53 @@ describeDb("resolution", () => {
       select status, decided_by, decided_at, reason from resolution_candidates where public_id = ${publicId}
     `.execute(db);
     expect(revived.rows[0]).toEqual({ status: "proposed", decided_by: null, decided_at: null, reason: null });
+  });
+
+  it("entity-scoped property blocking finds the pair when the target is the lower id", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, resolutions, generation } = setup(db);
+    const a = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice", description: "shared bio" }, createdBy: f.userId });
+    const b = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Bob", properties: { name: "Bob", description: "shared bio" }, createdBy: f.userId });
+
+    await generation.entityChanged({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: a.id });
+    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ entityA: a.publicId, entityB: b.publicId, method: "property" });
+  });
+
+  it("entity-scoped property blocking finds the pair when the target is the higher id", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, resolutions, generation } = setup(db);
+    const a = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice", description: "shared bio" }, createdBy: f.userId });
+    const b = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Bob", properties: { name: "Bob", description: "shared bio" }, createdBy: f.userId });
+
+    await generation.entityChanged({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: b.id });
+    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ entityA: a.publicId, entityB: b.publicId, method: "property" });
+  });
+
+  it("resolve job keys version per generation and dedupe active jobs", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const enqueuer = createResolutionEnqueuer(db);
+    const input = { orgId: f.orgId, namespaceId: f.namespaceId, graphId: f.graphId, entityId: 0 };
+    const base = `resolve:${f.graphId}:0:async`;
+
+    await expect(enqueuer.submit(input)).resolves.toEqual({ created: true });
+    // The first job is still pending: concurrent triggers dedupe.
+    await expect(enqueuer.submit(input)).resolves.toEqual({ created: false });
+    await sql`update jobs set status = 'succeeded' where queue = 'resolve' and idempotency_key = ${base}`.execute(db);
+
+    // After completion, racing triggers create exactly one next-generation job.
+    const race = await Promise.all([enqueuer.submit(input), enqueuer.submit(input)]);
+    expect(race.filter((result) => result.created)).toHaveLength(1);
+    const keys = await sql<{ idempotency_key: string }>`
+      select idempotency_key from jobs where queue = 'resolve' order by id
+    `.execute(db);
+    expect(keys.rows.map((row) => row.idempotency_key)).toEqual([base, `${base}#2`]);
   });
 
   it("merges into the older entity and keeps the old id resolvable", async () => {

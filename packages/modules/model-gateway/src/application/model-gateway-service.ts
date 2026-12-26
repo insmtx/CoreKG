@@ -289,7 +289,8 @@ export class ModelGatewayService {
         status: "succeeded",
         fallback,
       });
-      return result;
+      // Audit must reflect the profile that actually answered, incl. fallback.
+      return { ...result, profileId: profile.id };
     } catch (error) {
       await this.options.usage.recordCall(profile, {
         tokensIn: 0,
@@ -429,7 +430,7 @@ export class ModelGatewayService {
       temperature?: number;
       maxTokens?: number;
     },
-  ): Promise<ChatResult> {
+  ): Promise<Omit<ChatResult, "profileId">> {
     const { baseUrl, apiKey } = await this.connectionOf(profile);
     return this.options.driver.chat({
       baseUrl,

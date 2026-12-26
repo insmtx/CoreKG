@@ -26,16 +26,18 @@ export function createResolutionGeneration(
   } = {},
 ): ResolutionGenerationService {
   const data = new PostgresResolutionMatchData(db);
+  const ontology = new OntologyResolver(new PostgresOntologyResolutionStore(db));
   return new ResolutionGenerationService({
     transactions: new PostgresResolutionTransactions(db),
     matcher: new ResolutionMatcher({
       data,
-      ontology: new OntologyResolver(new PostgresOntologyResolutionStore(db)),
+      ontology,
       ...(options.embeddings === undefined ? {} : { embeddings: options.embeddings }),
       ...(options.llm === undefined ? {} : { llm: options.llm }),
     }),
     graphs: createGraphDirectory(db),
     data,
+    ontology,
     ...(options.enqueuer === undefined ? {} : { enqueuer: options.enqueuer }),
   });
 }

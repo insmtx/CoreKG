@@ -1,5 +1,7 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
+import type { CandidateExplanation } from "../domain/resolution-match.js";
+import type { OntologyResolverPort } from "./ontology-resolver.js";
 import type { ResolutionMatcher, ResolutionMatchDataPort } from "./resolution-matcher.js";
 import type { ResolutionTransactions } from "./resolution-ports.js";
 
@@ -26,6 +28,8 @@ export interface ResolutionGenerationDeps {
   matcher: ResolutionMatcher;
   graphs: ResolutionGraphLookup;
   data: ResolutionMatchDataPort;
+  /** Resolves the EOV once per run instead of once per pair. */
+  ontology?: OntologyResolverPort;
   enqueuer?: ResolutionEnqueuer;
 }
 
@@ -54,7 +58,7 @@ export class ResolutionGenerationService {
   }
 
   async relationChanged(input: { orgId: Id; namespaceId: Id; relationId: Id }): Promise<void> {
-    const endpoints = await this.deps.data.relationEndpoints(input.relationId);
+    const endpoints = await this.deps.data.relationEndpoints(input);
     if (endpoints === undefined) return;
     await this.entityChanged({ ...input, entityId: endpoints.subjectId });
     if (endpoints.objectId !== endpoints.subjectId) {
@@ -95,29 +99,41 @@ export class ResolutionGenerationService {
     force: boolean,
     stage: "sync" | "async",
   ): Promise<{ created: number; updated: number; skipped: number }> {
-    // shortcut: matching (incl. LLM calls) runs inside the namespace lock's
-    // transaction; move reads/LLM outside if lock hold time becomes a problem.
+    // Reads and matching (incl. LLM HTTP) run outside the exclusive lock; only
+    // the upsert phase is serialized per namespace. Concurrent compute is safe:
+    // upserts are idempotent under the higher-score/lower-layer rule, and the
+    // repo rechecks liveness before writing.
+    const ontology =
+      this.deps.ontology === undefined ? undefined : await this.deps.ontology.resolveEffective(graph.id);
+    const pairs = await this.deps.transactions.run(({ resolutions }) =>
+      resolutions.listBlockingPairs(graph.orgId, graph.namespaceId, entityId),
+    );
+    const matched: Array<{ entityA: Id; entityB: Id; explanation: CandidateExplanation }> = [];
+    let skipped = 0;
+    for (const pair of pairs) {
+      const explanation = await this.deps.matcher.match({
+        orgId: graph.orgId,
+        namespaceId: graph.namespaceId,
+        graphId: graph.id,
+        entityAId: pair.entityA,
+        entityBId: pair.entityB,
+        stage,
+        ...(ontology === undefined ? {} : { ontology }),
+      });
+      if (explanation === undefined) {
+        skipped += 1;
+        continue;
+      }
+      matched.push({ ...pair, explanation });
+    }
     return this.deps.transactions.runExclusive(graph.namespaceId, async ({ resolutions }) => {
-      const pairs = await resolutions.listBlockingPairs(graph.orgId, graph.namespaceId, entityId);
-      const counts = { created: 0, updated: 0, skipped: 0 };
-      for (const pair of pairs) {
-        const explanation = await this.deps.matcher.match({
-          orgId: graph.orgId,
-          namespaceId: graph.namespaceId,
-          graphId: graph.id,
-          entityAId: pair.entityA,
-          entityBId: pair.entityB,
-          stage,
-        });
-        if (explanation === undefined) {
-          counts.skipped += 1;
-          continue;
-        }
+      const counts = { created: 0, updated: 0, skipped };
+      for (const { entityA, entityB, explanation } of matched) {
         const outcome = await resolutions.upsertCandidate({
           orgId: graph.orgId,
           namespaceId: graph.namespaceId,
-          entityA: pair.entityA,
-          entityB: pair.entityB,
+          entityA,
+          entityB,
           explanation,
           force,
         });

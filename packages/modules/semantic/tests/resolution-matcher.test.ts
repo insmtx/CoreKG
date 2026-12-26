@@ -99,10 +99,10 @@ function fakeData(snapshots: MatchEntitySnapshot[], neighbors: Array<[Id, Neighb
   return {
     entities: new Map(snapshots.map((entity) => [entity.id, entity])),
     neighbors: new Map(neighbors),
-    async entitySnapshot(entityId) {
+    async entitySnapshot({ entityId }) {
       return this.entities.get(entityId);
     },
-    async publishedNeighbors(entityId) {
+    async publishedNeighbors({ entityId }) {
       return this.neighbors.get(entityId) ?? [];
     },
     async relationEndpoints() {
@@ -111,14 +111,18 @@ function fakeData(snapshots: MatchEntitySnapshot[], neighbors: Array<[Id, Neighb
   };
 }
 
-function fakeLlm(content: string, profileId: Id | null = 77): ResolutionLlmDeps & { calls: Array<Record<string, unknown>> } {
+function fakeLlm(
+  content: string,
+  profileId: Id | null = 77,
+  actualProfileId?: Id,
+): ResolutionLlmDeps & { calls: Array<Record<string, unknown>> } {
   const calls: Array<Record<string, unknown>> = [];
   return {
     calls,
     gateway: {
       async chat(input) {
         calls.push(input as unknown as Record<string, unknown>);
-        return { content };
+        return { content, ...(actualProfileId === undefined ? {} : { profileId: actualProfileId }) };
       },
     },
     profiles: {
@@ -315,7 +319,7 @@ describe("resolution cascade (domain + matcher)", () => {
     const result = await match(data, { stage: "async", llm });
     expect(llm.calls).toHaveLength(1);
     expect(llm.calls[0]).toMatchObject({ scene: "extraction", temperature: 0, orgId: 1 });
-    expect(result).toMatchObject({ method: "llm", score: 0.69, modelProfileId: 77, promptVersion: "v1" });
+    expect(result).toMatchObject({ method: "llm", score: 0.69, modelProfileId: 77, promptVersion: "v2" });
     expect(result!.llm).toMatchObject({ decision: "same", supportingEvidence: ["same city"] });
 
     // Alias 0.95 is outside the band: no gateway call.
@@ -371,6 +375,15 @@ describe("resolution cascade (domain + matcher)", () => {
     );
     expect(result).toMatchObject({ method: "property", score: 0.6 });
     expect(result!.degraded).toContain("llm_gateway_error");
+  });
+
+  it("persists the actual fallback profile, not the primary lookup", async () => {
+    const data = () => fakeData([snapshot(1, { properties: { city: "paris" } }), snapshot(2, { properties: { city: "paris" } })]);
+    const fallback = await match(data(), { stage: "async", llm: fakeLlm(llmSame, 77, 88) });
+    expect(fallback).toMatchObject({ method: "llm", modelProfileId: 88, promptVersion: "v2" });
+    const primary = await match(data(), { stage: "async", llm: fakeLlm(llmSame, 77) });
+    expect(primary).toMatchObject({ modelProfileId: 77 });
+    expect(fallback!.matchInputHash).not.toBe(primary!.matchInputHash);
   });
 
   it("snapshot hash reproduces from the same inputs and changes with them", async () => {
@@ -438,6 +451,10 @@ describe("pure scoring helpers", () => {
     const rejected = { ...existing, status: "rejected" };
     expect(decideCandidateUpsert(rejected, { score: 1, method: "exact_name" }, false)).toBe("skipped");
     expect(decideCandidateUpsert(rejected, { score: 1, method: "exact_name" }, true)).toBe("updated");
+    // Accepted rows keep their decision and explanation; regeneration never rewrites them.
+    const accepted = { ...existing, status: "accepted" };
+    expect(decideCandidateUpsert(accepted, { score: 1, method: "exact_name" }, false)).toBe("skipped");
+    expect(decideCandidateUpsert(accepted, { score: 1, method: "exact_name" }, true)).toBe("skipped");
   });
 });
 
@@ -622,6 +639,41 @@ describe("ResolutionGenerationService", () => {
     });
     await generation.relationChanged({ orgId: 1, namespaceId: 2, relationId: 21 });
     expect(repo.pairFilters).toEqual([1, 2]);
+  });
+
+  it("matches outside the exclusive lock; only upserts are serialized", async () => {
+    const repo = fakeResolutionRepo();
+    const order: string[] = [];
+    const data = fakeData([
+      snapshot(1, { properties: { city: "paris" } }),
+      snapshot(2, { properties: { city: "paris" } }),
+    ]);
+    const llm = fakeLlm(llmSame);
+    const chat = llm.gateway.chat.bind(llm.gateway);
+    llm.gateway.chat = async (input) => {
+      order.push("llm");
+      return chat(input);
+    };
+    const entities = { findById: async () => undefined, ...fakeAliasMethods() } as unknown as EntityRepository;
+    const scope: ResolutionScope = { resolutions: repo, entities };
+    const generation = new ResolutionGenerationService({
+      transactions: {
+        run: (fn) => {
+          order.push("read");
+          return fn(scope);
+        },
+        runExclusive: (_namespaceId, fn) => {
+          order.push("lock");
+          return fn(scope);
+        },
+      },
+      matcher: new ResolutionMatcher({ data, ontology: ontologyStub(), llm }),
+      graphs: graphDirectory,
+      data,
+    });
+    await generation.runAsync({ orgId: 1, namespaceId: 2, graphId: 5, entityId: 0 });
+    expect(order).toEqual(["read", "llm", "lock"]);
+    expect(repo.upserts).toHaveLength(1);
   });
 
   it("runAsync rechecks graph ownership fail-closed", async () => {

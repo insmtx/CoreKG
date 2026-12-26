@@ -104,8 +104,12 @@ export class PostgresResolutionRepository implements ResolutionRepository {
   ): Promise<Array<{ entityA: Id; entityB: Id }>> {
     // Blocking is a superset filter; the matcher re-decides every pair. Only
     // live rows participate, and the class rule mirrors `sameLogicalClass`.
-    // shortcut: property blocking scans jsonb pairs per namespace; add a
-    // key/value projection table if namespaces grow past a few thousand rows.
+    // The entity filter is pushed into every branch so single-entity triggers
+    // never enumerate the whole namespace.
+    // shortcut: embedding-only pairs are not enumerated here; Task 1.5 MUST
+    // union vector nearest-neighbor pairs into this query when
+    // `graph_search_vectors` lands, or layer 4 can never discover them.
+    const scoped = entityId ?? null;
     const result = await sql<PairRow>`
       with live as (
         select e.id, e.class_id, e.class_key, e.normalized_name, e.properties
@@ -131,43 +135,55 @@ export class PostgresResolutionRepository implements ResolutionRepository {
         where a.normalized_name = b.normalized_name
           and ((a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
             or ((a.class_key is null or b.class_key is null) and a.class_id = b.class_id))
+          and (${scoped}::bigint is null or a.id = ${scoped} or b.id = ${scoped})
         union
         select a.id, b.id
         from live a join live b on a.id < b.id
         join entity_aliases al on al.entity_id = a.id and al.normalized_alias = b.normalized_name
-        where (a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
-           or a.class_key is null or b.class_key is null
+        where ((a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+            or a.class_key is null or b.class_key is null)
+          and (${scoped}::bigint is null or a.id = ${scoped} or b.id = ${scoped})
         union
         select a.id, b.id
         from live a join live b on a.id < b.id
         join entity_aliases al on al.entity_id = b.id and al.normalized_alias = a.normalized_name
-        where (a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
-           or a.class_key is null or b.class_key is null
+        where ((a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+            or a.class_key is null or b.class_key is null)
+          and (${scoped}::bigint is null or a.id = ${scoped} or b.id = ${scoped})
         union
         select a.id, b.id
         from live a join live b on a.id < b.id
         join entity_aliases al1 on al1.entity_id = a.id
         join entity_aliases al2 on al2.entity_id = b.id and al2.normalized_alias = al1.normalized_alias
-        where (a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
-           or a.class_key is null or b.class_key is null
+        where ((a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+            or a.class_key is null or b.class_key is null)
+          and (${scoped}::bigint is null or a.id = ${scoped} or b.id = ${scoped})
         union
+        -- Containment join rides the GIN index on entities(properties) instead
+        -- of pairing every jsonb key against every other row. Object/array
+        -- values may match recursively (a superset); the matcher re-decides.
         select a.id, b.id
-        from live a join live b on a.id < b.id
+        from live a
+        join lateral jsonb_each(a.properties) pa on true
+        join entities b
+          on b.org_id = ${orgId} and b.namespace_id = ${namespaceId}
+         and b.merged_into is null
+         and b.status not in ('merged', 'deprecated', 'rejected')
+         and b.properties @> jsonb_build_object(pa.key, pa.value)
+        where a.id < b.id
           and ((a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
             or ((a.class_key is null or b.class_key is null) and a.class_id = b.class_id))
-        join lateral jsonb_each(a.properties) pa on true
-        join lateral jsonb_each(b.properties) pb on pb.key = pa.key and pb.value = pa.value
-        where pa.value <> 'null'::jsonb and pa.value <> '""'::jsonb
+          and pa.value <> 'null'::jsonb and pa.value <> '""'::jsonb
+          and (${scoped}::bigint is null or a.id = ${scoped} or b.id = ${scoped})
         union
         select ra.eid, rb.eid
         from neighbors ra
         join neighbors rb on ra.eid < rb.eid and ra.relation_key = rb.relation_key and ra.nid = rb.nid
         join live a on a.id = ra.eid
         join live b on b.id = rb.eid
+        where ${scoped}::bigint is null or ra.eid = ${scoped} or rb.eid = ${scoped}
       )
       select distinct entity_a, entity_b from pairs
-      where ${entityId ?? null}::bigint is null
-         or entity_a = ${entityId ?? null} or entity_b = ${entityId ?? null}
       order by entity_a, entity_b
     `.execute(this.db);
     return result.rows.map((row) => ({
@@ -177,6 +193,16 @@ export class PostgresResolutionRepository implements ResolutionRepository {
   }
 
   async upsertCandidate(input: UpsertCandidateInput): Promise<"created" | "updated" | "skipped"> {
+    // Fail-closed recheck: matching ran outside the lock, so either entity may
+    // have been merged/deprecated since its snapshot was read.
+    const live = await sql<{ count: number }>`
+      select count(*)::int as count from entities
+      where id in (${input.entityA}, ${input.entityB})
+        and org_id = ${input.orgId} and namespace_id = ${input.namespaceId}
+        and merged_into is null
+        and status not in ('merged', 'deprecated', 'rejected')
+    `.execute(this.db);
+    if (live.rows[0]!.count !== 2) return "skipped";
     const existing = await sql<{ id: string; score: string; method: string; status: CandidateStatus }>`
       select id, score, method, status
       from resolution_candidates
