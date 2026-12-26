@@ -20,6 +20,7 @@ import type { OntologyClass, OntologyRelation } from "../src/domain/ontology.js"
 import { mergeOntologyLayers } from "../src/domain/ontology-resolution.js";
 import type { Relation } from "../src/domain/relation.js";
 import { parseGraphExtraction } from "../src/domain/graph-import.js";
+import { fakeAliasMethods } from "./support/entity-repo.js";
 
 const graphRow: KnowledgeGraph = {
   id: 1,
@@ -171,6 +172,7 @@ function setup(options: {
       async list() {
         return { items: state.entities, nextCursor: null };
       },
+      ...fakeAliasMethods(),
     } as EntityRepository;
 
     const relations: RelationRepository = {

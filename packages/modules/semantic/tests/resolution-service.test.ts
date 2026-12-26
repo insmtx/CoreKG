@@ -9,6 +9,7 @@ import type {
 } from "../src/application/resolution-ports.js";
 import { ResolutionService } from "../src/application/resolution-service.js";
 import type { Entity } from "../src/domain/entity.js";
+import { fakeAliasMethods } from "./support/entity-repo.js";
 
 function entity(id: number, mergedInto: number | null): Entity {
   return {
@@ -43,6 +44,7 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
     insert: async () => entities[0]!,
     update: async () => undefined,
     list: async () => ({ items: [], nextCursor: null }),
+    ...fakeAliasMethods(),
   };
   const repository: ResolutionRepository = {
     listCandidates: async () => [],

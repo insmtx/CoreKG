@@ -1,3 +1,4 @@
+import { createEntityAliasBodySchema, entityAliasesInputSchema } from "@corekg/contracts";
 import { z } from "zod";
 
 export const visibilitySchema = z.enum(["space", "restricted"]);
@@ -33,7 +34,11 @@ export const createEntityBody = z.strictObject({
     properties: z.record(z.string(), z.unknown()).optional(),
     visibility: visibilityInput,
     confidence: confidenceInput,
+    aliases: entityAliasesInputSchema.optional(),
   }).refine(hasNamespace, namespaceRefinement);
+
+/** POST /v3/entities/:id/aliases; source defaults to manual in the service. */
+export const addAliasBody = createEntityAliasBodySchema;
 
 export const createRelationBody = z.strictObject({
     namespace_id: z.string().min(1).optional(),
@@ -203,6 +208,7 @@ export const createGraphRelationBody = z.strictObject({
 export const updateNodeBody = z.strictObject({
   name: z.string().min(1).max(200).optional(),
   properties: z.record(z.string(), z.unknown()).optional(),
+  aliases: entityAliasesInputSchema.optional(),
 });
 
 export const updateGraphRelationBody = z.strictObject({

@@ -10,6 +10,7 @@ import {
   bodyNamespaceId,
   issueGraphReadContext,
   parseBody,
+  pathParam,
   queryLimit,
   queryNamespacePublicId,
   queryString,
@@ -19,8 +20,8 @@ import {
   type Authorizer,
   type NamespaceDirectory,
 } from "./http.js";
-import { createEntityBody } from "./schemas.js";
-import { entityResponse } from "./serializers.js";
+import { addAliasBody, createEntityBody } from "./schemas.js";
+import { aliasResponse, entityResponse } from "./serializers.js";
 
 export interface EntityRouteDeps {
   entities: EntityService;
@@ -52,6 +53,7 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
       ...(body.properties === undefined ? {} : { properties: body.properties }),
       ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
       ...(body.confidence === undefined ? {} : { confidence: body.confidence }),
+      ...(body.aliases === undefined ? {} : { aliases: body.aliases }),
     });
     return entityResponse(entity);
   });
@@ -73,5 +75,47 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
       ...(limit === undefined ? {} : { limit }),
     });
     return { items: page.items.map(entityResponse), nextCursor: page.nextCursor };
+  });
+
+  app.get("/v3/entities/:id/aliases", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const caller = deps.authenticator.principalOf(request);
+    const publicId = pathParam(request, "id");
+    const entity = await deps.entities.get(caller.orgId, publicId);
+    const ctx = await issueGraphReadContext(deps.authority, caller, entity.namespaceId);
+    const aliases = await deps.entities.listAliases(ctx, publicId);
+    return { items: aliases.map(aliasResponse) };
+  });
+
+  app.post("/v3/entities/:id/aliases", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const body = parseBody(addAliasBody, request.body);
+    const caller = deps.authenticator.principalOf(request);
+    const publicId = pathParam(request, "id");
+    const entity = await deps.entities.get(caller.orgId, publicId);
+    await requireNamespace(deps.authorizer, caller, entity.namespaceId, "write");
+    await gate.requireEnabled(entity.namespaceId, "semantic.graph");
+    const alias = await deps.entities.addAlias({
+      orgId: caller.orgId,
+      namespaceId: entity.namespaceId,
+      publicId,
+      alias: body.alias,
+      ...(body.source === undefined ? {} : { source: body.source }),
+    });
+    return aliasResponse(alias);
+  });
+
+  app.delete("/v3/entities/:id/aliases/:aliasId", { preHandler: deps.authenticator.authenticate }, async (request, reply) => {
+    const caller = deps.authenticator.principalOf(request);
+    const publicId = pathParam(request, "id");
+    const aliasPublicId = pathParam(request, "aliasId");
+    const entity = await deps.entities.get(caller.orgId, publicId);
+    await requireNamespace(deps.authorizer, caller, entity.namespaceId, "write");
+    await gate.requireEnabled(entity.namespaceId, "semantic.graph");
+    await deps.entities.removeAlias({
+      orgId: caller.orgId,
+      namespaceId: entity.namespaceId,
+      publicId,
+      aliasPublicId,
+    });
+    return reply.code(204).send();
   });
 }

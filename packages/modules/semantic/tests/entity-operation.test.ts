@@ -12,7 +12,10 @@ import { OntologyResolver } from "../src/application/ontology-resolver.js";
 import { OntologyService } from "../src/application/ontology-service.js";
 import type { Entity } from "../src/domain/entity.js";
 import { PostgresEntityOperationTransactions } from "../src/infrastructure/postgres-entity-operation.repository.js";
-import { PostgresEntityRepository } from "../src/infrastructure/postgres-entity.repository.js";
+import {
+  PostgresEntityRepository,
+  PostgresEntityTransactions,
+} from "../src/infrastructure/postgres-entity.repository.js";
 import { PostgresGraphRepository } from "../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "../src/infrastructure/postgres-ontology-resolver.js";
@@ -35,7 +38,7 @@ function services(db: Db, transactions?: EntityOperationTransactions) {
     new OntologyResolver(new PostgresOntologyResolutionStore(db)),
     new PostgresGraphRepository(db),
   );
-  const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
+  const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db), new PostgresEntityTransactions(db));
   const operations = new EntityOperationService(
     transactions ?? new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()),
     ontology,

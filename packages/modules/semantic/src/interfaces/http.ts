@@ -138,3 +138,12 @@ export function queryDate(request: FastifyRequest, field: string): Date | undefi
   }
   return value;
 }
+
+/** Public path parameter (public ids are opaque strings, never internal ids). */
+export function pathParam(request: { params: unknown }, field: string): string {
+  const value = (request.params as Record<string, unknown>)[field];
+  if (typeof value !== "string" || value === "") {
+    throw new AppError("invalid_argument", 400, `${field} is required`);
+  }
+  return value;
+}

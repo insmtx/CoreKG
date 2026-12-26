@@ -29,7 +29,10 @@ import {
 import { ResolutionService } from "./application/resolution-service.js";
 import { RelationService } from "./application/relation-service.js";
 import { PostgresEntityOperationTransactions } from "./infrastructure/postgres-entity-operation.repository.js";
-import { PostgresEntityRepository } from "./infrastructure/postgres-entity.repository.js";
+import {
+  PostgresEntityRepository,
+  PostgresEntityTransactions,
+} from "./infrastructure/postgres-entity.repository.js";
 import { PostgresEovBindingRepository } from "./infrastructure/postgres-eov-binding.repository.js";
 import { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
 import { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
@@ -105,7 +108,12 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       );
       const entityRepository = new PostgresEntityRepository(db);
       const authority = deps.graphReadAuthority(db);
-      const entities = new EntityService(entityRepository, ontology, authority);
+      const entities = new EntityService(
+        entityRepository,
+        ontology,
+        authority,
+        new PostgresEntityTransactions(db),
+      );
       const authenticator = deps.authenticator(db);
       const namespaceDirectory = deps.namespaceDirectory(db);
       const authorizer = deps.authorizer(db);

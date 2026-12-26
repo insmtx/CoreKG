@@ -9,6 +9,7 @@ import type { Entity } from "../src/domain/entity.js";
 import { normalizeEntityName } from "../src/domain/entity.js";
 import type { Relation } from "../src/domain/relation.js";
 import { fakeAuthority } from "./support/acl.js";
+import { fakeAliasMethods } from "./support/entity-repo.js";
 
 const subject: Entity = {
   id: 1,
@@ -37,6 +38,7 @@ const entities: EntityRepository = {
   insert: async () => subject,
   update: async () => undefined,
   list: async () => ({ items: [], nextCursor: null }),
+  ...fakeAliasMethods(),
 };
 
 function ontology(ok = true): OntologyPort {

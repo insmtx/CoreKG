@@ -25,6 +25,7 @@ import {
   type NamespaceDirectory,
   type ReadableNamespaces,
   parseBody,
+  pathParam,
   queryLimit,
   queryNamespacePublicId,
   queryString,
@@ -323,6 +324,7 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       publicId: pathParam(request, "nodeId"),
       ...(body.name === undefined ? {} : { name: body.name }),
       ...(body.properties === undefined ? {} : { properties: body.properties }),
+      ...(body.aliases === undefined ? {} : { aliases: body.aliases }),
     });
     return entityResponse(updated);
   });
@@ -433,14 +435,6 @@ function normalizeProperties(
     type: property.type,
     required: property.required ?? false,
   }));
-}
-
-function pathParam(request: { params: unknown }, field: string): string {
-  const value = (request.params as Record<string, unknown>)[field];
-  if (typeof value !== "string" || value === "") {
-    throw new AppError("invalid_argument", 400, `${field} is required`);
-  }
-  return value;
 }
 
 function pathId(request: { params: unknown }, field: string): number {

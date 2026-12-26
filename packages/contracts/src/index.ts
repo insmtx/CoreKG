@@ -190,7 +190,18 @@ export type {
   RerankResponse,
   RerankResult,
 } from "./api/embeddings.js";
+export {
+  createEntityAliasBodySchema,
+  entityAliasesInputSchema,
+  entityAliasListSchema,
+  entityAliasSchema,
+  entityAliasSourceSchema,
+} from "./api/entity.js";
 export type {
+  CreateEntityAliasRequest,
+  EntityAliasListResponse,
+  EntityAliasResponse,
+  EntityAliasSourceDto,
   EntityListQuery,
   EntityListResponse,
   EntityResponse,

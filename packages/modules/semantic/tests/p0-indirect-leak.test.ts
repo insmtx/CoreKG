@@ -7,7 +7,10 @@ import { EventService } from "../src/application/event-service.js";
 import { FactService } from "../src/application/fact-service.js";
 import { GraphQueryService } from "../src/application/graph-query-service.js";
 import { RelationService } from "../src/application/relation-service.js";
-import { PostgresEntityRepository } from "../src/infrastructure/postgres-entity.repository.js";
+import {
+  PostgresEntityRepository,
+  PostgresEntityTransactions,
+} from "../src/infrastructure/postgres-entity.repository.js";
 import { PostgresEventRepository } from "../src/infrastructure/postgres-event.repository.js";
 import { PostgresFactRepository } from "../src/infrastructure/postgres-fact.repository.js";
 import { PostgresGraphQueryRepository } from "../src/infrastructure/postgres-graph-query.repository.js";
@@ -188,7 +191,7 @@ async function setup(db: Db, opts: { evidenceGrant?: boolean } = {}) {
   const graphs = new PostgresGraphRepository(db);
   const query = new GraphQueryService(graphs, new PostgresGraphQueryRepository(db), authority);
   const entityRepository = new PostgresEntityRepository(db);
-  const entities = new EntityService(entityRepository, {} as never, authority);
+  const entities = new EntityService(entityRepository, {} as never, authority, new PostgresEntityTransactions(db));
   const relations = new RelationService(
     new PostgresRelationRepository(db),
     entityRepository,

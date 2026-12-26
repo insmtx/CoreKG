@@ -97,7 +97,18 @@ export type {
   RerankResponse,
   RerankResult,
 } from "./embeddings.js";
+export {
+  createEntityAliasBodySchema,
+  entityAliasesInputSchema,
+  entityAliasListSchema,
+  entityAliasSchema,
+  entityAliasSourceSchema,
+} from "./entity.js";
 export type {
+  CreateEntityAliasRequest,
+  EntityAliasListResponse,
+  EntityAliasResponse,
+  EntityAliasSourceDto,
   EntityListQuery,
   EntityListResponse,
   EntityResponse,

@@ -5,6 +5,7 @@ import type { Entity } from "../src/domain/entity.js";
 import { formatFactValue, type Fact, type FactValue } from "../src/domain/fact.js";
 import { normalizeEntityName } from "../src/domain/entity.js";
 import { fakeAuthority } from "./support/acl.js";
+import { fakeAliasMethods } from "./support/entity-repo.js";
 
 const subject: Entity = {
   id: 1,
@@ -32,6 +33,7 @@ const entities: EntityRepository = {
   insert: async () => subject,
   update: async () => undefined,
   list: async () => ({ items: [], nextCursor: null }),
+  ...fakeAliasMethods(),
 };
 
 const ontology: OntologyPort = {

@@ -33,7 +33,10 @@ import {
   PostgresResolutionTransactions,
 } from "../src/infrastructure/postgres-resolution.repository.js";
 import { PostgresEntityOperationTransactions } from "../src/infrastructure/postgres-entity-operation.repository.js";
-import { PostgresEntityRepository } from "../src/infrastructure/postgres-entity.repository.js";
+import {
+  PostgresEntityRepository,
+  PostgresEntityTransactions,
+} from "../src/infrastructure/postgres-entity.repository.js";
 import { PostgresEovBindingRepository } from "../src/infrastructure/postgres-eov-binding.repository.js";
 import { PostgresEventRepository } from "../src/infrastructure/postgres-event.repository.js";
 import { PostgresFactRepository } from "../src/infrastructure/postgres-fact.repository.js";
@@ -379,7 +382,7 @@ function writeServices(db: Db) {
   const ontology = new OntologyService(ontologyRepository, resolver, new PostgresGraphRepository(db));
   const entityRepository = new PostgresEntityRepository(db);
   const authority = fakeAuthority();
-  const entities = new EntityService(entityRepository, ontology, authority);
+  const entities = new EntityService(entityRepository, ontology, authority, new PostgresEntityTransactions(db));
   const relations = new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority);
   const facts = new FactService(new PostgresFactRepository(db), entityRepository, ontology, authority);
   const events = new EventService(new PostgresEventRepository(db), entityRepository, ontology, authority);

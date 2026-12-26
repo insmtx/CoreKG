@@ -1,7 +1,7 @@
 export type { KnowledgeStatus, Visibility } from "./domain/status.js";
 export type { GraphStatus, KnowledgeGraph } from "./domain/graph.js";
 export { normalizeEntityName } from "./domain/entity.js";
-export type { Entity } from "./domain/entity.js";
+export type { AliasSource, Entity, EntityAlias } from "./domain/entity.js";
 export type { Relation } from "./domain/relation.js";
 export { formatFactValue } from "./domain/fact.js";
 export type { Fact, FactValue } from "./domain/fact.js";
@@ -77,7 +77,7 @@ export type {
 } from "./domain/revisions.js";
 
 export { EntityService } from "./application/entity-service.js";
-export type { CreateEntityInput } from "./application/entity-service.js";
+export type { AddAliasInput, CreateEntityInput } from "./application/entity-service.js";
 export { EventService } from "./application/event-service.js";
 export type { CreateEventInput } from "./application/event-service.js";
 export { FactService } from "./application/fact-service.js";
@@ -179,9 +179,12 @@ export type {
 export type {
   ClassRef,
   EntityRepository,
+  EntityTransactions,
+  EntityWriteScope,
   EventRepository,
   FactPropertyRef,
   FactRepository,
+  NewAlias,
   NewEntity,
   NewEvent,
   NewFact,
@@ -198,7 +201,10 @@ export type {
   ValidationResult,
 } from "./application/ports.js";
 
-export { PostgresEntityRepository } from "./infrastructure/postgres-entity.repository.js";
+export {
+  PostgresEntityRepository,
+  PostgresEntityTransactions,
+} from "./infrastructure/postgres-entity.repository.js";
 export { PostgresEovBindingRepository } from "./infrastructure/postgres-eov-binding.repository.js";
 export { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
 export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";

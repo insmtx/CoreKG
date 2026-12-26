@@ -5,6 +5,21 @@ export function normalizeEntityName(value: string): string {
   return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/** Alias provenance: manual edits, extraction, merge migration (design §6.2). */
+export type AliasSource = "manual" | "extraction" | "merge";
+
+export interface EntityAlias {
+  id: Id;
+  publicId: string;
+  orgId: Id;
+  namespaceId: Id;
+  entityId: Id;
+  alias: string;
+  normalizedAlias: string;
+  source: AliasSource;
+  createdAt: Date;
+}
+
 export interface Entity {
   id: Id;
   publicId: string;

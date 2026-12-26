@@ -1,8 +1,23 @@
 import { sql } from "kysely";
-import { AppError, createId, type Db } from "@corekg/framework";
+import {
+  AppError,
+  createId,
+  PostgresOutboxWriter,
+  withTransaction,
+  type Db,
+  type IdempotentOutboxWriter,
+} from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { EntityRepository, NewEntity, ReadAcl, ReadScope } from "../application/ports.js";
-import type { Entity } from "../domain/entity.js";
+import type {
+  EntityRepository,
+  EntityTransactions,
+  EntityWriteScope,
+  NewAlias,
+  NewEntity,
+  ReadAcl,
+  ReadScope,
+} from "../application/ports.js";
+import type { AliasSource, Entity, EntityAlias } from "../domain/entity.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 
 interface EntityRow {
@@ -55,6 +70,37 @@ function toEntity(row: EntityRow): Entity {
     version: row.version,
     status: row.status as KnowledgeStatus,
     confidence: row.confidence === null ? null : Number(row.confidence),
+  };
+}
+
+interface AliasRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  namespace_id: string;
+  entity_id: string;
+  alias: string;
+  normalized_alias: string;
+  source: string;
+  created_at: Date;
+}
+
+const ALIAS_SELECT = sql`
+  a.id, a.public_id, a.org_id, a.namespace_id, a.entity_id,
+  a.alias, a.normalized_alias, a.source, a.created_at
+`;
+
+function toAlias(row: AliasRow): EntityAlias {
+  return {
+    id: Number(row.id),
+    publicId: row.public_id,
+    orgId: Number(row.org_id),
+    namespaceId: Number(row.namespace_id),
+    entityId: Number(row.entity_id),
+    alias: row.alias,
+    normalizedAlias: row.normalized_alias,
+    source: row.source as AliasSource,
+    createdAt: row.created_at,
   };
 }
 
@@ -199,5 +245,76 @@ export class PostgresEntityRepository implements EntityRepository {
         ? String(rows[rows.length - 1]!.id)
         : null;
     return { items: rows, nextCursor };
+  }
+
+  async listAliases(entityId: Id): Promise<EntityAlias[]> {
+    const result = await sql<AliasRow>`
+      select ${ALIAS_SELECT} from entity_aliases a
+      where a.entity_id = ${entityId}
+      order by a.id
+    `.execute(this.db);
+    return result.rows.map(toAlias);
+  }
+
+  async findAliasByPublicId(orgId: Id, publicId: string): Promise<EntityAlias | undefined> {
+    const result = await sql<AliasRow>`
+      select ${ALIAS_SELECT} from entity_aliases a
+      where a.org_id = ${orgId} and a.public_id = ${publicId}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toAlias(row);
+  }
+
+  async findAliasByNormalized(namespaceId: Id, normalizedAlias: string): Promise<EntityAlias | undefined> {
+    const result = await sql<AliasRow>`
+      select ${ALIAS_SELECT} from entity_aliases a
+      where a.namespace_id = ${namespaceId} and a.normalized_alias = ${normalizedAlias}
+      limit 1
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toAlias(row);
+  }
+
+  async insertAlias(input: NewAlias): Promise<EntityAlias | undefined> {
+    // The namespace-unique normalized alias is the conflict target; a public_id
+    // collision raises instead of retrying (12 base62 chars make it negligible).
+    const result = await sql<AliasRow>`
+      insert into entity_aliases (
+        public_id, org_id, namespace_id, entity_id, alias, normalized_alias, source
+      )
+      values (
+        ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.entityId},
+        ${input.alias}, ${input.normalizedAlias}, ${input.source}
+      )
+      on conflict (namespace_id, normalized_alias) do nothing
+      returning id, public_id, org_id, namespace_id, entity_id,
+        alias, normalized_alias, source, created_at
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toAlias(row);
+  }
+
+  async deleteAlias(id: Id): Promise<boolean> {
+    const result = await sql<{ id: string }>`
+      delete from entity_aliases where id = ${id} returning id
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
+}
+
+/** Entity writes and their outbox events share one transaction (§6.6/§6.7). */
+export class PostgresEntityTransactions implements EntityTransactions {
+  constructor(
+    private readonly db: Db,
+    private readonly outbox: IdempotentOutboxWriter = new PostgresOutboxWriter(),
+  ) {}
+
+  run<T>(fn: (scope: EntityWriteScope) => Promise<T>): Promise<T> {
+    return withTransaction(this.db, (trx) =>
+      fn({
+        entities: new PostgresEntityRepository(trx),
+        publish: (event) => this.outbox.appendIdempotent(trx, event),
+      }),
+    );
   }
 }

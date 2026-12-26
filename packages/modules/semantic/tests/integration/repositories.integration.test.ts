@@ -6,7 +6,10 @@ import { FactService } from "../../src/application/fact-service.js";
 import { OntologyResolver } from "../../src/application/ontology-resolver.js";
 import { OntologyService } from "../../src/application/ontology-service.js";
 import { RelationService } from "../../src/application/relation-service.js";
-import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
+import {
+  PostgresEntityRepository,
+  PostgresEntityTransactions,
+} from "../../src/infrastructure/postgres-entity.repository.js";
 import { PostgresFactRepository } from "../../src/infrastructure/postgres-fact.repository.js";
 import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
@@ -26,7 +29,7 @@ function services(db: Db, authority: GraphReadContextAuthority) {
   const entityRepository = new PostgresEntityRepository(db);
   return {
     ontology,
-    entities: new EntityService(entityRepository, ontology, authority),
+    entities: new EntityService(entityRepository, ontology, authority, new PostgresEntityTransactions(db)),
     relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority),
     facts: new FactService(new PostgresFactRepository(db), entityRepository, ontology, authority),
   };

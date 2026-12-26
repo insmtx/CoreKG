@@ -1,4 +1,4 @@
-import type { Entity } from "../domain/entity.js";
+import type { Entity, EntityAlias } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
 import type { Fact } from "../domain/fact.js";
 import type { KnowledgeEvent } from "../domain/event.js";
@@ -56,6 +56,15 @@ export function entityResponse(entity: Entity): Record<string, unknown> {
     confidence: entity.confidence,
     merged_into: entity.mergedIntoPublicId,
     version: entity.version,
+  };
+}
+
+export function aliasResponse(alias: EntityAlias): Record<string, unknown> {
+  return {
+    public_id: alias.publicId,
+    alias: alias.alias,
+    source: alias.source,
+    created_at: alias.createdAt.toISOString(),
   };
 }
 

@@ -19,6 +19,7 @@ import type {
 } from "../src/application/ports.js";
 import type { KnowledgeGraph } from "../src/domain/graph.js";
 import { aclCaller, testAuthority } from "./support/acl.js";
+import { fakeEntityTransactions } from "./support/entity-repo.js";
 
 const graph: KnowledgeGraph = {
   id: 1,
@@ -224,7 +225,7 @@ describe("entity/relation/fact/event lists verify the context and push the filte
         return { id, publicId: "n00000000001", orgId: 1, namespaceId: 2, mergedInto: null };
       },
     } as unknown as EntityRepository;
-    const entities = new EntityService(repo, ontology, authority);
+    const entities = new EntityService(repo, ontology, authority, fakeEntityTransactions(repo));
 
     await expect(entities.list(forged, {})).rejects.toSatisfy(expect403);
     await expect(entities.getForRead(forged, "n00000000001")).rejects.toSatisfy(expect403);

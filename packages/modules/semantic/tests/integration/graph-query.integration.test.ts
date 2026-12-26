@@ -6,7 +6,10 @@ import { EntityService } from "../../src/application/entity-service.js";
 import { OntologyResolver } from "../../src/application/ontology-resolver.js";
 import { OntologyService } from "../../src/application/ontology-service.js";
 import { RelationService } from "../../src/application/relation-service.js";
-import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
+import {
+  PostgresEntityRepository,
+  PostgresEntityTransactions,
+} from "../../src/infrastructure/postgres-entity.repository.js";
 import { PostgresGraphQueryRepository } from "../../src/infrastructure/postgres-graph-query.repository.js";
 import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
@@ -39,7 +42,7 @@ async function publish(db: Db, table: "entities" | "relations", ids: number[]): 
 async function seedChain(db: Db) {
   const f = await createBoundGraph(db);
   const ontology = ontologyService(db);
-  const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
+  const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db), new PostgresEntityTransactions(db));
   const relations = new RelationService(
     new PostgresRelationRepository(db),
     new PostgresEntityRepository(db),
@@ -189,7 +192,7 @@ describeDb("graph query", () => {
     const { f, alice, acme } = await seedChain(db);
     const second = await createBoundGraph(db, { orgId: f.orgId });
     const ontology = ontologyService(db);
-    const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
+    const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db), new PostgresEntityTransactions(db));
     const relations = new RelationService(
       new PostgresRelationRepository(db),
       new PostgresEntityRepository(db),

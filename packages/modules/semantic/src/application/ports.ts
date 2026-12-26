@@ -1,6 +1,7 @@
 import type { AuthenticatedCaller, Id } from "@corekg/shared";
 import type { ReadFilter } from "@corekg/permission";
-import type { Entity } from "../domain/entity.js";
+import type { EventEnvelope } from "@corekg/contracts";
+import type { AliasSource, Entity, EntityAlias } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
 import type { Fact, FactValue } from "../domain/fact.js";
 import type { KnowledgeEvent } from "../domain/event.js";
@@ -183,6 +184,15 @@ export interface NewEntity {
   status: KnowledgeStatus;
 }
 
+export interface NewAlias {
+  orgId: Id;
+  namespaceId: Id;
+  entityId: Id;
+  alias: string;
+  normalizedAlias: string;
+  source: AliasSource;
+}
+
 export interface EntityRepository {
   findByNaturalKey(key: {
     namespaceId: Id;
@@ -208,6 +218,25 @@ export interface EntityRepository {
     cursor: string | undefined;
     limit: number;
   } & ReadAcl): Promise<Page<Entity>>;
+  listAliases(entityId: Id): Promise<EntityAlias[]>;
+  findAliasByPublicId(orgId: Id, publicId: string): Promise<EntityAlias | undefined>;
+  findAliasByNormalized(namespaceId: Id, normalizedAlias: string): Promise<EntityAlias | undefined>;
+  /** Undefined when the namespace-unique normalized alias is already taken. */
+  insertAlias(input: NewAlias): Promise<EntityAlias | undefined>;
+  deleteAlias(id: Id): Promise<boolean>;
+}
+
+/**
+ * Transaction scope for entity writes: alias changes and their outbox events
+ * commit (or roll back) together. Repositories never open transactions.
+ */
+export interface EntityWriteScope {
+  entities: EntityRepository;
+  publish(event: EventEnvelope): Promise<boolean>;
+}
+
+export interface EntityTransactions {
+  run<T>(fn: (scope: EntityWriteScope) => Promise<T>): Promise<T>;
 }
 
 export interface NewRelation {

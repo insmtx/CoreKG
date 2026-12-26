@@ -8,7 +8,10 @@ import { OntologyService } from "../../src/application/ontology-service.js";
 import { ResolutionService } from "../../src/application/resolution-service.js";
 import { createId } from "@corekg/framework";
 import { PostgresEntityOperationTransactions } from "../../src/infrastructure/postgres-entity-operation.repository.js";
-import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
+import {
+  PostgresEntityRepository,
+  PostgresEntityTransactions,
+} from "../../src/infrastructure/postgres-entity.repository.js";
 import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "../../src/infrastructure/postgres-ontology-resolver.js";
@@ -26,7 +29,7 @@ function setup(db: Db) {
     new OntologyResolver(new PostgresOntologyResolutionStore(db)),
     new PostgresGraphRepository(db),
   );
-  const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
+  const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db), new PostgresEntityTransactions(db));
   const resolutions = new ResolutionService(
     new PostgresResolutionRepository(db),
     new PostgresResolutionTransactions(db),
