@@ -9,11 +9,29 @@ export type { KnowledgeEvent } from "./domain/event.js";
 export type {
   Ontology,
   OntologyClass,
+  OntologyFamily,
   OntologyLayer,
   OntologyProperty,
   OntologyPropertyType,
   OntologyRelation,
+  OntologyVersionStatus,
 } from "./domain/ontology.js";
+export type {
+  EffectiveOntologyVersion,
+  EffectiveOntologyVersionMember,
+  GraphOntologyBindingEvent,
+  OntologyBindingChangeKind,
+  ResolvedOntologyView,
+} from "./domain/effective-ontology.js";
+export type {
+  EntityOperation,
+  EntityOperationChange,
+  EntityOperationStatus,
+  EntityOperationTargetType,
+  EntityOperationType,
+  OperationObjectState,
+  RevertStatus,
+} from "./domain/entity-operations.js";
 export { intervalsOverlap, isValidAt } from "./domain/validity.js";
 
 export { EntityService } from "./application/entity-service.js";

@@ -175,7 +175,7 @@ export class PostgresEntityRepository implements EntityRepository {
       select ${SELECT} ${FROM}
       where e.org_id = ${input.orgId}
         and e.namespace_id = ${input.namespaceId}
-        and e.status = 'published'
+        and e.status in ('active', 'published')
         and e.merged_into is null
         and ${input.readFilter.readableSql("entity", input.caller, "e")}
         ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}

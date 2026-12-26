@@ -135,7 +135,7 @@ export class PostgresResolutionRepository implements ResolutionRepository {
   }): Promise<boolean> {
     const result = await sql<{ id: string }>`
       update entities
-      set merged_into = ${input.canonicalId}, version = version + 1, updated_at = now()
+      set merged_into = ${input.canonicalId}, status = 'merged', version = version + 1, updated_at = now()
       where id = ${input.entityId}
         and version = ${input.expectedVersion}
         and merged_into is null
@@ -147,7 +147,8 @@ export class PostgresResolutionRepository implements ResolutionRepository {
   async clearMergedInto(input: { entityId: Id; expectedVersion: number }): Promise<boolean> {
     const result = await sql<{ id: string }>`
       update entities
-      set merged_into = null, version = version + 1, updated_at = now()
+      -- shortcut: restores 'published' (live status), not the pre-merge status; Task 0.4 change-set revert restores the original.
+      set merged_into = null, status = 'published', version = version + 1, updated_at = now()
       where id = ${input.entityId}
         and version = ${input.expectedVersion}
         and merged_into is not null

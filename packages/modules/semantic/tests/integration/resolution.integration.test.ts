@@ -59,7 +59,7 @@ describeDb("resolution", () => {
     const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice duplicate", createdBy: f.userId });
     await sql`
       update entities
-      set merged_into = ${keep.id}, normalized_name = 'alice'
+      set merged_into = ${keep.id}, status = 'merged', normalized_name = 'alice'
       where id = ${absorbed.id}
     `.execute(db);
 
@@ -125,8 +125,8 @@ describeDb("resolution", () => {
     const { entities, resolutions } = setup(db);
     const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
     const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", createdBy: f.userId });
-    await sql`update entities set merged_into = ${second.id} where id = ${first.id}`.execute(db);
-    await sql`update entities set merged_into = ${first.id} where id = ${second.id}`.execute(db);
+    await sql`update entities set merged_into = ${second.id}, status = 'merged' where id = ${first.id}`.execute(db);
+    await sql`update entities set merged_into = ${first.id}, status = 'merged' where id = ${second.id}`.execute(db);
     const candidateId = await candidate(db, f, first.id, second.id);
 
     await expect(
@@ -171,7 +171,7 @@ describeDb("resolution", () => {
     const { entities, resolutions } = setup(db);
     const source = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
     const absorbed = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice Smith", createdBy: f.userId });
-    await sql`update entities set merged_into = ${source.id} where id = ${absorbed.id}`.execute(db);
+    await sql`update entities set merged_into = ${source.id}, status = 'merged' where id = ${absorbed.id}`.execute(db);
 
     await resolutions.split({
       orgId: f.orgId,

@@ -72,6 +72,7 @@ export function createGraphPublicationWriter(db: Db): {
         where public_id = ${input.targetPublicId}
           and org_id = ${input.orgId}
           and namespace_id = ${namespaceId}
+          ${table === "entities" ? sql`and merged_into is null` : sql``}
         returning id, public_id
       `.execute(db);
       const row = updated.rows[0];
@@ -126,7 +127,7 @@ async function publishEntity(db: Db, input: NormalizedPublishInput): Promise<Pub
 
   const existing = await findEntity(db, input.namespaceId, classId, normalized);
   if (existing !== undefined) {
-    if (existing.status !== "published") {
+    if (existing.status !== "published" && existing.status !== "active") {
       await sql`
         update entities set status = 'published', updated_at = now()
         where id = ${existing.id}
@@ -385,7 +386,7 @@ async function resolvePayloadSubject(
     `.execute(db);
     const row = result.rows[0];
     if (row === undefined) return undefined;
-    if (row.status !== "published") {
+    if (row.status !== "published" && row.status !== "active") {
       await sql`
         update entities set status = 'published', updated_at = now()
         where id = ${row.id}
@@ -490,12 +491,12 @@ async function resolveEntity(
     where namespace_id = ${input.namespaceId} and normalized_name = ${normalized}
       and merged_into is null
       ${classId === null ? sql`` : sql`and class_id = ${classId}`}
-    order by (status = 'published') desc, id
+    order by (status in ('active', 'published')) desc, id
     limit 1
   `.execute(db);
   const row = result.rows[0];
   if (row !== undefined) {
-    if (row.status !== "published") {
+    if (row.status !== "published" && row.status !== "active") {
       await sql`update entities set status = 'published', updated_at = now() where id = ${row.id}`.execute(db);
     }
     return { id: Number(row.id), publicId: row.public_id, status: "published" };

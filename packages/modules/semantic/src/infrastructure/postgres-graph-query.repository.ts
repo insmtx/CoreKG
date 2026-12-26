@@ -25,7 +25,7 @@ const endpointReadable = (acl: GraphReadAcl, idRef: RawBuilder<unknown>): RawBui
   exists (
     select 1 from entities e
     where e.id = ${idRef}
-      and e.status = 'published'
+      and e.status in ('active', 'published')
       and e.merged_into is null
       and ${entityReadable(acl)}
   )
@@ -157,7 +157,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       select ${ENTITY_SELECT} ${ENTITY_FROM}
       where e.org_id = ${input.orgId}
         and e.namespace_id = ${input.namespaceId}
-        and e.status = 'published'
+        and e.status in ('active', 'published')
         and e.merged_into is null
         and ${entityReadable(input)}
         ${input.tagId === undefined ? sql`` : sql`and e.class_id = ${input.tagId}`}
@@ -180,7 +180,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       where e.org_id = ${orgId}
         and e.namespace_id = ${namespaceId}
         and e.public_id = ${publicId}
-        and e.status = 'published'
+        and e.status in ('active', 'published')
         and e.merged_into is null
         and ${entityReadable(acl)}
     `.execute(this.db);
@@ -196,8 +196,8 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       where r.org_id = ${input.orgId}
         and r.namespace_id = ${input.namespaceId}
         and r.status = 'published'
-        and s.status = 'published'
-        and o.status = 'published'
+        and s.status in ('active', 'published')
+        and o.status in ('active', 'published')
         and ${relationReadable(input)}
         and ${endpointReadable(input, sql`r.subject_id`)}
         and ${endpointReadable(input, sql`r.object_id`)}
@@ -229,8 +229,8 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       where r.org_id = ${input.orgId}
         and r.namespace_id = ${input.namespaceId}
         and r.status = 'published'
-        and s.status = 'published'
-        and o.status = 'published'
+        and s.status in ('active', 'published')
+        and o.status in ('active', 'published')
         and ${relationReadable(input)}
         and ${endpointReadable(input, sql`r.subject_id`)}
         and ${endpointReadable(input, sql`r.object_id`)}
@@ -277,7 +277,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
               where e.id = ${nextNode}
                 and e.org_id = ${input.orgId}
                 and e.namespace_id = ${input.namespaceId}
-                and e.status = 'published'
+                and e.status in ('active', 'published')
                 and e.merged_into is null
                 and ${entityReadable(input)}
             )
@@ -303,7 +303,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
         select ${ENTITY_SELECT} ${ENTITY_FROM}
         where e.org_id = ${input.orgId}
           and e.namespace_id = ${input.namespaceId}
-          and e.status = 'published'
+          and e.status in ('active', 'published')
           and e.merged_into is null
           and ${entityReadable(input)}
           and e.id = any(${ids}::bigint[])
@@ -314,8 +314,8 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
         where r.org_id = ${input.orgId}
           and r.namespace_id = ${input.namespaceId}
           and r.status = 'published'
-          and s.status = 'published'
-          and o.status = 'published'
+          and s.status in ('active', 'published')
+          and o.status in ('active', 'published')
           and ${relationReadable(input)}
           and ${endpointReadable(input, sql`r.subject_id`)}
           and ${endpointReadable(input, sql`r.object_id`)}

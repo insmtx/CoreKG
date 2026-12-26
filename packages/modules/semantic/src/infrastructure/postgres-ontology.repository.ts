@@ -120,7 +120,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
       from ontology_classes c
       join ontologies o on o.id = c.ontology_id
       where c.name = ${name}
-        and o.status = 'active'
+        and o.status in ('active', 'published')
         and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
       order by case o.layer when 'customer' then 0 when 'industry' then 1 else 2 end,
                o.version desc
@@ -136,7 +136,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
       from ontology_classes c
       join ontologies o on o.id = c.ontology_id
       where c.id = ${classId}
-        and o.status = 'active'
+        and o.status in ('active', 'published')
         and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
     `.execute(this.db);
     const row = result.rows[0];
@@ -150,7 +150,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
       from ontology_relations r
       join ontologies o on o.id = r.ontology_id
       where r.name = ${name}
-        and o.status = 'active'
+        and o.status in ('active', 'published')
         and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
       order by case o.layer when 'customer' then 0 when 'industry' then 1 else 2 end,
                o.version desc
@@ -167,7 +167,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
       from ontology_relations r
       join ontologies o on o.id = r.ontology_id
       where r.id = ${id}
-        and o.status = 'active'
+        and o.status in ('active', 'published')
         and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
     `.execute(this.db);
     const row = result.rows[0];
@@ -209,7 +209,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
         (select count(*)::int from ontology_classes c where c.ontology_id = o.id) as class_count,
         (select count(*)::int from ontology_relations r where r.ontology_id = o.id) as relation_count
       from ontologies o
-      where o.status = 'active'
+      where o.status in ('active', 'published')
         and (o.layer in ('platform', 'industry') or (o.layer = 'customer' and o.org_id = ${orgId}))
         ${layer === undefined ? sql`` : sql`and o.layer = ${layer}`}
       order by case o.layer when 'customer' then 0 when 'industry' then 1 else 2 end,
@@ -242,7 +242,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
           orgId: row.org_id === null ? null : Number(row.org_id),
           name: row.name,
           version: row.version,
-          status: row.status,
+          status: row.status as Ontology["status"],
         };
       }
     }
@@ -263,7 +263,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
       orgId: row.org_id === null ? null : Number(row.org_id),
       name: row.name,
       version: row.version,
-      status: row.status,
+      status: row.status as Ontology["status"],
     };
   }
 
