@@ -193,7 +193,7 @@
 ### Task 1.2: 消歧候选生成（可解释/可复现，人工确认）
 
 **Files:**
-- Create: `database/migrations/v3.6_0004__add_resolution_governance.sql`, `packages/modules/semantic/src/application/resolution-matcher.ts`, `packages/modules/semantic/src/domain/resolution-match.ts`
+- Create: `database/migrations/v3.6_0005__add_resolution_governance.sql`, `packages/modules/semantic/src/application/resolution-matcher.ts`, `packages/modules/semantic/src/domain/resolution-match.ts`
 - Modify: `packages/modules/semantic/src/{application/resolution-service.ts,application/resolution-ports.ts,infrastructure/postgres-resolution.repository.ts,interfaces/resolution.routes.ts,module.ts}`, `packages/contracts/src/api/*.ts`
 - Test: `packages/modules/semantic/tests/resolution-matcher.test.ts`
 
@@ -223,7 +223,7 @@
 ### Task 1.4: 事实/事件修订历史、时间线、冲突中心与双时间查询
 
 **Files:**
-- Create: `database/migrations/v3.6_0005__create_fact_event_revisions.sql`, `packages/modules/semantic/src/infrastructure/postgres-entity-revision.store.ts`, `packages/modules/semantic/src/interfaces/revision.routes.ts`
+- Create: `database/migrations/v3.6_0006__create_fact_event_revisions.sql`, `packages/modules/semantic/src/infrastructure/postgres-entity-revision.store.ts`, `packages/modules/semantic/src/interfaces/revision.routes.ts`
 - Modify: `packages/modules/semantic/src/application/{fact-service.ts,event-service.ts}`, `packages/modules/semantic/src/infrastructure/postgres-{fact,event}.repository.ts`, `packages/modules/semantic/src/interfaces/{fact,event}.routes.ts`, `packages/modules/semantic/src/module.ts`, `packages/contracts/src/api/*.ts`
 - Modify frontend: 事实/事件详情、修订历史、时间线、冲突中心、证据追溯页面（现有路由/组件模式）
 - Test: `packages/modules/semantic/tests/fact-event-revisions.test.ts`, 前端组件/页面测试
@@ -239,7 +239,7 @@
 ### Task 1.5: 实体向量索引（消歧第 4 层）与嵌入任务
 
 **Files:**
-- Create: `database/migrations/v3.6_0006__create_graph_search_vectors.sql`, `packages/modules/semantic/src/application/graph-index-service.ts`, `packages/modules/semantic/src/application/graph-search-port.ts`, `packages/modules/semantic/src/infrastructure/postgres-graph-search.repository.ts`
+- Create: `database/migrations/v3.6_0007__create_graph_search_vectors.sql`, `packages/modules/semantic/src/application/graph-index-service.ts`, `packages/modules/semantic/src/application/graph-search-port.ts`, `packages/modules/semantic/src/infrastructure/postgres-graph-search.repository.ts`
 - Modify: `packages/modules/semantic/src/module.ts`, `backend/workers/ts/src/{handlers,main}.ts`, `packages/contracts/src/events/registry.ts`
 - Test: `packages/modules/semantic/tests/graph-index-service.test.ts`
 
@@ -288,7 +288,7 @@
 ### Task 2.3: 抽取运行快照、实际输出、预算中止与块级重试
 
 **Files:**
-- Create: `database/migrations/v3.6_0007__extend_extraction_runs.sql`, `packages/modules/extraction/src/application/extraction-run-service.ts`
+- Create: `database/migrations/v3.6_0008__extend_extraction_runs.sql`, `packages/modules/extraction/src/application/extraction-run-service.ts`
 - Modify: `packages/modules/extraction/src/{domain/extraction.ts,application/extraction-runner.ts,application/extraction-service.ts,application/ports.ts,infrastructure/postgres-extraction.repository.ts,interfaces/extraction.routes.ts,module.ts}`, `backend/workers/ts/src/**`, `packages/contracts/src/api/*.ts`
 - Test: `packages/modules/extraction/tests/extraction-run-snapshot.test.ts`
 
@@ -303,7 +303,7 @@
 ### Task 2.4: 逐候选证据核验（Code Point）、候选编辑与发布映射
 
 **Files:**
-- Create: `database/migrations/v3.6_0008__add_candidate_governance.sql`, `packages/modules/extraction/src/application/candidate-service.ts`
+- Create: `database/migrations/v3.6_0009__add_candidate_governance.sql`, `packages/modules/extraction/src/application/candidate-service.ts`
 - Modify: `packages/modules/extraction/src/{domain/extraction.ts,application/extraction-service.ts,infrastructure/{postgres-extraction.repository.ts,review-candidate-store.ts},interfaces/extraction.routes.ts,module.ts}`, `packages/modules/semantic/src/application/entity-service.ts`, `packages/modules/semantic/src/infrastructure/graph-publication.writer.ts`, `packages/contracts/src/api/*.ts`
 - Test: `packages/modules/extraction/tests/candidate-evidence.test.ts`, `packages/modules/extraction/tests/code-point-offset.test.ts`
 
@@ -318,7 +318,7 @@
 ### Task 2.5: 发布记录快照/恢复/历史、审核角色与禁止自审
 
 **Files:**
-- Create: `database/migrations/v3.6_0009__extend_publish_records.sql`, `packages/modules/curation/src/application/publish-record-service.ts`
+- Create: `database/migrations/v3.6_0010__extend_publish_records.sql`, `packages/modules/curation/src/application/publish-record-service.ts`
 - Modify: `packages/modules/curation/src/{application/curation-service.ts,application/ports.ts,infrastructure/postgres-curation.repository.ts,interfaces/curation.routes.ts,serializers.ts,module.ts}`, `packages/contracts/src/api/*.ts`
 - Test: `packages/modules/curation/tests/publish-record.test.ts`
 
@@ -412,7 +412,7 @@
 ### Task 4.1: `PublishPolicy` 自动发布/自动合并（默认关闭）
 
 **Files:**
-- Create: `database/migrations/v3.6_0010__add_publish_policy.sql`, `packages/modules/curation/src/application/publish-policy-service.ts`, `packages/modules/semantic/src/application/auto-merge-service.ts`
+- Create: `database/migrations/v3.6_0011__add_publish_policy.sql`, `packages/modules/curation/src/application/publish-policy-service.ts`, `packages/modules/semantic/src/application/auto-merge-service.ts`
 - Modify: `packages/modules/curation/src/{application/curation-service.ts,interfaces/curation.routes.ts,module.ts}`, `packages/modules/semantic/src/**`, `backend/workers/ts/src/**`, `packages/contracts/src/{api/*,events/registry.ts}`
 - Test: `packages/modules/curation/tests/publish-policy.test.ts`, `packages/modules/semantic/tests/auto-merge.test.ts`
 
