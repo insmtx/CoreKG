@@ -39,7 +39,7 @@
 - `packages/modules/semantic/src/{domain/effective-ontology.ts,domain/entity-operations.ts,domain/revisions.ts,application/ontology-resolver.ts,application/eov-binding-service.ts,application/entity-operation-service.ts,application/entity-revision-store.ts,infrastructure/postgres-*.ts,interfaces/*.routes.ts,module.ts,index.ts}`：阶段 0–3 图谱能力。
 - `packages/modules/extraction/src/{application/extraction-run-service.ts,application/candidate-service.ts,domain/extraction.ts,infrastructure/*,interfaces/*.routes.ts,module.ts}`：阶段 2 抽取闭环。
 - `packages/modules/curation/src/{application/publish-record-service.ts,application/curation-service.ts,interfaces/*}`：阶段 2 发布/审核。
-- `packages/modules/retrieval/src/{application/graph-retriever.ts,application/graph-search-port.ts,application/retrieval-service.ts}`：阶段 3 统一检索。
+- `packages/modules/retrieval/src/{application/graph-retriever.ts,application/retrieval-service.ts}` 与 `package.json`：阶段 3 统一检索（`GraphSearchPort` 定义在 `@corekg/semantic`）。
 - `packages/contracts/src/{api/graph-core.ts,events/registry.ts}`：DTO 与事件 schema。
 - `database/migrations/v3.6_0001__p0_graph_acl.sql` 起按阶段编号；`backend/corekg/src/modules.ts`、`backend/workers/ts/src/{handlers,main}.ts` 只装配。
 - `frontend/web/src/**` 按现有路由与交互规范接入，不在模块内复制业务规则。
@@ -48,7 +48,7 @@
 
 ## 阶段 P0：安全加固（先于阶段 1 验收）
 
-### Task 1: `AuthorizedGraphReadContext` 可信授权能力
+### Task P0.1: `AuthorizedGraphReadContext` 可信授权能力
 
 **Files:**
 - Create: `packages/modules/permission/src/application/authorized-graph-read.ts`
@@ -63,9 +63,9 @@
 - [ ] **Step 2: Run test to verify it fails:** `pnpm --filter @corekg/permission exec vitest run tests/authorized-graph-read.test.ts`；预期导出缺失。
 - [ ] **Step 3: Implement** 用模块私有 `WeakMap<object, {orgId;namespaceId;caller;readFilter;permissionVersion}>` 保存真实上下文，公开类型声明唯一 symbol brand 且构造函数不导出；`issue` 调用 `authorizer.require(...)` 校验 Namespace 读权限后存 WeakMap；`verify` 只查 WeakMap 并核对 org/namespace/当前授权结果（权限版本变化时重新校验）。从 `permission/index.ts` 只导出类型与 authority 工厂。
 - [ ] **Step 4: Run test to verify it passes:** 同 Step 2 命令 PASS。
-- [ ] **Step 5: Commit:** `git add packages/modules/permission/src/application/authorized-graph-read.ts packages/modules/permission/src/index.ts packages/modules/semantic/src/application/graph-query-ports.ts packages/modules/semantic/src/module.ts && git commit -m "feat(permission): add trusted graph read context capability"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(permission): add trusted graph read context capability"`
 
-### Task 2: P0 图谱查询 ACL 下推、证据权限与异步任务复核
+### Task P0.2: P0 图谱查询 ACL 下推、证据权限与异步任务复核
 
 **Files:**
 - Create: `database/migrations/v3.6_0001__p0_graph_acl.sql`（仅在缺索引/约束时）
@@ -80,13 +80,13 @@
 - [ ] **Step 2: Run tests to verify fail:** `pnpm --filter @corekg/semantic exec vitest run tests/p0-graph-acl.test.ts tests/p0-indirect-leak.test.ts`；预期接口签名或过滤断言失败。
 - [ ] **Step 3: Implement** 所有 SQL 在 `WHERE`/`JOIN` 前应用 `readFilter.readableSql("entity"|"relation"|"fact"|"evidence", caller, alias)` 与 `visibility='restricted'` 条件；递归 CTE 路径按节点过滤且防环、`statement_timeout`；计数用同过滤 SQL；证据查询走证据自身授权；`semantic.graph` 插件停用门控覆盖写路径与新任务；worker 消费前复核 Namespace/插件/资源当前可访问性。若查询存储或索引缺少必要 `(namespace_id,status)`/ACL 关联索引，补迁移索引。
 - [ ] **Step 4: Run tests:** 同 Step 2；预期 PASS。运行 `pnpm lint && pnpm typecheck && pnpm test && pnpm build` 作为 P0 门禁。
-- [ ] **Step 5: Commit:** `git add database/migrations packages/modules/semantic packages/modules/evidence backend/workers && git commit -m "feat(semantic): enforce graph read ACL and task permission recheck"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): enforce graph read ACL and task permission recheck"`
 
 ---
 
 ## 阶段 0：语义底座
 
-### Task 1: 本体家族、不可变版本与 EOV 迁移
+### Task 0.1: 本体家族、不可变版本与 EOV 迁移
 
 **Files:**
 - Create: `database/migrations/v3.6_0002__create_ontology_foundation.sql`, `database/migrations/v3.6_0003__create_entity_operations.sql`, `packages/modules/semantic/src/domain/effective-ontology.ts`, `packages/modules/semantic/src/domain/entity-operations.ts`
@@ -101,9 +101,9 @@
 - [ ] **Step 2: Run test to verify it fails:** `pnpm --filter @corekg/semantic exec vitest run tests/ontology-foundation-migration.test.ts`；预期表/对象不存在。
 - [ ] **Step 3: Implement** 按 `docs/contributing/migration-spec.md` 写迁移（先 Expand 加列/表/回填函数，再在迁移末尾建触发器/约束；不修改既有迁移）；使用数据库触发器（`RAISE EXCEPTION`）约束成员插入资格与不可变表/发布内容，触发器只校验 INSERT 时状态、不持续要求历史 member 目标 `published`；实体状态回填后加 `CHECK ((status='merged') = (merged_into IS NOT NULL))`。domain 增加 EOV/操作类型与状态联合导出。
 - [ ] **Step 4: Run test to verify it passes:** 同 Step 2 命令 PASS。
-- [ ] **Step 5: Commit:** `git add database/migrations/v3.6_0002__create_ontology_foundation.sql database/migrations/v3.6_0003__create_entity_operations.sql packages/modules/semantic/src/domain packages/modules/semantic/src/index.ts packages/modules/semantic/tests/ontology-foundation-migration.test.ts && git commit -m "feat(semantic): add ontology family, EOV and entity operation foundation"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): add ontology family, EOV and entity operation foundation"`
 
-### Task 2: `OntologyResolverPort` 逻辑 key 解析与继承
+### Task 0.2: `OntologyResolverPort` 逻辑 key 解析与继承
 
 **Files:**
 - Create: `packages/modules/semantic/src/application/ontology-resolver.ts`, `packages/modules/semantic/src/infrastructure/postgres-ontology-resolver.ts`
@@ -118,9 +118,9 @@
 - [ ] **Step 2: Run test to verify it fails:** `pnpm --filter @corekg/semantic exec vitest run tests/ontology-resolver.test.ts`。
 - [ ] **Step 3: Implement** domain 层做纯合并/收紧校验，Postgres 仓储按 EOV `resolved_view` + 成员版本读取；历史对象可传 `eovId` 解析指定 EOV；当前绑定由图谱当前 `ontology_binding_id` 提供。更新旧 `OntologyService` 读取路径通过 resolver 解析业务校验，不再按 `name` 找跨版本定义。
 - [ ] **Step 4: Run test:** 同 Step 2 PASS。
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic/src && git commit -m "feat(semantic): resolve effective ontology by logical keys"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): resolve effective ontology by logical keys"`
 
-### Task 3: `EffectiveOntologyBindingPort` EOV 生成、升级预览/接受/回滚
+### Task 0.3: `EffectiveOntologyBindingPort` EOV 生成、升级预览/接受/回滚
 
 **Files:**
 - Create: `packages/modules/semantic/src/application/eov-binding-service.ts`, `packages/modules/semantic/src/application/graph-binding-ports.ts`, `packages/modules/semantic/src/infrastructure/postgres-eov-binding.repository.ts`, `packages/modules/semantic/src/interfaces/ontology-binding.routes.ts`
@@ -135,9 +135,9 @@
 - [ ] **Step 2: Run tests to verify fail:** `pnpm --filter @corekg/semantic exec vitest run tests/eov-binding.test.ts tests/eov-routes.test.ts`。
 - [ ] **Step 3: Implement** application service 单事务完成 EOV 构建/哈希/成员锁定/绑定更新/Outbox；路由注册到 semantic module；旧对象写入/修改走当前绑定 EOV 校验并写 `effective_ontology_version_id`；本地 Tag/Edge bump 改为同事务生成 EOV。
 - [ ] **Step 4: Run tests:** 同 Step 2 PASS。
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic packages/contracts && git commit -m "feat(semantic): add immutable EOV binding and upgrade rollback"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): add immutable EOV binding and upgrade rollback"`
 
-### Task 4: `EntityOperationService` 原子合并/拆分与条件恢复
+### Task 0.4: `EntityOperationService` 原子合并/拆分与条件恢复
 
 **Files:**
 - Create: `packages/modules/semantic/src/application/entity-operation-service.ts`, `packages/modules/semantic/src/application/entity-operation-ports.ts`, `packages/modules/semantic/src/infrastructure/postgres-entity-operation.repository.ts`, `packages/modules/semantic/src/interfaces/entity-operation.routes.ts`
@@ -152,9 +152,9 @@
 - [ ] **Step 2: Run tests to verify fail:** `pnpm --filter @corekg/semantic exec vitest run tests/entity-operation.test.ts tests/entity-operation-revert.test.ts`。
 - [ ] **Step 3: Implement** domain 状态/前置条件校验 + application 单事务编排 + 仓储行锁/乐观版本/锁排序/超时/有限死锁重试/幂等键唯一；`entity_operation_changes` before/after 不可变，只允许受约束更新生命周期投影；`revert_status` 按对象独立；写 Outbox `entity.merged`/`entity.updated` 等事件；`ResolutionService.merge/split` 委托该服务，保留旧路由兼容。
 - [ ] **Step 4: Run tests:** 同 Step 2 PASS。
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic packages/contracts && git commit -m "feat(semantic): add atomic entity operations and conditional revert"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): add atomic entity operations and conditional revert"`
 
-### Task 5: 修订写入抽象、当前认知基础与 Outbox 事件契约
+### Task 0.5: 修订写入抽象、当前认知基础与 Outbox 事件契约
 
 **Files:**
 - Create: `packages/modules/semantic/src/application/entity-revision-store.ts`, `packages/modules/semantic/src/domain/revisions.ts`, `packages/modules/semantic/src/application/graph-event-publisher.ts`
@@ -170,13 +170,13 @@
 - [ ] **Step 2: Run tests to verify fail:** `pnpm --filter @corekg/contracts exec vitest run tests/graph-events.test.ts && pnpm --filter @corekg/semantic exec vitest run tests/entity-revision-store.test.ts`。
 - [ ] **Step 3: Implement** 领域修订/区间纯函数、`GraphEventPublisher` 封装、contracts 事件 schema 与样例、`EntityRevisionStore` 抽象与内存/事务契约测试；更新 `V3_1.6_事件.md` 登记表。
 - [ ] **Step 4: Run tests:** 同 Step 2 PASS；运行 `make check` 作为阶段 0 门禁，核对阶段交付契约：`OntologyResolverPort`、`EffectiveOntologyBindingPort`、`EntityOperationService`、`EntityRevisionStorePort`、Outbox 发布接口均公开可注入且有接口测试。
-- [ ] **Step 5: Commit:** `git add packages/contracts packages/modules/semantic docs/design/V3_1.6_事件.md && git commit -m "feat(semantic): add revision store port and graph event contracts"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): add revision store port and graph event contracts"`
 
 ---
 
 ## 阶段 1：知识治理闭环
 
-### Task 1: 别名管理与前端入口
+### Task 1.1: 别名管理 API
 
 **Files:**
 - Modify: `packages/modules/semantic/src/application/entity-service.ts`, `packages/modules/semantic/src/infrastructure/postgres-entity.repository.ts`, `packages/modules/semantic/src/interfaces/entity.routes.ts`, `packages/contracts/src/api/*.ts`
@@ -188,9 +188,9 @@
 - [ ] **Step 2: Run test to verify fail:** `pnpm --filter @corekg/semantic exec vitest run tests/entity-alias.test.ts`。
 - [ ] **Step 3: Implement** domain/service/repo/routes + contracts；更新节点 PATCH 支持 `aliases[]`。
 - [ ] **Step 4: Run test:** 同 Step 2 PASS。
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic packages/contracts && git commit -m "feat(semantic): add entity alias management"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): add entity alias management"`
 
-### Task 2: 消歧候选生成（可解释/可复现，人工确认）
+### Task 1.2: 消歧候选生成（可解释/可复现，人工确认）
 
 **Files:**
 - Create: `database/migrations/v3.6_0004__add_resolution_governance.sql`, `packages/modules/semantic/src/application/resolution-matcher.ts`, `packages/modules/semantic/src/domain/resolution-match.ts`
@@ -203,24 +203,24 @@
 - [ ] **Step 2: Run test:** `pnpm --filter @corekg/semantic exec vitest run tests/resolution-matcher.test.ts`（预期失败）。
 - [ ] **Step 3: Implement** 迁移 + domain 评分/解释 + application 异步 `graph.resolve` 队列（Namespace 互斥、幂等键 `resolve:<graphId>:<entityId>:<stage>`）+ repo/routes/contracts。
 - [ ] **Step 4: Run test PASS。**
-- [ ] **Step 5: Commit:** `git add database/migrations packages/modules/semantic packages/contracts && git commit -m "feat(semantic): add explainable resolution candidates"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): add explainable resolution candidates"`
 
-### Task 3: 合并/拆分/撤销 API 与前端消歧中心
+### Task 1.3: 合并/拆分/撤销 API 与前端消歧中心
 
 **Files:**
 - Modify: `packages/modules/semantic/src/interfaces/resolution.routes.ts`, `packages/modules/semantic/src/interfaces/entity.routes.ts`, `packages/modules/semantic/src/module.ts`, `packages/contracts/src/api/*.ts`
 - Create/Modify frontend: `frontend/web/src/**/resolution-center`（沿用现有路由/页面结构）、节点面板集成
 - Test: `packages/modules/semantic/tests/entity-operation-routes.test.ts`, 前端组件测试（现有测试模式）
 
-**Interfaces:** 路由接 Task 4 的 `EntityOperationService`；`POST /v3/resolutions/:id/merge|split|reject`、`POST /v3/entity-operations/:id/revert`、操作历史/diff 查询；前端消歧中心展示候选解释/证据、合并/拆分/拒绝、历史/diff/冲突重试入口；合并后画布 canonical 跳转。
+**Interfaces:** 路由接阶段 0 Task 0.4 的 `EntityOperationService`；`POST /v3/resolutions/:id/merge|split|reject`、`POST /v3/entity-operations/:id/revert`、操作历史/diff 查询；前端消歧中心展示候选解释/证据、合并/拆分/拒绝、历史/diff/冲突重试入口；GraphInspector 节点面板支持别名增删与操作历史入口；合并后画布 canonical 跳转。
 
-- [ ] **Step 1: Write failing tests**：路由合并走原子服务与幂等键；冲突重试同接口传新 key；历史/diff 输出不含内部 bigint；前端候选列表解释/冲突 diff 组件渲染。
+- [ ] **Step 1: Write failing tests**：路由合并走原子服务与幂等键；冲突重试同接口传新 key；历史/diff 输出不含内部 bigint；前端候选列表解释/冲突 diff 组件渲染；节点面板别名增删交互。
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** contracts 路由 DTO、service 路由委托、前端页面与交互；故障/降级文案遵循 `docs/contributing/frontend-interaction-spec.md`。
 - [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic packages/contracts frontend/web && git commit -m "feat(governance): wire merge split revert APIs and resolution UI"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(governance): wire merge split revert APIs and resolution UI"`
 
-### Task 4: 事实/事件修订历史、时间线、冲突中心与双时间查询
+### Task 1.4: 事实/事件修订历史、时间线、冲突中心与双时间查询
 
 **Files:**
 - Create: `database/migrations/v3.6_0005__create_fact_event_revisions.sql`, `packages/modules/semantic/src/infrastructure/postgres-entity-revision.store.ts`, `packages/modules/semantic/src/interfaces/revision.routes.ts`
@@ -234,9 +234,9 @@
 - [ ] **Step 2: Run test fail。**
 - [ ] **Step 3: Implement** 迁移+仓储+service/routes/contracts；冲突计算与时间线查询复用阶段 0 区间纯函数与 `EffectiveOntologyBindingPort`；前端接入详情、修订历史、编辑/撤销、冲突处理、时间线、`as_of`/`recorded_as_of` 与证据追溯展示，撤销/重试错误文案遵循交互规范。
 - [ ] **Step 4: Run test PASS；`make check` 作为阶段 1 门禁并核对阶段交付契约。**
-- [ ] **Step 5: Commit:** `git add database/migrations packages/modules/semantic packages/contracts && git commit -m "feat(semantic): add fact event revisions and temporal queries"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): add fact event revisions and temporal queries"`
 
-### Task 5: 实体向量索引（消歧第 4 层）与嵌入任务
+### Task 1.5: 实体向量索引（消歧第 4 层）与嵌入任务
 
 **Files:**
 - Create: `database/migrations/v3.6_0006__create_graph_search_vectors.sql`, `packages/modules/semantic/src/application/graph-index-service.ts`, `packages/modules/semantic/src/application/graph-search-port.ts`, `packages/modules/semantic/src/infrastructure/postgres-graph-search.repository.ts`
@@ -249,13 +249,13 @@
 - [ ] **Step 2: Run test fail。**
 - [ ] **Step 3: Implement** 迁移（无 pgvector 时跳过向量列/建表并由任务标不可用）、索引服务、Outbox 消费者注册、GraphSearchPort 初版。
 - [ ] **Step 4: Run test PASS。**
-- [ ] **Step 5: Commit:** `git add database/migrations packages/modules/semantic backend/workers packages/contracts && git commit -m "feat(semantic): add derived graph vector index with outbox"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(semantic): add derived graph vector index with outbox"`
 
 ---
 
 ## 阶段 2：本体与抽取闭环
 
-### Task 1: 通用本体 CRUD、校验、发布与行业复用
+### Task 2.1: 通用本体 CRUD、校验、发布与行业复用
 
 **Files:**
 - Create: `packages/modules/semantic/src/application/ontology-management-service.ts`, `packages/modules/semantic/src/domain/ontology-rules.ts`, `packages/modules/semantic/src/interfaces/ontology.routes.ts`
@@ -268,9 +268,9 @@
 - [ ] **Step 2: Run test fail。**
 - [ ] **Step 3: Implement** domain DSL 解析/执行、application 服务单事务、repo/routes/contracts。
 - [ ] **Step 4: Run test PASS。**
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic packages/contracts database/migrations && git commit -m "feat(ontology): add versioned ontology management and rule DSL"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(ontology): add versioned ontology management and rule DSL"`
 
-### Task 2: 图谱有效本体视图、升级预览/接受/回滚 UI
+### Task 2.2: 图谱有效本体视图、升级预览/接受/回滚 UI
 
 **Files:**
 - Modify: `packages/modules/semantic/src/interfaces/ontology-binding.routes.ts`, `packages/modules/semantic/src/application/eov-binding-service.ts`, `packages/contracts/src/api/*.ts`
@@ -283,9 +283,9 @@
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** 路由/DTO 与前端页面；所有写操作权限/插件门控。
 - [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic packages/contracts frontend/web && git commit -m "feat(ontology): add effective ontology view and upgrade UI"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(ontology): add effective ontology view and upgrade UI"`
 
-### Task 3: 抽取运行快照、实际输出、预算中止与块级重试
+### Task 2.3: 抽取运行快照、实际输出、预算中止与块级重试
 
 **Files:**
 - Create: `database/migrations/v3.6_0007__extend_extraction_runs.sql`, `packages/modules/extraction/src/application/extraction-run-service.ts`
@@ -298,9 +298,9 @@
 - [ ] **Step 2: Run test fail。**
 - [ ] **Step 3: Implement** 迁移、domain 状态机、runner 按块执行/持久化、worker 队列、service/routes/contracts。
 - [ ] **Step 4: Run test PASS。**
-- [ ] **Step 5: Commit:** `git add database/migrations packages/modules/extraction backend/workers packages/contracts && git commit -m "feat(extraction): persist run snapshots and block-level retries"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(extraction): persist run snapshots and block-level retries"`
 
-### Task 4: 逐候选证据核验（Code Point）、候选编辑与发布映射
+### Task 2.4: 逐候选证据核验（Code Point）、候选编辑与发布映射
 
 **Files:**
 - Create: `database/migrations/v3.6_0008__add_candidate_governance.sql`, `packages/modules/extraction/src/application/candidate-service.ts`
@@ -313,9 +313,9 @@
 - [ ] **Step 2: Run test fail。**
 - [ ] **Step 3: Implement** 迁移、证据核验纯函数（共享给 worker/frontend 契约）、候选 service/routes、发布映射写入；复用阶段 0 `OntologyResolverPort` 校验与 `EffectiveOntologyBindingPort` 写 EOV。
 - [ ] **Step 4: Run test PASS。**
-- [ ] **Step 5: Commit:** `git add database/migrations packages/modules/extraction packages/modules/semantic packages/contracts && git commit -m "feat(extraction): add candidate evidence verification and publication mapping"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(extraction): add candidate evidence verification and publication mapping"`
 
-### Task 5: 发布记录快照/恢复/历史、审核角色与禁止自审
+### Task 2.5: 发布记录快照/恢复/历史、审核角色与禁止自审
 
 **Files:**
 - Create: `database/migrations/v3.6_0009__extend_publish_records.sql`, `packages/modules/curation/src/application/publish-record-service.ts`
@@ -328,9 +328,9 @@
 - [ ] **Step 2: Run test fail。**
 - [ ] **Step 3: Implement** 迁移、快照/恢复 service、repo/routes/contracts；默认 `auto=false`/无策略。
 - [ ] **Step 4: Run test PASS；`make check` 作为阶段 2 门禁并核对阶段交付契约。**
-- [ ] **Step 5: Commit:** `git add database/migrations packages/modules/curation packages/contracts && git commit -m "feat(curation): add publish snapshots restore and review separation"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(curation): add publish snapshots restore and review separation"`
 
-### Task 6: 本体/抽取/审核前端闭环
+### Task 2.6: 本体/抽取/审核前端闭环
 
 **Files:**
 - Create/Modify frontend: 本体管理、抽取运行、候选编辑/证据、发布记录页面（继承现有路由/组件模式）
@@ -342,13 +342,13 @@
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** 页面与交互，遵循 `frontend-interaction-spec.md`。
 - [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add frontend/web && git commit -m "feat(frontend): add ontology extraction and review workflows"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(frontend): add ontology extraction and review workflows"`
 
 ---
 
 ## 阶段 3：知识消费
 
-### Task 1: 路径、子图、改类/可见性、批量预览/事务模式与导出
+### Task 3.1: 路径、子图、改类/可见性、批量预览/事务模式与导出
 
 **Files:**
 - Create: `packages/modules/semantic/src/{application/graph-path-service.ts,application/graph-export-service.ts,interfaces/graph-explore.routes.ts}`
@@ -361,9 +361,9 @@
 - [ ] **Step 2: Run test fail。**
 - [ ] **Step 3: Implement** services/repo/routes/contracts；所有新查询复用 `AuthorizedGraphReadContext` 与 ReadFilter。
 - [ ] **Step 4: Run test PASS。**
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic packages/contracts && git commit -m "feat(graph): add path subgraph bulk export capabilities"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(graph): add path subgraph bulk export capabilities"`
 
-### Task 2: 图探索与编辑前端
+### Task 3.2: 图探索与编辑前端
 
 **Files:** `frontend/web/src/**` 图探索/表格/批量/导出页面，复用现有 GraphInspector/画布。
 
@@ -373,12 +373,13 @@
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** 前端路由/组件与交互规范。
 - [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add frontend/web && git commit -m "feat(frontend): add graph exploration and editing tools"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(frontend): add graph exploration and editing tools"`
 
-### Task 3: GraphSearchPort 完整检索、索引校验任务与统一检索接入
+### Task 3.3: GraphSearchPort 完整检索、索引校验任务与统一检索接入
 
 **Files:**
 - Create: `packages/modules/semantic/src/application/graph-search-service.ts`, `packages/modules/semantic/src/application/graph-index-verify.ts`, `packages/modules/retrieval/src/application/graph-retriever.ts`, `packages/modules/retrieval/src/application/intent-weights.ts`
+- Modify: `packages/modules/retrieval/package.json`（通过公开包 `@corekg/semantic` 使用 `GraphSearchPort` 与授权契约，不重复定义 Port）
 - Modify: `packages/modules/semantic/src/{application/graph-search-port.ts,module.ts}`, `packages/modules/retrieval/src/{application/retrieval-service.ts,application/ports.ts,module.ts}`, `backend/workers/ts/src/{handlers,main}.ts`, `packages/contracts/src/api/*.ts`
 - Test: `packages/modules/semantic/tests/graph-search.test.ts`, `packages/modules/retrieval/tests/graph-retriever.test.ts`
 
@@ -388,9 +389,9 @@
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** 完整搜索/索引任务/worker 注册、retrieval 意图权重与 retriever、结果项 `kind: entity|relation|fact|event`、MCP 下 `/v3` 路由复用。
 - [ ] **Step 4: Run tests PASS；`make check` 作为阶段 3 门禁并核对阶段交付契约。**
-- [ ] **Step 5: Commit:** `git add packages/modules/semantic packages/modules/retrieval backend/workers packages/contracts && git commit -m "feat(retrieval): integrate graph search with verified indexes"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(retrieval): integrate graph search with verified indexes"`
 
-### Task 4: MCP 图谱工具与契约/SDK 更新
+### Task 3.4: MCP 图谱工具与契约/SDK 更新
 
 **Files:**
 - Modify: `packages/contracts/src/api/*.ts`, 现有 MCP 工具注册入口（`packages/modules/**` 或 backend 装配），生成客户端产物
@@ -402,13 +403,13 @@
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** contracts schema/生成类型与 MCP 工具适配，注册到装配层。
 - [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add packages/contracts packages/modules backend && git commit -m "feat(mcp): add graph knowledge tools"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(mcp): add graph knowledge tools"`
 
 ---
 
 ## 阶段 4：高级知识运营
 
-### Task 1: `PublishPolicy` 自动发布/自动合并（默认关闭）
+### Task 4.1: `PublishPolicy` 自动发布/自动合并（默认关闭）
 
 **Files:**
 - Create: `database/migrations/v3.6_0010__add_publish_policy.sql`, `packages/modules/curation/src/application/publish-policy-service.ts`, `packages/modules/semantic/src/application/auto-merge-service.ts`
@@ -421,9 +422,9 @@
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** 迁移、策略评估/执行 service、队列与事件、路由/contracts。
 - [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add database/migrations packages/modules/curation packages/modules/semantic backend/workers packages/contracts && git commit -m "feat(governance): add opt-in publish and merge policies"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(governance): add opt-in publish and merge policies"`
 
-### Task 2: 高级批量治理（跨操作/治理建议）
+### Task 4.2: 高级批量治理（跨操作/治理建议）
 
 **Files:**
 - Modify: `packages/modules/semantic/src/{application/graph-query-service.ts,interfaces/graph-explore.routes.ts}`, `packages/modules/curation/src/application/curation-service.ts`, contracts/frontend
@@ -435,9 +436,9 @@
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** service/路由/前端入口。
 - [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add packages/modules packages/contracts frontend/web && git commit -m "feat(governance): add advanced batch governance"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(governance): add advanced batch governance"`
 
-### Task 3: GraphRAG 与三项指标门禁
+### Task 4.3: GraphRAG 与三项指标门禁
 
 **Files:**
 - Modify: `packages/modules/retrieval/src/{application/retrieval-service.ts,domain/retrieval.ts}`, `packages/modules/evaluation/src/**`, contracts/评估报告
@@ -449,9 +450,9 @@
 - [ ] **Step 2: Run tests fail。**
 - [ ] **Step 3: Implement** 多跳检索计划扩展、指标评估任务与报告；不改动阶段 3 默认行为（配置开关）。
 - [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add packages/modules/retrieval packages/modules/evaluation && git commit -m "feat(retrieval): add evaluated GraphRAG expansion"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(retrieval): add evaluated GraphRAG expansion"`
 
-### Task 4: 更完整时间回放评估
+### Task 4.4: 更完整时间回放评估
 
 **Files:**
 - Create: `docs/superpowers/specs/` 评估记录/设计补充（若决定实现双时态，需先补设计评审）
@@ -463,7 +464,7 @@
 - [ ] **Step 2: Run evaluation** 输出缺口/风险报告。
 - [ ] **Step 3: Decide** 如立项需新设计评审，不在本计划内改 schema；否则保留现状并关闭评估项。
 - [ ] **Step 4: Run `make check` 全部通过，更新 `docs/design/V3_3.0`～`V3_3.7` “当前实现状态”与 `V3_0_模块索引`/`AGENTS.md`。**
-- [ ] **Step 5: Commit:** `git add docs packages && git commit -m "docs: record phase 4 evaluation and implemented status"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "docs: record phase 4 evaluation and implemented status"`
 
 ---
 
