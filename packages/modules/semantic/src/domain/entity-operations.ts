@@ -53,6 +53,24 @@ export interface EntityOperation {
   createdAt: Date;
 }
 
+/** What one operation did to one object. */
+export type ChangeAction =
+  | "merge"
+  | "create"
+  | "restore"
+  | "retarget"
+  | "deprecate"
+  | "conflict"
+  | "migrate"
+  | "drop"
+  | "skip";
+
+/** Public-safe object reference; internal ids never cross the API boundary. */
+export interface TargetRef {
+  targetType: EntityOperationTargetType;
+  targetPublicId: string;
+}
+
 /** One before/after change row per affected object; snapshots are immutable. */
 export interface EntityOperationChange {
   id: Id;
@@ -60,7 +78,7 @@ export interface EntityOperationChange {
   targetType: EntityOperationTargetType;
   targetId: Id;
   targetPublicId: string;
-  changeAction: string;
+  changeAction: ChangeAction;
   beforeState: OperationObjectState | null;
   afterState: OperationObjectState | null;
   beforeVersion: number | null;
@@ -68,4 +86,56 @@ export interface EntityOperationChange {
   revertStatus: RevertStatus;
   revertResult: Record<string, unknown> | null;
   createdAt: Date;
+}
+
+export const OPERATION_STATE_SCHEMA_VERSION = 1;
+
+/** Fixed multi-object lock order (§6.2); same type locks by target_id ascending. */
+export const TARGET_TYPE_LOCK_ORDER: readonly EntityOperationTargetType[] = [
+  "entity",
+  "relation",
+  "fact",
+  "event",
+  "alias",
+  "evidence_link",
+];
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
+}
+
+/**
+ * Snapshots round-trip through JSONB (key order is not stable), so equality
+ * compares canonical serializations, never reference identity.
+ */
+export function statesEqual(
+  a: OperationObjectState | null,
+  b: OperationObjectState | null,
+): boolean {
+  if (a === null || b === null) return a === b;
+  return canonicalJson(a) === canonicalJson(b);
+}
+
+/** Field-level difference persisted as the conflict diff; null states count as missing. */
+export function stateDiff(
+  expected: OperationObjectState | null,
+  current: OperationObjectState | null,
+): Record<string, { expected: unknown; actual: unknown }> {
+  const diff: Record<string, { expected: unknown; actual: unknown }> = {};
+  const keys = new Set([
+    ...Object.keys(expected ?? {}),
+    ...Object.keys(current ?? {}),
+  ]);
+  for (const key of keys) {
+    const left = expected?.[key];
+    const right = current?.[key];
+    if (canonicalJson(left) !== canonicalJson(right)) {
+      diff[key] = { expected: left ?? null, actual: right ?? null };
+    }
+  }
+  return diff;
 }

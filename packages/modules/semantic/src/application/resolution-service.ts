@@ -1,7 +1,8 @@
-import { AppError } from "@corekg/framework";
+import { AppError, createId } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import { normalizeEntityName, type Entity } from "../domain/entity.js";
-import type { EntityRepository, OntologyPort } from "./ports.js";
+import type { Entity } from "../domain/entity.js";
+import type { EntityOperationPort, SplitSelection } from "./entity-operation-ports.js";
+import type { EntityRepository } from "./ports.js";
 import type {
   ResolutionCandidateView,
   ResolutionRepository,
@@ -19,7 +20,7 @@ export class ResolutionService {
   constructor(
     private readonly repo: ResolutionRepository,
     private readonly transactions: ResolutionTransactions,
-    private readonly ontology: OntologyPort,
+    private readonly operations: EntityOperationPort,
   ) {}
 
   candidates(input: { orgId: Id; namespaceId: Id; limit?: number }): Promise<ResolutionCandidateView[]> {
@@ -66,16 +67,18 @@ export class ResolutionService {
     });
   }
 
-  merge(input: ResolutionServiceInput): Promise<void> {
-    return this.transactions.run(async ({ resolutions, entities }) => {
-      const candidate = await resolutions.findCandidate(input.orgId, input.candidatePublicId);
-      if (candidate === undefined) {
-        throw new AppError("not_found", 404, "resolution candidate not found");
-      }
-      if (candidate.status !== "proposed") {
-        throw new AppError("conflict", 409, "resolution candidate already decided");
-      }
+  async merge(input: ResolutionServiceInput): Promise<void> {
+    const candidate = await this.repo.findCandidate(input.orgId, input.candidatePublicId);
+    if (candidate === undefined) {
+      throw new AppError("not_found", 404, "resolution candidate not found");
+    }
+    if (candidate.status !== "proposed") {
+      throw new AppError("conflict", 409, "resolution candidate already decided");
+    }
 
+    // Resolve the live roots here; the operation service re-validates and writes
+    // everything (candidate mark + legacy audit included) in one transaction.
+    const { canonicalPublicId, mergedPublicId } = await this.transactions.run(async ({ entities }) => {
       const first = await entities.findById(candidate.entityA);
       const second = await entities.findById(candidate.entityB);
       if (first === undefined || second === undefined) {
@@ -86,7 +89,6 @@ export class ResolutionService {
       if (rootA.id === rootB.id) {
         throw new AppError("conflict", 409, "entities already resolve to the same row");
       }
-
       // Keep the root of an already-merged side; otherwise keep the older id.
       const canonical =
         first.mergedInto !== null
@@ -97,108 +99,42 @@ export class ResolutionService {
               ? rootA
               : rootB;
       const merged = canonical.id === rootA.id ? rootB : rootA;
+      return { canonicalPublicId: canonical.publicId, mergedPublicId: merged.publicId };
+    });
 
-      const updated = await resolutions.setMergedInto({
-        entityId: merged.id,
-        canonicalId: canonical.id,
-        expectedVersion: merged.version,
-      });
-      if (!updated) {
-        throw new AppError("conflict", 409, "entity changed while merging");
-      }
-      await resolutions.insertMerge({
-        orgId: input.orgId,
-        namespaceId: candidate.namespaceId,
-        canonicalId: canonical.id,
-        mergedId: merged.id,
-        mergedBy: input.actorId,
-        reason: input.reason,
-      });
-      await resolutions.markCandidate(candidate.id, "accepted");
+    await this.operations.merge({
+      orgId: input.orgId,
+      namespaceId: candidate.namespaceId,
+      canonicalPublicId,
+      mergedPublicId,
+      actorId: input.actorId,
+      reason: input.reason,
+      idempotencyKey: `resolution-merge:${candidate.publicId}`,
+      resolutionCandidatePublicId: candidate.publicId,
     });
   }
 
-  split(input: {
+  async split(input: {
     orgId: Id;
     sourcePublicId: string;
-    names: string[];
+    /** Legacy route shape; normalized to one selection per name. */
+    names?: string[];
+    splits?: SplitSelection[];
     actorId: Id;
     reason: string;
+    idempotencyKey?: string;
   }): Promise<void> {
-    return this.transactions.run(async ({ resolutions, entities }) => {
-      const source = await entities.findByPublicId(input.orgId, input.sourcePublicId);
-      if (source === undefined) {
-        throw new AppError("not_found", 404, "entity not found");
-      }
-      // Split siblings are written under the current binding, like any entity write.
-      const ref = await this.ontology.resolveClass(source.namespaceId, { classId: source.classId });
-      if (ref === undefined) {
-        throw new AppError("conflict", 409, "entity class is not in the bound ontology");
-      }
-      // Siblings carry the source's properties and pass the same bound-EOV
-      // validation as any entity write; an invalid source fails the whole split.
-      const validation = await this.ontology.validateEntity({
-        namespaceId: source.namespaceId,
-        classKey: ref.classKey,
-        properties: source.properties,
-      });
-      if (!validation.ok) {
-        const error = validation.errors[0]!;
-        throw new AppError("invalid_argument", 400, `split rejected: ${error.code} on ${error.field}`);
-      }
-
-      const splitIds: Id[] = [];
-      for (const { name, normalized } of uniqueNames(input.names)) {
-        const hits = await resolutions.findByName({
-          namespaceId: source.namespaceId,
-          classId: ref.classId,
-          normalizedName: normalized,
-        });
-        if (hits.some((hit) => hit.mergedInto === null)) {
-          throw new AppError("conflict", 409, `${name} is already a live entity`);
-        }
-        const restore = hits.find((hit) => hit.mergedInto !== null);
-        if (restore !== undefined) {
-          const root = await resolveRoot(entities, restore.id);
-          if (root.id !== source.id) {
-            throw new AppError("conflict", 409, `${name} belongs to another entity`);
-          }
-          const updated = await resolutions.clearMergedInto({
-            entityId: restore.id,
-            expectedVersion: restore.version,
-          });
-          if (!updated) {
-            throw new AppError("conflict", 409, "entity changed while splitting");
-          }
-          splitIds.push(restore.id);
-          continue;
-        }
-
-        const created = await entities.insert({
-          orgId: source.orgId,
-          namespaceId: source.namespaceId,
-          classId: ref.classId,
-          classKey: ref.classKey,
-          effectiveOntologyVersionId: ref.eovId,
-          canonicalName: name,
-          normalizedName: normalized,
-          properties: source.properties,
-          visibility: source.visibility,
-          confidence: null,
-          createdBy: input.actorId,
-          status: "published",
-        });
-        splitIds.push(created.id);
-      }
-
-      await resolutions.insertSplit({
-        orgId: input.orgId,
-        namespaceId: source.namespaceId,
-        sourceEntityId: source.id,
-        splitIds,
-        operator: input.actorId,
-        reason: input.reason,
-      });
+    const splits = input.splits ?? (input.names ?? []).map((name) => ({ name }));
+    const namespaceId = await this.entityNamespace(input.orgId, input.sourcePublicId);
+    await this.operations.split({
+      orgId: input.orgId,
+      namespaceId,
+      sourcePublicId: input.sourcePublicId,
+      splits,
+      actorId: input.actorId,
+      reason: input.reason,
+      // Legacy calls carry no key; each is a distinct split.
+      idempotencyKey: input.idempotencyKey ?? `legacy-split:${createId()}`,
     });
   }
 }
@@ -223,22 +159,4 @@ async function resolveRoot(entities: EntityRepository, entityId: Id): Promise<En
     hops += 1;
   }
   return current;
-}
-
-function uniqueNames(names: string[]): Array<{ name: string; normalized: string }> {
-  const seen = new Set<string>();
-  const result: Array<{ name: string; normalized: string }> = [];
-  for (const name of names) {
-    const normalized = normalizeEntityName(name);
-    if (normalized === "") {
-      throw new AppError("invalid_argument", 400, "split name is empty");
-    }
-    if (seen.has(normalized)) continue;
-    seen.add(normalized);
-    result.push({ name: name.trim(), normalized });
-  }
-  if (result.length === 0) {
-    throw new AppError("invalid_argument", 400, "split requires at least one name");
-  }
-  return result;
 }

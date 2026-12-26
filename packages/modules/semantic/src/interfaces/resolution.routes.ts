@@ -108,12 +108,23 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
       const namespaceId = await deps.resolutions.entityNamespace(caller.orgId, id);
       await requireNamespace(deps.authorizer, caller, namespaceId, "write");
       await gate.requireEnabled(namespaceId, "semantic.graph");
+      const splits = body.splits?.map((selection) => ({
+        name: selection.name,
+        ...(selection.merged_entity_public_id === undefined
+          ? {}
+          : { mergedEntityPublicId: selection.merged_entity_public_id }),
+        ...(selection.relations === undefined ? {} : { relations: selection.relations }),
+        ...(selection.facts === undefined ? {} : { facts: selection.facts }),
+        ...(selection.events === undefined ? {} : { events: selection.events }),
+        ...(selection.aliases === undefined ? {} : { aliases: selection.aliases }),
+      }));
       await deps.resolutions.split({
         orgId: caller.orgId,
         sourcePublicId: id,
-        names: body.names,
+        ...(splits === undefined ? { names: body.names ?? [] } : { splits }),
         actorId: caller.userId,
         reason: body.reason,
+        ...(body.idempotency_key === undefined ? {} : { idempotencyKey: body.idempotency_key }),
       });
       return { ok: true };
     },

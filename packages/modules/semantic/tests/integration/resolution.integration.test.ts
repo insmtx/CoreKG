@@ -1,11 +1,13 @@
 import { sql } from "kysely";
 import { expect, it } from "vitest";
-import type { Db } from "@corekg/framework";
+import { PostgresOutboxWriter, type Db } from "@corekg/framework";
+import { EntityOperationService } from "../../src/application/entity-operation-service.js";
 import { EntityService } from "../../src/application/entity-service.js";
 import { OntologyResolver } from "../../src/application/ontology-resolver.js";
 import { OntologyService } from "../../src/application/ontology-service.js";
 import { ResolutionService } from "../../src/application/resolution-service.js";
 import { createId } from "@corekg/framework";
+import { PostgresEntityOperationTransactions } from "../../src/infrastructure/postgres-entity-operation.repository.js";
 import { PostgresEntityRepository } from "../../src/infrastructure/postgres-entity.repository.js";
 import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
@@ -28,7 +30,7 @@ function setup(db: Db) {
   const resolutions = new ResolutionService(
     new PostgresResolutionRepository(db),
     new PostgresResolutionTransactions(db),
-    ontology,
+    new EntityOperationService(new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()), ontology),
   );
   return { entities, resolutions };
 }

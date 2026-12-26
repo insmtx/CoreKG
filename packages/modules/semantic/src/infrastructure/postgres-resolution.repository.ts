@@ -145,14 +145,25 @@ export class PostgresResolutionRepository implements ResolutionRepository {
   }
 
   async clearMergedInto(input: { entityId: Id; expectedVersion: number }): Promise<boolean> {
+    // Restore the pre-merge status recorded in the operation change set; legacy
+    // merges without a change set fall back to the normalized live status.
     const result = await sql<{ id: string }>`
-      update entities
-      -- shortcut: restores 'published' (live status), not the pre-merge status; Task 0.4 change-set revert restores the original.
-      set merged_into = null, status = 'published', version = version + 1, updated_at = now()
-      where id = ${input.entityId}
-        and version = ${input.expectedVersion}
-        and merged_into is not null
-      returning id
+      update entities e
+      set merged_into = null,
+          status = coalesce(
+            (select c.before_state->>'status'
+             from entity_operation_changes c
+             join entity_operations o on o.id = c.operation_id
+             where c.target_type = 'entity' and c.target_id = e.id
+               and c.change_action = 'merge' and o.operation_type = 'merge'
+               and c.before_state->>'status' not in ('merged', 'deprecated')
+             order by c.id desc limit 1),
+            'active'),
+          version = version + 1, updated_at = now()
+      where e.id = ${input.entityId}
+        and e.version = ${input.expectedVersion}
+        and e.merged_into is not null
+      returning e.id
     `.execute(this.db);
     return result.rows.length === 1;
   }

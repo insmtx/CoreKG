@@ -47,6 +47,7 @@ export type {
   ResolvedRelation,
 } from "./domain/ontology-resolution.js";
 export type {
+  ChangeAction,
   EntityOperation,
   EntityOperationChange,
   EntityOperationStatus,
@@ -54,6 +55,13 @@ export type {
   EntityOperationType,
   OperationObjectState,
   RevertStatus,
+  TargetRef,
+} from "./domain/entity-operations.js";
+export {
+  OPERATION_STATE_SCHEMA_VERSION,
+  TARGET_TYPE_LOCK_ORDER,
+  stateDiff,
+  statesEqual,
 } from "./domain/entity-operations.js";
 export { intervalsOverlap, isValidAt } from "./domain/validity.js";
 
@@ -136,6 +144,22 @@ export type {
   ResolutionScope,
   ResolutionTransactions,
 } from "./application/resolution-ports.js";
+export { EntityOperationService } from "./application/entity-operation-service.js";
+export type {
+  AffectedChange,
+  EntityOperationPort,
+  EntityOperationRepository,
+  EntityOperationResult,
+  EntityOperationRunOptions,
+  EntityOperationScope,
+  EntityOperationTransactions,
+  MergeInput,
+  RevertConflict,
+  RevertInput,
+  RevertResult,
+  SplitInput,
+  SplitSelection,
+} from "./application/entity-operation-ports.js";
 export type {
   ClassRef,
   EntityRepository,

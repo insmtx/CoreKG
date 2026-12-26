@@ -288,6 +288,24 @@ export type {
   OntologyUpgradePreviewResponse,
   OntologyUpgradeRollbackRequest,
 } from "./api/ontology-binding.js";
+export {
+  entityOperationAffectedSchema,
+  entityOperationResultSchema,
+  entityOperationRevertBodySchema,
+  entityOperationRevertConflictSchema,
+  entityOperationRevertResultSchema,
+  entityOperationTargetRefSchema,
+  entityOperationTargetTypeSchema,
+} from "./api/entity-operations.js";
+export type {
+  EntityOperationAffected,
+  EntityOperationResultDto,
+  EntityOperationRevertConflict,
+  EntityOperationRevertRequest,
+  EntityOperationRevertResult,
+  EntityOperationTargetRef,
+  EntityOperationTargetTypeDto,
+} from "./api/entity-operations.js";
 export { excelAskSchema } from "./api/excel.js";
 export type {
   ExcelAskRequest,

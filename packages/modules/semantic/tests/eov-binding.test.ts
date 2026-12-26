@@ -16,6 +16,7 @@ import {
 } from "../src/domain/ontology-resolution.js";
 import { EovBackfillService } from "../src/application/eov-backfill.js";
 import { EovBindingService } from "../src/application/eov-binding-service.js";
+import { EntityOperationService } from "../src/application/entity-operation-service.js";
 import { EntityService } from "../src/application/entity-service.js";
 import { EventService } from "../src/application/event-service.js";
 import { FactService } from "../src/application/fact-service.js";
@@ -31,6 +32,7 @@ import {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,
 } from "../src/infrastructure/postgres-resolution.repository.js";
+import { PostgresEntityOperationTransactions } from "../src/infrastructure/postgres-entity-operation.repository.js";
 import { PostgresEntityRepository } from "../src/infrastructure/postgres-entity.repository.js";
 import { PostgresEovBindingRepository } from "../src/infrastructure/postgres-eov-binding.repository.js";
 import { PostgresEventRepository } from "../src/infrastructure/postgres-event.repository.js";
@@ -1030,7 +1032,7 @@ describeDb("EOV binding (generation, upgrade, rollback)", () => {
     const resolutions = new ResolutionService(
       new PostgresResolutionRepository(db),
       new PostgresResolutionTransactions(db),
-      ontology,
+      new EntityOperationService(new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()), ontology),
     );
     const alice = await entities.create({
       orgId: t.orgId, namespaceId: t.namespaceId, class: "Person", name: "Alice",

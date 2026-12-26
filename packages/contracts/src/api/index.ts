@@ -141,6 +141,24 @@ export type {
   OntologyUpgradePreviewResponse,
   OntologyUpgradeRollbackRequest,
 } from "./ontology-binding.js";
+export {
+  entityOperationAffectedSchema,
+  entityOperationResultSchema,
+  entityOperationRevertBodySchema,
+  entityOperationRevertConflictSchema,
+  entityOperationRevertResultSchema,
+  entityOperationTargetRefSchema,
+  entityOperationTargetTypeSchema,
+} from "./entity-operations.js";
+export type {
+  EntityOperationAffected,
+  EntityOperationResultDto,
+  EntityOperationRevertConflict,
+  EntityOperationRevertRequest,
+  EntityOperationRevertResult,
+  EntityOperationTargetRef,
+  EntityOperationTargetTypeDto,
+} from "./entity-operations.js";
 export type {
   ContentKind,
   DocumentDetailResponse,

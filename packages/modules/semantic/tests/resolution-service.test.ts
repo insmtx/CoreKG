@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { EntityRepository, OntologyPort } from "../src/application/ports.js";
+import type { EntityOperationPort, MergeInput } from "../src/application/entity-operation-ports.js";
+import type { EntityRepository } from "../src/application/ports.js";
 import type {
   ResolutionCandidateRecord,
   ResolutionRepository,
@@ -65,8 +66,24 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
     run: <T>(fn: (scope: ResolutionScope) => Promise<T>) =>
       fn({ resolutions: repository, entities: entityRepo }),
   };
-  // merge never resolves ontology; split (the only ontology user) is not exercised here.
-  return { service: new ResolutionService(repository, transactions, {} as OntologyPort), merges };
+  // The operation service owns the write; the stub applies the same mutation so
+  // the root-resolution pin (survivor of the merged side as canonical) stays observable.
+  const operations: EntityOperationPort = {
+    merge: async (input: MergeInput) => {
+      const canonical = entities.find((row) => row.publicId === input.canonicalPublicId)!;
+      const merged = entities.find((row) => row.publicId === input.mergedPublicId)!;
+      merged.mergedInto = canonical.id;
+      merges.push({ canonicalId: canonical.id, mergedId: merged.id });
+      return { operationPublicId: "op1", affected: [] };
+    },
+    split: async () => {
+      throw new Error("not exercised");
+    },
+    revert: async () => {
+      throw new Error("not exercised");
+    },
+  };
+  return { service: new ResolutionService(repository, transactions, operations), merges };
 }
 
 const candidate: ResolutionCandidateRecord = {

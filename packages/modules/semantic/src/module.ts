@@ -9,6 +9,7 @@ import {
   type NamespacePluginGate,
 } from "@corekg/framework";
 import type { GraphReadContextAuthority } from "@corekg/permission";
+import { EntityOperationService } from "./application/entity-operation-service.js";
 import { EntityService } from "./application/entity-service.js";
 import { EovBackfillService } from "./application/eov-backfill.js";
 import { EovBindingService } from "./application/eov-binding-service.js";
@@ -27,6 +28,7 @@ import {
 } from "./application/recognition-service.js";
 import { ResolutionService } from "./application/resolution-service.js";
 import { RelationService } from "./application/relation-service.js";
+import { PostgresEntityOperationTransactions } from "./infrastructure/postgres-entity-operation.repository.js";
 import { PostgresEntityRepository } from "./infrastructure/postgres-entity.repository.js";
 import { PostgresEovBindingRepository } from "./infrastructure/postgres-eov-binding.repository.js";
 import { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
@@ -40,6 +42,7 @@ import {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,
 } from "./infrastructure/postgres-resolution.repository.js";
+import { registerEntityOperationRoutes } from "./interfaces/entity-operation.routes.js";
 import { registerEntityRoutes } from "./interfaces/entity.routes.js";
 import { registerEventRoutes } from "./interfaces/event.routes.js";
 import { registerFactRoutes } from "./interfaces/fact.routes.js";
@@ -184,15 +187,25 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         namespaceDirectory,
         gate,
       });
+      const entityOperations = new EntityOperationService(
+        new PostgresEntityOperationTransactions(db, outbox),
+        ontology,
+      );
       registerResolutionRoutes(app, {
         resolutions: new ResolutionService(
           new PostgresResolutionRepository(db),
           new PostgresResolutionTransactions(db),
-          ontology,
+          entityOperations,
         ),
         authenticator,
         authorizer,
         namespaceDirectory,
+        gate,
+      });
+      registerEntityOperationRoutes(app, {
+        operations: entityOperations,
+        authenticator,
+        authorizer,
         gate,
       });
     },
