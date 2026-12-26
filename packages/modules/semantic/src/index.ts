@@ -64,6 +64,17 @@ export {
   statesEqual,
 } from "./domain/entity-operations.js";
 export { intervalsOverlap, isValidAt } from "./domain/validity.js";
+export {
+  isRecordedHit,
+  recordedIntervalsOverlap,
+  selectRevisions,
+  validateEffectiveInterval,
+} from "./domain/revisions.js";
+export type {
+  RevisionChangeKind,
+  RevisionRecord,
+  RevisionTargetType,
+} from "./domain/revisions.js";
 
 export { EntityService } from "./application/entity-service.js";
 export type { CreateEntityInput } from "./application/entity-service.js";
@@ -145,6 +156,11 @@ export type {
   ResolutionTransactions,
 } from "./application/resolution-ports.js";
 export { EntityOperationService } from "./application/entity-operation-service.js";
+export type {
+  AppendRevisionInput,
+  EntityRevisionStorePort,
+} from "./application/entity-revision-store.js";
+export { GraphEventPublisher } from "./application/graph-event-publisher.js";
 export type {
   AffectedChange,
   EntityOperationPort,
