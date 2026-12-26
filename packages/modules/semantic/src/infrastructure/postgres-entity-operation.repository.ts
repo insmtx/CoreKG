@@ -136,8 +136,10 @@ function toChange(row: ChangeRow): EntityOperationChange {
   };
 }
 
-function iso(value: Date | null): string | null {
-  return value === null ? null : value.toISOString();
+// Timestamps are read as ISO text (to_jsonb) so PostgreSQL microseconds survive
+// the snapshot round-trip; JS Date would truncate them to milliseconds.
+function iso(value: string | null): string | null {
+  return value;
 }
 
 function numeric(value: string | null): number | null {
@@ -161,15 +163,15 @@ interface EntityStateRow {
   class_key: string | null;
   merged_into_public_id: string | null;
   eov_public_id: string | null;
-  created_at: Date;
-  updated_at: Date;
+  created_at: string;
+  updated_at: string;
 }
 
 const ENTITY_STATE_SELECT = sql`
   e.id, e.public_id, e.canonical_name, e.normalized_name, e.properties, e.visibility,
   e.confidence, e.status, e.version, e.class_key,
   m.public_id as merged_into_public_id, eo.public_id as eov_public_id,
-  e.created_at, e.updated_at
+  to_jsonb(e.created_at)#>>'{}' as created_at, to_jsonb(e.updated_at)#>>'{}' as updated_at
 `;
 const ENTITY_STATE_FROM = sql`
   from entities e
@@ -200,23 +202,26 @@ interface RelationStateRow {
   public_id: string;
   subject_public_id: string;
   object_public_id: string;
+  relation_type_id: string;
   relation_key: string | null;
   properties: Record<string, unknown>;
-  valid_from: Date;
-  valid_to: Date | null;
+  valid_from: string;
+  valid_to: string | null;
   visibility: string;
   confidence: string | null;
   status: string;
   version: number;
   eov_public_id: string | null;
-  created_at: Date;
-  updated_at: Date;
+  created_at: string;
+  updated_at: string;
 }
 
 const RELATION_STATE_SELECT = sql`
   r.id, r.public_id, s.public_id as subject_public_id, o.public_id as object_public_id,
-  r.relation_key, r.properties, r.valid_from, r.valid_to, r.visibility, r.confidence,
-  r.status, r.version, eo.public_id as eov_public_id, r.created_at, r.updated_at
+  r.relation_type_id, r.relation_key, r.properties,
+  to_jsonb(r.valid_from)#>>'{}' as valid_from, to_jsonb(r.valid_to)#>>'{}' as valid_to,
+  r.visibility, r.confidence, r.status, r.version, eo.public_id as eov_public_id,
+  to_jsonb(r.created_at)#>>'{}' as created_at, to_jsonb(r.updated_at)#>>'{}' as updated_at
 `;
 const RELATION_STATE_FROM = sql`
   from relations r
@@ -230,6 +235,7 @@ function relationState(row: RelationStateRow): OperationObjectState {
     publicId: row.public_id,
     subjectPublicId: row.subject_public_id,
     objectPublicId: row.object_public_id,
+    relationTypeId: Number(row.relation_type_id),
     relationKey: row.relation_key,
     properties: row.properties,
     validFrom: iso(row.valid_from),
@@ -255,24 +261,27 @@ interface FactStateRow {
   value_type: string;
   text_value: string | null;
   number_value: string | null;
-  time_value: Date | null;
+  time_value: string | null;
   bool_value: boolean | null;
-  valid_from: Date;
-  valid_to: Date | null;
-  recorded_at: Date;
+  valid_from: string;
+  valid_to: string | null;
+  recorded_at: string;
   visibility: string;
   confidence: string | null;
   status: string;
   eov_public_id: string | null;
-  created_at: Date;
-  updated_at: Date;
+  created_at: string;
+  updated_at: string;
 }
 
 const FACT_STATE_SELECT = sql`
   f.id, f.public_id, e.public_id as subject_public_id, f.predicate, f.property_key,
   f.object_type, f.object_value, v.value_type, v.text_value, v.number_value,
-  v.time_value, v.bool_value, f.valid_from, f.valid_to, f.recorded_at, f.visibility,
-  f.confidence, f.status, eo.public_id as eov_public_id, f.created_at, f.updated_at
+  to_jsonb(v.time_value)#>>'{}' as time_value, v.bool_value,
+  to_jsonb(f.valid_from)#>>'{}' as valid_from, to_jsonb(f.valid_to)#>>'{}' as valid_to,
+  to_jsonb(f.recorded_at)#>>'{}' as recorded_at, f.visibility,
+  f.confidence, f.status, eo.public_id as eov_public_id,
+  to_jsonb(f.created_at)#>>'{}' as created_at, to_jsonb(f.updated_at)#>>'{}' as updated_at
 `;
 const FACT_STATE_FROM = sql`
   from facts f
@@ -322,21 +331,23 @@ interface EventStateRow {
   public_id: string;
   subject_public_id: string;
   event_type: string;
-  occurred_at: Date;
-  recorded_at: Date;
+  occurred_at: string;
+  recorded_at: string;
   properties: Record<string, unknown>;
   visibility: string;
   confidence: string | null;
   status: string;
   eov_public_id: string | null;
-  created_at: Date;
-  updated_at: Date;
+  created_at: string;
+  updated_at: string;
 }
 
 const EVENT_STATE_SELECT = sql`
-  x.id, x.public_id, s.public_id as subject_public_id, x.event_type, x.occurred_at,
-  x.recorded_at, x.properties, x.visibility, x.confidence, x.status,
-  eo.public_id as eov_public_id, x.created_at, x.updated_at
+  x.id, x.public_id, s.public_id as subject_public_id, x.event_type,
+  to_jsonb(x.occurred_at)#>>'{}' as occurred_at, to_jsonb(x.recorded_at)#>>'{}' as recorded_at,
+  x.properties, x.visibility, x.confidence, x.status,
+  eo.public_id as eov_public_id,
+  to_jsonb(x.created_at)#>>'{}' as created_at, to_jsonb(x.updated_at)#>>'{}' as updated_at
 `;
 const EVENT_STATE_FROM = sql`
   from events x
@@ -368,12 +379,12 @@ interface AliasStateRow {
   alias: string;
   normalized_alias: string;
   source: string;
-  created_at: Date;
+  created_at: string;
 }
 
 const ALIAS_STATE_SELECT = sql`
   a.id, a.public_id, e.public_id as entity_public_id, a.alias, a.normalized_alias,
-  a.source, a.created_at
+  a.source, to_jsonb(a.created_at)#>>'{}' as created_at
 `;
 const ALIAS_STATE_FROM = sql`
   from entity_aliases a join entities e on e.id = a.entity_id
@@ -396,11 +407,12 @@ interface LinkStateRow {
   target_type: string;
   target_public_id: string | null;
   relation: string;
-  created_at: Date;
+  created_at: string;
 }
 
 const LINK_STATE_SELECT = sql`
-  l.id, evd.public_id as evidence_public_id, l.target_type, l.relation, l.created_at,
+  l.id, evd.public_id as evidence_public_id, l.target_type, l.relation,
+  to_jsonb(l.created_at)#>>'{}' as created_at,
   case l.target_type
     when 'entity' then (select public_id from entities where id = l.target_id)
     when 'relation' then (select public_id from relations where id = l.target_id)

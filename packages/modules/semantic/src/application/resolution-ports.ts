@@ -60,7 +60,6 @@ export interface ResolutionRepository {
     canonicalId: Id;
     expectedVersion: number;
   }): Promise<boolean>;
-  clearMergedInto(input: { entityId: Id; expectedVersion: number }): Promise<boolean>;
   insertMerge(audit: MergeAudit): Promise<void>;
   insertSplit(audit: SplitAudit): Promise<void>;
   findByName(input: {

@@ -23,8 +23,10 @@ import {
   seedEvent,
   seedEvidenceLink,
   seedFact,
+  seedLegacyRelationType,
   seedRelation,
 } from "./support/operation-seeds.js";
+import { override, proxyOperations, proxyScope } from "./support/operation-transactions.js";
 
 function services(db: Db, transactions?: EntityOperationTransactions) {
   const ontology = new OntologyService(
@@ -410,5 +412,308 @@ describeDb("entity operations: merge/split", () => {
     `.execute(db);
     expect(audit.rows).toHaveLength(1);
     expect(audit.rows[0]!.split_ids).toHaveLength(2);
+    // The created sibling emits entity.created in the same transaction.
+    const siblingId = Number((await sql<{ id: string }>`
+      select id from entities where namespace_id = ${f.namespaceId} and normalized_name = 'alicia'
+    `.execute(db)).rows[0]!.id);
+    const created = await sql<{ aggregate_id: string }>`
+      select aggregate_id from outbox_events
+      where namespace_id = ${f.namespaceId} and event_type = 'entity.created'
+    `.execute(db);
+    expect(created.rows).toHaveLength(1);
+    expect(Number(created.rows[0]!.aggregate_id)).toBe(siblingId);
+  });
+
+  it("skips the merge-name alias when a third entity already holds it", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const charlie = await person(entities, f, "Charlie");
+    // Aliases are namespace-unique; the merged name belongs to a third entity.
+    const thirdParty = await seedAlias(db, f, charlie, "Alicia");
+    const unique = await seedAlias(db, f, alicia, "Ali");
+
+    const result = await operations.merge(mergeInput(f, alice, alicia, "merge-third-party-alias"));
+
+    expect(result.affected.some((c) => c.targetType === "alias" && c.action === "migrate")).toBe(true);
+    expect(result.affected.some((c) => c.targetType === "alias" && c.action === "create")).toBe(false);
+    const holder = await sql<{ entity_id: string }>`
+      select entity_id from entity_aliases where id = ${thirdParty.id}
+    `.execute(db);
+    expect(Number(holder.rows[0]!.entity_id)).toBe(charlie.id);
+    const moved = await sql<{ entity_id: string }>`
+      select entity_id from entity_aliases where id = ${unique.id}
+    `.execute(db);
+    expect(Number(moved.rows[0]!.entity_id)).toBe(alice.id);
+    expect((await entityRow(db, alicia.id)).status).toBe("merged");
+  });
+
+  it("revalidates the canonical entity after locking (status change)", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+    // Simulate a concurrent writer deprecating the canonical between the
+    // pre-lock read and the post-lock snapshot, inside the same transaction.
+    let fired = false;
+    const racing = proxyOperations(real, (ops) =>
+      override(ops, {
+        loadState: async (type, id) => {
+          if (!fired && type === "entity" && id === alice.id) {
+            fired = true;
+            const state = await ops.loadState(type, id);
+            await ops.applyState("entity", id, { ...state!, status: "deprecated" }, Number(state!.version));
+          }
+          return ops.loadState(type, id);
+        },
+      }),
+    );
+    const { operations } = services(db, racing);
+
+    await expect(operations.merge(mergeInput(f, alice, alicia, "merge-canonical-race")))
+      .rejects.toMatchObject({ code: "conflict", status: 409 });
+    expect((await entityRow(db, alice.id)).status).toBe("published");
+    expect((await entityRow(db, alicia.id)).status).toBe("published");
+    const count = await sql<{ count: number }>`
+      select count(*)::int as count from entity_operations where namespace_id = ${f.namespaceId}
+    `.execute(db);
+    expect(count.rows[0]!.count).toBe(0);
+  });
+
+  it("revalidates the canonical entity after locking (class change)", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+    const racing = proxyOperations(real, (ops) =>
+      override(ops, {
+        loadState: async (type, id) => {
+          const state = await ops.loadState(type, id);
+          if (type === "entity" && id === alice.id && state !== undefined) {
+            return { ...state, classKey: "other-class" };
+          }
+          return state;
+        },
+      }),
+    );
+    const { operations } = services(db, racing);
+
+    await expect(operations.merge(mergeInput(f, alice, alicia, "merge-canonical-class")))
+      .rejects.toMatchObject({ code: "conflict", status: 409 });
+    const count = await sql<{ count: number }>`
+      select count(*)::int as count from entity_operations where namespace_id = ${f.namespaceId}
+    `.execute(db);
+    expect(count.rows[0]!.count).toBe(0);
+  });
+
+  it("replays the same-key winner when a lock target disappeared", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const winner = await operations.merge(mergeInput(f, alice, alicia, "merge-lock-race"));
+
+    const bob = await person(entities, f, "Bob");
+    const carol = await person(entities, f, "Carol");
+    await seedAlias(db, f, bob, "Bobby");
+    const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+    // The winner commits after our initial idempotency check and dropped an
+    // alias we gathered; the lock failure must replay it, not 409.
+    let keyChecks = 0;
+    let aliasLockDenied = false;
+    const racing = proxyOperations(real, (ops) =>
+      override(ops, {
+        findOperationByIdempotencyKey: async (namespaceId, key) => {
+          keyChecks += 1;
+          if (keyChecks === 1) return undefined;
+          return ops.findOperationByIdempotencyKey(namespaceId, key);
+        },
+        lockTarget: async (type, id) => {
+          if (type === "alias" && !aliasLockDenied) {
+            aliasLockDenied = true;
+            return false;
+          }
+          return ops.lockTarget(type, id);
+        },
+      }),
+    );
+    const { operations: racingOps } = services(db, racing);
+
+    const replay = await racingOps.merge(mergeInput(f, bob, carol, "merge-lock-race"));
+    expect(replay.operationPublicId).toBe(winner.operationPublicId);
+    expect((await entityRow(db, bob.id)).status).toBe("published");
+    expect((await entityRow(db, carol.id)).status).toBe("published");
+  });
+
+  it("keeps same-endpoint relations of different legacy types apart", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const bob = await person(entities, f, "Bob");
+    // Legacy types have relation_key NULL; dedup must fall back to the type id.
+    const knows = await seedLegacyRelationType(db, f.localOntologyId, "KNOWS");
+    const worksWith = await seedLegacyRelationType(db, f.localOntologyId, "WORKS_WITH");
+    const kept = await seedRelation(db, f, alicia, bob, knows);
+    const otherType = await seedRelation(db, f, alice, bob, worksWith);
+    const sameTypeDuplicate = await seedRelation(db, f, alicia, bob, knows);
+
+    await operations.merge(mergeInput(f, alice, alicia, "merge-legacy-types"));
+
+    const rows = await sql<{ id: string; status: string; subject_id: string }>`
+      select id, status, subject_id from relations
+      where id in (${kept.id}, ${otherType.id}, ${sameTypeDuplicate.id})
+    `.execute(db);
+    const byId = new Map(rows.rows.map((row) => [Number(row.id), row]));
+    expect(byId.get(kept.id)!.status).toBe("published");
+    expect(Number(byId.get(kept.id)!.subject_id)).toBe(alice.id);
+    expect(byId.get(otherType.id)!.status).toBe("published");
+    expect(byId.get(sameTypeDuplicate.id)!.status).toBe("deprecated");
+  });
+
+  it("retries deadlock and serialization failures and still lands one operation", async () => {
+    const db = getDb();
+    for (const code of ["40P01", "40001"]) {
+      const f = await createBoundGraph(db);
+      const { entities } = services(db);
+      const alice = await person(entities, f, "Alice");
+      const alicia = await person(entities, f, "Alicia");
+      const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+      let injected = false;
+      const flaky = proxyOperations(real, (ops) =>
+        override(ops, {
+          insertChanges: async (operationId, changes) => {
+            if (!injected) {
+              injected = true;
+              throw Object.assign(new Error("injected serialization failure"), { code });
+            }
+            return ops.insertChanges(operationId, changes);
+          },
+        }),
+      );
+      const { operations } = services(db, flaky);
+
+      await operations.merge(mergeInput(f, alice, alicia, `merge-retry-${code}`));
+
+      expect((await entityRow(db, alicia.id)).status).toBe("merged");
+      const count = await sql<{ count: number }>`
+        select count(*)::int as count from entity_operations
+        where namespace_id = ${f.namespaceId} and idempotency_key = ${`merge-retry-${code}`}
+      `.execute(db);
+      expect(count.rows[0]!.count).toBe(1);
+    }
+  });
+
+  it("replays the same-key winner when the operation insert loses the idempotency race", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const winner = await operations.merge(mergeInput(f, alice, alicia, "merge-insert-race"));
+
+    const bob = await person(entities, f, "Bob");
+    const carol = await person(entities, f, "Carol");
+    const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+    let keyChecks = 0;
+    let insertFailed = false;
+    const racing = proxyOperations(real, (ops) =>
+      override(ops, {
+        findOperationByIdempotencyKey: async (namespaceId, key) => {
+          keyChecks += 1;
+          if (keyChecks === 1) return undefined;
+          return ops.findOperationByIdempotencyKey(namespaceId, key);
+        },
+        insertOperation: async (input) => {
+          if (!insertFailed) {
+            insertFailed = true;
+            throw Object.assign(new Error("duplicate key value violates unique constraint"), {
+              code: "23505",
+              constraint: "uk_entity_operations_namespace_idempotency",
+            });
+          }
+          return ops.insertOperation(input);
+        },
+      }),
+    );
+    const { operations: racingOps } = services(db, racing);
+
+    const replay = await racingOps.merge(mergeInput(f, bob, carol, "merge-insert-race"));
+    expect(replay.operationPublicId).toBe(winner.operationPublicId);
+    expect((await entityRow(db, carol.id)).status).toBe("published");
+    const count = await sql<{ count: number }>`
+      select count(*)::int as count from entity_operations
+      where namespace_id = ${f.namespaceId} and idempotency_key = 'merge-insert-race'
+    `.execute(db);
+    expect(count.rows[0]!.count).toBe(1);
+  });
+
+  it("rolls back the whole split when the legacy audit write fails", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+    const failing = proxyScope(real, (scope) => ({
+      ...scope,
+      resolutions: override(scope.resolutions, {
+        insertSplit: async () => {
+          throw new Error("injected split audit failure");
+        },
+      }),
+    }));
+    const { entities, operations } = services(db, failing);
+    const alice = await person(entities, f, "Alice");
+
+    await expect(operations.split({
+      orgId: f.orgId,
+      namespaceId: f.namespaceId,
+      sourcePublicId: alice.publicId,
+      splits: [{ name: "Alicia" }],
+      actorId: f.userId,
+      reason: "split",
+      idempotencyKey: "split-fail",
+    })).rejects.toThrow("injected split audit failure");
+
+    const sibling = await sql<{ count: number }>`
+      select count(*)::int as count from entities
+      where namespace_id = ${f.namespaceId} and normalized_name = 'alicia'
+    `.execute(db);
+    expect(sibling.rows[0]!.count).toBe(0);
+    const counts = await sql<{ operations: number; outbox: number }>`
+      select
+        (select count(*) from entity_operations where namespace_id = ${f.namespaceId})::int as operations,
+        (select count(*) from outbox_events
+          where namespace_id = ${f.namespaceId} and event_type = 'entity.created')::int as outbox
+    `.execute(db);
+    expect(counts.rows[0]).toEqual({ operations: 0, outbox: 0 });
+  });
+
+  it("rejects selecting the same object for two split targets", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const bob = await person(entities, f, "Bob");
+    const relation = await seedRelation(db, f, alice, bob);
+
+    await expect(operations.split({
+      orgId: f.orgId,
+      namespaceId: f.namespaceId,
+      sourcePublicId: alice.publicId,
+      splits: [
+        { name: "Alicia", relations: [relation.publicId] },
+        { name: "Alicia II", relations: [relation.publicId] },
+      ],
+      actorId: f.userId,
+      reason: "split",
+      idempotencyKey: "split-overlap",
+    })).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
   });
 });

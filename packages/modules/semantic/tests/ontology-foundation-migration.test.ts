@@ -93,16 +93,21 @@ async function addClass(db: Db, ontologyId: number, name: string): Promise<numbe
 describeDb("v3.6 ontology foundation migration", () => {
   const getDb = useTestDb();
 
-  it("applies both stage-0 migrations and seeds families, keys and the industry ontology", async () => {
+  it("applies the stage-0 migrations and seeds families, keys and the industry ontology", async () => {
     const db = getDb();
     const applied = await sql<{ version: string }>`
       select version from v3_schema_migrations
-      where version in ('v3.6_0002__create_ontology_foundation', 'v3.6_0003__create_entity_operations')
+      where version in (
+        'v3.6_0002__create_ontology_foundation',
+        'v3.6_0003__create_entity_operations',
+        'v3.6_0004__guard_entity_operations'
+      )
       order by version
     `.execute(db);
     expect(applied.rows.map((row) => row.version)).toEqual([
       "v3.6_0002__create_ontology_foundation",
       "v3.6_0003__create_entity_operations",
+      "v3.6_0004__guard_entity_operations",
     ]);
 
     const platform = await sql<{ id: string; status: string; family_id: string | null }>`

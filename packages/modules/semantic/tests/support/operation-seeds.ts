@@ -11,25 +11,39 @@ export interface Seed {
 
 const shortId = (): string => randomUUID().replaceAll("-", "").slice(0, 12);
 
-/** Raw published relation between two seeded entities (RELATED_TO core type). */
+/** Raw published relation between two seeded entities (RELATED_TO core type by default). */
 export async function seedRelation(
   db: Db,
   f: NamespaceFixture,
   subject: Seed,
   object: Seed,
+  relationTypeId?: Id,
 ): Promise<Seed> {
-  const type = await sql<{ id: string }>`
-    select id from ontology_relations where name = 'RELATED_TO' limit 1
-  `.execute(db);
+  let typeId = relationTypeId;
+  if (typeId === undefined) {
+    const type = await sql<{ id: string }>`
+      select id from ontology_relations where name = 'RELATED_TO' limit 1
+    `.execute(db);
+    typeId = Number(type.rows[0]!.id);
+  }
   const row = await sql<{ id: string; publicId: string }>`
     insert into relations
       (public_id, org_id, namespace_id, subject_id, relation_type_id, object_id, visibility, status, created_by)
     values
-      (${shortId()}, ${f.orgId}, ${f.namespaceId}, ${subject.id}, ${Number(type.rows[0]!.id)}, ${object.id},
+      (${shortId()}, ${f.orgId}, ${f.namespaceId}, ${subject.id}, ${typeId}, ${object.id},
        'space', 'published', ${f.userId})
     returning id, public_id as "publicId"
   `.execute(db);
   return { id: Number(row.rows[0]!.id), publicId: row.rows[0]!.publicId };
+}
+
+/** Legacy relation type without a relation_key (pre-v3.6 rows). */
+export async function seedLegacyRelationType(db: Db, ontologyId: Id, name: string): Promise<Id> {
+  const row = await sql<{ id: string }>`
+    insert into ontology_relations (ontology_id, name, relation_key)
+    values (${ontologyId}, ${name}, null) returning id
+  `.execute(db);
+  return Number(row.rows[0]!.id);
 }
 
 export async function seedFact(

@@ -282,14 +282,30 @@ describeDb("entity operations: conditional revert", () => {
       where entity_id = ${alice.id} and source = 'merge'
     `.execute(db);
 
-    await expect(operations.revert(revertInput(f, merged.operationPublicId, "revert-nothing")))
-      .rejects.toMatchObject({ code: "conflict", status: 409 });
+    const error = await operations
+      .revert(revertInput(f, merged.operationPublicId, "revert-nothing"))
+      .then(() => undefined, (e: unknown) => e);
+    expect(error).toMatchObject({ code: "conflict", status: 409 });
+    // The conflict diffs reach the caller even though no reverse row is written.
+    const details = (error as { details?: { conflicts?: unknown[] } }).details;
+    expect(details?.conflicts).toHaveLength(4);
     const original = await operationRow(db, merged.operationPublicId);
     expect(original.status).toBe("completed");
     const reverses = await sql<{ count: number }>`
       select count(*)::int as count from entity_operations where reverses_operation_id = ${Number(original.id)}
     `.execute(db);
     expect(reverses.rows[0]!.count).toBe(0);
+    // Object-level conflict projections survive the failed attempt.
+    const projections = await sql<{ revert_status: string; revert_result: Record<string, unknown> | null }>`
+      select c.revert_status, c.revert_result from entity_operation_changes c
+      join entity_operations o on o.id = c.operation_id
+      where o.public_id = ${merged.operationPublicId}
+    `.execute(db);
+    expect(projections.rows).toHaveLength(4);
+    for (const row of projections.rows) {
+      expect(row.revert_status).toBe("conflict");
+      expect(row.revert_result).not.toBeNull();
+    }
     // Nothing was overwritten.
     expect((await entityRow(db, alicia.id)).status).toBe("merged");
   });
@@ -315,6 +331,9 @@ describeDb("entity operations: conditional revert", () => {
       reason: "wrong merge",
       idempotencyKey: "split-to-revert",
     });
+    const siblingId = Number((await sql<{ id: string }>`
+      select id from entities where namespace_id = ${f.namespaceId} and normalized_name = 'alicia'
+    `.execute(db)).rows[0]!.id);
 
     const result = await operations.revert(revertInput(f, split.operationPublicId, "revert-split"));
 
@@ -338,5 +357,99 @@ describeDb("entity operations: conditional revert", () => {
       select operation_type from entity_operations where id = ${original.reverted_by_operation_id}
     `.execute(db);
     expect(reverse.rows[0]!.operation_type).toBe("revert_split");
+    // The re-merged child gets its legacy merge audit back.
+    const audit = await sql<{ canonical_id: string }>`
+      select canonical_id from entity_merges where merged_id = ${smith.id}
+    `.execute(db);
+    expect(audit.rows).toHaveLength(1);
+    expect(Number(audit.rows[0]!.canonical_id)).toBe(alice.id);
+    // Deleting the created sibling emits entity.deleted in the same transaction.
+    const deleted = await sql<{ aggregate_id: string }>`
+      select aggregate_id from outbox_events
+      where namespace_id = ${f.namespaceId} and event_type = 'entity.deleted'
+    `.execute(db);
+    expect(deleted.rows).toHaveLength(1);
+    expect(Number(deleted.rows[0]!.aggregate_id)).toBe(siblingId);
+  });
+
+  it("split revert restores dependents before deleting the created sibling", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const bob = await person(entities, f, "Bob");
+    const relation = await seedRelation(db, f, alice, bob);
+    const alias = await seedAlias(db, f, alice, "Al");
+    const split = await operations.split({
+      orgId: f.orgId,
+      namespaceId: f.namespaceId,
+      sourcePublicId: alice.publicId,
+      splits: [{ name: "Alicia", relations: [relation.publicId], aliases: [alias.publicId] }],
+      actorId: f.userId,
+      reason: "split",
+      idempotencyKey: "split-dependents",
+    });
+
+    const result = await operations.revert(revertInput(f, split.operationPublicId, "revert-split-dependents"));
+
+    expect(result.operationStatus).toBe("reverted");
+    expect(result.conflicts).toEqual([]);
+    const sibling = await sql<{ count: number }>`
+      select count(*)::int as count from entities
+      where namespace_id = ${f.namespaceId} and normalized_name = 'alicia'
+    `.execute(db);
+    expect(sibling.rows[0]!.count).toBe(0);
+    const rel = await sql<{ subject_id: string }>`
+      select subject_id from relations where id = ${relation.id}
+    `.execute(db);
+    expect(Number(rel.rows[0]!.subject_id)).toBe(alice.id);
+    const aliasRow = await sql<{ entity_id: string }>`
+      select entity_id from entity_aliases where id = ${alias.id}
+    `.execute(db);
+    expect(Number(aliasRow.rows[0]!.entity_id)).toBe(alice.id);
+  });
+
+  it("partial merge revert clears the legacy audit so the entity can be re-merged", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const bob = await person(entities, f, "Bob");
+    const relation = await seedRelation(db, f, alicia, bob);
+    const merged = await operations.merge(mergeInput(f, alice, alicia, "merge-audit-partial"));
+    await touchRelation(db, relation.id);
+
+    const result = await operations.revert(revertInput(f, merged.operationPublicId, "revert-audit-partial"));
+    expect(result.operationStatus).toBe("partially_reverted");
+
+    // The merged entity is live again; its audit must not block a re-merge.
+    const audit = await sql<{ count: number }>`
+      select count(*)::int as count from entity_merges where merged_id = ${alicia.id}
+    `.execute(db);
+    expect(audit.rows[0]!.count).toBe(0);
+    await expect(operations.merge(mergeInput(f, alice, alicia, "merge-after-partial")))
+      .resolves.toMatchObject({ canonicalPublicId: alice.publicId });
+  });
+
+  it("rejects a merge cleanly when a legacy audit already exists", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    // Orphan audit: the entity is live but a legacy merge row still exists.
+    await sql`
+      insert into entity_merges (public_id, org_id, namespace_id, canonical_id, merged_id, merged_by, reason)
+      values ('legacyaudit001', ${f.orgId}, ${f.namespaceId}, ${alice.id}, ${alicia.id}, ${f.userId}, 'legacy')
+    `.execute(db);
+
+    await expect(operations.merge(mergeInput(f, alice, alicia, "merge-orphan-audit")))
+      .rejects.toMatchObject({ code: "conflict", status: 409 });
+    expect((await entityRow(db, alicia.id)).status).toBe("published");
+    const count = await sql<{ count: number }>`
+      select count(*)::int as count from entity_operations where namespace_id = ${f.namespaceId}
+    `.execute(db);
+    expect(count.rows[0]!.count).toBe(0);
   });
 });

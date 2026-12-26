@@ -55,7 +55,6 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
       row.mergedInto = input.canonicalId;
       return true;
     },
-    clearMergedInto: async () => true,
     insertMerge: async (audit) => {
       merges.push({ canonicalId: audit.canonicalId, mergedId: audit.mergedId });
     },

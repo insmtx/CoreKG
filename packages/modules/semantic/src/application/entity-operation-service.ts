@@ -63,6 +63,18 @@ function assertMergeable(entity: Entity): void {
   }
 }
 
+/** Post-lock revalidation of an authoritative snapshot; symmetric for both sides. */
+function assertStillMergeable(state: OperationObjectState): void {
+  if (
+    typeof state.mergedIntoPublicId === "string" ||
+    state.status === "merged" ||
+    state.status === "deprecated" ||
+    state.status === "rejected"
+  ) {
+    throw new AppError("conflict", 409, "entity changed while merging");
+  }
+}
+
 function dedupeStates(states: TargetState[]): TargetState[] {
   const seen = new Map<Id, TargetState>();
   for (const state of states) seen.set(state.id, state);
@@ -158,14 +170,23 @@ export class EntityOperationService implements EntityOperationPort {
         }
         const evidenceLinks = dedupeStates(links);
 
-        await this.lockAll(operations, {
-          entity: [canonical.id, merged.id],
-          relation: relations.map((r) => r.id),
-          fact: facts.map((f) => f.id),
-          event: events.map((e) => e.id),
-          alias: aliases.map((a) => a.id),
-          evidence_link: evidenceLinks.map((l) => l.id),
-        });
+        try {
+          await this.lockAll(operations, {
+            entity: [canonical.id, merged.id],
+            relation: relations.map((r) => r.id),
+            fact: facts.map((f) => f.id),
+            event: events.map((e) => e.id),
+            alias: aliases.map((a) => a.id),
+            evidence_link: evidenceLinks.map((l) => l.id),
+          });
+        } catch (error) {
+          // A same-key winner may have committed and dropped a gathered object.
+          const winner = await operations.findOperationByIdempotencyKey(input.namespaceId, input.idempotencyKey);
+          if (winner !== undefined) {
+            return this.resultOf(winner, await operations.listChanges(winner.id));
+          }
+          throw error;
+        }
 
         // A concurrent same-key winner may have committed while we waited on locks.
         const raced = await operations.findOperationByIdempotencyKey(input.namespaceId, input.idempotencyKey);
@@ -173,15 +194,13 @@ export class EntityOperationService implements EntityOperationPort {
           return this.resultOf(raced, await operations.listChanges(raced.id));
         }
 
-        // Authoritative post-lock snapshots.
+        // Authoritative post-lock snapshots; either side may have changed while we waited.
         const canonicalBefore = await this.requireState(operations, "entity", canonical.id);
         const mergedBefore = await this.requireState(operations, "entity", merged.id);
-        if (
-          typeof mergedBefore.mergedIntoPublicId === "string" ||
-          mergedBefore.status === "merged" ||
-          mergedBefore.status === "deprecated"
-        ) {
-          throw new AppError("conflict", 409, "entity changed while merging");
+        assertStillMergeable(canonicalBefore);
+        assertStillMergeable(mergedBefore);
+        if (canonicalBefore.classKey !== mergedBefore.classKey) {
+          throw new AppError("conflict", 409, "entity class changed while merging");
         }
         const relBefore = await this.reload(operations, "relation", relations);
         const factBefore = await this.reload(operations, "fact", facts);
@@ -233,15 +252,23 @@ export class EntityOperationService implements EntityOperationPort {
         if (candidateId !== undefined) {
           await resolutions.markCandidate(candidateId, "accepted");
         }
-        // Legacy audit stays in the same transaction; a pre-existing row raises and rolls back.
-        await resolutions.insertMerge({
-          orgId: input.orgId,
-          namespaceId: input.namespaceId,
-          canonicalId: canonical.id,
-          mergedId: merged.id,
-          mergedBy: input.actorId,
-          reason: input.reason,
-        });
+        // Legacy audit stays in the same transaction; an orphan audit is a clean conflict.
+        try {
+          await resolutions.insertMerge({
+            orgId: input.orgId,
+            namespaceId: input.namespaceId,
+            canonicalId: canonical.id,
+            mergedId: merged.id,
+            mergedBy: input.actorId,
+            reason: input.reason,
+          });
+        } catch (error) {
+          const e = error as { code?: string; constraint?: string };
+          if (e.code === "23505" && e.constraint === "uk_entity_merges_merged") {
+            throw new AppError("conflict", 409, "entity already has a legacy merge audit");
+          }
+          throw error;
+        }
 
         await operations.appendEvent(this.event(input.orgId, input.namespaceId, "entity.merged", merged.id, versionOf(mergedAfter) ?? 1, {
           source_entity_id: String(merged.id),
@@ -335,14 +362,23 @@ export class EntityOperationService implements EntityOperationPort {
         const migrated = await this.gatherMigrations(operations, input, source);
 
         const targetEntityIds = targets.flatMap((t) => (t.restore === undefined ? [] : [t.restore.id]));
-        await this.lockAll(operations, {
-          entity: [source.id, ...targetEntityIds],
-          relation: migrated.relations.map((r) => r.id),
-          fact: migrated.facts.map((f) => f.id),
-          event: migrated.events.map((e) => e.id),
-          alias: migrated.aliases.map((a) => a.id),
-          evidence_link: [],
-        });
+        try {
+          await this.lockAll(operations, {
+            entity: [source.id, ...targetEntityIds],
+            relation: migrated.relations.map((r) => r.id),
+            fact: migrated.facts.map((f) => f.id),
+            event: migrated.events.map((e) => e.id),
+            alias: migrated.aliases.map((a) => a.id),
+            evidence_link: [],
+          });
+        } catch (error) {
+          // A same-key winner may have committed and dropped a gathered object.
+          const winner = await operations.findOperationByIdempotencyKey(input.namespaceId, input.idempotencyKey);
+          if (winner !== undefined) {
+            return this.resultOf(winner, await operations.listChanges(winner.id));
+          }
+          throw error;
+        }
 
         const raced = await operations.findOperationByIdempotencyKey(input.namespaceId, input.idempotencyKey);
         if (raced !== undefined) {
@@ -397,6 +433,9 @@ export class EntityOperationService implements EntityOperationPort {
               changeAction: "create", beforeState: null, afterState: after,
               beforeVersion: null, afterVersion: versionOf(after),
             });
+            await operations.appendEvent(this.event(input.orgId, input.namespaceId, "entity.created", created.id, versionOf(after) ?? 1, {
+              entity_id: String(created.id),
+            }));
             targetEntity = created;
           }
           splitIds.push(targetEntity.id);
@@ -451,9 +490,9 @@ export class EntityOperationService implements EntityOperationPort {
   }
 
   async revert(input: RevertInput): Promise<RevertResult> {
-    return this.withRetry(() =>
-      this.transactions.run(async (scope) => {
-        const { operations } = scope;
+    return this.withRetry(async () => {
+      const outcome = await this.transactions.run(async (scope) => {
+        const { operations, entities, resolutions } = scope;
         const original = await operations.findOperationByPublicId(input.operationPublicId);
         if (original === undefined) {
           if (await operations.legacyAuditExists(input.operationPublicId)) {
@@ -472,7 +511,7 @@ export class EntityOperationService implements EntityOperationPort {
           if (replay.reversesOperationId !== original.id) {
             throw new AppError("conflict", 409, "idempotency key already used for another operation");
           }
-          return this.revertSummaryOf(replay);
+          return { kind: "ok" as const, summary: this.revertSummaryOf(replay) };
         }
         if (original.status === "reverted") {
           throw new AppError("conflict", 409, "operation already reverted");
@@ -503,7 +542,7 @@ export class EntityOperationService implements EntityOperationPort {
           if (raced.reversesOperationId !== original.id) {
             throw new AppError("conflict", 409, "idempotency key already used for another operation");
           }
-          return this.revertSummaryOf(raced);
+          return { kind: "ok" as const, summary: this.revertSummaryOf(raced) };
         }
 
         const latestReverse = await operations.latestReverseOperation(original.id);
@@ -511,7 +550,14 @@ export class EntityOperationService implements EntityOperationPort {
         const conflicts: RevertConflict[] = [];
         const attemptChanges: NewOperationChange[] = [];
 
-        for (const change of this.orderChanges(originalChanges)) {
+        // Created entities are deleted last: their dependents (relations,
+        // aliases) must be restored first or the delete hits a foreign key.
+        const ordered = this.orderChanges(originalChanges);
+        const isCreatedEntity = (c: EntityOperationChange): boolean =>
+          c.targetType === "entity" && c.beforeState === null;
+        const sequence = [...ordered.filter((c) => !isCreatedEntity(c)), ...ordered.filter(isCreatedEntity)];
+        const restoredEntityIds = new Set<Id>();
+        for (const change of sequence) {
           const target = ref(change.targetType, change.targetPublicId);
           if (change.revertStatus === "restored") {
             restored.push(target);
@@ -543,6 +589,14 @@ export class EntityOperationService implements EntityOperationPort {
             await operations.projectChange(change.id, { revertStatus: "restored", revertResult: { restored: true } });
             restored.push(target);
             attemptChanges.push(this.attemptChange(change, "restore", outcome.after, null));
+            if (change.targetType === "entity") {
+              restoredEntityIds.add(change.targetId);
+              if (change.beforeState === null) {
+                await operations.appendEvent(this.event(original.orgId, original.namespaceId, "entity.deleted", change.targetId, versionOf(change.afterState) ?? 1, {
+                  entity_id: String(change.targetId),
+                }));
+              }
+            }
           } else {
             const diff = stateDiff(change.afterState, current);
             await operations.projectChange(change.id, {
@@ -555,8 +609,8 @@ export class EntityOperationService implements EntityOperationPort {
         }
 
         if (restored.length === 0) {
-          // Nothing restored: fail without persisting a reverse operation.
-          throw new AppError("conflict", 409, "revert restored no objects");
+          // Commit the conflict projections, then fail without a reverse row.
+          return { kind: "conflict" as const, conflicts };
         }
 
         const allRestored = conflicts.length === 0;
@@ -589,12 +643,39 @@ export class EntityOperationService implements EntityOperationPort {
           ...(allRestored ? { revertedByOperationId: reverse.id } : {}),
         });
 
-        if (allRestored && original.operationType === "merge") {
-          const mergedChange = originalChanges.find(
-            (c) => c.targetType === "entity" && c.changeAction === "merge",
-          );
-          if (mergedChange !== undefined) {
-            await operations.deleteLegacyMergeAudit(mergedChange.targetId);
+        // The legacy audit follows the merged entity: once its merge change is
+        // restored the entity is live again and may be re-merged.
+        const mergedChange = originalChanges.find(
+          (c) => c.targetType === "entity" && c.changeAction === "merge",
+        );
+        if (
+          mergedChange !== undefined &&
+          restored.some((r) => r.targetType === "entity" && r.targetPublicId === mergedChange.targetPublicId)
+        ) {
+          await operations.deleteLegacyMergeAudit(mergedChange.targetId);
+        }
+        // Split revert re-merges restored children: give them their audit back.
+        if (original.operationType === "split") {
+          for (const change of originalChanges) {
+            if (
+              change.targetType !== "entity" ||
+              change.changeAction !== "restore" ||
+              !restoredEntityIds.has(change.targetId)
+            ) {
+              continue;
+            }
+            const canonicalPublicId = change.beforeState?.mergedIntoPublicId;
+            if (typeof canonicalPublicId !== "string") continue;
+            const canonical = await entities.findByPublicId(original.orgId, canonicalPublicId);
+            if (canonical === undefined) continue;
+            await resolutions.insertMerge({
+              orgId: original.orgId,
+              namespaceId: original.namespaceId,
+              canonicalId: canonical.id,
+              mergedId: change.targetId,
+              mergedBy: input.actorId,
+              reason: input.reason,
+            });
           }
         }
         const restoredEntityPublicIds = new Set(
@@ -611,9 +692,13 @@ export class EntityOperationService implements EntityOperationPort {
             }));
           }
         }
-        return summary;
-      }),
-    );
+        return { kind: "ok" as const, summary };
+      });
+      if (outcome.kind === "conflict") {
+        throw new AppError("conflict", 409, "revert restored no objects", { conflicts: outcome.conflicts });
+      }
+      return outcome.summary;
+    });
   }
 
   // ---- shared helpers ----
@@ -751,7 +836,11 @@ export class EntityOperationService implements EntityOperationPort {
       String(a.state.createdAt).localeCompare(String(b.state.createdAt)) || a.id - b.id,
     );
     for (const rel of ordered) {
-      const key = `${String(rel.state.relationKey)}|${String(rel.subject)}|${String(rel.object)}`;
+      // Legacy rows have no relation_key; fall back to the immutable type id.
+      const typeKey = rel.state.relationKey === null || rel.state.relationKey === undefined
+        ? `type:${String(rel.state.relationTypeId)}`
+        : String(rel.state.relationKey);
+      const key = `${typeKey}|${String(rel.subject)}|${String(rel.object)}`;
       const cluster = kept.get(key) ?? [];
       const overlaps = cluster.find((k) =>
         intervalsOverlap(
@@ -785,6 +874,8 @@ export class EntityOperationService implements EntityOperationPort {
     return deprecatedBy;
   }
 
+  // Facts/events/aliases/links have no version column in stage 0; the row lock
+  // plus full-state comparison guards them instead of an expectedVersion.
   private async retargetFacts(
     operations: EntityOperationRepository,
     changes: NewOperationChange[],
@@ -875,8 +966,10 @@ export class EntityOperationService implements EntityOperationPort {
       );
     }
     // Preserve the merged name as a merge-source alias on the canonical entity.
+    // Aliases are namespace-unique: a third entity may already hold the name.
     const mergedName = normalizeEntityName(merged.canonicalName);
-    if (mergedName !== "" && mergedName !== normalizeEntityName(canonical.canonicalName) && !canonicalNormalized.has(mergedName)) {
+    const collision = await operations.findAliasStateByNormalized(input.namespaceId, mergedName);
+    if (mergedName !== "" && mergedName !== normalizeEntityName(canonical.canonicalName) && collision === undefined) {
       const created = await operations.createAlias({
         orgId: input.orgId,
         namespaceId: input.namespaceId,
@@ -982,6 +1075,15 @@ export class EntityOperationService implements EntityOperationPort {
     const facts: TargetState[] = [];
     const events: TargetState[] = [];
     const aliases: TargetState[] = [];
+    // One object may move to exactly one target; the change log enforces it too.
+    const claimed = new Set<string>();
+    const claim = (type: string, publicId: string): void => {
+      const key = `${type}:${publicId}`;
+      if (claimed.has(key)) {
+        throw new AppError("invalid_argument", 400, `${type} ${publicId} is selected for multiple split targets`);
+      }
+      claimed.add(key);
+    };
     const allRelations = await operations.listRelationStatesByEntity(source.id);
     const allFacts = await operations.listFactStatesByEntity(source.id);
     const allEvents = await operations.listEventStatesByEntity(source.id);
@@ -990,21 +1092,25 @@ export class EntityOperationService implements EntityOperationPort {
       for (const publicId of selection.relations ?? []) {
         const hit = allRelations.find((r) => r.state.publicId === publicId);
         if (hit === undefined) throw new AppError("invalid_argument", 400, `relation ${publicId} does not belong to the source`);
+        claim("relation", publicId);
         relations.push(hit);
       }
       for (const publicId of selection.facts ?? []) {
         const hit = allFacts.find((f) => f.state.publicId === publicId);
         if (hit === undefined) throw new AppError("invalid_argument", 400, `fact ${publicId} does not belong to the source`);
+        claim("fact", publicId);
         facts.push(hit);
       }
       for (const publicId of selection.events ?? []) {
         const hit = allEvents.find((e) => e.state.publicId === publicId);
         if (hit === undefined) throw new AppError("invalid_argument", 400, `event ${publicId} does not belong to the source`);
+        claim("event", publicId);
         events.push(hit);
       }
       for (const publicId of selection.aliases ?? []) {
         const hit = allAliases.find((a) => a.state.publicId === publicId);
         if (hit === undefined) throw new AppError("invalid_argument", 400, `alias ${publicId} does not belong to the source`);
+        claim("alias", publicId);
         aliases.push(hit);
       }
     }
