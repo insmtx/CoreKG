@@ -132,11 +132,23 @@ export function validateGraphImportItem(
   if (relationRecord === undefined) {
     return { ok: false, item: trimmed, reason: "graph_relation_not_found" };
   }
+  const classById = new Map(classes.map((item) => [item.id, item]));
+  // A declared endpoint accepts that class or any descendant, matching
+  // OntologyService.validateRelation; a null endpoint accepts any class.
+  const acceptsEndpoint = (declared: Id | null, actual: Id): boolean => {
+    if (declared === null) return true;
+    const seen = new Set<Id>();
+    let current = classById.get(actual);
+    while (current !== undefined && !seen.has(current.id)) {
+      if (current.id === declared) return true;
+      seen.add(current.id);
+      current = current.parentId === null ? undefined : classById.get(current.parentId);
+    }
+    return false;
+  };
   if (
-    (relationRecord.subjectClassId !== null &&
-      relationRecord.subjectClassId !== subjectClassRecord.id) ||
-    (relationRecord.objectClassId !== null &&
-      relationRecord.objectClassId !== objectClassRecord.id)
+    !acceptsEndpoint(relationRecord.subjectClassId, subjectClassRecord.id) ||
+    !acceptsEndpoint(relationRecord.objectClassId, objectClassRecord.id)
   ) {
     return { ok: false, item: trimmed, reason: "graph_relation_class_mismatch" };
   }

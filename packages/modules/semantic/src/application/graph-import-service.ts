@@ -15,6 +15,7 @@ import {
   type GraphImportResolved,
 } from "../domain/graph-import.js";
 import type { OntologyClass, OntologyRelation } from "../domain/ontology.js";
+import { effectiveProperties, type ResolvedOntologyView } from "../domain/ontology-resolution.js";
 import type { BindingGraphContext } from "./graph-binding-ports.js";
 import type { GraphScope, GraphTransactions } from "./graph-ports.js";
 import { requireGraph } from "./graph-service.js";
@@ -28,6 +29,8 @@ export interface GraphImportServiceDeps {
 interface GraphImportCatalog {
   namespaceId: Id;
   eovId: Id;
+  /** The bound snapshot; validation shares its ancestry/property semantics. */
+  view: ResolvedOntologyView;
   classes: OntologyClass[];
   relations: OntologyRelation[];
   classKeyById: Map<Id, string>;
@@ -203,15 +206,22 @@ export class GraphImportService {
     const classes: OntologyClass[] = [];
     const classIdByKey = new Map<string, Id>();
     const classKeyById = new Map<Id, string>();
+    // Every bound definition must map back to a member row; a missing row is a
+    // conflict, never a silently dropped catalog entry.
     for (const cls of view.classes) {
       const id = await scope.ontologies.classIdByKey(cls.source.ontologyVersionId, cls.key);
-      if (id === undefined) continue;
+      if (id === undefined) {
+        throw new AppError("ontology_conflict", 422, `bound class '${cls.key}' has no ontology row`);
+      }
       classIdByKey.set(cls.key, id);
       classKeyById.set(id, cls.key);
+    }
+    for (const cls of view.classes) {
+      const id = classIdByKey.get(cls.key)!;
       classes.push({
         id,
         ontologyId: cls.source.ontologyVersionId,
-        parentId: null,
+        parentId: cls.parentKey === null ? null : classIdByKey.get(cls.parentKey) ?? null,
         name: cls.name,
         description: cls.description,
         classKey: cls.key,
@@ -219,31 +229,40 @@ export class GraphImportService {
     }
     const relations: OntologyRelation[] = [];
     const relationKeyById = new Map<Id, string>();
+    const endpointId = (key: string | null): Id | null => {
+      if (key === null) return null;
+      const id = classIdByKey.get(key);
+      if (id === undefined) {
+        throw new AppError("ontology_conflict", 422, `relation endpoint '${key}' has no ontology row`);
+      }
+      return id;
+    };
     for (const relation of view.relations) {
       const id = await scope.ontologies.relationIdByKey(
         relation.source.ontologyVersionId,
         relation.key,
       );
-      if (id === undefined) continue;
+      if (id === undefined) {
+        throw new AppError(
+          "ontology_conflict",
+          422,
+          `bound relation '${relation.key}' has no ontology row`,
+        );
+      }
       relationKeyById.set(id, relation.key);
       relations.push({
         id,
         ontologyId: relation.source.ontologyVersionId,
         name: relation.name,
-        subjectClassId:
-          relation.subjectClassKey === null
-            ? null
-            : classIdByKey.get(relation.subjectClassKey) ?? null,
-        objectClassId:
-          relation.objectClassKey === null
-            ? null
-            : classIdByKey.get(relation.objectClassKey) ?? null,
+        subjectClassId: endpointId(relation.subjectClassKey),
+        objectClassId: endpointId(relation.objectClassKey),
         relationKey: relation.key,
       });
     }
     return {
       namespaceId: graph.namespaceId,
       eovId: stored.id,
+      view,
       classes,
       relations,
       classKeyById,
@@ -270,31 +289,52 @@ export class GraphImportService {
         continue;
       }
       const resolved = basic.resolved;
+      const [subject, object] = await Promise.all([
+        scope.entities.findByNaturalKey({
+          namespaceId: catalog.namespaceId,
+          classId: resolved.subjectClassId,
+          normalizedName: resolved.subjectNormalized,
+        }),
+        scope.entities.findByNaturalKey({
+          namespaceId: catalog.namespaceId,
+          classId: resolved.objectClassId,
+          normalizedName: resolved.objectNormalized,
+        }),
+      ]);
+      // New entities are created with empty properties, so a class carrying
+      // required properties (inherited included, nearest-wins) cannot be
+      // imported — the same bound-EOV rule the single-object write path applies.
+      const missingRequired = (classId: Id, existing: Entity | undefined): boolean => {
+        if (existing !== undefined) return false;
+        const classKey = catalog.classKeyById.get(classId);
+        return (
+          classKey !== undefined &&
+          effectiveProperties(catalog.view, classKey).some((property) => property.required)
+        );
+      };
+      if (
+        missingRequired(resolved.subjectClassId, subject) ||
+        missingRequired(resolved.objectClassId, object)
+      ) {
+        evaluated.push({
+          item: resolved.item,
+          status: "invalid",
+          reason: "graph_import_missing_required",
+          resolved: undefined,
+        });
+        continue;
+      }
       const key = canonicalTripleKey(resolved);
       const batchDuplicate = seen.has(key);
       seen.add(key);
       let duplicate = batchDuplicate;
-      if (!duplicate) {
-        const [subject, object] = await Promise.all([
-          scope.entities.findByNaturalKey({
-            namespaceId: catalog.namespaceId,
-            classId: resolved.subjectClassId,
-            normalizedName: resolved.subjectNormalized,
-          }),
-          scope.entities.findByNaturalKey({
-            namespaceId: catalog.namespaceId,
-            classId: resolved.objectClassId,
-            normalizedName: resolved.objectNormalized,
-          }),
-        ]);
-        if (subject !== undefined && object !== undefined) {
-          duplicate = await scope.relations.existsTriple({
-            namespaceId: catalog.namespaceId,
-            relationTypeId: resolved.relationTypeId,
-            subjectId: subject.id,
-            objectId: object.id,
-          });
-        }
+      if (!duplicate && subject !== undefined && object !== undefined) {
+        duplicate = await scope.relations.existsTriple({
+          namespaceId: catalog.namespaceId,
+          relationTypeId: resolved.relationTypeId,
+          subjectId: subject.id,
+          objectId: object.id,
+        });
       }
       if (duplicate) {
         evaluated.push({

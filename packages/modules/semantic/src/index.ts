@@ -29,6 +29,9 @@ export {
   isEmptyValue,
   matchesPropertyType,
   matchesEnum,
+  classAncestryKeys,
+  effectiveProperties,
+  isDescendantOf,
   RESOLVED_ONTOLOGY_SCHEMA_VERSION,
 } from "./domain/ontology-resolution.js";
 export type {
@@ -76,6 +79,8 @@ export type { GraphImportResolved } from "./domain/graph-import.js";
 export { GraphOntologyService } from "./application/graph-ontology-service.js";
 export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
 export { EovBindingService } from "./application/eov-binding-service.js";
+export { EovBackfillService } from "./application/eov-backfill.js";
+export type { BackfillResult } from "./application/eov-backfill.js";
 export type {
   BindingChangeResult,
   BindingGraphContext,
@@ -135,6 +140,7 @@ export type {
   ClassRef,
   EntityRepository,
   EventRepository,
+  FactPropertyRef,
   FactRepository,
   NewEntity,
   NewEvent,

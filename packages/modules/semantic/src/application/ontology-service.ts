@@ -1,11 +1,18 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { FactValue } from "../domain/fact.js";
-import type { ResolvedClass, ResolvedRelation } from "../domain/ontology-resolution.js";
+import {
+  classAncestryKeys,
+  effectiveProperties,
+  isDescendantOf,
+  type ResolvedClass,
+  type ResolvedRelation,
+} from "../domain/ontology-resolution.js";
 import type { GraphRepository } from "./graph-ports.js";
 import type { EffectiveOntologyView, OntologyResolverPort } from "./ontology-resolver.js";
 import type {
   ClassRef,
+  FactPropertyRef,
   OntologyPort,
   OntologyRepository,
   OntologySummary,
@@ -101,11 +108,13 @@ export class OntologyService implements OntologyPort {
       return fail("unknown_class", "relation_type");
     }
     const errors: ValidationError[] = [];
-    // Exact logical-key match; a null endpoint accepts any class.
-    if (relation.subjectClassKey !== null && relation.subjectClassKey !== input.subjectClassKey) {
+    // A declared endpoint accepts that class or any descendant; null accepts any.
+    const endpointMatches = (declared: string | null, actual: string | null): boolean =>
+      declared === null || (actual !== null && isDescendantOf(view.resolvedView, actual, declared));
+    if (!endpointMatches(relation.subjectClassKey, input.subjectClassKey)) {
       errors.push({ code: "class_mismatch", field: "subject" });
     }
-    if (relation.objectClassKey !== null && relation.objectClassKey !== input.objectClassKey) {
+    if (!endpointMatches(relation.objectClassKey, input.objectClassKey)) {
       errors.push({ code: "class_mismatch", field: "object" });
     }
     return errors.length === 0 ? OK : { ok: false, errors };
@@ -122,7 +131,7 @@ export class OntologyService implements OntologyPort {
     if (cls === undefined) {
       return fail("unknown_class", "subject_class");
     }
-    const property = cls.properties.find(
+    const property = effectiveProperties(view.resolvedView, input.subjectClassKey).find(
       (candidate) => candidate.key === input.predicate || candidate.name === input.predicate,
     );
     if (property === undefined) {
@@ -132,6 +141,38 @@ export class OntologyService implements OntologyPort {
       return fail("type_mismatch", "value");
     }
     return OK;
+  }
+
+  async resolveFactProperty(
+    namespaceId: Id,
+    subjectClassKey: string,
+    predicate: string,
+  ): Promise<FactPropertyRef | undefined> {
+    const { view } = await this.effective(namespaceId);
+    const resolved = view.resolvedView;
+    const property = effectiveProperties(resolved, subjectClassKey).find(
+      (candidate) => candidate.key === predicate || candidate.name === predicate,
+    );
+    if (property === undefined) return undefined;
+    // The property row lives on the nearest ancestor declaring it, inside the
+    // version that last (re)declared it — both recorded in the snapshot.
+    const declaringKey = classAncestryKeys(resolved, subjectClassKey).find((key) =>
+      resolved.classes
+        .find((cls) => cls.key === key)
+        ?.properties.some((candidate) => candidate.key === property.key),
+    );
+    if (declaringKey === undefined) return undefined;
+    const propertyId = await this.repo.propertyIdByKey(
+      property.source.ontologyVersionId,
+      declaringKey,
+      property.key,
+    );
+    if (propertyId === undefined) return undefined;
+    return { propertyId, propertyKey: property.key, eovId: view.eovId };
+  }
+
+  async boundEovId(namespaceId: Id): Promise<Id> {
+    return (await this.effective(namespaceId)).view.eovId;
   }
 
   list(

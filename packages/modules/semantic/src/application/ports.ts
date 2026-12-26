@@ -59,6 +59,13 @@ export interface RelationTypeRef {
   objectClassKey: string | null;
 }
 
+/** A fact predicate resolved to its declaring property row in the bound EOV. */
+export interface FactPropertyRef {
+  propertyId: Id;
+  propertyKey: string;
+  eovId: Id;
+}
+
 /**
  * Ontology lookups and validation against the graph's current EOV binding,
  * implemented by `OntologyService`. Display names resolve to logical keys;
@@ -87,6 +94,14 @@ export interface OntologyPort {
     predicate: string;
     value: FactValue;
   }): Promise<ValidationResult>;
+  /** Predicate -> declaring property row; undefined when unresolvable (§6.3). */
+  resolveFactProperty(
+    namespaceId: Id,
+    subjectClassKey: string,
+    predicate: string,
+  ): Promise<FactPropertyRef | undefined>;
+  /** Current bound EOV of the namespace's graph; 404 when unbound. */
+  boundEovId(namespaceId: Id): Promise<Id>;
 }
 
 export interface OntologyPropertyInput {
@@ -112,6 +127,7 @@ export interface OntologyRepository {
   /** Row id of a logical key inside one immutable ontology version. */
   classIdByKey(ontologyVersionId: Id, classKey: string): Promise<Id | undefined>;
   relationIdByKey(ontologyVersionId: Id, relationKey: string): Promise<Id | undefined>;
+  propertyIdByKey(ontologyVersionId: Id, classKey: string, propertyKey: string): Promise<Id | undefined>;
   list(orgId: Id, layer: "platform" | "industry" | "customer" | undefined): Promise<OntologySummary[]>;
 
   /** Customer ontologies are created with their graph and never leave its org. */
@@ -245,6 +261,10 @@ export interface NewFact {
   namespaceId: Id;
   subjectId: Id;
   predicate: string;
+  /** Bound EOV and declaring property resolved at write time (§6.3). */
+  effectiveOntologyVersionId: Id;
+  propertyKey: string;
+  propertyId: Id;
   value: FactValue;
   objectValue: string;
   validFrom: Date;
@@ -287,6 +307,8 @@ export interface NewEvent {
   namespaceId: Id;
   eventType: string;
   subjectId: Id;
+  /** Bound EOV resolved at write time (§6.3). */
+  effectiveOntologyVersionId: Id;
   occurredAt: Date;
   properties: Record<string, unknown>;
   visibility: Visibility;

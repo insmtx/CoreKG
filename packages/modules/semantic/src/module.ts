@@ -10,6 +10,7 @@ import {
 } from "@corekg/framework";
 import type { GraphReadContextAuthority } from "@corekg/permission";
 import { EntityService } from "./application/entity-service.js";
+import { EovBackfillService } from "./application/eov-backfill.js";
 import { EovBindingService } from "./application/eov-binding-service.js";
 import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
@@ -72,6 +73,9 @@ export interface SemanticModuleDeps {
  * module never imports tenancy or permission code.
  */
 export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition {
+  // Built in register, reused by onInit so the backfill shares the same
+  // transaction scope (and outbox writer) as the request paths.
+  let graphTransactions: GraphTransactions | undefined;
   return {
     name: "semantic",
     register(app, context) {
@@ -120,7 +124,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         gate,
       };
       const outbox = new PostgresOutboxWriter();
-      const graphTransactions: GraphTransactions = {
+      graphTransactions = {
         run: (fn) =>
           withTransaction(db, (trx) =>
             fn({
@@ -163,7 +167,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       registerEntityRoutes(app, { entities, authenticator, authorizer, authority, namespaceDirectory, gate });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {
-        facts: new FactService(new PostgresFactRepository(db), entityRepository, authority),
+        facts: new FactService(new PostgresFactRepository(db), entityRepository, ontology, authority),
         entities,
         authenticator,
         authorizer,
@@ -172,7 +176,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         gate,
       });
       registerEventRoutes(app, {
-        events: new EventService(new PostgresEventRepository(db), entityRepository, authority),
+        events: new EventService(new PostgresEventRepository(db), entityRepository, ontology, authority),
         entities,
         authenticator,
         authorizer,
@@ -191,6 +195,21 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         namespaceDirectory,
         gate,
       });
+    },
+    async onInit(context) {
+      if (graphTransactions === undefined) return;
+      // Legacy graphs without a binding get their initial EOV through the same
+      // writer the request paths use; failures are logged per graph, not fatal.
+      const result = await new EovBackfillService(graphTransactions).backfillUnbound();
+      if (result.bound > 0) {
+        context.logger.info({ bound: result.bound }, "bound legacy graphs to effective ontologies");
+      }
+      for (const failure of result.failed) {
+        context.logger.error(
+          { graphId: failure.graphId, error: failure.message },
+          "legacy graph ontology backfill failed",
+        );
+      }
     },
   };
 }

@@ -104,6 +104,13 @@ export interface StoredEov {
  */
 export interface EovBindingRepository {
   loadGraph(graphId: Id): Promise<BindingGraphContext | undefined>;
+  /**
+   * Row lock serializing every binding mutation (accept/rollback/local change)
+   * for one graph, so concurrent use cases cannot fork its history.
+   */
+  lockGraph(graphId: Id): Promise<void>;
+  /** Unbound graph ids above the cursor, ascending; one backfill page. */
+  listUnboundGraphIds(afterId: Id, limit: number): Promise<Id[]>;
   currentBinding(graphId: Id): Promise<Id | undefined>;
   currentView(graph: BindingGraphContext): Promise<StoredEov | undefined>;
   /** Walk the family chain, lock published members, merge local defs last. */

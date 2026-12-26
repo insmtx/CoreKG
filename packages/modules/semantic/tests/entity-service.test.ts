@@ -13,6 +13,8 @@ const ontology: OntologyPort = {
   validateEntity: async () => ({ ok: true, errors: [] }),
   validateRelation: async () => ({ ok: true, errors: [] }),
   validateFact: async () => ({ ok: true, errors: [] }),
+  resolveFactProperty: async () => ({ propertyId: 7, propertyKey: "age", eovId: 100 }),
+  boundEovId: async () => 100,
 };
 
 function inMemoryRepo(seed: Entity[] = []): { repo: EntityRepository; entities: Entity[] } {

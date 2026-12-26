@@ -3,7 +3,7 @@ import type { Id } from "@corekg/shared";
 import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import { formatFactValue, type Fact, type FactValue } from "../domain/fact.js";
 import type { Visibility } from "../domain/status.js";
-import type { EntityRepository, FactConflict, FactRepository, Page } from "./ports.js";
+import type { EntityRepository, FactConflict, FactRepository, OntologyPort, Page } from "./ports.js";
 
 export interface CreateFactInput {
   orgId: Id;
@@ -22,6 +22,7 @@ export class FactService {
   constructor(
     private readonly repo: FactRepository,
     private readonly entities: EntityRepository,
+    private readonly ontology: OntologyPort,
     private readonly authority: GraphReadContextAuthority,
   ) {}
 
@@ -41,11 +42,46 @@ export class FactService {
       throw new AppError("not_found", 404, "entity not found");
     }
 
+    // §6.3: the predicate must resolve to a property of the subject's class in
+    // the bound EOV, and the value must match its type; both fail closed.
+    // Legacy rows without a stamped key re-resolve their class through the EOV.
+    const classKey =
+      subject.classKey ??
+      (await this.ontology.resolveClass(input.namespaceId, { classId: subject.classId }))?.classKey;
+    if (classKey === undefined) {
+      throw new AppError("unknown_predicate", 422, "subject class does not resolve in the bound ontology");
+    }
+    const property = await this.ontology.resolveFactProperty(
+      input.namespaceId,
+      classKey,
+      input.predicate,
+    );
+    if (property === undefined) {
+      throw new AppError("unknown_predicate", 422, "predicate does not resolve in the bound ontology");
+    }
+    const validation = await this.ontology.validateFact({
+      namespaceId: input.namespaceId,
+      subjectClassKey: classKey,
+      predicate: input.predicate,
+      value: input.value,
+    });
+    if (!validation.ok) {
+      const error = validation.errors[0]!;
+      throw new AppError(
+        error.code === "type_mismatch" ? "type_mismatch" : "unknown_predicate",
+        422,
+        `fact rejected: ${error.code} on ${error.field}`,
+      );
+    }
+
     return this.repo.insert({
       orgId: input.orgId,
       namespaceId: input.namespaceId,
       subjectId: input.subjectId,
       predicate: input.predicate,
+      effectiveOntologyVersionId: property.eovId,
+      propertyKey: property.propertyKey,
+      propertyId: property.propertyId,
       value: input.value,
       objectValue: formatFactValue(input.value),
       validFrom,

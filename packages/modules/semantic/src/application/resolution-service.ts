@@ -135,6 +135,17 @@ export class ResolutionService {
       if (ref === undefined) {
         throw new AppError("conflict", 409, "entity class is not in the bound ontology");
       }
+      // Siblings carry the source's properties and pass the same bound-EOV
+      // validation as any entity write; an invalid source fails the whole split.
+      const validation = await this.ontology.validateEntity({
+        namespaceId: source.namespaceId,
+        classKey: ref.classKey,
+        properties: source.properties,
+      });
+      if (!validation.ok) {
+        const error = validation.errors[0]!;
+        throw new AppError("invalid_argument", 400, `split rejected: ${error.code} on ${error.field}`);
+      }
 
       const splitIds: Id[] = [];
       for (const { name, normalized } of uniqueNames(input.names)) {
@@ -171,7 +182,7 @@ export class ResolutionService {
           effectiveOntologyVersionId: ref.eovId,
           canonicalName: name,
           normalizedName: normalized,
-          properties: {},
+          properties: source.properties,
           visibility: source.visibility,
           confidence: null,
           createdBy: input.actorId,

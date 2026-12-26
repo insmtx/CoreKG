@@ -42,6 +42,7 @@ export class GraphOntologyService {
   }): Promise<GraphTagView> {
     return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       const cls = await ontologies.createClass({
         ontologyId: graph.ontologyId,
         name: requireName(input.name, "tag name"),
@@ -68,6 +69,7 @@ export class GraphOntologyService {
   }): Promise<GraphTagView> {
     return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       const updated = await ontologies.updateClass({
         ontologyId: graph.ontologyId,
         classId: input.tagId,
@@ -90,6 +92,7 @@ export class GraphOntologyService {
   deleteTag(input: { orgId: Id; graphPublicId: string; tagId: Id; actorId: Id }): Promise<void> {
     return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       if (await ontologies.classInUse(input.tagId)) {
         throw new AppError("conflict", 409, "tag is used by entities");
       }
@@ -111,6 +114,7 @@ export class GraphOntologyService {
   }): Promise<OntologyRelation> {
     return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       await requireClasses(ontologies, graph.ontologyId, [
         input.subjectTagId,
         input.objectTagId,
@@ -137,6 +141,7 @@ export class GraphOntologyService {
   }): Promise<OntologyRelation> {
     return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       await requireClasses(ontologies, graph.ontologyId, [
         input.subjectTagId,
         input.objectTagId,
@@ -159,6 +164,7 @@ export class GraphOntologyService {
   deleteEdge(input: { orgId: Id; graphPublicId: string; edgeId: Id; actorId: Id }): Promise<void> {
     return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       if (await ontologies.relationInUse(input.edgeId)) {
         throw new AppError("conflict", 409, "edge is used by relations");
       }
@@ -178,6 +184,7 @@ export class GraphOntologyService {
   }): Promise<void> {
     return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       await applyTemplate(ontologies, graph.ontologyId, input.template);
       await ontologies.bumpVersion(graph.ontologyId);
       await binding.rebind(graph, "local_change", input.actorId);

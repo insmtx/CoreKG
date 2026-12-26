@@ -17,6 +17,10 @@ export interface Fact {
   /** Public id of the subject entity, resolved by the repository. */
   subjectPublicId: string;
   predicate: string;
+  /** Bound EOV / declaring property at write time; null on legacy rows. */
+  effectiveOntologyVersionId: Id | null;
+  propertyKey: string | null;
+  propertyId: Id | null;
   value: FactValue;
   validFrom: Date;
   validTo: Date | null;

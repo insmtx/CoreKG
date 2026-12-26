@@ -13,6 +13,9 @@ interface FactRow {
   subject_id: string;
   subject_public_id: string;
   predicate: string;
+  effective_ontology_version_id: string | null;
+  property_key: string | null;
+  property_id: string | null;
   object_type: string;
   object_value: string;
   valid_from: Date;
@@ -31,7 +34,8 @@ const SELECT = sql`
   f.id, f.public_id, f.org_id, f.namespace_id as namespace_id,
   f.subject_id,
   e.public_id as subject_public_id,
-  f.predicate, f.object_type, f.object_value, f.valid_from, f.valid_to,
+  f.predicate, f.effective_ontology_version_id, f.property_key, f.property_id,
+  f.object_type, f.object_value, f.valid_from, f.valid_to,
   f.recorded_at, f.visibility, f.status,
   v.value_type, v.text_value, v.number_value, v.time_value, v.bool_value
 `;
@@ -66,6 +70,10 @@ function toFact(row: FactRow): Fact {
     subjectId: Number(row.subject_id),
     subjectPublicId: row.subject_public_id,
     predicate: row.predicate,
+    effectiveOntologyVersionId:
+      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id),
+    propertyKey: row.property_key,
+    propertyId: row.property_id === null ? null : Number(row.property_id),
     value: toValue(row),
     validFrom: row.valid_from,
     validTo: row.valid_to,
@@ -98,13 +106,15 @@ export class PostgresFactRepository implements FactRepository {
       const result = await sql<FactRow>`
         with inserted as (
           insert into facts (
-            public_id, org_id, namespace_id, subject_id, predicate, object_type,
+            public_id, org_id, namespace_id, subject_id, predicate,
+            effective_ontology_version_id, property_key, property_id, object_type,
             object_value, valid_from, valid_to, recorded_at, visibility,
             confidence, created_by, status
           )
           values (
             ${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.subjectId},
-            ${input.predicate}, ${input.value.type}::varchar, ${input.objectValue}::text,
+            ${input.predicate}, ${input.effectiveOntologyVersionId}, ${input.propertyKey},
+            ${input.propertyId}, ${input.value.type}::varchar, ${input.objectValue}::text,
             ${input.validFrom}, ${input.validTo}, ${input.recordedAt},
             ${input.visibility}, ${input.confidence}, ${input.createdBy}, ${input.status}
           )

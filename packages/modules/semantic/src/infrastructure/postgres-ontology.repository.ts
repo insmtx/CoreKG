@@ -104,6 +104,22 @@ export class PostgresOntologyRepository implements OntologyRepository {
     return row === undefined ? undefined : Number(row.id);
   }
 
+  async propertyIdByKey(
+    ontologyVersionId: Id,
+    classKey: string,
+    propertyKey: string,
+  ): Promise<Id | undefined> {
+    const result = await sql<{ id: string }>`
+      select p.id from ontology_properties p
+      join ontology_classes c on c.id = p.class_id
+      where c.ontology_id = ${ontologyVersionId}
+        and coalesce(c.class_key, lower(c.name)) = ${classKey}
+        and coalesce(p.property_key, lower(p.name)) = ${propertyKey}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : Number(row.id);
+  }
+
   async list(orgId: Id, layer: Layer | undefined): Promise<OntologySummary[]> {
     const result = await sql<SummaryRow>`
       select o.public_id, o.layer, o.name, o.version,

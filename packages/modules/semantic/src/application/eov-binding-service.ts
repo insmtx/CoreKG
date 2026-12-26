@@ -56,6 +56,7 @@ export class EovBindingService implements EffectiveOntologyBindingPort {
   }): Promise<BindingChangeResult> {
     return this.transactions.run(async ({ binding }) => {
       const graph = await this.loadGraph(binding, input.graphId);
+      await binding.lockGraph(graph.id);
       const current = await this.currentEov(binding, graph);
       const candidate = await binding.prepareCandidate(graph);
       if (input.candidateHash !== undefined && input.candidateHash !== candidate.contentHash) {
@@ -90,6 +91,7 @@ export class EovBindingService implements EffectiveOntologyBindingPort {
   }): Promise<BindingChangeResult> {
     return this.transactions.run(async ({ binding }) => {
       const graph = await this.loadGraph(binding, input.graphId);
+      await binding.lockGraph(graph.id);
       await this.requireBinding(binding, input.graphId);
       // Scoped lookup: another graph's EOV is indistinguishable from a missing one.
       const target = await binding.findEovByPublicId(input.graphId, input.targetEovPublicId);

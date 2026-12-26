@@ -37,6 +37,8 @@ export interface ResolvedClass {
   key: string;
   name: string;
   description: string;
+  /** Logical key of the parent class in the same lineage; null for roots. */
+  parentKey: string | null;
   properties: ResolvedProperty[];
   source: OntologyItemSource;
   /** Introduced by a parent layer, so it is read-only in the consuming graph. */
@@ -106,6 +108,8 @@ export interface OntologyLayerClass {
   name: string;
   description: string;
   properties: OntologyLayerProperty[];
+  /** Logical parent key; undefined keeps the inherited link, null clears it. */
+  parentKey?: string | null;
 }
 
 export interface OntologyLayerRelation {
@@ -164,6 +168,7 @@ export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): Resolved
           key: cls.key,
           name: cls.name,
           description: cls.description,
+          parentKey: cls.parentKey ?? null,
           properties: cls.properties.map((property) => toResolvedProperty(property, layer.source)),
           source: layer.source,
           inherited: false,
@@ -174,6 +179,7 @@ export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): Resolved
       existing.name = cls.name;
       existing.description = cls.description;
       existing.source = layer.source;
+      if (cls.parentKey !== undefined) existing.parentKey = cls.parentKey;
       mergeProperties(existing, cls, layer.source);
     }
 
@@ -206,6 +212,25 @@ export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): Resolved
       existing.source = layer.source;
     }
   });
+
+  // Parent links fail closed: every parent must resolve in the merged view and
+  // the hierarchy must stay acyclic (a cycle would truncate ancestry walks).
+  for (const cls of classes.values()) {
+    if (cls.parentKey !== null && !classes.has(cls.parentKey)) {
+      throw conflict(`class '${cls.key}' references unknown parent '${cls.parentKey}'`);
+    }
+  }
+  for (const cls of classes.values()) {
+    const seen = new Set<string>();
+    let current: ResolvedClass | undefined = cls;
+    while (current !== undefined) {
+      if (seen.has(current.key)) {
+        throw conflict(`class hierarchy contains a cycle at '${current.key}'`);
+      }
+      seen.add(current.key);
+      current = current.parentKey === null ? undefined : classes.get(current.parentKey);
+    }
+  }
 
   for (const [key, cls] of classes) {
     cls.inherited = (classOrigin.get(key) ?? lastIndex) < lastIndex;
@@ -331,4 +356,35 @@ export function matchesPropertyType(type: OntologyPropertyType, value: unknown):
 
 export function matchesEnum(enumValues: unknown[], value: unknown): boolean {
   return enumValues.some((candidate) => sameValue(candidate, value));
+}
+
+/** Ancestry keys of a class in a resolved view, nearest-first, self included. */
+export function classAncestryKeys(view: ResolvedOntologyView, classKey: string): string[] {
+  const byKey = new Map(view.classes.map((cls) => [cls.key, cls]));
+  const ancestry: string[] = [];
+  const seen = new Set<string>();
+  let current = byKey.get(classKey);
+  while (current !== undefined && !seen.has(current.key)) {
+    seen.add(current.key);
+    ancestry.push(current.key);
+    current = current.parentKey === null ? undefined : byKey.get(current.parentKey);
+  }
+  return ancestry;
+}
+
+/** Effective properties of a class: nearest ancestor wins per logical key. */
+export function effectiveProperties(view: ResolvedOntologyView, classKey: string): ResolvedProperty[] {
+  const byKey = new Map(view.classes.map((cls) => [cls.key, cls]));
+  const merged = new Map<string, ResolvedProperty>();
+  for (const key of classAncestryKeys(view, classKey)) {
+    for (const property of byKey.get(key)?.properties ?? []) {
+      if (!merged.has(property.key)) merged.set(property.key, property);
+    }
+  }
+  return [...merged.values()];
+}
+
+/** Whether a class is the ancestor itself or one of its descendants. */
+export function isDescendantOf(view: ResolvedOntologyView, classKey: string, ancestorKey: string): boolean {
+  return classAncestryKeys(view, classKey).includes(ancestorKey);
 }

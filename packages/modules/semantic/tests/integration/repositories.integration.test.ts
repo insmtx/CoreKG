@@ -28,7 +28,7 @@ function services(db: Db, authority: GraphReadContextAuthority) {
     ontology,
     entities: new EntityService(entityRepository, ontology, authority),
     relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority),
-    facts: new FactService(new PostgresFactRepository(db), entityRepository, authority),
+    facts: new FactService(new PostgresFactRepository(db), entityRepository, ontology, authority),
   };
 }
 
@@ -114,22 +114,22 @@ describeDb("semantic repositories", () => {
       properties: { name: "Alice" },
       createdBy: f.userId,
     });
-    const options = { orgId: f.orgId, namespaceId: f.namespaceId, subjectId: alice.id, predicate: "age", createdBy: f.userId };
+    const options = { orgId: f.orgId, namespaceId: f.namespaceId, subjectId: alice.id, predicate: "description", createdBy: f.userId };
     const first = await facts.create({
       ...options,
-      value: { type: "number", value: 42 },
+      value: { type: "string", value: "42" },
       validFrom: new Date("2026-01-01T00:00:00Z"),
       validTo: new Date("2026-02-01T00:00:00Z"),
     });
     const conflicting = await facts.create({
       ...options,
-      value: { type: "number", value: 43 },
+      value: { type: "string", value: "43" },
       validFrom: new Date("2026-01-15T00:00:00Z"),
       validTo: null,
     });
     await facts.create({
       ...options,
-      value: { type: "number", value: 44 },
+      value: { type: "string", value: "44" },
       validFrom: new Date("2026-02-01T00:00:00Z"),
     });
     await publish(db, "facts", [first.id, conflicting.id]);

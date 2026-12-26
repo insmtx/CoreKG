@@ -11,6 +11,8 @@ export interface KnowledgeEvent {
   subjectId: Id;
   /** Public id of the subject entity, resolved by the repository. */
   subjectPublicId: string;
+  /** Bound EOV at write time; null on legacy rows. */
+  effectiveOntologyVersionId: Id | null;
   occurredAt: Date;
   recordedAt: Date;
   properties: Record<string, unknown>;

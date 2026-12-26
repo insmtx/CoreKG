@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EntityRepository, FactRepository } from "../src/application/ports.js";
+import type { EntityRepository, FactRepository, OntologyPort } from "../src/application/ports.js";
 import { FactService } from "../src/application/fact-service.js";
 import type { Entity } from "../src/domain/entity.js";
 import { formatFactValue, type Fact, type FactValue } from "../src/domain/fact.js";
@@ -34,6 +34,17 @@ const entities: EntityRepository = {
   list: async () => ({ items: [], nextCursor: null }),
 };
 
+const ontology: OntologyPort = {
+  resolveClass: async () => undefined,
+  resolveRelationType: async () => undefined,
+  validateEntity: async () => ({ ok: true, errors: [] }),
+  validateRelation: async () => ({ ok: true, errors: [] }),
+  validateFact: async () => ({ ok: true, errors: [] }),
+  resolveFactProperty: async (_ns, _classKey, predicate) =>
+    predicate === "age" ? { propertyId: 7, propertyKey: "age", eovId: 100 } : undefined,
+  boundEovId: async () => 100,
+};
+
 function factRepo(): { repo: FactRepository; inserted: Fact[] } {
   const inserted: Fact[] = [];
   const repo: FactRepository = {
@@ -46,6 +57,9 @@ function factRepo(): { repo: FactRepository; inserted: Fact[] } {
         subjectId: input.subjectId,
         subjectPublicId: "ent1",
         predicate: input.predicate,
+        effectiveOntologyVersionId: input.effectiveOntologyVersionId,
+        propertyKey: input.propertyKey,
+        propertyId: input.propertyId,
         value: input.value,
         validFrom: input.validFrom,
         validTo: input.validTo,
@@ -92,28 +106,34 @@ describe("FactService.create", () => {
     createdBy: 9,
   };
 
-  it("stores a typed fact as proposed", async () => {
+  it("stores a typed fact as proposed, stamped with the bound EOV", async () => {
     const { repo, inserted } = factRepo();
-    const fact = await new FactService(repo, entities, fakeAuthority()).create({
+    const fact = await new FactService(repo, entities, ontology, fakeAuthority()).create({
       ...base,
       value: { type: "number", value: 42 },
     });
     expect(fact.status).toBe("proposed");
     expect(inserted[0]?.value).toEqual({ type: "number", value: 42 });
+    expect(inserted[0]).toMatchObject({
+      effectiveOntologyVersionId: 100,
+      propertyKey: "age",
+      propertyId: 7,
+    });
   });
 
-  it("allows a predicate the ontology does not declare yet, as a proposal", async () => {
+  it("rejects a predicate the bound ontology does not declare (§6.3)", async () => {
     const { repo } = factRepo();
-    const fact = await new FactService(repo, entities, fakeAuthority()).create({
-      ...base,
-      predicate: "shoe_size",
-      value: { type: "number", value: 42 },
-    });
-    expect(fact.status).toBe("proposed");
+    await expect(
+      new FactService(repo, entities, ontology, fakeAuthority()).create({
+        ...base,
+        predicate: "shoe_size",
+        value: { type: "number", value: 42 },
+      }),
+    ).rejects.toMatchObject({ code: "unknown_predicate", status: 422 });
   });
 
   it("rejects an inverted validity window", async () => {
-    const service = new FactService(factRepo().repo, entities, fakeAuthority());
+    const service = new FactService(factRepo().repo, entities, ontology, fakeAuthority());
     await expect(
       service.create({
         ...base,

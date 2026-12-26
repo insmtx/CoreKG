@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import { expect, it } from "vitest";
 import {
   AppError,
+  createServer,
   PostgresOutboxWriter,
   withTransaction,
   type Db,
@@ -13,14 +14,23 @@ import {
   type OntologyItemSource,
   type OntologyLayerDefinition,
 } from "../src/domain/ontology-resolution.js";
+import { EovBackfillService } from "../src/application/eov-backfill.js";
 import { EovBindingService } from "../src/application/eov-binding-service.js";
 import { EntityService } from "../src/application/entity-service.js";
+import { EventService } from "../src/application/event-service.js";
+import { FactService } from "../src/application/fact-service.js";
+import { GraphImportService } from "../src/application/graph-import-service.js";
 import { GraphOntologyService } from "../src/application/graph-ontology-service.js";
 import { GraphService } from "../src/application/graph-service.js";
 import { OntologyResolver } from "../src/application/ontology-resolver.js";
 import { OntologyService } from "../src/application/ontology-service.js";
 import { RelationService } from "../src/application/relation-service.js";
+import { ResolutionService } from "../src/application/resolution-service.js";
 import type { GraphScope, GraphTransactions } from "../src/application/graph-ports.js";
+import {
+  PostgresResolutionRepository,
+  PostgresResolutionTransactions,
+} from "../src/infrastructure/postgres-resolution.repository.js";
 import { PostgresEntityRepository } from "../src/infrastructure/postgres-entity.repository.js";
 import { PostgresEovBindingRepository } from "../src/infrastructure/postgres-eov-binding.repository.js";
 import { PostgresEventRepository } from "../src/infrastructure/postgres-event.repository.js";
@@ -30,6 +40,7 @@ import { PostgresOntologyRepository } from "../src/infrastructure/postgres-ontol
 import { PostgresOntologyResolutionStore } from "../src/infrastructure/postgres-ontology-resolver.js";
 import { PostgresRelationRepository } from "../src/infrastructure/postgres-relation.repository.js";
 import { createNamespace, type NamespaceFixture } from "./support/fixtures.js";
+import { createSemanticModule } from "../src/module.js";
 import { fakeAuthority } from "./support/acl.js";
 import { describeDb, useTestDb } from "./support/db.js";
 
@@ -149,6 +160,8 @@ async function insertPublishedVersion(
     version: number;
     parentFamilyId: number | null;
     def: OntologyLayerDefinition;
+    /** classKey -> parentKey links applied while the version is still a draft. */
+    parents?: Record<string, string>;
   },
 ): Promise<number> {
   const result = await sql<{ id: string }>`
@@ -172,6 +185,14 @@ async function insertPublishedVersion(
                 ${prop.enumValues === null ? null : JSON.stringify(prop.enumValues)}::jsonb, ${prop.isIdentifier})
       `.execute(db);
     }
+  }
+  for (const [childKey, parentKey] of Object.entries(input.parents ?? {})) {
+    await sql`
+      update ontology_classes set parent_id = (
+        select id from ontology_classes where ontology_id = ${versionId} and class_key = ${parentKey}
+      )
+      where ontology_id = ${versionId} and class_key = ${childKey}
+    `.execute(db);
   }
   for (const rel of input.def.relations) {
     const subject = rel.subjectClassKey === null ? null : await classIdByKey(db, versionId, rel.subjectClassKey);
@@ -358,12 +379,14 @@ function writeServices(db: Db) {
   const authority = fakeAuthority();
   const entities = new EntityService(entityRepository, ontology, authority);
   const relations = new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority);
-  return { ontology, entities, relations, entityRepository };
+  const facts = new FactService(new PostgresFactRepository(db), entityRepository, ontology, authority);
+  const events = new EventService(new PostgresEventRepository(db), entityRepository, ontology, authority);
+  return { ontology, entities, relations, facts, events, entityRepository };
 }
 
 /** Seed one bank entity, two person entities, an ISSUES relation, a fact and an event. */
 async function seedKnowledge(db: Db, t: BoundGraph) {
-  const { entities, relations } = writeServices(db);
+  const { entities, relations, facts, events } = writeServices(db);
   const bank = await entities.create({
     orgId: t.orgId, namespaceId: t.namespaceId, class: "Bank", name: "Acme Bank",
     properties: { name: "Acme Bank" }, createdBy: t.userId, status: "published",
@@ -381,16 +404,14 @@ async function seedKnowledge(db: Db, t: BoundGraph) {
     relationType: "ISSUES", createdBy: t.userId, status: "published",
   });
   const now = new Date("2026-01-01T00:00:00Z");
-  await new PostgresFactRepository(db).insert({
+  await facts.create({
     orgId: t.orgId, namespaceId: t.namespaceId, subjectId: alice.id, predicate: "status",
-    value: { type: "string", value: "active" }, objectValue: "active",
-    validFrom: now, validTo: null, recordedAt: now, visibility: "space",
-    confidence: null, createdBy: t.userId, status: "published",
+    value: { type: "string", value: "active" },
+    validFrom: now, validTo: null, createdBy: t.userId,
   });
-  await new PostgresEventRepository(db).insert({
+  await events.create({
     orgId: t.orgId, namespaceId: t.namespaceId, eventType: "meeting", subjectId: alice.id,
-    occurredAt: now, properties: {}, visibility: "space", confidence: null,
-    createdBy: t.userId, status: "published",
+    occurredAt: now, createdBy: t.userId,
   });
   return { bank, alice, bob, relation };
 }
@@ -585,7 +606,10 @@ describeDb("EOV binding (generation, upgrade, rollback)", () => {
       change_kind: "rollback",
       actor_id: String(t.userId),
     });
-    expect(events[2]!.impact).not.toBeNull();
+    expect(events[2]!.impact).toMatchObject({
+      affected: { entityCount: 0, relationCount: 0, factCount: 0, eventCount: 0 },
+      blockers: [],
+    });
     // The upgraded EOV and its upgrade event are preserved untouched.
     const after = await eovRow(db, upgraded.eovId);
     expect(after.content_hash).toBe(upgradedRow.content_hash);
@@ -737,6 +761,392 @@ describeDb("EOV binding (generation, upgrade, rollback)", () => {
     const events2 = await bindingEvents(db, graph.id);
     expect(events2).toHaveLength(2);
     expect(events2[1]).toMatchObject({ change_kind: "local_change", from_effective_version_id: String(eovId) });
+  });
+
+  it("accept rejects a stale candidateHash and a no-op upgrade", async () => {
+    const db = getDb();
+    const t = await seedBoundGraph(db);
+    await expect(
+      t.binding.acceptUpgrade({ graphId: t.graphId, actorId: t.userId, candidateHash: "stale-hash" }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+    await expect(
+      t.binding.acceptUpgrade({ graphId: t.graphId, actorId: t.userId }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+    expect(await bindingEvents(db, t.graphId)).toHaveLength(1);
+  });
+
+  it("concurrent accepts serialize on the graph row lock: exactly one wins", async () => {
+    const db = getDb();
+    const t = await seedBoundGraph(db);
+    await publishIndustryV2(db, t, additiveIndustryV2());
+
+    const results = await Promise.allSettled([
+      t.binding.acceptUpgrade({ graphId: t.graphId, actorId: t.userId }),
+      t.binding.acceptUpgrade({ graphId: t.graphId, actorId: t.userId }),
+    ]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    expect(fulfilled).toHaveLength(1);
+    const rejected = results.find((r) => r.status === "rejected");
+    expect((rejected as PromiseRejectedResult).reason).toMatchObject({ status: 409 });
+    // No forked history: initial + exactly one upgrade event.
+    const events = await bindingEvents(db, t.graphId);
+    expect(events).toHaveLength(2);
+    expect(events[1]).toMatchObject({ change_kind: "upgrade", from_effective_version_id: String(t.eovId) });
+  });
+
+  it("fails closed when a chain family has no published version", async () => {
+    const db = getDb();
+    const t = await seedBoundGraph(db);
+    // Archive the industry version without publishing a successor.
+    await sql`update ontologies set status = 'archived' where id = ${t.industryVersion}`.execute(db);
+    await expect(t.binding.previewUpgrade(t.graphId)).rejects.toMatchObject({
+      code: "ontology_not_published",
+      status: 409,
+    });
+    await expect(
+      t.binding.acceptUpgrade({ graphId: t.graphId, actorId: t.userId }),
+    ).rejects.toMatchObject({ code: "ontology_not_published", status: 409 });
+    await expect(t.binding.current(t.graphId)).resolves.toBe(t.eovId);
+  });
+
+  it("fails closed on a cyclic family chain", async () => {
+    const db = getDb();
+    const f = await graphFixture(db);
+    const famA = await insertFamily(db, "industry", null, `cycle a ${suffix()}`);
+    const famB = await insertFamily(db, "customer", f.orgId, `cycle b ${suffix()}`);
+    const empty = (layer: "industry" | "customer", id: number): OntologyLayerDefinition => ({
+      source: source(layer, id), classes: [], relations: [],
+    });
+    await insertPublishedVersion(db, {
+      familyId: famA, layer: "industry", orgId: null, name: `cycle a ${suffix()}`, version: 1,
+      parentFamilyId: famB, def: empty("industry", 91),
+    });
+    await insertPublishedVersion(db, {
+      familyId: famB, layer: "customer", orgId: f.orgId, name: `cycle b ${suffix()}`, version: 1,
+      parentFamilyId: famA, def: empty("customer", 92),
+    });
+    await sql`update ontologies set parent_family_id = ${famA} where id = ${f.localOntologyId}`.execute(db);
+
+    const outbox = new PostgresOutboxWriter();
+    await expect(
+      withTransaction(db, async (trx) => {
+        const repo = new PostgresEovBindingRepository(trx, outbox);
+        return repo.rebind((await repo.loadGraph(f.graphId))!, "initial", f.userId);
+      }),
+    ).rejects.toMatchObject({ code: "ontology_conflict", status: 422 });
+    expect(await bindingEvents(db, f.graphId)).toHaveLength(0);
+  });
+
+  it("subclass semantics survive binding, writes and upgrade snapshots", async () => {
+    const db = getDb();
+    const f = await graphFixture(db);
+    const tag = suffix();
+    const platformFamily = await insertFamily(db, "platform", null, `platform ${tag}`);
+    const personProps = [
+      { key: "name", name: "name", type: "string" as const, required: true, enumValues: null, isIdentifier: false },
+    ];
+    const def: OntologyLayerDefinition = {
+      source: source("platform", 1),
+      classes: [
+        { key: "person", name: "Person", description: "", properties: personProps },
+        { key: "employee", name: "Employee", description: "", parentKey: "person", properties: [
+          { key: "employee_id", name: "employee_id", type: "string", required: true, enumValues: null, isIdentifier: false },
+        ] },
+      ],
+      relations: [
+        { key: "knows", name: "KNOWS", subjectClassKey: "person", objectClassKey: "person", matchWeight: 1, excludesMatching: false },
+      ],
+    };
+    const v1 = await insertPublishedVersion(db, {
+      familyId: platformFamily, layer: "platform", orgId: null, name: `platform ${tag}`, version: 1,
+      parentFamilyId: null, def, parents: { employee: "person" },
+    });
+    await sql`update ontologies set parent_family_id = ${platformFamily} where id = ${f.localOntologyId}`.execute(db);
+    const outbox = new PostgresOutboxWriter();
+    const transactions = realTransactions(db, outbox);
+    const eovId = await withTransaction(db, async (trx) => {
+      const repo = new PostgresEovBindingRepository(trx, outbox);
+      return (await repo.rebind((await repo.loadGraph(f.graphId))!, "initial", f.userId)).eovId;
+    });
+
+    // The snapshot carries the parent link by logical key.
+    const view = (await eovRow(db, eovId)).resolved_view as { classes: Array<{ key: string; parentKey: string | null }> };
+    expect(view.classes.find((c) => c.key === "employee")?.parentKey).toBe("person");
+
+    const { entities, relations } = writeServices(db);
+    const base = { orgId: f.orgId, namespaceId: f.namespaceId, createdBy: f.userId, status: "published" as const };
+    // Inherited required property is accepted and enforced.
+    const eve = await entities.create({ ...base, class: "Employee", name: "Eve", properties: { name: "Eve", employee_id: "e1" } });
+    await expect(
+      entities.create({ ...base, class: "Employee", name: "NoName", properties: { employee_id: "e2" } }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
+    const alice = await entities.create({ ...base, class: "Person", name: "Alice", properties: { name: "Alice" } });
+    // A relation declared on the ancestor accepts a descendant endpoint.
+    const relation = await relations.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, subjectId: eve.id, objectId: alice.id,
+      relationType: "KNOWS", createdBy: f.userId, status: "published",
+    });
+    expect(relation.relationTypeName).toBe("KNOWS");
+
+    // Upgrade keeps the parent link in the new snapshot.
+    const v2def: OntologyLayerDefinition = {
+      ...def,
+      classes: def.classes.map((c) =>
+        c.key === "employee"
+          ? { ...c, properties: [...c.properties, { key: "badge", name: "badge", type: "string", required: false, enumValues: null, isIdentifier: false }] }
+          : c,
+      ),
+    };
+    await sql`update ontologies set status = 'archived' where id = ${v1}`.execute(db);
+    await insertPublishedVersion(db, {
+      familyId: platformFamily, layer: "platform", orgId: null, name: `platform v2 ${tag}`, version: 2,
+      parentFamilyId: null, def: v2def, parents: { employee: "person" },
+    });
+    const binding = new EovBindingService(transactions);
+    const upgraded = await binding.acceptUpgrade({ graphId: f.graphId, actorId: f.userId });
+    const upgradedView = (await eovRow(db, upgraded.eovId)).resolved_view as typeof view;
+    expect(upgradedView.classes.find((c) => c.key === "employee")?.parentKey).toBe("person");
+  });
+
+  it("facts and events stamp the bound EOV; facts resolve their predicate property", async () => {
+    const db = getDb();
+    const t = await seedBoundGraph(db);
+    const { entities, facts, events } = writeServices(db);
+    const alice = await entities.create({
+      orgId: t.orgId, namespaceId: t.namespaceId, class: "Person", name: "Alice",
+      properties: { name: "Alice" }, createdBy: t.userId, status: "published",
+    });
+
+    const fact = await facts.create({
+      orgId: t.orgId, namespaceId: t.namespaceId, subjectId: alice.id, predicate: "status",
+      value: { type: "string", value: "active" }, createdBy: t.userId,
+    });
+    const factRow = await sql<{ effective_ontology_version_id: string; property_key: string; property_id: string }>`
+      select effective_ontology_version_id, property_key, property_id from facts where id = ${fact.id}
+    `.execute(db);
+    expect(Number(factRow.rows[0]!.effective_ontology_version_id)).toBe(t.eovId);
+    expect(factRow.rows[0]!.property_key).toBe("status");
+    const personClassId = await classIdByKey(db, t.industryVersion, "person");
+    const propertyId = await sql<{ id: string }>`
+      select id from ontology_properties where class_id = ${personClassId} and property_key = 'status'
+    `.execute(db);
+    expect(Number(factRow.rows[0]!.property_id)).toBe(Number(propertyId.rows[0]!.id));
+
+    const event = await events.create({
+      orgId: t.orgId, namespaceId: t.namespaceId, eventType: "meeting", subjectId: alice.id,
+      occurredAt: new Date("2026-01-01T00:00:00Z"), createdBy: t.userId,
+    });
+    const eventRow = await sql<{ effective_ontology_version_id: string }>`
+      select effective_ontology_version_id from events where id = ${event.id}
+    `.execute(db);
+    expect(Number(eventRow.rows[0]!.effective_ontology_version_id)).toBe(t.eovId);
+
+    // Unresolvable predicate and wrong value type fail closed (spec §6.3).
+    await expect(
+      facts.create({
+        orgId: t.orgId, namespaceId: t.namespaceId, subjectId: alice.id, predicate: "shoe_size",
+        value: { type: "number", value: 42 }, createdBy: t.userId,
+      }),
+    ).rejects.toMatchObject({ code: "unknown_predicate", status: 422 });
+    await expect(
+      facts.create({
+        orgId: t.orgId, namespaceId: t.namespaceId, subjectId: alice.id, predicate: "status",
+        value: { type: "number", value: 1 }, createdBy: t.userId,
+      }),
+    ).rejects.toMatchObject({ code: "type_mismatch", status: 422 });
+  });
+
+  it("fact/event writes fail closed on a graph without a binding", async () => {
+    const db = getDb();
+    const f = await graphFixture(db);
+    const classRow = await sql<{ id: string }>`
+      insert into ontology_classes (ontology_id, name, class_key)
+      values (${f.localOntologyId}, 'Person', 'person') returning id
+    `.execute(db);
+    const entityRow = await sql<{ id: string }>`
+      insert into entities (public_id, org_id, namespace_id, class_id, canonical_name, normalized_name, created_by, status)
+      values (${`ent${suffix()}`}, ${f.orgId}, ${f.namespaceId}, ${Number(classRow.rows[0]!.id)}, 'Alice', 'alice', ${f.userId}, 'published')
+      returning id
+    `.execute(db);
+    const { facts, events } = writeServices(db);
+    const subjectId = Number(entityRow.rows[0]!.id);
+    await expect(
+      facts.create({
+        orgId: f.orgId, namespaceId: f.namespaceId, subjectId, predicate: "name",
+        value: { type: "string", value: "x" }, createdBy: f.userId,
+      }),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    await expect(
+      events.create({
+        orgId: f.orgId, namespaceId: f.namespaceId, eventType: "meeting", subjectId,
+        occurredAt: new Date(), createdBy: f.userId,
+      }),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+  });
+
+  it("import shares bound-EOV validation: missing required fails, valid import succeeds", async () => {
+    const db = getDb();
+    const t = await seedBoundGraph(db);
+    const seeded = await seedKnowledge(db, t);
+    const imports = new GraphImportService({
+      transactions: t.transactions,
+      gateway: { chat: async () => ({ content: "[]" }) },
+    });
+    const base = { orgId: t.orgId, graphPublicId: t.graphPublicId, actorId: t.userId };
+
+    // A new Bank entity cannot be created without its required name property.
+    await expect(
+      imports.bulkCreate({
+        ...base,
+        items: [{ subject: "New Bank", subject_class: "Bank", relation: "ISSUES", object: "Alice", object_class: "Person" }],
+      }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400, message: "graph_import_missing_required" });
+
+    // Both endpoints already exist: the relation is created under the bound EOV.
+    const result = await imports.bulkCreate({
+      ...base,
+      items: [{ subject: "Acme Bank", subject_class: "Bank", relation: "ISSUES", object: "Bob", object_class: "Person" }],
+    });
+    expect(result.created).toBe(1);
+    const relationRow = await sql<{ effective_ontology_version_id: string }>`
+      select effective_ontology_version_id from relations
+      where namespace_id = ${t.namespaceId} and subject_id = ${seeded.bank.id} and object_id = ${seeded.bob.id}
+    `.execute(db);
+    expect(Number(relationRow.rows[0]!.effective_ontology_version_id)).toBe(t.eovId);
+
+    // Unknown classes still fail loudly.
+    await expect(
+      imports.bulkCreate({
+        ...base,
+        items: [{ subject: "X", subject_class: "Ghost", relation: "ISSUES", object: "Alice", object_class: "Person" }],
+      }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
+  });
+
+  it("split validates siblings against the bound EOV and carries source properties", async () => {
+    const db = getDb();
+    const t = await seedBoundGraph(db);
+    const { ontology, entities } = writeServices(db);
+    const resolutions = new ResolutionService(
+      new PostgresResolutionRepository(db),
+      new PostgresResolutionTransactions(db),
+      ontology,
+    );
+    const alice = await entities.create({
+      orgId: t.orgId, namespaceId: t.namespaceId, class: "Person", name: "Alice",
+      properties: { name: "Alice" }, createdBy: t.userId, status: "published",
+    });
+    await resolutions.split({
+      orgId: t.orgId, sourcePublicId: alice.publicId, names: ["Alicia"], actorId: t.userId, reason: "split",
+    });
+    const sibling = await sql<{ properties: Record<string, unknown>; effective_ontology_version_id: string }>`
+      select properties, effective_ontology_version_id from entities
+      where namespace_id = ${t.namespaceId} and normalized_name = 'alicia'
+    `.execute(db);
+    expect(sibling.rows[0]!.properties).toEqual({ name: "Alice" });
+    expect(Number(sibling.rows[0]!.effective_ontology_version_id)).toBe(t.eovId);
+
+    // A source missing a required property cannot produce valid siblings.
+    await sql`update entities set properties = '{}'::jsonb where id = ${alice.id}`.execute(db);
+    await expect(
+      resolutions.split({
+        orgId: t.orgId, sourcePublicId: alice.publicId, names: ["Alice II"], actorId: t.userId, reason: "split",
+      }),
+    ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
+  });
+
+  it("backfill binds legacy graphs through the real writer, idempotently and concurrently", async () => {
+    const db = getDb();
+    const f = await graphFixture(db);
+    await sql`
+      insert into ontology_classes (ontology_id, name, class_key)
+      values (${f.localOntologyId}, 'Person', 'person')
+    `.execute(db);
+    const classRow = await sql<{ id: string }>`
+      select id from ontology_classes where ontology_id = ${f.localOntologyId} and class_key = 'person'
+    `.execute(db);
+    await sql`
+      insert into ontology_properties (class_id, name, property_key, type, required)
+      values (${Number(classRow.rows[0]!.id)}, 'name', 'name', 'string', true)
+    `.execute(db);
+
+    const outbox = new PostgresOutboxWriter();
+    const backfill = new EovBackfillService(realTransactions(db, outbox));
+    const first = await backfill.backfillUnbound();
+    expect(first.bound).toBeGreaterThanOrEqual(1);
+    // Earlier tests may leave unbound graphs (incl. a broken chain); this
+    // graph must bind cleanly.
+    expect(first.failed.map((entry) => entry.graphId)).not.toContain(f.graphId);
+    const eovId = await new EovBindingService(realTransactions(db, outbox)).current(f.graphId);
+    const events = await bindingEvents(db, f.graphId);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ change_kind: "initial", to_effective_version_id: String(eovId) });
+
+    // Knowledge writes succeed on the backfilled graph.
+    const { entities } = writeServices(db);
+    const alice = await entities.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice",
+      properties: { name: "Alice" }, createdBy: f.userId, status: "published",
+    });
+    const stamped = await sql<{ effective_ontology_version_id: string }>`
+      select effective_ontology_version_id from entities where id = ${alice.id}
+    `.execute(db);
+    expect(Number(stamped.rows[0]!.effective_ontology_version_id)).toBe(eovId);
+
+    // Re-running changes nothing; concurrent startups bind each graph once.
+    const again = await backfill.backfillUnbound();
+    expect(again.bound).toBe(0);
+    const legacy = await graphFixture(db);
+    const [a, b] = await Promise.all([backfill.backfillUnbound(), backfill.backfillUnbound()]);
+    expect(a.bound + b.bound).toBe(1);
+    expect(await bindingEvents(db, legacy.graphId)).toHaveLength(1);
+    expect(await bindingEvents(db, f.graphId)).toHaveLength(1);
+  });
+
+  it("backfill isolates a broken chain: the graph fails, the pass continues", async () => {
+    const db = getDb();
+    const broken = await graphFixture(db);
+    const family = await insertFamily(db, "industry", null, `draft only ${suffix()}`);
+    await sql`
+      insert into ontologies (public_id, layer, name, version, status, ontology_family_id, parent_family_id)
+      values (${`ont${suffix()}`}, 'industry', 'draft only', 1, 'draft', ${family}, null)
+    `.execute(db);
+    await sql`update ontologies set parent_family_id = ${family} where id = ${broken.localOntologyId}`.execute(db);
+    const healthy = await graphFixture(db);
+
+    const backfill = new EovBackfillService(realTransactions(db, new PostgresOutboxWriter()));
+    const result = await backfill.backfillUnbound();
+    expect(result.failed).toContainEqual({
+      graphId: broken.graphId,
+      message: expect.stringContaining("published") as unknown as string,
+    });
+    expect(result.bound).toBeGreaterThanOrEqual(1);
+    await expect(new EovBindingService(realTransactions(db, new PostgresOutboxWriter())).current(healthy.graphId)).resolves.toBeGreaterThan(0);
+    await expect(new EovBindingService(realTransactions(db, new PostgresOutboxWriter())).current(broken.graphId)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("semantic module onInit backfills legacy graphs before listen", async () => {
+    const db = getDb();
+    const f = await graphFixture(db);
+    const config = { service: "semantic-test", host: "127.0.0.1", port: 0, env: "test" as const, logLevel: "silent" as const };
+    const app = createServer(config);
+    const caller = { orgId: f.orgId, userId: f.userId, uinId: 0, employeeId: 0, kind: "user" as const };
+    const module = createSemanticModule({
+      authenticator: () => ({ authenticate: async () => undefined, principalOf: () => caller }),
+      namespaceDirectory: () => ({ resolve: async (_orgId, ids) => ids.map(() => f.namespaceId) }),
+      authorizer: () => ({ require: async () => undefined }),
+      readableNamespaces: () => ({ readNamespaceIds: async () => [f.namespaceId] }),
+      graphReadAuthority: () => fakeAuthority(),
+      gateway: () => ({ chat: async () => ({ content: "[]" }) }),
+    });
+    const context = { config, logger: app.log, db };
+    module.register?.(app, context);
+    await module.onInit?.(context);
+    await app.close();
+
+    const events = await bindingEvents(db, f.graphId);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ change_kind: "initial" });
   });
 });
 

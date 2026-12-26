@@ -62,7 +62,11 @@ interface EovRow {
 }
 
 const SAMPLE_LIMIT = 5;
-/** Lifecycle statuses that no longer count as live knowledge. */
+/**
+ * One live-status set for every impact tally (entities included): deprecated
+ * and rejected rows are no longer live knowledge, so they neither count as
+ * affected nor block an upgrade. Merged entities are excluded separately.
+ */
 const LIVE_STATUSES = sql`status not in ('deprecated', 'rejected')`;
 
 /**
@@ -91,6 +95,19 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
       namespaceId: Number(row.namespace_id),
       ontologyId: Number(row.ontology_id),
     };
+  }
+
+  async lockGraph(graphId: Id): Promise<void> {
+    await sql`select id from knowledge_graphs where id = ${graphId} for update`.execute(this.trx);
+  }
+
+  async listUnboundGraphIds(afterId: Id, limit: number): Promise<Id[]> {
+    const result = await sql<{ id: string }>`
+      select id from knowledge_graphs
+      where ontology_binding_id is null and id > ${afterId}
+      order by id limit ${limit}
+    `.execute(this.trx);
+    return result.rows.map((row) => Number(row.id));
   }
 
   async currentBinding(graphId: Id): Promise<Id | undefined> {
@@ -124,11 +141,16 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
 
     // Walk leaf -> root along parent_family_id, locking each family's published
     // version so a concurrent archive cannot slip between preview and commit.
+    // A missing published version or a cycle fails closed: a silently truncated
+    // chain would bind an EOV that drops inherited definitions.
     const chain: ChainLink[] = [];
     const visited = new Set<Id>();
     let familyId: Id | null =
       localRow.parent_family_id === null ? null : Number(localRow.parent_family_id);
-    while (familyId !== null && !visited.has(familyId)) {
+    while (familyId !== null) {
+      if (visited.has(familyId)) {
+        throw new AppError("ontology_conflict", 422, "ontology family chain contains a cycle");
+      }
       visited.add(familyId);
       const member = await sql<MemberVersionRow>`
         select id, public_id, layer, version, parent_family_id
@@ -137,7 +159,13 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
         for share
       `.execute(this.trx);
       const row = member.rows[0];
-      if (row === undefined) break;
+      if (row === undefined) {
+        throw new AppError(
+          "ontology_not_published",
+          409,
+          `ontology family ${familyId} has no published version`,
+        );
+      }
       chain.push({
         versionId: Number(row.id),
         familyId,
@@ -276,7 +304,7 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
   ): Promise<{ affected: UpgradeAffected; blockers: UpgradeBlocker[] }> {
     const ns = graph.namespaceId;
     const [entities, relations, facts, events] = await Promise.all([
-      this.tally(sql`entities e where e.namespace_id = ${ns} and e.merged_into is null`, "e"),
+      this.tally(sql`entities e where e.namespace_id = ${ns} and e.merged_into is null and ${LIVE_STATUSES}`, "e"),
       this.tally(sql`relations r where r.namespace_id = ${ns} and ${LIVE_STATUSES}`, "r"),
       this.tally(sql`facts f where f.namespace_id = ${ns} and ${LIVE_STATUSES}`, "f"),
       this.tally(sql`events ev where ev.namespace_id = ${ns} and ${LIVE_STATUSES}`, "ev"),
@@ -303,7 +331,7 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
       if (candidateClassKeys.has(cls.key)) continue;
       const hit = await this.tally(
         sql`entities e join ontology_classes c on c.id = e.class_id
-            where e.namespace_id = ${ns} and e.merged_into is null
+            where e.namespace_id = ${ns} and e.merged_into is null and ${LIVE_STATUSES}
               and ${entityClassKey} = ${cls.key}`,
         "e",
       );
@@ -336,7 +364,7 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
         if (before !== undefined && before.required) continue;
         const hit = await this.tally(
           sql`entities e join ontology_classes c on c.id = e.class_id
-              where e.namespace_id = ${ns} and e.merged_into is null
+              where e.namespace_id = ${ns} and e.merged_into is null and ${LIVE_STATUSES}
                 and ${entityClassKey} = ${cls.key}
                 and (e.properties->>${property.key} is null or e.properties->>${property.key} = '')`,
           "e",
@@ -410,8 +438,8 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
     versionId: Id,
     source: OntologyItemSource,
   ): Promise<OntologyLayerDefinition> {
-    const classes = await sql<{ id: string; name: string; description: string; key: string }>`
-      select id, name, description, coalesce(class_key, lower(name)) as key
+    const classes = await sql<{ id: string; name: string; description: string; key: string; parent_id: string | null }>`
+      select id, name, description, coalesce(class_key, lower(name)) as key, parent_id
       from ontology_classes where ontology_id = ${versionId} order by id
     `.execute(this.trx);
     const properties = await sql<{
@@ -459,12 +487,27 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
     }
     const endpointKey = (id: string | null): string | null =>
       id === null ? null : keyByClassId.get(Number(id)) ?? null;
+    // Parent links stay inside the declaring version; a dangling parent is a
+    // conflict, never a silently dropped link.
+    const parentKey = (row: { key: string; parent_id: string | null }): string | null => {
+      if (row.parent_id === null) return null;
+      const key = keyByClassId.get(Number(row.parent_id));
+      if (key === undefined) {
+        throw new AppError(
+          "ontology_conflict",
+          422,
+          `class '${row.key}' references a parent outside its ontology version`,
+        );
+      }
+      return key;
+    };
     return {
       source,
       classes: classes.rows.map((row) => ({
         key: row.key,
         name: row.name,
         description: row.description,
+        parentKey: parentKey(row),
         properties: propertiesByClass.get(Number(row.id)) ?? [],
       })),
       relations: relations.rows.map((row) => ({

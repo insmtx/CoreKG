@@ -45,6 +45,9 @@ const ontology: OntologyPort = {
   validateEntity: async () => ({ ok: true, errors: [] }),
   validateRelation: async () => ({ ok: true, errors: [] }),
   validateFact: async () => ({ ok: true, errors: [] }),
+  resolveFactProperty: async (_ns, _classKey, predicate) =>
+    predicate === "age" ? { propertyId: 7, propertyKey: "age", eovId: 100 } : undefined,
+  boundEovId: async () => 100,
 };
 
 function entityRepository(): EntityRepository {
@@ -118,6 +121,9 @@ function factRepository(): FactRepository {
         subjectId: input.subjectId,
         subjectPublicId: "ent-created",
         predicate: input.predicate,
+        effectiveOntologyVersionId: input.effectiveOntologyVersionId,
+        propertyKey: input.propertyKey,
+        propertyId: input.propertyId,
         value: input.value,
         validFrom: input.validFrom,
         validTo: input.validTo,
@@ -408,7 +414,7 @@ describe("semantic routes", () => {
     const repo = entityRepository();
     const entities = new EntityService(repo, ontology, authority);
     registerFactRoutes(app, {
-      facts: new FactService(factRepository(), repo, authority),
+      facts: new FactService(factRepository(), repo, ontology, authority),
       entities,
       authenticator,
       authorizer: allowed,
@@ -489,6 +495,9 @@ describe("semantic routes", () => {
       subjectId: 1,
       subjectPublicId: "ent-created",
       predicate: "age",
+      effectiveOntologyVersionId: 100,
+      propertyKey: "age",
+      propertyId: 7,
       value: { type: "number" as const, value: 42 },
       validFrom: new Date("2026-01-01T00:00:00Z"),
       validTo: null,
@@ -509,7 +518,7 @@ describe("semantic routes", () => {
       },
     };
     registerFactRoutes(app, {
-      facts: new FactService(factsRepo, repo, authority),
+      facts: new FactService(factsRepo, repo, ontology, authority),
       entities,
       authenticator,
       authorizer: allowed,

@@ -3,7 +3,7 @@ import type { Id } from "@corekg/shared";
 import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { KnowledgeEvent } from "../domain/event.js";
 import type { Visibility } from "../domain/status.js";
-import type { EntityRepository, EventRepository, Page } from "./ports.js";
+import type { EntityRepository, EventRepository, OntologyPort, Page } from "./ports.js";
 
 export interface CreateEventInput {
   orgId: Id;
@@ -21,6 +21,7 @@ export class EventService {
   constructor(
     private readonly repo: EventRepository,
     private readonly entities: EntityRepository,
+    private readonly ontology: OntologyPort,
     private readonly authority: GraphReadContextAuthority,
   ) {}
 
@@ -34,11 +35,15 @@ export class EventService {
       throw new AppError("not_found", 404, "entity not found");
     }
 
+    // §6.3: events stamp the graph's current bound EOV; unbound fails closed.
+    const eovId = await this.ontology.boundEovId(input.namespaceId);
+
     return this.repo.insert({
       orgId: input.orgId,
       namespaceId: input.namespaceId,
       eventType: input.eventType,
       subjectId: input.subjectId,
+      effectiveOntologyVersionId: eovId,
       occurredAt: input.occurredAt,
       properties: input.properties ?? {},
       visibility: input.visibility ?? "space",

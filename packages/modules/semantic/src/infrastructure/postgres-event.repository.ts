@@ -13,6 +13,7 @@ interface EventRow {
   event_type: string;
   subject_id: string;
   subject_public_id: string;
+  effective_ontology_version_id: string | null;
   occurred_at: Date;
   recorded_at: Date;
   properties: Record<string, unknown>;
@@ -24,7 +25,8 @@ interface EventRow {
 const SELECT = sql`
   ev.id, ev.public_id, ev.org_id, ev.namespace_id as namespace_id,
   ev.event_type, ev.subject_id,
-  e.public_id as subject_public_id, ev.occurred_at, ev.recorded_at,
+  e.public_id as subject_public_id, ev.effective_ontology_version_id,
+  ev.occurred_at, ev.recorded_at,
   ev.properties, ev.confidence, ev.visibility, ev.status
 `;
 
@@ -42,6 +44,8 @@ function toEvent(row: EventRow): KnowledgeEvent {
     eventType: row.event_type,
     subjectId: Number(row.subject_id),
     subjectPublicId: row.subject_public_id,
+    effectiveOntologyVersionId:
+      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id),
     occurredAt: row.occurred_at,
     recordedAt: row.recorded_at,
     properties: row.properties,
@@ -59,12 +63,14 @@ export class PostgresEventRepository implements EventRepository {
       const result = await sql<EventRow>`
         with inserted as (
           insert into events (
-            public_id, org_id, namespace_id, event_type, subject_id, occurred_at,
+            public_id, org_id, namespace_id, event_type, subject_id,
+            effective_ontology_version_id, occurred_at,
             properties, confidence, visibility, created_by, status
           )
           values (
             ${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.eventType},
-            ${input.subjectId}, ${input.occurredAt}, ${input.properties},
+            ${input.subjectId}, ${input.effectiveOntologyVersionId}, ${input.occurredAt},
+            ${input.properties},
             ${input.confidence}, ${input.visibility}, ${input.createdBy}, ${input.status}
           )
           on conflict (public_id) do nothing

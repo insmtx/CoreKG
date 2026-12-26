@@ -2,6 +2,7 @@ import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { EffectiveOntologyVersion } from "../domain/effective-ontology.js";
 import {
+  effectiveProperties,
   isEmptyValue,
   isResolvedOntologyView,
   matchesEnum,
@@ -77,9 +78,10 @@ export class OntologyResolver implements OntologyResolverPort {
     propertyKey: string;
   }): Promise<ResolvedProperty | undefined> {
     const view = await this.viewFor(input.graphId);
-    return view.classes
-      .find((cls) => cls.key === input.classKey)
-      ?.properties.find((property) => property.key === input.propertyKey);
+    // Inherited properties resolve too; nearest declaration wins.
+    return effectiveProperties(view, input.classKey).find(
+      (property) => property.key === input.propertyKey,
+    );
   }
 
   async resolveRelation(input: {
@@ -101,8 +103,10 @@ export class OntologyResolver implements OntologyResolverPort {
       return { ok: false, errors: [{ code: "unknown_class", field: "class" }] };
     }
     const errors: ValidationError[] = [];
-    const byKey = new Map(cls.properties.map((property) => [property.key, property]));
-    for (const property of cls.properties) {
+    // Subclasses inherit their ancestors' properties, nearest declaration wins.
+    const properties = effectiveProperties(view, input.classKey);
+    const byKey = new Map(properties.map((property) => [property.key, property]));
+    for (const property of properties) {
       if (property.required && isEmptyValue(input.properties[property.key])) {
         errors.push({ code: "missing_required", field: property.key });
       }

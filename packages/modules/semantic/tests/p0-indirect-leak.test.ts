@@ -195,8 +195,8 @@ async function setup(db: Db, opts: { evidenceGrant?: boolean } = {}) {
     {} as never,
     authority,
   );
-  const facts = new FactService(new PostgresFactRepository(db), entityRepository, authority);
-  const events = new EventService(new PostgresEventRepository(db), entityRepository, authority);
+  const facts = new FactService(new PostgresFactRepository(db), entityRepository, {} as never, authority);
+  const events = new EventService(new PostgresEventRepository(db), entityRepository, {} as never, authority);
   // knowledge_graphs.ontology_id is unique; give every fixture its own ontology.
   const ontology = await sql<{ id: string }>`
     insert into ontologies (public_id, layer, org_id, name, version)
