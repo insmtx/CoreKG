@@ -72,6 +72,8 @@ export interface OntologyClassRecord {
   name: string;
   layer: "platform" | "industry" | "customer";
   version: number;
+  /** Stable logical key; null/absent marks legacy rows. */
+  classKey?: string | null;
 }
 
 export interface OntologyRelationRecord {
@@ -82,6 +84,7 @@ export interface OntologyRelationRecord {
   objectClassId: Id | null;
   layer: "platform" | "industry" | "customer";
   version: number;
+  relationKey?: string | null;
 }
 
 export interface OntologyPropertyRecord {
@@ -89,6 +92,7 @@ export interface OntologyPropertyRecord {
   name: string;
   type: OntologyPropertyType;
   required: boolean;
+  propertyKey?: string | null;
 }
 
 export interface OntologyPropertyInput {

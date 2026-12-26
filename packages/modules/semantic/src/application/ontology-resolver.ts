@@ -1,0 +1,151 @@
+import { AppError } from "@corekg/framework";
+import type { Id } from "@corekg/shared";
+import type { EffectiveOntologyVersion } from "../domain/effective-ontology.js";
+import {
+  isEmptyValue,
+  matchesEnum,
+  matchesPropertyType,
+  type ResolvedClass,
+  type ResolvedOntologyMember,
+  type ResolvedOntologyView,
+  type ResolvedProperty,
+  type ResolvedRelation,
+} from "../domain/ontology-resolution.js";
+import type { ValidationError, ValidationResult } from "./ports.js";
+
+/** The effective ontology bound to a graph, identified by its immutable EOV. */
+export interface EffectiveOntologyView {
+  eovId: Id;
+  contentHash: string;
+  resolvedView: ResolvedOntologyView;
+}
+
+/**
+ * Resolves effective ontology definitions by logical key. The current binding
+ * comes from `knowledge_graphs.ontology_binding_id`; an explicit `eovId`
+ * resolves a historical EOV. Resolution reads only the EOV's own snapshot and
+ * locked members, never the families' latest published versions, so a parent
+ * publishing a new version cannot change an already-bound graph's semantics.
+ */
+export interface OntologyResolverPort {
+  resolveEffective(graphId: Id): Promise<EffectiveOntologyView>;
+  resolveClass(input: { graphId: Id; eovId?: Id; classKey: string }): Promise<ResolvedClass | undefined>;
+  resolveProperty(input: {
+    graphId: Id;
+    classKey: string;
+    propertyKey: string;
+  }): Promise<ResolvedProperty | undefined>;
+  resolveRelation(input: { graphId: Id; relationKey: string }): Promise<ResolvedRelation | undefined>;
+  validateClassValue(input: {
+    graphId: Id;
+    classKey: string;
+    properties: Record<string, unknown>;
+  }): Promise<ValidationResult>;
+}
+
+/** Read side of EOV resolution, implemented by the Postgres store. */
+export interface OntologyResolutionStore {
+  /** Current binding of a graph; undefined when the graph has no EOV yet. */
+  bindingEovId(graphId: Id): Promise<Id | undefined>;
+  findEov(eovId: Id): Promise<EffectiveOntologyVersion | undefined>;
+  /** Locked member versions; archived members stay readable. */
+  listMembers(eovId: Id): Promise<ResolvedOntologyMember[]>;
+}
+
+export class OntologyResolver implements OntologyResolverPort {
+  constructor(private readonly store: OntologyResolutionStore) {}
+
+  async resolveEffective(graphId: Id): Promise<EffectiveOntologyView> {
+    const eovId = await this.store.bindingEovId(graphId);
+    if (eovId === undefined) {
+      throw new AppError("not_found", 404, "graph has no ontology binding");
+    }
+    return this.readEov(eovId);
+  }
+
+  async resolveClass(input: {
+    graphId: Id;
+    eovId?: Id;
+    classKey: string;
+  }): Promise<ResolvedClass | undefined> {
+    const view = await this.viewFor(input.graphId, input.eovId);
+    return view.classes.find((cls) => cls.key === input.classKey);
+  }
+
+  async resolveProperty(input: {
+    graphId: Id;
+    classKey: string;
+    propertyKey: string;
+  }): Promise<ResolvedProperty | undefined> {
+    const view = await this.viewFor(input.graphId);
+    return view.classes
+      .find((cls) => cls.key === input.classKey)
+      ?.properties.find((property) => property.key === input.propertyKey);
+  }
+
+  async resolveRelation(input: {
+    graphId: Id;
+    relationKey: string;
+  }): Promise<ResolvedRelation | undefined> {
+    const view = await this.viewFor(input.graphId);
+    return view.relations.find((relation) => relation.key === input.relationKey);
+  }
+
+  async validateClassValue(input: {
+    graphId: Id;
+    classKey: string;
+    properties: Record<string, unknown>;
+  }): Promise<ValidationResult> {
+    const view = await this.viewFor(input.graphId);
+    const cls = view.classes.find((candidate) => candidate.key === input.classKey);
+    if (cls === undefined) {
+      return { ok: false, errors: [{ code: "unknown_class", field: "class" }] };
+    }
+    const errors: ValidationError[] = [];
+    const byKey = new Map(cls.properties.map((property) => [property.key, property]));
+    for (const property of cls.properties) {
+      if (property.required && isEmptyValue(input.properties[property.key])) {
+        errors.push({ code: "missing_required", field: property.key });
+      }
+    }
+    for (const [key, value] of Object.entries(input.properties)) {
+      const property = byKey.get(key);
+      if (property === undefined) {
+        errors.push({ code: "unknown_property", field: key });
+        continue;
+      }
+      if (isEmptyValue(value)) continue;
+      if (!matchesPropertyType(property.type, value)) {
+        errors.push({ code: "type_mismatch", field: key });
+        continue;
+      }
+      if (property.enumValues !== null && !matchesEnum(property.enumValues, value)) {
+        errors.push({ code: "type_mismatch", field: key });
+      }
+    }
+    return errors.length === 0 ? { ok: true, errors: [] } : { ok: false, errors };
+  }
+
+  private async viewFor(graphId: Id, eovId?: Id): Promise<ResolvedOntologyView> {
+    const id = eovId ?? (await this.store.bindingEovId(graphId));
+    if (id === undefined) {
+      throw new AppError("not_found", 404, "graph has no ontology binding");
+    }
+    return (await this.readEov(id)).resolvedView;
+  }
+
+  private async readEov(eovId: Id): Promise<EffectiveOntologyView> {
+    const eov = await this.store.findEov(eovId);
+    if (eov === undefined) {
+      throw new AppError("not_found", 404, "effective ontology version not found");
+    }
+    // Definitions come from the immutable snapshot; member references are read
+    // from the locked member table (archived members included).
+    const members = await this.store.listMembers(eovId);
+    return {
+      eovId,
+      contentHash: eov.contentHash,
+      resolvedView: { ...eov.resolvedView, members },
+    };
+  }
+}

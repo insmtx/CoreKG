@@ -25,6 +25,7 @@ interface ClassRow {
   name: string;
   layer: Layer;
   version: number;
+  class_key: string | null;
 }
 
 interface AdminClassRow {
@@ -33,6 +34,7 @@ interface AdminClassRow {
   parent_id: string | null;
   name: string;
   description: string;
+  class_key: string | null;
 }
 
 interface OntologyRow {
@@ -51,6 +53,9 @@ interface AdminRelationRow {
   name: string;
   subject_class_id: string | null;
   object_class_id: string | null;
+  relation_key: string | null;
+  match_weight: string;
+  excludes_matching: boolean;
 }
 
 interface AdminPropertyRow {
@@ -60,6 +65,8 @@ interface AdminPropertyRow {
   type: OntologyPropertyRecord["type"];
   required: boolean;
   enum_values: unknown[] | null;
+  property_key: string | null;
+  is_identifier: boolean;
 }
 
 interface RelationRow {
@@ -70,6 +77,7 @@ interface RelationRow {
   object_class_id: string | null;
   layer: Layer;
   version: number;
+  relation_key: string | null;
 }
 
 interface PropertyRow {
@@ -77,6 +85,7 @@ interface PropertyRow {
   name: string;
   type: OntologyPropertyRecord["type"];
   required: boolean;
+  property_key: string | null;
 }
 
 interface SummaryRow {
@@ -96,6 +105,7 @@ function toClass(row: ClassRow): OntologyClassRecord {
     name: row.name,
     layer: row.layer,
     version: row.version,
+    classKey: row.class_key,
   };
 }
 
@@ -108,15 +118,19 @@ function toRelation(row: RelationRow): OntologyRelationRecord {
     objectClassId: row.object_class_id === null ? null : Number(row.object_class_id),
     layer: row.layer,
     version: row.version,
+    relationKey: row.relation_key,
   };
 }
 
 export class PostgresOntologyRepository implements OntologyRepository {
   constructor(private readonly db: Db) {}
 
+  // shortcut: legacy org-scoped lookup picks one version by name across layers;
+  // replace with EOV logical-key resolution (OntologyResolverPort) once graph
+  // bindings are created in task 0.3.
   async findClass(orgId: Id, name: string): Promise<OntologyClassRecord | undefined> {
     const result = await sql<ClassRow>`
-      select c.id, c.ontology_id, c.parent_id, c.name, o.layer, o.version
+      select c.id, c.ontology_id, c.parent_id, c.name, c.class_key, o.layer, o.version
       from ontology_classes c
       join ontologies o on o.id = c.ontology_id
       where c.name = ${name}
@@ -132,7 +146,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
 
   async findClassById(orgId: Id, classId: Id): Promise<OntologyClassRecord | undefined> {
     const result = await sql<ClassRow>`
-      select c.id, c.ontology_id, c.parent_id, c.name, o.layer, o.version
+      select c.id, c.ontology_id, c.parent_id, c.name, c.class_key, o.layer, o.version
       from ontology_classes c
       join ontologies o on o.id = c.ontology_id
       where c.id = ${classId}
@@ -146,7 +160,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
   async findRelationType(orgId: Id, name: string): Promise<OntologyRelationRecord | undefined> {
     const result = await sql<RelationRow>`
       select r.id, r.ontology_id, r.name, r.subject_class_id, r.object_class_id,
-             o.layer, o.version
+             r.relation_key, o.layer, o.version
       from ontology_relations r
       join ontologies o on o.id = r.ontology_id
       where r.name = ${name}
@@ -163,7 +177,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
   async findRelationTypeById(orgId: Id, id: Id): Promise<OntologyRelationRecord | undefined> {
     const result = await sql<RelationRow>`
       select r.id, r.ontology_id, r.name, r.subject_class_id, r.object_class_id,
-             o.layer, o.version
+             r.relation_key, o.layer, o.version
       from ontology_relations r
       join ontologies o on o.id = r.ontology_id
       where r.id = ${id}
@@ -191,7 +205,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
   async propertiesForClasses(classIds: Id[]): Promise<OntologyPropertyRecord[]> {
     if (classIds.length === 0) return [];
     const result = await sql<PropertyRow>`
-      select class_id, name, type, required
+      select class_id, name, type, required, property_key
       from ontology_properties
       where class_id = any(${classIds}::bigint[])
     `.execute(this.db);
@@ -200,6 +214,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
       name: row.name,
       type: row.type,
       required: row.required,
+      propertyKey: row.property_key,
     }));
   }
 
@@ -278,7 +293,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
 
   async listClasses(ontologyId: Id): Promise<OntologyClass[]> {
     const result = await sql<AdminClassRow>`
-      select id, ontology_id, parent_id, name, description
+      select id, ontology_id, parent_id, name, description, class_key
       from ontology_classes where ontology_id = ${ontologyId}
       order by id
     `.execute(this.db);
@@ -287,7 +302,8 @@ export class PostgresOntologyRepository implements OntologyRepository {
 
   async listProperties(ontologyId: Id): Promise<OntologyProperty[]> {
     const result = await sql<AdminPropertyRow>`
-      select p.id, p.class_id, p.name, p.type, p.required, p.enum_values
+      select p.id, p.class_id, p.name, p.type, p.required, p.enum_values,
+             p.property_key, p.is_identifier
       from ontology_properties p
       join ontology_classes c on c.id = p.class_id
       where c.ontology_id = ${ontologyId}
@@ -300,6 +316,8 @@ export class PostgresOntologyRepository implements OntologyRepository {
       type: row.type as OntologyPropertyType,
       required: row.required,
       enumValues: row.enum_values,
+      propertyKey: row.property_key,
+      isIdentifier: row.is_identifier,
     }));
   }
 
@@ -375,7 +393,8 @@ export class PostgresOntologyRepository implements OntologyRepository {
 
   async listRelations(ontologyId: Id): Promise<OntologyRelation[]> {
     const result = await sql<AdminRelationRow>`
-      select id, ontology_id, name, subject_class_id, object_class_id
+      select id, ontology_id, name, subject_class_id, object_class_id,
+             relation_key, match_weight, excludes_matching
       from ontology_relations where ontology_id = ${ontologyId}
       order by id
     `.execute(this.db);
@@ -439,6 +458,7 @@ function toOntologyClass(row: AdminClassRow): OntologyClass {
     parentId: row.parent_id === null ? null : Number(row.parent_id),
     name: row.name,
     description: row.description,
+    classKey: row.class_key,
   };
 }
 
@@ -449,5 +469,8 @@ function toOntologyRelation(row: AdminRelationRow): OntologyRelation {
     name: row.name,
     subjectClassId: row.subject_class_id === null ? null : Number(row.subject_class_id),
     objectClassId: row.object_class_id === null ? null : Number(row.object_class_id),
+    relationKey: row.relation_key,
+    matchWeight: Number(row.match_weight),
+    excludesMatching: row.excludes_matching,
   };
 }

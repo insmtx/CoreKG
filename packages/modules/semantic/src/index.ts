@@ -23,6 +23,25 @@ export type {
   OntologyBindingChangeKind,
   ResolvedOntologyView,
 } from "./domain/effective-ontology.js";
+export {
+  mergeOntologyLayers,
+  isEmptyValue,
+  matchesPropertyType,
+  matchesEnum,
+  RESOLVED_ONTOLOGY_SCHEMA_VERSION,
+} from "./domain/ontology-resolution.js";
+export type {
+  OntologyItemSource,
+  OntologyLayerClass,
+  OntologyLayerDefinition,
+  OntologyLayerProperty,
+  OntologyLayerRelation,
+  OntologyLayerRemovals,
+  ResolvedClass,
+  ResolvedOntologyMember,
+  ResolvedProperty,
+  ResolvedRelation,
+} from "./domain/ontology-resolution.js";
 export type {
   EntityOperation,
   EntityOperationChange,
@@ -41,6 +60,12 @@ export type { CreateEventInput } from "./application/event-service.js";
 export { FactService } from "./application/fact-service.js";
 export type { CreateFactInput } from "./application/fact-service.js";
 export { OntologyService } from "./application/ontology-service.js";
+export { OntologyResolver } from "./application/ontology-resolver.js";
+export type {
+  EffectiveOntologyView,
+  OntologyResolutionStore,
+  OntologyResolverPort,
+} from "./application/ontology-resolver.js";
 export { GraphService } from "./application/graph-service.js";
 export type { CreateGraphInput } from "./application/graph-service.js";
 export { GraphImportService } from "./application/graph-import-service.js";
@@ -115,6 +140,7 @@ export { PostgresEntityRepository } from "./infrastructure/postgres-entity.repos
 export { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
 export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
+export { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
 export { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
 export {
   createGraphDirectory,

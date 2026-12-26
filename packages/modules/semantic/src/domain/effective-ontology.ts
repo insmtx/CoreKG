@@ -1,4 +1,7 @@
 import type { Id } from "@corekg/shared";
+import type { ResolvedOntologyView } from "./ontology-resolution.js";
+
+export type { ResolvedOntologyView } from "./ontology-resolution.js";
 
 /**
  * Immutable resolved ontology snapshot bound to one graph. Rows are
@@ -15,15 +18,6 @@ export interface EffectiveOntologyVersion {
   resolvedView: ResolvedOntologyView;
   createdBy: Id | null;
   createdAt: Date;
-}
-
-/**
- * Snapshot payload envelope. The full class/property/relation projection
- * schema is owned by the EOV resolver (stage 0 task 0.2).
- */
-export interface ResolvedOntologyView {
-  schemaVersion: number;
-  [section: string]: unknown;
 }
 
 export interface EffectiveOntologyVersionMember {

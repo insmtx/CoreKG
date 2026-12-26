@@ -17,6 +17,7 @@ import type { GraphTransactions } from "./application/graph-ports.js";
 import { GraphQueryService } from "./application/graph-query-service.js";
 import { GraphService } from "./application/graph-service.js";
 import { OntologyService } from "./application/ontology-service.js";
+import { OntologyResolver } from "./application/ontology-resolver.js";
 import {
   RecognitionService,
   type RecognitionGateway,
@@ -29,6 +30,7 @@ import { PostgresFactRepository } from "./infrastructure/postgres-fact.repositor
 import { PostgresGraphRepository } from "./infrastructure/postgres-graph.repository.js";
 import { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
 import { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
+import { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
 import { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
 import {
   PostgresResolutionRepository,
@@ -83,7 +85,8 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           : typeof deps.gate === "function"
             ? deps.gate(db)
             : deps.gate;
-      const ontology = new OntologyService(new PostgresOntologyRepository(db));
+      const ontologyResolver = new OntologyResolver(new PostgresOntologyResolutionStore(db));
+      const ontology = new OntologyService(new PostgresOntologyRepository(db), ontologyResolver);
       const entityRepository = new PostgresEntityRepository(db);
       const authority = deps.graphReadAuthority(db);
       const entities = new EntityService(entityRepository, ontology, authority);

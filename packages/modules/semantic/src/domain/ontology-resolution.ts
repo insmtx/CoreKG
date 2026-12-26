@@ -1,0 +1,317 @@
+import { AppError } from "@corekg/framework";
+import type { Id } from "@corekg/shared";
+import type { OntologyLayer, OntologyPropertyType } from "./ontology.js";
+
+/**
+ * Effective-ontology resolution by logical key (stage 0 task 0.2).
+ *
+ * Items are matched across ontology layers by their stable logical key, never
+ * by display name: a rename only changes `name`, and two items sharing a name
+ * but holding different keys stay distinct. Layers are merged root -> leaf
+ * (platform -> industry -> customer) along the `parent_family_id` chain. A child
+ * layer may add items and tighten inherited ones (required false -> true, enum
+ * superset -> subset) but may not change a type, relax required/enum, or delete
+ * an inherited item; any such conflict raises `ontology_conflict` (422).
+ */
+
+/** Provenance of one resolved item: the layer/family/version that supplied it. */
+export interface OntologyItemSource {
+  layer: OntologyLayer;
+  familyId: Id;
+  ontologyVersionId: Id;
+  version: number;
+}
+
+export interface ResolvedProperty {
+  key: string;
+  name: string;
+  type: OntologyPropertyType;
+  required: boolean;
+  enumValues: unknown[] | null;
+  isIdentifier: boolean;
+  source: OntologyItemSource;
+}
+
+export interface ResolvedClass {
+  key: string;
+  name: string;
+  description: string;
+  properties: ResolvedProperty[];
+  source: OntologyItemSource;
+  /** Introduced by a parent layer, so it is read-only in the consuming graph. */
+  inherited: boolean;
+}
+
+export interface ResolvedRelation {
+  key: string;
+  name: string;
+  subjectClassKey: string | null;
+  objectClassKey: string | null;
+  matchWeight: number;
+  excludesMatching: boolean;
+  source: OntologyItemSource;
+  inherited: boolean;
+}
+
+/** One locked member version referenced by an EOV (archived members included). */
+export interface ResolvedOntologyMember {
+  ontologyVersionId: Id;
+  familyId: Id;
+  layer: OntologyLayer;
+  version: number;
+}
+
+/**
+ * Immutable resolved snapshot stored on an EOV (`resolved_view`). Definition
+ * level only; graph-local definitions are materialized here by the EOV writer
+ * (task 0.3) and are not member-table rows.
+ */
+export interface ResolvedOntologyView {
+  schemaVersion: number;
+  classes: ResolvedClass[];
+  relations: ResolvedRelation[];
+  members: ResolvedOntologyMember[];
+}
+
+export const RESOLVED_ONTOLOGY_SCHEMA_VERSION = 1;
+
+export interface OntologyLayerProperty {
+  key: string;
+  name: string;
+  type: OntologyPropertyType;
+  required: boolean;
+  enumValues: unknown[] | null;
+  isIdentifier: boolean;
+}
+
+export interface OntologyLayerClass {
+  key: string;
+  name: string;
+  description: string;
+  properties: OntologyLayerProperty[];
+}
+
+export interface OntologyLayerRelation {
+  key: string;
+  name: string;
+  subjectClassKey: string | null;
+  objectClassKey: string | null;
+  matchWeight: number;
+  excludesMatching: boolean;
+}
+
+/** Keys a layer attempts to drop from the inherited view; always rejected. */
+export interface OntologyLayerRemovals {
+  classKeys?: string[];
+  relationKeys?: string[];
+  properties?: Array<{ classKey: string; propertyKey: string }>;
+}
+
+/** One ontology version's definitions plus its provenance, ordered root -> leaf. */
+export interface OntologyLayerDefinition {
+  source: OntologyItemSource;
+  classes: OntologyLayerClass[];
+  relations: OntologyLayerRelation[];
+  removals?: OntologyLayerRemovals;
+}
+
+/**
+ * Pure layered merge by logical key with tightening validation. `layers` must
+ * be ordered from the root family to the leaf. The result is canonical (items
+ * sorted by key) so a content hash over it is stable.
+ */
+export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): ResolvedOntologyView {
+  const classes = new Map<string, ResolvedClass>();
+  const relations = new Map<string, ResolvedRelation>();
+  const classOrigin = new Map<string, number>();
+  const relationOrigin = new Map<string, number>();
+  const members: ResolvedOntologyMember[] = [];
+  const lastIndex = layers.length - 1;
+
+  layers.forEach((layer, index) => {
+    members.push({
+      ontologyVersionId: layer.source.ontologyVersionId,
+      familyId: layer.source.familyId,
+      layer: layer.source.layer,
+      version: layer.source.version,
+    });
+    // Removals are checked against the accumulated (ancestor) view only, so a
+    // layer may never drop an item it inherited.
+    rejectRemovals(layer, classes, relations);
+
+    for (const cls of layer.classes) {
+      const existing = classes.get(cls.key);
+      if (existing === undefined) {
+        classOrigin.set(cls.key, index);
+        classes.set(cls.key, {
+          key: cls.key,
+          name: cls.name,
+          description: cls.description,
+          properties: cls.properties.map((property) => toResolvedProperty(property, layer.source)),
+          source: layer.source,
+          inherited: false,
+        });
+        continue;
+      }
+      // Re-declaring a key may rename it and tighten its properties.
+      existing.name = cls.name;
+      existing.description = cls.description;
+      existing.source = layer.source;
+      mergeProperties(existing, cls, layer.source);
+    }
+
+    for (const relation of layer.relations) {
+      const existing = relations.get(relation.key);
+      if (existing === undefined) {
+        relationOrigin.set(relation.key, index);
+        relations.set(relation.key, {
+          key: relation.key,
+          name: relation.name,
+          subjectClassKey: relation.subjectClassKey,
+          objectClassKey: relation.objectClassKey,
+          matchWeight: relation.matchWeight,
+          excludesMatching: relation.excludesMatching,
+          source: layer.source,
+          inherited: false,
+        });
+        continue;
+      }
+      // Subject/object class keys are the relation's type; they cannot change.
+      if (
+        existing.subjectClassKey !== relation.subjectClassKey ||
+        existing.objectClassKey !== relation.objectClassKey
+      ) {
+        throw conflict(`relation '${relation.key}' cannot change subject/object class`);
+      }
+      existing.name = relation.name;
+      existing.matchWeight = relation.matchWeight;
+      existing.excludesMatching = relation.excludesMatching;
+      existing.source = layer.source;
+    }
+  });
+
+  for (const [key, cls] of classes) {
+    cls.inherited = (classOrigin.get(key) ?? lastIndex) < lastIndex;
+    cls.properties.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  }
+  for (const [key, relation] of relations) {
+    relation.inherited = (relationOrigin.get(key) ?? lastIndex) < lastIndex;
+  }
+
+  return {
+    schemaVersion: RESOLVED_ONTOLOGY_SCHEMA_VERSION,
+    classes: [...classes.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+    relations: [...relations.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+    members,
+  };
+}
+
+function rejectRemovals(
+  layer: OntologyLayerDefinition,
+  classes: Map<string, ResolvedClass>,
+  relations: Map<string, ResolvedRelation>,
+): void {
+  const removals = layer.removals;
+  if (removals === undefined) return;
+  for (const key of removals.classKeys ?? []) {
+    if (classes.has(key)) throw conflict(`cannot delete inherited class '${key}'`);
+  }
+  for (const key of removals.relationKeys ?? []) {
+    if (relations.has(key)) throw conflict(`cannot delete inherited relation '${key}'`);
+  }
+  for (const { classKey, propertyKey } of removals.properties ?? []) {
+    const cls = classes.get(classKey);
+    if (cls !== undefined && cls.properties.some((property) => property.key === propertyKey)) {
+      throw conflict(`cannot delete inherited property '${classKey}.${propertyKey}'`);
+    }
+  }
+}
+
+function mergeProperties(
+  existing: ResolvedClass,
+  cls: OntologyLayerClass,
+  source: OntologyItemSource,
+): void {
+  const byKey = new Map(existing.properties.map((property) => [property.key, property]));
+  for (const property of cls.properties) {
+    const previous = byKey.get(property.key);
+    if (previous === undefined) {
+      const resolved = toResolvedProperty(property, source);
+      existing.properties.push(resolved);
+      byKey.set(property.key, resolved);
+      continue;
+    }
+    if (previous.type !== property.type) {
+      throw conflict(`property '${cls.key}.${property.key}' cannot change type`);
+    }
+    if (previous.required && !property.required) {
+      throw conflict(`property '${cls.key}.${property.key}' cannot relax required`);
+    }
+    if (previous.enumValues !== null) {
+      if (property.enumValues === null) {
+        throw conflict(`property '${cls.key}.${property.key}' cannot relax enum`);
+      }
+      if (!isSubset(property.enumValues, previous.enumValues)) {
+        throw conflict(`property '${cls.key}.${property.key}' cannot expand enum`);
+      }
+    }
+    previous.name = property.name;
+    previous.required = previous.required || property.required;
+    previous.enumValues = property.enumValues !== null ? property.enumValues : previous.enumValues;
+    previous.isIdentifier = property.isIdentifier;
+    previous.source = source;
+  }
+}
+
+function toResolvedProperty(
+  property: OntologyLayerProperty,
+  source: OntologyItemSource,
+): ResolvedProperty {
+  return {
+    key: property.key,
+    name: property.name,
+    type: property.type,
+    required: property.required,
+    enumValues: property.enumValues,
+    isIdentifier: property.isIdentifier,
+    source,
+  };
+}
+
+function isSubset(child: unknown[], parent: unknown[]): boolean {
+  return child.every((value) => parent.some((candidate) => sameValue(candidate, value)));
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a === "object" && typeof b === "object" && a !== null && b !== null) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  return false;
+}
+
+function conflict(message: string): AppError {
+  return new AppError("ontology_conflict", 422, message);
+}
+
+/** Pure value primitives shared by every validation path (single definition). */
+export function isEmptyValue(value: unknown): boolean {
+  return value === undefined || value === null || value === "";
+}
+
+export function matchesPropertyType(type: OntologyPropertyType, value: unknown): boolean {
+  switch (type) {
+    case "string":
+      return typeof value === "string";
+    case "number":
+      return typeof value === "number" && Number.isFinite(value);
+    case "bool":
+      return typeof value === "boolean";
+    case "time":
+      return typeof value === "string" && !Number.isNaN(Date.parse(value));
+  }
+}
+
+export function matchesEnum(enumValues: unknown[], value: unknown): boolean {
+  return enumValues.some((candidate) => sameValue(candidate, value));
+}
