@@ -54,7 +54,11 @@ class FakeRevisionStore implements EntityRevisionStorePort {
     }
     const recordedAt = this.now();
     const siblings = this.records.filter(
-      (r) => r.targetType === input.targetType && r.targetId === input.targetId,
+      (r) =>
+        r.orgId === input.orgId &&
+        r.namespaceId === input.namespaceId &&
+        r.targetType === input.targetType &&
+        r.targetId === input.targetId,
     );
     for (const prior of siblings) {
       if (recordedIntervalsOverlap(prior.recordedAt, prior.supersededAt, recordedAt, null)) {
