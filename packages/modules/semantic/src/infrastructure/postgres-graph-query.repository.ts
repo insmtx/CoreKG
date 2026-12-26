@@ -275,6 +275,8 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
             and exists (
               select 1 from entities e
               where e.id = ${nextNode}
+                and e.org_id = ${input.orgId}
+                and e.namespace_id = ${input.namespaceId}
                 and e.status = 'published'
                 and e.merged_into is null
                 and ${entityReadable(input)}
@@ -343,9 +345,9 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       ),
       sql` or `,
     );
-    // Evidence inherits its anchor's ACL: the document must be readable and active,
-    // and the passage (when present) readable and active. Entity readability does not
-    // imply evidence readability. Filters apply in WHERE, before the limit.
+    // Evidence ACL is three independent checks: the evidence row itself, its
+    // document anchor and (when present) its passage anchor. Entity readability
+    // implies none of them. Filters apply in WHERE, before the limit.
     const result = await sql<EvidenceRow>`
       select ev.public_id, ev.content, ev.page, ev.document_id, ev.passage_id,
              el.target_type, el.target_id
@@ -356,6 +358,11 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       where ev.org_id = ${input.orgId}
         and ev.namespace_id = ${input.namespaceId}
         and ev.status = 'active'
+        and exists (
+          select 1 from evidences e
+          where e.id = ev.id
+            and ${input.readFilter.readableAnchorSql("evidence", input.caller, "e")}
+        )
         and e.status = 'active'
         and ${input.readFilter.readableAnchorSql("document", input.caller, "e")}
         and (

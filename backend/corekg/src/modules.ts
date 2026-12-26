@@ -316,7 +316,7 @@ function graphChatPortFor(db: Db): GraphChatPort {
         ctx = await authority.issue({
           caller,
           namespaceId: input.namespaceId,
-          resourceTypes: ["space", "entity", "relation", "fact", "document", "passage"],
+          resourceTypes: ["space", "entity", "relation", "fact", "document", "passage", "evidence"],
         });
       } catch (error) {
         if (error instanceof AppError && error.code === "permission_denied") {

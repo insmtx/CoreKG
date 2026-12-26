@@ -48,6 +48,12 @@ describe("read filter sql", () => {
     )} as ok`.compile(db).sql;
     expect(compiled).toContain("api_key_scopes");
   });
+
+  it("never grants anchors by visibility: no visibility clause in anchor SQL", () => {
+    const compiled = sql`select ${filter.readableAnchorSql("evidence", user, "e")} as ok`.compile(db).sql;
+    expect(compiled).not.toContain("visibility");
+    expect(compiled).toContain('"e".org_id');
+  });
 });
 
 const entity = (id: number, namespaceId: number, visibility: string, orgId = 100) =>
@@ -75,7 +81,7 @@ describeDb("read filter semantics", () => {
     await sql`insert into roles (id, public_id, org_id, name)
       values (500, 'rol000000500', 100, 'reader')`.execute(db());
     await sql`insert into role_permissions (role_id, action, resource_type)
-      values (500, 'read', 'entity')`.execute(db());
+      values (500, 'read', 'entity'), (500, 'read', 'evidence')`.execute(db());
     await sql`insert into role_bindings (public_id, org_id, namespace_id, subject_type, subject_id, role_id)
       values ('rb0000000005', 100, 0, 'user', 301, 500)`.execute(db());
 
@@ -85,7 +91,10 @@ describeDb("read filter semantics", () => {
         ('acl000000003', 100, 200, 'entity', 3, 'user', 300, 'read', 'allow', null),
         ('acl000000004', 100, 200, 'entity', 4, 'user', 300, 'read', 'deny', null),
         ('acl000000005', 100, 200, 'entity', 5, 'user', 300, 'read', 'allow', now() - interval '1 day'),
-        ('acl000000006', 100, 200, 'relation', 6, 'user', 300, 'read', 'allow', null)
+        ('acl000000006', 100, 200, 'relation', 6, 'user', 300, 'read', 'allow', null),
+        ('acl000000007', 100, 200, 'evidence', 8, 'user', 300, 'read', 'allow', null),
+        ('acl000000008', 100, 200, 'evidence', 9, 'user', 300, 'read', 'deny', null),
+        ('acl000000009', 100, 200, 'evidence', 10, 'user', 301, 'read', 'deny', null)
     `.execute(db());
   });
 
@@ -140,5 +149,32 @@ describeDb("read filter semantics", () => {
     expect(visible.get(6)).toBe(true);
     expect(visible.get(1)).toBe(true);
     expect(visible.get(2)).toBe(false);
+  });
+
+  const anchorVisibility = async (caller: AuthenticatedCaller): Promise<Map<number, boolean>> => {
+    const result = await sql<{ id: string; ok: boolean }>`
+      select e.id, ${filter.readableAnchorSql("evidence", caller, "e")} as ok
+      from (values
+        (1::bigint, 100::bigint, 200::bigint),
+        (8::bigint, 100::bigint, 200::bigint),
+        (9::bigint, 100::bigint, 200::bigint),
+        (10::bigint, 100::bigint, 200::bigint)
+      ) as e(id, org_id, namespace_id)
+      order by e.id
+    `.execute(db());
+    return new Map(result.rows.map((row) => [Number(row.id), row.ok]));
+  };
+
+  it("anchor rows are default-deny without an explicit allow or role", async () => {
+    const visible = await anchorVisibility(user);
+    expect(visible.get(1)).toBe(false);
+    expect(visible.get(8)).toBe(true);
+    expect(visible.get(9)).toBe(false);
+  });
+
+  it("a role grants anchor read, but an explicit deny still wins", async () => {
+    const visible = await anchorVisibility({ ...user, userId: 301 });
+    expect(visible.get(1)).toBe(true);
+    expect(visible.get(10)).toBe(false);
   });
 });

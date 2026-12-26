@@ -34,7 +34,7 @@ export async function fakeCtx(
   return authority.issue({
     caller: { ...aclCaller, orgId },
     namespaceId,
-    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage"],
+    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage", "evidence"],
   });
 }
 
@@ -68,7 +68,7 @@ export async function spaceReader(
   const ctx = await authority.issue({
     caller: { orgId: f.orgId, userId: f.userId, uinId: 0, employeeId: 0 },
     namespaceId: f.namespaceId,
-    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage"],
+    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage", "evidence"],
   });
   return { authority, ctx };
 }

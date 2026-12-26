@@ -90,7 +90,7 @@ export function issueGraphReadContext(
   return authority.issue({
     caller,
     namespaceId,
-    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage"],
+    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage", "evidence"],
   });
 }
 

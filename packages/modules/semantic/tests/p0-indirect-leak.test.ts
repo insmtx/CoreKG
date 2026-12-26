@@ -168,19 +168,22 @@ const callerOf = (f: NamespaceFixture): AuthenticatedCaller => ({
   employeeId: 0,
 });
 
-async function setup(db: Db) {
+async function setup(db: Db, opts: { evidenceGrant?: boolean } = {}) {
   const f = await createNamespace(db);
   await bindReadRole(db, {
     orgId: f.orgId,
     namespaceId: f.namespaceId,
     userId: f.userId,
-    resourceTypes: ["space", "document", "passage"],
+    resourceTypes: [
+      "space", "document", "passage",
+      ...(opts.evidenceGrant === false ? [] : ["evidence"] as const),
+    ],
   });
   const authority = dbAuthority(db);
   const ctx = await authority.issue({
     caller: callerOf(f),
     namespaceId: f.namespaceId,
-    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage"],
+    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage", "evidence"],
   });
   const graphs = new PostgresGraphRepository(db);
   const query = new GraphQueryService(graphs, new PostgresGraphQueryRepository(db), authority);
@@ -443,8 +446,35 @@ describeDb("P0 indirect leak: graph reads never expose invisible objects", () =>
     const contents = detail.evidence.map((item) => item.content);
     expect(contents).toEqual(["ok summary"]);
     expect(detail.evidence[0]!.publicId).toBe(ok.evidence.publicId);
-    expect(contents).not.toContain(docDenied.evidence.publicId);
-    expect(contents).not.toContain(anchorless.evidence.publicId);
+    expect(contents).not.toContain("doc denied summary");
+    expect(contents).not.toContain("anchorless summary");
+    expect(publicIds(detail.evidence)).not.toContain(anchorless.evidence.publicId);
+  });
+
+  it("hides an evidence row that is explicitly denied even when its anchors are readable", async () => {
+    const db = getDb();
+    const s = await setup(db);
+    const entity = await seedEntity(db, s.f, "Entity");
+    const ok = await seedEvidence(db, s.f, entity, { content: "ok summary" });
+    const denied = await seedEvidence(db, s.f, entity, { content: "denied evidence summary" });
+    await grantAcl(db, {
+      orgId: s.f.orgId, namespaceId: s.f.namespaceId, resourceType: "evidence",
+      resourceId: denied.evidence.id, userId: s.f.userId, effect: "deny",
+    });
+
+    const detail = await s.query.node(s.ctx, s.graphPublicId, entity.publicId);
+    expect(detail.evidence.map((item) => item.content)).toEqual(["ok summary"]);
+    expect(detail.evidence[0]!.publicId).toBe(ok.evidence.publicId);
+  });
+
+  it("hides evidence without an evidence grant even when document and passage are readable", async () => {
+    const db = getDb();
+    const s = await setup(db, { evidenceGrant: false });
+    const entity = await seedEntity(db, s.f, "Entity");
+    await seedEvidence(db, s.f, entity, { content: "ungranted summary" });
+
+    const detail = await s.query.node(s.ctx, s.graphPublicId, entity.publicId);
+    expect(detail.evidence).toEqual([]);
   });
 
   it("keeps evidence hidden when the entity is readable but its document is denied", async () => {
