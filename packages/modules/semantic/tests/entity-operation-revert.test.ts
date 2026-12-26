@@ -2,6 +2,10 @@ import { sql } from "kysely";
 import { expect, it } from "vitest";
 import { PostgresOutboxWriter, type Db } from "@corekg/framework";
 import { EntityOperationService } from "../src/application/entity-operation-service.js";
+import type {
+  EntityOperationTransactions,
+  RevertResult,
+} from "../src/application/entity-operation-ports.js";
 import { EntityService } from "../src/application/entity-service.js";
 import { OntologyResolver } from "../src/application/ontology-resolver.js";
 import { OntologyService } from "../src/application/ontology-service.js";
@@ -15,8 +19,9 @@ import { dbAuthority } from "./support/acl.js";
 import { describeDb, useTestDb } from "./support/db.js";
 import { createBoundGraph, type BoundGraphFixture } from "./support/fixtures.js";
 import { seedAlias, seedEvidenceLink, seedRelation } from "./support/operation-seeds.js";
+import { override, proxyOperations } from "./support/operation-transactions.js";
 
-function services(db: Db) {
+function services(db: Db, transactions?: EntityOperationTransactions) {
   const ontology = new OntologyService(
     new PostgresOntologyRepository(db),
     new OntologyResolver(new PostgresOntologyResolutionStore(db)),
@@ -24,7 +29,7 @@ function services(db: Db) {
   );
   const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
   const operations = new EntityOperationService(
-    new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()),
+    transactions ?? new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()),
     ontology,
   );
   return { entities, operations };
@@ -451,5 +456,40 @@ describeDb("entity operations: conditional revert", () => {
       select count(*)::int as count from entity_operations where namespace_id = ${f.namespaceId}
     `.execute(db);
     expect(count.rows[0]!.count).toBe(0);
+  });
+
+  it("replays the committed revert winner that lands after the replay check", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const merged = await operations.merge(mergeInput(f, alice, alicia, "merge-revert-race"));
+    const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+    // Deterministic interleaving: the winner commits after our replay check,
+    // while we read the (now stale) change set, before we take any locks.
+    let winner: RevertResult | undefined;
+    let fired = false;
+    const racing = proxyOperations(real, (ops) =>
+      override(ops, {
+        listChanges: async (operationId) => {
+          if (!fired) {
+            fired = true;
+            winner = await operations.revert(revertInput(f, merged.operationPublicId, "revert-race"));
+          }
+          return ops.listChanges(operationId);
+        },
+      }),
+    );
+    const { operations: racingOps } = services(db, racing);
+
+    const replay = await racingOps.revert(revertInput(f, merged.operationPublicId, "revert-race"));
+
+    expect(replay).toEqual(winner!);
+    const original = await operationRow(db, merged.operationPublicId);
+    const reverses = await sql<{ count: number }>`
+      select count(*)::int as count from entity_operations where reverses_operation_id = ${Number(original.id)}
+    `.execute(db);
+    expect(reverses.rows[0]!.count).toBe(1);
   });
 });

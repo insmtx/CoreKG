@@ -4,6 +4,7 @@ import { PostgresOutboxWriter, type Db } from "@corekg/framework";
 import { EntityOperationService } from "../src/application/entity-operation-service.js";
 import type {
   EntityOperationRepository,
+  EntityOperationResult,
   EntityOperationTransactions,
 } from "../src/application/entity-operation-ports.js";
 import { EntityService } from "../src/application/entity-service.js";
@@ -275,6 +276,86 @@ describeDb("entity operations: merge/split", () => {
       where namespace_id = ${f.namespaceId} and idempotency_key = 'merge-race'
     `.execute(db);
     expect(count.rows[0]!.count).toBe(1);
+  });
+
+  it("replays the committed winner that lands between the replay check and the entity read", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const alicia = await person(entities, f, "Alicia");
+    const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+    // Deterministic interleaving: the winner commits after our initial replay
+    // check and before our first entity read, so the read sees a merged entity.
+    let winner: EntityOperationResult | undefined;
+    let fired = false;
+    const racing = proxyScope(real, (scope) => ({
+      ...scope,
+      entities: override(scope.entities, {
+        findByPublicId: async (orgId, publicId) => {
+          if (!fired) {
+            fired = true;
+            winner = await operations.merge(mergeInput(f, alice, alicia, "merge-prelock-race"));
+          }
+          return scope.entities.findByPublicId(orgId, publicId);
+        },
+      }),
+    }));
+    const { operations: racingOps } = services(db, racing);
+
+    const replay = await racingOps.merge(mergeInput(f, alice, alicia, "merge-prelock-race"));
+
+    expect(replay.operationPublicId).toBe(winner!.operationPublicId);
+    expect(replay.canonicalPublicId).toBe(alice.publicId);
+    const count = await sql<{ count: number }>`
+      select count(*)::int as count from entity_operations
+      where namespace_id = ${f.namespaceId} and idempotency_key = 'merge-prelock-race'
+    `.execute(db);
+    expect(count.rows[0]!.count).toBe(1);
+  });
+
+  it("replays the committed split winner that lands before target resolution", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, operations } = services(db);
+    const alice = await person(entities, f, "Alice");
+    const input = {
+      orgId: f.orgId,
+      namespaceId: f.namespaceId,
+      sourcePublicId: alice.publicId,
+      splits: [{ name: "Alicia" }],
+      actorId: f.userId,
+      reason: "split",
+      idempotencyKey: "split-prelock-race",
+    };
+    const real = new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter());
+    let winner: EntityOperationResult | undefined;
+    let fired = false;
+    const racing = proxyScope(real, (scope) => ({
+      ...scope,
+      entities: override(scope.entities, {
+        findByPublicId: async (orgId, publicId) => {
+          if (!fired) {
+            fired = true;
+            winner = await operations.split(input);
+          }
+          return scope.entities.findByPublicId(orgId, publicId);
+        },
+      }),
+    }));
+    const { operations: racingOps } = services(db, racing);
+
+    const replay = await racingOps.split(input);
+
+    expect(replay.operationPublicId).toBe(winner!.operationPublicId);
+    const counts = await sql<{ operations: number; siblings: number }>`
+      select
+        (select count(*) from entity_operations
+          where namespace_id = ${f.namespaceId} and idempotency_key = 'split-prelock-race')::int as operations,
+        (select count(*) from entities
+          where namespace_id = ${f.namespaceId} and normalized_name = 'alicia')::int as siblings
+    `.execute(db);
+    expect(counts.rows[0]).toEqual({ operations: 1, siblings: 1 });
   });
 
   it("deprecates self-loops and overlapping duplicate relations, keeping the first published", async () => {

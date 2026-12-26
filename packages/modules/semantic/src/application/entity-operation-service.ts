@@ -170,23 +170,14 @@ export class EntityOperationService implements EntityOperationPort {
         }
         const evidenceLinks = dedupeStates(links);
 
-        try {
-          await this.lockAll(operations, {
-            entity: [canonical.id, merged.id],
-            relation: relations.map((r) => r.id),
-            fact: facts.map((f) => f.id),
-            event: events.map((e) => e.id),
-            alias: aliases.map((a) => a.id),
-            evidence_link: evidenceLinks.map((l) => l.id),
-          });
-        } catch (error) {
-          // A same-key winner may have committed and dropped a gathered object.
-          const winner = await operations.findOperationByIdempotencyKey(input.namespaceId, input.idempotencyKey);
-          if (winner !== undefined) {
-            return this.resultOf(winner, await operations.listChanges(winner.id));
-          }
-          throw error;
-        }
+        await this.lockAll(operations, {
+          entity: [canonical.id, merged.id],
+          relation: relations.map((r) => r.id),
+          fact: facts.map((f) => f.id),
+          event: events.map((e) => e.id),
+          alias: aliases.map((a) => a.id),
+          evidence_link: evidenceLinks.map((l) => l.id),
+        });
 
         // A concurrent same-key winner may have committed while we waited on locks.
         const raced = await operations.findOperationByIdempotencyKey(input.namespaceId, input.idempotencyKey);
@@ -279,7 +270,9 @@ export class EntityOperationService implements EntityOperationPort {
         }));
 
         return this.resultOf(operation, changes);
-      }),
+      }).catch((error: unknown) =>
+        this.replayCommitted(input.namespaceId, input.idempotencyKey, error),
+      ),
     );
   }
 
@@ -362,23 +355,14 @@ export class EntityOperationService implements EntityOperationPort {
         const migrated = await this.gatherMigrations(operations, input, source);
 
         const targetEntityIds = targets.flatMap((t) => (t.restore === undefined ? [] : [t.restore.id]));
-        try {
-          await this.lockAll(operations, {
-            entity: [source.id, ...targetEntityIds],
-            relation: migrated.relations.map((r) => r.id),
-            fact: migrated.facts.map((f) => f.id),
-            event: migrated.events.map((e) => e.id),
-            alias: migrated.aliases.map((a) => a.id),
-            evidence_link: [],
-          });
-        } catch (error) {
-          // A same-key winner may have committed and dropped a gathered object.
-          const winner = await operations.findOperationByIdempotencyKey(input.namespaceId, input.idempotencyKey);
-          if (winner !== undefined) {
-            return this.resultOf(winner, await operations.listChanges(winner.id));
-          }
-          throw error;
-        }
+        await this.lockAll(operations, {
+          entity: [source.id, ...targetEntityIds],
+          relation: migrated.relations.map((r) => r.id),
+          fact: migrated.facts.map((f) => f.id),
+          event: migrated.events.map((e) => e.id),
+          alias: migrated.aliases.map((a) => a.id),
+          evidence_link: [],
+        });
 
         const raced = await operations.findOperationByIdempotencyKey(input.namespaceId, input.idempotencyKey);
         if (raced !== undefined) {
@@ -485,7 +469,9 @@ export class EntityOperationService implements EntityOperationPort {
           entity_id: String(source.id),
         }));
         return this.resultOf(operation, changes);
-      }),
+      }).catch((error: unknown) =>
+        this.replayCommitted(input.namespaceId, input.idempotencyKey, error),
+      ),
     );
   }
 
@@ -715,6 +701,24 @@ export class EntityOperationService implements EntityOperationPort {
       }
     }
     throw last;
+  }
+
+  /**
+   * A committed same-key winner outranks any failure its effects caused (stale
+   * pre-lock reads, dropped lock targets, idempotency unique violations). The
+   * lookup runs in a fresh transaction so READ COMMITTED sees the winner after
+   * the failed attempt rolled back; without a winner the original error stands.
+   */
+  private async replayCommitted(
+    namespaceId: Id,
+    idempotencyKey: string,
+    error: unknown,
+  ): Promise<EntityOperationResult> {
+    return this.transactions.run(async ({ operations }) => {
+      const winner = await operations.findOperationByIdempotencyKey(namespaceId, idempotencyKey);
+      if (winner === undefined) throw error;
+      return this.resultOf(winner, await operations.listChanges(winner.id));
+    });
   }
 
   private event(
