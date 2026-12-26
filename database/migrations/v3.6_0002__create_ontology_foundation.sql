@@ -311,17 +311,35 @@ DECLARE
   version_id bigint;
   parent_status varchar(16);
 BEGIN
-  IF TG_TABLE_NAME = 'ontology_properties' THEN
-    SELECT c.ontology_id INTO version_id
-    FROM ontology_classes c
-    WHERE c.id = COALESCE(NEW.class_id, OLD.class_id);
-  ELSE
-    version_id := COALESCE(NEW.ontology_id, OLD.ontology_id);
+  -- Check BOTH sides of an UPDATE: re-parenting out of a published/archived
+  -- version mutates immutable content just like re-parenting into one.
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
+    IF TG_TABLE_NAME = 'ontology_properties' THEN
+      SELECT c.ontology_id INTO version_id
+      FROM ontology_classes c
+      WHERE c.id = OLD.class_id;
+    ELSE
+      version_id := OLD.ontology_id;
+    END IF;
+    SELECT status INTO parent_status FROM ontologies WHERE id = version_id;
+    IF parent_status IN ('published', 'archived') THEN
+      RAISE EXCEPTION 'ontology version % is immutable after publish; % rows cannot change',
+        version_id, TG_TABLE_NAME;
+    END IF;
   END IF;
-  SELECT status INTO parent_status FROM ontologies WHERE id = version_id;
-  IF parent_status IN ('published', 'archived') THEN
-    RAISE EXCEPTION 'ontology version % is immutable after publish; % rows cannot change',
-      version_id, TG_TABLE_NAME;
+  IF TG_OP IN ('INSERT', 'UPDATE') THEN
+    IF TG_TABLE_NAME = 'ontology_properties' THEN
+      SELECT c.ontology_id INTO version_id
+      FROM ontology_classes c
+      WHERE c.id = NEW.class_id;
+    ELSE
+      version_id := NEW.ontology_id;
+    END IF;
+    SELECT status INTO parent_status FROM ontologies WHERE id = version_id;
+    IF parent_status IN ('published', 'archived') THEN
+      RAISE EXCEPTION 'ontology version % is immutable after publish; % rows cannot change',
+        version_id, TG_TABLE_NAME;
+    END IF;
   END IF;
   -- Nested IFs: record field access must only run for the matching table
   -- (the planner may reorder AND quals in a single expression).
