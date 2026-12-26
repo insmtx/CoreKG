@@ -1,5 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
+import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import { formatFactValue, type Fact, type FactValue } from "../domain/fact.js";
 import type { Visibility } from "../domain/status.js";
 import type { EntityRepository, FactConflict, FactRepository, Page } from "./ports.js";
@@ -21,6 +22,7 @@ export class FactService {
   constructor(
     private readonly repo: FactRepository,
     private readonly entities: EntityRepository,
+    private readonly authority: GraphReadContextAuthority,
   ) {}
 
   async create(input: CreateFactInput): Promise<Fact> {
@@ -56,37 +58,42 @@ export class FactService {
     });
   }
 
-  list(input: {
-    orgId: Id;
-    namespaceId: Id;
-    subjectId?: Id;
-    predicate?: string;
-    asOf?: Date;
-    cursor?: string;
-    limit?: number;
-  }): Promise<Page<Fact>> {
+  async list(
+    ctx: AuthorizedGraphReadContext,
+    input: { subjectId?: Id; predicate?: string; asOf?: Date; cursor?: string; limit?: number },
+  ): Promise<Page<Fact>> {
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx?.orgId ?? 0,
+      namespaceId: ctx?.namespaceId ?? 0,
+    });
     return this.repo.list({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
       subjectId: input.subjectId,
       predicate: input.predicate,
       asOf: input.asOf,
       cursor: input.cursor,
       limit: clamp(input.limit),
+      readFilter,
+      caller: ctx.caller,
     });
   }
 
-  conflicts(input: {
-    orgId: Id;
-    namespaceId: Id;
-    subjectId?: Id;
-    limit?: number;
-  }): Promise<FactConflict[]> {
+  async conflicts(
+    ctx: AuthorizedGraphReadContext,
+    input: { subjectId?: Id; limit?: number },
+  ): Promise<FactConflict[]> {
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx?.orgId ?? 0,
+      namespaceId: ctx?.namespaceId ?? 0,
+    });
     return this.repo.listConflicts({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
       subjectId: input.subjectId,
       limit: clamp(input.limit),
+      readFilter,
+      caller: ctx.caller,
     });
   }
 }

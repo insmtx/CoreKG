@@ -39,7 +39,8 @@ export type {
   GraphChatNode,
   GraphChatReaderInput,
   GraphChatRelation,
-} from "./application/graph-chat-reader.js";export type {
+} from "./application/graph-chat-reader.js";
+export type {
   GraphDirection,
   GraphEvidenceView,
   GraphNodeDetail,
@@ -85,6 +86,8 @@ export type {
   OntologyRepository,
   OntologySummary,
   Page,
+  ReadAcl,
+  ReadScope,
   RelationRepository,
   ValidationError,
   ValidationResult,

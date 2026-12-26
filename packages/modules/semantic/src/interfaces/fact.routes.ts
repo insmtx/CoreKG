@@ -4,10 +4,12 @@ import {
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
+import type { GraphReadContextAuthority } from "@corekg/permission";
 import type { EntityService } from "../application/entity-service.js";
 import type { FactService } from "../application/fact-service.js";
 import {
   bodyNamespaceId,
+  issueGraphReadContext,
   parseBody,
   queryDate,
   queryLimit,
@@ -27,6 +29,7 @@ export interface FactRouteDeps {
   entities: EntityService;
   authenticator: Authenticator;
   authorizer: Authorizer;
+  authority: GraphReadContextAuthority;
   namespaceDirectory: NamespaceDirectory;
   gate?: NamespacePluginGate;
 }
@@ -40,16 +43,14 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
       throw new AppError("invalid_argument", 400, "namespace_id is required");
     }
     const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
-    await requireNamespace(deps.authorizer, caller, namespaceId, "read");
+    const ctx = await issueGraphReadContext(deps.authority, caller, namespaceId);
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined
         ? undefined
-        : (await deps.entities.get(caller.orgId, subjectPublicId)).id;
+        : (await deps.entities.getForRead(ctx, subjectPublicId)).id;
     const limit = queryLimit(request);
-    const conflicts = await deps.facts.conflicts({
-      orgId: caller.orgId,
-      namespaceId,
+    const conflicts = await deps.facts.conflicts(ctx, {
       ...(subjectId === undefined ? {} : { subjectId }),
       ...(limit === undefined ? {} : { limit }),
     });
@@ -89,19 +90,17 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
       throw new AppError("invalid_argument", 400, "namespace_id is required");
     }
     const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
-    await requireNamespace(deps.authorizer, caller, namespaceId, "read");
+    const ctx = await issueGraphReadContext(deps.authority, caller, namespaceId);
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined
         ? undefined
-        : (await deps.entities.get(caller.orgId, subjectPublicId)).id;
+        : (await deps.entities.getForRead(ctx, subjectPublicId)).id;
     const asOf = queryDate(request, "as_of");
     const predicate = queryString(request, "predicate");
     const cursor = queryString(request, "cursor");
     const limit = queryLimit(request);
-    const page = await deps.facts.list({
-      orgId: caller.orgId,
-      namespaceId,
+    const page = await deps.facts.list(ctx, {
       ...(subjectId === undefined ? {} : { subjectId }),
       ...(predicate === undefined ? {} : { predicate }),
       ...(asOf === undefined ? {} : { asOf }),

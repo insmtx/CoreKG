@@ -1,5 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
+import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import { normalizeEntityName, type Entity } from "../domain/entity.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { EntityRepository, OntologyPort, Page } from "./ports.js";
@@ -24,6 +25,7 @@ export class EntityService {
   constructor(
     private readonly repo: EntityRepository,
     private readonly ontology: OntologyPort,
+    private readonly authority: GraphReadContextAuthority,
   ) {}
 
   async create(input: CreateEntityInput): Promise<Entity> {
@@ -100,6 +102,7 @@ export class EntityService {
     return updated;
   }
 
+  /** Unfiltered subject lookup for write paths; read routes must use `getForRead`. */
   async get(orgId: Id, publicId: string): Promise<Entity> {
     const entity = await this.repo.findByPublicId(orgId, publicId);
     if (entity === undefined) {
@@ -108,19 +111,48 @@ export class EntityService {
     return this.resolveEntity(entity.id);
   }
 
-  list(input: {
-    orgId: Id;
-    namespaceId: Id;
-    q?: string;
-    cursor?: string;
-    limit?: number;
-  }): Promise<Page<Entity>> {
+  /** Read-route subject resolution: fail-closed on a forged/stale context. */
+  async getForRead(ctx: AuthorizedGraphReadContext, publicId: string): Promise<Entity> {
+    const readScope = {
+      namespaceId: ctx?.namespaceId ?? 0,
+      readFilter: this.authority.verify(ctx, {
+        orgId: ctx?.orgId ?? 0,
+        namespaceId: ctx?.namespaceId ?? 0,
+      }),
+      caller: ctx.caller,
+    };
+    const entity = await this.repo.findByPublicId(ctx.orgId, publicId, readScope);
+    if (entity === undefined) {
+      throw new AppError("not_found", 404, "entity not found");
+    }
+    const resolved = await this.resolveEntity(entity.id);
+    // A merge redirect must not carry the reader into an unreadable target.
+    if (resolved.id !== entity.id) {
+      const target = await this.repo.findByPublicId(ctx.orgId, resolved.publicId, readScope);
+      if (target === undefined) {
+        throw new AppError("not_found", 404, "entity not found");
+      }
+      return target;
+    }
+    return resolved;
+  }
+
+  async list(
+    ctx: AuthorizedGraphReadContext,
+    input: { q?: string; cursor?: string; limit?: number },
+  ): Promise<Page<Entity>> {
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx?.orgId ?? 0,
+      namespaceId: ctx?.namespaceId ?? 0,
+    });
     return this.repo.list({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
       q: input.q,
       cursor: input.cursor,
       limit: clampLimit(input.limit),
+      readFilter,
+      caller: ctx.caller,
     });
   }
 

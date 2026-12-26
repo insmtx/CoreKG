@@ -18,7 +18,10 @@ const otherOrgId = 999;
 const resourceTypes: ResourceType[] = ["entity", "relation", "fact"];
 
 /** Server-side filter sentinel; verify must hand back this exact instance. */
-const readFilter: ReadFilter = { readableSql: () => sql<boolean>`true` };
+const readFilter: ReadFilter = {
+  readableSql: () => sql<boolean>`true`,
+  readableAnchorSql: () => sql<boolean>`true`,
+};
 
 function authorityWith(initiallyAllowed = true) {
   const state = { allowed: initiallyAllowed };

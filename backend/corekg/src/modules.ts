@@ -110,12 +110,15 @@ import {
 import {
   createAuthorizer,
   createChunkAclResolver,
+  createGraphReadContextAuthority,
   createPermissionModule,
   createPermissionService,
+  createPostgresReadFilter,
   createResourceAclService,
   createRetrievalAcl,
   createSensitivityGate,
   createSpaceAclService,
+  type AuthorizedGraphReadContext,
 } from "@corekg/permission";
 import {
   createMemberDirectory,
@@ -295,24 +298,33 @@ function namespaceWriteAuthorizerFor(db: Db) {
 }
 
 function graphChatPortFor(db: Db): GraphChatPort {
-  const reader = createGraphChatReader(db);
-  const permission = createPermissionService(db);
+  const authority = createGraphReadContextAuthority({
+    readFilter: createPostgresReadFilter(),
+    authorize: createAuthorizer(createPermissionService(db)),
+  });
+  const reader = createGraphChatReader(db, authority);
   return {
     async collect(input) {
-      const readable = await permission.readableNamespaceIds({
-        orgId: input.orgId,
-        subjectType: input.subject.type,
-        subjectId: input.subject.id,
-        action: "read",
-      });
-      if (!readable.includes(input.namespaceId)) {
-        return [];
+      // subject comes from the authenticated principal; api-key callers are
+      // authorised as the key itself, so no user id is needed for them.
+      const caller =
+        input.subject.type === "api_key"
+          ? { orgId: input.orgId, userId: 0, uinId: 0, employeeId: 0, apiKeyId: input.subject.id }
+          : { orgId: input.orgId, userId: input.subject.id, uinId: 0, employeeId: 0 };
+      let ctx: AuthorizedGraphReadContext;
+      try {
+        ctx = await authority.issue({
+          caller,
+          namespaceId: input.namespaceId,
+          resourceTypes: ["space", "entity", "relation", "fact", "document", "passage"],
+        });
+      } catch (error) {
+        if (error instanceof AppError && error.code === "permission_denied") {
+          return [];
+        }
+        throw error;
       }
-      return reader.collect({
-        orgId: input.orgId,
-        namespaceId: input.namespaceId,
-        question: input.question,
-      });
+      return reader.collect({ ctx, question: input.question });
     },
   };
 }

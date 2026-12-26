@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { AppError, createId, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { EntityRepository, NewEntity } from "../application/ports.js";
+import type { EntityRepository, NewEntity, ReadAcl, ReadScope } from "../application/ports.js";
 import type { Entity } from "../domain/entity.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 
@@ -83,10 +83,16 @@ export class PostgresEntityRepository implements EntityRepository {
     return row === undefined ? undefined : toEntity(row);
   }
 
-  async findByPublicId(orgId: Id, publicId: string): Promise<Entity | undefined> {
+  async findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<Entity | undefined> {
     const result = await sql<EntityRow>`
       select ${SELECT} ${FROM}
       where e.org_id = ${orgId} and e.public_id = ${publicId}
+        ${
+          read === undefined
+            ? sql``
+            : sql`and e.namespace_id = ${read.namespaceId}
+                  and ${read.readFilter.readableSql("entity", read.caller, "e")}`
+        }
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toEntity(row);
@@ -163,7 +169,7 @@ export class PostgresEntityRepository implements EntityRepository {
     q: string | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<{ items: Entity[]; nextCursor: string | null }> {
+  } & ReadAcl): Promise<{ items: Entity[]; nextCursor: string | null }> {
     const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
     const result = await sql<EntityRow>`
       select ${SELECT} ${FROM}
@@ -171,6 +177,7 @@ export class PostgresEntityRepository implements EntityRepository {
         and e.namespace_id = ${input.namespaceId}
         and e.status = 'published'
         and e.merged_into is null
+        and ${input.readFilter.readableSql("entity", input.caller, "e")}
         ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}
         ${cursorId === undefined ? sql`` : sql`and e.id < ${cursorId}`}
       order by e.id desc

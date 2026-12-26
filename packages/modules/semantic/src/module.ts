@@ -7,6 +7,7 @@ import {
   type ModuleDefinition,
   type NamespacePluginGate,
 } from "@corekg/framework";
+import type { GraphReadContextAuthority } from "@corekg/permission";
 import { EntityService } from "./application/entity-service.js";
 import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
@@ -53,6 +54,8 @@ export interface SemanticModuleDeps {
   namespaceDirectory: (db: Db) => NamespaceDirectory;
   authorizer: (db: Db) => Authorizer;
   readableNamespaces: (db: Db) => ReadableNamespaces;
+  /** Issues/verifies the fail-closed capability behind every graph read. */
+  graphReadAuthority: (db: Db) => GraphReadContextAuthority;
   gateway: () => RecognitionGateway;
   /** Capability gate for semantic writes; defaults to allow-all. */
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
@@ -82,7 +85,8 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
             : deps.gate;
       const ontology = new OntologyService(new PostgresOntologyRepository(db));
       const entityRepository = new PostgresEntityRepository(db);
-      const entities = new EntityService(entityRepository, ontology);
+      const authority = deps.graphReadAuthority(db);
+      const entities = new EntityService(entityRepository, ontology, authority);
       const authenticator = deps.authenticator(db);
       const namespaceDirectory = deps.namespaceDirectory(db);
       const authorizer = deps.authorizer(db);
@@ -90,10 +94,16 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       const recognitions = new RecognitionService(gateway);
 
       const relationDeps = {
-        relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology),
+        relations: new RelationService(
+          new PostgresRelationRepository(db),
+          entityRepository,
+          ontology,
+          authority,
+        ),
         entities,
         authenticator,
         authorizer,
+        authority,
         namespaceDirectory,
         gate,
       };
@@ -124,26 +134,28 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       });
       registerGraphQueryRoutes(app, {
         graphs: new GraphService(graphRepository, graphTransactions),
-        query: new GraphQueryService(graphRepository, new PostgresGraphQueryRepository(db)),
+        query: new GraphQueryService(graphRepository, new PostgresGraphQueryRepository(db), authority),
         authenticator,
-        authorizer,
+        authority,
       });
       registerRecognitionRoutes(app, { recognitions, authenticator, namespaceDirectory, gate });
-      registerEntityRoutes(app, { entities, authenticator, authorizer, namespaceDirectory, gate });
+      registerEntityRoutes(app, { entities, authenticator, authorizer, authority, namespaceDirectory, gate });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {
-        facts: new FactService(new PostgresFactRepository(db), entityRepository),
+        facts: new FactService(new PostgresFactRepository(db), entityRepository, authority),
         entities,
         authenticator,
         authorizer,
+        authority,
         namespaceDirectory,
         gate,
       });
       registerEventRoutes(app, {
-        events: new EventService(new PostgresEventRepository(db), entityRepository),
+        events: new EventService(new PostgresEventRepository(db), entityRepository, authority),
         entities,
         authenticator,
         authorizer,
+        authority,
         namespaceDirectory,
         gate,
       });

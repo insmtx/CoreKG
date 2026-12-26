@@ -1,9 +1,10 @@
-import { sql } from "kysely";
-import { AppError, type Db } from "@corekg/framework";
+import { sql, type RawBuilder } from "kysely";
+import { AppError, withTransaction, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type {
   GraphEvidenceView,
   GraphQueryRepository,
+  GraphReadAcl,
   GraphSubgraph,
   NeighborInput,
   NodeListInput,
@@ -13,6 +14,22 @@ import type { Page } from "../application/ports.js";
 import type { Entity } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
+
+const entityReadable = (acl: GraphReadAcl): RawBuilder<boolean> =>
+  acl.readFilter.readableSql("entity", acl.caller, "e");
+const relationReadable = (acl: GraphReadAcl): RawBuilder<boolean> =>
+  acl.readFilter.readableSql("relation", acl.caller, "r");
+
+/** Endpoint readability via an EXISTS over the allowed `e` alias (endpoints are s/o here). */
+const endpointReadable = (acl: GraphReadAcl, idRef: RawBuilder<unknown>): RawBuilder<boolean> => sql`
+  exists (
+    select 1 from entities e
+    where e.id = ${idRef}
+      and e.status = 'published'
+      and e.merged_into is null
+      and ${entityReadable(acl)}
+  )
+`;
 
 interface EntityRow {
   id: string;
@@ -142,6 +159,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
         and e.namespace_id = ${input.namespaceId}
         and e.status = 'published'
         and e.merged_into is null
+        and ${entityReadable(input)}
         ${input.tagId === undefined ? sql`` : sql`and e.class_id = ${input.tagId}`}
         ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}
         ${cursorId === undefined ? sql`` : sql`and e.id < ${cursorId}`}
@@ -151,7 +169,12 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
     return page(result.rows.map(toEntity), input.limit);
   }
 
-  async findNode(orgId: Id, namespaceId: Id, publicId: string): Promise<Entity | undefined> {
+  async findNode(
+    orgId: Id,
+    namespaceId: Id,
+    publicId: string,
+    acl: GraphReadAcl,
+  ): Promise<Entity | undefined> {
     const result = await sql<EntityRow>`
       select ${ENTITY_SELECT} ${ENTITY_FROM}
       where e.org_id = ${orgId}
@@ -159,6 +182,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
         and e.public_id = ${publicId}
         and e.status = 'published'
         and e.merged_into is null
+        and ${entityReadable(acl)}
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toEntity(row);
@@ -174,6 +198,9 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
         and r.status = 'published'
         and s.status = 'published'
         and o.status = 'published'
+        and ${relationReadable(input)}
+        and ${endpointReadable(input, sql`r.subject_id`)}
+        and ${endpointReadable(input, sql`r.object_id`)}
         ${input.subject === undefined ? sql`` : sql`and s.public_id = ${input.subject}`}
         ${input.object === undefined ? sql`` : sql`and o.public_id = ${input.object}`}
         ${input.typeId === undefined ? sql`` : sql`and r.relation_type_id = ${input.typeId}`}
@@ -189,12 +216,14 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
     return page(result.rows.map(toRelation), input.limit);
   }
 
-  async relationsForNode(input: {
-    orgId: Id;
-    namespaceId: Id;
-    entityId: Id;
-    asOf: Date | null;
-  }): Promise<{ outgoing: Relation[]; incoming: Relation[] }> {
+  async relationsForNode(
+    input: {
+      orgId: Id;
+      namespaceId: Id;
+      entityId: Id;
+      asOf: Date | null;
+    } & GraphReadAcl,
+  ): Promise<{ outgoing: Relation[]; incoming: Relation[] }> {
     const result = await sql<RelationRow>`
       select ${RELATION_SELECT} ${RELATION_FROM}
       where r.org_id = ${input.orgId}
@@ -202,6 +231,9 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
         and r.status = 'published'
         and s.status = 'published'
         and o.status = 'published'
+        and ${relationReadable(input)}
+        and ${endpointReadable(input, sql`r.subject_id`)}
+        and ${endpointReadable(input, sql`r.object_id`)}
         and (r.subject_id = ${input.entityId} or r.object_id = ${input.entityId})
         ${validity(input.asOf)}
       order by r.id desc
@@ -216,65 +248,92 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
   }
 
   async neighbors(input: NeighborInput): Promise<GraphSubgraph> {
-    const reach = await sql<{ id: string }>`
-      with recursive reach(id, depth) as (
-        select ${input.nodeId}::bigint, 0
-        union
-        select
-          case when r.subject_id = reach.id then r.object_id else r.subject_id end,
-          reach.depth + 1
-        from reach
-        join relations r on (
-          (${input.direction} <> 'in' and r.subject_id = reach.id) or
-          (${input.direction} <> 'out' and r.object_id = reach.id)
+    return withTransaction(this.db, async (trx) => {
+      await sql`set local statement_timeout = '5s'`.execute(trx);
+      const nextNode = sql`case when r.subject_id = reach.id then r.object_id else r.subject_id end`;
+      // Path array prevents cycles; relation + target-entity ACL filters run inside
+      // the recursion so invisible intermediates are never reached or counted.
+      const reach = await sql<{ id: string }>`
+        with recursive reach(id, depth, path) as (
+          select ${input.nodeId}::bigint, 0, array[${input.nodeId}::bigint]
+          union
+          select
+            ${nextNode},
+            reach.depth + 1,
+            reach.path || ${nextNode}
+          from reach
+          join relations r on (
+            (${input.direction} <> 'in' and r.subject_id = reach.id) or
+            (${input.direction} <> 'out' and r.object_id = reach.id)
+          )
+          where reach.depth < ${input.depth}
+            and not (${nextNode} = any(reach.path))
+            and r.org_id = ${input.orgId}
+            and r.namespace_id = ${input.namespaceId}
+            and r.status = 'published'
+            and ${relationReadable(input)}
+            and exists (
+              select 1 from entities e
+              where e.id = ${nextNode}
+                and e.status = 'published'
+                and e.merged_into is null
+                and ${entityReadable(input)}
+            )
+            ${validity(input.asOf)}
+            ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
         )
-        where reach.depth < ${input.depth}
+        select distinct id from reach
+      `.execute(trx);
+
+      const ids = reach.rows.map((row) => Number(row.id));
+      if (ids.length === 0) {
+        return { nodes: [], edges: [] };
+      }
+      if (ids.length > input.limit) {
+        throw new AppError(
+          "invalid_argument",
+          400,
+          `traversal reached more than ${input.limit} nodes; lower depth or raise limit`,
+        );
+      }
+
+      const nodes = await sql<EntityRow>`
+        select ${ENTITY_SELECT} ${ENTITY_FROM}
+        where e.org_id = ${input.orgId}
+          and e.namespace_id = ${input.namespaceId}
+          and e.status = 'published'
+          and e.merged_into is null
+          and ${entityReadable(input)}
+          and e.id = any(${ids}::bigint[])
+      `.execute(trx);
+
+      const edges = await sql<RelationRow>`
+        select ${RELATION_SELECT} ${RELATION_FROM}
+        where r.org_id = ${input.orgId}
           and r.namespace_id = ${input.namespaceId}
           and r.status = 'published'
+          and s.status = 'published'
+          and o.status = 'published'
+          and ${relationReadable(input)}
+          and ${endpointReadable(input, sql`r.subject_id`)}
+          and ${endpointReadable(input, sql`r.object_id`)}
+          and r.subject_id = any(${ids}::bigint[])
+          and r.object_id = any(${ids}::bigint[])
           ${validity(input.asOf)}
           ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
-      )
-      select distinct id from reach
-    `.execute(this.db);
+      `.execute(trx);
 
-    const ids = reach.rows.map((row) => Number(row.id));
-    if (ids.length === 0) {
-      return { nodes: [], edges: [] };
-    }
-    if (ids.length > input.limit) {
-      throw new AppError(
-        "invalid_argument",
-        400,
-        `traversal reached more than ${input.limit} nodes; lower depth or raise limit`,
-      );
-    }
-
-    const nodes = await sql<EntityRow>`
-      select ${ENTITY_SELECT} ${ENTITY_FROM}
-      where e.namespace_id = ${input.namespaceId}
-        and e.status = 'published'
-        and e.merged_into is null
-        and e.id = any(${ids}::bigint[])
-    `.execute(this.db);
-
-    const edges = await sql<RelationRow>`
-      select ${RELATION_SELECT} ${RELATION_FROM}
-      where r.namespace_id = ${input.namespaceId}
-        and r.status = 'published'
-        and r.subject_id = any(${ids}::bigint[])
-        and r.object_id = any(${ids}::bigint[])
-        ${validity(input.asOf)}
-        ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
-    `.execute(this.db);
-
-    return { nodes: nodes.rows.map(toEntity), edges: edges.rows.map(toRelation) };
+      return { nodes: nodes.rows.map(toEntity), edges: edges.rows.map(toRelation) };
+    });
   }
 
-  async evidenceFor(input: {
-    orgId: Id;
-    namespaceId: Id;
-    targets: Array<{ type: "entity" | "relation"; id: Id }>;
-  }): Promise<GraphEvidenceView[]> {
+  async evidenceFor(
+    input: {
+      orgId: Id;
+      namespaceId: Id;
+      targets: Array<{ type: "entity" | "relation"; id: Id }>;
+    } & GraphReadAcl,
+  ): Promise<GraphEvidenceView[]> {
     if (input.targets.length === 0) {
       return [];
     }
@@ -284,14 +343,25 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       ),
       sql` or `,
     );
+    // Evidence inherits its anchor's ACL: the document must be readable and active,
+    // and the passage (when present) readable and active. Entity readability does not
+    // imply evidence readability. Filters apply in WHERE, before the limit.
     const result = await sql<EvidenceRow>`
       select ev.public_id, ev.content, ev.page, ev.document_id, ev.passage_id,
              el.target_type, el.target_id
       from evidence_links el
       join evidences ev on ev.id = el.evidence_id
+      join documents e on e.id = ev.document_id
+      left join passages r on r.id = ev.passage_id
       where ev.org_id = ${input.orgId}
         and ev.namespace_id = ${input.namespaceId}
         and ev.status = 'active'
+        and e.status = 'active'
+        and ${input.readFilter.readableAnchorSql("document", input.caller, "e")}
+        and (
+          ev.passage_id is null
+          or (r.status = 'active' and ${input.readFilter.readableAnchorSql("passage", input.caller, "r")})
+        )
         and (${targetFilter})
       order by ev.id desc
       limit 200

@@ -20,6 +20,7 @@
   "dependencies": {
     "@corekg/contracts": "workspace:*",
     "@corekg/framework": "workspace:*",
+    "@corekg/permission": "workspace:*",
     "@corekg/shared": "workspace:*",
     "@fastify/multipart": "^9.4.0",
     "fastify": "^5.12.8",

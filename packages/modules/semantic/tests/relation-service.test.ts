@@ -8,6 +8,7 @@ import { RelationService } from "../src/application/relation-service.js";
 import type { Entity } from "../src/domain/entity.js";
 import { normalizeEntityName } from "../src/domain/entity.js";
 import type { Relation } from "../src/domain/relation.js";
+import { fakeAuthority } from "./support/acl.js";
 
 const subject: Entity = {
   id: 1,
@@ -102,21 +103,21 @@ const base = {
 describe("RelationService.create", () => {
   it("stores a valid relation as proposed", async () => {
     const { repo, inserted } = relationRepo();
-    const service = new RelationService(repo, entities, ontology());
+    const service = new RelationService(repo, entities, ontology(), fakeAuthority());
     const relation = await service.create({ ...base, validFrom });
     expect(relation.status).toBe("proposed");
     expect(inserted[0]?.relationTypeId).toBe(7);
   });
 
   it("rejects an inverted validity window", async () => {
-    const service = new RelationService(relationRepo().repo, entities, ontology());
+    const service = new RelationService(relationRepo().repo, entities, ontology(), fakeAuthority());
     await expect(
       service.create({ ...base, validFrom, validTo: new Date("2025-01-01T00:00:00Z") }),
     ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
   });
 
   it("rejects a self relation", async () => {
-    const service = new RelationService(relationRepo().repo, entities, ontology());
+    const service = new RelationService(relationRepo().repo, entities, ontology(), fakeAuthority());
     await expect(service.create({ ...base, objectId: 1, validFrom })).rejects.toMatchObject({
       code: "invalid_argument",
       status: 400,
@@ -124,7 +125,7 @@ describe("RelationService.create", () => {
   });
 
   it("rejects a relation that fails ontology validation", async () => {
-    const service = new RelationService(relationRepo().repo, entities, ontology(false));
+    const service = new RelationService(relationRepo().repo, entities, ontology(false), fakeAuthority());
     await expect(service.create({ ...base, validFrom })).rejects.toMatchObject({
       code: "invalid_argument",
       status: 400,
@@ -182,7 +183,7 @@ describe("RelationService.update", () => {
 
   it("updates properties and validity with version increment", async () => {
     const { repo } = repoWith([rel]);
-    const service = new RelationService(repo, entities, ontology());
+    const service = new RelationService(repo, entities, ontology(), fakeAuthority());
     const updated = await service.update({
       orgId: 1,
       namespaceId: 2,
@@ -198,7 +199,7 @@ describe("RelationService.update", () => {
 
   it("rejects an inverted validity window", async () => {
     const { repo } = repoWith([rel]);
-    const service = new RelationService(repo, entities, ontology());
+    const service = new RelationService(repo, entities, ontology(), fakeAuthority());
     await expect(
       service.update({
         orgId: 1,
@@ -212,7 +213,7 @@ describe("RelationService.update", () => {
 
   it("rejects a relation type incompatible with endpoints", async () => {
     const { repo } = repoWith([rel]);
-    const service = new RelationService(repo, entities, ontology(false));
+    const service = new RelationService(repo, entities, ontology(false), fakeAuthority());
     await expect(
       service.update({ orgId: 1, namespaceId: 2, publicId: "rel1", relationTypeId: 9 }),
     ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });

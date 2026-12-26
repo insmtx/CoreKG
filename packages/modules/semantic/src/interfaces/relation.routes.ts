@@ -4,10 +4,12 @@ import {
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
+import type { GraphReadContextAuthority } from "@corekg/permission";
 import type { EntityService } from "../application/entity-service.js";
 import type { RelationService } from "../application/relation-service.js";
 import {
   bodyNamespaceId,
+  issueGraphReadContext,
   parseBody,
   queryDate,
   queryLimit,
@@ -27,6 +29,7 @@ export interface RelationRouteDeps {
   entities: EntityService;
   authenticator: Authenticator;
   authorizer: Authorizer;
+  authority: GraphReadContextAuthority;
   namespaceDirectory: NamespaceDirectory;
   gate?: NamespacePluginGate;
 }
@@ -68,18 +71,16 @@ export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps):
       throw new AppError("invalid_argument", 400, "namespace_id is required");
     }
     const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
-    await requireNamespace(deps.authorizer, caller, namespaceId, "read");
+    const ctx = await issueGraphReadContext(deps.authority, caller, namespaceId);
     const subjectPublicId = queryString(request, "subject_id");
     const subjectId =
       subjectPublicId === undefined
         ? undefined
-        : (await deps.entities.get(caller.orgId, subjectPublicId)).id;
+        : (await deps.entities.getForRead(ctx, subjectPublicId)).id;
     const asOf = queryDate(request, "as_of");
     const cursor = queryString(request, "cursor");
     const limit = queryLimit(request);
-    const page = await deps.relations.list({
-      orgId: caller.orgId,
-      namespaceId,
+    const page = await deps.relations.list(ctx, {
       ...(subjectId === undefined ? {} : { subjectId }),
       ...(asOf === undefined ? {} : { asOf }),
       ...(cursor === undefined ? {} : { cursor }),

@@ -15,6 +15,7 @@ export type {
 export type {
   ChatGateway,
   ChatMessage,
+  ExtractionAccess,
   ExtractionGraph,
   ExtractionRepository,
   GraphDirectory,

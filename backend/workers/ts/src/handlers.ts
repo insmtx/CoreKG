@@ -213,6 +213,7 @@ export function createWorkerComponents(
     directory: graphDirectory,
     ontology: createOntologyReader(db),
     evidence: createPassageEvidenceWriter(db),
+    gate,
   });
 
   plugins.register(

@@ -1,7 +1,7 @@
-import { sql } from "kysely";
+import { sql, type RawBuilder } from "kysely";
 import { withPublicIdRetry, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { FactConflict, FactRepository, NewFact } from "../application/ports.js";
+import type { FactConflict, FactRepository, NewFact, ReadAcl } from "../application/ports.js";
 import type { Fact, FactValue } from "../domain/fact.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 
@@ -135,13 +135,15 @@ export class PostgresFactRepository implements FactRepository {
     asOf: Date | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<{ items: Fact[]; nextCursor: string | null }> {
+  } & ReadAcl): Promise<{ items: Fact[]; nextCursor: string | null }> {
     const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
     const result = await sql<FactRow>`
       select ${SELECT} ${FROM}
       where f.org_id = ${input.orgId}
         and f.namespace_id = ${input.namespaceId}
         and f.status = 'published'
+        and ${input.readFilter.readableSql("fact", input.caller, "f")}
+        and ${input.readFilter.readableSql("entity", input.caller, "e")}
         ${input.subjectId === undefined ? sql`` : sql`and f.subject_id = ${input.subjectId}`}
         ${input.predicate === undefined ? sql`` : sql`and f.predicate = ${input.predicate}`}
         ${
@@ -166,7 +168,17 @@ export class PostgresFactRepository implements FactRepository {
     namespaceId: Id;
     subjectId: Id | undefined;
     limit: number;
-  }): Promise<FactConflict[]> {
+  } & ReadAcl): Promise<FactConflict[]> {
+    // Both sides of a pair must be readable; only e/r/f aliases are allowed,
+    // so each fact is checked through an EXISTS subquery aliased `f`.
+    const factReadable = (idRef: RawBuilder<unknown>) => sql`
+      exists (
+        select 1 from facts f
+        where f.id = ${idRef}
+          and f.status = 'published'
+          and ${input.readFilter.readableSql("fact", input.caller, "f")}
+      )
+    `;
     const pairs = await sql<{
       first_id: string;
       second_id: string;
@@ -191,6 +203,13 @@ export class PostgresFactRepository implements FactRepository {
       where f1.org_id = ${input.orgId}
         and f1.namespace_id = ${input.namespaceId}
         and f1.status = 'published'
+        and ${factReadable(sql`f1.id`)}
+        and ${factReadable(sql`f2.id`)}
+        and exists (
+          select 1 from entities e
+          where e.id = f1.subject_id
+            and ${input.readFilter.readableSql("entity", input.caller, "e")}
+        )
         ${input.subjectId === undefined ? sql`` : sql`and f1.subject_id = ${input.subjectId}`}
         and f1.valid_from < coalesce(f2.valid_to, 'infinity'::timestamptz)
         and f2.valid_from < coalesce(f1.valid_to, 'infinity'::timestamptz)
@@ -211,7 +230,12 @@ export class PostgresFactRepository implements FactRepository {
     }
     const facts = await sql<FactRow>`
       select ${SELECT} ${FROM}
-      where f.id = any(${[...ids]}::bigint[])
+      where f.org_id = ${input.orgId}
+        and f.namespace_id = ${input.namespaceId}
+        and f.status = 'published'
+        and ${input.readFilter.readableSql("fact", input.caller, "f")}
+        and ${input.readFilter.readableSql("entity", input.caller, "e")}
+        and f.id = any(${[...ids]}::bigint[])
     `.execute(this.db);
     const byId = new Map(facts.rows.map((row) => {
       const fact = toFact(row);

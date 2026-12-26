@@ -11,8 +11,10 @@ import { OpenAiCompatibleDriver } from "@corekg/integrations";
 import { createModelGatewayModule, type ModelGatewayServices } from "@corekg/model-gateway";
 import {
   createAuthorizer,
+  createGraphReadContextAuthority,
   createPermissionModule,
   createPermissionService,
+  createPostgresReadFilter,
   createSpaceAclService,
 } from "@corekg/permission";
 import {
@@ -80,6 +82,11 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     namespaceDirectory: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    graphReadAuthority: (db) =>
+      createGraphReadContextAuthority({
+        readFilter: createPostgresReadFilter(),
+        authorize: createAuthorizer(createPermissionService(db)),
+      }),
     gateway: () => {
       const services = modelGateway.services;
       if (services === undefined) {

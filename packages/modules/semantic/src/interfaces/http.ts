@@ -1,5 +1,9 @@
 import type { AclAction, AuthenticatedCaller, Id, ResourceType } from "@corekg/shared";
 import { AppError } from "@corekg/framework";
+import type {
+  AuthorizedGraphReadContext,
+  GraphReadContextAuthority,
+} from "@corekg/permission";
 import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
 
@@ -71,6 +75,22 @@ export async function requireNamespace(
     resourceType: "space",
     resourceId: namespaceId,
     namespaceId,
+  });
+}
+
+/**
+ * Mints the read capability for graph read routes. `issue` authorizes the
+ * space read itself, so it replaces a separate `requireNamespace(..., "read")`.
+ */
+export function issueGraphReadContext(
+  authority: GraphReadContextAuthority,
+  caller: Caller,
+  namespaceId: Id,
+): Promise<AuthorizedGraphReadContext> {
+  return authority.issue({
+    caller,
+    namespaceId,
+    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage"],
   });
 }
 

@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { withPublicIdRetry, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { EventRepository, NewEvent } from "../application/ports.js";
+import type { EventRepository, NewEvent, ReadAcl } from "../application/ports.js";
 import type { KnowledgeEvent } from "../domain/event.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 
@@ -87,13 +87,17 @@ export class PostgresEventRepository implements EventRepository {
     to: Date | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<{ items: KnowledgeEvent[]; nextCursor: string | null }> {
+  } & ReadAcl): Promise<{ items: KnowledgeEvent[]; nextCursor: string | null }> {
     const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
+    // Events carry no ResourceType of their own: restricted events stay hidden
+    // and the subject entity's ACL decides visibility of the rest.
     const result = await sql<EventRow>`
       select ${SELECT} ${FROM}
       where ev.org_id = ${input.orgId}
         and ev.namespace_id = ${input.namespaceId}
         and ev.status = 'published'
+        and ev.visibility = 'space'
+        and ${input.readFilter.readableSql("entity", input.caller, "e")}
         ${input.subjectId === undefined ? sql`` : sql`and ev.subject_id = ${input.subjectId}`}
         ${input.from === undefined ? sql`` : sql`and ev.occurred_at >= ${input.from}`}
         ${input.to === undefined ? sql`` : sql`and ev.occurred_at < ${input.to}`}

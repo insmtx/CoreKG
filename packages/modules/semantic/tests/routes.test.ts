@@ -20,6 +20,7 @@ import type {
   NamespaceDirectory,
   ReadableNamespaces,
 } from "../src/interfaces/http.js";
+import { fakeAuthority } from "./support/acl.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -28,6 +29,7 @@ const authenticator: Authenticator = {
 };
 const namespaceDirectory: NamespaceDirectory = { resolve: async (_orgId, ids) => ids.map(() => 2) };
 const allowed: Authorizer = { require: async () => undefined };
+const authority = fakeAuthority();
 const denied: Authorizer = {
   require: async () => {
     throw new AppError("forbidden", 403, "denied");
@@ -345,8 +347,8 @@ describe("semantic routes", () => {
   it("creates an entity without leaking internal ids", async () => {
     const app = server();
     const repo = entityRepository();
-    const entities = new EntityService(repo, ontology);
-    registerEntityRoutes(app, { entities, authenticator, authorizer: allowed, namespaceDirectory });
+    const entities = new EntityService(repo, ontology, authority);
+    registerEntityRoutes(app, { entities, authenticator, authorizer: allowed, authority, namespaceDirectory });
 
     const response = await app.inject({
       method: "POST",
@@ -365,9 +367,10 @@ describe("semantic routes", () => {
   it("rejects an unknown field instead of ignoring it", async () => {
     const app = server();
     registerEntityRoutes(app, {
-      entities: new EntityService(entityRepository(), ontology),
+      entities: new EntityService(entityRepository(), ontology, authority),
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 
@@ -384,9 +387,10 @@ describe("semantic routes", () => {
   it("requires namespace_id when listing", async () => {
     const app = server();
     registerEntityRoutes(app, {
-      entities: new EntityService(entityRepository(), ontology),
+      entities: new EntityService(entityRepository(), ontology, authority),
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 
@@ -398,12 +402,13 @@ describe("semantic routes", () => {
   it("parses a typed fact value and returns its public subject", async () => {
     const app = server();
     const repo = entityRepository();
-    const entities = new EntityService(repo, ontology);
+    const entities = new EntityService(repo, ontology, authority);
     registerFactRoutes(app, {
-      facts: new FactService(factRepository(), repo),
+      facts: new FactService(factRepository(), repo, authority),
       entities,
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 
@@ -433,9 +438,10 @@ describe("semantic routes", () => {
   it("still accepts the deprecated namespace_id field", async () => {
     const app = server();
     registerEntityRoutes(app, {
-      entities: new EntityService(entityRepository(), ontology),
+      entities: new EntityService(entityRepository(), ontology, authority),
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 
@@ -452,9 +458,10 @@ describe("semantic routes", () => {
   it("denies direct graph routes without namespace access", async () => {
     const app = server();
     registerEntityRoutes(app, {
-      entities: new EntityService(entityRepository(), ontology),
+      entities: new EntityService(entityRepository(), ontology, authority),
       authenticator,
       authorizer: denied,
+      authority,
       namespaceDirectory,
     });
     const response = await app.inject({
@@ -469,7 +476,7 @@ describe("semantic routes", () => {
   it("lists fact conflicts before the facts collection route", async () => {
     const app = server();
     const repo = entityRepository();
-    const entities = new EntityService(repo, ontology);
+    const entities = new EntityService(repo, ontology, authority);
     const fact = {
       id: 1,
       publicId: "fct1",
@@ -498,10 +505,11 @@ describe("semantic routes", () => {
       },
     };
     registerFactRoutes(app, {
-      facts: new FactService(factsRepo, repo),
+      facts: new FactService(factsRepo, repo, authority),
       entities,
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 

@@ -1,5 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
+import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { Relation } from "../domain/relation.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { EntityRepository, OntologyPort, Page, RelationRepository } from "./ports.js";
@@ -28,6 +29,7 @@ export class RelationService {
     private readonly repo: RelationRepository,
     private readonly entities: EntityRepository,
     private readonly ontology: OntologyPort,
+    private readonly authority: GraphReadContextAuthority,
   ) {}
 
   async create(input: CreateRelationInput): Promise<Relation> {
@@ -137,21 +139,23 @@ export class RelationService {
     return updated;
   }
 
-  list(input: {
-    orgId: Id;
-    namespaceId: Id;
-    subjectId?: Id;
-    asOf?: Date;
-    cursor?: string;
-    limit?: number;
-  }): Promise<Page<Relation>> {
+  async list(
+    ctx: AuthorizedGraphReadContext,
+    input: { subjectId?: Id; asOf?: Date; cursor?: string; limit?: number },
+  ): Promise<Page<Relation>> {
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx?.orgId ?? 0,
+      namespaceId: ctx?.namespaceId ?? 0,
+    });
     return this.repo.list({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
       subjectId: input.subjectId,
       asOf: input.asOf,
       cursor: input.cursor,
       limit: clamp(input.limit),
+      readFilter,
+      caller: ctx.caller,
     });
   }
 }

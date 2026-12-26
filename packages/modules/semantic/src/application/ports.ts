@@ -1,4 +1,5 @@
-import type { Id } from "@corekg/shared";
+import type { AuthenticatedCaller, Id } from "@corekg/shared";
+import type { ReadFilter } from "@corekg/permission";
 import type { Entity } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
 import type { Fact, FactValue } from "../domain/fact.js";
@@ -15,6 +16,20 @@ import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;
+}
+
+/**
+ * Server-injected read ACL for list/detail queries: the verified `ReadFilter`
+ * and caller from an `AuthorizedGraphReadContext`. Never supplied by HTTP input.
+ */
+export interface ReadAcl {
+  readFilter: ReadFilter;
+  caller: AuthenticatedCaller;
+}
+
+/** Optional read-scoping for single-object lookups used by read routes. */
+export interface ReadScope extends ReadAcl {
+  namespaceId: Id;
 }
 
 export interface ValidationError {
@@ -160,7 +175,7 @@ export interface EntityRepository {
     normalizedName: string;
   }): Promise<Entity | undefined>;
   findById(id: Id): Promise<Entity | undefined>;
-  findByPublicId(orgId: Id, publicId: string): Promise<Entity | undefined>;
+  findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<Entity | undefined>;
   insert(input: NewEntity): Promise<Entity>;
   update(input: {
     id: Id;
@@ -174,7 +189,7 @@ export interface EntityRepository {
     q: string | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<Page<Entity>>;
+  } & ReadAcl): Promise<Page<Entity>>;
 }
 
 export interface NewRelation {
@@ -216,7 +231,7 @@ export interface RelationRepository {
     asOf: Date | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<Page<Relation>>;
+  } & ReadAcl): Promise<Page<Relation>>;
 }
 
 export interface NewFact {
@@ -252,13 +267,13 @@ export interface FactRepository {
     asOf: Date | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<Page<Fact>>;
+  } & ReadAcl): Promise<Page<Fact>>;
   listConflicts(input: {
     orgId: Id;
     namespaceId: Id;
     subjectId: Id | undefined;
     limit: number;
-  }): Promise<FactConflict[]>;
+  } & ReadAcl): Promise<FactConflict[]>;
 }
 
 export interface NewEvent {
@@ -284,5 +299,5 @@ export interface EventRepository {
     to: Date | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<Page<KnowledgeEvent>>;
+  } & ReadAcl): Promise<Page<KnowledgeEvent>>;
 }

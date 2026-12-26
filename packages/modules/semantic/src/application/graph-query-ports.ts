@@ -1,9 +1,16 @@
 import type { Id } from "@corekg/shared";
 import type { Entity } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
-import type { Page } from "./ports.js";
+import type { Page, ReadAcl } from "./ports.js";
 
 export type GraphDirection = "out" | "in" | "both";
+
+/**
+ * The only ACL a graph read repository accepts: the server-side `ReadFilter`
+ * and caller extracted from a verified `AuthorizedGraphReadContext` by the
+ * service. Callers can never supply their own filter or visibility override.
+ */
+export type GraphReadAcl = ReadAcl;
 
 export interface GraphEvidenceView {
   publicId: string;
@@ -27,7 +34,7 @@ export interface GraphSubgraph {
   edges: Relation[];
 }
 
-export interface NodeListInput {
+export interface NodeListInput extends GraphReadAcl {
   orgId: Id;
   namespaceId: Id;
   q: string | undefined;
@@ -36,7 +43,7 @@ export interface NodeListInput {
   limit: number;
 }
 
-export interface RelationListInput {
+export interface RelationListInput extends GraphReadAcl {
   orgId: Id;
   namespaceId: Id;
   subject: string | undefined;
@@ -47,7 +54,7 @@ export interface RelationListInput {
   limit: number;
 }
 
-export interface NeighborInput {
+export interface NeighborInput extends GraphReadAcl {
   orgId: Id;
   namespaceId: Id;
   nodeId: Id;
@@ -59,21 +66,25 @@ export interface NeighborInput {
   limit: number;
 }
 
-/** Read side of the graph. Every query filters by space and published status in SQL. */
+/** Read side of the graph. Every query filters by space, published status and ACL in SQL. */
 export interface GraphQueryRepository {
   listNodes(input: NodeListInput): Promise<Page<Entity>>;
-  findNode(orgId: Id, namespaceId: Id, publicId: string): Promise<Entity | undefined>;
+  findNode(orgId: Id, namespaceId: Id, publicId: string, acl: GraphReadAcl): Promise<Entity | undefined>;
   listRelations(input: RelationListInput): Promise<Page<Relation>>;
-  relationsForNode(input: {
-    orgId: Id;
-    namespaceId: Id;
-    entityId: Id;
-    asOf: Date | null;
-  }): Promise<{ outgoing: Relation[]; incoming: Relation[] }>;
+  relationsForNode(
+    input: {
+      orgId: Id;
+      namespaceId: Id;
+      entityId: Id;
+      asOf: Date | null;
+    } & GraphReadAcl,
+  ): Promise<{ outgoing: Relation[]; incoming: Relation[] }>;
   neighbors(input: NeighborInput): Promise<GraphSubgraph>;
-  evidenceFor(input: {
-    orgId: Id;
-    namespaceId: Id;
-    targets: Array<{ type: "entity" | "relation"; id: Id }>;
-  }): Promise<GraphEvidenceView[]>;
+  evidenceFor(
+    input: {
+      orgId: Id;
+      namespaceId: Id;
+      targets: Array<{ type: "entity" | "relation"; id: Id }>;
+    } & GraphReadAcl,
+  ): Promise<GraphEvidenceView[]>;
 }

@@ -12,11 +12,12 @@ import {
   PostgresResolutionTransactions,
 } from "../../src/infrastructure/postgres-resolution.repository.js";
 import { createNamespace, type NamespaceFixture } from "../support/fixtures.js";
+import { dbAuthority } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
 
 function setup(db: Db) {
   const ontology = new OntologyService(new PostgresOntologyRepository(db));
-  const entities = new EntityService(new PostgresEntityRepository(db), ontology);
+  const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
   const resolutions = new ResolutionService(
     new PostgresResolutionRepository(db),
     new PostgresResolutionTransactions(db),

@@ -13,6 +13,16 @@ export interface ReadFilter {
     caller: AuthenticatedCaller,
     alias: ReadAlias,
   ): RawBuilder<boolean>;
+  /**
+   * Same ACL decision for anchor resources that carry no `visibility` column
+   * (document / passage / evidence). Readable only via explicit allow or role
+   * grant after deny/scope, matching `PermissionService.check`'s default-deny.
+   */
+  readableAnchorSql(
+    resourceType: ResourceType,
+    caller: AuthenticatedCaller,
+    alias: ReadAlias,
+  ): RawBuilder<boolean>;
 }
 
 export interface AclQuery {

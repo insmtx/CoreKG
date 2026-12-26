@@ -4,6 +4,7 @@ import { FactService } from "../src/application/fact-service.js";
 import type { Entity } from "../src/domain/entity.js";
 import { formatFactValue, type Fact, type FactValue } from "../src/domain/fact.js";
 import { normalizeEntityName } from "../src/domain/entity.js";
+import { fakeAuthority } from "./support/acl.js";
 
 const subject: Entity = {
   id: 1,
@@ -92,7 +93,7 @@ describe("FactService.create", () => {
 
   it("stores a typed fact as proposed", async () => {
     const { repo, inserted } = factRepo();
-    const fact = await new FactService(repo, entities).create({
+    const fact = await new FactService(repo, entities, fakeAuthority()).create({
       ...base,
       value: { type: "number", value: 42 },
     });
@@ -102,7 +103,7 @@ describe("FactService.create", () => {
 
   it("allows a predicate the ontology does not declare yet, as a proposal", async () => {
     const { repo } = factRepo();
-    const fact = await new FactService(repo, entities).create({
+    const fact = await new FactService(repo, entities, fakeAuthority()).create({
       ...base,
       predicate: "shoe_size",
       value: { type: "number", value: 42 },
@@ -111,7 +112,7 @@ describe("FactService.create", () => {
   });
 
   it("rejects an inverted validity window", async () => {
-    const service = new FactService(factRepo().repo, entities);
+    const service = new FactService(factRepo().repo, entities, fakeAuthority());
     await expect(
       service.create({
         ...base,

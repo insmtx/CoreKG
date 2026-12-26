@@ -4,9 +4,11 @@ import {
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
+import type { GraphReadContextAuthority } from "@corekg/permission";
 import type { EntityService } from "../application/entity-service.js";
 import {
   bodyNamespaceId,
+  issueGraphReadContext,
   parseBody,
   queryLimit,
   queryNamespacePublicId,
@@ -24,6 +26,7 @@ export interface EntityRouteDeps {
   entities: EntityService;
   authenticator: Authenticator;
   authorizer: Authorizer;
+  authority: GraphReadContextAuthority;
   namespaceDirectory: NamespaceDirectory;
   gate?: NamespacePluginGate;
 }
@@ -60,13 +63,11 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
       throw new AppError("invalid_argument", 400, "namespace_id is required");
     }
     const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
-    await requireNamespace(deps.authorizer, caller, namespaceId, "read");
+    const ctx = await issueGraphReadContext(deps.authority, caller, namespaceId);
     const q = queryString(request, "q");
     const cursor = queryString(request, "cursor");
     const limit = queryLimit(request);
-    const page = await deps.entities.list({
-      orgId: caller.orgId,
-      namespaceId,
+    const page = await deps.entities.list(ctx, {
       ...(q === undefined ? {} : { q }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(limit === undefined ? {} : { limit }),

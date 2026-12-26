@@ -10,16 +10,18 @@ import { PostgresFactRepository } from "../../src/infrastructure/postgres-fact.r
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
 import { createNamespace } from "../support/fixtures.js";
+import { spaceReader } from "../support/acl.js";
+import type { GraphReadContextAuthority } from "@corekg/permission";
 import { describeDb, useTestDb } from "../support/db.js";
 
-function services(db: Db) {
+function services(db: Db, authority: GraphReadContextAuthority) {
   const ontology = new OntologyService(new PostgresOntologyRepository(db));
   const entityRepository = new PostgresEntityRepository(db);
   return {
     ontology,
-    entities: new EntityService(entityRepository, ontology),
-    relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology),
-    facts: new FactService(new PostgresFactRepository(db), entityRepository),
+    entities: new EntityService(entityRepository, ontology, authority),
+    relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority),
+    facts: new FactService(new PostgresFactRepository(db), entityRepository, authority),
   };
 }
 
@@ -29,7 +31,8 @@ describeDb("semantic repositories", () => {
   it("deduplicates concurrent creates with the same normalized name", async () => {
     const db = getDb();
     const f = await createNamespace(db);
-    const { entities } = services(db);
+    const { authority } = await spaceReader(db, f);
+    const { entities } = services(db, authority);
 
     const [first, second] = await Promise.all([
       entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId }),
@@ -46,7 +49,8 @@ describeDb("semantic repositories", () => {
   it("returns only published facts and respects the as_of boundary", async () => {
     const db = getDb();
     const f = await createNamespace(db);
-    const { entities, facts } = services(db);
+    const { authority, ctx } = await spaceReader(db, f);
+    const { entities, facts } = services(db, authority);
     const alice = await entities.create({
       orgId: f.orgId,
       namespaceId: f.namespaceId,
@@ -69,26 +73,20 @@ describeDb("semantic repositories", () => {
     });
     await publish(db, "facts", [oldFact.id]);
 
-    const beforeBoundary = await facts.list({
-      orgId: f.orgId,
-      namespaceId: f.namespaceId,
+    const beforeBoundary = await facts.list(ctx, {
       subjectId: alice.id,
       asOf: new Date("2026-01-15T00:00:00Z"),
     });
     expect(beforeBoundary.items.map((fact) => fact.publicId)).toEqual([oldFact.publicId]);
 
-    const atBoundary = await facts.list({
-      orgId: f.orgId,
-      namespaceId: f.namespaceId,
+    const atBoundary = await facts.list(ctx, {
       subjectId: alice.id,
       asOf: new Date("2026-02-01T00:00:00Z"),
     });
     expect(atBoundary.items).toHaveLength(0);
 
     await publish(db, "facts", [newFact.id]);
-    const afterBoundary = await facts.list({
-      orgId: f.orgId,
-      namespaceId: f.namespaceId,
+    const afterBoundary = await facts.list(ctx, {
       subjectId: alice.id,
       asOf: new Date("2026-02-01T00:00:00Z"),
     });
@@ -98,7 +96,8 @@ describeDb("semantic repositories", () => {
   it("detects overlapping facts with different values and ignores adjacent windows", async () => {
     const db = getDb();
     const f = await createNamespace(db);
-    const { entities, facts } = services(db);
+    const { authority, ctx } = await spaceReader(db, f);
+    const { entities, facts } = services(db, authority);
     const alice = await entities.create({
       orgId: f.orgId,
       namespaceId: f.namespaceId,
@@ -126,7 +125,7 @@ describeDb("semantic repositories", () => {
     });
     await publish(db, "facts", [first.id, conflicting.id]);
 
-    const found = await facts.conflicts({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const found = await facts.conflicts(ctx, {});
     expect(found).toHaveLength(1);
     expect(found[0]?.existing.publicId).toBe(first.publicId);
     expect(found[0]?.conflicting.publicId).toBe(conflicting.publicId);
@@ -137,7 +136,8 @@ describeDb("semantic repositories", () => {
   it("filters relations by as_of and never returns proposed rows", async () => {
     const db = getDb();
     const f = await createNamespace(db);
-    const { entities, relations } = services(db);
+    const { authority, ctx } = await spaceReader(db, f);
+    const { entities, relations } = services(db, authority);
     const alice = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", createdBy: f.userId });
     const acme = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Organization", name: "Acme", createdBy: f.userId });
 
@@ -154,14 +154,14 @@ describeDb("semantic repositories", () => {
     expect(relation.relationTypeName).toBe("EMPLOYED_BY");
     expect(relation.subjectPublicId).toBe(alice.publicId);
 
-    const proposed = await relations.list({ orgId: f.orgId, namespaceId: f.namespaceId, asOf: new Date("2026-01-15T00:00:00Z") });
+    const proposed = await relations.list(ctx, { asOf: new Date("2026-01-15T00:00:00Z") });
     expect(proposed.items).toHaveLength(0);
 
     await publish(db, "relations", [relation.id]);
-    const published = await relations.list({ orgId: f.orgId, namespaceId: f.namespaceId, asOf: new Date("2026-01-15T00:00:00Z") });
+    const published = await relations.list(ctx, { asOf: new Date("2026-01-15T00:00:00Z") });
     expect(published.items.map((row) => row.publicId)).toEqual([relation.publicId]);
 
-    const expired = await relations.list({ orgId: f.orgId, namespaceId: f.namespaceId, asOf: new Date("2026-02-01T00:00:00Z") });
+    const expired = await relations.list(ctx, { asOf: new Date("2026-02-01T00:00:00Z") });
     expect(expired.items).toHaveLength(0);
   });
 });

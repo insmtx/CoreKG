@@ -68,6 +68,15 @@ export interface OntologyReader {
   read(ontologyId: Id): Promise<OntologyVocabulary>;
 }
 
+/**
+ * Rechecked at consumption time, not enqueue time: a queued run must stop if
+ * the namespace, plugin or source document lost access before the worker runs.
+ * Throws `AppError` (403/409) on revocation.
+ */
+export interface ExtractionAccess {
+  requireRunnable(input: { orgId: Id; namespaceId: Id; documentId: Id }): Promise<void>;
+}
+
 export interface PassageRecord {
   id: Id;
   publicId: string;

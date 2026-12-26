@@ -7,6 +7,7 @@ import {
 } from "./extraction-output.js";
 import type {
   ChatGateway,
+  ExtractionAccess,
   ExtractionRepository,
   GraphDirectory,
   OntologyReader,
@@ -36,6 +37,7 @@ export interface ExtractionRunnerDeps {
   ontology: OntologyReader;
   gateway: ChatGateway;
   evidence: PassageEvidenceWriter;
+  access: ExtractionAccess;
   concurrency?: number;
   maxBatchTokens?: number;
 }
@@ -60,6 +62,12 @@ export class ExtractionRunner {
     if (run.status !== "queued" && run.status !== "failed") {
       return;
     }
+    // Recheck at consumption time: access may have been revoked since enqueue.
+    await this.deps.access.requireRunnable({
+      orgId: run.orgId,
+      namespaceId: run.namespaceId,
+      documentId: run.documentId,
+    });
     const graph = await this.deps.directory.findById(run.graphId);
     if (graph === undefined) {
       await this.fail(run, "graph not found");

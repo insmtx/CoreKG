@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EntityRepository, OntologyPort } from "../src/application/ports.js";
 import { EntityService } from "../src/application/entity-service.js";
 import { normalizeEntityName, type Entity } from "../src/domain/entity.js";
+import { fakeAuthority } from "./support/acl.js";
 
 const ontology: OntologyPort = {
   resolveClass: async (_orgId, name) => (name === "Person" ? 10 : undefined),
@@ -85,7 +86,7 @@ const input = {
 describe("EntityService.create", () => {
   it("normalizes variants onto one entity", async () => {
     const { repo, entities } = inMemoryRepo();
-    const service = new EntityService(repo, ontology);
+    const service = new EntityService(repo, ontology, fakeAuthority());
 
     const first = await service.create(input);
     const second = await service.create({ ...input, name: "  ＡLICE " });
@@ -98,7 +99,7 @@ describe("EntityService.create", () => {
   it("rejects an unknown class", async () => {
     const { repo } = inMemoryRepo();
     await expect(
-      new EntityService(repo, ontology).create({ ...input, class: "Ghost" }),
+      new EntityService(repo, ontology, fakeAuthority()).create({ ...input, class: "Ghost" }),
     ).rejects.toMatchObject({ code: "invalid_argument", status: 400 });
   });
 });
@@ -130,12 +131,12 @@ describe("EntityService.resolve", () => {
 
   it("follows a merge chain up to five hops", async () => {
     const { repo } = inMemoryRepo(chain(5));
-    await expect(new EntityService(repo, ontology).resolve(1)).resolves.toBe(6);
+    await expect(new EntityService(repo, ontology, fakeAuthority()).resolve(1)).resolves.toBe(6);
   });
 
   it("rejects a chain longer than five hops", async () => {
     const { repo } = inMemoryRepo(chain(6));
-    await expect(new EntityService(repo, ontology).resolve(1)).rejects.toMatchObject({
+    await expect(new EntityService(repo, ontology, fakeAuthority()).resolve(1)).rejects.toMatchObject({
       code: "conflict",
       status: 409,
     });
@@ -146,7 +147,7 @@ describe("EntityService.resolve", () => {
       { ...chain(1)[0]!, mergedInto: 2 },
       { ...chain(1)[0]!, id: 2, mergedInto: 1 },
     ]);
-    await expect(new EntityService(repo, ontology).resolve(1)).rejects.toMatchObject({
+    await expect(new EntityService(repo, ontology, fakeAuthority()).resolve(1)).rejects.toMatchObject({
       code: "conflict",
       status: 409,
     });
@@ -193,7 +194,7 @@ describe("EntityService.update", () => {
 
   it("renames and replaces properties in place with version increment", async () => {
     const { repo, entities } = inMemoryRepo(seed());
-    const service = new EntityService(repo, ontology);
+    const service = new EntityService(repo, ontology, fakeAuthority());
     const updated = await service.update({
       orgId: 1,
       namespaceId: 2,
@@ -210,7 +211,7 @@ describe("EntityService.update", () => {
 
   it("rejects renaming onto another entity's normalized name", async () => {
     const { repo } = inMemoryRepo(seed());
-    const service = new EntityService(repo, ontology);
+    const service = new EntityService(repo, ontology, fakeAuthority());
     await expect(
       service.update({ orgId: 1, namespaceId: 2, publicId: "ent1", name: " bob " }),
     ).rejects.toMatchObject({ code: "conflict", status: 409 });
@@ -218,7 +219,7 @@ describe("EntityService.update", () => {
 
   it("rejects an entity from another space", async () => {
     const { repo } = inMemoryRepo(seed());
-    const service = new EntityService(repo, ontology);
+    const service = new EntityService(repo, ontology, fakeAuthority());
     await expect(
       service.update({ orgId: 1, namespaceId: 99, publicId: "ent1", name: "Alice" }),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });

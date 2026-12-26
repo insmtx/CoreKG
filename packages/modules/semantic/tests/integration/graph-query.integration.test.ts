@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import { expect, it } from "vitest";
 import type { Db } from "@corekg/framework";
+import { createPostgresReadFilter } from "@corekg/permission";
 import { EntityService } from "../../src/application/entity-service.js";
 import { OntologyService } from "../../src/application/ontology-service.js";
 import { RelationService } from "../../src/application/relation-service.js";
@@ -8,8 +9,15 @@ import { PostgresEntityRepository } from "../../src/infrastructure/postgres-enti
 import { PostgresGraphQueryRepository } from "../../src/infrastructure/postgres-graph-query.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
-import { createNamespace, createNamespaceInOrg } from "../support/fixtures.js";
+import { createNamespace, createNamespaceInOrg, type NamespaceFixture } from "../support/fixtures.js";
+import { dbAuthority } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
+
+/** Repo-level reads take the real SQL filter plus the fixture's caller. */
+const readAcl = (f: NamespaceFixture) => ({
+  readFilter: createPostgresReadFilter(),
+  caller: { orgId: f.orgId, userId: f.userId, uinId: 0, employeeId: 0 },
+});
 
 async function publish(db: Db, table: "entities" | "relations", ids: number[]): Promise<void> {
   await sql`update ${sql.table(table)} set status = 'published' where id = any(${ids}::bigint[])`.execute(
@@ -20,11 +28,12 @@ async function publish(db: Db, table: "entities" | "relations", ids: number[]): 
 async function seedChain(db: Db) {
   const f = await createNamespace(db);
   const ontology = new OntologyService(new PostgresOntologyRepository(db));
-  const entities = new EntityService(new PostgresEntityRepository(db), ontology);
+  const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
   const relations = new RelationService(
     new PostgresRelationRepository(db),
     new PostgresEntityRepository(db),
     ontology,
+    dbAuthority(db),
   );
   const alice = await entities.create({
     orgId: f.orgId,
@@ -80,6 +89,7 @@ describeDb("graph query", () => {
     const query = new PostgresGraphQueryRepository(db);
 
     const one = await query.neighbors({
+      ...readAcl(f),
       orgId: f.orgId,
       namespaceId: f.namespaceId,
       nodeId: alice.id,
@@ -94,6 +104,7 @@ describeDb("graph query", () => {
     );
 
     const two = await query.neighbors({
+      ...readAcl(f),
       orgId: f.orgId,
       namespaceId: f.namespaceId,
       nodeId: alice.id,
@@ -115,6 +126,7 @@ describeDb("graph query", () => {
 
     const at = new Date("2026-02-15T00:00:00Z");
     const subgraph = await query.neighbors({
+      ...readAcl(f),
       orgId: f.orgId,
       namespaceId: f.namespaceId,
       nodeId: alice.id,
@@ -136,6 +148,7 @@ describeDb("graph query", () => {
     const personId = await ontology.resolveClass(f.orgId, "Person");
 
     const filtered = await query.listNodes({
+      ...readAcl(f),
       orgId: f.orgId,
       namespaceId: f.namespaceId,
       q: undefined,
@@ -146,6 +159,7 @@ describeDb("graph query", () => {
     expect(filtered.items.map((node) => node.publicId)).toEqual([alice.publicId]);
 
     const elsewhere = await query.listNodes({
+      ...readAcl(other),
       orgId: other.orgId,
       namespaceId: other.namespaceId,
       q: undefined,
@@ -161,11 +175,12 @@ describeDb("graph query", () => {
     const { f, alice, acme } = await seedChain(db);
     const second = await createNamespaceInOrg(db, f.orgId);
     const ontology = new OntologyService(new PostgresOntologyRepository(db));
-    const entities = new EntityService(new PostgresEntityRepository(db), ontology);
+    const entities = new EntityService(new PostgresEntityRepository(db), ontology, dbAuthority(db));
     const relations = new RelationService(
       new PostgresRelationRepository(db),
       new PostgresEntityRepository(db),
       ontology,
+      dbAuthority(db),
     );
     const otherAlice = await entities.create({
       orgId: f.orgId,
@@ -194,6 +209,7 @@ describeDb("graph query", () => {
 
     const query = new PostgresGraphQueryRepository(db);
     const traversal = await query.neighbors({
+      ...readAcl(f),
       orgId: f.orgId,
       namespaceId: f.namespaceId,
       nodeId: alice.id,
@@ -208,6 +224,7 @@ describeDb("graph query", () => {
     expect(traversal.nodes.map((node) => node.publicId)).toContain(acme.publicId);
 
     const secondTraversal = await query.neighbors({
+      ...readAcl({ ...f, namespaceId: second.namespaceId }),
       orgId: f.orgId,
       namespaceId: second.namespaceId,
       nodeId: otherAlice.id,
@@ -220,6 +237,7 @@ describeDb("graph query", () => {
     expect(secondTraversal.nodes.map((node) => node.publicId)).not.toContain(alice.publicId);
 
     const list = await query.listRelations({
+      ...readAcl({ ...f, namespaceId: second.namespaceId }),
       orgId: f.orgId,
       namespaceId: second.namespaceId,
       q: undefined,

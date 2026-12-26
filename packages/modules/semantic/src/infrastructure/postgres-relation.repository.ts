@@ -1,7 +1,7 @@
-import { sql } from "kysely";
+import { sql, type RawBuilder } from "kysely";
 import { withPublicIdRetry, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { NewRelation, RelationRepository } from "../application/ports.js";
+import type { NewRelation, ReadAcl, RelationRepository } from "../application/ports.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { Relation } from "../domain/relation.js";
 
@@ -156,13 +156,23 @@ export class PostgresRelationRepository implements RelationRepository {
     asOf: Date | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<{ items: Relation[]; nextCursor: string | null }> {
+  } & ReadAcl): Promise<{ items: Relation[]; nextCursor: string | null }> {
     const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
+    const endpointReadable = (idRef: RawBuilder<unknown>) => sql`
+      exists (
+        select 1 from entities e
+        where e.id = ${idRef}
+          and ${input.readFilter.readableSql("entity", input.caller, "e")}
+      )
+    `;
     const result = await sql<RelationRow>`
       select ${SELECT} ${FROM}
       where r.org_id = ${input.orgId}
         and r.namespace_id = ${input.namespaceId}
         and r.status = 'published'
+        and ${input.readFilter.readableSql("relation", input.caller, "r")}
+        and ${endpointReadable(sql`r.subject_id`)}
+        and ${endpointReadable(sql`r.object_id`)}
         ${input.subjectId === undefined ? sql`` : sql`and r.subject_id = ${input.subjectId}`}
         ${
           input.asOf === undefined

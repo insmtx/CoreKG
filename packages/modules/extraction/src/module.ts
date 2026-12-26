@@ -9,6 +9,7 @@ import type { ExtractionRunnerDeps } from "./application/extraction-runner.js";
 import { ExtractionRunner } from "./application/extraction-runner.js";
 import { ExtractionService } from "./application/extraction-service.js";
 import type { ExtractionRepository, GraphDirectory } from "./application/ports.js";
+import { createExtractionAccess } from "./infrastructure/extraction-access.js";
 import { PostgresExtractionRepository } from "./infrastructure/postgres-extraction.repository.js";
 import {
   registerExtractionRoutes,
@@ -56,9 +57,12 @@ export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefini
   };
 }
 
-export interface ExtractionRunnerFactoryDeps extends Omit<ExtractionRunnerDeps, "repository"> {
+export interface ExtractionRunnerFactoryDeps
+  extends Omit<ExtractionRunnerDeps, "repository" | "access"> {
   db: Db;
   repository?: ExtractionRepository;
+  /** Capability gate used for the consumption-time recheck; defaults to allow-all. */
+  gate?: NamespacePluginGate;
 }
 
 /** Worker-side factory; the module and the worker share one implementation. */
@@ -69,6 +73,7 @@ export function createExtractionRunner(deps: ExtractionRunnerFactoryDeps): Extra
     ontology: deps.ontology,
     gateway: deps.gateway,
     evidence: deps.evidence,
+    access: createExtractionAccess({ db: deps.db, gate: deps.gate ?? allowAllPluginGate }),
     ...(deps.concurrency === undefined ? {} : { concurrency: deps.concurrency }),
     ...(deps.maxBatchTokens === undefined ? {} : { maxBatchTokens: deps.maxBatchTokens }),
   });

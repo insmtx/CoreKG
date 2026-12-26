@@ -1,5 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
+import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { KnowledgeEvent } from "../domain/event.js";
 import type { Visibility } from "../domain/status.js";
 import type { EntityRepository, EventRepository, Page } from "./ports.js";
@@ -20,6 +21,7 @@ export class EventService {
   constructor(
     private readonly repo: EventRepository,
     private readonly entities: EntityRepository,
+    private readonly authority: GraphReadContextAuthority,
   ) {}
 
   async create(input: CreateEventInput): Promise<KnowledgeEvent> {
@@ -46,23 +48,24 @@ export class EventService {
     });
   }
 
-  list(input: {
-    orgId: Id;
-    namespaceId: Id;
-    subjectId?: Id;
-    from?: Date;
-    to?: Date;
-    cursor?: string;
-    limit?: number;
-  }): Promise<Page<KnowledgeEvent>> {
+  async list(
+    ctx: AuthorizedGraphReadContext,
+    input: { subjectId?: Id; from?: Date; to?: Date; cursor?: string; limit?: number },
+  ): Promise<Page<KnowledgeEvent>> {
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx?.orgId ?? 0,
+      namespaceId: ctx?.namespaceId ?? 0,
+    });
     return this.repo.list({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
       subjectId: input.subjectId,
       from: input.from,
       to: input.to,
       cursor: input.cursor,
       limit: clamp(input.limit),
+      readFilter,
+      caller: ctx.caller,
     });
   }
 }

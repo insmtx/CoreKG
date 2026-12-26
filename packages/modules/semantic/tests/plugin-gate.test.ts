@@ -31,6 +31,7 @@ import type {
   NamespaceDirectory,
   ReadableNamespaces,
 } from "../src/interfaces/http.js";
+import { fakeAuthority } from "./support/acl.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -55,6 +56,7 @@ const namespaceDirectory: NamespaceDirectory = {
 const readableNamespaces: ReadableNamespaces = {
   readNamespaceIds: async () => [2],
 };
+const authority = fakeAuthority();
 
 const disabledGate: NamespacePluginGate = {
   isEnabled: async () => false,
@@ -243,12 +245,13 @@ function server(
     readableNamespaces,
     gate,
   });
-  registerEntityRoutes(app, { entities, authenticator: auth, authorizer, namespaceDirectory, gate });
+  registerEntityRoutes(app, { entities, authenticator: auth, authorizer, authority, namespaceDirectory, gate });
   registerRelationRoutes(app, {
     relations,
     entities,
     authenticator: auth,
     authorizer,
+    authority,
     namespaceDirectory,
     gate,
   });
@@ -257,6 +260,7 @@ function server(
     entities,
     authenticator: auth,
     authorizer,
+    authority,
     namespaceDirectory,
     gate,
   });
@@ -265,6 +269,7 @@ function server(
     entities,
     authenticator: auth,
     authorizer,
+    authority,
     namespaceDirectory,
     gate,
   });
