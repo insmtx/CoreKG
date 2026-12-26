@@ -75,6 +75,21 @@ export interface ResolvedOntologyView {
 
 export const RESOLVED_ONTOLOGY_SCHEMA_VERSION = 1;
 
+/**
+ * Runtime guard for stored JSONB snapshots: legacy or malformed views fail
+ * cleanly at the read boundary instead of crashing at first item access.
+ */
+export function isResolvedOntologyView(raw: unknown): raw is ResolvedOntologyView {
+  if (typeof raw !== "object" || raw === null) return false;
+  const view = raw as Partial<ResolvedOntologyView>;
+  return (
+    view.schemaVersion === RESOLVED_ONTOLOGY_SCHEMA_VERSION &&
+    Array.isArray(view.classes) &&
+    Array.isArray(view.relations) &&
+    Array.isArray(view.members)
+  );
+}
+
 export interface OntologyLayerProperty {
   key: string;
   name: string;

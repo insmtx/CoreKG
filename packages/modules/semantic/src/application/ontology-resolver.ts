@@ -3,10 +3,10 @@ import type { Id } from "@corekg/shared";
 import type { EffectiveOntologyVersion } from "../domain/effective-ontology.js";
 import {
   isEmptyValue,
+  isResolvedOntologyView,
   matchesEnum,
   matchesPropertyType,
   type ResolvedClass,
-  type ResolvedOntologyMember,
   type ResolvedOntologyView,
   type ResolvedProperty,
   type ResolvedRelation,
@@ -23,9 +23,10 @@ export interface EffectiveOntologyView {
 /**
  * Resolves effective ontology definitions by logical key. The current binding
  * comes from `knowledge_graphs.ontology_binding_id`; an explicit `eovId`
- * resolves a historical EOV. Resolution reads only the EOV's own snapshot and
- * locked members, never the families' latest published versions, so a parent
- * publishing a new version cannot change an already-bound graph's semantics.
+ * resolves a historical EOV of the same graph. Resolution reads only the
+ * EOV's own immutable snapshot (members included), never the families' latest
+ * published versions, so a parent publishing a new version cannot change an
+ * already-bound graph's semantics.
  */
 export interface OntologyResolverPort {
   resolveEffective(graphId: Id): Promise<EffectiveOntologyView>;
@@ -48,8 +49,6 @@ export interface OntologyResolutionStore {
   /** Current binding of a graph; undefined when the graph has no EOV yet. */
   bindingEovId(graphId: Id): Promise<Id | undefined>;
   findEov(eovId: Id): Promise<EffectiveOntologyVersion | undefined>;
-  /** Locked member versions; archived members stay readable. */
-  listMembers(eovId: Id): Promise<ResolvedOntologyMember[]>;
 }
 
 export class OntologyResolver implements OntologyResolverPort {
@@ -60,7 +59,7 @@ export class OntologyResolver implements OntologyResolverPort {
     if (eovId === undefined) {
       throw new AppError("not_found", 404, "graph has no ontology binding");
     }
-    return this.readEov(eovId);
+    return this.readEov(graphId, eovId);
   }
 
   async resolveClass(input: {
@@ -131,21 +130,21 @@ export class OntologyResolver implements OntologyResolverPort {
     if (id === undefined) {
       throw new AppError("not_found", 404, "graph has no ontology binding");
     }
-    return (await this.readEov(id)).resolvedView;
+    return (await this.readEov(graphId, id)).resolvedView;
   }
 
-  private async readEov(eovId: Id): Promise<EffectiveOntologyView> {
+  private async readEov(graphId: Id, eovId: Id): Promise<EffectiveOntologyView> {
     const eov = await this.store.findEov(eovId);
-    if (eov === undefined) {
+    // Ownership fails closed: another graph's EOV is indistinguishable from a
+    // missing one, so EOV existence never leaks across graphs.
+    if (eov === undefined || eov.graphId !== graphId) {
       throw new AppError("not_found", 404, "effective ontology version not found");
     }
-    // Definitions come from the immutable snapshot; member references are read
-    // from the locked member table (archived members included).
-    const members = await this.store.listMembers(eovId);
-    return {
-      eovId,
-      contentHash: eov.contentHash,
-      resolvedView: { ...eov.resolvedView, members },
-    };
+    if (!isResolvedOntologyView(eov.resolvedView)) {
+      throw new AppError("internal_error", 500, "unsupported resolved ontology view");
+    }
+    // The snapshot is authoritative, members included: it is immutable and
+    // archive-proof, and its ordering is what the content hash covers.
+    return { eovId, contentHash: eov.contentHash, resolvedView: eov.resolvedView };
   }
 }

@@ -25,6 +25,7 @@ export type {
 } from "./domain/effective-ontology.js";
 export {
   mergeOntologyLayers,
+  isResolvedOntologyView,
   isEmptyValue,
   matchesPropertyType,
   matchesEnum,

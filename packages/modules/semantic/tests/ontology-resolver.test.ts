@@ -507,4 +507,64 @@ describeDb("OntologyResolver (Postgres EOV resolution)", () => {
     await expect(resolver.resolveClass({ graphId: t.graphId, eovId: 999999999, classKey: "person" }))
       .rejects.toMatchObject({ code: "not_found", status: 404 });
   });
+
+  it("rejects an explicit eovId that belongs to another graph", async () => {
+    const db = getDb();
+    const t = await seedThreeLayer(db);
+    const other = await graphFixture(db);
+    const resolver = new OntologyResolver(new PostgresOntologyResolutionStore(db));
+    await expect(resolver.resolveClass({ graphId: other.graphId, eovId: t.eovId, classKey: "person" }))
+      .rejects.toMatchObject({ code: "not_found", status: 404 });
+    // Current-binding and same-graph historical paths stay unaffected.
+    expect((await resolver.resolveEffective(t.graphId)).eovId).toBe(t.eovId);
+    expect((await resolver.resolveClass({ graphId: t.graphId, eovId: t.eovId, classKey: "person" }))?.name)
+      .toBe("Person");
+  });
+
+  it("keeps the snapshot's immutable member order instead of re-reading the member table", async () => {
+    const db = getDb();
+    const t = await seedThreeLayer(db);
+    const resolver = new OntologyResolver(new PostgresOntologyResolutionStore(db));
+    const snapshot = (await resolver.resolveEffective(t.graphId)).resolvedView;
+    // A snapshot whose member order differs from the SQL layer/version order.
+    const reordered = { ...snapshot, members: [...snapshot.members].reverse() };
+    const alt = await sql<{ id: string }>`
+      insert into ontology_effective_versions (public_id, org_id, namespace_id, graph_id, content_hash, resolved_view, created_by)
+      values (${`eov${suffix()}`}, ${t.orgId}, ${t.namespaceId}, ${t.graphId}, ${`hash-${suffix()}`},
+              ${JSON.stringify(reordered)}::jsonb, ${t.userId})
+      returning id
+    `.execute(db);
+    const altId = Number(alt.rows[0]!.id);
+    for (const member of reordered.members) {
+      await sql`
+        insert into ontology_effective_version_members (effective_version_id, ontology_version_id)
+        values (${altId}, ${member.ontologyVersionId})
+      `.execute(db);
+    }
+    await sql`update knowledge_graphs set ontology_binding_id = ${altId} where id = ${t.graphId}`.execute(db);
+    const effective = await resolver.resolveEffective(t.graphId);
+    expect(effective.resolvedView.members).toEqual(reordered.members);
+  });
+
+  it("fails cleanly on a legacy or malformed resolved_view", async () => {
+    const db = getDb();
+    const t = await seedThreeLayer(db);
+    const resolver = new OntologyResolver(new PostgresOntologyResolutionStore(db));
+    const badViews = [
+      "{}",
+      '{"schemaVersion":0,"classes":[],"relations":[],"members":[]}',
+      '{"schemaVersion":1,"relations":[],"members":[]}',
+    ];
+    for (const view of badViews) {
+      const alt = await sql<{ id: string }>`
+        insert into ontology_effective_versions (public_id, org_id, namespace_id, graph_id, content_hash, resolved_view, created_by)
+        values (${`eov${suffix()}`}, ${t.orgId}, ${t.namespaceId}, ${t.graphId}, ${`hash-${suffix()}`},
+                ${view}::jsonb, ${t.userId})
+        returning id
+      `.execute(db);
+      await sql`update knowledge_graphs set ontology_binding_id = ${Number(alt.rows[0]!.id)} where id = ${t.graphId}`.execute(db);
+      await expect(resolver.resolveEffective(t.graphId))
+        .rejects.toMatchObject({ code: "internal_error", status: 500 });
+    }
+  });
 });
