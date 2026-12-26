@@ -102,6 +102,27 @@ describe.skipIf(!url)("outbox publisher", () => {
     });
   });
 
+  it("appendIdempotent dedupes by event id without aborting the transaction", async () => {
+    const ev = event();
+    const publicId = randomUUID().replaceAll("-", "").slice(0, 12);
+    await db.transaction().execute(async (trx) => {
+      expect(await writer.appendIdempotent(trx, ev)).toBe(true);
+      expect(await writer.appendIdempotent(trx, ev)).toBe(false);
+      // A duplicate must leave the caller transaction usable (no 25P02).
+      await sql`
+        insert into organizations (public_id, name) values (${publicId}, 'after-duplicate')
+      `.execute(trx);
+    });
+    const outbox = await sql<{ n: string }>`
+      select count(*)::text as n from outbox_events where event_id = ${ev.event_id}
+    `.execute(db);
+    expect(Number(outbox.rows[0]!.n)).toBe(1);
+    const org = await sql<{ n: string }>`
+      select count(*)::text as n from organizations where public_id = ${publicId}
+    `.execute(db);
+    expect(Number(org.rows[0]!.n)).toBe(1);
+  });
+
   it("delivers pending events left behind before a restart", async () => {
     const handled: string[] = [];
     const registry = new ConsumerRegistry();

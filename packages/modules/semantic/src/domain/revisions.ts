@@ -81,6 +81,10 @@ export function selectRevisions(
   records: RevisionRecord[],
   query: { asOf?: string; recordedAsOf?: string },
 ): RevisionRecord[] {
+  // Validate both axes up front: an invalid timestamp is a caller error, not
+  // an empty result, and must fail even when there are no records to filter.
+  if (query.asOf !== undefined) instant(query.asOf);
+  if (query.recordedAsOf !== undefined) instant(query.recordedAsOf);
   return records.filter((record) => {
     if (
       query.recordedAsOf !== undefined &&

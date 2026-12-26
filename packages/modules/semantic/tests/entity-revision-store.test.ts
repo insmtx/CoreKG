@@ -8,6 +8,7 @@ import {
   PostgresOutboxWriter,
   withTransaction,
   type Database,
+  type IdempotentOutboxWriter,
 } from "@corekg/framework";
 import { GraphEventPublisher } from "../src/application/graph-event-publisher.js";
 import type {
@@ -43,6 +44,8 @@ class FakeRevisionStore implements EntityRevisionStorePort {
     if (input.idempotencyKey !== undefined) {
       const duplicate = this.records.find(
         (r) =>
+          r.orgId === input.orgId &&
+          r.namespaceId === input.namespaceId &&
           r.targetType === input.targetType &&
           r.targetId === input.targetId &&
           r.idempotencyKey === input.idempotencyKey,
@@ -235,6 +238,68 @@ it("rejects invalid effective intervals on append", async () => {
   expect(store.records).toHaveLength(0);
 });
 
+it("scopes the idempotency key to org/namespace/target", async () => {
+  const store = new FakeRevisionStore(() => T0);
+  const input = appendInput({ idempotencyKey: "patch-1" });
+  const first = await store.appendRevision(noTrx, input);
+  // Same key, different org or namespace: a different write, not a replay.
+  const otherOrg = await store.appendRevision(noTrx, { ...input, orgId: 9 });
+  const otherNs = await store.appendRevision(noTrx, { ...input, namespaceId: 8 });
+  expect(otherOrg.id).not.toBe(first.id);
+  expect(otherNs.id).not.toBe(first.id);
+  expect(store.records).toHaveLength(3);
+});
+
+it("same-instant supersede yields an empty recorded interval for the prior revision", async () => {
+  const store = new FakeRevisionStore(() => T0);
+  const first = await store.appendRevision(noTrx, appendInput());
+  const second = await store.appendRevision(noTrx, appendInput({ changeKind: "update" }));
+  // [T0, T0) is empty under half-open semantics: the prior belief is instantly gone.
+  expect(first.supersededAt).toBe(T0);
+  expect(isRecordedHit(first.recordedAt, first.supersededAt, T0)).toBe(false);
+  expect(recordedIntervalsOverlap(first.recordedAt, first.supersededAt, second.recordedAt, null)).toBe(false);
+  expect(await store.current({ orgId: 1, entityId: 10, kind: "fact", at: T0 })).toEqual([second]);
+});
+
+it("validates both query timestamps of selectRevisions, even with no records", () => {
+  const record: RevisionRecord = {
+    id: 1,
+    orgId: 1,
+    namespaceId: 2,
+    targetType: "fact",
+    targetId: 10,
+    version: 1,
+    effectiveFrom: T0,
+    effectiveTo: null,
+    value: "v1",
+    changeKind: "publish",
+    actorId: 5,
+    eovId: 42,
+    recordedAt: T0,
+    supersededAt: null,
+  };
+  expect(() => selectRevisions([record], { asOf: "yesterday" })).toThrow(/invalid timestamp/i);
+  expect(() => selectRevisions([record], { recordedAsOf: "yesterday" })).toThrow(/invalid timestamp/i);
+  expect(() => selectRevisions([], { asOf: "yesterday" })).toThrow(/invalid timestamp/i);
+  expect(() => selectRevisions([], { recordedAsOf: "yesterday" })).toThrow(/invalid timestamp/i);
+});
+
+it("publish delegates to the injected idempotent outbox writer", async () => {
+  const calls: EventEnvelope[] = [];
+  const fake: IdempotentOutboxWriter = {
+    append: async () => {},
+    appendIdempotent: async (_trx, event) => {
+      calls.push(event);
+      return calls.length === 1;
+    },
+  };
+  const publisher = new GraphEventPublisher(fake);
+  const event = factUpdatedEvent();
+  expect(await publisher.publish(noTrx, event)).toBe(true);
+  expect(await publisher.publish(noTrx, event)).toBe(false);
+  expect(calls).toEqual([event, event]);
+});
+
 it("answers current cognition with half-open effective boundaries", async () => {
   const store = new FakeRevisionStore(() => T0);
   await store.appendRevision(noTrx, appendInput({ effectiveFrom: T1, effectiveTo: T2 }));
@@ -295,6 +360,21 @@ describeDb("GraphEventPublisher (transactional outbox)", () => {
     return Number(result.rows[0]!.n);
   }
 
+  /** Waits until another backend is blocked on a lock inside an outbox insert. */
+  async function waitForOutboxLock(db: ReturnType<typeof getDb>): Promise<void> {
+    for (let attempt = 0; attempt < 160; attempt += 1) {
+      const result = await sql<{ n: string }>`
+        select count(*)::text as n from pg_stat_activity
+        where wait_event_type = 'Lock'
+          and query ilike '%outbox_events%'
+          and pid <> pg_backend_pid()
+      `.execute(db);
+      if (Number(result.rows[0]!.n) > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error("racing transaction never blocked on the outbox insert");
+  }
+
   it("commits the business write and the event in one transaction", async () => {
     const db = getDb();
     const publisher = new GraphEventPublisher(new PostgresOutboxWriter());
@@ -343,6 +423,48 @@ describeDb("GraphEventPublisher (transactional outbox)", () => {
     });
     expect(await outboxCount(db, event.event_id)).toBe(1);
   });
+
+  it("a raced duplicate publish is a no-op and keeps the loser transaction usable", async () => {
+    const db = getDb();
+    const publisher = new GraphEventPublisher(new PostgresOutboxWriter());
+    const event = factUpdatedEvent();
+    const publicId = randomUUID().replaceAll("-", "").slice(0, 12);
+
+    let releaseTx1!: () => void;
+    const held = new Promise<void>((resolve) => {
+      releaseTx1 = resolve;
+    });
+    let tx1Inserted!: () => void;
+    const inserted = new Promise<void>((resolve) => {
+      tx1Inserted = resolve;
+    });
+    // tx1 inserts the event and holds the transaction open (uncommitted).
+    const tx1 = withTransaction(db, async (trx) => {
+      expect(await publisher.publish(trx, event)).toBe(true);
+      tx1Inserted();
+      await held;
+    });
+    await inserted;
+
+    // tx2 races the same event id on another connection; ON CONFLICT waits on
+    // tx1's uncommitted tuple, then must see a no-op, not an aborted transaction.
+    const tx2 = withTransaction(db, async (trx) => {
+      const published = await publisher.publish(trx, event);
+      await sql`
+        insert into organizations (public_id, name) values (${publicId}, 'loser-biz')
+      `.execute(trx);
+      return published;
+    });
+    await waitForOutboxLock(db);
+    releaseTx1();
+    await tx1;
+    expect(await tx2).toBe(false);
+    expect(await outboxCount(db, event.event_id)).toBe(1);
+    const org = await sql<{ n: string }>`
+      select count(*)::text as n from organizations where public_id = ${publicId}
+    `.execute(db);
+    expect(Number(org.rows[0]!.n)).toBe(1);
+  }, 15_000);
 
   it("rejects an event whose payload fails its contract", async () => {
     const db = getDb();

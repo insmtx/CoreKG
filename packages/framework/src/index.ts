@@ -103,7 +103,7 @@ export type {
 export { ConsumerRegistry } from "./event-bus/consumer-registry.js";
 export type { EventHandler, RegisteredConsumer } from "./event-bus/consumer-registry.js";
 export { OutboxPublisher, PostgresOutboxWriter } from "./event-bus/outbox-publisher.js";
-export type { OutboxPublisherOptions, OutboxWriter } from "./event-bus/outbox-publisher.js";
+export type { IdempotentOutboxWriter, OutboxPublisherOptions, OutboxWriter } from "./event-bus/outbox-publisher.js";
 
 export { InMemoryPluginRegistry, createPluginRegistry } from "./plugins/registry.js";
 export type { PluginRegistry, RegisteredPlugin } from "./plugins/registry.js";
