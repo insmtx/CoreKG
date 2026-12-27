@@ -49,11 +49,30 @@ export const resolutionExplanationSchema = z.object({
 });
 export type ResolutionExplanation = z.infer<typeof resolutionExplanationSchema>;
 
+/**
+ * Public-safe entity snapshot for side-by-side candidate comparison.
+ * Only readable entities reach this shape; unreadable pairs are excluded
+ * from the list entirely (fail-closed, pushed into SQL).
+ */
+export const resolutionEntitySummarySchema = z.object({
+  public_id: z.string(),
+  name: z.string(),
+  class_key: z.string().nullable(),
+  class_name: z.string(),
+  aliases: z.array(z.string()),
+  properties: z.record(z.string(), z.unknown()),
+  status: z.string(),
+  merged_into: z.string().nullable(),
+});
+export type ResolutionEntitySummary = z.infer<typeof resolutionEntitySummarySchema>;
+
 /** Candidate list item; public ids only, internal bigints never cross the API. */
 export const resolutionCandidateSchema = z.object({
   public_id: z.string(),
   entity_a: z.string(),
   entity_b: z.string(),
+  entity_a_summary: resolutionEntitySummarySchema,
+  entity_b_summary: resolutionEntitySummarySchema,
   score: z.number().min(0).max(1),
   method: z.string(),
   status: resolutionCandidateStatusSchema,

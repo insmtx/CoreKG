@@ -167,11 +167,18 @@ describe('GraphInspector node aliases', () => {
     expect(api.listNodeAliases).toHaveBeenCalledTimes(2)
   })
 
-  it('removes an alias through the entity alias API', async () => {
+  it('removes an alias only after confirming the modal', async () => {
     const container = await renderInspector()
     const removeButton = buttonByText(container, '删除')
     expect(removeButton).toBeDefined()
     await click(removeButton!)
+    expect(api.removeNodeAlias).not.toHaveBeenCalled()
+    const confirm = document.body.querySelector<HTMLElement>('.ant-modal-confirm')
+    expect(confirm).not.toBeNull()
+    expect(confirm!.textContent).toContain('移除别名「Alicia」？')
+    const ok = buttonByText(confirm!, '移除')
+    expect(ok).toBeDefined()
+    await click(ok!)
     expect(api.removeNodeAlias).toHaveBeenCalledWith('ent1', 'al1')
   })
 

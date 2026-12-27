@@ -23,6 +23,7 @@ import { revertBody } from "./schemas.js";
 import {
   operationDetailResponse,
   operationSummaryResponse,
+  revertResultResponse,
   stripInternalIds,
 } from "./serializers.js";
 
@@ -67,20 +68,7 @@ export function registerEntityOperationRoutes(app: AppServer, deps: EntityOperat
         }
         throw error;
       }
-      return {
-        operation_status: result.operationStatus,
-        restored: result.restored.map((target) => ({
-          target_type: target.targetType,
-          target_public_id: target.targetPublicId,
-        })),
-        conflicts: result.conflicts.map((conflict) => ({
-          target: {
-            target_type: conflict.target.targetType,
-            target_public_id: conflict.target.targetPublicId,
-          },
-          diff: stripInternalIds(conflict.diff),
-        })),
-      };
+      return revertResultResponse(result);
     },
   );
 

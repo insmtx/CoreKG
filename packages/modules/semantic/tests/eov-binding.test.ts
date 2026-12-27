@@ -1036,6 +1036,7 @@ describeDb("EOV binding (generation, upgrade, rollback)", () => {
       new PostgresResolutionRepository(db),
       new PostgresResolutionTransactions(db),
       new EntityOperationService(new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()), ontology),
+      fakeAuthority(),
     );
     const alice = await entities.create({
       orgId: t.orgId, namespaceId: t.namespaceId, class: "Person", name: "Alice",

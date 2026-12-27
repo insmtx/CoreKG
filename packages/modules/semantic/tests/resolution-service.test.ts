@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { EntityOperationPort, MergeInput } from "../src/application/entity-operation-ports.js";
+import type {
+  EntityOperationPort,
+  EntityOperationResult,
+  MergeInput,
+} from "../src/application/entity-operation-ports.js";
 import type { EntityRepository } from "../src/application/ports.js";
 import type {
   ResolutionCandidateRecord,
@@ -9,6 +13,7 @@ import type {
 } from "../src/application/resolution-ports.js";
 import { ResolutionService } from "../src/application/resolution-service.js";
 import type { Entity } from "../src/domain/entity.js";
+import { fakeAuthority } from "./support/acl.js";
 import { fakeAliasMethods } from "./support/entity-repo.js";
 
 function entity(id: number, mergedInto: number | null): Entity {
@@ -37,10 +42,13 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
   merges: Array<{ canonicalId: number; mergedId: number }>;
   mergeInputs: MergeInput[];
   decisions: Array<{ candidateId: number; status: string; decidedBy?: number; reason?: string }>;
+  candidateState: ResolutionCandidateRecord;
 } {
   const merges: Array<{ canonicalId: number; mergedId: number }> = [];
   const mergeInputs: MergeInput[] = [];
   const decisions: Array<{ candidateId: number; status: string; decidedBy?: number; reason?: string }> = [];
+  // Clone so tests never mutate the shared fixture across cases.
+  const candidateState = { ...candidate };
   const entityRepo: EntityRepository = {
     findByNaturalKey: async () => undefined,
     findById: async (id) => entities.find((row) => row.id === id),
@@ -52,7 +60,7 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
   };
   const repository: ResolutionRepository = {
     listCandidates: async () => [],
-    findCandidate: async () => candidate,
+    findCandidate: async () => candidateState,
     listBlockingPairs: async () => [],
     upsertCandidate: async () => "skipped",
     markCandidate: async (candidateId, status, decision) => {
@@ -82,14 +90,29 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
   };
   // The operation service owns the write; the stub applies the same mutation so
   // the root-resolution pin (survivor of the merged side as canonical) stays observable.
+  // Committed keys replay their recorded result, scoped per namespace.
+  const recorded = new Map<string, EntityOperationResult>();
   const operations: EntityOperationPort = {
     merge: async (input: MergeInput) => {
       mergeInputs.push(input);
+      const key = `${input.namespaceId}:${input.idempotencyKey}`;
+      const existing = recorded.get(key);
+      if (existing !== undefined) return existing;
       const canonical = entities.find((row) => row.publicId === input.canonicalPublicId)!;
       const merged = entities.find((row) => row.publicId === input.mergedPublicId)!;
       merged.mergedInto = canonical.id;
       merges.push({ canonicalId: canonical.id, mergedId: merged.id });
-      return { operationPublicId: "op1", affected: [] };
+      const result: EntityOperationResult = {
+        operationPublicId: `op${recorded.size + 1}`,
+        canonicalPublicId: canonical.publicId,
+        affected: [],
+      };
+      recorded.set(key, result);
+      if (input.resolutionCandidatePublicId !== undefined) {
+        candidateState.status = "accepted";
+        decisions.push({ candidateId: candidateState.id, status: "accepted" });
+      }
+      return result;
     },
     split: async () => {
       throw new Error("not exercised");
@@ -97,8 +120,16 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
     revert: async () => {
       throw new Error("not exercised");
     },
+    replay: async (namespaceId, idempotencyKey) =>
+      recorded.get(`${namespaceId}:${idempotencyKey}`) ?? null,
   };
-  return { service: new ResolutionService(repository, transactions, operations), merges, mergeInputs, decisions };
+  return {
+    service: new ResolutionService(repository, transactions, operations, fakeAuthority()),
+    merges,
+    mergeInputs,
+    decisions,
+    candidateState,
+  };
 }
 
 const candidate: ResolutionCandidateRecord = {
@@ -171,6 +202,42 @@ describe("ResolutionService.merge", () => {
         actorId: 9,
         reason: "same root",
       }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+  });
+
+  it("replays the recorded merge for a decided candidate with the same key", async () => {
+    const { service, mergeInputs, candidateState } = setup([entity(2, null), entity(3, null)], candidate);
+    const input = { orgId: 1, candidatePublicId: "res1", actorId: 9, reason: "same person" };
+    const first = await service.merge(input);
+    expect(candidateState.status).toBe("accepted");
+    // Same default key after commit: the recorded result, not a 409.
+    await expect(service.merge(input)).resolves.toEqual(first);
+    expect(mergeInputs).toHaveLength(1);
+  });
+
+  it("a different key on a decided candidate still conflicts", async () => {
+    const { service } = setup([entity(2, null), entity(3, null)], candidate);
+    await service.merge({ orgId: 1, candidatePublicId: "res1", actorId: 9, reason: "same person" });
+    await expect(
+      service.merge({
+        orgId: 1,
+        candidatePublicId: "res1",
+        actorId: 9,
+        reason: "same person",
+        idempotencyKey: "another-key",
+      }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+  });
+
+  it("mergeEntities replays the recorded result after both sides share a root", async () => {
+    const { service, mergeInputs } = setup([entity(2, null), entity(3, null)], candidate);
+    const input = { orgId: 1, sourcePublicId: "ent3", intoPublicId: "ent2", actorId: 9, reason: "r" };
+    const first = await service.mergeEntities(input);
+    // ent3 now merges into ent2: the same-root guard must not mask the replay.
+    await expect(service.mergeEntities(input)).resolves.toEqual(first);
+    expect(mergeInputs).toHaveLength(1);
+    await expect(
+      service.mergeEntities({ ...input, idempotencyKey: "another-key" }),
     ).rejects.toMatchObject({ code: "conflict", status: 409 });
   });
 });

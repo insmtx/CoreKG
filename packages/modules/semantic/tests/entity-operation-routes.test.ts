@@ -7,13 +7,26 @@ import type {
   RevertResult,
 } from "../src/application/entity-operation-ports.js";
 import type { EntityOperationChange } from "../src/domain/entity-operations.js";
-import type { ResolutionService } from "../src/application/resolution-service.js";
+import { ResolutionService } from "../src/application/resolution-service.js";
 import type { ResolutionGenerationService } from "../src/application/resolution-generation.js";
 import type { GraphService } from "../src/application/graph-service.js";
+import type {
+  MergeInput,
+  EntityOperationPort,
+} from "../src/application/entity-operation-ports.js";
+import type { EntityRepository } from "../src/application/ports.js";
+import type {
+  ResolutionCandidateRecord,
+  ResolutionRepository,
+  ResolutionScope,
+  ResolutionTransactions,
+} from "../src/application/resolution-ports.js";
+import type { Entity } from "../src/domain/entity.js";
 import type { Authenticator, Authorizer, NamespaceDirectory } from "../src/interfaces/http.js";
 import { registerEntityOperationRoutes } from "../src/interfaces/entity-operation.routes.js";
 import { registerResolutionRoutes } from "../src/interfaces/resolution.routes.js";
-import { testAuthority } from "./support/acl.js";
+import { fakeAuthority, testAuthority } from "./support/acl.js";
+import { fakeAliasMethods } from "./support/entity-repo.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -120,6 +133,7 @@ function server(options: {
   revertOverride?: RevertResult;
   missing?: boolean;
   readDenied?: boolean;
+  badSummary?: boolean;
 } = {}) {
   const calls = {
     namespace: [] as Array<{ orgId: number; publicId: string }>,
@@ -166,6 +180,15 @@ function server(options: {
       calls.detail.push({ orgId: ctx.orgId, namespaceId: ctx.namespaceId, publicId });
       if (publicId !== "op1") {
         throw new AppError("not_found", 404, "entity operation not found");
+      }
+      if (options.badSummary === true) {
+        return {
+          entry: {
+            ...historyEntry,
+            operation: { ...historyEntry.operation, revertSummary: { operationStatus: "bogus" } },
+          },
+          changes: historyChanges,
+        };
       }
       return { entry: historyEntry, changes: historyChanges };
     },
@@ -405,7 +428,23 @@ describe("entity operation routes", () => {
         diff: { subjectPublicId: { expected: "ent1", actual: "ent2" } },
       },
     ]);
-    expect(json.revert_summary.conflicts[0].diff).toEqual({});
+    // Persisted camelCase summaries are normalized to the live revert wire shape.
+    expect(json.revert_summary).toEqual({
+      operation_status: "partially_reverted",
+      restored: [],
+      conflicts: [
+        {
+          target: { target_type: "relation", target_public_id: "rel1" },
+          diff: {},
+        },
+      ],
+    });
+  });
+
+  it("GET detail fails closed with 500 on a malformed persisted revert summary", async () => {
+    const { app } = server({ badSummary: true });
+    const response = await app.inject({ method: "GET", url: "/v3/entity-operations/op1" });
+    expect(response.statusCode).toBe(500);
   });
 
   it("GET detail fails closed with 404 for unknown or cross-org operations", async () => {
@@ -430,10 +469,22 @@ const splitResult: EntityOperationResult = {
   operationPublicId: "op2",
   affected: [{ targetType: "entity", targetPublicId: "ent3", action: "create" }],
 };
+const entitySummary = {
+  publicId: "ent1",
+  name: "Alice",
+  classKey: "person",
+  className: "Person",
+  aliases: ["Alicia"],
+  properties: { city: "Paris" },
+  status: "published" as const,
+  mergedInto: null,
+};
 const candidateView = {
   publicId: "c1",
   entityA: "ent1",
   entityB: "ent2",
+  entityASummary: entitySummary,
+  entityBSummary: { ...entitySummary, publicId: "ent2", name: "Alicia", aliases: [] },
   score: 0.9,
   method: "exact_name",
   status: "rejected" as const,
@@ -451,6 +502,7 @@ function resolutionServer(options: {
   auth?: Authenticator;
   gate?: NamespacePluginGate;
   mergeConflictKey?: string;
+  readDenied?: boolean;
 } = {}) {
   const calls = {
     merge: [] as Array<Record<string, unknown>>,
@@ -505,8 +557,8 @@ function resolutionServer(options: {
       calls.split.push(input);
       return splitResult;
     },
-    async candidates(input: Record<string, unknown>) {
-      calls.candidates.push(input);
+    async candidates(ctx: { orgId: number; namespaceId: number }, input: Record<string, unknown>) {
+      calls.candidates.push({ orgId: ctx.orgId, namespaceId: ctx.namespaceId, ...input });
       return [candidateView];
     },
   } as unknown as ResolutionService;
@@ -523,6 +575,11 @@ function resolutionServer(options: {
     graphs: {} as GraphService,
     authenticator: options.auth ?? authenticator,
     authorizer,
+    authority: testAuthority(
+      options.readDenied === true
+        ? { require: async () => { throw new AppError("forbidden", 403, "denied"); } }
+        : undefined,
+    ),
     namespaceDirectory,
     gate,
   });
@@ -713,6 +770,26 @@ describe("resolution decision routes", () => {
       public_id: "c1",
       entity_a: "ent1",
       entity_b: "ent2",
+      entity_a_summary: {
+        public_id: "ent1",
+        name: "Alice",
+        class_key: "person",
+        class_name: "Person",
+        aliases: ["Alicia"],
+        properties: { city: "Paris" },
+        status: "published",
+        merged_into: null,
+      },
+      entity_b_summary: {
+        public_id: "ent2",
+        name: "Alicia",
+        class_key: "person",
+        class_name: "Person",
+        aliases: [],
+        properties: { city: "Paris" },
+        status: "published",
+        merged_into: null,
+      },
       score: 0.9,
       method: "exact_name",
       status: "rejected",
@@ -735,5 +812,227 @@ describe("resolution decision routes", () => {
     });
     expect(defaultFilter.statusCode).toBe(200);
     expect(calls.candidates[1]).toEqual({ orgId: 1, namespaceId: 2 });
+    // Read authorization is enforced by the issued graph read context.
+    const deniedServer = resolutionServer({ readDenied: true });
+    const deniedResponse = await deniedServer.app.inject({
+      method: "GET",
+      url: "/v3/resolutions/candidates?namespace_id=ns1",
+    });
+    expect(deniedResponse.statusCode).toBe(403);
+    expect(deniedServer.calls.candidates).toEqual([]);
+  });
+});
+
+function replayEntity(id: number, namespaceId: number): Entity {
+  return {
+    id,
+    publicId: `ent${id - 1}`,
+    orgId: 1,
+    namespaceId,
+    classId: 10,
+    classKey: "person",
+    className: "Person",
+    canonicalName: `e${id}`,
+    normalizedName: `e${id}`,
+    properties: {},
+    visibility: "space",
+    mergedInto: null,
+    mergedIntoPublicId: null,
+    version: 1,
+    status: "published",
+    confidence: null,
+  };
+}
+
+/**
+ * Real ResolutionService over in-memory fakes: replay semantics must come from
+ * the service itself, not a stubbed route dependency. ns1→2 and ns2→3 let one
+ * test prove a committed key cannot replay across namespaces.
+ */
+function replayServer(options: { auth?: Authenticator } = {}) {
+  const entities = [replayEntity(2, 2), replayEntity(3, 2), replayEntity(4, 3), replayEntity(5, 3)];
+  const candidates: ResolutionCandidateRecord[] = [
+    { id: 1, publicId: "c1", namespaceId: 2, entityA: 2, entityB: 3, status: "proposed" },
+    { id: 2, publicId: "c2", namespaceId: 3, entityA: 4, entityB: 5, status: "proposed" },
+  ];
+  const repository: ResolutionRepository = {
+    listCandidates: async () => [],
+    findCandidate: async (orgId, publicId) =>
+      orgId === 1 ? candidates.find((row) => row.publicId === publicId) : undefined,
+    listBlockingPairs: async () => [],
+    upsertCandidate: async () => "skipped",
+    markCandidate: async (candidateId, status) => {
+      const row = candidates.find((item) => item.id === candidateId);
+      if (row !== undefined) row.status = status;
+    },
+    setMergedInto: async () => true,
+    insertMerge: async () => undefined,
+    insertSplit: async () => undefined,
+    findByName: async () => [],
+  };
+  const entityRepo: EntityRepository = {
+    findByNaturalKey: async () => undefined,
+    findById: async (id) => entities.find((row) => row.id === id),
+    findByPublicId: async (orgId, publicId) =>
+      orgId === 1 ? entities.find((row) => row.publicId === publicId) : undefined,
+    insert: async () => entities[0]!,
+    update: async () => undefined,
+    list: async () => ({ items: [], nextCursor: null }),
+    ...fakeAliasMethods(),
+  };
+  const transactions: ResolutionTransactions = {
+    run: <T>(fn: (scope: ResolutionScope) => Promise<T>) =>
+      fn({ resolutions: repository, entities: entityRepo }),
+    runExclusive: <T>(_namespaceId: number, fn: (scope: ResolutionScope) => Promise<T>) =>
+      fn({ resolutions: repository, entities: entityRepo }),
+  };
+  const recorded = new Map<string, EntityOperationResult>();
+  const operations: EntityOperationPort = {
+    merge: async (input: MergeInput) => {
+      const key = `${input.namespaceId}:${input.idempotencyKey}`;
+      const existing = recorded.get(key);
+      if (existing !== undefined) return existing;
+      const canonical = entities.find((row) => row.publicId === input.canonicalPublicId)!;
+      const merged = entities.find((row) => row.publicId === input.mergedPublicId)!;
+      merged.mergedInto = canonical.id;
+      const result: EntityOperationResult = {
+        operationPublicId: `op${recorded.size + 1}`,
+        canonicalPublicId: canonical.publicId,
+        affected: [{ targetType: "entity", targetPublicId: merged.publicId, action: "merge" }],
+      };
+      recorded.set(key, result);
+      if (input.resolutionCandidatePublicId !== undefined) {
+        const candidate = candidates.find((row) => row.publicId === input.resolutionCandidatePublicId);
+        if (candidate !== undefined) candidate.status = "accepted";
+      }
+      return result;
+    },
+    split: async () => {
+      throw new Error("not exercised");
+    },
+    revert: async () => {
+      throw new Error("not exercised");
+    },
+    replay: async (namespaceId, idempotencyKey) =>
+      recorded.get(`${namespaceId}:${idempotencyKey}`) ?? null,
+  };
+  const authority = fakeAuthority();
+  const app = createServer({
+    service: "semantic-test",
+    host: "127.0.0.1",
+    port: 0,
+    env: "test",
+    logLevel: "silent",
+  });
+  registerResolutionRoutes(app, {
+    resolutions: new ResolutionService(repository, transactions, operations, authority),
+    generation: {} as ResolutionGenerationService,
+    graphs: {} as GraphService,
+    authenticator: options.auth ?? authenticator,
+    authorizer: allowed,
+    authority,
+    namespaceDirectory: {
+      resolve: async (orgId, publicIds) => {
+        if (orgId !== 1 || publicIds.some((id) => id !== "ns1" && id !== "ns2")) {
+          throw new AppError("not_found", 404, "namespace not found");
+        }
+        return publicIds.map((id) => (id === "ns1" ? 2 : 3));
+      },
+    },
+    gate: {
+      isEnabled: async () => true,
+      isAnyEnabled: async () => true,
+      requireEnabled: async () => undefined,
+    },
+  });
+  return { app, candidates };
+}
+
+describe("resolution replay routes", () => {
+  it("a decided candidate replays its recorded merge with the same default key", async () => {
+    const { app, candidates } = replayServer();
+    const first = await app.inject({
+      method: "POST",
+      url: "/v3/resolutions/c1/merge",
+      payload: { reason: "same person" },
+    });
+    expect(first.statusCode).toBe(200);
+    expect(candidates[0]!.status).toBe("accepted");
+    const replay = await app.inject({
+      method: "POST",
+      url: "/v3/resolutions/c1/merge",
+      payload: { reason: "same person" },
+    });
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json()).toEqual(first.json());
+  });
+
+  it("a different key on a decided candidate still conflicts", async () => {
+    const { app } = replayServer();
+    await app.inject({
+      method: "POST",
+      url: "/v3/resolutions/c1/merge",
+      payload: { reason: "same person" },
+    });
+    const other = await app.inject({
+      method: "POST",
+      url: "/v3/resolutions/c1/merge",
+      payload: { reason: "same person", idempotency_key: "another-key" },
+    });
+    expect(other.statusCode).toBe(409);
+    expect(other.json().code).toBe("conflict");
+  });
+
+  it("entity merge replays after both sides resolve to the same root", async () => {
+    const { app } = replayServer();
+    const first = await app.inject({
+      method: "POST",
+      url: "/v3/entities/ent1/merge",
+      payload: { into: "ent2", reason: "same person" },
+    });
+    expect(first.statusCode).toBe(200);
+    const replay = await app.inject({
+      method: "POST",
+      url: "/v3/entities/ent1/merge",
+      payload: { into: "ent2", reason: "same person" },
+    });
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json()).toEqual(first.json());
+    const other = await app.inject({
+      method: "POST",
+      url: "/v3/entities/ent1/merge",
+      payload: { into: "ent2", reason: "r", idempotency_key: "another-key" },
+    });
+    expect(other.statusCode).toBe(409);
+  });
+
+  it("a committed key cannot replay across namespaces or orgs", async () => {
+    const { app } = replayServer();
+    const first = await app.inject({
+      method: "POST",
+      url: "/v3/resolutions/c1/merge",
+      payload: { reason: "r", idempotency_key: "shared-k" },
+    });
+    expect(first.statusCode).toBe(200);
+    // Same key in another namespace commits its own merge, never c1's result.
+    const otherNs = await app.inject({
+      method: "POST",
+      url: "/v3/resolutions/c2/merge",
+      payload: { reason: "r", idempotency_key: "shared-k" },
+    });
+    expect(otherNs.statusCode).toBe(200);
+    expect(otherNs.json().operation_public_id).not.toBe(first.json().operation_public_id);
+    expect(otherNs.json().canonical_public_id).toBe("ent3");
+    // Org-scoped candidate lookup fails closed before any replay can happen.
+    const org2Caller = { ...caller, orgId: 2 };
+    const { app: orgApp } = replayServer({
+      auth: { authenticate: async () => undefined, principalOf: () => org2Caller },
+    });
+    const crossOrg = await orgApp.inject({
+      method: "POST",
+      url: "/v3/resolutions/c1/merge",
+      payload: { reason: "r", idempotency_key: "shared-k" },
+    });
+    expect(crossOrg.statusCode).toBe(404);
   });
 });

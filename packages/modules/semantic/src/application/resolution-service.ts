@@ -1,4 +1,5 @@
 import { AppError, createId } from "@corekg/framework";
+import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { Id } from "@corekg/shared";
 import type { Entity } from "../domain/entity.js";
 import type {
@@ -26,17 +27,24 @@ export class ResolutionService {
     private readonly repo: ResolutionRepository,
     private readonly transactions: ResolutionTransactions,
     private readonly operations: EntityOperationPort,
+    private readonly authority: GraphReadContextAuthority,
   ) {}
 
-  candidates(input: {
-    orgId: Id;
-    namespaceId: Id;
-    limit?: number;
-    status?: CandidateStatus;
-  }): Promise<ResolutionCandidateView[]> {
+  candidates(
+    ctx: AuthorizedGraphReadContext,
+    input: { limit?: number; status?: CandidateStatus },
+  ): Promise<ResolutionCandidateView[]> {
+    // Fail-closed: only a genuine issued context passes; the entity-level read
+    // filter is pushed into the candidate SQL, never applied after the fetch.
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
+    });
     return this.repo.listCandidates({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
+      readFilter,
+      caller: ctx.caller,
       limit: Math.min(Math.max(input.limit ?? 50, 1), 200),
       ...(input.status !== undefined ? { status: input.status } : {}),
     });
@@ -81,6 +89,13 @@ export class ResolutionService {
     if (candidate === undefined) {
       throw new AppError("not_found", 404, "resolution candidate not found");
     }
+    // Without a key, replays of the same candidate stay idempotent; a
+    // conflict retry sends a fresh key to the same endpoint.
+    const idempotencyKey = input.idempotencyKey ?? `resolution-merge:${candidate.publicId}`;
+    // Replay precedes the decision guards: a committed same-key merge returns
+    // its recorded result even though the candidate is already accepted.
+    const replay = await this.operations.replay(candidate.namespaceId, idempotencyKey);
+    if (replay !== null) return replay;
     if (candidate.status !== "proposed") {
       throw new AppError("conflict", 409, "resolution candidate already decided");
     }
@@ -118,9 +133,7 @@ export class ResolutionService {
       mergedPublicId,
       actorId: input.actorId,
       reason: input.reason,
-      // Without a key, replays of the same candidate stay idempotent; a
-      // conflict retry sends a fresh key to the same endpoint.
-      idempotencyKey: input.idempotencyKey ?? `resolution-merge:${candidate.publicId}`,
+      idempotencyKey,
       resolutionCandidatePublicId: candidate.publicId,
     });
   }
@@ -134,7 +147,7 @@ export class ResolutionService {
     reason: string;
     idempotencyKey?: string;
   }): Promise<EntityOperationResult> {
-    const { namespaceId, canonicalPublicId, mergedPublicId } = await this.transactions.run(
+    const { namespaceId, canonicalPublicId, mergedPublicId, sameRoot } = await this.transactions.run(
       async ({ entities }) => {
         const source = await entities.findByPublicId(input.orgId, input.sourcePublicId);
         const target = await entities.findByPublicId(input.orgId, input.intoPublicId);
@@ -146,16 +159,23 @@ export class ResolutionService {
         }
         const sourceRoot = await resolveRoot(entities, source.id);
         const targetRoot = await resolveRoot(entities, target.id);
-        if (sourceRoot.id === targetRoot.id) {
-          throw new AppError("conflict", 409, "entities already resolve to the same row");
-        }
         return {
           namespaceId: source.namespaceId,
           canonicalPublicId: targetRoot.publicId,
           mergedPublicId: sourceRoot.publicId,
+          sameRoot: sourceRoot.id === targetRoot.id,
         };
       },
     );
+    const idempotencyKey =
+      input.idempotencyKey ?? `entity-merge:${input.sourcePublicId}:${input.intoPublicId}`;
+    // Replay precedes the same-root guard: after a committed merge the two
+    // sides resolve to one row, but the recorded result must still return.
+    const replay = await this.operations.replay(namespaceId, idempotencyKey);
+    if (replay !== null) return replay;
+    if (sameRoot) {
+      throw new AppError("conflict", 409, "entities already resolve to the same row");
+    }
     return this.operations.merge({
       orgId: input.orgId,
       namespaceId,
@@ -163,8 +183,7 @@ export class ResolutionService {
       mergedPublicId,
       actorId: input.actorId,
       reason: input.reason,
-      idempotencyKey:
-        input.idempotencyKey ?? `entity-merge:${input.sourcePublicId}:${input.intoPublicId}`,
+      idempotencyKey,
     });
   }
 

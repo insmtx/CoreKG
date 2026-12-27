@@ -1,14 +1,33 @@
 import type { Id } from "@corekg/shared";
 import type { CandidateExplanation } from "../domain/resolution-match.js";
-import type { EntityRepository } from "./ports.js";
+import type { KnowledgeStatus } from "../domain/status.js";
+import type { EntityRepository, ReadAcl } from "./ports.js";
 
 export type CandidateStatus = "proposed" | "accepted" | "rejected";
+
+/**
+ * Public-safe entity snapshot for side-by-side candidate comparison. Only
+ * readable entities reach this shape; unreadable pairs are excluded from the
+ * list entirely (fail-closed, pushed into SQL).
+ */
+export interface ResolutionEntitySummary {
+  publicId: string;
+  name: string;
+  classKey: string | null;
+  className: string;
+  aliases: string[];
+  properties: Record<string, unknown>;
+  status: KnowledgeStatus;
+  mergedInto: string | null;
+}
 
 /** Public view; only entity public ids cross the API boundary. */
 export interface ResolutionCandidateView {
   publicId: string;
   entityA: string;
   entityB: string;
+  entityASummary: ResolutionEntitySummary;
+  entityBSummary: ResolutionEntitySummary;
   score: number;
   method: string;
   status: CandidateStatus;
@@ -80,7 +99,7 @@ export interface ResolutionRepository {
     limit: number;
     /** Defaults to proposed-only; decided candidates are queried explicitly. */
     status?: CandidateStatus;
-  }): Promise<ResolutionCandidateView[]>;
+  } & ReadAcl): Promise<ResolutionCandidateView[]>;
   findCandidate(orgId: Id, publicId: string): Promise<ResolutionCandidateRecord | undefined>;
   /**
    * Blocking pairs that could hit a cascade layer: equal names, overlapping

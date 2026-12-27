@@ -142,18 +142,25 @@ function NodeInspector(props: {
     }
   }
 
-  const removeAlias = async (aliasId: string) => {
-    try {
-      await removeNodeAlias(node.public_id, aliasId)
-      message.success(t('v3.namespace.pages.graph.inspector.aliasRemoved'))
-      await reloadAliases()
-    } catch (error) {
-      message.error(
-        error instanceof Error
-          ? error.message
-          : t('v3.namespace.pages.graph.inspector.removeAliasFailed'),
-      )
-    }
+  const removeAlias = (alias: { public_id: string; alias: string }) => {
+    modal.confirm({
+      title: t('v3.namespace.pages.graph.inspector.removeAliasTitle', { alias: alias.alias }),
+      okText: t('v3.namespace.pages.graph.inspector.remove'),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await removeNodeAlias(node.public_id, alias.public_id)
+          message.success(t('v3.namespace.pages.graph.inspector.aliasRemoved'))
+          await reloadAliases()
+        } catch (error) {
+          message.error(
+            error instanceof Error
+              ? error.message
+              : t('v3.namespace.pages.graph.inspector.removeAliasFailed'),
+          )
+        }
+      },
+    })
   }
 
   const save = async () => {
@@ -303,7 +310,7 @@ function NodeInspector(props: {
                   {alias.alias} <Tag>{alias.source}</Tag>
                 </span>
                 {!readOnly && (
-                  <Button size="small" danger type="text" onClick={() => void removeAlias(alias.public_id)}>
+                  <Button size="small" danger type="text" onClick={() => removeAlias(alias)}>
                     {t('v3.namespace.pages.graph.inspector.removeAlias')}
                   </Button>
                 )}

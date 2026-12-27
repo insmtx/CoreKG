@@ -71,6 +71,61 @@ export interface TargetRef {
   targetPublicId: string;
 }
 
+export interface RevertConflict {
+  target: TargetRef;
+  diff: unknown;
+}
+
+/** Persisted camelCase projection of a reverse operation's outcome. */
+export interface RevertResult {
+  operationStatus: "reverted" | "partially_reverted";
+  restored: TargetRef[];
+  conflicts: RevertConflict[];
+}
+
+function parseTargetRef(value: unknown): TargetRef | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.targetType !== "string" ||
+    !TARGET_TYPE_LOCK_ORDER.includes(record.targetType as EntityOperationTargetType) ||
+    typeof record.targetPublicId !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    targetType: record.targetType as EntityOperationTargetType,
+    targetPublicId: record.targetPublicId,
+  };
+}
+
+/**
+ * Validates a persisted revert summary; undefined when malformed. The single
+ * reader of the stored camelCase shape, shared by replay and the API boundary.
+ */
+export function parseRevertSummary(value: unknown): RevertResult | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const summary = value as Record<string, unknown>;
+  const status = summary.operationStatus;
+  if (status !== "reverted" && status !== "partially_reverted") return undefined;
+  if (!Array.isArray(summary.restored) || !Array.isArray(summary.conflicts)) return undefined;
+  const restored: TargetRef[] = [];
+  for (const item of summary.restored) {
+    const target = parseTargetRef(item);
+    if (target === undefined) return undefined;
+    restored.push(target);
+  }
+  const conflicts: RevertConflict[] = [];
+  for (const item of summary.conflicts) {
+    if (typeof item !== "object" || item === null) return undefined;
+    const record = item as Record<string, unknown>;
+    const target = parseTargetRef(record.target);
+    if (target === undefined) return undefined;
+    conflicts.push({ target, diff: record.diff });
+  }
+  return { operationStatus: status, restored, conflicts };
+}
+
 /** One before/after change row per affected object; snapshots are immutable. */
 export interface EntityOperationChange {
   id: Id;

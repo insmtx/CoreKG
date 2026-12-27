@@ -1541,6 +1541,7 @@
             "aliasAdded": "别名已添加",
             "aliasRemoved": "别名已删除",
             "removeAlias": "删除",
+            "removeAliasTitle": "移除别名「{{alias}}」？",
             "loadAliasesFailed": "加载别名失败",
             "addAliasFailed": "添加别名失败",
             "removeAliasFailed": "删除别名失败",
@@ -1747,6 +1748,28 @@
             "revertDone": "撤销完成",
             "revertPartial": "部分恢复，剩余冲突需人工处理后重试",
             "revertFailed": "撤销失败",
+            "entityClass": "类别",
+            "entityAliases": "别名",
+            "entityProperties": "属性",
+            "mergedInto": "已合并至",
+            "noAliases": "无别名",
+            "noProperties": "无属性",
+            "opStatus": {
+              "completed": "已完成",
+              "reverted": "已撤销",
+              "partiallyReverted": "部分撤销"
+            },
+            "changeAction": {
+              "merge": "合并",
+              "create": "新建",
+              "restore": "恢复",
+              "retarget": "改指向",
+              "deprecate": "弃用",
+              "conflict": "冲突",
+              "migrate": "迁移",
+              "drop": "丢弃",
+              "skip": "跳过"
+            },
             "status": {
               "proposed": "待处理",
               "accepted": "已合并",

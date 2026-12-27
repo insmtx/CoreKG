@@ -18,12 +18,15 @@ import {
   Typography,
 } from 'antd'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import type {
+  EntityOperationChangeActionDto,
   EntityOperationDetail,
   EntityOperationRevertResult,
   EntityOperationSummary,
   ResolutionCandidate,
   ResolutionCandidateStatusDto,
+  ResolutionEntitySummary,
 } from '@corekg/contracts'
 import {
   generateResolutions,
@@ -42,9 +45,50 @@ import {
   listNodeAliases,
 } from '@/api/v3/domains/graph'
 import { currentNamespaceId } from '@/v3/namespace/store'
+import { statusLabel } from '../../status'
 import { graphPath } from './paths'
 
 const K = 'v3.namespace.pages.graph.resolution'
+
+type Translate = TFunction<'pages'>
+
+function operationTypeLabel(t: Translate, type: EntityOperationSummary['operation_type']): string {
+  const keys = {
+    merge: `${K}.opMerge`,
+    split: `${K}.opSplit`,
+    revert_merge: `${K}.opRevertMerge`,
+    revert_split: `${K}.opRevertSplit`,
+  } as const
+  return t(keys[type])
+}
+
+function operationStatusLabel(t: Translate, status: EntityOperationSummary['status']): string {
+  const keys = {
+    completed: `${K}.opStatus.completed`,
+    reverted: `${K}.opStatus.reverted`,
+    partially_reverted: `${K}.opStatus.partiallyReverted`,
+  } as const
+  return t(keys[status])
+}
+
+function changeActionLabel(t: Translate, action: EntityOperationChangeActionDto): string {
+  const keys = {
+    merge: `${K}.changeAction.merge`,
+    create: `${K}.changeAction.create`,
+    restore: `${K}.changeAction.restore`,
+    retarget: `${K}.changeAction.retarget`,
+    deprecate: `${K}.changeAction.deprecate`,
+    conflict: `${K}.changeAction.conflict`,
+    migrate: `${K}.changeAction.migrate`,
+    drop: `${K}.changeAction.drop`,
+    skip: `${K}.changeAction.skip`,
+  } as const
+  return t(keys[action])
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleString()
+}
 
 /** Every attempt gets a fresh key; a replay of the SAME key returns the recorded result. */
 function newKey(): string {
@@ -179,16 +223,6 @@ export function ResolutionCenterPage() {
     }
   }
 
-  const operationTypeLabel = (type: EntityOperationSummary['operation_type']): string => {
-    const keys = {
-      merge: `${K}.opMerge`,
-      split: `${K}.opSplit`,
-      revert_merge: `${K}.opRevertMerge`,
-      revert_split: `${K}.opRevertSplit`,
-    } as const
-    return t(keys[type])
-  }
-
   if (namespaceId === '') {
     return <div className="p-6">{t('v3.namespace.pages.graph.common.missingId')}</div>
   }
@@ -281,13 +315,27 @@ export function ResolutionCenterPage() {
                         title: t(`${K}.operationType`),
                         dataIndex: 'operation_type',
                         render: (value: EntityOperationSummary['operation_type']) =>
-                          operationTypeLabel(value),
+                          operationTypeLabel(t, value),
                       },
-                      { title: t(`${K}.operationStatus`), dataIndex: 'status' },
-                      { title: t(`${K}.revertStatus`), dataIndex: 'revert_status' },
+                      {
+                        title: t(`${K}.operationStatus`),
+                        dataIndex: 'status',
+                        render: (value: EntityOperationSummary['status']) =>
+                          operationStatusLabel(t, value),
+                      },
+                      {
+                        title: t(`${K}.revertStatus`),
+                        dataIndex: 'revert_status',
+                        render: (value: EntityOperationSummary['revert_status']) =>
+                          t(`${K}.revertState.${value}`),
+                      },
                       { title: t(`${K}.reason`), dataIndex: 'reason' },
                       { title: t(`${K}.actor`), dataIndex: 'actor_public_id' },
-                      { title: t(`${K}.createdAt`), dataIndex: 'created_at' },
+                      {
+                        title: t(`${K}.createdAt`),
+                        dataIndex: 'created_at',
+                        render: (value: string) => formatDate(value),
+                      },
                       {
                         title: t(`${K}.actions`),
                         render: (_: unknown, record: EntityOperationSummary) => (
@@ -388,10 +436,15 @@ function CandidateCard(props: {
           </Space>
         )}
       </div>
+      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <EntitySummaryView summary={candidate.entity_a_summary} />
+        <EntitySummaryView summary={candidate.entity_b_summary} />
+      </div>
       {candidate.status !== 'proposed' && (
         <div className="mt-2 text-small text-[var(--color-text-secondary)]">
           {t(`${K}.decidedBy`)}: {candidate.decided_by ?? '-'} · {t(`${K}.decidedAt`)}:{' '}
-          {candidate.decided_at ?? '-'} · {t(`${K}.decisionReason`)}: {candidate.reason ?? '-'}
+          {candidate.decided_at === null ? '-' : formatDate(candidate.decided_at)} ·{' '}
+          {t(`${K}.decisionReason`)}: {candidate.reason ?? '-'}
         </div>
       )}
       {explanation !== null && (
@@ -454,6 +507,45 @@ function CandidateCard(props: {
               </div>
             </div>
           )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One side of the candidate comparison; only public-safe summary fields. */
+function EntitySummaryView(props: { summary: ResolutionEntitySummary }) {
+  const { t } = useTranslation('pages')
+  const { summary } = props
+  const propertyEntries = Object.entries(summary.properties)
+  return (
+    <div className="flex flex-col gap-1 rounded border border-[var(--color-border)] p-3 text-small">
+      <div className="flex items-center justify-between gap-2">
+        <Typography.Text strong>{summary.name}</Typography.Text>
+        <Tag>{statusLabel(summary.status)}</Tag>
+      </div>
+      <div className="text-[var(--color-text-tertiary)]">{summary.public_id}</div>
+      <div>
+        {t(`${K}.entityClass`)}: {summary.class_name}
+        {summary.class_key !== null && <Tag className="ml-1">{summary.class_key}</Tag>}
+      </div>
+      <div>
+        {t(`${K}.entityAliases`)}:{' '}
+        {summary.aliases.length === 0 ? t(`${K}.noAliases`) : summary.aliases.join(', ')}
+      </div>
+      <div>
+        {t(`${K}.entityProperties`)}:{' '}
+        {propertyEntries.length === 0 ? (
+          t(`${K}.noProperties`)
+        ) : (
+          <pre className="mt-1 rounded bg-[var(--color-bg-page)] p-2">
+            {JSON.stringify(summary.properties, null, 2)}
+          </pre>
+        )}
+      </div>
+      {summary.merged_into !== null && (
+        <div>
+          {t(`${K}.mergedInto`)}: {summary.merged_into}
         </div>
       )}
     </div>
@@ -617,24 +709,37 @@ function SplitModal(props: {
 
   useEffect(() => {
     const load = async () => {
-      try {
-        const [node, aliasPage, factPage, eventPage] = await Promise.all([
-          getNode(props.graphId, props.entityId),
-          listNodeAliases(props.entityId),
-          listEntityFacts(props.namespaceId, props.entityId),
-          listEntityEvents(props.namespaceId, props.entityId),
-        ])
+      // shortcut: facts/events pickers load one 200-row page (backend cap); add pagination if entities outgrow it.
+      // Without a graph id the relation picker is simply unavailable; the rest still loads.
+      const [nodeResult, aliasResult, factResult, eventResult] = await Promise.allSettled([
+        props.graphId === '' ? Promise.resolve(null) : getNode(props.graphId, props.entityId),
+        listNodeAliases(props.entityId),
+        listEntityFacts(props.namespaceId, props.entityId),
+        listEntityEvents(props.namespaceId, props.entityId),
+      ])
+      if (nodeResult.status === 'fulfilled' && nodeResult.value !== null) {
+        const node = nodeResult.value
         setRelations(
           [...node.outgoing, ...node.incoming].map((relation) => ({
             id: relation.public_id,
             label: `${relation.public_id} · ${relation.type}`,
           })),
         )
-        setAliases(aliasPage.items.map((alias) => ({ id: alias.public_id, label: alias.alias })))
-        setFacts(factPage.items.map((fact) => ({ id: fact.public_id, label: fact.predicate })))
-        setEvents(eventPage.items.map((event) => ({ id: event.public_id, label: event.event_type })))
-      } catch (failure) {
-        setError(failure instanceof Error ? failure.message : t(`${K}.loadSplitOptionsFailed`))
+      }
+      if (aliasResult.status === 'fulfilled') {
+        setAliases(aliasResult.value.items.map((alias) => ({ id: alias.public_id, label: alias.alias })))
+      }
+      if (factResult.status === 'fulfilled') {
+        setFacts(factResult.value.items.map((fact) => ({ id: fact.public_id, label: fact.predicate })))
+      }
+      if (eventResult.status === 'fulfilled') {
+        setEvents(eventResult.value.items.map((event) => ({ id: event.public_id, label: event.event_type })))
+      }
+      const failed = [nodeResult, aliasResult, factResult, eventResult].find(
+        (result) => result.status === 'rejected',
+      )
+      if (failed !== undefined && failed.status === 'rejected') {
+        setError(failed.reason instanceof Error ? failed.reason.message : t(`${K}.loadSplitOptionsFailed`))
       }
     }
     void load()
@@ -793,13 +898,13 @@ function OperationDetailDrawer(props: {
     <Drawer open width={560} title={detail.public_id} onClose={props.onClose}>
       <div className="flex flex-col gap-4">
         <Space wrap>
-          <Tag>{detail.operation_type}</Tag>
-          <Tag>{detail.status}</Tag>
-          <Tag>{detail.revert_status}</Tag>
+          <Tag>{operationTypeLabel(t, detail.operation_type)}</Tag>
+          <Tag>{operationStatusLabel(t, detail.status)}</Tag>
+          <Tag>{t(`${K}.revertState.${detail.revert_status}`)}</Tag>
         </Space>
         <div className="text-small text-[var(--color-text-secondary)]">
           {t(`${K}.reason`)}: {detail.reason} · {t(`${K}.actor`)}: {detail.actor_public_id ?? '-'} ·{' '}
-          {t(`${K}.createdAt`)}: {detail.created_at}
+          {t(`${K}.createdAt`)}: {formatDate(detail.created_at)}
         </div>
         <div>
           <Typography.Text strong>{t(`${K}.changes`)}</Typography.Text>
@@ -814,7 +919,7 @@ function OperationDetailDrawer(props: {
                   <Space wrap>
                     <Tag>{change.target_type}</Tag>
                     <Typography.Text strong>{change.target_public_id}</Typography.Text>
-                    <Tag>{change.action}</Tag>
+                    <Tag>{changeActionLabel(t, change.action)}</Tag>
                     <Tag color={change.revert_status === 'conflict' ? 'red' : 'default'}>
                       {t(`${K}.revertState.${change.revert_status}`)}
                     </Tag>

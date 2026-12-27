@@ -5,6 +5,7 @@ import type { Id } from "@corekg/shared";
 import { normalizeEntityName, type Entity } from "../domain/entity.js";
 import { intervalsOverlap } from "../domain/validity.js";
 import {
+  parseRevertSummary,
   stateDiff,
   statesEqual,
   TARGET_TYPE_LOCK_ORDER,
@@ -136,6 +137,19 @@ export class EntityOperationService implements EntityOperationPort {
         throw new AppError("not_found", 404, "entity operation not found");
       }
       return { entry, changes: await operations.listChanges(entry.operation.id) };
+    });
+  }
+
+  /**
+   * Pre-guard replay lookup: a committed same-key operation outranks any
+   * current-state conflict (decided candidate, same-root entities). Scoped to
+   * the namespace; org safety comes from the caller's org-scoped resolution.
+   */
+  async replay(namespaceId: Id, idempotencyKey: string): Promise<EntityOperationResult | null> {
+    return this.transactions.run(async ({ operations }) => {
+      const operation = await operations.findOperationByIdempotencyKey(namespaceId, idempotencyKey);
+      if (operation === undefined) return null;
+      return this.resultOf(operation, await operations.listChanges(operation.id));
     });
   }
 
@@ -1248,16 +1262,10 @@ export class EntityOperationService implements EntityOperationPort {
   }
 
   private revertSummaryOf(operation: EntityOperation): RevertResult {
-    const summary = operation.revertSummary;
-    if (
-      summary !== null &&
-      typeof summary === "object" &&
-      (summary.operationStatus === "reverted" || summary.operationStatus === "partially_reverted") &&
-      Array.isArray(summary.restored) &&
-      Array.isArray(summary.conflicts)
-    ) {
-      return summary as unknown as RevertResult;
+    const summary = parseRevertSummary(operation.revertSummary);
+    if (summary === undefined) {
+      throw new AppError("internal_error", 500, "reverse operation is missing its revert summary");
     }
-    throw new AppError("internal_error", 500, "reverse operation is missing its revert summary");
+    return summary;
   }
 }

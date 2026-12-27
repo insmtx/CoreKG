@@ -1,3 +1,4 @@
+import { AppError } from "@corekg/framework";
 import type { Entity, EntityAlias } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
 import type { Fact } from "../domain/fact.js";
@@ -8,8 +9,10 @@ import type { GraphEvidenceView } from "../application/graph-query-ports.js";
 import type {
   EntityOperationResult,
   OperationHistoryEntry,
+  RevertResult,
 } from "../application/entity-operation-ports.js";
-import { stateDiff, type EntityOperationChange } from "../domain/entity-operations.js";
+import type { ResolutionEntitySummary } from "../application/resolution-ports.js";
+import { parseRevertSummary, stateDiff, type EntityOperationChange } from "../domain/entity-operations.js";
 
 // Object ids never cross the API boundary. These mappers are the only place
 // that decides what a knowledge object looks like on the wire.
@@ -216,6 +219,37 @@ export function operationChangeResponse(change: EntityOperationChange): Record<s
   };
 }
 
+/**
+ * The single snake_case wire shape for revert outcomes, shared by the live
+ * revert response and persisted `revert_summary` projections. Stored snapshots
+ * stay camelCase; normalization happens only here at the API boundary.
+ */
+export function revertResultResponse(result: RevertResult): Record<string, unknown> {
+  return {
+    operation_status: result.operationStatus,
+    restored: result.restored.map((target) => ({
+      target_type: target.targetType,
+      target_public_id: target.targetPublicId,
+    })),
+    conflicts: result.conflicts.map((conflict) => ({
+      target: {
+        target_type: conflict.target.targetType,
+        target_public_id: conflict.target.targetPublicId,
+      },
+      diff: stripInternalIds(conflict.diff),
+    })),
+  };
+}
+
+function revertSummaryResponse(summary: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (summary === null) return null;
+  const parsed = parseRevertSummary(summary);
+  if (parsed === undefined) {
+    throw new AppError("internal_error", 500, "operation revert summary is malformed");
+  }
+  return revertResultResponse(parsed);
+}
+
 export function operationDetailResponse(
   entry: OperationHistoryEntry,
   changes: EntityOperationChange[],
@@ -223,9 +257,20 @@ export function operationDetailResponse(
   return {
     ...operationSummaryResponse(entry),
     changes: changes.map(operationChangeResponse),
-    revert_summary:
-      entry.operation.revertSummary === null
-        ? null
-        : stripInternalIds(entry.operation.revertSummary),
+    revert_summary: revertSummaryResponse(entry.operation.revertSummary),
+  };
+}
+
+/** Public-safe entity snapshot for side-by-side candidate comparison. */
+export function resolutionEntitySummaryResponse(summary: ResolutionEntitySummary): Record<string, unknown> {
+  return {
+    public_id: summary.publicId,
+    name: summary.name,
+    class_key: summary.classKey,
+    class_name: summary.className,
+    aliases: summary.aliases,
+    properties: summary.properties,
+    status: summary.status,
+    merged_into: summary.mergedInto,
   };
 }

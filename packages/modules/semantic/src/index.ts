@@ -152,6 +152,7 @@ export type {
   CandidateDecision,
   CandidateStatus,
   ResolutionCandidateView,
+  ResolutionEntitySummary,
   ResolutionRepository,
   ResolutionScope,
   ResolutionTransactions,

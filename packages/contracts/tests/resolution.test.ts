@@ -66,10 +66,22 @@ describe("resolution contracts", () => {
     expect(
       resolutionGenerateResponseSchema.safeParse({ created: -1, updated: 0, skipped: 0, queued: true }).success,
     ).toBe(false);
+    const summary = {
+      public_id: "ent1",
+      name: "Alice",
+      class_key: "person",
+      class_name: "Person",
+      aliases: ["Alicia"],
+      properties: { city: "Paris" },
+      status: "published",
+      merged_into: null,
+    };
     const candidate = {
       public_id: "res1",
       entity_a: "ent1",
       entity_b: "ent2",
+      entity_a_summary: summary,
+      entity_b_summary: { ...summary, public_id: "ent2", name: "Alicia", aliases: [], merged_into: "ent1" },
       score: 1,
       method: "exact_name",
       status: "proposed",
@@ -83,6 +95,23 @@ describe("resolution contracts", () => {
     };
     expect(resolutionCandidateSchema.safeParse(candidate).success).toBe(true);
     expect(resolutionCandidateSchema.safeParse({ ...candidate, status: "merged" }).success).toBe(false);
+    // Entity summaries are required for side-by-side comparison; legacy id-only items fail.
+    const withoutSummary: Record<string, unknown> = { ...candidate };
+    delete withoutSummary.entity_a_summary;
+    expect(resolutionCandidateSchema.safeParse(withoutSummary).success).toBe(false);
+    expect(
+      resolutionCandidateSchema.safeParse({
+        ...candidate,
+        entity_a_summary: { ...summary, aliases: "Alicia" },
+      }).success,
+    ).toBe(false);
+    // Legacy class rows may lack a logical key.
+    expect(
+      resolutionCandidateSchema.safeParse({
+        ...candidate,
+        entity_a_summary: { ...summary, class_key: null },
+      }).success,
+    ).toBe(true);
     const decided = {
       ...candidate,
       status: "rejected",

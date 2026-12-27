@@ -302,6 +302,7 @@ export type {
 } from "./api/ontology-binding.js";
 export {
   entityOperationAffectedSchema,
+  entityOperationChangeActionSchema,
   entityOperationChangeSchema,
   entityOperationDetailSchema,
   entityOperationListSchema,
@@ -320,6 +321,7 @@ export {
 } from "./api/entity-operations.js";
 export type {
   EntityOperationAffected,
+  EntityOperationChangeActionDto,
   EntityOperationChangeDto,
   EntityOperationDetail,
   EntityOperationList,
@@ -341,6 +343,7 @@ export {
   resolutionCandidateListSchema,
   resolutionCandidateSchema,
   resolutionCandidateStatusSchema,
+  resolutionEntitySummarySchema,
   resolutionExplanationSchema,
   resolutionGenerateRequestSchema,
   resolutionGenerateResponseSchema,
@@ -354,6 +357,7 @@ export type {
   ResolutionCandidate,
   ResolutionCandidateList,
   ResolutionCandidateStatusDto,
+  ResolutionEntitySummary,
   ResolutionExplanation,
   ResolutionGenerateRequest,
   ResolutionGenerateResponse,

@@ -10,11 +10,13 @@ import {
   resolutionGenerateRequestSchema,
   resolutionMergeBodySchema,
 } from "@corekg/contracts";
+import type { GraphReadContextAuthority } from "@corekg/permission";
 import type { GraphService } from "../application/graph-service.js";
 import type { ResolutionGenerationService } from "../application/resolution-generation.js";
 import type { ResolutionService } from "../application/resolution-service.js";
 import { encodeExplanation } from "../domain/resolution-match.js";
 import {
+  issueGraphReadContext,
   parseBody,
   pathParam,
   queryLimit,
@@ -27,7 +29,7 @@ import {
   type NamespaceDirectory,
 } from "./http.js";
 import { decisionBody, splitBody } from "./schemas.js";
-import { operationResultResponse } from "./serializers.js";
+import { operationResultResponse, resolutionEntitySummaryResponse } from "./serializers.js";
 
 export interface ResolutionRouteDeps {
   resolutions: ResolutionService;
@@ -35,6 +37,7 @@ export interface ResolutionRouteDeps {
   graphs: GraphService;
   authenticator: Authenticator;
   authorizer: Authorizer;
+  authority: GraphReadContextAuthority;
   namespaceDirectory: NamespaceDirectory;
   gate?: NamespacePluginGate;
 }
@@ -51,14 +54,12 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
         throw new AppError("invalid_argument", 400, "namespace_id is required");
       }
       const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
-      await requireNamespace(deps.authorizer, caller, namespaceId, "read");
+      const ctx = await issueGraphReadContext(deps.authority, caller, namespaceId);
       const limit = queryLimit(request);
       const statusRaw = queryString(request, "status");
       const status =
         statusRaw === undefined ? undefined : parseBody(resolutionCandidateStatusSchema, statusRaw);
-      const items = await deps.resolutions.candidates({
-        orgId: caller.orgId,
-        namespaceId,
+      const items = await deps.resolutions.candidates(ctx, {
         ...(limit === undefined ? {} : { limit }),
         ...(status === undefined ? {} : { status }),
       });
@@ -67,6 +68,8 @@ export function registerResolutionRoutes(app: AppServer, deps: ResolutionRouteDe
           public_id: candidate.publicId,
           entity_a: candidate.entityA,
           entity_b: candidate.entityB,
+          entity_a_summary: resolutionEntitySummaryResponse(candidate.entityASummary),
+          entity_b_summary: resolutionEntitySummaryResponse(candidate.entityBSummary),
           score: candidate.score,
           method: candidate.method,
           status: candidate.status,

@@ -3,6 +3,8 @@ import { createId, withPublicIdRetry, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { PostgresEntityRepository } from "./postgres-entity.repository.js";
 import { decideCandidateUpsert, decodeExplanation, encodeExplanation } from "../domain/resolution-match.js";
+import type { KnowledgeStatus } from "../domain/status.js";
+import type { ReadAcl } from "../application/ports.js";
 import type { CandidateDecision, EntityNameHit, UpsertCandidateInput } from "../application/resolution-ports.js";
 import type {
   CandidateStatus,
@@ -37,7 +39,11 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     namespaceId: Id;
     limit: number;
     status?: CandidateStatus;
-  }): Promise<ResolutionCandidateView[]> {
+  } & ReadAcl): Promise<ResolutionCandidateView[]> {
+    // Entity-level read ACL is pushed into SQL: a pair with either side
+    // unreadable is excluded entirely (fail-closed), never fetched then filtered.
+    const readableA = input.readFilter.readableSql("entity", input.caller, "e");
+    const readableB = input.readFilter.readableSql("entity", input.caller, "e");
     const result = await sql<{
       public_id: string;
       entity_a: string;
@@ -52,19 +58,49 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       decided_at: string | null;
       decided_by: string | null;
       reason: string | null;
+      name_a: string;
+      class_key_a: string | null;
+      class_name_a: string;
+      properties_a: Record<string, unknown>;
+      status_a: KnowledgeStatus;
+      merged_into_a: string | null;
+      aliases_a: string[];
+      name_b: string;
+      class_key_b: string | null;
+      class_name_b: string;
+      properties_b: Record<string, unknown>;
+      status_b: KnowledgeStatus;
+      merged_into_b: string | null;
+      aliases_b: string[];
     }>`
       select rc.public_id, a.public_id as entity_a, b.public_id as entity_b,
              rc.score, rc.method, rc.status, rc.explanation,
              rc.match_input_hash, rc.matcher_version, rc.prompt_version,
              to_jsonb(rc.decided_at)#>>'{}' as decided_at,
-             u.public_id as decided_by, rc.reason
+             u.public_id as decided_by, rc.reason,
+             a.canonical_name as name_a, coalesce(a.class_key, lower(ca.name)) as class_key_a,
+             ca.name as class_name_a, a.properties as properties_a, a.status as status_a,
+             ma.public_id as merged_into_a,
+             coalesce((select jsonb_agg(al.alias order by al.id) from entity_aliases al
+                       where al.entity_id = a.id), '[]'::jsonb) as aliases_a,
+             b.canonical_name as name_b, coalesce(b.class_key, lower(cb.name)) as class_key_b,
+             cb.name as class_name_b, b.properties as properties_b, b.status as status_b,
+             mb.public_id as merged_into_b,
+             coalesce((select jsonb_agg(al.alias order by al.id) from entity_aliases al
+                       where al.entity_id = b.id), '[]'::jsonb) as aliases_b
       from resolution_candidates rc
       join entities a on a.id = rc.entity_a
       join entities b on b.id = rc.entity_b
+      join ontology_classes ca on ca.id = a.class_id
+      join ontology_classes cb on cb.id = b.class_id
+      left join entities ma on ma.id = a.merged_into
+      left join entities mb on mb.id = b.merged_into
       left join users u on u.id = rc.decided_by
       where rc.org_id = ${input.orgId}
         and rc.namespace_id = ${input.namespaceId}
         and rc.status = ${input.status ?? "proposed"}
+        and exists (select 1 from entities e where e.id = rc.entity_a and ${readableA})
+        and exists (select 1 from entities e where e.id = rc.entity_b and ${readableB})
       order by rc.score desc, rc.id
       limit ${input.limit}
     `.execute(this.db);
@@ -72,6 +108,26 @@ export class PostgresResolutionRepository implements ResolutionRepository {
       publicId: row.public_id,
       entityA: row.entity_a,
       entityB: row.entity_b,
+      entityASummary: {
+        publicId: row.entity_a,
+        name: row.name_a,
+        classKey: row.class_key_a,
+        className: row.class_name_a,
+        aliases: row.aliases_a,
+        properties: row.properties_a,
+        status: row.status_a,
+        mergedInto: row.merged_into_a,
+      },
+      entityBSummary: {
+        publicId: row.entity_b,
+        name: row.name_b,
+        classKey: row.class_key_b,
+        className: row.class_name_b,
+        aliases: row.aliases_b,
+        properties: row.properties_b,
+        status: row.status_b,
+        mergedInto: row.merged_into_b,
+      },
       score: Number(row.score),
       method: row.method,
       status: row.status,

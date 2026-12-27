@@ -9,6 +9,26 @@ const candidate = {
   public_id: 'c1',
   entity_a: 'ent1',
   entity_b: 'ent2',
+  entity_a_summary: {
+    public_id: 'ent1',
+    name: 'Alice',
+    class_key: 'person',
+    class_name: 'Person',
+    aliases: ['Alicia'],
+    properties: { city: 'Paris' },
+    status: 'published',
+    merged_into: null,
+  },
+  entity_b_summary: {
+    public_id: 'ent2',
+    name: 'Alicia',
+    class_key: 'person',
+    class_name: 'Person',
+    aliases: [],
+    properties: {},
+    status: 'merged',
+    merged_into: 'ent1',
+  },
   score: 0.8,
   method: 'llm',
   status: 'proposed',
@@ -322,6 +342,74 @@ describe('ResolutionCenterPage', () => {
     expect(container.textContent).toContain('embedding_lookup_unavailable')
   })
 
+  it('renders a side-by-side entity comparison with empty states', async () => {
+    const container = await renderPage('/namespaces/s1/graph/resolutions?id=g1')
+    const text = container.textContent ?? ''
+    expect(text).toContain('Alice')
+    expect(text).toContain('Alicia')
+    expect(text).toContain('Person')
+    expect(text).toContain('Paris')
+    expect(text).toContain('已发布')
+    expect(text).toContain('无别名')
+    expect(text).toContain('无属性')
+    expect(text).toContain('已合并至')
+  })
+
+  it('localizes history enums and formats timestamps', async () => {
+    const container = await renderPage('/namespaces/s1/graph/resolutions?id=g1')
+    await clickTab(container, '操作历史')
+    const text = container.textContent ?? ''
+    expect(text).toContain('部分撤销')
+    expect(text).toContain('冲突')
+    expect(text).not.toContain('2026-12-27T00:00:00.000Z')
+    expect(text).toContain('2026')
+  })
+
+  it('renders persisted revert summaries with snake_case conflict targets', async () => {
+    api.getEntityOperation.mockResolvedValue({
+      ...operationDetail,
+      revert_summary: {
+        operation_status: 'partially_reverted',
+        restored: [],
+        conflicts: [
+          {
+            target: { target_type: 'relation', target_public_id: 'rel9' },
+            diff: { status: { expected: 'merged', actual: 'deprecated' } },
+          },
+        ],
+      },
+    })
+    const container = await renderPage('/namespaces/s1/graph/resolutions?id=g1')
+    await clickTab(container, '操作历史')
+    await clickButton(container, '详情')
+    const panel = drawer()
+    expect(panel.textContent).toContain('冲突项')
+    expect(panel.textContent).toContain('deprecated')
+    // Exactly one conflict row for the target; no blank or duplicate targets.
+    expect(panel.textContent?.match(/rel9/g)).toHaveLength(1)
+  })
+
+  it('keeps split options when one picker load fails', async () => {
+    graphApi.getNode.mockRejectedValue(new Error('graph unavailable'))
+    const container = await renderPage('/namespaces/s1/graph/resolutions?id=g1')
+    await clickButton(container, '拆分')
+    const dialog = modal()
+    expect(dialog.textContent).toContain('graph unavailable')
+    expect(dialog.textContent).toContain('Alicia')
+    expect(dialog.textContent).toContain('city')
+    expect(dialog.textContent).not.toContain('rel1')
+  })
+
+  it('opens the split modal without a graph id and skips the relation picker', async () => {
+    const container = await renderPage('/namespaces/s1/graph/resolutions')
+    await clickButton(container, '拆分')
+    const dialog = modal()
+    expect(graphApi.getNode).not.toHaveBeenCalled()
+    expect(dialog.textContent).toContain('Alicia')
+    expect(dialog.textContent).toContain('city')
+    expect(dialog.textContent).not.toContain('graph unavailable')
+  })
+
   it('merge requires a reason and navigates the canvas to the canonical node', async () => {
     const container = await renderPage('/namespaces/s1/graph/resolutions?id=g1')
     await clickButton(container, '合并')
@@ -401,6 +489,7 @@ describe('ResolutionCenterPage', () => {
     expect(panel.textContent).toContain('ent1')
     expect(panel.textContent).toContain('ent2')
     expect(panel.textContent).toContain('external edit')
+    expect(panel.textContent).toContain('改指向')
 
     await clickButton(panel, '撤销')
     const dialog = modal()

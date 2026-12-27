@@ -286,6 +286,7 @@ function server(
     graphs,
     authenticator: auth,
     authorizer,
+    authority,
     namespaceDirectory,
     gate,
   });

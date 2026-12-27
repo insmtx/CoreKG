@@ -8,11 +8,14 @@ import type {
   EntityOperationTargetType,
   EntityOperationType,
   OperationObjectState,
+  RevertConflict,
+  RevertResult,
   RevertStatus,
-  TargetRef,
 } from "../domain/entity-operations.js";
 import type { EntityRepository } from "./ports.js";
 import type { ResolutionRepository } from "./resolution-ports.js";
+
+export type { RevertConflict, RevertResult };
 
 export interface MergeInput {
   orgId: Id;
@@ -68,22 +71,17 @@ export interface EntityOperationResult {
   affected: AffectedChange[];
 }
 
-export interface RevertConflict {
-  target: TargetRef;
-  diff: unknown;
-}
-
-export interface RevertResult {
-  operationStatus: "reverted" | "partially_reverted";
-  restored: TargetRef[];
-  conflicts: RevertConflict[];
-}
-
 /** Narrow port consumed by ResolutionService so the legacy routes delegate. */
 export interface EntityOperationPort {
   merge(input: MergeInput): Promise<EntityOperationResult>;
   split(input: SplitInput): Promise<EntityOperationResult>;
   revert(input: RevertInput): Promise<RevertResult>;
+  /**
+   * Recorded result of an already-committed key in this namespace, or null.
+   * Lets callers replay BEFORE guarding on current object/candidate state.
+   * Org scoping comes from the caller's org-scoped candidate/entity lookup.
+   */
+  replay(namespaceId: Id, idempotencyKey: string): Promise<EntityOperationResult | null>;
 }
 
 export interface NewOperation {

@@ -23,7 +23,7 @@ import { createBoundGraph, type BoundGraphFixture, type NamespaceFixture } from 
 import { seedRelation } from "../support/operation-seeds.js";
 import { createResolutionGeneration } from "../../src/infrastructure/resolution-generation.factory.js";
 import { createResolutionEnqueuer } from "../../src/application/resolution-enqueuer.js";
-import { dbAuthority, fakeAuthority, fakeCtx } from "../support/acl.js";
+import { dbAuthority, fakeAuthority, fakeCtx, grantAcl, spaceReader } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
 
 function setup(db: Db) {
@@ -37,13 +37,15 @@ function setup(db: Db) {
     new PostgresEntityOperationTransactions(db, new PostgresOutboxWriter()),
     ontology,
   );
+  const authority = fakeAuthority();
   const resolutions = new ResolutionService(
     new PostgresResolutionRepository(db),
     new PostgresResolutionTransactions(db),
     operations,
+    authority,
   );
   const generation = createResolutionGeneration(db);
-  return { entities, resolutions, generation, operations };
+  return { entities, resolutions, generation, operations, authority };
 }
 
 /**
@@ -100,7 +102,7 @@ describeDb("resolution", () => {
   it("generates explainable candidates for live pairs and deduplicates regeneration", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
-    const { entities, resolutions, generation } = setup(db);
+    const { entities, resolutions, generation, authority } = setup(db);
     const { keep, twin } = await liveTwin(db, entities, f);
 
     await expect(
@@ -109,7 +111,8 @@ describeDb("resolution", () => {
     await expect(
       generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId }),
     ).resolves.toMatchObject({ created: 0, updated: 0, skipped: 1 });
-    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const ctx = await fakeCtx(authority, f.namespaceId, f.orgId);
+    const items = await resolutions.candidates(ctx, {});
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
       entityA: keep.publicId,
@@ -129,10 +132,11 @@ describeDb("resolution", () => {
   it("skips upserts when an entity was merged between match and write", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
-    const { entities, resolutions, generation } = setup(db);
+    const { entities, resolutions, generation, authority } = setup(db);
     const { keep, twin } = await liveTwin(db, entities, f);
     await generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId });
-    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const ctx = await fakeCtx(authority, f.namespaceId, f.orgId);
+    const items = await resolutions.candidates(ctx, {});
     const explanation = items[0]!.explanation!;
     // Simulate a merge landing after matching read its snapshots: the write
     // phase must recheck liveness and refuse the stale pair.
@@ -155,10 +159,11 @@ describeDb("resolution", () => {
   it("keeps rejected candidates rejected unless force clears the decision audit", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
-    const { entities, resolutions, generation } = setup(db);
+    const { entities, resolutions, generation, authority } = setup(db);
     await liveTwin(db, entities, f);
     await generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId });
-    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const ctx = await fakeCtx(authority, f.namespaceId, f.orgId);
+    const items = await resolutions.candidates(ctx, {});
     const publicId = items[0]!.publicId;
 
     await resolutions.reject({
@@ -190,12 +195,13 @@ describeDb("resolution", () => {
   it("entity-scoped property blocking finds the pair when the target is the lower id", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
-    const { entities, resolutions, generation } = setup(db);
+    const { entities, resolutions, generation, authority } = setup(db);
     const a = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice", description: "shared bio" }, createdBy: f.userId });
     const b = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Bob", properties: { name: "Bob", description: "shared bio" }, createdBy: f.userId });
 
     await generation.entityChanged({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: a.id });
-    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const ctx = await fakeCtx(authority, f.namespaceId, f.orgId);
+    const items = await resolutions.candidates(ctx, {});
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ entityA: a.publicId, entityB: b.publicId, method: "property" });
   });
@@ -203,12 +209,13 @@ describeDb("resolution", () => {
   it("entity-scoped property blocking finds the pair when the target is the higher id", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
-    const { entities, resolutions, generation } = setup(db);
+    const { entities, resolutions, generation, authority } = setup(db);
     const a = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice", description: "shared bio" }, createdBy: f.userId });
     const b = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Bob", properties: { name: "Bob", description: "shared bio" }, createdBy: f.userId });
 
     await generation.entityChanged({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: b.id });
-    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const ctx = await fakeCtx(authority, f.namespaceId, f.orgId);
+    const items = await resolutions.candidates(ctx, {});
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ entityA: a.publicId, entityB: b.publicId, method: "property" });
   });
@@ -310,7 +317,7 @@ describeDb("resolution", () => {
   it("keeps a rejected candidate out of the queue", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
-    const { entities, resolutions } = setup(db);
+    const { entities, resolutions, authority } = setup(db);
     const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
     const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", properties: { name: "Alicia" }, createdBy: f.userId });
     const candidateId = await candidate(db, f, first.id, second.id);
@@ -322,7 +329,8 @@ describeDb("resolution", () => {
       reason: "different people",
     });
 
-    await expect(resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId })).resolves.toEqual([]);
+    const ctx = await fakeCtx(authority, f.namespaceId, f.orgId);
+    await expect(resolutions.candidates(ctx, {})).resolves.toEqual([]);
     await expect(
       resolutions.merge({
         orgId: f.orgId,
@@ -366,10 +374,11 @@ describeDb("resolution", () => {
   it("exposes the public-safe decision audit on decided candidates", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
-    const { entities, resolutions, generation } = setup(db);
+    const { entities, resolutions, generation, authority } = setup(db);
     await liveTwin(db, entities, f);
     await generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId });
-    const items = await resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId });
+    const ctx = await fakeCtx(authority, f.namespaceId, f.orgId);
+    const items = await resolutions.candidates(ctx, {});
     const publicId = items[0]!.publicId;
     await resolutions.reject({
       orgId: f.orgId,
@@ -378,11 +387,7 @@ describeDb("resolution", () => {
       reason: "different people",
     });
 
-    const decided = await resolutions.candidates({
-      orgId: f.orgId,
-      namespaceId: f.namespaceId,
-      status: "rejected",
-    });
+    const decided = await resolutions.candidates(ctx, { status: "rejected" });
     const user = await sql<{ public_id: string }>`
       select public_id from users where id = ${f.userId}
     `.execute(db);
@@ -395,9 +400,7 @@ describeDb("resolution", () => {
     });
     expect(decided[0]!.decidedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     // The default list stays proposed-only.
-    await expect(
-      resolutions.candidates({ orgId: f.orgId, namespaceId: f.namespaceId }),
-    ).resolves.toEqual([]);
+    await expect(resolutions.candidates(ctx, {})).resolves.toEqual([]);
   });
 
   it("mergeEntities merges into the requested target and records one operation", async () => {
@@ -476,5 +479,103 @@ describeDb("resolution", () => {
       code: "not_found",
       status: 404,
     });
+  });
+
+  it("candidate summaries are public-safe and unreadable pairs are excluded in SQL", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, generation, operations } = setup(db);
+    const { keep, twin } = await liveTwin(db, entities, f);
+    await sql`
+      insert into entity_aliases (public_id, org_id, namespace_id, entity_id, alias, normalized_alias)
+      values (${createId()}, ${f.orgId}, ${f.namespaceId}, ${keep.id}, 'Alicia', 'alicia')
+    `.execute(db);
+    await generation.generate({ orgId: f.orgId, namespaceId: f.namespaceId });
+
+    const reader = await spaceReader(db, f);
+    const aclResolutions = new ResolutionService(
+      new PostgresResolutionRepository(db),
+      new PostgresResolutionTransactions(db),
+      operations,
+      reader.authority,
+    );
+    const items = await aclResolutions.candidates(reader.ctx, {});
+    expect(items).toHaveLength(1);
+    expect(items[0]!.entityASummary).toEqual({
+      publicId: keep.publicId,
+      name: "Alice",
+      classKey: "person",
+      className: "Person",
+      aliases: ["Alicia"],
+      properties: { name: "Alice" },
+      status: "proposed",
+      mergedInto: null,
+    });
+    expect(items[0]!.entityBSummary).toMatchObject({
+      publicId: twin.publicId,
+      name: "Alice twin",
+      aliases: [],
+      mergedInto: null,
+    });
+
+    // A deny on either side excludes the whole pair, pushed into SQL.
+    await grantAcl(db, {
+      orgId: f.orgId,
+      namespaceId: f.namespaceId,
+      resourceType: "entity",
+      resourceId: twin.id,
+      userId: f.userId,
+      effect: "deny",
+    });
+    await expect(aclResolutions.candidates(reader.ctx, {})).resolves.toEqual([]);
+  });
+
+  it("committed merges replay over decision and same-root guards, scoped per namespace", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities, resolutions } = setup(db);
+    const first = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alice", properties: { name: "Alice" }, createdBy: f.userId });
+    const second = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Alicia", properties: { name: "Alicia" }, createdBy: f.userId });
+    const candidateId = await candidate(db, f, first.id, second.id);
+    const input = { orgId: f.orgId, candidatePublicId: candidateId, actorId: f.userId, reason: "same person" };
+
+    const merged = await resolutions.merge(input);
+    // The candidate is accepted now; the same default key still replays.
+    await expect(resolutions.merge(input)).resolves.toEqual(merged);
+    await expect(
+      resolutions.merge({ ...input, idempotencyKey: "another-key" }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+
+    // Both sides share a root after the merge; the recorded result still wins.
+    const third = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Carol", properties: { name: "Carol" }, createdBy: f.userId });
+    const fourth = await entities.create({ orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Caroline", properties: { name: "Caroline" }, createdBy: f.userId });
+    const manualInput = {
+      orgId: f.orgId,
+      sourcePublicId: fourth.publicId,
+      intoPublicId: third.publicId,
+      actorId: f.userId,
+      reason: "same person",
+      idempotencyKey: "replay-manual",
+    };
+    const manual = await resolutions.mergeEntities(manualInput);
+    await expect(resolutions.mergeEntities(manualInput)).resolves.toEqual(manual);
+    await expect(
+      resolutions.mergeEntities({ ...manualInput, idempotencyKey: "another-key" }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+
+    // The same key in another namespace commits its own operation.
+    const f2 = await createBoundGraph(db);
+    const other = await entities.create({ orgId: f2.orgId, namespaceId: f2.namespaceId, class: "Person", name: "Bob", properties: { name: "Bob" }, createdBy: f2.userId });
+    const otherTwin = await entities.create({ orgId: f2.orgId, namespaceId: f2.namespaceId, class: "Person", name: "Bobby", properties: { name: "Bobby" }, createdBy: f2.userId });
+    const otherCandidate = await candidate(db, f2, other.id, otherTwin.id);
+    const crossNs = await resolutions.merge({
+      orgId: f2.orgId,
+      candidatePublicId: otherCandidate,
+      actorId: f2.userId,
+      reason: "same person",
+      idempotencyKey: `resolution-merge:${candidateId}`,
+    });
+    expect(crossNs.operationPublicId).not.toBe(merged.operationPublicId);
+    expect(crossNs.canonicalPublicId).toBe(other.publicId);
   });
 });

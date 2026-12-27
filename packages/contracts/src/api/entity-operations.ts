@@ -73,6 +73,10 @@ export const entitySplitBodySchema = z
   .refine((value) => value.names !== undefined || value.splits !== undefined, {
     message: "names or splits is required",
     path: ["splits"],
+  })
+  .refine((value) => value.names === undefined || value.splits === undefined, {
+    message: "names and splits are mutually exclusive",
+    path: ["splits"],
   });
 export type EntitySplitRequest = z.infer<typeof entitySplitBodySchema>;
 
@@ -100,6 +104,20 @@ export const entityOperationSummarySchema = z.object({
 });
 export type EntityOperationSummary = z.infer<typeof entityOperationSummarySchema>;
 
+/** Closed set of change actions written by the operation log (domain ChangeAction). */
+export const entityOperationChangeActionSchema = z.enum([
+  "merge",
+  "create",
+  "restore",
+  "retarget",
+  "deprecate",
+  "conflict",
+  "migrate",
+  "drop",
+  "skip",
+]);
+export type EntityOperationChangeActionDto = z.infer<typeof entityOperationChangeActionSchema>;
+
 /** One object change with its field-level diff; internal ids are stripped. */
 const operationDiffEntrySchema = z
   .object({ expected: z.unknown(), actual: z.unknown() })
@@ -108,7 +126,7 @@ const operationDiffEntrySchema = z
 export const entityOperationChangeSchema = z.object({
   target_type: entityOperationTargetTypeSchema,
   target_public_id: z.string(),
-  action: z.string(),
+  action: entityOperationChangeActionSchema,
   before_version: z.number().int().nullable(),
   after_version: z.number().int().nullable(),
   revert_status: entityOperationRevertStatusSchema,
@@ -119,7 +137,8 @@ export type EntityOperationChangeDto = z.infer<typeof entityOperationChangeSchem
 
 export const entityOperationDetailSchema = entityOperationSummarySchema.extend({
   changes: z.array(entityOperationChangeSchema),
-  revert_summary: z.record(z.string(), z.unknown()).nullable(),
+  /** Same snake_case wire shape as the live revert response; never the persisted camelCase snapshot. */
+  revert_summary: entityOperationRevertResultSchema.nullable(),
 });
 export type EntityOperationDetail = z.infer<typeof entityOperationDetailSchema>;
 

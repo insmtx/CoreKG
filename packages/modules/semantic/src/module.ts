@@ -206,12 +206,14 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           new PostgresResolutionRepository(db),
           new PostgresResolutionTransactions(db),
           entityOperations,
+          authority,
         ),
         // Sync layers run here; layers 4-6 run in the worker's resolve queue.
         generation: createResolutionGeneration(db, { enqueuer: createResolutionEnqueuer(db) }),
         graphs: graphService,
         authenticator,
         authorizer,
+        authority,
         namespaceDirectory,
         gate,
       });

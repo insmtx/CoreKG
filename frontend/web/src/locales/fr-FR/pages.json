@@ -952,6 +952,7 @@
             "aliasAdded": "Alias ajouté",
             "aliasRemoved": "Alias supprimé",
             "removeAlias": "Supprimer",
+            "removeAliasTitle": "Supprimer l'alias « {{alias}} » ?",
             "loadAliasesFailed": "Échec du chargement des alias",
             "addAliasFailed": "Échec de l'ajout de l'alias",
             "removeAliasFailed": "Échec de la suppression de l'alias",
@@ -1158,6 +1159,28 @@
             "revertDone": "Annulation terminée",
             "revertPartial": "Partiellement restauré ; traitez les conflits restants puis réessayez",
             "revertFailed": "Échec de l'annulation",
+            "entityClass": "Classe",
+            "entityAliases": "Alias",
+            "entityProperties": "Propriétés",
+            "mergedInto": "Fusionné dans",
+            "noAliases": "Aucun alias",
+            "noProperties": "Aucune propriété",
+            "opStatus": {
+              "completed": "Terminé",
+              "reverted": "Annulé",
+              "partiallyReverted": "Partiellement annulé"
+            },
+            "changeAction": {
+              "merge": "Fusion",
+              "create": "Création",
+              "restore": "Restauration",
+              "retarget": "Reciblage",
+              "deprecate": "Dépréciation",
+              "conflict": "Conflit",
+              "migrate": "Migration",
+              "drop": "Suppression",
+              "skip": "Ignoré"
+            },
             "status": {
               "proposed": "Proposé",
               "accepted": "Fusionné",

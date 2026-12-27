@@ -1519,6 +1519,7 @@
             "aliasAdded": "Alias added",
             "aliasRemoved": "Alias removed",
             "removeAlias": "Delete",
+            "removeAliasTitle": "Remove alias “{{alias}}”?",
             "loadAliasesFailed": "Failed to load aliases",
             "addAliasFailed": "Failed to add alias",
             "removeAliasFailed": "Failed to remove alias",
@@ -1725,6 +1726,28 @@
             "revertDone": "Revert completed",
             "revertPartial": "Partially restored; resolve remaining conflicts, then retry",
             "revertFailed": "Revert failed",
+            "entityClass": "Class",
+            "entityAliases": "Aliases",
+            "entityProperties": "Properties",
+            "mergedInto": "Merged into",
+            "noAliases": "No aliases",
+            "noProperties": "No properties",
+            "opStatus": {
+              "completed": "Completed",
+              "reverted": "Reverted",
+              "partiallyReverted": "Partially reverted"
+            },
+            "changeAction": {
+              "merge": "Merge",
+              "create": "Create",
+              "restore": "Restore",
+              "retarget": "Retarget",
+              "deprecate": "Deprecate",
+              "conflict": "Conflict",
+              "migrate": "Migrate",
+              "drop": "Drop",
+              "skip": "Skip"
+            },
             "status": {
               "proposed": "Proposed",
               "accepted": "Merged",
