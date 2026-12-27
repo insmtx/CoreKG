@@ -273,9 +273,9 @@
 ### Task 2.2: 图谱有效本体视图、升级预览/接受/回滚 UI
 
 **Files:**
-- Modify: `packages/modules/semantic/src/interfaces/ontology-binding.routes.ts`, `packages/modules/semantic/src/application/eov-binding-service.ts`, `packages/contracts/src/api/*.ts`
-- Create/Modify frontend ontology pages（现有路由结构）
-- Test: `packages/modules/semantic/tests/ontology-upgrade-ui-contract.test.ts` + 前端测试
+- Modify: `packages/modules/semantic/src/interfaces/ontology-binding.routes.ts`, `packages/modules/semantic/src/application/eov-binding-service.ts`, `packages/modules/semantic/src/application/graph-binding-ports.ts`, `packages/modules/semantic/src/infrastructure/postgres-eov-binding.repository.ts`, `packages/contracts/src/api/{ontology-binding.ts,ontology.ts,index.ts}`, `packages/contracts/src/index.ts`
+- Create/Modify frontend: `frontend/web/src/api/v3/domains/ontology.ts`, `frontend/web/src/api/v3/client.ts`, `frontend/web/src/v3/pages/ontology/*`, `frontend/web/src/v3/pages/graph/GraphOntologyPage.tsx`, `frontend/web/src/v3/pages/graph/paths.ts`, `frontend/web/src/v3/router.tsx`, `frontend/web/src/router/index.tsx`, `frontend/web/src/v3/pages/graph/{GraphDetailPage.tsx,GraphEditPage.tsx}`, `frontend/web/src/locales/*/pages.json`
+- Test: `packages/modules/semantic/tests/ontology-upgrade-ui-contract.test.ts`, `packages/contracts/tests/ontology.test.ts`, `frontend/web/tests/{ontology-api,v3-ontology-management,v3-graph-ontology}.test.*` + existing route tests
 
 **Interfaces:** `GET /v3/graphs/:id/ontology-view` 返回当前 EOV 定义/来源/绑定历史；升级预览显示受影响对象/阻塞项；接受/回滚复用阶段 0 Port，回滚只追加绑定事件；前端本体列表/草稿编辑/校验/发布/升级预览/回滚界面。
 
