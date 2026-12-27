@@ -2,7 +2,7 @@ import { sql } from "kysely";
 import { createId, withPublicIdRetry, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import { PostgresEntityRepository } from "./postgres-entity.repository.js";
-import { decideCandidateUpsert, decodeExplanation, encodeExplanation } from "../domain/resolution-match.js";
+import { EMBEDDING_THRESHOLD_DEFAULT, decideCandidateUpsert, decodeExplanation, encodeExplanation } from "../domain/resolution-match.js";
 import type { KnowledgeStatus } from "../domain/status.js";
 import type { ReadAcl } from "../application/ports.js";
 import type { CandidateDecision, EntityNameHit, UpsertCandidateInput } from "../application/resolution-ports.js";
@@ -172,10 +172,34 @@ export class PostgresResolutionRepository implements ResolutionRepository {
     // live rows participate, and the class rule mirrors `sameLogicalClass`.
     // The entity filter is pushed into every branch so single-entity triggers
     // never enumerate the whole namespace.
-    // shortcut: embedding-only pairs are not enumerated here; Task 1.5 MUST
-    // union vector nearest-neighbor pairs into this query when
-    // `graph_search_vectors` lands, or layer 4 can never discover them.
     const scoped = entityId ?? null;
+    // Without pgvector the table is absent; the lexical branches still run.
+    const vectorsAvailable = (
+      await sql<{ available: boolean }>`
+        select to_regclass('graph_search_vectors') is not null as available
+      `.execute(this.db)
+    ).rows[0]!.available;
+    // shortcut: the vector branch is a pairwise cosine join over the namespace's
+    // active vectors; switch to per-entity HNSW nearest lookups if it grows hot.
+    const vectorBranch = vectorsAvailable
+      ? sql`
+        union
+        select a.id, b.id
+        from graph_search_vectors va
+        join graph_search_vectors vb
+          on vb.org_id = va.org_id and vb.namespace_id = va.namespace_id
+         and vb.target_type = 'entity' and vb.model_profile_id = va.model_profile_id
+         and vb.target_id > va.target_id
+        join live a on a.id = va.target_id
+        join live b on b.id = vb.target_id
+        where va.org_id = ${orgId} and va.namespace_id = ${namespaceId}
+          and va.target_type = 'entity' and va.status = 'active' and vb.status = 'active'
+          and 1 - (va.embedding <=> vb.embedding) >= ${EMBEDDING_THRESHOLD_DEFAULT}
+          and ((a.class_key is not null and b.class_key is not null and a.class_key = b.class_key)
+            or ((a.class_key is null or b.class_key is null) and a.class_id = b.class_id))
+          and (${scoped}::bigint is null or a.id = ${scoped} or b.id = ${scoped})
+      `
+      : sql``;
     const result = await sql<PairRow>`
       with live as (
         select e.id, e.class_id, e.class_key, e.normalized_name, e.properties
@@ -248,6 +272,7 @@ export class PostgresResolutionRepository implements ResolutionRepository {
         join live a on a.id = ra.eid
         join live b on b.id = rb.eid
         where ${scoped}::bigint is null or ra.eid = ${scoped} or rb.eid = ${scoped}
+        ${vectorBranch}
       )
       select distinct entity_a, entity_b from pairs
       order by entity_a, entity_b

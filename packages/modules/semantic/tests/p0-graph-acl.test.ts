@@ -249,7 +249,7 @@ describe("entity/relation/fact/event lists verify the context and push the filte
     const { inputs, capture } = listCaptures();
     const repo = { list: capture } as unknown as RelationRepository;
     const entities = {} as EntityRepository;
-    const relations = new RelationService(repo, entities, ontology, authority);
+    const relations = new RelationService(repo, entities, ontology, authority, {} as never);
     await expect(relations.list(forged, {})).rejects.toSatisfy(expect403);
     await relations.list(ctx, {});
     expect(inputs[0]!.readFilter).toBe(expectedFilter);

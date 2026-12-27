@@ -51,7 +51,7 @@ const handlers = components.handlers;
 // worker owns excel/document parsing, indexing and the other queues.
 const queues = (
   process.env.JOB_QUEUES ??
-  "parse_excel,parse_document,source_sync,index,extract,resolve,maintenance,memory,search_projection"
+  "parse_excel,parse_document,source_sync,index,extract,resolve,graph.index,maintenance,memory,search_projection"
 )
   .split(",")
   .map((queue) => queue.trim())

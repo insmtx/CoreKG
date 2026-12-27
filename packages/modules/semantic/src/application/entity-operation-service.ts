@@ -3,6 +3,7 @@ import type { EventEnvelope } from "@corekg/contracts";
 import type { AuthorizedGraphReadContext } from "@corekg/permission";
 import type { Id } from "@corekg/shared";
 import { normalizeEntityName, type Entity } from "../domain/entity.js";
+import type { RevisionChangeKind } from "../domain/revisions.js";
 import { intervalsOverlap } from "../domain/validity.js";
 import {
   parseRevertSummary,
@@ -17,6 +18,12 @@ import {
   type TargetRef,
 } from "../domain/entity-operations.js";
 import type { OntologyPort } from "./ports.js";
+import {
+  eventUpdatedEvent,
+  factUpdatedEvent,
+  relationDeletedEvent,
+  relationUpdatedEvent,
+} from "./knowledge-events.js";
 import type {
   AffectedChange,
   EntityOperationPort,
@@ -35,6 +42,19 @@ import type {
 } from "./entity-operation-ports.js";
 
 const DEADLOCK_RETRIES = 3;
+
+/** Operation change actions map onto the registered revision change kinds. */
+const CHANGE_KIND: Partial<Record<ChangeAction, RevisionChangeKind>> = {
+  retarget: "update",
+  deprecate: "deprecate",
+  conflict: "conflict_mark",
+  restore: "restore",
+};
+
+interface OperationScopeIds {
+  orgId: Id;
+  namespaceId: Id;
+}
 
 function versionOf(state: OperationObjectState | null): number | null {
   if (state === null) return null;
@@ -259,15 +279,15 @@ export class EntityOperationService implements EntityOperationPort {
         changes.push(this.skipChange("entity", canonical.id, canonical.publicId, canonicalBefore));
 
         const deprecatedRelations = await this.retargetRelations(
-          operations, changes, relBefore, merged.publicId, canonical.publicId,
+          operations, changes, relBefore, merged.publicId, canonical.publicId, input,
         );
-        await this.retargetFacts(operations, changes, factBefore, merged.publicId, canonical.publicId);
-        await this.retargetEvents(operations, changes, eventBefore, merged.publicId, canonical.publicId);
+        await this.retargetFacts(operations, changes, factBefore, merged.publicId, canonical.publicId, input);
+        await this.retargetEvents(operations, changes, eventBefore, merged.publicId, canonical.publicId, input);
         await this.migrateAliases(
           operations, changes, aliasBefore, merged, canonical, input,
         );
         await this.retargetEvidence(
-          operations, changes, linkBefore, merged.publicId, canonical.publicId, deprecatedRelations,
+          operations, changes, linkBefore, merged.publicId, canonical.publicId, deprecatedRelations, input,
         );
 
         // Merged entity last: status='merged' + merged_into + version+1.
@@ -278,7 +298,7 @@ export class EntityOperationService implements EntityOperationPort {
         };
         await this.applyAndRecord(
           operations, changes, "entity", merged.id, merged.publicId, "merge",
-          mergedBefore, mergedNext, versionOf(mergedBefore),
+          mergedBefore, mergedNext, versionOf(mergedBefore), input,
         );
         const mergedAfter = await this.requireState(operations, "entity", merged.id);
 
@@ -449,7 +469,7 @@ export class EntityOperationService implements EntityOperationPort {
             const next: OperationObjectState = { ...before, status: originalStatus, mergedIntoPublicId: null };
             await this.applyAndRecord(
               operations, changes, "entity", target.restore.id, target.restore.publicId, "restore",
-              before, next, versionOf(before),
+              before, next, versionOf(before), input,
             );
             targetEntity = { ...target.restore, status: originalStatus as Entity["status"], mergedInto: null };
             // The child is live again; drop the legacy audit so it can be re-merged.
@@ -497,9 +517,9 @@ export class EntityOperationService implements EntityOperationPort {
           const aliasMap = await this.reload(
             operations, "alias", migrated.aliases.filter((a) => inSelection(selection.aliases, a.state)),
           );
-          await this.retargetRelations(operations, changes, relMap, source.publicId, targetEntity.publicId);
-          await this.retargetFacts(operations, changes, factMap, source.publicId, targetEntity.publicId);
-          await this.retargetEvents(operations, changes, eventMap, source.publicId, targetEntity.publicId);
+          await this.retargetRelations(operations, changes, relMap, source.publicId, targetEntity.publicId, input);
+          await this.retargetFacts(operations, changes, factMap, source.publicId, targetEntity.publicId, input);
+          await this.retargetEvents(operations, changes, eventMap, source.publicId, targetEntity.publicId, input);
           await this.migrateSplitAliases(operations, changes, aliasMap, source, targetEntity);
         }
 
@@ -601,6 +621,7 @@ export class EntityOperationService implements EntityOperationPort {
           c.targetType === "entity" && c.beforeState === null;
         const sequence = [...ordered.filter((c) => !isCreatedEntity(c)), ...ordered.filter(isCreatedEntity)];
         const restoredEntityIds = new Set<Id>();
+        const aliasOwnerPublicIds = new Set<string>();
         for (const change of sequence) {
           const target = ref(change.targetType, change.targetPublicId);
           if (change.revertStatus === "restored") {
@@ -633,6 +654,28 @@ export class EntityOperationService implements EntityOperationPort {
             await operations.projectChange(change.id, { revertStatus: "restored", revertResult: { restored: true } });
             restored.push(target);
             attemptChanges.push(this.attemptChange(change, "restore", outcome.after, null));
+            const identity = {
+              id: change.targetId,
+              orgId: original.orgId,
+              namespaceId: original.namespaceId,
+              version: versionOf(outcome.after) ?? 1,
+            };
+            if (change.targetType === "relation") {
+              await operations.appendEvent(
+                change.beforeState === null
+                  ? relationDeletedEvent({ ...identity, version: versionOf(change.afterState) ?? 1 })
+                  : relationUpdatedEvent(identity),
+              );
+            } else if (change.targetType === "fact") {
+              await operations.appendEvent(factUpdatedEvent(identity, "restore"));
+            } else if (change.targetType === "event") {
+              await operations.appendEvent(eventUpdatedEvent(identity, "restore"));
+            } else if (change.targetType === "alias") {
+              // A migration changes both owners' content; notify each of them.
+              for (const state of [change.beforeState, change.afterState]) {
+                if (typeof state?.entityPublicId === "string") aliasOwnerPublicIds.add(state.entityPublicId);
+              }
+            }
             if (change.targetType === "entity") {
               restoredEntityIds.add(change.targetId);
               if (change.beforeState === null) {
@@ -725,6 +768,7 @@ export class EntityOperationService implements EntityOperationPort {
         const restoredEntityPublicIds = new Set(
           restored.filter((r) => r.targetType === "entity").map((r) => r.targetPublicId),
         );
+        const notifiedEntityPublicIds = new Set<string>();
         for (const change of originalChanges) {
           if (
             change.targetType === "entity" &&
@@ -734,7 +778,19 @@ export class EntityOperationService implements EntityOperationPort {
             await operations.appendEvent(this.event(original.orgId, original.namespaceId, "entity.updated", change.targetId, (versionOf(change.afterState) ?? 1) + 1, {
               entity_id: String(change.targetId),
             }));
+            notifiedEntityPublicIds.add(change.targetPublicId);
           }
+        }
+        // Alias-only content changes do not bump the owning entity's version;
+        // notify owners the entity loop above did not already notify (a skip
+        // change restores the canonical entity without a version bump).
+        for (const ownerPublicId of aliasOwnerPublicIds) {
+          if (notifiedEntityPublicIds.has(ownerPublicId)) continue;
+          const owner = await entities.findByPublicId(original.orgId, ownerPublicId);
+          if (owner === undefined || owner.namespaceId !== original.namespaceId) continue;
+          await operations.appendEvent(this.event(original.orgId, original.namespaceId, "entity.updated", owner.id, owner.version, {
+            entity_id: String(owner.id),
+          }));
         }
         return { kind: "ok" as const, summary };
       });
@@ -864,6 +920,7 @@ export class EntityOperationService implements EntityOperationPort {
     before: OperationObjectState,
     next: OperationObjectState,
     expectedVersion: number | null,
+    scope: OperationScopeIds,
   ): Promise<void> {
     const ok = await operations.applyState(type, id, next, expectedVersion);
     if (!ok) {
@@ -875,6 +932,16 @@ export class EntityOperationService implements EntityOperationPort {
       beforeState: before, afterState: after ?? null,
       beforeVersion: versionOf(before), afterVersion: versionOf(after ?? null),
     });
+    // Relation/fact/event lifecycle events are emitted here, in the operation
+    // transaction; entity events stay explicit at the operation level.
+    const identity = { id, orgId: scope.orgId, namespaceId: scope.namespaceId, version: versionOf(after ?? null) ?? 1 };
+    if (type === "relation") {
+      await operations.appendEvent(relationUpdatedEvent(identity));
+    } else if (type === "fact") {
+      await operations.appendEvent(factUpdatedEvent(identity, CHANGE_KIND[action] ?? "update"));
+    } else if (type === "event") {
+      await operations.appendEvent(eventUpdatedEvent(identity, CHANGE_KIND[action] ?? "update"));
+    }
   }
 
   /** Retarget relations touching `from` onto `to`; deprecate self-loops and overlapping duplicates. */
@@ -884,6 +951,7 @@ export class EntityOperationService implements EntityOperationPort {
     before: Map<Id, OperationObjectState>,
     fromPublicId: string,
     toPublicId: string,
+    scope: OperationScopeIds,
   ): Promise<Map<Id, Id>> {
     const planned = [...before.entries()].map(([id, state]) => ({
       id,
@@ -917,7 +985,7 @@ export class EntityOperationService implements EntityOperationPort {
         const next: OperationObjectState = { ...rel.state, status: "deprecated" };
         await this.applyAndRecord(
           operations, changes, "relation", rel.id, String(rel.state.publicId), "deprecate",
-          rel.state, next, versionOf(rel.state),
+          rel.state, next, versionOf(rel.state), scope,
         );
         if (overlaps !== undefined) deprecatedBy.set(rel.id, overlaps.id);
         continue;
@@ -929,21 +997,22 @@ export class EntityOperationService implements EntityOperationPort {
         const next: OperationObjectState = { ...rel.state, subjectPublicId: rel.subject, objectPublicId: rel.object };
         await this.applyAndRecord(
           operations, changes, "relation", rel.id, String(rel.state.publicId), "retarget",
-          rel.state, next, versionOf(rel.state),
+          rel.state, next, versionOf(rel.state), scope,
         );
       }
     }
     return deprecatedBy;
   }
 
-  // Facts/events/aliases/links have no version column in stage 0; the row lock
-  // plus full-state comparison guards them instead of an expectedVersion.
+  // Aliases/evidence links have no version column; the row lock plus
+  // full-state comparison guards them instead of an expectedVersion.
   private async retargetFacts(
     operations: EntityOperationRepository,
     changes: NewOperationChange[],
     before: Map<Id, OperationObjectState>,
     fromPublicId: string,
     toPublicId: string,
+    scope: OperationScopeIds,
   ): Promise<void> {
     const targetFacts = [...before.values()].filter((f) => f.subjectPublicId === toPublicId);
     for (const [id, state] of before) {
@@ -973,7 +1042,7 @@ export class EntityOperationService implements EntityOperationPort {
       const next: OperationObjectState = { ...state, subjectPublicId: toPublicId, status };
       await this.applyAndRecord(
         operations, changes, "fact", id, String(state.publicId), action,
-        state, next, null,
+        state, next, versionOf(state), scope,
       );
     }
   }
@@ -984,13 +1053,14 @@ export class EntityOperationService implements EntityOperationPort {
     before: Map<Id, OperationObjectState>,
     fromPublicId: string,
     toPublicId: string,
+    scope: OperationScopeIds,
   ): Promise<void> {
     for (const [id, state] of before) {
       if (state.subjectPublicId !== fromPublicId) continue;
       const next: OperationObjectState = { ...state, subjectPublicId: toPublicId };
       await this.applyAndRecord(
         operations, changes, "event", id, String(state.publicId), "retarget",
-        state, next, null,
+        state, next, versionOf(state), scope,
       );
     }
   }
@@ -1024,7 +1094,7 @@ export class EntityOperationService implements EntityOperationPort {
       const next: OperationObjectState = { ...state, entityPublicId: canonical.publicId };
       await this.applyAndRecord(
         operations, changes, "alias", id, String(state.publicId), "migrate",
-        state, next, null,
+        state, next, null, input,
       );
     }
     // Preserve the merged name as a merge-source alias on the canonical entity.
@@ -1072,7 +1142,7 @@ export class EntityOperationService implements EntityOperationPort {
       const next: OperationObjectState = { ...state, entityPublicId: target.publicId };
       await this.applyAndRecord(
         operations, changes, "alias", id, String(state.publicId), "migrate",
-        state, next, null,
+        state, next, null, source,
       );
     }
   }
@@ -1084,13 +1154,14 @@ export class EntityOperationService implements EntityOperationPort {
     fromPublicId: string,
     toPublicId: string,
     deprecatedRelations: Map<Id, Id>,
+    scope: OperationScopeIds,
   ): Promise<void> {
     for (const [id, state] of before) {
       if (state.targetType === "entity" && state.targetPublicId === fromPublicId) {
         const next: OperationObjectState = { ...state, targetPublicId: toPublicId };
         await this.applyAndRecord(
           operations, changes, "evidence_link", id, String(state.evidencePublicId), "retarget",
-          state, next, null,
+          state, next, null, scope,
         );
       }
     }
@@ -1104,7 +1175,7 @@ export class EntityOperationService implements EntityOperationPort {
         const next: OperationObjectState = { ...state, targetPublicId: survivor.publicId };
         await this.applyAndRecord(
           operations, changes, "evidence_link", id, String(state.evidencePublicId), "retarget",
-          state, next, null,
+          state, next, null, scope,
         );
       }
     }

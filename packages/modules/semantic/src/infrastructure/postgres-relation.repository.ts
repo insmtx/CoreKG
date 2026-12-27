@@ -1,7 +1,19 @@
 import { sql, type RawBuilder } from "kysely";
-import { withPublicIdRetry, type Db } from "@corekg/framework";
+import {
+  PostgresOutboxWriter,
+  withPublicIdRetry,
+  withTransaction,
+  type Db,
+  type IdempotentOutboxWriter,
+} from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { NewRelation, ReadAcl, RelationRepository } from "../application/ports.js";
+import type {
+  NewRelation,
+  ReadAcl,
+  RelationRepository,
+  RelationTransactions,
+  RelationWriteScope,
+} from "../application/ports.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { Relation } from "../domain/relation.js";
 
@@ -195,5 +207,22 @@ export class PostgresRelationRepository implements RelationRepository {
         ? String(rows[rows.length - 1]!.id)
         : null;
     return { items: rows, nextCursor };
+  }
+}
+
+/** Relation writes and their outbox events share one transaction (§6.6/§6.7). */
+export class PostgresRelationTransactions implements RelationTransactions {
+  constructor(
+    private readonly db: Db,
+    private readonly outbox: IdempotentOutboxWriter = new PostgresOutboxWriter(),
+  ) {}
+
+  run<T>(fn: (scope: RelationWriteScope) => Promise<T>): Promise<T> {
+    return withTransaction(this.db, (trx) =>
+      fn({
+        relations: new PostgresRelationRepository(trx),
+        publish: (event) => this.outbox.appendIdempotent(trx, event),
+      }),
+    );
   }
 }

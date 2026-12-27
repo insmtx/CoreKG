@@ -16,7 +16,7 @@ import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph
 import { PostgresKnowledgeTransactions } from "../../src/infrastructure/postgres-knowledge.transactions.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "../../src/infrastructure/postgres-ontology-resolver.js";
-import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
+import { PostgresRelationRepository, PostgresRelationTransactions } from "../../src/infrastructure/postgres-relation.repository.js";
 import { createBoundGraph } from "../support/fixtures.js";
 import { spaceReader } from "../support/acl.js";
 import type { GraphReadContextAuthority } from "@corekg/permission";
@@ -33,7 +33,7 @@ function services(db: Db, authority: GraphReadContextAuthority) {
   return {
     ontology,
     entities: new EntityService(entityRepository, ontology, authority, new PostgresEntityTransactions(db)),
-    relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority),
+    relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority, new PostgresRelationTransactions(db)),
     facts: new FactService(
       factRepository,
       entityRepository,

@@ -29,8 +29,8 @@ function scope(event: { org_id: string; namespace_id: string }, eventType: strin
  * Entity/relation lifecycle changes regenerate resolution candidates for the
  * affected entities (sync layers inline, async layers via the resolve job).
  * Split-created entities arrive as `entity.created`; no split event exists yet.
- * The `relation.*` consumers are wired ahead of their producer: no module
- * publishes relation lifecycle events yet (later task, see design §状态).
+ * Relation lifecycle events are published by RelationService, the publication
+ * writer and entity operations (Task 1.5 closed the producer gap).
  */
 export function registerResolutionConsumers(
   registry: ConsumerRegistry,

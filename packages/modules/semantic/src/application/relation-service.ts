@@ -3,7 +3,14 @@ import type { Id } from "@corekg/shared";
 import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { Relation } from "../domain/relation.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
-import type { EntityRepository, OntologyPort, Page, RelationRepository } from "./ports.js";
+import type {
+  EntityRepository,
+  OntologyPort,
+  Page,
+  RelationRepository,
+  RelationTransactions,
+} from "./ports.js";
+import { relationCreatedEvent, relationUpdatedEvent } from "./knowledge-events.js";
 
 export interface CreateRelationInput {
   orgId: Id;
@@ -30,6 +37,7 @@ export class RelationService {
     private readonly entities: EntityRepository,
     private readonly ontology: OntologyPort,
     private readonly authority: GraphReadContextAuthority,
+    private readonly transactions: RelationTransactions,
   ) {}
 
   async create(input: CreateRelationInput): Promise<Relation> {
@@ -77,21 +85,25 @@ export class RelationService {
       throw new AppError("invalid_argument", 400, "relation failed ontology validation");
     }
 
-    return this.repo.insert({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
-      subjectId: input.subjectId,
-      relationTypeId: ref.relationTypeId,
-      relationKey: ref.relationKey,
-      effectiveOntologyVersionId: ref.eovId,
-      objectId: input.objectId,
-      properties: input.properties ?? {},
-      validFrom,
-      validTo,
-      visibility: input.visibility ?? "space",
-      confidence: input.confidence ?? null,
-      createdBy: input.createdBy,
-      status: input.status ?? "proposed",
+    return this.transactions.run(async (scope) => {
+      const relation = await scope.relations.insert({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        subjectId: input.subjectId,
+        relationTypeId: ref.relationTypeId,
+        relationKey: ref.relationKey,
+        effectiveOntologyVersionId: ref.eovId,
+        objectId: input.objectId,
+        properties: input.properties ?? {},
+        validFrom,
+        validTo,
+        visibility: input.visibility ?? "space",
+        confidence: input.confidence ?? null,
+        createdBy: input.createdBy,
+        status: input.status ?? "proposed",
+      });
+      await scope.publish(relationCreatedEvent(relation));
+      return relation;
     });
   }
 
@@ -135,19 +147,22 @@ export class RelationService {
     if (!validation.ok) {
       throw new AppError("invalid_argument", 400, "relation failed ontology validation");
     }
-    const updated = await this.repo.update({
-      id: existing.id,
-      relationTypeId: ref.relationTypeId,
-      relationKey: ref.relationKey,
-      effectiveOntologyVersionId: ref.eovId,
-      properties: input.properties ?? existing.properties,
-      validFrom,
-      validTo,
+    return this.transactions.run(async (scope) => {
+      const updated = await scope.relations.update({
+        id: existing.id,
+        relationTypeId: ref.relationTypeId,
+        relationKey: ref.relationKey,
+        effectiveOntologyVersionId: ref.eovId,
+        properties: input.properties ?? existing.properties,
+        validFrom,
+        validTo,
+      });
+      if (updated === undefined) {
+        throw new AppError("not_found", 404, "relation not found");
+      }
+      await scope.publish(relationUpdatedEvent(updated));
+      return updated;
     });
-    if (updated === undefined) {
-      throw new AppError("not_found", 404, "relation not found");
-    }
-    return updated;
   }
 
   async list(

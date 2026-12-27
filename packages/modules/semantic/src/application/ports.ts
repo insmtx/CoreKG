@@ -240,6 +240,16 @@ export interface EntityTransactions {
   run<T>(fn: (scope: EntityWriteScope) => Promise<T>): Promise<T>;
 }
 
+/** Relation writes and their outbox events share one transaction (§6.6/§6.7). */
+export interface RelationWriteScope {
+  relations: RelationRepository;
+  publish(event: EventEnvelope): Promise<boolean>;
+}
+
+export interface RelationTransactions {
+  run<T>(fn: (scope: RelationWriteScope) => Promise<T>): Promise<T>;
+}
+
 export interface NewRelation {
   orgId: Id;
   namespaceId: Id;

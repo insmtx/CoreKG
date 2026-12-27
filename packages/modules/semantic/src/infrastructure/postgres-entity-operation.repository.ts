@@ -270,6 +270,7 @@ interface FactStateRow {
   visibility: string;
   confidence: string | null;
   status: string;
+  version: number;
   eov_public_id: string | null;
   created_at: string;
   updated_at: string;
@@ -281,7 +282,7 @@ const FACT_STATE_SELECT = sql`
   to_jsonb(v.time_value)#>>'{}' as time_value, v.bool_value,
   to_jsonb(f.valid_from)#>>'{}' as valid_from, to_jsonb(f.valid_to)#>>'{}' as valid_to,
   to_jsonb(f.recorded_at)#>>'{}' as recorded_at, f.visibility,
-  f.confidence, f.status, eo.public_id as eov_public_id,
+  f.confidence, f.status, f.version, eo.public_id as eov_public_id,
   to_jsonb(f.created_at)#>>'{}' as created_at, to_jsonb(f.updated_at)#>>'{}' as updated_at
 `;
 const FACT_STATE_FROM = sql`
@@ -321,6 +322,7 @@ function factState(row: FactStateRow): OperationObjectState {
     visibility: row.visibility,
     confidence: numeric(row.confidence),
     status: row.status,
+    version: row.version,
     effectiveOntologyVersionPublicId: row.eov_public_id,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -338,6 +340,7 @@ interface EventStateRow {
   visibility: string;
   confidence: string | null;
   status: string;
+  version: number;
   eov_public_id: string | null;
   created_at: string;
   updated_at: string;
@@ -346,7 +349,7 @@ interface EventStateRow {
 const EVENT_STATE_SELECT = sql`
   x.id, x.public_id, s.public_id as subject_public_id, x.event_type,
   to_jsonb(x.occurred_at)#>>'{}' as occurred_at, to_jsonb(x.recorded_at)#>>'{}' as recorded_at,
-  x.properties, x.visibility, x.confidence, x.status,
+  x.properties, x.visibility, x.confidence, x.status, x.version,
   eo.public_id as eov_public_id,
   to_jsonb(x.created_at)#>>'{}' as created_at, to_jsonb(x.updated_at)#>>'{}' as updated_at
 `;
@@ -367,6 +370,7 @@ function eventState(row: EventStateRow): OperationObjectState {
     visibility: row.visibility,
     confidence: numeric(row.confidence),
     status: row.status,
+    version: row.version,
     effectiveOntologyVersionPublicId: row.eov_public_id,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -818,8 +822,10 @@ export class PostgresEntityOperationRepository implements EntityOperationReposit
               visibility = ${str(s.visibility)},
               confidence = ${num(s.confidence)},
               status = ${str(s.status)},
+              version = version + 1,
               updated_at = now()
             where id = ${targetId}
+              ${expectedVersion === null ? sql`` : sql`and version = ${expectedVersion}`}
             returning id
           )
           update fact_values v set
@@ -843,8 +849,10 @@ export class PostgresEntityOperationRepository implements EntityOperationReposit
             visibility = ${str(s.visibility)},
             confidence = ${num(s.confidence)},
             status = ${str(s.status)},
+            version = version + 1,
             updated_at = now()
           where id = ${targetId}
+            ${expectedVersion === null ? sql`` : sql`and version = ${expectedVersion}`}
           returning id
         `.execute(this.db);
         return result.rows.length === 1;

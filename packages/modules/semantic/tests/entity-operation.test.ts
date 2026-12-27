@@ -496,13 +496,15 @@ describeDb("entity operations: merge/split", () => {
     `.execute(db);
     expect(audit.rows).toHaveLength(1);
     expect(audit.rows[0]!.split_ids).toHaveLength(2);
-    // The created sibling emits entity.created in the same transaction.
+    // The created sibling emits entity.created in the same transaction
+    // (fixture entities created via EntityService emit their own).
     const siblingId = Number((await sql<{ id: string }>`
       select id from entities where namespace_id = ${f.namespaceId} and normalized_name = 'alicia'
     `.execute(db)).rows[0]!.id);
     const created = await sql<{ aggregate_id: string }>`
       select aggregate_id from outbox_events
       where namespace_id = ${f.namespaceId} and event_type = 'entity.created'
+        and aggregate_id = ${String(siblingId)}
     `.execute(db);
     expect(created.rows).toHaveLength(1);
     expect(Number(created.rows[0]!.aggregate_id)).toBe(siblingId);
@@ -770,11 +772,14 @@ describeDb("entity operations: merge/split", () => {
       where namespace_id = ${f.namespaceId} and normalized_name = 'alicia'
     `.execute(db);
     expect(sibling.rows[0]!.count).toBe(0);
+    // Alice's own creation event committed before the split; the failed split
+    // must leave no operation row and no sibling created event behind.
     const counts = await sql<{ operations: number; outbox: number }>`
       select
         (select count(*) from entity_operations where namespace_id = ${f.namespaceId})::int as operations,
         (select count(*) from outbox_events
-          where namespace_id = ${f.namespaceId} and event_type = 'entity.created')::int as outbox
+          where namespace_id = ${f.namespaceId} and event_type = 'entity.created'
+            and aggregate_id <> ${String(alice.id)})::int as outbox
     `.execute(db);
     expect(counts.rows[0]).toEqual({ operations: 0, outbox: 0 });
   });

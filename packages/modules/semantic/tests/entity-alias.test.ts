@@ -275,7 +275,7 @@ describe("EntityService alias management", () => {
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
   });
 
-  it("create carries aliases[] and publishes one entity.updated", async () => {
+  it("create carries aliases[] and publishes one entity.created", async () => {
     const { service, aliases, published } = fakeStore();
     const created = await service.create({
       orgId: 1,
@@ -288,7 +288,7 @@ describe("EntityService alias management", () => {
     expect(aliases.map((a) => a.entityId)).toEqual([created.id, created.id]);
     expect(aliases.map((a) => a.normalizedAlias)).toEqual(["ali", "alice"]);
     expect(published).toHaveLength(1);
-    expect(published[0]).toMatchObject({ event_type: "entity.updated", aggregate_id: String(created.id) });
+    expect(published[0]).toMatchObject({ event_type: "entity.created", aggregate_id: String(created.id) });
   });
 
   it("create with a conflicting alias fails without keeping the entity", async () => {
@@ -323,12 +323,14 @@ describe("EntityService alias management", () => {
     expect(published[published.length - 1]).toMatchObject({ aggregate_version: 2 });
   });
 
-  it("update with an unchanged alias set publishes no alias event", async () => {
+  it("update with an unchanged alias set still publishes entity.updated", async () => {
     const { service, published } = fakeStore([entityRow(1)]);
     await service.addAlias({ ...writeInput, publicId: "ent1", alias: "Keep" });
     const eventsBefore = published.length;
     await service.update({ ...writeInput, publicId: "ent1", aliases: [" keep "] });
-    expect(published).toHaveLength(eventsBefore);
+    // The entity row itself was rewritten (version bump), so readers must refresh.
+    expect(published).toHaveLength(eventsBefore + 1);
+    expect(published[published.length - 1]).toMatchObject({ event_type: "entity.updated" });
   });
 
   it("update onto another entity's alias fails with alias_conflict", async () => {
@@ -996,7 +998,7 @@ describeDb("entity aliases (real PG)", () => {
     expect(aliasRows.rows[0]!.count).toBe(0);
   });
 
-  it("create with aliases[] stores them and publishes one event", async () => {
+  it("create with aliases[] stores them and publishes one entity.created", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
     const { authority, ctx } = await spaceReader(db, f);
@@ -1007,7 +1009,13 @@ describeDb("entity aliases (real PG)", () => {
     });
     const listed = await entities.listAliases(ctx, created.publicId);
     expect(listed.map((a) => a.normalizedAlias).sort()).toEqual(["ali", "alice"]);
-    expect(await updatedEvents(db, f, created.id)).toHaveLength(1);
+    const rows = await sql<{ count: number }>`
+      select count(*)::int as count from outbox_events
+      where namespace_id = ${f.namespaceId} and event_type = 'entity.created'
+        and aggregate_id = ${String(created.id)}
+    `.execute(db);
+    expect(rows.rows[0]!.count).toBe(1);
+    expect(await updatedEvents(db, f, created.id)).toHaveLength(0);
   });
 
   it("update replaces aliases atomically and bumps the version", async () => {

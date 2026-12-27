@@ -31,7 +31,8 @@ export function useTestDb(): () => Db {
     await destroyDb(admin);
 
     const scoped = new URL(url);
-    scoped.searchParams.set("options", `-c search_path=${schema}`);
+    // `,public` keeps extension types (pgvector) resolvable, as in memory tests.
+    scoped.searchParams.set("options", `-c search_path=${schema},public`);
     db = createDb(scoped.toString());
     await runMigrations(db, join(import.meta.dirname, "../../../../../database/migrations"));
   });

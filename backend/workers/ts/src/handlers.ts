@@ -15,7 +15,13 @@ import {
 import { createNamespacePluginGate } from "@corekg/plugin";
 import { createDocumentIngest, documentManifests } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
-import { createChunkAclResolver } from "@corekg/permission";
+import {
+  createChunkAclResolver,
+  createAuthorizer,
+  createGraphReadContextAuthority,
+  createPermissionService,
+  createPostgresReadFilter,
+} from "@corekg/permission";
 import {
   createExtractionEnqueuer,
   createExtractionRunner,
@@ -69,9 +75,16 @@ import {
 } from "@corekg/passage";
 import {
   createGraphDirectory,
+  createGraphIndexEnqueuer,
   createOntologyReader,
   createResolutionEnqueuer,
   createResolutionGeneration,
+  GRAPH_INDEX_JOB_TYPE,
+  GraphIndexService,
+  PostgresEntityRepository,
+  PostgresGraphSearchRepository,
+  PostgresResolutionMatchData,
+  registerGraphIndexConsumers,
   registerResolutionConsumers,
   RESOLVE_JOB_TYPE,
   semanticGraphManifest,
@@ -221,10 +234,24 @@ export function createWorkerComponents(
     gate,
   });
   // Resolution async stage (design §6.2 layers 4-6); the same gateway serves
-  // the LLM judgment under the existing `extraction` scene.
+  // the LLM judgment under the existing `extraction` scene. The embedding
+  // lookup verifies vectors against authoritative entity content.
+  const graphVectors = new PostgresGraphSearchRepository(db);
   const resolutionGeneration = createResolutionGeneration(db, {
     llm: { gateway: gateway.gateway, profiles: gateway.gateway },
+    embeddings: graphVectors,
     enqueuer: createResolutionEnqueuer(db),
+  });
+  // Derived entity vector index (stage 1 task 1.5); the gateway is already the
+  // structural embedding source, so no extra adapter is needed.
+  const graphIndex = new GraphIndexService({
+    authority: createGraphReadContextAuthority({
+      readFilter: createPostgresReadFilter(),
+      authorize: createAuthorizer(createPermissionService(db)),
+    }),
+    entities: new PostgresEntityRepository(db),
+    vectors: graphVectors,
+    embeddings: gateway.gateway,
   });
 
   plugins.register(
@@ -323,6 +350,22 @@ export function createWorkerComponents(
         throw error;
       }
     },
+    [GRAPH_INDEX_JOB_TYPE]: async (job) => {
+      const payload = job.payload as { entityId?: number };
+      if (!Number.isInteger(payload.entityId)) {
+        throw new Error("entity_id_required");
+      }
+      if (!Number.isInteger(job.orgId) || job.orgId <= 0 || !Number.isInteger(job.namespaceId) || job.namespaceId <= 0) {
+        throw new Error("org_id_and_namespace_id_required");
+      }
+      // A missing entity is a permanent no-op: indexEntity removes any stale
+      // projection and resolves, so retries are never burned on it.
+      await graphIndex.indexEntity({
+        orgId: job.orgId,
+        namespaceId: job.namespaceId,
+        entityId: payload.entityId as number,
+      });
+    },
     [REEMBED_JOB_TYPE]: async (job) => {
       const payload = job.payload as { orgId?: number; profileId?: number };
       if (!Number.isInteger(payload.orgId) || !Number.isInteger(payload.profileId)) {
@@ -382,6 +425,11 @@ export function createWorkerComponents(
       registerPassageConsumers(registry, { service: passage.service });
       registerExtractionConsumers(registry, { trigger: extractionService, gate });
       registerResolutionConsumers(registry, { trigger: resolutionGeneration, gate });
+      registerGraphIndexConsumers(registry, {
+        enqueue: createGraphIndexEnqueuer(db),
+        relations: new PostgresResolutionMatchData(db),
+        gate,
+      });
       if (elasticsearchService !== undefined) {
         registerElasticsearchConsumers(registry, { jobs: new PostgresJobQueue(db) });
       }

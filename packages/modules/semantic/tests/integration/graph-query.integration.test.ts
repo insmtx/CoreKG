@@ -14,7 +14,7 @@ import { PostgresGraphQueryRepository } from "../../src/infrastructure/postgres-
 import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "../../src/infrastructure/postgres-ontology-resolver.js";
-import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
+import { PostgresRelationRepository, PostgresRelationTransactions } from "../../src/infrastructure/postgres-relation.repository.js";
 import { createBoundGraph, createNamespace, type NamespaceFixture } from "../support/fixtures.js";
 import { dbAuthority } from "../support/acl.js";
 import { describeDb, useTestDb } from "../support/db.js";
@@ -48,6 +48,7 @@ async function seedChain(db: Db) {
     new PostgresEntityRepository(db),
     ontology,
     dbAuthority(db),
+    new PostgresRelationTransactions(db),
   );
   const alice = await entities.create({
     orgId: f.orgId,
@@ -200,6 +201,7 @@ describeDb("graph query", () => {
       new PostgresEntityRepository(db),
       ontology,
       dbAuthority(db),
+      new PostgresRelationTransactions(db),
     );
     const otherAlice = await entities.create({
       orgId: f.orgId,

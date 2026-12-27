@@ -3,8 +3,8 @@ import type { EventEnvelope } from "@corekg/contracts";
 import type { Id } from "@corekg/shared";
 import type { RevisionChangeKind } from "../domain/revisions.js";
 
-// Outbox envelopes for fact/event revision writes. Payloads carry ids,
-// version and change_kind only — never the value (contracts registry).
+// Outbox envelopes for knowledge write paths. Payloads carry ids, version
+// and change_kind only — never the content (contracts registry).
 
 /** Minimal aggregate identity; full domain objects satisfy it structurally. */
 export interface KnowledgeIdentity {
@@ -16,7 +16,7 @@ export interface KnowledgeIdentity {
 
 function envelope(
   eventType: string,
-  aggregateType: "fact" | "event",
+  aggregateType: "entity" | "relation" | "fact" | "event",
   target: KnowledgeIdentity,
   payload: Record<string, unknown>,
 ): EventEnvelope {
@@ -33,6 +33,26 @@ function envelope(
     trace_id: getRequestContext()?.traceId ?? createId(),
     payload,
   };
+}
+
+export function entityCreatedEvent(entity: KnowledgeIdentity): EventEnvelope {
+  return envelope("entity.created", "entity", entity, { entity_id: String(entity.id) });
+}
+
+export function entityUpdatedEvent(entity: KnowledgeIdentity): EventEnvelope {
+  return envelope("entity.updated", "entity", entity, { entity_id: String(entity.id) });
+}
+
+export function relationCreatedEvent(relation: KnowledgeIdentity): EventEnvelope {
+  return envelope("relation.created", "relation", relation, { relation_id: String(relation.id) });
+}
+
+export function relationUpdatedEvent(relation: KnowledgeIdentity): EventEnvelope {
+  return envelope("relation.updated", "relation", relation, { relation_id: String(relation.id) });
+}
+
+export function relationDeletedEvent(relation: KnowledgeIdentity): EventEnvelope {
+  return envelope("relation.deleted", "relation", relation, { relation_id: String(relation.id) });
 }
 
 export function factProposedEvent(fact: KnowledgeIdentity): EventEnvelope {

@@ -45,7 +45,7 @@ import { PostgresKnowledgeTransactions } from "../src/infrastructure/postgres-kn
 import { PostgresGraphRepository } from "../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "../src/infrastructure/postgres-ontology-resolver.js";
-import { PostgresRelationRepository } from "../src/infrastructure/postgres-relation.repository.js";
+import { PostgresRelationRepository, PostgresRelationTransactions } from "../src/infrastructure/postgres-relation.repository.js";
 import { createNamespace, type NamespaceFixture } from "./support/fixtures.js";
 import { createSemanticModule } from "../src/module.js";
 import { fakeAuthority } from "./support/acl.js";
@@ -385,7 +385,7 @@ function writeServices(db: Db) {
   const entityRepository = new PostgresEntityRepository(db);
   const authority = fakeAuthority();
   const entities = new EntityService(entityRepository, ontology, authority, new PostgresEntityTransactions(db));
-  const relations = new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority);
+  const relations = new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority, new PostgresRelationTransactions(db));
   const knowledgeTransactions = new PostgresKnowledgeTransactions(db, new PostgresOutboxWriter());
   const queryRepository = new PostgresGraphQueryRepository(db);
   const facts = new FactService(

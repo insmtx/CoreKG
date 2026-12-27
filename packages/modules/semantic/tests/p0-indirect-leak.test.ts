@@ -16,7 +16,7 @@ import { PostgresFactRepository } from "../src/infrastructure/postgres-fact.repo
 import { PostgresGraphQueryRepository } from "../src/infrastructure/postgres-graph-query.repository.js";
 import { PostgresKnowledgeTransactions } from "../src/infrastructure/postgres-knowledge.transactions.js";
 import { PostgresGraphRepository } from "../src/infrastructure/postgres-graph.repository.js";
-import { PostgresRelationRepository } from "../src/infrastructure/postgres-relation.repository.js";
+import { PostgresRelationRepository, PostgresRelationTransactions } from "../src/infrastructure/postgres-relation.repository.js";
 import { createNamespace, type NamespaceFixture } from "./support/fixtures.js";
 import { bindReadRole, dbAuthority, grantAcl } from "./support/acl.js";
 import { describeDb, useTestDb } from "./support/db.js";
@@ -203,6 +203,7 @@ async function setup(db: Db, opts: { evidenceGrant?: boolean } = {}) {
     entityRepository,
     {} as never,
     authority,
+    new PostgresRelationTransactions(db),
   );
   const knowledgeTransactions = new PostgresKnowledgeTransactions(db, new PostgresOutboxWriter());
   const facts = new FactService(

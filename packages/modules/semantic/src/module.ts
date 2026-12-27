@@ -45,7 +45,8 @@ import { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-qu
 import { PostgresKnowledgeTransactions } from "./infrastructure/postgres-knowledge.transactions.js";
 import { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
-import { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
+import { PostgresRelationRepository, PostgresRelationTransactions } from "./infrastructure/postgres-relation.repository.js";
+import { PostgresGraphSearchRepository } from "./infrastructure/postgres-graph-search.repository.js";
 import {
   PostgresResolutionRepository,
   PostgresResolutionTransactions,
@@ -125,6 +126,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       const authorizer = deps.authorizer(db);
       const gateway = deps.gateway();
       const recognitions = new RecognitionService(gateway);
+      const outbox = new PostgresOutboxWriter();
 
       const relationDeps = {
         relations: new RelationService(
@@ -132,6 +134,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           entityRepository,
           ontology,
           authority,
+          new PostgresRelationTransactions(db, outbox),
         ),
         entities,
         authenticator,
@@ -140,7 +143,6 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         namespaceDirectory,
         gate,
       };
-      const outbox = new PostgresOutboxWriter();
       graphTransactions = {
         run: (fn) =>
           withTransaction(db, (trx) =>
@@ -255,7 +257,11 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           authority,
         ),
         // Sync layers run here; layers 4-6 run in the worker's resolve queue.
-        generation: createResolutionGeneration(db, { enqueuer: createResolutionEnqueuer(db) }),
+        // The embedding lookup verifies vectors against authoritative content.
+        generation: createResolutionGeneration(db, {
+          enqueuer: createResolutionEnqueuer(db),
+          embeddings: new PostgresGraphSearchRepository(db),
+        }),
         graphs: graphService,
         authenticator,
         authorizer,

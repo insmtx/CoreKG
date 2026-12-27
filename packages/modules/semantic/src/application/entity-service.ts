@@ -1,5 +1,4 @@
-import { AppError, createId, getRequestContext } from "@corekg/framework";
-import type { EventEnvelope } from "@corekg/contracts";
+import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import {
@@ -9,6 +8,7 @@ import {
   type EntityAlias,
 } from "../domain/entity.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
+import { entityCreatedEvent, entityUpdatedEvent } from "./knowledge-events.js";
 import type {
   EntityRepository,
   EntityTransactions,
@@ -52,13 +52,16 @@ export class EntityService {
   ) {}
 
   async create(input: CreateEntityInput): Promise<Entity> {
-    if (input.aliases === undefined || input.aliases.length === 0) {
-      return this.createIn(this.repo, input);
-    }
     return this.transactions.run(async (scope) => {
-      const entity = await this.createIn(scope.entities, input);
-      const changed = await this.addAliasesIn(scope, entity, input.aliases ?? [], "manual");
-      if (changed) await scope.publish(this.updatedEvent(entity));
+      const { entity, created } = await this.createIn(scope.entities, input);
+      const changed =
+        input.aliases === undefined || input.aliases.length === 0
+          ? false
+          : await this.addAliasesIn(scope, entity, input.aliases, "manual");
+      // A natural-key dedupe hit is not a creation; new aliases on the existing
+      // entity still notify readers (their content hash changed).
+      if (created) await scope.publish(entityCreatedEvent(entity));
+      else if (changed) await scope.publish(entityUpdatedEvent(entity));
       return entity;
     });
   }
@@ -72,13 +75,13 @@ export class EntityService {
     /** Desired full alias set; survivors keep their public ids and source. */
     aliases?: string[];
   }): Promise<Entity> {
-    if (input.aliases === undefined) {
-      return this.updateIn(this.repo, input);
-    }
     return this.transactions.run(async (scope) => {
       const updated = await this.updateIn(scope.entities, input);
-      const changed = await this.replaceAliasesIn(scope, updated, input.aliases ?? []);
-      if (changed) await scope.publish(this.updatedEvent(updated));
+      if (input.aliases !== undefined) {
+        await this.replaceAliasesIn(scope, updated, input.aliases);
+      }
+      // The row rewrite bumps the version even when aliases are unchanged.
+      await scope.publish(entityUpdatedEvent(updated));
       return updated;
     });
   }
@@ -158,7 +161,7 @@ export class EntityService {
       const { alias, created } = await this.insertAliasIn(
         scope, entity, input.alias.trim(), normalizedAlias, input.source ?? "manual",
       );
-      if (created) await scope.publish(this.updatedEvent(entity));
+      if (created) await scope.publish(entityUpdatedEvent(entity));
       return alias;
     });
   }
@@ -177,7 +180,7 @@ export class EntityService {
       }
       const deleted = await scope.entities.deleteAlias(alias.id);
       // A racing delete already removed the row; stay idempotent, emit nothing.
-      if (deleted) await scope.publish(this.updatedEvent(entity));
+      if (deleted) await scope.publish(entityUpdatedEvent(entity));
     });
   }
 
@@ -185,7 +188,10 @@ export class EntityService {
     return (await this.resolveEntity(entityId)).id;
   }
 
-  private async createIn(repo: EntityRepository, input: CreateEntityInput): Promise<Entity> {
+  private async createIn(
+    repo: EntityRepository,
+    input: CreateEntityInput,
+  ): Promise<{ entity: Entity; created: boolean }> {
     const ref =
       input.classId === undefined && input.class === undefined
         ? undefined
@@ -216,7 +222,7 @@ export class EntityService {
       normalizedName,
     });
     if (existing !== undefined) {
-      return this.resolveEntity(existing.id, repo);
+      return { entity: await this.resolveEntity(existing.id, repo), created: false };
     }
 
     const inserted = await repo.insert({
@@ -233,7 +239,7 @@ export class EntityService {
       createdBy: input.createdBy,
       status: input.status ?? "proposed",
     });
-    return this.resolveEntity(inserted.id, repo);
+    return { entity: await this.resolveEntity(inserted.id, repo), created: true };
   }
 
   private async updateIn(
@@ -394,23 +400,6 @@ export class EntityService {
       occupant_public_id: occupant.publicId,
       alias_public_id: alias.publicId,
     });
-  }
-
-  /** Alias writes notify through the registered entity.updated schema (§6.6). */
-  private updatedEvent(entity: Entity): EventEnvelope {
-    return {
-      event_id: createId(),
-      event_type: "entity.updated",
-      event_version: 1,
-      aggregate_type: "entity",
-      aggregate_id: String(entity.id),
-      aggregate_version: entity.version,
-      org_id: String(entity.orgId),
-      namespace_id: String(entity.namespaceId),
-      occurred_at: new Date().toISOString(),
-      trace_id: getRequestContext()?.traceId ?? createId(),
-      payload: { entity_id: String(entity.id) },
-    };
   }
 
   private async resolveEntity(entityId: Id, repo: EntityRepository = this.repo): Promise<Entity> {

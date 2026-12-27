@@ -1,7 +1,7 @@
 export type { KnowledgeStatus, Visibility } from "./domain/status.js";
 export type { GraphStatus, KnowledgeGraph } from "./domain/graph.js";
-export { normalizeEntityName } from "./domain/entity.js";
-export type { AliasSource, Entity, EntityAlias } from "./domain/entity.js";
+export { normalizeEntityName, entityContentHash, entityEmbeddingText } from "./domain/entity.js";
+export type { AliasSource, Entity, EntityAlias, EntityContent } from "./domain/entity.js";
 export type { Relation } from "./domain/relation.js";
 export { formatFactValue } from "./domain/fact.js";
 export type { Fact, FactValue } from "./domain/fact.js";
@@ -211,6 +211,32 @@ export {
   RESOLVE_JOB_TYPE,
   RESOLVE_QUEUE,
 } from "./application/resolution-enqueuer.js";
+export { GraphIndexService } from "./application/graph-index-service.js";
+export type {
+  GraphIndexEmbeddingSource,
+  GraphIndexStatus,
+} from "./application/graph-index-service.js";
+export type {
+  GraphSearchHit,
+  GraphSearchKind,
+  GraphSearchMode,
+  GraphSearchParams,
+  GraphSearchPort,
+  GraphSearchResult,
+  GraphSearchVectorStore,
+  GraphVectorHit,
+  GraphVectorNeighborQuery,
+  GraphVectorTarget,
+  GraphVectorUpsert,
+} from "./application/graph-search-port.js";
+export {
+  createGraphIndexEnqueuer,
+  GRAPH_INDEX_JOB_TYPE,
+  GRAPH_INDEX_QUEUE,
+} from "./application/graph-index-enqueuer.js";
+export type { GraphIndexEnqueuer } from "./application/graph-index-enqueuer.js";
+export { registerGraphIndexConsumers } from "./application/graph-index-consumers.js";
+export type { GraphIndexRelationEndpoints } from "./application/graph-index-consumers.js";
 export {
   EXPLANATION_SCHEMA_VERSION,
   MATCHER_VERSION,
@@ -276,7 +302,9 @@ export type {
   ReadAcl,
   ReadScope,
   RelationRepository,
+  RelationTransactions,
   RelationTypeRef,
+  RelationWriteScope,
   ValidationError,
   ValidationResult,
 } from "./application/ports.js";
@@ -293,7 +321,11 @@ export { PostgresKnowledgeTransactions } from "./infrastructure/postgres-knowled
 export { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 export { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
-export { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
+export {
+  PostgresRelationRepository,
+  PostgresRelationTransactions,
+} from "./infrastructure/postgres-relation.repository.js";
+export { PostgresGraphSearchRepository } from "./infrastructure/postgres-graph-search.repository.js";
 export {
   createGraphDirectory,
   createOntologyReader,
