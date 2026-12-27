@@ -1,4 +1,4 @@
-import { PostgresJobQueue, type Db, type Job, type JobQueue } from "@corekg/framework";
+import { PostgresJobQueue, type Db, type JobQueue } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 
 export const GRAPH_INDEX_QUEUE = "graph.index";
@@ -9,16 +9,13 @@ export interface GraphIndexEnqueuer {
   submit(input: { orgId: Id; namespaceId: Id; entityId: Id; version: number }): Promise<{ created: boolean }>;
 }
 
-/** Terminal jobs never rerun; only these states mean "a run is already going". */
-function isActive(job: Job): boolean {
-  return job.status === "pending" || job.status === "running" || job.status === "retrying";
-}
-
 /**
- * Version-keyed dedupe (mirrors the resolve enqueuer): the base key carries
- * the aggregate version so one write burst enqueues one job; alias-only
- * updates keep the version, so a finished job claims `…#n` instead of
- * permanently disabling re-indexing. Racing callers rely on the unique
+ * Queued jobs (pending/retrying) read authoritative state when they run, so
+ * they cover any change arriving before they start and may dedupe. A RUNNING
+ * job already holds its snapshot: a change arriving mid-run (alias-only edits
+ * keep the version key) must claim the next `#n` generation or the drift-skip
+ * would leave the index stale forever. Concurrent jobs are safe — post-embed
+ * re-read plus monotonic upsert. Racing callers rely on the unique
  * (queue, idempotency_key) index.
  * shortcut: generations grow unboundedly per entity/version; compact terminal
  * generations if the jobs table ever shows pressure.
@@ -39,7 +36,10 @@ export function createGraphIndexEnqueuer(db: Db, overrides: { jobs?: JobQueue } 
           idempotencyKey: key,
           maxAttempts: 3,
         });
-        if (result.created || isActive(result.job)) return { created: result.created };
+        if (result.created) return { created: true };
+        if (result.job.status === "pending" || result.job.status === "retrying") {
+          return { created: false };
+        }
       }
       throw new Error(`graph_index_generation_limit:${base}`);
     },

@@ -210,5 +210,8 @@ export class GraphIndexService implements GraphSearchPort {
 }
 
 function clampLimit(limit: number): number {
+  // Non-finite limits (NaN/Infinity from bad callers) fall back to the default
+  // instead of reaching SQL.
+  if (!Number.isFinite(limit)) return 20;
   return Math.min(Math.max(limit, 1), 200);
 }

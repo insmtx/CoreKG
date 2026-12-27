@@ -418,6 +418,9 @@ describeDb("graph index and search (real PG)", () => {
     expect(result.degraded).toContain("unsupported_kind");
     expect(result.degraded).toContain("unsupported_mode");
     expect(result.degraded).toContain("unsupported_as_of");
+    // Non-finite limits fall back to the default instead of reaching SQL.
+    expect((await service.search({ query: "q", limit: Number.NaN }, ctx)).hits).toEqual([]);
+    expect((await service.search({ query: "q", limit: Number.POSITIVE_INFINITY }, ctx)).hits).toEqual([]);
     await expect(service.search({ query: "  ", limit: 10 }, ctx)).rejects.toMatchObject({
       code: "invalid_argument",
       status: 400,
@@ -671,6 +674,97 @@ describeDb("graph index and search (real PG)", () => {
     expect(restored.mergedInto).toBeNull();
   });
 
+  it("a running job never suppresses a new generation; queued jobs still dedupe", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const enqueuer = createGraphIndexEnqueuer(db);
+    const input = { orgId: f.orgId, namespaceId: f.namespaceId, entityId: 42, version: 3 };
+    const base = `graph-index:${f.namespaceId}:42:v3`;
+    expect((await enqueuer.submit(input)).created).toBe(true);
+    // Queued jobs dedupe: they read authoritative state when they run.
+    expect((await enqueuer.submit(input)).created).toBe(false);
+    await sql`
+      update jobs set status = 'running'
+      where queue = ${GRAPH_INDEX_QUEUE} and idempotency_key = ${base}
+    `.execute(db);
+    // A change arriving mid-run must enqueue a follow-up (alias-only: same version).
+    expect((await enqueuer.submit(input)).created).toBe(true);
+    expect((await enqueuer.submit(input)).created).toBe(false); // #2 is pending again
+    const keys = await sql<{ idempotency_key: string }>`
+      select idempotency_key from jobs
+      where queue = ${GRAPH_INDEX_QUEUE} and namespace_id = ${f.namespaceId} order by id
+    `.execute(db);
+    expect(keys.rows.map((r) => r.idempotency_key)).toEqual([base, `${base}#2`]);
+    await sql`
+      update jobs set status = 'succeeded'
+      where queue = ${GRAPH_INDEX_QUEUE} and namespace_id = ${f.namespaceId}
+    `.execute(db);
+    expect((await enqueuer.submit(input)).created).toBe(true); // terminal → #3
+  });
+
+  it("mid-embed drift skips the stale write; the follow-up job indexes the new content", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const profileId = await embeddingProfile(db, f.orgId);
+    const alice = await person(db, f, "Alice");
+    const vectors = new PostgresGraphSearchRepository(db);
+    let driftOnce = false;
+    const embeddings: GraphIndexEmbeddingSource = {
+      primaryProfile: async () => ({ id: profileId, dimensions: 1024 }),
+      embed: async ({ texts }) => {
+        if (!driftOnce) {
+          driftOnce = true;
+          // Alias-only change mid-embed: version stays, content hash moves.
+          await seedAlias(db, f, alice, "Ali");
+        }
+        return { vectors: texts.map(() => unitVector(0)), failedIndices: [] };
+      },
+    };
+    const service = indexService(db, embeddings);
+    const scope = { orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id };
+    const version = alice.version;
+    const enqueuer = createGraphIndexEnqueuer(db);
+    await enqueuer.submit({ ...scope, version });
+    const base = `graph-index:${f.namespaceId}:${alice.id}:v${version}`;
+    await sql`
+      update jobs set status = 'running'
+      where queue = ${GRAPH_INDEX_QUEUE} and idempotency_key = ${base}
+    `.execute(db);
+
+    // J1 embedded the pre-alias snapshot; the re-read detects the drift.
+    expect((await service.indexEntity(scope)).status).toBe("skipped");
+    expect(await vectorRow(db, f.namespaceId, alice.id)).toBeUndefined();
+    // The alias change event submits the SAME version while J1 is running.
+    expect((await enqueuer.submit({ ...scope, version })).created).toBe(true);
+    // J2 re-reads authoritative state and indexes the aliased content.
+    expect((await service.indexEntity(scope)).status).toBe("indexed");
+    const row = await vectorRow(db, f.namespaceId, alice.id);
+    expect(row!.target_version).toBe(version);
+    expect(row!.status).toBe("active");
+    // vector() re-verifies version AND content hash against the live entity.
+    expect(await vectors.vector(alice.id)).toEqual(unitVector(0));
+  });
+
+  it("embedding failures degrade search and skip indexing without touching the row", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const profileId = await embeddingProfile(db, f.orgId);
+    const { authority, ctx } = await spaceReader(db, f);
+    const alice = await person(db, f, "Alice");
+    const failing: GraphIndexEmbeddingSource = {
+      primaryProfile: async () => ({ id: profileId, dimensions: 1024 }),
+      embed: async () => ({ vectors: [null], failedIndices: [0] }),
+    };
+    const service = indexService(db, failing, authority);
+    expect(
+      (await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id })).status,
+    ).toBe("skipped");
+    expect(await vectorRow(db, f.namespaceId, alice.id)).toBeUndefined();
+    const result = await service.search({ query: "alice", limit: 10 }, ctx);
+    expect(result.hits).toEqual([]);
+    expect(result.degraded).toContain("embedding_failed");
+  });
+
   it("blocking pairs union vector neighbors; the resolution lookup verifies version and hash", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
@@ -758,8 +852,11 @@ describeDb("graph index and search (real PG)", () => {
     const indexed = await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id });
     expect(indexed.status).toBe("skipped");
     expect(await new PostgresGraphSearchRepository(db).vector(alice.id)).toBeUndefined();
-    // Blocking still works through the lexical branches.
+    // Blocking still works through the lexical branches: an alias pairs Bob
+    // with Alice even though no vector branch exists.
+    const bob = await person(db, f, "Bob");
+    await seedAlias(db, f, bob, "Alice");
     const pairs = await new PostgresResolutionRepository(db).listBlockingPairs(f.orgId, f.namespaceId);
-    expect(Array.isArray(pairs)).toBe(true);
+    expect(pairs).toContainEqual({ entityA: Math.min(alice.id, bob.id), entityB: Math.max(alice.id, bob.id) });
   });
 });
