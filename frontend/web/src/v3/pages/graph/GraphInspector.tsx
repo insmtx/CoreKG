@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { App, Button, Empty, Input, Select, Space, Tabs, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
-import type { EntityAliasResponse, EventRevisionResponse, FactRevisionResponse } from '@corekg/contracts'
+import type {
+  EntityAliasResponse,
+  EventRevisionResponse,
+  FactRevisionResponse,
+  OntologyEffectiveViewDto,
+  OntologyResolvedClassDto,
+  OntologyResolvedPropertyDto,
+} from '@corekg/contracts'
 import {
   addNodeAlias,
   deprecate,
@@ -16,6 +23,7 @@ import {
   type GraphNodeDetail,
   type GraphRelation,
 } from '@/api/v3/domains/graph'
+import { getGraphOntologyView } from '@/api/v3/domains/ontology'
 import { statusLabel } from '../../status'
 import { graphPath } from './paths'
 import {
@@ -25,7 +33,12 @@ import {
   FactEditModal,
   FactPanel,
   RevisionsPanel,
+  RuleViolationAlert,
   TimelinePanel,
+  fromDatetimeInput,
+  ruleViolationsOf,
+  toDatetimeInput,
+  type RuleViolation,
 } from './NodeKnowledge'
 
 export function GraphInspector(props: {
@@ -42,6 +55,24 @@ export function GraphInspector(props: {
 }) {
   const { graphId, selectedNode, selectedRelation } = props
   const { t } = useTranslation('pages')
+  // Effective ontology for EOV-driven editing (task 2.6 ruling 6); null on
+  // failure/unbound/legacy graphs → free JSON/text input keeps working.
+  const [ontology, setOntology] = useState<OntologyEffectiveViewDto | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getGraphOntologyView(graphId)
+      .then((view) => {
+        if (!cancelled) setOntology(view.current)
+      })
+      .catch(() => {
+        if (!cancelled) setOntology(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [graphId])
+
   if (selectedRelation !== null) {
     return (
       <RelationInspector
@@ -56,12 +87,19 @@ export function GraphInspector(props: {
     )
   }
   if (selectedNode !== null) {
+    const nodeClass =
+      ontology === null
+        ? null
+        : (ontology.classes.find(
+            (cls) => cls.name === selectedNode.class || cls.key === selectedNode.class,
+          ) ?? null)
     return (
       <NodeInspector
         graphId={graphId}
         namespaceId={props.namespaceId}
         node={selectedNode}
         nodes={props.nodes}
+        ontologyClass={nodeClass}
         readOnly={props.readOnly === true}
         onChanged={props.onChanged}
         onRemoved={props.onRemoved}
@@ -84,6 +122,7 @@ function NodeInspector(props: {
   namespaceId: string
   node: GraphNode
   nodes: GraphNode[]
+  ontologyClass: OntologyResolvedClassDto | null
   readOnly: boolean
   onChanged: () => Promise<void> | void
   onRemoved: () => void
@@ -105,6 +144,7 @@ function NodeInspector(props: {
     public_id: string
     version: number
   } | null>(null)
+  const [ruleErrors, setRuleErrors] = useState<RuleViolation[] | null>(null)
 
   const reloadDetail = async () => {
     try {
@@ -139,6 +179,7 @@ function NodeInspector(props: {
     setEditingFact(null)
     setEditingEvent(null)
     setDeprecateTarget(null)
+    setRuleErrors(null)
     void reloadDetail()
     void reloadAliases()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,14 +251,46 @@ function NodeInspector(props: {
     try {
       await updateNode(graphId, node.public_id, { name, properties })
       message.success(t('v3.namespace.pages.graph.inspector.nodeUpdated'))
+      setRuleErrors(null)
       await props.onChanged()
       await reloadDetail()
     } catch (error) {
-      message.error(
-        error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.updateFailed'),
-      )
+      const violations = ruleViolationsOf(error)
+      if (violations !== null) setRuleErrors(violations)
+      else
+        message.error(
+          error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.updateFailed'),
+        )
     } finally {
       setSaving(false)
+    }
+  }
+
+  // Structured EOV property edits patch the JSON text so unknown properties
+  // survive and the textarea stays the single source of truth (ruling 6).
+  const patchProperty = (key: string, value: unknown) => {
+    let current: Record<string, unknown>
+    try {
+      current = parseProperties(
+        propertiesText,
+        t('v3.namespace.pages.graph.common.propertiesFormatInvalid'),
+        t('v3.namespace.pages.graph.common.propertiesMustBeObject'),
+      )
+    } catch {
+      return
+    }
+    const next = { ...current }
+    if (value === undefined) delete next[key]
+    else next[key] = value
+    setPropertiesText(Object.keys(next).length === 0 ? '{}' : JSON.stringify(next, null, 2))
+  }
+
+  let parsedProps: Record<string, unknown> | null = null
+  if (props.ontologyClass !== null) {
+    try {
+      parsedProps = parseProperties(propertiesText, '', '')
+    } catch {
+      parsedProps = null
     }
   }
 
@@ -277,10 +350,18 @@ function NodeInspector(props: {
         </>
       ) : (
         <>
+          {ruleErrors !== null && <RuleViolationAlert violations={ruleErrors} />}
           <label className="text-small text-[var(--color-text-tertiary)]">
             {t('v3.namespace.pages.graph.common.name')}
             <Input className="mt-1" value={name} onChange={(event) => setName(event.target.value)} />
           </label>
+          {props.ontologyClass !== null && parsedProps !== null && (
+            <EovPropertyFields
+              ontologyClass={props.ontologyClass}
+              properties={parsedProps}
+              onPatch={patchProperty}
+            />
+          )}
           <label className="text-small text-[var(--color-text-tertiary)]">
             {t('v3.namespace.pages.graph.inspector.propertiesJson')}
             <Input.TextArea
@@ -469,12 +550,14 @@ function NodeInspector(props: {
       <FactEditModal
         namespaceId={namespaceId}
         fact={editingFact}
+        subjectClass={props.ontologyClass}
         onClose={() => setEditingFact(null)}
         onSaved={knowledgeSaved}
       />
       <EventEditModal
         namespaceId={namespaceId}
         event={editingEvent}
+        subjectClassName={props.ontologyClass?.name ?? node.class}
         onClose={() => setEditingEvent(null)}
         onSaved={knowledgeSaved}
       />
@@ -506,12 +589,14 @@ function RelationInspector(props: {
   const [validFrom, setValidFrom] = useState(relation.valid_from.slice(0, 10))
   const [validTo, setValidTo] = useState(relation.valid_to ? relation.valid_to.slice(0, 10) : '')
   const [saving, setSaving] = useState(false)
+  const [ruleErrors, setRuleErrors] = useState<RuleViolation[] | null>(null)
 
   useEffect(() => {
     setTypeId(relation.type_id)
     setPropertiesText(formatProperties(relation.properties))
     setValidFrom(relation.valid_from.slice(0, 10))
     setValidTo(relation.valid_to ? relation.valid_to.slice(0, 10) : '')
+    setRuleErrors(null)
   }, [relation.public_id, relation.version, relation.type_id, relation.properties, relation.valid_from, relation.valid_to])
 
   const save = async () => {
@@ -539,11 +624,15 @@ function RelationInspector(props: {
         valid_to: validTo === '' ? null : new Date(`${validTo}T00:00:00.000Z`).toISOString(),
       })
       message.success(t('v3.namespace.pages.graph.inspector.relationUpdated'))
+      setRuleErrors(null)
       await props.onChanged()
     } catch (error) {
-      message.error(
-        error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.updateFailed'),
-      )
+      const violations = ruleViolationsOf(error)
+      if (violations !== null) setRuleErrors(violations)
+      else
+        message.error(
+          error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.updateFailed'),
+        )
     } finally {
       setSaving(false)
     }
@@ -615,6 +704,7 @@ function RelationInspector(props: {
         </>
       ) : (
         <>
+          {ruleErrors !== null && <RuleViolationAlert violations={ruleErrors} />}
           <label className="text-small text-[var(--color-text-tertiary)]">
             {t('v3.namespace.pages.graph.common.relationType')}
             <Select
@@ -669,6 +759,109 @@ function RelationInspector(props: {
 
 function formatProperties(properties: Record<string, unknown>): string {
   return Object.keys(properties).length === 0 ? '{}' : JSON.stringify(properties, null, 2)
+}
+
+/** Typed controls for the EOV class properties; patches one key at a time. */
+function EovPropertyFields(props: {
+  ontologyClass: OntologyResolvedClassDto
+  properties: Record<string, unknown>
+  onPatch: (key: string, value: unknown) => void
+}) {
+  const { t } = useTranslation('pages')
+  const { ontologyClass, properties, onPatch } = props
+  return (
+    <div className="flex flex-col gap-2">
+      <Typography.Text strong>
+        {t('v3.namespace.pages.graph.inspector.eovProperties')}
+      </Typography.Text>
+      {ontologyClass.properties.map((property: OntologyResolvedPropertyDto) => {
+        const raw = properties[property.key]
+        const label = (
+          <span className="text-small text-[var(--color-text-tertiary)]">
+            {property.key} ({property.name})
+            {property.required && (
+              <Tag color="red" className="ml-1">
+                {t('v3.namespace.pages.graph.common.required')}
+              </Tag>
+            )}
+          </span>
+        )
+        const enumValues = property.enum_values ?? null
+        if (enumValues !== null && enumValues.length > 0) {
+          return (
+            <label key={property.key} className="flex flex-col gap-1">
+              {label}
+              <Select
+                allowClear
+                value={raw === undefined || raw === null ? undefined : String(raw)}
+                onChange={(next) => onPatch(property.key, next)}
+                options={enumValues.map((item) => ({ value: String(item), label: String(item) }))}
+                aria-label={property.key}
+              />
+            </label>
+          )
+        }
+        if (property.type === 'bool') {
+          return (
+            <label key={property.key} className="flex flex-col gap-1">
+              {label}
+              <Select
+                allowClear
+                value={raw === undefined || raw === null ? undefined : String(raw)}
+                onChange={(next) =>
+                  onPatch(property.key, next === undefined ? undefined : next === 'true')
+                }
+                options={[
+                  { value: 'true', label: 'true' },
+                  { value: 'false', label: 'false' },
+                ]}
+                aria-label={property.key}
+              />
+            </label>
+          )
+        }
+        if (property.type === 'time') {
+          return (
+            <label key={property.key} className="flex flex-col gap-1">
+              {label}
+              <Input
+                type="datetime-local"
+                value={typeof raw === 'string' ? toDatetimeInput(raw) : ''}
+                onChange={(event) =>
+                  onPatch(
+                    property.key,
+                    event.target.value === '' ? undefined : fromDatetimeInput(event.target.value),
+                  )
+                }
+                aria-label={property.key}
+              />
+            </label>
+          )
+        }
+        return (
+          <label key={property.key} className="flex flex-col gap-1">
+            {label}
+            <Input
+              type={property.type === 'number' ? 'number' : 'text'}
+              value={raw === undefined || raw === null ? '' : String(raw)}
+              onChange={(event) => {
+                const text = event.target.value
+                if (text === '') {
+                  onPatch(property.key, undefined)
+                } else if (property.type === 'number') {
+                  const parsed = Number(text)
+                  if (!Number.isNaN(parsed)) onPatch(property.key, parsed)
+                } else {
+                  onPatch(property.key, text)
+                }
+              }}
+              aria-label={property.key}
+            />
+          </label>
+        )
+      })}
+    </div>
+  )
 }
 
 function parseProperties(raw: string, formatMessage: string, objectMessage: string): Record<string, unknown> {

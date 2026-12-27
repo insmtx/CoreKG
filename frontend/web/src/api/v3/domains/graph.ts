@@ -1,4 +1,10 @@
 import type {
+  CandidateDetailDto,
+  CandidateEditRequest,
+  CandidateEvidenceDto,
+  CandidateListResponse,
+  CandidateStatusDto,
+  CandidateTargetTypeDto,
   ConflictCenterResponse,
   EntityAliasListResponse,
   EntityAliasResponse,
@@ -8,6 +14,9 @@ import type {
   EventRevisionListResponse,
   EventRevisionResponse,
   EventUpdateRequest,
+  ExtractionRunListResponse,
+  ExtractionRunResponse,
+  ExtractionTriggerRequest,
   FactDetailResponse,
   FactListResponse,
   FactResponse,
@@ -20,8 +29,14 @@ import type {
   GraphImportPreviewResponse,
   KnowledgeDeprecateRequest,
   NodeTimelineResponse,
+  ObjectHistoryResponse,
+  PublishRecordActionDto,
+  PublishRecordDetailDto,
+  PublishRecordDto,
+  PublishRecordListResponse,
   ResolveConflictRequest,
   ResolveConflictResponse,
+  SourceCandidateListResponse,
 } from '@corekg/contracts'
 import { multipart, queryOf, rest, uploadWithProgress } from '../client'
 
@@ -34,6 +49,9 @@ export interface GraphSummary {
   ontology: { public_id: string; version: number }
   created_at: string
   updated_at: string
+  /** Review config (task 2.6); absent on legacy responses, defaults server-side. */
+  prevent_self_review?: boolean
+  require_reviewer_role?: 'manager' | 'owner'
 }
 
 export interface GraphProperty {
@@ -98,52 +116,31 @@ export interface GraphSubgraph {
   edges: GraphRelation[]
 }
 
-export interface ExtractionRun {
-  public_id: string
-  status: string
-  block_total: number
-  block_done: number
-  failed_blocks: number[]
-  failures: unknown[]
-  error: string
-  created_at: string
-  updated_at: string
-}
+/** Extraction/review wire types come from contracts (task 2.6 ruling 2). */
+export type ExtractionRun = ExtractionRunResponse
+export type ReviewEvidence = CandidateEvidenceDto
+export type ReviewCandidate = CandidateDetailDto
+export type PublishRecord = PublishRecordDto
 
-export interface ReviewEvidence {
-  public_id: string
-  content: string
-  page: number | null
-  document_id: string | null
-}
-
-export interface ReviewCandidate {
-  public_id: string
-  target_type: 'entity' | 'relation'
-  payload: Record<string, unknown>
-  confidence: number | null
-  evidence: ReviewEvidence[]
-  status: string
-}
-
-export interface ReviewFilters {
-  target_type?: 'entity' | 'relation'
-  min_confidence?: number
-  max_confidence?: number
+export interface CandidateFilters {
+  status?: CandidateStatusDto
+  target_type?: CandidateTargetTypeDto
+  has_validation_errors?: boolean
+  cursor?: string
   limit?: number
 }
 
-export interface PublishRecord {
-  public_id: string
-  target_type: string
-  target_id: number
-  target_public_id: string
-  version: number
-  action: 'publish' | 'deprecate'
-  published_by: number | null
-  evidence_ids: number[]
-  reason: string
-  created_at: string
+export interface ReviewFilters extends CandidateFilters {
+  min_confidence?: number
+  max_confidence?: number
+}
+
+export interface PublishRecordFilters {
+  target_type?: CandidateTargetTypeDto
+  target_public_id?: string
+  action?: PublishRecordActionDto
+  cursor?: string
+  limit?: number
 }
 
 export interface Page<T> {
@@ -177,7 +174,12 @@ export function getGraph(graphId: string): Promise<GraphSummary> {
 
 export function updateGraph(
   graphId: string,
-  input: { name?: string; description?: string },
+  input: {
+    name?: string
+    description?: string
+    prevent_self_review?: boolean
+    require_reviewer_role?: 'manager' | 'owner'
+  },
 ): Promise<GraphSummary> {
   return rest<GraphSummary>('PATCH', base(graphId), input)
 }
@@ -574,29 +576,83 @@ export function updateRelation(
 
 export function triggerExtraction(
   graphId: string,
-  input: { document_ids?: string[] } = {},
-): Promise<{ items: ExtractionRun[] }> {
+  input: ExtractionTriggerRequest = {},
+): Promise<{ items: ExtractionRunResponse[] }> {
   return rest('POST', `${base(graphId)}/extractions`, input)
 }
 
-export function listExtractions(graphId: string): Promise<{ items: ExtractionRun[] }> {
-  return rest('GET', `${base(graphId)}/extractions`)
+export function listExtractions(
+  graphId: string,
+  query: { cursor?: string; limit?: number } = {},
+): Promise<ExtractionRunListResponse> {
+  return rest(
+    'GET',
+    `${base(graphId)}/extractions${toQuery({ cursor: query.cursor, limit: query.limit })}`,
+  )
 }
 
-export function listCandidates(runId: string): Promise<{ items: ReviewCandidate[] }> {
-  return rest('GET', `/v3/extractions/${encodeURIComponent(runId)}/candidates`)
+export function getExtraction(runId: string): Promise<ExtractionRunResponse> {
+  return rest('GET', `/v3/extractions/${encodeURIComponent(runId)}`)
+}
+
+/** Run-level retry; re-runs failed/skipped blocks of a failed or budget-exceeded run. */
+export function retryExtraction(runId: string): Promise<ExtractionRunResponse> {
+  return rest('POST', `/v3/extractions/${encodeURIComponent(runId)}/retry`)
+}
+
+export function listExtractionCandidates(
+  runId: string,
+  filters: CandidateFilters = {},
+): Promise<CandidateListResponse> {
+  return rest(
+    'GET',
+    `/v3/extractions/${encodeURIComponent(runId)}/candidates${toQuery({
+      status: filters.status,
+      target_type: filters.target_type,
+      has_validation_errors: filters.has_validation_errors,
+      cursor: filters.cursor,
+      limit: filters.limit,
+    })}`,
+  )
+}
+
+export function getCandidate(candidateId: string): Promise<CandidateDetailDto> {
+  return rest('GET', `/v3/candidates/${encodeURIComponent(candidateId)}`)
+}
+
+export function editCandidate(
+  candidateId: string,
+  input: CandidateEditRequest,
+): Promise<CandidateDetailDto> {
+  return rest('PATCH', `/v3/candidates/${encodeURIComponent(candidateId)}`, input)
+}
+
+export function listSourceCandidates(
+  graphId: string,
+  query: { target_type: CandidateTargetTypeDto; target_public_id: string },
+): Promise<SourceCandidateListResponse> {
+  return rest(
+    'GET',
+    `${base(graphId)}/source-candidates${toQuery({
+      target_type: query.target_type,
+      target_public_id: query.target_public_id,
+    })}`,
+  )
 }
 
 export function listReviews(
   graphId: string,
   filters: ReviewFilters = {},
-): Promise<{ items: ReviewCandidate[] }> {
+): Promise<{ items: CandidateDetailDto[]; next_cursor: string | null }> {
   return rest(
     'GET',
     `${base(graphId)}/reviews${toQuery({
+      status: filters.status,
       target_type: filters.target_type,
+      has_validation_errors: filters.has_validation_errors,
       min_confidence: filters.min_confidence,
       max_confidence: filters.max_confidence,
+      cursor: filters.cursor,
       limit: filters.limit,
     })}`,
   )
@@ -628,16 +684,71 @@ export function batchPublish(
 
 export function deprecate(
   graphId: string,
-  input: { target_type: 'entity' | 'relation'; target_public_id: string; reason?: string },
+  input: { target_type: CandidateTargetTypeDto; target_public_id: string; reason?: string },
 ): Promise<void> {
   return rest<void>('POST', `${base(graphId)}/deprecate`, input)
 }
 
-export function listPublishRecords(graphId: string): Promise<{ items: PublishRecord[] }> {
-  return rest('GET', `${base(graphId)}/publish-records`)
+export function listPublishRecords(
+  graphId: string,
+  filters: PublishRecordFilters = {},
+): Promise<PublishRecordListResponse> {
+  return rest(
+    'GET',
+    `${base(graphId)}/publish-records${toQuery({
+      target_type: filters.target_type,
+      target_public_id: filters.target_public_id,
+      action: filters.action,
+      cursor: filters.cursor,
+      limit: filters.limit,
+    })}`,
+  )
 }
 
-function toQuery(input: Record<string, string | number | undefined>): string {
+export function getPublishRecord(recordId: string): Promise<PublishRecordDetailDto> {
+  return rest('GET', `/v3/publish-records/${encodeURIComponent(recordId)}`)
+}
+
+/** Restore creates a new version; it never rewrites history (design §6.6). */
+export function restorePublishRecord(
+  recordId: string,
+  input: { reason?: string } = {},
+): Promise<{
+  publish_record: PublishRecordDto
+  target_type: CandidateTargetTypeDto
+  target_public_id: string
+  version: number
+}> {
+  return rest('POST', `/v3/publish-records/${encodeURIComponent(recordId)}/restore`, input)
+}
+
+const HISTORY_PATHS: Record<CandidateTargetTypeDto, string> = {
+  entity: 'entities',
+  relation: 'relations',
+  fact: 'facts',
+  event: 'events',
+}
+
+export function getObjectHistory(
+  targetType: CandidateTargetTypeDto,
+  publicId: string,
+): Promise<ObjectHistoryResponse> {
+  return rest('GET', `/v3/${HISTORY_PATHS[targetType]}/${encodeURIComponent(publicId)}/history`)
+}
+
+/** Soft delete (deprecate + tombstone) of any formal object; reason optional. */
+export function deleteObject(
+  targetType: CandidateTargetTypeDto,
+  publicId: string,
+  reason?: string,
+): Promise<void> {
+  return rest<void>(
+    'DELETE',
+    `/v3/${HISTORY_PATHS[targetType]}/${encodeURIComponent(publicId)}${toQuery({ reason })}`,
+  )
+}
+
+function toQuery(input: Record<string, string | number | boolean | undefined>): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(input)) {
     if (value !== undefined && value !== '') {

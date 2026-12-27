@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { candidateValidationErrorSchema } from "@corekg/contracts";
 import { CurationService } from "../src/application/curation-service.js";
 import type {
   CandidateStore,
@@ -89,7 +90,17 @@ function build(
       if (outcome === "invalid") {
         return {
           status: "invalid",
-          errors: [{ code: "unknown_class", field: "class", object_type: "entity" }],
+          errors: [
+            { code: "unknown_class", field: "class", object_type: "entity" },
+            {
+              code: "ontology_rule_violation",
+              field: "name",
+              message: "name must match the pattern",
+              rule_id: 12,
+              rule_kind: "property_regex",
+              object_type: "entity",
+            },
+          ],
         };
       }
       return { status: "unsupported", reason: "relation_self_loop" };
@@ -158,13 +169,28 @@ describe("CurationService.approve", () => {
       candidate(),
       "invalid",
     );
-    await expect(service.approve(1, candidate(), 9, "")).rejects.toMatchObject({
+    const failure = await service.approve(1, candidate(), 9, "").catch((error: unknown) => error);
+    expect(failure).toMatchObject({
       status: 422,
       code: "candidate_validation_failed",
     });
-    expect(errorSets).toEqual([
-      { id: 1, errors: [{ code: "unknown_class", field: "class", object_type: "entity" }] },
-    ]);
+    // Contract lock (Task 2.6): persisted + 422 errors stay snake_case wire shape.
+    const expectedErrors = [
+      { code: "unknown_class", field: "class", object_type: "entity" },
+      {
+        code: "ontology_rule_violation",
+        field: "name",
+        message: "name must match the pattern",
+        rule_id: 12,
+        rule_kind: "property_regex",
+        object_type: "entity",
+      },
+    ];
+    expect(errorSets).toEqual([{ id: 1, errors: expectedErrors }]);
+    expect((failure as { details: { errors: unknown[] } }).details.errors).toEqual(expectedErrors);
+    for (const error of expectedErrors) {
+      expect(candidateValidationErrorSchema.safeParse(error).success).toBe(true);
+    }
     expect(statuses).toEqual([]);
     expect(decisions).toEqual([]);
     expect(records).toHaveLength(0);

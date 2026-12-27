@@ -27,7 +27,25 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../src/api/v3/domains/graph', () => api)
 
+const ontologyApi = vi.hoisted(() => ({ getGraphOntologyView: vi.fn() }))
+vi.mock('../src/api/v3/domains/ontology', () => ontologyApi)
+
+const relation = {
+  public_id: 'rel1',
+  type_id: 10,
+  type: 'EMPLOYED_BY',
+  subject: 'ent1',
+  object: 'ent2',
+  properties: {},
+  valid_from: '2026-01-01T00:00:00.000Z',
+  valid_to: null,
+  visibility: 'space',
+  status: 'published',
+  version: 1,
+}
+
 import { GraphInspector } from '../src/v3/pages/graph/GraphInspector'
+import { HttpError } from '../src/api/v3/client'
 import { initTestI18n } from './i18n'
 
 beforeAll(async () => {
@@ -98,6 +116,39 @@ async function renderInspector(readOnly = false) {
   return container
 }
 
+async function renderRelation() {
+  stubMatchMedia()
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  await act(async () => {
+    root.render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          App,
+          null,
+          createElement(GraphInspector, {
+            graphId: 'g1',
+            namespaceId: 's1',
+            nodes: [node],
+            selectedNode: null,
+            selectedRelation: relation,
+            edges: [{ edge_id: 10, name: 'EMPLOYED_BY', source_tag_id: null, target_tag_id: null }],
+            onChanged: vi.fn(),
+            onRemoved: vi.fn(),
+            onSelectRelation: vi.fn(),
+          }),
+        ),
+      ),
+    )
+  })
+  await flush()
+  return container
+}
+
 async function click(element: Element) {
   await act(() => {
     element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -135,6 +186,9 @@ beforeEach(() => {
     created_at: '2026-12-27T00:00:00.000Z',
   })
   api.removeNodeAlias.mockResolvedValue(undefined)
+  api.updateRelation.mockResolvedValue({ ...relation, version: 2 })
+  // Default: no bound EOV → free JSON/text editing keeps working.
+  ontologyApi.getGraphOntologyView.mockRejectedValue(new Error('unbound'))
 })
 
 afterEach(async () => {
@@ -187,5 +241,25 @@ describe('GraphInspector node aliases', () => {
     expect(container.textContent).toContain('Alicia')
     expect(buttonByText(container, '添加别名')).toBeUndefined()
     expect(buttonByText(container, '删除')).toBeUndefined()
+  })
+
+  it('degrades to free JSON editing when no EOV is bound', async () => {
+    const container = await renderInspector()
+    expect(ontologyApi.getGraphOntologyView).toHaveBeenCalledWith('g1')
+    // No EOV fields, but the free-form properties textarea remains editable.
+    expect(container.textContent).not.toContain('按生效本体编辑属性')
+    expect(container.querySelector('textarea')).not.toBeNull()
+    expect(buttonByText(container, '保存')).toBeDefined()
+  })
+
+  it('relation save surfaces ontology_rule_violation details in an alert', async () => {
+    api.updateRelation.mockRejectedValue(new HttpError(422, 'ontology_rule_violation', 'rule', {
+      violations: [{ rule_id: 5, rule_kind: 'cardinality', field: 'object', message: 'too many targets' }],
+    }))
+    const container = await renderRelation()
+    await click(buttonByText(container, '保存')!)
+    expect(container.textContent).toContain('本体规则校验未通过')
+    expect(container.textContent).toContain('cardinality')
+    expect(container.textContent).toContain('too many targets')
   })
 })

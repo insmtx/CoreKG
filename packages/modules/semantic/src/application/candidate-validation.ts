@@ -213,15 +213,25 @@ async function endpointClass(
     : { classId: ref.classId, classKey: ref.classKey };
 }
 
-function wire(error: ValidationError, objectType: "entity" | "relation" | "fact" | "event"): CandidateValidationError {
+/**
+ * Internal ValidationError -> contracts snake_case wire shape (Task 2.6).
+ * Undefined optionals are omitted so the result parses against
+ * candidateValidationErrorSchema; shared by the publication writer and the
+ * publish-record restorer so persisted/422 errors never leak camelCase keys.
+ */
+export function validationErrorToWire(error: ValidationError): CandidateValidationError {
   return {
     code: error.code,
     field: error.field,
     ...(error.message === undefined ? {} : { message: error.message }),
     ...(error.ruleId === undefined ? {} : { rule_id: error.ruleId }),
     ...(error.ruleKind === undefined ? {} : { rule_kind: error.ruleKind }),
-    object_type: objectType,
+    ...(error.objectType === undefined ? {} : { object_type: error.objectType }),
   };
+}
+
+function wire(error: ValidationError, objectType: "entity" | "relation" | "fact" | "event"): CandidateValidationError {
+  return { ...validationErrorToWire(error), object_type: objectType };
 }
 
 function str(value: unknown): string {

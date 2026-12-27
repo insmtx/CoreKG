@@ -17,6 +17,10 @@ import { formatFactValue } from "../domain/fact.js";
 import { OntologyService } from "../application/ontology-service.js";
 import { OntologyResolver } from "../application/ontology-resolver.js";
 import type { OntologyPort, ValidationError } from "../application/ports.js";
+import {
+  validationErrorToWire,
+  type CandidateValidationError,
+} from "../application/candidate-validation.js";
 import type { PublishRecordActorType } from "../application/knowledge-transactions.js";
 import {
   entityCreatedEvent,
@@ -77,7 +81,7 @@ export interface RestoredRecord {
 export type RestoreOutcome =
   | { status: "not_found" }
   | { status: "snapshot_unavailable" }
-  | { status: "invalid"; errors: ValidationError[] }
+  | { status: "invalid"; errors: CandidateValidationError[] }
   | { status: "conflict"; reason: string }
   | {
       status: "restored";
@@ -263,7 +267,7 @@ interface RestoreCtx {
 }
 
 function invalid(errors: ValidationError[]): never {
-  throw new RestoreRollback({ status: "invalid", errors });
+  throw new RestoreRollback({ status: "invalid", errors: errors.map(validationErrorToWire) });
 }
 
 function conflict(reason: string): never {

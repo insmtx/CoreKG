@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { candidateValidationErrorSchema } from "@corekg/contracts";
 import { createDb, destroyDb, PostgresOutboxWriter, runMigrations, withTransaction, type Db } from "@corekg/framework";
 import { createReviewCandidateStore } from "@corekg/extraction";
 import {
@@ -643,7 +644,17 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
   it("approve persists writer validation errors without touching status", async () => {
     const database = handle();
     const f = await seed(database);
-    const errors = [{ code: "ontology_rule_violation", field: "age", object_type: "entity" }];
+    const errors = [
+      { code: "ontology_rule_violation", field: "age", object_type: "entity" },
+      {
+        code: "ontology_rule_violation",
+        field: "name",
+        message: "name must match the pattern",
+        rule_id: 12,
+        rule_kind: "property_regex",
+        object_type: "entity",
+      },
+    ];
     const service = new CurationService(
       createReviewCandidateStore(database),
       createGraphDirectory(database),
@@ -663,6 +674,10 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     `.execute(database);
     expect(row.rows[0]!.status).toBe("proposed");
     expect(row.rows[0]!.validation_errors).toEqual(errors);
+    // Contract lock (Task 2.6): persisted errors stay contracts snake_case.
+    for (const error of errors) {
+      expect(candidateValidationErrorSchema.safeParse(error).success).toBe(true);
+    }
     const records = await history(database, f.orgId, f.graphPublicId);
     expect(records).toEqual([]);
     const mappings = await sql`
@@ -722,6 +737,11 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     expect(row.rows[0]!.validation_errors).toEqual([
       expect.objectContaining({ code: "class_mismatch", field: "object" }),
     ]);
+    // Real writer errors reach the DB in contracts wire shape (Task 2.6).
+    for (const error of row.rows[0]!.validation_errors as unknown[]) {
+      expect(candidateValidationErrorSchema.safeParse(error).success).toBe(true);
+      expect(error).not.toHaveProperty("objectType");
+    }
     expect((await sql`select id from relations where namespace_id = ${f.namespaceId}`.execute(database)).rows).toEqual([]);
     expect(await history(database, f.orgId, f.graphPublicId)).toEqual([]);
     const mappings = await sql`

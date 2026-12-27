@@ -241,6 +241,40 @@ describe('OntologyManagementPage', () => {
     await click(checkbox!)
     expect(calls.some((call) => call.url.includes('include_archived=true'))).toBe(true)
   })
+
+  it('family view groups versions by family with parent and a version chain', async () => {
+    const familyListBody = {
+      items: [
+        { public_id: 'ontC1', layer: 'customer', name: '客户本体', version: 1, status: 'archived', family_public_id: 'famC', parent_family_public_id: 'famI', class_count: 1, relation_count: 0 },
+        { public_id: 'ontC', layer: 'customer', name: '客户本体', version: 2, status: 'draft', family_public_id: 'famC', parent_family_public_id: 'famI', class_count: 2, relation_count: 1 },
+        { public_id: 'ontI', layer: 'industry', name: '金融行业', version: 1, status: 'published', family_public_id: 'famI', parent_family_public_id: 'famP', class_count: 3, relation_count: 1 },
+      ],
+    }
+    stubFetch([
+      { method: 'GET', match: (url) => url.startsWith('/v3/ontologies'), body: familyListBody },
+    ])
+    const container = await renderList()
+    const segment = Array.from(container.querySelectorAll('.ant-segmented-item')).find(
+      (item) => item.textContent?.includes('家族视图'),
+    )
+    expect(segment).toBeDefined()
+    await click(segment!)
+    expect(container.textContent).toContain('父家族')
+    expect(container.textContent).toContain('版本数')
+    // famC groups two versions; its parent family is famI.
+    const familyRow = rowByText(container, '客户本体')
+    expect(familyRow.textContent).toContain('famI')
+    expect(familyRow.textContent).toContain('2')
+    // Expanding the family reveals the version chain (v1 archived, v2 draft).
+    const expandIcon = familyRow.querySelector<HTMLElement>('.ant-table-row-expand-icon')
+    expect(expandIcon).not.toBeNull()
+    await click(expandIcon!)
+    expect(container.textContent).toContain('已归档')
+    const chainLink = Array.from(container.querySelectorAll('a')).find(
+      (link) => link.getAttribute('href')?.includes('/admin/ontologies/ontC1'),
+    )
+    expect(chainLink).toBeDefined()
+  })
 })
 
 describe('OntologyDetailPage', () => {
@@ -258,6 +292,35 @@ describe('OntologyDetailPage', () => {
     expect(buttonByText(localRow, '删除')).toBeDefined()
     expect(buttonByText(container, '新建类')).toBeDefined()
     expect(buttonByText(container, '发布')).toBeDefined()
+  })
+
+  it('renders the class list as a parent_key tree with depth markers', async () => {
+    stubFetch([
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/ontologies/ontC',
+        body: detailBody({
+          classes: [
+            { id: 1, key: 'person', name: 'Person', description: '', parent_id: null, parent_key: null, deprecated: false, inherited: true, source: platformSource, properties: [] },
+            { id: 3, key: 'employee', name: 'Employee', description: '', parent_id: 1, parent_key: 'person', deprecated: false, inherited: false, source: localSource, properties: [] },
+            { id: 2, key: 'project', name: 'Project', description: '', parent_id: null, parent_key: null, deprecated: false, inherited: false, source: localSource, properties: [] },
+          ],
+        }),
+      },
+    ])
+    const container = await renderDetail()
+    // DFS order: person (root) -> employee (child, depth 1) -> project (root).
+    const depthOne = container.querySelector<HTMLElement>('[data-depth="1"]')
+    expect(depthOne).not.toBeNull()
+    expect(depthOne!.textContent).toContain('employee')
+    expect(depthOne!.textContent).toContain('└')
+    const roots = Array.from(container.querySelectorAll('[data-depth="0"]')).map(
+      (item) => item.textContent,
+    )
+    expect(roots.some((text) => text?.includes('person'))).toBe(true)
+    expect(roots.some((text) => text?.includes('project'))).toBe(true)
+    // The child row still exposes its parent key.
+    expect(rowByText(container, 'employee').textContent).toContain('person')
   })
 
   it('platform versions are read-only but can be cloned', async () => {

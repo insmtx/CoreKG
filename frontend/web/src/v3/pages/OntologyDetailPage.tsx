@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
@@ -113,6 +113,35 @@ export function OntologyDetailPage() {
   const editable = detail !== null && detail.layer === 'customer' && detail.status === 'draft'
   const canClone = detail !== null && (detail.status === 'published' || detail.status === 'archived')
   const classOptions = (detail?.classes ?? []).map((cls) => ({ value: cls.key, label: `${cls.key} (${cls.name})` }))
+
+  // Class tree (task 2.6 ruling 3): DFS order by parent_key; a class whose
+  // parent is absent from this version is a root. Depth drives indentation;
+  // rows stay flat so property expansion keeps working.
+  const { orderedClasses, classDepth } = useMemo(() => {
+    const classes = detail?.classes ?? []
+    const keys = new Set(classes.map((cls) => cls.key))
+    const childrenOf = new Map<string | null, OntologyClassDto[]>()
+    for (const cls of classes) {
+      const parentKey = cls.parent_key !== null && keys.has(cls.parent_key) ? cls.parent_key : null
+      const list = childrenOf.get(parentKey) ?? []
+      list.push(cls)
+      childrenOf.set(parentKey, list)
+    }
+    const ordered: OntologyClassDto[] = []
+    const depth = new Map<number, number>()
+    const visited = new Set<number>()
+    const visit = (parentKey: string | null, level: number) => {
+      for (const cls of childrenOf.get(parentKey) ?? []) {
+        if (visited.has(cls.id)) continue
+        visited.add(cls.id)
+        ordered.push(cls)
+        depth.set(cls.id, level)
+        visit(cls.key, level + 1)
+      }
+    }
+    visit(null, 0)
+    return { orderedClasses: ordered, classDepth: depth }
+  }, [detail])
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key)
@@ -513,7 +542,7 @@ export function OntologyDetailPage() {
                 <Table<OntologyClassDto>
                   rowKey="id"
                   size="small"
-                  dataSource={detail.classes}
+                  dataSource={orderedClasses}
                   pagination={false}
                   locale={{ emptyText: t(`${K}.emptyClasses`) }}
                   expandable={{
@@ -531,7 +560,23 @@ export function OntologyDetailPage() {
                     rowExpandable: (row) => row.properties.length > 0,
                   }}
                   columns={[
-                    { title: t(`${K}.key`), dataIndex: 'key' },
+                    {
+                      title: t(`${K}.key`),
+                      dataIndex: 'key',
+                      render: (value: string, row) => {
+                        const depth = classDepth.get(row.id) ?? 0
+                        return (
+                          <span
+                            className="inline-flex items-center gap-1"
+                            style={{ paddingLeft: depth * 16 }}
+                            data-depth={depth}
+                          >
+                            {depth > 0 && <span aria-hidden="true">└</span>}
+                            <code>{value}</code>
+                          </span>
+                        )
+                      },
+                    },
                     { title: t(`${K}.name`), dataIndex: 'name' },
                     { title: t(`${K}.parentKey`), dataIndex: 'parent_key', render: (value: string | null) => value ?? '-' },
                     {

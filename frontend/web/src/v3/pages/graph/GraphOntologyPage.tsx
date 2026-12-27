@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Alert, App, Button, Descriptions, Input, Modal, Space, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Descriptions, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type {
   OntologyBindingHistoryEntryDto,
@@ -18,11 +18,20 @@ import {
   previewGraphOntologyUpgrade,
   rollbackGraphOntologyUpgrade,
 } from '@/api/v3/domains/ontology'
+import {
+  deleteEdge,
+  deleteTag,
+  listEdges,
+  listTags,
+  type GraphEdge,
+  type GraphTag,
+} from '@/api/v3/domains/graph'
 import { HttpError } from '@/api/v3/client'
 import { useNamespacePlugin } from '@/v3/namespace/plugins'
 import { currentNamespaceId } from '@/v3/namespace/store'
 import { PageState } from '../../components/PageState'
 import { PluginDisabledPage } from '../../plugins/PluginRoute'
+import { LocalEdgeModal, LocalTagModal } from './LocalOntologyModals'
 import { graphPath } from './paths'
 
 const K = 'v3.namespace.pages.graph.ontology'
@@ -47,7 +56,7 @@ function BlockerList({ blockers }: { blockers: OntologyUpgradeBlocker[] }) {
   )
 }
 
-/** Read-only effective ontology view + upgrade preview / accept / rollback. */
+/** Effective ontology view + local Tag/Edge CRUD + upgrade preview/accept/rollback. */
 export function GraphOntologyPage() {
   const [params] = useSearchParams()
   const routeParams = useParams<{ id: string }>()
@@ -66,6 +75,10 @@ export function GraphOntologyPage() {
   const [rollbackTarget, setRollbackTarget] = useState<string | null>(null)
   const [rollbackReason, setRollbackReason] = useState('')
   const [rollingBack, setRollingBack] = useState(false)
+  const [tags, setTags] = useState<GraphTag[]>([])
+  const [edges, setEdges] = useState<GraphEdge[]>([])
+  const [tagModal, setTagModal] = useState<GraphTag | 'new' | null>(null)
+  const [edgeModal, setEdgeModal] = useState<GraphEdge | 'new' | null>(null)
 
   const load = useCallback(async () => {
     if (disabled || graphId === '') {
@@ -75,12 +88,16 @@ export function GraphOntologyPage() {
     setLoading(true)
     setLoadError(null)
     try {
-      const [viewResult, previewResult] = await Promise.all([
+      const [viewResult, previewResult, tagList, edgeList] = await Promise.all([
         getGraphOntologyView(graphId),
         previewGraphOntologyUpgrade(graphId),
+        listTags(graphId),
+        listEdges(graphId),
       ])
       setView(viewResult)
       setPreview(previewResult)
+      setTags(tagList.items)
+      setEdges(edgeList.items)
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : t(`${K}.loadFailed`))
     } finally {
@@ -163,6 +180,27 @@ export function GraphOntologyPage() {
     </Space>
   )
   const acceptDisabled = !preview.upgrade_available || preview.blocked || accepting
+  // Local EOV items map back to graph-local tags/edges by name; inherited
+  // items stay read-only (ruling 4).
+  const localTag = (row: OntologyResolvedClassDto) =>
+    row.inherited ? undefined : tags.find((tag) => tag.tag_name === row.name)
+  const localEdge = (row: OntologyResolvedRelationDto) =>
+    row.inherited ? undefined : edges.find((edge) => edge.name === row.name)
+  const removeLocal = async (kind: 'tag' | 'edge', id: number) => {
+    try {
+      if (kind === 'tag') {
+        await deleteTag(graphId, id)
+      } else {
+        await deleteEdge(graphId, id)
+      }
+      message.success(t('v3.namespace.pages.graph.common.deleted'))
+      await load()
+    } catch (error) {
+      message.error(
+        error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.deleteFailed'),
+      )
+    }
+  }
 
   return (
     <div className="v3-page v3-page--wide">
@@ -200,7 +238,12 @@ export function GraphOntologyPage() {
         ]}
       />
 
-      <Typography.Title level={5} className="mt-4">{t(`${K}.classes`)}</Typography.Title>
+      <div className="mt-4 flex items-center">
+        <Typography.Title level={5} className="!mb-0">{t(`${K}.classes`)}</Typography.Title>
+        <Button size="small" className="ml-auto" onClick={() => setTagModal('new')}>
+          {t('v3.namespace.pages.graph.edit.createTag')}
+        </Button>
+      </div>
       <Table<OntologyResolvedClassDto>
         rowKey="key"
         size="small"
@@ -234,10 +277,36 @@ export function GraphOntologyPage() {
             key: 'source',
             render: (_: unknown, row) => sourceTag(row.source, row.inherited),
           },
+          {
+            title: t('v3.namespace.pages.graph.common.actions'),
+            key: 'actions',
+            render: (_: unknown, row) => {
+              const tag = localTag(row)
+              if (tag === undefined) return null
+              return (
+                <Space>
+                  <a onClick={() => setTagModal(tag)}>{t('v3.namespace.pages.graph.common.edit')}</a>
+                  <Popconfirm
+                    title={t('v3.namespace.pages.graph.edit.deleteTagConfirm')}
+                    onConfirm={() => void removeLocal('tag', tag.tag_id)}
+                  >
+                    <a className="text-[var(--color-danger)]">
+                      {t('v3.namespace.pages.graph.common.delete')}
+                    </a>
+                  </Popconfirm>
+                </Space>
+              )
+            },
+          },
         ]}
       />
 
-      <Typography.Title level={5} className="mt-4">{t(`${K}.relations`)}</Typography.Title>
+      <div className="mt-4 flex items-center">
+        <Typography.Title level={5} className="!mb-0">{t(`${K}.relations`)}</Typography.Title>
+        <Button size="small" className="ml-auto" onClick={() => setEdgeModal('new')}>
+          {t('v3.namespace.pages.graph.edit.createEdge')}
+        </Button>
+      </div>
       <Table<OntologyResolvedRelationDto>
         rowKey="key"
         size="small"
@@ -253,6 +322,27 @@ export function GraphOntologyPage() {
             title: t(`${K}.sourceLayer`),
             key: 'source',
             render: (_: unknown, row) => sourceTag(row.source, row.inherited),
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.actions'),
+            key: 'actions',
+            render: (_: unknown, row) => {
+              const edge = localEdge(row)
+              if (edge === undefined) return null
+              return (
+                <Space>
+                  <a onClick={() => setEdgeModal(edge)}>{t('v3.namespace.pages.graph.common.edit')}</a>
+                  <Popconfirm
+                    title={t('v3.namespace.pages.graph.edit.deleteEdgeConfirm')}
+                    onConfirm={() => void removeLocal('edge', edge.edge_id)}
+                  >
+                    <a className="text-[var(--color-danger)]">
+                      {t('v3.namespace.pages.graph.common.delete')}
+                    </a>
+                  </Popconfirm>
+                </Space>
+              )
+            },
           },
         ]}
       />
@@ -450,6 +540,20 @@ export function GraphOntologyPage() {
           />
         </div>
       </Modal>
+
+      <LocalTagModal
+        graphId={graphId}
+        value={tagModal}
+        onClose={() => setTagModal(null)}
+        onSaved={load}
+      />
+      <LocalEdgeModal
+        graphId={graphId}
+        tags={tags}
+        value={edgeModal}
+        onClose={() => setEdgeModal(null)}
+        onSaved={load}
+      />
     </div>
   )
 }

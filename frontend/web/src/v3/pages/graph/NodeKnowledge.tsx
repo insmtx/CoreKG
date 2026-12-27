@@ -7,6 +7,7 @@ import type {
   FactRevisionResponse,
   FactValueDto,
   NodeTimelineResponse,
+  OntologyResolvedClassDto,
 } from '@corekg/contracts'
 import {
   deprecateEvent,
@@ -35,13 +36,13 @@ function isVersionConflict(error: unknown): boolean {
 
 // datetime-local editors work in UTC so the exact instant the server sent is
 // preserved on save (no local-timezone drift, no midnight truncation).
-function toDatetimeInput(iso: string): string {
+export function toDatetimeInput(iso: string): string {
   if (iso.slice(20, 23) !== '000') return iso.slice(0, 23)
   if (iso.slice(17, 19) !== '00') return iso.slice(0, 19)
   return iso.slice(0, 16)
 }
 
-function fromDatetimeInput(value: string): string {
+export function fromDatetimeInput(value: string): string {
   return new Date(`${value.length === 16 ? `${value}:00` : value}Z`).toISOString()
 }
 
@@ -164,9 +165,51 @@ function StaleAlert(props: { onReload: () => Promise<void> }) {
   )
 }
 
+/** One 422 `ontology_rule_violation` detail entry (task 2.1 write gate). */
+export interface RuleViolation {
+  rule_id?: number
+  rule_kind?: string
+  message?: string
+  field?: string
+  object?: { type?: string; public_id?: string }
+}
+
+/** Rule-violation details from a write 422; null for any other error. */
+export function ruleViolationsOf(error: unknown): RuleViolation[] | null {
+  if (!(error instanceof HttpError) || error.code !== 'ontology_rule_violation') return null
+  return (error.details as { violations?: RuleViolation[] } | undefined)?.violations ?? []
+}
+
+/** In-modal rule error list (task 2.6 ruling 6): more than a toast. */
+export function RuleViolationAlert(props: { violations: RuleViolation[] }) {
+  const { t } = useTranslation('pages')
+  return (
+    <Alert
+      className="mb-3"
+      type="error"
+      showIcon
+      message={t(`${K}.ruleViolation`)}
+      description={
+        <ul className="flex flex-col gap-1">
+          {props.violations.map((violation, index) => (
+            <li key={index}>
+              <Tag color="red">{violation.rule_kind ?? '-'}</Tag>
+              {violation.field !== undefined && violation.field !== '' ? `${violation.field}: ` : ''}
+              {violation.message ?? t(`${K}.ruleViolation`)}
+              {violation.rule_id !== undefined ? ` (#${violation.rule_id})` : ''}
+            </li>
+          ))}
+        </ul>
+      }
+    />
+  )
+}
+
 export function FactEditModal(props: {
   namespaceId: string
   fact: FactRevisionResponse | null
+  /** EOV class of the subject node; drives type/enum semantics when present. */
+  subjectClass?: OntologyResolvedClassDto | null
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
@@ -181,6 +224,17 @@ export function FactEditModal(props: {
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [stale, setStale] = useState(false)
+  const [ruleErrors, setRuleErrors] = useState<RuleViolation[] | null>(null)
+
+  // EOV property for this predicate (task 2.6 ruling 6); free input without it.
+  const property =
+    fact === null
+      ? null
+      : (props.subjectClass?.properties.find(
+          (item) => item.key === fact.predicate || item.name === fact.predicate,
+        ) ?? null)
+  const effectiveType = property?.type ?? type
+  const enumValues = property?.enum_values ?? null
 
   const fill = useCallback((row: {
     version: number
@@ -196,6 +250,7 @@ export function FactEditModal(props: {
     setValidFrom(toDatetimeInput(row.valid_from))
     setValidTo(row.valid_to === null ? '' : toDatetimeInput(row.valid_to))
     setStale(false)
+    setRuleErrors(null)
   }, [])
 
   useEffect(() => {
@@ -213,23 +268,23 @@ export function FactEditModal(props: {
   const submit = async () => {
     if (fact === null) return
     let value: FactValueDto
-    if (type === 'number') {
+    if (effectiveType === 'number') {
       const parsed = Number(valueText)
       if (valueText.trim() === '' || Number.isNaN(parsed)) {
         message.error(t(`${K}.invalidNumber`))
         return
       }
-      value = { type, value: parsed }
-    } else if (type === 'time') {
+      value = { type: effectiveType, value: parsed }
+    } else if (effectiveType === 'time') {
       if (valueText === '') {
         message.error(t(`${K}.invalidTime`))
         return
       }
-      value = { type, value: fromDatetimeInput(valueText) }
-    } else if (type === 'bool') {
-      value = { type, value: valueText === 'true' }
+      value = { type: effectiveType, value: fromDatetimeInput(valueText) }
+    } else if (effectiveType === 'bool') {
+      value = { type: effectiveType, value: valueText === 'true' }
     } else {
-      value = { type, value: valueText }
+      value = { type: effectiveType, value: valueText }
     }
     setSaving(true)
     try {
@@ -244,7 +299,9 @@ export function FactEditModal(props: {
       message.success(t(`${K}.factUpdated`))
       await props.onSaved()
     } catch (error) {
-      if (isVersionConflict(error)) setStale(true)
+      const violations = ruleViolationsOf(error)
+      if (violations !== null) setRuleErrors(violations)
+      else if (isVersionConflict(error)) setStale(true)
       else message.error(error instanceof Error ? error.message : t(`${K}.saveFailed`))
     } finally {
       setSaving(false)
@@ -264,11 +321,13 @@ export function FactEditModal(props: {
     >
       <div className="mt-4 flex flex-col gap-3">
         {stale && <StaleAlert onReload={reloadLatest} />}
+        {ruleErrors !== null && <RuleViolationAlert violations={ruleErrors} />}
         <label className="text-small text-[var(--color-text-tertiary)]">
           {t(`${K}.valueType`)}
           <Select
             className="mt-1 w-full"
-            value={type}
+            value={effectiveType}
+            disabled={property !== null}
             onChange={(next) => {
               setType(next)
               setValueText(next === 'bool' ? 'true' : '')
@@ -279,9 +338,25 @@ export function FactEditModal(props: {
             }))}
           />
         </label>
+        {property !== null && (
+          <p className="text-small text-[var(--color-text-tertiary)]">
+            {property.key} ({property.name}): {property.type}
+            {property.required ? ` · ${t('v3.namespace.pages.graph.common.required')}` : ''}
+            {enumValues !== null && enumValues.length > 0 ? ` · ${t(`${K}.enumHint`)}` : ''}
+          </p>
+        )}
         <label className="text-small text-[var(--color-text-tertiary)]">
           {t(`${K}.value`)}
-          {type === 'bool' ? (
+          {enumValues !== null && enumValues.length > 0 ? (
+            <Select
+              className="mt-1 w-full"
+              allowClear
+              value={valueText === '' ? undefined : valueText}
+              onChange={(next) => setValueText(next ?? '')}
+              options={enumValues.map((item) => ({ value: String(item), label: String(item) }))}
+              aria-label={t(`${K}.value`)}
+            />
+          ) : effectiveType === 'bool' ? (
             <Select
               className="mt-1 w-full"
               value={valueText === 'true' ? 'true' : 'false'}
@@ -294,7 +369,7 @@ export function FactEditModal(props: {
           ) : (
             <Input
               className="mt-1"
-              type={type === 'time' ? 'datetime-local' : 'text'}
+              type={effectiveType === 'time' ? 'datetime-local' : effectiveType === 'number' ? 'number' : 'text'}
               value={valueText}
               onChange={(event) => setValueText(event.target.value)}
             />
@@ -330,6 +405,8 @@ export function FactEditModal(props: {
 export function EventEditModal(props: {
   namespaceId: string
   event: EventRevisionResponse | null
+  /** Subject node class context from the inspector (task 2.6 ruling 6). */
+  subjectClassName?: string
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
@@ -343,6 +420,7 @@ export function EventEditModal(props: {
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [stale, setStale] = useState(false)
+  const [ruleErrors, setRuleErrors] = useState<RuleViolation[] | null>(null)
 
   const fill = useCallback((row: {
     version: number
@@ -355,6 +433,7 @@ export function EventEditModal(props: {
     setOccurredAt(toDatetimeInput(row.occurred_at))
     setPropertiesText(JSON.stringify(row.properties, null, 2))
     setStale(false)
+    setRuleErrors(null)
   }, [])
 
   useEffect(() => {
@@ -399,7 +478,9 @@ export function EventEditModal(props: {
       message.success(t(`${K}.eventUpdated`))
       await props.onSaved()
     } catch (error) {
-      if (isVersionConflict(error)) setStale(true)
+      const violations = ruleViolationsOf(error)
+      if (violations !== null) setRuleErrors(violations)
+      else if (isVersionConflict(error)) setStale(true)
       else message.error(error instanceof Error ? error.message : t(`${K}.saveFailed`))
     } finally {
       setSaving(false)
@@ -419,6 +500,12 @@ export function EventEditModal(props: {
     >
       <div className="mt-4 flex flex-col gap-3">
         {stale && <StaleAlert onReload={reloadLatest} />}
+        {ruleErrors !== null && <RuleViolationAlert violations={ruleErrors} />}
+        {props.subjectClassName !== undefined && props.subjectClassName !== '' && (
+          <p className="text-small text-[var(--color-text-tertiary)]">
+            {t(`${K}.subjectClass`)}: <Tag>{props.subjectClassName}</Tag>
+          </p>
+        )}
         <label className="text-small text-[var(--color-text-tertiary)]">
           {t(`${K}.eventType`)}
           <Input

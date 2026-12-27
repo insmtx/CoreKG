@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { candidateDetailSchema } from "@corekg/contracts";
 import { AppError, createServer, type NamespacePluginGate } from "@corekg/framework";
 import { CurationService } from "../src/application/curation-service.js";
 import { PublishRecordService } from "../src/application/publish-record-service.js";
@@ -129,6 +130,9 @@ describe("curation review routes", () => {
       { public_id: "ev1", content: "Alice works at Acme", page: 2, document_id: "doc1" },
     ]);
     expect(body.items[0]).not.toHaveProperty("evidence_ids");
+    // Contract lock (Task 2.6): the review serializer matches candidateDetailSchema.
+    expect(body.items[0].evidence_count).toBe(1);
+    expect(candidateDetailSchema.safeParse(body.items[0]).success).toBe(true);
     await app.close();
   });
 

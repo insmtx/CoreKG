@@ -24,6 +24,7 @@ export function reviewCandidateResponse(candidate: ReviewCandidate): Record<stri
       page: item.page,
       document_id: item.documentId,
     })),
+    evidence_count: candidate.evidence.length,
     publications: candidate.publications.map((item) => ({
       target_type: item.targetType,
       target_public_id: item.targetPublicId,

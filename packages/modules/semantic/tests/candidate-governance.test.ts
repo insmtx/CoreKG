@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { expect, it } from "vitest";
-import { PostgresOutboxWriter, type Db } from "@corekg/framework";
+import { candidateValidationErrorSchema } from "@corekg/contracts";
+import { PostgresOutboxWriter, withTransaction, type Db } from "@corekg/framework";
 import { EntityOperationService } from "../src/application/entity-operation-service.js";
 import { EntityService } from "../src/application/entity-service.js";
 import { OntologyResolver } from "../src/application/ontology-resolver.js";
@@ -14,6 +15,7 @@ import { PostgresOntologyRepository } from "../src/infrastructure/postgres-ontol
 import { PostgresOntologyResolutionStore } from "../src/infrastructure/postgres-ontology-resolver.js";
 import { createExtractionCandidateValidator } from "../src/infrastructure/extraction-candidate-validator.js";
 import { createGraphPublicationWriter } from "../src/infrastructure/graph-publication.writer.js";
+import { PostgresEovBindingRepository } from "../src/infrastructure/postgres-eov-binding.repository.js";
 import { dbAuthority } from "./support/acl.js";
 import { describeDb, useTestDb } from "./support/db.js";
 import { createBoundGraph, createNamespace, type BoundGraphFixture } from "./support/fixtures.js";
@@ -426,5 +428,48 @@ describeDb("candidate governance (real PG)", () => {
     expect(splitRows.rows[0]!.target_public_id).toBe(alicia.publicId);
     // merged_into mappings never propagate through split; the source keeps its own rows.
     expect(splitRows.rows.some((row) => Number(row.target_id) === alice.id)).toBe(false);
+  });
+
+  it("writer invalid errors map to the contracts snake_case wire shape", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { entities } = services(db);
+    const alice = await person(entities, f, "Alice");
+    // A regex rule on the inherited person class, added to the graph-local
+    // ontology and rebound so the writer enforces it on the insert path.
+    const rule = await sql<{ id: string }>`
+      insert into ontology_rules (ontology_id, severity, expr_json)
+      values (${f.localOntologyId}, 'error', ${JSON.stringify({
+        schema_version: 1, kind: "property_regex", class_key: "person", property_key: "name", pattern: "^A",
+      })}::jsonb)
+      returning id
+    `.execute(db);
+    await withTransaction(db, async (trx) => {
+      const repo = new PostgresEovBindingRepository(trx, new PostgresOutboxWriter());
+      const context = await repo.loadGraph(f.graphId);
+      await repo.rebind(context!, "local_change", f.userId);
+    });
+    const writer = createGraphPublicationWriter(db);
+    const outcome = await writer.publish({
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "entity", createdBy: f.userId,
+      payload: { class_id: alice.classId, name: "Bob", properties: { name: "Bob" } },
+      confidence: null,
+    });
+    expect(outcome.status).toBe("invalid");
+    if (outcome.status !== "invalid") throw new Error("unreachable");
+    expect(outcome.errors).toEqual([
+      expect.objectContaining({
+        code: "ontology_rule_violation",
+        rule_id: Number(rule.rows[0]!.id),
+        rule_kind: "property_regex",
+        object_type: "entity",
+      }),
+    ]);
+    for (const error of outcome.errors) {
+      expect(candidateValidationErrorSchema.safeParse(error).success).toBe(true);
+      expect(error).not.toHaveProperty("ruleId");
+      expect(error).not.toHaveProperty("ruleKind");
+      expect(error).not.toHaveProperty("objectType");
+    }
   });
 });

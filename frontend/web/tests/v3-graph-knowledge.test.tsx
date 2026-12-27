@@ -55,6 +55,33 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../src/api/v3/domains/graph', () => api)
 
+const ontologyApi = vi.hoisted(() => ({ getGraphOntologyView: vi.fn() }))
+vi.mock('../src/api/v3/domains/ontology', () => ontologyApi)
+
+const localSource = { layer: 'customer', version: 1, ontology_public_id: 'ontL', family_public_id: null }
+const ontologyView = {
+  current: {
+    eov_public_id: 'eov1',
+    content_hash: 'hash-1',
+    schema_version: 2,
+    created_at: '2026-01-01T00:00:00.000Z',
+    members: [],
+    classes: [
+      {
+        key: 'person', name: 'Person', description: '', parent_key: null,
+        deprecated: false, inherited: false, source: localSource,
+        properties: [
+          { key: 'level', name: 'Level', type: 'string', required: true, enum_values: ['junior', 'senior'], is_identifier: false, source: localSource },
+          { key: 'age', name: 'Age', type: 'number', required: false, enum_values: null, is_identifier: false, source: localSource },
+        ],
+      },
+    ],
+    relations: [],
+    rules: [],
+  },
+  history: [],
+}
+
 import { GraphInspector } from '../src/v3/pages/graph/GraphInspector'
 import { initTestI18n } from './i18n'
 
@@ -190,6 +217,9 @@ beforeEach(() => {
     evidence: [],
     source_candidates: [],
   })
+  api.updateNode.mockResolvedValue({ ...node, version: 2 })
+  // Default: no bound EOV → free JSON/text editing (graceful degradation).
+  ontologyApi.getGraphOntologyView.mockRejectedValue(new Error('unbound'))
 })
 
 afterEach(async () => {
@@ -333,5 +363,53 @@ describe('GraphInspector knowledge tabs', () => {
       occurred_at: '2026-04-10T09:05:00.000Z',
       properties: { place: 'HQ' },
     })
+  })
+
+  it('renders EOV class property fields with required markers and enum controls', async () => {
+    ontologyApi.getGraphOntologyView.mockResolvedValue(ontologyView)
+    const container = await renderInspector()
+    expect(ontologyApi.getGraphOntologyView).toHaveBeenCalledWith('g1')
+    expect(container.textContent).toContain('按生效本体编辑属性')
+    expect(container.textContent).toContain('level (Level)')
+    expect(container.textContent).toContain('必填')
+    // Enum property renders a select; number property a numeric input.
+    expect(container.querySelector('[aria-label="level"]')).not.toBeNull()
+    const ageInput = container.querySelector<HTMLInputElement>('[aria-label="age"]')
+    expect(ageInput?.type).toBe('number')
+  })
+
+  it('fact edit follows the subject class type/enum semantics and lists rule violations', async () => {
+    ontologyApi.getGraphOntologyView.mockResolvedValue(ontologyView)
+    const levelFact = { ...fact, public_id: 'fctL', predicate: 'level', value: { type: 'string', value: 'junior' } }
+    api.getNode.mockResolvedValue({
+      ...node, outgoing: [], incoming: [], evidence: [], facts: [levelFact], events: [], aliases: [],
+    })
+    api.updateFact.mockRejectedValue(new HttpError(422, 'ontology_rule_violation', 'rule', {
+      violations: [{ rule_id: 7, rule_kind: 'enum', field: 'value', message: 'not an allowed value' }],
+    }))
+    const container = await renderInspector()
+    await openTab(container, '事实')
+    await click(buttonByText(container, '编辑')!)
+    // EOV property semantics: required + enum hint, type locked to the property.
+    expect(modal().textContent).toContain('仅可选枚举值')
+    expect(modal().textContent).toContain('必填')
+    expect(modal().querySelector('[aria-label="值"]')).not.toBeNull()
+    await click(buttonByText(modal(), '保存')!)
+    expect(modal().textContent).toContain('本体规则校验未通过')
+    expect(modal().textContent).toContain('enum')
+    expect(modal().textContent).toContain('not an allowed value')
+    expect(modal().textContent).toContain('#7')
+  })
+
+  it('node save surfaces ontology_rule_violation details in an alert', async () => {
+    ontologyApi.getGraphOntologyView.mockResolvedValue(ontologyView)
+    api.updateNode.mockRejectedValue(new HttpError(422, 'ontology_rule_violation', 'rule', {
+      violations: [{ rule_id: 3, rule_kind: 'required', field: 'properties.level', message: 'level is required' }],
+    }))
+    const container = await renderInspector()
+    await click(buttonByText(container, '保存')!)
+    expect(container.textContent).toContain('本体规则校验未通过')
+    expect(container.textContent).toContain('required')
+    expect(container.textContent).toContain('level is required')
   })
 })

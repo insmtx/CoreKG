@@ -16,6 +16,10 @@ import { OntologyService } from "../application/ontology-service.js";
 import { OntologyResolver } from "../application/ontology-resolver.js";
 import type { OntologyPort, ValidationError } from "../application/ports.js";
 import {
+  validationErrorToWire,
+  type CandidateValidationError,
+} from "../application/candidate-validation.js";
+import {
   entityCreatedEvent,
   entityUpdatedEvent,
   eventDeprecatedEvent,
@@ -100,7 +104,7 @@ export type PublishOutcome =
     }
   | { status: "conflict"; existingPublicId: string }
   | { status: "unsupported"; reason: string }
-  | { status: "invalid"; errors: ValidationError[] };
+  | { status: "invalid"; errors: CandidateValidationError[] };
 
 /**
  * Internal sentinel: a non-published outcome must roll back every write made
@@ -459,7 +463,7 @@ export async function boundEovIdOrNull(ontology: OntologyPort, namespaceId: Id):
 }
 
 function invalid(errors: ValidationError[]): PublishOutcome {
-  return { status: "invalid", errors };
+  return { status: "invalid", errors: errors.map(validationErrorToWire) };
 }
 
 async function bindEvidence(

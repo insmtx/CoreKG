@@ -62,6 +62,10 @@ const view = {
         key: 'issues', name: 'ISSUES', subject_class_key: 'bank', object_class_key: null,
         match_weight: 1, excludes_matching: false, inherited: true, source: industrySource,
       },
+      {
+        key: 'funds', name: 'FUNDS', subject_class_key: 'bank', object_class_key: 'project',
+        match_weight: 1, excludes_matching: false, inherited: false, source: localSource,
+      },
     ],
     rules: [],
   },
@@ -92,10 +96,22 @@ const previewBlocked = {
 
 const previewNone = { ...previewAvailable, upgrade_available: false, candidate_hash: 'hash-1' }
 
+// Graph-local tags/edges map back to the non-inherited EOV items by name.
+const localTags = { version: 1, items: [{ tag_id: 2, tag_name: 'Project', description: '', properties: [] }] }
+const localEdges = { version: 1, items: [{ edge_id: 3, name: 'FUNDS', source_tag_id: null, target_tag_id: 2 }] }
+
 function baseRoutes(preview: unknown, acceptStatus = 200, acceptBody: unknown = { eov_public_id: 'eov2', change_kind: 'upgrade' }): RouteStub[] {
   return [
     { method: 'GET', match: (url) => url === '/v3/graphs/g1/ontology-view', body: view },
     { method: 'GET', match: (url) => url === '/v3/graphs/g1/ontology-upgrades', body: preview },
+    { method: 'GET', match: (url) => url === '/v3/graphs/g1/tags', body: localTags },
+    { method: 'GET', match: (url) => url === '/v3/graphs/g1/edges', body: localEdges },
+    { method: 'POST', match: (url) => url === '/v3/graphs/g1/tags', body: { tag_id: 9, tag_name: 'New', description: '', properties: [] } },
+    { method: 'PATCH', match: (url) => url === '/v3/graphs/g1/tags/2', body: { tag_id: 2, tag_name: 'Project', description: '', properties: [] } },
+    { method: 'DELETE', match: (url) => url === '/v3/graphs/g1/tags/2', status: 204 },
+    { method: 'POST', match: (url) => url === '/v3/graphs/g1/edges', body: { edge_id: 9, name: 'NEW', source_tag_id: null, target_tag_id: null } },
+    { method: 'PATCH', match: (url) => url === '/v3/graphs/g1/edges/3', body: { edge_id: 3, name: 'FUNDS', source_tag_id: null, target_tag_id: null } },
+    { method: 'DELETE', match: (url) => url === '/v3/graphs/g1/edges/3', status: 204 },
     {
       method: 'POST',
       match: (url) => url === '/v3/graphs/g1/ontology-upgrades/accept',
@@ -218,6 +234,26 @@ function modal(): HTMLElement {
   return element!
 }
 
+function modalPrimary(): HTMLButtonElement {
+  const button = document.body.querySelector<HTMLButtonElement>('.ant-modal-footer .ant-btn-primary')
+  expect(button).not.toBeNull()
+  return button!
+}
+
+function linkByText(root: ParentNode, text: string): HTMLAnchorElement {
+  const link = Array.from(root.querySelectorAll('a')).find(
+    (item) => item.textContent?.replace(/\s+/g, '') === text,
+  )
+  expect(link).toBeDefined()
+  return link as HTMLAnchorElement
+}
+
+async function confirmPopconfirm() {
+  const button = document.body.querySelector<HTMLButtonElement>('.ant-popconfirm-buttons .ant-btn-primary')
+  expect(button).not.toBeNull()
+  await click(button!)
+}
+
 function rowByText(container: HTMLElement, text: string): HTMLTableRowElement {
   const row = Array.from(container.querySelectorAll('tr')).find(
     (item) => item.textContent?.includes(text),
@@ -264,11 +300,61 @@ describe('GraphOntologyPage', () => {
     expect(rowByText(container, 'project').textContent).toContain('本地')
     expect(container.textContent).toContain('升级行业层')
     expect(container.textContent).toContain('eov0')
-    // Local edits stay on the graph edit page.
+    // A convenience link to the edit page remains, but local CRUD lives here.
     const editLink = Array.from(container.querySelectorAll('a')).find(
       (link) => link.getAttribute('href')?.includes('/graph/edit?id=g1'),
     )
     expect(editLink).toBeDefined()
+    // Local (non-inherited) items expose edit/delete; inherited ones do not.
+    expect(linkByText(rowByText(container, 'project'), '编辑')).toBeDefined()
+    expect(rowByText(container, 'bank').textContent).not.toContain('编辑')
+  })
+
+  it('creates a local tag and reloads view, preview and lists', async () => {
+    const calls = stubFetch(baseRoutes(previewAvailable))
+    const container = await renderPage()
+    await click(buttonByText(container, '新建类型')!)
+    expect(modal().textContent).toContain('新建实体类型')
+    await setInputValue(modal().querySelector<HTMLInputElement>('input')!, 'Person')
+    await click(modalPrimary())
+    const post = calls.find((call) => call.init.method === 'POST' && call.url === '/v3/graphs/g1/tags')
+    expect(post).toBeDefined()
+    expect(JSON.parse(String(post?.init.body))).toMatchObject({ name: 'Person' })
+    // Every local edit reloads the EOV view, upgrade preview and both lists.
+    expect(calls.filter((call) => call.url.endsWith('/ontology-view')).length).toBeGreaterThanOrEqual(2)
+    expect(calls.filter((call) => call.url.endsWith('/ontology-upgrades')).length).toBeGreaterThanOrEqual(2)
+    expect(calls.filter((call) => call.url === '/v3/graphs/g1/tags').length).toBeGreaterThanOrEqual(2)
+    expect(calls.filter((call) => call.url === '/v3/graphs/g1/edges').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('deletes a local tag through a confirmed popconfirm', async () => {
+    const calls = stubFetch(baseRoutes(previewAvailable))
+    const container = await renderPage()
+    await click(linkByText(rowByText(container, 'project'), '删除'))
+    await confirmPopconfirm()
+    expect(calls.some((call) => call.init.method === 'DELETE' && call.url === '/v3/graphs/g1/tags/2')).toBe(true)
+    expect(calls.filter((call) => call.url.endsWith('/ontology-view')).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('creates a local edge and reloads the lists', async () => {
+    const calls = stubFetch(baseRoutes(previewAvailable))
+    const container = await renderPage()
+    await click(buttonByText(container, '新建关系类型')!)
+    expect(modal().textContent).toContain('新建关系类型')
+    await setInputValue(modal().querySelector<HTMLInputElement>('input')!, 'OWNS')
+    await click(modalPrimary())
+    const post = calls.find((call) => call.init.method === 'POST' && call.url === '/v3/graphs/g1/edges')
+    expect(post).toBeDefined()
+    expect(JSON.parse(String(post?.init.body))).toMatchObject({ name: 'OWNS' })
+    expect(calls.filter((call) => call.url === '/v3/graphs/g1/edges').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('deletes a local edge through a confirmed popconfirm', async () => {
+    const calls = stubFetch(baseRoutes(previewAvailable))
+    const container = await renderPage()
+    await click(linkByText(rowByText(container, 'funds'), '删除'))
+    await confirmPopconfirm()
+    expect(calls.some((call) => call.init.method === 'DELETE' && call.url === '/v3/graphs/g1/edges/3')).toBe(true)
   })
 
   it('accept sends the previewed candidate hash and reloads', async () => {
