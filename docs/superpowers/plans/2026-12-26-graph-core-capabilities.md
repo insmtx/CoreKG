@@ -258,9 +258,9 @@
 ### Task 2.1: 通用本体 CRUD、校验、发布与行业复用
 
 **Files:**
-- Create: `packages/modules/semantic/src/application/ontology-management-service.ts`, `packages/modules/semantic/src/domain/ontology-rules.ts`, `packages/modules/semantic/src/interfaces/ontology.routes.ts`
-- Modify: `packages/modules/semantic/src/infrastructure/postgres-ontology.repository.ts`, `packages/modules/semantic/src/module.ts`, `packages/contracts/src/api/*.ts`
-- Test: `packages/modules/semantic/tests/ontology-management.test.ts`
+- Create: `database/migrations/v3.6_0008__extend_ontology_management.sql`, `packages/modules/semantic/src/application/ontology-management-service.ts`, `packages/modules/semantic/src/domain/ontology-rules.ts`, `packages/modules/semantic/src/interfaces/ontology.routes.ts`
+- Modify: `packages/modules/semantic/src/infrastructure/postgres-ontology.repository.ts`, `packages/modules/semantic/src/infrastructure/postgres-eov-binding.repository.ts`, `packages/modules/semantic/src/application/{ontology-service.ts,ontology-resolver.ts,eov-binding-service.ts,ports.ts,graph-binding-ports.ts}`, `packages/modules/semantic/src/domain/ontology-resolution.ts`, `packages/modules/semantic/src/module.ts`, `packages/contracts/src/api/*.ts`
+- Test: `packages/modules/semantic/tests/ontology-management.test.ts`, `packages/modules/semantic/tests/ontology-rules.test.ts`
 
 **Interfaces:** `/v3/ontologies*`：CRUD（仅 draft 可改）、validate、impact、publish（draft→published、同家族旧 published→archived、子表不复制）、`parent_family_id` 引用家族；`ontology_rules.expr_json` 声明式规则 DSL 保存校验语法/引用，执行于候选发布/实体/关系/事实更新/升级影响检查；行业本体通过 `parent_family_id` 复用不复制；种子示例行业本体验收。
 
@@ -288,7 +288,7 @@
 ### Task 2.3: 抽取运行快照、实际输出、预算中止与块级重试
 
 **Files:**
-- Create: `database/migrations/v3.6_0008__extend_extraction_runs.sql`, `packages/modules/extraction/src/application/extraction-run-service.ts`
+- Create: `database/migrations/v3.6_0009__extend_extraction_runs.sql`, `packages/modules/extraction/src/application/extraction-run-service.ts`
 - Modify: `packages/modules/extraction/src/{domain/extraction.ts,application/extraction-runner.ts,application/extraction-service.ts,application/ports.ts,infrastructure/postgres-extraction.repository.ts,interfaces/extraction.routes.ts,module.ts}`, `backend/workers/ts/src/**`, `packages/contracts/src/api/*.ts`
 - Test: `packages/modules/extraction/tests/extraction-run-snapshot.test.ts`
 
@@ -303,7 +303,7 @@
 ### Task 2.4: 逐候选证据核验（Code Point）、候选编辑与发布映射
 
 **Files:**
-- Create: `database/migrations/v3.6_0009__add_candidate_governance.sql`, `packages/modules/extraction/src/application/candidate-service.ts`
+- Create: `database/migrations/v3.6_0010__add_candidate_governance.sql`, `packages/modules/extraction/src/application/candidate-service.ts`
 - Modify: `packages/modules/extraction/src/{domain/extraction.ts,application/extraction-service.ts,infrastructure/{postgres-extraction.repository.ts,review-candidate-store.ts},interfaces/extraction.routes.ts,module.ts}`, `packages/modules/semantic/src/application/entity-service.ts`, `packages/modules/semantic/src/infrastructure/graph-publication.writer.ts`, `packages/contracts/src/api/*.ts`
 - Test: `packages/modules/extraction/tests/candidate-evidence.test.ts`, `packages/modules/extraction/tests/code-point-offset.test.ts`
 
@@ -318,7 +318,7 @@
 ### Task 2.5: 发布记录快照/恢复/历史、审核角色与禁止自审
 
 **Files:**
-- Create: `database/migrations/v3.6_0010__extend_publish_records.sql`, `packages/modules/curation/src/application/publish-record-service.ts`
+- Create: `database/migrations/v3.6_0011__extend_publish_records.sql`, `packages/modules/curation/src/application/publish-record-service.ts`
 - Modify: `packages/modules/curation/src/{application/curation-service.ts,application/ports.ts,infrastructure/postgres-curation.repository.ts,interfaces/curation.routes.ts,serializers.ts,module.ts}`, `packages/contracts/src/api/*.ts`
 - Test: `packages/modules/curation/tests/publish-record.test.ts`
 
@@ -412,7 +412,7 @@
 ### Task 4.1: `PublishPolicy` 自动发布/自动合并（默认关闭）
 
 **Files:**
-- Create: `database/migrations/v3.6_0011__add_publish_policy.sql`, `packages/modules/curation/src/application/publish-policy-service.ts`, `packages/modules/semantic/src/application/auto-merge-service.ts`
+- Create: `database/migrations/v3.6_0012__add_publish_policy.sql`, `packages/modules/curation/src/application/publish-policy-service.ts`, `packages/modules/semantic/src/application/auto-merge-service.ts`
 - Modify: `packages/modules/curation/src/{application/curation-service.ts,interfaces/curation.routes.ts,module.ts}`, `packages/modules/semantic/src/**`, `backend/workers/ts/src/**`, `packages/contracts/src/{api/*,events/registry.ts}`
 - Test: `packages/modules/curation/tests/publish-policy.test.ts`, `packages/modules/semantic/tests/auto-merge.test.ts`
 
