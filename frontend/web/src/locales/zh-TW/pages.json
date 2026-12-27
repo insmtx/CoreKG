@@ -803,7 +803,11 @@
             "expandNeighborsFailed": "Failed to expand neighbors",
             "edit": "Edit",
             "delete": "Delete",
-            "versionLabel": "版本"
+            "versionLabel": "版本",
+            "visibility": "可見性",
+            "visibilitySpace": "空間可見",
+            "visibilityRestricted": "受限",
+            "visibilityAll": "全部可見性"
           },
           "list": {
             "title": "Knowledge graphs",
@@ -887,7 +891,10 @@
             "emptyFacts": "暫無事實",
             "emptyEvents": "暫無事件",
             "conflictCenter": "衝突中心",
-            "ontologyView": "本體視圖"
+            "ontologyView": "本體視圖",
+            "pathAnalysis": "路徑分析",
+            "subgraph": "子圖探索",
+            "filterByVisibility": "按可見性篩選"
           },
           "edit": {
             "basicInfo": "Basic information",
@@ -982,7 +989,18 @@
             "tabRevisions": "修訂",
             "tabTimeline": "時間線",
             "tabEvidence": "證據",
-            "eovProperties": "按生效本體編輯屬性"
+            "eovProperties": "按生效本體編輯屬性",
+            "classChangeBlocked": "改類被阻止：以下對象與新類型不相容",
+            "deleteNode": "刪除節點",
+            "deleteRelation": "刪除關係",
+            "deleteNodeTitle": "永久刪除節點「{{name}}」？",
+            "deleteNodeContent": "硬刪除並保留發布記錄快照；被引用的對象可能被拒絕刪除。",
+            "deleteRelationTitle": "永久刪除該關係？",
+            "deleteRelationContent": "硬刪除並保留發布記錄快照。",
+            "nodeDeleted": "節點已刪除",
+            "relationDeleted": "關係已刪除",
+            "deleteFailed": "刪除失敗",
+            "delete": "刪除"
           },
           "nodeExplorer": {
             "searchPlaceholder": "Search node names",
@@ -1002,7 +1020,15 @@
             "propertiesPlaceholder": "{\"region\": \"east\"}",
             "relationTypeRequired": "Please select a relation type",
             "sourceRequired": "Please select a source",
-            "targetRequired": "Please select a target"
+            "targetRequired": "Please select a target",
+            "filterByVisibility": "按可見性篩選",
+            "asOfLabel": "時間點（可選）",
+            "aliases": "別名",
+            "facts": "事實",
+            "events": "事件",
+            "sourceCandidates": "來源候選",
+            "sourceCandidatesFailed": "來源候選載入失敗",
+            "noSourceCandidates": "暫無來源候選"
           },
           "import": {
             "loadTypesFailed": "Failed to load graph types",
@@ -1506,6 +1532,73 @@
             },
             "confirm": "確定",
             "cancel": "取消"
+          },
+          "canvas": {
+            "ariaLabel": "圖譜畫布"
+          },
+          "explore": {
+            "pathTitle": "路徑分析",
+            "pathFrom": "起點節點",
+            "pathTo": "終點節點",
+            "pathMaxDepth": "最大深度",
+            "pathLimit": "路徑數量上限",
+            "direction": "方向",
+            "directionOut": "沿出邊",
+            "directionIn": "沿入邊",
+            "directionBoth": "雙向",
+            "edgeType": "關係類型（可選）",
+            "asOf": "時間點（可選）",
+            "pathSubmit": "查詢路徑",
+            "pathRequired": "請選擇起點和終點",
+            "pathEmpty": "沒有找到符合條件的路徑",
+            "pathTruncated": "結果已按數量上限或最大深度截斷，可能還有更多路徑",
+            "pathLength": "{{length}} 步",
+            "pathListTitle": "路徑列表",
+            "queryTimeout": "查詢逾時，請縮小深度/數量或稍後重試",
+            "nodeNotFound": "節點不存在或不可見",
+            "queryFailed": "查詢失敗",
+            "subgraphTitle": "多起點子圖",
+            "subgraphStarts": "起點節點（最多 50 個）",
+            "subgraphStartsRequired": "請至少選擇一個起點",
+            "subgraphDepth": "擴展深度",
+            "subgraphLimit": "節點數量上限",
+            "subgraphTags": "類型過濾（可選）",
+            "subgraphSubmit": "查詢子圖",
+            "subgraphEmpty": "沒有符合條件的節點",
+            "subgraphTruncated": "結果已按節點上限截斷",
+            "subgraphSummary": "共 {{nodes}} 個節點、{{edges}} 條關係"
+          },
+          "bulk": {
+            "toolbarCount": "已選 {{count}} 項",
+            "mixedSelection": "批量操作只能選擇同一類型（節點或關係）",
+            "op": "操作",
+            "opUpdateVisibility": "修改可見性",
+            "opUpdateClass": "修改類型",
+            "opDeprecate": "廢棄",
+            "opDelete": "刪除",
+            "partial": "允許部分成功",
+            "preview": "預覽",
+            "previewTitle": "批量操作預覽",
+            "previewFailed": "預覽失敗",
+            "executable": "可執行",
+            "blocked": "受阻",
+            "affected": "受影響對象",
+            "allOrNothingBlocked": "整批將被拒絕：存在不可執行項。可移除受阻項或勾選「允許部分成功」。",
+            "confirm": "確認執行",
+            "runFailed": "執行失敗",
+            "succeededCount": "成功 {{count}} 項",
+            "failedCount": "失敗 {{count}} 項",
+            "bulkBlocked": "整批被拒絕，未執行任何變更"
+          },
+          "export": {
+            "json": "匯出 JSON",
+            "csv": "匯出 CSV",
+            "failed": "匯出失敗"
+          },
+          "undo": {
+            "undo": "撤銷",
+            "redo": "重做",
+            "failed": "撤銷/重做失敗"
           }
         },
         "search": {

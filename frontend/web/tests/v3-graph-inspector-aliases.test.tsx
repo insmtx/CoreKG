@@ -24,6 +24,9 @@ const api = vi.hoisted(() => ({
   updateNode: vi.fn(),
   updateRelation: vi.fn(),
   deprecate: vi.fn(),
+  deleteObject: vi.fn(),
+  createNode: vi.fn(),
+  createRelation: vi.fn(),
 }))
 vi.mock('../src/api/v3/domains/graph', () => api)
 

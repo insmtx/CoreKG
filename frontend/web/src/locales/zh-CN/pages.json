@@ -1392,7 +1392,11 @@
             "expandNeighborsFailed": "展开邻居失败",
             "edit": "编辑",
             "delete": "删除",
-            "versionLabel": "版本"
+            "versionLabel": "版本",
+            "visibility": "可见性",
+            "visibilitySpace": "空间可见",
+            "visibilityRestricted": "受限",
+            "visibilityAll": "全部可见性"
           },
           "list": {
             "title": "知识图谱",
@@ -1476,7 +1480,10 @@
             "emptyFacts": "暂无事实",
             "emptyEvents": "暂无事件",
             "conflictCenter": "冲突中心",
-            "ontologyView": "本体视图"
+            "ontologyView": "本体视图",
+            "pathAnalysis": "路径分析",
+            "subgraph": "子图探索",
+            "filterByVisibility": "按可见性筛选"
           },
           "edit": {
             "basicInfo": "基本信息",
@@ -1571,7 +1578,18 @@
             "tabRevisions": "修订",
             "tabTimeline": "时间线",
             "tabEvidence": "证据",
-            "eovProperties": "按生效本体编辑属性"
+            "eovProperties": "按生效本体编辑属性",
+            "classChangeBlocked": "改类被阻止：以下对象与新类型不兼容",
+            "deleteNode": "删除节点",
+            "deleteRelation": "删除关系",
+            "deleteNodeTitle": "永久删除节点「{{name}}」？",
+            "deleteNodeContent": "硬删除并保留发布记录快照；被引用的对象可能被拒绝删除。",
+            "deleteRelationTitle": "永久删除该关系？",
+            "deleteRelationContent": "硬删除并保留发布记录快照。",
+            "nodeDeleted": "节点已删除",
+            "relationDeleted": "关系已删除",
+            "deleteFailed": "删除失败",
+            "delete": "删除"
           },
           "nodeExplorer": {
             "searchPlaceholder": "搜索节点名称",
@@ -1591,7 +1609,15 @@
             "propertiesPlaceholder": "{\"region\": \"east\"}",
             "relationTypeRequired": "请选择关系类型",
             "sourceRequired": "请选择起点",
-            "targetRequired": "请选择终点"
+            "targetRequired": "请选择终点",
+            "filterByVisibility": "按可见性筛选",
+            "asOfLabel": "时间点（可选）",
+            "aliases": "别名",
+            "facts": "事实",
+            "events": "事件",
+            "sourceCandidates": "来源候选",
+            "sourceCandidatesFailed": "来源候选加载失败",
+            "noSourceCandidates": "暂无来源候选"
           },
           "import": {
             "loadTypesFailed": "加载图谱类型失败",
@@ -2095,6 +2121,73 @@
             },
             "confirm": "确定",
             "cancel": "取消"
+          },
+          "canvas": {
+            "ariaLabel": "图谱画布"
+          },
+          "explore": {
+            "pathTitle": "路径分析",
+            "pathFrom": "起点节点",
+            "pathTo": "终点节点",
+            "pathMaxDepth": "最大深度",
+            "pathLimit": "路径数量上限",
+            "direction": "方向",
+            "directionOut": "沿出边",
+            "directionIn": "沿入边",
+            "directionBoth": "双向",
+            "edgeType": "关系类型（可选）",
+            "asOf": "时间点（可选）",
+            "pathSubmit": "查询路径",
+            "pathRequired": "请选择起点和终点",
+            "pathEmpty": "没有找到符合条件的路径",
+            "pathTruncated": "结果已按数量上限或最大深度截断，可能还有更多路径",
+            "pathLength": "{{length}} 步",
+            "pathListTitle": "路径列表",
+            "queryTimeout": "查询超时，请缩小深度/数量或稍后重试",
+            "nodeNotFound": "节点不存在或不可见",
+            "queryFailed": "查询失败",
+            "subgraphTitle": "多起点子图",
+            "subgraphStarts": "起点节点（最多 50 个）",
+            "subgraphStartsRequired": "请至少选择一个起点",
+            "subgraphDepth": "扩展深度",
+            "subgraphLimit": "节点数量上限",
+            "subgraphTags": "类型过滤（可选）",
+            "subgraphSubmit": "查询子图",
+            "subgraphEmpty": "没有符合条件的节点",
+            "subgraphTruncated": "结果已按节点上限截断",
+            "subgraphSummary": "共 {{nodes}} 个节点、{{edges}} 条关系"
+          },
+          "bulk": {
+            "toolbarCount": "已选 {{count}} 项",
+            "mixedSelection": "批量操作只能选择同一类型（节点或关系）",
+            "op": "操作",
+            "opUpdateVisibility": "修改可见性",
+            "opUpdateClass": "修改类型",
+            "opDeprecate": "废弃",
+            "opDelete": "删除",
+            "partial": "允许部分成功",
+            "preview": "预览",
+            "previewTitle": "批量操作预览",
+            "previewFailed": "预览失败",
+            "executable": "可执行",
+            "blocked": "受阻",
+            "affected": "受影响对象",
+            "allOrNothingBlocked": "整批将被拒绝：存在不可执行项。可移除受阻项或勾选「允许部分成功」。",
+            "confirm": "确认执行",
+            "runFailed": "执行失败",
+            "succeededCount": "成功 {{count}} 项",
+            "failedCount": "失败 {{count}} 项",
+            "bulkBlocked": "整批被拒绝，未执行任何变更"
+          },
+          "export": {
+            "json": "导出 JSON",
+            "csv": "导出 CSV",
+            "failed": "导出失败"
+          },
+          "undo": {
+            "undo": "撤销",
+            "redo": "重做",
+            "failed": "撤销/重做失败"
           }
         },
         "search": {

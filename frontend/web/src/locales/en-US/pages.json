@@ -1370,7 +1370,11 @@
             "expandNeighborsFailed": "Failed to expand neighbors",
             "edit": "Edit",
             "delete": "Delete",
-            "versionLabel": "Version"
+            "versionLabel": "Version",
+            "visibility": "Visibility",
+            "visibilitySpace": "Space",
+            "visibilityRestricted": "Restricted",
+            "visibilityAll": "All visibility"
           },
           "list": {
             "title": "Knowledge graphs",
@@ -1454,7 +1458,10 @@
             "emptyFacts": "No facts",
             "emptyEvents": "No events",
             "conflictCenter": "Conflict center",
-            "ontologyView": "Ontology view"
+            "ontologyView": "Ontology view",
+            "pathAnalysis": "Path analysis",
+            "subgraph": "Subgraph explorer",
+            "filterByVisibility": "Filter by visibility"
           },
           "edit": {
             "basicInfo": "Basic information",
@@ -1549,7 +1556,18 @@
             "tabRevisions": "Revisions",
             "tabTimeline": "Timeline",
             "tabEvidence": "Evidence",
-            "eovProperties": "Edit properties per effective ontology"
+            "eovProperties": "Edit properties per effective ontology",
+            "classChangeBlocked": "Class change blocked: these objects are incompatible with the new class",
+            "deleteNode": "Delete node",
+            "deleteRelation": "Delete relation",
+            "deleteNodeTitle": "Permanently delete node \"{{name}}\"?",
+            "deleteNodeContent": "Hard delete with a publish-record snapshot kept; referenced objects may refuse deletion.",
+            "deleteRelationTitle": "Permanently delete this relation?",
+            "deleteRelationContent": "Hard delete with a publish-record snapshot kept.",
+            "nodeDeleted": "Node deleted",
+            "relationDeleted": "Relation deleted",
+            "deleteFailed": "Delete failed",
+            "delete": "Delete"
           },
           "nodeExplorer": {
             "searchPlaceholder": "Search node names",
@@ -1569,7 +1587,15 @@
             "propertiesPlaceholder": "{\"region\": \"east\"}",
             "relationTypeRequired": "Please select a relation type",
             "sourceRequired": "Please select a source",
-            "targetRequired": "Please select a target"
+            "targetRequired": "Please select a target",
+            "filterByVisibility": "Filter by visibility",
+            "asOfLabel": "As of (optional)",
+            "aliases": "Aliases",
+            "facts": "Facts",
+            "events": "Events",
+            "sourceCandidates": "Source candidates",
+            "sourceCandidatesFailed": "Failed to load source candidates",
+            "noSourceCandidates": "No source candidates"
           },
           "import": {
             "loadTypesFailed": "Failed to load graph types",
@@ -2073,6 +2099,73 @@
             },
             "confirm": "OK",
             "cancel": "Cancel"
+          },
+          "canvas": {
+            "ariaLabel": "Graph canvas"
+          },
+          "explore": {
+            "pathTitle": "Path analysis",
+            "pathFrom": "From node",
+            "pathTo": "To node",
+            "pathMaxDepth": "Max depth",
+            "pathLimit": "Path limit",
+            "direction": "Direction",
+            "directionOut": "Outgoing",
+            "directionIn": "Incoming",
+            "directionBoth": "Both",
+            "edgeType": "Relation type (optional)",
+            "asOf": "As of (optional)",
+            "pathSubmit": "Find paths",
+            "pathRequired": "Select both a from and a to node",
+            "pathEmpty": "No paths match the filters",
+            "pathTruncated": "Results were truncated by the path limit or max depth; more paths may exist",
+            "pathLength": "{{length}} hops",
+            "pathListTitle": "Paths",
+            "queryTimeout": "Query timed out; reduce depth/limit or retry later",
+            "nodeNotFound": "Node not found or not visible",
+            "queryFailed": "Query failed",
+            "subgraphTitle": "Multi-start subgraph",
+            "subgraphStarts": "Start nodes (up to 50)",
+            "subgraphStartsRequired": "Select at least one start node",
+            "subgraphDepth": "Depth",
+            "subgraphLimit": "Node limit",
+            "subgraphTags": "Class filter (optional)",
+            "subgraphSubmit": "Fetch subgraph",
+            "subgraphEmpty": "No nodes match the filters",
+            "subgraphTruncated": "Results were truncated by the node limit",
+            "subgraphSummary": "{{nodes}} nodes, {{edges}} relations"
+          },
+          "bulk": {
+            "toolbarCount": "{{count}} selected",
+            "mixedSelection": "Bulk operations require a single target type (nodes or relations)",
+            "op": "Operation",
+            "opUpdateVisibility": "Change visibility",
+            "opUpdateClass": "Change class",
+            "opDeprecate": "Deprecate",
+            "opDelete": "Delete",
+            "partial": "Allow partial success",
+            "preview": "Preview",
+            "previewTitle": "Bulk operation preview",
+            "previewFailed": "Preview failed",
+            "executable": "Executable",
+            "blocked": "Blocked",
+            "affected": "Affected objects",
+            "allOrNothingBlocked": "The whole batch would be rejected: some items are not executable. Remove blocked items or enable \"Allow partial success\".",
+            "confirm": "Execute",
+            "runFailed": "Execution failed",
+            "succeededCount": "{{count}} succeeded",
+            "failedCount": "{{count}} failed",
+            "bulkBlocked": "The whole batch was rejected; nothing was changed"
+          },
+          "export": {
+            "json": "Export JSON",
+            "csv": "Export CSV",
+            "failed": "Export failed"
+          },
+          "undo": {
+            "undo": "Undo",
+            "redo": "Redo",
+            "failed": "Undo/redo failed"
           }
         },
         "search": {

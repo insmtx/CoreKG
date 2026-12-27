@@ -14,12 +14,14 @@ import {
   Typography,
 } from 'antd'
 import { useTranslation } from 'react-i18next'
+import type { SourceCandidateDto } from '@corekg/contracts'
 import {
   createNode,
   createRelation,
   getNode,
   listEdges,
   listNodes,
+  listSourceCandidates,
   listTags,
   neighbors,
   type GraphEdge,
@@ -30,6 +32,7 @@ import {
 } from '@/api/v3/domains/graph'
 import { statusLabel } from '../../status'
 import { GraphCanvas } from './GraphCanvas'
+import { formatFactValue } from './NodeKnowledge'
 
 export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
   const { graphId } = props
@@ -42,7 +45,11 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [tagId, setTagId] = useState<number | undefined>()
+  const [visibilityFilter, setVisibilityFilter] = useState<string | undefined>()
+  const [asOf, setAsOf] = useState('')
   const [detail, setDetail] = useState<GraphNodeDetail | null>(null)
+  const [candidates, setCandidates] = useState<SourceCandidateDto[] | null>(null)
+  const [candidatesFailed, setCandidatesFailed] = useState(false)
   const [subgraph, setSubgraph] = useState<GraphSubgraph | null>(null)
   const [nodeModal, setNodeModal] = useState(false)
   const [relationModal, setRelationModal] = useState(false)
@@ -51,7 +58,12 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
     setLoading(true)
     try {
       const [nodePage, tagPage, edgePage] = await Promise.all([
-        listNodes(graphId, { q: q || undefined, tagId, limit: 200 }),
+        listNodes(graphId, {
+          q: q || undefined,
+          tagId,
+          asOf: asOf === '' ? undefined : new Date(`${asOf}T23:59:59.999Z`).toISOString(),
+          limit: 200,
+        }),
         listTags(graphId),
         listEdges(graphId),
       ])
@@ -65,7 +77,7 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
     } finally {
       setLoading(false)
     }
-  }, [graphId, message, q, t, tagId])
+  }, [graphId, message, q, t, tagId, asOf])
 
   useEffect(() => {
     void load()
@@ -74,6 +86,15 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
   const openNode = useCallback(
     async (node: GraphNode) => {
       setSubgraph(null)
+      setCandidates(null)
+      setCandidatesFailed(false)
+      // Source candidates degrade independently of the node detail (ruling 10).
+      listSourceCandidates(graphId, {
+        target_type: 'entity',
+        target_public_id: node.public_id,
+      })
+        .then((page) => setCandidates(page.items))
+        .catch(() => setCandidatesFailed(true))
       try {
         setDetail(await getNode(graphId, node.public_id))
       } catch (error) {
@@ -122,6 +143,29 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
           onChange={setTagId}
           options={tags.map((tag) => ({ value: tag.tag_id, label: tag.tag_name }))}
         />
+        <Select
+          allowClear
+          placeholder={t('v3.namespace.pages.graph.nodeExplorer.filterByVisibility')}
+          style={{ width: 150 }}
+          value={visibilityFilter}
+          onChange={setVisibilityFilter}
+          options={[
+            { value: 'space', label: t('v3.namespace.pages.graph.common.visibilitySpace') },
+            {
+              value: 'restricted',
+              label: t('v3.namespace.pages.graph.common.visibilityRestricted'),
+            },
+          ]}
+        />
+        <label className="text-small text-[var(--color-text-tertiary)]">
+          {t('v3.namespace.pages.graph.nodeExplorer.asOfLabel')}
+          <Input
+            type="date"
+            style={{ width: 160 }}
+            value={asOf}
+            onChange={(event) => setAsOf(event.target.value)}
+          />
+        </label>
         {!readOnly && (
           <>
             <Button onClick={() => setNodeModal(true)}>
@@ -140,7 +184,9 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
       <Table
         rowKey="public_id"
         loading={loading}
-        dataSource={nodes}
+        dataSource={nodes.filter(
+          (node) => visibilityFilter === undefined || node.visibility === visibilityFilter,
+        )}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         onRow={(row) => ({ onClick: () => void openNode(row) })}
         columns={[
@@ -151,6 +197,17 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
             dataIndex: 'status',
             render: (value: string) => (
               <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
+            ),
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.visibility'),
+            dataIndex: 'visibility',
+            render: (value: string) => (
+              <Tag color={value === 'restricted' ? 'gold' : 'default'}>
+                {value === 'restricted'
+                  ? t('v3.namespace.pages.graph.common.visibilityRestricted')
+                  : t('v3.namespace.pages.graph.common.visibilitySpace')}
+              </Tag>
             ),
           },
           {
@@ -252,6 +309,82 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
                           {t('v3.namespace.pages.graph.common.pageNumber', { page: item.page })}
                         </span>
                       )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <Typography.Text strong>{t('v3.namespace.pages.graph.nodeExplorer.aliases')}</Typography.Text>
+              {detail.aliases.length === 0 ? (
+                <p className="text-body text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.nodeExplorer.none')}
+                </p>
+              ) : (
+                <ul className="mt-1">
+                  {detail.aliases.map((alias) => (
+                    <li key={alias.public_id} className="text-body">
+                      {alias.alias} <Tag>{alias.source}</Tag>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <Typography.Text strong>{t('v3.namespace.pages.graph.nodeExplorer.facts')}</Typography.Text>
+              {detail.facts.length === 0 ? (
+                <p className="text-body text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.nodeExplorer.none')}
+                </p>
+              ) : (
+                <ul className="mt-1">
+                  {detail.facts.map((fact) => (
+                    <li key={fact.public_id} className="text-body">
+                      {fact.predicate}: {formatFactValue(fact.value)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <Typography.Text strong>{t('v3.namespace.pages.graph.nodeExplorer.events')}</Typography.Text>
+              {detail.events.length === 0 ? (
+                <p className="text-body text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.nodeExplorer.none')}
+                </p>
+              ) : (
+                <ul className="mt-1">
+                  {detail.events.map((event) => (
+                    <li key={event.public_id} className="text-body">
+                      {event.event_type} · {new Date(event.occurred_at).toLocaleString()}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <Typography.Text strong>
+                {t('v3.namespace.pages.graph.nodeExplorer.sourceCandidates')}
+              </Typography.Text>
+              {candidatesFailed ? (
+                <p className="text-body text-[var(--color-warning)]">
+                  {t('v3.namespace.pages.graph.nodeExplorer.sourceCandidatesFailed')}
+                </p>
+              ) : candidates === null ? (
+                <p className="text-body text-[var(--color-text-tertiary)]">…</p>
+              ) : candidates.length === 0 ? (
+                <p className="text-body text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.nodeExplorer.noSourceCandidates')}
+                </p>
+              ) : (
+                <ul className="mt-1">
+                  {candidates.map((candidate) => (
+                    <li key={candidate.candidate_public_id} className="text-body">
+                      <Tag>{candidate.link_kind}</Tag>
+                      {candidate.candidate_public_id}
+                      <span className="ml-2 text-small text-[var(--color-text-tertiary)]">
+                        {candidate.run_public_id}
+                      </span>
                     </li>
                   ))}
                 </ul>

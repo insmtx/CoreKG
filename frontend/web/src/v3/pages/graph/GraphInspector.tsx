@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { App, Button, Empty, Input, Select, Space, Tabs, Tag, Typography } from 'antd'
+import { Alert, App, Button, Empty, Input, Select, Space, Tabs, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type {
   EntityAliasResponse,
   EventRevisionResponse,
   FactRevisionResponse,
+  GraphBulkAffected,
+  GraphNodePatchRequest,
+  GraphRelationPatchRequest,
   OntologyEffectiveViewDto,
   OntologyResolvedClassDto,
   OntologyResolvedPropertyDto,
 } from '@corekg/contracts'
 import {
   addNodeAlias,
+  createNode,
+  createRelation,
+  deleteObject,
   deprecate,
   getNode,
   listNodeAliases,
@@ -24,6 +30,8 @@ import {
   type GraphRelation,
 } from '@/api/v3/domains/graph'
 import { getGraphOntologyView } from '@/api/v3/domains/ontology'
+import { HttpError } from '@/api/v3/client'
+import type { GraphUndoEntry } from './useGraphUndo'
 import { statusLabel } from '../../status'
 import { graphPath } from './paths'
 import {
@@ -52,6 +60,7 @@ export function GraphInspector(props: {
   onChanged: () => Promise<void> | void
   onRemoved: () => void
   onSelectRelation: (relation: GraphRelation) => void
+  onRecordUndo?: (entry: GraphUndoEntry) => void
 }) {
   const { graphId, selectedNode, selectedRelation } = props
   const { t } = useTranslation('pages')
@@ -83,6 +92,7 @@ export function GraphInspector(props: {
         readOnly={props.readOnly === true}
         onChanged={props.onChanged}
         onRemoved={props.onRemoved}
+        onRecordUndo={props.onRecordUndo}
       />
     )
   }
@@ -100,10 +110,12 @@ export function GraphInspector(props: {
         node={selectedNode}
         nodes={props.nodes}
         ontologyClass={nodeClass}
+        ontologyClasses={ontology?.classes ?? []}
         readOnly={props.readOnly === true}
         onChanged={props.onChanged}
         onRemoved={props.onRemoved}
         onSelectRelation={props.onSelectRelation}
+        onRecordUndo={props.onRecordUndo}
       />
     )
   }
@@ -123,16 +135,21 @@ function NodeInspector(props: {
   node: GraphNode
   nodes: GraphNode[]
   ontologyClass: OntologyResolvedClassDto | null
+  ontologyClasses: OntologyResolvedClassDto[]
   readOnly: boolean
   onChanged: () => Promise<void> | void
   onRemoved: () => void
   onSelectRelation: (relation: GraphRelation) => void
+  onRecordUndo?: ((entry: GraphUndoEntry) => void) | undefined
 }) {
   const { graphId, namespaceId, node, readOnly } = props
   const { t } = useTranslation('pages')
   const { message, modal } = App.useApp()
   const [detail, setDetail] = useState<GraphNodeDetail | null>(null)
   const [name, setName] = useState(node.name)
+  const [classValue, setClassValue] = useState(node.class)
+  const [visibilityValue, setVisibilityValue] = useState(node.visibility)
+  const [classBlocked, setClassBlocked] = useState<GraphBulkAffected[] | null>(null)
   const [propertiesText, setPropertiesText] = useState(() => formatProperties(node.properties))
   const [saving, setSaving] = useState(false)
   const [aliases, setAliases] = useState<EntityAliasResponse[]>([])
@@ -172,6 +189,9 @@ function NodeInspector(props: {
 
   useEffect(() => {
     setName(node.name)
+    setClassValue(node.class)
+    setVisibilityValue(node.visibility)
+    setClassBlocked(null)
     setPropertiesText(formatProperties(node.properties))
     setDetail(null)
     setAliases([])
@@ -197,7 +217,18 @@ function NodeInspector(props: {
     const alias = aliasInput.trim()
     if (alias === '') return
     try {
-      await addNodeAlias(node.public_id, alias)
+      const created = await addNodeAlias(node.public_id, alias)
+      let aliasId = created.public_id
+      props.onRecordUndo?.({
+        label: 'add alias',
+        undo: async () => {
+          await removeNodeAlias(node.public_id, aliasId)
+        },
+        redo: async () => {
+          const again = await addNodeAlias(node.public_id, alias)
+          aliasId = again.public_id
+        },
+      })
       message.success(t('v3.namespace.pages.graph.inspector.aliasAdded'))
       setAliasInput('')
       await reloadAliases()
@@ -218,6 +249,17 @@ function NodeInspector(props: {
       onOk: async () => {
         try {
           await removeNodeAlias(node.public_id, alias.public_id)
+          let removedId = alias.public_id
+          props.onRecordUndo?.({
+            label: 'remove alias',
+            undo: async () => {
+              const again = await addNodeAlias(node.public_id, alias.alias)
+              removedId = again.public_id
+            },
+            redo: async () => {
+              await removeNodeAlias(node.public_id, removedId)
+            },
+          })
           message.success(t('v3.namespace.pages.graph.inspector.aliasRemoved'))
           await reloadAliases()
         } catch (error) {
@@ -249,15 +291,45 @@ function NodeInspector(props: {
     }
     setSaving(true)
     try {
-      await updateNode(graphId, node.public_id, { name, properties })
+      // Only actually-changed class/visibility ride along (task 3.2 ruling 6).
+      const patch: GraphNodePatchRequest = { name, properties }
+      if (classValue !== node.class) patch.class = classValue
+      if (visibilityValue !== node.visibility)
+        patch.visibility = visibilityValue === 'restricted' ? 'restricted' : 'space'
+      await updateNode(graphId, node.public_id, patch)
+      const after: GraphNodePatchRequest = {
+        name,
+        properties,
+        class: classValue,
+        visibility: visibilityValue === 'restricted' ? 'restricted' : 'space',
+      }
+      props.onRecordUndo?.({
+        label: 'update node',
+        undo: async () => {
+          await updateNode(graphId, node.public_id, {
+            name: node.name,
+            properties: node.properties,
+            class: node.class,
+            visibility: node.visibility === 'restricted' ? 'restricted' : 'space',
+          })
+        },
+        redo: async () => {
+          await updateNode(graphId, node.public_id, after)
+        },
+      })
       message.success(t('v3.namespace.pages.graph.inspector.nodeUpdated'))
       setRuleErrors(null)
+      setClassBlocked(null)
       await props.onChanged()
       await reloadDetail()
     } catch (error) {
       const violations = ruleViolationsOf(error)
       if (violations !== null) setRuleErrors(violations)
-      else
+      else if (error instanceof HttpError && error.code === 'class_change_blocked') {
+        setClassBlocked(
+          (error.details as { affected?: GraphBulkAffected[] } | undefined)?.affected ?? [],
+        )
+      } else
         message.error(
           error instanceof Error ? error.message : t('v3.namespace.pages.graph.common.updateFailed'),
         )
@@ -326,6 +398,60 @@ function NodeInspector(props: {
     })
   }
 
+  // Ordinary hard delete (ruling 6); undo recreates from the before snapshot
+  // with a NEW public_id — old ids are never restored (ruling 9.5).
+  const hardDelete = () => {
+    modal.confirm({
+      title: t('v3.namespace.pages.graph.inspector.deleteNodeTitle', { name: node.name }),
+      content: t('v3.namespace.pages.graph.inspector.deleteNodeContent'),
+      okText: t('v3.namespace.pages.graph.inspector.delete'),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        const snapshot = {
+          tag_id: node.tag_id,
+          name: node.name,
+          properties: node.properties,
+          class: node.class,
+          visibility: node.visibility,
+          aliases: aliases.map((alias) => alias.alias),
+        }
+        try {
+          await deleteObject('entity', node.public_id)
+          let currentId = node.public_id
+          props.onRecordUndo?.({
+            label: 'delete node',
+            undo: async () => {
+              const recreated = await createNode(graphId, {
+                tag_id: snapshot.tag_id,
+                name: snapshot.name,
+                properties: snapshot.properties,
+              })
+              currentId = recreated.public_id
+              if (snapshot.class !== recreated.class || snapshot.visibility === 'restricted') {
+                await updateNode(graphId, currentId, {
+                  class: snapshot.class,
+                  visibility: snapshot.visibility === 'restricted' ? 'restricted' : 'space',
+                })
+              }
+              for (const alias of snapshot.aliases) await addNodeAlias(currentId, alias)
+            },
+            redo: async () => {
+              await deleteObject('entity', currentId)
+            },
+          })
+          message.success(t('v3.namespace.pages.graph.inspector.nodeDeleted'))
+          props.onRemoved()
+        } catch (error) {
+          message.error(
+            error instanceof Error
+              ? error.message
+              : t('v3.namespace.pages.graph.inspector.deleteFailed'),
+          )
+        }
+      },
+    })
+  }
+
   const nodeName = (publicId: string) =>
     props.nodes.find((item) => item.public_id === publicId)?.name ?? publicId
 
@@ -351,9 +477,70 @@ function NodeInspector(props: {
       ) : (
         <>
           {ruleErrors !== null && <RuleViolationAlert violations={ruleErrors} />}
+          {classBlocked !== null && (
+            <Alert
+              type="error"
+              showIcon
+              message={t('v3.namespace.pages.graph.inspector.classChangeBlocked')}
+              description={
+                <ul className="flex flex-col gap-1">
+                  {classBlocked.map((item, index) => (
+                    <li key={index}>
+                      <Tag color="red">{item.target_type}</Tag>
+                      {item.public_id}
+                      <span className="ml-2 text-[var(--color-text-tertiary)]">
+                        {item.reasons.join('；')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              }
+            />
+          )}
           <label className="text-small text-[var(--color-text-tertiary)]">
             {t('v3.namespace.pages.graph.common.name')}
             <Input className="mt-1" value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <label className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.common.nodeType')}
+            {props.ontologyClasses.length > 0 ? (
+              <Select
+                className="mt-1 w-full"
+                showSearch
+                optionFilterProp="label"
+                value={classValue}
+                onChange={setClassValue}
+                options={[
+                  ...props.ontologyClasses
+                    .filter((cls) => !cls.deprecated)
+                    .map((cls) => ({ value: cls.name, label: cls.name })),
+                  ...(props.ontologyClasses.some((cls) => cls.name === node.class)
+                    ? []
+                    : [{ value: node.class, label: node.class }]),
+                ]}
+              />
+            ) : (
+              <Input
+                className="mt-1"
+                value={classValue}
+                onChange={(event) => setClassValue(event.target.value)}
+              />
+            )}
+          </label>
+          <label className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.common.visibility')}
+            <Select
+              className="mt-1 w-full"
+              value={visibilityValue === 'restricted' ? 'restricted' : 'space'}
+              onChange={setVisibilityValue}
+              options={[
+                { value: 'space', label: t('v3.namespace.pages.graph.common.visibilitySpace') },
+                {
+                  value: 'restricted',
+                  label: t('v3.namespace.pages.graph.common.visibilityRestricted'),
+                },
+              ]}
+            />
           </label>
           {props.ontologyClass !== null && parsedProps !== null && (
             <EovPropertyFields
@@ -382,6 +569,9 @@ function NodeInspector(props: {
             </Button>
             <Button danger onClick={remove}>
               {t('v3.namespace.pages.graph.inspector.removeNode')}
+            </Button>
+            <Button danger onClick={hardDelete}>
+              {t('v3.namespace.pages.graph.inspector.deleteNode')}
             </Button>
           </Space>
         </>
@@ -467,6 +657,11 @@ function NodeInspector(props: {
         <div className="mb-1 flex items-center gap-2">
           <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.node')}</Typography.Text>
           <Tag>{node.class}</Tag>
+          <Tag color={node.visibility === 'restricted' ? 'gold' : 'default'}>
+            {node.visibility === 'restricted'
+              ? t('v3.namespace.pages.graph.common.visibilityRestricted')
+              : t('v3.namespace.pages.graph.common.visibilitySpace')}
+          </Tag>
           <Tag color={node.status === 'published' ? 'green' : 'gold'}>{statusLabel(node.status)}</Tag>
           <span className="text-small text-[var(--color-text-tertiary)]">
             {t('v3.namespace.pages.graph.common.version', { version: node.version })}
@@ -580,11 +775,13 @@ function RelationInspector(props: {
   readOnly: boolean
   onChanged: () => Promise<void> | void
   onRemoved: () => void
+  onRecordUndo?: ((entry: GraphUndoEntry) => void) | undefined
 }) {
   const { graphId, relation, readOnly } = props
   const { t } = useTranslation('pages')
   const { message, modal } = App.useApp()
   const [typeId, setTypeId] = useState(relation.type_id)
+  const [visibilityValue, setVisibilityValue] = useState(relation.visibility)
   const [propertiesText, setPropertiesText] = useState(() => formatProperties(relation.properties))
   const [validFrom, setValidFrom] = useState(relation.valid_from.slice(0, 10))
   const [validTo, setValidTo] = useState(relation.valid_to ? relation.valid_to.slice(0, 10) : '')
@@ -593,11 +790,12 @@ function RelationInspector(props: {
 
   useEffect(() => {
     setTypeId(relation.type_id)
+    setVisibilityValue(relation.visibility)
     setPropertiesText(formatProperties(relation.properties))
     setValidFrom(relation.valid_from.slice(0, 10))
     setValidTo(relation.valid_to ? relation.valid_to.slice(0, 10) : '')
     setRuleErrors(null)
-  }, [relation.public_id, relation.version, relation.type_id, relation.properties, relation.valid_from, relation.valid_to])
+  }, [relation.public_id, relation.version, relation.type_id, relation.visibility, relation.properties, relation.valid_from, relation.valid_to])
 
   const save = async () => {
     let properties: Record<string, unknown>
@@ -617,11 +815,33 @@ function RelationInspector(props: {
     }
     setSaving(true)
     try {
-      await updateRelation(graphId, relation.public_id, {
+      const patch: GraphRelationPatchRequest = {
         type_id: typeId,
         properties,
         valid_from: new Date(`${validFrom}T00:00:00.000Z`).toISOString(),
         valid_to: validTo === '' ? null : new Date(`${validTo}T00:00:00.000Z`).toISOString(),
+      }
+      if (visibilityValue !== relation.visibility)
+        patch.visibility = visibilityValue === 'restricted' ? 'restricted' : 'space'
+      await updateRelation(graphId, relation.public_id, patch)
+      const after: GraphRelationPatchRequest = {
+        ...patch,
+        visibility: visibilityValue === 'restricted' ? 'restricted' : 'space',
+      }
+      props.onRecordUndo?.({
+        label: 'update relation',
+        undo: async () => {
+          await updateRelation(graphId, relation.public_id, {
+            type_id: relation.type_id,
+            properties: relation.properties,
+            valid_from: relation.valid_from,
+            valid_to: relation.valid_to,
+            visibility: relation.visibility === 'restricted' ? 'restricted' : 'space',
+          })
+        },
+        redo: async () => {
+          await updateRelation(graphId, relation.public_id, after)
+        },
       })
       message.success(t('v3.namespace.pages.graph.inspector.relationUpdated'))
       setRuleErrors(null)
@@ -664,6 +884,58 @@ function RelationInspector(props: {
     })
   }
 
+  const hardDelete = () => {
+    modal.confirm({
+      title: t('v3.namespace.pages.graph.inspector.deleteRelationTitle'),
+      content: t('v3.namespace.pages.graph.inspector.deleteRelationContent'),
+      okText: t('v3.namespace.pages.graph.inspector.delete'),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        const snapshot = {
+          type_id: relation.type_id,
+          subject: relation.subject,
+          object: relation.object,
+          properties: relation.properties,
+          valid_from: relation.valid_from,
+          valid_to: relation.valid_to,
+          visibility: relation.visibility,
+        }
+        try {
+          await deleteObject('relation', relation.public_id)
+          let currentId = relation.public_id
+          props.onRecordUndo?.({
+            label: 'delete relation',
+            undo: async () => {
+              const recreated = await createRelation(graphId, {
+                type_id: snapshot.type_id,
+                subject: snapshot.subject,
+                object: snapshot.object,
+                properties: snapshot.properties,
+                valid_from: snapshot.valid_from,
+                valid_to: snapshot.valid_to,
+              })
+              currentId = recreated.public_id
+              if (snapshot.visibility === 'restricted') {
+                await updateRelation(graphId, currentId, { visibility: 'restricted' })
+              }
+            },
+            redo: async () => {
+              await deleteObject('relation', currentId)
+            },
+          })
+          message.success(t('v3.namespace.pages.graph.inspector.relationDeleted'))
+          props.onRemoved()
+        } catch (error) {
+          message.error(
+            error instanceof Error
+              ? error.message
+              : t('v3.namespace.pages.graph.inspector.deleteFailed'),
+          )
+        }
+      },
+    })
+  }
+
   const nodeName = (publicId: string) =>
     props.nodes.find((item) => item.public_id === publicId)?.name ?? publicId
   const relationTypeName =
@@ -673,6 +945,11 @@ function RelationInspector(props: {
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-2">
         <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.relation')}</Typography.Text>
+        <Tag color={relation.visibility === 'restricted' ? 'gold' : 'default'}>
+          {relation.visibility === 'restricted'
+            ? t('v3.namespace.pages.graph.common.visibilityRestricted')
+            : t('v3.namespace.pages.graph.common.visibilitySpace')}
+        </Tag>
         <Tag color={relation.status === 'published' ? 'green' : 'gold'}>{statusLabel(relation.status)}</Tag>
         <span className="text-small text-[var(--color-text-tertiary)]">
           {t('v3.namespace.pages.graph.common.version', { version: relation.version })}
@@ -715,6 +992,21 @@ function RelationInspector(props: {
             />
           </label>
           <label className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.common.visibility')}
+            <Select
+              className="mt-1 w-full"
+              value={visibilityValue === 'restricted' ? 'restricted' : 'space'}
+              onChange={setVisibilityValue}
+              options={[
+                { value: 'space', label: t('v3.namespace.pages.graph.common.visibilitySpace') },
+                {
+                  value: 'restricted',
+                  label: t('v3.namespace.pages.graph.common.visibilityRestricted'),
+                },
+              ]}
+            />
+          </label>
+          <label className="text-small text-[var(--color-text-tertiary)]">
             {t('v3.namespace.pages.graph.inspector.propertiesJson')}
             <Input.TextArea
               className="mt-1"
@@ -749,6 +1041,9 @@ function RelationInspector(props: {
             </Button>
             <Button danger onClick={remove}>
               {t('v3.namespace.pages.graph.inspector.removeRelation')}
+            </Button>
+            <Button danger onClick={hardDelete}>
+              {t('v3.namespace.pages.graph.inspector.deleteRelation')}
             </Button>
           </Space>
         </>

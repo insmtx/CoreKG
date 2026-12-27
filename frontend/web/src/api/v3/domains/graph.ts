@@ -23,10 +23,19 @@ import type {
   FactRevisionListResponse,
   FactRevisionResponse,
   FactUpdateRequest,
+  GraphBulkPreviewResponse,
+  GraphBulkRequest,
+  GraphBulkResponse,
   GraphEvidenceDto,
   GraphImportBulkResponse,
   GraphImportItem,
   GraphImportPreviewResponse,
+  GraphNodePatchRequest,
+  GraphPathsRequest,
+  GraphPathsResponse,
+  GraphRelationPatchRequest,
+  GraphSubgraphRequest,
+  GraphSubgraphResponse,
   KnowledgeDeprecateRequest,
   NodeTimelineResponse,
   ObjectHistoryResponse,
@@ -38,7 +47,7 @@ import type {
   ResolveConflictResponse,
   SourceCandidateListResponse,
 } from '@corekg/contracts'
-import { multipart, queryOf, rest, uploadWithProgress } from '../client'
+import { fetchBlob, multipart, queryOf, rest, uploadWithProgress } from '../client'
 
 export interface GraphSummary {
   public_id: string
@@ -512,6 +521,35 @@ export function queryGraph(
   return rest<GraphSubgraph>('POST', `${base(graphId)}/query`, input)
 }
 
+/** Bounded simple-path search between two nodes (task 3.1, design §6.5). */
+export function findPaths(graphId: string, input: GraphPathsRequest): Promise<GraphPathsResponse> {
+  return rest<GraphPathsResponse>('POST', `${base(graphId)}/paths`, input)
+}
+
+/** Multi-start bounded neighborhood (task 3.1, design §6.5). */
+export function fetchSubgraph(
+  graphId: string,
+  input: GraphSubgraphRequest,
+): Promise<GraphSubgraphResponse> {
+  return rest<GraphSubgraphResponse>('POST', `${base(graphId)}/subgraph`, input)
+}
+
+export function previewBulk(
+  graphId: string,
+  input: GraphBulkRequest,
+): Promise<GraphBulkPreviewResponse> {
+  return rest<GraphBulkPreviewResponse>('POST', `${base(graphId)}/bulk/preview`, input)
+}
+
+export function runBulk(graphId: string, input: GraphBulkRequest): Promise<GraphBulkResponse> {
+  return rest<GraphBulkResponse>('POST', `${base(graphId)}/bulk`, input)
+}
+
+/** Authenticated JSON/CSV export download (task 3.1). */
+export function exportGraph(graphId: string, format: 'json' | 'csv'): Promise<Blob> {
+  return fetchBlob(`${base(graphId)}/export${queryOf({ format })}`)
+}
+
 export function listRelations(
   graphId: string,
   query: { subject?: string; object?: string; typeId?: number; q?: string; limit?: number } = {},
@@ -538,7 +576,7 @@ export function createNode(
 export function updateNode(
   graphId: string,
   nodeId: string,
-  input: { name?: string; properties?: Record<string, unknown> },
+  input: GraphNodePatchRequest,
 ): Promise<GraphNode> {
   return rest<GraphNode>('PATCH', `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}`, input)
 }
@@ -560,12 +598,7 @@ export function createRelation(
 export function updateRelation(
   graphId: string,
   relationId: string,
-  input: {
-    type_id?: number
-    properties?: Record<string, unknown>
-    valid_from?: string
-    valid_to?: string | null
-  },
+  input: GraphRelationPatchRequest,
 ): Promise<GraphRelation> {
   return rest<GraphRelation>(
     'PATCH',

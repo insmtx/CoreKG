@@ -803,7 +803,11 @@
             "expandNeighborsFailed": "Failed to expand neighbors",
             "edit": "Edit",
             "delete": "Delete",
-            "versionLabel": "Version"
+            "versionLabel": "Version",
+            "visibility": "Visibilité",
+            "visibilitySpace": "Espace",
+            "visibilityRestricted": "Restreint",
+            "visibilityAll": "Toute visibilité"
           },
           "list": {
             "title": "Knowledge graphs",
@@ -887,7 +891,10 @@
             "emptyFacts": "Aucun fait",
             "emptyEvents": "Aucun événement",
             "conflictCenter": "Centre de conflits",
-            "ontologyView": "Vue d'ontologie"
+            "ontologyView": "Vue d'ontologie",
+            "pathAnalysis": "Analyse de chemins",
+            "subgraph": "Explorateur de sous-graphe",
+            "filterByVisibility": "Filtrer par visibilité"
           },
           "edit": {
             "basicInfo": "Basic information",
@@ -982,7 +989,18 @@
             "tabRevisions": "Révisions",
             "tabTimeline": "Chronologie",
             "tabEvidence": "Preuves",
-            "eovProperties": "Modifier les propriétés selon l’ontologie effective"
+            "eovProperties": "Modifier les propriétés selon l’ontologie effective",
+            "classChangeBlocked": "Changement de classe bloqué : ces objets sont incompatibles avec la nouvelle classe",
+            "deleteNode": "Supprimer le nœud",
+            "deleteRelation": "Supprimer la relation",
+            "deleteNodeTitle": "Supprimer définitivement le nœud « {{name}} » ?",
+            "deleteNodeContent": "Suppression définitive avec instantané conservé dans le journal de publication ; les objets référencés peuvent refuser la suppression.",
+            "deleteRelationTitle": "Supprimer définitivement cette relation ?",
+            "deleteRelationContent": "Suppression définitive avec instantané conservé dans le journal de publication.",
+            "nodeDeleted": "Nœud supprimé",
+            "relationDeleted": "Relation supprimée",
+            "deleteFailed": "Échec de la suppression",
+            "delete": "Supprimer"
           },
           "nodeExplorer": {
             "searchPlaceholder": "Search node names",
@@ -1002,7 +1020,15 @@
             "propertiesPlaceholder": "{\"region\": \"east\"}",
             "relationTypeRequired": "Please select a relation type",
             "sourceRequired": "Please select a source",
-            "targetRequired": "Please select a target"
+            "targetRequired": "Please select a target",
+            "filterByVisibility": "Filtrer par visibilité",
+            "asOfLabel": "Instant (facultatif)",
+            "aliases": "Alias",
+            "facts": "Faits",
+            "events": "Événements",
+            "sourceCandidates": "Candidats sources",
+            "sourceCandidatesFailed": "Échec du chargement des candidats sources",
+            "noSourceCandidates": "Aucun candidat source"
           },
           "import": {
             "loadTypesFailed": "Failed to load graph types",
@@ -1506,6 +1532,73 @@
             },
             "confirm": "Confirmer",
             "cancel": "Annuler"
+          },
+          "canvas": {
+            "ariaLabel": "Canevas du graphe"
+          },
+          "explore": {
+            "pathTitle": "Analyse de chemins",
+            "pathFrom": "Nœud de départ",
+            "pathTo": "Nœud d'arrivée",
+            "pathMaxDepth": "Profondeur maximale",
+            "pathLimit": "Limite de chemins",
+            "direction": "Direction",
+            "directionOut": "Sortant",
+            "directionIn": "Entrant",
+            "directionBoth": "Bidirectionnel",
+            "edgeType": "Type de relation (facultatif)",
+            "asOf": "Instant (facultatif)",
+            "pathSubmit": "Rechercher les chemins",
+            "pathRequired": "Sélectionnez un nœud de départ et d'arrivée",
+            "pathEmpty": "Aucun chemin ne correspond aux filtres",
+            "pathTruncated": "Résultats tronqués par la limite ou la profondeur ; d'autres chemins peuvent exister",
+            "pathLength": "{{length}} pas",
+            "pathListTitle": "Liste des chemins",
+            "queryTimeout": "Délai de requête dépassé ; réduisez la profondeur/limite ou réessayez",
+            "nodeNotFound": "Nœud introuvable ou non visible",
+            "queryFailed": "Échec de la requête",
+            "subgraphTitle": "Sous-graphe multi-départs",
+            "subgraphStarts": "Nœuds de départ (50 max)",
+            "subgraphStartsRequired": "Sélectionnez au moins un nœud de départ",
+            "subgraphDepth": "Profondeur",
+            "subgraphLimit": "Limite de nœuds",
+            "subgraphTags": "Filtre de classe (facultatif)",
+            "subgraphSubmit": "Charger le sous-graphe",
+            "subgraphEmpty": "Aucun nœud ne correspond aux filtres",
+            "subgraphTruncated": "Résultats tronqués par la limite de nœuds",
+            "subgraphSummary": "{{nodes}} nœuds, {{edges}} relations"
+          },
+          "bulk": {
+            "toolbarCount": "{{count}} sélectionné(s)",
+            "mixedSelection": "Les opérations groupées exigent un seul type de cible (nœuds ou relations)",
+            "op": "Opération",
+            "opUpdateVisibility": "Changer la visibilité",
+            "opUpdateClass": "Changer la classe",
+            "opDeprecate": "Déprécier",
+            "opDelete": "Supprimer",
+            "partial": "Autoriser la réussite partielle",
+            "preview": "Aperçu",
+            "previewTitle": "Aperçu de l'opération groupée",
+            "previewFailed": "Échec de l'aperçu",
+            "executable": "Exécutable",
+            "blocked": "Bloqué",
+            "affected": "Objets affectés",
+            "allOrNothingBlocked": "Le lot entier serait rejeté : certains éléments ne sont pas exécutables. Retirez les éléments bloqués ou activez « Autoriser la réussite partielle ».",
+            "confirm": "Exécuter",
+            "runFailed": "Échec de l'exécution",
+            "succeededCount": "{{count}} réussi(s)",
+            "failedCount": "{{count}} échoué(s)",
+            "bulkBlocked": "Le lot entier a été rejeté ; rien n'a été modifié"
+          },
+          "export": {
+            "json": "Exporter JSON",
+            "csv": "Exporter CSV",
+            "failed": "Échec de l'export"
+          },
+          "undo": {
+            "undo": "Annuler",
+            "redo": "Rétablir",
+            "failed": "Échec de l'annulation/rétablissement"
           }
         },
         "search": {
