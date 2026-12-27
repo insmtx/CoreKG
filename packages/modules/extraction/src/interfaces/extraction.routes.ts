@@ -4,6 +4,7 @@ import {
   type AppServer,
   type NamespacePluginGate,
 } from "@corekg/framework";
+import { extractionTriggerRequestSchema, type ExtractionTriggerRequest } from "@corekg/contracts";
 import type { AclAction, ResourceType } from "@corekg/shared";
 import type { FastifyRequest } from "fastify";
 import type { ExtractionService } from "../application/extraction-service.js";
@@ -68,6 +69,10 @@ export function registerExtractionRoutes(app: AppServer, deps: ExtractionRouteDe
     const body = readTriggerBody(request.body);
     const runs = await deps.service.trigger(caller.orgId, pathParam(request.params, "id"), {
       documentIds: body.document_ids,
+      documentVersionIds: body.document_version_ids,
+      ...(body.model_profile_id === undefined ? {} : { modelProfileId: body.model_profile_id }),
+      ...(body.prompt_version === undefined ? {} : { promptVersion: body.prompt_version }),
+      ...(body.max_input_chars === undefined ? {} : { maxInputChars: body.max_input_chars }),
       createdBy: caller.userId,
     });
     return { items: runs.map(runResponse) };
@@ -98,6 +103,15 @@ export function registerExtractionRoutes(app: AppServer, deps: ExtractionRouteDe
     const candidates = await deps.service.candidates(caller.orgId, run.publicId);
     return { items: candidates.map(candidateResponse) };
   });
+
+  app.post("/v3/extractions/:id/retry", { preHandler: authenticate }, async (request) => {
+    const caller = principalOf(request);
+    const run = await deps.service.get(caller.orgId, pathParam(request.params, "id"));
+    await requireNamespace(deps, caller, run.namespaceId, "write");
+    await gate.requireEnabled(run.namespaceId, "semantic.graph");
+    const retried = await deps.service.retry(caller.orgId, run.publicId);
+    return runResponse(retried);
+  });
 }
 
 async function requireNamespace(
@@ -115,21 +129,17 @@ async function requireNamespace(
   });
 }
 
-function readTriggerBody(value: unknown): { document_ids: string[] | undefined } {
-  if (value === undefined || value === null) {
-    return { document_ids: undefined };
+function readTriggerBody(value: unknown): ExtractionTriggerRequest {
+  const parsed = extractionTriggerRequestSchema.safeParse(value ?? {});
+  if (!parsed.success) {
+    throw new AppError("invalid_argument", 400, "invalid request body", {
+      issues: parsed.error.issues.map((issue) => ({
+        path: issue.path.join("."),
+        message: issue.message,
+      })),
+    });
   }
-  if (typeof value !== "object") {
-    throw new AppError("invalid_argument", 400, "invalid request body");
-  }
-  const ids = (value as Record<string, unknown>).document_ids;
-  if (ids === undefined || ids === null) {
-    return { document_ids: undefined };
-  }
-  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || id === "")) {
-    throw new AppError("invalid_argument", 400, "document_ids must be string ids");
-  }
-  return { document_ids: ids as string[] };
+  return parsed.data;
 }
 
 function pathParam(params: unknown, field: string): string {

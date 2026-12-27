@@ -63,6 +63,20 @@ export interface ParsedOutput {
   failures: string[];
 }
 
+/** Static prompt template (v1); vocabulary is injected at render time. */
+export const EXTRACTION_PROMPT_TEMPLATE_V1 = [
+  "你是知识图谱抽取器。只输出 JSON，不要解释、不要 Markdown。",
+  "实体类型的名称与关系类型的名称必须取自下面给定的词表；无法归类的内容丢弃。",
+  "实体类型: {classes}",
+  "关系类型: {relations}",
+  '输出形状: {"entities":[{"name":"...","class":"实体类型名","properties":{},"confidence":0.0}],',
+  '"relations":[{"subject":"实体名","type":"关系类型名","object":"实体名","confidence":0.0}],',
+  '"facts":[{"subject":"实体名","predicate":"属性名","value":{"type":"string|number|time|bool","value":...},',
+  '"valid_from":"ISO-8601","valid_to":"ISO-8601","confidence":0.0}],',
+  '"events":[{"event_type":"事件类型","subject":"实体名","occurred_at":"ISO-8601","properties":{},"confidence":0.0}]}',
+  "事实的 predicate 优先使用实体类型上声明的属性名；事实/事件的 subject 必须是已抽取实体名。",
+].join("\n");
+
 export function buildExtractionMessages(
   vocabulary: OntologyVocabulary,
   passages: PassageRecord[],
@@ -80,18 +94,10 @@ export function buildExtractionMessages(
     subject: vocabulary.classes.find((c) => c.id === item.subjectClassId)?.name ?? null,
     object: vocabulary.classes.find((c) => c.id === item.objectClassId)?.name ?? null,
   }));
-  const system = [
-    "你是知识图谱抽取器。只输出 JSON，不要解释、不要 Markdown。",
-    "实体类型的名称与关系类型的名称必须取自下面给定的词表；无法归类的内容丢弃。",
-    `实体类型: ${JSON.stringify(classes)}`,
-    `关系类型: ${JSON.stringify(relations)}`,
-    '输出形状: {"entities":[{"name":"...","class":"实体类型名","properties":{},"confidence":0.0}],',
-    '"relations":[{"subject":"实体名","type":"关系类型名","object":"实体名","confidence":0.0}],',
-    '"facts":[{"subject":"实体名","predicate":"属性名","value":{"type":"string|number|time|bool","value":...},',
-    '"valid_from":"ISO-8601","valid_to":"ISO-8601","confidence":0.0}],',
-    '"events":[{"event_type":"事件类型","subject":"实体名","occurred_at":"ISO-8601","properties":{},"confidence":0.0}]}',
-    "事实的 predicate 优先使用实体类型上声明的属性名；事实/事件的 subject 必须是已抽取实体名。",
-  ].join("\n");
+  const system = EXTRACTION_PROMPT_TEMPLATE_V1.replace("{classes}", () => JSON.stringify(classes)).replace(
+    "{relations}",
+    () => JSON.stringify(relations),
+  );
   const body = passages
     .map((passage) => `[passage:${passage.publicId}]\n${passage.content}`)
     .join("\n\n");
@@ -243,9 +249,27 @@ export function parseExtractionOutput(input: {
 
 /** Stable JSON hash so replays of the same output dedupe. */
 export function hashPayload(targetType: string, payload: CandidatePayload): string {
-  return createHash("sha256")
-    .update(`${targetType}:${stableStringify(payload)}`)
-    .digest("hex");
+  return sha256Hex(`${targetType}:${stableStringify(payload)}`);
+}
+
+export function sha256Hex(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+/** Key-order-independent hash of any JSON value (snapshot/input identity). */
+export function canonicalHash(value: unknown): string {
+  return sha256Hex(stableStringify(value));
+}
+
+/** Failure text is persisted and shown to users: strip credentials, cap length. */
+export function sanitizeFailureText(text: string): string {
+  const redacted = text
+    .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [REDACTED]")
+    .replace(
+      /(api[_-]?key|token|secret|authorization)(["']?\s*[:=]\s*["']?)[^\s"',;]+/gi,
+      "$1$2[REDACTED]",
+    );
+  return redacted.length > 2000 ? `${redacted.slice(0, 2000)}…` : redacted;
 }
 
 function stableStringify(value: unknown): string {

@@ -1,20 +1,35 @@
-import { sql } from "kysely";
-import { createId, type Db } from "@corekg/framework";
+import { sql, type Transaction } from "kysely";
+import {
+  createId,
+  withTransaction,
+  type Database,
+  type Db,
+} from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type {
+  BlockOutputSnapshot,
   Candidate,
   CandidateTarget,
+  ExtractionBlock,
+  ExtractionBlockStatus,
   ExtractionRun,
   ExtractionStatus,
+  OutputSnapshotRef,
 } from "../domain/extraction.js";
+import { canonicalHash } from "../application/extraction-output.js";
 import type {
+  BlockClaimInput,
+  BlockSettleInput,
   ExtractionRepository,
   NewCandidate,
   NewRunInput,
   PassageRecord,
+  PrepareRetryResult,
   RunPatch,
   VersionTarget,
 } from "../application/ports.js";
+
+type Executor = Db | Transaction<Database>;
 
 interface RunRow {
   id: string;
@@ -32,8 +47,32 @@ interface RunRow {
   failed_blocks: number[];
   failures: unknown[];
   error: string;
+  model_profile_id: string | null;
+  effective_ontology_version_id: string | null;
+  max_input_chars: number;
+  retry_count: number;
+  run_snapshot: Record<string, unknown>;
+  output_snapshot_ref: OutputSnapshotRef | null;
+  document_public_id: string;
+  document_title: string;
+  document_version_public_id: string;
+  model_profile_public_id: string | null;
+  effective_ontology_public_id: string | null;
   created_at: Date;
   updated_at: Date;
+}
+
+interface BlockRow {
+  id: string;
+  run_id: string;
+  block_index: number;
+  input_hash: string;
+  passage_ids: string[];
+  status: string;
+  attempt: number;
+  error: string;
+  output_snapshot: BlockOutputSnapshot | null;
+  output_content_hash: string | null;
 }
 
 interface CandidateRow {
@@ -49,14 +88,27 @@ interface CandidateRow {
   status: string;
 }
 
-const RUN_SELECT = sql`
-  id, public_id, org_id, namespace_id as namespace_id,
-  graph_id, document_id, document_version_id,
-  pipeline_version, prompt_version, status, block_total, block_done,
-  failed_blocks, failures, error, created_at, updated_at
+const RUN_COLUMNS = sql`
+  r.id, r.public_id, r.org_id, r.namespace_id, r.graph_id, r.document_id, r.document_version_id,
+  r.pipeline_version, r.prompt_version, r.status, r.block_total, r.block_done,
+  r.failed_blocks, r.failures, r.error, r.created_at, r.updated_at,
+  r.model_profile_id, r.effective_ontology_version_id, r.max_input_chars, r.retry_count,
+  r.run_snapshot, r.output_snapshot_ref,
+  d.public_id as document_public_id, d.title as document_title,
+  dv.public_id as document_version_public_id,
+  mp.public_id as model_profile_public_id,
+  eov.public_id as effective_ontology_public_id
 `;
 
-function toRun(row: RunRow): ExtractionRun {
+const RUN_FROM = sql`
+  from extraction_runs r
+  join documents d on d.id = r.document_id
+  join document_versions dv on dv.id = r.document_version_id
+  left join model_profiles mp on mp.id = r.model_profile_id
+  left join ontology_effective_versions eov on eov.id = r.effective_ontology_version_id
+`;
+
+function toRun(row: RunRow, blocks: ExtractionBlock[]): ExtractionRun {
   return {
     id: Number(row.id),
     publicId: row.public_id,
@@ -64,17 +116,45 @@ function toRun(row: RunRow): ExtractionRun {
     namespaceId: Number(row.namespace_id),
     graphId: Number(row.graph_id),
     documentId: Number(row.document_id),
+    documentPublicId: row.document_public_id,
     documentVersionId: Number(row.document_version_id),
+    documentVersionPublicId: row.document_version_public_id,
+    documentTitle: row.document_title,
     pipelineVersion: row.pipeline_version,
     promptVersion: row.prompt_version,
+    modelProfileId: row.model_profile_id === null ? null : Number(row.model_profile_id),
+    modelProfilePublicId: row.model_profile_public_id,
+    effectiveOntologyVersionId:
+      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id),
+    effectiveOntologyPublicId: row.effective_ontology_public_id,
     status: row.status as ExtractionStatus,
     blockTotal: row.block_total,
     blockDone: row.block_done,
     failedBlocks: row.failed_blocks,
     failures: row.failures,
     error: row.error,
+    maxInputChars: row.max_input_chars,
+    retryCount: row.retry_count,
+    runSnapshot: row.run_snapshot,
+    outputSnapshotRef: row.output_snapshot_ref,
+    blocks,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function toBlock(row: BlockRow): ExtractionBlock {
+  return {
+    id: Number(row.id),
+    runId: Number(row.run_id),
+    blockIndex: row.block_index,
+    inputHash: row.input_hash,
+    passageIds: row.passage_ids.map(Number),
+    status: row.status as ExtractionBlockStatus,
+    attempt: row.attempt,
+    error: row.error,
+    outputSnapshot: row.output_snapshot,
+    outputContentHash: row.output_content_hash,
   };
 }
 
@@ -82,80 +162,102 @@ export class PostgresExtractionRepository implements ExtractionRepository {
   constructor(private readonly db: Db) {}
 
   async createRun(input: NewRunInput): Promise<{ run: ExtractionRun; created: boolean }> {
-    const inserted = await sql<RunRow>`
-      insert into extraction_runs (
-        public_id, org_id, namespace_id, graph_id, document_id, document_version_id,
-        pipeline_version, prompt_version, created_by
-      )
-      values (
-        ${createId()}, ${input.orgId}, ${input.namespaceId},
-        ${input.graphId},
-        ${input.documentId}, ${input.documentVersionId}, ${input.pipelineVersion},
-        ${input.promptVersion}, ${input.createdBy ?? null}
-      )
-      on conflict (document_version_id, pipeline_version, prompt_version) do nothing
-      returning ${RUN_SELECT}
-    `.execute(this.db);
-    const insertedRow = inserted.rows[0];
-    if (insertedRow !== undefined) {
-      return { run: toRun(insertedRow), created: true };
-    }
-    const existing = await sql<RunRow>`
-      select ${RUN_SELECT} from extraction_runs
-      where document_version_id = ${input.documentVersionId}
-        and pipeline_version = ${input.pipelineVersion}
-        and prompt_version = ${input.promptVersion}
-    `.execute(this.db);
-    const row = existing.rows[0];
-    if (row === undefined) {
-      throw new Error("extraction run upsert lost its row");
-    }
-    return { run: toRun(row), created: false };
+    const blocks = input.blocks ?? [];
+    const allSkipped = blocks.length > 0 && blocks.every((block) => block.status === "skipped_budget");
+    const status = input.status ?? (allSkipped ? "budget_exceeded" : "queued");
+    const error = input.error ?? (allSkipped ? "input_budget_exceeded" : "");
+    const profileId = input.modelProfileId ?? null;
+    return withTransaction(this.db, async (trx) => {
+      const inserted = await sql<{ id: string }>`
+        insert into extraction_runs (
+          public_id, org_id, namespace_id, graph_id, document_id, document_version_id,
+          pipeline_version, prompt_version, created_by, model_profile_id,
+          effective_ontology_version_id, max_input_chars, run_snapshot, status, error, block_total
+        )
+        values (
+          ${createId()}, ${input.orgId}, ${input.namespaceId},
+          ${input.graphId},
+          ${input.documentId}, ${input.documentVersionId}, ${input.pipelineVersion},
+          ${input.promptVersion}, ${input.createdBy ?? null}, ${profileId},
+          ${input.effectiveOntologyVersionId ?? null}, ${input.maxInputChars ?? 200000},
+          ${JSON.stringify(input.runSnapshot ?? {})}::jsonb, ${status}, ${error}, ${blocks.length}
+        )
+        on conflict (document_version_id, pipeline_version, prompt_version, model_profile_id) do nothing
+        returning id
+      `.execute(trx);
+      const insertedRow = inserted.rows[0];
+      if (insertedRow !== undefined) {
+        const runId = Number(insertedRow.id);
+        for (const block of blocks) {
+          await sql`
+            insert into extraction_run_blocks (run_id, block_index, input_hash, passage_ids, status)
+            values (${runId}, ${block.blockIndex}, ${block.inputHash}, ${block.passageIds}, ${block.status})
+          `.execute(trx);
+        }
+        const run = await this.loadRun(trx, runId);
+        return { run, created: true };
+      }
+      const existing = await sql<{ id: string }>`
+        select id from extraction_runs
+        where document_version_id = ${input.documentVersionId}
+          and pipeline_version = ${input.pipelineVersion}
+          and prompt_version = ${input.promptVersion}
+          and model_profile_id is not distinct from ${profileId}
+      `.execute(trx);
+      const row = existing.rows[0];
+      if (row === undefined) {
+        throw new Error("extraction run upsert lost its row");
+      }
+      return { run: await this.loadRun(trx, Number(row.id)), created: false };
+    });
   }
 
   async findRun(orgId: Id, publicId: string): Promise<ExtractionRun | undefined> {
     const result = await sql<RunRow>`
-      select ${RUN_SELECT} from extraction_runs
-      where org_id = ${orgId} and public_id = ${publicId}
+      select ${RUN_COLUMNS} ${RUN_FROM}
+      where r.org_id = ${orgId} and r.public_id = ${publicId}
     `.execute(this.db);
     const row = result.rows[0];
-    return row === undefined ? undefined : toRun(row);
+    return row === undefined ? undefined : toRun(row, await this.listBlocks(Number(row.id)));
   }
 
   async findRunById(id: Id): Promise<ExtractionRun | undefined> {
-    const result = await sql<RunRow>`
-      select ${RUN_SELECT} from extraction_runs where id = ${id}
-    `.execute(this.db);
-    const row = result.rows[0];
-    return row === undefined ? undefined : toRun(row);
+    return this.loadRunOptional(this.db, id);
   }
 
   async listRuns(input: { orgId: Id; graphId: Id; limit: number }): Promise<ExtractionRun[]> {
     const result = await sql<RunRow>`
-      select ${RUN_SELECT} from extraction_runs
-      where org_id = ${input.orgId} and graph_id = ${input.graphId}
-      order by id desc
+      select ${RUN_COLUMNS} ${RUN_FROM}
+      where r.org_id = ${input.orgId} and r.graph_id = ${input.graphId}
+      order by r.id desc
       limit ${input.limit}
     `.execute(this.db);
-    return result.rows.map(toRun);
+    return Promise.all(
+      result.rows.map(async (row) => toRun(row, await this.listBlocks(Number(row.id)))),
+    );
   }
 
   async resolveVersionTargets(input: {
     orgId: Id;
     namespaceId: Id;
+    graphId: Id;
     documentPublicIds: string[] | undefined;
+    versionPublicIds: string[] | undefined;
   }): Promise<VersionTarget[]> {
     const ids = input.documentPublicIds;
-    const result = await sql<{
-      document_id: string;
-      document_public_id: string;
-      version_id: string;
-      version_public_id: string;
-    }>`
-      select d.id as document_id, d.public_id as document_public_id,
-             dv.id as version_id, dv.public_id as version_public_id
+    const versionIds = input.versionPublicIds;
+    const result = await sql<TargetRow>`
+      select d.id as document_id, d.public_id as document_public_id, d.title as document_title,
+             dv.id as version_id, dv.public_id as version_public_id, dv.content_hash,
+             eov.id as eov_id, eov.public_id as eov_public_id, eov.content_hash as eov_content_hash
       from documents d
-      join document_versions dv on dv.id = d.current_version_id
+      join document_versions dv on ${
+        versionIds === undefined
+          ? sql`dv.id = d.current_version_id`
+          : sql`dv.document_id = d.id and dv.public_id = any(${versionIds}::text[])`
+      }
+      left join knowledge_graphs g on g.id = ${input.graphId}
+      left join ontology_effective_versions eov on eov.id = g.ontology_binding_id
       where d.org_id = ${input.orgId}
         and d.namespace_id = ${input.namespaceId}
         and dv.namespace_id = ${input.namespaceId}
@@ -164,31 +266,25 @@ export class PostgresExtractionRepository implements ExtractionRepository {
         and dv.parse_status = 'parsed'
         and dv.status = 'active'
         ${ids === undefined ? sql`` : sql`and d.public_id = any(${ids}::text[])`}
-      order by d.id
+      order by d.id, dv.id
     `.execute(this.db);
-    return result.rows.map((row) => ({
-      documentId: Number(row.document_id),
-      documentPublicId: row.document_public_id,
-      versionId: Number(row.version_id),
-      versionPublicId: row.version_public_id,
-    }));
+    return result.rows.map(toTarget);
   }
 
   async findVersionTarget(input: {
     orgId: Id;
     namespaceId: Id;
+    graphId: Id;
     versionId: Id;
   }): Promise<VersionTarget | undefined> {
-    const result = await sql<{
-      document_id: string;
-      document_public_id: string;
-      version_id: string;
-      version_public_id: string;
-    }>`
-      select d.id as document_id, d.public_id as document_public_id,
-             dv.id as version_id, dv.public_id as version_public_id
+    const result = await sql<TargetRow>`
+      select d.id as document_id, d.public_id as document_public_id, d.title as document_title,
+             dv.id as version_id, dv.public_id as version_public_id, dv.content_hash,
+             eov.id as eov_id, eov.public_id as eov_public_id, eov.content_hash as eov_content_hash
       from document_versions dv
       join documents d on d.id = dv.document_id
+      left join knowledge_graphs g on g.id = ${input.graphId}
+      left join ontology_effective_versions eov on eov.id = g.ontology_binding_id
       where dv.id = ${input.versionId}
         and d.org_id = ${input.orgId}
         and d.namespace_id = ${input.namespaceId}
@@ -202,14 +298,7 @@ export class PostgresExtractionRepository implements ExtractionRepository {
       limit 1
     `.execute(this.db);
     const row = result.rows[0];
-    return row === undefined
-      ? undefined
-      : {
-          documentId: Number(row.document_id),
-          documentPublicId: row.document_public_id,
-          versionId: Number(row.version_id),
-          versionPublicId: row.version_public_id,
-        };
+    return row === undefined ? undefined : toTarget(row);
   }
 
   async passagesForVersion(versionId: Id): Promise<PassageRecord[]> {
@@ -275,6 +364,110 @@ export class PostgresExtractionRepository implements ExtractionRepository {
           updated_at = now()
       where id = ${id}
     `.execute(this.db);
+  }
+
+  async listBlocks(runId: Id): Promise<ExtractionBlock[]> {
+    return this.listBlocksIn(this.db, runId);
+  }
+
+  async claimBlock(input: BlockClaimInput): Promise<boolean> {
+    const claimed = await sql<{ id: string }>`
+      update extraction_run_blocks
+      set status = 'running', updated_at = now()
+      where run_id = ${input.runId}
+        and block_index = ${input.blockIndex}
+        and input_hash = ${input.inputHash}
+        and attempt = ${input.attempt}
+        and status = 'queued'
+      returning id
+    `.execute(this.db);
+    if (claimed.rows[0] === undefined) {
+      return false;
+    }
+    await sql`
+      update extraction_runs set status = 'running', updated_at = now()
+      where id = ${input.runId} and status = 'queued'
+    `.execute(this.db);
+    return true;
+  }
+
+  async settleBlock(input: BlockSettleInput): Promise<void> {
+    await withTransaction(this.db, async (trx) => {
+      // Serialize aggregate refreshes: concurrent settles wait on the run row.
+      await sql`select id from extraction_runs where id = ${input.runId} for update`.execute(trx);
+      await sql`
+        update extraction_run_blocks
+        set status = ${input.status},
+            error = ${input.error ?? ""},
+            output_snapshot = ${JSON.stringify(input.outputSnapshot)}::jsonb,
+            output_content_hash = ${input.outputContentHash},
+            updated_at = now()
+        where run_id = ${input.runId}
+          and block_index = ${input.blockIndex}
+          and input_hash = ${input.inputHash}
+          and attempt = ${input.attempt}
+          and status = 'running'
+      `.execute(trx);
+      await this.refreshIn(trx, input.runId);
+    });
+  }
+
+  async refreshRun(runId: Id): Promise<ExtractionRun> {
+    return withTransaction(this.db, async (trx) => {
+      await sql`select id from extraction_runs where id = ${runId} for update`.execute(trx);
+      return this.refreshIn(trx, runId);
+    });
+  }
+
+  async prepareRetry(runId: Id): Promise<PrepareRetryResult> {
+    return withTransaction(this.db, async (trx) => {
+      const locked = await sql<{ status: string }>`
+        select status from extraction_runs where id = ${runId} for update
+      `.execute(trx);
+      const status = locked.rows[0]?.status;
+      if (status !== "failed" && status !== "budget_exceeded") {
+        return { kind: "not_retryable" };
+      }
+      const requeuedRows = await sql<BlockRow>`
+        select id, run_id, block_index, input_hash, passage_ids, status, attempt, error,
+               output_snapshot, output_content_hash
+        from extraction_run_blocks
+        where run_id = ${runId} and status in ('failed', 'skipped_budget')
+        order by block_index
+        for update
+      `.execute(trx);
+      if (requeuedRows.rows.length === 0) {
+        return { kind: "no_blocks" };
+      }
+      await sql`
+        update extraction_run_blocks
+        set status = 'queued', attempt = attempt + 1, error = '',
+            output_snapshot = null, output_content_hash = null, updated_at = now()
+        where run_id = ${runId} and status in ('failed', 'skipped_budget')
+      `.execute(trx);
+      await sql`
+        update extraction_runs
+        set retry_count = retry_count + 1, status = 'queued', error = '',
+            failures = '[]'::jsonb, failed_blocks = '{}',
+            output_snapshot_ref = null,
+            block_done = (
+              select count(*) from extraction_run_blocks
+              where run_id = ${runId} and status = 'succeeded'
+            ),
+            updated_at = now()
+        where id = ${runId}
+      `.execute(trx);
+      const run = await this.loadRun(trx, runId);
+      const requeued = requeuedRows.rows.map((row) => ({
+        ...toBlock(row),
+        status: "queued" as const,
+        attempt: row.attempt + 1,
+        error: "",
+        outputSnapshot: null,
+        outputContentHash: null,
+      }));
+      return { kind: "ok", run, requeued };
+    });
   }
 
   async insertCandidates(run: ExtractionRun, candidates: NewCandidate[]): Promise<number> {
@@ -356,6 +549,124 @@ export class PostgresExtractionRepository implements ExtractionRepository {
   async setCandidateStatus(id: Id, status: Candidate["status"]): Promise<void> {
     await sql`update candidates set status = ${status} where id = ${id}`.execute(this.db);
   }
+
+  private async loadRunOptional(executor: Executor, id: Id): Promise<ExtractionRun | undefined> {
+    const result = await sql<RunRow>`
+      select ${RUN_COLUMNS} ${RUN_FROM} where r.id = ${id}
+    `.execute(executor);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toRun(row, await this.listBlocksIn(executor, id));
+  }
+
+  private async loadRun(executor: Executor, id: Id): Promise<ExtractionRun> {
+    const run = await this.loadRunOptional(executor, id);
+    if (run === undefined) {
+      throw new Error("extraction run row missing");
+    }
+    return run;
+  }
+
+  private async listBlocksIn(executor: Executor, runId: Id): Promise<ExtractionBlock[]> {
+    const result = await sql<BlockRow>`
+      select id, run_id, block_index, input_hash, passage_ids, status, attempt, error,
+             output_snapshot, output_content_hash
+      from extraction_run_blocks
+      where run_id = ${runId}
+      order by block_index
+    `.execute(executor);
+    return result.rows.map(toBlock);
+  }
+
+  /** Recomputes aggregates from block rows; caller holds the run row lock. */
+  private async refreshIn(trx: Transaction<Database>, runId: Id): Promise<ExtractionRun> {
+    const blocks = await this.listBlocksIn(trx, runId);
+    const failed = blocks.filter((block) => block.status === "failed");
+    const skipped = blocks.filter((block) => block.status === "skipped_budget").length;
+    const pending = blocks.filter(
+      (block) => block.status === "queued" || block.status === "running",
+    ).length;
+    const done = blocks.filter((block) => block.status === "succeeded").length;
+    const failures: unknown[] = [];
+    for (const block of blocks) {
+      if (block.status === "failed") {
+        failures.push({ block: block.blockIndex, error: block.error });
+      } else if (block.status === "skipped_budget") {
+        failures.push({ block: block.blockIndex, error: "skipped_budget" });
+      } else if (
+        block.status === "succeeded" &&
+        block.outputSnapshot !== null &&
+        block.outputSnapshot.parsed.failures.length > 0
+      ) {
+        failures.push({ block: block.blockIndex, failures: block.outputSnapshot.parsed.failures });
+      }
+    }
+    let status: ExtractionStatus;
+    let error: string;
+    if (pending > 0) {
+      status = "running";
+      error = "";
+    } else if (failed.length > 0) {
+      status = "failed";
+      error = failed.length === blocks.length - skipped ? "all blocks failed" : "some blocks failed";
+    } else if (skipped > 0) {
+      status = "budget_exceeded";
+      error = "input_budget_exceeded";
+    } else {
+      status = "succeeded";
+      error = "";
+    }
+    const refBlocks = blocks.map((block) => ({
+      block_index: block.blockIndex,
+      input_hash: block.inputHash,
+      status: block.status,
+      output_content_hash: block.outputContentHash,
+    }));
+    const ref: OutputSnapshotRef = {
+      schema_version: 1,
+      storage: "block_rows",
+      content_hash: canonicalHash(refBlocks),
+      blocks: refBlocks,
+    };
+    await sql`
+      update extraction_runs
+      set status = ${status},
+          block_total = ${blocks.length},
+          block_done = ${done},
+          failed_blocks = ${failed.map((block) => block.blockIndex)},
+          failures = ${JSON.stringify(failures)}::jsonb,
+          error = ${error},
+          output_snapshot_ref = ${JSON.stringify(ref)}::jsonb,
+          updated_at = now()
+      where id = ${runId}
+    `.execute(trx);
+    return this.loadRun(trx, runId);
+  }
+}
+
+interface TargetRow {
+  document_id: string;
+  document_public_id: string;
+  document_title: string;
+  version_id: string;
+  version_public_id: string;
+  content_hash: string;
+  eov_id: string | null;
+  eov_public_id: string | null;
+  eov_content_hash: string | null;
+}
+
+function toTarget(row: TargetRow): VersionTarget {
+  return {
+    documentId: Number(row.document_id),
+    documentPublicId: row.document_public_id,
+    documentTitle: row.document_title,
+    versionId: Number(row.version_id),
+    versionPublicId: row.version_public_id,
+    contentHash: row.content_hash,
+    effectiveOntologyVersionId: row.eov_id === null ? null : Number(row.eov_id),
+    effectiveOntologyPublicId: row.eov_public_id,
+    effectiveOntologyContentHash: row.eov_content_hash,
+  };
 }
 
 function toCandidate(row: CandidateRow): Candidate {

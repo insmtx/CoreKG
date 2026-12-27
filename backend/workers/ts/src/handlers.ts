@@ -25,6 +25,7 @@ import {
 import {
   createExtractionEnqueuer,
   createExtractionRunner,
+  createModelProfileDirectory,
   EXTRACT_JOB_TYPE,
   ExtractionService,
   PostgresExtractionRepository,
@@ -223,6 +224,13 @@ export function createWorkerComponents(
     extractionRepository,
     graphDirectory,
     createExtractionEnqueuer(db),
+    {
+      ontology: createOntologyReader(db),
+      modelProfiles: createModelProfileDirectory(gateway.repository),
+      warn: (message) => {
+        console.warn(message);
+      },
+    },
   );
   const extraction = createExtractionRunner({
     db,
@@ -323,11 +331,31 @@ export function createWorkerComponents(
       service: passage.service,
     }),
     [EXTRACT_JOB_TYPE]: async (job) => {
-      const payload = job.payload as { runId?: number };
+      const payload = job.payload as {
+        runId?: number;
+        blockIndex?: number;
+        inputHash?: string;
+        attempt?: number;
+      };
       if (!Number.isInteger(payload.runId)) {
         throw new Error("run_id_required");
       }
-      await extraction.run(payload.runId as number);
+      // Legacy whole-run payload keeps working for runs created before blocks.
+      if (payload.blockIndex === undefined) {
+        await extraction.run(payload.runId as number);
+        return;
+      }
+      if (
+        !Number.isInteger(payload.blockIndex) ||
+        typeof payload.inputHash !== "string" ||
+        !Number.isInteger(payload.attempt)
+      ) {
+        throw new Error("block_payload_required");
+      }
+      await extraction.runBlock(payload.runId as number, payload.blockIndex, {
+        inputHash: payload.inputHash,
+        attempt: payload.attempt as number,
+      });
     },
     [RESOLVE_JOB_TYPE]: async (job) => {
       const payload = job.payload as { graphId?: number; entityId?: number };

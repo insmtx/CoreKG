@@ -5,7 +5,7 @@ import {
   type ModuleDefinition,
 } from "@corekg/framework";
 import { createCurationModule } from "@corekg/curation";
-import { createExtractionModule, createReviewCandidateStore } from "@corekg/extraction";
+import { createExtractionModule, createModelProfileDirectory, createReviewCandidateStore } from "@corekg/extraction";
 import { createGatewayModule } from "@corekg/gateway";
 import { OpenAiCompatibleDriver } from "@corekg/integrations";
 import { createModelGatewayModule, type ModelGatewayServices } from "@corekg/model-gateway";
@@ -25,6 +25,7 @@ import {
 import {
   createGraphDirectory,
   createGraphPublicationWriter,
+  createOntologyReader,
   createSemanticModule,
   semanticGraphManifest,
 } from "@corekg/semantic";
@@ -116,6 +117,11 @@ export const modules: readonly ModuleDefinition[] = [
   }),
   createExtractionModule({
     directory: (db) => createGraphDirectory(db),
+    ontology: (db) => createOntologyReader(db),
+    modelProfiles: () => {
+      const services = modelGateway.services;
+      return services === undefined ? undefined : createModelProfileDirectory(services.repository);
+    },
     authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: pluginGate,

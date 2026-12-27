@@ -8,7 +8,12 @@ import { createExtractionEnqueuer } from "./application/extraction-enqueuer.js";
 import type { ExtractionRunnerDeps } from "./application/extraction-runner.js";
 import { ExtractionRunner } from "./application/extraction-runner.js";
 import { ExtractionService } from "./application/extraction-service.js";
-import type { ExtractionRepository, GraphDirectory } from "./application/ports.js";
+import type {
+  ExtractionRepository,
+  GraphDirectory,
+  ModelProfileDirectory,
+  OntologyReader,
+} from "./application/ports.js";
 import { createExtractionAccess } from "./infrastructure/extraction-access.js";
 import { PostgresExtractionRepository } from "./infrastructure/postgres-extraction.repository.js";
 import {
@@ -19,6 +24,9 @@ import {
 
 export interface ExtractionModuleDeps {
   directory: (db: Db) => GraphDirectory;
+  ontology: (db: Db) => OntologyReader;
+  /** Optional model-profile source; absent degrades to "unresolved" snapshot fields. */
+  modelProfiles?: (db: Db) => ModelProfileDirectory | undefined;
   authenticator: (db: Db) => ExtractionAuthenticator;
   authorizer: (db: Db) => ExtractionAuthorizer;
   /** Capability gate for extraction triggers; defaults to allow-all. */
@@ -41,10 +49,18 @@ export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefini
           : typeof deps.gate === "function"
             ? deps.gate(db)
             : deps.gate;
+      const modelProfiles = deps.modelProfiles?.(db);
       const service = new ExtractionService(
         new PostgresExtractionRepository(db),
         directory,
         createExtractionEnqueuer(db),
+        {
+          ontology: deps.ontology(db),
+          ...(modelProfiles === undefined ? {} : { modelProfiles }),
+          warn: (message) => {
+            context.logger.warn(message);
+          },
+        },
       );
       registerExtractionRoutes(app, {
         service,

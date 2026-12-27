@@ -981,6 +981,9 @@ importers:
 
   packages/modules/extraction:
     dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework

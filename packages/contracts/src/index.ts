@@ -674,6 +674,26 @@ export type {
   RetrievalTableBlockResponse,
 } from "./api/retrieval.js";
 export {
+  extractionBlockStatusSchema,
+  extractionBlockSummarySchema,
+  extractionOutputSnapshotRefSchema,
+  extractionRunListResponseSchema,
+  extractionRunResponseSchema,
+  extractionRunSnapshotSchema,
+  extractionRunStatusSchema,
+  extractionTriggerRequestSchema,
+} from "./api/extraction.js";
+export type {
+  ExtractionBlockStatusDto,
+  ExtractionBlockSummaryDto,
+  ExtractionOutputSnapshotRefDto,
+  ExtractionRunListResponse,
+  ExtractionRunResponse,
+  ExtractionRunSnapshotDto,
+  ExtractionRunStatusDto,
+  ExtractionTriggerRequest,
+} from "./api/extraction.js";
+export {
   EVENT_TYPES,
   eventEnvelopeSchema,
   eventRegistry,

@@ -39,6 +39,8 @@ export interface ChatRequest {
   messages: ChatMessage[];
   temperature?: number;
   maxTokens?: number;
+  /** Explicit internal profile id; absent falls back to the org primary. */
+  profileId?: Id;
 }
 
 export interface ToolChatRequest {
@@ -84,7 +86,10 @@ export class ModelGatewayService {
   }
 
   async chat(request: ChatRequest): Promise<ChatResult> {
-    const profile = await this.primaryOf(request.orgId, request.scene);
+    const profile =
+      request.profileId === undefined
+        ? await this.primaryOf(request.orgId, request.scene)
+        : await this.profileOf(request.orgId, request.profileId, request.scene);
     await this.assertWithinQuota(request.orgId, request.scene);
     return this.chatWith(profile, request, false);
   }

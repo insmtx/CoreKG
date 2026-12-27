@@ -246,6 +246,26 @@ export type {
   OntologyViewMemberDto,
 } from "./ontology.js";
 export {
+  extractionBlockStatusSchema,
+  extractionBlockSummarySchema,
+  extractionOutputSnapshotRefSchema,
+  extractionRunListResponseSchema,
+  extractionRunResponseSchema,
+  extractionRunSnapshotSchema,
+  extractionRunStatusSchema,
+  extractionTriggerRequestSchema,
+} from "./extraction.js";
+export type {
+  ExtractionBlockStatusDto,
+  ExtractionBlockSummaryDto,
+  ExtractionOutputSnapshotRefDto,
+  ExtractionRunListResponse,
+  ExtractionRunResponse,
+  ExtractionRunSnapshotDto,
+  ExtractionRunStatusDto,
+  ExtractionTriggerRequest,
+} from "./extraction.js";
+export {
   entityOperationAffectedSchema,
   entityOperationResultSchema,
   entityOperationRevertBodySchema,

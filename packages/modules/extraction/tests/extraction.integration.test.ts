@@ -156,14 +156,21 @@ describeDb("PostgresExtractionRepository", () => {
     const targets = await repo.resolveVersionTargets({
       orgId: f.orgId,
       namespaceId: f.namespaceId,
+      graphId: f.graphId,
       documentPublicIds: [f.documentPublicId],
+      versionPublicIds: undefined,
     });
     expect(targets).toEqual([
       {
         documentId: f.documentId,
         documentPublicId: f.documentPublicId,
+        documentTitle: "Doc",
         versionId: f.versionId,
         versionPublicId: expect.any(String),
+        contentHash: "a".repeat(64),
+        effectiveOntologyVersionId: null,
+        effectiveOntologyPublicId: null,
+        effectiveOntologyContentHash: null,
       },
     ]);
 
@@ -196,13 +203,18 @@ describeDb("PostgresExtractionRepository", () => {
     const f = await seed(handle);
     const repo = new PostgresExtractionRepository(handle);
     const directory = createGraphDirectory(handle);
-    const enqueued: Array<{ graphId: number; versionId: number }> = [];
-    const service = new ExtractionService(repo, directory, {
-      async submit(input) {
-        enqueued.push({ graphId: input.graphId, versionId: input.versionId });
-        return { created: true };
+    const enqueued: Array<{ runId: number; blockIndex: number; attempt: number }> = [];
+    const service = new ExtractionService(
+      repo,
+      directory,
+      {
+        async submit(input) {
+          enqueued.push({ runId: input.runId, blockIndex: input.blockIndex, attempt: input.attempt });
+          return { created: true };
+        },
       },
-    });
+      { ontology: createOntologyReader(handle) },
+    );
     const registry = new ConsumerRegistry();
     registerExtractionConsumers(registry, { trigger: service });
     const handler = registry.consumersFor("passage.created")[0]!.handler;
@@ -225,7 +237,7 @@ describeDb("PostgresExtractionRepository", () => {
 
     await handler(event(f.orgId, f.namespaceId) as never);
 
-    expect(enqueued).toEqual([{ graphId: f.graphId, versionId: f.versionId }]);
+    expect(enqueued).toEqual([{ runId: expect.any(Number), blockIndex: 0, attempt: 1 }]);
     expect(await repo.listRuns({ orgId: f.orgId, graphId: f.graphId, limit: 10 })).toHaveLength(1);
     const runs = await sql<{ namespace_id: string }>`
       select namespace_id from extraction_runs
