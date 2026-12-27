@@ -11,6 +11,7 @@ describe('statusLabel', () => {
       'deleted',
       'proposed',
       'reviewing',
+      'under_review',
       'verified',
       'published',
       'approved',

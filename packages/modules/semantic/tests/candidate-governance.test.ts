@@ -118,6 +118,58 @@ describeDb("candidate governance (real PG)", () => {
     expect(untouched.payload).toEqual(payload);
   });
 
+  it("re-resolves class/type and endpoint classes from edited text when stale ids are cleared (Task 2.6 I1)", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { ontology, entities } = services(db);
+    const validator = createExtractionCandidateValidator(db);
+    const alice = await person(entities, f, "Alice");
+    const bob = await person(entities, f, "Bob");
+    const acme = await entities.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, class: "Organization", name: "Acme",
+      properties: { name: "Acme" }, createdBy: f.userId, status: "published",
+    });
+    const employedBy = await ontology.resolveRelationType(f.namespaceId, { name: "EMPLOYED_BY" });
+    expect(employedBy).toBeDefined();
+
+    // Entity: class text kept, stale class_id cleared -> resolves class from text.
+    const entity = await validator.validate({
+      orgId: f.orgId, namespaceId: f.namespaceId, graphId: f.graphId, targetType: "entity",
+      payload: { class: "Person", class_id: null, name: "Alice", properties: { name: "Alice" } },
+    });
+    expect(entity.errors).toEqual([]);
+    expect((entity.payload as { class_id: number }).class_id).toBe(alice.classId);
+
+    // Relation: type text kept, stale type_id cleared -> resolves type from text.
+    // subject_name edited to Bob with subject_tag_id cleared -> the endpoint class
+    // is re-resolved from the name, so no spurious class_mismatch blocks the edit.
+    const relation = await validator.validate({
+      orgId: f.orgId, namespaceId: f.namespaceId, graphId: f.graphId, targetType: "relation",
+      payload: {
+        type: "EMPLOYED_BY", type_id: null,
+        subject_name: "Bob", subject_tag_id: null,
+        object_name: "Acme", object_tag_id: acme.classId,
+        properties: {},
+      },
+    });
+    expect(relation.errors).toEqual([]);
+    expect((relation.payload as { type_id: number }).type_id).toBe(employedBy!.relationTypeId);
+    expect((relation.payload as { subject_tag_id: number }).subject_tag_id).toBe(bob.classId);
+
+    // A genuinely wrong endpoint class is still flagged: the name resolves to
+    // Organization, which EMPLOYED_BY does not accept as a subject.
+    const mismatch = await validator.validate({
+      orgId: f.orgId, namespaceId: f.namespaceId, graphId: f.graphId, targetType: "relation",
+      payload: {
+        type: "", type_id: employedBy!.relationTypeId,
+        subject_name: "Acme", subject_tag_id: null,
+        object_name: "Acme", object_tag_id: acme.classId,
+        properties: {},
+      },
+    });
+    expect(mismatch.errors.map((e) => e.code)).toContain("class_mismatch");
+  });
+
   it("writer reports link kinds and accumulates auxiliary publications", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);

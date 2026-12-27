@@ -270,7 +270,7 @@ export function listNodes(
 ): Promise<Page<GraphNode>> {
   return rest<Page<GraphNode>>(
     'GET',
-    `${base(graphId)}/nodes${toQuery({
+    `${base(graphId)}/nodes${queryOf({
       q: query.q,
       tag_id: query.tagId,
       tag_ids: query.tagIds?.join(','),
@@ -288,7 +288,7 @@ export function getNode(
 ): Promise<GraphNodeDetail> {
   return rest<GraphNodeDetail>(
     'GET',
-    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}${toQuery({
+    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}${queryOf({
       as_of: query.asOf,
       recorded_as_of: query.recordedAsOf,
     })}`,
@@ -303,7 +303,7 @@ export function getNodeTimeline(
 ): Promise<NodeTimelineResponse> {
   return rest<NodeTimelineResponse>(
     'GET',
-    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}/timeline${toQuery({
+    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}/timeline${queryOf({
       as_of: query.asOf,
       recorded_as_of: query.recordedAsOf,
     })}`,
@@ -495,7 +495,7 @@ export function neighbors(
 ): Promise<GraphSubgraph> {
   return rest<GraphSubgraph>(
     'GET',
-    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}/neighbors${toQuery(query)}`,
+    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}/neighbors${queryOf(query)}`,
   )
 }
 
@@ -518,7 +518,7 @@ export function listRelations(
 ): Promise<Page<GraphRelation>> {
   return rest<Page<GraphRelation>>(
     'GET',
-    `${base(graphId)}/relations${toQuery({
+    `${base(graphId)}/relations${queryOf({
       subject: query.subject,
       object: query.object,
       type_id: query.typeId,
@@ -587,7 +587,7 @@ export function listExtractions(
 ): Promise<ExtractionRunListResponse> {
   return rest(
     'GET',
-    `${base(graphId)}/extractions${toQuery({ cursor: query.cursor, limit: query.limit })}`,
+    `${base(graphId)}/extractions${queryOf({ cursor: query.cursor, limit: query.limit })}`,
   )
 }
 
@@ -606,7 +606,7 @@ export function listExtractionCandidates(
 ): Promise<CandidateListResponse> {
   return rest(
     'GET',
-    `/v3/extractions/${encodeURIComponent(runId)}/candidates${toQuery({
+    `/v3/extractions/${encodeURIComponent(runId)}/candidates${queryOf({
       status: filters.status,
       target_type: filters.target_type,
       has_validation_errors: filters.has_validation_errors,
@@ -633,7 +633,7 @@ export function listSourceCandidates(
 ): Promise<SourceCandidateListResponse> {
   return rest(
     'GET',
-    `${base(graphId)}/source-candidates${toQuery({
+    `${base(graphId)}/source-candidates${queryOf({
       target_type: query.target_type,
       target_public_id: query.target_public_id,
     })}`,
@@ -646,7 +646,7 @@ export function listReviews(
 ): Promise<{ items: CandidateDetailDto[]; next_cursor: string | null }> {
   return rest(
     'GET',
-    `${base(graphId)}/reviews${toQuery({
+    `${base(graphId)}/reviews${queryOf({
       status: filters.status,
       target_type: filters.target_type,
       has_validation_errors: filters.has_validation_errors,
@@ -695,7 +695,7 @@ export function listPublishRecords(
 ): Promise<PublishRecordListResponse> {
   return rest(
     'GET',
-    `${base(graphId)}/publish-records${toQuery({
+    `${base(graphId)}/publish-records${queryOf({
       target_type: filters.target_type,
       target_public_id: filters.target_public_id,
       action: filters.action,
@@ -736,7 +736,11 @@ export function getObjectHistory(
   return rest('GET', `/v3/${HISTORY_PATHS[targetType]}/${encodeURIComponent(publicId)}/history`)
 }
 
-/** Soft delete (deprecate + tombstone) of any formal object; reason optional. */
+/**
+ * Hard-deletes a formal object of any target type and writes a `delete` publish
+ * record retaining snapshot_before (so it can be restored); reason optional.
+ * Relations are hard-deleted per Task 2.5 — this is not a soft delete/tombstone.
+ */
 export function deleteObject(
   targetType: CandidateTargetTypeDto,
   publicId: string,
@@ -744,19 +748,8 @@ export function deleteObject(
 ): Promise<void> {
   return rest<void>(
     'DELETE',
-    `/v3/${HISTORY_PATHS[targetType]}/${encodeURIComponent(publicId)}${toQuery({ reason })}`,
+    `/v3/${HISTORY_PATHS[targetType]}/${encodeURIComponent(publicId)}${queryOf({ reason })}`,
   )
-}
-
-function toQuery(input: Record<string, string | number | boolean | undefined>): string {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(input)) {
-    if (value !== undefined && value !== '') {
-      params.set(key, String(value))
-    }
-  }
-  const encoded = params.toString()
-  return encoded === '' ? '' : `?${encoded}`
 }
 
 export interface GraphDocumentNode {
@@ -770,7 +763,7 @@ export interface GraphDocumentNode {
 
 /** Documents of a graph live in the graph's own knowledge space. */
 export function listGraphDocuments(namespaceId: string): Promise<{ items: GraphDocumentNode[] }> {
-  return rest('GET', `/v3/documents/tree${toQuery({ namespace_id: namespaceId })}`)
+  return rest('GET', `/v3/documents/tree${queryOf({ namespace_id: namespaceId })}`)
 }
 
 export function uploadGraphDocument(

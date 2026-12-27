@@ -26,9 +26,11 @@ function parseProperties(raw: string): Record<string, unknown> | null {
 
 /**
  * Candidate payload editor for all four target types (task 2.6 ruling 7).
- * Preserves the original `evidence_spans` and resolved internal ids; only the
- * editable fields are overwritten. 422 validation errors render per-item in the
- * modal; a 409 version conflict prompts and reloads the detail.
+ * Preserves the original `evidence_spans`; resolved internal ids are kept only
+ * while their text reference is unchanged (a changed text drops the stale id so
+ * the backend re-resolves from text instead of reverting the edit). 422
+ * validation errors render per-item in the modal; a 409 version conflict prompts
+ * and reloads the detail.
  */
 export function ReviewCandidateModal(props: {
   candidate: CandidateDetailDto | null
@@ -98,24 +100,40 @@ export function ReviewCandidateModal(props: {
     const spans = original.evidence_spans
     const withSpans = (payload: Record<string, unknown>) =>
       spans === undefined ? payload : { ...payload, evidence_spans: spans }
+    // When an edited text reference changes, drop the resolved id so the backend
+    // re-resolves from text rather than silently reverting to the stale id (I1).
+    const clearIdIfChanged = (
+      payload: Record<string, unknown>,
+      idKey: string,
+      textKey: string,
+      edited: string,
+    ) => {
+      if (edited !== String(original[textKey] ?? '')) delete payload[idKey]
+    }
 
     if (targetType === 'entity') {
       if (classText.trim() === '' || nameText.trim() === '') return null
       const properties = parseProperties(propertiesText)
       if (properties === null) return null
-      return withSpans({ ...original, class: classText.trim(), name: nameText.trim(), properties })
+      const merged = { ...original, class: classText.trim(), name: nameText.trim(), properties }
+      clearIdIfChanged(merged, 'class_id', 'class', classText.trim())
+      return withSpans(merged)
     }
     if (targetType === 'relation') {
       if (typeText.trim() === '' || subjectName.trim() === '' || objectName.trim() === '') return null
       const properties = parseProperties(propertiesText)
       if (properties === null) return null
-      return withSpans({
+      const merged = {
         ...original,
         type: typeText.trim(),
         subject_name: subjectName.trim(),
         object_name: objectName.trim(),
         properties,
-      })
+      }
+      clearIdIfChanged(merged, 'type_id', 'type', typeText.trim())
+      clearIdIfChanged(merged, 'subject_tag_id', 'subject_name', subjectName.trim())
+      clearIdIfChanged(merged, 'object_tag_id', 'object_name', objectName.trim())
+      return withSpans(merged)
     }
     if (targetType === 'fact') {
       if (subjectName.trim() === '' || predicate.trim() === '') return null
@@ -132,26 +150,30 @@ export function ReviewCandidateModal(props: {
       } else {
         value = { type: 'string', value: valueText }
       }
-      return withSpans({
+      const merged = {
         ...original,
         subject_name: subjectName.trim(),
         predicate: predicate.trim(),
         value,
         ...(validFrom === '' ? {} : { valid_from: fromDatetimeInput(validFrom) }),
         valid_to: validTo === '' ? null : fromDatetimeInput(validTo),
-      })
+      }
+      clearIdIfChanged(merged, 'subject_tag_id', 'subject_name', subjectName.trim())
+      return withSpans(merged)
     }
     // event
     if (subjectName.trim() === '' || eventType.trim() === '' || occurredAt === '') return null
     const properties = parseProperties(propertiesText)
     if (properties === null) return null
-    return withSpans({
+    const merged = {
       ...original,
       subject_name: subjectName.trim(),
       event_type: eventType.trim(),
       occurred_at: fromDatetimeInput(occurredAt),
       properties,
-    })
+    }
+    clearIdIfChanged(merged, 'subject_tag_id', 'subject_name', subjectName.trim())
+    return withSpans(merged)
   }
 
   const submit = async () => {

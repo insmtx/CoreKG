@@ -357,6 +357,98 @@ describe('ReviewPanel', () => {
     expect(h.getCandidate).toHaveBeenCalled()
   })
 
+  it('drops the stale class_id when the entity class text is edited (I1)', async () => {
+    const withId = candidate({
+      public_id: 'cE',
+      target_type: 'entity',
+      payload: { class: 'Person', class_id: 5, name: 'Alice' },
+    })
+    h.listReviews.mockResolvedValue({ items: [withId], next_cursor: null })
+    h.getCandidate.mockResolvedValue(withId)
+    const container = await renderPanel()
+    await click(linkByText(rowByText(container, 'Alice'), '编辑')!)
+    const classInput = Array.from(modal().querySelectorAll('input')).find(
+      (input) => input.getAttribute('aria-label') === '类',
+    )!
+    await setInputValue(classInput, 'Organization')
+    await click(buttonByText(modal(), '保存')!)
+    const payload = h.editCandidate.mock.calls[0]![1].payload
+    expect(payload.class).toBe('Organization')
+    expect(payload.name).toBe('Alice')
+    expect(payload).not.toHaveProperty('class_id')
+  })
+
+  it('keeps the resolved class_id when only the entity name is edited (I1)', async () => {
+    const withId = candidate({
+      public_id: 'cE',
+      target_type: 'entity',
+      payload: { class: 'Person', class_id: 5, name: 'Alice' },
+    })
+    h.listReviews.mockResolvedValue({ items: [withId], next_cursor: null })
+    h.getCandidate.mockResolvedValue(withId)
+    const container = await renderPanel()
+    await click(linkByText(rowByText(container, 'Alice'), '编辑')!)
+    const nameInput = Array.from(modal().querySelectorAll('input')).find(
+      (input) => input.getAttribute('aria-label') === '名称',
+    )!
+    await setInputValue(nameInput, 'Alicia')
+    await click(buttonByText(modal(), '保存')!)
+    const payload = h.editCandidate.mock.calls[0]![1].payload
+    expect(payload.name).toBe('Alicia')
+    expect(payload.class).toBe('Person')
+    expect(payload.class_id).toBe(5)
+  })
+
+  it('drops stale type/subject ids but keeps the unchanged object id on relation edit (I1)', async () => {
+    const rel = candidate({
+      public_id: 'cR',
+      target_type: 'relation',
+      payload: {
+        type: 'EMPLOYED_BY', type_id: 10,
+        subject_name: 'Alice', subject_tag_id: 21,
+        object_name: 'Acme', object_tag_id: 22,
+      },
+    })
+    h.listReviews.mockResolvedValue({ items: [rel], next_cursor: null })
+    h.getCandidate.mockResolvedValue(rel)
+    const container = await renderPanel()
+    await click(linkByText(rowByText(container, 'Alice'), '编辑')!)
+    const inputs = Array.from(modal().querySelectorAll('input'))
+    const typeInput = inputs.find((input) => input.getAttribute('aria-label') === '关系类型')!
+    const subjectInput = inputs.find((input) => input.getAttribute('aria-label') === '主体名称')!
+    await setInputValue(typeInput, 'WORKS_FOR')
+    await setInputValue(subjectInput, 'Bob')
+    await click(buttonByText(modal(), '保存')!)
+    const payload = h.editCandidate.mock.calls[0]![1].payload
+    expect(payload.type).toBe('WORKS_FOR')
+    expect(payload.subject_name).toBe('Bob')
+    expect(payload).not.toHaveProperty('type_id')
+    expect(payload).not.toHaveProperty('subject_tag_id')
+    // object_name was not edited, so its resolved id is preserved.
+    expect(payload.object_name).toBe('Acme')
+    expect(payload.object_tag_id).toBe(22)
+  })
+
+  it('hides confidence filters in run mode and omits them from data-review-filters (M1)', async () => {
+    const container = await renderPanel()
+    const minInput = container.querySelector<HTMLInputElement>('input[placeholder="最低置信度"]')
+    expect(minInput).not.toBeNull()
+    await setInputValue(minInput!, '0.5')
+    let filters = JSON.parse(container.querySelector('[data-review-filters]')!.getAttribute('data-review-filters')!)
+    expect(filters.min_confidence).toBe(0.5)
+    // Switch to run mode: confidence inputs hidden and no longer advertised.
+    const runSegment = Array.from(container.querySelectorAll('.ant-segmented-item')).find(
+      (item) => item.textContent?.includes('按运行'),
+    )
+    expect(runSegment).toBeDefined()
+    await click(runSegment!)
+    expect(container.querySelector('input[placeholder="最低置信度"]')).toBeNull()
+    expect(container.querySelector('input[placeholder="最高置信度"]')).toBeNull()
+    filters = JSON.parse(container.querySelector('[data-review-filters]')!.getAttribute('data-review-filters')!)
+    expect(filters).not.toHaveProperty('min_confidence')
+    expect(filters).not.toHaveProperty('max_confidence')
+  })
+
   it('opens run detail with the reproducible snapshot and retries the run', async () => {
     const container = await renderPanel()
     await click(linkByText(rowByText(container, 'Annual report'), '运行详情')!)

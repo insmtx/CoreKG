@@ -162,8 +162,10 @@ export function ReviewPanel(props: {
     status,
     ...(targetType === undefined ? {} : { target_type: targetType }),
     ...(hasValidationErrors === undefined ? {} : { has_validation_errors: hasValidationErrors }),
-    ...(minConfidence === null ? {} : { min_confidence: minConfidence }),
-    ...(maxConfidence === null ? {} : { max_confidence: maxConfidence }),
+    // Confidence filters only apply to the review queue; the run candidate list
+    // has no confidence params, so don't advertise them in run mode (M1).
+    ...(candidateSource === 'queue' && minConfidence !== null ? { min_confidence: minConfidence } : {}),
+    ...(candidateSource === 'queue' && maxConfidence !== null ? { max_confidence: maxConfidence } : {}),
     limit,
   }
 
@@ -507,22 +509,26 @@ export function ReviewPanel(props: {
               { value: false, label: t(`${K}.noErrors`) },
             ]}
           />
-          <InputNumber
-            min={0}
-            max={1}
-            step={0.05}
-            placeholder={t(`${K}.minConfidence`)}
-            value={minConfidence}
-            onChange={(value) => setMinConfidence(value ?? null)}
-          />
-          <InputNumber
-            min={0}
-            max={1}
-            step={0.05}
-            placeholder={t(`${K}.maxConfidence`)}
-            value={maxConfidence}
-            onChange={(value) => setMaxConfidence(value ?? null)}
-          />
+          {candidateSource === 'queue' && (
+            <>
+              <InputNumber
+                min={0}
+                max={1}
+                step={0.05}
+                placeholder={t(`${K}.minConfidence`)}
+                value={minConfidence}
+                onChange={(value) => setMinConfidence(value ?? null)}
+              />
+              <InputNumber
+                min={0}
+                max={1}
+                step={0.05}
+                placeholder={t(`${K}.maxConfidence`)}
+                value={maxConfidence}
+                onChange={(value) => setMaxConfidence(value ?? null)}
+              />
+            </>
+          )}
           <Select
             style={{ width: 120 }}
             value={limit}
