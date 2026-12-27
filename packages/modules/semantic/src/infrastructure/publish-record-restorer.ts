@@ -8,7 +8,10 @@ import {
   type IdempotentOutboxWriter,
 } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { GraphObjectSnapshot } from "../application/graph-object-snapshot.js";
+import {
+  graphObjectSnapshotSchema,
+  type GraphObjectSnapshot,
+} from "../application/graph-object-snapshot.js";
 import { normalizeEntityName } from "../domain/entity.js";
 import { formatFactValue } from "../domain/fact.js";
 import { OntologyService } from "../application/ontology-service.js";
@@ -109,18 +112,26 @@ interface SourceRecord {
   targetType: TargetType;
   targetPublicId: string;
   evidenceIds: Id[];
-  snapshotBefore: GraphObjectSnapshot | null;
-  snapshotAfter: GraphObjectSnapshot | null;
+  /** Raw jsonb; only trusted after graphObjectSnapshotSchema validation. */
+  snapshotBefore: unknown;
+  snapshotAfter: unknown;
 }
 
 /**
  * Re-applies a publish record's snapshot onto its target (design §6.6, Task
- * 2.5). Existing rows advance to current version + 1; deleted rows are
- * recreated under the same public id at snapshot version + 1 with evidence
- * copied from the source record. The whole attempt shares one transaction and
- * revalidates against the namespace's current bound EOV; invalid/conflict
- * outcomes roll back completely. Restore carries no reviewer-role or
- * self-review check (ruling 8): namespace write + plugin gate only.
+ * 2.5). The chosen snapshot is schema-validated and must match the record's
+ * target_type/public_id; missing/malformed/future-version snapshots return
+ * `snapshot_unavailable` before any write. Existing rows advance to current
+ * version + 1; deleted rows are recreated under the same public id at snapshot
+ * version + 1 with evidence copied from the source record. The whole attempt
+ * shares one transaction and revalidates against the namespace's current bound
+ * EOV; invalid/conflict outcomes roll back completely. Restore carries no
+ * reviewer-role or self-review check (ruling 8): namespace write + plugin gate
+ * only.
+ *
+ * Merge boundary (M2): restore never clears `merged_into` — a still-merged row
+ * keeps its redirect — and endpoint resolution does not follow merge chains,
+ * so a merged endpoint fails closed as a conflict instead of redirecting.
  */
 export function createPublishRecordRestorer(db: Db): {
   restore(input: RestoreInput): Promise<RestoreOutcome>;
@@ -130,8 +141,14 @@ export function createPublishRecordRestorer(db: Db): {
     async restore(input) {
       const source = await findSourceRecord(db, input.orgId, input.recordPublicId);
       if (source === undefined) return { status: "not_found" };
-      const snapshot = source.snapshotBefore ?? source.snapshotAfter;
-      if (snapshot === null) return { status: "snapshot_unavailable" };
+      const raw = source.snapshotBefore ?? source.snapshotAfter;
+      if (raw === null || raw === undefined) return { status: "snapshot_unavailable" };
+      const parsed = graphObjectSnapshotSchema.safeParse(raw);
+      if (!parsed.success) return { status: "snapshot_unavailable" };
+      const snapshot = parsed.data;
+      if (snapshot.target_type !== source.targetType || snapshot.public_id !== source.targetPublicId) {
+        return { status: "snapshot_unavailable" };
+      }
       try {
         return await withTransaction(db, async (trx) => {
           const ontology: OntologyPort = new OntologyService(
@@ -186,8 +203,8 @@ async function findSourceRecord(
     target_type: string;
     target_public_id: string;
     evidence_ids: string[];
-    snapshot_before: GraphObjectSnapshot | null;
-    snapshot_after: GraphObjectSnapshot | null;
+    snapshot_before: unknown;
+    snapshot_after: unknown;
   }>`
     select id, namespace_id, target_type, target_public_id, evidence_ids,
            snapshot_before, snapshot_after
@@ -270,6 +287,11 @@ async function lockTarget(
   return row === undefined ? undefined : { id: Number(row.id), version: row.version };
 }
 
+/**
+ * Endpoint lookup for relation/fact/event restore. Deliberately does NOT follow
+ * merge chains (M2): a merged endpoint fails closed as a conflict rather than
+ * silently redirecting the restored object onto another entity.
+ */
 async function resolveSubject(
   trx: Transaction<Database>,
   orgId: Id,
@@ -328,6 +350,7 @@ async function restoreEntity(
   let targetId: Id;
   let version: number;
   if (existing !== undefined) {
+    // merged_into stays untouched (M2): a still-merged row keeps its redirect.
     const updated = await sql<{ version: number }>`
       update entities set
         class_id = ${snapshot.class_id}, class_key = ${classKey},
@@ -342,6 +365,7 @@ async function restoreEntity(
     `.execute(trx);
     version = updated.rows[0]!.version;
     targetId = existing.id;
+    await syncEntityAliases(trx, input.orgId, namespaceId, targetId, snapshot.aliases);
     await outbox.appendIdempotent(
       trx,
       entityUpdatedEvent({ id: targetId, orgId: input.orgId, namespaceId, version }),
@@ -365,19 +389,7 @@ async function restoreEntity(
     const row = inserted.rows[0];
     if (row === undefined) conflict("entity_name_conflict");
     targetId = Number(row!.id);
-    for (const alias of snapshot.aliases) {
-      const normalizedAlias = normalizeEntityName(alias.alias);
-      if (normalizedAlias === "") continue;
-      await sql`
-        insert into entity_aliases (
-          public_id, org_id, namespace_id, entity_id, alias, normalized_alias, source
-        ) values (
-          ${createId()}, ${input.orgId}, ${namespaceId}, ${targetId},
-          ${alias.alias}, ${normalizedAlias}, ${alias.source}
-        )
-        on conflict (namespace_id, normalized_alias) do nothing
-      `.execute(trx);
-    }
+    await syncEntityAliases(trx, input.orgId, namespaceId, targetId, snapshot.aliases);
     await bindEvidence(trx, input.orgId, namespaceId, source.evidenceIds, "entity", targetId);
     await outbox.appendIdempotent(
       trx,
@@ -386,6 +398,50 @@ async function restoreEntity(
   }
   const after = await snapshots.entity(input.orgId, targetId);
   return { targetId, version, before, after };
+}
+
+/**
+ * Sync entity_aliases to the snapshot set (mirrors EntityService.replaceAliasesIn):
+ * survivors keep their public id/source, missing aliases are inserted with the
+ * snapshot's source, extras are removed. A normalized alias held by ANOTHER
+ * entity is a conflict — restore never steals aliases across entities.
+ */
+async function syncEntityAliases(
+  trx: Transaction<Database>,
+  orgId: Id,
+  namespaceId: Id,
+  entityId: Id,
+  aliases: ReadonlyArray<{ alias: string; source: string }>,
+): Promise<void> {
+  const desired = new Map<string, { alias: string; source: string }>();
+  for (const alias of aliases) {
+    const normalized = normalizeEntityName(alias.alias);
+    if (normalized === "" || desired.has(normalized)) continue;
+    desired.set(normalized, alias);
+  }
+  const current = await sql<{ id: string; normalized_alias: string }>`
+    select id, normalized_alias from entity_aliases where entity_id = ${entityId}
+  `.execute(trx);
+  const held = new Set(current.rows.map((r) => r.normalized_alias));
+  for (const row of current.rows) {
+    if (!desired.has(row.normalized_alias)) {
+      await sql`delete from entity_aliases where id = ${row.id}`.execute(trx);
+    }
+  }
+  for (const [normalized, alias] of desired) {
+    if (held.has(normalized)) continue;
+    const inserted = await sql<{ id: string }>`
+      insert into entity_aliases (
+        public_id, org_id, namespace_id, entity_id, alias, normalized_alias, source
+      ) values (
+        ${createId()}, ${orgId}, ${namespaceId}, ${entityId},
+        ${alias.alias}, ${normalized}, ${alias.source}
+      )
+      on conflict (namespace_id, normalized_alias) do nothing
+      returning id
+    `.execute(trx);
+    if (inserted.rows.length === 0) conflict("entity_alias_conflict");
+  }
 }
 
 async function restoreRelation(
@@ -550,7 +606,8 @@ async function restoreFact(
       update facts set
         subject_id = ${subject!.id}, object_type = ${value!.type}::varchar,
         object_value = ${objectValue}::text,
-        effective_ontology_version_id = ${eovId}, property_key = ${propertyKey}, property_id = ${propertyId},
+        effective_ontology_version_id = coalesce(${eovId}, effective_ontology_version_id),
+        property_key = ${propertyKey}, property_id = ${propertyId},
         valid_from = ${validFrom}, valid_to = ${validTo},
         visibility = ${snapshot.visibility}, confidence = ${snapshot.confidence},
         status = ${snapshot.status}, recorded_at = ${now}, updated_by = ${input.actorId},

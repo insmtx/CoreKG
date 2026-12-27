@@ -130,7 +130,7 @@ export function createGraphObjectSnapshotReader(db: Db | Transaction<Database>):
     async relation(orgId, id): Promise<RelationSnapshot | null> {
       const result = await sql<SnapshotRowBase & {
         relation_type_id: string;
-        relation_key: string;
+        relation_key: string | null;
         subject_public_id: string;
         object_public_id: string;
         properties: Record<string, unknown>;

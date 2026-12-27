@@ -313,6 +313,9 @@ export interface EntityRepository {
     facts: number;
     events: number;
     mergedInto: number;
+    resolutionCandidates: number;
+    merges: number;
+    splits: number;
   }>;
   /** Hard-deletes aliases + the row; evidence links cleaned by the caller. */
   delete(id: Id): Promise<boolean>;

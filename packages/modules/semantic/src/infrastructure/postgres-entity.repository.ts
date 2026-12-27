@@ -318,13 +318,27 @@ export class PostgresEntityRepository implements EntityRepository {
     facts: number;
     events: number;
     mergedInto: number;
+    resolutionCandidates: number;
+    merges: number;
+    splits: number;
   }> {
-    const result = await sql<{ relations: string; facts: string; events: string; merged_into: string }>`
+    const result = await sql<{
+      relations: string;
+      facts: string;
+      events: string;
+      merged_into: string;
+      resolution_candidates: string;
+      merges: string;
+      splits: string;
+    }>`
       select
         (select count(*) from relations where subject_id = ${id} or object_id = ${id}) as relations,
         (select count(*) from facts where subject_id = ${id}) as facts,
         (select count(*) from events where subject_id = ${id}) as events,
-        (select count(*) from entities where merged_into = ${id}) as merged_into
+        (select count(*) from entities where merged_into = ${id}) as merged_into,
+        (select count(*) from resolution_candidates where entity_a = ${id} or entity_b = ${id}) as resolution_candidates,
+        (select count(*) from entity_merges where canonical_id = ${id} or merged_id = ${id}) as merges,
+        (select count(*) from entity_splits where source_entity_id = ${id}) as splits
     `.execute(this.db);
     const row = result.rows[0]!;
     return {
@@ -332,6 +346,9 @@ export class PostgresEntityRepository implements EntityRepository {
       facts: Number(row.facts),
       events: Number(row.events),
       mergedInto: Number(row.merged_into),
+      resolutionCandidates: Number(row.resolution_candidates),
+      merges: Number(row.merges),
+      splits: Number(row.splits),
     };
   }
 

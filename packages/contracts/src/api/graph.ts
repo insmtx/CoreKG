@@ -131,8 +131,11 @@ export const publishRecordListResponseSchema = z.strictObject({
 });
 export type PublishRecordListResponse = z.infer<typeof publishRecordListResponseSchema>;
 
+// Includes `active` (stage-0 legacy rows) and `merged`: snapshots capture the
+// row's status verbatim, so every KnowledgeStatus must parse.
 const snapshotStatusSchema = z.enum([
   "proposed", "reviewing", "verified", "published", "rejected", "conflicted", "deprecated",
+  "active", "merged",
 ]);
 const snapshotVisibilitySchema = z.enum(["space", "restricted"]);
 const snapshotFactValueSchema = z.object({
@@ -167,7 +170,8 @@ export const graphObjectSnapshotSchema = z.discriminatedUnion("target_type", [
     target_type: z.literal("relation"),
     public_id: z.string(),
     relation_type_id: z.number().int(),
-    relation_key: z.string(),
+    // Nullable: pre-v3.6 legacy relation rows carry no relation_key.
+    relation_key: z.string().nullable(),
     subject_public_id: z.string(),
     object_public_id: z.string(),
     properties: z.record(z.string(), z.unknown()),

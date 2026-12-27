@@ -1,6 +1,7 @@
-import type { GraphObjectSnapshot } from "@corekg/contracts";
+import { graphObjectSnapshotSchema, type GraphObjectSnapshot } from "@corekg/contracts";
 import type { Id } from "@corekg/shared";
 
+export { graphObjectSnapshotSchema };
 export type { GraphObjectSnapshot };
 
 export type EntitySnapshot = Extract<GraphObjectSnapshot, { target_type: "entity" }>;

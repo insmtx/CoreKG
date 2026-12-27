@@ -869,6 +869,9 @@ importers:
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../permission
       '@corekg/shared':
         specifier: workspace:*
         version: link:../../shared

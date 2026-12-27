@@ -5,6 +5,7 @@ import {
   type NamespacePluginGate,
 } from "@corekg/framework";
 import type { AclAction, ResourceType } from "@corekg/shared";
+import { satisfiesReviewerRole } from "@corekg/permission";
 import type { FastifyRequest } from "fastify";
 import type { CurationService } from "../application/curation-service.js";
 import type { PublishRecordService } from "../application/publish-record-service.js";
@@ -119,11 +120,7 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
       subjectType: caller.kind,
       subjectId: caller.kind === "api_key" ? caller.apiKeyId! : caller.userId,
     });
-    const satisfied =
-      required === "owner"
-        ? bound.includes("owner")
-        : bound.includes("manager") || bound.includes("owner");
-    if (!satisfied) {
+    if (!satisfiesReviewerRole(bound, required)) {
       throw new AppError("reviewer_role_required", 403, "reviewer_role_required");
     }
   };

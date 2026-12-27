@@ -71,7 +71,10 @@ export function fakeEntityWriteMethods(): EntityWriteMethods {
       return undefined;
     },
     async countReferences() {
-      return { relations: 0, facts: 0, events: 0, mergedInto: 0 };
+      return {
+        relations: 0, facts: 0, events: 0, mergedInto: 0,
+        resolutionCandidates: 0, merges: 0, splits: 0,
+      };
     },
     async delete() {
       return false;

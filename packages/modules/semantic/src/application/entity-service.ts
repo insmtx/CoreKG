@@ -249,8 +249,9 @@ export class EntityService {
 
   /**
    * Hard delete (Task 2.5). Blocked with a reference summary while any relation,
-   * fact, event or merge still points at the row; otherwise aliases + evidence
-   * links + the row are removed and a `delete` record + entity.deleted emitted.
+   * fact, event, merge redirect or resolution/merge/split audit row still points
+   * at the row; otherwise aliases + evidence links + the row are removed and a
+   * `delete` record + entity.deleted emitted.
    */
   async delete(input: {
     orgId: Id;
@@ -266,12 +267,18 @@ export class EntityService {
         throw new AppError("not_found", 404, "entity not found");
       }
       const refs = await scope.entities.countReferences(entity.id);
-      if (refs.relations + refs.facts + refs.events + refs.mergedInto > 0) {
+      if (
+        refs.relations + refs.facts + refs.events + refs.mergedInto +
+        refs.resolutionCandidates + refs.merges + refs.splits > 0
+      ) {
         throw new AppError("object_in_use", 409, "entity is still referenced", {
           relations: refs.relations,
           facts: refs.facts,
           events: refs.events,
           merged_into: refs.mergedInto,
+          resolution_candidates: refs.resolutionCandidates,
+          entity_merges: refs.merges,
+          entity_splits: refs.splits,
         });
       }
       const before = await scope.snapshots.entity(input.orgId, entity.id);

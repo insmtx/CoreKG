@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { sql } from "kysely";
 import { createServer, PostgresOutboxWriter, withTransaction, type Db } from "@corekg/framework";
-import type { GraphObjectSnapshot } from "@corekg/contracts";
+import { graphObjectSnapshotSchema, type GraphObjectSnapshot } from "@corekg/contracts";
 import type { GraphReadContextAuthority } from "@corekg/permission";
 import type { Id } from "@corekg/shared";
 import { EntityService } from "../src/application/entity-service.js";
@@ -926,5 +926,186 @@ describeDb("publish snapshots, delete, history, restore (real PG)", () => {
     expect(reloaded.requireReviewerRole).toBe("owner");
     const directory = await createGraphDirectory(db).find(f.orgId, f.graphPublicId);
     expect(directory).toMatchObject({ preventSelfReview: true, requireReviewerRole: "owner" });
+  });
+
+  it("restore rejects malformed, future-version and mismatched snapshots without writing", async () => {
+    const { db, f, services, alice } = await setup();
+    const classId = await personClassId(db);
+    const valid: GraphObjectSnapshot = {
+      schema_version: 1,
+      target_type: "entity",
+      public_id: alice.publicId,
+      class_id: classId,
+      class_key: "person",
+      name: "Alice",
+      properties: { name: "Alice" },
+      visibility: "space",
+      status: "published",
+      version: 1,
+      confidence: null,
+      merged_into: null,
+      effective_ontology_version_id: null,
+      aliases: [],
+    };
+    const missingAliases: Record<string, unknown> = { ...valid };
+    delete missingAliases.aliases;
+    const variants: Array<{ label: string; snapshot: unknown }> = [
+      { label: "malformed", snapshot: missingAliases },
+      { label: "future schema_version", snapshot: { ...valid, schema_version: 2 } },
+      { label: "public_id mismatch", snapshot: { ...valid, public_id: "someoneelse0" } },
+      {
+        label: "target_type mismatch",
+        snapshot: {
+          schema_version: 1, target_type: "relation", public_id: alice.publicId,
+          relation_type_id: 1, relation_key: "employed_by",
+          subject_public_id: alice.publicId, object_public_id: alice.publicId,
+          properties: {}, valid_from: T0, valid_to: null,
+          visibility: "space", status: "published", version: 1, confidence: null,
+          effective_ontology_version_id: null,
+        },
+      },
+    ];
+    for (const variant of variants) {
+      const source = await insertPublishRecord(db, f, {
+        targetType: "entity", targetId: alice.id, targetPublicId: alice.publicId,
+        version: 1, action: "update",
+        snapshotAfter: variant.snapshot as GraphObjectSnapshot,
+      });
+      expect(
+        await services.restorer.restore({
+          orgId: f.orgId, recordPublicId: source.publicId, actorId: f.userId, actorType: "user", reason: "",
+        }),
+        variant.label,
+      ).toMatchObject({ status: "snapshot_unavailable" });
+    }
+    // Zero writes: only the inserted source records exist and the row is untouched.
+    const records = await recordsFor(db, "entity", alice.id);
+    expect(records).toHaveLength(variants.length);
+    expect(records.every((r) => r.action === "update")).toBe(true);
+    expect((await services.entities.get(f.orgId, alice.publicId)).version).toBe(1);
+  });
+
+  it("restore syncs snapshot aliases on an existing entity", async () => {
+    const { db, f, services, alice } = await setup();
+    const alias = await services.entities.addAlias({
+      orgId: f.orgId, namespaceId: f.namespaceId, publicId: alice.publicId,
+      alias: "Al", updatedBy: f.userId,
+    });
+    await services.entities.removeAlias({
+      orgId: f.orgId, namespaceId: f.namespaceId, publicId: alice.publicId,
+      aliasPublicId: alias.publicId, updatedBy: f.userId,
+    });
+    const [addRecord, removeRecord] = await recordsFor(db, "entity", alice.id);
+    expect(removeRecord!.snapshot_before).toMatchObject({ aliases: [{ alias: "Al" }] });
+    const outcome = await services.restorer.restore({
+      orgId: f.orgId, recordPublicId: removeRecord!.public_id,
+      actorId: f.userId, actorType: "user", reason: "undo removal",
+    });
+    expect(outcome.status).toBe("restored");
+    if (outcome.status !== "restored") return;
+    expect(outcome.version).toBe(2);
+    expect(outcome.record.snapshotAfter).toMatchObject({ aliases: [{ alias: "Al", source: "manual" }] });
+    const restoredAliases = await sql<{ alias: string }>`
+      select alias from entity_aliases where entity_id = ${alice.id}
+    `.execute(db);
+    expect(restoredAliases.rows.map((r) => r.alias)).toEqual(["Al"]);
+    // Restoring the add record removes the alias again (extras are deleted).
+    const back = await services.restorer.restore({
+      orgId: f.orgId, recordPublicId: addRecord!.public_id,
+      actorId: f.userId, actorType: "user", reason: "undo add",
+    });
+    expect(back.status).toBe("restored");
+    expect(
+      await sql`select id from entity_aliases where entity_id = ${alice.id}`.execute(db),
+    ).toMatchObject({ rows: [] });
+  });
+
+  it("restore conflicts when a snapshot alias is held by another entity", async () => {
+    const { db, f, services, alice } = await setup();
+    const bob = await services.entities.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Bob",
+      properties: { name: "Bob" }, createdBy: f.userId, status: "published",
+      aliases: ["Shared"],
+    });
+    const classId = await personClassId(db);
+    const snapshot: GraphObjectSnapshot = {
+      schema_version: 1, target_type: "entity", public_id: alice.publicId,
+      class_id: classId, class_key: "person", name: "Alice", properties: { name: "Alice" },
+      visibility: "space", status: "published", version: 1, confidence: null,
+      merged_into: null, effective_ontology_version_id: null,
+      aliases: [{ alias: "Shared", source: "manual" }],
+    };
+    const source = await insertPublishRecord(db, f, {
+      targetType: "entity", targetId: alice.id, targetPublicId: alice.publicId,
+      version: 1, action: "update", snapshotBefore: snapshot,
+    });
+    const outcome = await services.restorer.restore({
+      orgId: f.orgId, recordPublicId: source.publicId, actorId: f.userId, actorType: "user", reason: "",
+    });
+    expect(outcome).toMatchObject({ status: "conflict", reason: "entity_alias_conflict" });
+    expect((await recordsFor(db, "entity", alice.id)).map((r) => r.action)).toEqual(["update"]);
+    expect((await services.entities.get(f.orgId, alice.publicId)).version).toBe(1);
+    expect(
+      await sql`
+        select entity_id from entity_aliases
+        where namespace_id = ${f.namespaceId} and normalized_alias = 'shared'
+      `.execute(db),
+    ).toMatchObject({ rows: [{ entity_id: String(bob.id) }] });
+  });
+
+  it("entity delete is blocked by resolution, merge and split audit references", async () => {
+    const { db, f, services, alice } = await setup();
+    const bob = await services.entities.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Bob",
+      properties: { name: "Bob" }, createdBy: f.userId, status: "published",
+    });
+    const del = () =>
+      services.entities.delete({
+        orgId: f.orgId, namespaceId: f.namespaceId, publicId: alice.publicId, actorId: f.userId,
+      });
+    const [a, b] = alice.id < bob.id ? [alice.id, bob.id] : [bob.id, alice.id];
+    await sql`
+      insert into resolution_candidates (public_id, org_id, namespace_id, entity_a, entity_b, score, method)
+      values ('rc0000000001', ${f.orgId}, ${f.namespaceId}, ${a}, ${b}, 0.9, 'name')
+    `.execute(db);
+    await expect(del()).rejects.toMatchObject({
+      code: "object_in_use", status: 409, details: { resolution_candidates: 1 },
+    });
+    await sql`delete from resolution_candidates where public_id = 'rc0000000001'`.execute(db);
+
+    await sql`
+      insert into entity_merges (public_id, org_id, namespace_id, canonical_id, merged_id, merged_by, reason)
+      values ('em0000000001', ${f.orgId}, ${f.namespaceId}, ${bob.id}, ${alice.id}, ${f.userId}, 'dedupe')
+    `.execute(db);
+    await expect(del()).rejects.toMatchObject({
+      code: "object_in_use", status: 409, details: { entity_merges: 1 },
+    });
+    await sql`delete from entity_merges where public_id = 'em0000000001'`.execute(db);
+
+    await sql`
+      insert into entity_splits (public_id, org_id, namespace_id, source_entity_id, split_ids, operator, reason)
+      values ('es0000000001', ${f.orgId}, ${f.namespaceId}, ${alice.id}, ${[bob.id]}::bigint[], ${f.userId}, 'split')
+    `.execute(db);
+    await expect(del()).rejects.toMatchObject({
+      code: "object_in_use", status: 409, details: { entity_splits: 1 },
+    });
+    await sql`delete from entity_splits where public_id = 'es0000000001'`.execute(db);
+
+    // With the audit rows gone the delete succeeds.
+    await del();
+    expect(await sql`select id from entities where id = ${alice.id}`.execute(db)).toMatchObject({ rows: [] });
+  });
+
+  it("snapshots of legacy active rows satisfy the contracts snapshot schema", async () => {
+    const { db, f, services, alice } = await setup();
+    await sql`update entities set status = 'active' where id = ${alice.id}`.execute(db);
+    await services.entities.update({
+      orgId: f.orgId, namespaceId: f.namespaceId, publicId: alice.publicId,
+      name: "Alicia", properties: { name: "Alicia" }, updatedBy: f.userId,
+    });
+    const [record] = await recordsFor(db, "entity", alice.id);
+    expect(record!.snapshot_before).toMatchObject({ status: "active" });
+    expect(graphObjectSnapshotSchema.safeParse(record!.snapshot_before).success).toBe(true);
+    expect(graphObjectSnapshotSchema.safeParse(record!.snapshot_after).success).toBe(true);
   });
 });
