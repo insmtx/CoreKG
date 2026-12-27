@@ -353,9 +353,9 @@
 ### Task 3.1: 路径、子图、改类/可见性、批量预览/事务模式与导出
 
 **Files:**
-- Create: `packages/modules/semantic/src/{application/graph-path-service.ts,application/graph-export-service.ts,interfaces/graph-explore.routes.ts}`
-- Modify: `packages/modules/semantic/src/{application/graph-query-service.ts,infrastructure/postgres-graph-query.repository.ts,module.ts}`, `packages/contracts/src/api/graph-core.ts`
-- Test: `packages/modules/semantic/tests/graph-explore.test.ts`
+- Create: `packages/modules/semantic/src/{application/graph-path-service.ts,application/graph-export-service.ts,application/graph-bulk-service.ts,interfaces/graph-explore.routes.ts}`, `packages/modules/semantic/tests/{graph-explore.test.ts,graph-explore.integration.test.ts}`
+- Modify: `packages/contracts/src/{api/graph.ts,api/index.ts,index.ts}`, `packages/modules/semantic/src/{application/graph-query-ports.ts,domain/graph-import.ts,application/entity-service.ts,application/relation-service.ts,application/ports.ts,infrastructure/postgres-graph-query.repository.ts,infrastructure/postgres-entity.repository.ts,infrastructure/postgres-relation.repository.ts,infrastructure/postgres-fact.repository.ts,infrastructure/postgres-event.repository.ts,interfaces/schemas.ts,interfaces/graph.routes.ts,interfaces/entity.routes.ts,module.ts,index.ts}`, affected semantic/contracts tests and fakes
+- Test: `packages/modules/semantic/tests/graph-explore.test.ts`, `packages/modules/semantic/tests/graph-explore.integration.test.ts`, `packages/contracts/tests/**`
 
 **Interfaces:** `POST /v3/graphs/:id/paths`（max_depth 1..5、limit 1..20、防环、truncated、超时）、`POST /v3/graphs/:id/subgraph`（start_ids 1..50、depth 1..3、limit 1..500）、节点/关系 PATCH（改类按当前 EOV 校验兼容性，不兼容阻塞并列出对象）、导出 JSON（schema_version/public_id/稳定顺序，可 round-trip）与 CSV、`POST /v3/graphs/:id/bulk/preview` 与按操作类型声明事务模式的批量接口；合并/拆分不进批量；删除/撤销默认预检整批拒绝，部分成功按模式返回明细；会话撤销仅前端画布编辑，治理操作走服务端日志。
 
