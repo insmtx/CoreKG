@@ -316,6 +316,79 @@ describe('OntologyDetailPage', () => {
     expect(JSON.parse(String(post?.init.body)).rule).toEqual(rule)
   })
 
+  it('validate renders errors, warnings and the wire-shape impact report', async () => {
+    const calls = stubFetch([
+      { method: 'GET', match: (url) => url === '/v3/ontologies/ontC', body: detailBody() },
+      {
+        method: 'POST',
+        match: (url) => url === '/v3/ontologies/ontC/validate',
+        body: {
+          valid: false,
+          errors: [{ code: 'rule_ref', message: '规则引用了不存在的属性', path: 'rules[0].property_key' }],
+          warnings: [{ code: 'deprecated_used', message: '弃用类仍被引用', path: 'classes[1]' }],
+          impact: {
+            blocked: true,
+            blockers: [{ kind: 'removed_class', key: 'bank', count: 2, sample: ['ent1', 'ent2'] }],
+            affected: {
+              entity_count: 5, relation_count: 2, fact_count: 1, event_count: 0,
+              samples: { entities: ['ent1'], relations: [], facts: [], events: [] },
+            },
+          },
+        },
+      },
+    ])
+    const container = await renderDetail()
+    await click(buttonByText(container, '校验')!)
+    expect(calls.some((call) => call.url === '/v3/ontologies/ontC/validate' && call.init.method === 'POST')).toBe(true)
+    const alert = container.querySelector('.ant-alert-error')
+    expect(alert).not.toBeNull()
+    expect(alert!.textContent).toContain('rules[0].property_key')
+    expect(alert!.textContent).toContain('规则引用了不存在的属性')
+    expect(alert!.textContent).toContain('classes[1]')
+    expect(alert!.textContent).toContain('弃用类仍被引用')
+    // ImpactSummary reads the wire snake_case counts.
+    expect(alert!.textContent).toContain('受影响实体')
+    expect(alert!.textContent).toContain('5')
+    expect(alert!.textContent).toContain('bank')
+    expect(alert!.textContent).toContain('ent1, ent2')
+  })
+
+  it('metadata edit saves through PATCH and reloads', async () => {
+    const calls = stubFetch([
+      { method: 'GET', match: (url) => url === '/v3/ontologies/ontC', body: detailBody() },
+      { method: 'PATCH', match: (url) => url === '/v3/ontologies/ontC', body: detailBody({ name: '改名草稿' }) },
+    ])
+    const container = await renderDetail()
+    await click(buttonByText(container, '编辑信息')!)
+    const nameInput = modal().querySelector<HTMLInputElement>('input')
+    expect(nameInput).not.toBeNull()
+    await setInputValue(nameInput!, '改名草稿')
+    await click(buttonByText(modal(), '确定')!)
+    const patch = calls.find((call) => call.init.method === 'PATCH')
+    expect(patch?.url).toBe('/v3/ontologies/ontC')
+    expect(JSON.parse(String(patch?.init.body))).toMatchObject({ name: '改名草稿' })
+    expect(calls.filter((call) => call.url === '/v3/ontologies/ontC' && (call.init.method ?? 'GET') === 'GET').length)
+      .toBeGreaterThanOrEqual(2)
+  })
+
+  it('local class edit saves through PATCH with numeric row id', async () => {
+    const calls = stubFetch([
+      { method: 'GET', match: (url) => url === '/v3/ontologies/ontC', body: detailBody() },
+      { method: 'PATCH', match: (url) => url === '/v3/ontologies/ontC/classes/2', body: {} },
+    ])
+    const container = await renderDetail()
+    await click(buttonByText(rowByText(container, 'project'), '编辑')!)
+    const nameInput = modal().querySelector<HTMLInputElement>('input')
+    expect(nameInput).not.toBeNull()
+    await setInputValue(nameInput!, 'ProjectX')
+    await click(buttonByText(modal(), '确定')!)
+    const patch = calls.find((call) => call.init.method === 'PATCH')
+    expect(patch?.url).toBe('/v3/ontologies/ontC/classes/2')
+    expect(JSON.parse(String(patch?.init.body))).toMatchObject({ name: 'ProjectX', properties: [] })
+    expect(calls.filter((call) => call.url === '/v3/ontologies/ontC' && (call.init.method ?? 'GET') === 'GET').length)
+      .toBeGreaterThanOrEqual(2)
+  })
+
   it('publish confirm surfaces 409 breaking-change blockers from error details', async () => {
     const impact = {
       blocked: true,
