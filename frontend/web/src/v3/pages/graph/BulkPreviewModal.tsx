@@ -69,7 +69,10 @@ export function BulkPreviewModal(props: {
   const nameOf = (publicId: string) =>
     props.nodes.find((node) => node.public_id === publicId)?.name ?? publicId
   const hasBlocked = preview !== null && preview.items.some((item) => !item.executable)
-  const allOrNothingBlocked = hasBlocked && props.request.mode !== 'partial'
+  // Only deprecate/delete default to all-or-nothing; update_* are partial by
+  // default on the backend (ruling 7), so blockers never disable their confirm.
+  const destructive = props.request.op === 'deprecate' || props.request.op === 'delete'
+  const allOrNothingBlocked = hasBlocked && destructive && props.request.mode !== 'partial'
 
   const execute = async () => {
     setRunning(true)

@@ -13,6 +13,10 @@ export interface GraphUndoEntry {
 
 const MAX_DEPTH = 50
 
+// shortcut: delete-undo recreates objects with NEW public_ids, but entries
+// recorded earlier still reference the old id and can fail after a recreate;
+// upgrade to id remapping across stack entries if delete-undo gets heavy use.
+
 /** Session-only undo/redo for ordinary canvas edits; cleared on graph switch. */
 export function useGraphUndo(
   graphId: string,

@@ -26,6 +26,7 @@ import type {
   GraphPath,
   GraphPathsResponse,
   GraphSubgraphResponse,
+  OntologyResolvedClassDto,
 } from '@corekg/contracts'
 import {
   createNode,
@@ -49,6 +50,7 @@ import {
 } from '@/api/v3/domains/graph'
 import { currentNamespaceId } from '@/v3/namespace/store'
 import { useNamespacePlugin } from '@/v3/namespace/plugins'
+import { getGraphOntologyView } from '@/api/v3/domains/ontology'
 import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
 import { statusLabel } from '../../status'
 import { graphPath } from './paths'
@@ -93,6 +95,12 @@ export function GraphDetailPage() {
   const [connectTypeId, setConnectTypeId] = useState<number | undefined>()
   const [highlightedIds, setHighlightedIds] = useState<string[]>([])
   const [highlightedEdgeIds, setHighlightedEdgeIds] = useState<string[]>([])
+  // Explore results stay highlighted until modal close/refresh (rulings 4/5),
+  // unlike the legacy 2s highlight used for neighbors/creates.
+  const [exploreHighlight, setExploreHighlight] = useState<{ nodes: string[]; edges: string[] }>({
+    nodes: [],
+    edges: [],
+  })
   const [selection, setSelection] = useState<string[]>([])
   const [pathOpen, setPathOpen] = useState(false)
   const [subgraphOpen, setSubgraphOpen] = useState(false)
@@ -103,6 +111,7 @@ export function GraphDetailPage() {
   const [bulkPartial, setBulkPartial] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [templateBusy, setTemplateBusy] = useState(false)
+  const [eovClasses, setEovClasses] = useState<OntologyResolvedClassDto[] | null>(null)
   const highlightTimer = useRef<number | null>(null)
 
   const load = useCallback(
@@ -146,9 +155,35 @@ export function GraphDetailPage() {
     [],
   )
 
+  // EOV class options for bulk update_class; null on failure/unbound → free text.
+  useEffect(() => {
+    let cancelled = false
+    getGraphOntologyView(graphId)
+      .then((view) => {
+        if (!cancelled) setEovClasses(view.current.classes)
+      })
+      .catch(() => {
+        if (!cancelled) setEovClasses(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [graphId])
+
+  // Graph switch clears selection, explore highlight and bulk toolbar state.
+  useEffect(() => {
+    setSelection([])
+    setExploreHighlight({ nodes: [], edges: [] })
+    setBulkOp('deprecate')
+    setBulkVisibility('restricted')
+    setBulkClass(undefined)
+    setBulkPartial(false)
+  }, [graphId])
+
   const refresh = useCallback(async () => {
     setHighlightedIds([])
     setHighlightedEdgeIds([])
+    setExploreHighlight({ nodes: [], edges: [] })
     await load(false)
   }, [load])
 
@@ -295,26 +330,26 @@ export function GraphDetailPage() {
     const pathEdges = response.paths.flatMap((path) => path.edges)
     setNodes((current) => mergeByPublicId(current, pathNodes.map(toCanvasNode)))
     setRelations((current) => mergeByPublicId(current, pathEdges))
-    highlight(
-      pathNodes.map((node) => node.public_id),
-      pathEdges.map((edge) => edge.public_id),
-    )
+    setExploreHighlight({
+      nodes: pathNodes.map((node) => node.public_id),
+      edges: pathEdges.map((edge) => edge.public_id),
+    })
   }
 
   const focusPath = (path: GraphPath) => {
-    highlight(
-      path.nodes.map((node) => node.public_id),
-      path.edges.map((edge) => edge.public_id),
-    )
+    setExploreHighlight({
+      nodes: path.nodes.map((node) => node.public_id),
+      edges: path.edges.map((edge) => edge.public_id),
+    })
   }
 
   const applySubgraph = (response: GraphSubgraphResponse) => {
     setNodes((current) => mergeByPublicId(current, response.nodes.map(toCanvasNode)))
     setRelations((current) => mergeByPublicId(current, response.edges))
-    highlight(
-      response.nodes.map((node) => node.public_id),
-      response.edges.map((edge) => edge.public_id),
-    )
+    setExploreHighlight({
+      nodes: response.nodes.map((node) => node.public_id),
+      edges: response.edges.map((edge) => edge.public_id),
+    })
   }
 
   const download = async (format: 'json' | 'csv') => {
@@ -345,13 +380,27 @@ export function GraphDetailPage() {
   const bulkReady =
     selection.length > 0 &&
     !mixedSelection &&
-    (bulkOp !== 'update_class' || (bulkTarget === 'entity' && bulkClass !== undefined))
+    (bulkOp !== 'update_class' ||
+      (bulkTarget === 'entity' && bulkClass !== undefined && bulkClass.trim() !== ''))
+
+  // Keep the toolbar consistent with the current selection (M5): update_class
+  // is entity-only, and patch/mode values reset when nothing is selected.
+  useEffect(() => {
+    if (selection.length === 0) {
+      setBulkOp('deprecate')
+      setBulkClass(undefined)
+      setBulkPartial(false)
+    } else if (bulkTarget === 'relation' && bulkOp === 'update_class') {
+      setBulkOp('deprecate')
+    }
+  }, [selection, bulkTarget, bulkOp])
 
   const openBulkPreview = () => {
     if (!bulkReady) return
     const request: GraphBulkRequest = { op: bulkOp, target_type: bulkTarget, ids: selection }
     if (bulkOp === 'update_visibility') request.patch = { visibility: bulkVisibility }
-    if (bulkOp === 'update_class' && bulkClass !== undefined) request.patch = { class: bulkClass }
+    if (bulkOp === 'update_class' && bulkClass !== undefined)
+      request.patch = { class: bulkClass.trim() }
     if ((bulkOp === 'deprecate' || bulkOp === 'delete') && bulkPartial) request.mode = 'partial'
     setBulkRequest(request)
   }
@@ -536,16 +585,27 @@ export function GraphDetailPage() {
                           ]}
                         />
                       )}
-                      {bulkOp === 'update_class' && (
-                        <Select
-                          size="small"
-                          style={{ width: 150 }}
-                          placeholder={t('v3.namespace.pages.graph.detail.selectType')}
-                          value={bulkClass}
-                          onChange={setBulkClass}
-                          options={tags.map((tag) => ({ value: tag.tag_name, label: tag.tag_name }))}
-                        />
-                      )}
+                      {bulkOp === 'update_class' &&
+                        (eovClasses !== null && eovClasses.length > 0 ? (
+                          <Select
+                            size="small"
+                            style={{ width: 150 }}
+                            placeholder={t('v3.namespace.pages.graph.detail.selectType')}
+                            value={bulkClass}
+                            onChange={setBulkClass}
+                            options={eovClasses
+                              .filter((cls) => !cls.deprecated)
+                              .map((cls) => ({ value: cls.name, label: cls.name }))}
+                          />
+                        ) : (
+                          <Input
+                            size="small"
+                            style={{ width: 150 }}
+                            placeholder={t('v3.namespace.pages.graph.detail.selectType')}
+                            value={bulkClass ?? ''}
+                            onChange={(event) => setBulkClass(event.target.value)}
+                          />
+                        ))}
                       {(bulkOp === 'deprecate' || bulkOp === 'delete') && (
                         <Checkbox
                           checked={bulkPartial}
@@ -570,8 +630,8 @@ export function GraphDetailPage() {
               selectedEdgeId={selectedRelationId ?? undefined}
               selectedIds={selectedNodeIds}
               selectedEdgeIds={selectedEdgeIds}
-              highlightedIds={highlightedIds}
-              highlightedEdgeIds={highlightedEdgeIds}
+              highlightedIds={[...highlightedIds, ...exploreHighlight.nodes]}
+              highlightedEdgeIds={[...highlightedEdgeIds, ...exploreHighlight.edges]}
               onSelectionChange={setSelection}
               onSelect={(node) => {
                 setSelectedNodeId(node.public_id)
@@ -786,6 +846,7 @@ export function GraphDetailPage() {
           setPathOpen(false)
           setHighlightedIds([])
           setHighlightedEdgeIds([])
+          setExploreHighlight({ nodes: [], edges: [] })
         }}
         onPaths={applyPaths}
         onPathFocus={focusPath}
@@ -802,6 +863,7 @@ export function GraphDetailPage() {
           setSubgraphOpen(false)
           setHighlightedIds([])
           setHighlightedEdgeIds([])
+          setExploreHighlight({ nodes: [], edges: [] })
         }}
         onSubgraph={applySubgraph}
         initialStartIds={selectedNodeIds}

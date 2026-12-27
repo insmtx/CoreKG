@@ -418,22 +418,36 @@ function NodeInspector(props: {
         try {
           await deleteObject('entity', node.public_id)
           let currentId = node.public_id
+          // Per-step progress so retrying a mid-undo failure skips completed
+          // steps instead of creating duplicate nodes/aliases (M4).
+          let recreatedId: string | null = null
+          let attrsDone = false
+          let aliasesDone = 0
           props.onRecordUndo?.({
             label: 'delete node',
             undo: async () => {
-              const recreated = await createNode(graphId, {
-                tag_id: snapshot.tag_id,
-                name: snapshot.name,
-                properties: snapshot.properties,
-              })
-              currentId = recreated.public_id
-              if (snapshot.class !== recreated.class || snapshot.visibility === 'restricted') {
-                await updateNode(graphId, currentId, {
+              if (recreatedId === null) {
+                const recreated = await createNode(graphId, {
+                  tag_id: snapshot.tag_id,
+                  name: snapshot.name,
+                  properties: snapshot.properties,
+                })
+                recreatedId = recreated.public_id
+                currentId = recreatedId
+                attrsDone =
+                  snapshot.class === recreated.class && snapshot.visibility !== 'restricted'
+              }
+              if (!attrsDone) {
+                await updateNode(graphId, recreatedId, {
                   class: snapshot.class,
                   visibility: snapshot.visibility === 'restricted' ? 'restricted' : 'space',
                 })
+                attrsDone = true
               }
-              for (const alias of snapshot.aliases) await addNodeAlias(currentId, alias)
+              while (aliasesDone < snapshot.aliases.length) {
+                await addNodeAlias(recreatedId, snapshot.aliases[aliasesDone]!)
+                aliasesDone += 1
+              }
             },
             redo: async () => {
               await deleteObject('entity', currentId)
@@ -903,20 +917,25 @@ function RelationInspector(props: {
         try {
           await deleteObject('relation', relation.public_id)
           let currentId = relation.public_id
+          // Per-step progress keeps retry after a mid-undo failure idempotent (M4).
+          let recreatedId: string | null = null
           props.onRecordUndo?.({
             label: 'delete relation',
             undo: async () => {
-              const recreated = await createRelation(graphId, {
-                type_id: snapshot.type_id,
-                subject: snapshot.subject,
-                object: snapshot.object,
-                properties: snapshot.properties,
-                valid_from: snapshot.valid_from,
-                valid_to: snapshot.valid_to,
-              })
-              currentId = recreated.public_id
+              if (recreatedId === null) {
+                const recreated = await createRelation(graphId, {
+                  type_id: snapshot.type_id,
+                  subject: snapshot.subject,
+                  object: snapshot.object,
+                  properties: snapshot.properties,
+                  valid_from: snapshot.valid_from,
+                  valid_to: snapshot.valid_to,
+                })
+                recreatedId = recreated.public_id
+                currentId = recreatedId
+              }
               if (snapshot.visibility === 'restricted') {
-                await updateRelation(graphId, currentId, { visibility: 'restricted' })
+                await updateRelation(graphId, recreatedId, { visibility: 'restricted' })
               }
             },
             redo: async () => {

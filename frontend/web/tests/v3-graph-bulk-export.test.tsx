@@ -69,7 +69,37 @@ function graphRoutes(): RouteStub[] {
     { method: 'GET', match: (url) => url.startsWith('/v3/graphs/g1/relations'), body: { items: [relation] } },
     { method: 'GET', match: (url) => url.startsWith('/v3/graphs/g1/tags'), body: { version: 1, items: [{ tag_id: 10, tag_name: 'Person', description: '', properties: [] }] } },
     { method: 'GET', match: (url) => url.startsWith('/v3/graphs/g1/edges'), body: { version: 1, items: [{ edge_id: 7, name: 'KNOWS', source_tag_id: null, target_tag_id: null }] } },
+    { method: 'GET', match: (url) => url === '/v3/graphs/g1/ontology-view', status: 404, body: { code: 'not_found', message: 'unbound' } },
   ]
+}
+
+const eovClass = (key: string, name: string) => ({
+  key,
+  name,
+  description: '',
+  parent_key: null,
+  deprecated: false,
+  inherited: false,
+  source: { layer: 'customer', version: 1, ontology_public_id: 'o1', family_public_id: null },
+  properties: [],
+})
+
+const eovViewRoute: RouteStub = {
+  method: 'GET',
+  match: (url) => url === '/v3/graphs/g1/ontology-view',
+  body: {
+    current: {
+      eov_public_id: 'eov1',
+      content_hash: 'hash',
+      schema_version: 1,
+      created_at: '2026-12-01T00:00:00.000Z',
+      members: [],
+      classes: [eovClass('person', 'Person'), eovClass('organization', 'Organization')],
+      relations: [],
+      rules: [],
+    },
+    history: [],
+  },
 }
 
 function stubFetch(routes: RouteStub[]) {
@@ -192,6 +222,17 @@ async function chooseSelect(container: HTMLElement, index: number, optionText: s
   )
   expect(option).toBeDefined()
   await click(option!)
+}
+
+async function setInput(root: ParentNode, selector: string, value: string) {
+  const input = root.querySelector<HTMLInputElement>(selector)
+  expect(input).not.toBeNull()
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+  await act(() => {
+    setter?.call(input, value)
+    input!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await flush()
 }
 
 function setPlugin(enabled: boolean) {
@@ -377,5 +418,100 @@ describe('GraphDetailPage bulk (task 3.2)', () => {
       ids: ['ent1', 'ent2'],
       patch: { visibility: 'restricted' },
     })
+  })
+
+  it('update_visibility with a blocked item stays executable without mode (I1)', async () => {
+    api.previewBulk.mockResolvedValue({
+      op: 'update_visibility',
+      target_type: 'entity',
+      items: [
+        { public_id: 'ent1', executable: true, code: null, message: null, affected: [] },
+        {
+          public_id: 'ent2',
+          executable: false,
+          code: 'class_change_blocked',
+          message: '类型不兼容',
+          affected: [],
+        },
+      ],
+    })
+    api.runBulk.mockResolvedValue({
+      succeeded: ['ent1'],
+      failed: [{ public_id: 'ent2', code: 'class_change_blocked', message: '类型不兼容', affected: [] }],
+    })
+    const { container } = await renderPage(graphRoutes())
+    await selectBothNodes(container)
+    await chooseSelect(container, 0, '修改可见性')
+    await click(buttonByText(container, '预览')!)
+    expect(modal().textContent).not.toContain('整批将被拒绝')
+    const confirm = buttonByText(modal(), '确认执行')!
+    expect(confirm.disabled).toBe(false)
+    await click(confirm)
+    expect(api.runBulk).toHaveBeenCalledWith('g1', {
+      op: 'update_visibility',
+      target_type: 'entity',
+      ids: ['ent1', 'ent2'],
+      patch: { visibility: 'restricted' },
+    })
+    expect(modal().textContent).toContain('成功 1 项')
+    expect(modal().textContent).toContain('失败 1 项')
+  })
+
+  it('update_class offers EOV classes and sends the chosen class (M5)', async () => {
+    const { container } = await renderPage([eovViewRoute, ...graphRoutes()])
+    await selectBothNodes(container)
+    await chooseSelect(container, 0, '修改类型')
+    await chooseSelect(container, 1, 'Organization')
+    await click(buttonByText(container, '预览')!)
+    expect(api.previewBulk).toHaveBeenLastCalledWith('g1', {
+      op: 'update_class',
+      target_type: 'entity',
+      ids: ['ent1', 'ent2'],
+      patch: { class: 'Organization' },
+    })
+  })
+
+  it('update_class falls back to free text when no EOV is bound (M5)', async () => {
+    const { container } = await renderPage(graphRoutes())
+    await selectBothNodes(container)
+    await chooseSelect(container, 0, '修改类型')
+    await setInput(container, 'input[placeholder="选择类型"]', 'NewClass')
+    await click(buttonByText(container, '预览')!)
+    expect(api.previewBulk).toHaveBeenLastCalledWith('g1', {
+      op: 'update_class',
+      target_type: 'entity',
+      ids: ['ent1', 'ent2'],
+      patch: { class: 'NewClass' },
+    })
+  })
+
+  it('edge-only selection hides update_class and clearing selection resets the op (M5)', async () => {
+    const { container } = await renderPage(graphRoutes())
+    await selectBothNodes(container)
+    await chooseSelect(container, 0, '修改类型')
+    // Toggle both nodes off; the toolbar disappears and state resets.
+    for (const group of Array.from(container.querySelectorAll('svg g[cursor="pointer"]'))) {
+      await act(() => {
+        group.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, ctrlKey: true, button: 0 }))
+      })
+      await flush()
+    }
+    expect(container.textContent).not.toContain('已选')
+    await selectBothNodes(container)
+    expect(container.querySelector('.ant-select-selector')!.textContent).toContain('废弃')
+
+    // Edge-only selection must not offer the entity-only update_class op.
+    const hit = container.querySelector('svg line[stroke="transparent"]')!
+    await fire(hit, new MouseEvent('click', { bubbles: true }))
+    const selector = container.querySelectorAll<HTMLElement>('.ant-select-selector')[0]!
+    await act(() => {
+      selector.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    })
+    await flush()
+    const options = Array.from(document.querySelectorAll<HTMLElement>('.ant-select-item-option')).map(
+      (item) => item.textContent,
+    )
+    expect(options).toContain('修改可见性')
+    expect(options).not.toContain('修改类型')
   })
 })

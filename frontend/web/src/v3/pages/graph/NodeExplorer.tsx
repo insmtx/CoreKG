@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   App,
   Button,
@@ -83,8 +83,11 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
     void load()
   }, [load])
 
+  const openRequestId = useRef(0)
   const openNode = useCallback(
     async (node: GraphNode) => {
+      // Guard against stale responses when opening A then B quickly (M3).
+      const requestId = ++openRequestId.current
       setSubgraph(null)
       setCandidates(null)
       setCandidatesFailed(false)
@@ -93,11 +96,17 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
         target_type: 'entity',
         target_public_id: node.public_id,
       })
-        .then((page) => setCandidates(page.items))
-        .catch(() => setCandidatesFailed(true))
+        .then((page) => {
+          if (requestId === openRequestId.current) setCandidates(page.items)
+        })
+        .catch(() => {
+          if (requestId === openRequestId.current) setCandidatesFailed(true)
+        })
       try {
-        setDetail(await getNode(graphId, node.public_id))
+        const loaded = await getNode(graphId, node.public_id)
+        if (requestId === openRequestId.current) setDetail(loaded)
       } catch (error) {
+        if (requestId !== openRequestId.current) return
         message.error(
           error instanceof Error
             ? error.message

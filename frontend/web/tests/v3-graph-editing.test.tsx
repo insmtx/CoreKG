@@ -357,6 +357,107 @@ describe('GraphInspector class/visibility editing (task 3.2)', () => {
     expect(onRemoved).toHaveBeenCalledTimes(1)
     expect(api.deprecate).not.toHaveBeenCalled()
   })
+
+  it('delete-undo recreates with a new public_id; redo deletes the new id', async () => {
+    const entries: GraphUndoEntry[] = []
+    api.createNode.mockResolvedValue({ ...node, public_id: 'new1' })
+    const container = await renderInspector({ onRecordUndo: (entry: GraphUndoEntry) => entries.push(entry) })
+    await click(buttonByText(container, '删除节点')!)
+    await click(buttonByText(confirmModal(), '删除')!)
+    expect(entries).toHaveLength(1)
+    await entries[0]!.undo()
+    expect(api.createNode).toHaveBeenCalledWith('g1', {
+      tag_id: 10,
+      name: 'Alice',
+      properties: {},
+    })
+    await entries[0]!.redo()
+    expect(api.deleteObject).toHaveBeenLastCalledWith('entity', 'new1')
+  })
+
+  it('retrying a failed delete-undo skips the completed create step (M4)', async () => {
+    const entries: GraphUndoEntry[] = []
+    api.listNodeAliases.mockResolvedValue({
+      items: [{ public_id: 'al1', alias: 'Alicia', source: 'manual', created_at: '2026-12-01T00:00:00.000Z' }],
+    })
+    api.createNode.mockResolvedValue({ ...node, public_id: 'new1' })
+    api.addNodeAlias
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue({ public_id: 'al2', alias: 'Alicia', source: 'manual', created_at: '2026-12-01T00:00:00.000Z' })
+    const container = await renderInspector({ onRecordUndo: (entry: GraphUndoEntry) => entries.push(entry) })
+    await click(buttonByText(container, '删除节点')!)
+    await click(buttonByText(confirmModal(), '删除')!)
+    await expect(entries[0]!.undo()).rejects.toThrow('boom')
+    expect(api.createNode).toHaveBeenCalledTimes(1)
+    await entries[0]!.undo()
+    expect(api.createNode).toHaveBeenCalledTimes(1)
+    expect(api.addNodeAlias).toHaveBeenCalledTimes(2)
+    expect(api.addNodeAlias).toHaveBeenLastCalledWith('new1', 'Alicia')
+    await entries[0]!.redo()
+    expect(api.deleteObject).toHaveBeenLastCalledWith('entity', 'new1')
+  })
+
+  it('alias add/remove record inverse undo entries with fresh ids', async () => {
+    const entries: GraphUndoEntry[] = []
+    api.addNodeAlias
+      .mockResolvedValueOnce({ public_id: 'al2', alias: 'Ali', source: 'manual', created_at: '2026-12-01T00:00:00.000Z' })
+      .mockResolvedValueOnce({ public_id: 'al3', alias: 'Ali', source: 'manual', created_at: '2026-12-01T00:00:00.000Z' })
+    api.listNodeAliases.mockResolvedValue({
+      items: [{ public_id: 'al1', alias: 'Alicia', source: 'manual', created_at: '2026-12-01T00:00:00.000Z' }],
+    })
+    const container = await renderInspector({ onRecordUndo: (entry: GraphUndoEntry) => entries.push(entry) })
+
+    await setInput(container, 'input[placeholder="输入别名"]', 'Ali')
+    await click(buttonByText(container, '添加别名')!)
+    expect(entries).toHaveLength(1)
+    await entries[0]!.undo()
+    expect(api.removeNodeAlias).toHaveBeenLastCalledWith('ent1', 'al2')
+    await entries[0]!.redo()
+    expect(api.addNodeAlias).toHaveBeenLastCalledWith('ent1', 'Ali')
+    await entries[0]!.undo()
+    expect(api.removeNodeAlias).toHaveBeenLastCalledWith('ent1', 'al3')
+
+    await click(buttonByText(container, '删除')!)
+    await click(buttonByText(confirmModal(), '移除')!)
+    expect(entries).toHaveLength(2)
+    await entries[1]!.undo()
+    expect(api.addNodeAlias).toHaveBeenLastCalledWith('ent1', 'Alicia')
+  })
+
+  it('relation update undo restores the full before snapshot', async () => {
+    const entries: GraphUndoEntry[] = []
+    const container = await render(
+      createElement(GraphInspector, {
+        graphId: 'g1',
+        namespaceId: 's1',
+        nodes: [node],
+        selectedNode: null,
+        selectedRelation: relation,
+        edges: [{ edge_id: 7, name: 'KNOWS', source_tag_id: null, target_tag_id: null }],
+        onChanged: vi.fn(),
+        onRemoved: vi.fn(),
+        onSelectRelation: vi.fn(),
+        onRecordUndo: (entry: GraphUndoEntry) => entries.push(entry),
+      }),
+    )
+    await chooseSelect(container, 1, '受限')
+    await click(buttonByText(container, '保存')!)
+    expect(entries).toHaveLength(1)
+    await entries[0]!.undo()
+    expect(api.updateRelation).toHaveBeenLastCalledWith('g1', 'rel1', {
+      type_id: 7,
+      properties: {},
+      valid_from: '2026-01-01T00:00:00.000Z',
+      valid_to: null,
+      visibility: 'space',
+    })
+    await entries[0]!.redo()
+    expect(api.updateRelation).toHaveBeenLastCalledWith(
+      'g1',
+      'rel1',
+      expect.objectContaining({ visibility: 'restricted' }),
+    )
+  })
 })
 
 describe('NodeExplorer table filters and detail (task 3.2)', () => {
@@ -400,5 +501,65 @@ describe('NodeExplorer table filters and detail (task 3.2)', () => {
     const drawer = document.body.querySelector('.ant-drawer-body')!
     expect(drawer.textContent).toContain('来源候选加载失败')
     expect(drawer.textContent).toContain('Alicia')
+  })
+
+  it('ignores stale source-candidate/detail responses when opening A then B quickly (M3)', async () => {
+    let resolveSlow: ((value: { items: unknown[] }) => void) | undefined
+    api.listSourceCandidates
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ items: unknown[] }>((resolve) => {
+            resolveSlow = resolve
+          }),
+      )
+      .mockResolvedValueOnce({
+        items: [
+          {
+            candidate_public_id: 'cand2',
+            run_public_id: 'run2',
+            target_type: 'entity',
+            target_public_id: 'ent2',
+            link_kind: 'created',
+            publish_record_public_id: null,
+            created_at: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      })
+    api.getNode.mockImplementation(async (_graphId: string, id: string) => ({
+      ...node,
+      public_id: id,
+      name: id === 'ent1' ? 'Alice' : 'Bob',
+      outgoing: [],
+      incoming: [],
+      evidence: [],
+      facts: [],
+      events: [],
+      aliases: [],
+    }))
+    const container = await render(createElement(NodeExplorer, { graphId: 'g1' }))
+    const rows = container.querySelectorAll('tbody tr')
+    await click(rows[0]!)
+    await click(rows[1]!)
+    await act(async () => {
+      resolveSlow?.({
+        items: [
+          {
+            candidate_public_id: 'cand1',
+            run_public_id: 'run1',
+            target_type: 'entity',
+            target_public_id: 'ent1',
+            link_kind: 'created',
+            publish_record_public_id: null,
+            created_at: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+      })
+    })
+    await flush()
+    const drawer = document.body.querySelector('.ant-drawer')!
+    expect(drawer.textContent).toContain('cand2')
+    expect(drawer.textContent).not.toContain('cand1')
+    expect(drawer.textContent).toContain('Bob')
+    expect(drawer.textContent).not.toContain('Alice')
   })
 })
