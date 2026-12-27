@@ -367,9 +367,12 @@
 
 ### Task 3.2: 图探索与编辑前端
 
-**Files:** `frontend/web/src/**` 图探索/表格/批量/导出页面，复用现有 GraphInspector/画布。
+**Files:**
+- Modify: `frontend/web/src/api/v3/domains/graph.ts`（paths/subgraph/bulk preview+run/export/updateNode class+visibility/updateRelation visibility，复用 `@corekg/contracts` 类型）、`frontend/web/src/v3/pages/graph/{GraphDetailPage.tsx,GraphCanvas.tsx,GraphInspector.tsx,NodeExplorer.tsx}`, `frontend/web/src/locales/{zh-CN,en-US,zh-TW,fr-FR}/pages.json`
+- Create: `frontend/web/src/v3/pages/graph/{PathAnalysisModal.tsx,SubgraphModal.tsx,BulkPreviewModal.tsx,useGraphUndo.ts}`
+- Test: `frontend/web/tests/v3-graph-*.test.tsx`（含新增 API/画布多选/路径/子图/批量/导出/撤销重做/表格过滤测试）
 
-**Interfaces:** 路径/子图取数、过滤视图、改类/可见性、批量预览弹窗、导出下载、普通编辑会话 Undo/Redo；阶段 3 关键词/语义图谱检索入口与降级/过期提示复用 `GraphSearchPort` 结果契约；Governance 操作不可用前端 Undo 代替。
+**Interfaces:** 路径/子图取数、过滤视图、改类/可见性（409 `class_change_blocked` 列出受影响对象）、批量预览弹窗与事务模式、导出下载、画布框选/多选、普通编辑会话 Undo/Redo（≤50 步、不持久化、治理操作不可用前端 Undo 代替）；阶段 3 关键词/语义图谱检索入口与降级/过期提示依赖 `GraphSearchPort` 契约，延后到 Task 3.3 交付。
 
 - [ ] **Step 1: Write failing component tests** for path/subgraph render, truncated/error states, bulk preview refusal, export button, session undo boundary。
 - [ ] **Step 2: Run tests fail。**
@@ -382,10 +385,10 @@
 **Files:**
 - Create: `packages/modules/semantic/src/application/graph-search-service.ts`, `packages/modules/semantic/src/application/graph-index-verify.ts`, `packages/modules/retrieval/src/application/graph-retriever.ts`, `packages/modules/retrieval/src/application/intent-weights.ts`
 - Modify: `packages/modules/retrieval/package.json`（通过公开包 `@corekg/semantic` 使用 `GraphSearchPort` 与授权契约，不重复定义 Port）
-- Modify: `packages/modules/semantic/src/{application/graph-search-port.ts,module.ts}`, `packages/modules/retrieval/src/{application/retrieval-service.ts,application/ports.ts,module.ts}`, `backend/workers/ts/src/{handlers,main}.ts`, `packages/contracts/src/api/*.ts`
-- Test: `packages/modules/semantic/tests/graph-search.test.ts`, `packages/modules/retrieval/tests/graph-retriever.test.ts`
+- Modify: `packages/modules/semantic/src/{application/graph-search-port.ts,module.ts}`, `packages/modules/retrieval/src/{application/retrieval-service.ts,application/ports.ts,module.ts}`, `backend/workers/ts/src/{handlers,main}.ts`, `packages/contracts/src/api/*.ts`, `frontend/web/src/api/v3/domains/graph.ts`（`nodes/search` helper）, `frontend/web/src/v3/pages/graph/NodeExplorer.tsx`（关键词/语义/混合检索入口与降级/过期提示）, `frontend/web/src/locales/{zh-CN,en-US,zh-TW,fr-FR}/pages.json`
+- Test: `packages/modules/semantic/tests/graph-search.test.ts`, `packages/modules/retrieval/tests/graph-retriever.test.ts`, `frontend/web/tests/v3-graph-search.test.tsx`
 
-**Interfaces:** `GraphSearchPort.search(params, auth)` 支持 `keyword|semantic|hybrid`、实体/关系/事实/事件分组、分页 cursor、`as_of`；命中候选校验索引 `target_version`/`content_hash` 与权威对象 `version/status/content_hash`，不一致剔除或降级权威查询并标 `index_stale_fallback`/`degraded`；新索引未完成不返回旧索引结果；`graph.index.verify` 定期分批校验修复并暴露指标；`GraphRetriever` 只经 Port 调用并传服务端授权层签发的 context；检索计划按意图调整 fact/relation 与文档权重，RRF 可配置，证据融合；插件停用/Port 不可用跳过并标 degraded。
+**Interfaces:** `GraphSearchPort.search(params, auth)` 支持 `keyword|semantic|hybrid`、实体/关系/事实/事件分组、分页 cursor、`as_of`；命中候选校验索引 `target_version`/`content_hash` 与权威对象 `version/status/content_hash`，不一致剔除或降级权威查询并标 `index_stale_fallback`/`degraded`；新索引未完成不返回旧索引结果；`graph.index.verify` 定期分批校验修复并暴露指标；`GraphRetriever` 只经 Port 调用并传服务端授权层签发的 context；检索计划按意图调整 fact/relation 与文档权重，RRF 可配置，证据融合；插件停用/Port 不可用跳过并标 degraded；前端节点检索入口（Task 3.2 延后交付）复用 `GET /v3/graphs/:id/nodes/search` 与降级/过期提示。
 
 - [ ] **Step 1: Write failing tests**：关键词/语义/混合结果正确；旧索引窗口内版本不一致不返回或降级权威查询并标 stale；verify 发现并修复不一致；ACL 在分组计数/分数融合/rerank/token 预算前生效（restricted 对象不参与计数）；证据 ACL 独立校验；图检索降级不影响文档检索；事实型 vs 解释型查询权重不同且可配置；`GraphRetriever` 无直读图谱表（架构测试/依赖检查）。
 - [ ] **Step 2: Run tests fail。**
