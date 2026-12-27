@@ -15,8 +15,8 @@ import {
   type GraphImportResolved,
 } from "../domain/graph-import.js";
 import type { OntologyClass, OntologyRelation } from "../domain/ontology.js";
-import { effectiveProperties, type ResolvedOntologyView } from "../domain/ontology-resolution.js";
-import { entityRuleViolations } from "../domain/ontology-rules.js";
+import { descendantClassKeys, effectiveProperties, type ResolvedOntologyView } from "../domain/ontology-resolution.js";
+import { entityRuleViolations, relationRuleApplies, relationRuleViolations } from "../domain/ontology-rules.js";
 import type { BindingGraphContext } from "./graph-binding-ports.js";
 import type { GraphScope, GraphTransactions } from "./graph-ports.js";
 import { requireGraph } from "./graph-service.js";
@@ -169,12 +169,44 @@ export class GraphImportService {
         if (object.created) {
           nodeIds.add(object.entity.publicId);
         }
+        const relationKey = catalog.relationKeyById.get(resolved.relationTypeId) ?? "";
+        // Shared cardinality gate: scope.ontologies is transaction-bound, so
+        // edges inserted earlier in this batch already count toward the limit.
+        const subjectClassKey = catalog.classKeyById.get(resolved.subjectClassId) ?? null;
+        const objectClassKey = catalog.classKeyById.get(resolved.objectClassId) ?? null;
+        for (const resolvedRule of catalog.view.rules) {
+          const rule = resolvedRule.rule;
+          if (rule.kind !== "relation_cardinality" || rule.relation_key !== relationKey) continue;
+          if (!relationRuleApplies(catalog.view, rule, subjectClassKey, objectClassKey)) continue;
+          const facts = await scope.ontologies.relationCardinalityFacts({
+            namespaceId: graph.namespaceId,
+            relationKey,
+            subjectId: subject.entity.id,
+            objectId: object.entity.id,
+            ...(rule.subject_class_key === undefined ? {} : { subjectClassKeys: descendantClassKeys(catalog.view, rule.subject_class_key) }),
+            ...(rule.object_class_key === undefined ? {} : { objectClassKeys: descendantClassKeys(catalog.view, rule.object_class_key) }),
+          });
+          const errors = relationRuleViolations([resolvedRule], relationKey, facts).filter(
+            (violation) => violation.severity === "error",
+          );
+          if (errors.length > 0) {
+            throw new AppError("graph_import_rule_violation", 422, "graph import rule violation", {
+              violations: errors.map((violation) => ({
+                rule_id: violation.ruleId,
+                rule_kind: violation.ruleKind,
+                message: violation.message,
+                field: violation.field,
+                object: { type: violation.objectType },
+              })),
+            });
+          }
+        }
         await scope.relations.insert({
           orgId: graph.orgId,
           namespaceId: graph.namespaceId,
           subjectId: subject.entity.id,
           relationTypeId: resolved.relationTypeId,
-          relationKey: catalog.relationKeyById.get(resolved.relationTypeId) ?? "",
+          relationKey,
           effectiveOntologyVersionId: catalog.eovId,
           objectId: object.entity.id,
           properties: {},

@@ -3,6 +3,7 @@ import type { Id } from "@corekg/shared";
 import type { FactValue } from "../domain/fact.js";
 import {
   classAncestryKeys,
+  descendantClassKeys,
   effectiveProperties,
   isDescendantOf,
   type ResolvedClass,
@@ -12,6 +13,7 @@ import {
 import {
   entityRuleViolations,
   factRuleViolations,
+  relationRuleApplies,
   relationRuleViolations,
   type RuleViolation,
 } from "../domain/ontology-rules.js";
@@ -145,13 +147,15 @@ export class OntologyService implements OntologyPort {
     for (const resolved of view.resolvedView.rules) {
       const rule = resolved.rule;
       if (rule.kind !== "relation_cardinality" || rule.relation_key !== input.relationKey) continue;
+      // A rule only governs edges whose endpoints fall in its class scope.
+      if (!relationRuleApplies(view.resolvedView, rule, input.subjectClassKey, input.objectClassKey)) continue;
       const facts = await this.repo.relationCardinalityFacts({
         namespaceId: input.namespaceId,
         relationKey: input.relationKey,
         subjectId: input.subjectId,
         objectId: input.objectId,
-        ...(rule.subject_class_key === undefined ? {} : { subjectClassKey: rule.subject_class_key }),
-        ...(rule.object_class_key === undefined ? {} : { objectClassKey: rule.object_class_key }),
+        ...(rule.subject_class_key === undefined ? {} : { subjectClassKeys: descendantClassKeys(view.resolvedView, rule.subject_class_key) }),
+        ...(rule.object_class_key === undefined ? {} : { objectClassKeys: descendantClassKeys(view.resolvedView, rule.object_class_key) }),
         ...(input.excludeRelationId === undefined ? {} : { excludeRelationId: input.excludeRelationId }),
       });
       violations.push(...relationRuleViolations([resolved], input.relationKey, facts));

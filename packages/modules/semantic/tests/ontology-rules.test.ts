@@ -3,9 +3,11 @@ import {
   entityRuleViolations,
   factRuleViolations,
   parseOntologyRule,
+  relationRuleApplies,
   relationRuleViolations,
   validateRuleAgainstView,
   type OntologyRule,
+  type RelationCardinalityRule,
   type ResolvedRule,
 } from "../src/domain/ontology-rules.js";
 import {
@@ -183,13 +185,45 @@ describe("relationRuleViolations evaluation", () => {
     expect(relationRuleViolations([uniqueOnly], "knows", { subjectEdgeCount: 0, duplicateExists: true })).toHaveLength(1);
     expect(relationRuleViolations([uniqueOnly], "knows", { subjectEdgeCount: 0, duplicateExists: false })).toHaveLength(0);
   });
-  it("min requires enough edges after the write", () => {
+  it("min is a completeness target, never a write gate (writes toward min succeed)", () => {
     const minRule = resolved(parse({ schema_version: 1, kind: "relation_cardinality", relation_key: "knows", min: 2 }));
-    expect(relationRuleViolations([minRule], "knows", { subjectEdgeCount: 0, duplicateExists: false })).toHaveLength(1);
+    expect(relationRuleViolations([minRule], "knows", { subjectEdgeCount: 0, duplicateExists: false })).toHaveLength(0);
     expect(relationRuleViolations([minRule], "knows", { subjectEdgeCount: 1, duplicateExists: false })).toHaveLength(0);
+    // min combined with max/unique still only gates on max/unique.
+    const combined = resolved(parse({ schema_version: 1, kind: "relation_cardinality", relation_key: "knows", min: 1, max: 1, unique: true }));
+    expect(relationRuleViolations([combined], "knows", { subjectEdgeCount: 0, duplicateExists: false })).toHaveLength(0);
+    expect(relationRuleViolations([combined], "knows", { subjectEdgeCount: 1, duplicateExists: false })).toHaveLength(1);
   });
   it("ignores rules for other relation keys", () => {
     expect(relationRuleViolations([rule], "other", { subjectEdgeCount: 5, duplicateExists: true })).toHaveLength(0);
+  });
+});
+
+describe("relationRuleApplies endpoint scope", () => {
+  const scoped = (patch: Record<string, unknown>): RelationCardinalityRule =>
+    parse({ schema_version: 1, kind: "relation_cardinality", relation_key: "knows", max: 1, ...patch }) as RelationCardinalityRule;
+
+  it("accepts the class itself and descendants on both endpoints", () => {
+    const v = view();
+    const rule = scoped({ subject_class_key: "person", object_class_key: "person" });
+    expect(relationRuleApplies(v, rule, "person", "person")).toBe(true);
+    expect(relationRuleApplies(v, rule, "employee", "employee")).toBe(true);
+    expect(relationRuleApplies(v, rule, "employee", "person")).toBe(true);
+  });
+
+  it("rejects edges whose endpoints fall outside the rule scope", () => {
+    const v = view();
+    // person is an ancestor of employee, not a descendant: subject scope misses.
+    expect(relationRuleApplies(v, scoped({ subject_class_key: "employee" }), "person", "person")).toBe(false);
+    expect(relationRuleApplies(v, scoped({ object_class_key: "employee" }), "employee", "person")).toBe(false);
+  });
+
+  it("undefined scope accepts any class; a null endpoint only matches undefined scope", () => {
+    const v = view();
+    const any = scoped({});
+    expect(relationRuleApplies(v, any, "person", "person")).toBe(true);
+    expect(relationRuleApplies(v, any, null, null)).toBe(true);
+    expect(relationRuleApplies(v, scoped({ subject_class_key: "person" }), null, "person")).toBe(false);
   });
 });
 

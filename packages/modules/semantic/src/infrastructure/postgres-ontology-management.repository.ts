@@ -60,6 +60,19 @@ interface FamilyRow {
 
 const MANAGED_STATUSES = sql`('draft', 'published', 'archived')`;
 
+/** PG unique/FK violations surface as a clean 409, never a raw driver error. */
+async function conflictOnConstraint<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "23505" || code === "23503") {
+      throw new AppError("conflict", 409, "ontology change conflicts with existing rows");
+    }
+    throw error;
+  }
+}
+
 function toVersion(row: VersionRow): ManagedVersion {
   return {
     id: Number(row.id),
@@ -241,14 +254,14 @@ export class PostgresOntologyManagementRepository implements OntologyManagementR
       select coalesce(max(version), 0)::int as max from ontologies where ontology_family_id = ${version.familyId}
     `.execute(this.trx);
     const nextVersion = Number(max.rows[0]!.max) + 1;
-    const inserted = await sql<VersionRow>`
+    const inserted = await conflictOnConstraint(() => sql<VersionRow>`
       insert into ontologies (public_id, layer, org_id, name, description, version, status,
                               ontology_family_id, parent_family_id, created_by)
       values (${createId()}, 'customer', ${version.orgId}, ${source.name}, ${source.description},
               ${nextVersion}, 'draft', ${version.familyId}, ${version.parentFamilyId}, ${actorId})
       returning id, public_id, layer, org_id, name, description, version, status,
                 published_at, ontology_family_id, parent_family_id
-    `.execute(this.trx);
+    `.execute(this.trx));
     const draft = toVersion(inserted.rows[0]!);
     await this.copyChildren(Number(source.id), draft.id);
     return draft;
@@ -272,9 +285,11 @@ export class PostgresOntologyManagementRepository implements OntologyManagementR
     }
     for (const row of classes.rows) {
       if (row.parent_id === null) continue;
-      const newParent = classMap.get(Number(row.parent_id));
+      // Uncopied parents are inherited ancestor rows: keep the original id
+      // (published ancestors are immutable), same as createClass resolution.
+      const newParent = classMap.get(Number(row.parent_id)) ?? Number(row.parent_id);
       const newId = classMap.get(Number(row.id));
-      if (newParent !== undefined && newId !== undefined) {
+      if (newId !== undefined) {
         await sql`update ontology_classes set parent_id = ${newParent} where id = ${newId}`.execute(this.trx);
       }
     }
@@ -298,8 +313,9 @@ export class PostgresOntologyManagementRepository implements OntologyManagementR
       from ontology_relations where ontology_id = ${sourceId} order by id
     `.execute(this.trx);
     for (const row of relations.rows) {
-      const subject = row.subject_class_id === null ? null : classMap.get(Number(row.subject_class_id)) ?? null;
-      const object = row.object_class_id === null ? null : classMap.get(Number(row.object_class_id)) ?? null;
+      // Uncopied endpoint classes are inherited ancestor rows: keep original ids.
+      const subject = row.subject_class_id === null ? null : classMap.get(Number(row.subject_class_id)) ?? Number(row.subject_class_id);
+      const object = row.object_class_id === null ? null : classMap.get(Number(row.object_class_id)) ?? Number(row.object_class_id);
       await sql`
         insert into ontology_relations (ontology_id, name, relation_key, subject_class_id, object_class_id, match_weight, excludes_matching)
         values (${draftId}, ${row.name}, ${row.relation_key}, ${subject}, ${object}, ${row.match_weight}, ${row.excludes_matching})
@@ -317,7 +333,7 @@ export class PostgresOntologyManagementRepository implements OntologyManagementR
   }
 
   async patchDraft(versionId: Id, patch: { name?: string; description?: string; parentFamilyId?: Id | null }): Promise<ManagedVersion> {
-    const result = await sql<VersionRow>`
+    const result = await conflictOnConstraint(() => sql<VersionRow>`
       update ontologies set
         name = coalesce(${patch.name ?? null}, name),
         description = coalesce(${patch.description ?? null}, description),
@@ -326,26 +342,45 @@ export class PostgresOntologyManagementRepository implements OntologyManagementR
       where id = ${versionId} and status = 'draft'
       returning id, public_id, layer, org_id, name, description, version, status,
                 published_at, ontology_family_id, parent_family_id
-    `.execute(this.trx);
+    `.execute(this.trx));
     const row = result.rows[0];
     if (row === undefined) throw new AppError("ontology_not_draft", 409, "only draft ontologies can be modified");
     return toVersion(row);
   }
 
-  async publishDraft(version: ManagedVersion): Promise<void> {
-    // Archive the prior published row (status only; published_at immutable).
-    await sql`
-      update ontologies set status = 'archived', updated_at = now()
-      where ontology_family_id = ${version.familyId} and status = 'published'
-    `.execute(this.trx);
-    await sql`
-      update ontologies set status = 'published', published_at = now(), updated_at = now()
-      where id = ${version.id} and status = 'draft'
-    `.execute(this.trx);
-    await sql`
-      update ontology_families set name = ${version.name}, description = ${version.description}
-      where id = ${version.familyId}
-    `.execute(this.trx);
+  async publishDraft(version: ManagedVersion): Promise<ManagedVersion> {
+    return conflictOnConstraint(async () => {
+      // Family scope-name uniqueness must hold before the name/description sync
+      // (uk_ontology_families_scope_name); a different family owns the name.
+      const clash = await sql<{ id: string }>`
+        select id from ontology_families
+        where layer = ${version.layer} and org_id is not distinct from ${version.orgId}
+          and name = ${version.name} and id <> ${version.familyId}
+      `.execute(this.trx);
+      if (clash.rows[0] !== undefined) {
+        throw new AppError("conflict", 409, "ontology family name already exists in this scope");
+      }
+      // Archive the prior published row (status only; published_at immutable).
+      await sql`
+        update ontologies set status = 'archived', updated_at = now()
+        where ontology_family_id = ${version.familyId} and status = 'published'
+      `.execute(this.trx);
+      await sql`
+        update ontologies set status = 'published', published_at = now(), updated_at = now()
+        where id = ${version.id} and status = 'draft'
+      `.execute(this.trx);
+      await sql`
+        update ontology_families set name = ${version.name}, description = ${version.description}
+        where id = ${version.familyId}
+      `.execute(this.trx);
+      const row = (await sql<VersionRow>`
+        select id, public_id, layer, org_id, name, description, version, status,
+               published_at, ontology_family_id, parent_family_id
+        from ontologies where id = ${version.id}
+      `.execute(this.trx)).rows[0];
+      if (row === undefined) throw new AppError("internal_error", 500, "published ontology row missing");
+      return toVersion(row);
+    });
   }
 
   async deleteDraft(version: ManagedVersion): Promise<void> {
@@ -380,7 +415,9 @@ export class PostgresOntologyManagementRepository implements OntologyManagementR
     if (Number(otherVersions.rows[0]!.count) > 0 || Number(childFamilies.rows[0]!.count) > 0) {
       throw new AppError("ontology_family_in_use", 409, "ontology family still has versions or child families");
     }
-    await sql`delete from ontology_families where id = ${version.familyId}`.execute(this.trx);
+    await conflictOnConstraint(() =>
+      sql`delete from ontology_families where id = ${version.familyId}`.execute(this.trx),
+    );
   }
 
   async listClasses(versionId: Id): Promise<ManagedClass[]> {
@@ -677,7 +714,9 @@ export class PostgresOntologyManagementRepository implements OntologyManagementR
 
   async deleteClass(versionId: Id, classId: Id): Promise<void> {
     await sql`delete from ontology_properties where class_id = ${classId}`.execute(this.trx);
-    const result = await sql`delete from ontology_classes where ontology_id = ${versionId} and id = ${classId}`.execute(this.trx);
+    const result = await conflictOnConstraint(() =>
+      sql`delete from ontology_classes where ontology_id = ${versionId} and id = ${classId}`.execute(this.trx),
+    );
     if (Number(result.numAffectedRows ?? 0) === 0) throw new AppError("not_found", 404, "ontology class not found");
   }
 
@@ -711,7 +750,9 @@ export class PostgresOntologyManagementRepository implements OntologyManagementR
   }
 
   async deleteRelation(versionId: Id, relationId: Id): Promise<void> {
-    const result = await sql`delete from ontology_relations where ontology_id = ${versionId} and id = ${relationId}`.execute(this.trx);
+    const result = await conflictOnConstraint(() =>
+      sql`delete from ontology_relations where ontology_id = ${versionId} and id = ${relationId}`.execute(this.trx),
+    );
     if (Number(result.numAffectedRows ?? 0) === 0) throw new AppError("not_found", 404, "ontology relation not found");
   }
 

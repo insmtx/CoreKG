@@ -80,6 +80,8 @@ export function createGraphPublicationWriter(db: Db): {
     input: DeprecateInput,
   ): Promise<{ targetId: Id; targetPublicId: string; version: number } | undefined>;
 } {
+  // shortcut: rule reads run on the pool handle outside the write transaction;
+  // a concurrent commit can race the gate (accepted residual, Task 2.4).
   const ontology: OntologyPort = new OntologyService(
     new PostgresOntologyRepository(db),
     new OntologyResolver(new PostgresOntologyResolutionStore(db)),
@@ -280,8 +282,8 @@ function publishByType(
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
 ): Promise<PublishOutcome> {
-  if (input.targetType === "entity") return publishEntity(db, outbox, input);
-  if (input.targetType === "relation") return publishRelation(db, outbox, input);
+  if (input.targetType === "entity") return publishEntity(db, ontology, outbox, input);
+  if (input.targetType === "relation") return publishRelation(db, ontology, outbox, input);
   if (input.targetType === "fact") return publishFact(db, ontology, outbox, input);
   if (input.targetType === "event") return publishEvent(db, ontology, outbox, input);
   return Promise.resolve({ status: "unsupported", reason: "target_type_unsupported" });
@@ -306,15 +308,17 @@ async function bindEvidence(
 
 async function publishEntity(
   db: Db,
+  ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
 ): Promise<PublishOutcome> {
-  return withTransaction(db, (trx) => publishEntityIn(trx, outbox, input));
+  return withTransaction(db, (trx) => publishEntityIn(trx, ontology, outbox, input));
 }
 
 /** Also called by resolveEntity inside the caller's transaction (no nesting). */
 async function publishEntityIn(
   trx: Transaction<Database>,
+  ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
 ): Promise<PublishOutcome> {
@@ -357,6 +361,22 @@ async function publishEntityIn(
       publicId: existing.publicId,
       version: existing.version,
     };
+  }
+
+  // Shared write gate on the insert path only; existing-entity no-op/promotion
+  // keep legacy behavior. Unbound graphs or classes outside the bound view skip
+  // (structural codes stay unenforced here; Task 2.4 owns validation_errors).
+  if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
+    const cls = await ontology.resolveClass(input.namespaceId, { classId });
+    if (cls !== undefined) {
+      assertNoRuleViolations(
+        await ontology.validateEntity({
+          namespaceId: input.namespaceId,
+          classKey: cls.classKey,
+          properties,
+        }),
+      );
+    }
   }
 
   const inserted = await sql<{ id: string; public_id: string; version: number }>`
@@ -402,6 +422,7 @@ async function publishEntityIn(
 
 async function publishRelation(
   db: Db,
+  ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
 ): Promise<PublishOutcome> {
@@ -415,13 +436,30 @@ async function publishRelation(
   const objectTag = toIdOrNull(input.payload.object_tag_id);
 
   return withTransaction(db, async (trx) => {
-    const subject = await resolveEntity(trx, outbox, input, subjectName, subjectTag);
-    const object = await resolveEntity(trx, outbox, input, objectName, objectTag);
+    const subject = await resolveEntity(trx, ontology, outbox, input, subjectName, subjectTag);
+    const object = await resolveEntity(trx, ontology, outbox, input, objectName, objectTag);
     if (subject === undefined || object === undefined) {
       return { status: "unsupported", reason: "relation_endpoint_unresolved" };
     }
     if (subject.id === object.id) {
       return { status: "unsupported", reason: "relation_self_loop" };
+    }
+
+    // Shared cardinality write gate; unbound legacy graphs keep pre-rule behavior.
+    if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
+      const ref = await ontology.resolveRelationType(input.namespaceId, { relationTypeId: typeId });
+      if (ref !== undefined) {
+        assertNoRuleViolations(
+          await ontology.validateRelation({
+            namespaceId: input.namespaceId,
+            relationKey: ref.relationKey,
+            subjectClassKey: subject.classKey,
+            objectClassKey: object.classKey,
+            subjectId: subject.id,
+            objectId: object.id,
+          }),
+        );
+      }
     }
 
     const conflicting = await sql<{ public_id: string }>`
@@ -509,7 +547,7 @@ async function publishFact(
   // Subject promotion, overlap check and the insert share one transaction so
   // endpoint created events can never commit without the fact (or vice versa).
   return withTransaction(db, async (trx) => {
-    const subject = await resolvePayloadSubject(trx, outbox, input, input.payload);
+    const subject = await resolvePayloadSubject(trx, ontology, outbox, input, input.payload);
     if (subject === undefined) {
       return { status: "unsupported", reason: "fact_subject_unresolved" };
     }
@@ -683,7 +721,7 @@ async function publishEvent(
     return { status: "unsupported", reason: "event_payload_invalid" };
   }
   return withTransaction(db, async (trx) => {
-    const subject = await resolvePayloadSubject(trx, outbox, input, input.payload);
+    const subject = await resolvePayloadSubject(trx, ontology, outbox, input, input.payload);
     if (subject === undefined) {
       return { status: "unsupported", reason: "event_subject_unresolved" };
     }
@@ -742,6 +780,7 @@ async function publishEvent(
 
 async function resolvePayloadSubject(
   trx: Transaction<Database>,
+  ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
   payload: Record<string, unknown>,
@@ -789,7 +828,7 @@ async function resolvePayloadSubject(
   const subjectName =
     typeof payload.subject_name === "string" ? payload.subject_name.trim() : "";
   if (subjectName === "") return undefined;
-  return resolveEntity(trx, outbox, input, subjectName, toIdOrNull(payload.subject_tag_id));
+  return resolveEntity(trx, ontology, outbox, input, subjectName, toIdOrNull(payload.subject_tag_id));
 }
 
 function parseFactValue(raw: unknown): FactValue | undefined {
@@ -891,6 +930,7 @@ async function findEntity(
 
 async function resolveEntity(
   trx: Transaction<Database>,
+  ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
   name: string,
@@ -941,7 +981,7 @@ async function resolveEntity(
   }
   // Relation arrived before its endpoint candidate was approved; publish the
   // endpoint so a usable edge exists.
-  const outcome = await publishEntityIn(trx, outbox, {
+  const outcome = await publishEntityIn(trx, ontology, outbox, {
     ...input,
     targetType: "entity",
     payload: { class_id: classId, name, properties: {} },

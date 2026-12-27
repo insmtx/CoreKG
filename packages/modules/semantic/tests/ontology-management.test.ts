@@ -20,8 +20,9 @@ import { PostgresKnowledgeTransactions } from "../src/infrastructure/postgres-kn
 import { PostgresOntologyRepository } from "../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "../src/infrastructure/postgres-ontology-resolver.js";
 import { PostgresRelationRepository, PostgresRelationTransactions } from "../src/infrastructure/postgres-relation.repository.js";
+import { createGraphPublicationWriter } from "../src/infrastructure/graph-publication.writer.js";
 import { registerOntologyRoutes } from "../src/interfaces/ontology.routes.js";
-import { createBoundGraph, createNamespace, createOrg, type NamespaceFixture } from "./support/fixtures.js";
+import { createBoundGraph, createNamespace, createNamespaceInOrg, createOrg, type NamespaceFixture } from "./support/fixtures.js";
 import { fakeAuthority } from "./support/acl.js";
 import { describeDb, useTestDb } from "./support/db.js";
 
@@ -255,6 +256,9 @@ describeDb("ontology management (lifecycle, rules, impact)", () => {
     const published = await svc.publish(f.orgId, publicId);
     expect(published.status).toBe("published");
     expect(published.publishedAt).not.toBeNull();
+    // publishedAt comes from the actual published row, not a client-side clock.
+    const storedAt = await sql<{ published_at: Date }>`select published_at from ontologies where public_id = ${publicId}`.execute(db);
+    expect(published.publishedAt!.getTime()).toBe(storedAt.rows[0]!.published_at.getTime());
     const afterPublish = await svc.get(f.orgId, publicId);
     expect(afterPublish.classes.find((c) => c.key === "customer")!.id).toBe(cls.id);
     expect(afterPublish.rules.find((r) => r.id === rule.id)).toBeDefined();
@@ -397,7 +401,11 @@ describeDb("ontology management (lifecycle, rules, impact)", () => {
     const b2 = await svc.clone(f.orgId, f.userId, b.publicId);
     await expect(svc.patch(f.orgId, b2.publicId, { parentFamilyPublicId: bFamily.publicId }))
       .rejects.toMatchObject({ code: "ontology_conflict", status: 422 });
-    await svc.patch(f.orgId, b2.publicId, { parentFamilyPublicId: aFamily.publicId });
+    // The cycle-creating re-parent is rejected at PATCH itself (not just impact).
+    await expect(svc.patch(f.orgId, b2.publicId, { parentFamilyPublicId: aFamily.publicId }))
+      .rejects.toMatchObject({ code: "ontology_conflict", status: 422 });
+    // Resolution stays fail-closed: a cycle forced out-of-band still blocks impact.
+    await sql`update ontologies set parent_family_id = ${aFamily.id} where public_id = ${b2.publicId}`.execute(db);
     await expect(svc.impact(f.orgId, b2.publicId))
       .rejects.toMatchObject({ code: "ontology_conflict", status: 422 });
   });
@@ -742,5 +750,268 @@ describeDb("ontology management (lifecycle, rules, impact)", () => {
     const platformWrite = await app.inject({ method: "POST", url: `/v3/ontologies/${INDUSTRY_VERSION_PUBLIC_ID}/drafts` });
     expect(platformWrite.statusCode).toBe(403);
     await app.close();
+  });
+
+  it("inherited class PATCH rejects description/isIdentifier and never materializes a no-op override", async () => {
+    const db = getDb();
+    const f = await createNamespace(db);
+    const svc = management(db);
+    const base = await customerDraft(db, f, `readonly base ${suffix()}`);
+    await svc.createClass(f.orgId, base.publicId, {
+      name: "Customer",
+      properties: [
+        { name: "tier", type: "string", required: false, enumValues: ["a", "b", "c"] },
+        { name: "code", type: "string", required: false, isIdentifier: true },
+      ],
+    });
+    await svc.publish(f.orgId, base.publicId);
+    const baseFamily = (await svc.get(f.orgId, base.publicId)).family;
+    const child = await svc.create(f.orgId, f.userId, {
+      name: `readonly child ${suffix()}`,
+      parentFamilyPublicId: baseFamily.publicId,
+    });
+    const inherited = (await svc.get(f.orgId, child.publicId)).classes.find((c) => c.key === "customer")!;
+    expect(inherited.inherited).toBe(true);
+
+    await expect(svc.updateClass(f.orgId, child.publicId, inherited.id, { description: "x" }))
+      .rejects.toMatchObject({ code: "ontology_inherited_read_only", status: 409 });
+    // isIdentifier is read-only in either direction.
+    await expect(svc.updateClass(f.orgId, child.publicId, inherited.id, {
+      properties: [{ name: "code", type: "string", required: false, isIdentifier: false }],
+    })).rejects.toMatchObject({ code: "ontology_inherited_read_only", status: 409 });
+    await expect(svc.updateClass(f.orgId, child.publicId, inherited.id, {
+      properties: [{ name: "tier", type: "string", required: false, enumValues: ["a", "b", "c"], isIdentifier: true }],
+    })).rejects.toMatchObject({ code: "ontology_inherited_read_only", status: 409 });
+
+    // Identical properties (or none) are a no-op: rejected, and no override row.
+    await expect(svc.updateClass(f.orgId, child.publicId, inherited.id, {
+      properties: [
+        { name: "tier", type: "string", required: false, enumValues: ["a", "b", "c"] },
+        { name: "code", type: "string", required: false, isIdentifier: true },
+      ],
+    })).rejects.toMatchObject({ code: "ontology_inherited_read_only", status: 409 });
+    await expect(svc.updateClass(f.orgId, child.publicId, inherited.id, {}))
+      .rejects.toMatchObject({ code: "ontology_inherited_read_only", status: 409 });
+    const after = await svc.get(f.orgId, child.publicId);
+    expect(after.classes.find((c) => c.key === "customer")!.inherited).toBe(true);
+    const localRows = await sql<{ count: number }>`
+      select count(*)::int as count from ontology_classes where ontology_id = ${after.version.id}
+    `.execute(db);
+    expect(Number(localRows.rows[0]!.count)).toBe(0);
+
+    // A real tightening (required false->true) still materializes the override.
+    const tightened = await svc.updateClass(f.orgId, child.publicId, inherited.id, {
+      properties: [{ name: "tier", type: "string", required: true, enumValues: ["a", "b", "c"] }],
+    });
+    expect(tightened.key).toBe("customer");
+    expect((await svc.get(f.orgId, child.publicId)).classes.find((c) => c.key === "customer")!.inherited).toBe(false);
+  });
+
+  it("cardinality min is completeness-only: write gate allows edges, impact enumerates zero-edge subjects", async () => {
+    const db = getDb();
+    const f = await createNamespace(db);
+    const svc = management(db);
+    const { publicId, familyId } = await customerDraft(db, f);
+    await svc.createClass(f.orgId, publicId, {
+      name: "Branch", parentKey: "bank", properties: [{ name: "name", type: "string", required: true }],
+    });
+    await svc.createRule(f.orgId, publicId, "error", {
+      schema_version: 1, kind: "relation_cardinality", relation_key: "issues", min: 1, max: 1, subject_class_key: "bank",
+    });
+    await svc.publish(f.orgId, publicId);
+    const graph = await createBoundGraph(db, { orgId: f.orgId, parentFamilyId: familyId });
+    const { entities, relations } = writeServices(db);
+    const ns = graph.namespaceId;
+    const bank = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "Bank", name: "Acme", properties: { name: "Acme" }, createdBy: f.userId, status: "published" });
+    const branch = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "Branch", name: "Sub", properties: { name: "Sub" }, createdBy: f.userId, status: "published" });
+    const acc1 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "One", properties: { name: "One", number: "1" }, createdBy: f.userId, status: "published" });
+    const acc2 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "Two", properties: { name: "Two", number: "2" }, createdBy: f.userId, status: "published" });
+
+    // Both bank and descendant branch subjects have zero edges: min blocks impact
+    // and samples the subject entities (not edges).
+    const draft = await svc.clone(f.orgId, f.userId, publicId);
+    let impact = await svc.impact(f.orgId, draft.publicId);
+    const minBlocker = impact.blockers.find((b) => b.kind === "rule_violation" && b.rule_kind === "relation_cardinality");
+    expect(minBlocker).toMatchObject({ object_type: "entity", count: 2 });
+    expect(minBlocker!.sample).toEqual(expect.arrayContaining([bank.publicId, branch.publicId]));
+
+    // The write gate allows the first edge toward min, for bank and descendant branch.
+    const edge1 = await relations.create({ orgId: f.orgId, namespaceId: ns, subjectId: bank.id, objectId: acc1.id, relationType: "ISSUES", createdBy: f.userId, status: "published" });
+    await expect(relations.create({ orgId: f.orgId, namespaceId: ns, subjectId: branch.id, objectId: acc1.id, relationType: "ISSUES", createdBy: f.userId, status: "published" })).resolves.toBeDefined();
+    impact = await svc.impact(f.orgId, draft.publicId);
+    expect(impact.blockers.some((b) => b.kind === "rule_violation" && b.rule_kind === "relation_cardinality")).toBe(false);
+
+    // max still gates writes: a second bank edge is rejected.
+    await expect(relations.create({ orgId: f.orgId, namespaceId: ns, subjectId: bank.id, objectId: acc2.id, relationType: "ISSUES", createdBy: f.userId, status: "published" }))
+      .rejects.toMatchObject({ code: "ontology_rule_violation", status: 422 });
+
+    // An existing max violation seeded out-of-band is reported by impact (edge samples).
+    const edge2PublicId = `rel-${suffix()}`;
+    await sql`
+      insert into relations (public_id, org_id, namespace_id, subject_id, relation_type_id, relation_key, object_id, properties, valid_from, visibility, created_by, status)
+      values (${edge2PublicId}, ${f.orgId}, ${ns}, ${bank.id}, ${edge1.relationTypeId}, 'issues', ${acc2.id}, '{}'::jsonb, now(), 'space', ${f.userId}, 'published')
+    `.execute(db);
+    impact = await svc.impact(f.orgId, draft.publicId);
+    const maxBlocker = impact.blockers.find((b) => b.kind === "rule_violation" && b.rule_kind === "relation_cardinality" && b.object_type === "relation");
+    expect(maxBlocker).toBeDefined();
+    expect(maxBlocker!.sample).toEqual(expect.arrayContaining([edge1.publicId, edge2PublicId]));
+    await expect(svc.publish(f.orgId, draft.publicId)).rejects.toMatchObject({ code: "ontology_breaking_change", status: 409 });
+  });
+
+  it("cardinality endpoint scopes: descendants match, out-of-scope edges skip, unique honors filters", async () => {
+    const db = getDb();
+    const f = await createNamespace(db);
+    const svc = management(db);
+    const { publicId, familyId } = await customerDraft(db, f);
+    await svc.createClass(f.orgId, publicId, {
+      name: "Branch", parentKey: "bank", properties: [{ name: "name", type: "string", required: true }],
+    });
+    await svc.createRelation(f.orgId, publicId, { name: "LINKS", subjectClassKey: null, objectClassKey: null });
+    await svc.createRule(f.orgId, publicId, "error", {
+      schema_version: 1, kind: "relation_cardinality", relation_key: "links", unique: true, subject_class_key: "bank",
+    });
+    await svc.createRule(f.orgId, publicId, "error", {
+      schema_version: 1, kind: "relation_cardinality", relation_key: "links", max: 2, object_class_key: "bank_account",
+    });
+    await svc.publish(f.orgId, publicId);
+    const graph = await createBoundGraph(db, { orgId: f.orgId, parentFamilyId: familyId });
+    const { entities, relations } = writeServices(db);
+    const ns = graph.namespaceId;
+    const bank = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "Bank", name: "Acme", properties: { name: "Acme" }, createdBy: f.userId, status: "published" });
+    const branch = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "Branch", name: "Sub", properties: { name: "Sub" }, createdBy: f.userId, status: "published" });
+    const acc1 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "One", properties: { name: "One", number: "1" }, createdBy: f.userId, status: "published" });
+    const acc2 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "Two", properties: { name: "Two", number: "2" }, createdBy: f.userId, status: "published" });
+    const acc3 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "Three", properties: { name: "Three", number: "3" }, createdBy: f.userId, status: "published" });
+    const links = (subjectId: number, objectId: number) => relations.create({ orgId: f.orgId, namespaceId: ns, subjectId, objectId, relationType: "LINKS", createdBy: f.userId, status: "published" });
+
+    // Object filter excludes the out-of-scope branch object from the max count:
+    // acc1 (in scope) + branch (out of scope) + acc2 (in scope) = 2 <= max.
+    await expect(links(bank.id, acc1.id)).resolves.toBeDefined();
+    await expect(links(bank.id, branch.id)).resolves.toBeDefined();
+    await expect(links(bank.id, acc2.id)).resolves.toBeDefined();
+    // A third in-scope object exceeds max=2.
+    await expect(links(bank.id, acc3.id)).rejects.toMatchObject({ code: "ontology_rule_violation", status: 422 });
+
+    // Unique scoped to bank subjects: duplicate triples blocked for bank and descendant branch.
+    await expect(links(bank.id, acc1.id)).rejects.toMatchObject({ code: "ontology_rule_violation", status: 422 });
+    await expect(links(branch.id, acc1.id)).resolves.toBeDefined();
+    await expect(links(branch.id, acc1.id)).rejects.toMatchObject({ code: "ontology_rule_violation", status: 422 });
+
+    // Out-of-scope subject (bank_account) skips both rules: duplicates allowed.
+    await expect(links(acc1.id, bank.id)).resolves.toBeDefined();
+    await expect(links(acc1.id, bank.id)).resolves.toBeDefined();
+
+    // Impact reports an out-of-band unique violation with edge samples (descendant subject in scope).
+    const dupPublicId = `rel-${suffix()}`;
+    const branchEdge = await sql<{ relation_type_id: string }>`select relation_type_id from relations where subject_id = ${branch.id} and object_id = ${acc1.id} limit 1`.execute(db);
+    await sql`
+      insert into relations (public_id, org_id, namespace_id, subject_id, relation_type_id, relation_key, object_id, properties, valid_from, visibility, created_by, status)
+      values (${dupPublicId}, ${f.orgId}, ${ns}, ${branch.id}, ${Number(branchEdge.rows[0]!.relation_type_id)}, 'links', ${acc1.id}, '{}'::jsonb, now(), 'space', ${f.userId}, 'published')
+    `.execute(db);
+    const impact = await svc.impact(f.orgId, (await svc.clone(f.orgId, f.userId, publicId)).publicId);
+    const uniqueBlocker = impact.blockers.find((b) => b.kind === "rule_violation" && b.rule_kind === "relation_cardinality" && b.object_type === "relation");
+    expect(uniqueBlocker).toBeDefined();
+    expect(uniqueBlocker!.sample).toContain(dupPublicId);
+  });
+
+  it("publish family-name collision and draft rename collision map to clean 409", async () => {
+    const db = getDb();
+    const f = await createNamespace(db);
+    const svc = management(db);
+    const a = await svc.create(f.orgId, f.userId, { name: `alpha ${suffix()}` });
+    await svc.publish(f.orgId, a.publicId);
+    const aName = (await svc.get(f.orgId, a.publicId)).family.name;
+
+    const b = await svc.create(f.orgId, f.userId, { name: `beta ${suffix()}` });
+    await svc.publish(f.orgId, b.publicId);
+    const b2 = await svc.clone(f.orgId, f.userId, b.publicId);
+    // Renaming the v2 draft to family A's name passes the version-scoped unique
+    // index but collides on the family scope-name sync at publish.
+    await svc.patch(f.orgId, b2.publicId, { name: aName });
+    await expect(svc.publish(f.orgId, b2.publicId)).rejects.toMatchObject({ code: "conflict", status: 409 });
+    expect((await svc.get(f.orgId, b.publicId)).family.name).not.toBe(aName);
+    expect((await svc.get(f.orgId, b2.publicId)).version.status).toBe("draft");
+
+    // A v1 draft rename colliding with another family's same-version name is a
+    // clean 409 from the unique index (not a raw driver error).
+    const c = await svc.create(f.orgId, f.userId, { name: `gamma ${suffix()}` });
+    await expect(svc.patch(f.orgId, c.publicId, { name: aName })).rejects.toMatchObject({ code: "conflict", status: 409 });
+  });
+
+  it("deleteClass referenced by child classes or relation endpoints maps to clean 409", async () => {
+    const db = getDb();
+    const f = await createNamespace(db);
+    const svc = management(db);
+    const { publicId } = await customerDraft(db, f);
+    const parent = await svc.createClass(f.orgId, publicId, { name: "Parent", properties: [] });
+    await svc.createClass(f.orgId, publicId, { name: "Child", parentKey: "parent", properties: [] });
+    await expect(svc.deleteClass(f.orgId, publicId, parent.id)).rejects.toMatchObject({ code: "conflict", status: 409 });
+
+    const endpoint = await svc.createClass(f.orgId, publicId, { name: "Endpoint", properties: [] });
+    await svc.createRelation(f.orgId, publicId, { name: "REF", subjectClassKey: "endpoint", objectClassKey: "endpoint" });
+    await expect(svc.deleteClass(f.orgId, publicId, endpoint.id)).rejects.toMatchObject({ code: "conflict", status: 409 });
+  });
+
+  it("writer publish gates entity and relation rules with 422; unbound legacy graphs skip", async () => {
+    const db = getDb();
+    const f = await createNamespace(db);
+    const svc = management(db);
+    const { publicId, familyId } = await customerDraft(db, f);
+    await seedCustomerDefinitions(db, f, publicId);
+    await svc.publish(f.orgId, publicId);
+    const graph = await createBoundGraph(db, { orgId: f.orgId, parentFamilyId: familyId });
+    const { entities, relations } = writeServices(db);
+    const ns = graph.namespaceId;
+    const writer = createGraphPublicationWriter(db);
+    const fine = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "Customer", name: "Fine", properties: { name: "Fine", age: 30 }, createdBy: f.userId, status: "published" });
+
+    // Entity rule gate on the insert path.
+    await expect(writer.publish({
+      orgId: f.orgId, namespaceId: ns, targetType: "entity", createdBy: f.userId, confidence: null,
+      payload: { class_id: fine.classId, name: "Too Old", properties: { name: "Too Old", age: 200 } },
+    })).rejects.toMatchObject({ code: "ontology_rule_violation", status: 422 });
+    const ok = await writer.publish({
+      orgId: f.orgId, namespaceId: ns, targetType: "entity", createdBy: f.userId, confidence: null,
+      payload: { class_id: fine.classId, name: "Writer Wendy", properties: { name: "Writer Wendy", age: 30 } },
+    });
+    expect(ok.status).toBe("published");
+
+    // Relation cardinality gate: a second ISSUES edge for the same bank subject.
+    const bank = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "Bank", name: "Acme", properties: { name: "Acme" }, createdBy: f.userId, status: "published" });
+    const acc1 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "One", properties: { name: "One", number: "1" }, createdBy: f.userId, status: "published" });
+    const acc2 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "Two", properties: { name: "Two", number: "2" }, createdBy: f.userId, status: "published" });
+    const edge = await relations.create({ orgId: f.orgId, namespaceId: ns, subjectId: bank.id, objectId: acc1.id, relationType: "ISSUES", createdBy: f.userId, status: "published" });
+    const typeId = Number((await sql<{ relation_type_id: string }>`select relation_type_id from relations where public_id = ${edge.publicId}`.execute(db)).rows[0]!.relation_type_id);
+    await expect(writer.publish({
+      orgId: f.orgId, namespaceId: ns, targetType: "relation", createdBy: f.userId, confidence: null,
+      payload: { type_id: typeId, subject_name: "Acme", object_name: "Two", subject_tag_id: bank.classId, object_tag_id: acc2.classId },
+    })).rejects.toMatchObject({ code: "ontology_rule_violation", status: 422 });
+
+    // Legacy unbound graph: no EOV binding -> both gates skip, publish succeeds.
+    const ns2 = await createNamespaceInOrg(db, f.orgId);
+    const legacyOnt = Number((await sql<{ id: string }>`
+      insert into ontologies (public_id, layer, org_id, name, version) values (${`ont-${suffix()}`}, 'customer', ${f.orgId}, ${`legacy-${suffix()}`}, 1) returning id
+    `.execute(db)).rows[0]!.id);
+    const legacyClass = Number((await sql<{ id: string }>`
+      insert into ontology_classes (ontology_id, name, class_key) values (${legacyOnt}, 'Thing', 'thing') returning id
+    `.execute(db)).rows[0]!.id);
+    const legacyRel = Number((await sql<{ id: string }>`
+      insert into ontology_relations (ontology_id, name, relation_key) values (${legacyOnt}, 'LINKS', 'links') returning id
+    `.execute(db)).rows[0]!.id);
+    await sql`
+      insert into knowledge_graphs (public_id, org_id, namespace_id, ontology_id, name, created_by)
+      values (${`g-${suffix()}`}, ${f.orgId}, ${ns2.namespaceId}, ${legacyOnt}, 'legacy', ${f.userId})
+    `.execute(db);
+    const legacyWriter = createGraphPublicationWriter(db);
+    const legacyEntity = await legacyWriter.publish({
+      orgId: f.orgId, namespaceId: ns2.namespaceId, targetType: "entity", createdBy: f.userId, confidence: null,
+      payload: { class_id: legacyClass, name: "Legacy Thing", properties: {} },
+    });
+    expect(legacyEntity.status).toBe("published");
+    const legacyRelation = await legacyWriter.publish({
+      orgId: f.orgId, namespaceId: ns2.namespaceId, targetType: "relation", createdBy: f.userId, confidence: null,
+      payload: { type_id: legacyRel, subject_name: "Legacy Thing", object_name: "Other Thing", subject_tag_id: legacyClass, object_tag_id: legacyClass },
+    });
+    expect(legacyRelation.status).toBe("published");
   });
 });

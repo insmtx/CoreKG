@@ -196,16 +196,19 @@ export interface OntologyRepository {
 
   /**
    * Live-relation facts for `relation_cardinality` rules (task 2.1): edges
-   * sharing the subject (relation key + optional endpoint class filters),
+   * sharing the subject (relation key + optional endpoint class scopes),
    * excluding the row being updated, plus whether a duplicate triple exists.
+   * Endpoint scopes are descendant-inclusive key sets resolved by the caller
+   * from the bound view (`descendantClassKeys`), so SQL matches the same
+   * ancestry semantics as impact.
    */
   relationCardinalityFacts(input: {
     namespaceId: Id;
     relationKey: string;
     subjectId: Id;
     objectId: Id;
-    subjectClassKey?: string;
-    objectClassKey?: string;
+    subjectClassKeys?: readonly string[];
+    objectClassKeys?: readonly string[];
     excludeRelationId?: Id;
   }): Promise<{ subjectEdgeCount: number; duplicateExists: boolean }>;
   /** Whether a live fact overlaps the half-open interval for the same subject/predicate. */

@@ -21,6 +21,7 @@ import type {
 import type { OntologyBindingChangeKind } from "../domain/effective-ontology.js";
 import type { OntologyLayer, OntologyPropertyType } from "../domain/ontology.js";
 import {
+  isDescendantOf,
   mergeOntologyLayers,
   normalizeResolvedOntologyView,
   type OntologyItemSource,
@@ -412,14 +413,20 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
   private async ruleBlockers(ns: Id, candidate: ResolvedOntologyView): Promise<UpgradeBlocker[]> {
     const errorRules = candidate.rules.filter((rule) => rule.severity === "error");
     if (errorRules.length === 0) return [];
+    const ruleById = new Map(errorRules.map((resolved) => [resolved.id, resolved]));
     const blockers: UpgradeBlocker[] = [];
-    const tallyByRule = new Map<Id, { count: number; sample: string[] }>();
-    const record = (ruleId: Id, publicId: string): void => {
-      const entry = tallyByRule.get(ruleId) ?? { count: 0, sample: [] };
+    // One tally per (rule, object kind): min completeness samples subject
+    // entities while max/unique sample edges, so they never share a bucket.
+    const tallyByRule = new Map<string, { ruleId: Id; objectType: "entity" | "relation" | "fact"; count: number; sample: string[] }>();
+    const record = (ruleId: Id, objectType: "entity" | "relation" | "fact", publicId: string): void => {
+      const key = `${ruleId}:${objectType}`;
+      const entry = tallyByRule.get(key) ?? { ruleId, objectType, count: 0, sample: [] };
       entry.count += 1;
       if (entry.sample.length < SAMPLE_LIMIT) entry.sample.push(publicId);
-      tallyByRule.set(ruleId, entry);
+      tallyByRule.set(key, entry);
     };
+    const inScope = (declared: string | undefined, actual: string | null): boolean =>
+      declared === undefined || (actual !== null && isDescendantOf(candidate, actual, declared));
 
     const hasEntityRules = errorRules.some((r) => r.rule.kind !== "relation_cardinality" && r.rule.kind !== "fact_validity_non_overlap");
     if (hasEntityRules) {
@@ -431,7 +438,7 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
       `.execute(this.trx);
       for (const row of rows.rows) {
         for (const violation of entityRuleViolations(errorRules, candidate, row.class_key, row.properties)) {
-          if (violation.severity === "error") record(violation.ruleId, row.public_id);
+          if (violation.severity === "error") record(violation.ruleId, "entity", row.public_id);
         }
       }
     }
@@ -441,20 +448,34 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
       const rows = await sql<{ public_id: string; subject_id: string; object_id: string; relation_key: string; subject_class_key: string | null; object_class_key: string | null }>`
         select r.public_id, r.subject_id, r.object_id,
                coalesce(r.relation_key, lower(tr.name)) as relation_key,
-               se.class_key as subject_class_key, oe.class_key as object_class_key
+               coalesce(se.class_key, lower(sc.name)) as subject_class_key,
+               coalesce(oe.class_key, lower(oc.name)) as object_class_key
         from relations r
         join ontology_relations tr on tr.id = r.relation_type_id
         left join entities se on se.id = r.subject_id
+        left join ontology_classes sc on sc.id = se.class_id
         left join entities oe on oe.id = r.object_id
-        where r.namespace_id = ${ns} and ${LIVE_STATUSES}
+        left join ontology_classes oc on oc.id = oe.class_id
+        where r.namespace_id = ${ns} and r.status not in ('deprecated', 'rejected')
         order by r.id
       `.execute(this.trx);
+      // min is graph completeness: it must see live subjects with zero edges,
+      // which the edge grouping below can never surface.
+      const needsSubjects = cardinalityRules.some((r) => (r.rule as RelationCardinalityRule).min !== undefined);
+      const subjects = needsSubjects
+        ? await sql<{ id: string; public_id: string; class_key: string }>`
+            select e.id, e.public_id, coalesce(e.class_key, lower(c.name)) as class_key
+            from entities e join ontology_classes c on c.id = e.class_id
+            where e.namespace_id = ${ns} and e.merged_into is null and ${LIVE_STATUSES}
+            order by e.id
+          `.execute(this.trx)
+        : undefined;
       for (const resolved of cardinalityRules) {
         const rule = resolved.rule as RelationCardinalityRule;
         const matching = rows.rows.filter((row) =>
           row.relation_key === rule.relation_key
-          && (rule.subject_class_key === undefined || row.subject_class_key === rule.subject_class_key)
-          && (rule.object_class_key === undefined || row.object_class_key === rule.object_class_key),
+          && inScope(rule.subject_class_key, row.subject_class_key)
+          && inScope(rule.object_class_key, row.object_class_key),
         );
         const bySubject = new Map<string, typeof matching>();
         for (const row of matching) {
@@ -465,7 +486,6 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
         const violating = new Set<string>();
         for (const [, edges] of bySubject) {
           if (rule.max !== undefined && edges.length > rule.max) edges.forEach((e) => violating.add(e.public_id));
-          if (rule.min !== undefined && edges.length < rule.min) edges.forEach((e) => violating.add(e.public_id));
           if (rule.unique === true) {
             const seen = new Map<string, number>();
             for (const edge of edges) {
@@ -477,22 +497,36 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
             }
           }
         }
-        for (const publicId of violating) record(resolved.id, publicId);
+        for (const publicId of violating) record(resolved.id, "relation", publicId);
+        if (rule.min !== undefined && subjects !== undefined) {
+          // Scope: the rule's subject class, else the relation's declared
+          // subject class, else every live entity (descendants included).
+          const declared = rule.subject_class_key
+            ?? candidate.relations.find((relation) => relation.key === rule.relation_key)?.subjectClassKey
+            ?? null;
+          for (const subject of subjects.rows) {
+            if (declared !== null && !isDescendantOf(candidate, subject.class_key, declared)) continue;
+            if ((bySubject.get(subject.id) ?? []).length < rule.min) record(resolved.id, "entity", subject.public_id);
+          }
+        }
       }
     }
 
     const overlapRules = errorRules.filter((r) => r.rule.kind === "fact_validity_non_overlap");
     if (overlapRules.length > 0) {
-      const rows = await sql<{ public_id: string; subject_id: string; predicate: string; valid_from: Date; valid_to: Date | null; subject_class_key: string | null }>`
-        select f.public_id, f.subject_id, f.predicate, f.valid_from, f.valid_to, e.class_key as subject_class_key
-        from facts f join entities e on e.id = f.subject_id
-        where f.namespace_id = ${ns} and ${LIVE_STATUSES}
+      const rows = await sql<{ public_id: string; subject_id: string; predicate: string; valid_from: Date; valid_to: Date | null; subject_class_key: string }>`
+        select f.public_id, f.subject_id, f.predicate, f.valid_from, f.valid_to,
+               coalesce(e.class_key, lower(c.name)) as subject_class_key
+        from facts f
+        join entities e on e.id = f.subject_id
+        join ontology_classes c on c.id = e.class_id
+        where f.namespace_id = ${ns} and f.status not in ('deprecated', 'rejected')
         order by f.id
       `.execute(this.trx);
       for (const resolved of overlapRules) {
         const rule = resolved.rule as FactValidityNonOverlapRule;
         const matching = rows.rows.filter((row) =>
-          (rule.class_key === undefined || row.subject_class_key === rule.class_key)
+          inScope(rule.class_key, row.subject_class_key)
           && (rule.property_key === undefined || row.predicate === rule.property_key),
         );
         const bySubjectPredicate = new Map<string, typeof matching>();
@@ -518,23 +552,20 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
             }
           }
         }
-        for (const publicId of violating) record(resolved.id, publicId);
+        for (const publicId of violating) record(resolved.id, "fact", publicId);
       }
     }
 
-    for (const resolved of errorRules) {
-      const entry = tallyByRule.get(resolved.id);
-      if (entry === undefined || entry.count === 0) continue;
-      const objectType = resolved.rule.kind === "relation_cardinality" ? "relation"
-        : resolved.rule.kind === "fact_validity_non_overlap" ? "fact" : "entity";
+    for (const entry of tallyByRule.values()) {
+      const resolved = ruleById.get(entry.ruleId)!;
       blockers.push({
         kind: "rule_violation",
-        key: String(resolved.id),
+        key: String(entry.ruleId),
         count: entry.count,
         sample: entry.sample,
-        rule_id: resolved.id,
+        rule_id: entry.ruleId,
         rule_kind: resolved.rule.kind,
-        object_type: objectType,
+        object_type: entry.objectType,
       });
     }
     return blockers;

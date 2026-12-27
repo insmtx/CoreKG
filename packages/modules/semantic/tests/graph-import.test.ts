@@ -18,6 +18,7 @@ import { normalizeEntityName, type Entity } from "../src/domain/entity.js";
 import type { KnowledgeGraph } from "../src/domain/graph.js";
 import type { OntologyClass, OntologyRelation } from "../src/domain/ontology.js";
 import { mergeOntologyLayers } from "../src/domain/ontology-resolution.js";
+import type { ResolvedRule } from "../src/domain/ontology-rules.js";
 import type { Relation } from "../src/domain/relation.js";
 import { parseGraphExtraction } from "../src/domain/graph-import.js";
 import { fakeAliasMethods } from "./support/entity-repo.js";
@@ -114,6 +115,7 @@ function setup(options: {
   entities?: Entity[];
   relations?: Relation[];
   failRelationAt?: number;
+  rules?: ResolvedRule[];
 } = {}) {
   const state: FakeState = {
     entities: (options.entities ?? [alice, acme]).map((item) => ({ ...item })),
@@ -252,11 +254,39 @@ function setup(options: {
         if (ontologyVersionId !== 3) return undefined;
         return relationKey === "works_at" ? 20 : relationKey === "knows" ? 21 : undefined;
       },
+      async relationCardinalityFacts(input) {
+        const typeId = input.relationKey === "works_at" ? 20 : input.relationKey === "knows" ? 21 : -1;
+        const classKeyOf = (entityId: Id): string | null => {
+          const entity = state.entities.find((item) => item.id === entityId);
+          if (entity === undefined) return null;
+          return entity.classKey ?? classes.find((item) => item.id === entity.classId)?.name.toLowerCase() ?? null;
+        };
+        const edges = state.relations.filter(
+          (item) =>
+            item.namespaceId === input.namespaceId &&
+            item.relationTypeId === typeId &&
+            item.subjectId === input.subjectId &&
+            item.id !== input.excludeRelationId &&
+            item.status !== "deprecated" &&
+            item.status !== "rejected" &&
+            (input.subjectClassKeys === undefined || input.subjectClassKeys.includes(classKeyOf(item.subjectId) ?? "")) &&
+            (input.objectClassKeys === undefined || input.objectClassKeys.includes(classKeyOf(item.objectId) ?? "")),
+        );
+        return {
+          subjectEdgeCount: edges.length,
+          duplicateExists: edges.some((item) => item.objectId === input.objectId),
+        };
+      },
     } as OntologyRepository;
 
     const binding = {
       async currentView() {
-        return { id: 50, publicId: "eov1", contentHash: "hash", resolvedView: boundView };
+        return {
+          id: 50,
+          publicId: "eov1",
+          contentHash: "hash",
+          resolvedView: { ...boundView, rules: options.rules ?? boundView.rules },
+        };
       },
     } as unknown as EovBindingRepository;
 
@@ -658,5 +688,76 @@ describe("GraphImportService.bulkCreate", () => {
       "ent-acme",
     ]);
     expect(state.relations).toEqual([]);
+  });
+
+  it("gates imported relations through shared cardinality rules with transaction-visible edges", async () => {
+    const rules: ResolvedRule[] = [
+      {
+        id: 1,
+        severity: "error",
+        rule: { schema_version: 1, kind: "relation_cardinality", relation_key: "works_at", max: 1, subject_class_key: "person" },
+        source: { layer: "customer", familyId: null, ontologyVersionId: 3, version: 1 },
+        inherited: false,
+      },
+    ];
+
+    // The second works_at edge for Bob counts the first batch-inserted edge.
+    const batch = setup({ rules });
+    const batchService = new GraphImportService({
+      transactions: batch.transactions,
+      gateway: gatewayWith("[]"),
+      now: () => now,
+    });
+    await expect(
+      batchService.bulkCreate({
+        orgId: 1,
+        graphPublicId: "g1",
+        actorId: 9,
+        items: [
+          item({ subject: "Bob", relation: "works_at", object: "Acme", object_class: "Organization" }),
+          item({ subject: "Bob", relation: "works_at", object: "Beta", object_class: "Organization" }),
+        ],
+      }),
+    ).rejects.toMatchObject({
+      code: "graph_import_rule_violation",
+      status: 422,
+      details: {
+        violations: [
+          expect.objectContaining({ rule_id: 1, rule_kind: "relation_cardinality", object: { type: "relation" } }),
+        ],
+      },
+    });
+    expect(batch.state.entities.map((entity) => entity.publicId)).toEqual(["ent-alice", "ent-acme"]);
+    expect(batch.state.relations).toEqual([]);
+
+    // Pre-existing edges count too; unrelated relation keys stay ungated.
+    const existing = setup({
+      rules,
+      relations: [makeRelation({ id: 200, publicId: "rel-existing", subjectId: 100, relationTypeId: 20, objectId: 101 })],
+    });
+    const existingService = new GraphImportService({
+      transactions: existing.transactions,
+      gateway: gatewayWith("[]"),
+      now: () => now,
+    });
+    await expect(
+      existingService.bulkCreate({
+        orgId: 1,
+        graphPublicId: "g1",
+        actorId: 9,
+        items: [item({ subject: "Alice", relation: "works_at", object: "Beta", object_class: "Organization" })],
+      }),
+    ).rejects.toMatchObject({ code: "graph_import_rule_violation", status: 422 });
+    const ok = await existingService.bulkCreate({
+      orgId: 1,
+      graphPublicId: "g1",
+      actorId: 9,
+      items: [
+        item({ subject: "Bob", relation: "works_at", object: "Acme", object_class: "Organization" }),
+        item({ subject: "Bob", relation: "knows", object: "Beta", object_class: "Organization" }),
+        item({ subject: "Bob", relation: "knows", object: "Acme", object_class: "Organization" }),
+      ],
+    });
+    expect(ok.created).toBe(3);
   });
 });

@@ -64,6 +64,15 @@ export interface ValidateReport {
   impact: PublishImpact | null;
 }
 
+/** A missing child row id is a persistence invariant breach, never a silent 0. */
+function requireRowId(map: Map<string, Id>, key: string): Id {
+  const id = map.get(key);
+  if (id === undefined) {
+    throw new AppError("internal_error", 500, `ontology row id missing for '${key}'`);
+  }
+  return id;
+}
+
 /**
  * Versioned ontology management (task 2.1, design §6.1). Org-level resource:
  * reads see global platform/industry plus own-org customer families; writes are
@@ -128,15 +137,15 @@ export class OntologyManagementService {
       const sourceLabels = await repo.versionLabels([...sourceIds]);
 
       const classes: DetailClass[] = view.classes.map((cls) => ({
-        id: rowIds.classes.get(cls.key) ?? 0,
+        id: requireRowId(rowIds.classes, cls.key),
         key: cls.key,
         name: cls.name,
         description: cls.description,
-        parentId: cls.parentKey === null ? null : rowIds.classes.get(cls.parentKey) ?? null,
+        parentId: cls.parentKey === null ? null : requireRowId(rowIds.classes, cls.parentKey),
         parentKey: cls.parentKey,
         deprecated: cls.deprecated,
         properties: effectiveProperties(view, cls.key).map((property) => ({
-          id: rowIds.properties.get(`${cls.key}.${property.key}`) ?? 0,
+          id: requireRowId(rowIds.properties, `${cls.key}.${property.key}`),
           key: property.key,
           name: property.name,
           type: property.type,
@@ -148,7 +157,7 @@ export class OntologyManagementService {
         source: cls.source,
       }));
       const relations: DetailRelation[] = view.relations.map((relation) => ({
-        id: rowIds.relations.get(relation.key) ?? 0,
+        id: requireRowId(rowIds.relations, relation.key),
         key: relation.key,
         name: relation.name,
         subjectClassKey: relation.subjectClassKey,
@@ -197,6 +206,21 @@ export class OntologyManagementService {
           }
           if (parent.id === version.familyId) {
             throw new AppError("ontology_conflict", 422, "ontology family cannot be its own parent");
+          }
+          // Fail closed on cycles: walk the candidate parent's declared ancestor
+          // chain (latest version per family) and reject revisiting this family.
+          const visited = new Set<Id>([version.familyId]);
+          let cursor: Id | null = parent.id;
+          while (cursor !== null) {
+            if (visited.has(cursor)) {
+              throw new AppError("ontology_conflict", 422, "ontology family chain contains a cycle");
+            }
+            visited.add(cursor);
+            const ancestor = await repo.familyById(cursor);
+            if (ancestor === undefined) {
+              throw new AppError("not_found", 404, "parent ontology family not found");
+            }
+            cursor = ancestor.parentFamilyId;
           }
           parentFamilyId = parent.id;
         }
@@ -258,8 +282,7 @@ export class OntologyManagementService {
           },
         });
       }
-      await repo.publishDraft(version);
-      return { ...version, status: "published", publishedAt: new Date() };
+      return repo.publishDraft(version);
     });
   }
 
@@ -284,16 +307,19 @@ export class OntologyManagementService {
       const view = await repo.effectiveView(version.id);
       const inherited = view.classes.find((cls) => cls.key === row.key);
       if (inherited === undefined) throw new AppError("not_found", 404, "ontology class not found");
-      if (input.name !== undefined || input.deprecated !== undefined) {
-        throw new AppError("ontology_inherited_read_only", 409, "inherited class cannot be renamed or deprecated");
+      if (input.name !== undefined || input.description !== undefined || input.deprecated !== undefined) {
+        throw new AppError("ontology_inherited_read_only", 409, "inherited class cannot be renamed, redescribed or deprecated");
       }
-      const properties = this.tightenProperties(view, row.key, input.properties);
+      const tightened = this.tightenProperties(view, row.key, input.properties);
+      if (!tightened.changed) {
+        throw new AppError("ontology_inherited_read_only", 409, "inherited class override requires a tightening or new property");
+      }
       return repo.createClass(version.id, {
         name: inherited.name,
         description: inherited.description,
         parentKey: inherited.parentKey,
         deprecated: inherited.deprecated,
-        properties,
+        properties: tightened.properties,
       });
     });
   }
@@ -452,37 +478,64 @@ export class OntologyManagementService {
     return { errors, warnings };
   }
 
-  /** Inherited property tightening: required false->true and enum subset only. */
-  private tightenProperties(view: ResolvedOntologyView, classKey: string, properties: PropertyInput[] | undefined): PropertyInput[] {
+  /**
+   * Inherited property tightening: required false->true, enum subset and new
+   * local properties only. `changed` reports whether anything actually
+   * tightens/adds, so a no-op PATCH never materializes an override row.
+   */
+  private tightenProperties(
+    view: ResolvedOntologyView,
+    classKey: string,
+    properties: PropertyInput[] | undefined,
+  ): { properties: PropertyInput[]; changed: boolean } {
     const inherited = effectiveProperties(view, classKey);
     if (properties === undefined) {
-      return inherited.map((property) => ({
-        name: property.name,
-        key: property.key,
-        type: property.type,
-        required: property.required,
-        enumValues: property.enumValues,
-        isIdentifier: property.isIdentifier,
-      }));
+      return {
+        properties: inherited.map((property) => ({
+          name: property.name,
+          key: property.key,
+          type: property.type,
+          required: property.required,
+          enumValues: property.enumValues,
+          isIdentifier: property.isIdentifier,
+        })),
+        changed: false,
+      };
     }
     const inheritedByKey = new Map(inherited.map((property) => [property.key, property]));
-    return properties.map((property) => {
+    let changed = false;
+    const next = properties.map((property) => {
       const key = property.key ?? property.name.toLowerCase();
       const before = inheritedByKey.get(key);
-      if (before === undefined) return property; // new local property: allowed
+      if (before === undefined) {
+        changed = true; // new local property: allowed
+        return property;
+      }
       if (property.type !== before.type) {
         throw new AppError("ontology_conflict", 422, `inherited property '${key}' type cannot change`);
+      }
+      if (property.name !== before.name) {
+        throw new AppError("ontology_inherited_read_only", 409, `inherited property '${key}' cannot be renamed`);
+      }
+      if ((property.isIdentifier ?? false) !== before.isIdentifier) {
+        throw new AppError("ontology_inherited_read_only", 409, `inherited property '${key}' identifier flag is read-only`);
       }
       if (before.required && !property.required) {
         throw new AppError("ontology_conflict", 422, `inherited property '${key}' cannot relax required`);
       }
+      if (!before.required && property.required) changed = true;
+      const nextEnum = property.enumValues ?? null;
       if (before.enumValues !== null) {
-        const next = property.enumValues ?? null;
-        if (next === null || !next.every((value) => before.enumValues!.some((candidate) => JSON.stringify(candidate) === JSON.stringify(value)))) {
+        if (nextEnum === null || !nextEnum.every((value) => before.enumValues!.some((candidate) => JSON.stringify(candidate) === JSON.stringify(value)))) {
           throw new AppError("ontology_conflict", 422, `inherited property '${key}' enum must be a subset`);
         }
+        // Subset with equal length is the same set: not a tightening.
+        if (nextEnum.length !== before.enumValues.length) changed = true;
+      } else if (nextEnum !== null) {
+        changed = true; // adding an enum restriction tightens
       }
       return { ...property, key };
     });
+    return { properties: next, changed };
   }
 }

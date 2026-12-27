@@ -488,3 +488,10 @@ export function effectiveProperties(view: ResolvedOntologyView, classKey: string
 export function isDescendantOf(view: ResolvedOntologyView, classKey: string, ancestorKey: string): boolean {
   return classAncestryKeys(view, classKey).includes(ancestorKey);
 }
+
+/** Every class key in the scope of an ancestor (itself plus all descendants). */
+export function descendantClassKeys(view: ResolvedOntologyView, ancestorKey: string): string[] {
+  return view.classes
+    .filter((cls) => isDescendantOf(view, cls.key, ancestorKey))
+    .map((cls) => cls.key);
+}

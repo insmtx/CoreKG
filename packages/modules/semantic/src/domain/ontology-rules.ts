@@ -594,9 +594,27 @@ export interface RelationRuleFacts {
 }
 
 /**
+ * Whether a cardinality rule applies to one new edge: both endpoints must fall
+ * in the rule's class scope (the class itself or a descendant). An undefined
+ * scope accepts any class; a null endpoint class only matches an undefined scope.
+ */
+export function relationRuleApplies(
+  view: ResolvedOntologyView,
+  rule: RelationCardinalityRule,
+  subjectClassKey: string | null,
+  objectClassKey: string | null,
+): boolean {
+  const matches = (declared: string | undefined, actual: string | null): boolean =>
+    declared === undefined || (actual !== null && isDescendantOf(view, actual, declared));
+  return matches(rule.subject_class_key, subjectClassKey) && matches(rule.object_class_key, objectClassKey);
+}
+
+/**
  * Evaluates relation_cardinality rules for one relation write. The count
  * reflects the state after the write (existing edges + the one being written).
- * Pure: DB-derived counts are supplied by the caller.
+ * Pure: DB-derived counts are supplied by the caller. `min` is a graph
+ * completeness target enforced only at impact/publish/upgrade — never here, so
+ * adding edges toward `min` is always allowed.
  */
 export function relationRuleViolations(
   rules: ResolvedRule[],
@@ -609,9 +627,6 @@ export function relationRuleViolations(
     const rule = resolved.rule;
     if (rule.kind !== "relation_cardinality" || rule.relation_key !== relationKey) continue;
     const base = { ruleId: resolved.id, ruleKind: rule.kind, severity: resolved.severity, objectType: "relation" as const, field: relationKey };
-    if (rule.min !== undefined && countAfterWrite < rule.min) {
-      violations.push({ ...base, message: `relation '${relationKey}' requires at least ${rule.min} edge(s) per subject` });
-    }
     if (rule.max !== undefined && countAfterWrite > rule.max) {
       violations.push({ ...base, message: `relation '${relationKey}' allows at most ${rule.max} edge(s) per subject` });
     }

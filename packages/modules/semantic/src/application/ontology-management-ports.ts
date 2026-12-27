@@ -164,8 +164,9 @@ export interface OntologyManagementRepository {
     description?: string;
     parentFamilyId?: Id | null;
   }): Promise<ManagedVersion>;
-  /** Promote draft + archive prior published + sync family name/description. */
-  publishDraft(version: ManagedVersion): Promise<void>;
+  /** Promote draft + archive prior published + sync family name/description;
+   * returns the actual published row (DB `published_at`, never a client clock). */
+  publishDraft(version: ManagedVersion): Promise<ManagedVersion>;
   deleteDraft(version: ManagedVersion): Promise<void>;
 
   listClasses(versionId: Id): Promise<ManagedClass[]>;

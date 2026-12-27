@@ -373,19 +373,23 @@ export class PostgresOntologyRepository implements OntologyRepository {
     relationKey: string;
     subjectId: Id;
     objectId: Id;
-    subjectClassKey?: string;
-    objectClassKey?: string;
+    subjectClassKeys?: readonly string[];
+    objectClassKeys?: readonly string[];
     excludeRelationId?: Id;
   }): Promise<{ subjectEdgeCount: number; duplicateExists: boolean }> {
     const exclude = input.excludeRelationId;
+    // Endpoint scopes are descendant-inclusive key sets; coalesce keeps legacy
+    // rows (null class_key) matching by class name, exactly like impact.
     const subjectFilter =
-      input.subjectClassKey === undefined
+      input.subjectClassKeys === undefined
         ? sql``
-        : sql`and exists(select 1 from entities se where se.id = r.subject_id and se.class_key = ${input.subjectClassKey})`;
+        : sql`and exists(select 1 from entities se join ontology_classes sc on sc.id = se.class_id
+            where se.id = r.subject_id and coalesce(se.class_key, lower(sc.name)) = any(${input.subjectClassKeys}::text[]))`;
     const objectFilter =
-      input.objectClassKey === undefined
+      input.objectClassKeys === undefined
         ? sql``
-        : sql`and exists(select 1 from entities oe where oe.id = r.object_id and oe.class_key = ${input.objectClassKey})`;
+        : sql`and exists(select 1 from entities oe join ontology_classes oc on oc.id = oe.class_id
+            where oe.id = r.object_id and coalesce(oe.class_key, lower(oc.name)) = any(${input.objectClassKeys}::text[]))`;
     const counted = await sql<{ count: number }>`
       select count(*)::int as count from relations r
       join ontology_relations tr on tr.id = r.relation_type_id
@@ -405,6 +409,7 @@ export class PostgresOntologyRepository implements OntologyRepository {
           and coalesce(r.relation_key, lower(tr.name)) = ${input.relationKey}
           and r.subject_id = ${input.subjectId} and r.object_id = ${input.objectId}
           ${exclude === undefined ? sql`` : sql`and r.id <> ${exclude}`}
+          ${subjectFilter} ${objectFilter}
       ) as present
     `.execute(this.db);
     return {
