@@ -4,9 +4,9 @@ import type { EffectiveOntologyVersion } from "../domain/effective-ontology.js";
 import {
   effectiveProperties,
   isEmptyValue,
-  isResolvedOntologyView,
   matchesEnum,
   matchesPropertyType,
+  normalizeResolvedOntologyView,
   type ResolvedClass,
   type ResolvedOntologyView,
   type ResolvedProperty,
@@ -144,11 +144,13 @@ export class OntologyResolver implements OntologyResolverPort {
     if (eov === undefined || eov.graphId !== graphId) {
       throw new AppError("not_found", 404, "effective ontology version not found");
     }
-    if (!isResolvedOntologyView(eov.resolvedView)) {
-      throw new AppError("internal_error", 500, "unsupported resolved ontology view");
-    }
     // The snapshot is authoritative, members included: it is immutable and
-    // archive-proof, and its ordering is what the content hash covers.
-    return { eovId, contentHash: eov.contentHash, resolvedView: eov.resolvedView };
+    // archive-proof. v1 snapshots normalize to v2 in memory only; the stored
+    // JSON and content_hash are never rewritten.
+    return {
+      eovId,
+      contentHash: eov.contentHash,
+      resolvedView: normalizeResolvedOntologyView(eov.resolvedView),
+    };
   }
 }

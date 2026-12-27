@@ -37,7 +37,7 @@ import { fakeAliasMethods } from "./support/entity-repo.js";
 const source = { layer: "platform" as const, familyId: null, ontologyVersionId: 1, version: 1 };
 
 const view: ResolvedOntologyView = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   classes: [
     {
       key: "person",
@@ -45,6 +45,7 @@ const view: ResolvedOntologyView = {
       description: "",
       parentKey: null,
       inherited: false,
+      deprecated: false,
       source,
       properties: [
         { key: "email", name: "email", type: "string", required: false, enumValues: null, isIdentifier: true, source },
@@ -58,6 +59,7 @@ const view: ResolvedOntologyView = {
     { key: "knows", name: "KNOWS", subjectClassKey: null, objectClassKey: null, matchWeight: 1, excludesMatching: false, source, inherited: false },
     { key: "blocked", name: "BLOCKED", subjectClassKey: null, objectClassKey: null, matchWeight: 1, excludesMatching: true, source, inherited: false },
   ],
+  rules: [],
   members: [],
 };
 

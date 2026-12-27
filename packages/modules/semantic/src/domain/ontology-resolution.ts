@@ -1,6 +1,7 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { OntologyLayer, OntologyPropertyType } from "./ontology.js";
+import type { OntologyLayerRule, OntologyRule, ResolvedRule } from "./ontology-rules.js";
 
 /**
  * Effective-ontology resolution by logical key (stage 0 task 0.2).
@@ -43,6 +44,8 @@ export interface ResolvedClass {
   source: OntologyItemSource;
   /** Introduced by a parent layer, so it is read-only in the consuming graph. */
   inherited: boolean;
+  /** Deprecated classes block publish/upgrade while live entities use the key. */
+  deprecated: boolean;
 }
 
 export interface ResolvedRelation {
@@ -74,24 +77,45 @@ export interface ResolvedOntologyView {
   schemaVersion: number;
   classes: ResolvedClass[];
   relations: ResolvedRelation[];
+  /** Declarative rules merged additively across layers (schemaVersion 2+). */
+  rules: ResolvedRule[];
   members: ResolvedOntologyMember[];
 }
 
-export const RESOLVED_ONTOLOGY_SCHEMA_VERSION = 1;
+export const RESOLVED_ONTOLOGY_SCHEMA_VERSION = 2;
 
 /**
- * Runtime guard for stored JSONB snapshots: legacy or malformed views fail
+ * Runtime guard for stored JSONB snapshots: accepts v1 (rules absent, treated
+ * as empty) and v2 (rules array required). Legacy or malformed views fail
  * cleanly at the read boundary instead of crashing at first item access.
  */
 export function isResolvedOntologyView(raw: unknown): raw is ResolvedOntologyView {
   if (typeof raw !== "object" || raw === null) return false;
   const view = raw as Partial<ResolvedOntologyView>;
-  return (
-    view.schemaVersion === RESOLVED_ONTOLOGY_SCHEMA_VERSION &&
-    Array.isArray(view.classes) &&
-    Array.isArray(view.relations) &&
-    Array.isArray(view.members)
-  );
+  const base =
+    Array.isArray(view.classes) && Array.isArray(view.relations) && Array.isArray(view.members);
+  if (!base) return false;
+  if (view.schemaVersion === 1) return true;
+  return view.schemaVersion === RESOLVED_ONTOLOGY_SCHEMA_VERSION && Array.isArray(view.rules);
+}
+
+/**
+ * Read-side normalization to the current schema: a stored v1 snapshot gains an
+ * empty `rules` array in memory only. The stored JSON and its content_hash are
+ * never rewritten; new EOVs are written as v2 and hash the v2 view.
+ */
+export function normalizeResolvedOntologyView(raw: unknown): ResolvedOntologyView {
+  if (!isResolvedOntologyView(raw)) {
+    throw new AppError("internal_error", 500, "unsupported resolved ontology view");
+  }
+  const view = raw as ResolvedOntologyView;
+  return {
+    schemaVersion: RESOLVED_ONTOLOGY_SCHEMA_VERSION,
+    classes: view.classes.map((cls) => ({ ...cls, deprecated: cls.deprecated ?? false })),
+    relations: view.relations,
+    rules: view.rules ?? [],
+    members: view.members,
+  };
 }
 
 export interface OntologyLayerProperty {
@@ -110,6 +134,8 @@ export interface OntologyLayerClass {
   properties: OntologyLayerProperty[];
   /** Logical parent key; undefined keeps the inherited link, null clears it. */
   parentKey?: string | null;
+  /** Deprecation marker; undefined keeps the inherited value, defaults false. */
+  deprecated?: boolean;
 }
 
 export interface OntologyLayerRelation {
@@ -133,6 +159,8 @@ export interface OntologyLayerDefinition {
   source: OntologyItemSource;
   classes: OntologyLayerClass[];
   relations: OntologyLayerRelation[];
+  /** Declarative rules contributed by this layer; defaults to empty. */
+  rules?: OntologyLayerRule[];
   removals?: OntologyLayerRemovals;
 }
 
@@ -146,6 +174,8 @@ export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): Resolved
   const relations = new Map<string, ResolvedRelation>();
   const classOrigin = new Map<string, number>();
   const relationOrigin = new Map<string, number>();
+  const rules: ResolvedRule[] = [];
+  const ruleOrigin = new Map<Id, number>();
   const members: ResolvedOntologyMember[] = [];
   const lastIndex = layers.length - 1;
 
@@ -172,6 +202,7 @@ export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): Resolved
           properties: cls.properties.map((property) => toResolvedProperty(property, layer.source)),
           source: layer.source,
           inherited: false,
+          deprecated: cls.deprecated ?? false,
         });
         continue;
       }
@@ -180,6 +211,7 @@ export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): Resolved
       existing.description = cls.description;
       existing.source = layer.source;
       if (cls.parentKey !== undefined) existing.parentKey = cls.parentKey;
+      if (cls.deprecated !== undefined) existing.deprecated = cls.deprecated;
       mergeProperties(existing, cls, layer.source);
     }
 
@@ -211,6 +243,18 @@ export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): Resolved
       existing.excludesMatching = relation.excludesMatching;
       existing.source = layer.source;
     }
+
+    // Rules merge additively: every layer contributes its rules unchanged.
+    for (const layerRule of layer.rules ?? []) {
+      ruleOrigin.set(layerRule.id, index);
+      rules.push({
+        id: layerRule.id,
+        severity: layerRule.severity,
+        rule: layerRule.rule,
+        source: layer.source,
+        inherited: false,
+      });
+    }
   });
 
   // Parent links fail closed: every parent must resolve in the merged view and
@@ -240,12 +284,68 @@ export function mergeOntologyLayers(layers: OntologyLayerDefinition[]): Resolved
     relation.inherited = (relationOrigin.get(key) ?? lastIndex) < lastIndex;
   }
 
-  return {
+  // Rules: inheritance flag from the contributing layer, deterministic order by
+  // (source version id, rule id) so the content hash is stable, and fail-closed
+  // reference checks against the fully merged classes/relations.
+  const mergedView: ResolvedOntologyView = {
     schemaVersion: RESOLVED_ONTOLOGY_SCHEMA_VERSION,
     classes: [...classes.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
     relations: [...relations.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+    rules: [],
     members,
   };
+  for (const rule of rules) {
+    rule.inherited = (ruleOrigin.get(rule.id) ?? lastIndex) < lastIndex;
+    rejectDanglingRuleRefs(rule.rule, mergedView);
+  }
+  mergedView.rules = rules.sort((a, b) =>
+    a.source.ontologyVersionId !== b.source.ontologyVersionId
+      ? a.source.ontologyVersionId - b.source.ontologyVersionId
+      : a.id - b.id,
+  );
+  return mergedView;
+}
+
+/** Fail closed when a rule references a class/property/relation absent from the merged view. */
+function rejectDanglingRuleRefs(rule: OntologyRule, view: ResolvedOntologyView): void {
+  const classKeys = new Set(view.classes.map((c) => c.key));
+  const relationKeys = new Set(view.relations.map((r) => r.key));
+  const hasProperty = (classKey: string, propertyKey: string): boolean =>
+    effectiveProperties(view, classKey).some((p) => p.key === propertyKey);
+  const requireClass = (key: string): void => {
+    if (!classKeys.has(key)) throw conflict(`rule references unknown class '${key}'`);
+  };
+  const requireProperty = (classKey: string, propertyKey: string): void => {
+    requireClass(classKey);
+    if (!hasProperty(classKey, propertyKey)) {
+      throw conflict(`rule references unknown property '${classKey}.${propertyKey}'`);
+    }
+  };
+  switch (rule.kind) {
+    case "property_comparison":
+    case "property_range":
+    case "property_regex":
+    case "property_enum":
+      requireProperty(rule.class_key, rule.property_key);
+      break;
+    case "conditional_required":
+      requireProperty(rule.class_key, rule.when.property_key);
+      for (const key of rule.required_property_keys) requireProperty(rule.class_key, key);
+      break;
+    case "relation_cardinality":
+      if (!relationKeys.has(rule.relation_key)) {
+        throw conflict(`rule references unknown relation '${rule.relation_key}'`);
+      }
+      if (rule.subject_class_key !== undefined) requireClass(rule.subject_class_key);
+      if (rule.object_class_key !== undefined) requireClass(rule.object_class_key);
+      break;
+    case "fact_validity_non_overlap":
+      if (rule.class_key !== undefined) requireClass(rule.class_key);
+      if (rule.property_key !== undefined && rule.class_key !== undefined) {
+        requireProperty(rule.class_key, rule.property_key);
+      }
+      break;
+  }
 }
 
 function rejectRemovals(

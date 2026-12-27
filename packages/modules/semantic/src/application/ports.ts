@@ -14,6 +14,7 @@ import type {
 } from "../domain/ontology.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { RevisionChangeKind } from "../domain/revisions.js";
+import type { ResolvedOntologyView } from "../domain/ontology-resolution.js";
 
 export interface Page<T> {
   items: T[];
@@ -35,8 +36,19 @@ export interface ReadScope extends ReadAcl {
 }
 
 export interface ValidationError {
-  code: "unknown_class" | "unknown_property" | "type_mismatch" | "missing_required" | "class_mismatch";
+  code:
+    | "unknown_class"
+    | "unknown_property"
+    | "type_mismatch"
+    | "missing_required"
+    | "class_mismatch"
+    | "ontology_rule_violation";
   field: string;
+  /** Present for `ontology_rule_violation` errors (task 2.1 rule DSL). */
+  ruleId?: Id;
+  ruleKind?: string;
+  message?: string;
+  objectType?: "entity" | "relation" | "fact";
 }
 
 export interface ValidationResult {
@@ -83,18 +95,29 @@ export interface OntologyPort {
     namespaceId: Id;
     classKey: string;
     properties: Record<string, unknown>;
+    /** Updated row id, excluded from DB-backed rule reads (unused for entities). */
+    entityId?: Id;
   }): Promise<ValidationResult>;
   validateRelation(input: {
     namespaceId: Id;
     relationKey: string;
     subjectClassKey: string | null;
     objectClassKey: string | null;
+    subjectId?: Id;
+    objectId?: Id;
+    validFrom?: Date;
+    validTo?: Date | null;
+    excludeRelationId?: Id;
   }): Promise<ValidationResult>;
   validateFact(input: {
     namespaceId: Id;
     subjectClassKey: string;
     predicate: string;
     value: FactValue;
+    subjectId?: Id;
+    validFrom?: Date;
+    validTo?: Date | null;
+    excludeFactId?: Id;
   }): Promise<ValidationResult>;
   /** Predicate -> declaring property row; undefined when unresolvable (§6.3). */
   resolveFactProperty(
@@ -104,6 +127,8 @@ export interface OntologyPort {
   ): Promise<FactPropertyRef | undefined>;
   /** Current bound EOV of the namespace's graph; 404 when unbound. */
   boundEovId(namespaceId: Id): Promise<Id>;
+  /** Bound resolved view, or undefined when the graph has no binding yet. */
+  effectiveView(namespaceId: Id): Promise<ResolvedOntologyView | undefined>;
 }
 
 export interface OntologyPropertyInput {
@@ -168,6 +193,30 @@ export interface OntologyRepository {
   }): Promise<OntologyRelation | undefined>;
   deleteRelation(ontologyId: Id, relationId: Id): Promise<boolean>;
   relationInUse(relationId: Id): Promise<boolean>;
+
+  /**
+   * Live-relation facts for `relation_cardinality` rules (task 2.1): edges
+   * sharing the subject (relation key + optional endpoint class filters),
+   * excluding the row being updated, plus whether a duplicate triple exists.
+   */
+  relationCardinalityFacts(input: {
+    namespaceId: Id;
+    relationKey: string;
+    subjectId: Id;
+    objectId: Id;
+    subjectClassKey?: string;
+    objectClassKey?: string;
+    excludeRelationId?: Id;
+  }): Promise<{ subjectEdgeCount: number; duplicateExists: boolean }>;
+  /** Whether a live fact overlaps the half-open interval for the same subject/predicate. */
+  factOverlapExists(input: {
+    namespaceId: Id;
+    subjectId: Id;
+    predicate: string;
+    validFrom: Date;
+    validTo: Date | null;
+    excludeFactId?: Id;
+  }): Promise<boolean>;
 }
 
 export interface NewEntity {

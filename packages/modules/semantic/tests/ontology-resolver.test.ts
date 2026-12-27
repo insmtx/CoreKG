@@ -104,7 +104,7 @@ describe("mergeOntologyLayers (pure domain)", () => {
 
     expect(view.relations.map((r) => r.key)).toEqual(["issues", "knows"]);
     expect(view.members.map((m) => m.ontologyVersionId)).toEqual([1, 2, 3]);
-    expect(view.schemaVersion).toBe(1);
+    expect(view.schemaVersion).toBe(2);
   });
 
   it("rename only changes name; resolution by key still hits one item", () => {

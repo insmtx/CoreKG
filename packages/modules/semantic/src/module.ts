@@ -23,6 +23,7 @@ import { GraphQueryService } from "./application/graph-query-service.js";
 import { GraphTemporalService } from "./application/graph-temporal-service.js";
 import { GraphService } from "./application/graph-service.js";
 import { OntologyService } from "./application/ontology-service.js";
+import { OntologyManagementService } from "./application/ontology-management-service.js";
 import { OntologyResolver } from "./application/ontology-resolver.js";
 import {
   RecognitionService,
@@ -44,6 +45,7 @@ import { PostgresGraphRepository } from "./infrastructure/postgres-graph.reposit
 import { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
 import { PostgresKnowledgeTransactions } from "./infrastructure/postgres-knowledge.transactions.js";
 import { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
+import { PostgresOntologyManagementTransactions } from "./infrastructure/postgres-ontology-management.repository.js";
 import { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
 import { PostgresRelationRepository, PostgresRelationTransactions } from "./infrastructure/postgres-relation.repository.js";
 import { PostgresGraphSearchRepository } from "./infrastructure/postgres-graph-search.repository.js";
@@ -58,6 +60,7 @@ import { registerFactRoutes } from "./interfaces/fact.routes.js";
 import { registerGraphRoutes } from "./interfaces/graph.routes.js";
 import { registerGraphQueryRoutes } from "./interfaces/graph-query.routes.js";
 import { registerOntologyBindingRoutes } from "./interfaces/ontology-binding.routes.js";
+import { registerOntologyRoutes } from "./interfaces/ontology.routes.js";
 import { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 import { registerRelationRoutes } from "./interfaces/relation.routes.js";
 import { registerResolutionRoutes } from "./interfaces/resolution.routes.js";
@@ -175,6 +178,10 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authorizer,
         gate,
+      });
+      registerOntologyRoutes(app, {
+        ontologies: new OntologyManagementService(new PostgresOntologyManagementTransactions(db)),
+        authenticator,
       });
       const queryRepository = new PostgresGraphQueryRepository(db);
       const factRepository = new PostgresFactRepository(db);

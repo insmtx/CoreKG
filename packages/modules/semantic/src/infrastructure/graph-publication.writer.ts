@@ -14,6 +14,7 @@ import { formatFactValue, type FactValue } from "../domain/fact.js";
 import { OntologyService } from "../application/ontology-service.js";
 import { OntologyResolver } from "../application/ontology-resolver.js";
 import type { OntologyPort } from "../application/ports.js";
+import { assertNoRuleViolations } from "../application/ontology-validation.js";
 import {
   entityCreatedEvent,
   entityUpdatedEvent,
@@ -515,6 +516,23 @@ async function publishFact(
     const stamped = await stampFactOntology(ontology, input.namespaceId, subject.classKey, predicate);
     if (stamped === undefined) {
       return { status: "unsupported", reason: "fact_predicate_unresolved" };
+    }
+    // Reuse the shared write gate: error-severity rules block candidate publish
+    // (structural codes are not enforced on this legacy path; Task 2.4 carries
+    // validation_errors for candidate publish). Unbound legacy graphs keep the
+    // pre-rule behavior, mirroring stampFactOntology's not_found tolerance.
+    if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
+      assertNoRuleViolations(
+        await ontology.validateFact({
+          namespaceId: input.namespaceId,
+          subjectClassKey: subject.classKey ?? "",
+          predicate,
+          value,
+          subjectId: subject.id,
+          validFrom,
+          validTo,
+        }),
+      );
     }
 
     const overlaps = await sql<{

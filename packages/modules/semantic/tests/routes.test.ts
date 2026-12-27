@@ -50,6 +50,7 @@ const ontology: OntologyPort = {
   resolveFactProperty: async (_ns, _classKey, predicate) =>
     predicate === "age" ? { propertyId: 7, propertyKey: "age", eovId: 100 } : undefined,
   boundEovId: async () => 100,
+  effectiveView: async () => undefined,
 };
 
 function entityRepository(): EntityRepository {

@@ -18,6 +18,7 @@ import {
   type TargetRef,
 } from "../domain/entity-operations.js";
 import type { OntologyPort } from "./ports.js";
+import { assertNoRuleViolations } from "./ontology-validation.js";
 import {
   eventUpdatedEvent,
   factUpdatedEvent,
@@ -387,7 +388,9 @@ export class EntityOperationService implements EntityOperationPort {
           namespaceId: source.namespaceId,
           classKey: ref.classKey,
           properties: source.properties,
+          entityId: source.id,
         });
+        assertNoRuleViolations(validation, source.publicId);
         if (!validation.ok) {
           const error = validation.errors[0]!;
           throw new AppError("invalid_argument", 400, `split rejected: ${error.code} on ${error.field}`);

@@ -21,13 +21,21 @@ import type {
 import type { OntologyBindingChangeKind } from "../domain/effective-ontology.js";
 import type { OntologyLayer, OntologyPropertyType } from "../domain/ontology.js";
 import {
-  isResolvedOntologyView,
   mergeOntologyLayers,
+  normalizeResolvedOntologyView,
   type OntologyItemSource,
   type OntologyLayerDefinition,
   type OntologyLayerProperty,
   type ResolvedOntologyView,
 } from "../domain/ontology-resolution.js";
+import {
+  entityRuleViolations,
+  parseOntologyRule,
+  type FactValidityNonOverlapRule,
+  type OntologyLayerRule,
+  type RelationCardinalityRule,
+  type RuleSeverity,
+} from "../domain/ontology-rules.js";
 
 interface GraphRow {
   id: string;
@@ -379,7 +387,157 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
         }
       }
     }
+    // A deprecated candidate class blocks while live entities still use its key.
+    for (const cls of candidate.classes) {
+      if (!cls.deprecated) continue;
+      const hit = await this.tally(
+        sql`entities e join ontology_classes c on c.id = e.class_id
+            where e.namespace_id = ${ns} and e.merged_into is null and ${LIVE_STATUSES}
+              and ${entityClassKey} = ${cls.key}`,
+        "e",
+      );
+      if (hit.count > 0) {
+        blockers.push({ kind: "deprecated_class_in_use", key: cls.key, count: hit.count, sample: hit.sample });
+      }
+    }
+    blockers.push(...(await this.ruleBlockers(ns, candidate)));
     return { affected, blockers };
+  }
+
+  /**
+   * Evaluates candidate error-severity rules against current live knowledge.
+   * shortcut: loads live rows for an admin preview (not a hot path); push down
+   * per-rule SQL aggregation if graphs grow large enough to make this costly.
+   */
+  private async ruleBlockers(ns: Id, candidate: ResolvedOntologyView): Promise<UpgradeBlocker[]> {
+    const errorRules = candidate.rules.filter((rule) => rule.severity === "error");
+    if (errorRules.length === 0) return [];
+    const blockers: UpgradeBlocker[] = [];
+    const tallyByRule = new Map<Id, { count: number; sample: string[] }>();
+    const record = (ruleId: Id, publicId: string): void => {
+      const entry = tallyByRule.get(ruleId) ?? { count: 0, sample: [] };
+      entry.count += 1;
+      if (entry.sample.length < SAMPLE_LIMIT) entry.sample.push(publicId);
+      tallyByRule.set(ruleId, entry);
+    };
+
+    const hasEntityRules = errorRules.some((r) => r.rule.kind !== "relation_cardinality" && r.rule.kind !== "fact_validity_non_overlap");
+    if (hasEntityRules) {
+      const rows = await sql<{ public_id: string; class_key: string; properties: Record<string, unknown> }>`
+        select e.public_id, coalesce(e.class_key, lower(c.name)) as class_key, e.properties
+        from entities e join ontology_classes c on c.id = e.class_id
+        where e.namespace_id = ${ns} and e.merged_into is null and ${LIVE_STATUSES}
+        order by e.id
+      `.execute(this.trx);
+      for (const row of rows.rows) {
+        for (const violation of entityRuleViolations(errorRules, candidate, row.class_key, row.properties)) {
+          if (violation.severity === "error") record(violation.ruleId, row.public_id);
+        }
+      }
+    }
+
+    const cardinalityRules = errorRules.filter((r) => r.rule.kind === "relation_cardinality");
+    if (cardinalityRules.length > 0) {
+      const rows = await sql<{ public_id: string; subject_id: string; object_id: string; relation_key: string; subject_class_key: string | null; object_class_key: string | null }>`
+        select r.public_id, r.subject_id, r.object_id,
+               coalesce(r.relation_key, lower(tr.name)) as relation_key,
+               se.class_key as subject_class_key, oe.class_key as object_class_key
+        from relations r
+        join ontology_relations tr on tr.id = r.relation_type_id
+        left join entities se on se.id = r.subject_id
+        left join entities oe on oe.id = r.object_id
+        where r.namespace_id = ${ns} and ${LIVE_STATUSES}
+        order by r.id
+      `.execute(this.trx);
+      for (const resolved of cardinalityRules) {
+        const rule = resolved.rule as RelationCardinalityRule;
+        const matching = rows.rows.filter((row) =>
+          row.relation_key === rule.relation_key
+          && (rule.subject_class_key === undefined || row.subject_class_key === rule.subject_class_key)
+          && (rule.object_class_key === undefined || row.object_class_key === rule.object_class_key),
+        );
+        const bySubject = new Map<string, typeof matching>();
+        for (const row of matching) {
+          const list = bySubject.get(row.subject_id) ?? [];
+          list.push(row);
+          bySubject.set(row.subject_id, list);
+        }
+        const violating = new Set<string>();
+        for (const [, edges] of bySubject) {
+          if (rule.max !== undefined && edges.length > rule.max) edges.forEach((e) => violating.add(e.public_id));
+          if (rule.min !== undefined && edges.length < rule.min) edges.forEach((e) => violating.add(e.public_id));
+          if (rule.unique === true) {
+            const seen = new Map<string, number>();
+            for (const edge of edges) {
+              const triple = `${edge.subject_id}:${edge.object_id}`;
+              seen.set(triple, (seen.get(triple) ?? 0) + 1);
+            }
+            for (const edge of edges) {
+              if ((seen.get(`${edge.subject_id}:${edge.object_id}`) ?? 0) > 1) violating.add(edge.public_id);
+            }
+          }
+        }
+        for (const publicId of violating) record(resolved.id, publicId);
+      }
+    }
+
+    const overlapRules = errorRules.filter((r) => r.rule.kind === "fact_validity_non_overlap");
+    if (overlapRules.length > 0) {
+      const rows = await sql<{ public_id: string; subject_id: string; predicate: string; valid_from: Date; valid_to: Date | null; subject_class_key: string | null }>`
+        select f.public_id, f.subject_id, f.predicate, f.valid_from, f.valid_to, e.class_key as subject_class_key
+        from facts f join entities e on e.id = f.subject_id
+        where f.namespace_id = ${ns} and ${LIVE_STATUSES}
+        order by f.id
+      `.execute(this.trx);
+      for (const resolved of overlapRules) {
+        const rule = resolved.rule as FactValidityNonOverlapRule;
+        const matching = rows.rows.filter((row) =>
+          (rule.class_key === undefined || row.subject_class_key === rule.class_key)
+          && (rule.property_key === undefined || row.predicate === rule.property_key),
+        );
+        const bySubjectPredicate = new Map<string, typeof matching>();
+        for (const row of matching) {
+          const key = `${row.subject_id}:${row.predicate}`;
+          const list = bySubjectPredicate.get(key) ?? [];
+          list.push(row);
+          bySubjectPredicate.set(key, list);
+        }
+        const violating = new Set<string>();
+        for (const [, facts] of bySubjectPredicate) {
+          for (let i = 0; i < facts.length; i += 1) {
+            for (let j = i + 1; j < facts.length; j += 1) {
+              const a = facts[i]!;
+              const b = facts[j]!;
+              // Half-open [valid_from, valid_to); null valid_to = infinity.
+              const aEnd = a.valid_to === null ? Infinity : a.valid_to.getTime();
+              const bEnd = b.valid_to === null ? Infinity : b.valid_to.getTime();
+              if (a.valid_from.getTime() < bEnd && b.valid_from.getTime() < aEnd) {
+                violating.add(a.public_id);
+                violating.add(b.public_id);
+              }
+            }
+          }
+        }
+        for (const publicId of violating) record(resolved.id, publicId);
+      }
+    }
+
+    for (const resolved of errorRules) {
+      const entry = tallyByRule.get(resolved.id);
+      if (entry === undefined || entry.count === 0) continue;
+      const objectType = resolved.rule.kind === "relation_cardinality" ? "relation"
+        : resolved.rule.kind === "fact_validity_non_overlap" ? "fact" : "entity";
+      blockers.push({
+        kind: "rule_violation",
+        key: String(resolved.id),
+        count: entry.count,
+        sample: entry.sample,
+        rule_id: resolved.id,
+        rule_kind: resolved.rule.kind,
+        object_type: objectType,
+      });
+    }
+    return blockers;
   }
 
   async commitRebind(
@@ -434,13 +592,16 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
   }
 
   /** One version's definitions as a merge layer; keys fall back to lower(name). */
-  private async loadLayer(
+  async loadLayer(
     versionId: Id,
     source: OntologyItemSource,
   ): Promise<OntologyLayerDefinition> {
-    const classes = await sql<{ id: string; name: string; description: string; key: string; parent_id: string | null }>`
-      select id, name, description, coalesce(class_key, lower(name)) as key, parent_id
-      from ontology_classes where ontology_id = ${versionId} order by id
+    const classes = await sql<{ id: string; name: string; description: string; key: string; parent_id: string | null; parent_key: string | null; deprecated: boolean }>`
+      select c.id, c.name, c.description, coalesce(c.class_key, lower(c.name)) as key,
+             c.parent_id, coalesce(p.class_key, lower(p.name)) as parent_key, c.deprecated
+      from ontology_classes c
+      left join ontology_classes p on p.id = c.parent_id
+      where c.ontology_id = ${versionId} order by c.id
     `.execute(this.trx);
     const properties = await sql<{
       class_id: string;
@@ -460,17 +621,31 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
     const relations = await sql<{
       name: string;
       key: string;
-      subject_class_id: string | null;
-      object_class_id: string | null;
+      subject_class_key: string | null;
+      object_class_key: string | null;
       match_weight: string;
       excludes_matching: boolean;
     }>`
-      select name, coalesce(relation_key, lower(name)) as key,
-             subject_class_id, object_class_id, match_weight, excludes_matching
-      from ontology_relations where ontology_id = ${versionId} order by id
+      select r.name, coalesce(r.relation_key, lower(r.name)) as key,
+             coalesce(sc.class_key, lower(sc.name)) as subject_class_key,
+             coalesce(oc.class_key, lower(oc.name)) as object_class_key,
+             r.match_weight, r.excludes_matching
+      from ontology_relations r
+      left join ontology_classes sc on sc.id = r.subject_class_id
+      left join ontology_classes oc on oc.id = r.object_class_id
+      where r.ontology_id = ${versionId} order by r.id
     `.execute(this.trx);
+    // New rules write only expr_json; the legacy expr text column is never read.
+    const rules = await sql<{ id: string; severity: RuleSeverity; expr_json: unknown }>`
+      select id, severity, expr_json from ontology_rules
+      where ontology_id = ${versionId} and expr_json is not null order by id
+    `.execute(this.trx);
+    const layerRules: OntologyLayerRule[] = rules.rows.map((row) => ({
+      id: Number(row.id),
+      severity: row.severity,
+      rule: parseOntologyRule(row.expr_json),
+    }));
 
-    const keyByClassId = new Map(classes.rows.map((row) => [Number(row.id), row.key]));
     const propertiesByClass = new Map<number, OntologyLayerProperty[]>();
     for (const row of properties.rows) {
       const classId = Number(row.class_id);
@@ -485,21 +660,19 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
       });
       propertiesByClass.set(classId, list);
     }
-    const endpointKey = (id: string | null): string | null =>
-      id === null ? null : keyByClassId.get(Number(id)) ?? null;
-    // Parent links stay inside the declaring version; a dangling parent is a
-    // conflict, never a silently dropped link.
-    const parentKey = (row: { key: string; parent_id: string | null }): string | null => {
+    // Parent/endpoint links resolve by logical key of the referenced row, which
+    // may live in an ancestor version (inherited class). A dangling reference
+    // is a conflict, never a silently dropped link.
+    const parentKey = (row: { key: string; parent_id: string | null; parent_key: string | null }): string | null => {
       if (row.parent_id === null) return null;
-      const key = keyByClassId.get(Number(row.parent_id));
-      if (key === undefined) {
+      if (row.parent_key === null) {
         throw new AppError(
           "ontology_conflict",
           422,
-          `class '${row.key}' references a parent outside its ontology version`,
+          `class '${row.key}' references a missing parent class`,
         );
       }
-      return key;
+      return row.parent_key;
     };
     return {
       source,
@@ -509,15 +682,17 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
         description: row.description,
         parentKey: parentKey(row),
         properties: propertiesByClass.get(Number(row.id)) ?? [],
+        deprecated: row.deprecated,
       })),
       relations: relations.rows.map((row) => ({
         key: row.key,
         name: row.name,
-        subjectClassKey: endpointKey(row.subject_class_id),
-        objectClassKey: endpointKey(row.object_class_id),
+        subjectClassKey: row.subject_class_key,
+        objectClassKey: row.object_class_key,
         matchWeight: Number(row.match_weight),
         excludesMatching: row.excludes_matching,
       })),
+      rules: layerRules,
     };
   }
 
@@ -539,14 +714,11 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
   }
 
   private toStoredEov(row: EovRow): StoredEov {
-    if (!isResolvedOntologyView(row.resolved_view)) {
-      throw new AppError("internal_error", 500, "unsupported resolved ontology view");
-    }
     return {
       id: Number(row.id),
       publicId: row.public_id,
       contentHash: row.content_hash,
-      resolvedView: row.resolved_view,
+      resolvedView: normalizeResolvedOntologyView(row.resolved_view),
     };
   }
 

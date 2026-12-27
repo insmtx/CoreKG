@@ -11,10 +11,20 @@ export type OntologyBindingChangeKindDto = z.infer<typeof ontologyBindingChangeK
 
 /** One breaking change that blocks an upgrade until the knowledge is fixed. */
 export const ontologyUpgradeBlockerSchema = z.object({
-  kind: z.enum(["missing_required", "removed_class", "removed_relation"]),
+  kind: z.enum([
+    "missing_required",
+    "removed_class",
+    "removed_relation",
+    "deprecated_class_in_use",
+    "rule_violation",
+  ]),
   key: z.string(),
   count: z.number().int().nonnegative(),
   sample: z.array(z.string()),
+  /** Present for `rule_violation` blockers. */
+  rule_id: z.number().int().optional(),
+  rule_kind: z.string().optional(),
+  object_type: z.enum(["entity", "relation", "fact"]).optional(),
 });
 export type OntologyUpgradeBlocker = z.infer<typeof ontologyUpgradeBlockerSchema>;
 

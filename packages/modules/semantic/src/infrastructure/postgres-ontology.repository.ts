@@ -367,6 +367,74 @@ export class PostgresOntologyRepository implements OntologyRepository {
     `.execute(this.db);
     return result.rows[0]?.present === true;
   }
+
+  async relationCardinalityFacts(input: {
+    namespaceId: Id;
+    relationKey: string;
+    subjectId: Id;
+    objectId: Id;
+    subjectClassKey?: string;
+    objectClassKey?: string;
+    excludeRelationId?: Id;
+  }): Promise<{ subjectEdgeCount: number; duplicateExists: boolean }> {
+    const exclude = input.excludeRelationId;
+    const subjectFilter =
+      input.subjectClassKey === undefined
+        ? sql``
+        : sql`and exists(select 1 from entities se where se.id = r.subject_id and se.class_key = ${input.subjectClassKey})`;
+    const objectFilter =
+      input.objectClassKey === undefined
+        ? sql``
+        : sql`and exists(select 1 from entities oe where oe.id = r.object_id and oe.class_key = ${input.objectClassKey})`;
+    const counted = await sql<{ count: number }>`
+      select count(*)::int as count from relations r
+      join ontology_relations tr on tr.id = r.relation_type_id
+      where r.namespace_id = ${input.namespaceId}
+        and r.status not in ('deprecated', 'rejected')
+        and coalesce(r.relation_key, lower(tr.name)) = ${input.relationKey}
+        and r.subject_id = ${input.subjectId}
+        ${exclude === undefined ? sql`` : sql`and r.id <> ${exclude}`}
+        ${subjectFilter} ${objectFilter}
+    `.execute(this.db);
+    const duplicate = await sql<{ present: boolean }>`
+      select exists(
+        select 1 from relations r
+        join ontology_relations tr on tr.id = r.relation_type_id
+        where r.namespace_id = ${input.namespaceId}
+          and r.status not in ('deprecated', 'rejected')
+          and coalesce(r.relation_key, lower(tr.name)) = ${input.relationKey}
+          and r.subject_id = ${input.subjectId} and r.object_id = ${input.objectId}
+          ${exclude === undefined ? sql`` : sql`and r.id <> ${exclude}`}
+      ) as present
+    `.execute(this.db);
+    return {
+      subjectEdgeCount: Number(counted.rows[0]?.count ?? 0),
+      duplicateExists: duplicate.rows[0]?.present === true,
+    };
+  }
+
+  async factOverlapExists(input: {
+    namespaceId: Id;
+    subjectId: Id;
+    predicate: string;
+    validFrom: Date;
+    validTo: Date | null;
+    excludeFactId?: Id;
+  }): Promise<boolean> {
+    const exclude = input.excludeFactId;
+    const result = await sql<{ present: boolean }>`
+      select exists(
+        select 1 from facts f
+        where f.namespace_id = ${input.namespaceId}
+          and f.status not in ('deprecated', 'rejected')
+          and f.subject_id = ${input.subjectId} and f.predicate = ${input.predicate}
+          ${exclude === undefined ? sql`` : sql`and f.id <> ${exclude}`}
+          and f.valid_from < ${input.validTo === null ? sql`'infinity'::timestamptz` : sql`${input.validTo}`}
+          and ${input.validFrom} < coalesce(f.valid_to, 'infinity'::timestamptz)
+      ) as present
+    `.execute(this.db);
+    return result.rows[0]?.present === true;
+  }
 }
 
 function toOntologyClass(row: AdminClassRow): OntologyClass {

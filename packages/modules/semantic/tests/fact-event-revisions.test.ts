@@ -199,6 +199,7 @@ const ontologyFake: OntologyPort = {
   validateFact: async () => ({ ok: true, errors: [] }),
   resolveFactProperty: async () => ({ propertyId: 7, propertyKey: "description", eovId: 100 }),
   boundEovId: async () => 100,
+  effectiveView: async () => undefined,
 };
 
 const subject: Entity = {

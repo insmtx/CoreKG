@@ -9,6 +9,7 @@ import {
 } from "../domain/entity.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import { entityCreatedEvent, entityUpdatedEvent } from "./knowledge-events.js";
+import { assertNoRuleViolations } from "./ontology-validation.js";
 import type {
   EntityRepository,
   EntityTransactions,
@@ -212,6 +213,7 @@ export class EntityService {
       classKey: ref.classKey,
       properties,
     });
+    assertNoRuleViolations(validation);
     if (!validation.ok) {
       throw new AppError("invalid_argument", 400, "entity failed ontology validation");
     }
@@ -274,7 +276,9 @@ export class EntityService {
       namespaceId: input.namespaceId,
       classKey: ref.classKey,
       properties,
+      entityId: existing.id,
     });
+    assertNoRuleViolations(validation, existing.publicId);
     if (!validation.ok) {
       throw new AppError("invalid_argument", 400, "entity failed ontology validation");
     }

@@ -5,11 +5,20 @@ import type { ResolvedOntologyView } from "../domain/ontology-resolution.js";
 
 /** One breaking change that blocks an upgrade until the knowledge is fixed. */
 export interface UpgradeBlocker {
-  kind: "missing_required" | "removed_class" | "removed_relation";
-  /** Logical class/relation key, or `classKey.propertyKey` for missing_required. */
+  kind:
+    | "missing_required"
+    | "removed_class"
+    | "removed_relation"
+    | "deprecated_class_in_use"
+    | "rule_violation";
+  /** Logical class/relation key, `classKey.propertyKey`, or the rule id string. */
   key: string;
   count: number;
   sample: string[];
+  /** Present for `rule_violation` blockers (wire-shaped, snake_case). */
+  rule_id?: Id;
+  rule_kind?: string;
+  object_type?: "entity" | "relation" | "fact";
 }
 
 /** Counts + public_id samples of the knowledge an upgrade could impact. */

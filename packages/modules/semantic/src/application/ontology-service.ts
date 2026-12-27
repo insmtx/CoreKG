@@ -6,8 +6,15 @@ import {
   effectiveProperties,
   isDescendantOf,
   type ResolvedClass,
+  type ResolvedOntologyView,
   type ResolvedRelation,
 } from "../domain/ontology-resolution.js";
+import {
+  entityRuleViolations,
+  factRuleViolations,
+  relationRuleViolations,
+  type RuleViolation,
+} from "../domain/ontology-rules.js";
 import type { GraphRepository } from "./graph-ports.js";
 import type { EffectiveOntologyView, OntologyResolverPort } from "./ontology-resolver.js";
 import type {
@@ -87,13 +94,22 @@ export class OntologyService implements OntologyPort {
     namespaceId: Id;
     classKey: string;
     properties: Record<string, unknown>;
+    entityId?: Id;
   }): Promise<ValidationResult> {
-    const { graphId } = await this.effective(input.namespaceId);
-    return this.resolver.validateClassValue({
+    const { graphId, view } = await this.effective(input.namespaceId);
+    const structural = await this.resolver.validateClassValue({
       graphId,
       classKey: input.classKey,
       properties: input.properties,
     });
+    if (!structural.ok) return structural;
+    const violations = entityRuleViolations(
+      view.resolvedView.rules,
+      view.resolvedView,
+      input.classKey,
+      input.properties,
+    );
+    return ruleResult(violations);
   }
 
   async validateRelation(input: {
@@ -101,6 +117,11 @@ export class OntologyService implements OntologyPort {
     relationKey: string;
     subjectClassKey: string | null;
     objectClassKey: string | null;
+    subjectId?: Id;
+    objectId?: Id;
+    validFrom?: Date;
+    validTo?: Date | null;
+    excludeRelationId?: Id;
   }): Promise<ValidationResult> {
     const { view } = await this.effective(input.namespaceId);
     const relation = view.resolvedView.relations.find((r) => r.key === input.relationKey);
@@ -117,7 +138,25 @@ export class OntologyService implements OntologyPort {
     if (!endpointMatches(relation.objectClassKey, input.objectClassKey)) {
       errors.push({ code: "class_mismatch", field: "object" });
     }
-    return errors.length === 0 ? OK : { ok: false, errors };
+    if (errors.length > 0) return { ok: false, errors };
+    // Cardinality rules need the concrete subject/object to count live edges.
+    if (input.subjectId === undefined || input.objectId === undefined) return OK;
+    const violations: RuleViolation[] = [];
+    for (const resolved of view.resolvedView.rules) {
+      const rule = resolved.rule;
+      if (rule.kind !== "relation_cardinality" || rule.relation_key !== input.relationKey) continue;
+      const facts = await this.repo.relationCardinalityFacts({
+        namespaceId: input.namespaceId,
+        relationKey: input.relationKey,
+        subjectId: input.subjectId,
+        objectId: input.objectId,
+        ...(rule.subject_class_key === undefined ? {} : { subjectClassKey: rule.subject_class_key }),
+        ...(rule.object_class_key === undefined ? {} : { objectClassKey: rule.object_class_key }),
+        ...(input.excludeRelationId === undefined ? {} : { excludeRelationId: input.excludeRelationId }),
+      });
+      violations.push(...relationRuleViolations([resolved], input.relationKey, facts));
+    }
+    return ruleResult(violations);
   }
 
   async validateFact(input: {
@@ -125,6 +164,10 @@ export class OntologyService implements OntologyPort {
     subjectClassKey: string;
     predicate: string;
     value: FactValue;
+    subjectId?: Id;
+    validFrom?: Date;
+    validTo?: Date | null;
+    excludeFactId?: Id;
   }): Promise<ValidationResult> {
     const { view } = await this.effective(input.namespaceId);
     const cls = view.resolvedView.classes.find((c) => c.key === input.subjectClassKey);
@@ -140,7 +183,23 @@ export class OntologyService implements OntologyPort {
     if (property.type !== input.value.type) {
       return fail("type_mismatch", "value");
     }
-    return OK;
+    if (input.subjectId === undefined || input.validFrom === undefined) return OK;
+    const overlapExists = await this.repo.factOverlapExists({
+      namespaceId: input.namespaceId,
+      subjectId: input.subjectId,
+      predicate: property.key,
+      validFrom: input.validFrom,
+      validTo: input.validTo ?? null,
+      ...(input.excludeFactId === undefined ? {} : { excludeFactId: input.excludeFactId }),
+    });
+    const violations = factRuleViolations(
+      view.resolvedView.rules,
+      view.resolvedView,
+      input.subjectClassKey,
+      property.key,
+      overlapExists,
+    );
+    return ruleResult(violations);
   }
 
   async resolveFactProperty(
@@ -175,6 +234,17 @@ export class OntologyService implements OntologyPort {
     return (await this.effective(namespaceId)).view.eovId;
   }
 
+  async effectiveView(namespaceId: Id): Promise<ResolvedOntologyView | undefined> {
+    const graph = await this.graphs.findByNamespaceId(namespaceId);
+    if (graph === undefined) return undefined;
+    try {
+      return (await this.resolver.resolveEffective(graph.id)).resolvedView;
+    } catch (error) {
+      if (error instanceof AppError && error.code === "not_found") return undefined;
+      throw error;
+    }
+  }
+
   list(
     orgId: Id,
     layer: "platform" | "industry" | "customer" | undefined,
@@ -196,4 +266,19 @@ const OK: ValidationResult = { ok: true, errors: [] };
 
 function fail(code: ValidationError["code"], field: string): ValidationResult {
   return { ok: false, errors: [{ code, field }] };
+}
+
+/** Error-severity rule violations block writes; warnings are advisory only. */
+function ruleResult(violations: RuleViolation[]): ValidationResult {
+  const errors = violations
+    .filter((violation) => violation.severity === "error")
+    .map((violation) => ({
+      code: "ontology_rule_violation" as const,
+      field: violation.field,
+      ruleId: violation.ruleId,
+      ruleKind: violation.ruleKind,
+      message: violation.message,
+      objectType: violation.objectType,
+    }));
+  return errors.length === 0 ? OK : { ok: false, errors };
 }

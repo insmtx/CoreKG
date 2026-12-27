@@ -16,6 +16,7 @@ import {
 } from "../domain/graph-import.js";
 import type { OntologyClass, OntologyRelation } from "../domain/ontology.js";
 import { effectiveProperties, type ResolvedOntologyView } from "../domain/ontology-resolution.js";
+import { entityRuleViolations } from "../domain/ontology-rules.js";
 import type { BindingGraphContext } from "./graph-binding-ports.js";
 import type { GraphScope, GraphTransactions } from "./graph-ports.js";
 import { requireGraph } from "./graph-service.js";
@@ -320,6 +321,26 @@ export class GraphImportService {
           item: resolved.item,
           status: "invalid",
           reason: "graph_import_missing_required",
+          resolved: undefined,
+        });
+        continue;
+      }
+      // New entities carry empty properties; error-severity rules that fire on
+      // empty values (e.g. conditional_required absent) block the import just
+      // like the single-object write gate.
+      const ruleBlocked = (classId: Id, existing: Entity | undefined): boolean => {
+        if (existing !== undefined || catalog.view.rules.length === 0) return false;
+        const classKey = catalog.classKeyById.get(classId);
+        if (classKey === undefined) return false;
+        return entityRuleViolations(catalog.view.rules, catalog.view, classKey, {}).some(
+          (violation) => violation.severity === "error",
+        );
+      };
+      if (ruleBlocked(resolved.subjectClassId, subject) || ruleBlocked(resolved.objectClassId, object)) {
+        evaluated.push({
+          item: resolved.item,
+          status: "invalid",
+          reason: "graph_import_rule_violation",
           resolved: undefined,
         });
         continue;

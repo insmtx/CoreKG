@@ -281,26 +281,28 @@ describeDb("v3.6 ontology foundation migration", () => {
     const f = await graphFixture(db);
     const familyId = await insertFamily(db, f.orgId, "reparent");
     const pub = await insertVersion(db, familyId, f.orgId, "reparent", 1, "draft");
-    const draft = await insertVersion(db, familyId, f.orgId, "reparent", 2, "draft");
     const pubClass = await addClass(db, pub, "Person");
-    const draftClass = await addClass(db, draft, "Organization");
     const property = (classId: number, name: string) => sql<{ id: string }>`
       insert into ontology_properties (class_id, name, property_key, type, required)
       values (${classId}, ${name}, ${name}, 'string', true) returning id
     `.execute(db);
     const pubProp = Number((await property(pubClass, "name")).rows[0]!.id);
-    const draftProp = Number((await property(draftClass, "label")).rows[0]!.id);
     const relation = (ontologyId: number, name: string) => sql<{ id: string }>`
       insert into ontology_relations (ontology_id, name, relation_key)
       values (${ontologyId}, ${name}, ${name.toLowerCase()}) returning id
     `.execute(db);
     const pubRel = Number((await relation(pub, "KNOWS")).rows[0]!.id);
-    const draftRel = Number((await relation(draft, "LIKES")).rows[0]!.id);
     const rule = await sql<{ id: string }>`
       insert into ontology_rules (ontology_id, expr) values (${pub}, 'name != ''''') returning id
     `.execute(db);
     const pubRule = Number(rule.rows[0]!.id);
     await sql`update ontologies set status = 'published', published_at = now() where id = ${pub}`.execute(db);
+    // v3.6_0008 allows one draft per family, so the editable draft is created
+    // after the promotion; the immutability assertions below are unchanged.
+    const draft = await insertVersion(db, familyId, f.orgId, "reparent", 2, "draft");
+    const draftClass = await addClass(db, draft, "Organization");
+    const draftProp = Number((await property(draftClass, "label")).rows[0]!.id);
+    const draftRel = Number((await relation(draft, "LIKES")).rows[0]!.id);
 
     // Re-parenting OUT of the published version mutates immutable content.
     await expect(sql`update ontology_classes set ontology_id = ${draft} where id = ${pubClass}`.execute(db)).rejects.toThrow();
@@ -322,10 +324,27 @@ describeDb("v3.6 ontology foundation migration", () => {
     await expect(sql`update ontology_properties set class_id = ${draftClass} where id = ${pubProp}`.execute(db)).rejects.toThrow();
     await expect(sql`update ontology_relations set ontology_id = ${draft} where id = ${pubRel}`.execute(db)).rejects.toThrow();
     await expect(sql`update ontology_rules set ontology_id = ${draft} where id = ${pubRule}`.execute(db)).rejects.toThrow();
-    // Draft rows remain freely re-parentable between draft versions.
-    const draft2 = await insertVersion(db, familyId, f.orgId, "reparent", 3, "draft");
+    // Draft rows remain freely re-parentable between draft versions (a second
+    // family, since each family holds at most one draft).
+    const family2 = await insertFamily(db, f.orgId, "reparent2");
+    const draft2 = await insertVersion(db, family2, f.orgId, "reparent2", 1, "draft");
     await sql`update ontology_classes set ontology_id = ${draft2} where id = ${draftClass}`.execute(db);
     await sql`update ontology_properties set class_id = ${draftClass} where id = ${draftProp}`.execute(db);
+  });
+
+  it("allows at most one draft per family (v3.6_0008)", async () => {
+    const db = getDb();
+    const f = await graphFixture(db);
+    const familyId = await insertFamily(db, f.orgId, "single draft");
+    await insertVersion(db, familyId, f.orgId, "single draft", 1, "draft");
+    await expect(insertVersion(db, familyId, f.orgId, "single draft", 2, "draft")).rejects.toThrow();
+    // Legacy graph-local rows (no family) are exempt from the guard.
+    for (const name of ["graph:local-a", "graph:local-b"]) {
+      await sql`
+        insert into ontologies (public_id, layer, org_id, name, version, status)
+        values (${`ont${randomBytes(6).toString("hex")}`}, 'customer', ${f.orgId}, ${name}, 1, 'draft')
+      `.execute(db);
+    }
   });
 
   it("allows draft edits but keeps logical keys immutable once set", async () => {

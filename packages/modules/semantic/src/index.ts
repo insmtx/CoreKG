@@ -26,6 +26,7 @@ export type {
 export {
   mergeOntologyLayers,
   isResolvedOntologyView,
+  normalizeResolvedOntologyView,
   isEmptyValue,
   matchesPropertyType,
   matchesEnum,
@@ -34,6 +35,26 @@ export {
   isDescendantOf,
   RESOLVED_ONTOLOGY_SCHEMA_VERSION,
 } from "./domain/ontology-resolution.js";
+export {
+  ONTOLOGY_RULE_SCHEMA_VERSION,
+  parseOntologyRule,
+  validateRuleAgainstView,
+  entityRuleViolations,
+  relationRuleViolations,
+  factRuleViolations,
+} from "./domain/ontology-rules.js";
+export type {
+  ComparisonOp,
+  ConditionOp,
+  OntologyLayerRule,
+  OntologyRule,
+  OntologyRuleKind,
+  RelationRuleFacts,
+  ResolvedRule,
+  RuleSaveError,
+  RuleSeverity,
+  RuleViolation,
+} from "./domain/ontology-rules.js";
 export type {
   OntologyItemSource,
   OntologyLayerClass,
@@ -112,6 +133,29 @@ export type {
   PublishRecordInput,
 } from "./application/knowledge-transactions.js";
 export { OntologyService } from "./application/ontology-service.js";
+export { OntologyManagementService } from "./application/ontology-management-service.js";
+export type {
+  DetailClass,
+  DetailRelation,
+  DetailRule,
+  OntologyDetail,
+  ValidateReport,
+} from "./application/ontology-management-service.js";
+export type {
+  ManagedClass,
+  ManagedFamily,
+  ManagedProperty,
+  ManagedRelation,
+  ManagedRule,
+  ManagedStatus,
+  ManagedSummary,
+  ManagedVersion,
+  ManagedVersionChainEntry,
+  OntologyManagementRepository,
+  OntologyManagementTransactions,
+  PublishImpact,
+} from "./application/ontology-management-ports.js";
+export { assertNoRuleViolations } from "./application/ontology-validation.js";
 export { OntologyResolver } from "./application/ontology-resolver.js";
 export type {
   EffectiveOntologyView,
@@ -320,6 +364,10 @@ export { PostgresEntityRevisionStore } from "./infrastructure/postgres-entity-re
 export { PostgresKnowledgeTransactions } from "./infrastructure/postgres-knowledge.transactions.js";
 export { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
+export {
+  PostgresOntologyManagementRepository,
+  PostgresOntologyManagementTransactions,
+} from "./infrastructure/postgres-ontology-management.repository.js";
 export { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
 export {
   PostgresRelationRepository,
@@ -357,6 +405,8 @@ export type { SemanticModuleDeps } from "./module.js";
 export { semanticGraphManifest } from "./plugins/semantic-graph-plugin.js";
 export { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 export type { RecognitionRouteDeps } from "./interfaces/recognition.routes.js";
+export { registerOntologyRoutes } from "./interfaces/ontology.routes.js";
+export type { OntologyRouteDeps } from "./interfaces/ontology.routes.js";
 export type {
   Authenticator,
   Authorizer,

@@ -6,6 +6,7 @@ import type { Entity } from "../domain/entity.js";
 import type { Visibility } from "../domain/status.js";
 import type { GraphEvidenceView, GraphQueryRepository } from "./graph-query-ports.js";
 import { factDeprecatedEvent, factProposedEvent, factUpdatedEvent } from "./knowledge-events.js";
+import { assertNoRuleViolations } from "./ontology-validation.js";
 import type { KnowledgeTransactions, KnowledgeWriteScope } from "./knowledge-transactions.js";
 import type {
   EntityRepository,
@@ -80,7 +81,11 @@ export class FactService {
     }
     const subject = await this.subject(input.orgId, input.namespaceId, input.subjectId);
     const property = await this.resolveProperty(input.namespaceId, subject, input.predicate);
-    await this.validateValue(input.namespaceId, subject, input.predicate, input.value);
+    await this.validateValue(input.namespaceId, subject, input.predicate, input.value, {
+      subjectId: input.subjectId,
+      validFrom,
+      validTo,
+    });
 
     // The row stays `proposed`; its initial revision is still change_kind
     // 'publish' (Task 1.4 ruling 3): the first snapshot of the object.
@@ -143,7 +148,13 @@ export class FactService {
       // the client loaded the fact.
       const subject = await this.subject(input.orgId, input.namespaceId, locked.subjectId);
       const property = await this.resolveProperty(input.namespaceId, subject, locked.predicate);
-      await this.validateValue(input.namespaceId, subject, locked.predicate, value);
+      await this.validateValue(input.namespaceId, subject, locked.predicate, value, {
+        subjectId: locked.subjectId,
+        validFrom,
+        validTo,
+        excludeFactId: locked.id,
+        objectPublicId: locked.publicId,
+      });
 
       const overlap = await scope.facts.findOverlapConflict({
         orgId: input.orgId,
@@ -418,6 +429,7 @@ export class FactService {
     subject: Entity,
     predicate: string,
     value: FactValue,
+    context: { subjectId: Id; validFrom: Date; validTo: Date | null; excludeFactId?: Id; objectPublicId?: string },
   ): Promise<void> {
     const key = await this.classKeyOf(namespaceId, subject);
     const validation = await this.ontology.validateFact({
@@ -425,7 +437,12 @@ export class FactService {
       subjectClassKey: key,
       predicate,
       value,
+      subjectId: context.subjectId,
+      validFrom: context.validFrom,
+      validTo: context.validTo,
+      ...(context.excludeFactId === undefined ? {} : { excludeFactId: context.excludeFactId }),
     });
+    assertNoRuleViolations(validation, context.objectPublicId);
     if (!validation.ok) {
       const error = validation.errors[0]!;
       throw new AppError(

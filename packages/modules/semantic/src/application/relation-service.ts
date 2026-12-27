@@ -11,6 +11,7 @@ import type {
   RelationTransactions,
 } from "./ports.js";
 import { relationCreatedEvent, relationUpdatedEvent } from "./knowledge-events.js";
+import { assertNoRuleViolations } from "./ontology-validation.js";
 
 export interface CreateRelationInput {
   orgId: Id;
@@ -80,7 +81,12 @@ export class RelationService {
       relationKey: ref.relationKey,
       subjectClassKey: subject.classKey,
       objectClassKey: object.classKey,
+      subjectId: input.subjectId,
+      objectId: input.objectId,
+      validFrom,
+      validTo,
     });
+    assertNoRuleViolations(validation);
     if (!validation.ok) {
       throw new AppError("invalid_argument", 400, "relation failed ontology validation");
     }
@@ -143,7 +149,13 @@ export class RelationService {
       relationKey: ref.relationKey,
       subjectClassKey: subject.classKey,
       objectClassKey: object.classKey,
+      subjectId: existing.subjectId,
+      objectId: existing.objectId,
+      validFrom,
+      validTo,
+      excludeRelationId: existing.id,
     });
+    assertNoRuleViolations(validation, existing.publicId);
     if (!validation.ok) {
       throw new AppError("invalid_argument", 400, "relation failed ontology validation");
     }
