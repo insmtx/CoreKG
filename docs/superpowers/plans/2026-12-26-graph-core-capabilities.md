@@ -288,8 +288,8 @@
 ### Task 2.3: 抽取运行快照、实际输出、预算中止与块级重试
 
 **Files:**
-- Create: `database/migrations/v3.6_0009__extend_extraction_runs.sql`, `packages/modules/extraction/src/application/extraction-run-service.ts`
-- Modify: `packages/modules/extraction/src/{domain/extraction.ts,application/extraction-runner.ts,application/extraction-service.ts,application/ports.ts,infrastructure/postgres-extraction.repository.ts,interfaces/extraction.routes.ts,module.ts}`, `backend/workers/ts/src/**`, `packages/contracts/src/api/*.ts`
+- Create: `database/migrations/v3.6_0009__extend_extraction_runs.sql`, `packages/modules/extraction/src/application/extraction-run-service.ts`, `packages/modules/extraction/src/infrastructure/model-profile-directory.ts`, `packages/contracts/src/api/extraction.ts`
+- Modify: `packages/modules/extraction/src/{domain/extraction.ts,application/extraction-runner.ts,application/extraction-service.ts,application/extraction-output.ts,application/ports.ts,application/extraction-enqueuer.ts,infrastructure/postgres-extraction.repository.ts,interfaces/extraction.routes.ts,interfaces/serializers.ts,module.ts,index.ts}`, `packages/modules/model-gateway/src/application/model-gateway-service.ts`, `backend/workers/ts/src/**`, `backend/insgraph/src/modules.ts`, `packages/contracts/src/api/index.ts`, `packages/contracts/src/index.ts`
 - Test: `packages/modules/extraction/tests/extraction-run-snapshot.test.ts`
 
 **Interfaces:** 迁移 `extraction_runs.effective_ontology_version_id/max_input_chars/retry_count/run_snapshot/output_snapshot_ref`、唯一索引替换、`extraction_run_blocks(id, run_id, block_index, input_hash, passage_ids, status, attempt, error, output_snapshot jsonb, output_content_hash, created_at, updated_at)`；块状态 `queued|running|succeeded|failed|skipped_budget`；每块持久化模型原始响应与解析后输出（或受控存储引用+哈希）；`run_snapshot` 保存文档/版本/Passage 哈希/模型解析信息/Prompt/参数，网关缺失标 `unresolved` 并告警；预算超限块标 `skipped_budget`，已产出候选保留；`POST /v3/extractions/:id/retry` 仅 `failed`/`budget_exceeded` 重入队未成功块，参数不变，幂等键 `extract-block:<runId>:<blockIndex>:<inputHash>:<attempt>`；抽取触发支持文档/版本选择。
