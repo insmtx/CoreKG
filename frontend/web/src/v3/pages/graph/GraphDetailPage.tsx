@@ -388,6 +388,7 @@ export function GraphDetailPage() {
   useEffect(() => {
     if (selection.length === 0) {
       setBulkOp('deprecate')
+      setBulkVisibility('restricted')
       setBulkClass(undefined)
       setBulkPartial(false)
     } else if (bulkTarget === 'relation' && bulkOp === 'update_class') {

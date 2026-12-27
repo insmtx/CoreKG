@@ -358,9 +358,11 @@ describe('GraphInspector class/visibility editing (task 3.2)', () => {
     expect(api.deprecate).not.toHaveBeenCalled()
   })
 
-  it('delete-undo recreates with a new public_id; redo deletes the new id', async () => {
+  it('delete-undo recreates with a new public_id; redo deletes it and the next undo recreates again', async () => {
     const entries: GraphUndoEntry[] = []
-    api.createNode.mockResolvedValue({ ...node, public_id: 'new1' })
+    api.createNode
+      .mockResolvedValueOnce({ ...node, public_id: 'new1' })
+      .mockResolvedValueOnce({ ...node, public_id: 'new2' })
     const container = await renderInspector({ onRecordUndo: (entry: GraphUndoEntry) => entries.push(entry) })
     await click(buttonByText(container, '删除节点')!)
     await click(buttonByText(confirmModal(), '删除')!)
@@ -373,6 +375,45 @@ describe('GraphInspector class/visibility editing (task 3.2)', () => {
     })
     await entries[0]!.redo()
     expect(api.deleteObject).toHaveBeenLastCalledWith('entity', 'new1')
+    await entries[0]!.undo()
+    expect(api.createNode).toHaveBeenCalledTimes(2)
+    await entries[0]!.redo()
+    expect(api.deleteObject).toHaveBeenLastCalledWith('entity', 'new2')
+  })
+
+  it('delete relation undo/redo/undo recreates and reapplies visibility after redo', async () => {
+    const entries: GraphUndoEntry[] = []
+    const restricted = { ...relation, visibility: 'restricted' }
+    api.createRelation
+      .mockResolvedValueOnce({ ...restricted, public_id: 'relNew1' })
+      .mockResolvedValueOnce({ ...restricted, public_id: 'relNew2' })
+    const container = await render(
+      createElement(GraphInspector, {
+        graphId: 'g1',
+        namespaceId: 's1',
+        nodes: [node],
+        selectedNode: null,
+        selectedRelation: restricted,
+        edges: [{ edge_id: 7, name: 'KNOWS', source_tag_id: null, target_tag_id: null }],
+        onChanged: vi.fn(),
+        onRemoved: vi.fn(),
+        onSelectRelation: vi.fn(),
+        onRecordUndo: (entry: GraphUndoEntry) => entries.push(entry),
+      }),
+    )
+    await click(buttonByText(container, '删除关系')!)
+    await click(buttonByText(confirmModal(), '删除')!)
+    expect(entries).toHaveLength(1)
+    await entries[0]!.undo()
+    expect(api.createRelation).toHaveBeenCalledTimes(1)
+    expect(api.updateRelation).toHaveBeenLastCalledWith('g1', 'relNew1', { visibility: 'restricted' })
+    await entries[0]!.redo()
+    expect(api.deleteObject).toHaveBeenLastCalledWith('relation', 'relNew1')
+    await entries[0]!.undo()
+    expect(api.createRelation).toHaveBeenCalledTimes(2)
+    expect(api.updateRelation).toHaveBeenLastCalledWith('g1', 'relNew2', { visibility: 'restricted' })
+    await entries[0]!.redo()
+    expect(api.deleteObject).toHaveBeenLastCalledWith('relation', 'relNew2')
   })
 
   it('retrying a failed delete-undo skips the completed create step (M4)', async () => {

@@ -451,6 +451,10 @@ function NodeInspector(props: {
             },
             redo: async () => {
               await deleteObject('entity', currentId)
+              // The recreated object is gone; the next undo must recreate again.
+              recreatedId = null
+              attrsDone = false
+              aliasesDone = 0
             },
           })
           message.success(t('v3.namespace.pages.graph.inspector.nodeDeleted'))
@@ -940,6 +944,8 @@ function RelationInspector(props: {
             },
             redo: async () => {
               await deleteObject('relation', currentId)
+              // The recreated relation is gone; the next undo must recreate again.
+              recreatedId = null
             },
           })
           message.success(t('v3.namespace.pages.graph.inspector.relationDeleted'))
