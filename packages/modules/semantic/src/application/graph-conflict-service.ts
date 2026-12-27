@@ -1,7 +1,7 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
-import type { Fact } from "../domain/fact.js";
+import { isFactConflictPair, type Fact } from "../domain/fact.js";
 import type { GraphRepository } from "./graph-ports.js";
 import { requireGraph } from "./graph-service.js";
 import type {
@@ -125,6 +125,11 @@ export class GraphConflictService {
       const lockedA = lockedFirst.id === a.id ? lockedFirst : lockedSecond;
       const lockedB = lockedFirst.id === b.id ? lockedFirst : lockedSecond;
 
+      // Only real conflict pairs are resolvable; unrelated facts reject before
+      // any state check so a replay can never mask a bad pair.
+      if (!isFactConflictPair(lockedA, lockedB)) {
+        throw new AppError("not_a_conflict", 409, "facts do not form a conflict pair");
+      }
       const plan = this.plan(input.action, lockedA, lockedB);
       if (plan.length === 0) {
         return {
@@ -205,7 +210,7 @@ export class GraphConflictService {
     if (action === "keep_a" || action === "keep_b") {
       const winner = action === "keep_a" ? a : b;
       const loser = action === "keep_a" ? b : a;
-      if (winner.status === "deprecated" || winner.status === "conflicted") {
+      if (winner.status !== "published") {
         throw new AppError("conflict_state", 409, "winning fact is not live");
       }
       return loser.status === "deprecated" ? [] : [{ fact: loser, next: "deprecated" }];

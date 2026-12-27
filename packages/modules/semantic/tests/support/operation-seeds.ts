@@ -103,11 +103,16 @@ export async function seedEvidenceLink(
   f: NamespaceFixture,
   targetType: "entity" | "relation" | "fact" | "event",
   target: Seed,
-): Promise<{ linkId: Id; evidencePublicId: string }> {
-  const doc = await sql<{ id: string }>`
+): Promise<{
+  linkId: Id;
+  evidencePublicId: string;
+  documentPublicId: string;
+  passagePublicId: string;
+}> {
+  const doc = await sql<{ id: string; publicId: string }>`
     insert into documents (public_id, org_id, namespace_id, title, status, created_by)
     values (${shortId()}, ${f.orgId}, ${f.namespaceId}, 'doc', 'active', ${f.userId})
-    returning id
+    returning id, public_id as "publicId"
   `.execute(db);
   const documentId = Number(doc.rows[0]!.id);
   const version = await sql<{ id: string }>`
@@ -117,11 +122,11 @@ export async function seedEvidenceLink(
     returning id
   `.execute(db);
   const versionId = Number(version.rows[0]!.id);
-  const passage = await sql<{ id: string }>`
+  const passage = await sql<{ id: string; publicId: string }>`
     insert into passages
       (public_id, org_id, namespace_id, document_id, document_version_id, section_no, content, status)
     values (${shortId()}, ${f.orgId}, ${f.namespaceId}, ${documentId}, ${versionId}, 1, 'passage text', 'active')
-    returning id
+    returning id, public_id as "publicId"
   `.execute(db);
   const evidence = await sql<{ id: string; publicId: string }>`
     insert into evidences
@@ -138,5 +143,10 @@ export async function seedEvidenceLink(
     values (${Number(evidence.rows[0]!.id)}, ${targetType}, ${target.id}, 'supports')
     returning id
   `.execute(db);
-  return { linkId: Number(link.rows[0]!.id), evidencePublicId: evidence.rows[0]!.publicId };
+  return {
+    linkId: Number(link.rows[0]!.id),
+    evidencePublicId: evidence.rows[0]!.publicId,
+    documentPublicId: doc.rows[0]!.publicId,
+    passagePublicId: passage.rows[0]!.publicId,
+  };
 }

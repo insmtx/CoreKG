@@ -12,14 +12,15 @@ export type GraphDirection = "out" | "in" | "both";
  */
 export type GraphReadAcl = ReadAcl;
 
+/** Evidence read view: public ids only, internal bigints never leave the repo. */
 export interface GraphEvidenceView {
   publicId: string;
   content: string;
   page: number | null;
-  documentId: Id | null;
-  passageId: Id | null;
+  documentPublicId: string | null;
+  passagePublicId: string | null;
   targetType: "entity" | "relation" | "fact" | "event";
-  targetId: Id;
+  targetPublicId: string;
 }
 
 export interface GraphNodeDetail {
@@ -40,7 +41,10 @@ export interface NodeListInput extends GraphReadAcl {
   q: string | undefined;
   /** Any-of class filter; empty/undefined means all classes. */
   tagIds: Id[] | undefined;
-  /** Only nodes created at or before this instant. */
+  /**
+   * Only nodes created at or before this instant. Entities have no revision
+   * history yet, so this filters created_at, not historical existence.
+   */
   asOf: Date | undefined;
   cursor: string | undefined;
   limit: number;

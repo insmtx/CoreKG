@@ -124,7 +124,7 @@ interface RevisionRow {
   effective_ontology_version_id: string | null;
   property_key: string | null;
   property_id: string | null;
-  value: FactValue;
+  value: unknown;
   valid_from: Date;
   valid_to: Date | null;
   visibility: string;
@@ -136,6 +136,15 @@ interface RevisionRow {
   reason: string;
   recorded_at: Date;
   superseded_at: Date | null;
+}
+
+/** jsonb round-trips time values as ISO strings; restore the Date the domain expects. */
+function revisionValue(raw: unknown): FactValue {
+  const value = raw as { type: FactValue["type"]; value: unknown };
+  if (value.type === "time") {
+    return { type: "time", value: new Date(value.value as string | Date) };
+  }
+  return raw as FactValue;
 }
 
 function toRevisionView(row: RevisionRow): FactRevisionView {
@@ -151,7 +160,7 @@ function toRevisionView(row: RevisionRow): FactRevisionView {
       row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id),
     propertyKey: row.property_key,
     propertyId: row.property_id === null ? null : Number(row.property_id),
-    value: row.value,
+    value: revisionValue(row.value),
     validFrom: row.valid_from,
     validTo: row.valid_to,
     visibility: row.visibility as Visibility,
@@ -457,12 +466,24 @@ export class PostgresFactRepository implements FactRepository {
         : input.history
           ? sql``
           : sql`and r.superseded_at is null`;
+    // At a past cognition the status is the one the revision itself carried
+    // (derived from change_kind), not today's row status; visibility,
+    // confidence and ACL stay on the current parent. Without recorded_as_of
+    // the view reports the current status of the parent row.
+    const status =
+      input.recordedAsOf === undefined
+        ? sql`f.status`
+        : sql`case r.change_kind
+                when 'deprecate' then 'deprecated'
+                when 'conflict_mark' then 'conflicted'
+                else 'published'
+              end`;
     const result = await sql<RevisionRow>`
       select r.id, r.fact_id, f.public_id as fact_public_id,
              r.org_id, r.namespace_id, r.subject_id, e.public_id as subject_public_id,
              r.predicate, r.effective_ontology_version_id, r.property_key, r.property_id,
              r.value, r.valid_from, r.valid_to,
-             f.visibility, f.status, f.confidence,
+             f.visibility, ${status} as status, f.confidence,
              r.version, r.change_kind, u.public_id as actor_public_id, r.reason,
              r.recorded_at, r.superseded_at
       from fact_revisions r
@@ -475,7 +496,7 @@ export class PostgresFactRepository implements FactRepository {
         and ${input.readFilter.readableSql("entity", input.caller, "e")}
         ${
           input.factId === undefined
-            ? sql`and f.status ${input.includeDeprecated ? sql`in ('published', 'deprecated', 'conflicted')` : sql`= 'published'`}`
+            ? sql`and ${status} ${input.includeDeprecated ? sql`in ('published', 'deprecated', 'conflicted')` : sql`= 'published'`}`
             : sql``
         }
         ${input.factId === undefined ? sql`` : sql`and r.fact_id = ${input.factId}`}

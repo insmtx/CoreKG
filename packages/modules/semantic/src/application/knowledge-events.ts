@@ -35,6 +35,10 @@ function envelope(
   };
 }
 
+export function factProposedEvent(fact: KnowledgeIdentity): EventEnvelope {
+  return envelope("fact.proposed", "fact", fact, { fact_id: String(fact.id) });
+}
+
 export function factUpdatedEvent(fact: KnowledgeIdentity, changeKind: RevisionChangeKind): EventEnvelope {
   return envelope("fact.updated", "fact", fact, {
     fact_id: String(fact.id),
@@ -49,6 +53,10 @@ export function factDeprecatedEvent(fact: KnowledgeIdentity): EventEnvelope {
 
 export function factPublishedEvent(fact: KnowledgeIdentity): EventEnvelope {
   return envelope("fact.published", "fact", fact, { fact_id: String(fact.id) });
+}
+
+export function eventCreatedEvent(event: KnowledgeIdentity): EventEnvelope {
+  return envelope("event.created", "event", event, { event_id: String(event.id) });
 }
 
 export function eventUpdatedEvent(

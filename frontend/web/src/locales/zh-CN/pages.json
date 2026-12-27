@@ -1821,6 +1821,7 @@
             "reasonPlaceholder": "说明本次修改的原因（记入修订历史）",
             "invalidNumber": "值必须是数字",
             "invalidTime": "请选择时间值",
+            "utcHint": "时间均为 UTC 时间，保存时保留具体时刻。",
             "factUpdated": "事实已更新",
             "factDeprecated": "事实已废弃",
             "eventUpdated": "事件已更新",

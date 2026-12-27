@@ -263,12 +263,24 @@ export class PostgresEventRepository implements EventRepository {
         : input.history
           ? sql``
           : sql`and r.superseded_at is null`;
+    // At a past cognition the status is the one the revision itself carried
+    // (derived from change_kind), not today's row status; visibility,
+    // confidence and ACL stay on the current parent. Without recorded_as_of
+    // the view reports the current status of the parent row.
+    const status =
+      input.recordedAsOf === undefined
+        ? sql`ev.status`
+        : sql`case r.change_kind
+                when 'deprecate' then 'deprecated'
+                when 'conflict_mark' then 'conflicted'
+                else 'published'
+              end`;
     const result = await sql<RevisionRow>`
       select r.id, r.event_id, ev.public_id as event_public_id,
              r.org_id, r.namespace_id, r.event_type, r.subject_id,
              e.public_id as subject_public_id, r.effective_ontology_version_id,
              r.occurred_at, r.properties,
-             ev.visibility, ev.status, ev.confidence,
+             ev.visibility, ${status} as status, ev.confidence,
              r.version, r.change_kind, u.public_id as actor_public_id, r.reason,
              r.recorded_at, r.superseded_at
       from event_revisions r
@@ -281,7 +293,7 @@ export class PostgresEventRepository implements EventRepository {
         and ${input.readFilter.readableSql("entity", input.caller, "e")}
         ${
           input.eventId === undefined
-            ? sql`and ev.status ${input.includeDeprecated ? sql`in ('published', 'deprecated', 'conflicted')` : sql`= 'published'`}`
+            ? sql`and ${status} ${input.includeDeprecated ? sql`in ('published', 'deprecated', 'conflicted')` : sql`= 'published'`}`
             : sql``
         }
         ${input.eventId === undefined ? sql`` : sql`and r.event_id = ${input.eventId}`}

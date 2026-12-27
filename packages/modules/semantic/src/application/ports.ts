@@ -314,9 +314,12 @@ export interface FactConflict {
 }
 
 /**
- * One revision joined with its parent fact's identity and current status.
- * Internal ids stay inside the application layer; serializers expose public
- * ids only. `actorPublicId` is null when the editor row is gone.
+ * One revision joined with its parent fact's identity. `status` is the
+ * parent's current status, except under recorded_as_of where it is the
+ * historical status derived from the revision's change_kind; visibility,
+ * confidence and ACL always come from the current parent row. Internal ids
+ * stay inside the application layer; serializers expose public ids only.
+ * `actorPublicId` is null when the editor row is gone.
  */
 export interface FactRevisionView {
   factId: Id;

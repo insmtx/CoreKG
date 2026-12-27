@@ -110,12 +110,17 @@ SELECT
   f.id, 1, f.org_id, f.namespace_id, f.subject_id, f.predicate,
   f.effective_ontology_version_id, f.property_key, f.property_id,
   f.object_type, f.object_value,
-  jsonb_build_object('type', v.value_type, 'value', CASE v.value_type
-    WHEN 'string' THEN to_jsonb(v.text_value)
-    WHEN 'number' THEN to_jsonb(v.number_value)
-    WHEN 'time' THEN to_jsonb(v.time_value)
-    WHEN 'bool' THEN to_jsonb(v.bool_value)
-  END),
+  -- Legacy rows may lack a fact_values row; fall back to the canonical text.
+  -- (jsonb_build_object never returns SQL NULL, so coalesce alone would not.)
+  CASE WHEN v.fact_id IS NULL
+    THEN jsonb_build_object('type', f.object_type, 'value', to_jsonb(f.object_value))
+    ELSE jsonb_build_object('type', v.value_type, 'value', CASE v.value_type
+      WHEN 'string' THEN to_jsonb(v.text_value)
+      WHEN 'number' THEN to_jsonb(v.number_value)
+      WHEN 'time' THEN to_jsonb(v.time_value)
+      WHEN 'bool' THEN to_jsonb(v.bool_value)
+    END)
+  END,
   f.valid_from, f.valid_to, f.recorded_at, NULL,
   CASE f.status
     WHEN 'deprecated' THEN 'deprecate'
@@ -124,7 +129,7 @@ SELECT
   END,
   f.created_by, ''
 FROM facts f
-JOIN fact_values v ON v.fact_id = f.id;
+LEFT JOIN fact_values v ON v.fact_id = f.id;
 
 INSERT INTO event_revisions (
   event_id, version, org_id, namespace_id, event_type, subject_id,

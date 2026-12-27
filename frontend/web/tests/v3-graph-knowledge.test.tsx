@@ -264,4 +264,74 @@ describe('GraphInspector knowledge tabs', () => {
     expect(buttonByText(container, '编辑')).toBeUndefined()
     expect(buttonByText(container, '废弃')).toBeUndefined()
   })
+
+  it('edits a time fact without truncating the time of day to midnight', async () => {
+    const timeFact = {
+      ...fact,
+      value: { type: 'time', value: '2026-03-05T14:30:00.000Z' },
+      valid_from: '2026-03-01T08:15:00.000Z',
+      valid_to: '2026-03-31T18:45:00.000Z',
+    }
+    api.getNode.mockResolvedValue({
+      ...node, outgoing: [], incoming: [], evidence: [], facts: [timeFact], events: [], aliases: [],
+    })
+    const container = await renderInspector()
+    await openTab(container, '事实')
+    await click(buttonByText(container, '编辑')!)
+    // The datetime-local editors carry the full instant, not just the date.
+    const inputs = Array.from(modal().querySelectorAll('input'))
+    const valueInput = inputs.find((input) => input.value === '2026-03-05T14:30')
+    expect(valueInput).toBeDefined()
+    expect(valueInput!.type).toBe('datetime-local')
+    const fromInput = inputs.find((input) => input.value === '2026-03-01T08:15')
+    const toInput = inputs.find((input) => input.value === '2026-03-31T18:45')
+    expect(fromInput?.type).toBe('datetime-local')
+    expect(toInput?.type).toBe('datetime-local')
+    await click(buttonByText(modal(), '保存')!)
+    expect(api.updateFact).toHaveBeenCalledWith('fct1', {
+      namespace_id: 's1',
+      version: 1,
+      value: { type: 'time', value: '2026-03-05T14:30:00.000Z' },
+      valid_from: '2026-03-01T08:15:00.000Z',
+      valid_to: '2026-03-31T18:45:00.000Z',
+    })
+  })
+
+  it('edits an event occurred_at preserving the exact UTC instant', async () => {
+    const event = {
+      public_id: 'evt1',
+      event_type: 'meeting',
+      subject: 'ent1',
+      occurred_at: '2026-04-10T09:05:00.000Z',
+      properties: { place: 'HQ' },
+      visibility: 'space',
+      status: 'published',
+      confidence: null,
+      version: 1,
+      change_kind: 'publish',
+      changed_by: 'usr1',
+      reason: '',
+      recorded_at: '2026-04-10T09:05:00.000Z',
+      superseded_at: null,
+    }
+    api.getNode.mockResolvedValue({
+      ...node, outgoing: [], incoming: [], evidence: [], facts: [], events: [event], aliases: [],
+    })
+    api.updateEvent.mockResolvedValue({ ...event, version: 2 })
+    const container = await renderInspector()
+    await openTab(container, '事件')
+    await click(buttonByText(container, '编辑')!)
+    const inputs = Array.from(modal().querySelectorAll('input'))
+    const occurredInput = inputs.find((input) => input.value === '2026-04-10T09:05')
+    expect(occurredInput).toBeDefined()
+    expect(occurredInput!.type).toBe('datetime-local')
+    await click(buttonByText(modal(), '保存')!)
+    expect(api.updateEvent).toHaveBeenCalledWith('evt1', {
+      namespace_id: 's1',
+      version: 1,
+      event_type: 'meeting',
+      occurred_at: '2026-04-10T09:05:00.000Z',
+      properties: { place: 'HQ' },
+    })
+  })
 })

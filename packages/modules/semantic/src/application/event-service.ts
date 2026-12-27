@@ -4,7 +4,7 @@ import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@cor
 import type { KnowledgeEvent } from "../domain/event.js";
 import type { Visibility } from "../domain/status.js";
 import type { GraphEvidenceView, GraphQueryRepository } from "./graph-query-ports.js";
-import { eventDeprecatedEvent, eventUpdatedEvent } from "./knowledge-events.js";
+import { eventCreatedEvent, eventDeprecatedEvent, eventUpdatedEvent } from "./knowledge-events.js";
 import type { KnowledgeTransactions, KnowledgeWriteScope } from "./knowledge-transactions.js";
 import type {
   EntityRepository,
@@ -109,6 +109,8 @@ export class EventService {
         reason: "",
         recordedAt: now.toISOString(),
       });
+      // Creation is an outbox event too; curation publish later emits .published.
+      await scope.publish(eventCreatedEvent(event));
       return event;
     });
   }
@@ -193,6 +195,7 @@ export class EventService {
       history: true,
       includeDeprecated: true,
       cursor: undefined,
+      // shortcut: fixed 200-revision cap; paginate when histories exceed it.
       limit: 200,
       readFilter: readScope.readFilter,
       caller: ctx.caller,

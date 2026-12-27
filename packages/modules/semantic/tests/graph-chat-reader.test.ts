@@ -101,10 +101,10 @@ describe("GraphChatReader", () => {
             publicId: "ev00000000001",
             content: "14 天无理由退货",
             page: 2,
-            documentId: 5,
-            passageId: 6,
+            documentPublicId: "doc0000000001",
+            passagePublicId: "psg0000000001",
             targetType: "entity" as const,
-            targetId: 7,
+            targetPublicId: "n00000000001",
           },
         ];
       },

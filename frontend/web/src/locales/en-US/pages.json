@@ -1799,6 +1799,7 @@
             "reasonPlaceholder": "Why this change (kept in revision history)",
             "invalidNumber": "Value must be a number",
             "invalidTime": "Pick a time value",
+            "utcHint": "All times are UTC; the exact time of day is preserved on save.",
             "factUpdated": "Fact updated",
             "factDeprecated": "Fact deprecated",
             "eventUpdated": "Event updated",

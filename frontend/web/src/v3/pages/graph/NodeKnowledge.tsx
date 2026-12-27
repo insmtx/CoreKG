@@ -33,6 +33,18 @@ function isVersionConflict(error: unknown): boolean {
   return error instanceof HttpError && error.code === 'version_conflict'
 }
 
+// datetime-local editors work in UTC so the exact instant the server sent is
+// preserved on save (no local-timezone drift, no midnight truncation).
+function toDatetimeInput(iso: string): string {
+  if (iso.slice(20, 23) !== '000') return iso.slice(0, 23)
+  if (iso.slice(17, 19) !== '00') return iso.slice(0, 19)
+  return iso.slice(0, 16)
+}
+
+function fromDatetimeInput(value: string): string {
+  return new Date(`${value.length === 16 ? `${value}:00` : value}Z`).toISOString()
+}
+
 function changeKindLabel(kind: FactRevisionResponse['change_kind'], t: TFunction<'pages'>): string {
   return t(`${K}.changeKind.${kind}`)
 }
@@ -179,10 +191,10 @@ export function FactEditModal(props: {
     setVersion(row.version)
     setType(row.value.type)
     setValueText(
-      row.value.type === 'time' ? String(row.value.value).slice(0, 10) : String(row.value.value),
+      row.value.type === 'time' ? toDatetimeInput(String(row.value.value)) : String(row.value.value),
     )
-    setValidFrom(row.valid_from.slice(0, 10))
-    setValidTo(row.valid_to === null ? '' : row.valid_to.slice(0, 10))
+    setValidFrom(toDatetimeInput(row.valid_from))
+    setValidTo(row.valid_to === null ? '' : toDatetimeInput(row.valid_to))
     setStale(false)
   }, [])
 
@@ -213,7 +225,7 @@ export function FactEditModal(props: {
         message.error(t(`${K}.invalidTime`))
         return
       }
-      value = { type, value: new Date(`${valueText}T00:00:00.000Z`).toISOString() }
+      value = { type, value: fromDatetimeInput(valueText) }
     } else if (type === 'bool') {
       value = { type, value: valueText === 'true' }
     } else {
@@ -225,8 +237,8 @@ export function FactEditModal(props: {
         namespace_id: props.namespaceId,
         version,
         value,
-        valid_from: new Date(`${validFrom}T00:00:00.000Z`).toISOString(),
-        valid_to: validTo === '' ? null : new Date(`${validTo}T00:00:00.000Z`).toISOString(),
+        valid_from: fromDatetimeInput(validFrom),
+        valid_to: validTo === '' ? null : fromDatetimeInput(validTo),
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
       })
       message.success(t(`${K}.factUpdated`))
@@ -282,7 +294,7 @@ export function FactEditModal(props: {
           ) : (
             <Input
               className="mt-1"
-              type={type === 'time' ? 'date' : 'text'}
+              type={type === 'time' ? 'datetime-local' : 'text'}
               value={valueText}
               onChange={(event) => setValueText(event.target.value)}
             />
@@ -293,7 +305,7 @@ export function FactEditModal(props: {
             {t('v3.namespace.pages.graph.inspector.validFrom')}
             <Input
               className="mt-1"
-              type="date"
+              type="datetime-local"
               value={validFrom}
               onChange={(event) => setValidFrom(event.target.value)}
             />
@@ -302,12 +314,13 @@ export function FactEditModal(props: {
             {t('v3.namespace.pages.graph.inspector.validTo')}
             <Input
               className="mt-1"
-              type="date"
+              type="datetime-local"
               value={validTo}
               onChange={(event) => setValidTo(event.target.value)}
             />
           </label>
         </div>
+        <p className="text-small text-[var(--color-text-tertiary)]">{t(`${K}.utcHint`)}</p>
         <ReasonInput value={reason} onChange={setReason} />
       </div>
     </Modal>
@@ -339,7 +352,7 @@ export function EventEditModal(props: {
   }) => {
     setVersion(row.version)
     setEventType(row.event_type)
-    setOccurredAt(row.occurred_at.slice(0, 10))
+    setOccurredAt(toDatetimeInput(row.occurred_at))
     setPropertiesText(JSON.stringify(row.properties, null, 2))
     setStale(false)
   }, [])
@@ -379,7 +392,7 @@ export function EventEditModal(props: {
         namespace_id: props.namespaceId,
         version,
         event_type: eventType,
-        occurred_at: new Date(`${occurredAt}T00:00:00.000Z`).toISOString(),
+        occurred_at: fromDatetimeInput(occurredAt),
         properties,
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
       })
@@ -419,11 +432,12 @@ export function EventEditModal(props: {
           {t(`${K}.occurredAt`)}
           <Input
             className="mt-1"
-            type="date"
+            type="datetime-local"
             value={occurredAt}
             onChange={(event_) => setOccurredAt(event_.target.value)}
           />
         </label>
+        <p className="text-small text-[var(--color-text-tertiary)]">{t(`${K}.utcHint`)}</p>
         <label className="text-small text-[var(--color-text-tertiary)]">
           {t('v3.namespace.pages.graph.inspector.propertiesJson')}
           <Input.TextArea

@@ -41,6 +41,7 @@ import { fakeAuthority, spaceReader } from "./support/acl.js";
 import { describeDb, useTestDb } from "./support/db.js";
 import { createBoundGraph } from "./support/fixtures.js";
 import { fakeAliasMethods, fakeEntityTransactions } from "./support/entity-repo.js";
+import { seedRelation } from "./support/operation-seeds.js";
 
 const T0 = "2026-01-01T00:00:00.000Z";
 const T1 = "2026-02-01T00:00:00.000Z";
@@ -287,8 +288,8 @@ describe("conflict resolution state machine", () => {
 
   it("a differing state rejects with 409 instead of overwriting", async () => {
     const { service, mem } = build([
-      factRow({ id: 1, publicId: "fct1", status: "deprecated" }),
-      factRow({ id: 2, publicId: "fct2" }),
+      factRow({ id: 1, publicId: "fct1", status: "deprecated", value: { type: "string", value: "a" } }),
+      factRow({ id: 2, publicId: "fct2", value: { type: "string", value: "b" } }),
     ]);
     await expect(
       service.resolve({ orgId: 1, namespaceId: 2, factA: "fct1", factB: "fct2", action: "keep_a", actorId: 9 }),
@@ -316,6 +317,39 @@ describe("conflict resolution state machine", () => {
     expect(again.applied).toBe(false);
     expect(mem.published.map((e) => e.event_type)).toEqual(["fact.deprecated", "fact.deprecated"]);
     expect(mem.records).toHaveLength(2);
+  });
+
+  it("rejects pairs that are not real conflicts with 409 not_a_conflict", async () => {
+    const cases: Array<[string, Fact[]]> = [
+      ["different predicate", [pair[0]!, factRow({ id: 2, publicId: "fct2", predicate: "other", value: { type: "string", value: "b" } })]],
+      ["different subject", [pair[0]!, factRow({ id: 2, publicId: "fct2", subjectId: 99, value: { type: "string", value: "b" } })]],
+      ["sequential validity", [
+        factRow({ id: 1, publicId: "fct1", value: { type: "string", value: "a" }, validTo: new Date(T1) }),
+        factRow({ id: 2, publicId: "fct2", value: { type: "string", value: "b" }, validFrom: new Date(T1) }),
+      ]],
+      ["identical values", [pair[0]!, factRow({ id: 2, publicId: "fct2", value: { type: "string", value: "a" } })]],
+      ["a proposed draft", [factRow({ id: 1, publicId: "fct1", status: "proposed", value: { type: "string", value: "a" } }), pair[1]!]],
+      ["a reviewing draft", [pair[0]!, factRow({ id: 2, publicId: "fct2", status: "reviewing", value: { type: "string", value: "b" } })]],
+    ];
+    for (const [name, facts] of cases) {
+      const { service, mem } = build(facts);
+      await expect(
+        service.resolve({ orgId: 1, namespaceId: 2, factA: "fct1", factB: "fct2", action: "keep_a", actorId: 9 }),
+        name,
+      ).rejects.toMatchObject({ code: "not_a_conflict", status: 409 });
+      expect(mem.revisions.records, name).toHaveLength(0);
+      expect(mem.published, name).toHaveLength(0);
+    }
+  });
+
+  it("keep_b with a deprecated winner rejects; the published winner stays resolvable", async () => {
+    const { service } = build([
+      factRow({ id: 1, publicId: "fct1", value: { type: "string", value: "a" } }),
+      factRow({ id: 2, publicId: "fct2", status: "deprecated", value: { type: "string", value: "b" } }),
+    ]);
+    await expect(
+      service.resolve({ orgId: 1, namespaceId: 2, factA: "fct1", factB: "fct2", action: "keep_b", actorId: 9 }),
+    ).rejects.toMatchObject({ code: "conflict_state", status: 409 });
   });
 });
 
@@ -590,7 +624,7 @@ describeDb("fact/event revisions (real PG)", () => {
       createdBy: f.userId,
       status: "published",
     });
-    return { db, f, ctx, services, alice };
+    return { db, f, ctx, authority, services, alice };
   }
 
   it("appendRevision supersedes atomically with monotonic versions and idempotent replay", async () => {
@@ -684,10 +718,12 @@ describeDb("fact/event revisions (real PG)", () => {
     const outbox = await sql<{ event_type: string; payload: Record<string, unknown> }>`
       select event_type, payload from outbox_events
       where aggregate_type = 'fact' and aggregate_id = ${String(fact.id)}
+      order by id
     `.execute(db);
-    expect(outbox.rows).toHaveLength(1);
-    expect(outbox.rows[0]!.event_type).toBe("fact.updated");
-    expect(outbox.rows[0]!.payload).toMatchObject({ fact_id: String(fact.id), version: 2, change_kind: "update" });
+    // Creation emits fact.proposed in the same transaction; the PATCH emits .updated.
+    expect(outbox.rows.map((r) => r.event_type)).toEqual(["fact.proposed", "fact.updated"]);
+    expect(outbox.rows[0]!.payload).toMatchObject({ fact_id: String(fact.id) });
+    expect(outbox.rows[1]!.payload).toMatchObject({ fact_id: String(fact.id), version: 2, change_kind: "update" });
 
     // Old cognition stays queryable via recorded_as_of.
     const past = await services.facts.revisions(ctx, fact.publicId, {
@@ -786,10 +822,14 @@ describeDb("fact/event revisions (real PG)", () => {
       version: 1, properties: { place: "new" }, reason: "fix", updatedBy: f.userId,
     });
     expect(updated.version).toBe(2);
-    const outbox = await sql<{ event_type: string }>`
-      select event_type from outbox_events where aggregate_type = 'event' and aggregate_id = ${String(event.id)}
+    const outbox = await sql<{ event_type: string; payload: Record<string, unknown> }>`
+      select event_type, payload from outbox_events
+      where aggregate_type = 'event' and aggregate_id = ${String(event.id)}
+      order by id
     `.execute(db);
-    expect(outbox.rows.map((r) => r.event_type)).toEqual(["event.updated"]);
+    // Creation emits event.created in the same transaction; the PATCH emits .updated.
+    expect(outbox.rows.map((r) => r.event_type)).toEqual(["event.created", "event.updated"]);
+    expect(outbox.rows[0]!.payload).toMatchObject({ event_id: String(event.id) });
     // as_of before occurrence hides the event; at/after shows it.
     const before = await services.events.list(ctx, { subjectId: alice.id, asOf: new Date(T0) });
     expect(before.items).toHaveLength(0);
@@ -914,5 +954,243 @@ describeDb("fact/event revisions (real PG)", () => {
     const detail = await services.facts.get(ctx, fact.publicId);
     expect(detail.sourceCandidates).toEqual([]);
     expect(detail.fact.publicId).toBe(fact.publicId);
+  });
+
+  it("time-typed revision values serialize as ISO on every read path", async () => {
+    const { db, f, ctx, authority, services, alice } = await setup();
+    const born = "2026-01-15T08:30:00.000Z";
+    const corrected = "2026-02-20T18:45:00.000Z";
+    // Seed a published time fact directly: jsonb stores the value as an ISO
+    // string, which is exactly the round-trip the read paths must survive.
+    const inserted = await sql<{ id: string }>`
+      insert into facts (public_id, org_id, namespace_id, subject_id, predicate, object_type, object_value, valid_from, created_by, status)
+      values ('timefact0001', ${f.orgId}, ${f.namespaceId}, ${alice.id}, 'birthday', 'time', ${born}, ${new Date(T0)}, ${f.userId}, 'published')
+      returning id
+    `.execute(db);
+    const factId = Number(inserted.rows[0]!.id);
+    await sql`
+      insert into fact_values (fact_id, value_type, time_value) values (${factId}, 'time', ${new Date(born)})
+    `.execute(db);
+    const store = new PostgresEntityRevisionStore(db);
+    const base = {
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "fact" as const, targetId: factId,
+      effectiveFrom: T0, effectiveTo: null, actorId: f.userId, eovId: null, reason: "",
+    };
+    await withTransaction(db, (trx) =>
+      store.appendRevision(trx, { ...base, changeKind: "publish", value: { type: "time", value: new Date(born) }, recordedAt: T0 }),
+    );
+    await withTransaction(db, (trx) =>
+      store.appendRevision(trx, { ...base, changeKind: "update", value: { type: "time", value: new Date(corrected) }, recordedAt: T1, reason: "fix" }),
+    );
+
+    // jsonb stores time values as ISO strings; hydration restores Dates.
+    const revisions = await services.facts.revisions(ctx, "timefact0001", {});
+    expect(revisions.map((r) => r.value)).toEqual([
+      { type: "time", value: new Date(born) },
+      { type: "time", value: new Date(corrected) },
+    ]);
+    const past = await services.facts.revisions(ctx, "timefact0001", { recordedAsOf: new Date(T0) });
+    expect(past.map((r) => r.value)).toEqual([{ type: "time", value: new Date(born) }]);
+
+    // Node detail and timeline share the same hydration.
+    const detail = await services.temporal.nodeDetail(ctx, f.graphPublicId, alice.publicId, {});
+    expect(detail.facts.map((r) => r.value)).toEqual([{ type: "time", value: new Date(corrected) }]);
+    const timeline = await services.temporal.timeline(ctx, f.graphPublicId, alice.publicId, {});
+    expect(timeline.facts.map((r) => r.value)).toEqual([{ type: "time", value: new Date(corrected) }]);
+
+    // The HTTP revisions route used to 500 on string time values.
+    const app = server();
+    registerFactRoutes(app, {
+      facts: services.facts,
+      entities: services.entities,
+      authenticator: {
+        authenticate: async () => undefined,
+        principalOf: () => ({ orgId: f.orgId, userId: f.userId, uinId: 0, employeeId: 0, kind: "user" as const }),
+      },
+      authorizer: allowed,
+      authority,
+      namespaceDirectory: { resolve: async (_orgId, ids) => ids.map(() => f.namespaceId) },
+    });
+    const response = await app.inject({
+      method: "GET",
+      url: `/v3/facts/timefact0001/revisions?namespace_id=${f.namespacePublicId}`,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().items.map((item: { value: unknown }) => item.value)).toEqual([
+      { type: "time", value: born },
+      { type: "time", value: corrected },
+    ]);
+    await app.close();
+  });
+
+  it("resolve rejects non-conflict pairs on real rows without writing", async () => {
+    const { db, f, services, alice } = await setup();
+    const a = await publishedFact(db, services, f, alice.id, "same", T0, null);
+    const b = await publishedFact(db, services, f, alice.id, "same", T1, null);
+    await expect(
+      services.conflicts.resolve({
+        orgId: f.orgId, namespaceId: f.namespaceId, factA: a.publicId, factB: b.publicId,
+        action: "keep_a", actorId: f.userId,
+      }),
+    ).rejects.toMatchObject({ code: "not_a_conflict", status: 409 });
+    const c = await publishedFact(db, services, f, alice.id, "x", T0, T1);
+    const d = await publishedFact(db, services, f, alice.id, "y", T1, null);
+    await expect(
+      services.conflicts.resolve({
+        orgId: f.orgId, namespaceId: f.namespaceId, factA: c.publicId, factB: d.publicId,
+        action: "keep_a", actorId: f.userId,
+      }),
+    ).rejects.toMatchObject({ code: "not_a_conflict", status: 409 });
+    const records = await sql<{ n: string }>`
+      select count(*)::text as n from publish_records
+      where target_type = 'fact' and target_id = any(${[a.id, b.id, c.id, d.id]}::bigint[])
+    `.execute(db);
+    expect(Number(records.rows[0]!.n)).toBe(0);
+  });
+
+  it("recorded_as_of reports the historical status, not today's row status", async () => {
+    const { db, f, ctx, services, alice } = await setup();
+    const fact = await publishedFact(db, services, f, alice.id, "v1", T0, null);
+    const v1RecordedAt = (await sql<{ recorded_at: Date }>`
+      select recorded_at from fact_revisions where fact_id = ${fact.id} and version = 1
+    `.execute(db)).rows[0]!.recorded_at;
+    await tick();
+    await services.facts.deprecate({
+      orgId: f.orgId, namespaceId: f.namespaceId, publicId: fact.publicId,
+      reason: "retracted", updatedBy: f.userId,
+    });
+
+    // Single-object history at the old cognition: v1 was published then.
+    const past = await services.facts.revisions(ctx, fact.publicId, { recordedAsOf: v1RecordedAt });
+    expect(past.map((r) => [r.version, r.status])).toEqual([[1, "published"]]);
+    // Without recorded_as_of every row reports the current parent status.
+    const current = await services.facts.revisions(ctx, fact.publicId, {});
+    expect(current.map((r) => r.status)).toEqual(["deprecated", "deprecated"]);
+
+    // Collection filters use the derived historical status too.
+    const pastCollection = await services.facts.listRevisions(ctx, {
+      subjectId: alice.id, recordedAsOf: v1RecordedAt, history: false, includeDeprecated: false,
+    });
+    expect(pastCollection.items.map((r) => [r.version, r.status])).toEqual([[1, "published"]]);
+    expect(
+      (await services.facts.listRevisions(ctx, { subjectId: alice.id, history: false, includeDeprecated: false })).items,
+    ).toHaveLength(0);
+    // Both-axis boundary: validity still applies at the old cognition.
+    expect(
+      (await services.facts.listRevisions(ctx, {
+        subjectId: alice.id, asOf: new Date(T0), recordedAsOf: v1RecordedAt, history: false, includeDeprecated: false,
+      })).items.map((r) => r.version),
+    ).toEqual([1]);
+    expect(
+      (await services.facts.listRevisions(ctx, {
+        subjectId: alice.id, asOf: new Date("2025-12-31T23:59:59.999Z"), recordedAsOf: v1RecordedAt,
+        history: false, includeDeprecated: false,
+      })).items,
+    ).toHaveLength(0);
+
+    // Node detail and timeline honor the same cognition.
+    const detail = await services.temporal.nodeDetail(ctx, f.graphPublicId, alice.publicId, { recordedAsOf: v1RecordedAt });
+    expect(detail.facts.map((r) => r.status)).toEqual(["published"]);
+    const timeline = await services.temporal.timeline(ctx, f.graphPublicId, alice.publicId, { recordedAsOf: v1RecordedAt });
+    expect(timeline.facts.map((r) => r.status)).toEqual(["published"]);
+    expect((await services.temporal.nodeDetail(ctx, f.graphPublicId, alice.publicId, {})).facts).toHaveLength(0);
+  });
+
+  it("conflict_mark revisions read as published at the pre-conflict cognition", async () => {
+    const { db, f, ctx, services, alice } = await setup();
+    const a = await publishedFact(db, services, f, alice.id, "a", T0, null);
+    const b = await publishedFact(db, services, f, alice.id, "b", T1, null);
+    const before = (await sql<{ recorded_at: Date }>`
+      select recorded_at from fact_revisions where fact_id = ${b.id} and version = 1
+    `.execute(db)).rows[0]!.recorded_at;
+    await tick();
+    await services.conflicts.resolve({
+      orgId: f.orgId, namespaceId: f.namespaceId, factA: a.publicId, factB: b.publicId,
+      action: "mark_review", actorId: f.userId,
+    });
+    const past = await services.facts.listRevisions(ctx, {
+      subjectId: alice.id, recordedAsOf: before, history: false, includeDeprecated: false,
+    });
+    expect(past.items.map((r) => r.status)).toEqual(["published", "published"]);
+    const current = await services.facts.revisions(ctx, a.publicId, {});
+    expect(current.map((r) => r.status)).toEqual(["conflicted", "conflicted"]);
+  });
+
+  it("event revisions derive historical status from change_kind", async () => {
+    const { db, f, ctx, services, alice } = await setup();
+    const event = await services.events.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, eventType: "meeting", subjectId: alice.id,
+      occurredAt: new Date(T1), createdBy: f.userId,
+    });
+    await sql`update events set status = 'published' where id = ${event.id}`.execute(db);
+    const v1RecordedAt = (await sql<{ recorded_at: Date }>`
+      select recorded_at from event_revisions where event_id = ${event.id} and version = 1
+    `.execute(db)).rows[0]!.recorded_at;
+    await tick();
+    await services.events.deprecate({
+      orgId: f.orgId, namespaceId: f.namespaceId, publicId: event.publicId,
+      reason: "wrong date", updatedBy: f.userId,
+    });
+    const past = await services.events.revisions(ctx, event.publicId, { recordedAsOf: v1RecordedAt });
+    expect(past.map((r) => [r.version, r.status])).toEqual([[1, "published"]]);
+    const collection = await services.events.listRevisions(ctx, {
+      subjectId: alice.id, recordedAsOf: v1RecordedAt, history: false, includeDeprecated: false,
+    });
+    expect(collection.items.map((r) => r.status)).toEqual(["published"]);
+    const detail = await services.temporal.nodeDetail(ctx, f.graphPublicId, alice.publicId, { recordedAsOf: v1RecordedAt });
+    expect(detail.events.map((r) => r.status)).toEqual(["published"]);
+  });
+
+  it("relation conflicts use half-open overlap: sequential validity is not a conflict", async () => {
+    const { db, f, ctx, services, alice } = await setup();
+    const bob = await services.entities.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Bob",
+      properties: { name: "Bob" }, createdBy: f.userId, status: "published",
+    });
+    const ends = [{ id: alice.id, publicId: alice.publicId }, { id: bob.id, publicId: bob.publicId }];
+    const r1 = await seedRelation(db, f, ends[0]!, ends[1]!);
+    const r2 = await seedRelation(db, f, ends[0]!, ends[1]!);
+    await sql`update relations set valid_from = ${new Date(T0)}, valid_to = ${new Date(T1)} where id = ${r1.id}`.execute(db);
+    await sql`update relations set valid_from = ${new Date(T1)}, valid_to = null where id = ${r2.id}`.execute(db);
+    expect((await services.conflicts.center(ctx, f.graphPublicId, {})).relationPairs).toHaveLength(0);
+    // A third relation overlapping r2 forms exactly one pair.
+    const r3 = await seedRelation(db, f, ends[0]!, ends[1]!);
+    await sql`update relations set valid_from = ${new Date(T1)}, valid_to = null where id = ${r3.id}`.execute(db);
+    const pairs = (await services.conflicts.center(ctx, f.graphPublicId, {})).relationPairs;
+    expect(pairs).toHaveLength(1);
+    expect([pairs[0]!.a.publicId, pairs[0]!.b.publicId].sort()).toEqual([r2.publicId, r3.publicId].sort());
+  });
+
+  it("deprecate waiting on a row lock records a timestamp after the wait", async () => {
+    const { db, f, services, alice } = await setup();
+    const fact = await publishedFact(db, services, f, alice.id, "v1", T0, null);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+    const holder = withTransaction(db, async (trx) => {
+      await sql`select id from facts where id = ${fact.id} for update`.execute(trx);
+      locked();
+      await held;
+    });
+    await isLocked;
+    const deprecating = services.facts.deprecate({
+      orgId: f.orgId, namespaceId: f.namespaceId, publicId: fact.publicId,
+      reason: "retracted", updatedBy: f.userId,
+    });
+    // Let the deprecate transaction start and queue on the row lock.
+    await tick();
+    await tick();
+    const beforeRelease = new Date();
+    await tick();
+    release();
+    await holder;
+    await deprecating;
+    // now() is transaction-start time and would precede beforeRelease;
+    // clock_timestamp() is taken after the lock, so it must not.
+    const revision = await sql<{ recorded_at: Date }>`
+      select recorded_at from fact_revisions where fact_id = ${fact.id} and change_kind = 'deprecate'
+    `.execute(db);
+    expect(revision.rows[0]!.recorded_at.getTime()).toBeGreaterThanOrEqual(beforeRelease.getTime());
   });
 });

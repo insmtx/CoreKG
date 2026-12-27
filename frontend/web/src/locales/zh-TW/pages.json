@@ -1232,6 +1232,7 @@
             "reasonPlaceholder": "說明本次修改的原因（記入修訂歷史）",
             "invalidNumber": "值必須是數字",
             "invalidTime": "請選擇時間值",
+            "utcHint": "時間均為 UTC 時間，儲存時保留具體時刻。",
             "factUpdated": "事實已更新",
             "factDeprecated": "事實已廢棄",
             "eventUpdated": "事件已更新",

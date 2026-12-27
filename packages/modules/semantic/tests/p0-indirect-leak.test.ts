@@ -113,6 +113,8 @@ interface EvidenceSeed {
   evidence: Seed;
   documentId: Id;
   passageId: Id;
+  documentPublicId: string;
+  passagePublicId: string;
 }
 
 async function seedEvidence(
@@ -122,10 +124,10 @@ async function seedEvidence(
   opts: { anchor?: "document" | "passage" | "none"; content?: string } = {},
 ): Promise<EvidenceSeed> {
   const anchor = opts.anchor ?? "passage";
-  const doc = await sql<{ id: string }>`
+  const doc = await sql<{ id: string; publicId: string }>`
     insert into documents (public_id, org_id, namespace_id, title, status, created_by)
     values (${shortId()}, ${f.orgId}, ${f.namespaceId}, 'doc', 'active', ${f.userId})
-    returning id
+    returning id, public_id as "publicId"
   `.execute(db);
   const documentId = Number(doc.rows[0]!.id);
   const version = await sql<{ id: string }>`
@@ -135,11 +137,11 @@ async function seedEvidence(
     returning id
   `.execute(db);
   const versionId = Number(version.rows[0]!.id);
-  const passage = await sql<{ id: string }>`
+  const passage = await sql<{ id: string; publicId: string }>`
     insert into passages
       (public_id, org_id, namespace_id, document_id, document_version_id, section_no, content, status)
     values (${shortId()}, ${f.orgId}, ${f.namespaceId}, ${documentId}, ${versionId}, 1, 'passage text', 'active')
-    returning id
+    returning id, public_id as "publicId"
   `.execute(db);
   const passageId = Number(passage.rows[0]!.id);
   const evidence = await sql<{ id: string; publicId: string }>`
@@ -162,6 +164,8 @@ async function seedEvidence(
     evidence: { id: evidenceId, publicId: evidence.rows[0]!.publicId },
     documentId,
     passageId,
+    documentPublicId: doc.rows[0]!.publicId,
+    passagePublicId: passage.rows[0]!.publicId,
   };
 }
 
@@ -466,6 +470,10 @@ describeDb("P0 indirect leak: graph reads never expose invisible objects", () =>
     const contents = detail.evidence.map((item) => item.content);
     expect(contents).toEqual(["ok summary"]);
     expect(detail.evidence[0]!.publicId).toBe(ok.evidence.publicId);
+    // Evidence ids on the wire are public ids, never internal bigints.
+    expect(detail.evidence[0]!.documentPublicId).toBe(ok.documentPublicId);
+    expect(detail.evidence[0]!.passagePublicId).toBe(ok.passagePublicId);
+    expect(detail.evidence[0]!.targetPublicId).toBe(entity.publicId);
     expect(contents).not.toContain("doc denied summary");
     expect(contents).not.toContain("anchorless summary");
     expect(publicIds(detail.evidence)).not.toContain(anchorless.evidence.publicId);

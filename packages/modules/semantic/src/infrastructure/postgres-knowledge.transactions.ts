@@ -12,7 +12,9 @@ import { PostgresFactRepository } from "./postgres-fact.repository.js";
 /**
  * One transaction per fact/event business change: row update, revision
  * append, processing record and outbox event commit together. `now()` is the
- * single DB timestamp shared by supersede, append and the row update.
+ * single DB timestamp shared by supersede, append and the row update. It uses
+ * clock_timestamp() (not now()): callers take it after acquiring row locks, so
+ * a write that waited on a concurrent commit still records a later instant.
  */
 export class PostgresKnowledgeTransactions implements KnowledgeTransactions {
   constructor(
@@ -30,7 +32,7 @@ export class PostgresKnowledgeTransactions implements KnowledgeTransactions {
         publish: (event) => this.outbox.appendIdempotent(trx, event),
         publishRecord: (input) => appendPublishRecord(trx, input),
         now: async () =>
-          (await sql<{ now: Date }>`select now() as now`.execute(trx)).rows[0]!.now,
+          (await sql<{ now: Date }>`select clock_timestamp() as now`.execute(trx)).rows[0]!.now,
       });
     });
   }

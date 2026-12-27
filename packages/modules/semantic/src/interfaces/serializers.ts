@@ -98,17 +98,18 @@ export function graphEvidenceResponse(evidence: GraphEvidenceView): Record<strin
     public_id: evidence.publicId,
     content: evidence.content,
     page: evidence.page,
-    document_id: evidence.documentId,
-    passage_id: evidence.passageId,
+    document_id: evidence.documentPublicId,
+    passage_id: evidence.passagePublicId,
     target_type: evidence.targetType,
-    target_id: evidence.targetId,
+    target_public_id: evidence.targetPublicId,
   };
 }
 
 function factValueResponse(value: Fact["value"]): { type: string; value: unknown } {
   return {
     type: value.type,
-    value: value.type === "time" ? value.value.toISOString() : value.value,
+    // Time values may arrive as Date or as the ISO string jsonb stores.
+    value: value.type === "time" ? new Date(value.value).toISOString() : value.value,
   };
 }
 

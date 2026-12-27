@@ -29,7 +29,10 @@ export interface KnowledgeWriteScope {
   revisions: RevisionWriter;
   publish(event: EventEnvelope): Promise<boolean>;
   publishRecord(input: PublishRecordInput): Promise<void>;
-  /** One DB timestamp per transaction, shared by supersede + append + row update. */
+  /**
+   * One DB timestamp per business change, shared by supersede + append + row
+   * update. Taken after row locks so it never precedes a concurrent commit.
+   */
   now(): Promise<Date>;
 }
 

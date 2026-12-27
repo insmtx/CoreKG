@@ -75,10 +75,10 @@ interface EvidenceRow {
   public_id: string;
   content: string;
   page: number | null;
-  document_id: string | null;
-  passage_id: string | null;
+  document_public_id: string | null;
+  passage_public_id: string | null;
   target_type: string;
-  target_id: string;
+  target_public_id: string;
 }
 
 const ENTITY_SELECT = sql`
@@ -165,6 +165,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
         and e.merged_into is null
         and ${entityReadable(input)}
         ${input.tagIds === undefined || input.tagIds.length === 0 ? sql`` : sql`and e.class_id = any(${input.tagIds}::bigint[])`}
+        -- shortcut: as_of filters created_at (entities have no revision history yet); upgrade when entity revisions land.
         ${input.asOf === undefined ? sql`` : sql`and e.created_at <= ${input.asOf}`}
         ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}
         ${cursorId === undefined ? sql`` : sql`and e.id < ${cursorId}`}
@@ -353,13 +354,25 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
     // Evidence ACL is three independent checks: the evidence row itself, its
     // document anchor and (when present) its passage anchor. Entity readability
     // implies none of them. Filters apply in WHERE, before the limit.
+    // shortcut: fixed 200-row cap; paginate when evidence volumes exceed it.
     const result = await sql<EvidenceRow>`
-      select ev.public_id, ev.content, ev.page, ev.document_id, ev.passage_id,
-             el.target_type, el.target_id
+      select ev.public_id, ev.content, ev.page,
+             e.public_id as document_public_id, r.public_id as passage_public_id,
+             el.target_type,
+             case el.target_type
+               when 'entity' then te.public_id
+               when 'relation' then tr.public_id
+               when 'fact' then tf.public_id
+               when 'event' then tv.public_id
+             end as target_public_id
       from evidence_links el
       join evidences ev on ev.id = el.evidence_id
       join documents e on e.id = ev.document_id
       left join passages r on r.id = ev.passage_id
+      left join entities te on el.target_type = 'entity' and te.id = el.target_id
+      left join relations tr on el.target_type = 'relation' and tr.id = el.target_id
+      left join facts tf on el.target_type = 'fact' and tf.id = el.target_id
+      left join events tv on el.target_type = 'event' and tv.id = el.target_id
       where ev.org_id = ${input.orgId}
         and ev.namespace_id = ${input.namespaceId}
         and ev.status = 'active'
@@ -382,10 +395,10 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       publicId: row.public_id,
       content: row.content,
       page: row.page,
-      documentId: row.document_id === null ? null : Number(row.document_id),
-      passageId: row.passage_id === null ? null : Number(row.passage_id),
+      documentPublicId: row.document_public_id,
+      passagePublicId: row.passage_public_id,
       targetType: row.target_type as GraphEvidenceView["targetType"],
-      targetId: Number(row.target_id),
+      targetPublicId: row.target_public_id,
     }));
   }
 
@@ -418,6 +431,9 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
        and r2.relation_type_id = r1.relation_type_id
        and r2.id > r1.id
        and r2.status = 'published'
+       -- Half-open [from, to) overlap; sequential validity is not a conflict.
+       and r1.valid_from < coalesce(r2.valid_to, 'infinity'::timestamptz)
+       and r2.valid_from < coalesce(r1.valid_to, 'infinity'::timestamptz)
       where r1.org_id = ${input.orgId}
         and r1.namespace_id = ${input.namespaceId}
         and r1.status = 'published'

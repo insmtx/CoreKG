@@ -36,21 +36,27 @@ export interface GraphQueryResponse {
   edges: GraphRelationDto[];
 }
 
-/** Evidence anchored to a knowledge object (existing wire shape from Task 1.1). */
+/** Evidence anchored to a knowledge object; every id on the wire is public. */
 export interface GraphEvidenceDto {
   public_id: string;
   content: string;
   page: number | null;
+  /** Public id of the anchor document, null when unanchored. */
   document_id: string | null;
-  passage_id: number | null;
+  /** Public id of the anchor passage, null when absent. */
+  passage_id: string | null;
   target_type: "entity" | "relation" | "fact" | "event";
-  target_id: number;
+  target_public_id: string;
 }
 
 /** `GET /v3/graphs/:id/nodes` query; tag_ids is any-of class filtering. */
 export interface GraphNodeListQuery {
   q?: string;
   tag_ids?: number[];
+  /**
+   * Only nodes created at or before this instant. Entities have no revision
+   * history yet, so this filters created_at, not historical existence.
+   */
   as_of?: string;
   cursor?: string;
   limit?: number;

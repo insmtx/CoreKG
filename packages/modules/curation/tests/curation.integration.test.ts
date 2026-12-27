@@ -323,11 +323,22 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       select number_value from fact_values where fact_id = ${facts.rows[0]!.id}
     `.execute(database);
     expect(Number(factValues.rows[0]?.number_value)).toBe(42);
-    const events = await sql<{ status: string; properties: unknown }>`
-      select status, properties from events where namespace_id = ${f.namespaceId}
+    const events = await sql<{ id: string; status: string; properties: unknown }>`
+      select id, status, properties from events where namespace_id = ${f.namespaceId}
     `.execute(database);
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0]).toMatchObject({ status: "published", properties: { team: "core" } });
+    // Curation publish emits .published exactly once; no creation events here.
+    const factOutbox = await sql<{ event_type: string }>`
+      select event_type from outbox_events
+      where aggregate_type = 'fact' and aggregate_id = ${facts.rows[0]!.id} order by id
+    `.execute(database);
+    expect(factOutbox.rows.map((r) => r.event_type)).toEqual(["fact.published"]);
+    const eventOutbox = await sql<{ event_type: string }>`
+      select event_type from outbox_events
+      where aggregate_type = 'event' and aggregate_id = ${events.rows[0]!.id} order by id
+    `.execute(database);
+    expect(eventOutbox.rows.map((r) => r.event_type)).toEqual(["event.published"]);
     const links = await sql<{ target_type: string; count: number }>`
       select target_type, count(*)::int as count from evidence_links
       where evidence_id = ${evidenceId} and target_id is not null

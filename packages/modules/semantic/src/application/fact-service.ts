@@ -5,7 +5,7 @@ import { formatFactValue, type Fact, type FactValue } from "../domain/fact.js";
 import type { Entity } from "../domain/entity.js";
 import type { Visibility } from "../domain/status.js";
 import type { GraphEvidenceView, GraphQueryRepository } from "./graph-query-ports.js";
-import { factDeprecatedEvent, factUpdatedEvent } from "./knowledge-events.js";
+import { factDeprecatedEvent, factProposedEvent, factUpdatedEvent } from "./knowledge-events.js";
 import type { KnowledgeTransactions, KnowledgeWriteScope } from "./knowledge-transactions.js";
 import type {
   EntityRepository,
@@ -118,6 +118,8 @@ export class FactService {
         reason: "",
         recordedAt: now.toISOString(),
       });
+      // Creation is an outbox event too; curation publish later emits .published.
+      await scope.publish(factProposedEvent(fact));
       return fact;
     });
   }
@@ -233,6 +235,7 @@ export class FactService {
       history: true,
       includeDeprecated: true,
       cursor: undefined,
+      // shortcut: fixed 200-revision cap; paginate when histories exceed it.
       limit: 200,
       readFilter: readScope.readFilter,
       caller: ctx.caller,

@@ -151,6 +151,7 @@ export class GraphTemporalService {
       history: false,
       includeDeprecated: false,
       cursor: undefined,
+      // shortcut: fixed 200-row cap per node; paginate when nodes exceed it.
       limit: 200,
       ...acl,
     });
@@ -174,6 +175,7 @@ export class GraphTemporalService {
       history: false,
       includeDeprecated: false,
       cursor: undefined,
+      // shortcut: fixed 200-row cap per node; paginate when nodes exceed it.
       limit: 200,
       ...acl,
     });

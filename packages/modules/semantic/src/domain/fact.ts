@@ -1,5 +1,6 @@
 import type { Id } from "@corekg/shared";
 import type { KnowledgeStatus, Visibility } from "./status.js";
+import { intervalsOverlap } from "./validity.js";
 
 export type FactValue =
   | { type: "string"; value: string }
@@ -40,8 +41,28 @@ export function formatFactValue(value: FactValue): string {
     case "number":
       return String(value.value);
     case "time":
-      return value.value.toISOString();
+      // jsonb round-trips time values as ISO strings; accept both forms.
+      return new Date(value.value).toISOString();
     case "bool":
       return value.value ? "true" : "false";
   }
+}
+
+/** Statuses a fact reaches once formally published; drafts are never conflicts. */
+const CONFLICT_STATUSES = new Set<KnowledgeStatus>(["published", "deprecated", "conflicted"]);
+
+/**
+ * A resolvable conflict pair: same subject and predicate, overlapping
+ * half-open validity, differing values, and both sides formally published
+ * (deprecated/conflicted sides stay resolvable so replays keep working).
+ */
+export function isFactConflictPair(a: Fact, b: Fact): boolean {
+  return (
+    a.subjectId === b.subjectId &&
+    a.predicate === b.predicate &&
+    CONFLICT_STATUSES.has(a.status) &&
+    CONFLICT_STATUSES.has(b.status) &&
+    intervalsOverlap(a.validFrom, a.validTo, b.validFrom, b.validTo) &&
+    (a.value.type !== b.value.type || formatFactValue(a.value) !== formatFactValue(b.value))
+  );
 }
