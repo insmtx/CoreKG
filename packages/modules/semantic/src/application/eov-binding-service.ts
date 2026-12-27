@@ -5,6 +5,7 @@ import type {
   BindingGraphContext,
   EffectiveOntologyBindingPort,
   EovBindingRepository,
+  EovGraphView,
   StoredEov,
   UpgradeImpact,
 } from "./graph-binding-ports.js";
@@ -23,6 +24,18 @@ export class EovBindingService implements EffectiveOntologyBindingPort {
     return this.transactions.run(async ({ binding }) => {
       await this.loadGraph(binding, graphId);
       return this.requireBinding(binding, graphId);
+    });
+  }
+
+  async view(graphId: Id): Promise<EovGraphView> {
+    return this.transactions.run(async ({ binding }) => {
+      const graph = await this.loadGraph(binding, graphId);
+      await this.requireBinding(binding, graphId);
+      const view = await binding.graphView(graph);
+      if (view === undefined) {
+        throw new AppError("not_found", 404, "graph has no ontology binding");
+      }
+      return view;
     });
   }
 

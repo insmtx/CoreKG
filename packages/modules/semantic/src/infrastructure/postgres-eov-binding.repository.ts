@@ -13,6 +13,9 @@ import type {
   BindingGraphContext,
   EovBindingRepository,
   EovCandidate,
+  EovGraphView,
+  EovSourceLabel,
+  EovViewMember,
   StoredEov,
   UpgradeAffected,
   UpgradeBlocker,
@@ -137,6 +140,85 @@ export class PostgresEovBindingRepository implements EovBindingRepository {
     `.execute(this.trx);
     const row = result.rows[0];
     return row === undefined ? undefined : this.toStoredEov(row);
+  }
+
+  async graphView(graph: BindingGraphContext): Promise<EovGraphView | undefined> {
+    const result = await sql<EovRow & { created_at: Date }>`
+      select v.id, v.public_id, v.content_hash, v.resolved_view, v.created_at
+      from knowledge_graphs g
+      join ontology_effective_versions v on v.id = g.ontology_binding_id
+      where g.id = ${graph.id}
+    `.execute(this.trx);
+    const row = result.rows[0];
+    if (row === undefined) return undefined;
+    const resolvedView = normalizeResolvedOntologyView(row.resolved_view);
+
+    // Every source version referenced by the snapshot needs a public label.
+    const versionIds = new Set<Id>(resolvedView.members.map((member) => member.ontologyVersionId));
+    for (const cls of resolvedView.classes) {
+      versionIds.add(cls.source.ontologyVersionId);
+      for (const property of cls.properties) versionIds.add(property.source.ontologyVersionId);
+    }
+    for (const relation of resolvedView.relations) versionIds.add(relation.source.ontologyVersionId);
+    for (const rule of resolvedView.rules) versionIds.add(rule.source.ontologyVersionId);
+    const sourceLabels = new Map<Id, EovSourceLabel>();
+    if (versionIds.size > 0) {
+      const labels = await sql<{ id: string; public_id: string; family_public_id: string | null }>`
+        select o.id, o.public_id, f.public_id as family_public_id
+        from ontologies o
+        left join ontology_families f on f.id = o.ontology_family_id
+        where o.id = any(${[...versionIds]})
+      `.execute(this.trx);
+      for (const label of labels.rows) {
+        sourceLabels.set(Number(label.id), {
+          ontologyPublicId: label.public_id,
+          familyPublicId: label.family_public_id,
+        });
+      }
+    }
+    const members: EovViewMember[] = resolvedView.members.map((member) => {
+      const label = sourceLabels.get(member.ontologyVersionId);
+      if (label === undefined) {
+        throw new AppError("internal_error", 500, "ontology member version has no public id");
+      }
+      return {
+        layer: member.layer,
+        version: member.version,
+        ontologyPublicId: label.ontologyPublicId,
+        familyPublicId: label.familyPublicId,
+      };
+    });
+
+    const history = await sql<{
+      change_kind: OntologyBindingChangeKind;
+      from_public_id: string | null;
+      to_public_id: string;
+      impact: Record<string, unknown> | null;
+      created_at: Date;
+    }>`
+      select ev.change_kind, fv.public_id as from_public_id, tv.public_id as to_public_id,
+             ev.impact, ev.created_at
+      from graph_ontology_binding_events ev
+      join ontology_effective_versions tv on tv.id = ev.to_effective_version_id
+      left join ontology_effective_versions fv on fv.id = ev.from_effective_version_id
+      where ev.graph_id = ${graph.id}
+      order by ev.created_at desc, ev.id desc
+    `.execute(this.trx);
+    return {
+      eovPublicId: row.public_id,
+      contentHash: row.content_hash,
+      createdAt: row.created_at,
+      resolvedView,
+      members,
+      sourceLabels,
+      history: history.rows.map((entry) => ({
+        changeKind: entry.change_kind,
+        fromEovPublicId: entry.from_public_id,
+        toEovPublicId: entry.to_public_id,
+        reason: typeof entry.impact?.["reason"] === "string" ? entry.impact["reason"] : null,
+        createdAt: entry.created_at,
+      })),
+    };
   }
 
   async prepareCandidate(graph: BindingGraphContext): Promise<EovCandidate> {

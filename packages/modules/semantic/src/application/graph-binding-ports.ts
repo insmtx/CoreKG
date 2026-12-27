@@ -54,6 +54,43 @@ export interface BindingChangeResult {
   bindingEventId: Id;
 }
 
+/** Public provenance label of one source version referenced by a view. */
+export interface EovSourceLabel {
+  ontologyPublicId: string;
+  /** Null for graph-local versions, which have no family of their own. */
+  familyPublicId: string | null;
+}
+
+/** One locked member of the bound EOV, addressed by public ids only. */
+export interface EovViewMember {
+  layer: OntologyLayer;
+  version: number;
+  ontologyPublicId: string;
+  familyPublicId: string | null;
+}
+
+/** One append-only binding event; retained across rollback, newest first. */
+export interface EovBindingHistoryEntry {
+  changeKind: OntologyBindingChangeKind;
+  fromEovPublicId: string | null;
+  toEovPublicId: string;
+  /** From the event impact JSON when it carries a string reason. */
+  reason: string | null;
+  createdAt: Date;
+}
+
+/** Read model for GET ontology-view: bound EOV + provenance + full history. */
+export interface EovGraphView {
+  eovPublicId: string;
+  contentHash: string;
+  createdAt: Date;
+  resolvedView: ResolvedOntologyView;
+  members: EovViewMember[];
+  /** Every source version id in the snapshot -> its public label. */
+  sourceLabels: Map<Id, EovSourceLabel>;
+  history: EovBindingHistoryEntry[];
+}
+
 /**
  * The graph's effective-ontology binding (§6.1). Every accept/rollback and every
  * initial/local change appends a new immutable EOV and/or binding event in one
@@ -63,6 +100,8 @@ export interface BindingChangeResult {
 export interface EffectiveOntologyBindingPort {
   /** Current bound EOV id; 404 when the graph has no binding yet. */
   current(graphId: Id): Promise<Id>;
+  /** Bound EOV snapshot + provenance + binding history (read-only view). */
+  view(graphId: Id): Promise<EovGraphView>;
   previewUpgrade(graphId: Id): Promise<UpgradeImpact>;
   acceptUpgrade(input: {
     graphId: Id;
@@ -122,6 +161,8 @@ export interface EovBindingRepository {
   listUnboundGraphIds(afterId: Id, limit: number): Promise<Id[]>;
   currentBinding(graphId: Id): Promise<Id | undefined>;
   currentView(graph: BindingGraphContext): Promise<StoredEov | undefined>;
+  /** Read model for the ontology-view route; undefined when unbound. */
+  graphView(graph: BindingGraphContext): Promise<EovGraphView | undefined>;
   /** Walk the family chain, lock published members, merge local defs last. */
   prepareCandidate(graph: BindingGraphContext): Promise<EovCandidate>;
   insertEov(

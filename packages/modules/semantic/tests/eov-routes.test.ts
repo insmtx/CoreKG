@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AppError, createServer, type NamespacePluginGate } from "@corekg/framework";
 import type { EovBindingService } from "../src/application/eov-binding-service.js";
-import type { UpgradeImpact } from "../src/application/graph-binding-ports.js";
+import type { EovGraphView, UpgradeImpact } from "../src/application/graph-binding-ports.js";
 import type { GraphService } from "../src/application/graph-service.js";
 import type { KnowledgeGraph } from "../src/domain/graph.js";
 import type {
@@ -68,8 +68,54 @@ const preview: UpgradeImpact = {
   blocked: true,
 };
 
+const industrySource = { layer: "industry" as const, familyId: 200, ontologyVersionId: 20, version: 1 };
+const localSource = { layer: "customer" as const, familyId: null, ontologyVersionId: 3, version: 1 };
+
+const graphView: EovGraphView = {
+  eovPublicId: "eov1",
+  contentHash: "hash-1",
+  createdAt: new Date("2026-01-02T00:00:00Z"),
+  resolvedView: {
+    schemaVersion: 2,
+    classes: [
+      {
+        key: "bank", name: "Bank", description: "", parentKey: null,
+        deprecated: false, inherited: true, source: industrySource,
+        properties: [
+          { key: "name", name: "name", type: "string", required: true, enumValues: null, isIdentifier: false, source: industrySource },
+        ],
+      },
+      {
+        key: "project", name: "Project", description: "", parentKey: null,
+        deprecated: false, inherited: false, source: localSource, properties: [],
+      },
+    ],
+    relations: [
+      { key: "issues", name: "ISSUES", subjectClassKey: "bank", objectClassKey: "person", matchWeight: 1, excludesMatching: false, source: industrySource, inherited: true },
+    ],
+    rules: [
+      {
+        id: 7, severity: "error", inherited: true, source: industrySource,
+        rule: { schema_version: 1, kind: "property_enum", class_key: "bank", property_key: "name", values: ["Acme"] },
+      },
+    ],
+    members: [{ ontologyVersionId: 20, familyId: 200, layer: "industry", version: 1 }],
+  },
+  members: [{ layer: "industry", version: 1, ontologyPublicId: "ont2", familyPublicId: "fam2" }],
+  sourceLabels: new Map([
+    [20, { ontologyPublicId: "ont2", familyPublicId: "fam2" }],
+    // A graph-local row may carry a backfilled family label; the view still reports null.
+    [3, { ontologyPublicId: "ontLocal", familyPublicId: "famLocal" }],
+  ]),
+  history: [
+    { changeKind: "upgrade", fromEovPublicId: "eov0", toEovPublicId: "eov1", reason: "because", createdAt: new Date("2026-01-02T00:00:00Z") },
+    { changeKind: "initial", fromEovPublicId: null, toEovPublicId: "eov0", reason: null, createdAt: new Date("2026-01-01T00:00:00Z") },
+  ],
+};
+
 interface BindingCalls {
   preview: number[];
+  view: number[];
   accept: Array<{ graphId: number; actorId: number }>;
   rollback: Array<{ graphId: number; targetEovPublicId: string; actorId: number }>;
   gateKeys: string[];
@@ -82,8 +128,9 @@ function server(options: {
   gate?: NamespacePluginGate;
   acceptError?: AppError;
   missingGraph?: boolean;
+  view?: EovGraphView;
 } = {}) {
-  const calls: BindingCalls = { preview: [], accept: [], rollback: [], gateKeys: [], actions: [] };
+  const calls: BindingCalls = { preview: [], view: [], accept: [], rollback: [], gateKeys: [], actions: [] };
   const gate: NamespacePluginGate = options.gate ?? {
     isEnabled: async () => true,
     isAnyEnabled: async () => true,
@@ -101,6 +148,10 @@ function server(options: {
     async previewUpgrade(graphId: number) {
       calls.preview.push(graphId);
       return preview;
+    },
+    async view(graphId: number) {
+      calls.view.push(graphId);
+      return options.view ?? graphView;
     },
     async acceptUpgrade(input: { graphId: number; actorId: number }) {
       calls.accept.push(input);
@@ -256,6 +307,7 @@ describe("ontology binding routes", () => {
     const { app, calls } = server({ missingGraph: true });
     for (const [method, url, payload] of [
       ["GET", "/v3/graphs/ghost/ontology-upgrades", undefined],
+      ["GET", "/v3/graphs/ghost/ontology-view", undefined],
       ["POST", "/v3/graphs/ghost/ontology-upgrades/accept", {}],
       ["POST", "/v3/graphs/ghost/ontology-upgrades/rollback", { target_eov_public_id: "eov-old" }],
     ] as const) {
@@ -263,6 +315,7 @@ describe("ontology binding routes", () => {
       expect(response.statusCode).toBe(404);
     }
     expect(calls.preview).toEqual([]);
+    expect(calls.view).toEqual([]);
     expect(calls.accept).toEqual([]);
     expect(calls.rollback).toEqual([]);
   });
@@ -271,11 +324,95 @@ describe("ontology binding routes", () => {
     const { app } = server({ auth: unauthenticated });
     for (const [method, url, payload] of [
       ["GET", "/v3/graphs/g1/ontology-upgrades", undefined],
+      ["GET", "/v3/graphs/g1/ontology-view", undefined],
       ["POST", "/v3/graphs/g1/ontology-upgrades/accept", {}],
       ["POST", "/v3/graphs/g1/ontology-upgrades/rollback", { target_eov_public_id: "eov-old" }],
     ] as const) {
       const response = await app.inject({ method, url, ...(payload === undefined ? {} : { payload }) });
       expect(response.statusCode).toBe(401);
     }
+  });
+});
+
+describe("ontology view route", () => {
+  const industryDto = { layer: "industry", version: 1, ontology_public_id: "ont2", family_public_id: "fam2" };
+
+  it("GET ontology-view maps the EOV, provenance and history to public snake_case DTOs", async () => {
+    const { app, calls } = server();
+    const response = await app.inject({ method: "GET", url: "/v3/graphs/g1/ontology-view" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      current: {
+        eov_public_id: "eov1",
+        content_hash: "hash-1",
+        schema_version: 2,
+        created_at: "2026-01-02T00:00:00.000Z",
+        members: [{ layer: "industry", version: 1, ontology_public_id: "ont2", family_public_id: "fam2" }],
+        classes: [
+          {
+            key: "bank", name: "Bank", description: "", parent_key: null,
+            deprecated: false, inherited: true, source: industryDto,
+            properties: [
+              { key: "name", name: "name", type: "string", required: true, enum_values: null, is_identifier: false, source: industryDto },
+            ],
+          },
+          {
+            key: "project", name: "Project", description: "", parent_key: null,
+            deprecated: false, inherited: false,
+            source: { layer: "customer", version: 1, ontology_public_id: "ontLocal", family_public_id: null },
+            properties: [],
+          },
+        ],
+        relations: [
+          {
+            key: "issues", name: "ISSUES", subject_class_key: "bank", object_class_key: "person",
+            match_weight: 1, excludes_matching: false, inherited: true, source: industryDto,
+          },
+        ],
+        rules: [
+          {
+            id: 7, severity: "error", inherited: true, source: industryDto,
+            rule: { schema_version: 1, kind: "property_enum", class_key: "bank", property_key: "name", values: ["Acme"] },
+          },
+        ],
+      },
+      history: [
+        { change_kind: "upgrade", from_eov_public_id: "eov0", to_eov_public_id: "eov1", reason: "because", created_at: "2026-01-02T00:00:00.000Z" },
+        { change_kind: "initial", from_eov_public_id: null, to_eov_public_id: "eov0", reason: null, created_at: "2026-01-01T00:00:00.000Z" },
+      ],
+    });
+    expect(calls.view).toEqual([1]);
+    expect(calls.actions).toEqual(["read"]);
+  });
+
+  it("GET ontology-view stays open when the plugin gate is disabled (read-only)", async () => {
+    const { app, calls } = server({ gate: disabledGate });
+    const response = await app.inject({ method: "GET", url: "/v3/graphs/g1/ontology-view" });
+    expect(response.statusCode).toBe(200);
+    expect(calls.gateKeys).toEqual([]);
+  });
+
+  it("GET ontology-view requires namespace read permission", async () => {
+    const { app, calls } = server({ authorizer: denied });
+    const response = await app.inject({ method: "GET", url: "/v3/graphs/g1/ontology-view" });
+    expect(response.statusCode).toBe(403);
+    expect(calls.view).toEqual([]);
+  });
+
+  it("a source version without a public label fails closed with 500", async () => {
+    const unlabeled: EovGraphView = {
+      ...graphView,
+      resolvedView: {
+        ...graphView.resolvedView,
+        classes: [{
+          key: "bank", name: "Bank", description: "", parentKey: null,
+          deprecated: false, inherited: true, properties: [],
+          source: { layer: "industry", familyId: 200, ontologyVersionId: 99, version: 1 },
+        }],
+      },
+    };
+    const { app } = server({ view: unlabeled });
+    const response = await app.inject({ method: "GET", url: "/v3/graphs/g1/ontology-view" });
+    expect(response.statusCode).toBe(500);
   });
 });

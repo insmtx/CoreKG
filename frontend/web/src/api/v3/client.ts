@@ -6,6 +6,8 @@ export class HttpError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Structured error payload (e.g. upgrade impact reports), when present. */
+    readonly details?: unknown,
   ) {
     super(message)
     this.name = 'HttpError'
@@ -26,12 +28,13 @@ function headers(extra?: Record<string, string>): Record<string, string> {
 
 async function errorFrom(response: Response): Promise<HttpError> {
   const body = (await response.json().catch(() => null)) as
-    | { code?: string; message?: string }
+    | { code?: string; message?: string; details?: unknown }
     | null
   return new HttpError(
     response.status,
     body?.code ?? `http_${response.status}`,
     body?.message ?? response.statusText ?? '请求失败',
+    body?.details,
   )
 }
 

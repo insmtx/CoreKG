@@ -1,6 +1,7 @@
 import { Navigate, NavLink, Outlet, type RouteObject } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
+  ApartmentOutlined,
   AuditOutlined,
   ControlOutlined,
   DatabaseOutlined,
@@ -18,6 +19,8 @@ import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { JwtSettingsPage } from "./pages/JwtSettingsPage";
 import { LoginSettingsPage } from "./pages/LoginSettingsPage";
 import { ModelsPage } from "./pages/ModelsPage";
+import { OntologyDetailPage } from "./pages/OntologyDetailPage";
+import { OntologyManagementPage } from "./pages/OntologyManagementPage";
 import { getToken } from "./api";
 
 function AdminLayout() {
@@ -78,6 +81,12 @@ function AdminLayout() {
                   to: "/admin/models",
                 },
                 {
+                  key: "ontologies",
+                  label: t("v3.admin.shell.ontologies"),
+                  icon: <ApartmentOutlined />,
+                  to: "/admin/ontologies",
+                },
+                {
                   key: "audit",
                   label: t("v3.admin.shell.audit"),
                   icon: <AuditOutlined />,
@@ -136,6 +145,8 @@ export const adminRoutes: RouteObject[] = [
       { path: "jwt-settings", element: <JwtSettingsPage /> },
       { path: "integrations", element: <IntegrationsPage /> },
       { path: "models", element: <ModelsPage /> },
+      { path: "ontologies", element: <OntologyManagementPage /> },
+      { path: "ontologies/:id", element: <OntologyDetailPage /> },
       { path: "audit", element: <AuditPage /> },
     ],
   },

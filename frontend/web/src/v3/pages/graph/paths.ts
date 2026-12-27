@@ -1,4 +1,4 @@
-export type GraphPage = 'list' | 'detail' | 'edit' | 'search' | 'resolutions' | 'conflicts'
+export type GraphPage = 'list' | 'detail' | 'edit' | 'search' | 'resolutions' | 'conflicts' | 'ontology'
 
 export function graphPath(namespaceId: string, page: GraphPage, graphId?: string): string {
   const base = `/namespaces/${encodeURIComponent(namespaceId)}/graph`

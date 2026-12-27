@@ -41,6 +41,7 @@ describe('router', () => {
       '/namespaces/:id/tasks',
       '/namespaces/:id/chunks',
       '/namespaces/:id/acl',
+      '/namespaces/:id/graph/ontology',
       '/settings/model',
       '/settings/my-likes',
       '/settings/profile/my-info',
@@ -53,6 +54,8 @@ describe('router', () => {
       '/admin/jwt-settings',
       '/admin/integrations',
       '/admin/models',
+      '/admin/ontologies',
+      '/admin/ontologies/:id',
       '/admin/audit',
       '/bootstrap',
     ]) {

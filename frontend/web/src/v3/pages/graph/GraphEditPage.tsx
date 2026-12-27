@@ -115,7 +115,10 @@ export function GraphEditPage() {
         <Link to={graphPath(namespaceId, 'list')}>
           {t('v3.namespace.pages.graph.common.backToList')}
         </Link>
-        <Link className="ml-auto" to={graphPath(namespaceId, 'detail', graphId)}>
+        <Link className="ml-auto" to={graphPath(namespaceId, 'ontology', graphId)}>
+          {t('v3.namespace.pages.graph.detail.ontologyView')}
+        </Link>
+        <Link to={graphPath(namespaceId, 'detail', graphId)}>
           {t('v3.namespace.pages.graph.common.viewGraph')}
         </Link>
       </div>

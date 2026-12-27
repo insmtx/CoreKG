@@ -169,6 +169,13 @@ const ConflictCenterPage = withSuspense(
     })),
   ),
 )
+const GraphOntologyPage = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/graph/GraphOntologyPage').then((module) => ({
+      default: module.GraphOntologyPage,
+    })),
+  ),
+)
 const ExcelPage = withSuspense(
   lazy(() =>
     import('@/v3/pages/namespace/ExcelPage').then((module) => ({
@@ -321,6 +328,7 @@ export const routeObjects: RouteObject[] = [
                 },
                 { path: 'graph/resolutions', element: <ResolutionCenterPage /> },
                 { path: 'graph/conflicts', element: <ConflictCenterPage /> },
+                { path: 'graph/ontology', element: <GraphOntologyPage /> },
                 { path: 'excel', element: <ExcelPage /> },
                 { path: 'qa', element: <QaPage /> },
                 { path: 'capabilities', element: <NamespaceCapabilities /> },

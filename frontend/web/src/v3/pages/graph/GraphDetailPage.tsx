@@ -267,6 +267,9 @@ export function GraphDetailPage() {
               <Link to={graphPath(namespaceId, 'conflicts', graphId)}>
                 {t('v3.namespace.pages.graph.detail.conflictCenter')}
               </Link>
+              <Link to={graphPath(namespaceId, 'ontology', graphId)}>
+                {t('v3.namespace.pages.graph.detail.ontologyView')}
+              </Link>
               <Link to={graphPath(namespaceId, 'edit', graphId)}>
                 {t('v3.namespace.pages.graph.detail.editOntology')}
               </Link>

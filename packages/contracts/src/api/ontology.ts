@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ontologyBindingChangeKindSchema,
   ontologyUpgradeAffectedSchema,
   ontologyUpgradeBlockerSchema,
 } from "./ontology-binding.js";
@@ -289,3 +290,78 @@ export const ontologyValidateResponseSchema = z.object({
   impact: ontologyImpactSchema.nullable(),
 });
 export type OntologyValidateResponse = z.infer<typeof ontologyValidateResponseSchema>;
+
+/** GET /v3/graphs/:id/ontology-view (task 2.2): the bound EOV snapshot with
+ * public provenance only. Resolved items are keyed logically (no row ids);
+ * rules keep their numeric id per the baseline §11 exception. Graph-local
+ * sources report family_public_id null. */
+export const ontologyViewMemberSchema = z.object({
+  layer: ontologyLayerSchema,
+  version: z.number().int(),
+  ontology_public_id: z.string(),
+  family_public_id: z.string().nullable(),
+});
+export type OntologyViewMemberDto = z.infer<typeof ontologyViewMemberSchema>;
+
+export const ontologyResolvedPropertySchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  type: ontologyPropertyTypeSchema,
+  required: z.boolean(),
+  enum_values: z.array(z.unknown()).nullable(),
+  is_identifier: z.boolean(),
+  source: ontologyItemSourceSchema,
+});
+export type OntologyResolvedPropertyDto = z.infer<typeof ontologyResolvedPropertySchema>;
+
+export const ontologyResolvedClassSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.string(),
+  parent_key: z.string().nullable(),
+  deprecated: z.boolean(),
+  inherited: z.boolean(),
+  source: ontologyItemSourceSchema,
+  properties: z.array(ontologyResolvedPropertySchema),
+});
+export type OntologyResolvedClassDto = z.infer<typeof ontologyResolvedClassSchema>;
+
+export const ontologyResolvedRelationSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  subject_class_key: z.string().nullable(),
+  object_class_key: z.string().nullable(),
+  match_weight: z.number(),
+  excludes_matching: z.boolean(),
+  inherited: z.boolean(),
+  source: ontologyItemSourceSchema,
+});
+export type OntologyResolvedRelationDto = z.infer<typeof ontologyResolvedRelationSchema>;
+
+export const ontologyEffectiveViewSchema = z.object({
+  eov_public_id: z.string(),
+  content_hash: z.string(),
+  schema_version: z.number().int(),
+  created_at: z.string(),
+  members: z.array(ontologyViewMemberSchema),
+  classes: z.array(ontologyResolvedClassSchema),
+  relations: z.array(ontologyResolvedRelationSchema),
+  rules: z.array(ontologyRuleEntrySchema),
+});
+export type OntologyEffectiveViewDto = z.infer<typeof ontologyEffectiveViewSchema>;
+
+/** One append-only binding event; retained across rollback, newest first. */
+export const ontologyBindingHistoryEntrySchema = z.object({
+  change_kind: ontologyBindingChangeKindSchema,
+  from_eov_public_id: z.string().nullable(),
+  to_eov_public_id: z.string(),
+  reason: z.string().nullable(),
+  created_at: z.string(),
+});
+export type OntologyBindingHistoryEntryDto = z.infer<typeof ontologyBindingHistoryEntrySchema>;
+
+export const ontologyGraphViewResponseSchema = z.object({
+  current: ontologyEffectiveViewSchema,
+  history: z.array(ontologyBindingHistoryEntrySchema),
+});
+export type OntologyGraphViewResponse = z.infer<typeof ontologyGraphViewResponseSchema>;

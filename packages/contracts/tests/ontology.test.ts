@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ontologyBindingHistoryEntrySchema,
   ontologyClassCreateSchema,
   ontologyCreateSchema,
   ontologyDetailSchema,
+  ontologyEffectiveViewSchema,
+  ontologyGraphViewResponseSchema,
   ontologyImpactSchema,
   ontologyListResponseSchema,
   ontologyRuleCreateSchema,
@@ -133,3 +136,76 @@ describe("ontology management contracts", () => {
 function rules0() {
   return { schema_version: 1, kind: "property_comparison", class_key: "bank", property_key: "name", op: "ne", value: "" };
 }
+
+describe("graph effective ontology view contracts (task 2.2)", () => {
+  const viewSource = {
+    layer: "industry",
+    version: 1,
+    ontology_public_id: "ont900000001",
+    family_public_id: "fam900000001",
+  };
+  const localSource = { ...viewSource, layer: "customer", ontology_public_id: "ontLocal", family_public_id: null };
+
+  function currentView() {
+    return {
+      eov_public_id: "eov1",
+      content_hash: "hash-1",
+      schema_version: 2,
+      created_at: "2026-01-01T00:00:00.000Z",
+      members: [{ layer: "industry", version: 1, ontology_public_id: "ont900000001", family_public_id: "fam900000001" }],
+      classes: [{
+        key: "bank", name: "Bank", description: "", parent_key: null,
+        deprecated: false, inherited: true, source: viewSource,
+        properties: [{
+          key: "name", name: "name", type: "string", required: true,
+          enum_values: null, is_identifier: false, source: viewSource,
+        }],
+      }, {
+        key: "project", name: "Project", description: "", parent_key: null,
+        deprecated: false, inherited: false, source: localSource, properties: [],
+      }],
+      relations: [{
+        key: "issues", name: "ISSUES", subject_class_key: "bank", object_class_key: null,
+        match_weight: 1, excludes_matching: false, inherited: true, source: viewSource,
+      }],
+      rules: [{ id: 50, severity: "error", rule: rules0(), inherited: true, source: viewSource }],
+    };
+  }
+
+  it("accepts the full graph view response with public provenance only", () => {
+    const response = {
+      current: currentView(),
+      history: [
+        { change_kind: "upgrade", from_eov_public_id: "eov0", to_eov_public_id: "eov1", reason: "because", created_at: "2026-01-02T00:00:00.000Z" },
+        { change_kind: "initial", from_eov_public_id: null, to_eov_public_id: "eov0", reason: null, created_at: "2026-01-01T00:00:00.000Z" },
+      ],
+    };
+    expect(ontologyGraphViewResponseSchema.safeParse(response).success).toBe(true);
+  });
+
+  it("rejects internal ids, wrong types and unknown change kinds", () => {
+    const current = currentView();
+    // Internal numeric EOV/version ids must never leak into the view.
+    expect(ontologyEffectiveViewSchema.safeParse({ ...current, eov_public_id: 42 }).success).toBe(false);
+    expect(ontologyEffectiveViewSchema.safeParse({ ...current, schema_version: "2" }).success).toBe(false);
+    expect(ontologyEffectiveViewSchema.safeParse({
+      ...current,
+      members: [{ layer: "industry", version: 1, ontology_public_id: "ont1" }],
+    }).success).toBe(false);
+    expect(ontologyEffectiveViewSchema.safeParse({
+      ...current,
+      classes: [{ ...current.classes[0], parent_key: undefined }],
+    }).success).toBe(false);
+    expect(ontologyEffectiveViewSchema.safeParse({
+      ...current,
+      rules: [{ ...current.rules[0], id: "50" }],
+    }).success).toBe(false);
+    expect(ontologyBindingHistoryEntrySchema.safeParse({
+      change_kind: "deleted", from_eov_public_id: null, to_eov_public_id: "eov1", reason: null, created_at: "2026-01-01T00:00:00.000Z",
+    }).success).toBe(false);
+    expect(ontologyBindingHistoryEntrySchema.safeParse({
+      change_kind: "rollback", from_eov_public_id: "eov1", to_eov_public_id: "eov0", reason: null, created_at: "2026-01-01T00:00:00.000Z",
+    }).success).toBe(true);
+    expect(ontologyGraphViewResponseSchema.safeParse({ current: null, history: [] }).success).toBe(false);
+  });
+});
