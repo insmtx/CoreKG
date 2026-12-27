@@ -2,9 +2,14 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDb, destroyDb, runMigrations, withTransaction, type Db } from "@corekg/framework";
+import { createDb, destroyDb, PostgresOutboxWriter, runMigrations, withTransaction, type Db } from "@corekg/framework";
 import { createReviewCandidateStore } from "@corekg/extraction";
-import { createGraphDirectory, createGraphPublicationWriter } from "@corekg/semantic";
+import {
+  createGraphDirectory,
+  createGraphPublicationWriter,
+  normalizeEntityName,
+  PostgresEovBindingRepository,
+} from "@corekg/semantic";
 import { CurationService } from "../src/application/curation-service.js";
 import { PostgresCurationRepository } from "../src/infrastructure/postgres-curation.repository.js";
 
@@ -131,6 +136,7 @@ async function seed(database: Db) {
     orgId,
     userId,
     namespaceId: namespaceId,
+    graphId,
     graphPublicId,
     personClassId,
     relationTypeId,
@@ -615,6 +621,65 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     const mappings = await sql`
       select cp.id from candidate_publications cp
       join candidates c on c.id = cp.candidate_id where c.public_id = ${aliceId}
+    `.execute(database);
+    expect(mappings.rows).toEqual([]);
+  });
+
+  it("approve rejects structurally flagged candidates with 422 and publishes nothing (bound EOV)", async () => {
+    const database = handle();
+    const f = await seed(database);
+    // Bind the fixture graph so the real writer enforces the bound EOV. The
+    // writer's endpoint refs read ontology_classes.class_key directly, so give
+    // the legacy classes logical keys before binding.
+    await sql`
+      update ontology_classes set class_key = lower(name)
+      where ontology_id = (select ontology_id from knowledge_graphs where id = ${f.graphId})
+    `.execute(database);
+    await withTransaction(database, async (trx) => {
+      const repo = new PostgresEovBindingRepository(trx, new PostgresOutboxWriter());
+      const context = await repo.loadGraph(f.graphId);
+      await repo.rebind(context!, "initial", f.userId);
+    });
+    // Pre-create both endpoints as Person so no auxiliary writes can occur.
+    for (const name of ["Alice", "Bob"]) {
+      await sql`
+        insert into entities (
+          public_id, org_id, namespace_id, class_id, canonical_name, normalized_name,
+          properties, visibility, created_by, status
+        ) values (
+          ${id()}, ${f.orgId}, ${f.namespaceId}, ${f.personClassId}, ${name},
+          ${normalizeEntityName(name)}, '{}'::jsonb, 'space', ${f.userId}, 'published'
+        )
+      `.execute(database);
+    }
+    // EMPLOYED_BY declares Person -> Organization; a Person object is flagged.
+    const flagged = await sql<{ public_id: string }>`
+      insert into candidates (public_id, org_id, namespace_id, run_id, target_type, payload, payload_hash)
+      values (${id()}, ${f.orgId}, ${f.namespaceId}, ${f.runId}, 'relation',
+        ${JSON.stringify({
+          type_id: f.relationTypeId, subject_name: "Alice", object_name: "Bob",
+          subject_tag_id: f.personClassId, object_tag_id: f.personClassId, properties: {},
+        })}::jsonb, 'h-flagged')
+      returning public_id
+    `.execute(database);
+    const flaggedId = flagged.rows[0]!.public_id;
+    const service = buildService(database);
+    await expect(
+      service.approve(f.orgId, await service.getCandidate(f.orgId, flaggedId), f.userId, "review"),
+    ).rejects.toMatchObject({ code: "candidate_validation_failed", status: 422 });
+
+    const row = await sql<{ status: string; validation_errors: unknown }>`
+      select status, validation_errors from candidates where public_id = ${flaggedId}
+    `.execute(database);
+    expect(row.rows[0]!.status).toBe("proposed");
+    expect(row.rows[0]!.validation_errors).toEqual([
+      expect.objectContaining({ code: "class_mismatch", field: "object" }),
+    ]);
+    expect((await sql`select id from relations where namespace_id = ${f.namespaceId}`.execute(database)).rows).toEqual([]);
+    expect(await service.history(f.orgId, f.graphPublicId, 20)).toEqual([]);
+    const mappings = await sql`
+      select cp.id from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id where c.public_id = ${flaggedId}
     `.execute(database);
     expect(mappings.rows).toEqual([]);
   });

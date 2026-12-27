@@ -559,7 +559,7 @@ describeDb("graph index and search (real PG)", () => {
     const classId = Number(classRow.rows[0]!.class_id);
     const published = await writer.publish({
       orgId: f.orgId, namespaceId: f.namespaceId, targetType: "entity", createdBy: f.userId,
-      payload: { class_id: classId, name: "Writer Wendy", properties: {} }, confidence: null,
+      payload: { class_id: classId, name: "Writer Wendy", properties: { name: "Writer Wendy" } }, confidence: null,
     });
     if (published.status !== "published") throw new Error(`entity publish failed: ${JSON.stringify(published)}`);
     const createdEvents = await outboxEvents(db, f.namespaceId, "entity.created");

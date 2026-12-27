@@ -979,6 +979,21 @@ describeDb("ontology management (lifecycle, rules, impact)", () => {
     });
     expect(ok.status).toBe("published");
 
+    // Fact value type gate: age is declared number; a string value is invalid.
+    expect(await writer.publish({
+      orgId: f.orgId, namespaceId: ns, targetType: "fact", createdBy: f.userId, confidence: null,
+      payload: { subject_name: "Fine", subject_tag_id: fine.classId, predicate: "age", value: { type: "string", value: "thirty" } },
+    })).toMatchObject({
+      status: "invalid",
+      errors: [expect.objectContaining({ code: "type_mismatch", field: "value" })],
+    });
+    expect((await sql<{ id: string }>`select id from facts where namespace_id = ${ns}`.execute(db)).rows).toHaveLength(0);
+    const factOk = await writer.publish({
+      orgId: f.orgId, namespaceId: ns, targetType: "fact", createdBy: f.userId, confidence: null,
+      payload: { subject_name: "Fine", subject_tag_id: fine.classId, predicate: "age", value: { type: "number", value: 30 } },
+    });
+    expect(factOk.status).toBe("published");
+
     // Relation cardinality gate: a second ISSUES edge for the same bank subject.
     const bank = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "Bank", name: "Acme", properties: { name: "Acme" }, createdBy: f.userId, status: "published" });
     const acc1 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "One", properties: { name: "One", number: "1" }, createdBy: f.userId, status: "published" });

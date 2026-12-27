@@ -181,6 +181,78 @@ describeDb("candidate governance (real PG)", () => {
     expect(blocked).toMatchObject({ status: "unsupported", reason: "relation_self_loop" });
   });
 
+  it("writer enforces structural ontology errors on primary publishes; auxiliaries stay tolerant", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { ontology, entities } = services(db);
+    const writer = createGraphPublicationWriter(db);
+    const alice = await person(entities, f, "Alice");
+    const bob = await person(entities, f, "Bob");
+    const employedBy = await ontology.resolveRelationType(f.namespaceId, { name: "EMPLOYED_BY" });
+    expect(employedBy).toBeDefined();
+
+    // Primary entity insert missing the required platform-core Person.name.
+    const missing = await writer.publish({
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "entity", createdBy: f.userId,
+      payload: { class_id: alice.classId, name: "No Props", properties: {} }, confidence: null,
+    });
+    expect(missing).toMatchObject({
+      status: "invalid",
+      errors: [expect.objectContaining({ code: "missing_required", field: "name" })],
+    });
+
+    // Primary relation whose object endpoint class mismatches EMPLOYED_BY (Organization).
+    const mismatched = await writer.publish({
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "relation", createdBy: f.userId,
+      payload: {
+        type_id: employedBy!.relationTypeId,
+        subject_name: "Alice", object_name: "Bob",
+        subject_tag_id: alice.classId, object_tag_id: bob.classId,
+      },
+      confidence: null,
+    });
+    expect(mismatched).toMatchObject({
+      status: "invalid",
+      errors: [expect.objectContaining({ code: "class_mismatch", field: "object" })],
+    });
+
+    // Neither rejected publish wrote anything.
+    const entityCount = await sql<{ n: string }>`
+      select count(*)::text as n from entities where namespace_id = ${f.namespaceId}
+    `.execute(db);
+    expect(entityCount.rows[0]!.n).toBe("2");
+    const relationCount = await sql<{ n: string }>`
+      select count(*)::text as n from relations where namespace_id = ${f.namespaceId}
+    `.execute(db);
+    expect(relationCount.rows[0]!.n).toBe("0");
+
+    // Auxiliary endpoint auto-publish stays tolerant: Fresh Org is created with
+    // properties:{} even though Organization.name is required.
+    const orgSeed = await entities.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, class: "Organization", name: "Seed Org",
+      properties: { name: "Seed Org" }, createdBy: f.userId, status: "published",
+    });
+    const withAux = await writer.publish({
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "relation", createdBy: f.userId,
+      payload: {
+        type_id: employedBy!.relationTypeId,
+        subject_name: "Alice", object_name: "Fresh Org",
+        subject_tag_id: alice.classId, object_tag_id: orgSeed.classId,
+      },
+      confidence: null,
+    });
+    expect(withAux.status).toBe("published");
+    if (withAux.status !== "published") throw new Error("unreachable");
+    // Alice resolves as an updated auxiliary; Fresh Org is created with properties:{}.
+    expect(withAux.related).toHaveLength(2);
+    const created = withAux.related.find((item) => item.linkKind === "created");
+    expect(created).toMatchObject({ targetType: "entity" });
+    const aux = await sql<{ properties: Record<string, unknown> }>`
+      select properties from entities where id = ${created!.targetId}
+    `.execute(db);
+    expect(aux.rows[0]!.properties).toEqual({});
+  });
+
   it("merge and split append candidate publication mappings inside the operation", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);

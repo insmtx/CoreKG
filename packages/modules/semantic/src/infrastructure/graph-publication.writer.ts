@@ -414,9 +414,13 @@ async function publishEntityIn(
       classKey: cls.classKey,
       properties,
     });
-    // Rule violations only; structural codes stay with candidate validation.
-    const violations = validation.errors.filter((e) => e.code === "ontology_rule_violation");
-    if (violations.length > 0) return invalid(violations);
+    // Primary candidates enforce the full structural+rule error set. Auxiliary
+    // endpoints are auto-created with properties:{} and stay rule-gated only,
+    // so a relation can still materialize its endpoints (Task 2.4 review I1).
+    const errors = related === undefined
+      ? validation.errors
+      : validation.errors.filter((e) => e.code === "ontology_rule_violation");
+    if (errors.length > 0) return invalid(errors);
   }
 
   const inserted = await sql<{ id: string; public_id: string; version: number }>`
@@ -488,7 +492,8 @@ async function publishRelationIn(
     return { status: "unsupported", reason: "relation_self_loop" };
   }
 
-  // Shared cardinality write gate; unbound legacy graphs keep pre-rule behavior.
+  // Shared endpoint-class + cardinality write gate; unbound legacy graphs keep
+  // pre-rule behavior. Relations are always primary: full error set enforced.
   if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
     const ref = await ontology.resolveRelationType(input.namespaceId, { relationTypeId: typeId });
     if (ref === undefined) {
@@ -502,8 +507,7 @@ async function publishRelationIn(
       subjectId: subject.id,
       objectId: object.id,
     });
-    const violations = validation.errors.filter((e) => e.code === "ontology_rule_violation");
-    if (violations.length > 0) return invalid(violations);
+    if (validation.errors.length > 0) return invalid(validation.errors);
   }
 
   const conflicting = await sql<{ public_id: string }>`
@@ -615,8 +619,8 @@ async function publishFactIn(
       validFrom,
       validTo,
     });
-    const violations = validation.errors.filter((e) => e.code === "ontology_rule_violation");
-    if (violations.length > 0) return invalid(violations);
+    // Facts are always primary: full structural+rule error set enforced.
+    if (validation.errors.length > 0) return invalid(validation.errors);
   }
 
   const overlaps = await sql<{
