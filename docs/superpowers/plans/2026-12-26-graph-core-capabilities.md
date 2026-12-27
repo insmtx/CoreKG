@@ -333,10 +333,12 @@
 ### Task 2.6: 本体/抽取/审核前端闭环
 
 **Files:**
-- Create/Modify frontend: 本体管理、抽取运行、候选编辑/证据、发布记录页面（继承现有路由/组件模式）
-- Test: 前端组件/页面测试
+- Create: `frontend/web/src/v3/pages/graph/LocalOntologyModals.tsx`（共享本地 Tag/Edge 弹窗）；可选 `frontend/web/src/v3/pages/graph/ReviewRunDetail.tsx`、`ReviewCandidateModal.tsx`、`PublishRecordsSection.tsx`（按需拆分）
+- Modify frontend: `frontend/web/src/api/v3/domains/graph.ts`；`frontend/web/src/v3/pages/{OntologyManagementPage.tsx,OntologyDetailPage.tsx}`（列表/家族视图、类树）；`frontend/web/src/v3/pages/graph/{ReviewPanel.tsx,GraphOntologyPage.tsx,GraphEditPage.tsx,GraphInspector.tsx,NodeKnowledge.tsx}`（必要时 `GraphDetailPage.tsx` 仅传参）；`frontend/web/src/locales/{zh-CN,en-US,zh-TW,fr-FR}/pages.json`（新增 key 四语言一致）
+- Modify backend（小修契约一致性）: `packages/modules/curation/src/interfaces/serializers.ts`（`reviewCandidateResponse` 补 `evidence_count: candidate.evidence.length`）、`packages/modules/semantic/src/infrastructure/graph-publication.writer.ts`（`invalid` 结果映射为 contracts `candidateValidationErrorSchema` snake_case：`rule_id`/`rule_kind`/`object_type`；可在 `packages/modules/semantic/src/application/ports.ts` 或 writer 定义本地 wire 类型，不新增迁移/不改 contracts DTO）
+- Test: 重写 `frontend/web/tests/v3-graph-review.test.tsx`；更新 `frontend/web/tests/{v3-graph-ontology.test.tsx,v3-graph-knowledge.test.tsx,v3-graph-inspector-aliases.test.tsx,v3-ontology-management.test.tsx}`（必要时 `ontology-api.test.ts` 或新增 `v3-graph-review-api.test.ts`）；后端 `packages/modules/curation/tests/{review-routes.test.ts,curation-service.test.ts,curation.integration.test.ts}` 与 `packages/modules/semantic/tests/candidate-governance.test.ts`（锁定 `evidence_count` 与 rule 错误 snake_case 映射）
 
-**Interfaces:** 前端消费阶段 2 路由与 contracts 生成类型；展示抽取输入/模型/输出、块状态/重试、候选证据高亮与偏移、发布映射与历史；审核界面禁止自审提示。
+**Interfaces:** 前端消费阶段 2 路由与 contracts 生成类型；组织级本体页补家族视图/版本链/类树（详情页类树含父类与继承来源）；图谱本体页继承项只读带来源层标签、本地 Tag/Edge 原地可编辑并重载 EOV，升级提示/影响预览/接受/回滚保留；图谱编辑页暴露 `prevent_self_review`/`require_reviewer_role`；节点/事实编辑弹窗按当前 EOV 展示必填/类型/枚举并展示 `ontology_rule_violation` 规则错误；ReviewPanel 展示文档/运行选择、`run_snapshot` 可复现要素、块进度与失败块重试（调用 run retry）、候选 `status`/`target_type`/`has_validation_errors` 过滤、四类候选编辑弹窗与 422/409 校验错误、证据 quote/页码/Code Point 偏移高亮（复用 `@corekg/contracts` 证据工具）、发布映射/历史与发布记录恢复确认、禁止自审提示与 403 处理；前端 API 对齐 contracts DTO 并新增阶段 2 路由封装。
 
 - [ ] **Step 1: Write failing tests** 页面渲染运行快照/块重试按钮/证据定位/候选编辑校验错误/发布记录恢复确认。
 - [ ] **Step 2: Run tests fail。**
