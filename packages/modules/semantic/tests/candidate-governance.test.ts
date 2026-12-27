@@ -253,6 +253,81 @@ describeDb("candidate governance (real PG)", () => {
     expect(aux.rows[0]!.properties).toEqual({});
   });
 
+  it("non-published outcomes roll back auxiliary writes and outbox events", async () => {
+    const db = getDb();
+    const f = await createBoundGraph(db);
+    const { ontology, entities } = services(db);
+    const writer = createGraphPublicationWriter(db);
+    const seed = await person(entities, f, "Seed");
+    const employedBy = await ontology.resolveRelationType(f.namespaceId, { name: "EMPLOYED_BY" });
+    const relatedTo = await ontology.resolveRelationType(f.namespaceId, { name: "RELATED_TO" });
+    expect(employedBy).toBeDefined();
+    expect(relatedTo).toBeDefined();
+
+    const counts = async () => {
+      const n = async (table: string) => (await sql<{ n: string }>`
+        select count(*)::text as n from ${sql.table(table)} where namespace_id = ${f.namespaceId}
+      `.execute(db)).rows[0]!.n;
+      return { entities: await n("entities"), relations: await n("relations"), facts: await n("facts"), outbox: await n("outbox_events") };
+    };
+    const before = await counts();
+
+    // Endpoints do NOT pre-exist: resolveEntity inserts auxiliaries before
+    // validateRelation flags the Person object endpoint; all of it rolls back.
+    const mismatched = await writer.publish({
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "relation", createdBy: f.userId,
+      payload: {
+        type_id: employedBy!.relationTypeId,
+        subject_name: "Fresh Subj", object_name: "Fresh Obj",
+        subject_tag_id: seed.classId, object_tag_id: seed.classId,
+      },
+      confidence: null,
+    });
+    expect(mismatched).toMatchObject({
+      status: "invalid",
+      errors: [expect.objectContaining({ code: "class_mismatch", field: "object" })],
+    });
+    expect(await counts()).toEqual(before);
+
+    // Self-loop with a brand-new endpoint: the auxiliary insert rolls back too.
+    const selfLoop = await writer.publish({
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "relation", createdBy: f.userId,
+      payload: {
+        type_id: relatedTo!.relationTypeId,
+        subject_name: "Solo", object_name: "Solo",
+        subject_tag_id: seed.classId, object_tag_id: seed.classId,
+      },
+      confidence: null,
+    });
+    expect(selfLoop).toMatchObject({ status: "unsupported", reason: "relation_self_loop" });
+    expect(await counts()).toEqual(before);
+
+    // Fact conflict: the first publish promotes the draft subject and commits;
+    // the conflicting second publish must not mutate anything further.
+    const draft = await entities.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, class: "Person", name: "Draft Sub",
+      properties: { name: "Draft Sub" }, createdBy: f.userId,
+    });
+    const factPayload = (value: string) => ({
+      subject_name: "Draft Sub", subject_tag_id: seed.classId,
+      predicate: "description", value: { type: "string", value },
+    });
+    const first = await writer.publish({
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "fact", createdBy: f.userId,
+      payload: factPayload("first"), confidence: null,
+    });
+    expect(first.status).toBe("published");
+    const afterFirst = await counts();
+    const subjectVersion = (await sql<{ version: number }>`select version from entities where id = ${draft.id}`.execute(db)).rows[0]!.version;
+    const conflicting = await writer.publish({
+      orgId: f.orgId, namespaceId: f.namespaceId, targetType: "fact", createdBy: f.userId,
+      payload: factPayload("second"), confidence: null,
+    });
+    expect(conflicting).toMatchObject({ status: "conflict" });
+    expect(await counts()).toEqual(afterFirst);
+    expect((await sql<{ version: number }>`select version from entities where id = ${draft.id}`.execute(db)).rows[0]!.version).toBe(subjectVersion);
+  });
+
   it("merge and split append candidate publication mappings inside the operation", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);

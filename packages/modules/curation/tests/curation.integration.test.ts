@@ -682,5 +682,31 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       join candidates c on c.id = cp.candidate_id where c.public_id = ${flaggedId}
     `.execute(database);
     expect(mappings.rows).toEqual([]);
+
+    // A flagged candidate whose endpoints do NOT pre-exist must not leave
+    // auxiliary entity rows or outbox events behind either.
+    const outboxBefore = (await sql<{ n: string }>`
+      select count(*)::text as n from outbox_events where namespace_id = ${f.namespaceId}
+    `.execute(database)).rows[0]!.n;
+    const flagged2 = await sql<{ public_id: string }>`
+      insert into candidates (public_id, org_id, namespace_id, run_id, target_type, payload, payload_hash)
+      values (${id()}, ${f.orgId}, ${f.namespaceId}, ${f.runId}, 'relation',
+        ${JSON.stringify({
+          type_id: f.relationTypeId, subject_name: "Carol", object_name: "Dave",
+          subject_tag_id: f.personClassId, object_tag_id: f.personClassId, properties: {},
+        })}::jsonb, 'h-flagged-2')
+      returning public_id
+    `.execute(database);
+    const flagged2Id = flagged2.rows[0]!.public_id;
+    await expect(
+      service.approve(f.orgId, await service.getCandidate(f.orgId, flagged2Id), f.userId, "review"),
+    ).rejects.toMatchObject({ code: "candidate_validation_failed", status: 422 });
+    // Only the two pre-created endpoints exist; no auxiliary writes committed.
+    expect((await sql`select id from entities where namespace_id = ${f.namespaceId}`.execute(database)).rows).toHaveLength(2);
+    expect((await sql`select id from relations where namespace_id = ${f.namespaceId}`.execute(database)).rows).toEqual([]);
+    expect((await sql<{ n: string }>`
+      select count(*)::text as n from outbox_events where namespace_id = ${f.namespaceId}
+    `.execute(database)).rows[0]!.n).toBe(outboxBefore);
+    expect(await service.history(f.orgId, f.graphPublicId, 20)).toEqual([]);
   });
 });

@@ -84,6 +84,18 @@ export type PublishOutcome =
   | { status: "invalid"; errors: ValidationError[] };
 
 /**
+ * Internal sentinel: a non-published outcome must roll back every write made
+ * while attempting it (auxiliary endpoint inserts/promotions, outbox rows),
+ * yet the outcome itself is a normal return value for the caller. Real
+ * AppErrors are never wrapped and keep propagating.
+ */
+class PublishOutcomeRollback extends Error {
+  constructor(readonly outcome: PublishOutcome) {
+    super("publish_outcome_rollback");
+  }
+}
+
+/**
  * Authoritative publish path for candidates: writes knowledge objects as
  * `published`, binds evidence links and detects conflicting live relations /
  * facts. Curation calls this through a port so it never touches semantic
@@ -105,18 +117,28 @@ export function createGraphPublicationWriter(db: Db): {
       };
       // Validation, writes and evidence links share one transaction; the
       // ontology is rebuilt on trx so rule reads see the same snapshot.
-      return withTransaction(db, async (trx) => {
-        const ontology: OntologyPort = new OntologyService(
-          new PostgresOntologyRepository(trx),
-          new OntologyResolver(new PostgresOntologyResolutionStore(trx)),
-          new PostgresGraphRepository(trx),
-        );
-        const outcome = await publishByType(trx, ontology, outbox, normalized);
-        if (outcome.status === "published" && (input.evidenceIds ?? []).length > 0) {
-          await bindEvidence(trx, normalized, outcome.targetType, outcome.targetId);
-        }
-        return outcome;
-      });
+      try {
+        return await withTransaction(db, async (trx) => {
+          const ontology: OntologyPort = new OntologyService(
+            new PostgresOntologyRepository(trx),
+            new OntologyResolver(new PostgresOntologyResolutionStore(trx)),
+            new PostgresGraphRepository(trx),
+          );
+          const outcome = await publishByType(trx, ontology, outbox, normalized);
+          if (outcome.status !== "published") {
+            // Rejecting the primary must mutate nothing: auxiliary writes and
+            // outbox rows made on the way to the outcome roll back with it.
+            throw new PublishOutcomeRollback(outcome);
+          }
+          if ((input.evidenceIds ?? []).length > 0) {
+            await bindEvidence(trx, normalized, outcome.targetType, outcome.targetId);
+          }
+          return outcome;
+        });
+      } catch (error) {
+        if (error instanceof PublishOutcomeRollback) return error.outcome;
+        throw error;
+      }
     },
     async deprecate(input) {
       const namespaceId = requireNamespaceId(input);
