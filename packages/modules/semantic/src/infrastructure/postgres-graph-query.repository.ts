@@ -845,19 +845,18 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository, Graph
         localEdges: edges,
         inheritedRefs,
       };
-    }, true);
+    });
   }
 
-  /** One transaction-local statement_timeout; optional repeatable-read snapshot. */
-  private async exploreTxn<T>(
-    fn: (trx: Transaction<Database>) => Promise<T>,
-    repeatableRead = false,
-  ): Promise<T> {
+  /**
+   * One transaction-local statement_timeout inside a repeatable-read read-only
+   * snapshot, so CTE reachability and follow-up materialization see the same
+   * rows even under concurrent visibility/status writes.
+   */
+  private async exploreTxn<T>(fn: (trx: Transaction<Database>) => Promise<T>): Promise<T> {
     try {
       return await withTransaction(this.db, async (trx) => {
-        if (repeatableRead) {
-          await sql`set transaction isolation level repeatable read, read only`.execute(trx);
-        }
+        await sql`set transaction isolation level repeatable read, read only`.execute(trx);
         await sql`set local statement_timeout = ${sql.raw(String(this.timeoutMs))}`.execute(trx);
         return fn(trx);
       });

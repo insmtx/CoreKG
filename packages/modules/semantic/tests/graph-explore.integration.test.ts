@@ -282,6 +282,41 @@ describeDb("graph explore (paths/subgraph/bulk/export)", () => {
     });
   });
 
+  it("terminates on cycles and returns simple paths only", async () => {
+    const db = getDb();
+    const s = await setup(db);
+    const a = await seedEntity(db, s, "A", "Person");
+    const b = await seedEntity(db, s, "B", "Person");
+    const c = await seedEntity(db, s, "C", "Person");
+    await seedRelation(db, s, a.id, "RELATED_TO", b.id);
+    await seedRelation(db, s, b.id, "RELATED_TO", c.id);
+    await seedRelation(db, s, c.id, "RELATED_TO", a.id);
+
+    const result = await s.paths.paths(s.ctx, s.f.graphPublicId, {
+      ...pathInput,
+      from: a.publicId,
+      to: c.publicId,
+    });
+    // Direction both: the C->A edge traversed backwards (length 1) and
+    // A->B->C (length 2); the cycle never repeats a node or an edge.
+    expect(result.paths.map((path) => path.length)).toEqual([1, 2]);
+    expect(result.truncated).toBe(false);
+    for (const path of result.paths) {
+      expect(new Set(path.nodes.map((node) => node.publicId)).size).toBe(path.nodes.length);
+      expect(new Set(path.edges.map((edge) => edge.publicId)).size).toBe(path.edges.length);
+      expect(path.nodes.length).toBe(path.edges.length + 1);
+    }
+
+    const subgraph = await s.paths.subgraph(s.ctx, s.f.graphPublicId, {
+      ...subgraphInput,
+      depth: 3,
+      startIds: [a.publicId],
+    });
+    expect(subgraph.nodes).toHaveLength(3);
+    expect(subgraph.edges).toHaveLength(3);
+    expect(subgraph.truncated).toBe(false);
+  });
+
   it("subgraph tag filter restricts seeds and traversal; limit counts visible nodes", async () => {
     const db = getDb();
     const s = await setup(db);
@@ -675,5 +710,18 @@ describeDb("graph explore (paths/subgraph/bulk/export)", () => {
     expect(reexport.relations).toHaveLength(1);
     expect(reexport.relations[0]).toMatchObject({ type: "EMPLOYED_BY" });
     expect(reexport.entities.map((item) => item.name).sort()).toEqual(["Acme", "Alice"]);
+  });
+
+  it("export ordering is codepoint-deterministic regardless of DB collation", async () => {
+    const db = getDb();
+    const s = await setup(db);
+    const lower = await seedEntity(db, s, "lower", "Person");
+    const upper = await seedEntity(db, s, "upper", "Person");
+    await sql`update entities set public_id = 'aaaaaaaaaaaa' where id = ${lower.id}`.execute(db);
+    await sql`update entities set public_id = 'BBBBBBBBBBBB' where id = ${upper.id}`.execute(db);
+    const document = await s.exports.document(s.ctx, s.f.graphPublicId);
+    // 'B' (0x42) precedes 'a' (0x61) in codepoint order; en-US ICU and most
+    // DB collations would put 'aaaaaaaaaaaa' first.
+    expect(document.entities.map((item) => item.public_id)).toEqual(["BBBBBBBBBBBB", "aaaaaaaaaaaa"]);
   });
 });

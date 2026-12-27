@@ -34,32 +34,43 @@ export class GraphExportService {
   }
 }
 
+/**
+ * Codepoint (UTF-16 code unit) ordering: deterministic across DB collations
+ * and ICU locales, which disagree with codepoint order for mixed-case ids.
+ */
+function compareCodepoint(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function exportDocument(data: GraphExportData): GraphExportDocument {
   const byPublicId = <T extends { publicId: string }>(items: T[]): T[] =>
-    [...items].sort((a, b) => a.publicId.localeCompare(b.publicId));
+    [...items].sort((a, b) => compareCodepoint(a.publicId, b.publicId));
   const classNames = new Map(data.localTags.map((item) => [item.tag.id, item.tag.name]));
   const tags = [...data.localTags]
-    .sort((a, b) => tagKey(a.tag).localeCompare(tagKey(b.tag)) || a.tag.name.localeCompare(b.tag.name))
+    .sort(
+      (a, b) =>
+        compareCodepoint(tagKey(a.tag), tagKey(b.tag)) || compareCodepoint(a.tag.name, b.tag.name),
+    )
     .map((item) => ({
       key: tagKey(item.tag),
       name: item.tag.name,
       description: item.tag.description,
       properties: [...item.properties]
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => compareCodepoint(a.name, b.name))
         .map((property) => ({ name: property.name, type: property.type, required: property.required })),
     }));
   const edges = [...data.localEdges]
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => compareCodepoint(a.name, b.name))
     .map((edge) => ({
       name: edge.name,
       ...(edge.subjectClassId === null ? {} : { source: classNames.get(edge.subjectClassId) ?? "" }),
       ...(edge.objectClassId === null ? {} : { target: classNames.get(edge.objectClassId) ?? "" }),
     }));
   const entities = [...data.entities].sort((a, b) =>
-    a.entity.publicId.localeCompare(b.entity.publicId),
+    compareCodepoint(a.entity.publicId, b.entity.publicId),
   );
   const relations = [...data.relations].sort((a, b) =>
-    a.relation.publicId.localeCompare(b.relation.publicId),
+    compareCodepoint(a.relation.publicId, b.relation.publicId),
   );
   return {
     schema_version: 1,
@@ -74,7 +85,7 @@ function exportDocument(data: GraphExportData): GraphExportDocument {
         .sort(
           (a, b) =>
             (layerOrder[a.layer] ?? 3) - (layerOrder[b.layer] ?? 3) ||
-            a.ontologyPublicId.localeCompare(b.ontologyPublicId) ||
+            compareCodepoint(a.ontologyPublicId, b.ontologyPublicId) ||
             a.version - b.version,
         )
         .map((member) => ({

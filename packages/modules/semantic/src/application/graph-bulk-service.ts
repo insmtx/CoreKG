@@ -202,6 +202,17 @@ export class GraphBulkService {
   ): Promise<void> {
     const { orgId, namespaceId, actorId, actorType } = input;
     const scope = { orgId, namespaceId, publicId };
+    // EntityService.update merge-redirects to the canonical entity; bulk must
+    // refuse merged ids exactly like preview/precheck instead of editing it.
+    if (
+      input.targetType === "entity" &&
+      (input.op === "update_visibility" || input.op === "update_class")
+    ) {
+      const entity = await this.deps.entityRepo.findByPublicId(orgId, publicId);
+      if (entity !== undefined && entity.mergedInto !== null) {
+        throw new AppError("conflict_state", 409, "entity is merged");
+      }
+    }
     if (input.op === "update_visibility") {
       const visibility = input.patch?.visibility;
       if (visibility === undefined) {

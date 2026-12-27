@@ -1356,6 +1356,35 @@ describe("bulk preview and execute", () => {
     await app.close();
   });
 
+  it("update ops refuse merged ids in execute exactly like preview", async () => {
+    const merged = entity(3, "ent-m", { mergedInto: 1, mergedIntoPublicId: "ent-a" });
+    const { app, entityStore, log } = harness({ entities: [alice, merged] });
+    const payload = {
+      op: "update_visibility",
+      target_type: "entity",
+      ids: ["ent-m"],
+      patch: { visibility: "restricted" },
+    };
+    const preview = await app.inject({ method: "POST", url: "/v3/graphs/g1/bulk/preview", payload });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json().items[0]).toMatchObject({
+      public_id: "ent-m",
+      executable: false,
+      code: "conflict_state",
+      message: "entity is merged",
+    });
+    const executed = await app.inject({ method: "POST", url: "/v3/graphs/g1/bulk", payload });
+    expect(executed.statusCode).toBe(200);
+    expect(executed.json()).toEqual({
+      succeeded: [],
+      failed: [{ public_id: "ent-m", code: "conflict_state", message: "entity is merged", affected: [] }],
+    });
+    // Neither the merged row nor the canonical merge target was edited.
+    expect(entityStore.entities.map((item) => item.visibility)).toEqual(["space", "space"]);
+    expect(log.records).toHaveLength(0);
+    await app.close();
+  });
+
   it("refuses merged entities and enforces write auth + gate", async () => {
     const merged = entity(3, "ent-m", { mergedInto: 1, mergedIntoPublicId: "ent-a" });
     const { app } = harness({ entities: [alice, merged] });
@@ -1418,6 +1447,55 @@ describe("graph export", () => {
     ]);
     expect(JSON.stringify(body)).not.toContain('"id":');
     expect(calls.export[0]).toMatchObject({ orgId: 1, namespaceId: 2 });
+    await app.close();
+  });
+
+  it("orders mixed-case ids by codepoint, not locale collation", async () => {
+    // Uppercase sorts before lowercase in codepoint order; ICU localeCompare
+    // and typical DB collations invert these pairs.
+    const data = exportData({
+      entities: [
+        { entity: entity(1, "ent-a", { canonicalName: "alice" }), aliases: [] },
+        { entity: entity(2, "ent-B", { canonicalName: "Bob" }), aliases: [] },
+      ],
+      relations: [
+        { relation: relation(1, "rel-a", 1, 2), typeKey: null },
+        { relation: relation(2, "rel-B", 2, 1), typeKey: null },
+      ],
+      facts: [fact(1, "fct-a"), fact(2, "fct-B")],
+      events: [knowledgeEvent(1, "evt-a"), knowledgeEvent(2, "evt-B")],
+      localTags: [
+        {
+          tag: { id: 10, ontologyId: 3, parentId: null, name: "apple", description: "", classKey: "Zebra" },
+          properties: [
+            { id: 1, classId: 10, name: "alpha", type: "string", required: false, enumValues: null },
+            { id: 2, classId: 10, name: "Beta", type: "string", required: false, enumValues: null },
+          ],
+        },
+        { tag: { id: 20, ontologyId: 3, parentId: null, name: "Banana", description: "", classKey: "apple" }, properties: [] },
+      ],
+      localEdges: [
+        { id: 30, ontologyId: 3, name: "employs", subjectClassId: 20, objectClassId: 10 },
+        { id: 31, ontologyId: 3, name: "Employs", subjectClassId: 10, objectClassId: 20 },
+      ],
+      inheritedRefs: [
+        { layer: "industry", version: 1, ontologyPublicId: "ont-a", familyPublicId: null },
+        { layer: "industry", version: 1, ontologyPublicId: "ont-B", familyPublicId: null },
+      ],
+    });
+    const { app } = harness({ explore: { export: async () => data } });
+    const response = await app.inject({ method: "GET", url: "/v3/graphs/g1/export" });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    const ids = (items: { public_id: string }[]) => items.map((item) => item.public_id);
+    expect(ids(body.entities)).toEqual(["ent-B", "ent-a"]);
+    expect(ids(body.relations)).toEqual(["rel-B", "rel-a"]);
+    expect(ids(body.facts)).toEqual(["fct-B", "fct-a"]);
+    expect(ids(body.events)).toEqual(["evt-B", "evt-a"]);
+    expect(body.ontologies.local.tags.map((tag: { key: string }) => tag.key)).toEqual(["Zebra", "apple"]);
+    expect(body.ontologies.local.tags[0].properties.map((p: { name: string }) => p.name)).toEqual(["Beta", "alpha"]);
+    expect(body.ontologies.local.edges.map((edge: { name: string }) => edge.name)).toEqual(["Employs", "employs"]);
+    expect(body.ontologies.inherited_refs.map((ref: { ontology_public_id: string }) => ref.ontology_public_id)).toEqual(["ont-B", "ont-a"]);
     await app.close();
   });
 
