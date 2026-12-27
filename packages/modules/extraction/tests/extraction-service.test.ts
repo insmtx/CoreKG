@@ -92,7 +92,7 @@ function repository(calls: {
       return undefined;
     },
     async listRuns() {
-      return [];
+      return { items: [], nextCursor: null };
     },
     async resolveVersionTargets(input) {
       calls.resolveInputs.push(input);
@@ -128,13 +128,33 @@ function repository(calls: {
     async listCandidates() {
       return [];
     },
+    async listCandidatesPage() {
+      return { items: [], nextCursor: null };
+    },
     async findCandidateByPublicId() {
       return undefined;
     },
+    async findCandidateView() {
+      return undefined;
+    },
     async listCandidatesForNamespace() {
-      return [];
+      return { items: [], nextCursor: null };
     },
     async setCandidateStatus() {},
+    async setValidationErrors() {},
+    async editCandidate() {
+      throw new Error("not used");
+    },
+    async recordPublications() {},
+    async listPublications() {
+      return [];
+    },
+    async listSourceCandidates() {
+      return [];
+    },
+    async evidenceByIds() {
+      return new Map();
+    },
   };
 }
 

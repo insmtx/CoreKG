@@ -1,9 +1,13 @@
 export type {
   BlockOutputSnapshot,
   Candidate,
+  CandidateEvidence,
+  CandidateLinkKind,
   CandidatePayload,
+  CandidatePublication,
   CandidateStatus,
   CandidateTarget,
+  CandidateView,
   EntityPayload,
   EventPayload,
   ExtractionBlock,
@@ -14,11 +18,17 @@ export type {
   FactPayload,
   OutputSnapshotRef,
   RelationPayload,
+  SourceCandidateView,
 } from "./domain/extraction.js";
 
 export type {
   BlockClaimInput,
   BlockSettleInput,
+  CandidateEditInput,
+  CandidateListFilter,
+  CandidateRunListFilter,
+  CandidateValidationOutcome,
+  CandidateValidator,
   ChatGateway,
   ChatMessage,
   ExtractionAccess,
@@ -35,6 +45,7 @@ export type {
   OntologyVocabulary,
   PassageRecord,
   PrepareRetryResult,
+  PublicationRecordInput,
   RunPatch,
   VersionTarget,
   VocabularyClass,
@@ -55,6 +66,7 @@ export type {
   ExtractionServiceOptions,
   ExtractionTriggerInput,
 } from "./application/extraction-service.js";
+export { CandidateService } from "./application/candidate-service.js";
 export {
   buildRunSnapshot,
   DEFAULT_MAX_INPUT_CHARS,
@@ -95,7 +107,12 @@ export { PostgresExtractionRepository } from "./infrastructure/postgres-extracti
 export { createModelProfileDirectory } from "./infrastructure/model-profile-directory.js";
 export type { ModelProfileSource } from "./infrastructure/model-profile-directory.js";
 export { createReviewCandidateStore } from "./infrastructure/review-candidate-store.js";
-export type { ReviewCandidate } from "./infrastructure/review-candidate-store.js";
+export type {
+  ReviewCandidate,
+  ReviewEvidence,
+  ReviewPublication,
+} from "./infrastructure/review-candidate-store.js";
+export { createSourceCandidateReader } from "./infrastructure/source-candidate-reader.js";
 
 export { createExtractionModule, createExtractionRunner } from "./module.js";
 export type { ExtractionModuleDeps, ExtractionRunnerFactoryDeps } from "./module.js";

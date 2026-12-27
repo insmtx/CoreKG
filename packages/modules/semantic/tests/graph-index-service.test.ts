@@ -561,7 +561,7 @@ describeDb("graph index and search (real PG)", () => {
       orgId: f.orgId, namespaceId: f.namespaceId, targetType: "entity", createdBy: f.userId,
       payload: { class_id: classId, name: "Writer Wendy", properties: {} }, confidence: null,
     });
-    if (published.status !== "published") throw new Error("entity publish failed");
+    if (published.status !== "published") throw new Error(`entity publish failed: ${JSON.stringify(published)}`);
     const createdEvents = await outboxEvents(db, f.namespaceId, "entity.created");
     expect(createdEvents.map((e) => e.aggregate_id)).toContain(String(published.targetId));
 
@@ -592,7 +592,7 @@ describeDb("graph index and search (real PG)", () => {
       },
       confidence: null,
     });
-    if (relPublished.status !== "published") throw new Error("relation publish failed");
+    if (relPublished.status !== "published") throw new Error(`relation publish failed: ${JSON.stringify(relPublished)}`);
     const edgeEvents = await outboxEvents(db, f.namespaceId);
     const edgeCreated = edgeEvents.filter(
       (e) => e.event_type === "entity.created" && e.payload.entity_id !== String(alice.id),

@@ -30,15 +30,18 @@ export class CurationService {
     orgId: Id,
     graphPublicId: string,
     filters: ReviewFilters,
-  ): Promise<ReviewCandidate[]> {
+  ): Promise<{ items: ReviewCandidate[]; nextCursor: string | null }> {
     const graph = await this.graph(orgId, graphPublicId);
     return this.candidates.list({
       orgId,
       namespaceId: graphNamespaceId(graph),
-      status: "proposed",
+      // Default keeps the review queue semantics; explicit status opts out.
+      status: filters.status ?? "proposed",
       targetType: filters.targetType,
+      hasValidationErrors: filters.hasValidationErrors,
       minConfidence: filters.minConfidence,
       maxConfidence: filters.maxConfidence,
+      cursor: filters.cursor,
       limit: filters.limit,
     });
   }
@@ -57,8 +60,11 @@ export class CurationService {
     callerId: Id,
     reason: string,
   ): Promise<ApproveResult> {
-    if (candidate.status === "accepted") {
+    if (candidate.status === "published") {
       return { decision: "already", targetType: null, targetPublicId: null, reason: "" };
+    }
+    if (candidate.status === "rejected") {
+      throw new AppError("candidate_not_publishable", 409, "candidate_not_publishable");
     }
     const outcome = await this.writer.publish({
       orgId,
@@ -70,6 +76,13 @@ export class CurationService {
       evidenceIds: candidate.evidenceIds,
     });
 
+    if (outcome.status === "invalid") {
+      // Persist the errors for the review queue; status/decision stay untouched.
+      await this.candidates.setValidationErrors(candidate.id, outcome.errors);
+      throw new AppError("candidate_validation_failed", 422, "candidate_validation_failed", {
+        errors: outcome.errors,
+      });
+    }
     if (outcome.status === "unsupported") {
       throw new AppError("not_publishable", 409, outcome.reason);
     }
@@ -91,7 +104,7 @@ export class CurationService {
       };
     }
 
-    await this.candidates.setStatus(candidate.id, "accepted");
+    await this.candidates.setStatus(candidate.id, "published");
     await this.repository.decide({
       orgId,
       namespaceId: candidate.namespaceId,
@@ -100,7 +113,7 @@ export class CurationService {
       reason,
       decidedBy: callerId,
     });
-    await this.repository.insertPublishRecord({
+    const record = await this.repository.insertPublishRecord({
       orgId,
       namespaceId: candidate.namespaceId,
       targetType: outcome.targetType,
@@ -111,6 +124,19 @@ export class CurationService {
       publishedBy: callerId,
       evidenceIds: candidate.evidenceIds,
       reason,
+    });
+    await this.candidates.recordPublications({
+      candidateId: candidate.id,
+      publishRecordId: record.id,
+      objects: [
+        {
+          targetType: outcome.targetType,
+          targetId: outcome.targetId,
+          publicId: outcome.publicId,
+          linkKind: outcome.linkKind,
+        },
+        ...outcome.related,
+      ],
     });
     return {
       decision: "approved",

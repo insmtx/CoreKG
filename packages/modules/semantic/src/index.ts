@@ -353,9 +353,21 @@ export type {
   RelationTransactions,
   RelationTypeRef,
   RelationWriteScope,
+  SourceCandidateItem,
+  SourceCandidateReader,
   ValidationError,
   ValidationResult,
 } from "./application/ports.js";
+
+export {
+  validateCandidateAgainstEov,
+} from "./application/candidate-validation.js";
+export type {
+  CandidatePayloadShape,
+  CandidateValidationInput,
+  CandidateValidationOutput,
+} from "./application/candidate-validation.js";
+export { createExtractionCandidateValidator } from "./infrastructure/extraction-candidate-validator.js";
 
 export {
   PostgresEntityRepository,
@@ -396,6 +408,7 @@ export { createGraphChatReader } from "./infrastructure/graph-chat.reader.js";
 export type {
   PublishCandidateInput,
   PublishOutcome,
+  PublishedObject,
 } from "./infrastructure/graph-publication.writer.js";
 export {
   PostgresResolutionRepository,

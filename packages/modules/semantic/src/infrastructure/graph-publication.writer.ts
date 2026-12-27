@@ -13,8 +13,7 @@ import { normalizeEntityName } from "../domain/entity.js";
 import { formatFactValue, type FactValue } from "../domain/fact.js";
 import { OntologyService } from "../application/ontology-service.js";
 import { OntologyResolver } from "../application/ontology-resolver.js";
-import type { OntologyPort } from "../application/ports.js";
-import { assertNoRuleViolations } from "../application/ontology-validation.js";
+import type { OntologyPort, ValidationError } from "../application/ports.js";
 import {
   entityCreatedEvent,
   entityUpdatedEvent,
@@ -62,10 +61,27 @@ function requireNamespaceId(input: { namespaceId?: Id }): Id {
 
 export type PublishTarget = "entity" | "relation" | "fact" | "event";
 
+/** Auxiliary object created/promoted/resolved while publishing the primary. */
+export interface PublishedObject {
+  targetType: PublishTarget;
+  targetId: Id;
+  publicId: string;
+  linkKind: "created" | "updated";
+}
+
 export type PublishOutcome =
-  | { status: "published"; targetType: PublishTarget; targetId: Id; publicId: string; version: number }
+  | {
+      status: "published";
+      targetType: PublishTarget;
+      targetId: Id;
+      publicId: string;
+      version: number;
+      linkKind: "created" | "updated";
+      related: PublishedObject[];
+    }
   | { status: "conflict"; existingPublicId: string }
-  | { status: "unsupported"; reason: string };
+  | { status: "unsupported"; reason: string }
+  | { status: "invalid"; errors: ValidationError[] };
 
 /**
  * Authoritative publish path for candidates: writes knowledge objects as
@@ -80,13 +96,6 @@ export function createGraphPublicationWriter(db: Db): {
     input: DeprecateInput,
   ): Promise<{ targetId: Id; targetPublicId: string; version: number } | undefined>;
 } {
-  // shortcut: rule reads run on the pool handle outside the write transaction;
-  // a concurrent commit can race the gate (accepted residual, Task 2.4).
-  const ontology: OntologyPort = new OntologyService(
-    new PostgresOntologyRepository(db),
-    new OntologyResolver(new PostgresOntologyResolutionStore(db)),
-    new PostgresGraphRepository(db),
-  );
   const outbox = new PostgresOutboxWriter();
   return {
     async publish(input) {
@@ -94,11 +103,20 @@ export function createGraphPublicationWriter(db: Db): {
         ...input,
         namespaceId: requireNamespaceId(input),
       };
-      const outcome = await publishByType(db, ontology, outbox, normalized);
-      if (outcome.status === "published" && (input.evidenceIds ?? []).length > 0) {
-        await bindEvidence(db, normalized, outcome.targetType, outcome.targetId);
-      }
-      return outcome;
+      // Validation, writes and evidence links share one transaction; the
+      // ontology is rebuilt on trx so rule reads see the same snapshot.
+      return withTransaction(db, async (trx) => {
+        const ontology: OntologyPort = new OntologyService(
+          new PostgresOntologyRepository(trx),
+          new OntologyResolver(new PostgresOntologyResolutionStore(trx)),
+          new PostgresGraphRepository(trx),
+        );
+        const outcome = await publishByType(trx, ontology, outbox, normalized);
+        if (outcome.status === "published" && (input.evidenceIds ?? []).length > 0) {
+          await bindEvidence(trx, normalized, outcome.targetType, outcome.targetId);
+        }
+        return outcome;
+      });
     },
     async deprecate(input) {
       const namespaceId = requireNamespaceId(input);
@@ -277,16 +295,30 @@ function factValueOf(row: {
 }
 
 function publishByType(
-  db: Db,
+  trx: Transaction<Database>,
   ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
 ): Promise<PublishOutcome> {
-  if (input.targetType === "entity") return publishEntity(db, ontology, outbox, input);
-  if (input.targetType === "relation") return publishRelation(db, ontology, outbox, input);
-  if (input.targetType === "fact") return publishFact(db, ontology, outbox, input);
-  if (input.targetType === "event") return publishEvent(db, ontology, outbox, input);
+  if (input.targetType === "entity") return publishEntityIn(trx, ontology, outbox, input);
+  if (input.targetType === "relation") return publishRelationIn(trx, ontology, outbox, input);
+  if (input.targetType === "fact") return publishFactIn(trx, ontology, outbox, input);
+  if (input.targetType === "event") return publishEventIn(trx, ontology, outbox, input);
   return Promise.resolve({ status: "unsupported", reason: "target_type_unsupported" });
+}
+
+/** Bound EOV id, or null for legacy unbound graphs (tolerated, backfill binds). */
+async function boundEovIdOrNull(ontology: OntologyPort, namespaceId: Id): Promise<Id | null> {
+  try {
+    return await ontology.boundEovId(namespaceId);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "not_found") return null;
+    throw error;
+  }
+}
+
+function invalid(errors: ValidationError[]): PublishOutcome {
+  return { status: "invalid", errors };
 }
 
 async function bindEvidence(
@@ -306,87 +338,95 @@ async function bindEvidence(
   `.execute(db);
 }
 
-async function publishEntity(
-  db: Db,
-  ontology: OntologyPort,
-  outbox: IdempotentOutboxWriter,
-  input: NormalizedPublishInput,
-): Promise<PublishOutcome> {
-  return withTransaction(db, (trx) => publishEntityIn(trx, ontology, outbox, input));
-}
-
-/** Also called by resolveEntity inside the caller's transaction (no nesting). */
+/**
+ * Also called by resolveEntity inside the caller's transaction (no nesting).
+ * With `related`, the published entity is appended as an auxiliary object.
+ */
 async function publishEntityIn(
   trx: Transaction<Database>,
   ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
+  related?: PublishedObject[],
 ): Promise<PublishOutcome> {
-  const classId = Number(input.payload.class_id);
+  const classId = toIdOrNull(input.payload.class_id);
   const name = String(input.payload.name ?? "").trim();
-  if (!Number.isInteger(classId) || name === "") {
-    return { status: "unsupported", reason: "entity_payload_invalid" };
+  if (name === "") {
+    return invalid([{ code: "missing_required", field: "name", objectType: "entity" }]);
+  }
+  if (classId === null) {
+    return invalid([{ code: "unknown_class", field: "class", objectType: "entity" }]);
   }
   const properties = (input.payload.properties as Record<string, unknown> | undefined) ?? {};
   const normalized = normalizeEntityName(name);
+  const eovId = await boundEovIdOrNull(ontology, input.namespaceId);
   const identity = (id: Id, version: number) => ({
     id,
     orgId: input.orgId,
     namespaceId: input.namespaceId,
     version,
   });
+  const published = (
+    targetId: Id,
+    publicId: string,
+    version: number,
+    linkKind: "created" | "updated",
+  ): PublishOutcome => {
+    related?.push({ targetType: "entity", targetId, publicId, linkKind });
+    return {
+      status: "published",
+      targetType: "entity",
+      targetId,
+      publicId,
+      version,
+      linkKind,
+      related: [],
+    };
+  };
 
   const existing = await findEntity(trx, input.namespaceId, classId, normalized);
   if (existing !== undefined) {
     if (existing.status !== "published" && existing.status !== "active") {
       const promoted = await sql<{ version: number }>`
-        update entities set status = 'published', version = version + 1, updated_at = now()
+        update entities set
+          status = 'published', version = version + 1,
+          effective_ontology_version_id = coalesce(${eovId}, effective_ontology_version_id),
+          updated_at = now()
         where id = ${existing.id}
         returning version
       `.execute(trx);
       const version = promoted.rows[0]!.version;
       await outbox.appendIdempotent(trx, entityUpdatedEvent(identity(existing.id, version)));
-      return {
-        status: "published",
-        targetType: "entity",
-        targetId: existing.id,
-        publicId: existing.publicId,
-        version,
-      };
+      return published(existing.id, existing.publicId, version, "updated");
     }
-    return {
-      status: "published",
-      targetType: "entity",
-      targetId: existing.id,
-      publicId: existing.publicId,
-      version: existing.version,
-    };
+    return published(existing.id, existing.publicId, existing.version, "updated");
   }
 
   // Shared write gate on the insert path only; existing-entity no-op/promotion
-  // keep legacy behavior. Unbound graphs or classes outside the bound view skip
-  // (structural codes stay unenforced here; Task 2.4 owns validation_errors).
+  // keep legacy behavior. Unbound graphs skip (legacy tolerance).
   if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
     const cls = await ontology.resolveClass(input.namespaceId, { classId });
-    if (cls !== undefined) {
-      assertNoRuleViolations(
-        await ontology.validateEntity({
-          namespaceId: input.namespaceId,
-          classKey: cls.classKey,
-          properties,
-        }),
-      );
+    if (cls === undefined) {
+      return invalid([{ code: "unknown_class", field: "class", objectType: "entity" }]);
     }
+    const validation = await ontology.validateEntity({
+      namespaceId: input.namespaceId,
+      classKey: cls.classKey,
+      properties,
+    });
+    // Rule violations only; structural codes stay with candidate validation.
+    const violations = validation.errors.filter((e) => e.code === "ontology_rule_violation");
+    if (violations.length > 0) return invalid(violations);
   }
 
   const inserted = await sql<{ id: string; public_id: string; version: number }>`
     insert into entities (
       public_id, org_id, namespace_id, class_id, canonical_name, normalized_name,
-      properties, visibility, confidence, created_by, status
+      properties, visibility, confidence, created_by, status, effective_ontology_version_id
     ) values (
       ${createId()}, ${input.orgId}, ${input.namespaceId}, ${classId},
       ${name}, ${normalized}, ${JSON.stringify(properties)}::jsonb, 'space',
-      ${input.confidence}, ${input.createdBy}, 'published'
+      ${input.confidence}, ${input.createdBy}, 'published', ${eovId}
     )
     on conflict (namespace_id, class_id, normalized_name) where merged_into is null do nothing
     returning id, public_id, version
@@ -398,134 +438,141 @@ async function publishEntityIn(
       trx,
       entityCreatedEvent(identity(targetId, insertedRow.version)),
     );
-    return {
-      status: "published",
-      targetType: "entity",
-      targetId,
-      publicId: insertedRow.public_id,
-      version: insertedRow.version,
-    };
+    return published(targetId, insertedRow.public_id, insertedRow.version, "created");
   }
   // Raced insert: the winner's transaction emits its own created event.
   const raced = await findEntity(trx, input.namespaceId, classId, normalized);
   if (raced === undefined) {
     return { status: "unsupported", reason: "entity_insert_conflict" };
   }
-  return {
-    status: "published",
-    targetType: "entity",
-    targetId: raced.id,
-    publicId: raced.publicId,
-    version: raced.version,
-  };
+  return published(raced.id, raced.publicId, raced.version, "updated");
 }
 
-async function publishRelation(
-  db: Db,
+async function publishRelationIn(
+  trx: Transaction<Database>,
   ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
 ): Promise<PublishOutcome> {
-  const typeId = Number(input.payload.type_id);
+  const typeId = toIdOrNull(input.payload.type_id);
   const subjectName = String(input.payload.subject_name ?? "").trim();
   const objectName = String(input.payload.object_name ?? "").trim();
-  if (!Number.isInteger(typeId) || subjectName === "" || objectName === "") {
-    return { status: "unsupported", reason: "relation_payload_invalid" };
+  const shapeErrors: ValidationError[] = [];
+  if (subjectName === "") {
+    shapeErrors.push({ code: "missing_required", field: "subject_name", objectType: "relation" });
   }
+  if (objectName === "") {
+    shapeErrors.push({ code: "missing_required", field: "object_name", objectType: "relation" });
+  }
+  if (typeId === null) {
+    shapeErrors.push({ code: "unknown_relation_type", field: "type", objectType: "relation" });
+  }
+  if (shapeErrors.length > 0 || typeId === null) return invalid(shapeErrors);
   const subjectTag = toIdOrNull(input.payload.subject_tag_id);
   const objectTag = toIdOrNull(input.payload.object_tag_id);
+  const related: PublishedObject[] = [];
+  const eovId = await boundEovIdOrNull(ontology, input.namespaceId);
 
-  return withTransaction(db, async (trx) => {
-    const subject = await resolveEntity(trx, ontology, outbox, input, subjectName, subjectTag);
-    const object = await resolveEntity(trx, ontology, outbox, input, objectName, objectTag);
-    if (subject === undefined || object === undefined) {
-      return { status: "unsupported", reason: "relation_endpoint_unresolved" };
-    }
-    if (subject.id === object.id) {
-      return { status: "unsupported", reason: "relation_self_loop" };
-    }
+  const subject = await resolveEntity(trx, ontology, outbox, input, subjectName, subjectTag, related);
+  const object = await resolveEntity(trx, ontology, outbox, input, objectName, objectTag, related);
+  if (subject === undefined || object === undefined) {
+    return invalid([
+      {
+        code: "missing_required",
+        field: subject === undefined ? "subject_name" : "object_name",
+        objectType: "relation",
+      },
+    ]);
+  }
+  if (subject.id === object.id) {
+    return { status: "unsupported", reason: "relation_self_loop" };
+  }
 
-    // Shared cardinality write gate; unbound legacy graphs keep pre-rule behavior.
-    if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
-      const ref = await ontology.resolveRelationType(input.namespaceId, { relationTypeId: typeId });
-      if (ref !== undefined) {
-        assertNoRuleViolations(
-          await ontology.validateRelation({
-            namespaceId: input.namespaceId,
-            relationKey: ref.relationKey,
-            subjectClassKey: subject.classKey,
-            objectClassKey: object.classKey,
-            subjectId: subject.id,
-            objectId: object.id,
-          }),
-        );
-      }
+  // Shared cardinality write gate; unbound legacy graphs keep pre-rule behavior.
+  if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
+    const ref = await ontology.resolveRelationType(input.namespaceId, { relationTypeId: typeId });
+    if (ref === undefined) {
+      return invalid([{ code: "unknown_relation_type", field: "type", objectType: "relation" }]);
     }
+    const validation = await ontology.validateRelation({
+      namespaceId: input.namespaceId,
+      relationKey: ref.relationKey,
+      subjectClassKey: subject.classKey,
+      objectClassKey: object.classKey,
+      subjectId: subject.id,
+      objectId: object.id,
+    });
+    const violations = validation.errors.filter((e) => e.code === "ontology_rule_violation");
+    if (violations.length > 0) return invalid(violations);
+  }
 
-    const conflicting = await sql<{ public_id: string }>`
-      select public_id from relations
-      where namespace_id = ${input.namespaceId}
-        and subject_id = ${subject.id}
-        and object_id = ${object.id}
-        and relation_type_id = ${typeId}
-        and status = 'published'
-        and (valid_to is null or valid_to > now())
-      limit 1
-    `.execute(trx);
-    const conflictRow = conflicting.rows[0];
-    if (conflictRow !== undefined) {
-      return { status: "conflict", existingPublicId: conflictRow.public_id };
-    }
+  const conflicting = await sql<{ public_id: string }>`
+    select public_id from relations
+    where namespace_id = ${input.namespaceId}
+      and subject_id = ${subject.id}
+      and object_id = ${object.id}
+      and relation_type_id = ${typeId}
+      and status = 'published'
+      and (valid_to is null or valid_to > now())
+    limit 1
+  `.execute(trx);
+  const conflictRow = conflicting.rows[0];
+  if (conflictRow !== undefined) {
+    return { status: "conflict", existingPublicId: conflictRow.public_id };
+  }
 
-    const inserted = await sql<{ id: string; public_id: string; version: number }>`
-      insert into relations (
-        public_id, org_id, namespace_id, subject_id, relation_type_id, object_id,
-        properties, valid_from, valid_to, visibility, confidence, created_by, status
-      ) values (
-        ${createId()}, ${input.orgId}, ${input.namespaceId},
-        ${subject.id}, ${typeId},
-        ${object.id}, ${JSON.stringify(input.payload.properties ?? {})}::jsonb,
-        now(), null, 'space', ${input.confidence}, ${input.createdBy}, 'published'
-      )
-      returning id, public_id, version
-    `.execute(trx);
-    const row = inserted.rows[0];
-    if (row === undefined) {
-      return { status: "unsupported", reason: "relation_insert_failed" };
-    }
-    const targetId = Number(row.id);
-    await outbox.appendIdempotent(
-      trx,
-      relationCreatedEvent({
-        id: targetId,
-        orgId: input.orgId,
-        namespaceId: input.namespaceId,
-        version: row.version,
-      }),
-    );
-    return {
-      status: "published",
-      targetType: "relation",
-      targetId,
-      publicId: row.public_id,
+  const inserted = await sql<{ id: string; public_id: string; version: number }>`
+    insert into relations (
+      public_id, org_id, namespace_id, subject_id, relation_type_id, object_id,
+      properties, valid_from, valid_to, visibility, confidence, created_by, status,
+      effective_ontology_version_id
+    ) values (
+      ${createId()}, ${input.orgId}, ${input.namespaceId},
+      ${subject.id}, ${typeId},
+      ${object.id}, ${JSON.stringify(input.payload.properties ?? {})}::jsonb,
+      now(), null, 'space', ${input.confidence}, ${input.createdBy}, 'published',
+      ${eovId}
+    )
+    returning id, public_id, version
+  `.execute(trx);
+  const row = inserted.rows[0];
+  if (row === undefined) {
+    return { status: "unsupported", reason: "relation_insert_failed" };
+  }
+  const targetId = Number(row.id);
+  await outbox.appendIdempotent(
+    trx,
+    relationCreatedEvent({
+      id: targetId,
+      orgId: input.orgId,
+      namespaceId: input.namespaceId,
       version: row.version,
-    };
-  });
+    }),
+  );
+  return {
+    status: "published",
+    targetType: "relation",
+    targetId,
+    publicId: row.public_id,
+    version: row.version,
+    linkKind: "created",
+    related,
+  };
 }
 
-async function publishFact(
-  db: Db,
+async function publishFactIn(
+  trx: Transaction<Database>,
   ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
 ): Promise<PublishOutcome> {
   const predicate = typeof input.payload.predicate === "string" ? input.payload.predicate.trim() : "";
   if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(predicate)) {
-    return { status: "unsupported", reason: "fact_payload_invalid" };
+    return invalid([{ code: "invalid_predicate", field: "predicate", objectType: "fact" }]);
   }
   const value = parseFactValue(input.payload.value);
   if (value === undefined) {
-    return { status: "unsupported", reason: "fact_payload_invalid" };
+    return invalid([{ code: "type_mismatch", field: "value", objectType: "fact" }]);
   }
   const validFrom =
     input.payload.valid_from === undefined ? new Date() : parseDate(input.payload.valid_from);
@@ -533,152 +580,157 @@ async function publishFact(
     input.payload.valid_to === undefined || input.payload.valid_to === null
       ? null
       : parseDate(input.payload.valid_to);
-  if (validFrom === undefined || validTo === undefined) {
-    return { status: "unsupported", reason: "fact_payload_invalid" };
+  if (validFrom === undefined) {
+    return invalid([{ code: "type_mismatch", field: "valid_from", objectType: "fact" }]);
+  }
+  if (validTo === undefined) {
+    return invalid([{ code: "type_mismatch", field: "valid_to", objectType: "fact" }]);
   }
   if (validTo !== null && validTo.getTime() <= validFrom.getTime()) {
-    return { status: "unsupported", reason: "fact_payload_invalid" };
+    return invalid([{ code: "type_mismatch", field: "valid_to", objectType: "fact" }]);
   }
   const visibility = parseVisibility(input.payload.visibility);
   if (visibility === undefined) {
-    return { status: "unsupported", reason: "fact_payload_invalid" };
+    return invalid([{ code: "type_mismatch", field: "visibility", objectType: "fact" }]);
   }
   const typed = factColumns(value);
-  // Subject promotion, overlap check and the insert share one transaction so
-  // endpoint created events can never commit without the fact (or vice versa).
-  return withTransaction(db, async (trx) => {
-    const subject = await resolvePayloadSubject(trx, ontology, outbox, input, input.payload);
-    if (subject === undefined) {
-      return { status: "unsupported", reason: "fact_subject_unresolved" };
-    }
-    const stamped = await stampFactOntology(ontology, input.namespaceId, subject.classKey, predicate);
-    if (stamped === undefined) {
-      return { status: "unsupported", reason: "fact_predicate_unresolved" };
-    }
-    // Reuse the shared write gate: error-severity rules block candidate publish
-    // (structural codes are not enforced on this legacy path; Task 2.4 carries
-    // validation_errors for candidate publish). Unbound legacy graphs keep the
-    // pre-rule behavior, mirroring stampFactOntology's not_found tolerance.
-    if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
-      assertNoRuleViolations(
-        await ontology.validateFact({
-          namespaceId: input.namespaceId,
-          subjectClassKey: subject.classKey ?? "",
-          predicate,
-          value,
-          subjectId: subject.id,
-          validFrom,
-          validTo,
-        }),
-      );
-    }
-
-    const overlaps = await sql<{
-      id: string;
-      public_id: string;
-      object_type: string;
-      object_value: string;
-      version: number;
-    }>`
-      select id, public_id, object_type, object_value, version
-      from facts
-      where org_id = ${input.orgId}
-        and namespace_id = ${input.namespaceId}
-        and subject_id = ${subject.id}
-        and predicate = ${predicate}
-        and status = 'published'
-        ${validTo === null ? sql`` : sql`and valid_from < ${validTo}`}
-        and (valid_to is null or valid_to > ${validFrom})
-      order by id
-    `.execute(trx);
-    if (overlaps.rows.length > 0) {
-      const objectValue = formatFactValue(value);
-      const conflict = overlaps.rows.find(
-        (row) => row.object_type !== value.type || row.object_value !== objectValue,
-      );
-      if (conflict !== undefined) {
-        return { status: "conflict", existingPublicId: conflict.public_id };
-      }
-      const same = overlaps.rows[0]!;
-      return {
-        status: "published",
-        targetType: "fact",
-        targetId: Number(same.id),
-        publicId: same.public_id,
-        version: same.version,
-      };
-    }
-
-    const now = (await sql<{ now: Date }>`select now() as now`.execute(trx)).rows[0]!.now;
-    const inserted = await sql<{ id: string; public_id: string; version: number }>`
-      with inserted as (
-        insert into facts (
-          public_id, org_id, namespace_id, subject_id, predicate,
-          effective_ontology_version_id, property_key, property_id, object_type,
-          object_value, valid_from, valid_to, recorded_at, visibility, confidence,
-          created_by, status
-        ) values (
-          ${createId()}, ${input.orgId}, ${input.namespaceId},
-          ${subject.id}, ${predicate},
-          ${stamped.eovId}, ${stamped.propertyKey}, ${stamped.propertyId},
-          ${value.type}::varchar, ${formatFactValue(value)}::text,
-          ${validFrom}, ${validTo}, ${now}, ${visibility}, ${input.confidence},
-          ${input.createdBy}, 'published'
-        )
-        returning id, public_id, version
-      ), stored_value as (
-        insert into fact_values (fact_id, value_type, text_value, number_value, time_value, bool_value)
-        select inserted.id, ${value.type}::varchar, ${typed.text}::text,
-               ${typed.number}::numeric, ${typed.time}::timestamptz, ${typed.bool}::boolean
-        from inserted
-        returning fact_id
-      )
-      select id, public_id, version from inserted
-    `.execute(trx);
-    const row = inserted.rows[0];
-    if (row === undefined) {
-      return { status: "unsupported", reason: "fact_insert_failed" };
-    }
-    const targetId = Number(row.id);
-    await new PostgresEntityRevisionStore(trx).appendRevision(trx, {
-      orgId: input.orgId,
+  const related: PublishedObject[] = [];
+  const subject = await resolvePayloadSubject(trx, ontology, outbox, input, input.payload, related);
+  if (subject === undefined) {
+    return invalid([{ code: "missing_required", field: "subject", objectType: "fact" }]);
+  }
+  const stamped = await stampFactOntology(ontology, input.namespaceId, subject.classKey, predicate);
+  if ("error" in stamped) {
+    return invalid([stamped.error]);
+  }
+  // Reuse the shared write gate; unbound legacy graphs keep the pre-rule
+  // behavior, mirroring stampFactOntology's not_found tolerance.
+  if ((await ontology.effectiveView(input.namespaceId)) !== undefined) {
+    const validation = await ontology.validateFact({
       namespaceId: input.namespaceId,
-      targetType: "fact",
-      targetId,
-      effectiveFrom: validFrom.toISOString(),
-      effectiveTo: validTo === null ? null : validTo.toISOString(),
+      subjectClassKey: subject.classKey ?? "",
+      predicate,
       value,
-      changeKind: "publish",
-      actorId: input.createdBy,
-      eovId: stamped.eovId,
-      reason: "",
-      recordedAt: now.toISOString(),
+      subjectId: subject.id,
+      validFrom,
+      validTo,
     });
-    await outbox.appendIdempotent(
-      trx,
-      factPublishedEvent({ id: targetId, orgId: input.orgId, namespaceId: input.namespaceId, version: row.version }),
+    const violations = validation.errors.filter((e) => e.code === "ontology_rule_violation");
+    if (violations.length > 0) return invalid(violations);
+  }
+
+  const overlaps = await sql<{
+    id: string;
+    public_id: string;
+    object_type: string;
+    object_value: string;
+    version: number;
+  }>`
+    select id, public_id, object_type, object_value, version
+    from facts
+    where org_id = ${input.orgId}
+      and namespace_id = ${input.namespaceId}
+      and subject_id = ${subject.id}
+      and predicate = ${predicate}
+      and status = 'published'
+      ${validTo === null ? sql`` : sql`and valid_from < ${validTo}`}
+      and (valid_to is null or valid_to > ${validFrom})
+    order by id
+  `.execute(trx);
+  if (overlaps.rows.length > 0) {
+    const objectValue = formatFactValue(value);
+    const conflict = overlaps.rows.find(
+      (row) => row.object_type !== value.type || row.object_value !== objectValue,
     );
+    if (conflict !== undefined) {
+      return { status: "conflict", existingPublicId: conflict.public_id };
+    }
+    const same = overlaps.rows[0]!;
     return {
       status: "published",
       targetType: "fact",
-      targetId,
-      publicId: row.public_id,
-      version: row.version,
+      targetId: Number(same.id),
+      publicId: same.public_id,
+      version: same.version,
+      linkKind: "updated",
+      related,
     };
+  }
+
+  const now = (await sql<{ now: Date }>`select now() as now`.execute(trx)).rows[0]!.now;
+  const inserted = await sql<{ id: string; public_id: string; version: number }>`
+    with inserted as (
+      insert into facts (
+        public_id, org_id, namespace_id, subject_id, predicate,
+        effective_ontology_version_id, property_key, property_id, object_type,
+        object_value, valid_from, valid_to, recorded_at, visibility, confidence,
+        created_by, status
+      ) values (
+        ${createId()}, ${input.orgId}, ${input.namespaceId},
+        ${subject.id}, ${predicate},
+        ${stamped.eovId}, ${stamped.propertyKey}, ${stamped.propertyId},
+        ${value.type}::varchar, ${formatFactValue(value)}::text,
+        ${validFrom}, ${validTo}, ${now}, ${visibility}, ${input.confidence},
+        ${input.createdBy}, 'published'
+      )
+      returning id, public_id, version
+    ), stored_value as (
+      insert into fact_values (fact_id, value_type, text_value, number_value, time_value, bool_value)
+      select inserted.id, ${value.type}::varchar, ${typed.text}::text,
+             ${typed.number}::numeric, ${typed.time}::timestamptz, ${typed.bool}::boolean
+      from inserted
+      returning fact_id
+    )
+    select id, public_id, version from inserted
+  `.execute(trx);
+  const row = inserted.rows[0];
+  if (row === undefined) {
+    return { status: "unsupported", reason: "fact_insert_failed" };
+  }
+  const targetId = Number(row.id);
+  await new PostgresEntityRevisionStore(trx).appendRevision(trx, {
+    orgId: input.orgId,
+    namespaceId: input.namespaceId,
+    targetType: "fact",
+    targetId,
+    effectiveFrom: validFrom.toISOString(),
+    effectiveTo: validTo === null ? null : validTo.toISOString(),
+    value,
+    changeKind: "publish",
+    actorId: input.createdBy,
+    eovId: stamped.eovId,
+    reason: "",
+    recordedAt: now.toISOString(),
   });
+  await outbox.appendIdempotent(
+    trx,
+    factPublishedEvent({ id: targetId, orgId: input.orgId, namespaceId: input.namespaceId, version: row.version }),
+  );
+  return {
+    status: "published",
+    targetType: "fact",
+    targetId,
+    publicId: row.public_id,
+    version: row.version,
+    linkKind: "created",
+    related,
+  };
 }
 
 /**
  * Bound-EOV stamp for candidate facts. Legacy unbound graphs publish without
  * a stamp (the startup backfill binds them); a bound graph must resolve the
- * predicate or the candidate is not publishable.
+ * predicate or the candidate is invalid.
  */
 async function stampFactOntology(
   ontology: OntologyPort,
   namespaceId: Id,
   classKey: string | null,
   predicate: string,
-): Promise<{ eovId: Id | null; propertyKey: string | null; propertyId: Id | null } | undefined> {
+): Promise<
+  | { eovId: Id | null; propertyKey: string | null; propertyId: Id | null }
+  | { error: ValidationError }
+> {
   let eovId: Id;
   try {
     eovId = await ontology.boundEovId(namespaceId);
@@ -688,14 +740,18 @@ async function stampFactOntology(
     }
     throw error;
   }
-  if (classKey === null) return undefined;
+  if (classKey === null) {
+    return { error: { code: "class_mismatch", field: "subject", objectType: "fact" } };
+  }
   const property = await ontology.resolveFactProperty(namespaceId, classKey, predicate);
-  if (property === undefined) return undefined;
+  if (property === undefined) {
+    return { error: { code: "unknown_property", field: "predicate", objectType: "fact" } };
+  }
   return { eovId, propertyKey: property.propertyKey, propertyId: property.propertyId };
 }
 
-async function publishEvent(
-  db: Db,
+async function publishEventIn(
+  trx: Transaction<Database>,
   ontology: OntologyPort,
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
@@ -703,79 +759,75 @@ async function publishEvent(
   const eventType =
     typeof input.payload.event_type === "string" ? input.payload.event_type.trim() : "";
   if (eventType === "" || eventType.length > 64) {
-    return { status: "unsupported", reason: "event_payload_invalid" };
+    return invalid([{ code: "missing_required", field: "event_type", objectType: "event" }]);
   }
   const occurredAt = parseDate(input.payload.occurred_at);
   if (occurredAt === undefined) {
-    return { status: "unsupported", reason: "event_payload_invalid" };
+    return invalid([{ code: "type_mismatch", field: "occurred_at", objectType: "event" }]);
   }
   const properties = input.payload.properties;
   if (
     properties !== undefined &&
     (properties === null || typeof properties !== "object" || Array.isArray(properties))
   ) {
-    return { status: "unsupported", reason: "event_payload_invalid" };
+    return invalid([{ code: "type_mismatch", field: "properties", objectType: "event" }]);
   }
   const visibility = parseVisibility(input.payload.visibility);
   if (visibility === undefined) {
-    return { status: "unsupported", reason: "event_payload_invalid" };
+    return invalid([{ code: "type_mismatch", field: "visibility", objectType: "event" }]);
   }
-  return withTransaction(db, async (trx) => {
-    const subject = await resolvePayloadSubject(trx, ontology, outbox, input, input.payload);
-    if (subject === undefined) {
-      return { status: "unsupported", reason: "event_subject_unresolved" };
-    }
-    let eovId: Id | null = null;
-    try {
-      eovId = await ontology.boundEovId(input.namespaceId);
-    } catch (error) {
-      if (!(error instanceof AppError && error.code === "not_found")) throw error;
-    }
-    const now = (await sql<{ now: Date }>`select now() as now`.execute(trx)).rows[0]!.now;
-    const inserted = await sql<{ id: string; public_id: string; version: number }>`
-      insert into events (
-        public_id, org_id, namespace_id, event_type, subject_id, occurred_at,
-        effective_ontology_version_id, properties, recorded_at, confidence,
-        visibility, created_by, status
-      ) values (
-        ${createId()}, ${input.orgId}, ${input.namespaceId}, ${eventType},
-        ${subject.id}, ${occurredAt}, ${eovId},
-        ${JSON.stringify(properties ?? {})}::jsonb, ${now}, ${input.confidence},
-        ${visibility}, ${input.createdBy}, 'published'
-      )
-      returning id, public_id, version
-    `.execute(trx);
-    const row = inserted.rows[0];
-    if (row === undefined) {
-      return { status: "unsupported", reason: "event_insert_failed" };
-    }
-    const targetId = Number(row.id);
-    await new PostgresEntityRevisionStore(trx).appendRevision(trx, {
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
-      targetType: "event",
-      targetId,
-      effectiveFrom: occurredAt.toISOString(),
-      effectiveTo: null,
-      value: properties ?? {},
-      changeKind: "publish",
-      actorId: input.createdBy,
-      eovId,
-      reason: "",
-      recordedAt: now.toISOString(),
-    });
-    await outbox.appendIdempotent(
-      trx,
-      eventPublishedEvent({ id: targetId, orgId: input.orgId, namespaceId: input.namespaceId, version: row.version }),
-    );
-    return {
-      status: "published",
-      targetType: "event",
-      targetId,
-      publicId: row.public_id,
-      version: row.version,
-    };
+  const related: PublishedObject[] = [];
+  const subject = await resolvePayloadSubject(trx, ontology, outbox, input, input.payload, related);
+  if (subject === undefined) {
+    return invalid([{ code: "missing_required", field: "subject", objectType: "event" }]);
+  }
+  const eovId = await boundEovIdOrNull(ontology, input.namespaceId);
+  const now = (await sql<{ now: Date }>`select now() as now`.execute(trx)).rows[0]!.now;
+  const inserted = await sql<{ id: string; public_id: string; version: number }>`
+    insert into events (
+      public_id, org_id, namespace_id, event_type, subject_id, occurred_at,
+      effective_ontology_version_id, properties, recorded_at, confidence,
+      visibility, created_by, status
+    ) values (
+      ${createId()}, ${input.orgId}, ${input.namespaceId}, ${eventType},
+      ${subject.id}, ${occurredAt}, ${eovId},
+      ${JSON.stringify(properties ?? {})}::jsonb, ${now}, ${input.confidence},
+      ${visibility}, ${input.createdBy}, 'published'
+    )
+    returning id, public_id, version
+  `.execute(trx);
+  const row = inserted.rows[0];
+  if (row === undefined) {
+    return { status: "unsupported", reason: "event_insert_failed" };
+  }
+  const targetId = Number(row.id);
+  await new PostgresEntityRevisionStore(trx).appendRevision(trx, {
+    orgId: input.orgId,
+    namespaceId: input.namespaceId,
+    targetType: "event",
+    targetId,
+    effectiveFrom: occurredAt.toISOString(),
+    effectiveTo: null,
+    value: properties ?? {},
+    changeKind: "publish",
+    actorId: input.createdBy,
+    eovId,
+    reason: "",
+    recordedAt: now.toISOString(),
   });
+  await outbox.appendIdempotent(
+    trx,
+    eventPublishedEvent({ id: targetId, orgId: input.orgId, namespaceId: input.namespaceId, version: row.version }),
+  );
+  return {
+    status: "published",
+    targetType: "event",
+    targetId,
+    publicId: row.public_id,
+    version: row.version,
+    linkKind: "created",
+    related,
+  };
 }
 
 async function resolvePayloadSubject(
@@ -784,6 +836,7 @@ async function resolvePayloadSubject(
   outbox: IdempotentOutboxWriter,
   input: NormalizedPublishInput,
   payload: Record<string, unknown>,
+  related?: PublishedObject[],
 ): Promise<EntityRef | undefined> {
   const subjectId = toIdOrNull(payload.subject_id);
   if (subjectId !== null) {
@@ -817,6 +870,12 @@ async function resolvePayloadSubject(
         entityUpdatedEvent({ id: Number(row.id), orgId: input.orgId, namespaceId: input.namespaceId, version }),
       );
     }
+    related?.push({
+      targetType: "entity",
+      targetId: Number(row.id),
+      publicId: row.public_id,
+      linkKind: "updated",
+    });
     return {
       id: Number(row.id),
       publicId: row.public_id,
@@ -828,7 +887,9 @@ async function resolvePayloadSubject(
   const subjectName =
     typeof payload.subject_name === "string" ? payload.subject_name.trim() : "";
   if (subjectName === "") return undefined;
-  return resolveEntity(trx, ontology, outbox, input, subjectName, toIdOrNull(payload.subject_tag_id));
+  return resolveEntity(
+    trx, ontology, outbox, input, subjectName, toIdOrNull(payload.subject_tag_id), related,
+  );
 }
 
 function parseFactValue(raw: unknown): FactValue | undefined {
@@ -935,6 +996,7 @@ async function resolveEntity(
   input: NormalizedPublishInput,
   name: string,
   classId: Id | null,
+  related?: PublishedObject[],
 ): Promise<EntityRef | undefined> {
   const normalized = normalizeEntityName(name);
   const result = await sql<{
@@ -968,6 +1030,12 @@ async function resolveEntity(
         entityUpdatedEvent({ id: Number(row.id), orgId: input.orgId, namespaceId: input.namespaceId, version }),
       );
     }
+    related?.push({
+      targetType: "entity",
+      targetId: Number(row.id),
+      publicId: row.public_id,
+      linkKind: "updated",
+    });
     return {
       id: Number(row.id),
       publicId: row.public_id,
@@ -980,12 +1048,18 @@ async function resolveEntity(
     return undefined;
   }
   // Relation arrived before its endpoint candidate was approved; publish the
-  // endpoint so a usable edge exists.
-  const outcome = await publishEntityIn(trx, ontology, outbox, {
-    ...input,
-    targetType: "entity",
-    payload: { class_id: classId, name, properties: {} },
-  });
+  // endpoint so a usable edge exists. publishEntityIn records the auxiliary.
+  const outcome = await publishEntityIn(
+    trx,
+    ontology,
+    outbox,
+    {
+      ...input,
+      targetType: "entity",
+      payload: { class_id: classId, name, properties: {} },
+    },
+    related,
+  );
   if (outcome.status !== "published") {
     return undefined;
   }

@@ -17,6 +17,8 @@ import type {
   OntologyPort,
   Page,
   ReadScope,
+  SourceCandidateItem,
+  SourceCandidateReader,
 } from "./ports.js";
 
 export interface CreateFactInput {
@@ -56,11 +58,11 @@ export interface DeprecateFactInput {
   updatedBy: Id;
 }
 
-/** Fact detail: evidence links now; source candidates land with Task 2.4. */
+/** Fact detail with evidence links and reverse candidate mappings (Task 2.4). */
 export interface FactDetail {
   fact: Fact;
   evidence: GraphEvidenceView[];
-  sourceCandidates: [];
+  sourceCandidates: SourceCandidateItem[];
 }
 
 export class FactService {
@@ -71,6 +73,7 @@ export class FactService {
     private readonly authority: GraphReadContextAuthority,
     private readonly transactions: KnowledgeTransactions,
     private readonly query: GraphQueryRepository,
+    private readonly sourceCandidates?: SourceCandidateReader,
   ) {}
 
   async create(input: CreateFactInput): Promise<Fact> {
@@ -224,7 +227,19 @@ export class FactService {
       readFilter: readScope.readFilter,
       caller: ctx.caller,
     });
-    return { fact, evidence, sourceCandidates: [] };
+    return {
+      fact,
+      evidence,
+      sourceCandidates:
+        this.sourceCandidates === undefined
+          ? []
+          : await this.sourceCandidates.listSourceCandidates({
+              orgId: ctx.orgId,
+              namespaceId: ctx.namespaceId,
+              targetType: "fact",
+              targetPublicId: publicId,
+            }),
+    };
   }
 
   async revisions(

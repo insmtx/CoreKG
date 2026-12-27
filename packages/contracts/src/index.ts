@@ -694,6 +694,56 @@ export type {
   ExtractionTriggerRequest,
 } from "./api/extraction.js";
 export {
+  candidateDetailSchema,
+  candidateEditRequestSchema,
+  candidateEntityPayloadSchema,
+  candidateEventPayloadSchema,
+  candidateEvidenceSchema,
+  candidateFactPayloadSchema,
+  candidateItemSchema,
+  candidateLinkKindSchema,
+  candidateListResponseSchema,
+  candidatePayloadSchemas,
+  candidatePublicationSchema,
+  candidateRelationPayloadSchema,
+  candidateStatusSchema,
+  candidateTargetTypeSchema,
+  sourceCandidateListResponseSchema,
+  sourceCandidateSchema,
+} from "./api/candidate.js";
+export type {
+  CandidateDetailDto,
+  CandidateEditRequest,
+  CandidateEntityPayloadDto,
+  CandidateEventPayloadDto,
+  CandidateEvidenceDto,
+  CandidateFactPayloadDto,
+  CandidateItemDto,
+  CandidateLinkKindDto,
+  CandidateListResponse,
+  CandidatePublicationDto,
+  CandidateRelationPayloadDto,
+  CandidateStatusDto,
+  CandidateTargetTypeDto,
+  SourceCandidateDto,
+  SourceCandidateListResponse,
+} from "./api/candidate.js";
+export {
+  EVIDENCE_ERROR_CODES,
+  candidateValidationErrorSchema,
+  codePointLength,
+  codePointSlice,
+  evidenceSpanSchema,
+  locateQuote,
+  verifyEvidenceSpan,
+} from "./candidate-evidence.js";
+export type {
+  CandidateValidationError,
+  EvidenceSpan,
+  EvidenceVerificationCode,
+  EvidenceVerificationResult,
+} from "./candidate-evidence.js";
+export {
   EVENT_TYPES,
   eventEnvelopeSchema,
   eventRegistry,

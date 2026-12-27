@@ -1,13 +1,19 @@
+import type { CandidateValidationError } from "@corekg/contracts";
 import type { Id } from "@corekg/shared";
 import type {
   BlockOutputSnapshot,
   Candidate,
+  CandidateEvidence,
+  CandidateLinkKind,
   CandidatePayload,
+  CandidatePublication,
   CandidateTarget,
+  CandidateView,
   ExtractionBlock,
   ExtractionBlockStatus,
   ExtractionRun,
   ExtractionStatus,
+  SourceCandidateView,
 } from "../domain/extraction.js";
 
 export interface ChatMessage {
@@ -136,6 +142,72 @@ export interface NewCandidate {
   payloadHash: string;
   confidence: number | null;
   evidenceIds: Id[];
+  validationErrors: CandidateValidationError[];
+  effectiveOntologyVersionId: Id | null;
+}
+
+/** Outcome of semantic validation; payload may gain canonical logical keys. */
+export interface CandidateValidationOutcome {
+  payload: CandidatePayload;
+  errors: CandidateValidationError[];
+  effectiveOntologyVersionId: Id | null;
+}
+
+/**
+ * Implemented by `semantic` (candidate-validation.ts); extraction never
+ * imports it. Absent injection degrades to parse-only candidates.
+ */
+export interface CandidateValidator {
+  validate(input: {
+    orgId: Id;
+    namespaceId: Id;
+    graphId: Id;
+    targetType: CandidateTarget;
+    payload: CandidatePayload;
+  }): Promise<CandidateValidationOutcome>;
+}
+
+export interface CandidateEditInput {
+  orgId: Id;
+  namespaceId: Id;
+  candidateId: Id;
+  payload: CandidatePayload;
+  /** Optimistic-lock token; must equal the stored version. */
+  version: number;
+  reason?: string;
+  editedBy: Id;
+  validation: CandidateValidationOutcome;
+  evidenceIds: Id[];
+}
+
+export interface CandidateListFilter {
+  orgId: Id;
+  namespaceId: Id;
+  status?: Candidate["status"];
+  targetType?: CandidateTarget;
+  hasValidationErrors?: boolean;
+  minConfidence?: number;
+  maxConfidence?: number;
+  /** Numeric id cursor, ascending. */
+  cursor?: Id;
+  limit: number;
+}
+
+export interface CandidateRunListFilter {
+  status?: Candidate["status"];
+  targetType?: CandidateTarget;
+  hasValidationErrors?: boolean;
+  cursor?: Id;
+  limit: number;
+}
+
+export interface PublicationRecordInput {
+  candidateId: Id;
+  targetType: CandidateTarget;
+  targetId: Id;
+  targetPublicId: string;
+  linkKind: CandidateLinkKind;
+  publishRecordId: Id | null;
 }
 
 export interface NewBlockInput {
@@ -198,7 +270,12 @@ export interface ExtractionRepository {
   createRun(input: NewRunInput): Promise<{ run: ExtractionRun; created: boolean }>;
   findRun(orgId: Id, publicId: string): Promise<ExtractionRun | undefined>;
   findRunById(id: Id): Promise<ExtractionRun | undefined>;
-  listRuns(input: { orgId: Id; graphId: Id; limit: number }): Promise<ExtractionRun[]>;
+  listRuns(input: {
+    orgId: Id;
+    graphId: Id;
+    cursor?: Id;
+    limit: number;
+  }): Promise<{ items: ExtractionRun[]; nextCursor: string | null }>;
   resolveVersionTargets(input: {
     orgId: Id;
     namespaceId: Id;
@@ -229,15 +306,32 @@ export interface ExtractionRepository {
   prepareRetry(runId: Id): Promise<PrepareRetryResult>;
   insertCandidates(run: ExtractionRun, candidates: NewCandidate[]): Promise<number>;
   listCandidates(runId: Id): Promise<Candidate[]>;
+  listCandidatesPage(
+    runId: Id,
+    filter: CandidateRunListFilter,
+  ): Promise<{ items: Candidate[]; nextCursor: string | null }>;
   findCandidateByPublicId(orgId: Id, publicId: string): Promise<Candidate | undefined>;
-  listCandidatesForNamespace(input: {
+  /** Detail view with attached evidence content; publications load separately. */
+  findCandidateView(orgId: Id, publicId: string): Promise<CandidateView | undefined>;
+  listCandidatesForNamespace(
+    filter: CandidateListFilter,
+  ): Promise<{ items: Candidate[]; nextCursor: string | null }>;
+  setCandidateStatus(id: Id, status: Candidate["status"]): Promise<void>;
+  setValidationErrors(id: Id, errors: CandidateValidationError[]): Promise<void>;
+  /**
+   * Optimistic-locked payload edit: appends `candidate_edits`, bumps version,
+   * clears validation errors and recomputes evidence/Eov. Throws AppError on
+   * not-found / not-editable / version / payload conflicts.
+   */
+  editCandidate(input: CandidateEditInput): Promise<Candidate>;
+  /** Append-only; duplicates (candidate, target, link kind) are ignored. */
+  recordPublications(records: PublicationRecordInput[]): Promise<void>;
+  listPublications(candidateId: Id): Promise<CandidatePublication[]>;
+  listSourceCandidates(input: {
     orgId: Id;
     namespaceId: Id;
-    status: Candidate["status"] | undefined;
-    targetType?: string | undefined;
-    minConfidence?: number | undefined;
-    maxConfidence?: number | undefined;
-    limit: number;
-  }): Promise<Candidate[]>;
-  setCandidateStatus(id: Id, status: Candidate["status"]): Promise<void>;
+    targetType: CandidateTarget;
+    targetPublicId: string;
+  }): Promise<SourceCandidateView[]>;
+  evidenceByIds(orgId: Id, namespaceId: Id, ids: Id[]): Promise<Map<Id, CandidateEvidence>>;
 }

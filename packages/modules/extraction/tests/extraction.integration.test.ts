@@ -127,17 +127,21 @@ describeDb("PostgresExtractionRepository", () => {
     const candidates = [
       {
         targetType: "entity" as const,
-        payload: { class_id: f.personClassId, name: "Alice", properties: {} },
+        payload: { class: "Person", class_id: f.personClassId, name: "Alice", properties: {} },
         payloadHash: "hash-entity",
         confidence: 0.9,
         evidenceIds: [],
+        validationErrors: [],
+        effectiveOntologyVersionId: null,
       },
       {
         targetType: "entity" as const,
-        payload: { class_id: f.personClassId, name: "Alice", properties: {} },
+        payload: { class: "Person", class_id: f.personClassId, name: "Alice", properties: {} },
         payloadHash: "hash-entity",
         confidence: 0.9,
         evidenceIds: [],
+        validationErrors: [],
+        effectiveOntologyVersionId: null,
       },
     ];
     const inserted = await repo.insertCandidates(first.run, candidates);
@@ -238,7 +242,7 @@ describeDb("PostgresExtractionRepository", () => {
     await handler(event(f.orgId, f.namespaceId) as never);
 
     expect(enqueued).toEqual([{ runId: expect.any(Number), blockIndex: 0, attempt: 1 }]);
-    expect(await repo.listRuns({ orgId: f.orgId, graphId: f.graphId, limit: 10 })).toHaveLength(1);
+    expect((await repo.listRuns({ orgId: f.orgId, graphId: f.graphId, limit: 10 })).items).toHaveLength(1);
     const runs = await sql<{ namespace_id: string }>`
       select namespace_id from extraction_runs
       where graph_id = ${f.graphId}
@@ -267,7 +271,7 @@ describeDb("PostgresExtractionRepository", () => {
     );
 
     await handler(event(f.orgId, otherNamespaceId) as never);
-    expect(await repo.listRuns({ orgId: f.orgId, graphId: otherGraphId, limit: 10 })).toEqual([]);
+    expect((await repo.listRuns({ orgId: f.orgId, graphId: otherGraphId, limit: 10 })).items).toEqual([]);
     expect(enqueued).toHaveLength(1);
   });
 });

@@ -952,7 +952,7 @@ describeDb("ontology management (lifecycle, rules, impact)", () => {
     await expect(svc.deleteClass(f.orgId, publicId, endpoint.id)).rejects.toMatchObject({ code: "conflict", status: 409 });
   });
 
-  it("writer publish gates entity and relation rules with 422; unbound legacy graphs skip", async () => {
+  it("writer publish gates entity and relation rules as invalid; unbound legacy graphs skip", async () => {
     const db = getDb();
     const f = await createNamespace(db);
     const svc = management(db);
@@ -966,10 +966,13 @@ describeDb("ontology management (lifecycle, rules, impact)", () => {
     const fine = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "Customer", name: "Fine", properties: { name: "Fine", age: 30 }, createdBy: f.userId, status: "published" });
 
     // Entity rule gate on the insert path.
-    await expect(writer.publish({
+    expect(await writer.publish({
       orgId: f.orgId, namespaceId: ns, targetType: "entity", createdBy: f.userId, confidence: null,
       payload: { class_id: fine.classId, name: "Too Old", properties: { name: "Too Old", age: 200 } },
-    })).rejects.toMatchObject({ code: "ontology_rule_violation", status: 422 });
+    })).toMatchObject({
+      status: "invalid",
+      errors: [expect.objectContaining({ code: "ontology_rule_violation" })],
+    });
     const ok = await writer.publish({
       orgId: f.orgId, namespaceId: ns, targetType: "entity", createdBy: f.userId, confidence: null,
       payload: { class_id: fine.classId, name: "Writer Wendy", properties: { name: "Writer Wendy", age: 30 } },
@@ -982,10 +985,13 @@ describeDb("ontology management (lifecycle, rules, impact)", () => {
     const acc2 = await entities.create({ orgId: f.orgId, namespaceId: ns, class: "BankAccount", name: "Two", properties: { name: "Two", number: "2" }, createdBy: f.userId, status: "published" });
     const edge = await relations.create({ orgId: f.orgId, namespaceId: ns, subjectId: bank.id, objectId: acc1.id, relationType: "ISSUES", createdBy: f.userId, status: "published" });
     const typeId = Number((await sql<{ relation_type_id: string }>`select relation_type_id from relations where public_id = ${edge.publicId}`.execute(db)).rows[0]!.relation_type_id);
-    await expect(writer.publish({
+    expect(await writer.publish({
       orgId: f.orgId, namespaceId: ns, targetType: "relation", createdBy: f.userId, confidence: null,
       payload: { type_id: typeId, subject_name: "Acme", object_name: "Two", subject_tag_id: bank.classId, object_tag_id: acc2.classId },
-    })).rejects.toMatchObject({ code: "ontology_rule_violation", status: 422 });
+    })).toMatchObject({
+      status: "invalid",
+      errors: [expect.objectContaining({ code: "ontology_rule_violation" })],
+    });
 
     // Legacy unbound graph: no EOV binding -> both gates skip, publish succeeds.
     const ns2 = await createNamespaceInOrg(db, f.orgId);

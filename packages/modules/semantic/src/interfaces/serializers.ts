@@ -6,7 +6,7 @@ import type { KnowledgeEvent } from "../domain/event.js";
 import type { KnowledgeGraph } from "../domain/graph.js";
 import type { OntologyClass, OntologyProperty, OntologyRelation } from "../domain/ontology.js";
 import type { GraphEvidenceView, PublishRecordView, RelationConflictPair } from "../application/graph-query-ports.js";
-import type { EventRevisionView, FactRevisionView } from "../application/ports.js";
+import type { EventRevisionView, FactRevisionView, SourceCandidateItem } from "../application/ports.js";
 import type {
   EntityOperationResult,
   OperationHistoryEntry,
@@ -102,6 +102,19 @@ export function graphEvidenceResponse(evidence: GraphEvidenceView): Record<strin
     passage_id: evidence.passagePublicId,
     target_type: evidence.targetType,
     target_public_id: evidence.targetPublicId,
+  };
+}
+
+/** Reverse candidate mapping item (contracts sourceCandidateSchema). */
+export function sourceCandidateResponse(item: SourceCandidateItem): Record<string, unknown> {
+  return {
+    candidate_public_id: item.candidatePublicId,
+    run_public_id: item.runPublicId,
+    target_type: item.targetType,
+    target_public_id: item.targetPublicId,
+    link_kind: item.linkKind,
+    publish_record_public_id: item.publishRecordPublicId,
+    created_at: item.createdAt.toISOString(),
   };
 }
 

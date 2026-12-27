@@ -473,6 +473,43 @@ export class PostgresEntityOperationRepository implements EntityOperationReposit
     await sql`delete from entity_merges where merged_id = ${mergedEntityId}`.execute(this.db);
   }
 
+  async appendMergeCandidateMappings(
+    mergedId: Id,
+    canonicalId: Id,
+    canonicalPublicId: string,
+  ): Promise<void> {
+    // Every candidate mapped to the merged entity (any link kind) also maps
+    // to the canonical entity; the unique index dedupes repeats.
+    await sql`
+      insert into candidate_publications (
+        candidate_id, target_type, target_id, target_public_id, link_kind, publish_record_id
+      )
+      select distinct cp.candidate_id, 'entity', ${canonicalId}::bigint, ${canonicalPublicId}, 'merged_into', null::bigint
+      from candidate_publications cp
+      where cp.target_type = 'entity' and cp.target_id = ${mergedId}
+      on conflict (candidate_id, target_type, target_id, link_kind) do nothing
+    `.execute(this.db);
+  }
+
+  async appendSplitCandidateMappings(
+    sourceId: Id,
+    targets: Array<{ id: Id; publicId: string }>,
+  ): Promise<void> {
+    for (const target of targets) {
+      if (target.id === sourceId) continue;
+      await sql`
+        insert into candidate_publications (
+          candidate_id, target_type, target_id, target_public_id, link_kind, publish_record_id
+        )
+        select distinct cp.candidate_id, 'entity', ${target.id}::bigint, ${target.publicId}, 'split_into', null::bigint
+        from candidate_publications cp
+        where cp.target_type = 'entity' and cp.target_id = ${sourceId}
+          and cp.link_kind in ('created', 'updated')
+        on conflict (candidate_id, target_type, target_id, link_kind) do nothing
+      `.execute(this.db);
+    }
+  }
+
   async findOperationScope(publicId: string): Promise<{ orgId: Id; namespaceId: Id } | undefined> {
     const result = await sql<{ org_id: string; namespace_id: string }>`
       select org_id, namespace_id from entity_operations where public_id = ${publicId}

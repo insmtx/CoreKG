@@ -19,6 +19,7 @@ import { GraphConflictService } from "./application/graph-conflict-service.js";
 import { GraphImportService } from "./application/graph-import-service.js";
 import { GraphOntologyService } from "./application/graph-ontology-service.js";
 import type { GraphTransactions } from "./application/graph-ports.js";
+import type { SourceCandidateReader } from "./application/ports.js";
 import { GraphQueryService } from "./application/graph-query-service.js";
 import { GraphTemporalService } from "./application/graph-temporal-service.js";
 import { GraphService } from "./application/graph-service.js";
@@ -82,6 +83,8 @@ export interface SemanticModuleDeps {
   gateway: () => RecognitionGateway;
   /** Capability gate for semantic writes; defaults to allow-all. */
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
+  /** Reverse candidate mappings for fact/event detail; absent yields []. */
+  sourceCandidates?: (db: Db) => SourceCandidateReader;
 }
 
 /**
@@ -213,6 +216,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           authority,
           knowledgeTransactions,
           queryRepository,
+          deps.sourceCandidates?.(db),
         ),
         entities,
         authenticator,
@@ -229,6 +233,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
           authority,
           knowledgeTransactions,
           queryRepository,
+          deps.sourceCandidates?.(db),
         ),
         entities,
         authenticator,

@@ -125,6 +125,7 @@ describe("extraction contracts", () => {
     expect(extractionRunResponseSchema.safeParse({ ...run, run_snapshot: {} }).success).toBe(true);
     expect(extractionRunResponseSchema.safeParse({ ...run, output_snapshot_ref: null }).success).toBe(true);
     expect(extractionRunResponseSchema.safeParse({ ...run, extra: 1 }).success).toBe(false);
-    expect(extractionRunListResponseSchema.safeParse({ items: [run] }).success).toBe(true);
+    expect(extractionRunListResponseSchema.safeParse({ items: [run], next_cursor: null }).success).toBe(true);
+    expect(extractionRunListResponseSchema.safeParse({ items: [run] }).success).toBe(false);
   });
 });

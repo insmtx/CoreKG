@@ -124,5 +124,7 @@ export type ExtractionRunResponse = z.infer<typeof extractionRunResponseSchema>;
 
 export const extractionRunListResponseSchema = z.strictObject({
   items: z.array(extractionRunResponseSchema),
+  /** Keyset cursor (run id, descending); null when no further page. */
+  next_cursor: z.string().nullable(),
 });
 export type ExtractionRunListResponse = z.infer<typeof extractionRunListResponseSchema>;

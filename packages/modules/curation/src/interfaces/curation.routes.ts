@@ -81,12 +81,12 @@ export function registerCurationRoutes(app: AppServer, deps: CurationRouteDeps):
   app.get("/v3/graphs/:id/reviews", { preHandler: authenticate }, async (request) => {
     await loadGraphNamespace(request, "read");
     const caller = principalOf(request);
-    const candidates = await deps.service.listReviews(
+    const page = await deps.service.listReviews(
       caller.orgId,
       pathParam(request.params, "id"),
       readReviewFilters(request.query),
     );
-    return { items: candidates.map(reviewCandidateResponse) };
+    return { items: page.items.map(reviewCandidateResponse), next_cursor: page.nextCursor };
   });
 
   app.post("/v3/reviews/:id/approve", { preHandler: authenticate }, async (request) => {
@@ -187,20 +187,48 @@ function readLimit(query: unknown): number {
   return limit;
 }
 
+const REVIEW_STATUSES = ["proposed", "under_review", "conflicted", "published", "rejected"];
+const REVIEW_TARGET_TYPES = ["entity", "relation", "fact", "event"];
+
 function readReviewFilters(query: unknown): {
+  status: string | undefined;
   targetType: string | undefined;
+  hasValidationErrors: boolean | undefined;
   minConfidence: number | undefined;
   maxConfidence: number | undefined;
+  cursor: number | undefined;
   limit: number;
 } {
   const record = (query ?? {}) as Record<string, unknown>;
+  const rawStatus = record.status;
+  let status: string | undefined;
+  if (rawStatus !== undefined && rawStatus !== "") {
+    if (typeof rawStatus !== "string" || !REVIEW_STATUSES.includes(rawStatus)) {
+      throw new AppError("invalid_argument", 400, `status must be one of ${REVIEW_STATUSES.join("|")}`);
+    }
+    status = rawStatus;
+  }
   const rawType = record.target_type;
   let targetType: string | undefined;
   if (rawType !== undefined && rawType !== "") {
-    if (rawType !== "entity" && rawType !== "relation") {
-      throw new AppError("invalid_argument", 400, "target_type must be entity or relation");
+    if (typeof rawType !== "string" || !REVIEW_TARGET_TYPES.includes(rawType)) {
+      throw new AppError("invalid_argument", 400, "target_type must be entity|relation|fact|event");
     }
     targetType = rawType;
+  }
+  let hasValidationErrors: boolean | undefined;
+  if (record.has_validation_errors !== undefined && record.has_validation_errors !== "") {
+    if (record.has_validation_errors !== "true" && record.has_validation_errors !== "false") {
+      throw new AppError("invalid_argument", 400, "has_validation_errors must be true|false");
+    }
+    hasValidationErrors = record.has_validation_errors === "true";
+  }
+  let cursor: number | undefined;
+  if (record.cursor !== undefined && record.cursor !== null && record.cursor !== "") {
+    if (typeof record.cursor !== "string" || !/^\d+$/.test(record.cursor) || !Number.isSafeInteger(Number(record.cursor))) {
+      throw new AppError("invalid_argument", 400, "cursor must be a numeric id");
+    }
+    cursor = Number(record.cursor);
   }
   const minConfidence = readConfidence(record.min_confidence, "min_confidence");
   const maxConfidence = readConfidence(record.max_confidence, "max_confidence");
@@ -216,7 +244,7 @@ function readReviewFilters(query: unknown): {
     }
     limit = parsed;
   }
-  return { targetType, minConfidence, maxConfidence, limit };
+  return { status, targetType, hasValidationErrors, minConfidence, maxConfidence, cursor, limit };
 }
 
 function readConfidence(raw: unknown, field: string): number | undefined {

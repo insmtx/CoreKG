@@ -38,17 +38,19 @@ export interface ReadScope extends ReadAcl {
 export interface ValidationError {
   code:
     | "unknown_class"
+    | "unknown_relation_type"
     | "unknown_property"
     | "type_mismatch"
     | "missing_required"
     | "class_mismatch"
+    | "invalid_predicate"
     | "ontology_rule_violation";
   field: string;
   /** Present for `ontology_rule_violation` errors (task 2.1 rule DSL). */
   ruleId?: Id;
   ruleKind?: string;
   message?: string;
-  objectType?: "entity" | "relation" | "fact";
+  objectType?: "entity" | "relation" | "fact" | "event";
 }
 
 export interface ValidationResult {
@@ -129,6 +131,30 @@ export interface OntologyPort {
   boundEovId(namespaceId: Id): Promise<Id>;
   /** Bound resolved view, or undefined when the graph has no binding yet. */
   effectiveView(namespaceId: Id): Promise<ResolvedOntologyView | undefined>;
+}
+
+/** Reverse publication mapping item (contracts sourceCandidateSchema). */
+export interface SourceCandidateItem {
+  candidatePublicId: string;
+  runPublicId: string;
+  targetType: "entity" | "relation" | "fact" | "event";
+  targetPublicId: string;
+  linkKind: "created" | "merged_into" | "split_into" | "updated";
+  publishRecordPublicId: string | null;
+  createdAt: Date;
+}
+
+/**
+ * Implemented by extraction (`createSourceCandidateReader`); semantic embeds
+ * the reverse mapping in fact/event detail. Absent injection yields [].
+ */
+export interface SourceCandidateReader {
+  listSourceCandidates(input: {
+    orgId: Id;
+    namespaceId: Id;
+    targetType: "entity" | "relation" | "fact" | "event";
+    targetPublicId: string;
+  }): Promise<SourceCandidateItem[]>;
 }
 
 export interface OntologyPropertyInput {

@@ -31,6 +31,7 @@ const candidate: ReviewCandidate = {
   publicId: "cand1",
   orgId: 1,
   namespaceId: 2,
+  runPublicId: "run1",
   targetType: "relation",
   payload: { subject_name: "Alice" },
   confidence: 0.8,
@@ -39,6 +40,12 @@ const candidate: ReviewCandidate = {
     { publicId: "ev1", content: "Alice works at Acme", page: 2, documentId: "doc1" },
   ],
   status: "proposed",
+  version: 1,
+  validationErrors: [],
+  editedByPublicId: null,
+  editedAt: null,
+  effectiveOntologyPublicId: null,
+  publications: [],
 };
 
 function setup(gate?: NamespacePluginGate) {
@@ -47,15 +54,19 @@ function setup(gate?: NamespacePluginGate) {
   const store: CandidateStore = {
     list: async (input) => {
       listInputs.push(input);
-      return [candidate];
+      return { items: [candidate], nextCursor: null };
     },
     find: async () => candidate,
     setStatus: async () => undefined,
+    setValidationErrors: async () => undefined,
+    recordPublications: async () => undefined,
+    listPublications: async () => [],
   };
   const repository: CurationRepository = {
     decide: async () => undefined,
     insertPublishRecord: async (input) => {
       records.push(input);
+      return { id: 100, publicId: "pub100" };
     },
     listPublishRecords: async () => [],
   };
@@ -125,7 +136,7 @@ describe("curation review routes", () => {
     expect(tooLarge.statusCode).toBe(400);
     const badType = await app.inject({
       method: "GET",
-      url: "/v3/graphs/g1/reviews?target_type=fact",
+      url: "/v3/graphs/g1/reviews?target_type=bogus",
     });
     expect(badType.statusCode).toBe(400);
     const inverted = await app.inject({
@@ -177,14 +188,21 @@ describe("curation review routes", () => {
       {
         list: async (input) => {
           listInputs.push(input);
-          return [candidate];
+          return { items: [candidate], nextCursor: null };
         },
         find: async () => candidate,
         setStatus: async () => undefined,
+        setValidationErrors: async () => undefined,
+        recordPublications: async () => undefined,
+        listPublications: async () => [],
       },
       directory,
       { publish: async () => ({ status: "unsupported", reason: "unused" }), deprecate: async () => undefined },
-      { decide: async () => undefined, insertPublishRecord: async () => undefined, listPublishRecords: async () => [] },
+      {
+        decide: async () => undefined,
+        insertPublishRecord: async () => ({ id: 100, publicId: "pub100" }),
+        listPublishRecords: async () => [],
+      },
     );
     registerCurationRoutes(legacyApp, {
       service,

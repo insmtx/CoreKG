@@ -9,6 +9,7 @@ import {
 } from "@corekg/framework";
 import { createGraphDirectory, createOntologyReader } from "@corekg/semantic";
 import { ExtractionService } from "../src/application/extraction-service.js";
+import { CandidateService } from "../src/application/candidate-service.js";
 import { ExtractionRunner } from "../src/application/extraction-runner.js";
 import { EXTRACT_QUEUE } from "../src/application/extraction-enqueuer.js";
 import {
@@ -382,18 +383,19 @@ describeDb("extraction run snapshots and block-level retries", () => {
     const [settled] = await repo.listBlocks(run!.id);
     expect(settled!.status).toBe("succeeded");
     expect(settled!.outputSnapshot!.raw_response).toBe(raw);
-    expect(settled!.outputSnapshot!.parsed.candidates).toHaveLength(1);
+    expect(settled!.outputSnapshot!.parsed.candidates).toHaveLength(2);
     expect(settled!.outputSnapshot!.parsed.candidates[0]).toMatchObject({
       target_type: "entity",
-      payload_hash: hashPayload("entity", { class_id: f.personClassId, name: "Alice", properties: {} }),
+      payload_hash: hashPayload("entity", { class: "Person", class_id: f.personClassId, name: "Alice", properties: {} }),
     });
-    expect(settled!.outputSnapshot!.parsed.failures).toEqual(["unknown class: Spirit"]);
+    // Unknown classes stay candidates with validation errors, not failures.
+    expect(settled!.outputSnapshot!.parsed.failures).toEqual([]);
     expect(settled!.outputContentHash).toBe(sha256(raw));
 
     const refreshed = await repo.findRunById(run!.id);
     expect(refreshed!.status).toBe("succeeded");
     expect(refreshed!.blockDone).toBe(1);
-    expect(refreshed!.failures).toEqual([{ block: 0, failures: ["unknown class: Spirit"] }]);
+    expect(refreshed!.failures).toEqual([]);
     expect(refreshed!.outputSnapshotRef!.storage).toBe("block_rows");
     expect(refreshed!.outputSnapshotRef!.blocks).toEqual([
       { block_index: 0, input_hash: block.inputHash, status: "succeeded", output_content_hash: sha256(raw) },
@@ -401,12 +403,12 @@ describeDb("extraction run snapshots and block-level retries", () => {
     expect(refreshed!.outputSnapshotRef!.content_hash).toBe(
       canonicalHash(refreshed!.outputSnapshotRef!.blocks),
     );
-    expect(await repo.listCandidates(run!.id)).toHaveLength(1);
+    expect(await repo.listCandidates(run!.id)).toHaveLength(2);
 
     // Duplicate delivery of the same block attempt is a no-op.
     await runner.runBlock(run!.id, 0, { inputHash: block.inputHash, attempt: 1 });
     expect(calls).toHaveLength(1);
-    expect(await repo.listCandidates(run!.id)).toHaveLength(1);
+    expect(await repo.listCandidates(run!.id)).toHaveLength(2);
   });
 
   it("skips blocks over the input budget and keeps produced candidates", async () => {
@@ -604,6 +606,7 @@ describeDb("extraction run snapshots and block-level retries", () => {
     });
     registerExtractionRoutes(app, {
       service,
+      candidates: new CandidateService(new PostgresExtractionRepository(handle)),
       directory: createGraphDirectory(handle),
       authenticator: {
         authenticate: async () => undefined,

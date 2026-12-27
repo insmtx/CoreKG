@@ -1,5 +1,6 @@
 import { sql, type Transaction } from "kysely";
 import {
+  AppError,
   createId,
   withTransaction,
   type Database,
@@ -9,22 +10,31 @@ import type { Id } from "@corekg/shared";
 import type {
   BlockOutputSnapshot,
   Candidate,
+  CandidateEvidence,
+  CandidatePublication,
   CandidateTarget,
+  CandidateValidationError,
+  CandidateView,
   ExtractionBlock,
   ExtractionBlockStatus,
   ExtractionRun,
   ExtractionStatus,
   OutputSnapshotRef,
+  SourceCandidateView,
 } from "../domain/extraction.js";
-import { canonicalHash } from "../application/extraction-output.js";
+import { canonicalHash, hashPayload } from "../application/extraction-output.js";
 import type {
   BlockClaimInput,
   BlockSettleInput,
+  CandidateEditInput,
+  CandidateListFilter,
+  CandidateRunListFilter,
   ExtractionRepository,
   NewCandidate,
   NewRunInput,
   PassageRecord,
   PrepareRetryResult,
+  PublicationRecordInput,
   RunPatch,
   VersionTarget,
 } from "../application/ports.js";
@@ -86,7 +96,31 @@ interface CandidateRow {
   confidence: string | null;
   evidence_ids: string[];
   status: string;
+  version: number;
+  validation_errors: CandidateValidationError[];
+  edited_by: string | null;
+  edited_at: Date | null;
+  effective_ontology_version_id: string | null;
+  run_public_id: string;
+  edited_by_public_id: string | null;
+  effective_ontology_public_id: string | null;
 }
+
+const CANDIDATE_COLUMNS = sql`
+  c.id, c.public_id, c.org_id, c.namespace_id, c.run_id, c.target_type, c.payload,
+  c.confidence, c.evidence_ids, c.status, c.version, c.validation_errors,
+  c.edited_by, c.edited_at, c.effective_ontology_version_id,
+  r.public_id as run_public_id,
+  u.public_id as edited_by_public_id,
+  eov.public_id as effective_ontology_public_id
+`;
+
+const CANDIDATE_FROM = sql`
+  from candidates c
+  join extraction_runs r on r.id = c.run_id
+  left join users u on u.id = c.edited_by
+  left join ontology_effective_versions eov on eov.id = c.effective_ontology_version_id
+`;
 
 const RUN_COLUMNS = sql`
   r.id, r.public_id, r.org_id, r.namespace_id, r.graph_id, r.document_id, r.document_version_id,
@@ -225,16 +259,26 @@ export class PostgresExtractionRepository implements ExtractionRepository {
     return this.loadRunOptional(this.db, id);
   }
 
-  async listRuns(input: { orgId: Id; graphId: Id; limit: number }): Promise<ExtractionRun[]> {
+  async listRuns(input: {
+    orgId: Id;
+    graphId: Id;
+    cursor?: Id;
+    limit: number;
+  }): Promise<{ items: ExtractionRun[]; nextCursor: string | null }> {
     const result = await sql<RunRow>`
       select ${RUN_COLUMNS} ${RUN_FROM}
       where r.org_id = ${input.orgId} and r.graph_id = ${input.graphId}
+        ${input.cursor === undefined ? sql`` : sql`and r.id < ${input.cursor}`}
       order by r.id desc
-      limit ${input.limit}
+      limit ${input.limit + 1}
     `.execute(this.db);
-    return Promise.all(
-      result.rows.map(async (row) => toRun(row, await this.listBlocks(Number(row.id)))),
+    const overflow = result.rows.length > input.limit;
+    const rows = result.rows.slice(0, input.limit);
+    const items = await Promise.all(
+      rows.map(async (row) => toRun(row, await this.listBlocks(Number(row.id)))),
     );
+    const last = rows[rows.length - 1];
+    return { items, nextCursor: overflow && last !== undefined ? last.id : null };
   }
 
   async resolveVersionTargets(input: {
@@ -476,13 +520,16 @@ export class PostgresExtractionRepository implements ExtractionRepository {
       const result = await sql`
         insert into candidates (
           public_id, org_id, namespace_id, run_id, target_type, payload,
-          payload_hash, confidence, evidence_ids
+          payload_hash, confidence, evidence_ids, validation_errors,
+          effective_ontology_version_id
         )
         values (
           ${createId()}, ${run.orgId}, ${run.namespaceId},
           ${run.id},
           ${candidate.targetType}, ${JSON.stringify(candidate.payload)}::jsonb,
-          ${candidate.payloadHash}, ${candidate.confidence}, ${candidate.evidenceIds}
+          ${candidate.payloadHash}, ${candidate.confidence}, ${candidate.evidenceIds},
+          ${JSON.stringify(candidate.validationErrors)}::jsonb,
+          ${candidate.effectiveOntologyVersionId}
         )
         on conflict (run_id, target_type, payload_hash) do nothing
       `.execute(this.db);
@@ -493,61 +540,296 @@ export class PostgresExtractionRepository implements ExtractionRepository {
 
   async listCandidates(runId: Id): Promise<Candidate[]> {
     const result = await sql<CandidateRow>`
-      select id, public_id, org_id, namespace_id as namespace_id,
-             run_id, target_type, payload, confidence, evidence_ids, status
-      from candidates
-      where run_id = ${runId}
-      order by id
+      select ${CANDIDATE_COLUMNS} ${CANDIDATE_FROM}
+      where c.run_id = ${runId}
+      order by c.id
     `.execute(this.db);
     return result.rows.map(toCandidate);
   }
 
+  async listCandidatesPage(
+    runId: Id,
+    filter: CandidateRunListFilter,
+  ): Promise<{ items: Candidate[]; nextCursor: string | null }> {
+    const result = await sql<CandidateRow>`
+      select ${CANDIDATE_COLUMNS} ${CANDIDATE_FROM}
+      where c.run_id = ${runId}
+        ${filter.status === undefined ? sql`` : sql`and c.status = ${filter.status}`}
+        ${filter.targetType === undefined ? sql`` : sql`and c.target_type = ${filter.targetType}`}
+        ${
+          filter.hasValidationErrors === undefined
+            ? sql``
+            : filter.hasValidationErrors
+              ? sql`and jsonb_array_length(c.validation_errors) > 0`
+              : sql`and jsonb_array_length(c.validation_errors) = 0`
+        }
+        ${filter.cursor === undefined ? sql`` : sql`and c.id > ${filter.cursor}`}
+      order by c.id
+      limit ${filter.limit + 1}
+    `.execute(this.db);
+    const overflow = result.rows.length > filter.limit;
+    const rows = result.rows.slice(0, filter.limit);
+    const last = rows[rows.length - 1];
+    return {
+      items: rows.map(toCandidate),
+      nextCursor: overflow && last !== undefined ? last.id : null,
+    };
+  }
+
   async findCandidateByPublicId(orgId: Id, publicId: string): Promise<Candidate | undefined> {
     const result = await sql<CandidateRow>`
-      select id, public_id, org_id, namespace_id as namespace_id,
-             run_id, target_type, payload, confidence, evidence_ids, status
-      from candidates
-      where org_id = ${orgId} and public_id = ${publicId}
+      select ${CANDIDATE_COLUMNS} ${CANDIDATE_FROM}
+      where c.org_id = ${orgId} and c.public_id = ${publicId}
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toCandidate(row);
   }
 
-  async listCandidatesForNamespace(input: {
-    orgId: Id;
-    namespaceId: Id;
-    status: Candidate["status"] | undefined;
-    targetType?: string | undefined;
-    minConfidence?: number | undefined;
-    maxConfidence?: number | undefined;
-    limit: number;
-  }): Promise<Candidate[]> {
+  async findCandidateView(orgId: Id, publicId: string): Promise<CandidateView | undefined> {
+    const candidate = await this.findCandidateByPublicId(orgId, publicId);
+    if (candidate === undefined) {
+      return undefined;
+    }
+    const evidence = await this.evidenceByIds(orgId, candidate.namespaceId, candidate.evidenceIds);
+    return {
+      ...candidate,
+      evidence: candidate.evidenceIds.flatMap((id) => {
+        const item = evidence.get(id);
+        return item === undefined ? [] : [item];
+      }),
+    };
+  }
+
+  async listCandidatesForNamespace(
+    filter: CandidateListFilter,
+  ): Promise<{ items: Candidate[]; nextCursor: string | null }> {
     const result = await sql<CandidateRow>`
-      select id, public_id, org_id, namespace_id as namespace_id,
-             run_id, target_type, payload, confidence, evidence_ids, status
-      from candidates
-      where org_id = ${input.orgId}
-        and namespace_id = ${input.namespaceId}
-        ${input.status === undefined ? sql`` : sql`and status = ${input.status}`}
-        ${input.targetType === undefined ? sql`` : sql`and target_type = ${input.targetType}`}
+      select ${CANDIDATE_COLUMNS} ${CANDIDATE_FROM}
+      where c.org_id = ${filter.orgId}
+        and c.namespace_id = ${filter.namespaceId}
+        ${filter.status === undefined ? sql`` : sql`and c.status = ${filter.status}`}
+        ${filter.targetType === undefined ? sql`` : sql`and c.target_type = ${filter.targetType}`}
         ${
-          input.minConfidence === undefined
+          filter.hasValidationErrors === undefined
             ? sql``
-            : sql`and confidence >= ${input.minConfidence}`
+            : filter.hasValidationErrors
+              ? sql`and jsonb_array_length(c.validation_errors) > 0`
+              : sql`and jsonb_array_length(c.validation_errors) = 0`
         }
         ${
-          input.maxConfidence === undefined
+          filter.minConfidence === undefined
             ? sql``
-            : sql`and confidence <= ${input.maxConfidence}`
+            : sql`and c.confidence >= ${filter.minConfidence}`
         }
-      order by id
-      limit ${input.limit}
+        ${
+          filter.maxConfidence === undefined
+            ? sql``
+            : sql`and c.confidence <= ${filter.maxConfidence}`
+        }
+        ${filter.cursor === undefined ? sql`` : sql`and c.id > ${filter.cursor}`}
+      order by c.id
+      limit ${filter.limit + 1}
     `.execute(this.db);
-    return result.rows.map(toCandidate);
+    const overflow = result.rows.length > filter.limit;
+    const rows = result.rows.slice(0, filter.limit);
+    const last = rows[rows.length - 1];
+    return {
+      items: rows.map(toCandidate),
+      nextCursor: overflow && last !== undefined ? last.id : null,
+    };
   }
 
   async setCandidateStatus(id: Id, status: Candidate["status"]): Promise<void> {
     await sql`update candidates set status = ${status} where id = ${id}`.execute(this.db);
+  }
+
+  async setValidationErrors(id: Id, errors: CandidateValidationError[]): Promise<void> {
+    await sql`
+      update candidates set validation_errors = ${JSON.stringify(errors)}::jsonb where id = ${id}
+    `.execute(this.db);
+  }
+
+  async editCandidate(input: CandidateEditInput): Promise<Candidate> {
+    return withTransaction(this.db, async (trx) => {
+      const locked = await sql<CandidateRow>`
+        select ${CANDIDATE_COLUMNS} ${CANDIDATE_FROM}
+        where c.id = ${input.candidateId}
+          and c.org_id = ${input.orgId}
+          and c.namespace_id = ${input.namespaceId}
+        for update of c
+      `.execute(trx);
+      const row = locked.rows[0];
+      if (row === undefined) {
+        throw new AppError("not_found", 404, "candidate not found");
+      }
+      if (row.status !== "proposed" && row.status !== "under_review" && row.status !== "conflicted") {
+        throw new AppError("candidate_not_editable", 409, "candidate_not_editable");
+      }
+      if (row.version !== input.version) {
+        throw new AppError("candidate_version_conflict", 409, "candidate_version_conflict");
+      }
+      const payloadHash = hashPayload(row.target_type, input.payload);
+      const conflict = await sql<{ id: string }>`
+        select id from candidates
+        where namespace_id = ${input.namespaceId}
+          and target_type = ${row.target_type}
+          and payload_hash = ${payloadHash}
+          and id <> ${input.candidateId}
+          and status <> 'rejected'
+        limit 1
+      `.execute(trx);
+      if (conflict.rows[0] !== undefined) {
+        throw new AppError("candidate_payload_conflict", 409, "candidate_payload_conflict");
+      }
+      const newVersion = row.version + 1;
+      try {
+        await sql`
+          insert into candidate_edits (candidate_id, version, payload, reason, edited_by)
+          values (
+            ${input.candidateId}, ${newVersion}, ${JSON.stringify(input.payload)}::jsonb,
+            ${input.reason ?? ""}, ${input.editedBy}
+          )
+        `.execute(trx);
+        await sql`
+          update candidates
+          set payload = ${JSON.stringify(input.payload)}::jsonb,
+              payload_hash = ${payloadHash},
+              version = ${newVersion},
+              edited_by = ${input.editedBy},
+              edited_at = now(),
+              validation_errors = '[]'::jsonb,
+              evidence_ids = ${input.evidenceIds},
+              effective_ontology_version_id = ${input.validation.effectiveOntologyVersionId}
+          where id = ${input.candidateId}
+        `.execute(trx);
+      } catch (error) {
+        if ((error as { code?: string }).code === "23505") {
+          throw new AppError("candidate_payload_conflict", 409, "candidate_payload_conflict");
+        }
+        throw error;
+      }
+      const updated = await sql<CandidateRow>`
+        select ${CANDIDATE_COLUMNS} ${CANDIDATE_FROM} where c.id = ${input.candidateId}
+      `.execute(trx);
+      const updatedRow = updated.rows[0];
+      if (updatedRow === undefined) {
+        throw new Error("candidate edit lost its row");
+      }
+      return toCandidate(updatedRow);
+    });
+  }
+
+  async recordPublications(records: PublicationRecordInput[]): Promise<void> {
+    for (const record of records) {
+      await sql`
+        insert into candidate_publications (
+          candidate_id, target_type, target_id, target_public_id, link_kind, publish_record_id
+        )
+        values (
+          ${record.candidateId}, ${record.targetType}, ${record.targetId},
+          ${record.targetPublicId}, ${record.linkKind}, ${record.publishRecordId}
+        )
+        on conflict (candidate_id, target_type, target_id, link_kind) do nothing
+      `.execute(this.db);
+    }
+  }
+
+  async listPublications(candidateId: Id): Promise<CandidatePublication[]> {
+    const result = await sql<{
+      target_type: string;
+      target_id: string;
+      target_public_id: string;
+      link_kind: string;
+      publish_record_id: string | null;
+      publish_record_public_id: string | null;
+      created_at: Date;
+    }>`
+      select cp.target_type, cp.target_id, cp.target_public_id, cp.link_kind,
+             cp.publish_record_id, pr.public_id as publish_record_public_id, cp.created_at
+      from candidate_publications cp
+      left join publish_records pr on pr.id = cp.publish_record_id
+      where cp.candidate_id = ${candidateId}
+      order by cp.id
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      targetType: row.target_type as CandidateTarget,
+      targetId: Number(row.target_id),
+      targetPublicId: row.target_public_id,
+      linkKind: row.link_kind as CandidatePublication["linkKind"],
+      publishRecordId: row.publish_record_id === null ? null : Number(row.publish_record_id),
+      publishRecordPublicId: row.publish_record_public_id,
+      createdAt: row.created_at,
+    }));
+  }
+
+  async listSourceCandidates(input: {
+    orgId: Id;
+    namespaceId: Id;
+    targetType: CandidateTarget;
+    targetPublicId: string;
+  }): Promise<SourceCandidateView[]> {
+    const result = await sql<{
+      candidate_public_id: string;
+      run_public_id: string;
+      target_type: string;
+      target_public_id: string;
+      link_kind: string;
+      publish_record_public_id: string | null;
+      created_at: Date;
+    }>`
+      select c.public_id as candidate_public_id, r.public_id as run_public_id,
+             cp.target_type, cp.target_public_id, cp.link_kind,
+             pr.public_id as publish_record_public_id, cp.created_at
+      from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id
+      join extraction_runs r on r.id = c.run_id
+      left join publish_records pr on pr.id = cp.publish_record_id
+      where c.org_id = ${input.orgId}
+        and c.namespace_id = ${input.namespaceId}
+        and cp.target_type = ${input.targetType}
+        and cp.target_public_id = ${input.targetPublicId}
+      order by cp.id
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      candidatePublicId: row.candidate_public_id,
+      runPublicId: row.run_public_id,
+      targetType: row.target_type as CandidateTarget,
+      targetPublicId: row.target_public_id,
+      linkKind: row.link_kind as SourceCandidateView["linkKind"],
+      publishRecordPublicId: row.publish_record_public_id,
+      createdAt: row.created_at,
+    }));
+  }
+
+  async evidenceByIds(orgId: Id, namespaceId: Id, ids: Id[]): Promise<Map<Id, CandidateEvidence>> {
+    const map = new Map<Id, CandidateEvidence>();
+    if (ids.length === 0) {
+      return map;
+    }
+    const result = await sql<{
+      id: string;
+      public_id: string;
+      content: string;
+      page: number | null;
+      document_public_id: string | null;
+    }>`
+      select ev.id, ev.public_id, ev.content, ev.page, d.public_id as document_public_id
+      from evidences ev
+      left join documents d on d.id = ev.document_id
+      where ev.org_id = ${orgId}
+        and ev.namespace_id = ${namespaceId}
+        and ev.status = 'active'
+        and ev.id = any(${ids}::bigint[])
+    `.execute(this.db);
+    for (const row of result.rows) {
+      map.set(Number(row.id), {
+        publicId: row.public_id,
+        content: row.content,
+        page: row.page,
+        documentId: row.document_public_id,
+      });
+    }
+    return map;
   }
 
   private async loadRunOptional(executor: Executor, id: Id): Promise<ExtractionRun | undefined> {
@@ -676,10 +958,19 @@ function toCandidate(row: CandidateRow): Candidate {
     orgId: Number(row.org_id),
     namespaceId: Number(row.namespace_id),
     runId: Number(row.run_id),
+    runPublicId: row.run_public_id,
     targetType: row.target_type as CandidateTarget,
     payload: row.payload,
     confidence: row.confidence === null ? null : Number(row.confidence),
     evidenceIds: row.evidence_ids.map(Number),
     status: row.status as Candidate["status"],
+    version: row.version,
+    validationErrors: row.validation_errors,
+    editedBy: row.edited_by === null ? null : Number(row.edited_by),
+    editedByPublicId: row.edited_by_public_id,
+    editedAt: row.edited_at,
+    effectiveOntologyVersionId:
+      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id),
+    effectiveOntologyPublicId: row.effective_ontology_public_id,
   };
 }

@@ -5,10 +5,12 @@ import {
   type NamespacePluginGate,
 } from "@corekg/framework";
 import { createExtractionEnqueuer } from "./application/extraction-enqueuer.js";
+import { CandidateService } from "./application/candidate-service.js";
 import type { ExtractionRunnerDeps } from "./application/extraction-runner.js";
 import { ExtractionRunner } from "./application/extraction-runner.js";
 import { ExtractionService } from "./application/extraction-service.js";
 import type {
+  CandidateValidator,
   ExtractionRepository,
   GraphDirectory,
   ModelProfileDirectory,
@@ -31,6 +33,8 @@ export interface ExtractionModuleDeps {
   authorizer: (db: Db) => ExtractionAuthorizer;
   /** Capability gate for extraction triggers; defaults to allow-all. */
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
+  /** Semantic candidate validation; absent degrades to structural-only checks. */
+  validator?: (db: Db) => CandidateValidator;
 }
 
 export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefinition {
@@ -50,8 +54,10 @@ export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefini
             ? deps.gate(db)
             : deps.gate;
       const modelProfiles = deps.modelProfiles?.(db);
+      const repository = new PostgresExtractionRepository(db);
+      const validator = deps.validator?.(db);
       const service = new ExtractionService(
-        new PostgresExtractionRepository(db),
+        repository,
         directory,
         createExtractionEnqueuer(db),
         {
@@ -64,6 +70,7 @@ export function createExtractionModule(deps: ExtractionModuleDeps): ModuleDefini
       );
       registerExtractionRoutes(app, {
         service,
+        candidates: new CandidateService(repository, validator),
         directory,
         authenticator: deps.authenticator(db),
         authorizer: deps.authorizer(db),
@@ -90,6 +97,7 @@ export function createExtractionRunner(deps: ExtractionRunnerFactoryDeps): Extra
     gateway: deps.gateway,
     evidence: deps.evidence,
     access: createExtractionAccess({ db: deps.db, gate: deps.gate ?? allowAllPluginGate }),
+    ...(deps.validator === undefined ? {} : { validator: deps.validator }),
     ...(deps.concurrency === undefined ? {} : { concurrency: deps.concurrency }),
     ...(deps.maxBatchTokens === undefined ? {} : { maxBatchTokens: deps.maxBatchTokens }),
   });

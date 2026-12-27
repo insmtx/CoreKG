@@ -29,6 +29,7 @@ import {
   factResponse,
   factRevisionResponse,
   graphEvidenceResponse,
+  sourceCandidateResponse,
 } from "./serializers.js";
 
 export interface FactRouteDeps {
@@ -147,7 +148,7 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
     return {
       fact: factResponse(detail.fact),
       evidence: detail.evidence.map(graphEvidenceResponse),
-      source_candidates: detail.sourceCandidates,
+      source_candidates: detail.sourceCandidates.map(sourceCandidateResponse),
     };
   });
 

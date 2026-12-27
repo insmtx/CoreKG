@@ -1,18 +1,27 @@
+import { EVIDENCE_ERROR_CODES, type CandidateValidationError } from "@corekg/contracts";
 import type { Id } from "@corekg/shared";
-import type { BlockOutputSnapshot, ExtractionBlock, ExtractionRun } from "../domain/extraction.js";
+import type {
+  BlockOutputSnapshot,
+  CandidatePayload,
+  ExtractionBlock,
+  ExtractionRun,
+} from "../domain/extraction.js";
 import {
   buildExtractionMessages,
   hashPayload,
   parseExtractionOutput,
   sanitizeFailureText,
   sha256Hex,
+  type CandidateDraft,
 } from "./extraction-output.js";
 import type {
+  CandidateValidator,
   ChatGateway,
   ExtractionAccess,
   ExtractionGraph,
   ExtractionRepository,
   GraphDirectory,
+  NewCandidate,
   OntologyReader,
   PassageRecord,
 } from "./ports.js";
@@ -41,6 +50,8 @@ export interface ExtractionRunnerDeps {
   gateway: ChatGateway;
   evidence: PassageEvidenceWriter;
   access: ExtractionAccess;
+  /** Semantic validation; absent degrades to parse-only candidates. */
+  validator?: CandidateValidator;
   concurrency?: number;
   maxBatchTokens?: number;
 }
@@ -165,15 +176,14 @@ export class ExtractionRunner {
         maxTokens: 2000,
         ...(run.modelProfileId === null ? {} : { profileId: run.modelProfileId }),
       });
-      const parsed = parseExtractionOutput({ content: result.content, vocabulary });
-      const evidenceIds = await this.ensureEvidence(run, batch);
-      const candidates = parsed.candidates.map((draft) => ({
-        targetType: draft.targetType,
-        payload: draft.payload,
-        payloadHash: hashPayload(draft.targetType, draft.payload),
-        confidence: draft.confidence,
-        evidenceIds,
-      }));
+      const parsed = parseExtractionOutput({
+        content: result.content,
+        vocabulary,
+        passages: batch,
+        documentVersionId: run.documentVersionPublicId,
+      });
+      const evidenceByPassage = await this.ensureEvidence(run, batch);
+      const candidates = await this.toNewCandidates(run, parsed.candidates, batch, evidenceByPassage);
       if (candidates.length > 0) {
         await this.deps.repository.insertCandidates(run, candidates);
       }
@@ -266,15 +276,14 @@ export class ExtractionRunner {
           maxTokens: 2000,
           ...(run.modelProfileId === null ? {} : { profileId: run.modelProfileId }),
         });
-        const parsed = parseExtractionOutput({ content: result.content, vocabulary });
-        const evidenceIds = await this.ensureEvidence(run, batch);
-        const candidates = parsed.candidates.map((draft) => ({
-          targetType: draft.targetType,
-          payload: draft.payload,
-          payloadHash: hashPayload(draft.targetType, draft.payload),
-          confidence: draft.confidence,
-          evidenceIds,
-        }));
+        const parsed = parseExtractionOutput({
+          content: result.content,
+          vocabulary,
+          passages: batch,
+          documentVersionId: run.documentVersionPublicId,
+        });
+        const evidenceByPassage = await this.ensureEvidence(run, batch);
+        const candidates = await this.toNewCandidates(run, parsed.candidates, batch, evidenceByPassage);
         if (candidates.length > 0) {
           await this.deps.repository.insertCandidates(run, candidates);
         }
@@ -303,7 +312,57 @@ export class ExtractionRunner {
     });
   }
 
-  private async ensureEvidence(run: ExtractionRun, batch: PassageRecord[]): Promise<Id[]> {
+  /** Semantic validation + per-candidate evidence mapping (design §6.4). */
+  private async toNewCandidates(
+    run: ExtractionRun,
+    drafts: CandidateDraft[],
+    batch: PassageRecord[],
+    evidenceByPassage: Map<Id, Id>,
+  ): Promise<NewCandidate[]> {
+    const passageByPublicId = new Map(batch.map((passage) => [passage.publicId, passage]));
+    const candidates: NewCandidate[] = [];
+    for (const draft of drafts) {
+      let payload: CandidatePayload = draft.payload;
+      let errors: CandidateValidationError[] = draft.validationErrors;
+      let eovId: Id | null = run.effectiveOntologyVersionId;
+      if (this.deps.validator !== undefined) {
+        const outcome = await this.deps.validator.validate({
+          orgId: run.orgId,
+          namespaceId: run.namespaceId,
+          graphId: run.graphId,
+          targetType: draft.targetType,
+          payload,
+        });
+        payload = outcome.payload;
+        errors = [...errors, ...outcome.errors];
+        eovId = outcome.effectiveOntologyVersionId;
+      }
+      // Evidence verification failures clear evidence ids; ontology errors keep them.
+      const evidenceFailed = errors.some((error) => EVIDENCE_ERROR_CODES.has(error.code));
+      const evidenceIds: Id[] = [];
+      if (!evidenceFailed) {
+        for (const publicId of draft.evidencePassagePublicIds) {
+          const passage = passageByPublicId.get(publicId);
+          const evidenceId = passage === undefined ? undefined : evidenceByPassage.get(passage.id);
+          if (evidenceId !== undefined) {
+            evidenceIds.push(evidenceId);
+          }
+        }
+      }
+      candidates.push({
+        targetType: draft.targetType,
+        payload,
+        payloadHash: hashPayload(draft.targetType, payload),
+        confidence: draft.confidence,
+        evidenceIds,
+        validationErrors: errors,
+        effectiveOntologyVersionId: eovId,
+      });
+    }
+    return candidates;
+  }
+
+  private async ensureEvidence(run: ExtractionRun, batch: PassageRecord[]): Promise<Map<Id, Id>> {
     const passageIds = batch.map((passage) => passage.id);
     let map = await this.deps.repository.evidenceIdsForPassages({
       orgId: run.orgId,
@@ -331,14 +390,7 @@ export class ExtractionRunner {
         passageIds,
       });
     }
-    const ids = new Set<Id>();
-    for (const passage of batch) {
-      const evidenceId = map.get(passage.id);
-      if (evidenceId !== undefined) {
-        ids.add(evidenceId);
-      }
-    }
-    return [...ids];
+    return map;
   }
 
   private async fail(run: ExtractionRun, message: string): Promise<void> {

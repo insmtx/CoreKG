@@ -315,6 +315,8 @@ export class EntityOperationService implements EntityOperationPort {
           afterSnapshot: mergedAfter,
         });
         await operations.insertChanges(operation.id, changes);
+        // Candidate mappings follow the merge identity (Task 2.4 ruling 8).
+        await operations.appendMergeCandidateMappings(merged.id, canonical.id, canonical.publicId);
 
         if (candidateId !== undefined) {
           await resolutions.markCandidate(candidateId, "accepted", {
@@ -455,6 +457,7 @@ export class EntityOperationService implements EntityOperationPort {
         changes.push(this.skipChange("entity", source.id, source.publicId, sourceBefore));
 
         const splitIds: Id[] = [];
+        const produced: Array<{ id: Id; publicId: string }> = [];
         for (const target of targets) {
           const selection = target.selection;
           let targetEntity: Entity;
@@ -504,6 +507,7 @@ export class EntityOperationService implements EntityOperationPort {
             targetEntity = created;
           }
           splitIds.push(targetEntity.id);
+          produced.push({ id: targetEntity.id, publicId: targetEntity.publicId });
 
           // Migrate only this selection's objects from source to its target.
           const inSelection = (publicIds: string[] | undefined, state: OperationObjectState): boolean =>
@@ -546,6 +550,8 @@ export class EntityOperationService implements EntityOperationPort {
           operator: input.actorId,
           reason: input.reason,
         });
+        // Candidate mappings follow the split identity (Task 2.4 ruling 8).
+        await operations.appendSplitCandidateMappings(source.id, produced);
         await operations.appendEvent(this.event(input.orgId, input.namespaceId, "entity.updated", source.id, versionOf(sourceBefore) ?? 1, {
           entity_id: String(source.id),
         }));

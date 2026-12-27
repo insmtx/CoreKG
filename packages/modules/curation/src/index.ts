@@ -7,6 +7,7 @@ export type {
 
 export type {
   CandidateStore,
+  CandidateValidationErrorView,
   CurationRepository,
   GraphDirectory,
   GraphRef,
@@ -14,6 +15,8 @@ export type {
   PublicationWriter,
   PublishOutcome,
   ReviewCandidate,
+  ReviewFilters,
+  ReviewPublication,
 } from "./application/ports.js";
 
 export { CurationService } from "./application/curation-service.js";

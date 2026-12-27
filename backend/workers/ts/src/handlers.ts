@@ -75,6 +75,7 @@ import {
   registerPassageConsumers,
 } from "@corekg/passage";
 import {
+  createExtractionCandidateValidator,
   createGraphDirectory,
   createGraphIndexEnqueuer,
   createOntologyReader,
@@ -240,6 +241,7 @@ export function createWorkerComponents(
     ontology: createOntologyReader(db),
     evidence: createPassageEvidenceWriter(db),
     gate,
+    validator: createExtractionCandidateValidator(db),
   });
   // Resolution async stage (design §6.2 layers 4-6); the same gateway serves
   // the LLM judgment under the existing `extraction` scene. The embedding

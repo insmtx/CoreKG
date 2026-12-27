@@ -24,7 +24,12 @@ import {
   type NamespaceDirectory,
 } from "./http.js";
 import { createEventBody, deprecateKnowledgeBody, updateEventBody } from "./schemas.js";
-import { eventResponse, eventRevisionResponse, graphEvidenceResponse } from "./serializers.js";
+import {
+  eventResponse,
+  eventRevisionResponse,
+  graphEvidenceResponse,
+  sourceCandidateResponse,
+} from "./serializers.js";
 
 export interface EventRouteDeps {
   events: EventService;
@@ -119,7 +124,7 @@ export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void 
     return {
       event: eventResponse(detail.event),
       evidence: detail.evidence.map(graphEvidenceResponse),
-      source_candidates: detail.sourceCandidates,
+      source_candidates: detail.sourceCandidates.map(sourceCandidateResponse),
     };
   });
 

@@ -5,7 +5,12 @@ import {
   type ModuleDefinition,
 } from "@corekg/framework";
 import { createCurationModule } from "@corekg/curation";
-import { createExtractionModule, createModelProfileDirectory, createReviewCandidateStore } from "@corekg/extraction";
+import {
+  createExtractionModule,
+  createModelProfileDirectory,
+  createReviewCandidateStore,
+  createSourceCandidateReader,
+} from "@corekg/extraction";
 import { createGatewayModule } from "@corekg/gateway";
 import { OpenAiCompatibleDriver } from "@corekg/integrations";
 import { createModelGatewayModule, type ModelGatewayServices } from "@corekg/model-gateway";
@@ -23,6 +28,7 @@ import {
   type PluginRuntimeStoragePort,
 } from "@corekg/plugin";
 import {
+  createExtractionCandidateValidator,
   createGraphDirectory,
   createGraphPublicationWriter,
   createOntologyReader,
@@ -114,10 +120,12 @@ export const modules: readonly ModuleDefinition[] = [
       };
     },
     gate: pluginGate,
+    sourceCandidates: (db) => createSourceCandidateReader(db),
   }),
   createExtractionModule({
     directory: (db) => createGraphDirectory(db),
     ontology: (db) => createOntologyReader(db),
+    validator: (db) => createExtractionCandidateValidator(db),
     modelProfiles: () => {
       const services = modelGateway.services;
       return services === undefined ? undefined : createModelProfileDirectory(services.repository);

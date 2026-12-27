@@ -1,5 +1,6 @@
 import type { KnowledgeStatusDto } from "./entity.js";
 import type { GraphEvidenceDto } from "./graph.js";
+import type { SourceCandidateDto } from "./candidate.js";
 
 /** `GET /v3/events` item; mirrors the semantic module's event serializer. */
 export interface EventResponse {
@@ -60,11 +61,11 @@ export interface EventRevisionListResponse {
   nextCursor: string | null;
 }
 
-/** `GET /v3/events/:id`; source_candidates stays empty until Task 2.4 mapping. */
+/** `GET /v3/events/:id`; source_candidates maps back to extraction candidates. */
 export interface EventDetailResponse {
   event: EventResponse;
   evidence: GraphEvidenceDto[];
-  source_candidates: [];
+  source_candidates: SourceCandidateDto[];
 }
 
 /** `PATCH /v3/events/:id`; version is the optimistic lock the client last saw. */

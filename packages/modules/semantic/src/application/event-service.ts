@@ -13,6 +13,8 @@ import type {
   OntologyPort,
   Page,
   ReadScope,
+  SourceCandidateItem,
+  SourceCandidateReader,
 } from "./ports.js";
 
 export interface CreateEventInput {
@@ -50,11 +52,11 @@ export interface DeprecateEventInput {
   updatedBy: Id;
 }
 
-/** Event detail: evidence links now; source candidates land with Task 2.4. */
+/** Event detail with evidence links and reverse candidate mappings (Task 2.4). */
 export interface EventDetail {
   event: KnowledgeEvent;
   evidence: GraphEvidenceView[];
-  sourceCandidates: [];
+  sourceCandidates: SourceCandidateItem[];
 }
 
 export class EventService {
@@ -65,6 +67,7 @@ export class EventService {
     private readonly authority: GraphReadContextAuthority,
     private readonly transactions: KnowledgeTransactions,
     private readonly query: GraphQueryRepository,
+    private readonly sourceCandidates?: SourceCandidateReader,
   ) {}
 
   async create(input: CreateEventInput): Promise<KnowledgeEvent> {
@@ -174,7 +177,19 @@ export class EventService {
       readFilter: readScope.readFilter,
       caller: ctx.caller,
     });
-    return { event, evidence, sourceCandidates: [] };
+    return {
+      event,
+      evidence,
+      sourceCandidates:
+        this.sourceCandidates === undefined
+          ? []
+          : await this.sourceCandidates.listSourceCandidates({
+              orgId: ctx.orgId,
+              namespaceId: ctx.namespaceId,
+              targetType: "event",
+              targetPublicId: publicId,
+            }),
+    };
   }
 
   async revisions(

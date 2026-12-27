@@ -8,23 +8,52 @@ export interface ReviewEvidence {
   documentId: string | null;
 }
 
+/** Wire-safe validation error; structurally matches contracts candidateValidationErrorSchema. */
+export interface CandidateValidationErrorView {
+  code: string;
+  field?: string | undefined;
+  message?: string | undefined;
+  rule_id?: number | undefined;
+  rule_kind?: string | undefined;
+  object_type?: string | undefined;
+}
+
+/** Forward mapping candidate -> formal graph object (append-only). */
+export interface ReviewPublication {
+  targetType: string;
+  targetPublicId: string;
+  linkKind: string;
+  publishRecordPublicId: string | null;
+  createdAt: Date;
+}
+
 export interface ReviewCandidate {
   id: Id;
   publicId: string;
   orgId: Id;
   namespaceId: Id;
+  runPublicId: string;
   targetType: string;
   payload: unknown;
   confidence: number | null;
   evidenceIds: Id[];
   evidence: ReviewEvidence[];
   status: string;
+  version: number;
+  validationErrors: CandidateValidationErrorView[];
+  editedByPublicId: string | null;
+  editedAt: Date | null;
+  effectiveOntologyPublicId: string | null;
+  publications: ReviewPublication[];
 }
 
 export interface ReviewFilters {
+  status: string | undefined;
   targetType: string | undefined;
+  hasValidationErrors: boolean | undefined;
   minConfidence: number | undefined;
   maxConfidence: number | undefined;
+  cursor: Id | undefined;
   limit: number;
 }
 
@@ -35,12 +64,22 @@ export interface CandidateStore {
     namespaceId: Id;
     status: string | undefined;
     targetType: string | undefined;
+    hasValidationErrors: boolean | undefined;
     minConfidence: number | undefined;
     maxConfidence: number | undefined;
+    cursor: Id | undefined;
     limit: number;
-  }): Promise<ReviewCandidate[]>;
+  }): Promise<{ items: ReviewCandidate[]; nextCursor: string | null }>;
   find(orgId: Id, publicId: string): Promise<ReviewCandidate | undefined>;
   setStatus(id: Id, status: string): Promise<void>;
+  setValidationErrors(id: Id, errors: CandidateValidationErrorView[]): Promise<void>;
+  /** Append-only forward mapping; duplicates are ignored by the store. */
+  recordPublications(input: {
+    candidateId: Id;
+    publishRecordId: Id;
+    objects: Array<{ targetType: string; targetId: Id; publicId: string; linkKind: string }>;
+  }): Promise<void>;
+  listPublications(candidateId: Id): Promise<ReviewPublication[]>;
 }
 
 export interface GraphRef {
@@ -57,9 +96,24 @@ export interface GraphDirectory {
 }
 
 export type PublishOutcome =
-  | { status: "published"; targetType: PublishTarget; targetId: Id; publicId: string; version: number }
+  | {
+      status: "published";
+      targetType: PublishTarget;
+      targetId: Id;
+      publicId: string;
+      version: number;
+      linkKind: "created" | "updated";
+      /** Auxiliary objects created/promoted/resolved during publication. */
+      related: Array<{
+        targetType: PublishTarget;
+        targetId: Id;
+        publicId: string;
+        linkKind: "created" | "updated";
+      }>;
+    }
   | { status: "conflict"; existingPublicId: string }
-  | { status: "unsupported"; reason: string };
+  | { status: "unsupported"; reason: string }
+  | { status: "invalid"; errors: CandidateValidationErrorView[] };
 
 /** Implemented by semantic's publish writer. */
 export interface PublicationWriter {
@@ -104,7 +158,7 @@ export interface CurationRepository {
     reason: string;
     decidedBy: Id;
   }): Promise<void>;
-  insertPublishRecord(input: NewPublishRecord): Promise<void>;
+  insertPublishRecord(input: NewPublishRecord): Promise<{ id: Id; publicId: string }>;
   listPublishRecords(input: {
     orgId: Id;
     namespaceId: Id;

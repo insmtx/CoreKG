@@ -6,15 +6,30 @@ export function reviewCandidateResponse(candidate: ReviewCandidate): Record<stri
   return {
     public_id: candidate.publicId,
     namespace_id: candidate.namespaceId,
+    run_id: candidate.runPublicId,
     target_type: candidate.targetType,
     payload: candidate.payload,
     confidence: candidate.confidence,
     status: candidate.status,
+    version: candidate.version,
+    validation_errors: candidate.validationErrors,
+    edited_by: candidate.editedByPublicId,
+    edited_at: candidate.editedAt === null ? null : candidate.editedAt.toISOString(),
+    effective_ontology_version_id: candidate.effectiveOntologyPublicId,
+    evidence_spans:
+      (candidate.payload as { evidence_spans?: unknown[] } | null)?.evidence_spans ?? [],
     evidence: candidate.evidence.map((item) => ({
       public_id: item.publicId,
       content: item.content,
       page: item.page,
       document_id: item.documentId,
+    })),
+    publications: candidate.publications.map((item) => ({
+      target_type: item.targetType,
+      target_public_id: item.targetPublicId,
+      link_kind: item.linkKind,
+      publish_record_public_id: item.publishRecordPublicId,
+      created_at: item.createdAt.toISOString(),
     })),
   };
 }

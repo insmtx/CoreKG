@@ -51,18 +51,25 @@ export class PostgresCurationRepository implements CurationRepository {
     `.execute(this.db);
   }
 
-  async insertPublishRecord(input: NewPublishRecord): Promise<void> {
-    await sql`
+  async insertPublishRecord(input: NewPublishRecord): Promise<{ id: Id; publicId: string }> {
+    const publicId = createId();
+    const result = await sql<{ id: string }>`
       insert into publish_records (
         public_id, org_id, namespace_id, target_type, target_id, target_public_id,
         version, action, published_by, evidence_ids, reason
       ) values (
-        ${createId()}, ${input.orgId}, ${input.namespaceId},
+        ${publicId}, ${input.orgId}, ${input.namespaceId},
         ${input.targetType},
         ${input.targetId}, ${input.targetPublicId}, ${input.version}, ${input.action},
         ${input.publishedBy}, ${input.evidenceIds}, ${input.reason}
       )
+      returning id
     `.execute(this.db);
+    const row = result.rows[0];
+    if (row === undefined) {
+      throw new Error("publish record insert lost its row");
+    }
+    return { id: Number(row.id), publicId };
   }
 
   async listPublishRecords(input: {

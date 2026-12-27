@@ -211,6 +211,12 @@ export interface EntityOperationRepository {
   appendEvent(event: EventEnvelope): Promise<void>;
   /** Removes the legacy merge audit so a reverted entity can be merged again. */
   deleteLegacyMergeAudit(mergedEntityId: Id): Promise<void>;
+  /**
+   * Candidate publication mappings follow merge/split identity (Task 2.4
+   * ruling 8); append-only, written inside the operation transaction.
+   */
+  appendMergeCandidateMappings(mergedId: Id, canonicalId: Id, canonicalPublicId: string): Promise<void>;
+  appendSplitCandidateMappings(sourceId: Id, targets: Array<{ id: Id; publicId: string }>): Promise<void>;
 }
 
 export interface EntityOperationScope {

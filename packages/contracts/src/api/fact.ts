@@ -1,5 +1,6 @@
 import type { KnowledgeStatusDto } from "./entity.js";
 import type { GraphEvidenceDto } from "./graph.js";
+import type { SourceCandidateDto } from "./candidate.js";
 
 /** A fact value keeps its type tag; `time` is an ISO-8601 string on the wire. */
 export interface FactValueDto {
@@ -66,11 +67,11 @@ export interface FactRevisionListResponse {
   nextCursor: string | null;
 }
 
-/** `GET /v3/facts/:id`; source_candidates stays empty until Task 2.4 mapping. */
+/** `GET /v3/facts/:id`; source_candidates maps back to extraction candidates. */
 export interface FactDetailResponse {
   fact: FactResponse;
   evidence: GraphEvidenceDto[];
-  source_candidates: [];
+  source_candidates: SourceCandidateDto[];
 }
 
 /** `PATCH /v3/facts/:id`; version is the optimistic lock the client last saw. */

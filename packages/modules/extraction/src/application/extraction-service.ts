@@ -145,12 +145,16 @@ export class ExtractionService {
     return prepared.run;
   }
 
-  async list(orgId: Id, graphPublicId: string, limit: number): Promise<ExtractionRun[]> {
+  async list(
+    orgId: Id,
+    graphPublicId: string,
+    input: { cursor?: Id; limit: number },
+  ): Promise<{ items: ExtractionRun[]; nextCursor: string | null }> {
     const graph = await this.directory.find(orgId, graphPublicId);
     if (graph === undefined) {
       throw new AppError("not_found", 404, "graph not found");
     }
-    return this.repository.listRuns({ orgId, graphId: graph.id, limit });
+    return this.repository.listRuns({ orgId, graphId: graph.id, ...input });
   }
 
   async get(orgId: Id, publicId: string): Promise<ExtractionRun> {

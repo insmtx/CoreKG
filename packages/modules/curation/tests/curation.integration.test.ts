@@ -511,27 +511,111 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
 
     const service = buildService(database);
     const ownReviews = await service.listReviews(f.orgId, f.graphPublicId, {
+      status: undefined,
       targetType: undefined,
+      hasValidationErrors: undefined,
       minConfidence: undefined,
       maxConfidence: undefined,
+      cursor: undefined,
       limit: 20,
     });
-    expect(ownReviews.every((item) => item.namespaceId === f.namespaceId)).toBe(true);
-    expect(ownReviews).toHaveLength(3);
+    expect(ownReviews.items.every((item) => item.namespaceId === f.namespaceId)).toBe(true);
+    expect(ownReviews.items).toHaveLength(3);
 
     const otherReviews = await service.listReviews(f.orgId, otherGraphPublicId, {
+      status: undefined,
       targetType: undefined,
+      hasValidationErrors: undefined,
       minConfidence: undefined,
       maxConfidence: undefined,
+      cursor: undefined,
       limit: 20,
     });
-    expect(otherReviews).toHaveLength(1);
-    expect(otherReviews[0]?.payload).toMatchObject({ name: "Other" });
+    expect(otherReviews.items).toHaveLength(1);
+    expect(otherReviews.items[0]?.payload).toMatchObject({ name: "Other" });
 
     const ownHistory = await service.history(f.orgId, f.graphPublicId, 20);
     expect(ownHistory).toEqual([]);
     const otherHistory = await service.history(f.orgId, otherGraphPublicId, 20);
     expect(otherHistory).toHaveLength(1);
     expect(otherHistory[0]?.reason).toBe("other");
+  });
+
+  it("records publication mappings with link kinds and publish records", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const service = buildService(database);
+    const [aliceId, acmeId, relationId] = f.candidateIds as [string, string, string];
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, acmeId), f.userId, "seed");
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, relationId), f.userId, "seed");
+
+    const mappings = await sql<{
+      candidate_public_id: string; target_type: string; link_kind: string; publish_record_id: string | null;
+    }>`
+      select c.public_id as candidate_public_id, cp.target_type, cp.link_kind, cp.publish_record_id
+      from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id
+      where c.namespace_id = ${f.namespaceId}
+      order by c.id, cp.id
+    `.execute(database);
+    // Entity approvals map one created object each; the relation approval also
+    // maps its two already-published endpoints as updated auxiliaries.
+    expect(mappings.rows.map((row) => [row.candidate_public_id, row.target_type, row.link_kind])).toEqual([
+      [aliceId, "entity", "created"],
+      [acmeId, "entity", "created"],
+      [relationId, "relation", "created"],
+      [relationId, "entity", "updated"],
+      [relationId, "entity", "updated"],
+    ]);
+    expect(mappings.rows.every((row) => row.publish_record_id !== null)).toBe(true);
+
+    const statuses = await sql<{ status: string }>`
+      select status from candidates where namespace_id = ${f.namespaceId} order by id
+    `.execute(database);
+    expect(statuses.rows.map((row) => row.status)).toEqual(["published", "published", "published"]);
+
+    // Re-approval is idempotent: no new mappings or records.
+    const again = await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
+    expect(again.decision).toBe("already");
+    const after = await sql<{ count: number }>`
+      select count(*)::int as count from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id where c.namespace_id = ${f.namespaceId}
+    `.execute(database);
+    expect(after.rows[0]!.count).toBe(5);
+    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    expect(records).toHaveLength(3);
+  });
+
+  it("approve persists writer validation errors without touching status", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const errors = [{ code: "ontology_rule_violation", field: "age", object_type: "entity" }];
+    const service = new CurationService(
+      createReviewCandidateStore(database),
+      createGraphDirectory(database),
+      {
+        publish: async () => ({ status: "invalid" as const, errors }),
+        deprecate: async () => undefined,
+      },
+      new PostgresCurationRepository(database),
+    );
+    const [aliceId] = f.candidateIds as [string, string, string];
+    await expect(
+      service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed"),
+    ).rejects.toMatchObject({ code: "candidate_validation_failed", status: 422 });
+
+    const row = await sql<{ status: string; validation_errors: unknown }>`
+      select status, validation_errors from candidates where public_id = ${aliceId}
+    `.execute(database);
+    expect(row.rows[0]!.status).toBe("proposed");
+    expect(row.rows[0]!.validation_errors).toEqual(errors);
+    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    expect(records).toEqual([]);
+    const mappings = await sql`
+      select cp.id from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id where c.public_id = ${aliceId}
+    `.execute(database);
+    expect(mappings.rows).toEqual([]);
   });
 });
