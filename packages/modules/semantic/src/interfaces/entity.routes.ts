@@ -21,7 +21,7 @@ import {
   type Authorizer,
   type NamespaceDirectory,
 } from "./http.js";
-import { addAliasBody, createEntityBody } from "./schemas.js";
+import { addAliasBody, createEntityBody, updateNodeBody } from "./schemas.js";
 import { aliasResponse, entityResponse } from "./serializers.js";
 
 export interface EntityRouteDeps {
@@ -122,6 +122,28 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
       actorType: caller.kind,
     });
     return reply.code(204).send();
+  });
+
+  app.patch("/v3/entities/:id", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const caller = deps.authenticator.principalOf(request);
+    const publicId = pathParam(request, "id");
+    const entity = await deps.entities.get(caller.orgId, publicId);
+    await requireNamespace(deps.authorizer, caller, entity.namespaceId, "write");
+    await gate.requireEnabled(entity.namespaceId, "semantic.graph");
+    const body = parseBody(updateNodeBody, request.body);
+    const updated = await deps.entities.update({
+      orgId: caller.orgId,
+      namespaceId: entity.namespaceId,
+      publicId,
+      updatedBy: caller.userId,
+      actorType: caller.kind,
+      ...(body.name === undefined ? {} : { name: body.name }),
+      ...(body.properties === undefined ? {} : { properties: body.properties }),
+      ...(body.aliases === undefined ? {} : { aliases: body.aliases }),
+      ...(body.class === undefined ? {} : { class: body.class }),
+      ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
+    });
+    return entityResponse(updated);
   });
 
   app.delete("/v3/entities/:id", { preHandler: deps.authenticator.authenticate }, async (request, reply) => {

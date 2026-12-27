@@ -222,6 +222,12 @@ function setup(options: {
       async update() {
         return undefined;
       },
+      async setStatus() {
+        return undefined;
+      },
+      async listTouching() {
+        return [];
+      },
       async list() {
         return { items: state.relations, nextCursor: null };
       },

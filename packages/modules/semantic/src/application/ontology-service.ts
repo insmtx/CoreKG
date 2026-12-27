@@ -54,7 +54,10 @@ export class OntologyService implements OntologyPort {
       const key = await this.repo.classKeyById(ref.classId);
       cls = key === undefined ? undefined : view.resolvedView.classes.find((c) => c.key === key);
     } else if (ref.name !== undefined) {
-      cls = view.resolvedView.classes.find((c) => c.name === ref.name);
+      // Display name first, then the exact logical key (Task 3.1 class patch).
+      cls =
+        view.resolvedView.classes.find((c) => c.name === ref.name) ??
+        view.resolvedView.classes.find((c) => c.key === ref.name);
     }
     if (cls === undefined) return undefined;
     const classId = await this.repo.classIdByKey(cls.source.ontologyVersionId, cls.key);

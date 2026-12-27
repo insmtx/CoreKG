@@ -161,6 +161,9 @@ function factRepository(): FactRepository {
     async listConflicts() {
       return [];
     },
+    async listBySubject() {
+      return [];
+    },
     async findOverlapConflict() {
       return undefined;
     },

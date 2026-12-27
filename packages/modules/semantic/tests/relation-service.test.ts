@@ -102,6 +102,12 @@ function relationRepo(): { repo: RelationRepository; inserted: Relation[] } {
     async update() {
       return undefined;
     },
+    async setStatus() {
+      return undefined;
+    },
+    async listTouching() {
+      return [];
+    },
     async list() {
       return { items: inserted, nextCursor: null };
     },
@@ -238,6 +244,8 @@ describe("RelationService.update", () => {
         items[index] = next;
         return next;
       },
+      setStatus: async () => undefined,
+      listTouching: async () => [],
       lockByPublicId: async (orgId, publicId) =>
         items.find((item) => item.orgId === orgId && item.publicId === publicId),
       delete: async () => false,

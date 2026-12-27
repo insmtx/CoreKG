@@ -291,7 +291,11 @@ export interface EntityRepository {
     canonicalName: string;
     normalizedName: string;
     properties: Record<string, unknown>;
+    /** Undefined preserves the current row's visibility. */
+    visibility?: Visibility;
   }): Promise<Entity | undefined>;
+  /** Status transition with version bump (bulk deprecate). */
+  setStatus(input: KnowledgeStatusInput): Promise<Entity | undefined>;
   list(input: {
     orgId: Id;
     namespaceId: Id;
@@ -385,7 +389,16 @@ export interface RelationRepository {
     properties: Record<string, unknown>;
     validFrom: Date;
     validTo: Date | null;
+    /** Undefined preserves the current row's visibility. */
+    visibility?: Visibility;
   }): Promise<Relation | undefined>;
+  /** Status transition with version bump (bulk deprecate). */
+  setStatus(input: KnowledgeStatusInput): Promise<Relation | undefined>;
+  /**
+   * Live published relations touching one entity, unfiltered write-side lookup
+   * for the class-change compatibility precheck (no ACL: write path).
+   */
+  listTouching(input: { namespaceId: Id; entityId: Id }): Promise<Relation[]>;
   list(input: {
     orgId: Id;
     namespaceId: Id;
@@ -525,6 +538,11 @@ export interface FactRepository {
     subjectId: Id | undefined;
     limit: number;
   } & ReadAcl): Promise<FactConflict[]>;
+  /**
+   * Live published facts for one subject, unfiltered write-side lookup for the
+   * class-change compatibility precheck (no ACL: write path).
+   */
+  listBySubject(input: { namespaceId: Id; subjectId: Id }): Promise<Fact[]>;
   /** A published fact with the same subject/predicate, overlapping validity and a different value. */
   findOverlapConflict(input: {
     orgId: Id;

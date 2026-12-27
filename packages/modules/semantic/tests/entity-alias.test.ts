@@ -124,6 +124,9 @@ function fakeStore(seed: Entity[] = []) {
       entities[index] = next;
       return next;
     },
+    async setStatus() {
+      return undefined;
+    },
     async list() {
       return { items: entities, nextCursor: null };
     },

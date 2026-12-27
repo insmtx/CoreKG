@@ -12,6 +12,7 @@ import type {
   EntityRepository,
   EntityTransactions,
   EntityWriteScope,
+  KnowledgeStatusInput,
   NewAlias,
   NewEntity,
   ReadAcl,
@@ -195,6 +196,7 @@ export class PostgresEntityRepository implements EntityRepository {
     canonicalName: string;
     normalizedName: string;
     properties: Record<string, unknown>;
+    visibility?: Visibility;
   }): Promise<Entity | undefined> {
     const result = await sql<EntityRow>`
       with updated as (
@@ -205,6 +207,7 @@ export class PostgresEntityRepository implements EntityRepository {
             canonical_name = ${input.canonicalName},
             normalized_name = ${input.normalizedName},
             properties = ${input.properties},
+            ${input.visibility === undefined ? sql`` : sql`visibility = ${input.visibility},`}
             version = version + 1,
             updated_at = now()
         where id = ${input.id} and merged_into is null
@@ -218,6 +221,19 @@ export class PostgresEntityRepository implements EntityRepository {
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toEntity(row);
+  }
+
+  async setStatus(input: KnowledgeStatusInput): Promise<Entity | undefined> {
+    // entities carries no recorded_at/updated_by columns; the status + version
+    // bump is the whole transition (publish_record holds the audit detail).
+    await sql`
+      update entities set
+        status = ${input.status},
+        version = version + 1,
+        updated_at = now()
+      where id = ${input.id} and merged_into is null
+    `.execute(this.db);
+    return this.findById(input.id);
   }
 
   async list(input: {

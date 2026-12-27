@@ -330,6 +330,8 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       ...(body.name === undefined ? {} : { name: body.name }),
       ...(body.properties === undefined ? {} : { properties: body.properties }),
       ...(body.aliases === undefined ? {} : { aliases: body.aliases }),
+      ...(body.class === undefined ? {} : { class: body.class }),
+      ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
     });
     return entityResponse(updated);
   });
@@ -346,8 +348,10 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
       actorType: caller.kind,
       ...(body.type_id === undefined ? {} : { relationTypeId: body.type_id }),
       ...(body.properties === undefined ? {} : { properties: body.properties }),
-      ...(body.valid_from === undefined ? {} : { validFrom: body.valid_from }),
-      ...(body.valid_to === undefined ? {} : { validTo: body.valid_to }),
+      // Contracts carry ISO strings; the service takes Dates.
+      ...(body.valid_from === undefined ? {} : { validFrom: new Date(body.valid_from) }),
+      ...(body.valid_to === undefined ? {} : { validTo: body.valid_to === null ? null : new Date(body.valid_to) }),
+      ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
     });
     return relationResponse(updated);
   });

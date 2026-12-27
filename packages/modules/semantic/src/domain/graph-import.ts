@@ -182,3 +182,37 @@ export function canonicalTripleKey(resolved: GraphImportResolved): string {
     resolved.objectNormalized,
   ].join("\0");
 }
+
+/**
+ * Structural projection of an export document; the contracts
+ * `GraphExportDocument` satisfies it without the domain importing contracts.
+ */
+export interface GraphExportProjection {
+  entities: Array<{ public_id: string; name: string; class: string }>;
+  relations: Array<{ subject: string; object: string; type: string }>;
+}
+
+/**
+ * Round-trip projection (Task 3.1): each exported relation becomes a
+ * triple-import item by joining entities on public_id. Triple import only
+ * recreates entities/relations — facts, events, aliases, visibility and
+ * properties are not restored. A dangling endpoint fails loudly instead of
+ * silently dropping knowledge.
+ */
+export function graphImportItemsFromExport(document: GraphExportProjection): GraphImportItem[] {
+  const entities = new Map(document.entities.map((entity) => [entity.public_id, entity]));
+  return document.relations.map((relation) => {
+    const subject = entities.get(relation.subject);
+    const object = entities.get(relation.object);
+    if (subject === undefined || object === undefined) {
+      throw new AppError("invalid_argument", 400, "export relation references an unknown entity");
+    }
+    return {
+      subject: subject.name,
+      subject_class: subject.class,
+      relation: relation.type,
+      object: object.name,
+      object_class: object.class,
+    };
+  });
+}

@@ -13,11 +13,15 @@ import { assertNoRuleViolations } from "./ontology-validation.js";
 import type { EntitySnapshot } from "./graph-object-snapshot.js";
 import type { PublishRecordActorType } from "./knowledge-transactions.js";
 import type {
+  ClassRef,
   EntityRepository,
   EntityTransactions,
   EntityWriteScope,
+  FactRepository,
   OntologyPort,
   Page,
+  RelationRepository,
+  ValidationResult,
 } from "./ports.js";
 
 export interface CreateEntityInput {
@@ -48,12 +52,21 @@ export interface AddAliasInput {
   actorType?: PublishRecordActorType;
 }
 
+/** One object a class change would break; reasons are human-readable (Task 3.1). */
+export interface ClassChangeAffected {
+  targetType: "entity" | "relation" | "fact";
+  publicId: string;
+  reasons: string[];
+}
+
 export class EntityService {
   constructor(
     private readonly repo: EntityRepository,
     private readonly ontology: OntologyPort,
     private readonly authority: GraphReadContextAuthority,
     private readonly transactions: EntityTransactions,
+    /** Write-side lookups for the class-change compatibility precheck. */
+    private readonly classPrecheck?: { relations: RelationRepository; facts: FactRepository },
   ) {}
 
   async create(input: CreateEntityInput): Promise<Entity> {
@@ -79,6 +92,9 @@ export class EntityService {
     properties?: Record<string, unknown>;
     /** Desired full alias set; survivors keep their public ids and source. */
     aliases?: string[];
+    /** Target class display name or logical key; changes run a compatibility precheck. */
+    class?: string;
+    visibility?: Visibility;
     updatedBy?: Id;
     actorType?: PublishRecordActorType;
   }): Promise<Entity> {
@@ -366,6 +382,8 @@ export class EntityService {
       publicId: string;
       name?: string;
       properties?: Record<string, unknown>;
+      class?: string;
+      visibility?: Visibility;
     },
   ): Promise<{ updated: Entity; before: EntitySnapshot | null }> {
     const repo = scope.entities;
@@ -382,21 +400,50 @@ export class EntityService {
     if (normalizedName === "") {
       throw new AppError("invalid_argument", 400, "name is required");
     }
-    // Edits re-resolve through the current binding and re-stamp its EOV.
-    const ref = await this.ontology.resolveClass(input.namespaceId, { classId: existing.classId });
-    if (ref === undefined) {
-      throw new AppError("conflict", 409, "entity class is not in the bound ontology");
-    }
     const properties = input.properties ?? existing.properties;
-    const validation = await this.ontology.validateEntity({
-      namespaceId: input.namespaceId,
-      classKey: ref.classKey,
-      properties,
-      entityId: existing.id,
-    });
-    assertNoRuleViolations(validation, existing.publicId);
-    if (!validation.ok) {
-      throw new AppError("invalid_argument", 400, "entity failed ontology validation");
+    // Edits re-resolve through the current binding and re-stamp its EOV; a
+    // class change additionally prechecks every object the new class breaks.
+    let ref: ClassRef;
+    let classChanged = false;
+    if (input.class !== undefined) {
+      const target = await this.ontology.resolveClass(input.namespaceId, { name: input.class });
+      if (target === undefined) {
+        throw new AppError("invalid_argument", 400, "unknown class");
+      }
+      classChanged = target.classKey !== existing.classKey;
+      if (classChanged) {
+        const affected = await this.classChangeAffected(existing, target, properties);
+        if (affected.length > 0) {
+          throw new AppError("class_change_blocked", 409, "class change breaks existing knowledge", {
+            affected: affected.map((item) => ({
+              target_type: item.targetType,
+              public_id: item.publicId,
+              reasons: item.reasons,
+            })),
+          });
+        }
+      }
+      ref = target;
+    } else {
+      const resolved = await this.ontology.resolveClass(input.namespaceId, { classId: existing.classId });
+      if (resolved === undefined) {
+        throw new AppError("conflict", 409, "entity class is not in the bound ontology");
+      }
+      ref = resolved;
+    }
+    if (!classChanged) {
+      // Same-class edits keep the existing validation behavior (422 rules etc.);
+      // class changes already aggregated every error in the precheck above.
+      const validation = await this.ontology.validateEntity({
+        namespaceId: input.namespaceId,
+        classKey: ref.classKey,
+        properties,
+        entityId: existing.id,
+      });
+      assertNoRuleViolations(validation, existing.publicId);
+      if (!validation.ok) {
+        throw new AppError("invalid_argument", 400, "entity failed ontology validation");
+      }
     }
     const conflict = await repo.findByNaturalKey({
       namespaceId: existing.namespaceId,
@@ -414,11 +461,186 @@ export class EntityService {
       canonicalName,
       normalizedName,
       properties,
+      ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
     });
     if (updated === undefined) {
       throw new AppError("not_found", 404, "entity not found");
     }
     return { updated, before };
+  }
+
+  /**
+   * Dry-run of the class-change guards for bulk preview (Task 3.1): raw
+   * write-side lookup, no merge redirect, no writes. Undefined = executable.
+   */
+  async checkClassChange(input: {
+    orgId: Id;
+    namespaceId: Id;
+    publicId: string;
+    class: string;
+  }): Promise<{ code: string; message: string; affected: ClassChangeAffected[] } | undefined> {
+    const found = await this.repo.findByPublicId(input.orgId, input.publicId);
+    if (found === undefined || found.namespaceId !== input.namespaceId) {
+      return { code: "not_found", message: "entity not found", affected: [] };
+    }
+    if (found.mergedInto !== null) {
+      return { code: "conflict_state", message: "entity is merged", affected: [] };
+    }
+    const target = await this.ontology.resolveClass(input.namespaceId, { name: input.class });
+    if (target === undefined) {
+      return { code: "invalid_argument", message: "unknown class", affected: [] };
+    }
+    if (target.classKey !== found.classKey) {
+      const affected = await this.classChangeAffected(found, target, found.properties);
+      if (affected.length > 0) {
+        return { code: "class_change_blocked", message: "class change breaks existing knowledge", affected };
+      }
+    }
+    const conflict = await this.repo.findByNaturalKey({
+      namespaceId: found.namespaceId,
+      classId: target.classId,
+      normalizedName: found.normalizedName,
+    });
+    if (conflict !== undefined && conflict.id !== found.id) {
+      return { code: "conflict", message: "entity name already exists", affected: [] };
+    }
+    return undefined;
+  }
+
+  /**
+   * Class-change compatibility precheck under the bound EOV (Task 3.1): the
+   * entity itself, every live touching relation with the new classKey
+   * substituted, and every live published fact of the entity. All structural
+   * and rule errors aggregate; nothing is written here.
+   */
+  private async classChangeAffected(
+    existing: Entity,
+    target: ClassRef,
+    properties: Record<string, unknown>,
+  ): Promise<ClassChangeAffected[]> {
+    if (this.classPrecheck === undefined) {
+      throw new AppError("internal_error", 500, "class change precheck is not configured");
+    }
+    const affected: ClassChangeAffected[] = [];
+    const reasonsOf = (result: ValidationResult): string[] =>
+      result.errors.map((error) => error.message ?? `${error.code} (${error.field})`);
+    const entityValidation = await this.ontology.validateEntity({
+      namespaceId: existing.namespaceId,
+      classKey: target.classKey,
+      properties,
+      entityId: existing.id,
+    });
+    if (!entityValidation.ok) {
+      affected.push({ targetType: "entity", publicId: existing.publicId, reasons: reasonsOf(entityValidation) });
+    }
+    const relations = await this.classPrecheck.relations.listTouching({
+      namespaceId: existing.namespaceId,
+      entityId: existing.id,
+    });
+    for (const relation of relations) {
+      const type = await this.ontology.resolveRelationType(existing.namespaceId, {
+        relationTypeId: relation.relationTypeId,
+      });
+      if (type === undefined) {
+        affected.push({
+          targetType: "relation",
+          publicId: relation.publicId,
+          reasons: ["relation type is not in the bound ontology"],
+        });
+        continue;
+      }
+      const validation = await this.ontology.validateRelation({
+        namespaceId: existing.namespaceId,
+        relationKey: type.relationKey,
+        subjectClassKey: relation.subjectId === existing.id ? target.classKey : (await this.classKeyOf(relation.subjectId)),
+        objectClassKey: relation.objectId === existing.id ? target.classKey : (await this.classKeyOf(relation.objectId)),
+        subjectId: relation.subjectId,
+        objectId: relation.objectId,
+        validFrom: relation.validFrom,
+        validTo: relation.validTo,
+        excludeRelationId: relation.id,
+      });
+      if (!validation.ok) {
+        affected.push({ targetType: "relation", publicId: relation.publicId, reasons: reasonsOf(validation) });
+      }
+    }
+    const facts = await this.classPrecheck.facts.listBySubject({
+      namespaceId: existing.namespaceId,
+      subjectId: existing.id,
+    });
+    for (const fact of facts) {
+      const validation = await this.ontology.validateFact({
+        namespaceId: existing.namespaceId,
+        subjectClassKey: target.classKey,
+        predicate: fact.predicate,
+        value: fact.value,
+        subjectId: existing.id,
+        validFrom: fact.validFrom,
+        validTo: fact.validTo,
+        excludeFactId: fact.id,
+      });
+      if (!validation.ok) {
+        affected.push({ targetType: "fact", publicId: fact.publicId, reasons: reasonsOf(validation) });
+      }
+    }
+    return affected;
+  }
+
+  /** Other endpoint's current classKey for the substituted-endpoint precheck. */
+  private async classKeyOf(entityId: Id): Promise<string | null> {
+    const endpoint = await this.repo.findById(entityId);
+    return endpoint?.classKey ?? null;
+  }
+
+  /**
+   * Soft delete for bulk operations (Task 3.1): deprecated status + version
+   * bump with a deprecate publish record; idempotent on already-deprecated rows.
+   */
+  async deprecate(input: {
+    orgId: Id;
+    namespaceId: Id;
+    publicId: string;
+    updatedBy: Id;
+    actorType?: PublishRecordActorType;
+    reason?: string;
+  }): Promise<Entity> {
+    return this.transactions.run(async (scope) => {
+      const entity = await scope.entities.lockByPublicId(input.orgId, input.publicId);
+      if (entity === undefined || entity.namespaceId !== input.namespaceId) {
+        throw new AppError("not_found", 404, "entity not found");
+      }
+      if (entity.mergedInto !== null) {
+        throw new AppError("conflict_state", 409, "merged entity cannot be deprecated");
+      }
+      if (entity.status === "deprecated") return entity;
+      const before = await scope.snapshots.entity(input.orgId, entity.id);
+      const updated = await scope.entities.setStatus({
+        id: entity.id,
+        status: "deprecated",
+        recordedAt: new Date(),
+        updatedBy: input.updatedBy,
+      });
+      if (updated === undefined) {
+        throw new AppError("not_found", 404, "entity not found");
+      }
+      const after = await scope.snapshots.entity(input.orgId, updated.id);
+      await scope.publishRecord({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "entity",
+        targetId: updated.id,
+        targetPublicId: updated.publicId,
+        version: updated.version,
+        action: "deprecate",
+        publishedBy: input.updatedBy,
+        reason: input.reason ?? "",
+        snapshotBefore: before,
+        snapshotAfter: after,
+        actorType: input.actorType,
+      });
+      await scope.publish(entityUpdatedEvent(updated));
+      return updated;
+    });
   }
 
   /** Write-path subject: org/namespace-scoped, merge chain resolved to the canonical. */

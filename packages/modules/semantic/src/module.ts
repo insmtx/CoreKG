@@ -16,8 +16,11 @@ import { EovBindingService } from "./application/eov-binding-service.js";
 import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
 import { GraphConflictService } from "./application/graph-conflict-service.js";
+import { GraphBulkService } from "./application/graph-bulk-service.js";
+import { GraphExportService } from "./application/graph-export-service.js";
 import { GraphImportService } from "./application/graph-import-service.js";
 import { GraphOntologyService } from "./application/graph-ontology-service.js";
+import { GraphPathService } from "./application/graph-path-service.js";
 import type { GraphTransactions } from "./application/graph-ports.js";
 import type { SourceCandidateReader } from "./application/ports.js";
 import { GraphQueryService } from "./application/graph-query-service.js";
@@ -60,6 +63,7 @@ import { registerEntityOperationRoutes } from "./interfaces/entity-operation.rou
 import { registerEntityRoutes } from "./interfaces/entity.routes.js";
 import { registerEventRoutes } from "./interfaces/event.routes.js";
 import { registerFactRoutes } from "./interfaces/fact.routes.js";
+import { registerGraphExploreRoutes } from "./interfaces/graph-explore.routes.js";
 import { registerGraphRoutes } from "./interfaces/graph.routes.js";
 import { registerGraphQueryRoutes } from "./interfaces/graph-query.routes.js";
 import { registerHistoryRoutes } from "./interfaces/history.routes.js";
@@ -88,6 +92,8 @@ export interface SemanticModuleDeps {
   gate?: NamespacePluginGate | ((db: Db) => NamespacePluginGate);
   /** Reverse candidate mappings for fact/event detail; absent yields []. */
   sourceCandidates?: (db: Db) => SourceCandidateReader;
+  /** Environment for GRAPH_QUERY_TIMEOUT_MS; defaults to process.env. */
+  env?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -106,6 +112,9 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         return;
       }
       const db = context.db;
+      const env = deps.env ?? process.env;
+      const rawTimeout = Number(env["GRAPH_QUERY_TIMEOUT_MS"]);
+      const queryTimeoutMs = Number.isInteger(rawTimeout) && rawTimeout > 0 ? rawTimeout : 5000;
       app.register(multipart, {
         limits: { fileSize: IMPORT_MAX_FILE_BYTES, files: 1, fields: 10 },
       });
@@ -123,12 +132,16 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         graphRepository,
       );
       const entityRepository = new PostgresEntityRepository(db);
+      const relationRepository = new PostgresRelationRepository(db);
+      const factRepository = new PostgresFactRepository(db);
+      const eventRepository = new PostgresEventRepository(db);
       const authority = deps.graphReadAuthority(db);
       const entities = new EntityService(
         entityRepository,
         ontology,
         authority,
         new PostgresEntityTransactions(db),
+        { relations: relationRepository, facts: factRepository },
       );
       const authenticator = deps.authenticator(db);
       const namespaceDirectory = deps.namespaceDirectory(db);
@@ -137,7 +150,6 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       const recognitions = new RecognitionService(gateway);
       const outbox = new PostgresOutboxWriter();
 
-      const relationRepository = new PostgresRelationRepository(db);
       const relationDeps = {
         relations: new RelationService(
           relationRepository,
@@ -190,10 +202,26 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         ontologies: new OntologyManagementService(new PostgresOntologyManagementTransactions(db)),
         authenticator,
       });
-      const queryRepository = new PostgresGraphQueryRepository(db);
-      const factRepository = new PostgresFactRepository(db);
-      const eventRepository = new PostgresEventRepository(db);
+      const queryRepository = new PostgresGraphQueryRepository(db, queryTimeoutMs);
       const knowledgeTransactions = new PostgresKnowledgeTransactions(db, outbox);
+      const factService = new FactService(
+        factRepository,
+        entityRepository,
+        ontology,
+        authority,
+        knowledgeTransactions,
+        queryRepository,
+        deps.sourceCandidates?.(db),
+      );
+      const eventService = new EventService(
+        eventRepository,
+        entityRepository,
+        ontology,
+        authority,
+        knowledgeTransactions,
+        queryRepository,
+        deps.sourceCandidates?.(db),
+      );
       const temporal = new GraphTemporalService(
         graphRepository,
         queryRepository,
@@ -209,19 +237,30 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authority,
       });
+      registerGraphExploreRoutes(app, {
+        paths: new GraphPathService(graphRepository, queryRepository, queryRepository, authority),
+        bulk: new GraphBulkService({
+          entities,
+          relations: relationDeps.relations,
+          facts: factService,
+          events: eventService,
+          entityRepo: entityRepository,
+          relationRepo: relationRepository,
+          factRepo: factRepository,
+          eventRepo: eventRepository,
+        }),
+        exports: new GraphExportService(graphRepository, queryRepository, authority),
+        graphs: graphService,
+        authenticator,
+        authorizer,
+        authority,
+        gate,
+      });
       registerRecognitionRoutes(app, { recognitions, authenticator, namespaceDirectory, gate });
       registerEntityRoutes(app, { entities, authenticator, authorizer, authority, namespaceDirectory, gate });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {
-        facts: new FactService(
-          factRepository,
-          entityRepository,
-          ontology,
-          authority,
-          knowledgeTransactions,
-          queryRepository,
-          deps.sourceCandidates?.(db),
-        ),
+        facts: factService,
         entities,
         authenticator,
         authorizer,
@@ -230,15 +269,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         gate,
       });
       registerEventRoutes(app, {
-        events: new EventService(
-          eventRepository,
-          entityRepository,
-          ontology,
-          authority,
-          knowledgeTransactions,
-          queryRepository,
-          deps.sourceCandidates?.(db),
-        ),
+        events: eventService,
         entities,
         authenticator,
         authorizer,

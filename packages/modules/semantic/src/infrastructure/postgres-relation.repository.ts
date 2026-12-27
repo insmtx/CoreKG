@@ -8,6 +8,7 @@ import {
 } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type {
+  KnowledgeStatusInput,
   NewRelation,
   ReadAcl,
   ReadScope,
@@ -149,6 +150,7 @@ export class PostgresRelationRepository implements RelationRepository {
     properties: Record<string, unknown>;
     validFrom: Date;
     validTo: Date | null;
+    visibility?: Visibility;
   }): Promise<Relation | undefined> {
     const result = await sql<RelationRow>`
       with updated as (
@@ -159,6 +161,7 @@ export class PostgresRelationRepository implements RelationRepository {
             properties = ${input.properties},
             valid_from = ${input.validFrom},
             valid_to = ${input.validTo},
+            ${input.visibility === undefined ? sql`` : sql`visibility = ${input.visibility},`}
             version = version + 1,
             updated_at = now()
         where id = ${input.id}
@@ -170,6 +173,40 @@ export class PostgresRelationRepository implements RelationRepository {
       join entities s on s.id = r.subject_id
       join entities o on o.id = r.object_id
       join ontology_relations tr on tr.id = r.relation_type_id
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toRelation(row);
+  }
+
+  async setStatus(input: KnowledgeStatusInput): Promise<Relation | undefined> {
+    // relations carries no recorded_at/updated_by columns; publish_record holds
+    // the audit detail, the row only needs the status + version bump.
+    await sql`
+      update relations set
+        status = ${input.status},
+        version = version + 1,
+        updated_at = now()
+      where id = ${input.id}
+    `.execute(this.db);
+    return this.findById(input.id);
+  }
+
+  async listTouching(input: { namespaceId: Id; entityId: Id }): Promise<Relation[]> {
+    const result = await sql<RelationRow>`
+      select ${SELECT} ${FROM}
+      where r.namespace_id = ${input.namespaceId}
+        and r.status = 'published'
+        and s.status in ('active', 'published')
+        and o.status in ('active', 'published')
+        and (r.subject_id = ${input.entityId} or r.object_id = ${input.entityId})
+      order by r.public_id
+    `.execute(this.db);
+    return result.rows.map(toRelation);
+  }
+
+  private async findById(id: Id): Promise<Relation | undefined> {
+    const result = await sql<RelationRow>`
+      select ${SELECT} ${FROM} where r.id = ${id}
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toRelation(row);

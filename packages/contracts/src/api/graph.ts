@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sourceCandidateSchema, type SourceCandidateDto } from "./candidate.js";
+import { entityAliasesInputSchema } from "./entity.js";
 import type { EntityAliasResponse, EntityResponse, KnowledgeStatusDto } from "./entity.js";
 import type { EventRevisionResponse } from "./event.js";
 import type { FactConflictResponse, FactRevisionResponse } from "./fact.js";
@@ -335,3 +336,257 @@ export interface GraphImportBulkResponse {
   created: number;
   node_ids: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Task 3.1: paths, subgraph, class/visibility PATCH, bulk, export.
+// ---------------------------------------------------------------------------
+
+export const graphDirectionSchema = z.enum(["out", "in", "both"]);
+
+const graphVisibilitySchema = z.enum(["space", "restricted"]);
+const graphIsoTimestamp = z.iso.datetime();
+
+/** `POST /v3/graphs/:id/paths`; bounded simple-path search between two nodes. */
+export const graphPathsRequestSchema = z.strictObject({
+  from: z.string().min(1),
+  to: z.string().min(1),
+  max_depth: z.number().int().min(1).max(5).default(3),
+  limit: z.number().int().min(1).max(20).default(5),
+  direction: graphDirectionSchema.default("both"),
+  edge_type_id: z.number().int().positive().nullable().optional(),
+  as_of: graphIsoTimestamp.optional(),
+  /**
+   * Accepted ISO instant, but relation/entity rows have no revision history,
+   * so recorded-time filtering is a no-op (same limitation as node timelines).
+   */
+  recorded_as_of: graphIsoTimestamp.optional(),
+});
+export type GraphPathsRequest = z.infer<typeof graphPathsRequestSchema>;
+
+/**
+ * One simple path; nodes/edges reuse the interface-only EntityResponse /
+ * GraphRelationDto DTOs, validated structurally like objectHistory revisions.
+ */
+export const graphPathSchema = z.strictObject({
+  nodes: z.array(z.record(z.string(), z.unknown())),
+  edges: z.array(z.record(z.string(), z.unknown())),
+  length: z.number().int().min(0),
+});
+export const graphPathsResponseSchema = z.strictObject({
+  paths: z.array(graphPathSchema),
+  truncated: z.boolean(),
+});
+export interface GraphPath {
+  nodes: EntityResponse[];
+  edges: GraphRelationDto[];
+  /** Edge count; 0 for the from===to trivial path. */
+  length: number;
+}
+export interface GraphPathsResponse {
+  paths: GraphPath[];
+  truncated: boolean;
+}
+
+/** `POST /v3/graphs/:id/subgraph`; multi-start bounded neighborhood. */
+export const graphSubgraphRequestSchema = z.strictObject({
+  start_ids: z.array(z.string().min(1)).min(1).max(50),
+  depth: z.number().int().min(1).max(3).default(1),
+  direction: graphDirectionSchema.default("both"),
+  edge_type_id: z.number().int().positive().nullable().optional(),
+  tag_ids: z.array(z.number().int().positive()).optional(),
+  as_of: graphIsoTimestamp.optional(),
+  limit: z.number().int().min(1).max(500).default(200),
+}).superRefine((value, ctx) => {
+  if (new Set(value.start_ids).size !== value.start_ids.length) {
+    ctx.addIssue({ code: "custom", path: ["start_ids"], message: "start_ids must be unique" });
+  }
+});
+export type GraphSubgraphRequest = z.infer<typeof graphSubgraphRequestSchema>;
+
+export const graphSubgraphResponseSchema = z.strictObject({
+  nodes: z.array(z.record(z.string(), z.unknown())),
+  edges: z.array(z.record(z.string(), z.unknown())),
+  truncated: z.boolean(),
+});
+export interface GraphSubgraphResponse {
+  nodes: EntityResponse[];
+  edges: GraphRelationDto[];
+  truncated: boolean;
+}
+
+/** PATCH node body: existing name/properties/aliases plus class/visibility. */
+export const graphNodePatchSchema = z.strictObject({
+  name: z.string().min(1).max(200).optional(),
+  properties: z.record(z.string(), z.unknown()).optional(),
+  aliases: entityAliasesInputSchema.optional(),
+  class: z.string().min(1).max(64).optional(),
+  visibility: graphVisibilitySchema.optional(),
+});
+export type GraphNodePatchRequest = z.infer<typeof graphNodePatchSchema>;
+
+/** PATCH graph relation body: existing fields plus visibility. */
+export const graphRelationPatchSchema = z.strictObject({
+  type_id: z.number().int().positive().optional(),
+  properties: z.record(z.string(), z.unknown()).optional(),
+  valid_from: graphIsoTimestamp.optional(),
+  valid_to: graphIsoTimestamp.nullable().optional(),
+  visibility: graphVisibilitySchema.optional(),
+});
+export type GraphRelationPatchRequest = z.infer<typeof graphRelationPatchSchema>;
+
+const graphBulkOpSchema = z.enum(["update_visibility", "update_class", "deprecate", "delete"]);
+const graphBulkTargetSchema = z.enum(["entity", "relation", "fact", "event"]);
+
+/** `POST /v3/graphs/:id/bulk/preview` and `/bulk`; combos refined below. */
+export const graphBulkRequestSchema = z.strictObject({
+  op: graphBulkOpSchema,
+  target_type: graphBulkTargetSchema,
+  ids: z.array(z.string().min(1)).min(1).max(200),
+  patch: z.strictObject({
+    visibility: graphVisibilitySchema.optional(),
+    class: z.string().min(1).max(64).optional(),
+  }).optional(),
+  mode: z.literal("partial").optional(),
+}).superRefine((value, ctx) => {
+  const issue = (path: (string | number)[], message: string): void => {
+    ctx.addIssue({ code: "custom", path, message });
+  };
+  if (new Set(value.ids).size !== value.ids.length) {
+    issue(["ids"], "ids must be unique");
+  }
+  if (value.op === "update_class") {
+    if (value.target_type !== "entity") issue(["target_type"], "update_class requires target_type entity");
+    if (value.patch?.class === undefined) issue(["patch", "class"], "update_class requires patch.class");
+    if (value.patch?.visibility !== undefined) issue(["patch", "visibility"], "update_class forbids patch.visibility");
+  } else if (value.op === "update_visibility") {
+    if (value.target_type !== "entity" && value.target_type !== "relation") {
+      issue(["target_type"], "update_visibility requires target_type entity or relation");
+    }
+    if (value.patch?.visibility === undefined) issue(["patch", "visibility"], "update_visibility requires patch.visibility");
+    if (value.patch?.class !== undefined) issue(["patch", "class"], "update_visibility forbids patch.class");
+  } else if (value.patch !== undefined) {
+    issue(["patch"], `${value.op} forbids patch`);
+  }
+});
+export type GraphBulkRequest = z.infer<typeof graphBulkRequestSchema>;
+export type GraphBulkOp = z.infer<typeof graphBulkOpSchema>;
+export type GraphBulkTargetType = z.infer<typeof graphBulkTargetSchema>;
+
+/** Objects a blocked operation would break; reasons are human-readable. */
+export const graphBulkAffectedSchema = z.strictObject({
+  target_type: graphBulkTargetSchema,
+  public_id: z.string(),
+  reasons: z.array(z.string()),
+});
+export type GraphBulkAffected = z.infer<typeof graphBulkAffectedSchema>;
+
+export const graphBulkPreviewResponseSchema = z.strictObject({
+  op: graphBulkOpSchema,
+  target_type: graphBulkTargetSchema,
+  items: z.array(z.strictObject({
+    public_id: z.string(),
+    executable: z.boolean(),
+    code: z.string().nullable(),
+    message: z.string().nullable(),
+    affected: z.array(graphBulkAffectedSchema),
+  })),
+});
+export type GraphBulkPreviewResponse = z.infer<typeof graphBulkPreviewResponseSchema>;
+
+export const graphBulkResponseSchema = z.strictObject({
+  succeeded: z.array(z.string()),
+  failed: z.array(z.strictObject({
+    public_id: z.string(),
+    code: z.string(),
+    message: z.string(),
+    affected: z.array(graphBulkAffectedSchema),
+  })),
+});
+export type GraphBulkResponse = z.infer<typeof graphBulkResponseSchema>;
+
+const exportFactValueSchema = z.strictObject({
+  type: z.enum(["string", "number", "time", "bool"]),
+  value: z.unknown(),
+});
+
+/**
+ * `GET /v3/graphs/:id/export?format=json` document. Public ids only, stable
+ * orders; round-trips through graphImportItemsFromExport (relations only —
+ * facts/events/aliases/visibility/properties are not recreated by import).
+ */
+export const graphExportDocumentSchema = z.strictObject({
+  schema_version: z.literal(1),
+  graph: z.strictObject({
+    public_id: z.string(),
+    name: z.string(),
+    description: z.string(),
+  }),
+  ontologies: z.strictObject({
+    local: z.strictObject({
+      tags: z.array(z.strictObject({
+        key: z.string(),
+        name: z.string(),
+        description: z.string(),
+        properties: z.array(z.strictObject({
+          name: z.string(),
+          type: z.enum(["string", "number", "time", "bool"]),
+          required: z.boolean(),
+        })),
+      })),
+      edges: z.array(z.strictObject({
+        name: z.string(),
+        source: z.string().optional(),
+        target: z.string().optional(),
+      })),
+    }),
+    inherited_refs: z.array(z.strictObject({
+      layer: z.enum(["platform", "industry", "customer"]),
+      ontology_public_id: z.string(),
+      version: z.number().int(),
+      family_public_id: z.string().nullable(),
+    })),
+  }),
+  entities: z.array(z.strictObject({
+    public_id: z.string(),
+    class: z.string(),
+    class_key: z.string(),
+    name: z.string(),
+    properties: z.record(z.string(), z.unknown()),
+    visibility: graphVisibilitySchema,
+    version: z.number().int(),
+    aliases: z.array(z.string()),
+  })),
+  relations: z.array(z.strictObject({
+    public_id: z.string(),
+    type: z.string(),
+    /** Nullable: pre-v3.6 legacy relation rows carry no relation_key. */
+    type_key: z.string().nullable(),
+    subject: z.string(),
+    object: z.string(),
+    properties: z.record(z.string(), z.unknown()),
+    valid_from: z.string(),
+    valid_to: z.string().nullable(),
+    visibility: graphVisibilitySchema,
+    version: z.number().int(),
+  })),
+  facts: z.array(z.strictObject({
+    public_id: z.string(),
+    subject: z.string(),
+    predicate: z.string(),
+    value: exportFactValueSchema,
+    valid_from: z.string(),
+    valid_to: z.string().nullable(),
+    visibility: graphVisibilitySchema,
+    version: z.number().int(),
+  })),
+  events: z.array(z.strictObject({
+    public_id: z.string(),
+    subject: z.string(),
+    event_type: z.string(),
+    occurred_at: z.string(),
+    properties: z.record(z.string(), z.unknown()),
+    visibility: graphVisibilitySchema,
+    version: z.number().int(),
+  })),
+});
+export type GraphExportDocument = z.infer<typeof graphExportDocumentSchema>;

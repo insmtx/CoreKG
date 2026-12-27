@@ -173,8 +173,8 @@ export type {
 } from "./application/object-history-service.js";
 export { GraphImportService } from "./application/graph-import-service.js";
 export type { GraphImportServiceDeps } from "./application/graph-import-service.js";
-export { parseGraphExtraction } from "./domain/graph-import.js";
-export type { GraphImportResolved } from "./domain/graph-import.js";
+export { graphImportItemsFromExport, parseGraphExtraction } from "./domain/graph-import.js";
+export type { GraphExportProjection, GraphImportResolved } from "./domain/graph-import.js";
 export { GraphOntologyService } from "./application/graph-ontology-service.js";
 export type { GraphOntologyView, GraphTagView } from "./application/graph-ontology-service.js";
 export { EovBindingService } from "./application/eov-binding-service.js";
@@ -216,6 +216,26 @@ export type {
   PublishRecordView,
   RelationConflictPair,
   RelationListInput,
+} from "./application/graph-query-ports.js";
+export { GraphPathService } from "./application/graph-path-service.js";
+export type { GraphPathResult } from "./application/graph-path-service.js";
+export { GraphBulkService } from "./application/graph-bulk-service.js";
+export type {
+  BulkAffected,
+  BulkFailure,
+  BulkItemCheck,
+  BulkPreviewItem,
+  GraphBulkInput,
+  GraphBulkServiceDeps,
+} from "./application/graph-bulk-service.js";
+export { GraphExportService, graphExportCsv } from "./application/graph-export-service.js";
+export type {
+  GraphExploreRepository,
+  GraphExportData,
+  GraphExportInput,
+  GraphPathInput,
+  GraphPathRow,
+  GraphSubgraphInput,
 } from "./application/graph-query-ports.js";
 export type {
   GraphRepository,

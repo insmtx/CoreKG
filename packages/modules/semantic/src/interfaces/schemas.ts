@@ -2,6 +2,8 @@ import {
   createEntityAliasBodySchema,
   entityAliasesInputSchema,
   entitySplitBodySchema,
+  graphNodePatchSchema,
+  graphRelationPatchSchema,
 } from "@corekg/contracts";
 import { z } from "zod";
 
@@ -229,15 +231,7 @@ export const createGraphRelationBody = z.strictObject({
   confidence: confidenceInput,
 });
 
-export const updateNodeBody = z.strictObject({
-  name: z.string().min(1).max(200).optional(),
-  properties: z.record(z.string(), z.unknown()).optional(),
-  aliases: entityAliasesInputSchema.optional(),
-});
+/** PATCH bodies live in @corekg/contracts (Task 3.1 adds class/visibility). */
+export const updateNodeBody = graphNodePatchSchema;
 
-export const updateGraphRelationBody = z.strictObject({
-  type_id: z.number().int().positive().optional(),
-  properties: z.record(z.string(), z.unknown()).optional(),
-  valid_from: timestamp.optional(),
-  valid_to: timestamp.nullish(),
-});
+export const updateGraphRelationBody = graphRelationPatchSchema;

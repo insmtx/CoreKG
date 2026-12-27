@@ -1,11 +1,17 @@
-import { sql, type RawBuilder } from "kysely";
-import { AppError, withTransaction, type Db } from "@corekg/framework";
+import { sql, type RawBuilder, type Transaction } from "kysely";
+import { AppError, PostgresOutboxWriter, withTransaction, type Database, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type {
   GraphEvidenceView,
+  GraphExploreRepository,
+  GraphExportData,
+  GraphExportInput,
+  GraphPathInput,
+  GraphPathRow,
   GraphQueryRepository,
   GraphReadAcl,
   GraphSubgraph,
+  GraphSubgraphInput,
   NeighborInput,
   NodeListInput,
   PublishRecordView,
@@ -15,7 +21,11 @@ import type {
 import type { Page } from "../application/ports.js";
 import type { Entity } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
+import type { Fact, FactValue } from "../domain/fact.js";
+import type { KnowledgeEvent } from "../domain/event.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
+import { PostgresEovBindingRepository } from "./postgres-eov-binding.repository.js";
+import { PostgresOntologyRepository } from "./postgres-ontology.repository.js";
 
 const entityReadable = (acl: GraphReadAcl): RawBuilder<boolean> =>
   acl.readFilter.readableSql("entity", acl.caller, "e");
@@ -152,8 +162,12 @@ function toRelation(row: RelationRow): Relation {
   };
 }
 
-export class PostgresGraphQueryRepository implements GraphQueryRepository {
-  constructor(private readonly db: Db) {}
+export class PostgresGraphQueryRepository implements GraphQueryRepository, GraphExploreRepository {
+  constructor(
+    private readonly db: Db,
+    /** Transaction-local statement_timeout for exploration/export reads (ms). */
+    private readonly timeoutMs: number = 5000,
+  ) {}
 
   async listNodes(input: NodeListInput): Promise<Page<Entity>> {
     const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
@@ -527,6 +541,447 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       restoredFromPublicId: row.restored_from_public_id,
     }));
   }
+
+  // ---- Task 3.1 exploration (GraphExploreRepository) ----
+
+  async paths(input: GraphPathInput): Promise<GraphPathRow[]> {
+    return this.exploreTxn(async (trx) => {
+      const nextNode = sql`case when r.subject_id = reach.id then r.object_id else r.subject_id end`;
+      // ACL + status + validity run inside the recursion (joined next entity `e`)
+      // so invisible intermediates are never reached; node-path AND edge-path
+      // arrays prevent cycles.
+      const reached = await sql<{ node_path: string[]; edge_path: string[] }>`
+        with recursive reach(id, depth, node_path, edge_path, node_keys, edge_keys) as (
+          select e.id, 0, array[e.id], array[]::bigint[], array[e.public_id::text], array[]::text[]
+          from entities e
+          where e.id = ${input.fromId}
+            and e.org_id = ${input.orgId}
+            and e.namespace_id = ${input.namespaceId}
+            and e.status in ('active', 'published')
+            and e.merged_into is null
+            and ${entityReadable(input)}
+          union all
+          select
+            e.id,
+            reach.depth + 1,
+            reach.node_path || e.id,
+            reach.edge_path || r.id,
+            reach.node_keys || e.public_id,
+            reach.edge_keys || r.public_id
+          from reach
+          join relations r on (
+            (${input.direction} <> 'in' and r.subject_id = reach.id) or
+            (${input.direction} <> 'out' and r.object_id = reach.id)
+          )
+          join entities e on e.id = ${nextNode}
+          where reach.depth < ${input.maxDepth}
+            and not (e.id = any(reach.node_path))
+            and not (r.id = any(reach.edge_path))
+            and r.org_id = ${input.orgId}
+            and r.namespace_id = ${input.namespaceId}
+            and r.status = 'published'
+            and ${relationReadable(input)}
+            and e.org_id = ${input.orgId}
+            and e.namespace_id = ${input.namespaceId}
+            and e.status in ('active', 'published')
+            and e.merged_into is null
+            and ${entityReadable(input)}
+            ${validity(input.asOf)}
+            ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
+        )
+        select node_path, edge_path from reach
+        where id = ${input.toId}
+        order by depth, node_keys, edge_keys
+        limit ${input.limit + 1}
+      `.execute(trx);
+      if (reached.rows.length === 0) return [];
+
+      const nodeIds = [...new Set(reached.rows.flatMap((row) => row.node_path.map(Number)))];
+      const edgeIds = [...new Set(reached.rows.flatMap((row) => row.edge_path.map(Number)))];
+      // Ids were already authorized inside the CTE; materialize them in one snapshot.
+      const nodeRows = await sql<EntityRow>`
+        select ${ENTITY_SELECT} ${ENTITY_FROM}
+        where e.org_id = ${input.orgId}
+          and e.namespace_id = ${input.namespaceId}
+          and e.status in ('active', 'published')
+          and e.merged_into is null
+          and e.id = any(${nodeIds}::bigint[])
+      `.execute(trx);
+      const nodesById = new Map(nodeRows.rows.map((row) => {
+        const entity = toEntity(row);
+        return [entity.id, entity] as const;
+      }));
+      const edgesById = new Map<number, Relation>();
+      if (edgeIds.length > 0) {
+        const edgeRows = await sql<RelationRow>`
+          select ${RELATION_SELECT} ${RELATION_FROM}
+          where r.org_id = ${input.orgId}
+            and r.namespace_id = ${input.namespaceId}
+            and r.status = 'published'
+            and r.id = any(${edgeIds}::bigint[])
+        `.execute(trx);
+        for (const row of edgeRows.rows) {
+          const relation = toRelation(row);
+          edgesById.set(relation.id, relation);
+        }
+      }
+      return reached.rows.map((row) => ({
+        nodes: row.node_path
+          .map((id) => nodesById.get(Number(id)))
+          .filter((node): node is Entity => node !== undefined),
+        edges: row.edge_path
+          .map((id) => edgesById.get(Number(id)))
+          .filter((edge): edge is Relation => edge !== undefined),
+      }));
+    });
+  }
+
+  async subgraph(input: GraphSubgraphInput): Promise<GraphSubgraph> {
+    return this.exploreTxn(async (trx) => {
+      const nextNode = sql`case when r.subject_id = reach.id then r.object_id else r.subject_id end`;
+      const tagFilter =
+        input.tagIds === undefined || input.tagIds.length === 0
+          ? sql``
+          : sql`and e.class_id = any(${input.tagIds}::bigint[])`;
+      // tag_ids restricts traversal AND returned nodes: non-matching nodes are
+      // never seeded, reached or passed through (joined next entity `e`).
+      const reached = await sql<{ id: string }>`
+        with recursive reach(id, depth, path) as (
+          select e.id, 0, array[e.id]
+          from entities e
+          where e.id = any(${input.startIds}::bigint[])
+            and e.org_id = ${input.orgId}
+            and e.namespace_id = ${input.namespaceId}
+            and e.status in ('active', 'published')
+            and e.merged_into is null
+            and ${entityReadable(input)}
+            ${tagFilter}
+          union all
+          select e.id, reach.depth + 1, reach.path || e.id
+          from reach
+          join relations r on (
+            (${input.direction} <> 'in' and r.subject_id = reach.id) or
+            (${input.direction} <> 'out' and r.object_id = reach.id)
+          )
+          join entities e on e.id = ${nextNode}
+          where reach.depth < ${input.depth}
+            and not (e.id = any(reach.path))
+            and r.org_id = ${input.orgId}
+            and r.namespace_id = ${input.namespaceId}
+            and r.status = 'published'
+            and ${relationReadable(input)}
+            and e.org_id = ${input.orgId}
+            and e.namespace_id = ${input.namespaceId}
+            and e.status in ('active', 'published')
+            and e.merged_into is null
+            and ${entityReadable(input)}
+            ${tagFilter}
+            ${validity(input.asOf)}
+            ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
+        )
+        select reach.id
+        from reach
+        join entities e on e.id = reach.id
+        group by reach.id, e.public_id
+        order by min(reach.depth), e.public_id
+        limit ${input.limit + 1}
+      `.execute(trx);
+      const ids = reached.rows.map((row) => Number(row.id));
+      if (ids.length === 0) return { nodes: [], edges: [] };
+
+      const nodeRows = await sql<EntityRow>`
+        select ${ENTITY_SELECT} ${ENTITY_FROM}
+        where e.org_id = ${input.orgId}
+          and e.namespace_id = ${input.namespaceId}
+          and e.status in ('active', 'published')
+          and e.merged_into is null
+          and e.id = any(${ids}::bigint[])
+      `.execute(trx);
+      const nodesById = new Map(nodeRows.rows.map((row) => {
+        const entity = toEntity(row);
+        return [entity.id, entity] as const;
+      }));
+      const nodes = ids
+        .map((id) => nodesById.get(id))
+        .filter((node): node is Entity => node !== undefined);
+      const edgeRows = await sql<RelationRow>`
+        select ${RELATION_SELECT} ${RELATION_FROM}
+        where r.org_id = ${input.orgId}
+          and r.namespace_id = ${input.namespaceId}
+          and r.status = 'published'
+          and ${relationReadable(input)}
+          and ${endpointReadable(input, sql`r.subject_id`)}
+          and ${endpointReadable(input, sql`r.object_id`)}
+          and r.subject_id = any(${ids}::bigint[])
+          and r.object_id = any(${ids}::bigint[])
+          ${validity(input.asOf)}
+          ${input.edgeTypeId === null ? sql`` : sql`and r.relation_type_id = ${input.edgeTypeId}`}
+        order by r.public_id
+      `.execute(trx);
+      return { nodes, edges: edgeRows.rows.map(toRelation) };
+    });
+  }
+
+  async export(input: GraphExportInput): Promise<GraphExportData> {
+    return this.exploreTxn(async (trx) => {
+      const { graph } = input;
+      const entityRows = await sql<EntityRow>`
+        select ${ENTITY_SELECT} ${ENTITY_FROM}
+        where e.org_id = ${input.orgId}
+          and e.namespace_id = ${input.namespaceId}
+          and e.status in ('active', 'published')
+          and e.merged_into is null
+          and ${entityReadable(input)}
+        order by e.public_id
+      `.execute(trx);
+      const entities = entityRows.rows.map(toEntity);
+      const entityIds = entities.map((entity) => entity.id);
+      const aliasesByEntity = new Map<number, string[]>();
+      if (entityIds.length > 0) {
+        const aliasRows = await sql<{ entity_id: string; alias: string }>`
+          select entity_id, alias from entity_aliases
+          where entity_id = any(${entityIds}::bigint[])
+          order by alias
+        `.execute(trx);
+        for (const row of aliasRows.rows) {
+          const entityId = Number(row.entity_id);
+          const list = aliasesByEntity.get(entityId) ?? [];
+          list.push(row.alias);
+          aliasesByEntity.set(entityId, list);
+        }
+      }
+
+      const relationRows = await sql<RelationRow & { relation_key: string | null }>`
+        select ${RELATION_SELECT}, r.relation_key ${RELATION_FROM}
+        where r.org_id = ${input.orgId}
+          and r.namespace_id = ${input.namespaceId}
+          and r.status = 'published'
+          and ${relationReadable(input)}
+          and ${endpointReadable(input, sql`r.subject_id`)}
+          and ${endpointReadable(input, sql`r.object_id`)}
+        order by r.public_id
+      `.execute(trx);
+
+      const factRows = await sql<ExportFactRow>`
+        select f.id, f.public_id, f.org_id, f.namespace_id, f.subject_id,
+               e.public_id as subject_public_id, f.predicate,
+               f.effective_ontology_version_id, f.property_key, f.property_id,
+               f.valid_from, f.valid_to, f.recorded_at, f.visibility, f.status,
+               f.version, f.confidence,
+               v.value_type, v.text_value, v.number_value, v.time_value, v.bool_value
+        from facts f
+        join fact_values v on v.fact_id = f.id
+        join entities e on e.id = f.subject_id
+        where f.org_id = ${input.orgId}
+          and f.namespace_id = ${input.namespaceId}
+          and f.status = 'published'
+          and ${factReadable(input)}
+          and e.status in ('active', 'published')
+          and e.merged_into is null
+          and ${entityReadable(input)}
+        order by f.public_id
+      `.execute(trx);
+
+      // Events carry no ACL of their own: space-visible + readable subject entity.
+      const eventRows = await sql<ExportEventRow>`
+        select ev.id, ev.public_id, ev.org_id, ev.namespace_id, ev.event_type,
+               ev.subject_id, e.public_id as subject_public_id,
+               ev.effective_ontology_version_id, ev.occurred_at, ev.recorded_at,
+               ev.properties, ev.confidence, ev.visibility, ev.status, ev.version
+        from events ev
+        join entities e on e.id = ev.subject_id
+        where ev.org_id = ${input.orgId}
+          and ev.namespace_id = ${input.namespaceId}
+          and ev.status = 'published'
+          and ev.visibility = 'space'
+          and e.status in ('active', 'published')
+          and e.merged_into is null
+          and ${entityReadable(input)}
+        order by ev.public_id
+      `.execute(trx);
+
+      const ontologies = new PostgresOntologyRepository(trx);
+      const [classes, properties, edges] = await Promise.all([
+        ontologies.listClasses(graph.ontologyId),
+        ontologies.listProperties(graph.ontologyId),
+        ontologies.listRelations(graph.ontologyId),
+      ]);
+      const localTags = classes.map((tag) => ({
+        tag,
+        properties: properties.filter((property) => property.classId === tag.id),
+      }));
+
+      const binding = new PostgresEovBindingRepository(trx, new PostgresOutboxWriter());
+      const view = await binding.graphView({
+        id: graph.id,
+        publicId: graph.publicId,
+        orgId: graph.orgId,
+        namespaceId: graph.namespaceId,
+        ontologyId: graph.ontologyId,
+      });
+      const layerOrder: Record<string, number> = { platform: 0, industry: 1, customer: 2 };
+      const inheritedRefs = (view?.members ?? [])
+        .filter((member) => member.ontologyPublicId !== graph.ontologyPublicId)
+        .sort(
+          (a, b) =>
+            (layerOrder[a.layer] ?? 3) - (layerOrder[b.layer] ?? 3) ||
+            a.ontologyPublicId.localeCompare(b.ontologyPublicId) ||
+            a.version - b.version,
+        );
+
+      return {
+        graph,
+        entities: entities.map((entity) => ({
+          entity,
+          aliases: aliasesByEntity.get(entity.id) ?? [],
+        })),
+        relations: relationRows.rows.map((row) => ({
+          relation: toRelation(row),
+          typeKey: row.relation_key,
+        })),
+        facts: factRows.rows.map(exportToFact),
+        events: eventRows.rows.map(exportToEvent),
+        localTags,
+        localEdges: edges,
+        inheritedRefs,
+      };
+    }, true);
+  }
+
+  /** One transaction-local statement_timeout; optional repeatable-read snapshot. */
+  private async exploreTxn<T>(
+    fn: (trx: Transaction<Database>) => Promise<T>,
+    repeatableRead = false,
+  ): Promise<T> {
+    try {
+      return await withTransaction(this.db, async (trx) => {
+        if (repeatableRead) {
+          await sql`set transaction isolation level repeatable read, read only`.execute(trx);
+        }
+        await sql`set local statement_timeout = ${sql.raw(String(this.timeoutMs))}`.execute(trx);
+        return fn(trx);
+      });
+    } catch (error) {
+      throw mapExploreError(error);
+    }
+  }
+}
+
+const factReadable = (acl: GraphReadAcl): RawBuilder<boolean> =>
+  acl.readFilter.readableSql("fact", acl.caller, "f");
+
+/** PG cancels a statement at statement_timeout with SQLSTATE 57014. */
+function mapExploreError(error: unknown): unknown {
+  if (error instanceof AppError) return error;
+  const code =
+    typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+  if (code === "57014") {
+    return new AppError("query_timeout", 504, "graph query timed out");
+  }
+  return error;
+}
+
+interface ExportFactRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  namespace_id: string;
+  subject_id: string;
+  subject_public_id: string;
+  predicate: string;
+  effective_ontology_version_id: string | null;
+  property_key: string | null;
+  property_id: string | null;
+  valid_from: Date;
+  valid_to: Date | null;
+  recorded_at: Date;
+  visibility: string;
+  status: string;
+  version: number;
+  confidence: string | null;
+  value_type: string;
+  text_value: string | null;
+  number_value: string | null;
+  time_value: Date | null;
+  bool_value: boolean | null;
+}
+
+function exportToFact(row: ExportFactRow): Fact {
+  let value: FactValue;
+  switch (row.value_type) {
+    case "string":
+      value = { type: "string", value: row.text_value ?? "" };
+      break;
+    case "number":
+      value = { type: "number", value: Number(row.number_value ?? 0) };
+      break;
+    case "time":
+      value = { type: "time", value: row.time_value ?? new Date(0) };
+      break;
+    default:
+      value = { type: "bool", value: row.bool_value === true };
+      break;
+  }
+  return {
+    id: Number(row.id),
+    publicId: row.public_id,
+    orgId: Number(row.org_id),
+    namespaceId: Number(row.namespace_id),
+    subjectId: Number(row.subject_id),
+    subjectPublicId: row.subject_public_id,
+    predicate: row.predicate,
+    effectiveOntologyVersionId:
+      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id),
+    propertyKey: row.property_key,
+    propertyId: row.property_id === null ? null : Number(row.property_id),
+    value,
+    validFrom: row.valid_from,
+    validTo: row.valid_to,
+    recordedAt: row.recorded_at,
+    visibility: row.visibility as Visibility,
+    status: row.status as KnowledgeStatus,
+    version: row.version,
+    confidence: row.confidence === null ? null : Number(row.confidence),
+  };
+}
+
+interface ExportEventRow {
+  id: string;
+  public_id: string;
+  org_id: string;
+  namespace_id: string;
+  event_type: string;
+  subject_id: string;
+  subject_public_id: string;
+  effective_ontology_version_id: string | null;
+  occurred_at: Date;
+  recorded_at: Date;
+  properties: Record<string, unknown>;
+  confidence: string | null;
+  visibility: string;
+  status: string;
+  version: number;
+}
+
+function exportToEvent(row: ExportEventRow): KnowledgeEvent {
+  return {
+    id: Number(row.id),
+    publicId: row.public_id,
+    orgId: Number(row.org_id),
+    namespaceId: Number(row.namespace_id),
+    eventType: row.event_type,
+    subjectId: Number(row.subject_id),
+    subjectPublicId: row.subject_public_id,
+    effectiveOntologyVersionId:
+      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id),
+    occurredAt: row.occurred_at,
+    recordedAt: row.recorded_at,
+    properties: row.properties,
+    confidence: row.confidence === null ? null : Number(row.confidence),
+    visibility: row.visibility as Visibility,
+    status: row.status as KnowledgeStatus,
+    version: row.version,
+  };
 }
 
 function validity(asOf: Date | null) {

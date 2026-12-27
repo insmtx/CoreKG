@@ -424,6 +424,17 @@ export class PostgresFactRepository implements FactRepository {
     return conflicts;
   }
 
+  async listBySubject(input: { namespaceId: Id; subjectId: Id }): Promise<Fact[]> {
+    const result = await sql<FactRow>`
+      select ${SELECT} ${FROM}
+      where f.namespace_id = ${input.namespaceId}
+        and f.subject_id = ${input.subjectId}
+        and f.status = 'published'
+      order by f.public_id
+    `.execute(this.db);
+    return result.rows.map(toFact);
+  }
+
   async findOverlapConflict(input: {
     orgId: Id;
     namespaceId: Id;

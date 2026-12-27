@@ -59,7 +59,7 @@ export function fakeEntityTransactions(repo: EntityRepository): EntityTransactio
   };
 }
 
-type EntityWriteMethods = Pick<EntityRepository, "lockByPublicId" | "countReferences" | "delete">;
+type EntityWriteMethods = Pick<EntityRepository, "lockByPublicId" | "countReferences" | "delete" | "setStatus">;
 
 /**
  * Stub delete/lock methods for fake EntityRepository literals that do not
@@ -78,6 +78,9 @@ export function fakeEntityWriteMethods(): EntityWriteMethods {
     },
     async delete() {
       return false;
+    },
+    async setStatus() {
+      return undefined;
     },
   };
 }

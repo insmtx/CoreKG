@@ -158,6 +158,9 @@ function memFactRepo(initial: Fact[]): FactRepository {
     async listConflicts() {
       return [];
     },
+    async listBySubject({ namespaceId, subjectId }) {
+      return facts.filter((f) => f.namespaceId === namespaceId && f.subjectId === subjectId);
+    },
     async listRevisions() {
       return { items: [], nextCursor: null };
     },

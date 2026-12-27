@@ -131,6 +131,7 @@ export class RelationService {
     properties?: Record<string, unknown>;
     validFrom?: Date;
     validTo?: Date | null;
+    visibility?: Visibility;
     updatedBy?: Id;
     actorType?: PublishRecordActorType;
   }): Promise<Relation> {
@@ -181,6 +182,7 @@ export class RelationService {
         properties: input.properties ?? existing.properties,
         validFrom,
         validTo,
+        ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
       });
       if (updated === undefined) {
         throw new AppError("not_found", 404, "relation not found");
@@ -196,6 +198,54 @@ export class RelationService {
         action: "update",
         publishedBy: input.updatedBy ?? null,
         reason: "",
+        snapshotBefore: before,
+        snapshotAfter: after,
+        actorType: input.actorType,
+      });
+      await scope.publish(relationUpdatedEvent(updated));
+      return updated;
+    });
+  }
+
+  /**
+   * Soft delete for bulk operations (Task 3.1): deprecated status + version
+   * bump with a deprecate publish record; idempotent on already-deprecated rows.
+   */
+  async deprecate(input: {
+    orgId: Id;
+    namespaceId: Id;
+    publicId: string;
+    updatedBy: Id;
+    actorType?: PublishRecordActorType;
+    reason?: string;
+  }): Promise<Relation> {
+    return this.transactions.run(async (scope) => {
+      const relation = await scope.relations.lockByPublicId(input.orgId, input.publicId);
+      if (relation === undefined || relation.namespaceId !== input.namespaceId) {
+        throw new AppError("not_found", 404, "relation not found");
+      }
+      if (relation.status === "deprecated") return relation;
+      const before = await scope.snapshots.relation(input.orgId, relation.id);
+      const updated = await scope.relations.setStatus({
+        id: relation.id,
+        status: "deprecated",
+        recordedAt: new Date(),
+        updatedBy: input.updatedBy,
+      });
+      if (updated === undefined) {
+        throw new AppError("not_found", 404, "relation not found");
+      }
+      const after = await scope.snapshots.relation(input.orgId, updated.id);
+      await scope.publishRecord({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "relation",
+        targetId: updated.id,
+        targetPublicId: updated.publicId,
+        version: updated.version,
+        action: "deprecate",
+        publishedBy: input.updatedBy,
+        reason: input.reason ?? "",
         snapshotBefore: before,
         snapshotAfter: after,
         actorType: input.actorType,

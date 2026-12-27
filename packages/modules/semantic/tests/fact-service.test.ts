@@ -95,6 +95,9 @@ function factRepo(): { repo: FactRepository; inserted: Fact[] } {
     async listConflicts() {
       return [];
     },
+    async listBySubject() {
+      return [];
+    },
     async findOverlapConflict() {
       return undefined;
     },
