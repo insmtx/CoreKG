@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import { expect, it } from "vitest";
-import { AppError, type Db } from "@corekg/framework";
+import { AppError, PostgresOutboxWriter, type Db } from "@corekg/framework";
 import type { AuthenticatedCaller, Id } from "@corekg/shared";
 import { EntityService } from "../src/application/entity-service.js";
 import { EventService } from "../src/application/event-service.js";
@@ -14,6 +14,7 @@ import {
 import { PostgresEventRepository } from "../src/infrastructure/postgres-event.repository.js";
 import { PostgresFactRepository } from "../src/infrastructure/postgres-fact.repository.js";
 import { PostgresGraphQueryRepository } from "../src/infrastructure/postgres-graph-query.repository.js";
+import { PostgresKnowledgeTransactions } from "../src/infrastructure/postgres-knowledge.transactions.js";
 import { PostgresGraphRepository } from "../src/infrastructure/postgres-graph.repository.js";
 import { PostgresRelationRepository } from "../src/infrastructure/postgres-relation.repository.js";
 import { createNamespace, type NamespaceFixture } from "./support/fixtures.js";
@@ -189,7 +190,8 @@ async function setup(db: Db, opts: { evidenceGrant?: boolean } = {}) {
     resourceTypes: ["space", "entity", "relation", "fact", "document", "passage", "evidence"],
   });
   const graphs = new PostgresGraphRepository(db);
-  const query = new GraphQueryService(graphs, new PostgresGraphQueryRepository(db), authority);
+  const queryRepository = new PostgresGraphQueryRepository(db);
+  const query = new GraphQueryService(graphs, queryRepository, authority);
   const entityRepository = new PostgresEntityRepository(db);
   const entities = new EntityService(entityRepository, {} as never, authority, new PostgresEntityTransactions(db));
   const relations = new RelationService(
@@ -198,8 +200,23 @@ async function setup(db: Db, opts: { evidenceGrant?: boolean } = {}) {
     {} as never,
     authority,
   );
-  const facts = new FactService(new PostgresFactRepository(db), entityRepository, {} as never, authority);
-  const events = new EventService(new PostgresEventRepository(db), entityRepository, {} as never, authority);
+  const knowledgeTransactions = new PostgresKnowledgeTransactions(db, new PostgresOutboxWriter());
+  const facts = new FactService(
+    new PostgresFactRepository(db),
+    entityRepository,
+    {} as never,
+    authority,
+    knowledgeTransactions,
+    queryRepository,
+  );
+  const events = new EventService(
+    new PostgresEventRepository(db),
+    entityRepository,
+    {} as never,
+    authority,
+    knowledgeTransactions,
+    queryRepository,
+  );
   // knowledge_graphs.ontology_id is unique; give every fixture its own ontology.
   const ontology = await sql<{ id: string }>`
     insert into ontologies (public_id, layer, org_id, name, version)
@@ -233,7 +250,7 @@ describeDb("P0 indirect leak: graph reads never expose invisible objects", () =>
     await seedRelation(getDb(), s.f, visible, denied);
 
     const list = await s.query.listNodes(s.ctx, s.graphPublicId, {
-      q: undefined, tagId: undefined, cursor: undefined, limit: 50,
+      q: undefined, tagIds: undefined, asOf: undefined, cursor: undefined, limit: 50,
     });
     expect(publicIds(list.items)).toEqual([visible.publicId]);
 
@@ -330,7 +347,7 @@ describeDb("P0 indirect leak: graph reads never expose invisible objects", () =>
       await seedEntity(getDb(), s.f, `Policy Hidden${i}`, { visibility: "restricted" });
     }
     const page = await s.query.listNodes(s.ctx, s.graphPublicId, {
-      q: "Policy", tagId: undefined, cursor: undefined, limit: 2,
+      q: "Policy", tagIds: undefined, asOf: undefined, cursor: undefined, limit: 2,
     });
     expect(publicIds(page.items).sort()).toEqual([visible1.publicId, visible2.publicId].sort());
     expect(page.nextCursor).toBeNull();
@@ -366,7 +383,7 @@ describeDb("P0 indirect leak: graph reads never expose invisible objects", () =>
     });
 
     const list = await s.query.listNodes(s.ctx, s.graphPublicId, {
-      q: undefined, tagId: undefined, cursor: undefined, limit: 50,
+      q: undefined, tagIds: undefined, asOf: undefined, cursor: undefined, limit: 50,
     });
     expect(publicIds(list.items)).toContain(restrictedEntity.publicId);
     const relations = await s.query.listRelations(s.ctx, s.graphPublicId, {
@@ -523,7 +540,7 @@ describeDb("P0 indirect leak: graph reads never expose invisible objects", () =>
     };
     await expect(
       s.query.listNodes(forged as never, s.graphPublicId, {
-        q: undefined, tagId: undefined, cursor: undefined, limit: 50,
+        q: undefined, tagIds: undefined, asOf: undefined, cursor: undefined, limit: 50,
       }),
     ).rejects.toBeInstanceOf(AppError);
   });

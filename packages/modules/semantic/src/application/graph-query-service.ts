@@ -45,7 +45,13 @@ export class GraphQueryService {
   async listNodes(
     ctx: AuthorizedGraphReadContext,
     graphPublicId: string,
-    input: { q: string | undefined; tagId: Id | undefined; cursor: string | undefined; limit: number },
+    input: {
+      q: string | undefined;
+      tagIds: Id[] | undefined;
+      asOf: Date | undefined;
+      cursor: string | undefined;
+      limit: number;
+    },
   ): Promise<Page<Entity>> {
     this.authenticate(ctx);
     const graph = await requireGraph(this.graphs, ctx.orgId, graphPublicId);
@@ -54,7 +60,8 @@ export class GraphQueryService {
       orgId: ctx.orgId,
       namespaceId: graph.namespaceId,
       q: input.q,
-      tagId: input.tagId,
+      tagIds: input.tagIds,
+      asOf: input.asOf,
       cursor: input.cursor,
       limit: clampLimit(input.limit, 200),
     });

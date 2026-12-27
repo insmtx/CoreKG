@@ -57,7 +57,7 @@ export interface GraphDirectory {
 }
 
 export type PublishOutcome =
-  | { status: "published"; targetType: PublishTarget; targetId: Id; publicId: string }
+  | { status: "published"; targetType: PublishTarget; targetId: Id; publicId: string; version: number }
   | { status: "conflict"; existingPublicId: string }
   | { status: "unsupported"; reason: string };
 
@@ -77,7 +77,9 @@ export interface PublicationWriter {
     namespaceId: Id;
     targetType: string;
     targetPublicId: string;
-  }): Promise<{ targetId: Id; targetPublicId: string } | undefined>;
+    actorId: Id;
+    reason: string;
+  }): Promise<{ targetId: Id; targetPublicId: string; version: number } | undefined>;
 }
 
 export interface NewPublishRecord {

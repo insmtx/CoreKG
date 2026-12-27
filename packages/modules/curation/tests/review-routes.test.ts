@@ -61,7 +61,7 @@ function setup(gate?: NamespacePluginGate) {
   };
   const writer: PublicationWriter = {
     publish: async () => ({ status: "unsupported", reason: "unused" }),
-    deprecate: async () => ({ targetId: 10, targetPublicId: "rel10" }),
+    deprecate: async () => ({ targetId: 10, targetPublicId: "rel10", version: 2 }),
   };
   const service = new CurationService(
     store,

@@ -18,7 +18,7 @@ export interface GraphEvidenceView {
   page: number | null;
   documentId: Id | null;
   passageId: Id | null;
-  targetType: "entity" | "relation";
+  targetType: "entity" | "relation" | "fact" | "event";
   targetId: Id;
 }
 
@@ -38,7 +38,10 @@ export interface NodeListInput extends GraphReadAcl {
   orgId: Id;
   namespaceId: Id;
   q: string | undefined;
-  tagId: Id | undefined;
+  /** Any-of class filter; empty/undefined means all classes. */
+  tagIds: Id[] | undefined;
+  /** Only nodes created at or before this instant. */
+  asOf: Date | undefined;
   cursor: string | undefined;
   limit: number;
 }
@@ -66,6 +69,23 @@ export interface NeighborInput extends GraphReadAcl {
   limit: number;
 }
 
+/** Two live relations with the same endpoints and type: a duplicate/conflict pair. */
+export interface RelationConflictPair {
+  a: Relation;
+  b: Relation;
+}
+
+/** One processing record from `publish_records`, public ids only. */
+export interface PublishRecordView {
+  targetType: "entity" | "relation" | "fact" | "event";
+  targetPublicId: string;
+  version: number;
+  action: string;
+  actorPublicId: string | null;
+  reason: string;
+  createdAt: Date;
+}
+
 /** Read side of the graph. Every query filters by space, published status and ACL in SQL. */
 export interface GraphQueryRepository {
   listNodes(input: NodeListInput): Promise<Page<Entity>>;
@@ -84,7 +104,21 @@ export interface GraphQueryRepository {
     input: {
       orgId: Id;
       namespaceId: Id;
-      targets: Array<{ type: "entity" | "relation"; id: Id }>;
+      targets: Array<{ type: "entity" | "relation" | "fact" | "event"; id: Id }>;
     } & GraphReadAcl,
   ): Promise<GraphEvidenceView[]>;
+  relationConflicts(
+    input: {
+      orgId: Id;
+      namespaceId: Id;
+      subjectId: Id | undefined;
+      limit: number;
+    } & GraphReadAcl,
+  ): Promise<RelationConflictPair[]>;
+  publishRecordsFor(input: {
+    orgId: Id;
+    namespaceId: Id;
+    targetType: "entity" | "relation" | "fact" | "event";
+    targetIds: Id[];
+  }): Promise<PublishRecordView[]>;
 }

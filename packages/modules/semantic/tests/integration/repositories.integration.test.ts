@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import { expect, it } from "vitest";
-import type { Db } from "@corekg/framework";
+import { PostgresOutboxWriter, type Db } from "@corekg/framework";
 import { EntityService } from "../../src/application/entity-service.js";
 import { FactService } from "../../src/application/fact-service.js";
 import { OntologyResolver } from "../../src/application/ontology-resolver.js";
@@ -11,7 +11,9 @@ import {
   PostgresEntityTransactions,
 } from "../../src/infrastructure/postgres-entity.repository.js";
 import { PostgresFactRepository } from "../../src/infrastructure/postgres-fact.repository.js";
+import { PostgresGraphQueryRepository } from "../../src/infrastructure/postgres-graph-query.repository.js";
 import { PostgresGraphRepository } from "../../src/infrastructure/postgres-graph.repository.js";
+import { PostgresKnowledgeTransactions } from "../../src/infrastructure/postgres-knowledge.transactions.js";
 import { PostgresOntologyRepository } from "../../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "../../src/infrastructure/postgres-ontology-resolver.js";
 import { PostgresRelationRepository } from "../../src/infrastructure/postgres-relation.repository.js";
@@ -27,11 +29,19 @@ function services(db: Db, authority: GraphReadContextAuthority) {
     new PostgresGraphRepository(db),
   );
   const entityRepository = new PostgresEntityRepository(db);
+  const factRepository = new PostgresFactRepository(db);
   return {
     ontology,
     entities: new EntityService(entityRepository, ontology, authority, new PostgresEntityTransactions(db)),
     relations: new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority),
-    facts: new FactService(new PostgresFactRepository(db), entityRepository, ontology, authority),
+    facts: new FactService(
+      factRepository,
+      entityRepository,
+      ontology,
+      authority,
+      new PostgresKnowledgeTransactions(db, new PostgresOutboxWriter()),
+      new PostgresGraphQueryRepository(db),
+    ),
   };
 }
 

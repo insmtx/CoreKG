@@ -31,7 +31,7 @@ export interface GraphChatEvidence {
   publicId: string;
   content: string;
   page: number | null;
-  targetType: "entity" | "relation";
+  targetType: "entity" | "relation" | "fact" | "event";
 }
 
 export interface GraphChatBundle {
@@ -144,7 +144,7 @@ export class GraphChatReader {
     const seeds = new Set<string>();
     const directNodes = await this.queryService.listNodes(input.ctx, graph.publicId, {
       q: input.question,
-      tagId: undefined,
+      tagIds: undefined, asOf: undefined,
       cursor: undefined,
       limit: 10,
     });
@@ -172,7 +172,7 @@ export class GraphChatReader {
       // Question often contains a node name as a substring; scan a bounded page.
       const all = await this.queryService.listNodes(input.ctx, graph.publicId, {
         q: undefined,
-        tagId: undefined,
+        tagIds: undefined, asOf: undefined,
         cursor: undefined,
         limit: 200,
       });
@@ -194,7 +194,7 @@ export class GraphChatReader {
       for (const term of termsOf(input.question)) {
         const found = await this.queryService.listNodes(input.ctx, graph.publicId, {
           q: term,
-          tagId: undefined,
+          tagIds: undefined, asOf: undefined,
           cursor: undefined,
           limit: 5,
         });

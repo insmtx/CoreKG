@@ -11,6 +11,8 @@ import {
   bodyNamespaceId,
   issueGraphReadContext,
   parseBody,
+  pathParam,
+  queryBool,
   queryDate,
   queryLimit,
   queryNamespacePublicId,
@@ -21,8 +23,13 @@ import {
   type Authorizer,
   type NamespaceDirectory,
 } from "./http.js";
-import { createFactBody } from "./schemas.js";
-import { factConflictResponse, factResponse } from "./serializers.js";
+import { createFactBody, deprecateKnowledgeBody, updateFactBody } from "./schemas.js";
+import {
+  factConflictResponse,
+  factResponse,
+  factRevisionResponse,
+  graphEvidenceResponse,
+} from "./serializers.js";
 
 export interface FactRouteDeps {
   facts: FactService;
@@ -100,13 +107,111 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
     const predicate = queryString(request, "predicate");
     const cursor = queryString(request, "cursor");
     const limit = queryLimit(request);
+    const includeDeprecated = queryBool(request, "include_deprecated") ?? false;
+    // revisions=true switches the list to the revision store; recorded_as_of
+    // selects the cognition of that instant (design §6.4).
+    if (queryBool(request, "revisions") === true) {
+      const recordedAsOf = queryDate(request, "recorded_as_of");
+      const page = await deps.facts.listRevisions(ctx, {
+        ...(subjectId === undefined ? {} : { subjectId }),
+        ...(predicate === undefined ? {} : { predicate }),
+        ...(asOf === undefined ? {} : { asOf }),
+        ...(recordedAsOf === undefined ? {} : { recordedAsOf }),
+        history: true,
+        includeDeprecated,
+        ...(cursor === undefined ? {} : { cursor }),
+        ...(limit === undefined ? {} : { limit }),
+      });
+      return { items: page.items.map(factRevisionResponse), nextCursor: page.nextCursor };
+    }
     const page = await deps.facts.list(ctx, {
       ...(subjectId === undefined ? {} : { subjectId }),
       ...(predicate === undefined ? {} : { predicate }),
       ...(asOf === undefined ? {} : { asOf }),
+      includeDeprecated,
       ...(cursor === undefined ? {} : { cursor }),
       ...(limit === undefined ? {} : { limit }),
     });
     return { items: page.items.map(factResponse), nextCursor: page.nextCursor };
+  });
+
+  app.get("/v3/facts/:id", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const caller = deps.authenticator.principalOf(request);
+    const namespacePublicId = queryNamespacePublicId(request);
+    if (namespacePublicId === undefined) {
+      throw new AppError("invalid_argument", 400, "namespace_id is required");
+    }
+    const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
+    const ctx = await issueGraphReadContext(deps.authority, caller, namespaceId);
+    const detail = await deps.facts.get(ctx, pathParam(request, "id"));
+    return {
+      fact: factResponse(detail.fact),
+      evidence: detail.evidence.map(graphEvidenceResponse),
+      source_candidates: detail.sourceCandidates,
+    };
+  });
+
+  app.get("/v3/facts/:id/revisions", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const caller = deps.authenticator.principalOf(request);
+    const namespacePublicId = queryNamespacePublicId(request);
+    if (namespacePublicId === undefined) {
+      throw new AppError("invalid_argument", 400, "namespace_id is required");
+    }
+    const namespaceId = await resolveNamespace(deps.namespaceDirectory, caller.orgId, namespacePublicId);
+    const ctx = await issueGraphReadContext(deps.authority, caller, namespaceId);
+    const asOf = queryDate(request, "as_of");
+    const recordedAsOf = queryDate(request, "recorded_as_of");
+    const items = await deps.facts.revisions(ctx, pathParam(request, "id"), {
+      ...(asOf === undefined ? {} : { asOf }),
+      ...(recordedAsOf === undefined ? {} : { recordedAsOf }),
+    });
+    return { items: items.map(factRevisionResponse) };
+  });
+
+  app.patch("/v3/facts/:id", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const body = parseBody(updateFactBody, request.body);
+    const caller = deps.authenticator.principalOf(request);
+    const namespaceId = await resolveNamespace(
+      deps.namespaceDirectory,
+      caller.orgId,
+      bodyNamespaceId(body),
+    );
+    await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+    await gate.requireEnabled(namespaceId, "semantic.graph");
+    const fact = await deps.facts.update({
+      orgId: caller.orgId,
+      namespaceId,
+      publicId: pathParam(request, "id"),
+      version: body.version,
+      updatedBy: caller.userId,
+      ...(body.value === undefined ? {} : { value: body.value }),
+      ...(body.valid_from === undefined ? {} : { validFrom: body.valid_from }),
+      ...(body.valid_to === undefined ? {} : { validTo: body.valid_to }),
+      ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
+      ...(body.confidence === undefined ? {} : { confidence: body.confidence }),
+      ...(body.reason === undefined ? {} : { reason: body.reason }),
+    });
+    return factResponse(fact);
+  });
+
+  app.post("/v3/facts/:id/deprecate", { preHandler: deps.authenticator.authenticate }, async (request) => {
+    const body = parseBody(deprecateKnowledgeBody, request.body);
+    const caller = deps.authenticator.principalOf(request);
+    const namespaceId = await resolveNamespace(
+      deps.namespaceDirectory,
+      caller.orgId,
+      bodyNamespaceId(body),
+    );
+    await requireNamespace(deps.authorizer, caller, namespaceId, "write");
+    await gate.requireEnabled(namespaceId, "semantic.graph");
+    const fact = await deps.facts.deprecate({
+      orgId: caller.orgId,
+      namespaceId,
+      publicId: pathParam(request, "id"),
+      reason: body.reason,
+      updatedBy: caller.userId,
+      ...(body.version === undefined ? {} : { version: body.version }),
+    });
+    return factResponse(fact);
   });
 }

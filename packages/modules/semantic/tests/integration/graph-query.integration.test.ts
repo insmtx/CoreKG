@@ -169,7 +169,8 @@ describeDb("graph query", () => {
       orgId: f.orgId,
       namespaceId: f.namespaceId,
       q: undefined,
-      tagId: personId,
+      tagIds: [personId],
+      asOf: undefined,
       cursor: undefined,
       limit: 50,
     });
@@ -180,7 +181,8 @@ describeDb("graph query", () => {
       orgId: other.orgId,
       namespaceId: other.namespaceId,
       q: undefined,
-      tagId: personId,
+      tagIds: [personId],
+      asOf: undefined,
       cursor: undefined,
       limit: 50,
     });

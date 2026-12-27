@@ -20,6 +20,7 @@ import type {
 import type { KnowledgeGraph } from "../src/domain/graph.js";
 import { aclCaller, testAuthority } from "./support/acl.js";
 import { fakeEntityTransactions } from "./support/entity-repo.js";
+import { emptyGraphQuery, memKnowledgeTransactions } from "./support/knowledge.js";
 
 const graph: KnowledgeGraph = {
   id: 1,
@@ -96,7 +97,7 @@ function capturingQuery() {
   return { query, calls };
 }
 
-const listInput = { q: undefined, tagId: undefined, cursor: undefined, limit: 50 };
+const listInput = { q: undefined, tagIds: undefined, asOf: undefined, cursor: undefined, limit: 50 };
 const relationListInput = {
   subject: undefined,
   object: undefined,
@@ -268,7 +269,14 @@ describe("entity/relation/fact/event lists verify the context and push the filte
         return [];
       },
     } as unknown as FactRepository;
-    const facts = new FactService(repo, {} as EntityRepository, ontology, authority);
+    const facts = new FactService(
+      repo,
+      {} as EntityRepository,
+      ontology,
+      authority,
+      memKnowledgeTransactions(repo),
+      emptyGraphQuery(),
+    );
     await expect(facts.list(forged, {})).rejects.toSatisfy(expect403);
     await expect(facts.conflicts(forged, {})).rejects.toSatisfy(expect403);
     await facts.list(ctx, {});
@@ -284,7 +292,14 @@ describe("entity/relation/fact/event lists verify the context and push the filte
     const expectedFilter = authority.verify(ctx, { orgId: 1, namespaceId: 2 });
     const { inputs, capture } = listCaptures();
     const repo = { list: capture } as unknown as EventRepository;
-    const events = new EventService(repo, {} as EntityRepository, ontology, authority);
+    const events = new EventService(
+      repo,
+      {} as EntityRepository,
+      ontology,
+      authority,
+      memKnowledgeTransactions({} as FactRepository, repo),
+      emptyGraphQuery(),
+    );
     await expect(events.list(forged, {})).rejects.toSatisfy(expect403);
     await events.list(ctx, {});
     expect(inputs[0]!.readFilter).toBe(expectedFilter);

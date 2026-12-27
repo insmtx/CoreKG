@@ -80,6 +80,7 @@ class FakeRevisionStore implements EntityRevisionStorePort {
       changeKind: input.changeKind,
       actorId: input.actorId,
       eovId: input.eovId,
+      reason: input.reason ?? "",
       recordedAt,
       supersededAt: null,
       ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
@@ -90,14 +91,14 @@ class FakeRevisionStore implements EntityRevisionStorePort {
 
   async current(input: {
     orgId: number;
-    entityId: number;
+    targetId: number;
     kind: "fact" | "event";
     at: string;
   }): Promise<RevisionRecord[]> {
     const current = this.records.filter(
       (r) =>
         r.orgId === input.orgId &&
-        r.targetId === input.entityId &&
+        r.targetId === input.targetId &&
         r.targetType === input.kind &&
         r.supersededAt === null,
     );
@@ -106,12 +107,16 @@ class FakeRevisionStore implements EntityRevisionStorePort {
 
   async asOf(input: {
     orgId: number;
-    entityId: number;
+    targetId: number;
+    kind: "fact" | "event";
     asOf?: string;
     recordedAsOf?: string;
   }): Promise<RevisionRecord[]> {
     const scoped = this.records.filter(
-      (r) => r.orgId === input.orgId && r.targetId === input.entityId,
+      (r) =>
+        r.orgId === input.orgId &&
+        r.targetId === input.targetId &&
+        r.targetType === input.kind,
     );
     // Absent recordedAsOf means current cognition (spec §6.3), i.e. "now".
     return selectRevisions(scoped, {
@@ -179,6 +184,7 @@ it("selects revisions by the dual-parameter intersection", () => {
     changeKind: "publish",
     actorId: 5,
     eovId: 42,
+    reason: "",
     recordedAt: T0,
     supersededAt: T1,
   };
@@ -262,7 +268,7 @@ it("same-instant supersede yields an empty recorded interval for the prior revis
   expect(first.supersededAt).toBe(T0);
   expect(isRecordedHit(first.recordedAt, first.supersededAt, T0)).toBe(false);
   expect(recordedIntervalsOverlap(first.recordedAt, first.supersededAt, second.recordedAt, null)).toBe(false);
-  expect(await store.current({ orgId: 1, entityId: 10, kind: "fact", at: T0 })).toEqual([second]);
+  expect(await store.current({ orgId: 1, targetId: 10, kind: "fact", at: T0 })).toEqual([second]);
 });
 
 it("validates both query timestamps of selectRevisions, even with no records", () => {
@@ -279,6 +285,7 @@ it("validates both query timestamps of selectRevisions, even with no records", (
     changeKind: "publish",
     actorId: 5,
     eovId: 42,
+    reason: "",
     recordedAt: T0,
     supersededAt: null,
   };
@@ -307,13 +314,13 @@ it("publish delegates to the injected idempotent outbox writer", async () => {
 it("answers current cognition with half-open effective boundaries", async () => {
   const store = new FakeRevisionStore(() => T0);
   await store.appendRevision(noTrx, appendInput({ effectiveFrom: T1, effectiveTo: T2 }));
-  const at = (t: string) => store.current({ orgId: 1, entityId: 10, kind: "fact", at: t });
+  const at = (t: string) => store.current({ orgId: 1, targetId: 10, kind: "fact", at: t });
   expect(await at(T0)).toEqual([]);
   expect(await at(T1)).toHaveLength(1); // [from, to): from is inclusive
   expect(await at(T2)).toEqual([]); // to is exclusive
   // Other org / kind / target never leak.
-  expect(await store.current({ orgId: 9, entityId: 10, kind: "fact", at: T1 })).toEqual([]);
-  expect(await store.current({ orgId: 1, entityId: 10, kind: "event", at: T1 })).toEqual([]);
+  expect(await store.current({ orgId: 9, targetId: 10, kind: "fact", at: T1 })).toEqual([]);
+  expect(await store.current({ orgId: 1, targetId: 10, kind: "event", at: T1 })).toEqual([]);
 });
 
 it("answers as_of / recorded_as_of across superseded revisions", async () => {
@@ -326,15 +333,15 @@ it("answers as_of / recorded_as_of across superseded revisions", async () => {
     appendInput({ changeKind: "update", value: "v2", effectiveFrom: T1, effectiveTo: T3 }),
   );
   // Current cognition at T1: only the successor revision.
-  const now = await store.asOf({ orgId: 1, entityId: 10, asOf: T1 });
+  const now = await store.asOf({ orgId: 1, targetId: 10, kind: "fact", asOf: T1 });
   expect(now.map((r) => r.version)).toEqual([2]);
   // What the system knew at T0 about reality at T0: the original revision.
-  const past = await store.asOf({ orgId: 1, entityId: 10, asOf: T0, recordedAsOf: T0 });
+  const past = await store.asOf({ orgId: 1, targetId: 10, kind: "fact", asOf: T0, recordedAsOf: T0 });
   expect(past.map((r) => r.version)).toEqual([1]);
   // At T0 the system did not yet know the successor.
-  expect(await store.asOf({ orgId: 1, entityId: 10, asOf: T2, recordedAsOf: T0 })).toEqual([]);
+  expect(await store.asOf({ orgId: 1, targetId: 10, kind: "fact", asOf: T2, recordedAsOf: T0 })).toEqual([]);
   // recorded_as_of alone returns the cognition of that moment regardless of validity.
-  expect((await store.asOf({ orgId: 1, entityId: 10, recordedAsOf: T0 })).map((r) => r.version)).toEqual([1]);
+  expect((await store.asOf({ orgId: 1, targetId: 10, kind: "fact", recordedAsOf: T0 })).map((r) => r.version)).toEqual([1]);
 });
 
 function factUpdatedEvent(overrides: Partial<EventEnvelope> = {}): EventEnvelope {

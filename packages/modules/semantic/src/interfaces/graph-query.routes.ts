@@ -3,6 +3,7 @@ import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@cor
 import type { GraphQueryService } from "../application/graph-query-service.js";
 import type { GraphDirection, GraphSubgraph } from "../application/graph-query-ports.js";
 import type { GraphService } from "../application/graph-service.js";
+import type { GraphTemporalService } from "../application/graph-temporal-service.js";
 import type { KnowledgeGraph } from "../domain/graph.js";
 import {
   issueGraphReadContext,
@@ -14,7 +15,10 @@ import {
 } from "./http.js";
 import { graphQueryBody } from "./schemas.js";
 import {
+  aliasResponse,
   entityResponse,
+  eventRevisionResponse,
+  factRevisionResponse,
   graphEvidenceResponse,
   relationResponse,
 } from "./serializers.js";
@@ -22,6 +26,7 @@ import {
 export interface GraphQueryRouteDeps {
   graphs: GraphService;
   query: GraphQueryService;
+  temporal: GraphTemporalService;
   authenticator: Authenticator;
   authority: GraphReadContextAuthority;
 }
@@ -44,7 +49,8 @@ export function registerGraphQueryRoutes(app: AppServer, deps: GraphQueryRouteDe
     const { graph, ctx } = await load(request);
     const page = await deps.query.listNodes(ctx, graph.publicId, {
       q: queryString(request, "q"),
-      tagId: positiveInt(request, "tag_id"),
+      tagIds: tagIds(request),
+      asOf: queryDate(request, "as_of"),
       cursor: queryString(request, "cursor"),
       limit: queryLimit(request) ?? 50,
     });
@@ -54,12 +60,20 @@ export function registerGraphQueryRoutes(app: AppServer, deps: GraphQueryRouteDe
   app.get("/v3/graphs/:id/nodes/:nodeId", { preHandler: authenticate }, async (request) => {
     const { graph, ctx } = await load(request);
     const { nodeId } = request.params as { nodeId: string };
-    const detail = await deps.query.node(ctx, graph.publicId, nodeId);
+    const asOf = queryDate(request, "as_of");
+    const recordedAsOf = queryDate(request, "recorded_as_of");
+    const detail = await deps.temporal.nodeDetail(ctx, graph.publicId, nodeId, {
+      ...(asOf === undefined ? {} : { asOf }),
+      ...(recordedAsOf === undefined ? {} : { recordedAsOf }),
+    });
     return {
       ...entityResponse(detail.node),
       outgoing: detail.outgoing.map(relationResponse),
       incoming: detail.incoming.map(relationResponse),
       evidence: detail.evidence.map(graphEvidenceResponse),
+      facts: detail.facts.map(factRevisionResponse),
+      events: detail.events.map(eventRevisionResponse),
+      aliases: detail.aliases.map(aliasResponse),
     };
   });
 
@@ -126,6 +140,26 @@ function positiveInt(
     throw new AppError("invalid_argument", 400, `${field} must be a positive integer`);
   }
   return value;
+}
+
+/** Any-of class filter: repeated tag_ids params or one comma-separated list. */
+function tagIds(request: Parameters<typeof queryString>[0]): number[] | undefined {
+  const raw = ((request.query as Record<string, unknown> | undefined) ?? {})["tag_ids"];
+  const parts =
+    raw === undefined || raw === null
+      ? []
+      : Array.isArray(raw)
+        ? raw.map(String)
+        : String(raw).split(",");
+  const ids: number[] = [];
+  for (const part of parts) {
+    const value = Number(part);
+    if (!Number.isInteger(value) || value <= 0) {
+      throw new AppError("invalid_argument", 400, "tag_ids must be positive integers");
+    }
+    ids.push(value);
+  }
+  return ids.length === 0 ? undefined : ids;
 }
 
 function optionalInt(

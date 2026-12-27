@@ -22,6 +22,7 @@ import type {
 } from "../src/interfaces/http.js";
 import { fakeAuthority } from "./support/acl.js";
 import { fakeAliasMethods, fakeEntityTransactions } from "./support/entity-repo.js";
+import { emptyGraphQuery, memKnowledgeTransactions } from "./support/knowledge.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -136,13 +137,33 @@ function factRepository(): FactRepository {
         recordedAt: input.recordedAt,
         visibility: input.visibility,
         status: input.status,
+        version: 1,
+        confidence: input.confidence,
       };
+    },
+    async findByPublicId() {
+      return undefined;
+    },
+    async lockByPublicId() {
+      return undefined;
+    },
+    async update() {
+      return undefined;
+    },
+    async setStatus() {
+      return undefined;
     },
     async list() {
       return { items: [], nextCursor: null };
     },
     async listConflicts() {
       return [];
+    },
+    async findOverlapConflict() {
+      return undefined;
+    },
+    async listRevisions() {
+      return { items: [], nextCursor: null };
     },
   };
 }
@@ -418,9 +439,17 @@ describe("semantic routes", () => {
   it("parses a typed fact value and returns its public subject", async () => {
     const app = server();
     const repo = entityRepository();
+    const factsRepo = factRepository();
     const entities = new EntityService(repo, ontology, authority, fakeEntityTransactions(repo));
     registerFactRoutes(app, {
-      facts: new FactService(factRepository(), repo, ontology, authority),
+      facts: new FactService(
+        factsRepo,
+        repo,
+        ontology,
+        authority,
+        memKnowledgeTransactions(factsRepo),
+        emptyGraphQuery(),
+      ),
       entities,
       authenticator,
       authorizer: allowed,
@@ -510,6 +539,8 @@ describe("semantic routes", () => {
       recordedAt: new Date("2026-01-01T00:00:00Z"),
       visibility: "space" as const,
       status: "published" as const,
+      version: 1,
+      confidence: null,
     };
     const other = { ...fact, id: 2, publicId: "fct2", value: { type: "number" as const, value: 43 } };
     const factsRepo: FactRepository = {
@@ -524,7 +555,14 @@ describe("semantic routes", () => {
       },
     };
     registerFactRoutes(app, {
-      facts: new FactService(factsRepo, repo, ontology, authority),
+      facts: new FactService(
+        factsRepo,
+        repo,
+        ontology,
+        authority,
+        memKnowledgeTransactions(factsRepo),
+        emptyGraphQuery(),
+      ),
       entities,
       authenticator,
       authorizer: allowed,

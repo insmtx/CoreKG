@@ -139,6 +139,16 @@ export function queryDate(request: FastifyRequest, field: string): Date | undefi
   return value;
 }
 
+/** Strict boolean flag: only "true"/"false" are accepted. */
+export function queryBool(request: FastifyRequest, field: string): boolean | undefined {
+  const raw = queryString(request, field);
+  if (raw === undefined) return undefined;
+  if (raw !== "true" && raw !== "false") {
+    throw new AppError("invalid_argument", 400, `${field} must be true or false`);
+  }
+  return raw === "true";
+}
+
 /** Public path parameter (public ids are opaque strings, never internal ids). */
 export function pathParam(request: { params: unknown }, field: string): string {
   const value = (request.params as Record<string, unknown>)[field];

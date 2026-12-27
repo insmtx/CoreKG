@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { App, Button, Empty, Input, Select, Space, Tag, Typography } from 'antd'
+import { App, Button, Empty, Input, Select, Space, Tabs, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
-import type { EntityAliasResponse } from '@corekg/contracts'
+import type { EntityAliasResponse, EventRevisionResponse, FactRevisionResponse } from '@corekg/contracts'
 import {
   addNodeAlias,
   deprecate,
@@ -18,6 +18,15 @@ import {
 } from '@/api/v3/domains/graph'
 import { statusLabel } from '../../status'
 import { graphPath } from './paths'
+import {
+  DeprecateModal,
+  EventEditModal,
+  EventPanel,
+  FactEditModal,
+  FactPanel,
+  RevisionsPanel,
+  TimelinePanel,
+} from './NodeKnowledge'
 
 export function GraphInspector(props: {
   graphId: string
@@ -89,6 +98,13 @@ function NodeInspector(props: {
   const [saving, setSaving] = useState(false)
   const [aliases, setAliases] = useState<EntityAliasResponse[]>([])
   const [aliasInput, setAliasInput] = useState('')
+  const [editingFact, setEditingFact] = useState<FactRevisionResponse | null>(null)
+  const [editingEvent, setEditingEvent] = useState<EventRevisionResponse | null>(null)
+  const [deprecateTarget, setDeprecateTarget] = useState<{
+    kind: 'fact' | 'event'
+    public_id: string
+    version: number
+  } | null>(null)
 
   const reloadDetail = async () => {
     try {
@@ -120,10 +136,21 @@ function NodeInspector(props: {
     setDetail(null)
     setAliases([])
     setAliasInput('')
+    setEditingFact(null)
+    setEditingEvent(null)
+    setDeprecateTarget(null)
     void reloadDetail()
     void reloadAliases()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graphId, node.public_id, node.version])
+
+  const knowledgeSaved = async () => {
+    setEditingFact(null)
+    setEditingEvent(null)
+    setDeprecateTarget(null)
+    await reloadDetail()
+    await props.onChanged()
+  }
 
   const addAlias = async () => {
     const alias = aliasInput.trim()
@@ -229,18 +256,8 @@ function NodeInspector(props: {
   const nodeName = (publicId: string) =>
     props.nodes.find((item) => item.public_id === publicId)?.name ?? publicId
 
-  return (
-    <div className="flex flex-col gap-4 p-4">
-      <div>
-        <div className="mb-1 flex items-center gap-2">
-          <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.node')}</Typography.Text>
-          <Tag>{node.class}</Tag>
-          <Tag color={node.status === 'published' ? 'green' : 'gold'}>{statusLabel(node.status)}</Tag>
-          <span className="text-small text-[var(--color-text-tertiary)]">
-            {t('v3.namespace.pages.graph.common.version', { version: node.version })}
-          </span>
-        </div>
-      </div>
+  const overview = (
+    <div className="flex flex-col gap-4">
       {readOnly ? (
         <>
           <div>
@@ -334,58 +351,140 @@ function NodeInspector(props: {
       </div>
 
       {detail !== null && (
-        <>
-          <div>
-            <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.relations')}</Typography.Text>
-            {detail.outgoing.length + detail.incoming.length === 0 ? (
-              <p className="mt-1 text-small text-[var(--color-text-tertiary)]">
-                {t('v3.namespace.pages.graph.inspector.noRelations')}
-              </p>
-            ) : (
-              <ul className="mt-1 flex flex-col gap-1 text-body">
-                {detail.outgoing.map((relation) => (
-                  <li key={relation.public_id}>
-                    <a onClick={() => props.onSelectRelation(relation)}>
-                      {relation.type} → {nodeName(relation.object)}
-                    </a>
-                  </li>
-                ))}
-                {detail.incoming.map((relation) => (
-                  <li key={relation.public_id}>
-                    <a onClick={() => props.onSelectRelation(relation)}>
-                      {nodeName(relation.subject)} → {relation.type}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div>
-            <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.evidence')}</Typography.Text>
-            {detail.evidence.length === 0 ? (
-              <p className="mt-1 text-small text-[var(--color-text-tertiary)]">
-                {t('v3.namespace.pages.graph.inspector.noEvidence')}
-              </p>
-            ) : (
-              <ul className="mt-1 flex flex-col gap-2">
-                {detail.evidence.map((item) => (
-                  <li
-                    key={item.public_id}
-                    className="rounded bg-[var(--color-bg-page)] p-2 text-small"
-                  >
-                    {item.content}
-                    {item.page === null ? null : (
-                      <span className="ml-2 text-[var(--color-text-tertiary)]">
-                        {t('v3.namespace.pages.graph.common.pageNumber', { page: item.page })}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </>
+        <div>
+          <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.relations')}</Typography.Text>
+          {detail.outgoing.length + detail.incoming.length === 0 ? (
+            <p className="mt-1 text-small text-[var(--color-text-tertiary)]">
+              {t('v3.namespace.pages.graph.inspector.noRelations')}
+            </p>
+          ) : (
+            <ul className="mt-1 flex flex-col gap-1 text-body">
+              {detail.outgoing.map((relation) => (
+                <li key={relation.public_id}>
+                  <a onClick={() => props.onSelectRelation(relation)}>
+                    {relation.type} → {nodeName(relation.object)}
+                  </a>
+                </li>
+              ))}
+              {detail.incoming.map((relation) => (
+                <li key={relation.public_id}>
+                  <a onClick={() => props.onSelectRelation(relation)}>
+                    {nodeName(relation.subject)} → {relation.type}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
+    </div>
+  )
+
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <div>
+        <div className="mb-1 flex items-center gap-2">
+          <Typography.Text strong>{t('v3.namespace.pages.graph.inspector.node')}</Typography.Text>
+          <Tag>{node.class}</Tag>
+          <Tag color={node.status === 'published' ? 'green' : 'gold'}>{statusLabel(node.status)}</Tag>
+          <span className="text-small text-[var(--color-text-tertiary)]">
+            {t('v3.namespace.pages.graph.common.version', { version: node.version })}
+          </span>
+        </div>
+      </div>
+      <Tabs
+        size="small"
+        items={[
+          {
+            key: 'overview',
+            label: t('v3.namespace.pages.graph.inspector.tabOverview'),
+            children: overview,
+          },
+          {
+            key: 'facts',
+            label: t('v3.namespace.pages.graph.inspector.tabFacts'),
+            children: (
+              <FactPanel
+                facts={detail?.facts ?? []}
+                readOnly={readOnly}
+                onEdit={setEditingFact}
+                onDeprecate={(fact) =>
+                  setDeprecateTarget({ kind: 'fact', public_id: fact.public_id, version: fact.version })
+                }
+              />
+            ),
+          },
+          {
+            key: 'events',
+            label: t('v3.namespace.pages.graph.inspector.tabEvents'),
+            children: (
+              <EventPanel
+                events={detail?.events ?? []}
+                readOnly={readOnly}
+                onEdit={setEditingEvent}
+                onDeprecate={(event) =>
+                  setDeprecateTarget({ kind: 'event', public_id: event.public_id, version: event.version })
+                }
+              />
+            ),
+          },
+          {
+            key: 'revisions',
+            label: t('v3.namespace.pages.graph.inspector.tabRevisions'),
+            children: <RevisionsPanel namespaceId={namespaceId} subjectId={node.public_id} />,
+          },
+          {
+            key: 'timeline',
+            label: t('v3.namespace.pages.graph.inspector.tabTimeline'),
+            children: <TimelinePanel graphId={graphId} nodeId={node.public_id} />,
+          },
+          {
+            key: 'evidence',
+            label: t('v3.namespace.pages.graph.inspector.tabEvidence'),
+            children:
+              detail === null || detail.evidence.length === 0 ? (
+                <p className="text-small text-[var(--color-text-tertiary)]">
+                  {t('v3.namespace.pages.graph.inspector.noEvidence')}
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {detail.evidence.map((item) => (
+                    <li
+                      key={item.public_id}
+                      className="rounded bg-[var(--color-bg-page)] p-2 text-small"
+                    >
+                      {item.content}
+                      {item.page === null ? null : (
+                        <span className="ml-2 text-[var(--color-text-tertiary)]">
+                          {t('v3.namespace.pages.graph.common.pageNumber', { page: item.page })}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ),
+          },
+        ]}
+      />
+      <FactEditModal
+        namespaceId={namespaceId}
+        fact={editingFact}
+        onClose={() => setEditingFact(null)}
+        onSaved={knowledgeSaved}
+      />
+      <EventEditModal
+        namespaceId={namespaceId}
+        event={editingEvent}
+        onClose={() => setEditingEvent(null)}
+        onSaved={knowledgeSaved}
+      />
+      <DeprecateModal
+        kind={deprecateTarget?.kind ?? 'fact'}
+        namespaceId={namespaceId}
+        target={deprecateTarget}
+        onClose={() => setDeprecateTarget(null)}
+        onSaved={knowledgeSaved}
+      />
     </div>
   )
 }

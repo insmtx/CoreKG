@@ -19,4 +19,6 @@ export interface KnowledgeEvent {
   confidence: number | null;
   visibility: Visibility;
   status: KnowledgeStatus;
+  /** Optimistic-lock version; bumped on every revision append. */
+  version: number;
 }

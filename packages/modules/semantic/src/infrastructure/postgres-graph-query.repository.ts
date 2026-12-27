@@ -8,6 +8,8 @@ import type {
   GraphSubgraph,
   NeighborInput,
   NodeListInput,
+  PublishRecordView,
+  RelationConflictPair,
   RelationListInput,
 } from "../application/graph-query-ports.js";
 import type { Page } from "../application/ports.js";
@@ -162,7 +164,8 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
         and e.status in ('active', 'published')
         and e.merged_into is null
         and ${entityReadable(input)}
-        ${input.tagId === undefined ? sql`` : sql`and e.class_id = ${input.tagId}`}
+        ${input.tagIds === undefined || input.tagIds.length === 0 ? sql`` : sql`and e.class_id = any(${input.tagIds}::bigint[])`}
+        ${input.asOf === undefined ? sql`` : sql`and e.created_at <= ${input.asOf}`}
         ${input.q === undefined ? sql`` : sql`and e.canonical_name ilike ${`%${input.q}%`}`}
         ${cursorId === undefined ? sql`` : sql`and e.id < ${cursorId}`}
       order by e.id desc
@@ -335,7 +338,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
     input: {
       orgId: Id;
       namespaceId: Id;
-      targets: Array<{ type: "entity" | "relation"; id: Id }>;
+      targets: Array<{ type: "entity" | "relation" | "fact" | "event"; id: Id }>;
     } & GraphReadAcl,
   ): Promise<GraphEvidenceView[]> {
     if (input.targets.length === 0) {
@@ -381,8 +384,114 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       page: row.page,
       documentId: row.document_id === null ? null : Number(row.document_id),
       passageId: row.passage_id === null ? null : Number(row.passage_id),
-      targetType: row.target_type as "entity" | "relation",
+      targetType: row.target_type as GraphEvidenceView["targetType"],
       targetId: Number(row.target_id),
+    }));
+  }
+
+  async relationConflicts(
+    input: {
+      orgId: Id;
+      namespaceId: Id;
+      subjectId: Id | undefined;
+      limit: number;
+    } & GraphReadAcl,
+  ): Promise<RelationConflictPair[]> {
+    // Both sides must be readable; the filter only accepts the `r` alias, so
+    // each side is checked through an EXISTS subquery.
+    const readableId = (idRef: RawBuilder<unknown>) => sql`
+      exists (
+        select 1 from relations r
+        where r.id = ${idRef}
+          and r.status = 'published'
+          and ${relationReadable(input)}
+      )
+    `;
+    const pairs = await sql<{ first_id: string; second_id: string }>`
+      select r1.id as first_id, r2.id as second_id
+      from relations r1
+      join relations r2
+        on r2.org_id = r1.org_id
+       and r2.namespace_id = r1.namespace_id
+       and r2.subject_id = r1.subject_id
+       and r2.object_id = r1.object_id
+       and r2.relation_type_id = r1.relation_type_id
+       and r2.id > r1.id
+       and r2.status = 'published'
+      where r1.org_id = ${input.orgId}
+        and r1.namespace_id = ${input.namespaceId}
+        and r1.status = 'published'
+        and ${readableId(sql`r1.id`)}
+        and ${readableId(sql`r2.id`)}
+        and ${endpointReadable(input, sql`r1.subject_id`)}
+        and ${endpointReadable(input, sql`r1.object_id`)}
+        ${input.subjectId === undefined ? sql`` : sql`and r1.subject_id = ${input.subjectId}`}
+      order by r1.id, r2.id
+      limit ${input.limit}
+    `.execute(this.db);
+    if (pairs.rows.length === 0) return [];
+    const ids = new Set<number>();
+    for (const pair of pairs.rows) {
+      ids.add(Number(pair.first_id));
+      ids.add(Number(pair.second_id));
+    }
+    const result = await sql<RelationRow>`
+      select ${RELATION_SELECT} ${RELATION_FROM}
+      where r.org_id = ${input.orgId}
+        and r.namespace_id = ${input.namespaceId}
+        and r.status = 'published'
+        and ${relationReadable(input)}
+        and ${endpointReadable(input, sql`r.subject_id`)}
+        and ${endpointReadable(input, sql`r.object_id`)}
+        and r.id = any(${[...ids]}::bigint[])
+    `.execute(this.db);
+    const byId = new Map(result.rows.map((row) => {
+      const relation = toRelation(row);
+      return [relation.id, relation] as const;
+    }));
+    const conflicts: RelationConflictPair[] = [];
+    for (const pair of pairs.rows) {
+      const a = byId.get(Number(pair.first_id));
+      const b = byId.get(Number(pair.second_id));
+      if (a !== undefined && b !== undefined) conflicts.push({ a, b });
+    }
+    return conflicts;
+  }
+
+  async publishRecordsFor(input: {
+    orgId: Id;
+    namespaceId: Id;
+    targetType: "entity" | "relation" | "fact" | "event";
+    targetIds: Id[];
+  }): Promise<PublishRecordView[]> {
+    if (input.targetIds.length === 0) return [];
+    const result = await sql<{
+      target_type: string;
+      target_public_id: string;
+      version: number;
+      action: string;
+      actor_public_id: string | null;
+      reason: string;
+      created_at: Date;
+    }>`
+      select pr.target_type, pr.target_public_id, pr.version, pr.action,
+             u.public_id as actor_public_id, pr.reason, pr.created_at
+      from publish_records pr
+      left join users u on u.id = pr.published_by
+      where pr.org_id = ${input.orgId}
+        and pr.namespace_id = ${input.namespaceId}
+        and pr.target_type = ${input.targetType}
+        and pr.target_id = any(${input.targetIds}::bigint[])
+      order by pr.id desc
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      targetType: row.target_type as PublishRecordView["targetType"],
+      targetPublicId: row.target_public_id,
+      version: row.version,
+      action: row.action,
+      actorPublicId: row.actor_public_id,
+      reason: row.reason,
+      createdAt: row.created_at,
     }));
   }
 }

@@ -5,7 +5,8 @@ import type { Fact } from "../domain/fact.js";
 import type { KnowledgeEvent } from "../domain/event.js";
 import type { KnowledgeGraph } from "../domain/graph.js";
 import type { OntologyClass, OntologyProperty, OntologyRelation } from "../domain/ontology.js";
-import type { GraphEvidenceView } from "../application/graph-query-ports.js";
+import type { GraphEvidenceView, PublishRecordView, RelationConflictPair } from "../application/graph-query-ports.js";
+import type { EventRevisionView, FactRevisionView } from "../application/ports.js";
 import type {
   EntityOperationResult,
   OperationHistoryEntry,
@@ -122,6 +123,8 @@ export function factResponse(fact: Fact): Record<string, unknown> {
     recorded_at: fact.recordedAt.toISOString(),
     visibility: fact.visibility,
     status: fact.status,
+    version: fact.version,
+    confidence: fact.confidence,
   };
 }
 
@@ -152,7 +155,65 @@ export function eventResponse(event: KnowledgeEvent): Record<string, unknown> {
     confidence: event.confidence,
     visibility: event.visibility,
     status: event.status,
+    version: event.version,
   };
+}
+
+// --- Fact/event revision history (read-only) ---
+
+export function factRevisionResponse(view: FactRevisionView): Record<string, unknown> {
+  return {
+    public_id: view.factPublicId,
+    subject: view.subjectPublicId,
+    predicate: view.predicate,
+    value: factValueResponse(view.value),
+    valid_from: view.validFrom.toISOString(),
+    valid_to: view.validTo === null ? null : view.validTo.toISOString(),
+    visibility: view.visibility,
+    status: view.status,
+    confidence: view.confidence,
+    version: view.version,
+    change_kind: view.changeKind,
+    changed_by: view.actorPublicId,
+    reason: view.reason,
+    recorded_at: view.recordedAt.toISOString(),
+    superseded_at: view.supersededAt === null ? null : view.supersededAt.toISOString(),
+  };
+}
+
+export function eventRevisionResponse(view: EventRevisionView): Record<string, unknown> {
+  return {
+    public_id: view.eventPublicId,
+    event_type: view.eventType,
+    subject: view.subjectPublicId,
+    occurred_at: view.occurredAt.toISOString(),
+    properties: view.properties,
+    visibility: view.visibility,
+    status: view.status,
+    confidence: view.confidence,
+    version: view.version,
+    change_kind: view.changeKind,
+    changed_by: view.actorPublicId,
+    reason: view.reason,
+    recorded_at: view.recordedAt.toISOString(),
+    superseded_at: view.supersededAt === null ? null : view.supersededAt.toISOString(),
+  };
+}
+
+export function publishRecordResponse(record: PublishRecordView): Record<string, unknown> {
+  return {
+    target_type: record.targetType,
+    target_public_id: record.targetPublicId,
+    version: record.version,
+    action: record.action,
+    changed_by: record.actorPublicId,
+    reason: record.reason,
+    created_at: record.createdAt.toISOString(),
+  };
+}
+
+export function relationConflictResponse(pair: RelationConflictPair): Record<string, unknown> {
+  return { a: relationResponse(pair.a), b: relationResponse(pair.b) };
 }
 
 // --- Entity operation history (read-only) ---

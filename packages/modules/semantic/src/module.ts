@@ -15,10 +15,12 @@ import { EovBackfillService } from "./application/eov-backfill.js";
 import { EovBindingService } from "./application/eov-binding-service.js";
 import { EventService } from "./application/event-service.js";
 import { FactService } from "./application/fact-service.js";
+import { GraphConflictService } from "./application/graph-conflict-service.js";
 import { GraphImportService } from "./application/graph-import-service.js";
 import { GraphOntologyService } from "./application/graph-ontology-service.js";
 import type { GraphTransactions } from "./application/graph-ports.js";
 import { GraphQueryService } from "./application/graph-query-service.js";
+import { GraphTemporalService } from "./application/graph-temporal-service.js";
 import { GraphService } from "./application/graph-service.js";
 import { OntologyService } from "./application/ontology-service.js";
 import { OntologyResolver } from "./application/ontology-resolver.js";
@@ -40,6 +42,7 @@ import { PostgresEventRepository } from "./infrastructure/postgres-event.reposit
 import { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 import { PostgresGraphRepository } from "./infrastructure/postgres-graph.repository.js";
 import { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
+import { PostgresKnowledgeTransactions } from "./infrastructure/postgres-knowledge.transactions.js";
 import { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
 import { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";
@@ -57,6 +60,7 @@ import { registerOntologyBindingRoutes } from "./interfaces/ontology-binding.rou
 import { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 import { registerRelationRoutes } from "./interfaces/relation.routes.js";
 import { registerResolutionRoutes } from "./interfaces/resolution.routes.js";
+import { registerRevisionRoutes } from "./interfaces/revision.routes.js";
 import type {
   Authenticator,
   Authorizer,
@@ -170,9 +174,22 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authorizer,
         gate,
       });
+      const queryRepository = new PostgresGraphQueryRepository(db);
+      const factRepository = new PostgresFactRepository(db);
+      const eventRepository = new PostgresEventRepository(db);
+      const knowledgeTransactions = new PostgresKnowledgeTransactions(db, outbox);
+      const temporal = new GraphTemporalService(
+        graphRepository,
+        queryRepository,
+        factRepository,
+        eventRepository,
+        entityRepository,
+        authority,
+      );
       registerGraphQueryRoutes(app, {
         graphs: graphService,
-        query: new GraphQueryService(graphRepository, new PostgresGraphQueryRepository(db), authority),
+        query: new GraphQueryService(graphRepository, queryRepository, authority),
+        temporal,
         authenticator,
         authority,
       });
@@ -180,7 +197,14 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       registerEntityRoutes(app, { entities, authenticator, authorizer, authority, namespaceDirectory, gate });
       registerRelationRoutes(app, relationDeps);
       registerFactRoutes(app, {
-        facts: new FactService(new PostgresFactRepository(db), entityRepository, ontology, authority),
+        facts: new FactService(
+          factRepository,
+          entityRepository,
+          ontology,
+          authority,
+          knowledgeTransactions,
+          queryRepository,
+        ),
         entities,
         authenticator,
         authorizer,
@@ -189,12 +213,34 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         gate,
       });
       registerEventRoutes(app, {
-        events: new EventService(new PostgresEventRepository(db), entityRepository, ontology, authority),
+        events: new EventService(
+          eventRepository,
+          entityRepository,
+          ontology,
+          authority,
+          knowledgeTransactions,
+          queryRepository,
+        ),
         entities,
         authenticator,
         authorizer,
         authority,
         namespaceDirectory,
+        gate,
+      });
+      registerRevisionRoutes(app, {
+        graphs: graphService,
+        temporal,
+        conflicts: new GraphConflictService(
+          graphRepository,
+          factRepository,
+          queryRepository,
+          knowledgeTransactions,
+          authority,
+        ),
+        authenticator,
+        authorizer,
+        authority,
         gate,
       });
       const entityOperations = new EntityOperationService(

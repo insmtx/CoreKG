@@ -114,23 +114,44 @@ export type {
   EntityResponse,
   KnowledgeStatusDto,
 } from "./entity.js";
-export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./fact.js";
+export type {
+  FactConflictResponse,
+  FactDetailResponse,
+  FactListQuery,
+  FactListResponse,
+  FactResponse,
+  FactRevisionListResponse,
+  FactRevisionResponse,
+  FactUpdateRequest,
+  FactValueDto,
+  KnowledgeDeprecateRequest,
+} from "./fact.js";
 export {
   graphImportBulkSchema,
   graphImportItemSchema,
   graphImportPreviewSchema,
 } from "./graph.js";
 export type {
+  ConflictActionDto,
+  ConflictCenterResponse,
   GraphDirection,
+  GraphEvidenceDto,
   GraphImportBulkRequest,
   GraphImportBulkResponse,
   GraphImportItem,
   GraphImportPreviewItem,
   GraphImportPreviewRequest,
   GraphImportPreviewResponse,
+  GraphNodeDetailResponse,
+  GraphNodeListQuery,
   GraphQueryRequest,
   GraphQueryResponse,
   GraphRelationDto,
+  NodeTimelineResponse,
+  PublishRecordDto,
+  RelationConflictPairDto,
+  ResolveConflictRequest,
+  ResolveConflictResponse,
 } from "./graph.js";
 export {
   ontologyBindingChangeKindSchema,

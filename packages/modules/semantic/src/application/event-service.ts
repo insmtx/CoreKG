@@ -3,7 +3,17 @@ import type { Id } from "@corekg/shared";
 import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { KnowledgeEvent } from "../domain/event.js";
 import type { Visibility } from "../domain/status.js";
-import type { EntityRepository, EventRepository, OntologyPort, Page } from "./ports.js";
+import type { GraphEvidenceView, GraphQueryRepository } from "./graph-query-ports.js";
+import { eventDeprecatedEvent, eventUpdatedEvent } from "./knowledge-events.js";
+import type { KnowledgeTransactions, KnowledgeWriteScope } from "./knowledge-transactions.js";
+import type {
+  EntityRepository,
+  EventRepository,
+  EventRevisionView,
+  OntologyPort,
+  Page,
+  ReadScope,
+} from "./ports.js";
 
 export interface CreateEventInput {
   orgId: Id;
@@ -17,12 +27,44 @@ export interface CreateEventInput {
   createdBy: Id;
 }
 
+export interface UpdateEventInput {
+  orgId: Id;
+  namespaceId: Id;
+  publicId: string;
+  version: number;
+  eventType?: string;
+  occurredAt?: Date;
+  properties?: Record<string, unknown>;
+  visibility?: Visibility;
+  confidence?: number;
+  reason?: string;
+  updatedBy: Id;
+}
+
+export interface DeprecateEventInput {
+  orgId: Id;
+  namespaceId: Id;
+  publicId: string;
+  reason: string;
+  version?: number;
+  updatedBy: Id;
+}
+
+/** Event detail: evidence links now; source candidates land with Task 2.4. */
+export interface EventDetail {
+  event: KnowledgeEvent;
+  evidence: GraphEvidenceView[];
+  sourceCandidates: [];
+}
+
 export class EventService {
   constructor(
     private readonly repo: EventRepository,
     private readonly entities: EntityRepository,
     private readonly ontology: OntologyPort,
     private readonly authority: GraphReadContextAuthority,
+    private readonly transactions: KnowledgeTransactions,
+    private readonly query: GraphQueryRepository,
   ) {}
 
   async create(input: CreateEventInput): Promise<KnowledgeEvent> {
@@ -34,28 +76,141 @@ export class EventService {
     ) {
       throw new AppError("not_found", 404, "entity not found");
     }
-
     // §6.3: events stamp the graph's current bound EOV; unbound fails closed.
     const eovId = await this.ontology.boundEovId(input.namespaceId);
 
-    return this.repo.insert({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
-      eventType: input.eventType,
-      subjectId: input.subjectId,
-      effectiveOntologyVersionId: eovId,
-      occurredAt: input.occurredAt,
-      properties: input.properties ?? {},
-      visibility: input.visibility ?? "space",
-      confidence: input.confidence ?? null,
-      createdBy: input.createdBy,
-      status: "proposed",
+    return this.transactions.run(async (scope) => {
+      const now = await scope.now();
+      const event = await scope.events.insert({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        eventType: input.eventType,
+        subjectId: input.subjectId,
+        effectiveOntologyVersionId: eovId,
+        occurredAt: input.occurredAt,
+        recordedAt: now,
+        properties: input.properties ?? {},
+        visibility: input.visibility ?? "space",
+        confidence: input.confidence ?? null,
+        createdBy: input.createdBy,
+        status: "proposed",
+      });
+      await scope.revisions.append({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "event",
+        targetId: event.id,
+        effectiveFrom: input.occurredAt.toISOString(),
+        effectiveTo: null,
+        value: input.properties ?? {},
+        changeKind: "publish",
+        actorId: input.createdBy,
+        eovId,
+        reason: "",
+        recordedAt: now.toISOString(),
+      });
+      return event;
     });
+  }
+
+  async update(input: UpdateEventInput): Promise<KnowledgeEvent> {
+    return this.transactions.run(async (scope) => {
+      const locked = await this.lock(scope, input.orgId, input.namespaceId, input.publicId);
+      if (locked.status === "deprecated") {
+        throw new AppError("conflict_state", 409, "deprecated event cannot be edited");
+      }
+      if (input.version !== locked.version) {
+        throw new AppError("version_conflict", 409, "event was modified; reload and retry");
+      }
+      const eovId = await this.ontology.boundEovId(input.namespaceId);
+      const now = await scope.now();
+      const updated = await scope.events.update({
+        id: locked.id,
+        eventType: input.eventType ?? locked.eventType,
+        effectiveOntologyVersionId: eovId,
+        occurredAt: input.occurredAt ?? locked.occurredAt,
+        properties: input.properties ?? locked.properties,
+        visibility: input.visibility ?? locked.visibility,
+        confidence: input.confidence ?? locked.confidence,
+        recordedAt: now,
+        updatedBy: input.updatedBy,
+      });
+      if (updated === undefined) throw new AppError("not_found", 404, "event not found");
+      await this.appendAndPublish(scope, updated, "update", input.reason ?? "", input.updatedBy, now);
+      return updated;
+    });
+  }
+
+  async deprecate(input: DeprecateEventInput): Promise<KnowledgeEvent> {
+    return this.transactions.run(async (scope) => {
+      const locked = await this.lock(scope, input.orgId, input.namespaceId, input.publicId);
+      if (locked.status === "deprecated") return locked;
+      if (input.version !== undefined && input.version !== locked.version) {
+        throw new AppError("version_conflict", 409, "event was modified; reload and retry");
+      }
+      const now = await scope.now();
+      const updated = await scope.events.setStatus({
+        id: locked.id,
+        status: "deprecated",
+        recordedAt: now,
+        updatedBy: input.updatedBy,
+      });
+      if (updated === undefined) throw new AppError("not_found", 404, "event not found");
+      await this.appendAndPublish(scope, updated, "deprecate", input.reason, input.updatedBy, now);
+      return updated;
+    });
+  }
+
+  async get(ctx: AuthorizedGraphReadContext, publicId: string): Promise<EventDetail> {
+    const readScope = this.readScope(ctx);
+    const event = await this.repo.findByPublicId(ctx.orgId, publicId, readScope);
+    if (event === undefined) throw new AppError("not_found", 404, "event not found");
+    const evidence = await this.query.evidenceFor({
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
+      targets: [{ type: "event", id: event.id }],
+      readFilter: readScope.readFilter,
+      caller: ctx.caller,
+    });
+    return { event, evidence, sourceCandidates: [] };
+  }
+
+  async revisions(
+    ctx: AuthorizedGraphReadContext,
+    publicId: string,
+    input: { asOf?: Date; recordedAsOf?: Date },
+  ): Promise<EventRevisionView[]> {
+    const readScope = this.readScope(ctx);
+    const event = await this.repo.findByPublicId(ctx.orgId, publicId, readScope);
+    if (event === undefined) throw new AppError("not_found", 404, "event not found");
+    const page = await this.repo.listRevisions({
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
+      eventId: event.id,
+      subjectId: undefined,
+      asOf: input.asOf,
+      recordedAsOf: input.recordedAsOf,
+      history: true,
+      includeDeprecated: true,
+      cursor: undefined,
+      limit: 200,
+      readFilter: readScope.readFilter,
+      caller: ctx.caller,
+    });
+    return page.items.sort((a, b) => a.version - b.version);
   }
 
   async list(
     ctx: AuthorizedGraphReadContext,
-    input: { subjectId?: Id; from?: Date; to?: Date; cursor?: string; limit?: number },
+    input: {
+      subjectId?: Id;
+      asOf?: Date;
+      from?: Date;
+      to?: Date;
+      includeDeprecated?: boolean;
+      cursor?: string;
+      limit?: number;
+    },
   ): Promise<Page<KnowledgeEvent>> {
     const readFilter = this.authority.verify(ctx, {
       orgId: ctx?.orgId ?? 0,
@@ -65,13 +220,111 @@ export class EventService {
       orgId: ctx.orgId,
       namespaceId: ctx.namespaceId,
       subjectId: input.subjectId,
+      asOf: input.asOf,
       from: input.from,
       to: input.to,
+      includeDeprecated: input.includeDeprecated ?? false,
       cursor: input.cursor,
       limit: clamp(input.limit),
       readFilter,
       caller: ctx.caller,
     });
+  }
+
+  async listRevisions(
+    ctx: AuthorizedGraphReadContext,
+    input: {
+      subjectId?: Id;
+      asOf?: Date;
+      recordedAsOf?: Date;
+      history?: boolean;
+      includeDeprecated?: boolean;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<Page<EventRevisionView>> {
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx?.orgId ?? 0,
+      namespaceId: ctx?.namespaceId ?? 0,
+    });
+    return this.repo.listRevisions({
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
+      eventId: undefined,
+      subjectId: input.subjectId,
+      asOf: input.asOf,
+      recordedAsOf: input.recordedAsOf,
+      history: input.history ?? false,
+      includeDeprecated: input.includeDeprecated ?? false,
+      cursor: input.cursor,
+      limit: clamp(input.limit),
+      readFilter,
+      caller: ctx.caller,
+    });
+  }
+
+  private readScope(ctx: AuthorizedGraphReadContext): ReadScope {
+    return {
+      namespaceId: ctx?.namespaceId ?? 0,
+      readFilter: this.authority.verify(ctx, {
+        orgId: ctx?.orgId ?? 0,
+        namespaceId: ctx?.namespaceId ?? 0,
+      }),
+      caller: ctx.caller,
+    };
+  }
+
+  private async lock(
+    scope: KnowledgeWriteScope,
+    orgId: Id,
+    namespaceId: Id,
+    publicId: string,
+  ): Promise<KnowledgeEvent> {
+    const locked = await scope.events.lockByPublicId(orgId, publicId);
+    if (locked === undefined || locked.namespaceId !== namespaceId) {
+      throw new AppError("not_found", 404, "event not found");
+    }
+    return locked;
+  }
+
+  private async appendAndPublish(
+    scope: KnowledgeWriteScope,
+    event: KnowledgeEvent,
+    changeKind: "update" | "deprecate",
+    reason: string,
+    actorId: Id,
+    now: Date,
+  ): Promise<void> {
+    await scope.revisions.append({
+      orgId: event.orgId,
+      namespaceId: event.namespaceId,
+      targetType: "event",
+      targetId: event.id,
+      effectiveFrom: event.occurredAt.toISOString(),
+      effectiveTo: null,
+      value: event.properties,
+      changeKind,
+      actorId,
+      eovId: event.effectiveOntologyVersionId,
+      reason,
+      recordedAt: now.toISOString(),
+    });
+    await scope.publishRecord({
+      orgId: event.orgId,
+      namespaceId: event.namespaceId,
+      targetType: "event",
+      targetId: event.id,
+      targetPublicId: event.publicId,
+      version: event.version,
+      action: changeKind,
+      publishedBy: actorId,
+      reason,
+    });
+    await scope.publish(
+      changeKind === "deprecate"
+        ? eventDeprecatedEvent(event)
+        : eventUpdatedEvent(event, changeKind),
+    );
   }
 }
 

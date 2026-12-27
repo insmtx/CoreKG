@@ -13,6 +13,7 @@ import type {
   OntologyRelation,
 } from "../domain/ontology.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
+import type { RevisionChangeKind } from "../domain/revisions.js";
 
 export interface Page<T> {
   items: T[];
@@ -312,14 +313,89 @@ export interface FactConflict {
   overlapTo: Date | null;
 }
 
+/**
+ * One revision joined with its parent fact's identity and current status.
+ * Internal ids stay inside the application layer; serializers expose public
+ * ids only. `actorPublicId` is null when the editor row is gone.
+ */
+export interface FactRevisionView {
+  factId: Id;
+  factPublicId: string;
+  orgId: Id;
+  namespaceId: Id;
+  subjectId: Id;
+  subjectPublicId: string;
+  predicate: string;
+  effectiveOntologyVersionId: Id | null;
+  propertyKey: string | null;
+  propertyId: Id | null;
+  value: FactValue;
+  validFrom: Date;
+  validTo: Date | null;
+  visibility: Visibility;
+  status: KnowledgeStatus;
+  confidence: number | null;
+  version: number;
+  changeKind: RevisionChangeKind;
+  actorPublicId: string | null;
+  reason: string;
+  recordedAt: Date;
+  supersededAt: Date | null;
+}
+
+export interface FactUpdateInput {
+  id: Id;
+  value: FactValue;
+  objectValue: string;
+  effectiveOntologyVersionId: Id;
+  propertyKey: string;
+  propertyId: Id;
+  validFrom: Date;
+  validTo: Date | null;
+  visibility: Visibility;
+  confidence: number | null;
+  recordedAt: Date;
+  updatedBy: Id;
+}
+
+export interface KnowledgeStatusInput {
+  id: Id;
+  status: KnowledgeStatus;
+  recordedAt: Date;
+  updatedBy: Id;
+}
+
+export interface FactRevisionQuery {
+  orgId: Id;
+  namespaceId: Id;
+  factId: Id | undefined;
+  subjectId: Id | undefined;
+  predicate: string | undefined;
+  asOf: Date | undefined;
+  recordedAsOf: Date | undefined;
+  /** true: every revision; false: only the cognition current at the query time. */
+  history: boolean;
+  includeDeprecated: boolean;
+  cursor: string | undefined;
+  limit: number;
+}
+
 export interface FactRepository {
   insert(input: NewFact): Promise<Fact>;
+  findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<Fact | undefined>;
+  /** FOR UPDATE row lock serializing PATCH/deprecate/conflict writes. */
+  lockByPublicId(orgId: Id, publicId: string): Promise<Fact | undefined>;
+  /** Applies the new current state and bumps version by one. */
+  update(input: FactUpdateInput): Promise<Fact | undefined>;
+  /** Status transition with version bump (deprecate / conflict mark). */
+  setStatus(input: KnowledgeStatusInput): Promise<Fact | undefined>;
   list(input: {
     orgId: Id;
     namespaceId: Id;
     subjectId: Id | undefined;
     predicate: string | undefined;
     asOf: Date | undefined;
+    includeDeprecated: boolean;
     cursor: string | undefined;
     limit: number;
   } & ReadAcl): Promise<Page<Fact>>;
@@ -329,6 +405,19 @@ export interface FactRepository {
     subjectId: Id | undefined;
     limit: number;
   } & ReadAcl): Promise<FactConflict[]>;
+  /** A published fact with the same subject/predicate, overlapping validity and a different value. */
+  findOverlapConflict(input: {
+    orgId: Id;
+    namespaceId: Id;
+    subjectId: Id;
+    predicate: string;
+    validFrom: Date;
+    validTo: Date | null;
+    objectType: string;
+    objectValue: string;
+    excludeId: Id;
+  }): Promise<Fact | undefined>;
+  listRevisions(input: FactRevisionQuery & ReadAcl): Promise<Page<FactRevisionView>>;
 }
 
 export interface NewEvent {
@@ -339,6 +428,7 @@ export interface NewEvent {
   /** Bound EOV resolved at write time (§6.3). */
   effectiveOntologyVersionId: Id;
   occurredAt: Date;
+  recordedAt: Date;
   properties: Record<string, unknown>;
   visibility: Visibility;
   confidence: number | null;
@@ -346,15 +436,70 @@ export interface NewEvent {
   status: KnowledgeStatus;
 }
 
+export interface EventUpdateInput {
+  id: Id;
+  eventType: string;
+  effectiveOntologyVersionId: Id;
+  occurredAt: Date;
+  properties: Record<string, unknown>;
+  visibility: Visibility;
+  confidence: number | null;
+  recordedAt: Date;
+  updatedBy: Id;
+}
+
+/** One event revision joined with parent identity; public ids only at the edge. */
+export interface EventRevisionView {
+  eventId: Id;
+  eventPublicId: string;
+  orgId: Id;
+  namespaceId: Id;
+  eventType: string;
+  subjectId: Id;
+  subjectPublicId: string;
+  effectiveOntologyVersionId: Id | null;
+  occurredAt: Date;
+  properties: Record<string, unknown>;
+  visibility: Visibility;
+  status: KnowledgeStatus;
+  confidence: number | null;
+  version: number;
+  changeKind: RevisionChangeKind;
+  actorPublicId: string | null;
+  reason: string;
+  recordedAt: Date;
+  supersededAt: Date | null;
+}
+
+export interface EventRevisionQuery {
+  orgId: Id;
+  namespaceId: Id;
+  eventId: Id | undefined;
+  subjectId: Id | undefined;
+  asOf: Date | undefined;
+  recordedAsOf: Date | undefined;
+  history: boolean;
+  includeDeprecated: boolean;
+  cursor: string | undefined;
+  limit: number;
+}
+
 export interface EventRepository {
   insert(input: NewEvent): Promise<KnowledgeEvent>;
+  findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<KnowledgeEvent | undefined>;
+  lockByPublicId(orgId: Id, publicId: string): Promise<KnowledgeEvent | undefined>;
+  update(input: EventUpdateInput): Promise<KnowledgeEvent | undefined>;
+  setStatus(input: KnowledgeStatusInput): Promise<KnowledgeEvent | undefined>;
   list(input: {
     orgId: Id;
     namespaceId: Id;
     subjectId: Id | undefined;
+    asOf: Date | undefined;
     from: Date | undefined;
     to: Date | undefined;
+    includeDeprecated: boolean;
     cursor: string | undefined;
     limit: number;
   } & ReadAcl): Promise<Page<KnowledgeEvent>>;
+  listRevisions(input: EventRevisionQuery & ReadAcl): Promise<Page<EventRevisionView>>;
 }

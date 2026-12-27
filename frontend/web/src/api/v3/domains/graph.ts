@@ -1,11 +1,27 @@
 import type {
+  ConflictCenterResponse,
   EntityAliasListResponse,
   EntityAliasResponse,
+  EventDetailResponse,
   EventListResponse,
+  EventResponse,
+  EventRevisionListResponse,
+  EventRevisionResponse,
+  EventUpdateRequest,
+  FactDetailResponse,
   FactListResponse,
+  FactResponse,
+  FactRevisionListResponse,
+  FactRevisionResponse,
+  FactUpdateRequest,
+  GraphEvidenceDto,
   GraphImportBulkResponse,
   GraphImportItem,
   GraphImportPreviewResponse,
+  KnowledgeDeprecateRequest,
+  NodeTimelineResponse,
+  ResolveConflictRequest,
+  ResolveConflictResponse,
 } from '@corekg/contracts'
 import { multipart, queryOf, rest, uploadWithProgress } from '../client'
 
@@ -66,20 +82,15 @@ export interface GraphRelation {
   version: number
 }
 
-export interface GraphEvidence {
-  public_id: string
-  content: string
-  page: number | null
-  document_id: string | null
-  passage_id: number | null
-  target_type: 'entity' | 'relation'
-  target_id: number
-}
+export type GraphEvidence = GraphEvidenceDto
 
 export interface GraphNodeDetail extends GraphNode {
   outgoing: GraphRelation[]
   incoming: GraphRelation[]
   evidence: GraphEvidence[]
+  facts: FactRevisionResponse[]
+  events: EventRevisionResponse[]
+  aliases: EntityAliasResponse[]
 }
 
 export interface GraphSubgraph {
@@ -246,24 +257,66 @@ export function importTemplate(
 
 export function listNodes(
   graphId: string,
-  query: { q?: string; tagId?: number; cursor?: string; limit?: number } = {},
+  query: {
+    q?: string
+    tagId?: number
+    tagIds?: number[]
+    asOf?: string
+    cursor?: string
+    limit?: number
+  } = {},
 ): Promise<Page<GraphNode>> {
   return rest<Page<GraphNode>>(
     'GET',
     `${base(graphId)}/nodes${toQuery({
       q: query.q,
       tag_id: query.tagId,
+      tag_ids: query.tagIds?.join(','),
+      as_of: query.asOf,
       cursor: query.cursor,
       limit: query.limit,
     })}`,
   )
 }
 
-export function getNode(graphId: string, nodeId: string): Promise<GraphNodeDetail> {
+export function getNode(
+  graphId: string,
+  nodeId: string,
+  query: { asOf?: string; recordedAsOf?: string } = {},
+): Promise<GraphNodeDetail> {
   return rest<GraphNodeDetail>(
     'GET',
-    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}`,
+    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}${toQuery({
+      as_of: query.asOf,
+      recorded_as_of: query.recordedAsOf,
+    })}`,
   )
+}
+
+/** Timeline of one node; relations are current-only (design §6.5 limitation). */
+export function getNodeTimeline(
+  graphId: string,
+  nodeId: string,
+  query: { asOf?: string; recordedAsOf?: string } = {},
+): Promise<NodeTimelineResponse> {
+  return rest<NodeTimelineResponse>(
+    'GET',
+    `${base(graphId)}/nodes/${encodeURIComponent(nodeId)}/timeline${toQuery({
+      as_of: query.asOf,
+      recorded_as_of: query.recordedAsOf,
+    })}`,
+  )
+}
+
+export function listGraphConflicts(graphId: string): Promise<ConflictCenterResponse> {
+  return rest<ConflictCenterResponse>('GET', `${base(graphId)}/conflicts`)
+}
+
+export function resolveGraphConflict(
+  graphId: string,
+  input: ResolveConflictRequest,
+): Promise<ResolveConflictResponse> {
+  return rest<ResolveConflictResponse>('POST', `${base(graphId)}/conflicts/resolve`, input)
 }
 
 /** Entity aliases (design §6.2); a merged public id resolves to the canonical. */
@@ -282,19 +335,155 @@ export function removeNodeAlias(nodeId: string, aliasId: string): Promise<void> 
   )
 }
 
-/** Facts/events of one entity, used by the split migration picker. */
-export function listEntityFacts(namespaceId: string, subjectId: string): Promise<FactListResponse> {
+/** Facts of one namespace; `revisions` switches to the revision store (§6.4). */
+export interface FactListFilters {
+  subjectId?: string
+  predicate?: string
+  asOf?: string
+  includeDeprecated?: boolean
+  recordedAsOf?: string
+  limit?: number
+}
+
+export function listFacts(namespaceId: string, filters: FactListFilters = {}): Promise<FactListResponse> {
   return rest(
     'GET',
-    `/v3/facts${queryOf({ namespace_id: namespaceId, subject_id: subjectId, limit: 200 })}`,
+    `/v3/facts${queryOf({
+      namespace_id: namespaceId,
+      subject_id: filters.subjectId,
+      predicate: filters.predicate,
+      as_of: filters.asOf,
+      include_deprecated: filters.includeDeprecated,
+      recorded_as_of: filters.recordedAsOf,
+      limit: filters.limit ?? 200,
+    })}`,
   )
 }
 
-export function listEntityEvents(namespaceId: string, subjectId: string): Promise<EventListResponse> {
+export function listFactRevisions(
+  namespaceId: string,
+  filters: FactListFilters = {},
+): Promise<FactRevisionListResponse> {
   return rest(
     'GET',
-    `/v3/events${queryOf({ namespace_id: namespaceId, subject_id: subjectId, limit: 200 })}`,
+    `/v3/facts${queryOf({
+      namespace_id: namespaceId,
+      subject_id: filters.subjectId,
+      predicate: filters.predicate,
+      as_of: filters.asOf,
+      include_deprecated: filters.includeDeprecated,
+      revisions: true,
+      recorded_as_of: filters.recordedAsOf,
+      limit: filters.limit ?? 200,
+    })}`,
   )
+}
+
+export function getFact(namespaceId: string, factId: string): Promise<FactDetailResponse> {
+  return rest('GET', `/v3/facts/${encodeURIComponent(factId)}${queryOf({ namespace_id: namespaceId })}`)
+}
+
+export function listFactHistory(
+  namespaceId: string,
+  factId: string,
+  query: { asOf?: string; recordedAsOf?: string } = {},
+): Promise<{ items: FactRevisionResponse[] }> {
+  return rest(
+    'GET',
+    `/v3/facts/${encodeURIComponent(factId)}/revisions${queryOf({
+      namespace_id: namespaceId,
+      as_of: query.asOf,
+      recorded_as_of: query.recordedAsOf,
+    })}`,
+  )
+}
+
+export function updateFact(factId: string, input: FactUpdateRequest): Promise<FactResponse> {
+  return rest('PATCH', `/v3/facts/${encodeURIComponent(factId)}`, input)
+}
+
+export function deprecateFact(factId: string, input: KnowledgeDeprecateRequest): Promise<FactResponse> {
+  return rest('POST', `/v3/facts/${encodeURIComponent(factId)}/deprecate`, input)
+}
+
+export interface EventListFilters {
+  subjectId?: string
+  asOf?: string
+  from?: string
+  to?: string
+  includeDeprecated?: boolean
+  recordedAsOf?: string
+  limit?: number
+}
+
+export function listEvents(namespaceId: string, filters: EventListFilters = {}): Promise<EventListResponse> {
+  return rest(
+    'GET',
+    `/v3/events${queryOf({
+      namespace_id: namespaceId,
+      subject_id: filters.subjectId,
+      as_of: filters.asOf,
+      from: filters.from,
+      to: filters.to,
+      include_deprecated: filters.includeDeprecated,
+      recorded_as_of: filters.recordedAsOf,
+      limit: filters.limit ?? 200,
+    })}`,
+  )
+}
+
+export function listEventRevisions(
+  namespaceId: string,
+  filters: EventListFilters = {},
+): Promise<EventRevisionListResponse> {
+  return rest(
+    'GET',
+    `/v3/events${queryOf({
+      namespace_id: namespaceId,
+      subject_id: filters.subjectId,
+      as_of: filters.asOf,
+      include_deprecated: filters.includeDeprecated,
+      revisions: true,
+      recorded_as_of: filters.recordedAsOf,
+      limit: filters.limit ?? 200,
+    })}`,
+  )
+}
+
+export function getEvent(namespaceId: string, eventId: string): Promise<EventDetailResponse> {
+  return rest('GET', `/v3/events/${encodeURIComponent(eventId)}${queryOf({ namespace_id: namespaceId })}`)
+}
+
+export function listEventHistory(
+  namespaceId: string,
+  eventId: string,
+  query: { asOf?: string; recordedAsOf?: string } = {},
+): Promise<{ items: EventRevisionResponse[] }> {
+  return rest(
+    'GET',
+    `/v3/events/${encodeURIComponent(eventId)}/revisions${queryOf({
+      namespace_id: namespaceId,
+      as_of: query.asOf,
+      recorded_as_of: query.recordedAsOf,
+    })}`,
+  )
+}
+
+export function updateEvent(eventId: string, input: EventUpdateRequest): Promise<EventResponse> {
+  return rest('PATCH', `/v3/events/${encodeURIComponent(eventId)}`, input)
+}
+
+export function deprecateEvent(eventId: string, input: KnowledgeDeprecateRequest): Promise<EventResponse> {
+  return rest('POST', `/v3/events/${encodeURIComponent(eventId)}/deprecate`, input)
+}
+
+/** Facts/events of one entity, used by the split migration picker. */
+export function listEntityFacts(namespaceId: string, subjectId: string): Promise<FactListResponse> {
+  return listFacts(namespaceId, { subjectId })
+}
+
+export function listEntityEvents(namespaceId: string, subjectId: string): Promise<EventListResponse> {
+  return listEvents(namespaceId, { subjectId })
 }
 
 export function neighbors(

@@ -106,7 +106,7 @@ export class CurationService {
       targetType: outcome.targetType,
       targetId: outcome.targetId,
       targetPublicId: outcome.publicId,
-      version: 1,
+      version: outcome.version,
       action: "publish",
       publishedBy: callerId,
       evidenceIds: candidate.evidenceIds,
@@ -182,6 +182,8 @@ export class CurationService {
       namespaceId: namespaceId,
       targetType: input.targetType,
       targetPublicId: input.targetPublicId,
+      actorId: callerId,
+      reason: input.reason,
     });
     if (deprecated === undefined) {
       throw new AppError("not_found", 404, "target not found");
@@ -192,7 +194,7 @@ export class CurationService {
       targetType: input.targetType,
       targetId: deprecated.targetId,
       targetPublicId: deprecated.targetPublicId,
-      version: 1,
+      version: deprecated.version,
       action: "deprecate",
       publishedBy: callerId,
       evidenceIds: [],

@@ -162,6 +162,13 @@ const ResolutionCenterPage = withSuspense(
     })),
   ),
 )
+const ConflictCenterPage = withSuspense(
+  lazy(() =>
+    import('@/v3/pages/graph/ConflictCenterPage').then((module) => ({
+      default: module.ConflictCenterPage,
+    })),
+  ),
+)
 const ExcelPage = withSuspense(
   lazy(() =>
     import('@/v3/pages/namespace/ExcelPage').then((module) => ({
@@ -313,6 +320,7 @@ export const routeObjects: RouteObject[] = [
                   element: <SearchRelationshipPage />,
                 },
                 { path: 'graph/resolutions', element: <ResolutionCenterPage /> },
+                { path: 'graph/conflicts', element: <ConflictCenterPage /> },
                 { path: 'excel', element: <ExcelPage /> },
                 { path: 'qa', element: <QaPage /> },
                 { path: 'capabilities', element: <NamespaceCapabilities /> },

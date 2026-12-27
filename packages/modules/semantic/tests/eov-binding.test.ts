@@ -40,6 +40,8 @@ import {
 import { PostgresEovBindingRepository } from "../src/infrastructure/postgres-eov-binding.repository.js";
 import { PostgresEventRepository } from "../src/infrastructure/postgres-event.repository.js";
 import { PostgresFactRepository } from "../src/infrastructure/postgres-fact.repository.js";
+import { PostgresGraphQueryRepository } from "../src/infrastructure/postgres-graph-query.repository.js";
+import { PostgresKnowledgeTransactions } from "../src/infrastructure/postgres-knowledge.transactions.js";
 import { PostgresGraphRepository } from "../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../src/infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "../src/infrastructure/postgres-ontology-resolver.js";
@@ -384,8 +386,24 @@ function writeServices(db: Db) {
   const authority = fakeAuthority();
   const entities = new EntityService(entityRepository, ontology, authority, new PostgresEntityTransactions(db));
   const relations = new RelationService(new PostgresRelationRepository(db), entityRepository, ontology, authority);
-  const facts = new FactService(new PostgresFactRepository(db), entityRepository, ontology, authority);
-  const events = new EventService(new PostgresEventRepository(db), entityRepository, ontology, authority);
+  const knowledgeTransactions = new PostgresKnowledgeTransactions(db, new PostgresOutboxWriter());
+  const queryRepository = new PostgresGraphQueryRepository(db);
+  const facts = new FactService(
+    new PostgresFactRepository(db),
+    entityRepository,
+    ontology,
+    authority,
+    knowledgeTransactions,
+    queryRepository,
+  );
+  const events = new EventService(
+    new PostgresEventRepository(db),
+    entityRepository,
+    ontology,
+    authority,
+    knowledgeTransactions,
+    queryRepository,
+  );
   return { ontology, entities, relations, facts, events, entityRepository };
 }
 

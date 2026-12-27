@@ -207,8 +207,27 @@ export type {
   EntityResponse,
   KnowledgeStatusDto,
 } from "./api/entity.js";
-export type { FactListQuery, FactListResponse, FactResponse, FactValueDto } from "./api/fact.js";
-export type { EventListQuery, EventListResponse, EventResponse } from "./api/event.js";
+export type {
+  FactConflictResponse,
+  FactDetailResponse,
+  FactListQuery,
+  FactListResponse,
+  FactResponse,
+  FactRevisionListResponse,
+  FactRevisionResponse,
+  FactUpdateRequest,
+  FactValueDto,
+  KnowledgeDeprecateRequest,
+} from "./api/fact.js";
+export type {
+  EventDetailResponse,
+  EventListQuery,
+  EventListResponse,
+  EventResponse,
+  EventRevisionListResponse,
+  EventRevisionResponse,
+  EventUpdateRequest,
+} from "./api/event.js";
 export {
   lexiconBulkCreateSchema,
   lexiconCreateSchema,
@@ -269,16 +288,26 @@ export {
   graphImportPreviewSchema,
 } from "./api/graph.js";
 export type {
+  ConflictActionDto,
+  ConflictCenterResponse,
   GraphDirection,
+  GraphEvidenceDto,
   GraphImportBulkRequest,
   GraphImportBulkResponse,
   GraphImportItem,
   GraphImportPreviewItem,
   GraphImportPreviewRequest,
   GraphImportPreviewResponse,
+  GraphNodeDetailResponse,
+  GraphNodeListQuery,
   GraphQueryRequest,
   GraphQueryResponse,
   GraphRelationDto,
+  NodeTimelineResponse,
+  PublishRecordDto,
+  RelationConflictPairDto,
+  ResolveConflictRequest,
+  ResolveConflictResponse,
 } from "./api/graph.js";
 export {
   ontologyBindingChangeKindSchema,

@@ -24,8 +24,11 @@ export interface RevisionRecord {
   effectiveTo: string | null;
   value: unknown;
   changeKind: RevisionChangeKind;
-  actorId: Id;
-  eovId: Id;
+  /** Null on legacy backfill rows whose creator is unknown. */
+  actorId: Id | null;
+  /** Bound EOV at write time; null on legacy backfill rows. */
+  eovId: Id | null;
+  reason: string;
   recordedAt: string;
   supersededAt: string | null;
   idempotencyKey?: string;

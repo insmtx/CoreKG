@@ -6,6 +6,7 @@ import { formatFactValue, type Fact, type FactValue } from "../src/domain/fact.j
 import { normalizeEntityName } from "../src/domain/entity.js";
 import { fakeAuthority } from "./support/acl.js";
 import { fakeAliasMethods } from "./support/entity-repo.js";
+import { emptyGraphQuery, memKnowledgeTransactions } from "./support/knowledge.js";
 
 const subject: Entity = {
   id: 1,
@@ -68,9 +69,23 @@ function factRepo(): { repo: FactRepository; inserted: Fact[] } {
         recordedAt: new Date(),
         visibility: input.visibility,
         status: input.status,
+        version: 1,
+        confidence: input.confidence,
       };
       inserted.push(fact);
       return fact;
+    },
+    async findByPublicId() {
+      return inserted[0];
+    },
+    async lockByPublicId() {
+      return inserted[0];
+    },
+    async update() {
+      return undefined;
+    },
+    async setStatus() {
+      return undefined;
     },
     async list() {
       return { items: inserted, nextCursor: null };
@@ -78,8 +93,25 @@ function factRepo(): { repo: FactRepository; inserted: Fact[] } {
     async listConflicts() {
       return [];
     },
+    async findOverlapConflict() {
+      return undefined;
+    },
+    async listRevisions() {
+      return { items: [], nextCursor: null };
+    },
   };
   return { repo, inserted };
+}
+
+function service(repo: FactRepository): FactService {
+  return new FactService(
+    repo,
+    entities,
+    ontology,
+    fakeAuthority(),
+    memKnowledgeTransactions(repo),
+    emptyGraphQuery(),
+  );
 }
 
 describe("formatFactValue", () => {
@@ -110,7 +142,7 @@ describe("FactService.create", () => {
 
   it("stores a typed fact as proposed, stamped with the bound EOV", async () => {
     const { repo, inserted } = factRepo();
-    const fact = await new FactService(repo, entities, ontology, fakeAuthority()).create({
+    const fact = await service(repo).create({
       ...base,
       value: { type: "number", value: 42 },
     });
@@ -126,7 +158,7 @@ describe("FactService.create", () => {
   it("rejects a predicate the bound ontology does not declare (§6.3)", async () => {
     const { repo } = factRepo();
     await expect(
-      new FactService(repo, entities, ontology, fakeAuthority()).create({
+      service(repo).create({
         ...base,
         predicate: "shoe_size",
         value: { type: "number", value: 42 },
@@ -135,9 +167,9 @@ describe("FactService.create", () => {
   });
 
   it("rejects an inverted validity window", async () => {
-    const service = new FactService(factRepo().repo, entities, ontology, fakeAuthority());
+    const svc = service(factRepo().repo);
     await expect(
-      service.create({
+      svc.create({
         ...base,
         value: { type: "string", value: "x" },
         validFrom: new Date("2026-02-01T00:00:00Z"),

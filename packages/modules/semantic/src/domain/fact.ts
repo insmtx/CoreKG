@@ -27,6 +27,9 @@ export interface Fact {
   recordedAt: Date;
   visibility: Visibility;
   status: KnowledgeStatus;
+  /** Optimistic-lock version; bumped on every revision append. */
+  version: number;
+  confidence: number | null;
 }
 
 /** Canonical text form stored in `facts.object_value`. */

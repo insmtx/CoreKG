@@ -53,12 +53,12 @@ function build(candidateObj: ReviewCandidate, outcome: "published" | "conflict" 
     publish: async (input) => {
       published.push(input);
       return outcome === "published"
-        ? { status: "published", targetType: "entity", targetId: 10, publicId: "ent10" }
+        ? { status: "published", targetType: "entity", targetId: 10, publicId: "ent10", version: 1 }
         : outcome === "conflict"
           ? { status: "conflict", existingPublicId: "ent9" }
           : { status: "unsupported", reason: "entity_payload_invalid" };
     },
-    deprecate: async () => ({ targetId: 10, targetPublicId: "ent9" }),
+    deprecate: async () => ({ targetId: 10, targetPublicId: "ent9", version: 2 }),
   };
   const service = new CurationService(
     store,
@@ -220,7 +220,7 @@ describe("CurationService namespace handling", () => {
     const writer: PublicationWriter = {
       publish: async (input) => {
         published.push(input.payload.name as string);
-        return { status: "published", targetType: "entity", targetId: 10, publicId: "ent10" };
+        return { status: "published", targetType: "entity", targetId: 10, publicId: "ent10", version: 1 };
       },
       deprecate: async () => undefined,
     };

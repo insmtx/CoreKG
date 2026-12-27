@@ -79,9 +79,38 @@ export type {
 export { EntityService } from "./application/entity-service.js";
 export type { AddAliasInput, CreateEntityInput } from "./application/entity-service.js";
 export { EventService } from "./application/event-service.js";
-export type { CreateEventInput } from "./application/event-service.js";
+export type {
+  CreateEventInput,
+  DeprecateEventInput,
+  EventDetail,
+  UpdateEventInput,
+} from "./application/event-service.js";
 export { FactService } from "./application/fact-service.js";
-export type { CreateFactInput } from "./application/fact-service.js";
+export type {
+  CreateFactInput,
+  DeprecateFactInput,
+  FactDetail,
+  UpdateFactInput,
+} from "./application/fact-service.js";
+export { GraphTemporalService } from "./application/graph-temporal-service.js";
+export type {
+  NodeTimeline,
+  TemporalNodeDetail,
+  TemporalQuery,
+} from "./application/graph-temporal-service.js";
+export { GraphConflictService } from "./application/graph-conflict-service.js";
+export type {
+  ConflictAction,
+  ConflictCenter,
+  ResolveConflictInput,
+  ResolveConflictResult,
+} from "./application/graph-conflict-service.js";
+export type {
+  KnowledgeTransactions,
+  KnowledgeWriteScope,
+  PublishRecordAction,
+  PublishRecordInput,
+} from "./application/knowledge-transactions.js";
 export { OntologyService } from "./application/ontology-service.js";
 export { OntologyResolver } from "./application/ontology-resolver.js";
 export type {
@@ -129,6 +158,8 @@ export type {
   GraphSubgraph,
   NeighborInput,
   NodeListInput,
+  PublishRecordView,
+  RelationConflictPair,
   RelationListInput,
 } from "./application/graph-query-ports.js";
 export type {
@@ -198,6 +229,7 @@ export { EntityOperationService } from "./application/entity-operation-service.j
 export type {
   AppendRevisionInput,
   EntityRevisionStorePort,
+  RevisionWriter,
 } from "./application/entity-revision-store.js";
 export { GraphEventPublisher } from "./application/graph-event-publisher.js";
 export type {
@@ -222,8 +254,16 @@ export type {
   EntityTransactions,
   EntityWriteScope,
   EventRepository,
+  EventRevisionQuery,
+  EventRevisionView,
+  EventUpdateInput,
+  FactConflict,
   FactPropertyRef,
   FactRepository,
+  FactRevisionQuery,
+  FactRevisionView,
+  FactUpdateInput,
+  KnowledgeStatusInput,
   NewAlias,
   NewEntity,
   NewEvent,
@@ -248,6 +288,9 @@ export {
 export { PostgresEovBindingRepository } from "./infrastructure/postgres-eov-binding.repository.js";
 export { PostgresEventRepository } from "./infrastructure/postgres-event.repository.js";
 export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
+export { PostgresEntityRevisionStore } from "./infrastructure/postgres-entity-revision.store.js";
+export { PostgresKnowledgeTransactions } from "./infrastructure/postgres-knowledge.transactions.js";
+export { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 export { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
 export { PostgresRelationRepository } from "./infrastructure/postgres-relation.repository.js";

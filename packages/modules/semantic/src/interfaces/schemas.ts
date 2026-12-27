@@ -77,6 +77,43 @@ export const createEventBody = z.strictObject({
     confidence: confidenceInput,
   }).refine(hasNamespace, namespaceRefinement);
 
+/** PATCH carries the optimistic-lock version the client last saw. */
+export const updateFactBody = z.strictObject({
+    namespace_id: z.string().min(1).optional(),
+    version: z.number().int().min(1),
+    value: factValueSchema.optional(),
+    valid_from: timestamp.optional(),
+    valid_to: timestamp.nullish(),
+    visibility: visibilityInput,
+    confidence: confidenceInput,
+    reason: z.string().max(2000).optional(),
+  }).refine(hasNamespace, namespaceRefinement);
+
+export const updateEventBody = z.strictObject({
+    namespace_id: z.string().min(1).optional(),
+    version: z.number().int().min(1),
+    event_type: z.string().min(1).max(64).optional(),
+    occurred_at: timestamp.optional(),
+    properties: z.record(z.string(), z.unknown()).optional(),
+    visibility: visibilityInput,
+    confidence: confidenceInput,
+    reason: z.string().max(2000).optional(),
+  }).refine(hasNamespace, namespaceRefinement);
+
+/** Deprecation always records why; version is an optional extra guard. */
+export const deprecateKnowledgeBody = z.strictObject({
+    namespace_id: z.string().min(1).optional(),
+    reason: z.string().min(1).max(2000),
+    version: z.number().int().min(1).optional(),
+  }).refine(hasNamespace, namespaceRefinement);
+
+export const resolveConflictBody = z.strictObject({
+  fact_a: z.string().min(1),
+  fact_b: z.string().min(1),
+  action: z.enum(["keep_a", "keep_b", "deprecate_both", "mark_review"]),
+  reason: z.string().max(2000).optional(),
+});
+
 export const decisionBody = z.strictObject({
   reason: z.string().min(1).max(2000),
 });

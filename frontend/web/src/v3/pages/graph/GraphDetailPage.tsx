@@ -4,6 +4,7 @@ import {
   App,
   Button,
   Card,
+  Checkbox,
   Drawer,
   Empty,
   Input,
@@ -16,12 +17,15 @@ import {
   Tag,
 } from 'antd'
 import { useTranslation } from 'react-i18next'
+import type { EventResponse, FactResponse } from '@corekg/contracts'
 import {
   createNode,
   createRelation,
   getGraph,
   importTemplate,
   listEdges,
+  listEvents,
+  listFacts,
   listNodes,
   listRelations,
   listTags,
@@ -39,6 +43,7 @@ import { statusLabel } from '../../status'
 import { graphPath } from './paths'
 import { GraphCanvas } from './GraphCanvas'
 import { GraphInspector } from './GraphInspector'
+import { formatFactValue } from './NodeKnowledge'
 import { NodeExplorer } from './NodeExplorer'
 import { GraphImportSmartModal } from './GraphImportSmartModal'
 import { QuickImportModal } from './QuickImportModal'
@@ -259,6 +264,9 @@ export function GraphDetailPage() {
               <Link to={graphPath(namespaceId, 'resolutions', graphId)}>
                 {t('v3.namespace.pages.graph.detail.resolutionCenter')}
               </Link>
+              <Link to={graphPath(namespaceId, 'conflicts', graphId)}>
+                {t('v3.namespace.pages.graph.detail.conflictCenter')}
+              </Link>
               <Link to={graphPath(namespaceId, 'edit', graphId)}>
                 {t('v3.namespace.pages.graph.detail.editOntology')}
               </Link>
@@ -284,6 +292,16 @@ export function GraphDetailPage() {
                 key: 'relations',
                 label: t('v3.namespace.pages.graph.detail.relationsTab'),
                 children: <RelationTable graphId={graphId} edges={edges} />,
+              },
+              {
+                key: 'facts',
+                label: t('v3.namespace.pages.graph.detail.factsTab'),
+                children: <FactTable graphId={graphId} namespaceId={graph.namespace_id} />,
+              },
+              {
+                key: 'events',
+                label: t('v3.namespace.pages.graph.detail.eventsTab'),
+                children: <EventTable graphId={graphId} namespaceId={graph.namespace_id} />,
               },
             ]}
           />
@@ -692,6 +710,255 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
         ]}
         locale={{
           emptyText: <Empty description={t('v3.namespace.pages.graph.detail.emptyRelations')} />,
+        }}
+      />
+    </Card>
+  )
+}
+
+/** Fact table with subject/predicate/time filters; reads the namespace fact API. */
+function FactTable(props: { graphId: string; namespaceId: string }) {
+  const { graphId, namespaceId } = props
+  const { t } = useTranslation('pages')
+  const { message } = App.useApp()
+  const [facts, setFacts] = useState<FactResponse[]>([])
+  const [nodes, setNodes] = useState<GraphNode[]>([])
+  const [subject, setSubject] = useState<string | undefined>()
+  const [predicate, setPredicate] = useState('')
+  const [includeDeprecated, setIncludeDeprecated] = useState(false)
+  const [asOf, setAsOf] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [page, nodePage] = await Promise.all([
+        listFacts(namespaceId, {
+          subjectId: subject,
+          predicate: predicate.trim() === '' ? undefined : predicate.trim(),
+          includeDeprecated,
+          asOf: asOf === '' ? undefined : new Date(`${asOf}T23:59:59.999Z`).toISOString(),
+        }),
+        listNodes(graphId, { limit: 200 }),
+      ])
+      setFacts(page.items)
+      setNodes(nodePage.items)
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.detail.loadFactsFailed'),
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [graphId, namespaceId, subject, predicate, includeDeprecated, asOf, message, t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  return (
+    <Card
+      title={t('v3.namespace.pages.graph.detail.factTableTitle')}
+      extra={
+        <Space wrap>
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder={t('v3.namespace.pages.graph.detail.subjectPlaceholder')}
+            style={{ width: 220 }}
+            value={subject}
+            onChange={setSubject}
+            options={nodes.map((node) => ({
+              value: node.public_id,
+              label: t('v3.namespace.pages.graph.common.nodeOption', {
+                name: node.name,
+                class: node.class,
+              }),
+            }))}
+          />
+          <Input
+            allowClear
+            placeholder={t('v3.namespace.pages.graph.detail.predicatePlaceholder')}
+            style={{ width: 160 }}
+            value={predicate}
+            onChange={(event) => setPredicate(event.target.value)}
+          />
+          <Input
+            type="date"
+            style={{ width: 160 }}
+            value={asOf}
+            onChange={(event) => setAsOf(event.target.value)}
+          />
+          <Checkbox
+            checked={includeDeprecated}
+            onChange={(event) => setIncludeDeprecated(event.target.checked)}
+          >
+            {t('v3.namespace.pages.graph.detail.includeDeprecated')}
+          </Checkbox>
+        </Space>
+      }
+    >
+      <Table
+        rowKey="public_id"
+        size="small"
+        loading={loading}
+        dataSource={facts}
+        pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        columns={[
+          { title: t('v3.namespace.pages.graph.knowledge.predicate'), dataIndex: 'predicate' },
+          {
+            title: t('v3.namespace.pages.graph.knowledge.value'),
+            render: (_, row: FactResponse) => formatFactValue(row.value),
+          },
+          {
+            title: t('v3.namespace.pages.graph.detail.subjectColumn'),
+            render: (_, row: FactResponse) =>
+              nodes.find((node) => node.public_id === row.subject)?.name ?? row.subject,
+          },
+          {
+            title: t('v3.namespace.pages.graph.detail.effectivePeriod'),
+            render: (_, row: FactResponse) =>
+              `${row.valid_from.slice(0, 10)} ~ ${
+                row.valid_to
+                  ? row.valid_to.slice(0, 10)
+                  : t('v3.namespace.pages.graph.detail.present')
+              }`,
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.status'),
+            dataIndex: 'status',
+            render: (value: string) => (
+              <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
+            ),
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.versionLabel'),
+            dataIndex: 'version',
+          },
+        ]}
+        locale={{
+          emptyText: <Empty description={t('v3.namespace.pages.graph.detail.emptyFacts')} />,
+        }}
+      />
+    </Card>
+  )
+}
+
+/** Event table with subject/time filters; as_of means occurred_at <= t. */
+function EventTable(props: { graphId: string; namespaceId: string }) {
+  const { graphId, namespaceId } = props
+  const { t } = useTranslation('pages')
+  const { message } = App.useApp()
+  const [events, setEvents] = useState<EventResponse[]>([])
+  const [nodes, setNodes] = useState<GraphNode[]>([])
+  const [subject, setSubject] = useState<string | undefined>()
+  const [includeDeprecated, setIncludeDeprecated] = useState(false)
+  const [asOf, setAsOf] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [page, nodePage] = await Promise.all([
+        listEvents(namespaceId, {
+          subjectId: subject,
+          includeDeprecated,
+          asOf: asOf === '' ? undefined : new Date(`${asOf}T23:59:59.999Z`).toISOString(),
+        }),
+        listNodes(graphId, { limit: 200 }),
+      ])
+      setEvents(page.items)
+      setNodes(nodePage.items)
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.detail.loadEventsFailed'),
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [graphId, namespaceId, subject, includeDeprecated, asOf, message, t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  return (
+    <Card
+      title={t('v3.namespace.pages.graph.detail.eventTableTitle')}
+      extra={
+        <Space wrap>
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder={t('v3.namespace.pages.graph.detail.subjectPlaceholder')}
+            style={{ width: 220 }}
+            value={subject}
+            onChange={setSubject}
+            options={nodes.map((node) => ({
+              value: node.public_id,
+              label: t('v3.namespace.pages.graph.common.nodeOption', {
+                name: node.name,
+                class: node.class,
+              }),
+            }))}
+          />
+          <Input
+            type="date"
+            style={{ width: 160 }}
+            value={asOf}
+            onChange={(event) => setAsOf(event.target.value)}
+          />
+          <Checkbox
+            checked={includeDeprecated}
+            onChange={(event) => setIncludeDeprecated(event.target.checked)}
+          >
+            {t('v3.namespace.pages.graph.detail.includeDeprecated')}
+          </Checkbox>
+        </Space>
+      }
+    >
+      <Table
+        rowKey="public_id"
+        size="small"
+        loading={loading}
+        dataSource={events}
+        pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        columns={[
+          { title: t('v3.namespace.pages.graph.knowledge.eventType'), dataIndex: 'event_type' },
+          {
+            title: t('v3.namespace.pages.graph.knowledge.occurredAt'),
+            dataIndex: 'occurred_at',
+            render: (value: string) => new Date(value).toLocaleString(),
+          },
+          {
+            title: t('v3.namespace.pages.graph.detail.subjectColumn'),
+            render: (_, row: EventResponse) =>
+              nodes.find((node) => node.public_id === row.subject)?.name ?? row.subject,
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.properties'),
+            render: (_, row: EventResponse) => JSON.stringify(row.properties),
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.status'),
+            dataIndex: 'status',
+            render: (value: string) => (
+              <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
+            ),
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.versionLabel'),
+            dataIndex: 'version',
+          },
+        ]}
+        locale={{
+          emptyText: <Empty description={t('v3.namespace.pages.graph.detail.emptyEvents')} />,
         }}
       />
     </Card>
