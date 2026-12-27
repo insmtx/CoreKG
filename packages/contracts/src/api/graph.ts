@@ -41,7 +41,7 @@ export interface GraphEvidenceDto {
   public_id: string;
   content: string;
   page: number | null;
-  /** Public id of the anchor document, null when unanchored. */
+  /** Public id of the anchor document; graph evidence inner-joins documents, so never null there. */
   document_id: string | null;
   /** Public id of the anchor passage, null when absent. */
   passage_id: string | null;

@@ -1141,6 +1141,92 @@ describeDb("fact/event revisions (real PG)", () => {
     expect(detail.events.map((r) => r.status)).toEqual(["published"]);
   });
 
+  it("never-published drafts stay hidden from every recorded_as_of view", async () => {
+    const { db, f, ctx, authority, services, alice } = await setup();
+    const draft = await services.facts.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, subjectId: alice.id,
+      predicate: "description", value: { type: "string", value: "draft" },
+      validFrom: new Date(T0), createdBy: f.userId,
+    });
+    const draftEvent = await services.events.create({
+      orgId: f.orgId, namespaceId: f.namespaceId, eventType: "meeting", subjectId: alice.id,
+      occurredAt: new Date(T1), createdBy: f.userId,
+    });
+    // The event was created after the fact; use its v1 cognition so both
+    // drafts exist at the queried instant.
+    const recordedAt = (await sql<{ recorded_at: Date }>`
+      select recorded_at from event_revisions where event_id = ${draftEvent.id} and version = 1
+    `.execute(db)).rows[0]!.recorded_at;
+
+    // Single-object history reports the draft status, never 'published'.
+    expect(
+      (await services.facts.revisions(ctx, draft.publicId, { recordedAsOf: recordedAt })).map((r) => r.status),
+    ).toEqual(["proposed"]);
+    expect(
+      (await services.events.revisions(ctx, draftEvent.publicId, { recordedAsOf: recordedAt })).map((r) => r.status),
+    ).toEqual(["proposed"]);
+
+    // Collections, node detail and timeline exclude the drafts at any cognition.
+    for (const includeDeprecated of [false, true]) {
+      expect(
+        (await services.facts.listRevisions(ctx, { subjectId: alice.id, recordedAsOf: recordedAt, history: false, includeDeprecated })).items,
+      ).toHaveLength(0);
+      expect(
+        (await services.events.listRevisions(ctx, { subjectId: alice.id, recordedAsOf: recordedAt, history: false, includeDeprecated })).items,
+      ).toHaveLength(0);
+    }
+    expect((await services.facts.list(ctx, { subjectId: alice.id, includeDeprecated: true })).items).toHaveLength(0);
+    const detail = await services.temporal.nodeDetail(ctx, f.graphPublicId, alice.publicId, { recordedAsOf: recordedAt });
+    expect(detail.facts).toHaveLength(0);
+    expect(detail.events).toHaveLength(0);
+    const timeline = await services.temporal.timeline(ctx, f.graphPublicId, alice.publicId, { recordedAsOf: recordedAt });
+    expect(timeline.facts).toHaveLength(0);
+    expect(timeline.events).toHaveLength(0);
+
+    // HTTP: revision list and single-object history agree with GET detail.
+    const app = server();
+    registerFactRoutes(app, {
+      facts: services.facts,
+      entities: services.entities,
+      authenticator: {
+        authenticate: async () => undefined,
+        principalOf: () => ({ orgId: f.orgId, userId: f.userId, uinId: 0, employeeId: 0, kind: "user" as const }),
+      },
+      authorizer: allowed,
+      authority,
+      namespaceDirectory: { resolve: async (_orgId, ids) => ids.map(() => f.namespaceId) },
+    });
+    const cognition = recordedAt.toISOString();
+    const list = await app.inject({
+      method: "GET",
+      url: `/v3/facts?namespace_id=${f.namespacePublicId}&revisions=true&recorded_as_of=${cognition}`,
+    });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().items).toHaveLength(0);
+    const history = await app.inject({
+      method: "GET",
+      url: `/v3/facts/${draft.publicId}/revisions?namespace_id=${f.namespacePublicId}&recorded_as_of=${cognition}`,
+    });
+    expect(history.statusCode).toBe(200);
+    expect(history.json().items.map((item: { status: string }) => item.status)).toEqual(["proposed"]);
+    const single = await app.inject({
+      method: "GET",
+      url: `/v3/facts/${draft.publicId}?namespace_id=${f.namespacePublicId}`,
+    });
+    expect(single.json().fact.status).toBe("proposed");
+    await app.close();
+
+    // Publication is monotonic: once the parent reaches a formal status the
+    // old cognition reads as published (curation flips status on publish).
+    await sql`update facts set status = 'published' where id = ${draft.id}`.execute(db);
+    expect(
+      (await services.facts.revisions(ctx, draft.publicId, { recordedAsOf: recordedAt })).map((r) => r.status),
+    ).toEqual(["published"]);
+    expect(
+      (await services.facts.listRevisions(ctx, { subjectId: alice.id, recordedAsOf: recordedAt, history: false, includeDeprecated: false })).items.map((r) => r.status),
+    ).toEqual(["published"]);
+  });
+
   it("relation conflicts use half-open overlap: sequential validity is not a conflict", async () => {
     const { db, f, ctx, services, alice } = await setup();
     const bob = await services.entities.create({

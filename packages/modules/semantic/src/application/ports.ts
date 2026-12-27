@@ -316,10 +316,13 @@ export interface FactConflict {
 /**
  * One revision joined with its parent fact's identity. `status` is the
  * parent's current status, except under recorded_as_of where it is the
- * historical status derived from the revision's change_kind; visibility,
- * confidence and ACL always come from the current parent row. Internal ids
- * stay inside the application layer; serializers expose public ids only.
- * `actorPublicId` is null when the editor row is gone.
+ * historical status derived from the revision's change_kind — but only for
+ * parents that reached a formal status (published/deprecated/conflicted);
+ * never-published drafts report the parent's draft status at every cognition
+ * and stay out of collection reads. Visibility, confidence and ACL always
+ * come from the current parent row. Internal ids stay inside the application
+ * layer; serializers expose public ids only. `actorPublicId` is null when the
+ * editor row is gone.
  */
 export interface FactRevisionView {
   factId: Id;
@@ -451,7 +454,11 @@ export interface EventUpdateInput {
   updatedBy: Id;
 }
 
-/** One event revision joined with parent identity; public ids only at the edge. */
+/**
+ * One event revision joined with parent identity; public ids only at the edge.
+ * Status semantics mirror FactRevisionView: recorded_as_of derives historical
+ * status only for parents that reached a formal status.
+ */
 export interface EventRevisionView {
   eventId: Id;
   eventPublicId: string;

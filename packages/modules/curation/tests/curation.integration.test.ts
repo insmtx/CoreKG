@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDb, destroyDb, runMigrations, type Db } from "@corekg/framework";
+import { createDb, destroyDb, runMigrations, withTransaction, type Db } from "@corekg/framework";
 import { createReviewCandidateStore } from "@corekg/extraction";
 import { createGraphDirectory, createGraphPublicationWriter } from "@corekg/semantic";
 import { CurationService } from "../src/application/curation-service.js";
@@ -391,6 +391,58 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       targetType: "fact",
       targetPublicId: facts.rows[0]!.public_id,
     });
+  });
+
+  it("curation deprecate waiting on a row lock records a timestamp after the wait", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const service = buildService(database);
+    const [aliceId] = f.candidateIds as [string, string, string];
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
+    const alice = await sql<{ id: string }>`
+      select id from entities where namespace_id = ${f.namespaceId} limit 1
+    `.execute(database);
+    const fact = await sql<{ id: string; public_id: string }>`
+      insert into facts (public_id, org_id, namespace_id, subject_id, predicate, object_type, object_value, valid_from, created_by, status)
+      values (${id()}, ${f.orgId}, ${f.namespaceId}, ${alice.rows[0]!.id}, 'age', 'number', '42', ${new Date("2026-01-01T00:00:00Z")}, ${f.userId}, 'published')
+      returning id, public_id
+    `.execute(database);
+    const factId = Number(fact.rows[0]!.id);
+    await sql`
+      insert into fact_values (fact_id, value_type, number_value) values (${factId}, 'number', 42)
+    `.execute(database);
+
+    const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+    const holder = withTransaction(database, async (trx) => {
+      await sql`select id from facts where id = ${factId} for update`.execute(trx);
+      locked();
+      await held;
+    });
+    await isLocked;
+    const deprecating = service.deprecate(
+      f.orgId,
+      f.graphPublicId,
+      { targetType: "fact", targetPublicId: fact.rows[0]!.public_id, reason: "superseded" },
+      f.userId,
+    );
+    // Let the deprecate transaction start and queue on the row lock.
+    await tick();
+    await tick();
+    const beforeRelease = new Date();
+    await tick();
+    release();
+    await holder;
+    await deprecating;
+    // now() is transaction-start time and would precede beforeRelease;
+    // clock_timestamp() is taken after the lock, so it must not.
+    const revision = await sql<{ recorded_at: Date }>`
+      select recorded_at from fact_revisions where fact_id = ${factId} and change_kind = 'deprecate'
+    `.execute(database);
+    expect(revision.rows[0]!.recorded_at.getTime()).toBeGreaterThanOrEqual(beforeRelease.getTime());
   });
 
   it("isolates reviews and publish history by namespace", async () => {

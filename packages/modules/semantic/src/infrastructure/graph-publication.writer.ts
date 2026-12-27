@@ -162,7 +162,10 @@ async function deprecateKnowledge(
     if (row.status === "deprecated") {
       return { targetId, targetPublicId: row.public_id, version: row.version };
     }
-    const now = (await sql<{ now: Date }>`select now() as now`.execute(trx)).rows[0]!.now;
+    // clock_timestamp, not now(): now() is transaction-start time and a wait
+    // on the row lock above could otherwise backdate recorded_at before a
+    // concurrent PATCH, inverting the recorded interval.
+    const now = (await sql<{ now: Date }>`select clock_timestamp() as now`.execute(trx)).rows[0]!.now;
     const updated = await sql<{ version: number }>`
       update ${sql.table(table)} set
         status = 'deprecated', version = version + 1,

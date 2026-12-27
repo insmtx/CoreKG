@@ -468,15 +468,24 @@ export class PostgresFactRepository implements FactRepository {
           : sql`and r.superseded_at is null`;
     // At a past cognition the status is the one the revision itself carried
     // (derived from change_kind), not today's row status; visibility,
-    // confidence and ACL stay on the current parent. Without recorded_as_of
-    // the view reports the current status of the parent row.
+    // confidence and ACL stay on the current parent. Publication is
+    // monotonic: a parent that never reached a formal status was never
+    // published, so its revisions report the parent's draft status and the
+    // collection gate excludes them. Without recorded_as_of the view reports
+    // the current status of the parent row.
+    // shortcut: a draft later published reports 'published' even at cognitions
+    // before its publication; exact publish-time tracking needs a formal-status
+    // revision marker, upgrade when publish records carry status transitions.
     const status =
       input.recordedAsOf === undefined
         ? sql`f.status`
-        : sql`case r.change_kind
-                when 'deprecate' then 'deprecated'
-                when 'conflict_mark' then 'conflicted'
-                else 'published'
+        : sql`case when f.status in ('published', 'deprecated', 'conflicted')
+                then case r.change_kind
+                  when 'deprecate' then 'deprecated'
+                  when 'conflict_mark' then 'conflicted'
+                  else 'published'
+                end
+                else f.status
               end`;
     const result = await sql<RevisionRow>`
       select r.id, r.fact_id, f.public_id as fact_public_id,
