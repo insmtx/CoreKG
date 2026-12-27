@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { AppError, createServer, type NamespacePluginGate } from "@corekg/framework";
 import { CurationService } from "../src/application/curation-service.js";
+import { PublishRecordService } from "../src/application/publish-record-service.js";
 import type {
   CandidateStore,
   CurationRepository,
   NewPublishRecord,
   PublicationWriter,
+  PublishRecordRestorer,
   ReviewCandidate,
+  ReviewerRolePort,
 } from "../src/application/ports.js";
 import type {
   CurationAuthenticator,
@@ -46,7 +49,11 @@ const candidate: ReviewCandidate = {
   editedAt: null,
   effectiveOntologyPublicId: null,
   publications: [],
+  createdBy: null,
 };
+
+const roles: ReviewerRolePort = { roleNames: async () => ["manager"] };
+const restorer: PublishRecordRestorer = { restore: async () => ({ status: "not_found" }) };
 
 function setup(gate?: NamespacePluginGate) {
   const listInputs: Parameters<CandidateStore["list"]>[0][] = [];
@@ -68,18 +75,15 @@ function setup(gate?: NamespacePluginGate) {
       records.push(input);
       return { id: 100, publicId: "pub100" };
     },
-    listPublishRecords: async () => [],
+    listPublishRecords: async () => ({ items: [], nextCursor: null }),
+    findPublishRecord: async () => undefined,
   };
   const writer: PublicationWriter = {
     publish: async () => ({ status: "unsupported", reason: "unused" }),
     deprecate: async () => ({ targetId: 10, targetPublicId: "rel10", version: 2 }),
   };
-  const service = new CurationService(
-    store,
-    { find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }) },
-    writer,
-    repository,
-  );
+  const directory = { find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }) };
+  const service = new CurationService(store, directory, writer, repository);
   const app = createServer({
     service: "curation-test",
     host: "127.0.0.1",
@@ -89,11 +93,12 @@ function setup(gate?: NamespacePluginGate) {
   });
   registerCurationRoutes(app, {
     service,
-    directory: {
-      find: async () => ({ id: 5, orgId: 1, namespaceId: 2, ontologyId: 4, status: "active" }),
-    },
+    publishRecords: new PublishRecordService(repository, directory),
+    directory,
     authenticator,
     authorizer,
+    roles,
+    restorer,
     ...(gate === undefined ? {} : { gate }),
   });
   return { app, listInputs, records };
@@ -147,14 +152,15 @@ describe("curation review routes", () => {
     await app.close();
   });
 
-  it("deprecates by public id and rejects internal numeric target_id", async () => {
+  it("deprecates by public id and accepts the legacy numeric target_id", async () => {
     const { app, records } = setup();
     const legacy = await app.inject({
       method: "POST",
       url: "/v3/graphs/g1/deprecate",
       payload: { target_type: "entity", target_id: 10 },
     });
-    expect(legacy.statusCode).toBe(400);
+    expect(legacy.statusCode).toBe(204);
+    expect(records[0]).toMatchObject({ targetId: 10, action: "deprecate" });
 
     const response = await app.inject({
       method: "POST",
@@ -162,7 +168,7 @@ describe("curation review routes", () => {
       payload: { target_type: "relation", target_public_id: "rel10", reason: "cleanup" },
     });
     expect(response.statusCode).toBe(204);
-    expect(records[0]).toMatchObject({
+    expect(records[1]).toMatchObject({
       targetId: 10,
       targetPublicId: "rel10",
       action: "deprecate",
@@ -201,14 +207,26 @@ describe("curation review routes", () => {
       {
         decide: async () => undefined,
         insertPublishRecord: async () => ({ id: 100, publicId: "pub100" }),
-        listPublishRecords: async () => [],
+        listPublishRecords: async () => ({ items: [], nextCursor: null }),
+        findPublishRecord: async () => undefined,
       },
     );
     registerCurationRoutes(legacyApp, {
       service,
+      publishRecords: new PublishRecordService(
+        {
+          decide: async () => undefined,
+          insertPublishRecord: async () => ({ id: 100, publicId: "pub100" }),
+          listPublishRecords: async () => ({ items: [], nextCursor: null }),
+          findPublishRecord: async () => undefined,
+        },
+        directory,
+      ),
       directory,
       authenticator,
       authorizer,
+      roles,
+      restorer,
     });
     const response = await legacyApp.inject({ method: "GET", url: "/v3/graphs/g1/reviews" });
     expect(response.statusCode).toBe(200);

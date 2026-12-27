@@ -26,7 +26,7 @@ import type { Authenticator, Authorizer, NamespaceDirectory } from "../src/inter
 import { registerEntityOperationRoutes } from "../src/interfaces/entity-operation.routes.js";
 import { registerResolutionRoutes } from "../src/interfaces/resolution.routes.js";
 import { fakeAuthority, testAuthority } from "./support/acl.js";
-import { fakeAliasMethods } from "./support/entity-repo.js";
+import { fakeAliasMethods, fakeEntityWriteMethods } from "./support/entity-repo.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -879,6 +879,7 @@ function replayServer(options: { auth?: Authenticator } = {}) {
     update: async () => undefined,
     list: async () => ({ items: [], nextCursor: null }),
     ...fakeAliasMethods(),
+    ...fakeEntityWriteMethods(),
   };
   const transactions: ResolutionTransactions = {
     run: <T>(fn: (scope: ResolutionScope) => Promise<T>) =>

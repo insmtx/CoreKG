@@ -29,6 +29,7 @@ import type { GraphReadContextAuthority } from "@corekg/permission";
 import { describeDb, useTestDb } from "./support/db.js";
 import { createBoundGraph, createNamespaceInOrg, type BoundGraphFixture } from "./support/fixtures.js";
 import { seedAlias } from "./support/operation-seeds.js";
+import { fakeSnapshots } from "./support/snapshots.js";
 import { PostgresOutboxWriter, type Db } from "@corekg/framework";
 
 // ---------------------------------------------------------------------------
@@ -161,6 +162,15 @@ function fakeStore(seed: Entity[] = []) {
       aliases.splice(index, 1);
       return true;
     },
+    async lockByPublicId() {
+      return undefined;
+    },
+    async countReferences() {
+      return { relations: 0, facts: 0, events: 0, mergedInto: 0 };
+    },
+    async delete() {
+      return false;
+    },
   };
   const transactions: EntityTransactions = {
     run: (fn) =>
@@ -170,6 +180,9 @@ function fakeStore(seed: Entity[] = []) {
           published.push(event);
           return true;
         },
+        publishRecord: async () => undefined,
+        snapshots: fakeSnapshots(),
+        deleteEvidenceLinks: async () => undefined,
       }),
   };
   const authority = fakeAuthority();
@@ -555,7 +568,7 @@ describe("entity alias routes", () => {
     expect(calls.actions).toEqual(["write"]);
     expect(calls.gateKeys).toEqual(["semantic.graph"]);
     expect(calls.add).toEqual([
-      { orgId: 1, namespaceId: 2, publicId: "ent1", alias: "Ali", source: "extraction" },
+      { orgId: 1, namespaceId: 2, publicId: "ent1", alias: "Ali", source: "extraction", updatedBy: 9, actorType: "user" },
     ]);
     await app.close();
   });
@@ -568,7 +581,7 @@ describe("entity alias routes", () => {
       payload: { alias: "Ali" },
     });
     expect(response.statusCode).toBe(200);
-    expect(calls.add).toEqual([{ orgId: 1, namespaceId: 2, publicId: "ent1", alias: "Ali" }]);
+    expect(calls.add).toEqual([{ orgId: 1, namespaceId: 2, publicId: "ent1", alias: "Ali", updatedBy: 9, actorType: "user" }]);
     await app.close();
   });
 
@@ -605,7 +618,7 @@ describe("entity alias routes", () => {
     expect(calls.actions).toEqual(["write"]);
     expect(calls.gateKeys).toEqual(["semantic.graph"]);
     expect(calls.remove).toEqual([
-      { orgId: 1, namespaceId: 2, publicId: "ent1", aliasPublicId: "als1" },
+      { orgId: 1, namespaceId: 2, publicId: "ent1", aliasPublicId: "als1", updatedBy: 9, actorType: "user" },
     ]);
     await app.close();
   });
@@ -741,6 +754,8 @@ const graphRow: KnowledgeGraph = {
   name: "g1",
   description: "",
   status: "active",
+  preventSelfReview: false,
+  requireReviewerRole: "manager",
   createdBy: 9,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-01T00:00:00Z"),
@@ -789,7 +804,7 @@ describe("node PATCH aliases", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(updates).toEqual([
-      { orgId: 1, namespaceId: 2, publicId: "ent1", name: "Alice", aliases: ["Ali", "Alicia"] },
+      { orgId: 1, namespaceId: 2, publicId: "ent1", name: "Alice", aliases: ["Ali", "Alicia"], updatedBy: 9, actorType: "user" },
     ]);
     await app.close();
   });
@@ -802,7 +817,7 @@ describe("node PATCH aliases", () => {
       payload: { name: "Alice" },
     });
     expect(plain.statusCode).toBe(200);
-    expect(updates[0]).toEqual({ orgId: 1, namespaceId: 2, publicId: "ent1", name: "Alice" });
+    expect(updates[0]).toEqual({ orgId: 1, namespaceId: 2, publicId: "ent1", name: "Alice", updatedBy: 9, actorType: "user" });
     const bad = await app.inject({
       method: "PATCH",
       url: "/v3/graphs/g1/nodes/ent1",

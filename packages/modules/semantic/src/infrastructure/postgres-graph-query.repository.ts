@@ -482,6 +482,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
   }): Promise<PublishRecordView[]> {
     if (input.targetIds.length === 0) return [];
     const result = await sql<{
+      public_id: string;
       target_type: string;
       target_public_id: string;
       version: number;
@@ -489,11 +490,21 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       actor_public_id: string | null;
       reason: string;
       created_at: Date;
+      effective_ontology_public_id: string | null;
+      actor_type: string;
+      auto: boolean;
+      policy_hash: string | null;
+      restored_from_public_id: string | null;
     }>`
-      select pr.target_type, pr.target_public_id, pr.version, pr.action,
-             u.public_id as actor_public_id, pr.reason, pr.created_at
+      select pr.public_id, pr.target_type, pr.target_public_id, pr.version, pr.action,
+             u.public_id as actor_public_id, pr.reason, pr.created_at,
+             eov.public_id as effective_ontology_public_id,
+             pr.actor_type, pr.auto, pr.policy_hash,
+             src.public_id as restored_from_public_id
       from publish_records pr
       left join users u on u.id = pr.published_by
+      left join ontology_effective_versions eov on eov.id = pr.effective_ontology_version_id
+      left join publish_records src on src.id = pr.restored_from
       where pr.org_id = ${input.orgId}
         and pr.namespace_id = ${input.namespaceId}
         and pr.target_type = ${input.targetType}
@@ -501,6 +512,7 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       order by pr.id desc
     `.execute(this.db);
     return result.rows.map((row) => ({
+      publicId: row.public_id,
       targetType: row.target_type as PublishRecordView["targetType"],
       targetPublicId: row.target_public_id,
       version: row.version,
@@ -508,6 +520,11 @@ export class PostgresGraphQueryRepository implements GraphQueryRepository {
       actorPublicId: row.actor_public_id,
       reason: row.reason,
       createdAt: row.created_at,
+      effectiveOntologyPublicId: row.effective_ontology_public_id,
+      actorType: row.actor_type as PublishRecordView["actorType"],
+      auto: row.auto,
+      policyHash: row.policy_hash,
+      restoredFromPublicId: row.restored_from_public_id,
     }));
   }
 }

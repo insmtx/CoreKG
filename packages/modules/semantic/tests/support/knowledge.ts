@@ -5,6 +5,7 @@ import type {
 } from "../../src/application/knowledge-transactions.js";
 import type { GraphQueryRepository } from "../../src/application/graph-query-ports.js";
 import type { EventRepository, FactRepository } from "../../src/application/ports.js";
+import { fakeSnapshots } from "./snapshots.js";
 
 /**
  * In-memory transaction scope for unit tests that only exercise create/list:
@@ -47,6 +48,8 @@ export function memKnowledgeTransactions(
     },
     publish: async () => true,
     publishRecord: async () => undefined,
+    snapshots: fakeSnapshots(),
+    deleteEvidenceLinks: async () => undefined,
     now: async () => new Date(),
   };
   return { run: async (fn) => fn(scope) };

@@ -5,7 +5,8 @@ import type { KnowledgeEvent } from "../domain/event.js";
 import type { Visibility } from "../domain/status.js";
 import type { GraphEvidenceView, GraphQueryRepository } from "./graph-query-ports.js";
 import { eventCreatedEvent, eventDeprecatedEvent, eventUpdatedEvent } from "./knowledge-events.js";
-import type { KnowledgeTransactions, KnowledgeWriteScope } from "./knowledge-transactions.js";
+import type { EventSnapshot } from "./graph-object-snapshot.js";
+import type { KnowledgeTransactions, KnowledgeWriteScope, PublishRecordActorType } from "./knowledge-transactions.js";
 import type {
   EntityRepository,
   EventRepository,
@@ -41,6 +42,7 @@ export interface UpdateEventInput {
   confidence?: number;
   reason?: string;
   updatedBy: Id;
+  actorType?: PublishRecordActorType;
 }
 
 export interface DeprecateEventInput {
@@ -50,6 +52,7 @@ export interface DeprecateEventInput {
   reason: string;
   version?: number;
   updatedBy: Id;
+  actorType?: PublishRecordActorType;
 }
 
 /** Event detail with evidence links and reverse candidate mappings (Task 2.4). */
@@ -118,6 +121,15 @@ export class EventService {
     });
   }
 
+  /** Unfiltered subject lookup for write paths; read routes must use ctx reads. */
+  async getForWrite(orgId: Id, publicId: string): Promise<KnowledgeEvent> {
+    const event = await this.repo.findByPublicId(orgId, publicId);
+    if (event === undefined) {
+      throw new AppError("not_found", 404, "event not found");
+    }
+    return event;
+  }
+
   async update(input: UpdateEventInput): Promise<KnowledgeEvent> {
     return this.transactions.run(async (scope) => {
       const locked = await this.lock(scope, input.orgId, input.namespaceId, input.publicId);
@@ -129,6 +141,7 @@ export class EventService {
       }
       const eovId = await this.ontology.boundEovId(input.namespaceId);
       const now = await scope.now();
+      const before = await scope.snapshots.event(input.orgId, locked.id);
       const updated = await scope.events.update({
         id: locked.id,
         eventType: input.eventType ?? locked.eventType,
@@ -141,7 +154,11 @@ export class EventService {
         updatedBy: input.updatedBy,
       });
       if (updated === undefined) throw new AppError("not_found", 404, "event not found");
-      await this.appendAndPublish(scope, updated, "update", input.reason ?? "", input.updatedBy, now);
+      const after = await scope.snapshots.event(input.orgId, updated.id);
+      await this.appendAndPublish(
+        scope, updated, "update", input.reason ?? "", input.updatedBy, now,
+        before, after, input.actorType,
+      );
       return updated;
     });
   }
@@ -154,6 +171,7 @@ export class EventService {
         throw new AppError("version_conflict", 409, "event was modified; reload and retry");
       }
       const now = await scope.now();
+      const before = await scope.snapshots.event(input.orgId, locked.id);
       const updated = await scope.events.setStatus({
         id: locked.id,
         status: "deprecated",
@@ -161,8 +179,48 @@ export class EventService {
         updatedBy: input.updatedBy,
       });
       if (updated === undefined) throw new AppError("not_found", 404, "event not found");
-      await this.appendAndPublish(scope, updated, "deprecate", input.reason, input.updatedBy, now);
+      const after = await scope.snapshots.event(input.orgId, updated.id);
+      await this.appendAndPublish(
+        scope, updated, "deprecate", input.reason, input.updatedBy, now,
+        before, after, input.actorType,
+      );
       return updated;
+    });
+  }
+
+  /**
+   * Hard delete (Task 2.5): revisions and evidence links cascade with the row.
+   * No event.deleted contract exists, so nothing is emitted; the `delete`
+   * record (before-snapshot only) is the audit trail.
+   */
+  async delete(input: {
+    orgId: Id;
+    namespaceId: Id;
+    publicId: string;
+    actorId: Id;
+    actorType?: PublishRecordActorType;
+    reason?: string;
+  }): Promise<void> {
+    await this.transactions.run(async (scope) => {
+      const locked = await this.lock(scope, input.orgId, input.namespaceId, input.publicId);
+      const before = await scope.snapshots.event(input.orgId, locked.id);
+      // Written before the row is removed so the bound EOV resolves from it.
+      await scope.publishRecord({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "event",
+        targetId: locked.id,
+        targetPublicId: locked.publicId,
+        version: locked.version,
+        action: "delete",
+        publishedBy: input.actorId,
+        reason: input.reason ?? "",
+        snapshotBefore: before,
+        snapshotAfter: null,
+        actorType: input.actorType,
+      });
+      await scope.deleteEvidenceLinks("event", locked.id);
+      await scope.events.delete(locked.id);
     });
   }
 
@@ -312,6 +370,9 @@ export class EventService {
     reason: string,
     actorId: Id,
     now: Date,
+    before: EventSnapshot | null,
+    after: EventSnapshot | null,
+    actorType?: PublishRecordActorType,
   ): Promise<void> {
     await scope.revisions.append({
       orgId: event.orgId,
@@ -337,6 +398,9 @@ export class EventService {
       action: changeKind,
       publishedBy: actorId,
       reason,
+      snapshotBefore: before,
+      snapshotAfter: after,
+      actorType,
     });
     await scope.publish(
       changeKind === "deprecate"

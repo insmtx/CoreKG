@@ -8,8 +8,10 @@ import {
   type EntityAlias,
 } from "../domain/entity.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
-import { entityCreatedEvent, entityUpdatedEvent } from "./knowledge-events.js";
+import { entityCreatedEvent, entityDeletedEvent, entityUpdatedEvent } from "./knowledge-events.js";
 import { assertNoRuleViolations } from "./ontology-validation.js";
+import type { EntitySnapshot } from "./graph-object-snapshot.js";
+import type { PublishRecordActorType } from "./knowledge-transactions.js";
 import type {
   EntityRepository,
   EntityTransactions,
@@ -42,6 +44,8 @@ export interface AddAliasInput {
   publicId: string;
   alias: string;
   source?: AliasSource;
+  updatedBy?: Id;
+  actorType?: PublishRecordActorType;
 }
 
 export class EntityService {
@@ -75,12 +79,29 @@ export class EntityService {
     properties?: Record<string, unknown>;
     /** Desired full alias set; survivors keep their public ids and source. */
     aliases?: string[];
+    updatedBy?: Id;
+    actorType?: PublishRecordActorType;
   }): Promise<Entity> {
     return this.transactions.run(async (scope) => {
-      const updated = await this.updateIn(scope.entities, input);
+      const { updated, before } = await this.updateIn(scope, input);
       if (input.aliases !== undefined) {
         await this.replaceAliasesIn(scope, updated, input.aliases);
       }
+      const after = await scope.snapshots.entity(input.orgId, updated.id);
+      await scope.publishRecord({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "entity",
+        targetId: updated.id,
+        targetPublicId: updated.publicId,
+        version: updated.version,
+        action: "update",
+        publishedBy: input.updatedBy ?? null,
+        reason: "",
+        snapshotBefore: before,
+        snapshotAfter: after,
+        actorType: input.actorType,
+      });
       // The row rewrite bumps the version even when aliases are unchanged.
       await scope.publish(entityUpdatedEvent(updated));
       return updated;
@@ -159,10 +180,15 @@ export class EntityService {
       throw new AppError("invalid_argument", 400, "alias is required");
     }
     return this.transactions.run(async (scope) => {
+      const before = await scope.snapshots.entity(input.orgId, entity.id);
       const { alias, created } = await this.insertAliasIn(
         scope, entity, input.alias.trim(), normalizedAlias, input.source ?? "manual",
       );
-      if (created) await scope.publish(entityUpdatedEvent(entity));
+      if (created) {
+        const after = await scope.snapshots.entity(input.orgId, entity.id);
+        await this.recordAliasChange(scope, entity, input.updatedBy, input.actorType, before, after);
+        await scope.publish(entityUpdatedEvent(entity));
+      }
       return alias;
     });
   }
@@ -172,6 +198,8 @@ export class EntityService {
     namespaceId: Id;
     publicId: string;
     aliasPublicId: string;
+    updatedBy?: Id;
+    actorType?: PublishRecordActorType;
   }): Promise<void> {
     const entity = await this.writableEntity(input.orgId, input.namespaceId, input.publicId);
     await this.transactions.run(async (scope) => {
@@ -179,14 +207,93 @@ export class EntityService {
       if (alias === undefined || alias.entityId !== entity.id) {
         throw new AppError("not_found", 404, "alias not found");
       }
+      const before = await scope.snapshots.entity(input.orgId, entity.id);
       const deleted = await scope.entities.deleteAlias(alias.id);
       // A racing delete already removed the row; stay idempotent, emit nothing.
-      if (deleted) await scope.publish(entityUpdatedEvent(entity));
+      if (deleted) {
+        const after = await scope.snapshots.entity(input.orgId, entity.id);
+        await this.recordAliasChange(scope, entity, input.updatedBy, input.actorType, before, after);
+        await scope.publish(entityUpdatedEvent(entity));
+      }
+    });
+  }
+
+  /** Alias add/remove is an `update` processing record on the parent entity. */
+  private async recordAliasChange(
+    scope: EntityWriteScope,
+    entity: Entity,
+    updatedBy: Id | undefined,
+    actorType: PublishRecordActorType | undefined,
+    before: EntitySnapshot | null,
+    after: EntitySnapshot | null,
+  ): Promise<void> {
+    await scope.publishRecord({
+      orgId: entity.orgId,
+      namespaceId: entity.namespaceId,
+      targetType: "entity",
+      targetId: entity.id,
+      targetPublicId: entity.publicId,
+      version: entity.version,
+      action: "update",
+      publishedBy: updatedBy ?? null,
+      reason: "",
+      snapshotBefore: before,
+      snapshotAfter: after,
+      actorType,
     });
   }
 
   async resolve(entityId: Id): Promise<Id> {
     return (await this.resolveEntity(entityId)).id;
+  }
+
+  /**
+   * Hard delete (Task 2.5). Blocked with a reference summary while any relation,
+   * fact, event or merge still points at the row; otherwise aliases + evidence
+   * links + the row are removed and a `delete` record + entity.deleted emitted.
+   */
+  async delete(input: {
+    orgId: Id;
+    namespaceId: Id;
+    publicId: string;
+    actorId: Id;
+    actorType?: PublishRecordActorType;
+    reason?: string;
+  }): Promise<void> {
+    await this.transactions.run(async (scope) => {
+      const entity = await scope.entities.lockByPublicId(input.orgId, input.publicId);
+      if (entity === undefined || entity.namespaceId !== input.namespaceId) {
+        throw new AppError("not_found", 404, "entity not found");
+      }
+      const refs = await scope.entities.countReferences(entity.id);
+      if (refs.relations + refs.facts + refs.events + refs.mergedInto > 0) {
+        throw new AppError("object_in_use", 409, "entity is still referenced", {
+          relations: refs.relations,
+          facts: refs.facts,
+          events: refs.events,
+          merged_into: refs.mergedInto,
+        });
+      }
+      const before = await scope.snapshots.entity(input.orgId, entity.id);
+      // Written before the row is removed so the bound EOV resolves from it.
+      await scope.publishRecord({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "entity",
+        targetId: entity.id,
+        targetPublicId: entity.publicId,
+        version: entity.version,
+        action: "delete",
+        publishedBy: input.actorId,
+        reason: input.reason ?? "",
+        snapshotBefore: before,
+        snapshotAfter: null,
+        actorType: input.actorType,
+      });
+      await scope.deleteEvidenceLinks("entity", entity.id);
+      await scope.entities.delete(entity.id);
+      await scope.publish(entityDeletedEvent(entity));
+    });
   }
 
   private async createIn(
@@ -245,7 +352,7 @@ export class EntityService {
   }
 
   private async updateIn(
-    repo: EntityRepository,
+    scope: EntityWriteScope,
     input: {
       orgId: Id;
       namespaceId: Id;
@@ -253,7 +360,8 @@ export class EntityService {
       name?: string;
       properties?: Record<string, unknown>;
     },
-  ): Promise<Entity> {
+  ): Promise<{ updated: Entity; before: EntitySnapshot | null }> {
+    const repo = scope.entities;
     const found = await repo.findByPublicId(input.orgId, input.publicId);
     if (found === undefined || found.namespaceId !== input.namespaceId) {
       throw new AppError("not_found", 404, "entity not found");
@@ -261,6 +369,7 @@ export class EntityService {
     // Merged public ids are edited on the canonical entity (same convention as
     // `get`), so updates and alias replacement never touch a merged row.
     const existing = await this.resolveEntity(found.id, repo);
+    const before = await scope.snapshots.entity(input.orgId, existing.id);
     const canonicalName = (input.name ?? existing.canonicalName).trim();
     const normalizedName = normalizeEntityName(canonicalName);
     if (normalizedName === "") {
@@ -302,7 +411,7 @@ export class EntityService {
     if (updated === undefined) {
       throw new AppError("not_found", 404, "entity not found");
     }
-    return updated;
+    return { updated, before };
   }
 
   /** Write-path subject: org/namespace-scoped, merge chain resolved to the canonical. */

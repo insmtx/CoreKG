@@ -1,9 +1,15 @@
 export {
+  createNamespaceRolePort,
   createPermissionModule,
   createPermissionService,
   createResourceAclService,
   createSpaceAclService,
 } from "./module.js";
+export { satisfiesReviewerRole } from "./application/namespace-role.js";
+export type {
+  NamespaceRolePort,
+  ReviewerRoleRequirement,
+} from "./application/namespace-role.js";
 export { ResourceAclService } from "./application/resource-acl-service.js";
 export type { ResourceAcl } from "./application/resource-acl-service.js";
 export type { ResourceAclState, ResourceAclTarget } from "./application/ports.js";

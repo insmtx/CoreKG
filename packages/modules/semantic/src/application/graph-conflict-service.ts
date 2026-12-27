@@ -145,6 +145,7 @@ export class GraphConflictService {
       const now = await scope.now();
       const changed: Fact[] = [];
       for (const step of plan) {
+        const before = await scope.snapshots.fact(input.orgId, step.fact.id);
         const updated = await scope.facts.setStatus({
           id: step.fact.id,
           status: step.next,
@@ -177,6 +178,8 @@ export class GraphConflictService {
           action: step.next === "deprecated" ? "deprecate" : "update",
           publishedBy: input.actorId,
           reason: input.reason ?? "",
+          snapshotBefore: before,
+          snapshotAfter: await scope.snapshots.fact(input.orgId, updated.id),
         });
         await scope.publish(
           step.next === "deprecated"

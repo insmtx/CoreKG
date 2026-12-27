@@ -22,6 +22,8 @@ const graph: KnowledgeGraph = {
   name: "Demo",
   description: "",
   status: "active",
+  preventSelfReview: false,
+  requireReviewerRole: "manager",
   createdBy: 9,
   createdAt: new Date(0),
   updatedAt: new Date(0),

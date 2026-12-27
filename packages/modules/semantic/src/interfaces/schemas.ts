@@ -197,6 +197,8 @@ export const createGraphBody = z.strictObject({
 export const updateGraphBody = z.strictObject({
   name: z.string().min(1).max(200).optional(),
   description: description.optional(),
+  prevent_self_review: z.boolean().optional(),
+  require_reviewer_role: z.enum(["manager", "owner"]).optional(),
 });
 
 export const graphQueryBody = z.strictObject({

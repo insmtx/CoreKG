@@ -9,6 +9,7 @@ import type { EntityService } from "../application/entity-service.js";
 import type { EventService } from "../application/event-service.js";
 import {
   bodyNamespaceId,
+  deleteReason,
   issueGraphReadContext,
   parseBody,
   pathParam,
@@ -161,6 +162,7 @@ export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void 
       publicId: pathParam(request, "id"),
       version: body.version,
       updatedBy: caller.userId,
+      actorType: caller.kind,
       ...(body.event_type === undefined ? {} : { eventType: body.event_type }),
       ...(body.occurred_at === undefined ? {} : { occurredAt: body.occurred_at }),
       ...(body.properties === undefined ? {} : { properties: body.properties }),
@@ -187,8 +189,26 @@ export function registerEventRoutes(app: AppServer, deps: EventRouteDeps): void 
       publicId: pathParam(request, "id"),
       reason: body.reason,
       updatedBy: caller.userId,
+      actorType: caller.kind,
       ...(body.version === undefined ? {} : { version: body.version }),
     });
     return eventResponse(event);
+  });
+
+  app.delete("/v3/events/:id", { preHandler: deps.authenticator.authenticate }, async (request, reply) => {
+    const caller = deps.authenticator.principalOf(request);
+    const publicId = pathParam(request, "id");
+    const event = await deps.events.getForWrite(caller.orgId, publicId);
+    await requireNamespace(deps.authorizer, caller, event.namespaceId, "write");
+    await gate.requireEnabled(event.namespaceId, "semantic.graph");
+    await deps.events.delete({
+      orgId: caller.orgId,
+      namespaceId: event.namespaceId,
+      publicId,
+      actorId: caller.userId,
+      actorType: caller.kind,
+      reason: deleteReason(request),
+    });
+    return reply.code(204).send();
   });
 }

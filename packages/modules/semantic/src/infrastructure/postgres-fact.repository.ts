@@ -528,4 +528,13 @@ export class PostgresFactRepository implements FactRepository {
         : null;
     return { items: rows, nextCursor };
   }
+
+  async delete(id: Id): Promise<boolean> {
+    await sql`delete from fact_revisions where fact_id = ${id}`.execute(this.db);
+    await sql`delete from fact_values where fact_id = ${id}`.execute(this.db);
+    const result = await sql<{ id: string }>`
+      delete from facts where id = ${id} returning id
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
 }

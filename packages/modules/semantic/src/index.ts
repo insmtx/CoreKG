@@ -164,6 +164,13 @@ export type {
 } from "./application/ontology-resolver.js";
 export { GraphService } from "./application/graph-service.js";
 export type { CreateGraphInput } from "./application/graph-service.js";
+export { ObjectHistoryService } from "./application/object-history-service.js";
+export type {
+  HistoryTargetType,
+  ObjectHistory,
+  ObjectHistoryOperation,
+  ObjectHistoryRepository,
+} from "./application/object-history-service.js";
 export { GraphImportService } from "./application/graph-import-service.js";
 export type { GraphImportServiceDeps } from "./application/graph-import-service.js";
 export { parseGraphExtraction } from "./domain/graph-import.js";
@@ -378,6 +385,7 @@ export { PostgresEventRepository } from "./infrastructure/postgres-event.reposit
 export { PostgresFactRepository } from "./infrastructure/postgres-fact.repository.js";
 export { PostgresEntityRevisionStore } from "./infrastructure/postgres-entity-revision.store.js";
 export { PostgresKnowledgeTransactions } from "./infrastructure/postgres-knowledge.transactions.js";
+export { PostgresObjectHistoryRepository } from "./infrastructure/postgres-object-history.repository.js";
 export { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
 export { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 export {
@@ -404,6 +412,12 @@ export type {
   VocabularyRelation,
 } from "./infrastructure/graph-directory.js";
 export { createGraphPublicationWriter } from "./infrastructure/graph-publication.writer.js";
+export { createPublishRecordRestorer } from "./infrastructure/publish-record-restorer.js";
+export type {
+  RestoreInput,
+  RestoreOutcome,
+  RestoredRecord,
+} from "./infrastructure/publish-record-restorer.js";
 export { createGraphChatReader } from "./infrastructure/graph-chat.reader.js";
 export type {
   PublishCandidateInput,
@@ -422,6 +436,8 @@ export type { SemanticModuleDeps } from "./module.js";
 export { semanticGraphManifest } from "./plugins/semantic-graph-plugin.js";
 export { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 export type { RecognitionRouteDeps } from "./interfaces/recognition.routes.js";
+export { registerHistoryRoutes } from "./interfaces/history.routes.js";
+export type { HistoryRouteDeps } from "./interfaces/history.routes.js";
 export { registerOntologyRoutes } from "./interfaces/ontology.routes.js";
 export type { OntologyRouteDeps } from "./interfaces/ontology.routes.js";
 export type {

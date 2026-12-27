@@ -43,6 +43,10 @@ export function entityUpdatedEvent(entity: KnowledgeIdentity): EventEnvelope {
   return envelope("entity.updated", "entity", entity, { entity_id: String(entity.id) });
 }
 
+export function entityDeletedEvent(entity: KnowledgeIdentity): EventEnvelope {
+  return envelope("entity.deleted", "entity", entity, { entity_id: String(entity.id) });
+}
+
 export function relationCreatedEvent(relation: KnowledgeIdentity): EventEnvelope {
   return envelope("relation.created", "relation", relation, { relation_id: String(relation.id) });
 }

@@ -17,6 +17,7 @@ import { createModelGatewayModule, type ModelGatewayServices } from "@corekg/mod
 import {
   createAuthorizer,
   createGraphReadContextAuthority,
+  createNamespaceRolePort,
   createPermissionModule,
   createPermissionService,
   createPostgresReadFilter,
@@ -32,6 +33,7 @@ import {
   createGraphDirectory,
   createGraphPublicationWriter,
   createOntologyReader,
+  createPublishRecordRestorer,
   createSemanticModule,
   semanticGraphManifest,
 } from "@corekg/semantic";
@@ -138,6 +140,8 @@ export const modules: readonly ModuleDefinition[] = [
     candidates: (db) => createReviewCandidateStore(db),
     directory: (db) => createGraphDirectory(db),
     writer: (db) => createGraphPublicationWriter(db),
+    roles: (db) => createNamespaceRolePort(db),
+    restorer: (db) => createPublishRecordRestorer(db),
     authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: pluginGate,

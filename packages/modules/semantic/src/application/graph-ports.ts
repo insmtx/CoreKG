@@ -1,5 +1,5 @@
 import type { Id } from "@corekg/shared";
-import type { KnowledgeGraph, GraphStatus } from "../domain/graph.js";
+import type { KnowledgeGraph, GraphReviewerRole, GraphStatus } from "../domain/graph.js";
 import type { EovBindingRepository } from "./graph-binding-ports.js";
 import type {
   EntityRepository,
@@ -35,6 +35,8 @@ export interface GraphRepository {
     name: string | undefined;
     description: string | undefined;
     status: GraphStatus | undefined;
+    preventSelfReview: boolean | undefined;
+    requireReviewerRole: GraphReviewerRole | undefined;
   }): Promise<KnowledgeGraph | undefined>;
 }
 

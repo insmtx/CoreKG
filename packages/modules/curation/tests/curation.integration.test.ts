@@ -11,6 +11,7 @@ import {
   PostgresEovBindingRepository,
 } from "@corekg/semantic";
 import { CurationService } from "../src/application/curation-service.js";
+import { PublishRecordService } from "../src/application/publish-record-service.js";
 import { PostgresCurationRepository } from "../src/infrastructure/postgres-curation.repository.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -154,6 +155,25 @@ function buildService(database: Db) {
   );
 }
 
+function buildRecords(database: Db) {
+  return new PublishRecordService(
+    new PostgresCurationRepository(database),
+    createGraphDirectory(database),
+  );
+}
+
+async function history(database: Db, orgId: number, graphPublicId: string, limit = 20) {
+  return (
+    await buildRecords(database).list(orgId, graphPublicId, {
+      targetType: undefined,
+      targetPublicId: undefined,
+      action: undefined,
+      cursor: undefined,
+      limit,
+    })
+  ).items;
+}
+
 describe.skipIf(url === undefined)("curation publish chain", () => {
   it("approves entities then a relation and records publishing", async () => {
     const database = handle();
@@ -177,9 +197,33 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     `.execute(database);
     expect(entities.rows.map((row) => row.status)).toEqual(["published", "published"]);
 
-    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    const records = await history(database, f.orgId, f.graphPublicId);
     expect(records).toHaveLength(3);
     expect(records.every((record) => record.action === "publish")).toBe(true);
+    // Publish records carry the full after-snapshot and stage-2 defaults.
+    const stored = await sql<{
+      snapshot_after: { target_type: string; public_id: string; aliases: unknown[] } | null;
+      snapshot_before: unknown;
+      auto: boolean;
+      actor_type: string;
+      policy_hash: string | null;
+      effective_ontology_version_id: string | null;
+    }>`
+      select snapshot_after, snapshot_before, auto, actor_type, policy_hash, effective_ontology_version_id
+      from publish_records where namespace_id = ${f.namespaceId} order by id
+    `.execute(database);
+    expect(stored.rows).toHaveLength(3);
+    for (const row of stored.rows) {
+      expect(row.snapshot_before).toBeNull();
+      expect(row.snapshot_after).toMatchObject({ target_type: expect.any(String), public_id: expect.any(String) });
+      expect(row.auto).toBe(false);
+      expect(row.actor_type).toBe("user");
+      expect(row.policy_hash).toBeNull();
+      // The fixture graph is unbound: legacy null EOV is tolerated.
+      expect(row.effective_ontology_version_id).toBeNull();
+    }
+    const entityRecord = stored.rows.find((row) => row.snapshot_after?.target_type === "entity");
+    expect(entityRecord?.snapshot_after?.aliases).toEqual([]);
   });
 
   it("flags a duplicate relation as conflicted without inserting it", async () => {
@@ -253,8 +297,11 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       select status from relations where id = ${relation.rows[0]!.id}
     `.execute(database);
     expect(after.rows[0]?.status).toBe("deprecated");
-    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    const records = await history(database, f.orgId, f.graphPublicId);
     expect(records.some((record) => record.action === "deprecate")).toBe(true);
+    const deprecateRecord = records.find((record) => record.action === "deprecate");
+    expect(deprecateRecord?.snapshotBefore).toMatchObject({ status: "published" });
+    expect(deprecateRecord?.snapshotAfter).toMatchObject({ status: "deprecated" });
   });
 
   it("publishes fact and event candidates with evidence, flags conflicts and deprecates", async () => {
@@ -392,8 +439,8 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       select status from facts where id = ${facts.rows[0]!.id}
     `.execute(database);
     expect(deprecated.rows[0]?.status).toBe("deprecated");
-    const history = await service.history(f.orgId, f.graphPublicId, 20);
-    expect(history.find((record) => record.action === "deprecate")).toMatchObject({
+    const records = await history(database, f.orgId, f.graphPublicId);
+    expect(records.find((record) => record.action === "deprecate")).toMatchObject({
       targetType: "fact",
       targetPublicId: facts.rows[0]!.public_id,
     });
@@ -540,9 +587,9 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     expect(otherReviews.items).toHaveLength(1);
     expect(otherReviews.items[0]?.payload).toMatchObject({ name: "Other" });
 
-    const ownHistory = await service.history(f.orgId, f.graphPublicId, 20);
+    const ownHistory = await history(database, f.orgId, f.graphPublicId);
     expect(ownHistory).toEqual([]);
-    const otherHistory = await service.history(f.orgId, otherGraphPublicId, 20);
+    const otherHistory = await history(database, f.orgId, otherGraphPublicId);
     expect(otherHistory).toHaveLength(1);
     expect(otherHistory[0]?.reason).toBe("other");
   });
@@ -589,7 +636,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       join candidates c on c.id = cp.candidate_id where c.namespace_id = ${f.namespaceId}
     `.execute(database);
     expect(after.rows[0]!.count).toBe(5);
-    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    const records = await history(database, f.orgId, f.graphPublicId);
     expect(records).toHaveLength(3);
   });
 
@@ -616,7 +663,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     `.execute(database);
     expect(row.rows[0]!.status).toBe("proposed");
     expect(row.rows[0]!.validation_errors).toEqual(errors);
-    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    const records = await history(database, f.orgId, f.graphPublicId);
     expect(records).toEqual([]);
     const mappings = await sql`
       select cp.id from candidate_publications cp
@@ -676,7 +723,7 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       expect.objectContaining({ code: "class_mismatch", field: "object" }),
     ]);
     expect((await sql`select id from relations where namespace_id = ${f.namespaceId}`.execute(database)).rows).toEqual([]);
-    expect(await service.history(f.orgId, f.graphPublicId, 20)).toEqual([]);
+    expect(await history(database, f.orgId, f.graphPublicId)).toEqual([]);
     const mappings = await sql`
       select cp.id from candidate_publications cp
       join candidates c on c.id = cp.candidate_id where c.public_id = ${flaggedId}
@@ -707,6 +754,6 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     expect((await sql<{ n: string }>`
       select count(*)::text as n from outbox_events where namespace_id = ${f.namespaceId}
     `.execute(database)).rows[0]!.n).toBe(outboxBefore);
-    expect(await service.history(f.orgId, f.graphPublicId, 20)).toEqual([]);
+    expect(await history(database, f.orgId, f.graphPublicId)).toEqual([]);
   });
 });

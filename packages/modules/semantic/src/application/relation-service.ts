@@ -10,8 +10,9 @@ import type {
   RelationRepository,
   RelationTransactions,
 } from "./ports.js";
-import { relationCreatedEvent, relationUpdatedEvent } from "./knowledge-events.js";
+import { relationCreatedEvent, relationDeletedEvent, relationUpdatedEvent } from "./knowledge-events.js";
 import { assertNoRuleViolations } from "./ontology-validation.js";
+import type { PublishRecordActorType } from "./knowledge-transactions.js";
 
 export interface CreateRelationInput {
   orgId: Id;
@@ -113,6 +114,15 @@ export class RelationService {
     });
   }
 
+  /** Unfiltered subject lookup for write paths; read routes must use ctx reads. */
+  async getForWrite(orgId: Id, publicId: string): Promise<Relation> {
+    const relation = await this.repo.findByPublicId(orgId, publicId);
+    if (relation === undefined) {
+      throw new AppError("not_found", 404, "relation not found");
+    }
+    return relation;
+  }
+
   async update(input: {
     orgId: Id;
     namespaceId: Id;
@@ -121,6 +131,8 @@ export class RelationService {
     properties?: Record<string, unknown>;
     validFrom?: Date;
     validTo?: Date | null;
+    updatedBy?: Id;
+    actorType?: PublishRecordActorType;
   }): Promise<Relation> {
     const existing = await this.repo.findByPublicId(input.orgId, input.publicId);
     if (existing === undefined || existing.namespaceId !== input.namespaceId) {
@@ -160,6 +172,7 @@ export class RelationService {
       throw new AppError("invalid_argument", 400, "relation failed ontology validation");
     }
     return this.transactions.run(async (scope) => {
+      const before = await scope.snapshots.relation(input.orgId, existing.id);
       const updated = await scope.relations.update({
         id: existing.id,
         relationTypeId: ref.relationTypeId,
@@ -172,8 +185,58 @@ export class RelationService {
       if (updated === undefined) {
         throw new AppError("not_found", 404, "relation not found");
       }
+      const after = await scope.snapshots.relation(input.orgId, updated.id);
+      await scope.publishRecord({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "relation",
+        targetId: updated.id,
+        targetPublicId: updated.publicId,
+        version: updated.version,
+        action: "update",
+        publishedBy: input.updatedBy ?? null,
+        reason: "",
+        snapshotBefore: before,
+        snapshotAfter: after,
+        actorType: input.actorType,
+      });
       await scope.publish(relationUpdatedEvent(updated));
       return updated;
+    });
+  }
+
+  /** Hard delete (Task 2.5): delete record + evidence cleanup + relation.deleted. */
+  async delete(input: {
+    orgId: Id;
+    namespaceId: Id;
+    publicId: string;
+    actorId: Id;
+    actorType?: PublishRecordActorType;
+    reason?: string;
+  }): Promise<void> {
+    await this.transactions.run(async (scope) => {
+      const relation = await scope.relations.lockByPublicId(input.orgId, input.publicId);
+      if (relation === undefined || relation.namespaceId !== input.namespaceId) {
+        throw new AppError("not_found", 404, "relation not found");
+      }
+      const before = await scope.snapshots.relation(input.orgId, relation.id);
+      await scope.publishRecord({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "relation",
+        targetId: relation.id,
+        targetPublicId: relation.publicId,
+        version: relation.version,
+        action: "delete",
+        publishedBy: input.actorId,
+        reason: input.reason ?? "",
+        snapshotBefore: before,
+        snapshotAfter: null,
+        actorType: input.actorType,
+      });
+      await scope.deleteEvidenceLinks("relation", relation.id);
+      await scope.relations.delete(relation.id);
+      await scope.publish(relationDeletedEvent(relation));
     });
   }
 

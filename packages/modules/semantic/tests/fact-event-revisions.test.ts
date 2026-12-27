@@ -40,7 +40,8 @@ import type { Authenticator, Authorizer, NamespaceDirectory } from "../src/inter
 import { fakeAuthority, spaceReader } from "./support/acl.js";
 import { describeDb, useTestDb } from "./support/db.js";
 import { createBoundGraph } from "./support/fixtures.js";
-import { fakeAliasMethods, fakeEntityTransactions } from "./support/entity-repo.js";
+import { fakeAliasMethods, fakeEntityTransactions, fakeEntityWriteMethods } from "./support/entity-repo.js";
+import { fakeSnapshots } from "./support/snapshots.js";
 import { seedRelation } from "./support/operation-seeds.js";
 
 const T0 = "2026-01-01T00:00:00.000Z";
@@ -163,6 +164,9 @@ function memFactRepo(initial: Fact[]): FactRepository {
     async findOverlapConflict() {
       return undefined;
     },
+    async delete() {
+      return false;
+    },
   };
 }
 
@@ -186,6 +190,8 @@ function memKnowledge(facts: FactRepository): {
     publishRecord: async (input) => {
       records.push(input);
     },
+    snapshots: fakeSnapshots(),
+    deleteEvidenceLinks: async () => undefined,
     now: async () => new Date(T1),
   };
   return { transactions: { run: async (fn) => fn(scope) }, revisions, published, records };
@@ -229,6 +235,7 @@ const entityRepoFake: EntityRepository = {
   update: async () => subject,
   list: async () => ({ items: [subject], nextCursor: null }),
   ...fakeAliasMethods(),
+  ...fakeEntityWriteMethods(),
 };
 
 const graphRow: KnowledgeGraph = {
@@ -243,6 +250,8 @@ const graphRow: KnowledgeGraph = {
   name: "g1",
   description: "",
   status: "active",
+  preventSelfReview: false,
+  requireReviewerRole: "manager",
   createdBy: 9,
   createdAt: new Date(T0),
   updatedAt: new Date(T0),

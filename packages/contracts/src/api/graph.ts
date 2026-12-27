@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sourceCandidateSchema, type SourceCandidateDto } from "./candidate.js";
 import type { EntityAliasResponse, EntityResponse, KnowledgeStatusDto } from "./entity.js";
 import type { EventRevisionResponse } from "./event.js";
 import type { FactConflictResponse, FactRevisionResponse } from "./fact.js";
@@ -81,16 +82,190 @@ export interface NodeTimelineResponse {
   incoming: GraphRelationDto[];
 }
 
+/** Processing actions recorded in publish_records (design §6.6, Task 2.5). */
+export type PublishRecordActionDto = "publish" | "update" | "deprecate" | "delete" | "restore";
+
+export type PublishRecordActorTypeDto = "user" | "api_key" | "system";
+
 /** One processing record from publish_records, public ids only. */
 export interface PublishRecordDto {
+  public_id: string;
   target_type: "entity" | "relation" | "fact" | "event";
   target_public_id: string;
   version: number;
-  action: string;
+  action: PublishRecordActionDto;
   changed_by: string | null;
   reason: string;
   created_at: string;
+  /** Public EOV id; null for legacy records and unbound graphs. */
+  effective_ontology_version_id: string | null;
+  actor_type: PublishRecordActorTypeDto;
+  /** Stage 2 automatic publication stays off: always false in stage 1. */
+  auto: boolean;
+  policy_hash: string | null;
+  /** Public id of the source record a restore undoes; null otherwise. */
+  restored_from: string | null;
 }
+
+const publishRecordActionSchema = z.enum(["publish", "update", "deprecate", "delete", "restore"]);
+
+export const publishRecordSchema = z.strictObject({
+  public_id: z.string(),
+  target_type: z.enum(["entity", "relation", "fact", "event"]),
+  target_public_id: z.string(),
+  version: z.number().int(),
+  action: publishRecordActionSchema,
+  changed_by: z.string().nullable(),
+  reason: z.string(),
+  created_at: z.string(),
+  effective_ontology_version_id: z.string().nullable(),
+  actor_type: z.enum(["user", "api_key", "system"]),
+  auto: z.boolean(),
+  policy_hash: z.string().nullable(),
+  restored_from: z.string().nullable(),
+});
+
+export const publishRecordListResponseSchema = z.strictObject({
+  items: z.array(publishRecordSchema),
+  next_cursor: z.string().nullable(),
+});
+export type PublishRecordListResponse = z.infer<typeof publishRecordListResponseSchema>;
+
+const snapshotStatusSchema = z.enum([
+  "proposed", "reviewing", "verified", "published", "rejected", "conflicted", "deprecated",
+]);
+const snapshotVisibilitySchema = z.enum(["space", "restricted"]);
+const snapshotFactValueSchema = z.object({
+  type: z.enum(["string", "number", "time", "bool"]),
+  value: z.unknown(),
+});
+
+/**
+ * Versioned full-object snapshot stored on publish records (Task 2.5).
+ * snake_case, ISO timestamps, public/logical ids; numeric ontology ids are
+ * exposed like the existing graph APIs. `schema_version` gates future shapes.
+ */
+export const graphObjectSnapshotSchema = z.discriminatedUnion("target_type", [
+  z.strictObject({
+    schema_version: z.literal(1),
+    target_type: z.literal("entity"),
+    public_id: z.string(),
+    class_id: z.number().int(),
+    class_key: z.string(),
+    name: z.string(),
+    properties: z.record(z.string(), z.unknown()),
+    visibility: snapshotVisibilitySchema,
+    status: snapshotStatusSchema,
+    version: z.number().int(),
+    confidence: z.number().nullable(),
+    merged_into: z.string().nullable(),
+    effective_ontology_version_id: z.string().nullable(),
+    aliases: z.array(z.strictObject({ alias: z.string(), source: z.string() })),
+  }),
+  z.strictObject({
+    schema_version: z.literal(1),
+    target_type: z.literal("relation"),
+    public_id: z.string(),
+    relation_type_id: z.number().int(),
+    relation_key: z.string(),
+    subject_public_id: z.string(),
+    object_public_id: z.string(),
+    properties: z.record(z.string(), z.unknown()),
+    valid_from: z.string(),
+    valid_to: z.string().nullable(),
+    visibility: snapshotVisibilitySchema,
+    status: snapshotStatusSchema,
+    version: z.number().int(),
+    confidence: z.number().nullable(),
+    effective_ontology_version_id: z.string().nullable(),
+  }),
+  z.strictObject({
+    schema_version: z.literal(1),
+    target_type: z.literal("fact"),
+    public_id: z.string(),
+    subject_public_id: z.string(),
+    predicate: z.string(),
+    property_key: z.string().nullable(),
+    property_id: z.number().int().nullable(),
+    value: snapshotFactValueSchema,
+    valid_from: z.string(),
+    valid_to: z.string().nullable(),
+    recorded_at: z.string(),
+    visibility: snapshotVisibilitySchema,
+    status: snapshotStatusSchema,
+    version: z.number().int(),
+    confidence: z.number().nullable(),
+    effective_ontology_version_id: z.string().nullable(),
+  }),
+  z.strictObject({
+    schema_version: z.literal(1),
+    target_type: z.literal("event"),
+    public_id: z.string(),
+    subject_public_id: z.string(),
+    event_type: z.string(),
+    occurred_at: z.string(),
+    recorded_at: z.string(),
+    properties: z.record(z.string(), z.unknown()),
+    visibility: snapshotVisibilitySchema,
+    status: snapshotStatusSchema,
+    version: z.number().int(),
+    confidence: z.number().nullable(),
+    effective_ontology_version_id: z.string().nullable(),
+  }),
+]);
+export type GraphObjectSnapshot = z.infer<typeof graphObjectSnapshotSchema>;
+
+export const publishRecordDiffEntrySchema = z.strictObject({
+  field: z.string(),
+  before: z.unknown(),
+  after: z.unknown(),
+});
+export type PublishRecordDiffEntry = z.infer<typeof publishRecordDiffEntrySchema>;
+
+export const publishRecordDetailSchema = publishRecordSchema.extend({
+  snapshot_before: graphObjectSnapshotSchema.nullable(),
+  snapshot_after: graphObjectSnapshotSchema.nullable(),
+  diff: z.array(publishRecordDiffEntrySchema),
+});
+export type PublishRecordDetailDto = z.infer<typeof publishRecordDetailSchema>;
+
+export interface ObjectHistoryOperationDto {
+  public_id: string;
+  operation_type: string;
+  change_action: string;
+  before_version: number | null;
+  after_version: number | null;
+  revert_status: string;
+  created_at: string;
+}
+
+/** `GET /v3/{entities,relations,facts,events}/:id/history` (Task 2.5). */
+export interface ObjectHistoryResponse {
+  target_type: "entity" | "relation" | "fact" | "event";
+  target_public_id: string;
+  publish_records: PublishRecordDto[];
+  revisions: Array<FactRevisionResponse | EventRevisionResponse>;
+  entity_operations: ObjectHistoryOperationDto[];
+  source_candidates: SourceCandidateDto[];
+}
+
+export const objectHistoryResponseSchema = z.strictObject({
+  target_type: z.enum(["entity", "relation", "fact", "event"]),
+  target_public_id: z.string(),
+  publish_records: z.array(publishRecordSchema),
+  // Revisions reuse the interface-only FactRevisionResponse/EventRevisionResponse contracts.
+  revisions: z.array(z.record(z.string(), z.unknown())),
+  entity_operations: z.array(z.strictObject({
+    public_id: z.string(),
+    operation_type: z.string(),
+    change_action: z.string(),
+    before_version: z.number().int().nullable(),
+    after_version: z.number().int().nullable(),
+    revert_status: z.string(),
+    created_at: z.string(),
+  })),
+  source_candidates: z.array(sourceCandidateSchema),
+});
 
 export interface RelationConflictPairDto {
   a: GraphRelationDto;

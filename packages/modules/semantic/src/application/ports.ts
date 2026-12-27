@@ -15,6 +15,8 @@ import type {
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { RevisionChangeKind } from "../domain/revisions.js";
 import type { ResolvedOntologyView } from "../domain/ontology-resolution.js";
+import type { GraphObjectSnapshotReader } from "./graph-object-snapshot.js";
+import type { PublishRecordInput } from "./knowledge-transactions.js";
 
 export interface Page<T> {
   items: T[];
@@ -303,6 +305,17 @@ export interface EntityRepository {
   /** Undefined when the namespace-unique normalized alias is already taken. */
   insertAlias(input: NewAlias): Promise<EntityAlias | undefined>;
   deleteAlias(id: Id): Promise<boolean>;
+  /** Row-locked lookup for delete; undefined when absent or foreign-org. */
+  lockByPublicId(orgId: Id, publicId: string): Promise<Entity | undefined>;
+  /** FK-reference summary blocking hard delete (Task 2.5). */
+  countReferences(id: Id): Promise<{
+    relations: number;
+    facts: number;
+    events: number;
+    mergedInto: number;
+  }>;
+  /** Hard-deletes aliases + the row; evidence links cleaned by the caller. */
+  delete(id: Id): Promise<boolean>;
 }
 
 /**
@@ -312,6 +325,9 @@ export interface EntityRepository {
 export interface EntityWriteScope {
   entities: EntityRepository;
   publish(event: EventEnvelope): Promise<boolean>;
+  publishRecord(input: PublishRecordInput): Promise<void>;
+  snapshots: GraphObjectSnapshotReader;
+  deleteEvidenceLinks(targetType: "entity" | "relation" | "fact" | "event", targetId: Id): Promise<void>;
 }
 
 export interface EntityTransactions {
@@ -322,6 +338,9 @@ export interface EntityTransactions {
 export interface RelationWriteScope {
   relations: RelationRepository;
   publish(event: EventEnvelope): Promise<boolean>;
+  publishRecord(input: PublishRecordInput): Promise<void>;
+  snapshots: GraphObjectSnapshotReader;
+  deleteEvidenceLinks(targetType: "entity" | "relation" | "fact" | "event", targetId: Id): Promise<void>;
 }
 
 export interface RelationTransactions {
@@ -347,7 +366,7 @@ export interface NewRelation {
 
 export interface RelationRepository {
   insert(input: NewRelation): Promise<Relation>;
-  findByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined>;
+  findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<Relation | undefined>;
   /** Any lifecycle status counts, so duplicates cannot be re-imported as drafts. */
   existsTriple(input: {
     namespaceId: Id;
@@ -372,6 +391,10 @@ export interface RelationRepository {
     cursor: string | undefined;
     limit: number;
   } & ReadAcl): Promise<Page<Relation>>;
+  /** Row-locked lookup for delete; undefined when absent or foreign-org. */
+  lockByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined>;
+  /** Hard-deletes the row; evidence links cleaned by the caller. */
+  delete(id: Id): Promise<boolean>;
 }
 
 export interface NewFact {
@@ -512,6 +535,8 @@ export interface FactRepository {
     excludeId: Id;
   }): Promise<Fact | undefined>;
   listRevisions(input: FactRevisionQuery & ReadAcl): Promise<Page<FactRevisionView>>;
+  /** Hard-deletes revisions + values + the row; evidence links cleaned by caller. */
+  delete(id: Id): Promise<boolean>;
 }
 
 export interface NewEvent {
@@ -600,4 +625,6 @@ export interface EventRepository {
     limit: number;
   } & ReadAcl): Promise<Page<KnowledgeEvent>>;
   listRevisions(input: EventRevisionQuery & ReadAcl): Promise<Page<EventRevisionView>>;
+  /** Hard-deletes revisions + the row; evidence links cleaned by the caller. */
+  delete(id: Id): Promise<boolean>;
 }

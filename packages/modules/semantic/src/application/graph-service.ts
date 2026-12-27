@@ -1,6 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { KnowledgeGraph } from "../domain/graph.js";
+import type { GraphReviewerRole, KnowledgeGraph } from "../domain/graph.js";
 import type {
   GraphRepository,
   GraphTemplate,
@@ -77,7 +77,12 @@ export class GraphService {
   update(
     orgId: Id,
     publicId: string,
-    patch: { name?: string; description?: string },
+    patch: {
+      name?: string;
+      description?: string;
+      preventSelfReview?: boolean;
+      requireReviewerRole?: GraphReviewerRole;
+    },
   ): Promise<KnowledgeGraph> {
     return this.transactions.run(async ({ graphs }) => {
       if (patch.name !== undefined) {
@@ -92,6 +97,8 @@ export class GraphService {
         name: patch.name,
         description: patch.description,
         status: undefined,
+        preventSelfReview: patch.preventSelfReview,
+        requireReviewerRole: patch.requireReviewerRole,
       });
       if (updated === undefined) {
         throw new AppError("not_found", 404, "graph not found");
@@ -113,6 +120,8 @@ export class GraphService {
         name: undefined,
         description: undefined,
         status: "archived",
+        preventSelfReview: undefined,
+        requireReviewerRole: undefined,
       });
     });
   }

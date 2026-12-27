@@ -47,6 +47,8 @@ const graphRow: KnowledgeGraph = {
   name: "g1",
   description: "",
   status: "active",
+  preventSelfReview: false,
+  requireReviewerRole: "manager",
   createdBy: 9,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-01T00:00:00Z"),

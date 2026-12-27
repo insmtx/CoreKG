@@ -22,6 +22,8 @@ function graph(patch: Partial<KnowledgeGraph> = {}): KnowledgeGraph {
     name: "demo",
     description: "",
     status: "draft",
+    preventSelfReview: false,
+    requireReviewerRole: "manager",
     createdBy: 9,
     createdAt: new Date(0),
     updatedAt: new Date(0),

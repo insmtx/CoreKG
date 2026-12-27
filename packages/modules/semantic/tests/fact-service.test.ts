@@ -5,7 +5,7 @@ import type { Entity } from "../src/domain/entity.js";
 import { formatFactValue, type Fact, type FactValue } from "../src/domain/fact.js";
 import { normalizeEntityName } from "../src/domain/entity.js";
 import { fakeAuthority } from "./support/acl.js";
-import { fakeAliasMethods } from "./support/entity-repo.js";
+import { fakeAliasMethods, fakeEntityWriteMethods } from "./support/entity-repo.js";
 import { emptyGraphQuery, memKnowledgeTransactions } from "./support/knowledge.js";
 
 const subject: Entity = {
@@ -35,6 +35,7 @@ const entities: EntityRepository = {
   update: async () => undefined,
   list: async () => ({ items: [], nextCursor: null }),
   ...fakeAliasMethods(),
+  ...fakeEntityWriteMethods(),
 };
 
 const ontology: OntologyPort = {
@@ -99,6 +100,9 @@ function factRepo(): { repo: FactRepository; inserted: Fact[] } {
     },
     async listRevisions() {
       return { items: [], nextCursor: null };
+    },
+    async delete() {
+      return false;
     },
   };
   return { repo, inserted };

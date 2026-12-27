@@ -8,6 +8,7 @@ import type { GraphReadContextAuthority } from "@corekg/permission";
 import type { EntityService } from "../application/entity-service.js";
 import {
   bodyNamespaceId,
+  deleteReason,
   issueGraphReadContext,
   parseBody,
   pathParam,
@@ -98,6 +99,8 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
       namespaceId: entity.namespaceId,
       publicId,
       alias: body.alias,
+      updatedBy: caller.userId,
+      actorType: caller.kind,
       ...(body.source === undefined ? {} : { source: body.source }),
     });
     return aliasResponse(alias);
@@ -115,6 +118,25 @@ export function registerEntityRoutes(app: AppServer, deps: EntityRouteDeps): voi
       namespaceId: entity.namespaceId,
       publicId,
       aliasPublicId,
+      updatedBy: caller.userId,
+      actorType: caller.kind,
+    });
+    return reply.code(204).send();
+  });
+
+  app.delete("/v3/entities/:id", { preHandler: deps.authenticator.authenticate }, async (request, reply) => {
+    const caller = deps.authenticator.principalOf(request);
+    const publicId = pathParam(request, "id");
+    const entity = await deps.entities.get(caller.orgId, publicId);
+    await requireNamespace(deps.authorizer, caller, entity.namespaceId, "write");
+    await gate.requireEnabled(entity.namespaceId, "semantic.graph");
+    await deps.entities.delete({
+      orgId: caller.orgId,
+      namespaceId: entity.namespaceId,
+      publicId,
+      actorId: caller.userId,
+      actorType: caller.kind,
+      reason: deleteReason(request),
     });
     return reply.code(204).send();
   });

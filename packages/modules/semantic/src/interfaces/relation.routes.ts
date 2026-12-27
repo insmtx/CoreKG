@@ -9,8 +9,10 @@ import type { EntityService } from "../application/entity-service.js";
 import type { RelationService } from "../application/relation-service.js";
 import {
   bodyNamespaceId,
+  deleteReason,
   issueGraphReadContext,
   parseBody,
+  pathParam,
   queryDate,
   queryLimit,
   queryNamespacePublicId,
@@ -87,5 +89,22 @@ export function registerRelationRoutes(app: AppServer, deps: RelationRouteDeps):
       ...(limit === undefined ? {} : { limit }),
     });
     return { items: page.items.map(relationResponse), nextCursor: page.nextCursor };
+  });
+
+  app.delete("/v3/relations/:id", { preHandler: deps.authenticator.authenticate }, async (request, reply) => {
+    const caller = deps.authenticator.principalOf(request);
+    const publicId = pathParam(request, "id");
+    const relation = await deps.relations.getForWrite(caller.orgId, publicId);
+    await requireNamespace(deps.authorizer, caller, relation.namespaceId, "write");
+    await gate.requireEnabled(relation.namespaceId, "semantic.graph");
+    await deps.relations.delete({
+      orgId: caller.orgId,
+      namespaceId: relation.namespaceId,
+      publicId,
+      actorId: caller.userId,
+      actorType: caller.kind,
+      reason: deleteReason(request),
+    });
+    return reply.code(204).send();
   });
 }

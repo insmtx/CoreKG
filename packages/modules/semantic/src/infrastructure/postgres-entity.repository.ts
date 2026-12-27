@@ -19,6 +19,7 @@ import type {
 } from "../application/ports.js";
 import type { AliasSource, Entity, EntityAlias } from "../domain/entity.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
+import { appendPublishRecord, createGraphObjectSnapshotReader, deleteEvidenceLinks } from "./postgres-publish-record.js";
 
 interface EntityRow {
   id: string;
@@ -301,6 +302,46 @@ export class PostgresEntityRepository implements EntityRepository {
     `.execute(this.db);
     return result.rows.length > 0;
   }
+
+  async lockByPublicId(orgId: Id, publicId: string): Promise<Entity | undefined> {
+    const result = await sql<EntityRow>`
+      select ${SELECT} ${FROM}
+      where e.org_id = ${orgId} and e.public_id = ${publicId}
+      for update of e
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toEntity(row);
+  }
+
+  async countReferences(id: Id): Promise<{
+    relations: number;
+    facts: number;
+    events: number;
+    mergedInto: number;
+  }> {
+    const result = await sql<{ relations: string; facts: string; events: string; merged_into: string }>`
+      select
+        (select count(*) from relations where subject_id = ${id} or object_id = ${id}) as relations,
+        (select count(*) from facts where subject_id = ${id}) as facts,
+        (select count(*) from events where subject_id = ${id}) as events,
+        (select count(*) from entities where merged_into = ${id}) as merged_into
+    `.execute(this.db);
+    const row = result.rows[0]!;
+    return {
+      relations: Number(row.relations),
+      facts: Number(row.facts),
+      events: Number(row.events),
+      mergedInto: Number(row.merged_into),
+    };
+  }
+
+  async delete(id: Id): Promise<boolean> {
+    await sql`delete from entity_aliases where entity_id = ${id}`.execute(this.db);
+    const result = await sql<{ id: string }>`
+      delete from entities where id = ${id} returning id
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
 }
 
 /** Entity writes and their outbox events share one transaction (§6.6/§6.7). */
@@ -315,6 +356,11 @@ export class PostgresEntityTransactions implements EntityTransactions {
       fn({
         entities: new PostgresEntityRepository(trx),
         publish: (event) => this.outbox.appendIdempotent(trx, event),
+        publishRecord: async (input) => {
+          await appendPublishRecord(trx, input);
+        },
+        snapshots: createGraphObjectSnapshotReader(trx),
+        deleteEvidenceLinks: (targetType, targetId) => deleteEvidenceLinks(trx, targetType, targetId),
       }),
     );
   }

@@ -172,6 +172,8 @@ export interface Candidate {
   editedAt: Date | null;
   effectiveOntologyVersionId: Id | null;
   effectiveOntologyPublicId: string | null;
+  /** extraction_runs.created_by; drives self-review separation in curation. */
+  createdBy: Id | null;
 }
 
 /** Evidence content attached to a candidate, same shape as the review response. */

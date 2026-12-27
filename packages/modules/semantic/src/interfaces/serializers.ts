@@ -26,6 +26,8 @@ export function graphResponse(graph: KnowledgeGraph): Record<string, unknown> {
     status: graph.status,
     namespace_id: graph.namespacePublicId,
     ontology: { public_id: graph.ontologyPublicId, version: graph.ontologyVersion },
+    prevent_self_review: graph.preventSelfReview,
+    require_reviewer_role: graph.requireReviewerRole,
     created_at: graph.createdAt.toISOString(),
     updated_at: graph.updatedAt.toISOString(),
   };
@@ -216,6 +218,7 @@ export function eventRevisionResponse(view: EventRevisionView): Record<string, u
 
 export function publishRecordResponse(record: PublishRecordView): Record<string, unknown> {
   return {
+    public_id: record.publicId,
     target_type: record.targetType,
     target_public_id: record.targetPublicId,
     version: record.version,
@@ -223,6 +226,11 @@ export function publishRecordResponse(record: PublishRecordView): Record<string,
     changed_by: record.actorPublicId,
     reason: record.reason,
     created_at: record.createdAt.toISOString(),
+    effective_ontology_version_id: record.effectiveOntologyPublicId,
+    actor_type: record.actorType,
+    auto: record.auto,
+    policy_hash: record.policyHash,
+    restored_from: record.restoredFromPublicId,
   };
 }
 

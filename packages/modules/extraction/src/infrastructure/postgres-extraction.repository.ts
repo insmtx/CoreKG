@@ -104,6 +104,7 @@ interface CandidateRow {
   run_public_id: string;
   edited_by_public_id: string | null;
   effective_ontology_public_id: string | null;
+  created_by: string | null;
 }
 
 const CANDIDATE_COLUMNS = sql`
@@ -112,7 +113,8 @@ const CANDIDATE_COLUMNS = sql`
   c.edited_by, c.edited_at, c.effective_ontology_version_id,
   r.public_id as run_public_id,
   u.public_id as edited_by_public_id,
-  eov.public_id as effective_ontology_public_id
+  eov.public_id as effective_ontology_public_id,
+  r.created_by
 `;
 
 const CANDIDATE_FROM = sql`
@@ -972,5 +974,6 @@ function toCandidate(row: CandidateRow): Candidate {
     effectiveOntologyVersionId:
       row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id),
     effectiveOntologyPublicId: row.effective_ontology_public_id,
+    createdBy: row.created_by === null ? null : Number(row.created_by),
   };
 }

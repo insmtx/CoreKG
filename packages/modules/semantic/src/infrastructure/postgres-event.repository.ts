@@ -320,4 +320,12 @@ export class PostgresEventRepository implements EventRepository {
         : null;
     return { items: rows, nextCursor };
   }
+
+  async delete(id: Id): Promise<boolean> {
+    await sql`delete from event_revisions where event_id = ${id}`.execute(this.db);
+    const result = await sql<{ id: string }>`
+      delete from events where id = ${id} returning id
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
 }

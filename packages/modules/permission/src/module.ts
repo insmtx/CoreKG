@@ -1,8 +1,15 @@
 import type { Db, ModuleDefinition } from "@corekg/framework";
+import type { NamespaceRolePort } from "./application/namespace-role.js";
 import { PermissionService } from "./application/permission-service.js";
 import { ResourceAclService } from "./application/resource-acl-service.js";
 import { SpaceAclService } from "./application/space-acl-service.js";
 import { PostgresPermissionRepository } from "./infrastructure/postgres-permission.repository.js";
+
+/** Reviewer-role lookup shares the permission repository's subject expansion. */
+export function createNamespaceRolePort(db: Db): NamespaceRolePort {
+  const repo = new PostgresPermissionRepository(db);
+  return { roleNames: (input) => repo.listRoleNames(input) };
+}
 
 export function createPermissionService(db: Db): PermissionService {
   return new PermissionService(new PostgresPermissionRepository(db));

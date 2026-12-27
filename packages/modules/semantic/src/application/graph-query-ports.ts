@@ -81,6 +81,7 @@ export interface RelationConflictPair {
 
 /** One processing record from `publish_records`, public ids only. */
 export interface PublishRecordView {
+  publicId: string;
   targetType: "entity" | "relation" | "fact" | "event";
   targetPublicId: string;
   version: number;
@@ -88,6 +89,12 @@ export interface PublishRecordView {
   actorPublicId: string | null;
   reason: string;
   createdAt: Date;
+  /** Public EOV id; null for legacy records and unbound graphs. */
+  effectiveOntologyPublicId: string | null;
+  actorType: "user" | "api_key" | "system";
+  auto: boolean;
+  policyHash: string | null;
+  restoredFromPublicId: string | null;
 }
 
 /** Read side of the graph. Every query filters by space, published status and ACL in SQL. */

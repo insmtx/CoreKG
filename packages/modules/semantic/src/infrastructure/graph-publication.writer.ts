@@ -9,6 +9,7 @@ import {
   type IdempotentOutboxWriter,
 } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
+import type { GraphObjectSnapshot } from "../application/graph-object-snapshot.js";
 import { normalizeEntityName } from "../domain/entity.js";
 import { formatFactValue, type FactValue } from "../domain/fact.js";
 import { OntologyService } from "../application/ontology-service.js";
@@ -28,6 +29,7 @@ import { PostgresEntityRevisionStore } from "./postgres-entity-revision.store.js
 import { PostgresGraphRepository } from "./postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "./postgres-ontology.repository.js";
 import { PostgresOntologyResolutionStore } from "./postgres-ontology-resolver.js";
+import { createGraphObjectSnapshotReader } from "./postgres-publish-record.js";
 
 interface PublishCandidateBase {
   orgId: Id;
@@ -45,11 +47,23 @@ type NormalizedPublishInput = PublishCandidateBase & { namespaceId: Id };
 type DeprecateInput = {
   orgId: Id;
   targetType: string;
-  targetPublicId: string;
+  /** Exactly one of targetPublicId / legacy numeric targetId must be given. */
+  targetPublicId?: string;
+  targetId?: Id;
   namespaceId: Id;
   actorId: Id;
   reason: string;
 };
+
+/** Deprecation result with full before/after snapshots and the bound EOV. */
+export interface DeprecateOutcome {
+  targetId: Id;
+  targetPublicId: string;
+  version: number;
+  snapshotBefore: GraphObjectSnapshot | null;
+  snapshotAfter: GraphObjectSnapshot | null;
+  effectiveOntologyVersionId: Id | null;
+}
 
 function requireNamespaceId(input: { namespaceId?: Id }): Id {
   const namespaceId = input.namespaceId;
@@ -78,6 +92,11 @@ export type PublishOutcome =
       version: number;
       linkKind: "created" | "updated";
       related: PublishedObject[];
+      /** Pre-publish state for dedupe/promotion hits; null for fresh inserts. */
+      snapshotBefore?: GraphObjectSnapshot | null;
+      /** Captured centrally after the write commits inside the transaction. */
+      snapshotAfter?: GraphObjectSnapshot | null;
+      effectiveOntologyVersionId?: Id | null;
     }
   | { status: "conflict"; existingPublicId: string }
   | { status: "unsupported"; reason: string }
@@ -104,9 +123,7 @@ class PublishOutcomeRollback extends Error {
  */
 export function createGraphPublicationWriter(db: Db): {
   publish(input: PublishCandidateInput): Promise<PublishOutcome>;
-  deprecate(
-    input: DeprecateInput,
-  ): Promise<{ targetId: Id; targetPublicId: string; version: number } | undefined>;
+  deprecate(input: DeprecateInput): Promise<DeprecateOutcome | undefined>;
 } {
   const outbox = new PostgresOutboxWriter();
   return {
@@ -133,7 +150,20 @@ export function createGraphPublicationWriter(db: Db): {
           if ((input.evidenceIds ?? []).length > 0) {
             await bindEvidence(trx, normalized, outcome.targetType, outcome.targetId);
           }
-          return outcome;
+          // Capture the committed after-snapshot + bound EOV for the record.
+          const snapshots = createGraphObjectSnapshotReader(trx);
+          const snapshotAfter = await snapshots[outcome.targetType](normalized.orgId, outcome.targetId);
+          const eovRow = await sql<{ effective_ontology_version_id: string | null }>`
+            select effective_ontology_version_id from ${sql.table(TARGET_TABLE[outcome.targetType])}
+            where id = ${outcome.targetId}
+          `.execute(trx);
+          const eovRaw = eovRow.rows[0]?.effective_ontology_version_id ?? null;
+          return {
+            ...outcome,
+            snapshotBefore: outcome.snapshotBefore ?? null,
+            snapshotAfter,
+            effectiveOntologyVersionId: eovRaw === null ? null : Number(eovRaw),
+          };
         });
       } catch (error) {
         if (error instanceof PublishOutcomeRollback) return error.outcome;
@@ -142,14 +172,61 @@ export function createGraphPublicationWriter(db: Db): {
     },
     async deprecate(input) {
       const namespaceId = requireNamespaceId(input);
+      const targetPublicId = await resolveDeprecateTarget(db, input, namespaceId);
+      const resolved = { ...input, namespaceId, targetPublicId };
       if (input.targetType === "fact" || input.targetType === "event") {
-        return deprecateKnowledge(db, outbox, { ...input, namespaceId }, input.targetType);
+        return deprecateKnowledge(db, outbox, resolved, input.targetType);
       }
       if (input.targetType !== "entity" && input.targetType !== "relation") return undefined;
-      return deprecateGraphObject(db, outbox, { ...input, namespaceId }, input.targetType);
+      return deprecateGraphObject(db, outbox, resolved, input.targetType);
     },
   };
 }
+
+const TARGET_TABLE = {
+  entity: "entities",
+  relation: "relations",
+  fact: "facts",
+  event: "events",
+} as const;
+
+/**
+ * Exactly one of targetPublicId / legacy numeric targetId. A numeric id is
+ * resolved to its public id within the caller's org+namespace; a scoped miss
+ * is a 404, while an unknown targetPublicId stays the legacy undefined result.
+ */
+async function resolveDeprecateTarget(
+  db: Db,
+  input: DeprecateInput,
+  namespaceId: Id,
+): Promise<string> {
+  const hasPublic = input.targetPublicId !== undefined && input.targetPublicId !== "";
+  const hasNumeric = input.targetId !== undefined;
+  if (hasPublic === hasNumeric) {
+    throw new AppError("invalid_argument", 400, "deprecate_target_required");
+  }
+  if (hasPublic) return input.targetPublicId!;
+  const kind = input.targetType;
+  if (kind !== "entity" && kind !== "relation" && kind !== "fact" && kind !== "event") {
+    throw new AppError("not_found", 404, "deprecate_target_not_found");
+  }
+  const result = await sql<{ public_id: string }>`
+    select public_id from ${sql.table(TARGET_TABLE[kind])}
+    where id = ${input.targetId} and org_id = ${input.orgId} and namespace_id = ${namespaceId}
+      ${kind === "entity" ? sql`and merged_into is null` : sql``}
+  `.execute(db);
+  const row = result.rows[0];
+  if (row === undefined) {
+    throw new AppError("not_found", 404, "deprecate_target_not_found");
+  }
+  return row.public_id;
+}
+
+/** Deprecate input after identifier resolution: public id is always present. */
+type ResolvedDeprecateInput = Omit<DeprecateInput, "targetPublicId" | "targetId"> & {
+  namespaceId: Id;
+  targetPublicId: string;
+};
 
 /**
  * Entity/relation deprecation: lock, version bump and outbox event in one
@@ -160,13 +237,20 @@ export function createGraphPublicationWriter(db: Db): {
 async function deprecateGraphObject(
   db: Db,
   outbox: IdempotentOutboxWriter,
-  input: DeprecateInput & { namespaceId: Id },
+  input: ResolvedDeprecateInput,
   kind: "entity" | "relation",
-): Promise<{ targetId: Id; targetPublicId: string; version: number } | undefined> {
+): Promise<DeprecateOutcome | undefined> {
   return withTransaction(db, async (trx) => {
+    const snapshots = createGraphObjectSnapshotReader(trx);
     const table = kind === "entity" ? "entities" : "relations";
-    const locked = await sql<{ id: string; public_id: string; status: string; version: number }>`
-      select id, public_id, status, version from ${sql.table(table)}
+    const locked = await sql<{
+      id: string;
+      public_id: string;
+      status: string;
+      version: number;
+      effective_ontology_version_id: string | null;
+    }>`
+      select id, public_id, status, version, effective_ontology_version_id from ${sql.table(table)}
       where public_id = ${input.targetPublicId}
         and org_id = ${input.orgId}
         and namespace_id = ${input.namespaceId}
@@ -176,8 +260,18 @@ async function deprecateGraphObject(
     const row = locked.rows[0];
     if (row === undefined) return undefined;
     const targetId = Number(row.id);
+    const eovId =
+      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id);
+    const before = await snapshots[kind](input.orgId, targetId);
     if (row.status === "deprecated") {
-      return { targetId, targetPublicId: row.public_id, version: row.version };
+      return {
+        targetId,
+        targetPublicId: row.public_id,
+        version: row.version,
+        snapshotBefore: before,
+        snapshotAfter: before,
+        effectiveOntologyVersionId: eovId,
+      };
     }
     const updated = await sql<{ version: number }>`
       update ${sql.table(table)} set
@@ -191,7 +285,15 @@ async function deprecateGraphObject(
       trx,
       kind === "entity" ? entityUpdatedEvent(identity) : relationUpdatedEvent(identity),
     );
-    return { targetId, targetPublicId: row.public_id, version };
+    const after = await snapshots[kind](input.orgId, targetId);
+    return {
+      targetId,
+      targetPublicId: row.public_id,
+      version,
+      snapshotBefore: before,
+      snapshotAfter: after,
+      effectiveOntologyVersionId: eovId,
+    };
   });
 }
 
@@ -203,10 +305,11 @@ async function deprecateGraphObject(
 async function deprecateKnowledge(
   db: Db,
   outbox: IdempotentOutboxWriter,
-  input: DeprecateInput & { namespaceId: Id },
+  input: ResolvedDeprecateInput,
   kind: "fact" | "event",
-): Promise<{ targetId: Id; targetPublicId: string; version: number } | undefined> {
+): Promise<DeprecateOutcome | undefined> {
   return withTransaction(db, async (trx) => {
+    const snapshots = createGraphObjectSnapshotReader(trx);
     const table = kind === "fact" ? "facts" : "events";
     const locked = await sql<{
       id: string;
@@ -239,8 +342,18 @@ async function deprecateKnowledge(
     const row = locked.rows[0];
     if (row === undefined) return undefined;
     const targetId = Number(row.id);
+    const eovId =
+      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id);
+    const before = await snapshots[kind](input.orgId, targetId);
     if (row.status === "deprecated") {
-      return { targetId, targetPublicId: row.public_id, version: row.version };
+      return {
+        targetId,
+        targetPublicId: row.public_id,
+        version: row.version,
+        snapshotBefore: before,
+        snapshotAfter: before,
+        effectiveOntologyVersionId: eovId,
+      };
     }
     // clock_timestamp, not now(): now() is transaction-start time and a wait
     // on the row lock above could otherwise backdate recorded_at before a
@@ -254,8 +367,6 @@ async function deprecateKnowledge(
       returning version
     `.execute(trx);
     const version = updated.rows[0]!.version;
-    const eovId =
-      row.effective_ontology_version_id === null ? null : Number(row.effective_ontology_version_id);
     const store = new PostgresEntityRevisionStore(trx);
     if (kind === "fact") {
       await store.appendRevision(trx, {
@@ -293,7 +404,15 @@ async function deprecateKnowledge(
       trx,
       kind === "fact" ? factDeprecatedEvent(identity) : eventDeprecatedEvent(identity),
     );
-    return { targetId, targetPublicId: row.public_id, version };
+    const after = await snapshots[kind](input.orgId, targetId);
+    return {
+      targetId,
+      targetPublicId: row.public_id,
+      version,
+      snapshotBefore: before,
+      snapshotAfter: after,
+      effectiveOntologyVersionId: eovId,
+    };
   });
 }
 
@@ -330,7 +449,7 @@ function publishByType(
 }
 
 /** Bound EOV id, or null for legacy unbound graphs (tolerated, backfill binds). */
-async function boundEovIdOrNull(ontology: OntologyPort, namespaceId: Id): Promise<Id | null> {
+export async function boundEovIdOrNull(ontology: OntologyPort, namespaceId: Id): Promise<Id | null> {
   try {
     return await ontology.boundEovId(namespaceId);
   } catch (error) {
@@ -388,6 +507,7 @@ async function publishEntityIn(
     namespaceId: input.namespaceId,
     version,
   });
+  let snapshotBefore: GraphObjectSnapshot | null = null;
   const published = (
     targetId: Id,
     publicId: string,
@@ -403,11 +523,13 @@ async function publishEntityIn(
       version,
       linkKind,
       related: [],
+      snapshotBefore,
     };
   };
 
   const existing = await findEntity(trx, input.namespaceId, classId, normalized);
   if (existing !== undefined) {
+    snapshotBefore = await createGraphObjectSnapshotReader(trx).entity(input.orgId, existing.id);
     if (existing.status !== "published" && existing.status !== "active") {
       const promoted = await sql<{ version: number }>`
         update entities set
@@ -680,6 +802,7 @@ async function publishFactIn(
       version: same.version,
       linkKind: "updated",
       related,
+      snapshotBefore: await createGraphObjectSnapshotReader(trx).fact(input.orgId, Number(same.id)),
     };
   }
 
@@ -918,7 +1041,7 @@ async function resolvePayloadSubject(
   );
 }
 
-function parseFactValue(raw: unknown): FactValue | undefined {
+export function parseFactValue(raw: unknown): FactValue | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     return undefined;
   }
@@ -945,7 +1068,7 @@ function parseFactValue(raw: unknown): FactValue | undefined {
   return undefined;
 }
 
-function factColumns(value: FactValue): {
+export function factColumns(value: FactValue): {
   text: string | null;
   number: number | null;
   time: Date | null;

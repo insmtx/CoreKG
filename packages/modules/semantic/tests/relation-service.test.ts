@@ -11,7 +11,8 @@ import type { Entity } from "../src/domain/entity.js";
 import { normalizeEntityName } from "../src/domain/entity.js";
 import type { Relation } from "../src/domain/relation.js";
 import { fakeAuthority } from "./support/acl.js";
-import { fakeAliasMethods } from "./support/entity-repo.js";
+import { fakeAliasMethods, fakeEntityWriteMethods } from "./support/entity-repo.js";
+import { fakeSnapshots } from "./support/snapshots.js";
 
 const subject: Entity = {
   id: 1,
@@ -41,6 +42,7 @@ const entities: EntityRepository = {
   update: async () => undefined,
   list: async () => ({ items: [], nextCursor: null }),
   ...fakeAliasMethods(),
+  ...fakeEntityWriteMethods(),
 };
 
 function ontology(ok = true): OntologyPort {
@@ -103,6 +105,12 @@ function relationRepo(): { repo: RelationRepository; inserted: Relation[] } {
     async list() {
       return { items: inserted, nextCursor: null };
     },
+    async lockByPublicId() {
+      return undefined;
+    },
+    async delete() {
+      return false;
+    },
   };
   return { repo, inserted };
 }
@@ -133,6 +141,9 @@ function fakeTransactions(repo: RelationRepository): {
             published.push(event);
             return true;
           },
+          publishRecord: async () => undefined,
+          snapshots: fakeSnapshots(),
+          deleteEvidenceLinks: async () => undefined,
         }),
     },
   };
@@ -227,6 +238,9 @@ describe("RelationService.update", () => {
         items[index] = next;
         return next;
       },
+      lockByPublicId: async (orgId, publicId) =>
+        items.find((item) => item.orgId === orgId && item.publicId === publicId),
+      delete: async () => false,
     };
     return { repo, items };
   }

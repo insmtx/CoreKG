@@ -149,6 +149,26 @@ export function queryBool(request: FastifyRequest, field: string): boolean | und
   return raw === "true";
 }
 
+/** Optional delete reason from a JSON body `{reason}` or the `reason` query. */
+export function deleteReason(request: FastifyRequest): string {
+  const body = request.body;
+  let reason: unknown;
+  if (body !== undefined && body !== null) {
+    if (typeof body !== "object" || Array.isArray(body)) {
+      throw new AppError("invalid_argument", 400, "invalid request body");
+    }
+    reason = (body as Record<string, unknown>).reason;
+  }
+  if (reason === undefined) {
+    reason = queryString(request, "reason");
+  }
+  if (reason === undefined) return "";
+  if (typeof reason !== "string" || reason.length > 2000) {
+    throw new AppError("invalid_argument", 400, "reason must be a string of at most 2000 characters");
+  }
+  return reason;
+}
+
 /** Public path parameter (public ids are opaque strings, never internal ids). */
 export function pathParam(request: { params: unknown }, field: string): string {
   const value = (request.params as Record<string, unknown>)[field];

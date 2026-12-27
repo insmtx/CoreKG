@@ -1,13 +1,13 @@
-import { sql, type Transaction } from "kysely";
-import { createId, type Database, type Db, type IdempotentOutboxWriter } from "@corekg/framework";
+import { sql } from "kysely";
+import { type Db, type IdempotentOutboxWriter } from "@corekg/framework";
 import type {
   KnowledgeTransactions,
   KnowledgeWriteScope,
-  PublishRecordInput,
 } from "../application/knowledge-transactions.js";
 import { PostgresEntityRevisionStore } from "./postgres-entity-revision.store.js";
 import { PostgresEventRepository } from "./postgres-event.repository.js";
 import { PostgresFactRepository } from "./postgres-fact.repository.js";
+import { appendPublishRecord, createGraphObjectSnapshotReader, deleteEvidenceLinks } from "./postgres-publish-record.js";
 
 /**
  * One transaction per fact/event business change: row update, revision
@@ -30,27 +30,14 @@ export class PostgresKnowledgeTransactions implements KnowledgeTransactions {
         events: new PostgresEventRepository(trx),
         revisions: { append: (input) => store.appendRevision(trx, input) },
         publish: (event) => this.outbox.appendIdempotent(trx, event),
-        publishRecord: (input) => appendPublishRecord(trx, input),
+        publishRecord: async (input) => {
+          await appendPublishRecord(trx, input);
+        },
+        snapshots: createGraphObjectSnapshotReader(trx),
+        deleteEvidenceLinks: (targetType, targetId) => deleteEvidenceLinks(trx, targetType, targetId),
         now: async () =>
           (await sql<{ now: Date }>`select clock_timestamp() as now`.execute(trx)).rows[0]!.now,
       });
     });
   }
-}
-
-/** Shared `publish_records` insert; runs inside the caller's transaction. */
-async function appendPublishRecord(
-  trx: Transaction<Database>,
-  input: PublishRecordInput,
-): Promise<void> {
-  await sql`
-    insert into publish_records (
-      public_id, org_id, namespace_id, target_type, target_id, target_public_id,
-      version, action, published_by, reason
-    ) values (
-      ${createId()}, ${input.orgId}, ${input.namespaceId}, ${input.targetType},
-      ${input.targetId}, ${input.targetPublicId}, ${input.version}, ${input.action},
-      ${input.publishedBy}, ${input.reason}
-    )
-  `.execute(trx);
 }

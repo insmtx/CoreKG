@@ -27,6 +27,7 @@ function candidate(overrides: Partial<ReviewCandidate> = {}): ReviewCandidate {
     editedAt: null,
     effectiveOntologyPublicId: null,
     publications: [],
+    createdBy: null,
     ...overrides,
   };
 }
@@ -66,7 +67,8 @@ function build(
       records.push(input);
       return { id: 100, publicId: "pub100" };
     },
-    listPublishRecords: async () => [],
+    listPublishRecords: async () => ({ items: [], nextCursor: null }),
+    findPublishRecord: async () => undefined,
   };
   const published: Array<Parameters<PublicationWriter["publish"]>[0]> = [];
   const writer: PublicationWriter = {
@@ -270,7 +272,8 @@ describe("CurationService namespace handling", () => {
     const repository: CurationRepository = {
       decide: async () => undefined,
       insertPublishRecord: async () => ({ id: 100, publicId: "pub100" }),
-      listPublishRecords: async () => [],
+      listPublishRecords: async () => ({ items: [], nextCursor: null }),
+      findPublishRecord: async () => undefined,
     };
     const writer: PublicationWriter = {
       publish: async () => ({ status: "unsupported", reason: "unused" }),
@@ -317,7 +320,8 @@ describe("CurationService namespace handling", () => {
         records.push(input);
         return { id: 100, publicId: "pub100" };
       },
-      listPublishRecords: async () => [],
+      listPublishRecords: async () => ({ items: [], nextCursor: null }),
+      findPublishRecord: async () => undefined,
     };
     const writer: PublicationWriter = {
       publish: async (input) => {

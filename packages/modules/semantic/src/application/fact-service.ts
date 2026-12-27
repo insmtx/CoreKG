@@ -7,7 +7,8 @@ import type { Visibility } from "../domain/status.js";
 import type { GraphEvidenceView, GraphQueryRepository } from "./graph-query-ports.js";
 import { factDeprecatedEvent, factProposedEvent, factUpdatedEvent } from "./knowledge-events.js";
 import { assertNoRuleViolations } from "./ontology-validation.js";
-import type { KnowledgeTransactions, KnowledgeWriteScope } from "./knowledge-transactions.js";
+import type { FactSnapshot } from "./graph-object-snapshot.js";
+import type { KnowledgeTransactions, KnowledgeWriteScope, PublishRecordActorType } from "./knowledge-transactions.js";
 import type {
   EntityRepository,
   FactConflict,
@@ -47,6 +48,7 @@ export interface UpdateFactInput {
   confidence?: number;
   reason?: string;
   updatedBy: Id;
+  actorType?: PublishRecordActorType;
 }
 
 export interface DeprecateFactInput {
@@ -56,6 +58,7 @@ export interface DeprecateFactInput {
   reason: string;
   version?: number;
   updatedBy: Id;
+  actorType?: PublishRecordActorType;
 }
 
 /** Fact detail with evidence links and reverse candidate mappings (Task 2.4). */
@@ -132,6 +135,15 @@ export class FactService {
     });
   }
 
+  /** Unfiltered subject lookup for write paths; read routes must use ctx reads. */
+  async getForWrite(orgId: Id, publicId: string): Promise<Fact> {
+    const fact = await this.repo.findByPublicId(orgId, publicId);
+    if (fact === undefined) {
+      throw new AppError("not_found", 404, "fact not found");
+    }
+    return fact;
+  }
+
   async update(input: UpdateFactInput): Promise<Fact> {
     return this.transactions.run(async (scope) => {
       const locked = await this.lock(scope, input.orgId, input.namespaceId, input.publicId);
@@ -175,6 +187,7 @@ export class FactService {
       }
 
       const now = await scope.now();
+      const before = await scope.snapshots.fact(input.orgId, locked.id);
       const updated = await scope.facts.update({
         id: locked.id,
         value,
@@ -190,7 +203,11 @@ export class FactService {
         updatedBy: input.updatedBy,
       });
       if (updated === undefined) throw new AppError("not_found", 404, "fact not found");
-      await this.appendAndPublish(scope, updated, "update", input.reason ?? "", input.updatedBy, now);
+      const after = await scope.snapshots.fact(input.orgId, updated.id);
+      await this.appendAndPublish(
+        scope, updated, "update", input.reason ?? "", input.updatedBy, now,
+        before, after, input.actorType,
+      );
       return updated;
     });
   }
@@ -204,6 +221,7 @@ export class FactService {
         throw new AppError("version_conflict", 409, "fact was modified; reload and retry");
       }
       const now = await scope.now();
+      const before = await scope.snapshots.fact(input.orgId, locked.id);
       const updated = await scope.facts.setStatus({
         id: locked.id,
         status: "deprecated",
@@ -211,8 +229,48 @@ export class FactService {
         updatedBy: input.updatedBy,
       });
       if (updated === undefined) throw new AppError("not_found", 404, "fact not found");
-      await this.appendAndPublish(scope, updated, "deprecate", input.reason, input.updatedBy, now);
+      const after = await scope.snapshots.fact(input.orgId, updated.id);
+      await this.appendAndPublish(
+        scope, updated, "deprecate", input.reason, input.updatedBy, now,
+        before, after, input.actorType,
+      );
       return updated;
+    });
+  }
+
+  /**
+   * Hard delete (Task 2.5): revisions, values and evidence links cascade with
+   * the row. No fact.deleted contract exists, so nothing is emitted; the
+   * `delete` record (before-snapshot only) is the audit trail.
+   */
+  async delete(input: {
+    orgId: Id;
+    namespaceId: Id;
+    publicId: string;
+    actorId: Id;
+    actorType?: PublishRecordActorType;
+    reason?: string;
+  }): Promise<void> {
+    await this.transactions.run(async (scope) => {
+      const locked = await this.lock(scope, input.orgId, input.namespaceId, input.publicId);
+      const before = await scope.snapshots.fact(input.orgId, locked.id);
+      // Written before the row is removed so the bound EOV resolves from it.
+      await scope.publishRecord({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        targetType: "fact",
+        targetId: locked.id,
+        targetPublicId: locked.publicId,
+        version: locked.version,
+        action: "delete",
+        publishedBy: input.actorId,
+        reason: input.reason ?? "",
+        snapshotBefore: before,
+        snapshotAfter: null,
+        actorType: input.actorType,
+      });
+      await scope.deleteEvidenceLinks("fact", locked.id);
+      await scope.facts.delete(locked.id);
     });
   }
 
@@ -394,6 +452,9 @@ export class FactService {
     reason: string,
     actorId: Id,
     now: Date,
+    before: FactSnapshot | null,
+    after: FactSnapshot | null,
+    actorType?: PublishRecordActorType,
   ): Promise<void> {
     await scope.revisions.append({
       orgId: fact.orgId,
@@ -419,6 +480,9 @@ export class FactService {
       action: changeKind,
       publishedBy: actorId,
       reason,
+      snapshotBefore: before,
+      snapshotAfter: after,
+      actorType,
     });
     await scope.publish(
       changeKind === "deprecate" ? factDeprecatedEvent(fact) : factUpdatedEvent(fact, changeKind),

@@ -151,6 +151,8 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
     const updated = await deps.graphs.update(graph.orgId, graph.publicId, {
       ...(body.name === undefined ? {} : { name: body.name }),
       ...(body.description === undefined ? {} : { description: body.description }),
+      ...(body.prevent_self_review === undefined ? {} : { preventSelfReview: body.prevent_self_review }),
+      ...(body.require_reviewer_role === undefined ? {} : { requireReviewerRole: body.require_reviewer_role }),
     });
     return graphResponse(updated);
   });
@@ -317,11 +319,14 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
 
   app.patch("/v3/graphs/:id/nodes/:nodeId", { preHandler: authenticate }, async (request) => {
     const graph = await loadGraph(request, "write");
+    const caller = principalOf(request);
     const body = parseBody(updateNodeBody, request.body);
     const updated = await deps.entities.update({
       orgId: graph.orgId,
       namespaceId: graph.namespaceId,
       publicId: pathParam(request, "nodeId"),
+      updatedBy: caller.userId,
+      actorType: caller.kind,
       ...(body.name === undefined ? {} : { name: body.name }),
       ...(body.properties === undefined ? {} : { properties: body.properties }),
       ...(body.aliases === undefined ? {} : { aliases: body.aliases }),
@@ -331,11 +336,14 @@ export function registerGraphRoutes(app: AppServer, deps: GraphRouteDeps): void 
 
   app.patch("/v3/graphs/:id/relations/:relationId", { preHandler: authenticate }, async (request) => {
     const graph = await loadGraph(request, "write");
+    const caller = principalOf(request);
     const body = parseBody(updateGraphRelationBody, request.body);
     const updated = await deps.relations.update({
       orgId: graph.orgId,
       namespaceId: graph.namespaceId,
       publicId: pathParam(request, "relationId"),
+      updatedBy: caller.userId,
+      actorType: caller.kind,
       ...(body.type_id === undefined ? {} : { relationTypeId: body.type_id }),
       ...(body.properties === undefined ? {} : { properties: body.properties }),
       ...(body.valid_from === undefined ? {} : { validFrom: body.valid_from }),

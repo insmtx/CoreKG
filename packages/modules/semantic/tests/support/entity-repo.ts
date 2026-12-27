@@ -1,5 +1,6 @@
 import type { EntityRepository, EntityTransactions } from "../../src/application/ports.js";
 import type { EntityAlias } from "../../src/domain/entity.js";
+import { fakeSnapshots } from "./snapshots.js";
 
 type AliasMethods = Pick<
   EntityRepository,
@@ -46,5 +47,34 @@ export function fakeAliasMethods(): AliasMethods {
 
 /** Transaction fake: same repository, no rollback, events dropped. */
 export function fakeEntityTransactions(repo: EntityRepository): EntityTransactions {
-  return { run: (fn) => fn({ entities: repo, publish: async () => true }) };
+  return {
+    run: (fn) =>
+      fn({
+        entities: repo,
+        publish: async () => true,
+        publishRecord: async () => undefined,
+        snapshots: fakeSnapshots(),
+        deleteEvidenceLinks: async () => undefined,
+      }),
+  };
+}
+
+type EntityWriteMethods = Pick<EntityRepository, "lockByPublicId" | "countReferences" | "delete">;
+
+/**
+ * Stub delete/lock methods for fake EntityRepository literals that do not
+ * exercise hard delete (real-PG suites cover that path).
+ */
+export function fakeEntityWriteMethods(): EntityWriteMethods {
+  return {
+    async lockByPublicId() {
+      return undefined;
+    },
+    async countReferences() {
+      return { relations: 0, facts: 0, events: 0, mergedInto: 0 };
+    },
+    async delete() {
+      return false;
+    },
+  };
 }

@@ -8,6 +8,9 @@ export interface GraphDirectoryEntry {
   namespaceId: Id;
   ontologyId: Id;
   status: string;
+  /** Review separation config; absent on minimal adapters → curation defaults. */
+  preventSelfReview?: boolean;
+  requireReviewerRole?: "manager" | "owner";
 }
 
 /**
@@ -28,6 +31,8 @@ interface GraphRow {
   namespace_id: string;
   ontology_id: string;
   status: string;
+  prevent_self_review: boolean;
+  require_reviewer_role: string;
 }
 
 function toEntry(row: GraphRow): GraphDirectoryEntry {
@@ -38,6 +43,8 @@ function toEntry(row: GraphRow): GraphDirectoryEntry {
     namespaceId: namespaceId,
     ontologyId: Number(row.ontology_id),
     status: row.status,
+    preventSelfReview: row.prevent_self_review,
+    requireReviewerRole: row.require_reviewer_role as "manager" | "owner",
   };
 }
 
@@ -45,7 +52,7 @@ export function createGraphDirectory(db: Db): GraphDirectory {
   const query = async (where: RawBuilder<unknown>) => {
     const result = await sql<GraphRow>`
       select id, org_id, namespace_id as namespace_id,
-             ontology_id, status
+             ontology_id, status, prevent_self_review, require_reviewer_role
       from knowledge_graphs
       where ${where}
     `.execute(db);

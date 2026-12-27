@@ -3,7 +3,7 @@ import type { EntityRepository, OntologyPort } from "../src/application/ports.js
 import { EntityService } from "../src/application/entity-service.js";
 import { normalizeEntityName, type Entity } from "../src/domain/entity.js";
 import { fakeAuthority } from "./support/acl.js";
-import { fakeAliasMethods, fakeEntityTransactions } from "./support/entity-repo.js";
+import { fakeAliasMethods, fakeEntityTransactions, fakeEntityWriteMethods } from "./support/entity-repo.js";
 
 const ontology: OntologyPort = {
   resolveClass: async (_ns, ref) =>
@@ -80,6 +80,7 @@ function inMemoryRepo(seed: Entity[] = []): { repo: EntityRepository; entities: 
       return { items: entities, nextCursor: null };
     },
     ...fakeAliasMethods(),
+    ...fakeEntityWriteMethods(),
   };
   return { repo, entities };
 }

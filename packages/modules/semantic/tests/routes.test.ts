@@ -21,7 +21,7 @@ import type {
   ReadableNamespaces,
 } from "../src/interfaces/http.js";
 import { fakeAuthority } from "./support/acl.js";
-import { fakeAliasMethods, fakeEntityTransactions } from "./support/entity-repo.js";
+import { fakeAliasMethods, fakeEntityTransactions, fakeEntityWriteMethods } from "./support/entity-repo.js";
 import { emptyGraphQuery, memKnowledgeTransactions } from "./support/knowledge.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
@@ -109,6 +109,7 @@ function entityRepository(): EntityRepository {
       return { items: entities, nextCursor: null };
     },
     ...fakeAliasMethods(),
+    ...fakeEntityWriteMethods(),
   };
 }
 
@@ -166,6 +167,9 @@ function factRepository(): FactRepository {
     async listRevisions() {
       return { items: [], nextCursor: null };
     },
+    async delete() {
+      return false;
+    },
   };
 }
 
@@ -191,6 +195,8 @@ const graphRow: KnowledgeGraph = {
   name: "g1",
   description: "",
   status: "active",
+  preventSelfReview: false,
+  requireReviewerRole: "manager",
   createdBy: 9,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-01T00:00:00Z"),

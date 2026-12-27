@@ -1,12 +1,13 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { PublishRecord, PublishTarget } from "../domain/curation.js";
+import type { PublishRecordActorType, PublishTarget } from "../domain/curation.js";
 import type {
   CandidateStore,
   CurationRepository,
   GraphDirectory,
   GraphRef,
   PublicationWriter,
+  PublishRecord,
   ReviewCandidate,
   ReviewFilters,
 } from "./ports.js";
@@ -59,6 +60,7 @@ export class CurationService {
     candidate: ReviewCandidate,
     callerId: Id,
     reason: string,
+    actorType: PublishRecordActorType = "user",
   ): Promise<ApproveResult> {
     if (candidate.status === "published") {
       return { decision: "already", targetType: null, targetPublicId: null, reason: "" };
@@ -124,6 +126,12 @@ export class CurationService {
       publishedBy: callerId,
       evidenceIds: candidate.evidenceIds,
       reason,
+      snapshotBefore: outcome.snapshotBefore ?? null,
+      snapshotAfter: outcome.snapshotAfter ?? null,
+      effectiveOntologyVersionId: outcome.effectiveOntologyVersionId ?? null,
+      actorType,
+      auto: false,
+      policyHash: null,
     });
     await this.candidates.recordPublications({
       candidateId: candidate.id,
@@ -170,6 +178,7 @@ export class CurationService {
     candidatePublicIds: string[],
     callerId: Id,
     reason: string,
+    actorType: PublishRecordActorType = "user",
   ): Promise<ApproveResult[]> {
     const graph = await this.graph(orgId, graphPublicId);
     const results: ApproveResult[] = [];
@@ -178,7 +187,7 @@ export class CurationService {
       if (candidate.namespaceId !== graphNamespaceId(graph)) {
         throw new AppError("not_found", 404, "candidate not found");
       }
-      results.push(await this.approve(orgId, candidate, callerId, reason));
+      results.push(await this.approve(orgId, candidate, callerId, reason, actorType));
     }
     return results;
   }
@@ -186,8 +195,14 @@ export class CurationService {
   async deprecate(
     orgId: Id,
     graphPublicId: string,
-    input: { targetType: string; targetPublicId: string; reason: string },
+    input: {
+      targetType: string;
+      targetPublicId?: string;
+      targetId?: Id;
+      reason: string;
+    },
     callerId: Id,
+    actorType: PublishRecordActorType = "user",
   ): Promise<void> {
     if (
       input.targetType !== "entity" &&
@@ -207,7 +222,8 @@ export class CurationService {
       orgId,
       namespaceId: namespaceId,
       targetType: input.targetType,
-      targetPublicId: input.targetPublicId,
+      ...(input.targetPublicId === undefined ? {} : { targetPublicId: input.targetPublicId }),
+      ...(input.targetId === undefined ? {} : { targetId: input.targetId }),
       actorId: callerId,
       reason: input.reason,
     });
@@ -225,6 +241,12 @@ export class CurationService {
       publishedBy: callerId,
       evidenceIds: [],
       reason: input.reason,
+      snapshotBefore: deprecated.snapshotBefore ?? null,
+      snapshotAfter: deprecated.snapshotAfter ?? null,
+      effectiveOntologyVersionId: deprecated.effectiveOntologyVersionId ?? null,
+      actorType,
+      auto: false,
+      policyHash: null,
     });
   }
 
@@ -234,11 +256,12 @@ export class CurationService {
     limit: number,
   ): Promise<PublishRecord[]> {
     const graph = await this.graph(orgId, graphPublicId);
-    return this.repository.listPublishRecords({
+    const page = await this.repository.listPublishRecords({
       orgId,
       namespaceId: graphNamespaceId(graph),
       limit,
     });
+    return page.items;
   }
 
   private async graph(orgId: Id, publicId: string): Promise<GraphRef> {

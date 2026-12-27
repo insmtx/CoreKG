@@ -14,7 +14,7 @@ import type {
 import { ResolutionService } from "../src/application/resolution-service.js";
 import type { Entity } from "../src/domain/entity.js";
 import { fakeAuthority } from "./support/acl.js";
-import { fakeAliasMethods } from "./support/entity-repo.js";
+import { fakeAliasMethods, fakeEntityWriteMethods } from "./support/entity-repo.js";
 
 function entity(id: number, mergedInto: number | null): Entity {
   return {
@@ -57,6 +57,7 @@ function setup(entities: Entity[], candidate: ResolutionCandidateRecord): {
     update: async () => undefined,
     list: async () => ({ items: [], nextCursor: null }),
     ...fakeAliasMethods(),
+    ...fakeEntityWriteMethods(),
   };
   const repository: ResolutionRepository = {
     listCandidates: async () => [],

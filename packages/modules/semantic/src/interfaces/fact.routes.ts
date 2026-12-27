@@ -9,6 +9,7 @@ import type { EntityService } from "../application/entity-service.js";
 import type { FactService } from "../application/fact-service.js";
 import {
   bodyNamespaceId,
+  deleteReason,
   issueGraphReadContext,
   parseBody,
   pathParam,
@@ -185,6 +186,7 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
       publicId: pathParam(request, "id"),
       version: body.version,
       updatedBy: caller.userId,
+      actorType: caller.kind,
       ...(body.value === undefined ? {} : { value: body.value }),
       ...(body.valid_from === undefined ? {} : { validFrom: body.valid_from }),
       ...(body.valid_to === undefined ? {} : { validTo: body.valid_to }),
@@ -211,8 +213,26 @@ export function registerFactRoutes(app: AppServer, deps: FactRouteDeps): void {
       publicId: pathParam(request, "id"),
       reason: body.reason,
       updatedBy: caller.userId,
+      actorType: caller.kind,
       ...(body.version === undefined ? {} : { version: body.version }),
     });
     return factResponse(fact);
+  });
+
+  app.delete("/v3/facts/:id", { preHandler: deps.authenticator.authenticate }, async (request, reply) => {
+    const caller = deps.authenticator.principalOf(request);
+    const publicId = pathParam(request, "id");
+    const fact = await deps.facts.getForWrite(caller.orgId, publicId);
+    await requireNamespace(deps.authorizer, caller, fact.namespaceId, "write");
+    await gate.requireEnabled(fact.namespaceId, "semantic.graph");
+    await deps.facts.delete({
+      orgId: caller.orgId,
+      namespaceId: fact.namespaceId,
+      publicId,
+      actorId: caller.userId,
+      actorType: caller.kind,
+      reason: deleteReason(request),
+    });
+    return reply.code(204).send();
   });
 }

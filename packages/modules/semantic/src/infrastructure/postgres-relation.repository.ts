@@ -10,12 +10,14 @@ import type { Id } from "@corekg/shared";
 import type {
   NewRelation,
   ReadAcl,
+  ReadScope,
   RelationRepository,
   RelationTransactions,
   RelationWriteScope,
 } from "../application/ports.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { Relation } from "../domain/relation.js";
+import { appendPublishRecord, createGraphObjectSnapshotReader, deleteEvidenceLinks } from "./postgres-publish-record.js";
 
 interface RelationRow {
   id: string;
@@ -124,10 +126,16 @@ export class PostgresRelationRepository implements RelationRepository {
     return result.rows.length > 0;
   }
 
-  async findByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined> {
+  async findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<Relation | undefined> {
     const result = await sql<RelationRow>`
       select ${SELECT} ${FROM}
       where r.org_id = ${orgId} and r.public_id = ${publicId}
+        ${
+          read === undefined
+            ? sql``
+            : sql`and r.namespace_id = ${read.namespaceId}
+                  and ${read.readFilter.readableSql("relation", read.caller, "r")}`
+        }
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toRelation(row);
@@ -208,6 +216,23 @@ export class PostgresRelationRepository implements RelationRepository {
         : null;
     return { items: rows, nextCursor };
   }
+
+  async lockByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined> {
+    const result = await sql<RelationRow>`
+      select ${SELECT} ${FROM}
+      where r.org_id = ${orgId} and r.public_id = ${publicId}
+      for update of r
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toRelation(row);
+  }
+
+  async delete(id: Id): Promise<boolean> {
+    const result = await sql<{ id: string }>`
+      delete from relations where id = ${id} returning id
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
 }
 
 /** Relation writes and their outbox events share one transaction (§6.6/§6.7). */
@@ -222,6 +247,11 @@ export class PostgresRelationTransactions implements RelationTransactions {
       fn({
         relations: new PostgresRelationRepository(trx),
         publish: (event) => this.outbox.appendIdempotent(trx, event),
+        publishRecord: async (input) => {
+          await appendPublishRecord(trx, input);
+        },
+        snapshots: createGraphObjectSnapshotReader(trx),
+        deleteEvidenceLinks: (targetType, targetId) => deleteEvidenceLinks(trx, targetType, targetId),
       }),
     );
   }

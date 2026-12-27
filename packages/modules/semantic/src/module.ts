@@ -23,6 +23,7 @@ import type { SourceCandidateReader } from "./application/ports.js";
 import { GraphQueryService } from "./application/graph-query-service.js";
 import { GraphTemporalService } from "./application/graph-temporal-service.js";
 import { GraphService } from "./application/graph-service.js";
+import { ObjectHistoryService } from "./application/object-history-service.js";
 import { OntologyService } from "./application/ontology-service.js";
 import { OntologyManagementService } from "./application/ontology-management-service.js";
 import { OntologyResolver } from "./application/ontology-resolver.js";
@@ -45,6 +46,7 @@ import { PostgresFactRepository } from "./infrastructure/postgres-fact.repositor
 import { PostgresGraphRepository } from "./infrastructure/postgres-graph.repository.js";
 import { PostgresGraphQueryRepository } from "./infrastructure/postgres-graph-query.repository.js";
 import { PostgresKnowledgeTransactions } from "./infrastructure/postgres-knowledge.transactions.js";
+import { PostgresObjectHistoryRepository } from "./infrastructure/postgres-object-history.repository.js";
 import { PostgresOntologyRepository } from "./infrastructure/postgres-ontology.repository.js";
 import { PostgresOntologyManagementTransactions } from "./infrastructure/postgres-ontology-management.repository.js";
 import { PostgresOntologyResolutionStore } from "./infrastructure/postgres-ontology-resolver.js";
@@ -60,6 +62,7 @@ import { registerEventRoutes } from "./interfaces/event.routes.js";
 import { registerFactRoutes } from "./interfaces/fact.routes.js";
 import { registerGraphRoutes } from "./interfaces/graph.routes.js";
 import { registerGraphQueryRoutes } from "./interfaces/graph-query.routes.js";
+import { registerHistoryRoutes } from "./interfaces/history.routes.js";
 import { registerOntologyBindingRoutes } from "./interfaces/ontology-binding.routes.js";
 import { registerOntologyRoutes } from "./interfaces/ontology.routes.js";
 import { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
@@ -134,9 +137,10 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
       const recognitions = new RecognitionService(gateway);
       const outbox = new PostgresOutboxWriter();
 
+      const relationRepository = new PostgresRelationRepository(db);
       const relationDeps = {
         relations: new RelationService(
-          new PostgresRelationRepository(db),
+          relationRepository,
           entityRepository,
           ontology,
           authority,
@@ -256,6 +260,22 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authorizer,
         authority,
         gate,
+      });
+      registerHistoryRoutes(app, {
+        history: new ObjectHistoryService(
+          new PostgresObjectHistoryRepository(db),
+          {
+            entities: entityRepository,
+            relations: relationRepository,
+            facts: factRepository,
+            events: eventRepository,
+          },
+          authority,
+          deps.sourceCandidates?.(db),
+        ),
+        authenticator,
+        authorizer,
+        authority,
       });
       const entityOperations = new EntityOperationService(
         new PostgresEntityOperationTransactions(db, outbox),
