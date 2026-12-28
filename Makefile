@@ -7,10 +7,11 @@ IMAGE_PREFIX ?= registry.yygu.cn/corekg
 GIT_VERSION := $(shell git describe --tags --always --dirty 2>/dev/null | sed 's#[^A-Za-z0-9_.-]#-#g')
 VERSION ?= $(if $(GIT_VERSION),$(GIT_VERSION),dev)
 
-.PHONY: install build lint typecheck test check up demo down docker-build docker-push integration-test
+.PHONY: install build lint typecheck test insgraph-check check up demo down docker-build docker-push integration-test
 
 install:
 	$(PNPM) install
+	$(PNPM) -C products/insgraph install --frozen-lockfile
 
 build:
 	$(PNPM) build
@@ -27,7 +28,10 @@ test:
 integration-test:
 	$(PNPM) test:integration
 
-check: lint typecheck test build
+insgraph-check:
+	$(MAKE) -C products/insgraph check
+
+check: lint typecheck test build insgraph-check
 
 up:
 	@test -f deployment/env/.env || (echo "缺少 deployment/env/.env：先 cp deployment/env/env.example deployment/env/.env" >&2; exit 1)
