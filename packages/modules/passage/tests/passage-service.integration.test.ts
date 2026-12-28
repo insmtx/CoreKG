@@ -303,8 +303,9 @@ describe.skipIf(!url)("passage service", () => {
 
     const first = await passages().buildVersion({ versionId });
     expect(first.profileId).toBeNull();
-    expect(first.passageCount).toBeGreaterThan(0);
-    expect(first.chunkCount).toBe(first.passageCount);
+    // v3 keeps the paragraph passage and isolates the table into its own passage.
+    expect(first.passageCount).toBe(2);
+    expect(first.chunkCount).toBe(2);
 
     const lexical = await sql<{ status: string; profile_id: string | null }>`
       select status, profile_id from chunks where document_version_id = ${versionId} order by id

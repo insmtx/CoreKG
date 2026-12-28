@@ -620,6 +620,51 @@ describe('SearchPage', () => {
     expect(container.querySelector('[data-role="assistant"]')?.textContent).toContain('半截回答')
   }, 15000)
 
+  it('keeps the local aborted turn when the server has not persisted the current turn yet', async () => {
+    const calls = stubFetch((url, init) => {
+      if (url.startsWith('/v3/chat/sessions?') && init.method === 'GET') {
+        return json(200, { items: [], next_cursor: null })
+      }
+      if (url === '/v3/chat/sessions' && init.method === 'POST') {
+        return json(200, session('s_new', '停止测试'))
+      }
+      if (url === '/v3/chat/sessions/s_new/messages' && init.method === 'POST') {
+        return new Promise<Response>((_, reject) => {
+          const abort = () => reject(new DOMException('Aborted', 'AbortError'))
+          if (init.signal?.aborted) {
+            abort()
+            return
+          }
+          init.signal?.addEventListener('abort', abort, { once: true })
+        })
+      }
+      if (url === '/v3/chat/sessions/s_new/messages?limit=50' && init.method === 'GET') {
+        return json(200, {
+          items: [chatMessage('old', 'assistant', '旧会话消息')],
+          next_cursor: null,
+        })
+      }
+      throw new Error(`unexpected request: ${init.method} ${url}`)
+    })
+    const container = await render('/namespaces/ns1/search?tab=ask')
+    const textarea = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="输入问题"]',
+    )!
+    await setInput(textarea, '会中止的问题')
+    await click(buttonByText(container, '发送')!)
+    await click(buttonByText(container, '停止')!)
+    expect(container.textContent).toContain('会中止的问题')
+    expect(container.textContent).not.toContain('旧会话消息')
+    expect(container.textContent).not.toContain('提问失败')
+    expect(
+      calls.some(
+        (call) =>
+          call.url === '/v3/chat/sessions/s_new/messages?limit=50' &&
+          call.init.method === 'GET',
+      ),
+    ).toBe(true)
+  }, 15000)
+
   it('keeps the draft on send failure and retries the same question without recreating the session', async () => {
     let messageAttempts = 0
     let sessionCreates = 0

@@ -26,6 +26,8 @@ export interface RetrievalInput {
   includeEvidence?: boolean | undefined;
   knowledgeTypes?: RetrievalKnowledgeType[] | undefined;
   aclSubject: { type: "user" | "api_key"; id: number };
+  /** Original question without template/expansion keywords, used for explicit scope detection. */
+  scopeQuery?: string | undefined;
 }
 
 export interface RetrievalEvidenceRef {

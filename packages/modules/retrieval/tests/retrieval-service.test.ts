@@ -846,7 +846,7 @@ describe("RetrievalService", () => {
     expect(passageIds(result.items)).toEqual([2]);
   });
 
-  it("accepts multiple part references and does not over-match short heading remainders", async () => {
+  it("accepts multiple part references and narrows a title phrase after stripping question tails", async () => {
     const result = await service({
       search: {
         vectorAvailable: async () => ({ enabled: true, reason: "" }),
@@ -872,17 +872,45 @@ describe("RetrievalService", () => {
     }).query({ ...input, query: "第一部分 A 讲了什么" });
     expect(passageIds(shortHeading.items).sort()).toEqual([4]);
 
-    const phraseScoped = await service({
+    const narrowed = await service({
       search: {
         vectorAvailable: async () => ({ enabled: true, reason: "" }),
         keyword: async () => [
           hit(6, 6, { headingPath: ["第一部分 总则"], content: "总则内容" }),
-          hit(7, 7, { headingPath: ["第一部分 其他"], content: "其他内容" }),
+          hit(7, 7, { headingPath: ["第一部分 附则"], content: "附则内容" }),
+        ],
+        vector: async () => [],
+      },
+    }).query({ ...input, query: "第一部分 总则 讲了什么" });
+    expect(passageIds(narrowed.items)).toEqual([6]);
+
+    const withTemplateKeywords = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(8, 8, { headingPath: ["第一部分 总则"], content: "总则内容" }),
+          hit(9, 9, { headingPath: ["第一部分 附则"], content: "附则内容" }),
+        ],
+        vector: async () => [],
+      },
+    }).query({
+      ...input,
+      query: "第一部分 总则 讲了什么 文档 知识库",
+      scopeQuery: "第一部分 总则 讲了什么",
+    });
+    expect(passageIds(withTemplateKeywords.items)).toEqual([8]);
+
+    const phraseScoped = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: true, reason: "" }),
+        keyword: async () => [
+          hit(10, 10, { headingPath: ["第一部分 总则"], content: "总则内容" }),
+          hit(11, 11, { headingPath: ["第一部分 其他"], content: "其他内容" }),
         ],
         vector: async () => [],
       },
     }).query({ ...input, query: "第一部分 总则 讲了什么 文档 知识库" });
-    expect(passageIds(phraseScoped.items)).toEqual([6]);
+    expect(passageIds(phraseScoped.items)).toEqual([10]);
   });
 
   it("keeps QA hits when scoping passage candidates to a named part", async () => {
@@ -910,5 +938,34 @@ describe("RetrievalService", () => {
     }).query({ ...input, query: "第一部分 总则 讲了什么 文档 知识库" });
 
     expect(publicIds(result.items).sort()).toEqual(["P1", "QA1"]);
+    expect(result.items.some((item) => item.kind === "qa")).toBe(true);
+  });
+
+  it("keeps matched QA pairs when an explicit part scope is present", async () => {
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [
+          hit(8, 8, { headingPath: ["第一部分 总则"], content: "总则内容" }),
+          hit(9, 9, { headingPath: ["第一部分 附则"], content: "附则内容" }),
+        ],
+        vector: async () => [],
+      },
+      qa: {
+        search: async () => [
+          {
+            publicId: "QA1",
+            namespaceId: 1,
+            question: "第一部分 总则是什么",
+            answer: "标准问答对答案",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            score: 0.8,
+          },
+        ],
+      },
+    }).query({ ...input, query: "第一部分 总则是什么" });
+    expect(result.items.some((item) => item.kind === "qa")).toBe(true);
+    expect(passageIds(result.items)).toContain(8);
+    expect(passageIds(result.items)).not.toContain(9);
   });
 });

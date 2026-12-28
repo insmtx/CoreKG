@@ -76,6 +76,17 @@ function reasonOf(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message !== '' ? caught.message : fallback
 }
 
+function hasAbortedTurn(items: ChatMessageResponse[], question: string): boolean {
+  const userIndex = items
+    .map((item, index) => (item.role === 'user' && item.content === question ? index : -1))
+    .filter((index) => index >= 0)
+    .at(-1)
+  if (userIndex === undefined) return false
+  return items
+    .slice(userIndex + 1)
+    .some((item) => item.role === 'assistant' && item.status === 'aborted')
+}
+
 function isRowRangeHeading(headingPath: string[] | undefined): boolean {
   return Array.isArray(headingPath) && headingPath.some((entry) => /^行 \d+/.test(entry))
 }
@@ -551,6 +562,16 @@ export function SearchPage(): ReactNode {
             created_at: now,
           },
         ])
+        if (activeSessionId !== null) {
+          // Reconcile with the server-saved aborted message when available.
+          void listChatMessages(activeSessionId, 50)
+            .then((body) => {
+              if (hasAbortedTurn(body.items, question)) {
+                setMessages(body.items)
+              }
+            })
+            .catch(() => undefined)
+        }
         return
       }
       if (caught instanceof HttpError && caught.status === 404) {

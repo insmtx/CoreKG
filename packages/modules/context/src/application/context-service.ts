@@ -89,9 +89,8 @@ export class ContextService {
     if (template === undefined) {
       throw new AppError("invalid_argument", 400, "context_task_type_unsupported");
     }
-    const query = [...input.task.subjects.map((subject) => subject.name), ...template.keywords]
-      .join(" ")
-      .trim();
+    const subjectQuery = input.task.subjects.map((subject) => subject.name).join(" ").trim();
+    const query = [subjectQuery, ...template.keywords].join(" ").trim();
 
     const result = await this.deps.retrieval.query({
       orgId: input.orgId,
@@ -101,6 +100,7 @@ export class ContextService {
       topK: input.topK ?? CONTEXT_TOP_K,
       includeEvidence: true,
       aclSubject: input.subject,
+      ...(subjectQuery === "" ? {} : { scopeQuery: subjectQuery }),
     });
 
     const now = this.now();

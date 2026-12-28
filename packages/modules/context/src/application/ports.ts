@@ -90,6 +90,7 @@ export interface ContextRetrievalPort {
     topK?: number;
     includeEvidence?: boolean;
     aclSubject: { type: "user" | "api_key"; id: number };
+    scopeQuery?: string;
   }): Promise<{
     degraded: string[];
     items: ContextRetrievalItem[];
