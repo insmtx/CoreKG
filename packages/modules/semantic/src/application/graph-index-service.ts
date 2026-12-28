@@ -1,6 +1,5 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { GraphReadContextAuthority } from "@corekg/permission";
 import type { EntityRepository, EventRepository, FactRepository, RelationRepository } from "./ports.js";
 import type { GraphSearchKind, GraphSearchVectorStore } from "./graph-search-port.js";
 import { loadTargetSnapshot } from "./graph-index-targets.js";
@@ -32,7 +31,6 @@ export type GraphIndexStatus = "indexed" | "invalidated" | "removed" | "skipped"
 export class GraphIndexService {
   constructor(
     private readonly deps: {
-      authority: GraphReadContextAuthority;
       entities: EntityRepository;
       relations: RelationRepository;
       facts: FactRepository;

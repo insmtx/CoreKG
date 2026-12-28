@@ -100,7 +100,12 @@ describe.skipIf(url === undefined)("worker graph index job", () => {
       )
     `.execute(db);
     const handler = components.handlers[GRAPH_INDEX_VERIFY_JOB_TYPE]!;
-    await handler({ orgId, namespaceId, payload: { orgId, namespaceId, batchSize: 1 } } as Job);
+    await handler({
+      orgId,
+      namespaceId,
+      publicId: `root-${id()}`,
+      payload: { orgId, namespaceId, batchSize: 1 },
+    } as Job);
     const continuation = await sql<{ payload: Record<string, unknown>; idempotency_key: string }>`
       select payload, idempotency_key from jobs
       where queue = ${GRAPH_INDEX_QUEUE} and job_type = ${GRAPH_INDEX_VERIFY_JOB_TYPE}
@@ -113,6 +118,7 @@ describe.skipIf(url === undefined)("worker graph index job", () => {
     await handler({
       orgId,
       namespaceId,
+      publicId: `cont-${id()}`,
       payload: { orgId, namespaceId, batchSize: 1, cursor: "entity:999999" },
     } as Job);
     const after = await sql<{ count: string }>`
@@ -121,6 +127,85 @@ describe.skipIf(url === undefined)("worker graph index job", () => {
         and namespace_id = ${namespaceId}
     `.execute(db);
     expect(after.rows[0]!.count).toBe("1");
+  });
+
+  it("a second periodic scan continues past the first scan's batch boundary", async () => {
+    const vectors = await sql<{ present: boolean }>`
+      select to_regclass('graph_search_vectors') is not null as present
+    `.execute(db);
+    if (!vectors.rows[0]!.present) return; // pgvector is optional
+    // Own namespace + orphan row so the scan hits exactly one batch boundary.
+    const ns = await sql<{ id: string }>`
+      insert into namespaces (public_id, org_id, name) values (${id()}, ${orgId}, ${id()}) returning id
+    `.execute(db);
+    const ns2 = Number(ns.rows[0]!.id);
+    // One primary embedding profile per org: reuse it, or create it when this
+    // test runs alone.
+    const existing = await sql<{ id: string }>`
+      select id from model_profiles
+      where org_id = ${orgId} and scene = 'embedding' and is_primary limit 1
+    `.execute(db);
+    let profileId: number;
+    if (existing.rows[0] !== undefined) {
+      profileId = Number(existing.rows[0].id);
+    } else {
+      const provider = await sql<{ id: string }>`
+        insert into model_providers (public_id, org_id, name, base_url)
+        values (${id()}, ${orgId}, ${`prov-${id()}`}, 'http://embed.test') returning id
+      `.execute(db);
+      const profile = await sql<{ id: string }>`
+        insert into model_profiles (public_id, org_id, provider_id, scene, model, dimensions, is_primary)
+        values (${id()}, ${orgId}, ${Number(provider.rows[0]!.id)}, 'embedding', 'embed-test', 1024, true)
+        returning id
+      `.execute(db);
+      profileId = Number(profile.rows[0]!.id);
+    }
+    const embedding = new Array<number>(1024).fill(0);
+    embedding[0] = 1;
+    await sql`
+      insert into graph_search_vectors (
+        org_id, namespace_id, target_type, target_id, target_public_id,
+        target_version, content_hash, model_profile_id, embedding, status, indexed_at, updated_at
+      ) values (
+        ${orgId}, ${ns2}, 'entity', 999_999, 'orphan',
+        1, 'hash', ${profileId}, ${JSON.stringify(embedding)}::vector, 'active', now(), now()
+      )
+    `.execute(db);
+    const handler = components.handlers[GRAPH_INDEX_VERIFY_JOB_TYPE]!;
+    const verifyJobs = async () => {
+      const rows = await sql<{ public_id: string; payload: Record<string, unknown>; idempotency_key: string }>`
+        select public_id, payload, idempotency_key from jobs
+        where queue = ${GRAPH_INDEX_QUEUE} and job_type = ${GRAPH_INDEX_VERIFY_JOB_TYPE}
+          and namespace_id = ${ns2}
+        order by id
+      `.execute(db);
+      return rows.rows;
+    };
+
+    // Scan A: root fills batch 1 at entity:999999 and submits a continuation.
+    const scanA = `root-a-${id()}`;
+    await handler({ orgId, namespaceId: ns2, publicId: scanA, payload: { orgId, namespaceId: ns2, batchSize: 1 } } as Job);
+    const first = await verifyJobs();
+    expect(first).toHaveLength(1);
+    expect(first[0]!.payload).toMatchObject({ cursor: "entity:999999", scanId: scanA });
+    expect(first[0]!.idempotency_key).toContain(scanA);
+    // Finish scan A through its own continuation payload.
+    await handler({ orgId, namespaceId: ns2, publicId: first[0]!.public_id, payload: first[0]!.payload } as Job);
+    expect(await verifyJobs()).toHaveLength(1);
+
+    // Scan B (later periodic root) reaches the same cursor: its continuation
+    // must be created, not deduped against scan A's succeeded job.
+    const scanB = `root-b-${id()}`;
+    await handler({ orgId, namespaceId: ns2, publicId: scanB, payload: { orgId, namespaceId: ns2, batchSize: 1 } } as Job);
+    const second = await verifyJobs();
+    expect(second).toHaveLength(2);
+    expect(second[1]!.payload).toMatchObject({ cursor: "entity:999999", scanId: scanB });
+    expect(second[1]!.idempotency_key).toContain(scanB);
+    expect(second[1]!.idempotency_key).not.toBe(first[0]!.idempotency_key);
+
+    // Retrying scan B's root reuses the same scanId and does not duplicate.
+    await handler({ orgId, namespaceId: ns2, publicId: scanB, payload: { orgId, namespaceId: ns2, batchSize: 1 } } as Job);
+    expect(await verifyJobs()).toHaveLength(2);
   });
 
   it("registers graph-index consumers for all four object lifecycles", () => {

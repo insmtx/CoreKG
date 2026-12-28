@@ -106,10 +106,8 @@ function writeServices(db: Db, authority: GraphReadContextAuthority = dbAuthorit
 function indexService(
   db: Db,
   embeddings: GraphIndexEmbeddingSource,
-  authority: GraphReadContextAuthority = dbAuthority(db),
 ): GraphIndexService {
   return new GraphIndexService({
-    authority,
     entities: new PostgresEntityRepository(db),
     relations: new PostgresRelationRepository(db),
     facts: new PostgresFactRepository(db),
@@ -352,7 +350,7 @@ describeDb("graph index and search (real PG)", () => {
       ["query: alice", unitVector(0, 0.04)],
     ]);
     const embeddings = fakeEmbeddings(profileId, byText);
-    const service = indexService(db, embeddings, authority);
+    const service = indexService(db, embeddings);
     const searcher = searchService(db, embeddings, authority);
     for (const e of [alice, bob, carol]) {
       await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: e.id });
@@ -385,7 +383,7 @@ describeDb("graph index and search (real PG)", () => {
       ["query: alice", unitVector(0)],
     ]);
     const embeddings = fakeEmbeddings(profileId, byText);
-    const service = indexService(db, embeddings, authority);
+    const service = indexService(db, embeddings);
     const searcher = searchService(db, embeddings, authority);
     await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id });
 
@@ -784,7 +782,7 @@ describeDb("graph index and search (real PG)", () => {
       primaryProfile: async () => ({ id: profileId, dimensions: 1024 }),
       embed: async () => ({ vectors: [null], failedIndices: [0] }),
     };
-    const service = indexService(db, failing, authority);
+    const service = indexService(db, failing);
     const searcher = searchService(db, failing, authority);
     expect(
       (await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id })).status,
@@ -873,7 +871,7 @@ describeDb("graph index and search (real PG)", () => {
     const profileId = await embeddingProfile(db, f.orgId);
     const { authority, ctx } = await spaceReader(db, f);
     const alice = await person(db, f, "Alice");
-    const service = indexService(db, fakeEmbeddings(profileId, new Map()), authority);
+    const service = indexService(db, fakeEmbeddings(profileId, new Map()));
     const searcher = searchService(db, fakeEmbeddings(profileId, new Map()), authority);
     await sql`drop table graph_search_vectors`.execute(db);
 

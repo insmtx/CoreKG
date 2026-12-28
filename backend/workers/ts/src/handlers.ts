@@ -16,13 +16,7 @@ import {
 import { createNamespacePluginGate } from "@corekg/plugin";
 import { createDocumentIngest, documentManifests } from "@corekg/document";
 import { createPassageEvidenceWriter } from "@corekg/evidence";
-import {
-  createChunkAclResolver,
-  createAuthorizer,
-  createGraphReadContextAuthority,
-  createPermissionService,
-  createPostgresReadFilter,
-} from "@corekg/permission";
+import { createChunkAclResolver } from "@corekg/permission";
 import {
   createExtractionEnqueuer,
   createExtractionRunner,
@@ -271,10 +265,6 @@ export function createWorkerComponents(
   };
   const graphIndexEnqueuer = createGraphIndexEnqueuer(db);
   const graphIndex = new GraphIndexService({
-    authority: createGraphReadContextAuthority({
-      readFilter: createPostgresReadFilter(),
-      authorize: createAuthorizer(createPermissionService(db)),
-    }),
     ...graphRepos,
     vectors: graphVectors,
     embeddings: gateway.gateway,
@@ -446,7 +436,15 @@ export function createWorkerComponents(
         namespaceId?: number;
         cursor?: string;
         batchSize?: number;
+        scanId?: string;
       };
+      // Each scan owns a generation id: continuations dedupe within the scan,
+      // but a later periodic root (new publicId) must progress past the batch
+      // boundaries where earlier scans' continuation jobs already succeeded.
+      const scanId =
+        typeof payload.scanId === "string" && payload.scanId !== ""
+          ? payload.scanId
+          : job.publicId;
       const started = Date.now();
       try {
         const summary = await graphIndexVerify.verify({
@@ -469,8 +467,8 @@ export function createWorkerComponents(
           ok: true,
         });
         if (summary.nextCursor !== null) {
-          // A full batch continues at the same keyset position; the cursor in
-          // the idempotency key keeps concurrent submissions from duplicating.
+          // A full batch continues at the same keyset position; scanId + cursor
+          // in the idempotency key dedupe retries without blocking later scans.
           const orgId = Number.isInteger(payload.orgId) ? (payload.orgId as number) : 0;
           const namespaceId = Number.isInteger(payload.namespaceId) ? (payload.namespaceId as number) : 0;
           await graphJobs.submit({
@@ -478,8 +476,8 @@ export function createWorkerComponents(
             jobType: GRAPH_INDEX_VERIFY_JOB_TYPE,
             orgId,
             namespaceId,
-            payload: { ...payload, cursor: summary.nextCursor },
-            idempotencyKey: `graph-index-verify:${orgId}:${namespaceId}:${summary.nextCursor}`,
+            payload: { ...payload, scanId, cursor: summary.nextCursor },
+            idempotencyKey: `graph-index-verify:${orgId}:${namespaceId}:${scanId}:${summary.nextCursor}`,
             maxAttempts: 3,
           });
         }

@@ -103,7 +103,6 @@ async function seedWorld(db: Db) {
   const profileId = await embeddingProfile(db, f.orgId);
   const embeddings = fakeEmbeddings(profileId);
   const indexer = new GraphIndexService({
-    authority: dbAuthority(db),
     ...repos(db),
     vectors: new PostgresGraphSearchRepository(db),
     embeddings,
@@ -165,7 +164,6 @@ describeDb("graph index verify (task 3.3)", () => {
 
     // Running the repair jobs converges the index; a second verify is clean.
     const indexer = new GraphIndexService({
-      authority: dbAuthority(db),
       ...repos(db),
       vectors: new PostgresGraphSearchRepository(db),
       embeddings,
@@ -232,6 +230,19 @@ describeDb("graph index verify (task 3.3)", () => {
     expect(summary.missing).toBe(0);
     expect(summary.repaired).toBe(0);
     expect(summary.scanned).toBe(5);
+  });
+
+  it("rejects a partial scope instead of falling through to a global scan", async () => {
+    const db = getDb();
+    const service = verifyService(db, fakeEmbeddings(undefined));
+    await expect(service.verify({ orgId: 1 })).rejects.toMatchObject({
+      code: "invalid_argument",
+      status: 400,
+    });
+    await expect(service.verify({ namespaceId: 1 })).rejects.toMatchObject({
+      code: "invalid_argument",
+      status: 400,
+    });
   });
 
   it("rebuild enqueues every live target in the namespace", async () => {

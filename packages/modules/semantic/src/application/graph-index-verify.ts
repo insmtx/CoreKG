@@ -9,7 +9,7 @@ export const GRAPH_INDEX_VERIFY_JOB_TYPE = "graph.index.verify";
 export const GRAPH_INDEX_VERIFY_QUEUE = GRAPH_INDEX_QUEUE;
 
 const DEFAULT_BATCH = 200;
-/** shortcut: rebuild scans at most 10k targets per kind; paginate when graphs outgrow it. */
+/** shortcut: rebuild scans at most 10k targets total across all kinds; paginate when graphs outgrow it. */
 const REBUILD_CAP = 10_000;
 
 export interface GraphIndexVerifySummary {
@@ -83,6 +83,10 @@ export class GraphIndexVerifyService {
     cursor?: string;
     batchSize?: number;
   }): Promise<GraphIndexVerifySummary> {
+    // A half scope would silently fall through to the global cross-org scan.
+    if ((input.orgId === undefined) !== (input.namespaceId === undefined)) {
+      throw new AppError("invalid_argument", 400, "scope_requires_org_and_namespace");
+    }
     const scoped = input.orgId !== undefined && input.namespaceId !== undefined;
     const scopes: Scope[] = scoped
       ? [{ orgId: input.orgId!, namespaceId: input.namespaceId! }]
@@ -119,6 +123,9 @@ export class GraphIndexVerifyService {
           summary.scanned += 1;
           const snapshot = await loadTargetSnapshot(this.deps.repos, scope.orgId, scope.namespaceId, kind, row.id);
           const projections = vectorRows.filter((vector) => vector.targetId === row.id);
+          // Intentional: only the primary profile's active projection is compared.
+          // Search reads the primary profile only, so other profiles' rows are
+          // neither stale nor missing for this scan.
           const active = projections.find(
             (vector) => vector.modelProfileId === profileId && vector.status === "active",
           );

@@ -108,10 +108,8 @@ function repos(db: Db) {
 function indexService(
   db: Db,
   embeddings: GraphIndexEmbeddingSource,
-  authority: GraphReadContextAuthority = dbAuthority(db),
 ): GraphIndexService {
   return new GraphIndexService({
-    authority,
     ...repos(db),
     vectors: new PostgresGraphSearchRepository(db),
     embeddings,
