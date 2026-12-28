@@ -20,6 +20,7 @@ const api = vi.hoisted(() => ({
   listTags: vi.fn(),
   neighbors: vi.fn(),
   listSourceCandidates: vi.fn(),
+  searchGraphNodes: vi.fn(),
 }))
 vi.mock('../src/api/v3/domains/graph', () => api)
 
@@ -244,6 +245,7 @@ beforeEach(() => {
     ],
   })
   ontologyApi.getGraphOntologyView.mockResolvedValue(eovView)
+  api.searchGraphNodes.mockResolvedValue({ items: [], next_cursor: null, degraded: [] })
 })
 
 afterEach(async () => {

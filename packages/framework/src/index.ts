@@ -25,6 +25,7 @@ export type { ApiErrorBody } from "./errors/app-error.js";
 
 export {
   recordElasticsearchSync,
+  recordGraphIndexVerify,
   recordHttpRequest,
   recordPermissionDenied,
   recordSearchReconcile,
@@ -34,6 +35,7 @@ export {
 } from "./observability/telemetry.js";
 export type {
   ElasticsearchSyncMetric,
+  GraphIndexVerifyMetric,
   HttpRequestMetric,
   SearchReconcileMetric,
   Telemetry,

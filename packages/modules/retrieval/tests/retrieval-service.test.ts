@@ -65,9 +65,11 @@ function passageItem(items: RetrievalItem[], passageId: number): PassageItem | u
 }
 
 function publicIds(items: RetrievalItem[]): string[] {
-  return items.map((item) =>
-    item.kind === "qa" ? item.qaPublicId : item.passagePublicId,
-  );
+  return items.map((item) => {
+    if (item.kind === "qa") return item.qaPublicId;
+    if (item.kind === "passage") return item.passagePublicId;
+    return item.publicId;
+  });
 }
 
 function service(overrides: Partial<RetrievalServiceDeps> = {}): RetrievalService {

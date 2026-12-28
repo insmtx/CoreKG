@@ -3,6 +3,7 @@ import type {
   ElasticsearchKeywordPort,
   PassageSearchPort,
 } from "@corekg/passage";
+import type { GraphSearchHit, GraphSearchKind } from "@corekg/semantic";
 import type { LexiconEntry, LexiconKind, SynonymGroup } from "../domain/lexicon.js";
 import type {
   RetrievalContentBlock,
@@ -113,6 +114,25 @@ export interface QaHit {
   score: number;
 }
 
+export interface GraphRetrieverInput {
+  orgId: number;
+  namespaceId: number;
+  query: string;
+  aclSubject: { type: "user" | "api_key"; id: number };
+  kinds?: GraphSearchKind[] | undefined;
+  limit: number;
+}
+
+export type GraphRetrieverResult =
+  | { hits: GraphSearchHit[]; degraded: string[] }
+  | { skipped: true }
+  | { unavailable: true };
+
+/** Graph recall is best-effort: implementations must never throw. */
+export interface GraphRetrieverPort {
+  search(input: GraphRetrieverInput): Promise<GraphRetrieverResult>;
+}
+
 export interface QaSearchPort {
   search(input: {
     orgId: number;
@@ -149,6 +169,8 @@ export interface RetrievalServiceDeps {
   search: PassageSearchPort;
   /** Optional ES keyword retriever; per-namespace opt-in via `retriever.es`. */
   esSearch?: ElasticsearchKeywordPort;
+  /** Optional graph retriever; gated by `semantic.graph`, failures degrade. */
+  graph?: GraphRetrieverPort;
   qa: QaSearchPort;
   acl: RetrievalAclPort;
   embedder: QueryEmbedder;

@@ -135,6 +135,9 @@ function memFactRepo(initial: Fact[]): FactRepository {
     async findByPublicId(orgId, publicId) {
       return facts.find((f) => f.orgId === orgId && f.publicId === publicId);
     },
+    async findById(id) {
+      return facts.find((f) => f.id === id);
+    },
     async lockByPublicId(orgId, publicId) {
       return facts.find((f) => f.orgId === orgId && f.publicId === publicId);
     },

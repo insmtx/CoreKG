@@ -460,6 +460,7 @@ function memRelationRepo(initial: Relation[]): { repo: RelationRepository; relat
     insert: async () => {
       throw new Error("insert is not used in explore tests");
     },
+    findById: async (id) => relations.find((item) => item.id === id),
     findByPublicId: async (orgId, publicId) =>
       relations.find((item) => item.orgId === orgId && item.publicId === publicId),
     existsTriple: async () => false,
@@ -506,6 +507,7 @@ function memFactRepo(initial: Fact[]): FactRepository {
     insert: async () => {
       throw new Error("insert is not used in explore tests");
     },
+    findById: async (id) => facts.find((item) => item.id === id),
     findByPublicId: async (orgId, publicId) =>
       facts.find((item) => item.orgId === orgId && item.publicId === publicId),
     lockByPublicId: async () => undefined,
@@ -527,6 +529,7 @@ function memEventRepo(initial: KnowledgeEvent[]): EventRepository {
     insert: async () => {
       throw new Error("insert is not used in explore tests");
     },
+    findById: async (id) => events.find((item) => item.id === id),
     findByPublicId: async (orgId, publicId) =>
       events.find((item) => item.orgId === orgId && item.publicId === publicId),
     lockByPublicId: async () => undefined,

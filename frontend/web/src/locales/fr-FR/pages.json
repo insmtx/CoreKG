@@ -1028,7 +1028,22 @@
             "events": "Événements",
             "sourceCandidates": "Candidats sources",
             "sourceCandidatesFailed": "Échec du chargement des candidats sources",
-            "noSourceCandidates": "Aucun candidat source"
+            "noSourceCandidates": "Aucun candidat source",
+            "graphSearchPlaceholder": "Rechercher dans le graphe (entités/relations/faits/événements)",
+            "graphSearchButton": "Rechercher dans le graphe",
+            "searchModeKeyword": "Mot-clé",
+            "searchModeSemantic": "Sémantique",
+            "searchModeHybrid": "Hybride",
+            "searchResults": "Résultats de recherche",
+            "searchLoadMore": "Charger plus",
+            "searchStaleIndex": "L'index est peut-être obsolète ; résultats repliés sur la recherche par mot-clé",
+            "searchDegraded": "Recherche dégradée ; certaines capacités sont indisponibles",
+            "searchEmpty": "Aucun contenu de graphe correspondant",
+            "searchFailed": "Échec de la recherche dans le graphe",
+            "kindEntity": "Entité",
+            "kindRelation": "Relation",
+            "kindFact": "Fait",
+            "kindEvent": "Événement"
           },
           "import": {
             "loadTypesFailed": "Failed to load graph types",
@@ -1620,7 +1635,15 @@
             "timeout_partial": "Some retrievers timed out",
             "all_retrievers_failed": "All retrievers failed",
             "mode_fast_fallback": "Fell back to fast mode",
-            "qa_unavailable": "Standard Q&A unavailable"
+            "qa_unavailable": "Standard Q&A unavailable",
+            "graph_unavailable": "Recherche de graphe indisponible",
+            "index_stale_fallback": "L'index du graphe est peut-être obsolète ; repli sur la recherche par mot-clé"
+          },
+          "graphKind": {
+            "entity": "Entité",
+            "relation": "Relation",
+            "fact": "Fait",
+            "event": "Événement"
           },
           "emptyResults": "No relevant content found. Try different keywords.",
           "initialResults": "Enter keywords to start searching",

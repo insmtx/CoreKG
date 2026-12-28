@@ -207,7 +207,7 @@ export class PostgresEventRepository implements EventRepository {
     return this.findById(input.id);
   }
 
-  private async findById(id: Id): Promise<KnowledgeEvent | undefined> {
+  async findById(id: Id): Promise<KnowledgeEvent | undefined> {
     const result = await sql<EventRow>`
       select ${SELECT} ${FROM} where ev.id = ${id}
     `.execute(this.db);

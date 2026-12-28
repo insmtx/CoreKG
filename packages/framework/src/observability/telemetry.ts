@@ -69,11 +69,23 @@ export interface ElasticsearchSyncMetric {
   error?: string;
 }
 
+export interface GraphIndexVerifyMetric {
+  scanned: number;
+  stale: number;
+  missing: number;
+  orphan: number;
+  repaired: number;
+  durationMs: number;
+  ok: boolean;
+  error?: string;
+}
+
 export interface Telemetry {
   recordHttpRequest(input: HttpRequestMetric): void;
   recordPermissionDenied(): void;
   recordSearchReconcile(input: SearchReconcileMetric): void;
   recordElasticsearchSync(input: ElasticsearchSyncMetric): void;
+  recordGraphIndexVerify(input: GraphIndexVerifyMetric): void;
   shutdown(): Promise<void>;
 }
 
@@ -169,6 +181,29 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   const esSyncChunks: Counter = meter.createCounter("search.es.sync.chunks_indexed", {
     description: "Chunks written to Elasticsearch by projection syncs",
   });
+  const graphVerifyRuns: Counter = meter.createCounter("graph.index.verify.runs", {
+    description: "Graph index verify runs by outcome",
+  });
+  const graphVerifyDuration: Histogram = meter.createHistogram("graph.index.verify.duration", {
+    description: "Duration of graph index verify runs",
+    unit: "s",
+    advice: { explicitBucketBoundaries: DURATION_BUCKETS },
+  });
+  const graphVerifyScanned: Counter = meter.createCounter("graph.index.verify.scanned", {
+    description: "Graph targets examined by verify runs",
+  });
+  const graphVerifyStale: Counter = meter.createCounter("graph.index.verify.stale", {
+    description: "Stale graph projections found by verify runs",
+  });
+  const graphVerifyMissing: Counter = meter.createCounter("graph.index.verify.missing", {
+    description: "Missing graph projections found by verify runs",
+  });
+  const graphVerifyOrphan: Counter = meter.createCounter("graph.index.verify.orphan", {
+    description: "Orphan graph projections found by verify runs",
+  });
+  const graphVerifyRepaired: Counter = meter.createCounter("graph.index.verify.repaired", {
+    description: "Graph index repair jobs enqueued by verify runs",
+  });
 
   const telemetry: Telemetry = {
     recordHttpRequest(input) {
@@ -197,6 +232,18 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
       esSyncDuration.record(input.durationMs / 1000, attrs);
       if (input.ok) {
         esSyncChunks.add(Math.max(0, input.indexed), attrs);
+      }
+    },
+    recordGraphIndexVerify(input) {
+      const attrs: Attributes = { outcome: input.ok ? "success" : "failure" };
+      graphVerifyRuns.add(1, attrs);
+      graphVerifyDuration.record(input.durationMs / 1000, attrs);
+      if (input.ok) {
+        graphVerifyScanned.add(Math.max(0, input.scanned), attrs);
+        graphVerifyStale.add(Math.max(0, input.stale), attrs);
+        graphVerifyMissing.add(Math.max(0, input.missing), attrs);
+        graphVerifyOrphan.add(Math.max(0, input.orphan), attrs);
+        graphVerifyRepaired.add(Math.max(0, input.repaired), attrs);
       }
     },
     shutdown: async () => {
@@ -235,6 +282,10 @@ export function recordSearchReconcile(input: SearchReconcileMetric): void {
 
 export function recordElasticsearchSync(input: ElasticsearchSyncMetric): void {
   active?.telemetry.recordElasticsearchSync(input);
+}
+
+export function recordGraphIndexVerify(input: GraphIndexVerifyMetric): void {
+  active?.telemetry.recordGraphIndexVerify(input);
 }
 
 /** Adds public identity attributes to the active span, when there is one. */

@@ -31,9 +31,12 @@ import type {
   GraphImportItem,
   GraphImportPreviewResponse,
   GraphNodePatchRequest,
+  GraphNodeSearchResponse,
   GraphPathsRequest,
   GraphPathsResponse,
   GraphRelationPatchRequest,
+  GraphSearchKindDto,
+  GraphSearchModeDto,
   GraphSubgraphRequest,
   GraphSubgraphResponse,
   KnowledgeDeprecateRequest,
@@ -284,6 +287,31 @@ export function listNodes(
       tag_id: query.tagId,
       tag_ids: query.tagIds?.join(','),
       as_of: query.asOf,
+      cursor: query.cursor,
+      limit: query.limit,
+    })}`,
+  )
+}
+
+/** Full graph search across entities/relations/facts/events (task 3.3). */
+export function searchGraphNodes(
+  graphId: string,
+  query: {
+    query: string
+    mode?: GraphSearchModeDto
+    kinds?: GraphSearchKindDto[]
+    as_of?: string
+    cursor?: string
+    limit?: number
+  },
+): Promise<GraphNodeSearchResponse> {
+  return rest<GraphNodeSearchResponse>(
+    'GET',
+    `${base(graphId)}/nodes/search${queryOf({
+      q: query.query,
+      mode: query.mode,
+      kinds: query.kinds?.join(','),
+      as_of: query.as_of,
       cursor: query.cursor,
       limit: query.limit,
     })}`,

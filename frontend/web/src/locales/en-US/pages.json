@@ -1595,7 +1595,22 @@
             "events": "Events",
             "sourceCandidates": "Source candidates",
             "sourceCandidatesFailed": "Failed to load source candidates",
-            "noSourceCandidates": "No source candidates"
+            "noSourceCandidates": "No source candidates",
+            "graphSearchPlaceholder": "Search graph content (entities/relations/facts/events)",
+            "graphSearchButton": "Search graph",
+            "searchModeKeyword": "Keyword",
+            "searchModeSemantic": "Semantic",
+            "searchModeHybrid": "Hybrid",
+            "searchResults": "Search results",
+            "searchLoadMore": "Load more",
+            "searchStaleIndex": "The index may be stale; results fell back to keyword matching",
+            "searchDegraded": "Search degraded; some capabilities are unavailable",
+            "searchEmpty": "No matching graph content",
+            "searchFailed": "Graph search failed",
+            "kindEntity": "Entity",
+            "kindRelation": "Relation",
+            "kindFact": "Fact",
+            "kindEvent": "Event"
           },
           "import": {
             "loadTypesFailed": "Failed to load graph types",
@@ -2187,7 +2202,15 @@
             "timeout_partial": "Some retrievers timed out",
             "all_retrievers_failed": "All retrievers failed",
             "mode_fast_fallback": "Fell back to fast mode",
-            "qa_unavailable": "Standard Q&A unavailable"
+            "qa_unavailable": "Standard Q&A unavailable",
+            "graph_unavailable": "Graph search unavailable",
+            "index_stale_fallback": "Graph index may be stale; fell back to keyword matching"
+          },
+          "graphKind": {
+            "entity": "Entity",
+            "relation": "Relation",
+            "fact": "Fact",
+            "event": "Event"
           },
           "emptyResults": "No relevant content found. Try different keywords.",
           "initialResults": "Enter keywords to start searching",

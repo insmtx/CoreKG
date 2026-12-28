@@ -123,6 +123,8 @@ export const modules: readonly ModuleDefinition[] = [
     },
     gate: pluginGate,
     sourceCandidates: (db) => createSourceCandidateReader(db),
+    graphEmbeddings: () => modelGateway.services?.gateway,
+    namespaceRoles: (db) => createNamespaceRolePort(db),
   }),
   createExtractionModule({
     directory: (db) => createGraphDirectory(db),

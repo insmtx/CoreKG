@@ -64,6 +64,46 @@ export interface GraphNodeListQuery {
   limit?: number;
 }
 
+export type GraphSearchKindDto = "entity" | "relation" | "fact" | "event";
+export type GraphSearchModeDto = "keyword" | "semantic" | "hybrid";
+
+/** `GET /v3/graphs/:id/nodes/search` query; kinds defaults to all four. */
+export const graphNodeSearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(2000),
+  kinds: z.array(z.enum(["entity", "relation", "fact", "event"])).min(1).optional(),
+  mode: z.enum(["keyword", "semantic", "hybrid"]).optional(),
+  as_of: z.string().optional(),
+  cursor: z.string().optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+});
+
+export type GraphNodeSearchQuery = z.infer<typeof graphNodeSearchQuerySchema>;
+
+/** Evidence on a search hit; content clipped at the boundary. */
+export interface GraphNodeSearchEvidenceDto {
+  public_id: string;
+  type: string;
+  page: number | null;
+  block_id: string | null;
+  content: string;
+}
+
+export interface GraphNodeSearchHitDto {
+  kind: GraphSearchKindDto;
+  public_id: string;
+  title: string;
+  content: string;
+  score: number;
+  evidence: GraphNodeSearchEvidenceDto[];
+}
+
+export interface GraphNodeSearchResponse {
+  items: GraphNodeSearchHitDto[];
+  next_cursor: string | null;
+  /** Explicit degradations (vector_unavailable, index_stale_fallback, ...). */
+  degraded: string[];
+}
+
 /** Node detail with knowledge summaries; facts/events honor both time axes. */
 export interface GraphNodeDetailResponse extends EntityResponse {
   tag_id: number;

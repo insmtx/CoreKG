@@ -1360,6 +1360,12 @@ importers:
       '@corekg/passage':
         specifier: workspace:*
         version: link:../passage
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../permission
+      '@corekg/semantic':
+        specifier: workspace:*
+        version: link:../semantic
       '@fastify/multipart':
         specifier: ^9.4.0
         version: 9.4.0
@@ -1385,9 +1391,6 @@ importers:
       '@corekg/model-gateway':
         specifier: workspace:*
         version: link:../model-gateway
-      '@corekg/permission':
-        specifier: workspace:*
-        version: link:../permission
       kysely:
         specifier: ^0.29.9
         version: 0.29.9

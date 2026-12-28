@@ -78,4 +78,6 @@ export interface Entity {
   version: number;
   status: KnowledgeStatus;
   confidence: number | null;
+  /** Row creation time; optional so non-repository constructions stay valid. */
+  createdAt?: Date;
 }

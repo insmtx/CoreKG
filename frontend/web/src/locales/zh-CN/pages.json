@@ -1617,7 +1617,22 @@
             "events": "事件",
             "sourceCandidates": "来源候选",
             "sourceCandidatesFailed": "来源候选加载失败",
-            "noSourceCandidates": "暂无来源候选"
+            "noSourceCandidates": "暂无来源候选",
+            "graphSearchPlaceholder": "搜索图谱内容（实体/关系/事实/事件）",
+            "graphSearchButton": "搜索图谱",
+            "searchModeKeyword": "关键词",
+            "searchModeSemantic": "语义",
+            "searchModeHybrid": "混合",
+            "searchResults": "检索结果",
+            "searchLoadMore": "加载更多",
+            "searchStaleIndex": "索引可能过期，结果已回退到关键词匹配",
+            "searchDegraded": "检索已降级，部分能力不可用",
+            "searchEmpty": "没有匹配的图谱内容",
+            "searchFailed": "图谱检索失败",
+            "kindEntity": "实体",
+            "kindRelation": "关系",
+            "kindFact": "事实",
+            "kindEvent": "事件"
           },
           "import": {
             "loadTypesFailed": "加载图谱类型失败",
@@ -2209,7 +2224,15 @@
             "timeout_partial": "部分检索超时",
             "all_retrievers_failed": "所有检索器均失败",
             "mode_fast_fallback": "已回退至快速模式",
-            "qa_unavailable": "标准问答不可用"
+            "qa_unavailable": "标准问答不可用",
+            "graph_unavailable": "图谱检索不可用",
+            "index_stale_fallback": "图谱索引可能过期，已回退关键词匹配"
+          },
+          "graphKind": {
+            "entity": "实体",
+            "relation": "关系",
+            "fact": "事实",
+            "event": "事件"
           },
           "emptyResults": "没有找到相关内容，尝试更换关键词",
           "initialResults": "输入关键词开始检索",

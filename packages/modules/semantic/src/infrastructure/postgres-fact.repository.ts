@@ -285,7 +285,7 @@ export class PostgresFactRepository implements FactRepository {
     return this.findById(input.id);
   }
 
-  private async findById(id: Id): Promise<Fact | undefined> {
+  async findById(id: Id): Promise<Fact | undefined> {
     const result = await sql<FactRow>`
       select ${SELECT} ${FROM} where f.id = ${id}
     `.execute(this.db);

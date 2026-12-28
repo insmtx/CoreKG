@@ -39,13 +39,14 @@ interface EntityRow {
   version: number;
   status: string;
   confidence: string | null;
+  created_at: Date;
 }
 
 const SELECT = sql`
   e.id, e.public_id, e.org_id, e.namespace_id as namespace_id,
   e.class_id, coalesce(e.class_key, lower(c.name)) as class_key, c.name as class_name,
   e.canonical_name, e.normalized_name, e.properties, e.visibility, e.merged_into,
-  m.public_id as merged_into_public_id, e.version, e.status, e.confidence
+  m.public_id as merged_into_public_id, e.version, e.status, e.confidence, e.created_at
 `;
 
 const FROM = sql`
@@ -72,6 +73,7 @@ function toEntity(row: EntityRow): Entity {
     version: row.version,
     status: row.status as KnowledgeStatus,
     confidence: row.confidence === null ? null : Number(row.confidence),
+    createdAt: row.created_at,
   };
 }
 
@@ -212,7 +214,8 @@ export class PostgresEntityRepository implements EntityRepository {
             updated_at = now()
         where id = ${input.id} and merged_into is null
         returning id, public_id, org_id, namespace_id, class_id, class_key, canonical_name,
-                  normalized_name, properties, visibility, merged_into, version, status, confidence
+                  normalized_name, properties, visibility, merged_into, version, status, confidence,
+                  created_at
       )
       select ${SELECT}
       from updated e

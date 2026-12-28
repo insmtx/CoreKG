@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  Alert,
   App,
   Button,
   Drawer,
@@ -9,12 +10,13 @@ import {
   Modal,
   Select,
   Space,
+  Spin,
   Table,
   Tag,
   Typography,
 } from 'antd'
 import { useTranslation } from 'react-i18next'
-import type { SourceCandidateDto } from '@corekg/contracts'
+import type { GraphNodeSearchHitDto, GraphSearchKindDto, GraphSearchModeDto, SourceCandidateDto } from '@corekg/contracts'
 import {
   createNode,
   createRelation,
@@ -24,6 +26,7 @@ import {
   listSourceCandidates,
   listTags,
   neighbors,
+  searchGraphNodes,
   type GraphEdge,
   type GraphNode,
   type GraphNodeDetail,
@@ -33,6 +36,13 @@ import {
 import { statusLabel } from '../../status'
 import { GraphCanvas } from './GraphCanvas'
 import { formatFactValue } from './NodeKnowledge'
+
+const SEARCH_KIND_LABEL_KEYS = {
+  entity: 'v3.namespace.pages.graph.nodeExplorer.kindEntity',
+  relation: 'v3.namespace.pages.graph.nodeExplorer.kindRelation',
+  fact: 'v3.namespace.pages.graph.nodeExplorer.kindFact',
+  event: 'v3.namespace.pages.graph.nodeExplorer.kindEvent',
+} as const satisfies Record<GraphSearchKindDto, string>
 
 export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
   const { graphId } = props
@@ -53,6 +63,28 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
   const [subgraph, setSubgraph] = useState<GraphSubgraph | null>(null)
   const [nodeModal, setNodeModal] = useState(false)
   const [relationModal, setRelationModal] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchMode, setSearchMode] = useState<GraphSearchModeDto>('keyword')
+  const [searchHits, setSearchHits] = useState<GraphNodeSearchHitDto[] | null>(null)
+  const [searchCursor, setSearchCursor] = useState<string | null>(null)
+  const [searchDegraded, setSearchDegraded] = useState<string[]>([])
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [searchFailed, setSearchFailed] = useState(false)
+  const searchRequestId = useRef(0)
+
+  const resetSearch = useCallback(() => {
+    searchRequestId.current += 1
+    setSearchQuery('')
+    setSearchHits(null)
+    setSearchCursor(null)
+    setSearchDegraded([])
+    setSearchFailed(false)
+    setSearchLoading(false)
+  }, [])
+
+  useEffect(() => {
+    resetSearch()
+  }, [graphId, resetSearch])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -85,7 +117,7 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
 
   const openRequestId = useRef(0)
   const openNode = useCallback(
-    async (node: GraphNode) => {
+    async (publicId: string) => {
       // Guard against stale responses when opening A then B quickly (M3).
       const requestId = ++openRequestId.current
       setSubgraph(null)
@@ -94,7 +126,7 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
       // Source candidates degrade independently of the node detail (ruling 10).
       listSourceCandidates(graphId, {
         target_type: 'entity',
-        target_public_id: node.public_id,
+        target_public_id: publicId,
       })
         .then((page) => {
           if (requestId === openRequestId.current) setCandidates(page.items)
@@ -103,7 +135,7 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
           if (requestId === openRequestId.current) setCandidatesFailed(true)
         })
       try {
-        const loaded = await getNode(graphId, node.public_id)
+        const loaded = await getNode(graphId, publicId)
         if (requestId === openRequestId.current) setDetail(loaded)
       } catch (error) {
         if (requestId !== openRequestId.current) return
@@ -116,6 +148,37 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
     },
     [graphId, message, t],
   )
+
+  // Full graph search (task 3.3); shares the toolbar as-of date with the table.
+  const runSearch = async (cursor?: string) => {
+    const query = searchQuery.trim()
+    if (query === '') {
+      resetSearch()
+      return
+    }
+    const requestId = ++searchRequestId.current
+    setSearchLoading(true)
+    setSearchFailed(false)
+    try {
+      const page = await searchGraphNodes(graphId, {
+        query,
+        mode: searchMode,
+        ...(asOf === '' ? {} : { as_of: new Date(`${asOf}T23:59:59.999Z`).toISOString() }),
+        ...(cursor === undefined ? {} : { cursor }),
+      })
+      if (requestId !== searchRequestId.current) return
+      setSearchHits((prev) =>
+        cursor === undefined ? page.items : [...(prev ?? []), ...page.items],
+      )
+      setSearchCursor(page.next_cursor)
+      setSearchDegraded(page.degraded)
+    } catch {
+      if (requestId !== searchRequestId.current) return
+      setSearchFailed(true)
+    } finally {
+      if (requestId === searchRequestId.current) setSearchLoading(false)
+    }
+  }
 
   const expand = async () => {
     if (!detail) return
@@ -190,6 +253,29 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
         </Button>
       </Space>
 
+      <Space wrap>
+        <Input
+          placeholder={t('v3.namespace.pages.graph.nodeExplorer.graphSearchPlaceholder')}
+          style={{ width: 320 }}
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          onPressEnter={() => void runSearch()}
+        />
+        <Select
+          style={{ width: 130 }}
+          value={searchMode}
+          onChange={setSearchMode}
+          options={[
+            { value: 'keyword', label: t('v3.namespace.pages.graph.nodeExplorer.searchModeKeyword') },
+            { value: 'semantic', label: t('v3.namespace.pages.graph.nodeExplorer.searchModeSemantic') },
+            { value: 'hybrid', label: t('v3.namespace.pages.graph.nodeExplorer.searchModeHybrid') },
+          ]}
+        />
+        <Button type="primary" loading={searchLoading} onClick={() => void runSearch()}>
+          {t('v3.namespace.pages.graph.nodeExplorer.graphSearchButton')}
+        </Button>
+      </Space>
+
       <Table
         rowKey="public_id"
         loading={loading}
@@ -197,9 +283,25 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
           (node) => visibilityFilter === undefined || node.visibility === visibilityFilter,
         )}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        onRow={(row) => ({ onClick: () => void openNode(row) })}
+        onRow={(row) => ({ onClick: () => void openNode(row.public_id) })}
         columns={[
-          { title: t('v3.namespace.pages.graph.common.name'), dataIndex: 'name' },
+          {
+            title: t('v3.namespace.pages.graph.common.name'),
+            dataIndex: 'name',
+            render: (value: string, row) => (
+              <Button
+                type="link"
+                size="small"
+                style={{ padding: 0 }}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  void openNode(row.public_id)
+                }}
+              >
+                {value}
+              </Button>
+            ),
+          },
           { title: t('v3.namespace.pages.graph.common.type'), dataIndex: 'class' },
           {
             title: t('v3.namespace.pages.graph.common.status'),
@@ -237,6 +339,85 @@ export function NodeExplorer(props: { graphId: string; readOnly?: boolean }) {
           emptyText: <Empty description={t('v3.namespace.pages.graph.nodeExplorer.empty')} />,
         }}
       />
+
+      {(searchHits !== null || searchFailed) && (
+        <div className="flex flex-col gap-2">
+          <Typography.Text strong>
+            {t('v3.namespace.pages.graph.nodeExplorer.searchResults')}
+          </Typography.Text>
+          {searchFailed && (
+            <Alert
+              type="error"
+              showIcon
+              message={t('v3.namespace.pages.graph.nodeExplorer.searchFailed')}
+            />
+          )}
+          {searchDegraded.includes('index_stale_fallback') ? (
+            <Alert
+              type="warning"
+              showIcon
+              message={t('v3.namespace.pages.graph.nodeExplorer.searchStaleIndex')}
+            />
+          ) : searchDegraded.length > 0 ? (
+            <Alert
+              type="warning"
+              showIcon
+              message={t('v3.namespace.pages.graph.nodeExplorer.searchDegraded')}
+            />
+          ) : null}
+          {searchLoading && <Spin />}
+          {!searchLoading && !searchFailed && (searchHits ?? []).length === 0 && (
+            <Empty description={t('v3.namespace.pages.graph.nodeExplorer.searchEmpty')} />
+          )}
+          {(searchHits ?? []).map((hit) => (
+            <div
+              key={`${hit.kind}:${hit.public_id}`}
+              className="flex flex-col gap-1 rounded bg-[var(--color-bg-page)] p-2"
+            >
+              <Space wrap>
+                <Tag>{t(SEARCH_KIND_LABEL_KEYS[hit.kind])}</Tag>
+                {hit.kind === 'entity' ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ padding: 0 }}
+                    onClick={() => void openNode(hit.public_id)}
+                  >
+                    {hit.title}
+                  </Button>
+                ) : (
+                  <Typography.Text strong>{hit.title}</Typography.Text>
+                )}
+                <span className="text-small text-[var(--color-text-tertiary)]">
+                  {hit.score.toFixed(2)}
+                </span>
+              </Space>
+              <p className="text-body">{hit.content}</p>
+              {hit.evidence.length > 0 && (
+                <ul className="flex flex-col gap-1">
+                  {hit.evidence.map((item) => (
+                    <li key={item.public_id} className="text-small text-[var(--color-text-tertiary)]">
+                      {item.content}
+                      {item.page === null ? null : (
+                        <span className="ml-2">
+                          {t('v3.namespace.pages.graph.common.pageNumber', { page: item.page })}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+          {searchCursor !== null && !searchLoading && (
+            <div>
+              <Button onClick={() => void runSearch(searchCursor)}>
+                {t('v3.namespace.pages.graph.nodeExplorer.searchLoadMore')}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       <Drawer
         width={620}

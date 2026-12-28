@@ -1028,7 +1028,22 @@
             "events": "事件",
             "sourceCandidates": "來源候選",
             "sourceCandidatesFailed": "來源候選載入失敗",
-            "noSourceCandidates": "暫無來源候選"
+            "noSourceCandidates": "暫無來源候選",
+            "graphSearchPlaceholder": "搜尋圖譜內容（實體/關係/事實/事件）",
+            "graphSearchButton": "搜尋圖譜",
+            "searchModeKeyword": "關鍵詞",
+            "searchModeSemantic": "語義",
+            "searchModeHybrid": "混合",
+            "searchResults": "檢索結果",
+            "searchLoadMore": "載入更多",
+            "searchStaleIndex": "索引可能過期，結果已回退到關鍵詞匹配",
+            "searchDegraded": "檢索已降級，部分能力不可用",
+            "searchEmpty": "沒有匹配的圖譜內容",
+            "searchFailed": "圖譜檢索失敗",
+            "kindEntity": "實體",
+            "kindRelation": "關係",
+            "kindFact": "事實",
+            "kindEvent": "事件"
           },
           "import": {
             "loadTypesFailed": "Failed to load graph types",
@@ -1620,7 +1635,15 @@
             "timeout_partial": "Some retrievers timed out",
             "all_retrievers_failed": "All retrievers failed",
             "mode_fast_fallback": "Fell back to fast mode",
-            "qa_unavailable": "Standard Q&A unavailable"
+            "qa_unavailable": "Standard Q&A unavailable",
+            "graph_unavailable": "圖譜檢索不可用",
+            "index_stale_fallback": "圖譜索引可能過期，已回退關鍵詞匹配"
+          },
+          "graphKind": {
+            "entity": "實體",
+            "relation": "關係",
+            "fact": "事實",
+            "event": "事件"
           },
           "emptyResults": "No relevant content found. Try different keywords.",
           "initialResults": "Enter keywords to start searching",

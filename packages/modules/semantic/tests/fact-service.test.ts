@@ -80,6 +80,9 @@ function factRepo(): { repo: FactRepository; inserted: Fact[] } {
     async findByPublicId() {
       return inserted[0];
     },
+    async findById(id) {
+      return inserted.find((item) => item.id === id);
+    },
     async lockByPublicId() {
       return inserted[0];
     },

@@ -373,6 +373,7 @@ export interface NewRelation {
 
 export interface RelationRepository {
   insert(input: NewRelation): Promise<Relation>;
+  findById(id: Id): Promise<Relation | undefined>;
   findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<Relation | undefined>;
   /** Any lifecycle status counts, so duplicates cannot be re-imported as drafts. */
   existsTriple(input: {
@@ -515,6 +516,7 @@ export interface FactRevisionQuery {
 
 export interface FactRepository {
   insert(input: NewFact): Promise<Fact>;
+  findById(id: Id): Promise<Fact | undefined>;
   findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<Fact | undefined>;
   /** FOR UPDATE row lock serializing PATCH/deprecate/conflict writes. */
   lockByPublicId(orgId: Id, publicId: string): Promise<Fact | undefined>;
@@ -630,6 +632,7 @@ export interface EventRevisionQuery {
 
 export interface EventRepository {
   insert(input: NewEvent): Promise<KnowledgeEvent>;
+  findById(id: Id): Promise<KnowledgeEvent | undefined>;
   findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<KnowledgeEvent | undefined>;
   lockByPublicId(orgId: Id, publicId: string): Promise<KnowledgeEvent | undefined>;
   update(input: EventUpdateInput): Promise<KnowledgeEvent | undefined>;

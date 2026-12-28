@@ -11,6 +11,7 @@ import {
   GraphIndexService,
   type GraphIndexEmbeddingSource,
 } from "../src/application/graph-index-service.js";
+import { GraphSearchService } from "../src/application/graph-search-service.js";
 import {
   createGraphIndexEnqueuer,
   GRAPH_INDEX_JOB_TYPE,
@@ -29,6 +30,8 @@ import {
   PostgresRelationTransactions,
 } from "../src/infrastructure/postgres-relation.repository.js";
 import { PostgresGraphSearchRepository } from "../src/infrastructure/postgres-graph-search.repository.js";
+import { PostgresFactRepository } from "../src/infrastructure/postgres-fact.repository.js";
+import { PostgresEventRepository } from "../src/infrastructure/postgres-event.repository.js";
 import { PostgresEntityOperationTransactions } from "../src/infrastructure/postgres-entity-operation.repository.js";
 import { PostgresGraphRepository } from "../src/infrastructure/postgres-graph.repository.js";
 import { PostgresOntologyRepository } from "../src/infrastructure/postgres-ontology.repository.js";
@@ -108,6 +111,27 @@ function indexService(
   return new GraphIndexService({
     authority,
     entities: new PostgresEntityRepository(db),
+    relations: new PostgresRelationRepository(db),
+    facts: new PostgresFactRepository(db),
+    events: new PostgresEventRepository(db),
+    vectors: new PostgresGraphSearchRepository(db),
+    embeddings,
+  });
+}
+
+function searchService(
+  db: Db,
+  embeddings: GraphIndexEmbeddingSource,
+  authority: GraphReadContextAuthority = dbAuthority(db),
+): GraphSearchService {
+  return new GraphSearchService({
+    authority,
+    repos: {
+      entities: new PostgresEntityRepository(db),
+      relations: new PostgresRelationRepository(db),
+      facts: new PostgresFactRepository(db),
+      events: new PostgresEventRepository(db),
+    },
     vectors: new PostgresGraphSearchRepository(db),
     embeddings,
   });
@@ -327,12 +351,14 @@ describeDb("graph index and search (real PG)", () => {
       // Slightly off Alice so restricted Carol is the true nearest neighbor.
       ["query: alice", unitVector(0, 0.04)],
     ]);
-    const service = indexService(db, fakeEmbeddings(profileId, byText), authority);
+    const embeddings = fakeEmbeddings(profileId, byText);
+    const service = indexService(db, embeddings, authority);
+    const searcher = searchService(db, embeddings, authority);
     for (const e of [alice, bob, carol]) {
       await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: e.id });
     }
 
-    const result = await service.search({ query: "query: alice", limit: 10 }, ctx);
+    const result = await searcher.search({ query: "query: alice", mode: "semantic", limit: 10 }, ctx);
     expect(result.degraded).toEqual([]);
     // Carol is the nearest vector but restricted: excluded before ranking.
     expect(result.hits.map((h) => h.publicId)).toEqual([alice.publicId, bob.publicId]);
@@ -343,7 +369,7 @@ describeDb("graph index and search (real PG)", () => {
       orgId: f.orgId, namespaceId: f.namespaceId, resourceType: "entity",
       resourceId: carol.id, userId: f.userId, effect: "allow",
     });
-    const granted = await service.search({ query: "query: alice", limit: 10 }, ctx);
+    const granted = await searcher.search({ query: "query: alice", mode: "semantic", limit: 10 }, ctx);
     expect(granted.hits.map((h) => h.publicId)).toEqual([carol.publicId, alice.publicId, bob.publicId]);
   });
 
@@ -358,22 +384,24 @@ describeDb("graph index and search (real PG)", () => {
       [entityEmbeddingText("Alice", ["ali"]), unitVector(0)],
       ["query: alice", unitVector(0)],
     ]);
-    const service = indexService(db, fakeEmbeddings(profileId, byText), authority);
+    const embeddings = fakeEmbeddings(profileId, byText);
+    const service = indexService(db, embeddings, authority);
+    const searcher = searchService(db, embeddings, authority);
     await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id });
 
     // Alias writes do not bump the entity version: the hash check must catch them.
     await seedAlias(db, f, alice, "Ali");
-    const aliasDrift = await service.search({ query: "query: alice", limit: 10 }, ctx);
+    const aliasDrift = await searcher.search({ query: "query: alice", mode: "semantic", limit: 10 }, ctx);
     expect(aliasDrift.hits).toEqual([]);
     expect(aliasDrift.degraded).toContain("index_stale_fallback");
 
     await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id });
-    expect((await service.search({ query: "query: alice", limit: 10 }, ctx)).hits).toHaveLength(1);
+    expect((await searcher.search({ query: "query: alice", mode: "semantic", limit: 10 }, ctx)).hits).toHaveLength(1);
 
     await sql`
       update entities set canonical_name = 'Alice Renamed', version = version + 1 where id = ${alice.id}
     `.execute(db);
-    const versionDrift = await service.search({ query: "query: alice", limit: 10 }, ctx);
+    const versionDrift = await searcher.search({ query: "query: alice", mode: "semantic", limit: 10 }, ctx);
     expect(versionDrift.hits).toEqual([]);
     expect(versionDrift.degraded).toContain("index_stale_fallback");
   });
@@ -384,8 +412,8 @@ describeDb("graph index and search (real PG)", () => {
     const other = await createBoundGraph(db, { orgId: f.orgId });
     const profileId = await embeddingProfile(db, f.orgId);
     const { authority, ctx } = await spaceReader(db, f);
-    const service = indexService(db, fakeEmbeddings(profileId, new Map()), authority);
-    const params = { query: "anything", limit: 10 };
+    const service = searchService(db, fakeEmbeddings(profileId, new Map()), authority);
+    const params = { query: "anything", mode: "semantic" as const, limit: 10 };
     const expect403 = (error: unknown): boolean =>
       error instanceof AppError &&
       error.code === "permission_denied" &&
@@ -405,19 +433,12 @@ describeDb("graph index and search (real PG)", () => {
     ).rejects.toMatchObject({ code: "permission_denied", status: 403 });
   });
 
-  it("degrades unsupported kinds/modes/as_of and rejects an empty query", async () => {
+  it("clamps non-finite limits and rejects empty queries and invalid cursors", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
     const profileId = await embeddingProfile(db, f.orgId);
     const { authority, ctx } = await spaceReader(db, f);
-    const service = indexService(db, fakeEmbeddings(profileId, new Map([["q", unitVector(0)]])), authority);
-    const result = await service.search(
-      { query: "q", limit: 10, kinds: ["relation"], mode: "hybrid", asOf: new Date() },
-      ctx,
-    );
-    expect(result.degraded).toContain("unsupported_kind");
-    expect(result.degraded).toContain("unsupported_mode");
-    expect(result.degraded).toContain("unsupported_as_of");
+    const service = searchService(db, fakeEmbeddings(profileId, new Map([["q", unitVector(0)]])), authority);
     // Non-finite limits fall back to the default instead of reaching SQL.
     expect((await service.search({ query: "q", limit: Number.NaN }, ctx)).hits).toEqual([]);
     expect((await service.search({ query: "q", limit: Number.POSITIVE_INFINITY }, ctx)).hits).toEqual([]);
@@ -425,15 +446,21 @@ describeDb("graph index and search (real PG)", () => {
       code: "invalid_argument",
       status: 400,
     });
+    await expect(service.search({ query: "q", limit: 10, cursor: "bad" }, ctx)).rejects.toMatchObject({
+      code: "invalid_argument",
+      status: 400,
+      message: "invalid_cursor",
+    });
   });
 
   it("enqueuer dedupes per version; consumers submit entity and endpoint jobs", async () => {
     const db = getDb();
     const f = await createBoundGraph(db);
     const enqueuer = createGraphIndexEnqueuer(db);
-    const first = await enqueuer.submit({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: 42, version: 1 });
-    const again = await enqueuer.submit({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: 42, version: 1 });
-    const bumped = await enqueuer.submit({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: 42, version: 2 });
+    const target = { orgId: f.orgId, namespaceId: f.namespaceId, targetType: "entity" as const, targetId: 42 };
+    const first = await enqueuer.submit({ ...target, version: 1 });
+    const again = await enqueuer.submit({ ...target, version: 1 });
+    const bumped = await enqueuer.submit({ ...target, version: 2 });
     expect(first.created).toBe(true);
     expect(again.created).toBe(false);
     expect(bumped.created).toBe(true);
@@ -444,13 +471,13 @@ describeDb("graph index and search (real PG)", () => {
     expect(jobs.rows[0]!.job_type).toBe(GRAPH_INDEX_JOB_TYPE);
 
     // Consumer wiring: entity events submit the aggregate version; relation
-    // events submit both endpoints; a disabled gate submits nothing.
-    const submitted: Array<{ entityId: number; version: number }> = [];
+    // events submit the relation plus both endpoints; a disabled gate submits nothing.
+    const submitted: Array<{ targetType: string; targetId: number; version: number }> = [];
     const registry = new ConsumerRegistry();
     registerGraphIndexConsumers(registry, {
       enqueue: {
         submit: async (input) => {
-          submitted.push({ entityId: input.entityId, version: input.version });
+          submitted.push({ targetType: input.targetType, targetId: input.targetId, version: input.version });
           return { created: true };
         },
       },
@@ -478,9 +505,10 @@ describeDb("graph index and search (real PG)", () => {
       await consumer.handler(envelope("relation.created", { relation_id: "9" }));
     }
     expect(submitted).toEqual([
-      { entityId: 42, version: 5 },
-      { entityId: 7, version: 5 },
-      { entityId: 8, version: 5 },
+      { targetType: "entity", targetId: 42, version: 5 },
+      { targetType: "relation", targetId: 9, version: 5 },
+      { targetType: "entity", targetId: 7, version: 5 },
+      { targetType: "entity", targetId: 8, version: 5 },
     ]);
 
     const gated = new ConsumerRegistry();
@@ -488,7 +516,7 @@ describeDb("graph index and search (real PG)", () => {
     registerGraphIndexConsumers(gated, {
       enqueue: {
         submit: async (input) => {
-          gatedSubmitted.push(input.entityId);
+          gatedSubmitted.push(input.targetId);
           return { created: true };
         },
       },
@@ -678,8 +706,8 @@ describeDb("graph index and search (real PG)", () => {
     const db = getDb();
     const f = await createBoundGraph(db);
     const enqueuer = createGraphIndexEnqueuer(db);
-    const input = { orgId: f.orgId, namespaceId: f.namespaceId, entityId: 42, version: 3 };
-    const base = `graph-index:${f.namespaceId}:42:v3`;
+    const input = { orgId: f.orgId, namespaceId: f.namespaceId, targetType: "entity" as const, targetId: 42, version: 3 };
+    const base = `graph-index:${f.namespaceId}:entity:42:v3`;
     expect((await enqueuer.submit(input)).created).toBe(true);
     // Queued jobs dedupe: they read authoritative state when they run.
     expect((await enqueuer.submit(input)).created).toBe(false);
@@ -722,10 +750,11 @@ describeDb("graph index and search (real PG)", () => {
     };
     const service = indexService(db, embeddings);
     const scope = { orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id };
+    const target = { orgId: f.orgId, namespaceId: f.namespaceId, targetType: "entity" as const, targetId: alice.id };
     const version = alice.version;
     const enqueuer = createGraphIndexEnqueuer(db);
-    await enqueuer.submit({ ...scope, version });
-    const base = `graph-index:${f.namespaceId}:${alice.id}:v${version}`;
+    await enqueuer.submit({ ...target, version });
+    const base = `graph-index:${f.namespaceId}:entity:${alice.id}:v${version}`;
     await sql`
       update jobs set status = 'running'
       where queue = ${GRAPH_INDEX_QUEUE} and idempotency_key = ${base}
@@ -735,7 +764,7 @@ describeDb("graph index and search (real PG)", () => {
     expect((await service.indexEntity(scope)).status).toBe("skipped");
     expect(await vectorRow(db, f.namespaceId, alice.id)).toBeUndefined();
     // The alias change event submits the SAME version while J1 is running.
-    expect((await enqueuer.submit({ ...scope, version })).created).toBe(true);
+    expect((await enqueuer.submit({ ...target, version })).created).toBe(true);
     // J2 re-reads authoritative state and indexes the aliased content.
     expect((await service.indexEntity(scope)).status).toBe("indexed");
     const row = await vectorRow(db, f.namespaceId, alice.id);
@@ -756,11 +785,12 @@ describeDb("graph index and search (real PG)", () => {
       embed: async () => ({ vectors: [null], failedIndices: [0] }),
     };
     const service = indexService(db, failing, authority);
+    const searcher = searchService(db, failing, authority);
     expect(
       (await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id })).status,
     ).toBe("skipped");
     expect(await vectorRow(db, f.namespaceId, alice.id)).toBeUndefined();
-    const result = await service.search({ query: "alice", limit: 10 }, ctx);
+    const result = await searcher.search({ query: "alice", mode: "semantic", limit: 10 }, ctx);
     expect(result.hits).toEqual([]);
     expect(result.degraded).toContain("embedding_failed");
   });
@@ -844,11 +874,16 @@ describeDb("graph index and search (real PG)", () => {
     const { authority, ctx } = await spaceReader(db, f);
     const alice = await person(db, f, "Alice");
     const service = indexService(db, fakeEmbeddings(profileId, new Map()), authority);
+    const searcher = searchService(db, fakeEmbeddings(profileId, new Map()), authority);
     await sql`drop table graph_search_vectors`.execute(db);
 
-    const result = await service.search({ query: "alice", limit: 10 }, ctx);
+    const result = await searcher.search({ query: "alice", mode: "semantic", limit: 10 }, ctx);
     expect(result.hits).toEqual([]);
     expect(result.degraded).toContain("vector_unavailable");
+    // Keyword search reads authoritative tables and keeps working without vectors.
+    const keyword = await searcher.search({ query: "alice", limit: 10 }, ctx);
+    expect(keyword.hits.map((hit) => hit.publicId)).toContain(alice.publicId);
+    expect(keyword.degraded).toEqual([]);
     const indexed = await service.indexEntity({ orgId: f.orgId, namespaceId: f.namespaceId, entityId: alice.id });
     expect(indexed.status).toBe("skipped");
     expect(await new PostgresGraphSearchRepository(db).vector(alice.id)).toBeUndefined();

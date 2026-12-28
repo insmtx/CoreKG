@@ -291,19 +291,48 @@ export type {
   GraphIndexEmbeddingSource,
   GraphIndexStatus,
 } from "./application/graph-index-service.js";
+export { GraphSearchService } from "./application/graph-search-service.js";
+export { GRAPH_SEARCH_KINDS } from "./application/graph-search-port.js";
 export type {
+  GraphEvidenceRow,
+  GraphKeywordHit,
+  GraphKeywordQuery,
+  GraphScanTarget,
+  GraphSearchEvidence,
   GraphSearchHit,
   GraphSearchKind,
   GraphSearchMode,
   GraphSearchParams,
   GraphSearchPort,
+  GraphSearchRepository,
   GraphSearchResult,
   GraphSearchVectorStore,
   GraphVectorHit,
   GraphVectorNeighborQuery,
+  GraphVectorRow,
   GraphVectorTarget,
   GraphVectorUpsert,
 } from "./application/graph-search-port.js";
+export { loadTargetSnapshot } from "./application/graph-index-targets.js";
+export type {
+  GraphTargetRepositories,
+  GraphTargetSnapshot,
+} from "./application/graph-index-targets.js";
+export {
+  eventContentHash,
+  eventEmbeddingText,
+  factContentHash,
+  factEmbeddingText,
+  relationContentHash,
+  relationEmbeddingText,
+} from "./domain/graph-search-content.js";
+export {
+  GraphIndexVerifyService,
+  GRAPH_INDEX_VERIFY_JOB_TYPE,
+  GRAPH_INDEX_VERIFY_QUEUE,
+  rebuildGraphIndex,
+} from "./application/graph-index-verify.js";
+export type { GraphIndexVerifySummary } from "./application/graph-index-verify.js";
 export {
   createGraphIndexEnqueuer,
   GRAPH_INDEX_JOB_TYPE,
@@ -451,8 +480,10 @@ export {
 export { PostgresResolutionMatchData } from "./infrastructure/postgres-resolution-match.repository.js";
 export { createResolutionGeneration } from "./infrastructure/resolution-generation.factory.js";
 
-export { createSemanticModule } from "./module.js";
+export { createGraphSearchPort, createSemanticModule } from "./module.js";
 export type { SemanticModuleDeps } from "./module.js";
+export { registerGraphSearchRoutes } from "./interfaces/graph-search.routes.js";
+export type { GraphSearchRouteDeps } from "./interfaces/graph-search.routes.js";
 export { semanticGraphManifest } from "./plugins/semantic-graph-plugin.js";
 export { registerRecognitionRoutes } from "./interfaces/recognition.routes.js";
 export type { RecognitionRouteDeps } from "./interfaces/recognition.routes.js";

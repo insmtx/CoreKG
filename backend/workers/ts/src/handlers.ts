@@ -6,6 +6,7 @@ import {
   PostgresOutboxWriter,
   createPluginCatalog,
   createPluginRegistry,
+  recordGraphIndexVerify,
   type Db,
   type JobHandler,
   type NamespacePluginGate,
@@ -82,14 +83,22 @@ import {
   createResolutionEnqueuer,
   createResolutionGeneration,
   GRAPH_INDEX_JOB_TYPE,
+  GRAPH_INDEX_VERIFY_JOB_TYPE,
+  GRAPH_INDEX_VERIFY_QUEUE,
+  GRAPH_SEARCH_KINDS,
   GraphIndexService,
+  GraphIndexVerifyService,
   PostgresEntityRepository,
+  PostgresEventRepository,
+  PostgresFactRepository,
   PostgresGraphSearchRepository,
+  PostgresRelationRepository,
   PostgresResolutionMatchData,
   registerGraphIndexConsumers,
   registerResolutionConsumers,
   RESOLVE_JOB_TYPE,
   semanticGraphManifest,
+  type GraphSearchKind,
 } from "@corekg/semantic";
 import {
   asDatabaseConnector,
@@ -252,17 +261,31 @@ export function createWorkerComponents(
     embeddings: graphVectors,
     enqueuer: createResolutionEnqueuer(db),
   });
-  // Derived entity vector index (stage 1 task 1.5); the gateway is already the
-  // structural embedding source, so no extra adapter is needed.
+  // Derived graph vector index (task 3.3 generalizes stage 1 task 1.5 to all
+  // four kinds); the gateway is already the structural embedding source.
+  const graphRepos = {
+    entities: new PostgresEntityRepository(db),
+    relations: new PostgresRelationRepository(db),
+    facts: new PostgresFactRepository(db),
+    events: new PostgresEventRepository(db),
+  };
+  const graphIndexEnqueuer = createGraphIndexEnqueuer(db);
   const graphIndex = new GraphIndexService({
     authority: createGraphReadContextAuthority({
       readFilter: createPostgresReadFilter(),
       authorize: createAuthorizer(createPermissionService(db)),
     }),
-    entities: new PostgresEntityRepository(db),
+    ...graphRepos,
     vectors: graphVectors,
     embeddings: gateway.gateway,
   });
+  const graphIndexVerify = new GraphIndexVerifyService({
+    repos: graphRepos,
+    vectors: graphVectors,
+    embeddings: gateway.gateway,
+    enqueue: graphIndexEnqueuer,
+  });
+  const graphJobs = new PostgresJobQueue(db);
 
   plugins.register(
     parserRouterManifest,
@@ -381,20 +404,98 @@ export function createWorkerComponents(
       }
     },
     [GRAPH_INDEX_JOB_TYPE]: async (job) => {
-      const payload = job.payload as { entityId?: number };
-      if (!Number.isInteger(payload.entityId)) {
-        throw new Error("entity_id_required");
-      }
+      const payload = job.payload as {
+        targetType?: string;
+        targetId?: number;
+        version?: number;
+        entityId?: number;
+      };
       if (!Number.isInteger(job.orgId) || job.orgId <= 0 || !Number.isInteger(job.namespaceId) || job.namespaceId <= 0) {
         throw new Error("org_id_and_namespace_id_required");
       }
-      // A missing entity is a permanent no-op: indexEntity removes any stale
+      // Legacy entity-only payload keeps working for jobs enqueued before task 3.3.
+      // A missing target is a permanent no-op: indexTarget removes any stale
       // projection and resolves, so retries are never burned on it.
-      await graphIndex.indexEntity({
+      if (payload.targetType === undefined) {
+        if (!Number.isInteger(payload.entityId)) {
+          throw new Error("entity_id_required");
+        }
+        await graphIndex.indexEntity({
+          orgId: job.orgId,
+          namespaceId: job.namespaceId,
+          entityId: payload.entityId as number,
+        });
+        return;
+      }
+      if (!GRAPH_SEARCH_KINDS.includes(payload.targetType as GraphSearchKind)) {
+        throw new Error("target_type_invalid");
+      }
+      if (!Number.isInteger(payload.targetId)) {
+        throw new Error("target_id_required");
+      }
+      await graphIndex.indexTarget({
         orgId: job.orgId,
         namespaceId: job.namespaceId,
-        entityId: payload.entityId as number,
+        targetType: payload.targetType as GraphSearchKind,
+        targetId: payload.targetId as number,
       });
+    },
+    [GRAPH_INDEX_VERIFY_JOB_TYPE]: async (job) => {
+      const payload = job.payload as {
+        orgId?: number;
+        namespaceId?: number;
+        cursor?: string;
+        batchSize?: number;
+      };
+      const started = Date.now();
+      try {
+        const summary = await graphIndexVerify.verify({
+          ...(Number.isInteger(payload.orgId) && (payload.orgId as number) > 0
+            ? { orgId: payload.orgId as number }
+            : {}),
+          ...(Number.isInteger(payload.namespaceId) && (payload.namespaceId as number) > 0
+            ? { namespaceId: payload.namespaceId as number }
+            : {}),
+          ...(typeof payload.cursor === "string" ? { cursor: payload.cursor } : {}),
+          ...(Number.isInteger(payload.batchSize) ? { batchSize: payload.batchSize as number } : {}),
+        });
+        recordGraphIndexVerify({
+          scanned: summary.scanned,
+          stale: summary.stale,
+          missing: summary.missing,
+          orphan: summary.orphan,
+          repaired: summary.repaired,
+          durationMs: Date.now() - started,
+          ok: true,
+        });
+        if (summary.nextCursor !== null) {
+          // A full batch continues at the same keyset position; the cursor in
+          // the idempotency key keeps concurrent submissions from duplicating.
+          const orgId = Number.isInteger(payload.orgId) ? (payload.orgId as number) : 0;
+          const namespaceId = Number.isInteger(payload.namespaceId) ? (payload.namespaceId as number) : 0;
+          await graphJobs.submit({
+            queue: GRAPH_INDEX_VERIFY_QUEUE,
+            jobType: GRAPH_INDEX_VERIFY_JOB_TYPE,
+            orgId,
+            namespaceId,
+            payload: { ...payload, cursor: summary.nextCursor },
+            idempotencyKey: `graph-index-verify:${orgId}:${namespaceId}:${summary.nextCursor}`,
+            maxAttempts: 3,
+          });
+        }
+      } catch (error) {
+        recordGraphIndexVerify({
+          scanned: 0,
+          stale: 0,
+          missing: 0,
+          orphan: 0,
+          repaired: 0,
+          durationMs: Date.now() - started,
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      }
     },
     [REEMBED_JOB_TYPE]: async (job) => {
       const payload = job.payload as { orgId?: number; profileId?: number };
@@ -456,7 +557,7 @@ export function createWorkerComponents(
       registerExtractionConsumers(registry, { trigger: extractionService, gate });
       registerResolutionConsumers(registry, { trigger: resolutionGeneration, gate });
       registerGraphIndexConsumers(registry, {
-        enqueue: createGraphIndexEnqueuer(db),
+        enqueue: graphIndexEnqueuer,
         relations: new PostgresResolutionMatchData(db),
         gate,
       });

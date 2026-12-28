@@ -146,6 +146,9 @@ function factRepository(): FactRepository {
     async findByPublicId() {
       return undefined;
     },
+    async findById() {
+      return undefined;
+    },
     async lockByPublicId() {
       return undefined;
     },

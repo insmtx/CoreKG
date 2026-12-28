@@ -10,6 +10,7 @@ import { createAuditModule } from "@corekg/audit";
 import {
   createContextModule,
   createModelChatPort,
+  type ContextRetrievalPort,
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
@@ -65,11 +66,12 @@ import {
 import {
   createRetrievalModule,
   elasticsearchRetrieverManifest,
+  GraphRetriever,
   retrievalLexiconManifest,
 } from "@corekg/retrieval";
 import { createQueryModule } from "@corekg/query";
-import type { RetrievalService } from "@corekg/retrieval";
-import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
+import type { RetrievalItem, RetrievalService } from "@corekg/retrieval";
+import { createGraphChatReader, createGraphSearchPort, semanticGraphManifest } from "@corekg/semantic";
 import {
   createProcessingModule,
   parserPluginManifests,
@@ -521,6 +523,29 @@ export const modules: readonly ModuleDefinition[] = [
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     ...(elasticsearchSearch === undefined ? {} : { esSearch: elasticsearchSearch }),
+    // Graph recall shares one authority between the retriever (issue) and the
+    // search port (verify); embeddings resolve lazily from the model gateway.
+    graph: (db) => {
+      const { authority, port } = createGraphSearchPort({
+        db,
+        embeddings: {
+          primaryProfile: async (orgId, scene) =>
+            modelGateway.services?.gateway.primaryProfile(orgId, scene),
+          embed: async (request) => {
+            const gateway = modelGateway.services?.gateway;
+            if (gateway === undefined) {
+              throw new AppError("internal_error", 500, "model_gateway_not_ready");
+            }
+            return gateway.embed(request);
+          },
+        },
+      });
+      return new GraphRetriever({
+        port,
+        authority,
+        gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+      });
+    },
     storage,
     onService: (service) => {
       retrieval.service = service;
@@ -540,7 +565,20 @@ export const modules: readonly ModuleDefinition[] = [
       if (service === undefined) {
         throw new AppError("internal_error", 500, "retrieval_not_ready");
       }
-      return service;
+      // Context assembles document prompts only; graph knowledge reaches chat
+      // through the dedicated graph reader, so graph items are filtered out.
+      return {
+        query: async (input: Parameters<ContextRetrievalPort["query"]>[0]) => {
+          const output = await service.query(input);
+          return {
+            degraded: output.degraded,
+            items: output.items.filter(
+              (item): item is Extract<RetrievalItem, { kind: "passage" | "qa" }> =>
+                item.kind === "passage" || item.kind === "qa",
+            ),
+          };
+        },
+      };
     },
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),

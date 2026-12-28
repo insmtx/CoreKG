@@ -1,15 +1,9 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
-import { entityContentHash, entityEmbeddingText, type Entity } from "../domain/entity.js";
-import type { EntityRepository } from "./ports.js";
-import type {
-  GraphSearchHit,
-  GraphSearchParams,
-  GraphSearchPort,
-  GraphSearchResult,
-  GraphSearchVectorStore,
-} from "./graph-search-port.js";
+import type { GraphReadContextAuthority } from "@corekg/permission";
+import type { EntityRepository, EventRepository, FactRepository, RelationRepository } from "./ports.js";
+import type { GraphSearchKind, GraphSearchVectorStore } from "./graph-search-port.js";
+import { loadTargetSnapshot } from "./graph-index-targets.js";
 
 /**
  * Structural slice of `ModelGatewayService` (same shape as the memory
@@ -30,45 +24,60 @@ export interface GraphIndexEmbeddingSource {
 
 export type GraphIndexStatus = "indexed" | "invalidated" | "removed" | "skipped";
 
-interface EntityContentSnapshot {
-  entity: Entity;
-  live: boolean;
-  version: number;
-  hash: string;
-  text: string;
-}
-
-const DEAD_STATUSES = new Set(["merged", "deprecated", "rejected"]);
-
 /**
- * Derived entity vector index (stage 1 task 1.5): idempotent index jobs plus
- * the semantic search read path. Jobs re-read authoritative state after
- * embedding; reads re-verify version and content hash so a stale projection
- * can never surface unreadable or outdated content.
+ * Derived graph vector index (task 3.3 generalizes stage 1 task 1.5 to all
+ * four kinds): idempotent index jobs re-read authoritative state after
+ * embedding, so concurrent jobs and out-of-order delivery stay safe.
  */
-export class GraphIndexService implements GraphSearchPort {
+export class GraphIndexService {
   constructor(
     private readonly deps: {
       authority: GraphReadContextAuthority;
       entities: EntityRepository;
+      relations: RelationRepository;
+      facts: FactRepository;
+      events: EventRepository;
       vectors: GraphSearchVectorStore;
       embeddings: GraphIndexEmbeddingSource;
     },
   ) {}
 
+  /** Stage-1 alias kept for existing callers. */
   async indexEntity(input: {
     orgId: Id;
     namespaceId: Id;
     entityId: Id;
   }): Promise<{ status: GraphIndexStatus }> {
+    return this.indexTarget({
+      orgId: input.orgId,
+      namespaceId: input.namespaceId,
+      targetType: "entity",
+      targetId: input.entityId,
+    });
+  }
+
+  async indexTarget(input: {
+    orgId: Id;
+    namespaceId: Id;
+    targetType: GraphSearchKind;
+    targetId: Id;
+  }): Promise<{ status: GraphIndexStatus }> {
     const target = {
       orgId: input.orgId,
       namespaceId: input.namespaceId,
-      targetType: "entity" as const,
-      targetId: input.entityId,
+      targetType: input.targetType,
+      targetId: input.targetId,
     };
+    const repos = {
+      entities: this.deps.entities,
+      relations: this.deps.relations,
+      facts: this.deps.facts,
+      events: this.deps.events,
+    };
+    const load = () =>
+      loadTargetSnapshot(repos, input.orgId, input.namespaceId, input.targetType, input.targetId);
     if (!(await this.deps.vectors.available())) return { status: "skipped" };
-    const snapshot = await this.loadContent(input.orgId, input.namespaceId, input.entityId);
+    const snapshot = await load();
     if (snapshot === undefined) {
       await this.deps.vectors.remove(target);
       return { status: "removed" };
@@ -89,7 +98,7 @@ export class GraphIndexService implements GraphSearchPort {
     }
 
     // Re-read after embedding: the row may have moved while the model ran.
-    const current = await this.loadContent(input.orgId, input.namespaceId, input.entityId);
+    const current = await load();
     if (current === undefined) {
       await this.deps.vectors.remove(target);
       return { status: "removed" };
@@ -105,98 +114,13 @@ export class GraphIndexService implements GraphSearchPort {
     }
     await this.deps.vectors.upsert({
       ...target,
-      targetPublicId: current.entity.publicId,
+      targetPublicId: current.publicId,
       targetVersion: current.version,
       contentHash: current.hash,
       modelProfileId: profile.id,
       embedding,
     });
     return { status: "indexed" };
-  }
-
-  async search(params: GraphSearchParams, auth: AuthorizedGraphReadContext): Promise<GraphSearchResult> {
-    const readFilter = this.deps.authority.verify(auth, {
-      orgId: auth?.orgId ?? 0,
-      namespaceId: auth?.namespaceId ?? 0,
-    });
-    const query = params.query.trim();
-    if (query === "") {
-      throw new AppError("invalid_argument", 400, "query is required");
-    }
-    const degraded: string[] = [];
-    const kinds = params.kinds ?? ["entity"];
-    if (kinds.some((kind) => kind !== "entity")) degraded.push("unsupported_kind");
-    if (params.mode !== undefined && params.mode !== "semantic") degraded.push("unsupported_mode");
-    if (params.asOf !== undefined) degraded.push("unsupported_as_of");
-    if (params.cursor !== undefined) degraded.push("unsupported_cursor");
-    if (!kinds.includes("entity")) return { hits: [], nextCursor: null, degraded };
-    const empty = (extra: string[]): GraphSearchResult => ({
-      hits: [],
-      nextCursor: null,
-      degraded: [...degraded, ...extra],
-    });
-    if (!(await this.deps.vectors.available())) return empty(["vector_unavailable"]);
-    const profile = await this.deps.embeddings.primaryProfile(auth.orgId, "embedding");
-    if (profile === undefined) return empty(["embedding_unavailable"]);
-    let embedding: number[];
-    try {
-      embedding = await this.embedOne(auth.orgId, profile.id, query);
-    } catch {
-      return empty(["embedding_failed"]);
-    }
-    const neighbors = await this.deps.vectors.nearest({
-      orgId: auth.orgId,
-      namespaceId: auth.namespaceId,
-      embedding,
-      modelProfileId: profile.id,
-      limit: clampLimit(params.limit),
-      readFilter,
-      caller: auth.caller,
-    });
-    const hits: GraphSearchHit[] = [];
-    let stale = false;
-    for (const neighbor of neighbors) {
-      const content = await this.loadContent(auth.orgId, auth.namespaceId, neighbor.targetId);
-      if (
-        content === undefined ||
-        !content.live ||
-        content.version !== neighbor.targetVersion ||
-        content.hash !== neighbor.contentHash
-      ) {
-        stale = true;
-        continue;
-      }
-      hits.push({ kind: "entity", publicId: neighbor.targetPublicId, score: neighbor.score });
-    }
-    if (stale) degraded.push("index_stale_fallback");
-    return { hits, nextCursor: null, degraded };
-  }
-
-  private async loadContent(
-    orgId: Id,
-    namespaceId: Id,
-    entityId: Id,
-  ): Promise<EntityContentSnapshot | undefined> {
-    const entity = await this.deps.entities.findById(entityId);
-    if (entity === undefined || entity.orgId !== orgId || entity.namespaceId !== namespaceId) {
-      return undefined;
-    }
-    const aliases = await this.deps.entities.listAliases(entityId);
-    const normalized = aliases.map((alias) => alias.normalizedAlias);
-    return {
-      entity,
-      live: entity.mergedInto === null && !DEAD_STATUSES.has(entity.status),
-      version: entity.version,
-      hash: entityContentHash({
-        canonicalName: entity.canonicalName,
-        normalizedName: entity.normalizedName,
-        classId: entity.classId,
-        classKey: entity.classKey,
-        properties: entity.properties,
-        aliases: normalized,
-      }),
-      text: entityEmbeddingText(entity.canonicalName, normalized),
-    };
   }
 
   private async embedOne(orgId: Id, profileId: Id, text: string): Promise<number[]> {
@@ -207,11 +131,4 @@ export class GraphIndexService implements GraphSearchPort {
     }
     return vector;
   }
-}
-
-function clampLimit(limit: number): number {
-  // Non-finite limits (NaN/Infinity from bad callers) fall back to the default
-  // instead of reaching SQL.
-  if (!Number.isFinite(limit)) return 20;
-  return Math.min(Math.max(limit, 1), 200);
 }

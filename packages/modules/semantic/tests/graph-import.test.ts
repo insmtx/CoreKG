@@ -219,6 +219,9 @@ function setup(options: {
       async findByPublicId() {
         return undefined;
       },
+      async findById(id) {
+        return state.relations.find((item) => item.id === id);
+      },
       async update() {
         return undefined;
       },

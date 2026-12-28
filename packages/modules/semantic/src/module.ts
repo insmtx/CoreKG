@@ -8,7 +8,13 @@ import {
   type ModuleDefinition,
   type NamespacePluginGate,
 } from "@corekg/framework";
-import type { GraphReadContextAuthority } from "@corekg/permission";
+import type { GraphReadContextAuthority, NamespaceRolePort } from "@corekg/permission";
+import {
+  createAuthorizer,
+  createGraphReadContextAuthority,
+  createPermissionService,
+  createPostgresReadFilter,
+} from "@corekg/permission";
 import { EntityOperationService } from "./application/entity-operation-service.js";
 import { EntityService } from "./application/entity-service.js";
 import { EovBackfillService } from "./application/eov-backfill.js";
@@ -26,6 +32,11 @@ import type { SourceCandidateReader } from "./application/ports.js";
 import { GraphQueryService } from "./application/graph-query-service.js";
 import { GraphTemporalService } from "./application/graph-temporal-service.js";
 import { GraphService } from "./application/graph-service.js";
+import { GraphSearchService } from "./application/graph-search-service.js";
+import type { GraphIndexEmbeddingSource } from "./application/graph-index-service.js";
+import { createGraphIndexEnqueuer } from "./application/graph-index-enqueuer.js";
+import { rebuildGraphIndex } from "./application/graph-index-verify.js";
+import type { GraphSearchPort } from "./application/graph-search-port.js";
 import { ObjectHistoryService } from "./application/object-history-service.js";
 import { OntologyService } from "./application/ontology-service.js";
 import { OntologyManagementService } from "./application/ontology-management-service.js";
@@ -66,6 +77,7 @@ import { registerFactRoutes } from "./interfaces/fact.routes.js";
 import { registerGraphExploreRoutes } from "./interfaces/graph-explore.routes.js";
 import { registerGraphRoutes } from "./interfaces/graph.routes.js";
 import { registerGraphQueryRoutes } from "./interfaces/graph-query.routes.js";
+import { registerGraphSearchRoutes } from "./interfaces/graph-search.routes.js";
 import { registerHistoryRoutes } from "./interfaces/history.routes.js";
 import { registerOntologyBindingRoutes } from "./interfaces/ontology-binding.routes.js";
 import { registerOntologyRoutes } from "./interfaces/ontology.routes.js";
@@ -94,6 +106,47 @@ export interface SemanticModuleDeps {
   sourceCandidates?: (db: Db) => SourceCandidateReader;
   /** Environment for GRAPH_QUERY_TIMEOUT_MS; defaults to process.env. */
   env?: NodeJS.ProcessEnv;
+  /** Embedding gateway for graph search/index; absent degrades to keyword. */
+  graphEmbeddings?: () => GraphIndexEmbeddingSource | undefined;
+  /** Namespace roles for the rebuild route; absent fails closed (403). */
+  namespaceRoles?: (db: Db) => NamespaceRolePort;
+}
+
+const unavailableEmbeddings: GraphIndexEmbeddingSource = {
+  primaryProfile: async () => undefined,
+  embed: async () => {
+    throw new Error("embedding_unavailable");
+  },
+};
+
+/**
+ * Graph search port for other backends (corekg retrieval). Shares one
+ * authority between issue (retriever) and verify (port); when omitted the
+ * authority is built from the standard permission stack.
+ */
+export function createGraphSearchPort(input: {
+  db: Db;
+  embeddings?: GraphIndexEmbeddingSource;
+  authority?: GraphReadContextAuthority;
+}): { authority: GraphReadContextAuthority; port: GraphSearchPort } {
+  const authority =
+    input.authority ??
+    createGraphReadContextAuthority({
+      readFilter: createPostgresReadFilter(),
+      authorize: createAuthorizer(createPermissionService(input.db)),
+    });
+  const port = new GraphSearchService({
+    authority,
+    repos: {
+      entities: new PostgresEntityRepository(input.db),
+      relations: new PostgresRelationRepository(input.db),
+      facts: new PostgresFactRepository(input.db),
+      events: new PostgresEventRepository(input.db),
+    },
+    vectors: new PostgresGraphSearchRepository(input.db),
+    embeddings: input.embeddings ?? unavailableEmbeddings,
+  });
+  return { authority, port };
 }
 
 /**
@@ -237,6 +290,34 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         authenticator,
         authority,
       });
+      const searchVectors = new PostgresGraphSearchRepository(db);
+      const searchRepos = {
+        entities: entityRepository,
+        relations: relationRepository,
+        facts: factRepository,
+        events: eventRepository,
+      };
+      const graphEmbeddings = deps.graphEmbeddings?.() ?? unavailableEmbeddings;
+      registerGraphSearchRoutes(app, {
+        authenticator,
+        authorizer,
+        graphs: graphService,
+        authority,
+        service: new GraphSearchService({
+          authority,
+          repos: searchRepos,
+          vectors: searchVectors,
+          embeddings: graphEmbeddings,
+        }),
+        gate,
+        // Without a role port nobody passes the manager check: fail closed.
+        namespaceRoles: deps.namespaceRoles?.(db) ?? { roleNames: async () => [] },
+        rebuild: (scope) =>
+          rebuildGraphIndex(
+            { repos: searchRepos, vectors: searchVectors, enqueuer: createGraphIndexEnqueuer(db) },
+            scope,
+          ),
+      });
       registerGraphExploreRoutes(app, {
         paths: new GraphPathService(graphRepository, queryRepository, queryRepository, authority),
         bulk: new GraphBulkService({
@@ -323,7 +404,7 @@ export function createSemanticModule(deps: SemanticModuleDeps): ModuleDefinition
         // The embedding lookup verifies vectors against authoritative content.
         generation: createResolutionGeneration(db, {
           enqueuer: createResolutionEnqueuer(db),
-          embeddings: new PostgresGraphSearchRepository(db),
+          embeddings: searchVectors,
         }),
         graphs: graphService,
         authenticator,

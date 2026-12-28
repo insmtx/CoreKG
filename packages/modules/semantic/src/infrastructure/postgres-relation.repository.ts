@@ -204,7 +204,7 @@ export class PostgresRelationRepository implements RelationRepository {
     return result.rows.map(toRelation);
   }
 
-  private async findById(id: Id): Promise<Relation | undefined> {
+  async findById(id: Id): Promise<Relation | undefined> {
     const result = await sql<RelationRow>`
       select ${SELECT} ${FROM} where r.id = ${id}
     `.execute(this.db);

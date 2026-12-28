@@ -5,6 +5,7 @@ import {
 } from "@corekg/framework";
 import type { PassageHit, PassageSearchFilter } from "@corekg/passage";
 import { estimateTokens } from "@corekg/passage";
+import type { GraphSearchHit, GraphSearchKind } from "@corekg/semantic";
 import {
   type EffectiveRetrievalMode,
   type RetrievalContentBlock,
@@ -20,11 +21,20 @@ import {
   type RetrievalConfig,
 } from "../domain/retrieval-config.js";
 import { DEFAULT_TOP_K, fuseRankings } from "../domain/rrf.js";
+import { mergeIntentWeights } from "../domain/intent-weights.js";
+import { classifyIntent } from "./intent-weights.js";
 import type { QaHit, RetrievalServiceDeps } from "./ports.js";
 
 const MAX_TOP_K = 100;
 /** Rerank models have a bounded context window; long passages are clipped per document. */
 const RERANK_DOCUMENT_MAX_CHARS = 2000;
+const GRAPH_KINDS: readonly GraphSearchKind[] = ["entity", "relation", "fact", "event"];
+const GRAPH_KIND_ORDER: Record<GraphSearchKind, number> = {
+  entity: 0,
+  relation: 1,
+  fact: 2,
+  event: 3,
+};
 
 const INVALID = (message: string): AppError => new AppError("invalid_argument", 400, message);
 
@@ -36,7 +46,14 @@ export class RetrievalService {
   constructor(private readonly deps: RetrievalServiceDeps) {
     this.now = deps.now ?? (() => new Date());
     this.gate = deps.gate ?? allowAllPluginGate;
-    this.config = { ...DEFAULT_RETRIEVAL_CONFIG, ...deps.config };
+    this.config = {
+      ...DEFAULT_RETRIEVAL_CONFIG,
+      ...deps.config,
+      intentWeights: mergeIntentWeights(
+        DEFAULT_RETRIEVAL_CONFIG.intentWeights,
+        deps.config?.intentWeights,
+      ),
+    };
   }
 
   private resolveMode(
@@ -67,10 +84,20 @@ export class RetrievalService {
     const degraded = new Set<RetrievalDegradation>();
     const mode = this.resolveMode(input.mode, degraded);
     const asksToc = /目录|大纲|章节列表|contents|table of contents/i.test(query);
+    const intentWeights = this.config.intentWeights[classifyIntent(query)];
     const vectorWeight =
-      mode === "exact" ? this.config.rrfKeywordWeight : this.config.rrfSemanticWeight;
+      (mode === "exact" ? this.config.rrfKeywordWeight : this.config.rrfSemanticWeight) *
+      intentWeights.docSemantic;
     const keywordWeight =
-      mode === "exact" ? this.config.rrfSemanticWeight : this.config.rrfKeywordWeight;
+      (mode === "exact" ? this.config.rrfSemanticWeight : this.config.rrfKeywordWeight) *
+      intentWeights.docKeyword;
+
+    const knowledgeTypes = input.knowledgeTypes;
+    const wantDocuments = knowledgeTypes === undefined || knowledgeTypes.includes("document");
+    const graphKinds: GraphSearchKind[] =
+      knowledgeTypes === undefined
+        ? [...GRAPH_KINDS]
+        : knowledgeTypes.filter((kind): kind is GraphSearchKind => kind !== "document");
 
     const acl = await this.deps.acl.filterNamespaces({
       subject: { orgId: input.orgId, ...input.aclSubject },
@@ -78,100 +105,121 @@ export class RetrievalService {
     });
     const allowedNamespaceIds = [input.namespaceId];
 
-    const vectorStatus = await this.deps.search.vectorAvailable();
-    let embedding: { profileId: number; vector: number[] } | null = null;
-    if (vectorStatus.enabled) {
-      try {
-        embedding = await this.deps.embedder.embed({ orgId: input.orgId, query: searchQuery });
-      } catch {
-        embedding = null;
-      }
-      if (embedding === null) {
-        degraded.add("vector_unavailable");
-      }
-    } else {
-      degraded.add("vector_unavailable");
-    }
-
-    const filter: PassageSearchFilter = {
-      orgId: input.orgId,
-      namespaceIds: allowedNamespaceIds,
-      deniedDocumentIds: acl.deniedDocumentIds,
-      subjectIds: [input.aclSubject.id],
-      departmentIds: acl.departmentIds ?? [],
-      query: searchQuery,
-      limit: Math.max(this.config.candidateLimit, topK, partNumbersOf(query).length > 0 ? 100 : 0),
-      minSimilarity: this.config.vectorSimilarityThreshold,
-      profileId: embedding?.profileId ?? null,
-    };
+    // Graph recall runs alongside the document retrievers and never fails the query.
+    // The raw query goes to the graph: trigram substring matching works best with
+    // the user's own words, while lexicon expansion targets passage tokenization.
+    const graphPromise =
+      this.deps.graph !== undefined && graphKinds.length > 0
+        ? this.deps.graph
+            .search({
+              orgId: input.orgId,
+              namespaceId: input.namespaceId,
+              query,
+              aclSubject: input.aclSubject,
+              kinds: graphKinds,
+              limit: Math.max(topK, this.config.rerankCandidates),
+            })
+            .catch(() => ({ unavailable: true as const }))
+        : null;
 
     const retrievers: Array<{
       name: "keyword" | "es_keyword" | "vector";
       weight: number;
       run: () => Promise<PassageHit[]>;
     }> = [];
-    const esSearch = this.deps.esSearch;
-    const esNamespaces =
-      esSearch === undefined
-        ? []
-        : await this.enabledNamespaces(allowedNamespaceIds, "retriever.es");
-    if (esSearch !== undefined && esNamespaces.length > 0) {
-      retrievers.push({
-        name: "es_keyword",
-        weight: keywordWeight,
-        run: async () => {
-          try {
-            return await esSearch.keyword({ ...filter, namespaceIds: esNamespaces });
-          } catch {
-            degraded.add("es_unavailable");
-            return this.deps.search.keyword({ ...filter, namespaceIds: esNamespaces });
-          }
-        },
-      });
-    }
-    const pgNamespaces = allowedNamespaceIds.filter(
-      (namespaceId) => !esNamespaces.includes(namespaceId),
-    );
-    if (pgNamespaces.length > 0 || retrievers.length === 0) {
-      const pgKeywordNamespaces =
-        pgNamespaces.length > 0 ? pgNamespaces : allowedNamespaceIds;
-      retrievers.push({
-        name: "keyword",
-        weight: keywordWeight,
-        run: () => this.deps.search.keyword({ ...filter, namespaceIds: pgKeywordNamespaces }),
-      });
-    }
-    if (embedding !== null) {
-      const vector = embedding.vector;
-      retrievers.push({
-        name: "vector",
-        weight: vectorWeight,
-        run: () => this.deps.search.vector(filter, vector),
-      });
-    }
+    let embedding: { profileId: number; vector: number[] } | null = null;
+    let qaHits: Promise<{ ok: true; hits: QaHit[] } | { ok: false; hits: QaHit[] }> =
+      Promise.resolve({ ok: true, hits: [] });
+    if (wantDocuments) {
+      const vectorStatus = await this.deps.search.vectorAvailable();
+      if (vectorStatus.enabled) {
+        try {
+          embedding = await this.deps.embedder.embed({ orgId: input.orgId, query: searchQuery });
+        } catch {
+          embedding = null;
+        }
+        if (embedding === null) {
+          degraded.add("vector_unavailable");
+        }
+      } else {
+        degraded.add("vector_unavailable");
+      }
 
-    // QA is additive: a failure there must not fail the passage retrievers.
-    // Namespaces with document.qa disabled keep their QA rows read-only and skip them here.
-    const qaNamespaceIds = await this.enabledNamespaces(
-      allowedNamespaceIds,
-      "document.qa",
-    );
-    const qaHits =
-      qaNamespaceIds.length === 0
-        ? Promise.resolve({ ok: true as const, hits: [] as QaHit[] })
-        : this.deps.qa
-            .search({
-              orgId: input.orgId,
-              namespaceIds: qaNamespaceIds,
-              query: searchQuery,
-              limit: topK,
-            })
-            .then((hits) => ({ ok: true as const, hits }))
-            .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
+      const filter: PassageSearchFilter = {
+        orgId: input.orgId,
+        namespaceIds: allowedNamespaceIds,
+        deniedDocumentIds: acl.deniedDocumentIds,
+        subjectIds: [input.aclSubject.id],
+        departmentIds: acl.departmentIds ?? [],
+        query: searchQuery,
+        limit: Math.max(this.config.candidateLimit, topK, partNumbersOf(query).length > 0 ? 100 : 0),
+        minSimilarity: this.config.vectorSimilarityThreshold,
+        profileId: embedding?.profileId ?? null,
+      };
+
+      const esSearch = this.deps.esSearch;
+      const esNamespaces =
+        esSearch === undefined
+          ? []
+          : await this.enabledNamespaces(allowedNamespaceIds, "retriever.es");
+      if (esSearch !== undefined && esNamespaces.length > 0) {
+        retrievers.push({
+          name: "es_keyword",
+          weight: keywordWeight,
+          run: async () => {
+            try {
+              return await esSearch.keyword({ ...filter, namespaceIds: esNamespaces });
+            } catch {
+              degraded.add("es_unavailable");
+              return this.deps.search.keyword({ ...filter, namespaceIds: esNamespaces });
+            }
+          },
+        });
+      }
+      const pgNamespaces = allowedNamespaceIds.filter(
+        (namespaceId) => !esNamespaces.includes(namespaceId),
+      );
+      if (pgNamespaces.length > 0 || retrievers.length === 0) {
+        const pgKeywordNamespaces =
+          pgNamespaces.length > 0 ? pgNamespaces : allowedNamespaceIds;
+        retrievers.push({
+          name: "keyword",
+          weight: keywordWeight,
+          run: () => this.deps.search.keyword({ ...filter, namespaceIds: pgKeywordNamespaces }),
+        });
+      }
+      if (embedding !== null) {
+        const vector = embedding.vector;
+        retrievers.push({
+          name: "vector",
+          weight: vectorWeight,
+          run: () => this.deps.search.vector(filter, vector),
+        });
+      }
+
+      // QA is additive: a failure there must not fail the passage retrievers.
+      // Namespaces with document.qa disabled keep their QA rows read-only and skip them here.
+      const qaNamespaceIds = await this.enabledNamespaces(
+        allowedNamespaceIds,
+        "document.qa",
+      );
+      qaHits =
+        qaNamespaceIds.length === 0
+          ? Promise.resolve({ ok: true as const, hits: [] as QaHit[] })
+          : this.deps.qa
+              .search({
+                orgId: input.orgId,
+                namespaceIds: qaNamespaceIds,
+                query: searchQuery,
+                limit: topK,
+              })
+              .then((hits) => ({ ok: true as const, hits }))
+              .catch(() => ({ ok: false as const, hits: [] as QaHit[] }));
+    }
 
     const settled = await Promise.allSettled(retrievers.map((retriever) => retriever.run()));
     const hitsByPassageId = new Map<number, PassageHit>();
-    const rankings: number[][] = [];
+    const rankings: string[][] = [];
     const weights: number[] = [];
     let failures = 0;
     settled.forEach((result, index) => {
@@ -193,15 +241,56 @@ export class RetrievalService {
       if (passageHits.length === 0 || retriever === undefined) {
         return;
       }
-      rankings.push(passageHits.map((hit) => hit.passageId));
+      rankings.push(passageHits.map((hit) => String(hit.passageId)));
       weights.push(retriever.weight);
     });
+
+    // Each graph kind is its own ranking list so intent weights apply per kind
+    // and rank-1 hits of different kinds fuse to equal scores (kind order breaks ties).
+    const graphResult = graphPromise === null ? null : await graphPromise;
+    const graphHitsByKey = new Map<string, GraphSearchHit>();
+    if (graphResult !== null) {
+      if ("skipped" in graphResult || "unavailable" in graphResult) {
+        degraded.add("graph_unavailable");
+      } else {
+        for (const kind of GRAPH_KINDS) {
+          const keys: string[] = [];
+          for (const hit of graphResult.hits) {
+            if (hit.kind !== kind) continue;
+            const key = `g:${hit.kind}:${hit.publicId}`;
+            if (graphHitsByKey.has(key)) continue;
+            graphHitsByKey.set(key, hit);
+            keys.push(key);
+          }
+          if (keys.length === 0) continue;
+          rankings.push(keys);
+          weights.push(this.config.rrfGraphWeight * intentWeights[kind]);
+        }
+        for (const name of graphResult.degraded) {
+          if (name === "index_stale_fallback") {
+            degraded.add("index_stale_fallback");
+          } else if (
+            name === "vector_unavailable" ||
+            name === "embedding_unavailable" ||
+            name === "embedding_failed"
+          ) {
+            degraded.add("vector_unavailable");
+          }
+        }
+      }
+    }
+
     const qa = await qaHits;
     if (!qa.ok) {
       degraded.add("qa_unavailable");
     }
     const qaItems = qa.hits.map(qaItemOf);
-    if (failures === retrievers.length && qaItems.length === 0) {
+    if (
+      retrievers.length > 0 &&
+      failures === retrievers.length &&
+      qaItems.length === 0 &&
+      graphHitsByKey.size === 0
+    ) {
       throw new AppError(
         "retrievers_unavailable",
         503,
@@ -218,13 +307,21 @@ export class RetrievalService {
         ? []
         : fuseRankings(rankings, { k: this.config.rrfK, weights });
     const passageItems: RankedItem[] = [];
+    const graphItems: RankedItem[] = [];
     for (const rank of fused) {
-      const hit = hitsByPassageId.get(rank.id);
-      if (hit !== undefined) {
-        passageItems.push(itemOf(hit, rank.score, query, asksToc));
+      if (rank.id.startsWith("g:")) {
+        const hit = graphHitsByKey.get(rank.id);
+        if (hit !== undefined) {
+          graphItems.push(graphItemOf(hit, rank.score, input.namespaceId));
+        }
+      } else {
+        const hit = hitsByPassageId.get(Number(rank.id));
+        if (hit !== undefined) {
+          passageItems.push(itemOf(hit, rank.score, query, asksToc));
+        }
       }
     }
-    let candidates = [...qaItems, ...passageItems];
+    let candidates = [...qaItems, ...passageItems, ...graphItems];
     candidates = applyQueryScope(candidates, query);
     candidates = await this.dropUnreadableTruncated(candidates, input);
     if (candidates.length === 0) {
@@ -251,6 +348,9 @@ export class RetrievalService {
     const items: RetrievalItem[] = ordered.map((item) => {
       if (item.kind === "qa") {
         return toPublicItem(item, []);
+      }
+      if (item.kind !== "passage") {
+        return toPublicItem(item, input.includeEvidence === false ? [] : item.evidence);
       }
       const mapped = toPublicItem(item, evidence.get(item.passageId) ?? []);
       const blocks = contentBlocks.get(item.passageId);
@@ -364,10 +464,10 @@ export class RetrievalService {
     } catch {
       readable = new Set();
     }
-    return items.filter(
-      (item) =>
-        item.kind === "qa" || !item.truncated || readable.has(item.documentId),
-    );
+    return items.filter((item) => {
+      if (item.kind !== "passage") return true;
+      return !item.truncated || readable.has(item.documentId);
+    });
   }
 
   private async rerank(
@@ -530,7 +630,12 @@ function rerankDocumentText(item: RankedItem): string {
     item.content.length <= RERANK_DOCUMENT_MAX_CHARS
       ? item.content
       : item.content.slice(0, RERANK_DOCUMENT_MAX_CHARS);
-  const title = item.kind === "passage" ? item.documentTitle?.trim() : undefined;
+  const title =
+    item.kind === "passage"
+      ? item.documentTitle?.trim()
+      : item.kind === "qa"
+        ? undefined
+        : item.title.trim();
   if (title === undefined || title === "") return content;
   return `${title}\n${content}`.slice(0, RERANK_DOCUMENT_MAX_CHARS);
 }
@@ -546,6 +651,29 @@ function qaItemOf(hit: QaHit): RankedItem {
     tokenCount: estimateTokens(hit.answer),
     // A stored answer is an exact question match; rank it ahead of passages.
     scores: { recall: 1 + hit.score, rerank: null, final: 1 + hit.score },
+    truncated: false,
+    rerank: null,
+    titleMatch: false,
+    headingMatch: false,
+    isToc: false,
+  };
+}
+
+/** Graph hits carry port-side ACL/evidence; no token budget is applied to them. */
+function graphItemOf(hit: GraphSearchHit, recall: number, namespaceId: number): RankedItem {
+  return {
+    kind: hit.kind,
+    publicId: hit.publicId,
+    namespaceId,
+    title: hit.title,
+    content: hit.content,
+    scores: { recall, rerank: null, final: recall },
+    evidence: hit.evidence.map((ref) => ({
+      publicId: ref.publicId,
+      type: ref.type,
+      page: ref.page,
+      blockId: ref.blockId ?? "",
+    })),
     truncated: false,
     rerank: null,
     titleMatch: false,
@@ -648,13 +776,13 @@ function itemMatchesPart(item: RankedItem & { kind: "passage" }, part: number): 
  * Restricts retrieval to an explicitly named document and/or part heading
  * ("第二部分..." / "钻机技术协议第三部分"). If no candidate carries the named
  * part (missing recall, inlined headings, different numbering), fall back to the
- * original candidates instead of returning an empty result.
+ * original candidates instead of returning an empty result. QA and graph items
+ * carry no heading hierarchy and are kept.
  */
 function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
   const parts = partNumbersOf(query);
   if (parts.length === 0) return items;
 
-  // QA answers carry no heading hierarchy; keep them instead of scoping them out.
   const passages = items.filter(
     (item): item is RankedItem & { kind: "passage" } => item.kind === "passage",
   );
@@ -695,7 +823,7 @@ function applyQueryScope(items: RankedItem[], query: string): RankedItem[] {
             return phraseItems.length > 0 ? phraseItems : partItems;
           })(),
   );
-  return items.filter((item) => item.kind === "qa" || keep.has(item));
+  return items.filter((item) => item.kind !== "passage" || keep.has(item));
 }
 
 function itemOf(
@@ -743,6 +871,20 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
       ...(createdAt === undefined ? {} : { createdAt }),
       ...(tokenCount === undefined ? {} : { tokenCount }),
       scores,
+    };
+  }
+  if (item.kind !== "passage") {
+    const { publicId, namespaceId, title, content, createdAt, tokenCount, scores } = item;
+    return {
+      kind: item.kind,
+      publicId,
+      namespaceId,
+      title,
+      content,
+      ...(createdAt === undefined ? {} : { createdAt }),
+      ...(tokenCount === undefined ? {} : { tokenCount }),
+      scores,
+      evidence,
     };
   }
   const {
@@ -811,7 +953,14 @@ function compareItems(a: RankedItem, b: RankedItem): number {
   if (a.kind === "passage" && b.kind === "passage") {
     return a.passageId - b.passageId;
   }
-  return a.kind === "qa" ? -1 : 1;
+  if (a.kind !== "qa" && a.kind !== "passage" && b.kind !== "qa" && b.kind !== "passage") {
+    const order = GRAPH_KIND_ORDER[a.kind] - GRAPH_KIND_ORDER[b.kind];
+    return order !== 0 ? order : a.publicId.localeCompare(b.publicId);
+  }
+  // Full ties: QA first, then graph knowledge, then passages.
+  const kindRank = (item: RankedItem): number =>
+    item.kind === "qa" ? 0 : item.kind === "passage" ? 2 : 1;
+  return kindRank(a) - kindRank(b);
 }
 
 function clamp(value: number, min: number, max: number): number {

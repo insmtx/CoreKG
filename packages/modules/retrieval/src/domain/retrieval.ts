@@ -1,5 +1,10 @@
+import type { GraphSearchKind } from "@corekg/semantic";
+
 export type RetrievalMode = "semantic" | "exact" | "fast" | "adaptive" | "agentic";
 export type EffectiveRetrievalMode = "semantic" | "exact";
+
+/** Knowledge kinds a caller may request; absent = documents plus all graph kinds. */
+export type RetrievalKnowledgeType = "document" | GraphSearchKind;
 
 export type RetrievalDegradation =
   | "rerank_unavailable"
@@ -8,7 +13,9 @@ export type RetrievalDegradation =
   | "timeout_partial"
   | "all_retrievers_failed"
   | "mode_fast_fallback"
-  | "qa_unavailable";
+  | "qa_unavailable"
+  | "graph_unavailable"
+  | "index_stale_fallback";
 
 export interface RetrievalInput {
   orgId: number;
@@ -17,6 +24,7 @@ export interface RetrievalInput {
   mode?: RetrievalMode | undefined;
   topK?: number | undefined;
   includeEvidence?: boolean | undefined;
+  knowledgeTypes?: RetrievalKnowledgeType[] | undefined;
   aclSubject: { type: "user" | "api_key"; id: number };
 }
 
@@ -84,7 +92,15 @@ export interface QaRetrievalItem extends RetrievalItemBase {
   question: string;
 }
 
-export type RetrievalItem = PassageRetrievalItem | QaRetrievalItem;
+/** Graph knowledge hit; evidence carries anchors only, never raw content. */
+export interface GraphRetrievalItem extends RetrievalItemBase {
+  kind: GraphSearchKind;
+  publicId: string;
+  title: string;
+  evidence: RetrievalEvidenceRef[];
+}
+
+export type RetrievalItem = PassageRetrievalItem | QaRetrievalItem | GraphRetrievalItem;
 
 export interface RetrievalOutput {
   mode: EffectiveRetrievalMode;
