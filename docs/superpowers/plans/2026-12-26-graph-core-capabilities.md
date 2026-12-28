@@ -408,16 +408,26 @@
 ### Task 3.4: MCP 图谱工具与契约/SDK 更新
 
 **Files:**
-- Modify: `packages/contracts/src/api/*.ts`, 现有 MCP 工具注册入口（`packages/modules/**` 或 backend 装配），生成客户端产物
-- Test: contracts 测试与 MCP 工具测试
+- Modify: `packages/contracts/src/api/graph.ts`, `packages/contracts/src/api/index.ts`, `packages/contracts/src/index.ts`（新增 `GraphRelationListQuery` / `GraphRelationListResponse`；导出已有 `GraphNodeSearch*`、`GraphPathsRequest`、`GraphSubgraphRequest` 等类型）
+- Create: `packages/contracts/sdk/src/relation.ts`, `packages/contracts/sdk/src/event.ts`
+- Modify: `packages/contracts/sdk/src/{graph.ts,entity.ts,fact.ts,mcp.ts,index.ts}`（新增 `searchGraphNodes`、`getGraphNode`、`getGraphPaths`、`getGraphSubgraph`、`listRelations`、`listEvents`；`createMcpTools` 注册 6 个只读工具）
+- Test: `packages/contracts/sdk/tests/mcp-tools.test.ts`、`packages/contracts/sdk/tests/sdk.test.ts`、`backend/corekg/tests/mcp.test.ts`、`packages/contracts/tests/graph-explore.test.ts`（关系列表契约类型/测试，如适用）
+- 不新增后端路由、不新增 MCP server/transport、不改 `createKbMcpTools`、不改图谱表/迁移。
 
-**Interfaces:** 注册 `list_entities`、`list_relations`、`list_facts`、`list_events`、`get_entity`、`search_graph`（含路径/子图参数），复用 `/v3` 权限、过滤与降级；先改 contracts 再生成，不手写重复逻辑。
+**Interfaces:** `createMcpTools()` 在现有工具基础上追加 6 个 `readOnly: true` 工具（工具数 29→35，既有 `query_graph`/`query_facts` 保留）：
+- `list_entities`: `GET /v3/entities`（insgraph），入参 `{namespace_id*, q?, cursor?, limit?}`，复用 SDK `listEntities` / `EntityListQuery`。
+- `list_relations`: `GET /v3/relations`（insgraph），入参 `{namespace_id*, subject_id?, as_of?, cursor?, limit?}`，新增 `listRelations` 与 `GraphRelationListQuery`/`Response`。
+- `list_facts`: `GET /v3/facts`（insgraph），入参同 `FactListQuery`（`namespace_id*`, `subject_id?`, `predicate?`, `as_of?`, `include_deprecated?`, `revisions?`, `recorded_as_of?`, `cursor?`, `limit?`），复用 `listFacts`。
+- `list_events`: `GET /v3/events`（insgraph），入参同 `EventListQuery`（`namespace_id*`, `subject_id?`, `from?`, `to?`, `as_of?`, `include_deprecated?`, `revisions?`, `recorded_as_of?`, `cursor?`, `limit?`），新增 `listEvents`。
+- `get_entity`: `GET /v3/graphs/:graph/nodes/:nodeId`（insgraph），入参 `{graph*, node_id*, as_of?, recorded_as_of?}`，返回 `GraphNodeDetailResponse`；新增 `getGraphNode`，两个 id 均 `encodeURIComponent`。
+- `search_graph`: 默认 `GET /v3/graphs/:graph/nodes/search`（insgraph），入参 `{graph*, q*, mode? keyword|semantic|hybrid, kinds?: (entity|relation|fact|event)[], cursor?, as_of?, limit? 1..200}`；同时支持配置“含路径/子图参数”：互斥可选 `paths`（`GraphPathsRequest`：`from*`, `to*`, `max_depth?`, `limit?`, `direction?`, `edge_type_id?`, `as_of?`, `recorded_as_of?`）→ `POST /v3/graphs/:graph/paths`，或 `subgraph`（`GraphSubgraphRequest`：`start_ids*`, `depth?`, `direction?`, `edge_type_id?`, `tag_ids?`, `as_of?`, `limit?`）→ `POST /v3/graphs/:graph/subgraph`；`q`/`paths`/`subgraph` 必须恰有一个，缺失或多个抛错不发 HTTP。响应 `degraded`/`index_stale_fallback` 原样返回。
+- 所有工具只转发到既有 `/v3` 路由并携带调用者 Bearer token，权限/restricted 过滤/错误由服务端执行；输入显式构造允许字段，不暴露 visibility/ACL 覆盖；非 2xx 错误经 `CoreKgClient` 原样传播（MCP `isError`）。仓库无 OpenAPI/客户端生成器，直接维护 contracts 类型与 SDK 源码后重建 `@corekg/contracts`，不手改 `dist`。
 
-- [ ] **Step 1: Write failing tests** 工具 schema 校验、权限拒绝、restricted 过滤、search_graph 参数映射。
+- [ ] **Step 1: Write failing tests** SDK MCP 工具名精确 35 个与新增 6 个 `readOnly`、schema required/enum、每个工具的 insgraph 路径/方法/query/body 映射、`search_graph` 文本/路径/子图分派与互斥校验、id 编码、错误（401/403/404/504）原样传播、无 visibility 覆盖字段；corekg MCP 列表 35 工具、图谱工具路由到 insgraph 且转发 token、403 返回 `isError`；必要时补 contracts 关系列表类型测试。
 - [ ] **Step 2: Run tests fail。**
-- [ ] **Step 3: Implement** contracts schema/生成类型与 MCP 工具适配，注册到装配层。
-- [ ] **Step 4: Run tests PASS。**
-- [ ] **Step 5: Commit:** `git add -A && git commit -m "feat(mcp): add graph knowledge tools"`
+- [ ] **Step 3: Implement** contracts 类型、SDK helpers、MCP 工具与装配复用。
+- [ ] **Step 4: Run tests PASS**（目标测试 + lint/typecheck + 全量 `make check` 门禁）。
+- [ ] **Step 5: Commit** `git add -A && git commit -m "feat(mcp): add graph knowledge tools"`（不 amend）。
 
 ---
 
